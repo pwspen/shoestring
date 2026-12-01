@@ -2,7 +2,7 @@ import unittest
 from typing import Any, cast
 from unittest import mock
 
-from main import connect
+from robot.main import connect
 
 
 def device(calibrated: bool, calibration: dict[str, Any] | None) -> mock.Mock:

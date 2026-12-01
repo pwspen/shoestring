@@ -3,15 +3,13 @@ import io
 import sys
 import time
 import unittest
-from pathlib import Path
 from unittest import mock
 
-import supervisor
-from control.settings import LiveSettings, Settings
-from supervisor import Supervisor
+from robot import supervisor
+from robot.control.settings import LiveSettings, Settings
+from robot.supervisor import Supervisor
 
-MAIN = str(Path(__file__).with_name("main.py"))
-DEMO = [sys.executable, MAIN, "demo", "--no-viewer", "--supervised"]
+DEMO = [sys.executable, "-m", "robot.main", "demo", "--no-viewer", "--supervised"]
 
 
 class SupervisorTest(unittest.TestCase):

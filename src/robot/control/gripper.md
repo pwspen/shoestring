@@ -25,4 +25,4 @@ sees the mismatch and lerobot asks whether to keep the calibration file. Keep
 it, and lerobot writes the file's limits back.
 
 The demo closes its gripper on an object at 15%. Tests:
-`uv run python -m unittest gripper_test`.
+`uv run python -m unittest tests.control.gripper_test`.

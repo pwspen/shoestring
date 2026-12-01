@@ -1,8 +1,8 @@
 # Start, stop and restart from the dashboard
 
-`uv run main.py` (and `demo`) runs as a small supervisor (`supervisor.py`). It
+`uv run main` (and `demo`) runs as a small supervisor (`supervisor.py`). It
 serves the dashboard and runs the control loop in a child process,
-`main.py <command> ... --supervised`. The dashboard's buttons:
+`python -m robot.main <command> ... --supervised`. The dashboard's buttons:
 
 - **Stop** sends the child SIGTERM. The loop finishes its cycle, disconnects the
   arms and exits. **Disconnecting turns the follower's torque off, so it goes
@@ -12,7 +12,7 @@ serves the dashboard and runs the control loop in a child process,
 - **Restart** is Stop then Start. The child is a fresh Python process, so it
   loads the newest code in every file it imports. The supervisor's own code
   (`supervisor.py`, `dashboard.py`, `settings.py` validation, the 3D model) only
-  changes when you rerun `main.py`. `dashboard.js` and `viewer.js` are re-read
+  changes when you rerun `uv run main`. `dashboard.js` and `viewer.js` are re-read
   on every page load.
 
 If the child exits on its own, e.g. a syntax error or an unplugged arm, the
@@ -25,7 +25,7 @@ wipe the CSV.
 runs in its own session, so the terminal's Ctrl+C reaches only the supervisor,
 which shuts things down in order. If the supervisor dies anyway, the child sees
 its stdin close and stops by itself. "Can't serve the dashboard on port 8000"
-means another `main.py` still has it.
+means another `uv run main` still has it.
 
 Pipes: the child writes snapshots as JSON lines on stdout (at most 20 a second).
 It gets its starting settings in the `ROBOT_SETTINGS` environment variable and
@@ -45,4 +45,4 @@ the [3D view](dashboard/viewer.md), which the supervisor serves, so it outlives 
 `--no-dashboard` skips the supervisor and runs the loop in the terminal process,
 where the first Ctrl+C stops it cleanly and a second one ends it at once.
 Either way the terminal status line updates twice a second, not every cycle.
-Tests: `uv run python -m unittest supervisor_test`.
+Tests: `uv run python -m unittest tests.supervisor_test`.

@@ -3,8 +3,8 @@ import unittest
 import urllib.error
 import urllib.request
 
-from control.settings import LiveSettings, Settings
-from dashboard.dashboard import Dashboard
+from robot.control.settings import LiveSettings, Settings
+from robot.dashboard.dashboard import Dashboard
 
 
 def live() -> LiveSettings:

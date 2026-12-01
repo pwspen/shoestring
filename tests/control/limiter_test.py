@@ -1,8 +1,8 @@
 import unittest
 
-from control.demo import OBSTACLE, DemoBus
-from control.limiter import Limiter, usage
-from control.telemetry import Telemetry
+from robot.control.demo import OBSTACLE, DemoBus
+from robot.control.limiter import Limiter, usage
+from robot.control.telemetry import Telemetry
 
 DT = 1 / 60
 

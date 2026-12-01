@@ -1,10 +1,10 @@
 """Teleoperate an SO-100 follower arm from an SO-100 leader arm.
 
 Usage:
-    uv run main.py setup      # detect which USB port is leader / follower
-    uv run main.py calibrate  # calibrate both arms (once)
-    uv run main.py            # teleoperate, dashboard at http://127.0.0.1:8000/
-    uv run main.py demo       # dashboard with a fake arm, no hardware needed
+    uv run main setup      # detect which USB port is leader / follower
+    uv run main calibrate  # calibrate both arms (once)
+    uv run main            # teleoperate, dashboard at http://127.0.0.1:8000/
+    uv run main demo       # dashboard with a fake arm, no hardware needed
 With the dashboard, the loop runs in a child process it can stop and restart.
 Options for teleop / demo: --fps N, --port N, --no-dashboard, --no-viewer,
     --log FILE.csv, --load-limit PCT (0 disables), --grip-limit PCT;
@@ -25,15 +25,16 @@ from lerobot.teleoperators.so_leader import SO100Leader, SO100LeaderConfig
 from lerobot.utils.robot_utils import precise_sleep
 from serial.tools import list_ports
 
-from control.demo import DemoBus
-from control.gripper import GRIPPER, overshoot
-from control.limiter import Limiter
-from control.settings import LiveSettings, Settings
-from control.telemetry import Bus, Telemetry, log_header, log_row, status_line
-from dashboard import viewer
-from supervisor import PRINT_INTERVAL, Link, Supervisor, stop_signal
+from robot.control.demo import DemoBus
+from robot.control.gripper import GRIPPER, overshoot
+from robot.control.limiter import Limiter
+from robot.control.settings import LiveSettings, Settings
+from robot.control.telemetry import Bus, Telemetry, log_header, log_row, status_line
+from robot.dashboard import viewer
+from robot.supervisor import PRINT_INTERVAL, Link, Supervisor, stop_signal
 
-CONFIG = Path(__file__).with_name("ports.json")
+# At the repo root; uv installs this package editable, so __file__ stays in src/.
+CONFIG = Path(__file__).resolve().parents[2] / "ports.json"
 BIN = Path(sys.executable).parent
 FOLLOWER_ID = "follower"
 LEADER_ID = "leader"
@@ -97,7 +98,7 @@ def resolve_ports() -> tuple[str, str]:
     missing = [name for name in ("follower", "leader") if saved[name] not in ports]
     if missing:
         sys.exit(
-            f"Not connected: {', '.join(missing)}. Check cables or rerun `uv run main.py setup`."
+            f"Not connected: {', '.join(missing)}. Check cables or rerun `uv run main setup`."
         )
     return ports[saved["follower"]], ports[saved["leader"]]
 
@@ -113,7 +114,7 @@ def connect(device: SO100Follower | SO100Leader) -> None:
     if not device.calibration:
         device.disconnect()
         sys.exit(
-            f"No calibration for the {device.id} arm, run `uv run main.py calibrate`."
+            f"No calibration for the {device.id} arm, run `uv run main calibrate`."
         )
     print(
         f"The {device.id} arm's motors don't match its calibration file, rewriting them."
@@ -142,7 +143,7 @@ def calibrate() -> None:
 
 
 def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(prog=f"main.py {command}")
+    parser = argparse.ArgumentParser(prog=f"main {command}")
     parser.add_argument("--fps", type=int, default=60, help="control loop rate")
     parser.add_argument("--port", type=int, default=8000, help="dashboard port")
     parser.add_argument("--no-dashboard", action="store_true")
@@ -285,7 +286,7 @@ def run(command: str, argv: list[str]) -> None:
         return
     if command == "teleop":
         resolve_ports()  # here, so first-time setup can prompt in the terminal
-    child = [sys.executable, str(Path(__file__).resolve()), command, *argv]
+    child = [sys.executable, "-m", "robot.main", command, *argv]
     files = {} if args.no_viewer else viewer_files()
     try:
         supervisor = Supervisor(
@@ -297,7 +298,7 @@ def run(command: str, argv: list[str]) -> None:
     except OSError as error:
         sys.exit(
             f"Can't serve the dashboard on port {args.port} ({error}). "
-            "Is another main.py still running?"
+            "Is another `uv run main` still running?"
         )
     supervisor.run()
 

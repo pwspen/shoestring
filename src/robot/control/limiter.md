@@ -35,5 +35,5 @@ labels a held joint in orange and shows how far it's held back in the panel.
 A real stall saturates a joint for the stall time before the hold catches it,
 and brief bumps (tapping something, jaws first touching) never start one. `--load-limit 0`
 turns the limiter off. `--grip-limit` gives the gripper its own target, see
-[gripper.md](gripper.md). `uv run main.py demo` puts a fake obstacle at 20° on the
-elbow so you can watch it hold. Tests: `uv run python -m unittest limiter_test`.
+[gripper.md](gripper.md). `uv run main demo` puts a fake obstacle at 20° on the
+elbow so you can watch it hold. Tests: `uv run python -m unittest tests.control.limiter_test`.

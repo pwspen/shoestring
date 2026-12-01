@@ -1,6 +1,6 @@
 import unittest
 
-from control.settings import LiveSettings, Settings
+from robot.control.settings import LiveSettings, Settings
 
 
 def live() -> LiveSettings:

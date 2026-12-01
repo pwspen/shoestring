@@ -1,7 +1,7 @@
 # Joint dashboard
 
-`uv run main.py` serves a page at http://127.0.0.1:8000/ while teleoperating
-(`--port N` to move it, `--no-dashboard` to skip it). `uv run main.py demo` serves the
+`uv run main` serves a page at http://127.0.0.1:8000/ while teleoperating
+(`--port N` to move it, `--no-dashboard` to skip it). `uv run main demo` serves the
 same page fed by a fake arm (`control/demo.py`), so it can be checked without hardware.
 
 The left side is the [3D view](viewer.md). The right side lists the follower's

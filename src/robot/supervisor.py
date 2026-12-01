@@ -1,7 +1,7 @@
 """Run the control loop as a child process the dashboard can start, stop and restart.
 
-`Supervisor` lives in the `uv run main.py` process: it serves the dashboard and
-spawns `main.py <command> --supervised`, so every start loads the newest code.
+`Supervisor` lives in the `uv run main` process: it serves the dashboard and
+spawns `python -m robot.main <command> --supervised`, so every start loads the newest code.
 `Link` is the child's end. The child sends snapshots as JSON lines on its stdout,
 gets its starting settings in `SETTINGS_ENV` and changes as JSON lines on its
 stdin, and prints to stderr. The supervisor echoes that, and any stdout line
@@ -21,9 +21,9 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import IO, Any
 
-from control.settings import LiveSettings
-from control.telemetry import status_line
-from dashboard.dashboard import STREAM_INTERVAL, Dashboard
+from robot.control.settings import LiveSettings
+from robot.control.telemetry import status_line
+from robot.dashboard.dashboard import STREAM_INTERVAL, Dashboard
 
 STOP_TIMEOUT = 5.0  # s a child gets to stop cleanly before it's killed
 SETTINGS_ENV = "ROBOT_SETTINGS"  # the child's starting settings, as JSON

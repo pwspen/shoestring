@@ -5,6 +5,11 @@ datasheet figures; the point is to show which constraint drove each choice.
 
 ## Goals
 
+- Low cost first. Precision is given up in exchange for force sensing at
+  every joint: anything downstream of a sensor may be inaccurate, flexible or
+  have backlash as long as it is strong and low-friction.
+- Printed parts in PETG only (no PA-CF). Design against creep: low sustained
+  stress, thick rims, no press-fits, metal where loads concentrate.
 - About 1 m reach, light distal mass, force control at every joint.
 - Delicate, fast grasping (the benchmark: toss an egg and catch it unbroken),
   while still gripping firmly and holding roughly 1 kg at mid reach.
@@ -19,7 +24,7 @@ Six joints plus gripper, roll-pitch-roll spherical wrist:
 |---|---|---|---|
 | 1 | shoulder pan | GIM8108 | direct |
 | 2 | shoulder lift | GIM8108 | direct |
-| 3 | elbow | GIM8108 on the shoulder turret | UHMWPE capstan along the upper arm |
+| 3 | elbow | GIM8108 on the shoulder turret | push-pull carbon rod inside the upper arm (capstan as fallback) |
 | 4 | forearm roll | STS3215 at the elbow | direct, series spring |
 | 5 | wrist pitch | 2× STS3215 near the elbow, on the rolling forearm | cable differential, see [wrist.md](wrist.md) |
 | 6 | wrist roll | same two servos | same differential |
@@ -107,10 +112,38 @@ Drum rules (one parametric generator, build123d or CadQuery, in `src/`):
 - Tensioning: split drum, two halves rotated apart by a screw and locked.
   For parallel loops, terminate on a whiffletree rocker so one screw tensions
   all loops equally.
-- Print axis-vertical, 0.1 mm layers, PA-CF or PETG-CF, solid around the
-  groove. Standard bearings: 6800 and 608.
+- Print axis-vertical, 0.1 mm layers, PETG, solid around the groove with a
+  ribbed web. UHMWPE on PETG wears well; PETG's lower friction wants 4–5
+  pinion wraps rather than 3. Standard bearings: 6800 and 608, held in a
+  light clearance by a bolted cap or glue, never press-fit (PETG creeps).
+- Loads concentrate into metal: GIM8108 and crank mounts on 3–4 mm
+  aluminium plate (also the heatsink), heat-set inserts or through-bolts for
+  anything torqued. Tubes epoxied into long PETG sleeves plus one cross pin
+  each; epoxy on PETG is only fair.
 
-Elbow capstan: the ratio is set by torque need (≈ 7 N·m worst case against
+### Elbow: push-pull rod
+
+A tendon loop drives both ways with one motor, but only with permanent
+preload (≥ half the peak working tension), which is exactly what creeps in
+PETG and UHMWPE. A rod carries both signs of load with no preload, no wrap
+friction, and one inline load cell gives two-way elbow torque directly.
+Costs: crank range about ±60–70° around mid (elbow range ≈ 120–130°) and a
+ratio that varies as sin(crank angle), both handled in kinematics.
+
+- Rod: pultruded carbon 6 × 4 mm tube (fibres axial; this is where pultruded
+  is right), ≈ 11 g over 0.45 m. Pinned-pinned Euler load ≈ 320 N; with one
+  PTFE-lined guide ring at mid-span ≈ 1300 N. Run it inside the upper arm
+  tube with guide rings every ~150 mm; the rod then cannot buckle.
+- Cranks ≈ 60 mm at both ends: 7 N·m worst case ≈ 120 N, motor peak
+  (22 N·m) ≈ 370 N. Cap motor torque in software.
+- A 20 kg tension/compression load cell in the rod, or a strain gauge on it,
+  measures elbow torque in both directions.
+
+Fallback if range turns out insufficient: the capstan below.
+
+### Elbow capstan (fallback)
+
+The ratio is set by torque need (≈ 7 N·m worst case against
 22 N·m motor peak), so 1.5–2:1 is enough; scale both parts up instead.
 Pinion ≈ 70 mm, drum ≈ 140 mm thin spoked wheel. Peak tension ≈ 630 N
 (5–6× cable margin). Joint stiffness ≈ 2·EA·r²/L; with EA ≈ 90 kN,

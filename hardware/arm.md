@@ -25,9 +25,12 @@ Six joints plus gripper, roll-pitch-roll spherical wrist:
 | 1 | shoulder pan | GIM8108 | direct |
 | 2 | shoulder lift | GIM8108 | direct |
 | 3 | elbow | GIM8108 on the shoulder turret | push-pull carbon rod inside the upper arm (capstan as fallback) |
-| 4 | forearm roll | STS3215 at the elbow | direct, series spring |
-| 5 | wrist pitch | 2× STS3215 near the elbow, on the rolling forearm | cable differential, see [wrist.md](wrist.md) |
-| 6 | wrist roll | same two servos | same differential |
+| 4 | forearm roll | STS3215 at the elbow, off-axis | 2:1 capstan onto a drum ring on the tube; tube runs in its own 6807 bearings |
+| 5 | wrist pitch | STS3215 near the elbow, on the rolling forearm | 2:1 tendon loop to the carrier, see [wrist.md](wrist.md) |
+| 6 | wrist roll | STS3215 near the elbow, on the rolling forearm | 1:1 tendon loop routed over the pitch axis, coupled to pitch in software |
+
+No exposed gears anywhere: the only gearing is inside the GIM8108s and the
+STS3215s. Every joint rides on its own bearings; servos supply torque only.
 | – | gripper | STS3215 near the elbow | UHMWPE tendon in a Bowden to the hand |
 
 The wrist is singular when pitch is straight (the two roll axes align);
@@ -197,8 +200,8 @@ this arm is roughly 7–10× in payload × distance with 2.5× the reach.
 
 ## Open directions
 
-- Hollow-bore roll output in the differential wrist so the Bowden passes
-  through the roll axis and only bends at pitch.
+- Bevel differential wrist (both servos summing for pitch) if roll range
+  with the coupled tendons proves insufficient.
 - Elbow gravity spring via the same capstan route as the elbow drive.
 - Variable stiffness: a small servo adjusting series-spring preload.
 - Whether TPU fingers alone give enough compliance to drop the gripper's

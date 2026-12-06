@@ -1,98 +1,79 @@
-# Differential wrist
+# Tendon wrist
 
-Two STS3215 servos near the elbow drive wrist pitch and wrist roll through a
-bevel differential at the end of the forearm. Turning both servos the same way
-pitches the hand; turning them opposite ways rolls it. The hand itself then
-carries no motors, only the gripper mechanism, and both servos add their
-torque to pitch, the joint with the most gravity load.
+Two STS3215 servos near the elbow drive wrist pitch and wrist roll with two
+independent 2 mm UHMWPE loops down the forearm tube. No gears: the roll loop
+is routed around the pitch axis, which couples the two kinematically, and the
+coupling is removed in software. The hand carries no motors, only the gripper.
+
+An earlier version used a bevel differential (two input pulleys with bevels,
+output bevel on the roll axis, pitch = mean, roll = difference). It summed
+both servos for pitch but needed three bevel gears with shimmed lash and
+shared one range budget between the axes. The tendon version below replaces
+it; the bevel layout remains an option if roll range turns out insufficient.
 
 ## Layout
 
 ```
-forearm tube ──► yoke ═╤═══════ pitch axis ═══════╤═
-                       │ L pulley + bevel         │ R pulley + bevel
-                       │      ╲   carrier   ╱      │
-                       │       ╲   ┌───┐   ╱       │
-                       │        ╲──┤ O ├──╱        │   O = output bevel on the
-                       │           └─┬─┘           │       roll axis, hollow bore
-                       │             │ hand (roll)  │
+forearm tube ──► yoke ═╤════════ pitch axis ════════╤═
+                       │ pitch drum (80 mm)         │ roll idlers (2× 623)
+                       │     on the carrier         │   on the pitch axis
+                       │          ┌─────────┐       │
+                       │          │ carrier │─ roll drum (40 mm), hollow
+                       │          └────┬────┘
+                       │               │ hand (roll)
 ```
 
-- The forearm tube ends in a **yoke** with two arms. Each arm carries a fixed
-  **stub shaft** on the pitch axis. No through-shaft: the centre stays open.
-- On each stub, on bearings (6800): an **input pulley** with a **bevel gear**
-  facing inward. Left is L, right is R.
-- A **carrier** (C-frame) also turns on the stubs, inboard of the pulleys. It
-  holds the **output shaft** on the roll axis, perpendicular to the pitch axis,
-  with the **output bevel** meshing with both L and R. The hand bolts to the
-  output shaft.
-- Each input pulley is a cable drum: a sector with both ends terminated and a
-  split-drum tensioner, driven by its own 2 mm UHMWPE loop from a pinion on a
-  servo near the elbow. The pulley plane contains the forearm axis, so the two
-  strands of each loop simply run straight down the inside of the tube and
-  wrap over and under the pulley like a belt.
+- The forearm tube ends in a **yoke**; stub shafts in 6800 bearings carry the
+  **carrier** on the pitch axis.
+- **Pitch loop:** 40 mm pinion at the servo, 80 mm sector drum fixed to the
+  carrier (2:1). Pitch ≈ ±82° for one servo turn, ≈ 2 N·m sustained.
+- **Roll loop:** 40 mm pinion, two small idlers whose axles lie on the pitch
+  axis (one per strand, on the yoke), 40 mm hollow drum on the roll shaft in
+  the carrier (1:1). The Bowden passes through the hollow drum and roll shaft.
+- All drums come from the standard capstan generator in [arm.md](arm.md).
 
 ## Kinematics
 
-With input angles θL, θR, bevel ratio k = Z_input / Z_output:
+With servo pinion angles θP (pitch loop) and θR (roll loop), and r = 2 for
+the pitch reduction:
 
-- pitch φ = (θL + θR) / 2
-- roll ψ = k · (θL − θR) / 2
-- τ_pitch = τL + τR
-- τ_roll = (τL − τR) / k
+- pitch φ = θP / r
+- roll ψ = θR − φ (the roll strands wrap the pitch axis, so pitching the hand
+  rolls it by the same angle; the sign depends on which side the strands
+  pass and is fixed at build time)
+- τ_pitch = r · τP, τ_roll = τR (no mixing)
 
-Range is shared: the servo covers one turn, so with ~330° usable and a 1:1
-pinion-to-pulley ratio each input spans ±165° and the reachable set is
-|φ| + |ψ|/k ≤ 165°. With k = 2, pitch ±90° still leaves roll ±150°.
-
-Ratios to start with: pinion 40 mm and input pulley 40 mm (1:1), bevels
-Z_in = 30, Z_out = 15 (k = 2), module 1. Pitch gets two servos at full speed,
-≈ 2 N·m sustained, the same as the earlier 1:2 belt plan but twice as fast;
-roll gets k× speed at 1/k torque, which is fine since roll carries little load.
-Change the pulley diameter if the range budget turns out wrong.
+The hub commands θR = ψ_target + φ. Roll range is ±165° less the current
+pitch; pitch range does not depend on roll.
 
 ## Series springs and sensing
 
-Springs sit at the servo end, where there is room and nothing moves far:
-horn → preloaded opposing spring pair → pinion shaft on its own bearings
-(the cable side load must not reach the servo's output bearing) → cable.
-A 14-bit SPI angle sensor across each spring gives τL and τR; pitch and roll
-torques follow from the equations above. Cable preload is internal to each
-loop and does not appear in the spring deflection.
+Springs at the servo end: horn → preloaded opposing spring pair → pinion
+shaft on its own bearings → loop. An MT6701 across each spring gives τP and
+τR. Cable preload is internal to each loop and does not appear in the
+deflection. Optional joint-side MT6701s: a magnet in the pitch drum hub read
+through a hollow stub, and one on the roll shaft, to bypass cable stretch.
 
-Optionally measure θL and θR at the joint too: hollow stubs, a magnet in each
-pulley hub, a sensor on the outside of each yoke arm. That bypasses cable
-stretch for position and, compared against the servo encoders, reports lost
-motion for maintenance.
+## Backlash and compliance
 
-## Backlash
-
-Both pitch and roll see the bevel mesh. Gravity on the hand keeps the pitch
-mesh loaded on one flank most of the time, so it is felt only on torque
-reversal. Bevel backlash is set by axial position, so shim the gears to
-minimum lash. Steel module-1 bevels (20–30 teeth) are a few dollars each and
-hold their lash better than printed ones; start printed to prove geometry.
+No gears, so no backlash. Compliance is cable stretch (two 0.45 m strands
+per loop, ≈ 20–40 N·m/rad per loop at these radii) plus the intentional
+springs; both are upstream of the joint sensors if fitted.
 
 ## Gripper Bowden
 
-The output bevel and hand shaft are hollow (≥ 8 mm bore) so the Bowden runs
-through the roll axis and roll does not bend it. Pitch still has to be
-crossed: the sheath leaves the tube centre, makes a service loop beside the
-carrier close to the pitch axis, and enters the hollow output from the rear.
-The alternative, routing along a yoke arm and into the side of the hand,
-would twist the sheath by the full roll angle over a short length; avoid it.
+Runs through the hollow roll drum and shaft, so roll does not bend it. Pitch
+is crossed with a service loop beside the carrier, entering the hollow roll
+shaft from the rear.
 
-## Mass and loads
+## Mass
 
-Yoke, two pulleys with bevels, carrier, output, bearings: ≈ 140 g at the
-wrist, versus one STS3215 plus brackets (≈ 90 g) in the SO-100 layout, but the
-hand itself drops to the gripper mechanism alone (≈ 100 g) and the two servos
-sit near the elbow. Net: less mass at a shorter lever arm.
+Yoke, carrier, two drums, idlers and bearings ≈ 120 g at the wrist; the hand
+is the gripper mechanism alone (≈ 100 g).
 
 ## Build order
 
-1. Test rig: two STS3215, printed bevels and pulleys, no springs. Check the
-   kinematics, range budget and mesh behaviour.
-2. Add the spring pairs and sensors at the servo end; verify τ_pitch, τ_roll
-   against known weights on the hand.
-3. Swap to steel bevels if printed lash is visible in roll.
+1. Test rig: two STS3215, printed drums and yoke, no springs. Verify the
+   coupling sign, ranges, and that the idlers keep the roll strands clear of
+   the pitch drum through full pitch.
+2. Add spring pairs and MT6701s; check τ_pitch and τ_roll against weights.

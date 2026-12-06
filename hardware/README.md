@@ -5,7 +5,7 @@ GIM8108 QDD motors at the shoulder and STS3215 servos in the forearm, replacing
 the SO-100 follower that the code in `src/robot/` currently drives.
 
 - [arm.md](arm.md): agreed design decisions, numbers, parts to buy, open directions.
-- [wrist.md](wrist.md): the differential wrist (two forearm servos giving pitch and roll).
+- [wrist.md](wrist.md): the tendon wrist (two forearm servos giving pitch and roll, no gears).
 
 Rules for this folder:
 

@@ -127,15 +127,23 @@ A tendon loop drives both ways with one motor, but only with permanent
 preload (≥ half the peak working tension), which is exactly what creeps in
 PETG and UHMWPE. A rod carries both signs of load with no preload, no wrap
 friction, and one inline load cell gives two-way elbow torque directly.
-Costs: crank range about ±60–70° around mid (elbow range ≈ 120–130°) and a
-ratio that varies as sin(crank angle), both handled in kinematics.
+Geometry: a parallelogram beside the upper arm. Equal cranks (r ≈ 60 mm) at
+the motor and elbow axes, rod length equal to the tube's pivot-to-pivot
+length, rod running parallel to the tube in the plane of elbow motion on the
+side the forearm folds away from. The ratio is exactly 1:1 at every angle,
+so the GIM8108 encoder is the elbow encoder; only rod compliance (known from
+the rod's load cell) separates them. Range ≈ 120° (crank 30–150°); the ends
+are singular where the rod would lie on the tube. A rod on the tube's axis
+cannot work: the crank pin swings ±50 mm sideways.
 
 - Rod: pultruded carbon 6 × 4 mm tube (fibres axial; this is where pultruded
-  is right), ≈ 11 g over 0.45 m. Pinned-pinned Euler load ≈ 320 N; with one
-  PTFE-lined guide ring at mid-span ≈ 1300 N. Run it inside the upper arm
-  tube with guide rings every ~150 mm; the rod then cannot buckle.
-- Cranks ≈ 60 mm at both ends: 7 N·m worst case ≈ 120 N, motor peak
-  (22 N·m) ≈ 370 N. Cap motor torque in software.
+  is right), ≈ 11 g over 0.45 m. Pinned-pinned Euler load ≈ 320 N. A third
+  parallel crank at mid-span, on PETG bushings, supports the rod with no
+  sliding and halves the buckling length (≈ 1300 N).
+- Rod force is τ/(r·sinθ): 7 N·m at the range end (θ = 30°) ≈ 230 N; motor
+  peak (22 N·m) ≈ 370–730 N depending on angle. Cap motor torque in software.
+- Twin rods, one each side, would cancel the bending moment on the elbow
+  bracket; start with one.
 - A 20 kg tension/compression load cell in the rod, or a strain gauge on it,
   measures elbow torque in both directions.
 

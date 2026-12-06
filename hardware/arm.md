@@ -165,14 +165,16 @@ direction reversal (joint encoder vs motor encoder) to detect loosening.
 Roll-wrapped carbon tubes, not pultruded (pultruded splits under clamps and
 is weak in torsion). Glue into sleeves 1.5–2× OD long; never pinch-clamp.
 
-| Tube | Size | Why |
-|---|---|---|
-| Upper arm | 32 × 30 mm (1 mm wall), ~0.45 m | ≈ 1 mm tip sag at 20 N over 0.5 m, ~70 g |
-| Forearm | 25 × 23 mm (1 mm wall), ~0.40 m | 23 mm bore carries the Bowden, two wrist tendons and wiring, ~45 g |
+One tube size for both sections: **32 × 30 mm (1 mm wall)**, ~0.45 m upper
+arm and ~0.40 m forearm. Sized by the upper arm's stiffness (≈ 1 mm tip sag at
+20 N over 0.5 m, ~70 g); using it for the forearm too costs ~13 g, gives a
+30 mm bore for four tendon strands, the Bowden and wiring, and means one
+sleeve, glue joint and clamp design everywhere. Stress is a tenth of
+allowable; joint play and cable stretch will dominate tip error, not tube
+bending. Buy 2 m; offcuts become test pieces.
 
-Tubes are sized by stiffness, not strength; stress is a tenth of allowable.
-Joint play and cable stretch will dominate tip error, not tube bending.
-Buy 1 m of each; offcuts become test pieces.
+Standard stock: 32 × 30 roll-wrapped tube, 6 × 4 pultruded rod, 2 mm UHMWPE,
+6800 and 608 bearings.
 
 ## Payload and reach
 

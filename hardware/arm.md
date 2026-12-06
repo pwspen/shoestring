@@ -92,21 +92,30 @@ UHMWPE. For a fixed pinion size UHMWPE can be ~2.5× thicker and ends up
 
 Drum rules (one parametric generator, build123d or CadQuery, in `src/`):
 
+- Printed drums cost nothing to enlarge, and stiffness grows with r² while
+  tension falls with 1/r, so make output drums as large as space and range
+  allow. Output drums are thin spoked wheels: the cable sits in one or two
+  grooves over the joint's range plus dead wraps. Only the pinion needs width
+  (dead wraps + turns of travel) × pitch, since the cable walks along it.
 - Groove diameter ≥ 20 mm (10× cable). Helical groove, pitch ≈ 1.15 d,
-  groove radius ≈ 0.55 d, depth ≈ 0.35 d.
+  groove radius ≈ 0.55 d, depth ≈ 0.35 d. Solid rim 3–4 mm behind the groove.
 - Pinion: friction drive, 3–5 wraps, no termination. Drum: sector with both
   cable ends terminated after 2–3 dead wraps, end through a radial hole into a
   knot pocket.
+- Keep pinion-to-drum distance ≥ 20× the pinion groove width so the cable's
+  axial walk gives a small fleet angle.
 - Tensioning: split drum, two halves rotated apart by a screw and locked.
   For parallel loops, terminate on a whiffletree rocker so one screw tensions
   all loops equally.
 - Print axis-vertical, 0.1 mm layers, PA-CF or PETG-CF, solid around the
   groove. Standard bearings: 6800 and 608.
 
-Elbow capstan: pinion ≥ 40 mm (peak tension at 22 N·m motor torque ≈ 1100 N,
-about 3× margin), elbow drum 80–120 mm. Joint stiffness ≈ 2·EA·r²/L; with
-EA ≈ 90 kN, r = 50 mm, L = 0.5 m that is ≈ 900 N·m/rad, a first wobble mode
-near 15 Hz with ≈ 0.5 kg at the tip. Closing the motor loop on a joint-side
+Elbow capstan: the ratio is set by torque need (≈ 7 N·m worst case against
+22 N·m motor peak), so 1.5–2:1 is enough; scale both parts up instead.
+Pinion ≈ 70 mm, drum ≈ 140 mm thin spoked wheel. Peak tension ≈ 630 N
+(5–6× cable margin). Joint stiffness ≈ 2·EA·r²/L; with EA ≈ 90 kN,
+r = 70 mm, L = 0.5 m that is ≈ 1800 N·m/rad, a first wobble mode near
+20 Hz with ≈ 0.5 kg at the tip. Closing the motor loop on a joint-side
 encoder as well lets the controller damp that mode. Log lost motion on
 direction reversal (joint encoder vs motor encoder) to detect loosening.
 

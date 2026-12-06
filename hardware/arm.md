@@ -119,10 +119,9 @@ Drum rules (one parametric generator, build123d or CadQuery, in `src/`):
   ribbed web. UHMWPE on PETG wears well; PETG's lower friction wants 4–5
   pinion wraps rather than 3. Standard bearings: 6800 and 608, held in a
   light clearance by a bolted cap or glue, never press-fit (PETG creeps).
-- Loads concentrate into metal: GIM8108 and crank mounts on 3–4 mm
-  aluminium plate (also the heatsink), heat-set inserts or through-bolts for
-  anything torqued. Tubes epoxied into long PETG sleeves plus one cross pin
-  each; epoxy on PETG is only fair.
+- Loads concentrate into metal: GIM8108 mounts on 3–4 mm aluminium plate
+  (also the heatsink), heat-set inserts or through-bolts for anything torqued.
+  Every pin runs in aluminium ears in double shear, see Brackets below.
 
 ### Elbow: push-pull rod
 
@@ -139,16 +138,28 @@ the rod's load cell) separates them. Range ≈ 120° (crank 30–150°); the end
 are singular where the rod would lie on the tube. A rod on the tube's axis
 cannot work: the crank pin swings ±50 mm sideways.
 
-- Rod: pultruded carbon 6 × 4 mm tube (fibres axial; this is where pultruded
-  is right), ≈ 11 g over 0.45 m. Pinned-pinned Euler load ≈ 320 N. A third
-  parallel crank at mid-span, on PETG bushings, supports the rod with no
-  sliding and halves the buckling length (≈ 1300 N).
+- Rod: pultruded carbon **8 × 6 mm** tube (fibres axial; this is where
+  pultruded is right), ≈ 18 g over 0.45 m, pin-to-pin ≈ 0.50 m. Pinned-pinned
+  Euler load ≈ 870 N, 2.3× motor peak, so no mid-span support. Impacts can
+  exceed any rod size; they are handled by the backdrivable motor and
+  collision detection, not by the rod. Upgrade to 10 × 8 (≈ 1850 N, +5 g)
+  only if the rig shows a problem.
+- Ends: an M6 threaded stud epoxied 30–35 mm into the bore (fills it, no
+  centring), M6 rod-end bearing (PHS6, ≈ 27 g) threaded on with a lock nut,
+  which also sets the rod length. Rod ends, not clevises: the rod must be
+  free to find its plane. Test each bond to ≈ 40 kg in both pull and
+  compression before trusting it. This is the only epoxy in the arm.
 - Rod force is τ/(r·sinθ): 7 N·m at the range end (θ = 30°) ≈ 230 N; motor
   peak (22 N·m) ≈ 370–730 N depending on angle. Cap motor torque in software.
+- The rod is mostly in tension (orient the forearm lug so gravity pulls it)
+  but pushing down, braking and overhead poses put it in compression; do
+  not rely on tension-only.
 - Twin rods, one each side, would cancel the bending moment on the elbow
   bracket; start with one.
 - A 20 kg tension/compression load cell in the rod, or a strain gauge on it,
   measures elbow torque in both directions.
+- Elbow range window: aim the lug so the elbow runs ≈ 165° (nearly straight)
+  to ≈ 45°; fully straight would sit on the singular end.
 
 Fallback if range turns out insufficient: the capstan below.
 
@@ -165,19 +176,82 @@ direction reversal (joint encoder vs motor encoder) to detect loosening.
 
 ## Structure
 
-Roll-wrapped carbon tubes, not pultruded (pultruded splits under clamps and
-is weak in torsion). Glue into sleeves 1.5–2× OD long; never pinch-clamp.
+Roll-wrapped carbon tubes, not pultruded (pultruded splits under short
+clamps and is weak in torsion).
 
 One tube size for both sections: **32 × 30 mm (1 mm wall)**, ~0.45 m upper
 arm and ~0.40 m forearm. Sized by the upper arm's stiffness (≈ 1 mm tip sag at
 20 N over 0.5 m, ~70 g); using it for the forearm too costs ~13 g, gives a
 30 mm bore for four tendon strands, the Bowden and wiring, and means one
-sleeve, glue joint and clamp design everywhere. Stress is a tenth of
-allowable; joint play and cable stretch will dominate tip error, not tube
-bending. Buy 2 m; offcuts become test pieces.
+clamp design everywhere. Stress is a tenth of allowable; joint play and
+cable stretch will dominate tip error, not tube bending. Two 0.5 m pieces
+suffice; a third is useful as a test piece.
 
-Standard stock: 32 × 30 roll-wrapped tube, 6 × 4 pultruded rod, 2 mm UHMWPE,
-6800 and 608 bearings.
+Lengths: shoulder lift axis to elbow axis ≈ 0.50 m (tube ≈ 0.45 m), elbow
+to wrist pitch axis ≈ 0.45 m (tube ≈ 0.40 m), hand ≈ 0.15 m; reach ≈ 1.05 m.
+The rod equals the shoulder-to-elbow axis distance exactly, so cut it last.
+
+Standard stock: 32 × 30 roll-wrapped tube, 8 × 6 pultruded rod, 2 mm UHMWPE,
+6800, 608, 6807 and 623 bearings, 20 × 4 mm aluminium flat bar (laser-cut).
+
+## Brackets and assembly
+
+Goal: SO-101-level assembly, bolts and prints only, with metal wherever a
+pin or a bolt preload lives.
+
+- **Sandwich brackets.** Two laser-cut aluminium flat bars (the ears) with a
+  printed PETG core between them. The bars clamp the tube along its length
+  and extend past the tube end to carry the pivot pin in double shear. The
+  PETG core shapes the tube seat and holds bearing housings and servo
+  mounts; it never carries a pin or holds bolt preload. SendCutSend-class
+  parts run $3–12 each, ≈ $50–80 for the arm.
+- **Tube joints: long split clamps**, full wrap, 60 mm long, steel bolts
+  pulling on the aluminium ears so PETG creep cannot loosen them, plus one
+  off-centre M3 bolt through the wall as an anti-rotation key. No epoxy,
+  tubes bought cut to length, bore stays open. Cross bolts in the forearm
+  must sit on a chord ≈ 8 mm from the wall so the tendons' straight paths
+  stay clear; in the upper arm only wires run, which route around anything.
+- **Shoulder hub:** bolts straight to the GIM8108-8 output's 8 × M3 on Ø92
+  (see datasheets/), spreading 22 N·m over a 46 mm radius.
+- **Elbow:** upper-arm side is the fork (608 in each ear), forearm side the
+  tongue carrying the 8 mm shaft on flange couplers, the rod lug formed by
+  the same two ears extending behind the pivot, and the 6807 pair for
+  forearm roll. Tube ends within ≈ 20 mm of the pivot axis.
+- Expect PETG cores to be the sacrificial part after a collision; metal
+  pins and tubes should survive. Later upgrade for the three main brackets:
+  CNC aluminium (≈ $30–60 each) or forged carbon in a printed shell.
+
+Tools, end state: 3D printer, hex drivers, a drill with one printed guide
+(8 or so M3 holes in the tubes), soldering iron for heat-set inserts.
+Removed by design: epoxy (except the rod ends), hacksaw (tubes cut by the
+vendor, bars laser-cut), crimping (board connectors with pre-made leads once
+the PCB exists). An ST-Link is needed to recover XDrive Minis.
+
+## Electronics
+
+One CAN bus (two transceivers in the base; GIM drivers are classic CAN at
+1 Mbps, so motors and arm nodes may need separate buses) plus 24 V and 12 V
+up the arm, through the hollow forearm roll joint. One **node PCB** design
+with footprints for an MCU (RP2040 or STM32G4), CAN, two MT6701 inputs, a
+load-cell ADC (NAU7802; CS1237 budget; ADS1220 fast; never HX711) and a
+half-duplex servo-bus driver, populated three ways:
+
+| Node | Populated | Role |
+|---|---|---|
+| Base | MCU, CAN ×2, USB-C, power distribution | USB–CAN bridge, e-stop, sequencing |
+| Elbow hub | MCU, CAN, servo bus, 4 MT6701 | runs the series-spring loops locally, translates CAN joint targets to Feetech serial |
+| Hand | MCU, CAN, load-cell ADC, MT6701 | grip force at the cell, jaw angle |
+
+The PC never speaks Feetech serial: it sends joint targets over CAN. The
+elbow hub closes the gripper force loop with hand-node readings at ≈ 1 ms
+latency. MT6701 over AS5047P for deflection sensing (≈ $1.5 vs $6, same
+14 bits; the AS5047P only wins at motor-commutation speeds).
+
+Base power: Mean Well LRS-350-24 (or -48 if the drivers are 48 V) inside
+the base, IEC inlet with fuse and switch, 24 → 12 V 8 A buck for the servo
+bus, 2–4 × 4700 µF on the 24 V rail, a regen clamp (TVS or brake resistor),
+e-stop cutting motor power only. ≈ $70–95; the arm then needs a mains cord
+and a USB-C cable.
 
 ## Payload and reach
 
@@ -202,9 +276,10 @@ this arm is roughly 7–10× in payload × distance with 2.5× the reach.
 
 - Bevel differential wrist (both servos summing for pitch) if roll range
   with the coupled tendons proves insufficient.
-- Elbow gravity spring via the same capstan route as the elbow drive.
+- Shoulder (and elbow) gravity-balance spring, zero-free-length type.
 - Variable stiffness: a small servo adjusting series-spring preload.
 - Whether TPU fingers alone give enough compliance to drop the gripper's
   inline spring (test with the cage swapped for a rigid spacer).
-- Steel-cord PU timing belt as an alternative for the elbow span; check
-  datasheet stiffness against the 2 mm UHMWPE loop.
+- Faster STS3215 gear ratios (1:191, 1:147) for the wrist if wrist-snap
+  speed matters more than torque; same bus, $20 swap.
+- Collision detection: unexplained rod or spring force → go limp.

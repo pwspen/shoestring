@@ -265,9 +265,32 @@ mount to aluminium) and ≈ 22 N·m peak, moving mass ≈ 0.7 kg:
 | 0.5 m | ≈ 0.9 kg | ≈ 3 kg |
 | 1.0 m | ≈ 0.25 kg | ≈ 1.7 kg |
 
-A zero-free-length gravity spring at the shoulder cancels most of the arm's
-own weight (≈ 70 % of continuous torque at full reach) and lifts the 1 m
-figure to ≈ 0.7 kg. It is the most valuable single addition at this length.
+### Gravity balance (in v1)
+
+Self-weight at full horizontal stretch is ≈ 5.3 N·m, about 70 % of the
+lift motor's continuous rating. Two zero-free-length springs on the turret
+cancel it at every angle (see [gravity-balance.plot.json](gravity-balance.plot.json)):
+
+- A spring from a point at distance a on the link to a post at height b
+  directly above the pivot gives torque k·a·b·sin θ, the same shape as
+  gravity's m·g·r·sin θ; with k·a·b = m·g·r they cancel everywhere. Zero
+  free length is realised with a cable over a small pulley at the post to an
+  extension spring anchored further along the turret, pretension adjustable.
+- **Shoulder spring** on the aluminium hub: balances the upper arm plus
+  everything beyond the elbow as a point mass there, ≈ 3.8 N·m; with
+  a = b = 100 mm, k ≈ 0.38 N/mm, peak ≈ 75 N.
+- **Elbow spring** on the elbow motor's crank at the shoulder: the
+  parallelogram keeps that crank parallel to the forearm, so the same
+  geometry on the crank balances the forearm and hand (≈ 1.5 N·m,
+  k ≈ 0.15 N/mm) with nothing added to the arm. This is a reason to keep
+  the 1:1 rod drive.
+- Anchors in aluminium only: the springs load the structure permanently.
+  Tune by reading near-zero holding current with each link horizontal.
+- Balances the arm's own weight only; payload and inertia still cost torque
+  (by design). A balanced arm floats when unpowered: plan a park pose.
+
+Continuous payload at full stretch rises from ≈ 0.2 kg to ≈ 0.6 kg, and
+the lift motor runs cool when parked extended.
 
 For comparison, a 12 V SO-101 holds ≈ 0.3 kg at its 0.2 m mid reach:
 this arm is roughly 7–10× in payload × distance with 2.5× the reach.
@@ -276,7 +299,6 @@ this arm is roughly 7–10× in payload × distance with 2.5× the reach.
 
 - Bevel differential wrist (both servos summing for pitch) if roll range
   with the coupled tendons proves insufficient.
-- Shoulder (and elbow) gravity-balance spring, zero-free-length type.
 - Variable stiffness: a small servo adjusting series-spring preload.
 - Whether TPU fingers alone give enough compliance to drop the gripper's
   inline spring (test with the cage swapped for a rigid spacer).

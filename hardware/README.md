@@ -1,0 +1,16 @@
+# hardware
+
+Design notes for the next arm: a 6-DOF, force-controlled arm with three
+GIM8108 QDD motors at the shoulder and STS3215 servos in the forearm, replacing
+the SO-100 follower that the code in `src/robot/` currently drives.
+
+- [arm.md](arm.md): agreed design decisions, numbers, parts to buy, open directions.
+- [wrist.md](wrist.md): the differential wrist (two forearm servos giving pitch and roll).
+
+Rules for this folder:
+
+- Documents only, no code or CAD. Parametric part generators belong in `src/`.
+- Record decisions and the reasoning behind them, with rough numbers where they
+  drove the choice. Mark estimates as estimates; mark datasheet figures as such.
+- When a decision changes, edit the document rather than appending history;
+  git keeps the old version.

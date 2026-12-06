@@ -1,0 +1,155 @@
+# Arm design
+
+Status as of 2026-12-06. Numbers are rough estimates unless marked as
+datasheet figures; the point is to show which constraint drove each choice.
+
+## Goals
+
+- About 1 m reach, light distal mass, force control at every joint.
+- Delicate, fast grasping (the benchmark: toss an egg and catch it unbroken),
+  while still gripping firmly and holding roughly 1 kg at mid reach.
+- Cheap, printable, standardized parts: one cable, one drum design, one
+  servo type beyond the shoulder.
+
+## Kinematics
+
+Six joints plus gripper, roll-pitch-roll spherical wrist:
+
+| # | Joint | Actuator | Drive |
+|---|---|---|---|
+| 1 | shoulder pan | GIM8108 | direct |
+| 2 | shoulder lift | GIM8108 | direct |
+| 3 | elbow | GIM8108 on the shoulder turret | UHMWPE capstan along the upper arm |
+| 4 | forearm roll | STS3215 at the elbow | direct, series spring |
+| 5 | wrist pitch | 2× STS3215 near the elbow, on the rolling forearm | cable differential, see [wrist.md](wrist.md) |
+| 6 | wrist roll | same two servos | same differential |
+| – | gripper | STS3215 near the elbow | UHMWPE tendon in a Bowden to the hand |
+
+The wrist is singular when pitch is straight (the two roll axes align);
+inverse kinematics must handle that or the home pose should carry an offset.
+A 6-DOF follower needs a 6-DOF leader; a cheap STS3215 leader with the same
+kinematics keeps the current joint-copy teleop working.
+
+## Why STS3215 beyond the shoulder
+
+The 12 V STS3215 (1:345) lists about 30 kg·cm ≈ 2.9 N·m stall for ~55–60 g,
+driver and encoder included, on a bus we already drive. Plan on roughly a third
+of stall (≈ 1 N·m) for sustained holds. It is slow (≈ 5–7 rad/s) and its bus
+loop runs at 50–200 Hz, so it cannot do fast force control on its own.
+
+Fix: make every STS joint a series elastic actuator. A spring between horn and
+output turns each 0.088° servo count into a small, predictable force step, soaks
+up impacts faster than any loop can react, and protects the gearbox. A sensor
+across the spring measures joint torque, which gives collision detection and
+gravity compensation on all distal joints for free.
+
+- Two-way joints (forearm roll, the wrist cables): a pair of opposing
+  preloaded compression springs on a tab, zero in the middle, with a magnetic
+  angle sensor across the deflection. Each spring preloaded by at least the
+  full travel so neither goes slack; hard stops separate from the springs.
+- Gripper (one-way is acceptable): a caged compression spring in the tendon.
+- Sensor: AS5600 for a one-joint test rig only (fixed I2C address 0x36, 12-bit).
+  For the arm use a SPI 14-bit part such as AS5047P or MT6701, about 1365
+  counts over a 30° deflection.
+- Springs in metal. Printed plastic springs creep and have hysteresis, which
+  shows up directly as force error.
+
+## Gripper
+
+STS3215 near the elbow → 2 mm UHMWPE tendon in a PTFE-lined spiral-steel
+Bowden through the forearm tube and the wrist → at the hand: caged compression
+spring → tension load cell → frame anchor, with a pulley on the jaw mechanism
+giving 2:1. Two jaws on one pivot pin (scissor), closed by the tendon and
+opened by a light torsion spring on the pin. TPU (95A) Fin Ray fingers bolted
+to rigid jaw bases so stiffness can be swapped.
+
+- The load cell reads true tension downstream of all Bowden friction, so
+  friction (30–40 % with 180° of total bend) and cable creep cost no accuracy.
+- Load cell must survive stall tension (≈ 200–300 N on a 10 mm drum): use a
+  20–50 kg bar cell with a 24-bit ADC (NAU7802 at 320 SPS or ADS1220; the HX711
+  is too slow) and cap servo torque in register 48 as a backstop.
+- The return spring is in parallel and cannot replace the series spring.
+- Run the gripper servo on its own bus from the hand MCU so the force loop
+  closes locally at several hundred Hz; the PC sends grip force or jaw angle.
+- Catching: pre-close to just wider than the object so the final close is
+  short; the spring and TPU fingers absorb the first milliseconds of impact.
+- Bowden physics: the sheath carries compression equal to the tendon tension,
+  the two cancel at every bend, so the loop stays slack and exerts no torque
+  on the joints it crosses. Needs compression-resistant housing and metal end
+  ferrules in rigid pockets.
+
+## One cable, one drum design
+
+Standard tendon: **2 mm UHMWPE 12-strand single braid, SK78 or SK99**
+(Marlow D12, Liros D-Pro, or equivalent; not coated fishing braid).
+Breaking strength about 350–450 kg; working loads well under 25 % keep creep
+small. Pre-stretch under load before installing.
+
+Why not steel for the elbow: at equal diameter steel 7×19 is ~2× stiffer,
+but it needs drums ≥ 25–40× its diameter for fatigue life versus ≈ 10× for
+UHMWPE. For a fixed pinion size UHMWPE can be ~2.5× thicker and ends up
+~3× stiffer, lighter, and kind to printed drums.
+
+Drum rules (one parametric generator, build123d or CadQuery, in `src/`):
+
+- Groove diameter ≥ 20 mm (10× cable). Helical groove, pitch ≈ 1.15 d,
+  groove radius ≈ 0.55 d, depth ≈ 0.35 d.
+- Pinion: friction drive, 3–5 wraps, no termination. Drum: sector with both
+  cable ends terminated after 2–3 dead wraps, end through a radial hole into a
+  knot pocket.
+- Tensioning: split drum, two halves rotated apart by a screw and locked.
+  For parallel loops, terminate on a whiffletree rocker so one screw tensions
+  all loops equally.
+- Print axis-vertical, 0.1 mm layers, PA-CF or PETG-CF, solid around the
+  groove. Standard bearings: 6800 and 608.
+
+Elbow capstan: pinion ≥ 40 mm (peak tension at 22 N·m motor torque ≈ 1100 N,
+about 3× margin), elbow drum 80–120 mm. Joint stiffness ≈ 2·EA·r²/L; with
+EA ≈ 90 kN, r = 50 mm, L = 0.5 m that is ≈ 900 N·m/rad, a first wobble mode
+near 15 Hz with ≈ 0.5 kg at the tip. Closing the motor loop on a joint-side
+encoder as well lets the controller damp that mode. Log lost motion on
+direction reversal (joint encoder vs motor encoder) to detect loosening.
+
+## Structure
+
+Roll-wrapped carbon tubes, not pultruded (pultruded splits under clamps and
+is weak in torsion). Glue into sleeves 1.5–2× OD long; never pinch-clamp.
+
+| Tube | Size | Why |
+|---|---|---|
+| Upper arm | 32 × 30 mm (1 mm wall), ~0.45 m | ≈ 1 mm tip sag at 20 N over 0.5 m, ~70 g |
+| Forearm | 25 × 23 mm (1 mm wall), ~0.40 m | 23 mm bore carries the Bowden, two wrist tendons and wiring, ~45 g |
+
+Tubes are sized by stiffness, not strength; stress is a tenth of allowable.
+Joint play and cable stretch will dominate tip error, not tube bending.
+Buy 1 m of each; offcuts become test pieces.
+
+## Payload and reach
+
+Shoulder load depends on the payload's horizontal distance from the shoulder,
+not on arm length, so a 1 m arm working at 0.5 m holds about what a 0.5 m arm
+does at full reach. Assuming GIM8108-8 at ≈ 7.5 N·m continuous (thermal, so
+mount to aluminium) and ≈ 22 N·m peak, moving mass ≈ 0.7 kg:
+
+| Hand distance | Continuous | Brief |
+|---|---|---|
+| 0.5 m | ≈ 0.9 kg | ≈ 3 kg |
+| 1.0 m | ≈ 0.25 kg | ≈ 1.7 kg |
+
+A zero-free-length gravity spring at the shoulder cancels most of the arm's
+own weight (≈ 70 % of continuous torque at full reach) and lifts the 1 m
+figure to ≈ 0.7 kg. It is the most valuable single addition at this length.
+
+For comparison, a 12 V SO-101 holds ≈ 0.3 kg at its 0.2 m mid reach:
+this arm is roughly 7–10× in payload × distance with 2.5× the reach.
+
+## Open directions
+
+- Hollow-bore roll output in the differential wrist so the Bowden passes
+  through the roll axis and only bends at pitch.
+- Elbow gravity spring via the same capstan route as the elbow drive.
+- Variable stiffness: a small servo adjusting series-spring preload.
+- Whether TPU fingers alone give enough compliance to drop the gripper's
+  inline spring (test with the cage swapped for a rigid spacer).
+- Steel-cord PU timing belt as an alternative for the elbow span; check
+  datasheet stiffness against the 2 mm UHMWPE loop.

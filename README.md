@@ -28,3 +28,5 @@ All code is the `robot` package in [src/robot/](src/robot/README.md); no `.py` f
 at the root. `uv run main` is its `main` script (`[project.scripts]` in `pyproject.toml`).
 Tests mirror the package under [tests/](tests/README.md), never next to the code:
 `uv run python -m unittest discover -s tests -p '*_test.py'`.
+
+Design notes for the next, force-controlled 6-DOF arm live in [hardware/](hardware/README.md).

@@ -9,5 +9,6 @@ and nothing imports them.
   readouts. `PORT=8765 uv run python tools/gravity_balance.py`, then open
   http://127.0.0.1:8765/.
 
-Rules: one file per tool, Python only, standard library only, no state
-written anywhere. Keep the numbers in sync with `hardware/arm.md`.
+Rules: one file per tool, Python only, standard library plus
+`robot.arm.params` for the design's numbers (never hard-code them), no state
+written anywhere.

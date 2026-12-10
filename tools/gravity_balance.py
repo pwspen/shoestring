@@ -3,11 +3,25 @@
 Side view of the turret, upper arm, forearm, the elbow rod parallelogram, and
 the two zero-free-length springs that hang from one post above the shoulder
 axis. Sliders set the shoulder and elbow angles; readouts show gravity and
-spring torque on each motor. Numbers match hardware/arm.md.
+spring torque on each motor. Numbers come from robot.arm.params.
 """
 
+import json
 import os
 from http.server import BaseHTTPRequestHandler, HTTPServer
+
+from robot.arm import params as p
+
+PARAMS = {
+    "L1": p.LINK,
+    "L2": p.LINK + p.HAND,
+    "r1": p.CHAIN[1][1].com,  # upper arm COM from the shoulder
+    "r2": p.ELBOW_SPRING / (p.G * sum(link.mass for _, link in p.CHAIN[2:])),
+    "K1": p.SHOULDER_SPRING,  # k·a·b of each spring, N·m
+    "K2": p.ELBOW_SPRING,
+    "a": p.POST,
+    "b": p.POST,
+}
 
 PAGE = r"""<!doctype html>
 <meta charset="utf-8">
@@ -37,13 +51,9 @@ PAGE = r"""<!doctype html>
   from the crank's forward end. Both cables run over pulleys on one post.</p>
 </aside>
 <script>
-const g = 9.81, L1 = 0.55, L2 = 0.55;
-const m1 = 0.55, r1 = 0.45;     // upper arm + elbow cluster, COM from shoulder
-const m2 = 0.26, r2 = 0.50;     // forearm + hand, COM from elbow
+const {L1, L2, r1, r2, K1, K2, a, b} = __PARAMS__;  // see PARAMS below
 const r = 0.06;                 // crank radius
-const a = 0.10, b = 0.10;       // spring attach radius and post height
-const k1 = g * (m1 * r1 + m2 * L1) / (a * b);
-const k2 = g * m2 * r2 / (a * b);
+const k1 = K1 / (a * b), k2 = K2 / (a * b);
 
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 const S = 380, OX = 380, OY = 420;   // px per metre and turret origin
@@ -102,9 +112,9 @@ function draw(phi1Deg, elbowDeg, springs) {
   ctx.fillText('hand', ...px(add(H, phi2, 0.03)));
 
   // torques (N·m), positive = lifting
-  const tg1 = g * (m1 * r1 + m2 * L1) * Math.cos(phi1);
+  const tg1 = K1 * Math.cos(phi1);
   const ts1 = springs ? k1 * a * b * Math.cos(phi1) : 0;
-  const tg2 = g * m2 * r2 * Math.cos(phi2);
+  const tg2 = K2 * Math.cos(phi2);
   const ts2 = springs ? k2 * a * b * Math.cos(phi2) : 0;
   const f = x => x.toFixed(2);
   const row = (n, v, cls = '') => `<tr><td>${n}</td><td class="${cls}">${v}</td></tr>`;
@@ -140,7 +150,7 @@ frame();
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        body = PAGE.encode()
+        body = PAGE.replace("__PARAMS__", json.dumps(PARAMS)).encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))

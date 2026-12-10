@@ -10,7 +10,7 @@ datasheet figures; the point is to show which constraint drove each choice.
   have backlash as long as it is strong and low-friction.
 - Printed parts in PETG only (no PA-CF). Design against creep: low sustained
   stress, thick rims, no press-fits, metal where loads concentrate.
-- About 1 m reach, light distal mass, force control at every joint.
+- About 1.2 m reach, light distal mass, force control at every joint.
 - Delicate, fast grasping (the benchmark: toss an egg and catch it unbroken),
   while still gripping firmly and holding roughly 1 kg at mid reach.
 - Cheap, printable, standardized parts: one cable, one drum design, one
@@ -25,7 +25,7 @@ Six joints plus gripper, roll-pitch-roll spherical wrist:
 | 1 | shoulder pan | GIM8108 | direct |
 | 2 | shoulder lift | GIM8108 | direct |
 | 3 | elbow | GIM8108 on the shoulder turret | push-pull carbon rod inside the upper arm (capstan as fallback) |
-| 4 | forearm roll | STS3215 at the elbow, off-axis | 2:1 capstan onto a drum ring on the tube; tube runs in its own 6807 bearings |
+| 4 | forearm roll | STS3215 at the elbow, off-axis | 2:1 capstan onto a drum ring on the tube; tube runs in its own 6808 bearings |
 | 5 | wrist pitch | STS3215 near the elbow, on the rolling forearm | 2:1 tendon loop to the carrier, see [wrist.md](wrist.md) |
 | 6 | wrist roll | STS3215 near the elbow, on the rolling forearm | 1:1 tendon loop routed over the pitch axis, coupled to pitch in software |
 
@@ -139,10 +139,11 @@ are singular where the rod would lie on the tube. A rod on the tube's axis
 cannot work: the crank pin swings ±50 mm sideways.
 
 - Rod: pultruded carbon **8 × 6 mm** tube (fibres axial; this is where
-  pultruded is right), ≈ 18 g over 0.45 m, pin-to-pin ≈ 0.50 m. Pinned-pinned
-  Euler load ≈ 870 N, 2.3× motor peak, so no mid-span support. Impacts can
+  pultruded is right, and the one carbon part left in the arm), ≈ 19 g over
+  0.46 m, pin-to-pin 0.51 m. Pinned-pinned Euler load ≈ 840 N, 2.3× the
+  motor-peak rod force at mid range, so no mid-span support. Impacts can
   exceed any rod size; they are handled by the backdrivable motor and
-  collision detection, not by the rod. Upgrade to 10 × 8 (≈ 1850 N, +5 g)
+  collision detection, not by the rod. Upgrade to 10 × 8 (≈ 1800 N, +5 g)
   only if the rig shows a problem.
 - Ends: an M6 threaded stud epoxied 30–35 mm into the bore (fills it, no
   centring), M6 rod-end bearing (PHS6, ≈ 27 g) threaded on with a lock nut,
@@ -176,23 +177,26 @@ direction reversal (joint encoder vs motor encoder) to detect loosening.
 
 ## Structure
 
-Roll-wrapped carbon tubes, not pultruded (pultruded splits under short
-clamps and is weak in torsion).
+One tube for both sections, bought at stock length and never cut:
+**1.5 in × 0.035 in wall 6061-T6 aluminium, 1.5 ft long** (38.1 × 0.89 mm,
+457 mm). Aluminium replaced the roll-wrapped carbon tube: at this size it is
+stiffer (EI ≈ 1240 N·m², ≈ 0.7 mm sag at 20 N over 0.5 m, estimate), strong
+in torsion, happy under clamps, drillable and cheap; the price is ≈ 60 g more
+per section (≈ 130 g per tube). The 36 mm bore carries four tendon strands,
+the Bowden and wiring. Only the elbow push-pull rod stays carbon. Buy three:
+one spare doubles as the test piece.
 
-One tube size for both sections: **32 × 30 mm (1 mm wall)**, ~0.45 m upper
-arm and ~0.40 m forearm. Sized by the upper arm's stiffness (≈ 1 mm tip sag at
-20 N over 0.5 m, ~70 g); using it for the forearm too costs ~13 g, gives a
-30 mm bore for four tendon strands, the Bowden and wiring, and means one
-clamp design everywhere. Stress is a tenth of allowable; joint play and
-cable stretch will dominate tip error, not tube bending. Two 0.5 m pieces
-suffice; a third is useful as a test piece.
+Lengths: the tube ends sit ≈ 26 mm from each pivot axis inside the brackets,
+so both links are **0.51 m axis to axis** (shoulder lift to elbow, elbow to
+wrist pitch); hand ≈ 0.15 m; reach ≈ 1.17 m from the shoulder. The elbow rod
+is 0.51 m pin to pin, the same as the upper arm, and the shoulder lift axis
+sits ≈ 0.12 m above the base plate (estimate). These numbers, the masses and
+the motor limits live in `src/robot/arm/params.py`, which the simulator in
+[src/robot/arm/](../src/robot/arm/README.md) and the tools read.
 
-Lengths: shoulder lift axis to elbow axis ≈ 0.50 m (tube ≈ 0.45 m), elbow
-to wrist pitch axis ≈ 0.45 m (tube ≈ 0.40 m), hand ≈ 0.15 m; reach ≈ 1.05 m.
-The rod equals the shoulder-to-elbow axis distance exactly, so cut it last.
-
-Standard stock: 32 × 30 roll-wrapped tube, 8 × 6 pultruded rod, 2 mm UHMWPE,
-6800, 608, 6807 and 623 bearings, 20 × 4 mm aluminium flat bar (laser-cut).
+Standard stock: 1.5 × 0.035 in 6061 tube, 8 × 6 pultruded carbon rod, 2 mm
+UHMWPE, 6800, 608, 6808 and 623 bearings, 20 × 4 mm aluminium flat bar
+(laser-cut).
 
 ## Brackets and assembly
 
@@ -215,16 +219,17 @@ pin or a bolt preload lives.
   (see datasheets/), spreading 22 N·m over a 46 mm radius.
 - **Elbow:** upper-arm side is the fork (608 in each ear), forearm side the
   tongue carrying the 8 mm shaft on flange couplers, the rod lug formed by
-  the same two ears extending behind the pivot, and the 6807 pair for
-  forearm roll. Tube ends within ≈ 20 mm of the pivot axis.
+  the same two ears extending behind the pivot, and the 6808 pair (40 mm
+  bore) for forearm roll on a thin sleeve over the 38.1 mm tube. Tube ends
+  ≈ 26 mm from the pivot axis.
 - Expect PETG cores to be the sacrificial part after a collision; metal
   pins and tubes should survive. Later upgrade for the three main brackets:
   CNC aluminium (≈ $30–60 each) or forged carbon in a printed shell.
 
 Tools, end state: 3D printer, hex drivers, a drill with one printed guide
 (8 or so M3 holes in the tubes), soldering iron for heat-set inserts.
-Removed by design: epoxy (except the rod ends), hacksaw (tubes cut by the
-vendor, bars laser-cut), crimping (board connectors with pre-made leads once
+Removed by design: epoxy (except the rod ends), hacksaw (tubes used at stock
+length, bars laser-cut), crimping (board connectors with pre-made leads once
 the PCB exists). An ST-Link is needed to recover XDrive Minis.
 
 ## Electronics
@@ -257,19 +262,24 @@ and a USB-C cable.
 
 Shoulder load depends on the payload's horizontal distance from the shoulder,
 not on arm length, so a 1 m arm working at 0.5 m holds about what a 0.5 m arm
-does at full reach. Assuming GIM8108-8 at ≈ 7.5 N·m continuous (thermal, so
-mount to aluminium) and ≈ 22 N·m peak, moving mass ≈ 0.7 kg:
+does at full reach. With the arm's own weight cancelled by the springs below,
+the GIM8108-8's ≈ 7.5 N·m continuous (thermal, so mount to aluminium) and
+≈ 22 N·m peak all go to payload:
 
 | Hand distance | Continuous | Brief |
 |---|---|---|
-| 0.5 m | ≈ 0.9 kg | ≈ 3 kg |
-| 1.0 m | ≈ 0.25 kg | ≈ 1.7 kg |
+| 0.5 m | ≈ 1.5 kg | ≈ 4.5 kg |
+| 1.0 m | ≈ 0.75 kg | ≈ 2.2 kg |
+
+Without the springs subtract the self-weight, ≈ 6.3 N·m at full stretch.
 
 ### Gravity balance (in v1)
 
-Self-weight at full horizontal stretch is ≈ 5.3 N·m, about 70 % of the
-lift motor's continuous rating. Two zero-free-length springs on the turret
-cancel it at every angle (see [gravity-balance.plot.json](gravity-balance.plot.json)):
+Moving mass is ≈ 1.1 kg (estimate: two 130 g tubes, four servos, brackets,
+wrist and hand); its torque at full horizontal stretch is ≈ 6.3 N·m, about
+85 % of the lift motor's continuous rating. Two zero-free-length springs on
+the turret cancel it at every angle (see
+[gravity-balance.plot.json](gravity-balance.plot.json)):
 
 - A spring from a point at distance a on the link to a post at height b
   directly above the pivot gives torque k·a·b·sin θ, the same shape as
@@ -277,23 +287,23 @@ cancel it at every angle (see [gravity-balance.plot.json](gravity-balance.plot.j
   free length is realised with a cable over a small pulley at the post to an
   extension spring anchored further along the turret, pretension adjustable.
 - **Shoulder spring** on the aluminium hub: balances the upper arm plus
-  everything beyond the elbow as a point mass there, ≈ 3.8 N·m; with
-  a = b = 100 mm, k ≈ 0.38 N/mm, peak ≈ 75 N.
+  everything beyond the elbow as a point mass there, ≈ 4.7 N·m; with
+  a = b = 100 mm, k ≈ 0.47 N/mm, peak ≈ 95 N.
 - **Elbow spring** on the elbow motor's crank at the shoulder: the
   parallelogram keeps that crank parallel to the forearm, so the same
-  geometry on the crank balances the forearm and hand (≈ 1.5 N·m,
-  k ≈ 0.15 N/mm) with nothing added to the arm. This is a reason to keep
+  geometry on the crank balances the forearm and hand (≈ 1.7 N·m,
+  k ≈ 0.17 N/mm) with nothing added to the arm. This is a reason to keep
   the 1:1 rod drive.
 - Anchors in aluminium only: the springs load the structure permanently.
   Tune by reading near-zero holding current with each link horizontal.
 - Balances the arm's own weight only; payload and inertia still cost torque
   (by design). A balanced arm floats when unpowered: plan a park pose.
 
-Continuous payload at full stretch rises from ≈ 0.2 kg to ≈ 0.6 kg, and
+Continuous payload at full stretch rises from ≈ 0.1 kg to ≈ 0.65 kg, and
 the lift motor runs cool when parked extended.
 
 For comparison, a 12 V SO-101 holds ≈ 0.3 kg at its 0.2 m mid reach:
-this arm is roughly 7–10× in payload × distance with 2.5× the reach.
+this arm is roughly 10× in payload × distance with 2.5× the reach.
 
 ## Open directions
 

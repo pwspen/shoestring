@@ -6,6 +6,8 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "lerobot[feetech]>=0.7.0",
+    "newton>=1.8.0",
+    "rerun-sdk>=0.44,<0.45",
 ]
 
 [tool.pyright]

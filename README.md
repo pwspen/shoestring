@@ -7,6 +7,7 @@ uv run main setup      # once: unplug the leader when asked, ports are saved to 
 uv run main calibrate  # once per arm
 uv run main            # teleoperate (Ctrl+C to stop), --fps N to change the loop rate
 uv run main demo       # dashboard with a fake arm, no hardware needed
+uv run main sim        # dashboard on the next arm, simulated in Newton, viewed in rerun
 ```
 
 While teleoperating, a dashboard runs at http://127.0.0.1:8000/: a live 3D view of
@@ -29,4 +30,5 @@ at the root. `uv run main` is its `main` script (`[project.scripts]` in `pyproje
 Tests mirror the package under [tests/](tests/README.md), never next to the code:
 `uv run python -m unittest discover -s tests -p '*_test.py'`.
 
-Design notes for the next, force-controlled 6-DOF arm live in [hardware/](hardware/README.md).
+Design notes for the next, force-controlled 6-DOF arm live in [hardware/](hardware/README.md);
+its numbers and simulator in [src/robot/arm/](src/robot/arm/README.md).

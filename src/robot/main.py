@@ -5,10 +5,11 @@ Usage:
     uv run main calibrate  # calibrate both arms (once)
     uv run main            # teleoperate, dashboard at http://127.0.0.1:8000/
     uv run main demo       # dashboard with a fake arm, no hardware needed
+    uv run main sim        # dashboard on the next arm simulated in Newton + rerun
 With the dashboard, the loop runs in a child process it can stop and restart.
-Options for teleop / demo: --fps N, --port N, --no-dashboard, --no-viewer,
+Options for teleop / demo / sim: --fps N, --port N, --no-dashboard, --no-viewer,
     --log FILE.csv, --load-limit PCT (0 disables), --grip-limit PCT;
-    teleop only: --grip-overshoot PCT
+    teleop only: --grip-overshoot PCT; sim only: --payload KG, --rrd FILE, --no-rerun
 """
 
 import argparse
@@ -174,6 +175,13 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
         default=10,
         help="let the follower gripper close this %% of its range past calibration",
     )
+    parser.add_argument(
+        "--payload", type=float, default=0.0, help="sim: kg held at the fingertips"
+    )
+    parser.add_argument(
+        "--rrd", type=Path, help="sim: also record the rerun stream here"
+    )
+    parser.add_argument("--no-rerun", action="store_true", help="sim: no rerun viewer")
     # Set by the supervisor on the child it runs.
     parser.add_argument("--supervised", action="store_true", help=argparse.SUPPRESS)
     return parser.parse_args(argv)
@@ -278,16 +286,35 @@ def demo(args: argparse.Namespace) -> None:
     control_loop(bus, bus.read, bus.send, args)
 
 
+def sim(args: argparse.Namespace) -> None:
+    from robot.arm.sim import SimBus  # newton takes a moment to import
+
+    viewer = None
+    if not args.no_rerun:
+        import newton
+
+        viewer = newton.viewer.ViewerRerun(
+            serve_web_viewer=False, record_to_rrd=str(args.rrd) if args.rrd else None
+        )
+    bus = SimBus(args.payload, viewer)
+    try:
+        control_loop(bus, bus.read, bus.send, args)
+    finally:
+        if viewer:
+            viewer.close()
+
+
 def run(command: str, argv: list[str]) -> None:
     """Run the loop here without a dashboard, else under a supervisor."""
     args = loop_args(command, argv)
     if args.supervised or args.no_dashboard:
-        {"teleop": teleop, "demo": demo}[command](args)
+        {"teleop": teleop, "demo": demo, "sim": sim}[command](args)
         return
     if command == "teleop":
         resolve_ports()  # here, so first-time setup can prompt in the terminal
     child = [sys.executable, "-m", "robot.main", command, *argv]
-    files = {} if args.no_viewer else viewer_files()
+    # The 3D view is the SO-100; the simulated arm is drawn by rerun instead.
+    files = {} if args.no_viewer or command == "sim" else viewer_files()
     try:
         supervisor = Supervisor(
             [*child, "--supervised"],
@@ -311,6 +338,7 @@ def main() -> None:
         "calibrate": lambda _: calibrate(),
         "teleop": lambda argv: run("teleop", argv),
         "demo": lambda argv: run("demo", argv),
+        "sim": lambda argv: run("sim", argv),
     }
     if command not in commands:
         sys.exit(__doc__)

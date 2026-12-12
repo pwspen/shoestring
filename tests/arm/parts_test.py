@@ -37,6 +37,21 @@ class PartsTest(unittest.TestCase):
         self.assertAlmostEqual(tensor[0][0], 2 * two[0].inertia[0])
         self.assertAlmostEqual(tensor[0][1], 0.0)
 
+    def test_assembly_lumps_the_rod_drive_or_keeps_it(self):
+        lumped, tree = parts.assembly(ARM)
+        closed, hinges = parts.assembly(ARM, closed=True)
+        self.assertEqual(len(tree), len(ARM.joints))
+        self.assertEqual(len(hinges), len(ARM.joints) + 3)
+        self.assertEqual([h.name for h in hinges if h.closes], ["elbow_flex_lug"])
+        self.assertFalse(next(h for h in hinges if h.name == "elbow_flex").driven)
+        total = lambda bodies: sum(s.mass for solids in bodies.values() for s in solids)
+        self.assertAlmostEqual(total(lumped), total(closed), places=9)
+        rod = closed["elbow_flex_rod"]
+        self.assertAlmostEqual(
+            sum(s.mass for s in rod), 2 * 0.027 + rod[0].mass, places=9
+        )
+        self.assertAlmostEqual(rod[0].mass, 0.019, places=2)  # 8 x 6 carbon over 0.46 m
+
     def test_balance(self):
         shoulder, elbow = parts.balance(ARM)
         self.assertGreater(shoulder, elbow)

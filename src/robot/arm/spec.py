@@ -69,6 +69,19 @@ class Link:
 
 
 @dataclass(frozen=True)
+class Drive:
+    """A push-pull rod parallelogram: the motor two links up turns a crank on
+    the previous joint's axis, a rod parallel to the link between carries the
+    motion to a lug behind this joint's pivot, 1:1 at every angle."""
+
+    crank: float  # crank and lug radius
+    offset: float  # the rod's plane, sideways from the arm's
+    rod: tuple[float, float]  # tube outer and inner diameter
+    rod_end: float  # mass of each rod-end bearing
+    material: str = "carbon"
+
+
+@dataclass(frozen=True)
 class Joint:
     name: str  # as the dashboard and limiter know it
     link: str  # the link it moves
@@ -78,6 +91,7 @@ class Joint:
     ratio: float = 1.0  # actuator turns per joint turn
     series: bool = False  # behind a series spring, driven by a tendon
     coupled: str | None = None  # this joint's tendon also wraps that joint's axis
+    drive: Drive | None = None  # driven remotely through a rod parallelogram
 
     @property
     def centre(self) -> float:
@@ -117,6 +131,8 @@ class Arm:
                 raise SpecError(
                     f"{joint.name}: coupled to unknown joint {joint.coupled}"
                 )
+            if joint.drive and self.joints.index(joint) < 2:
+                raise SpecError(f"{joint.name}: a rod drive needs two joints before it")
 
     @property
     def index(self) -> dict[str, int]:

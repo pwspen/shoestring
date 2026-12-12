@@ -14,17 +14,15 @@ from robot.arm import parts, spec
 
 ARM = spec.load()
 SPRINGS = parts.balance(ARM)
+BODIES = parts.assembly(ARM)[0]
 FOREARM_CHAIN = [ARM.link_of(j) for j in ARM.joints[2:]]
 
 PARAMS = {
     "L1": ARM.links["upper_arm"].length,
     "L2": sum(link.length for link in FOREARM_CHAIN),
-    "r1": parts.mass_properties(parts.solids(ARM, ARM.links["upper_arm"]))[1][0],
+    "r1": parts.mass_properties(BODIES["upper_arm"])[1][0],
     "r2": SPRINGS[1]
-    / (
-        9.81
-        * sum(parts.mass_properties(parts.solids(ARM, l))[0] for l in FOREARM_CHAIN)
-    ),
+    / (9.81 * sum(parts.mass_properties(BODIES[j.link])[0] for j in ARM.joints[2:])),
     "K1": SPRINGS[0],  # k·a·b of each spring, N·m
     "K2": SPRINGS[1],
     "a": ARM.arm.post,

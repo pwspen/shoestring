@@ -11,8 +11,9 @@ class CadTest(unittest.TestCase):
         out = cad.script(ARM)
         json.dumps(out)  # a batch file
         commands = [step["command"] for step in out["commands"]]
-        self.assertEqual(commands.count("component.create"), len(ARM.joints) + 1)
-        self.assertEqual(commands.count("joint.as_built"), len(ARM.joints))
+        self.assertEqual(
+            commands.count("component.create"), len(ARM.joints) + 3
+        )  # base, crank, rod
         # Materials per density: nominal ones plus one per lump with a set mass.
         created = [
             s["params"] for s in out["commands"] if s["command"] == "material.create"
@@ -24,10 +25,17 @@ class CadTest(unittest.TestCase):
             if s["command"] == "material.assign"
         }
         self.assertEqual(assigned, {m["name"] for m in created})
-        solids = sum(len(parts.solids(ARM, ARM.link_of(j))) for j in ARM.joints)
-        self.assertEqual(out["expect"]["bodies"], solids + 1)
-        # Three round motors; two tubes and four bracket cores, each with its bore.
-        self.assertEqual(commands.count("solid.cylinder"), 3 + 2 * (2 + 4))
+        bodies, hinges = parts.assembly(ARM, closed=True)
+        self.assertEqual(out["expect"]["bodies"], sum(map(len, bodies.values())) + 1)
+        # Three round motors; two tubes, four bracket cores and the rod, each with its bore.
+        self.assertEqual(commands.count("solid.cylinder"), 3 + 2 * (2 + 4 + 1))
+        self.assertEqual(commands.count("joint.as_built"), len(hinges))
+        self.assertEqual(commands.count("joint.limits"), len(ARM.joints))
+        # Limits come after every joint, so the loop closes at the zero pose first.
+        self.assertGreater(
+            commands.index("joint.limits"),
+            max(i for i, c in enumerate(commands) if c == "joint.as_built"),
+        )
 
     def test_joints_sit_at_the_zero_pose(self):
         joints = [
@@ -39,4 +47,7 @@ class CadTest(unittest.TestCase):
         self.assertEqual(joints[1]["at"]["point"], [0.0, 0.0, 120.0])
         self.assertEqual(joints[2]["at"]["point"], [510.0, 0.0, 120.0])
         self.assertEqual(joints[4]["at"]["point"], [1020.0, 0.0, 120.0])
-        self.assertEqual(joints[2]["limits"], [[15.0, 135.0]])
+        lug = next(j for j in joints if j["name"] == "elbow_flex_lug")
+        self.assertEqual(
+            lug["at"]["point"], [450.0, -40.0, 120.0]
+        )  # behind the elbow, beside the arm

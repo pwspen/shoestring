@@ -29,5 +29,12 @@ class SpecTest(unittest.TestCase):
             load_text(good.replace("post = 0.10", 'post = "10 cm"'))
         with self.assertRaisesRegex(spec.SpecError, "unknown link"):
             load_text(good.replace('link = "jaw"', 'link = "claw"'))
+        with self.assertRaisesRegex(spec.SpecError, "two joints before"):
+            load_text(
+                good.replace(
+                    'name = "shoulder_pan"',
+                    'name = "shoulder_pan"\ndrive = { crank = 0.06, offset = -0.04, rod = [0.008, 0.006], rod_end = 0.027 }',
+                )
+            )
         with self.assertRaisesRegex(spec.SpecError, "expected 3 values"):
             load_text(good.replace("axis = [0, 0, 1]", "axis = [0, 1]", 1))

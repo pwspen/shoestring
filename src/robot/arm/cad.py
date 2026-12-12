@@ -1,6 +1,7 @@
-"""Compile the spec to a SolidCraft command script: one component per link
+"""Compile the spec to a SolidCraft command script: one component per body
 holding its solids, materials with the spec's densities, and as-built
-revolute joints named like the spec's, all at the zero pose in millimetres.
+revolute joints named like the spec's (rod drives as real closed loops), all
+at the zero pose in millimetres.
 
 The script is a batch for SolidCraft's MCP `batch` tool or `solidcraft-cli
 run`. It is regenerated from arm.toml, never edited: the TOML is the
@@ -13,7 +14,7 @@ from pathlib import Path
 from robot.arm import parts
 from robot.arm.spec import Arm, Vec
 
-BASE = "base"  # the grounded plate the turret pans on
+BASE = parts.WORLD  # the grounded plate the turret pans on
 PLATE = (0.20, 0.20, 0.01)
 MM = 1000.0
 
@@ -30,9 +31,7 @@ def _solid_steps(body: str, solid: parts.Solid, origin: Vec) -> list[dict]:
         x, y, z = _mm(solid.size)
         params = {"length": x, "width": y, "height": z, "center": _mm(centre)}
         return [{"command": "solid.box", "params": params | common}]
-    outer, inner, length = (
-        solid.size if solid.shape == "tube" else (solid.size[0], 0.0, solid.size[1])
-    )
+    outer, inner, length = solid._round
     axis = parts.AXES[solid.axis]
 
     def cylinder(radius: float, length: float) -> dict:
@@ -41,7 +40,7 @@ def _solid_steps(body: str, solid: parts.Solid, origin: Vec) -> list[dict]:
         return {
             "radius": round(radius * MM, 3),
             "height": round(length * MM, 3),
-            "base": _mm(tuple(base)),  # type: ignore[arg-type]
+            "base": _mm(tuple(base)),
             "axis": solid.axis.upper(),
         }
 
@@ -62,84 +61,84 @@ def _material(arm: Arm, solid: parts.Solid) -> str:
 
 
 def script(arm: Arm) -> dict:
-    steps: list[dict] = []
-    components: list[
-        tuple[str, list[tuple[str, str]]]
-    ] = []  # component, [(body, material)]
-    materials: dict[str, tuple[str, float]] = {}  # name: (colour, g/cm³)
-
+    bodies, hinges = parts.assembly(arm, closed=True)
     alu = arm.materials["aluminium"].density
     plate = parts.Solid(
         "plate", "box", PLATE, (0, 0, -PLATE[2] / 2), "z", "aluminium", alu
     )
-    origin: Vec = (0.0, 0.0, 0.0)
-    expected_volume = 0.0
-    for component, link in [(BASE, None)] + [
-        (j.link, arm.link_of(j)) for j in arm.joints
-    ]:
-        bodies = []
-        for solid in [plate] if link is None else parts.solids(arm, link):
+    bodies = {BASE: [plate]} | bodies
+
+    # Where each body's frame sits at the zero pose: along the tree's hinges.
+    origins: dict[str, Vec] = {BASE: (0.0, 0.0, 0.0)}
+    for h in hinges:
+        if not h.closes:
+            at, child_at = origins[h.parent], h.child_at
+            origins[h.child] = tuple(at[k] + h.at[k] - child_at[k] for k in range(3))  # type: ignore[assignment]
+
+    steps: list[dict] = []
+    materials: dict[str, tuple[str, float]] = {}  # name: (colour, g/cm³)
+    assigned: dict[str, list[tuple[str, str]]] = {}  # component: [(body, material)]
+    volume = 0.0
+    for component, solids in bodies.items():
+        assigned[component] = []
+        for solid in solids:
             body = f"{component}.{solid.name}"
-            steps += _solid_steps(body, solid, origin)
+            steps += _solid_steps(body, solid, origins[component])
             material = _material(arm, solid)
             materials[material] = (
                 arm.materials[solid.material].color,
                 solid.density / 1000,
             )
-            bodies.append((body, material))
-            expected_volume += solid.volume
-        components.append((component, bodies))
-        if link:
-            origin = tuple(origin[k] + link.end[k] for k in range(3))  # type: ignore[assignment]
-
+            assigned[component].append((body, material))
+            volume += solid.volume
     for name, (color, density) in sorted(materials.items()):
         params = {"name": name, "density_g_cm3": round(density, 4), "color": color}
         steps.insert(0, {"command": "material.create", "params": params})
 
-    for component, bodies in components:
+    for component, named in assigned.items():
         steps.append(
             {
                 "command": "component.create",
                 "params": {"name": component, "activate": False},
             }
         )
-        for material in sorted({m for _, m in bodies}):
-            named = [b for b, m in bodies if m == material]
+        for material in sorted({m for _, m in named}):
+            bodies_of = [b for b, m in named if m == material]
             steps.append(
                 {
                     "command": "material.assign",
-                    "params": {"bodies": named, "material": material},
+                    "params": {"bodies": bodies_of, "material": material},
                 }
             )
         steps.append(
             {
                 "command": "component.move_bodies",
-                "params": {"bodies": [b for b, _ in bodies], "component": component},
+                "params": {"bodies": [b for b, _ in named], "component": component},
             }
         )
 
-    origin, parent = (0.0, 0.0, 0.0), BASE
-    for joint in arm.joints:
-        at = {
-            "occurrence": f"{joint.link}:1",
-            "point": _mm(origin),
-            "z": list(joint.axis),
-        }
+    # Joints at the zero pose first, limits after: a limit that excludes zero
+    # moves the part, and a loop must be closed before anything moves.
+    for h in hinges:
+        point = tuple(origins[h.parent][k] + h.at[k] for k in range(3))
+        at = {"occurrence": f"{h.child}:1", "point": _mm(point), "z": list(h.axis)}
         params = {
             "type": "revolute",
-            "a": parent,
-            "b": joint.link,
+            "a": h.parent,
+            "b": h.child,
             "at": at,
-            "limits": [list(joint.range)],
-            "name": joint.name,
+            "name": h.name,
         }
         steps.append({"command": "joint.as_built", "params": params})
-        link = arm.link_of(joint)
-        origin = tuple(origin[k] + link.end[k] for k in range(3))  # type: ignore[assignment]
-        parent = joint.link
+    for h in hinges:
+        if h.range:
+            params = {"joint": h.name, "min": h.range[0], "max": h.range[1]}
+            steps.append({"command": "joint.limits", "params": params})
 
-    bodies = sum(len(b) for _, b in components)
-    expect = {"volume_mm3": round(expected_volume * MM**3, 1), "bodies": bodies}
+    expect = {
+        "volume_mm3": round(volume * MM**3, 1),
+        "bodies": sum(map(len, bodies.values())),
+    }
     return {"commands": steps, "expect": expect}
 
 

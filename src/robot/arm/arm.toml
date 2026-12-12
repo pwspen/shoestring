@@ -96,12 +96,13 @@ axis = [0, -1, 0]
 range = [-60, 120]
 motor = "gim8108"
 
-[[joints]]
+[[joints]]  # motor on the turret, crank beside the shoulder, 8 x 6 carbon rod
 name = "elbow_flex"
 link = "elbow_hub"
 axis = [0, 1, 0]
 range = [15, 135]
 motor = "gim8108"
+drive = { crank = 0.06, offset = -0.04, rod = [0.008, 0.006], rod_end = 0.027 }
 
 [[joints]]  # 2:1 capstan onto the drum ring, behind a series spring
 name = "forearm_roll"

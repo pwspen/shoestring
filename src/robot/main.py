@@ -6,6 +6,7 @@ Usage:
     uv run main            # teleoperate, dashboard at http://127.0.0.1:8000/
     uv run main demo       # dashboard with a fake arm, no hardware needed
     uv run main sim        # dashboard on the next arm simulated in Newton + rerun
+    uv run main cad [FILE] # compile the arm spec to a SolidCraft script (build/arm.json)
 With the dashboard, the loop runs in a child process it can stop and restart.
 Options for teleop / demo / sim: --fps N, --port N, --no-dashboard, --no-viewer,
     --log FILE.csv, --load-limit PCT (0 disables), --grip-limit PCT;
@@ -296,12 +297,21 @@ def sim(args: argparse.Namespace) -> None:
         viewer = newton.viewer.ViewerRerun(
             serve_web_viewer=False, record_to_rrd=str(args.rrd) if args.rrd else None
         )
-    bus = SimBus(args.payload, viewer)
+    bus = SimBus(payload=args.payload, viewer=viewer)
     try:
         control_loop(bus, bus.read, bus.send, args)
     finally:
         if viewer:
             viewer.close()
+
+
+def cad(argv: list[str]) -> None:
+    """Compile the arm spec to a SolidCraft command script."""
+    from robot.arm import cad, spec
+
+    path = Path(argv[0]) if argv else Path("build/arm.json")
+    expect = cad.write(spec.load(), path)
+    print(f"{path}: {expect['bodies']} bodies, {expect['volume_mm3']:.0f} mm³ expected")
 
 
 def run(command: str, argv: list[str]) -> None:
@@ -339,6 +349,7 @@ def main() -> None:
         "teleop": lambda argv: run("teleop", argv),
         "demo": lambda argv: run("demo", argv),
         "sim": lambda argv: run("sim", argv),
+        "cad": cad,
     }
     if command not in commands:
         sys.exit(__doc__)

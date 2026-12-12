@@ -1,5 +1,6 @@
-"""The arm of params.py as a Newton rigid-body model: seven revolute joints on a
-fixed base, each link a rod of its lumped masses, drawn as a tube.
+"""The spec as a Newton rigid-body model: a chain of revolute joints on a fixed
+base, each link's mass, centre and inertia summed from its solids, which are
+also drawn.
 """
 
 # Newton types its arrays Optional/float32 and its vec and transform aliases
@@ -11,47 +12,48 @@ import math
 import newton
 import warp as wp
 
-from robot.arm import params as p
+from robot.arm import parts, spec
 
-TUBE_RADIUS = p.TUBE.outer / 2
-ALONG_X = wp.quat_from_axis_angle(wp.vec3(0.0, 1.0, 0.0), math.pi / 2)
-
-
-def _inertia(link: p.Link) -> wp.mat33:
-    """Diagonal inertia about the centre of mass, treating the link as a rod."""
-    axial = link.mass * TUBE_RADIUS**2
-    across = axial / 2 + sum(b.mass * (b.at - link.com) ** 2 for b in link.bodies)
-    for body in link.bodies:  # the tube's own mass is spread along its length
-        if body.mass == p.TUBE.mass:
-            across += body.mass * p.TUBE.length**2 / 12
-    return wp.mat33(axial, 0, 0, 0, across, 0, 0, 0, across)
+# Newton's cylinders stand along z; turn them onto the solid's axis.
+TURN = {
+    "x": wp.quat_from_axis_angle(wp.vec3(0.0, 1.0, 0.0), math.pi / 2),
+    "y": wp.quat_from_axis_angle(wp.vec3(1.0, 0.0, 0.0), -math.pi / 2),
+    "z": wp.quat_identity(),
+}
 
 
-def build(payload: float = 0.0) -> newton.Model:
+def build(arm: spec.Arm | None = None, payload: float = 0.0) -> newton.Model:
     """The arm at its range centres, with `payload` kg at the fingertips."""
+    arm = arm or spec.load()
     builder = newton.ModelBuilder(up_axis=newton.Axis.Z)
     visual = newton.ModelBuilder.ShapeConfig(density=0.0, has_shape_collision=False)
     parent, at, joints = -1, wp.transform_identity(), []
-    for joint, link in p.CHAIN:
-        along = wp.vec3(*link.end)
-        unit = along / link.length if link.length else wp.vec3(1.0, 0.0, 0.0)
-        extra = payload if link.name == "hand" else 0.0
+    for joint in arm.joints:
+        link = arm.link_of(joint)
+        solids = parts.solids(arm, link)
+        mass, com, tensor = parts.mass_properties(solids)
         body = builder.add_link(
-            mass=link.mass + extra,
-            com=unit * link.com,
-            inertia=_inertia(link),
-            label=link.name,
+            mass=mass + (payload if joint.link == "hand" else 0.0),
+            com=wp.vec3(*com),
+            inertia=wp.mat33(*(x for row in tensor for x in row)),
+            label=joint.link,
         )
-        if link.length:
-            builder.add_shape_capsule(
-                body,
-                xform=wp.transform(
-                    along * 0.5, ALONG_X if along[0] else wp.quat_identity()
-                ),
-                radius=TUBE_RADIUS,
-                half_height=link.length / 2,
-                cfg=visual,
-            )
+        for solid in solids:
+            xform = wp.transform(wp.vec3(*solid.at), TURN[solid.axis])
+            if solid.shape == "box":
+                hx, hy, hz = (s / 2 for s in solid.size)
+                builder.add_shape_box(
+                    body, xform=xform, hx=hx, hy=hy, hz=hz, cfg=visual
+                )
+            else:
+                length = solid.size[2] if solid.shape == "tube" else solid.size[1]
+                builder.add_shape_cylinder(
+                    body,
+                    xform=xform,
+                    radius=solid.size[0],
+                    half_height=length / 2,
+                    cfg=visual,
+                )
         joints.append(
             builder.add_joint_revolute(
                 parent,
@@ -66,8 +68,8 @@ def build(payload: float = 0.0) -> newton.Model:
                 label=joint.name,
             )
         )
-        parent, at = body, wp.transform(along, wp.quat_identity())
+        parent, at = body, wp.transform(wp.vec3(*link.end), wp.quat_identity())
     builder.add_articulation(joints)
     model = builder.finalize(device="cpu")
-    model.joint_q.assign([joint.centre for joint, _ in p.CHAIN])
+    model.joint_q.assign([joint.centre for joint in arm.joints])
     return model

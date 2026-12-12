@@ -8,6 +8,7 @@ uv run main calibrate  # once per arm
 uv run main            # teleoperate (Ctrl+C to stop), --fps N to change the loop rate
 uv run main demo       # dashboard with a fake arm, no hardware needed
 uv run main sim        # dashboard on the next arm, simulated in Newton, viewed in rerun
+uv run main cad        # compile the next arm's spec to a SolidCraft script
 ```
 
 While teleoperating, a dashboard runs at http://127.0.0.1:8000/: a live 3D view of

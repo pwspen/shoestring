@@ -3,25 +3,29 @@ import unittest
 
 import newton
 
-from robot.arm import params as p
+from robot.arm import parts, spec
 from robot.arm.model import build
+
+ARM = spec.load()
 
 
 class ModelTest(unittest.TestCase):
     def test_layout(self):
-        model = build()
-        self.assertEqual(model.joint_dof_count, len(p.CHAIN))
-        self.assertEqual(model.body_count, len(p.CHAIN))
-        masses = model.body_mass.numpy()
-        for (_, link), mass in zip(p.CHAIN, masses):
-            self.assertAlmostEqual(mass, link.mass, places=3)
+        model = build(ARM)
+        self.assertEqual(model.joint_dof_count, len(ARM.joints))
+        self.assertEqual(model.body_count, len(ARM.joints))
+        for joint, mass in zip(ARM.joints, model.body_mass.numpy()):
+            expected, _, _ = parts.mass_properties(
+                parts.solids(ARM, ARM.link_of(joint))
+            )
+            self.assertAlmostEqual(mass, expected, places=3)
 
     def test_stretched_pose_reaches(self):
-        model = build(payload=0.5)
+        model = build(ARM, payload=0.5)
         self.assertAlmostEqual(model.body_mass.numpy()[5], 0.1 + 0.5, places=3)
         model.joint_q.zero_()
         state = model.state()
         newton.eval_fk(model, model.joint_q, model.joint_qd, state)
         jaw = state.body_q.numpy()[-1][:3]
-        self.assertAlmostEqual(jaw[0], p.REACH - 0.05, places=3)
-        self.assertAlmostEqual(jaw[2], p.SHOULDER_HEIGHT, places=3)
+        self.assertAlmostEqual(jaw[0], ARM.reach - ARM.links["jaw"].length, places=3)
+        self.assertAlmostEqual(jaw[2], ARM.arm.shoulder_height, places=3)

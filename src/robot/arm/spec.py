@@ -1,0 +1,185 @@
+"""The arm's specification: arm.toml's schema as dataclasses, a strict loader,
+and the kinematic chain. SI units; the TOML's ranges are degrees.
+
+The TOML is the design; this module says what it may contain. Geometry made
+from it lives in parts.py, the compile targets in cad.py and model.py.
+"""
+
+import functools
+import math
+import tomllib
+from dataclasses import dataclass, is_dataclass
+from pathlib import Path
+from types import UnionType
+from typing import Any, get_args, get_origin, get_type_hints
+
+DEFAULT = Path(__file__).with_name("arm.toml")
+Vec = tuple[float, float, float]
+
+
+class SpecError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class Material:
+    density: float  # kg/m³
+    color: str
+
+
+@dataclass(frozen=True)
+class Tube:
+    outer: float
+    wall: float
+    length: float
+    material: str
+
+
+@dataclass(frozen=True)
+class Motor:
+    peak: float  # N·m at the output; a servo's stall torque
+    continuous: float  # N·m it holds without overheating
+    speed: float  # rad/s, no load
+    mass: float
+    size: tuple[float, ...]  # (diameter, length) for a round motor, else a box
+
+
+@dataclass(frozen=True)
+class Part:
+    """A solid on a link: a motor by name, or a box, centred `at` in the link frame."""
+
+    at: Vec
+    motor: str | None = None
+    box: Vec | None = None
+    axis: str = "x"  # a round motor's axis
+    material: str | None = None
+    mass: float | None = None  # overrides the material's density
+
+
+@dataclass(frozen=True)
+class Link:
+    end: Vec = (0.0, 0.0, 0.0)  # where the next joint sits, in the link frame
+    tube: bool = False  # the standard tube runs along +x from the first bracket
+    brackets: tuple[float, ...] = ()  # sandwich brackets at these x positions
+    parts: tuple[Part, ...] = ()
+
+    @property
+    def length(self) -> float:
+        return math.hypot(*self.end)
+
+
+@dataclass(frozen=True)
+class Joint:
+    name: str  # as the dashboard and limiter know it
+    link: str  # the link it moves
+    axis: Vec  # in the parent link's frame
+    range: tuple[float, float]  # degrees
+    motor: str
+    ratio: float = 1.0  # actuator turns per joint turn
+    series: bool = False  # behind a series spring, driven by a tendon
+    coupled: str | None = None  # this joint's tendon also wraps that joint's axis
+
+    @property
+    def centre(self) -> float:
+        return math.radians(sum(self.range) / 2)
+
+
+@dataclass(frozen=True)
+class General:
+    shoulder_height: float
+    bracket: float
+    clamp: float
+    bar: tuple[float, float]
+    post: float
+    series_stiffness: float
+
+
+@dataclass(frozen=True)
+class Arm:
+    arm: General
+    materials: dict[str, Material]
+    tube: Tube
+    motors: dict[str, Motor]
+    links: dict[str, Link]
+    joints: tuple[Joint, ...]
+
+    def __post_init__(self) -> None:
+        names = [joint.name for joint in self.joints]
+        if len(set(names)) != len(names):
+            raise SpecError("joint names repeat")
+        for joint in self.joints:
+            for what, table in (("link", self.links), ("motor", self.motors)):
+                if getattr(joint, what) not in table:
+                    raise SpecError(
+                        f"{joint.name}: unknown {what} {getattr(joint, what)}"
+                    )
+            if joint.coupled and joint.coupled not in names:
+                raise SpecError(
+                    f"{joint.name}: coupled to unknown joint {joint.coupled}"
+                )
+
+    @property
+    def index(self) -> dict[str, int]:
+        return {joint.name: i for i, joint in enumerate(self.joints)}
+
+    def link_of(self, joint: Joint) -> Link:
+        return self.links[joint.link]
+
+    @property
+    def reach(self) -> float:
+        """Shoulder axis to fingertips with every link stretched along +x."""
+        return sum(self.link_of(joint).length for joint in self.joints[1:])
+
+    @property
+    def jaw_open(self) -> float:
+        return math.radians(self.joints[-1].range[1])
+
+
+def _build(hint: Any, value: Any, where: str) -> Any:
+    """`value` from the TOML as `hint`, refusing unknown keys and wrong types."""
+    origin, args = get_origin(hint), get_args(hint)
+    if origin is UnionType:  # X | None: TOML has no null, so build the X
+        return _build(next(a for a in args if a is not type(None)), value, where)
+    if is_dataclass(hint):
+        if not isinstance(value, dict):
+            raise SpecError(f"{where}: expected a table")
+        hints = get_type_hints(hint)
+        for key in value:
+            if key not in hints:
+                raise SpecError(f"{where}: unknown key {key}")
+        cls: Any = hint  # pyright sees a DataclassInstance, not the class
+        try:
+            return cls(
+                **{k: _build(hints[k], v, f"{where}.{k}") for k, v in value.items()}
+            )
+        except TypeError as error:  # a required field missing
+            raise SpecError(f"{where}: {error}") from None
+    if origin is dict and isinstance(value, dict):
+        return {k: _build(args[1], v, f"{where}.{k}") for k, v in value.items()}
+    if origin is tuple and isinstance(value, list):
+        if args[-1] is Ellipsis:
+            return tuple(
+                _build(args[0], v, f"{where}[{i}]") for i, v in enumerate(value)
+            )
+        if len(args) != len(value):
+            raise SpecError(f"{where}: expected {len(args)} values, got {len(value)}")
+        return tuple(
+            _build(a, v, f"{where}[{i}]") for i, (a, v) in enumerate(zip(args, value))
+        )
+    if (
+        hint is float
+        and isinstance(value, (int, float))
+        and not isinstance(value, bool)
+    ):
+        return float(value)
+    if hint in (str, bool) and isinstance(value, hint):
+        return value
+    raise SpecError(
+        f"{where}: expected {getattr(hint, '__name__', hint)}, got {value!r}"
+    )
+
+
+@functools.cache
+def load(path: Path = DEFAULT) -> Arm:
+    with path.open("rb") as file:
+        return _build(Arm, tomllib.load(file), path.name)

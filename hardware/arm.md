@@ -191,8 +191,9 @@ so both links are **0.51 m axis to axis** (shoulder lift to elbow, elbow to
 wrist pitch); hand ≈ 0.15 m; reach ≈ 1.17 m from the shoulder. The elbow rod
 is 0.51 m pin to pin, the same as the upper arm, and the shoulder lift axis
 sits ≈ 0.12 m above the base plate (estimate). These numbers, the masses and
-the motor limits live in `src/robot/arm/params.py`, which the simulator in
-[src/robot/arm/](../src/robot/arm/README.md) and the tools read.
+the motor limits live in `src/robot/arm/arm.toml`, from which
+[src/robot/arm/](../src/robot/arm/README.md) compiles the CAD, the simulator
+and the tools' figures.
 
 Standard stock: 1.5 × 0.035 in 6061 tube, 8 × 6 pultruded carbon rod, 2 mm
 UHMWPE, 6800, 608, 6808 and 623 bearings, 20 × 4 mm aluminium flat bar
@@ -271,13 +272,14 @@ the GIM8108-8's ≈ 7.5 N·m continuous (thermal, so mount to aluminium) and
 | 0.5 m | ≈ 1.5 kg | ≈ 4.5 kg |
 | 1.0 m | ≈ 0.75 kg | ≈ 2.2 kg |
 
-Without the springs subtract the self-weight, ≈ 6.3 N·m at full stretch.
+Without the springs subtract the self-weight, ≈ 6.1 N·m at full stretch.
 
 ### Gravity balance (in v1)
 
-Moving mass is ≈ 1.1 kg (estimate: two 130 g tubes, four servos, brackets,
-wrist and hand); its torque at full horizontal stretch is ≈ 6.3 N·m, about
-85 % of the lift motor's continuous rating. Two zero-free-length springs on
+Moving mass is ≈ 1.0 kg (two 130 g tubes, four servos, brackets, wrist and
+hand, summed from the solids `src/robot/arm/arm.toml` describes); its torque
+at full horizontal stretch is ≈ 6.1 N·m, about 80 % of the lift motor's
+continuous rating. Two zero-free-length springs on
 the turret cancel it at every angle (see
 [gravity-balance.plot.json](gravity-balance.plot.json)):
 
@@ -287,8 +289,8 @@ the turret cancel it at every angle (see
   free length is realised with a cable over a small pulley at the post to an
   extension spring anchored further along the turret, pretension adjustable.
 - **Shoulder spring** on the aluminium hub: balances the upper arm plus
-  everything beyond the elbow as a point mass there, ≈ 4.7 N·m; with
-  a = b = 100 mm, k ≈ 0.47 N/mm, peak ≈ 95 N.
+  everything beyond the elbow as a point mass there, ≈ 4.4 N·m; with
+  a = b = 100 mm, k ≈ 0.44 N/mm, peak ≈ 90 N.
 - **Elbow spring** on the elbow motor's crank at the shoulder: the
   parallelogram keeps that crank parallel to the forearm, so the same
   geometry on the crank balances the forearm and hand (≈ 1.7 N·m,

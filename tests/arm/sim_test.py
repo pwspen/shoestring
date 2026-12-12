@@ -2,10 +2,11 @@ import json
 import math
 import unittest
 
-from robot.arm import params as p
+from robot.arm import spec
 from robot.arm.sim import SimBus, to_units
 
-CENTRE = {f"{j.name}.pos": to_units(j, j.centre) for j, _ in p.CHAIN}
+ARM = spec.load()
+CENTRE = {f"{j.name}.pos": to_units(ARM, j, j.centre) for j in ARM.joints}
 
 
 def run(bus: SimBus, seconds: float) -> dict[str, float]:
@@ -16,16 +17,16 @@ def run(bus: SimBus, seconds: float) -> dict[str, float]:
 
 class SimBusTest(unittest.TestCase):
     def test_holds_centre_against_gravity(self):
-        bus = SimBus(targets=lambda t: CENTRE)
+        bus = SimBus(ARM, targets=lambda t: CENTRE)
         positions = run(bus, 1.5)
         for key, value in CENTRE.items():
             self.assertAlmostEqual(positions[key], value, delta=0.5, msg=key)
         # The springs carry the arm, the motors only the small residual.
-        self.assertLess(abs(bus.torque[p.JOINTS["shoulder_lift"]]), 1.0)
-        self.assertLess(abs(bus.torque[p.JOINTS["elbow_flex"]]), 0.5)
+        self.assertLess(abs(bus.torque[ARM.index["shoulder_lift"]]), 1.0)
+        self.assertLess(abs(bus.torque[ARM.index["elbow_flex"]]), 0.5)
 
     def test_payload_loads_the_lift_motor(self):
-        bus = SimBus(payload=1.0, targets=lambda t: CENTRE)
+        bus = SimBus(ARM, payload=1.0, targets=lambda t: CENTRE)
         run(bus, 1.5)
         load = bus.sync_read("Present_Load")
         self.assertEqual(set(load), set(bus.motors))
@@ -33,18 +34,18 @@ class SimBusTest(unittest.TestCase):
         self.assertEqual(bus.sync_read("Torque_Limit")["shoulder_lift"], 340)
 
     def test_series_joints_follow_through_the_spring(self):
-        bus = SimBus(targets=lambda t: CENTRE)
+        bus = SimBus(ARM, targets=lambda t: CENTRE)
         goal = dict(CENTRE, **{"wrist_flex.pos": 40.0, "wrist_roll.pos": 30.0})
         bus.send(goal)
         positions = run(bus, 1.5)
         self.assertAlmostEqual(positions["wrist_flex.pos"], 40.0, delta=1.0)
         # Pitching winds the roll tendon; the hub's coupling term undoes it.
         self.assertAlmostEqual(positions["wrist_roll.pos"], 30.0, delta=1.0)
-        pitch = p.JOINTS["wrist_flex"]
+        pitch = ARM.index["wrist_flex"]
         self.assertGreater(math.degrees(bus.deflection[pitch]), 0.0)  # holding up
 
     def test_read_catches_up_with_the_clock(self):
-        bus = SimBus(targets=lambda t: CENTRE)
+        bus = SimBus(ARM, targets=lambda t: CENTRE)
         positions, target = bus.read()
         self.assertEqual(target, CENTRE)
         self.assertEqual(set(positions), set(CENTRE))

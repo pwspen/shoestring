@@ -10,5 +10,5 @@ and nothing imports them.
   http://127.0.0.1:8765/.
 
 Rules: one file per tool, Python only, standard library plus
-`robot.arm.params` for the design's numbers (never hard-code them), no state
+`robot.arm.spec`/`parts` for the design's numbers (never hard-code them), no state
 written anywhere.

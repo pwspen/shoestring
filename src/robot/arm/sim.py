@@ -25,7 +25,7 @@ wp.config.log_level = wp.LOG_WARNING  # set before newton starts warp: no banner
 import newton
 import numpy as np
 
-from robot.arm import params as p
+from robot.arm import parts, spec
 from robot.arm.model import build
 from robot.control.demo import CONSTANT
 
@@ -37,42 +37,50 @@ COUNTS = 4096 / math.tau  # STS3215 encoder steps per radian
 Targets = Callable[[float], dict[str, float]]
 
 
-def to_units(joint: p.Joint, angle: float) -> float:
+def to_units(arm: spec.Arm, joint: spec.Joint, angle: float) -> float:
     """Dashboard units for a joint angle: degrees, or % open for the gripper.
 
     A plain float, since the snapshot is sent as JSON.
     """
     if joint.name == "gripper":
-        return float(100 * angle / p.JAW_OPEN)
+        return float(100 * angle / arm.jaw_open)
     return math.degrees(angle)
 
 
-def to_angle(joint: p.Joint, value: float) -> float:
+def to_angle(arm: spec.Arm, joint: spec.Joint, value: float) -> float:
     if joint.name == "gripper":
-        return p.JAW_OPEN * value / 100
+        return arm.jaw_open * value / 100
     return math.radians(value)
 
 
-def sweep(t: float) -> dict[str, float]:
+def sweep(arm: spec.Arm) -> Targets:
     """A fake leader slowly sweeping each joint over 80 % of its range."""
-    targets = {}
-    for i, (joint, _) in enumerate(p.CHAIN):
-        swing = math.radians(0.4 * (joint.range[1] - joint.range[0]))
-        angle = joint.centre + swing * math.sin(t * (0.15 + 0.07 * i) + i)
-        targets[f"{joint.name}.pos"] = to_units(joint, angle)
+
+    def targets(t: float) -> dict[str, float]:
+        out = {}
+        for i, joint in enumerate(arm.joints):
+            swing = math.radians(0.4 * (joint.range[1] - joint.range[0]))
+            angle = joint.centre + swing * math.sin(t * (0.15 + 0.07 * i) + i)
+            out[f"{joint.name}.pos"] = to_units(arm, joint, angle)
+        return out
+
     return targets
 
 
 class SimBus:
     def __init__(
         self,
+        arm: spec.Arm | None = None,
         payload: float = 0.0,
         viewer: newton.viewer.ViewerBase | None = None,
-        targets: Targets = sweep,
+        targets: Targets | None = None,
     ) -> None:
-        self.joints = [joint for joint, _ in p.CHAIN]
+        self.arm = arm or spec.load()
+        self.joints = list(self.arm.joints)
+        self.motor = [self.arm.motors[joint.motor] for joint in self.joints]
         self.motors = {joint.name: i + 1 for i, joint in enumerate(self.joints)}
-        self.model = build(payload)
+        self.springs = parts.balance(self.arm)  # shoulder, elbow k·a·b
+        self.model = build(self.arm, payload)
         self.solver = newton.solvers.SolverFeatherstone(self.model)
         self.state, self._next = self.model.state(), self.model.state()
         self.control = self.model.control()
@@ -83,7 +91,7 @@ class SimBus:
         self.deflection = np.zeros_like(self.goal)  # series spring, servo side
         self.time = 0.0
         self._clock: float | None = None
-        self.viewer, self.targets = viewer, targets
+        self.viewer, self.targets = viewer, targets or sweep(self.arm)
         if viewer:
             viewer.set_model(self.model)
 
@@ -92,16 +100,16 @@ class SimBus:
         q, qd = self.state.joint_q.numpy(), self.state.joint_qd.numpy()
         tau = np.zeros_like(self.goal)
         for i, joint in enumerate(self.joints):
-            peak = joint.motor.peak * joint.ratio
+            peak = self.motor[i].peak * joint.ratio
             if not joint.series:
                 tau[i] = KP * (self.goal[i] - q[i]) - KD * qd[i]
             else:
                 # The tendon's angle at the joint; the roll loop also winds with pitch.
-                wrap = q[p.JOINTS[joint.coupled]] if joint.coupled else 0.0
+                wrap = q[self.arm.index[joint.coupled]] if joint.coupled else 0.0
                 cable, target = q[i] + wrap, self.goal[i] + wrap
-                step = joint.motor.speed / joint.ratio * dt
+                step = self.motor[i].speed / joint.ratio * dt
                 self.horn[i] += min(max(target - self.horn[i], -step), step)
-                stiffness = p.SERIES_STIFFNESS * joint.ratio**2
+                stiffness = self.arm.arm.series_stiffness * joint.ratio**2
                 tau[i] = stiffness * (self.horn[i] - cable)
                 if abs(tau[i]) > peak:  # stalled: the load winds the horn back
                     tau[i] = math.copysign(peak, tau[i])
@@ -114,9 +122,9 @@ class SimBus:
         q = self.state.joint_q.numpy()
         tau = motors.copy()
         # Zero-free-length springs: k·a·b·cos(link angle from horizontal), lifting.
-        lift, elbow = p.JOINTS["shoulder_lift"], p.JOINTS["elbow_flex"]
-        tau[lift] += p.SHOULDER_SPRING * math.cos(q[lift])
-        tau[elbow] -= p.ELBOW_SPRING * math.cos(q[lift] - q[elbow])
+        lift, elbow = self.arm.index["shoulder_lift"], self.arm.index["elbow_flex"]
+        tau[lift] += self.springs[0] * math.cos(q[lift])
+        tau[elbow] -= self.springs[1] * math.cos(q[lift] - q[elbow])
         # The elbow's motor and spring sit on the turret, driving through the rod
         # parallelogram, so their reaction skips the upper arm; a plain joint
         # would put it there.
@@ -134,7 +142,10 @@ class SimBus:
 
     def positions(self) -> dict[str, float]:
         q = self.state.joint_q.numpy()
-        return {f"{j.name}.pos": to_units(j, q[i]) for i, j in enumerate(self.joints)}
+        return {
+            f"{j.name}.pos": to_units(self.arm, j, q[i])
+            for i, j in enumerate(self.joints)
+        }
 
     def read(self) -> tuple[dict[str, float], dict[str, float]]:
         """Catch the physics up with the wall clock, then report like a bus."""
@@ -148,7 +159,7 @@ class SimBus:
 
     def send(self, goal: dict[str, float]) -> dict[str, float]:
         for i, joint in enumerate(self.joints):
-            self.goal[i] = to_angle(joint, goal[f"{joint.name}.pos"])
+            self.goal[i] = to_angle(self.arm, joint, goal[f"{joint.name}.pos"])
         return goal
 
     def sync_read(self, data_name: str, *, normalize: bool = True) -> dict[str, Any]:
@@ -156,8 +167,9 @@ class SimBus:
         qd = self.state.joint_qd.numpy()
         values: dict[str, Any] = {}
         for i, joint in enumerate(self.joints):
-            load = int(1000 * self.torque[i] / (joint.motor.peak * joint.ratio))
-            limit = int(1000 * joint.motor.continuous / joint.motor.peak)
+            motor = self.motor[i]
+            load = int(1000 * self.torque[i] / (motor.peak * joint.ratio))
+            limit = int(1000 * motor.continuous / motor.peak)
             values[joint.name] = {
                 "Present_Load": load,
                 "Present_Current": abs(load) // 2,

@@ -3,24 +3,32 @@
 Side view of the turret, upper arm, forearm, the elbow rod parallelogram, and
 the two zero-free-length springs that hang from one post above the shoulder
 axis. Sliders set the shoulder and elbow angles; readouts show gravity and
-spring torque on each motor. Numbers come from robot.arm.params.
+spring torque on each motor. Numbers come from robot.arm.spec and parts.
 """
 
 import json
 import os
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-from robot.arm import params as p
+from robot.arm import parts, spec
+
+ARM = spec.load()
+SPRINGS = parts.balance(ARM)
+FOREARM_CHAIN = [ARM.link_of(j) for j in ARM.joints[2:]]
 
 PARAMS = {
-    "L1": p.LINK,
-    "L2": p.LINK + p.HAND,
-    "r1": p.CHAIN[1][1].com,  # upper arm COM from the shoulder
-    "r2": p.ELBOW_SPRING / (p.G * sum(link.mass for _, link in p.CHAIN[2:])),
-    "K1": p.SHOULDER_SPRING,  # k·a·b of each spring, N·m
-    "K2": p.ELBOW_SPRING,
-    "a": p.POST,
-    "b": p.POST,
+    "L1": ARM.links["upper_arm"].length,
+    "L2": sum(link.length for link in FOREARM_CHAIN),
+    "r1": parts.mass_properties(parts.solids(ARM, ARM.links["upper_arm"]))[1][0],
+    "r2": SPRINGS[1]
+    / (
+        9.81
+        * sum(parts.mass_properties(parts.solids(ARM, l))[0] for l in FOREARM_CHAIN)
+    ),
+    "K1": SPRINGS[0],  # k·a·b of each spring, N·m
+    "K2": SPRINGS[1],
+    "a": ARM.arm.post,
+    "b": ARM.arm.post,
 }
 
 PAGE = r"""<!doctype html>

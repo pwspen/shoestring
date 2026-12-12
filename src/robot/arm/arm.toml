@@ -1,0 +1,140 @@
+# The arm of hardware/arm.md. Schema: spec.py. Metres, kilograms, newtons,
+# rad/s; ranges in degrees. Values are estimates unless a comment says
+# datasheet. Zero pose: every link along +x at the height of the lift axis.
+
+[arm]
+shoulder_height = 0.12  # base plate to the lift axis
+bracket = 0.0264  # tube end to pivot axis inside each sandwich bracket
+clamp = 0.06  # sandwich bracket length along the tube
+bar = [0.02, 0.004]  # aluminium flat bar section of the bracket ears
+post = 0.10  # gravity-balance spring attach radius a and post height b
+series_stiffness = 6.0  # N·m/rad at the servo horn: stall at ≈ 30° deflection
+
+[materials]  # density kg/m³ and the colour the CAD shows
+aluminium = { density = 2700, color = "#b8bcc0" }  # 6061-T6
+petg = { density = 1270, color = "#e07a20" }
+carbon = { density = 1600, color = "#303030" }
+motor = { density = 3000, color = "#404850" }  # nominal; motors set their mass
+
+[tube]  # 1.5 in x 0.035 in wall, 1.5 ft, used at stock length
+outer = 0.0381
+wall = 0.000889
+length = 0.4572
+material = "aluminium"
+
+[motors.gim8108]  # GIM8108-8 QDD; torque and mass datasheet, speed estimate
+peak = 22.0
+continuous = 7.5
+speed = 20.0
+mass = 0.48
+size = [0.098, 0.040]  # round: diameter, length
+
+[motors.sts3215]  # 12 V, 1:345; stall as peak, a third of it sustained
+peak = 2.9
+continuous = 1.0
+speed = 6.0
+mass = 0.055
+size = [0.045, 0.025, 0.032]
+
+[links.turret]  # pan motor underneath, lift and elbow-drive motors at the shoulder
+end = [0, 0, 0.12]
+parts = [
+  { motor = "gim8108", at = [0, 0, 0.02], axis = "z" },
+  { box = [0.08, 0.10, 0.06], at = [0, 0, 0.08], material = "aluminium", mass = 0.30 },
+  { motor = "gim8108", at = [0, 0.07, 0.12], axis = "y" },
+  { motor = "gim8108", at = [0, -0.07, 0.12], axis = "y" },
+]
+
+[links.upper_arm]
+end = [0.51, 0, 0]
+tube = true
+brackets = [0.0, 0.51]
+
+[links.elbow_hub]  # forearm roll servo and its drum ring, on the elbow axis
+end = [0, 0, 0]
+parts = [
+  { motor = "sts3215", at = [0, 0, -0.045] },
+  { box = [0.03, 0.06, 0.06], at = [0, 0, 0], material = "petg", mass = 0.045 },
+]
+
+[links.forearm]  # three servos near the elbow: wrist pitch, wrist roll, gripper
+end = [0.51, 0, 0]
+tube = true
+brackets = [0.0, 0.51]
+parts = [
+  { motor = "sts3215", at = [0.06, 0.035, 0] },
+  { motor = "sts3215", at = [0.06, -0.035, 0] },
+  { motor = "sts3215", at = [0.06, 0, -0.035] },
+]
+
+[links.carrier]  # wrist pitch carrier with the roll drum
+end = [0, 0, 0]
+parts = [{ box = [0.03, 0.04, 0.04], at = [0, 0, 0], material = "petg", mass = 0.05 }]
+
+[links.hand]
+end = [0.10, 0, 0]
+parts = [{ box = [0.10, 0.04, 0.03], at = [0.05, 0, 0], material = "petg", mass = 0.10 }]
+
+[links.jaw]
+end = [0.05, 0, 0]
+parts = [{ box = [0.05, 0.012, 0.02], at = [0.025, 0, 0], material = "petg", mass = 0.01 }]
+
+# Base to fingertips: each joint and the link it moves. Lift and pitch are
+# positive upward; the elbow positive folds the forearm toward the ground
+# when the upper arm is horizontal (as tools/gravity_balance.py draws it).
+[[joints]]
+name = "shoulder_pan"
+link = "turret"
+axis = [0, 0, 1]
+range = [-170, 170]
+motor = "gim8108"
+
+[[joints]]
+name = "shoulder_lift"
+link = "upper_arm"
+axis = [0, -1, 0]
+range = [-60, 120]
+motor = "gim8108"
+
+[[joints]]
+name = "elbow_flex"
+link = "elbow_hub"
+axis = [0, 1, 0]
+range = [15, 135]
+motor = "gim8108"
+
+[[joints]]  # 2:1 capstan onto the drum ring, behind a series spring
+name = "forearm_roll"
+link = "forearm"
+axis = [1, 0, 0]
+range = [-90, 90]
+motor = "sts3215"
+ratio = 2
+series = true
+
+[[joints]]  # 2:1 tendon loop to the carrier
+name = "wrist_flex"
+link = "carrier"
+axis = [0, -1, 0]
+range = [-82, 82]
+motor = "sts3215"
+ratio = 2
+series = true
+
+[[joints]]  # 1:1 loop whose strands wrap the pitch axis
+name = "wrist_roll"
+link = "hand"
+axis = [1, 0, 0]
+range = [-165, 165]
+motor = "sts3215"
+series = true
+coupled = "wrist_flex"
+
+[[joints]]  # jaw angle; the dashboard shows it as 0–100 % open
+name = "gripper"
+link = "jaw"
+axis = [0, 0, 1]
+range = [0, 60]
+motor = "sts3215"
+ratio = 2
+series = true

@@ -1,6 +1,6 @@
 # Arm design
 
-Status as of 2026-12-06. Numbers are rough estimates unless marked as
+Status as of 2026-12-12. Numbers are rough estimates unless marked as
 datasheet figures; the point is to show which constraint drove each choice.
 
 ## Goals
@@ -117,8 +117,9 @@ Drum rules (one parametric generator, build123d or CadQuery, in `src/`):
   all loops equally.
 - Print axis-vertical, 0.1 mm layers, PETG, solid around the groove with a
   ribbed web. UHMWPE on PETG wears well; PETG's lower friction wants 4–5
-  pinion wraps rather than 3. Standard bearings: 6800 and 608, held in a
-  light clearance by a bolted cap or glue, never press-fit (PETG creeps).
+  pinion wraps rather than 3. Bearings per [Bearings and pins](#bearings-and-pins),
+  held in a light clearance by a bolted cap or glue, never press-fit (PETG
+  creeps).
 - Loads concentrate into metal: GIM8108 mounts on 3–4 mm aluminium plate
   (also the heatsink), heat-set inserts or through-bolts for anything torqued.
   Every pin runs in aluminium ears in double shear, see Brackets below.
@@ -196,8 +197,8 @@ the motor limits live in `src/robot/arm/arm.toml`, from which
 and the tools' figures.
 
 Standard stock: 1.5 × 0.035 in 6061 tube, 8 × 6 pultruded carbon rod, 2 mm
-UHMWPE, 6800, 608, 6808 and 623 bearings, 20 × 4 mm aluminium flat bar
-(laser-cut).
+UHMWPE, 625 and 6808 bearings, M4 shoulder bolts (5 mm shoulder) and 5 mm
+ground rod, PHS6 rod ends, 20 × 4 mm aluminium flat bar (laser-cut).
 
 ## Brackets and assembly
 
@@ -218,14 +219,67 @@ pin or a bolt preload lives.
   stay clear; in the upper arm only wires run, which route around anything.
 - **Shoulder hub:** bolts straight to the GIM8108-8 output's 8 × M3 on Ø92
   (see datasheets/), spreading 22 N·m over a 46 mm radius.
-- **Elbow:** upper-arm side is the fork (608 in each ear), forearm side the
-  tongue carrying the 8 mm shaft on flange couplers, the rod lug formed by
-  the same two ears extending behind the pivot, and the 6808 pair (40 mm
+- **Elbow:** upper-arm side is the fork, forearm side the tongue with two
+  625s in each ear on a 5 mm pin clamped to the fork (stack below), the rod
+  lug formed by the same two ears extending behind the pivot, and the 6808 pair (40 mm
   bore) for forearm roll on a thin sleeve over the 38.1 mm tube. Tube ends
   ≈ 26 mm from the pivot axis.
 - Expect PETG cores to be the sacrificial part after a collision; metal
   pins and tubes should survive. Later upgrade for the three main brackets:
   CNC aluminium (≈ $30–60 each) or forged carbon in a printed shell.
+
+### Bearings and pins
+
+Two bearings and one pin size for the whole arm. Speeds are a few rad/s,
+so life and speed ratings never bind; static load, play and friction do.
+
+| Part | Where |
+|---|---|
+| **625 / F625** (5×16×5) on 5 mm pins | elbow (two per ear), wrist pitch, pinions, roll idlers, gravity-balance pulleys, gripper jaws and pulley, tensioners |
+| **6808** (40×52×7) on a boss or sleeve, no pin | shoulder pan (pair), forearm roll (pair), shoulder lift outboard if needed |
+| PHS6 rod ends, bought complete | elbow rod, on clamped M6 bolts |
+
+- **Why 5 mm:** with 5 and 8 mm it is the hobby standard (NEMA 17 shafts,
+  printer bearings, rod), and a ball bearing's capacity comes from its OD,
+  not its bore: a 625 (C0 ≈ 0.67 kN, catalogue) matches a 688. 3–4 mm
+  ecosystems are thin, 6 mm sits between the standards.
+- **Elbow on 625s:** ≈ 365 N per ear at GIM peak (estimate); two 625s
+  sharing 60/40 leave ≈ 3× static margin, about what one 608 per ear gave,
+  and are ≈ 4 g lighter. A 5 mm pin with ears ≈ 10 mm apart bends to
+  ≈ 150 MPa at peak: keep the ears close, hardened bolt or ground rod.
+- **Balls, not sleeves:** sintered bronze (μ ≈ 0.1–0.15, stick-slip) puts
+  friction inside force measurements, ≈ 0.1–0.35 N·m on the elbow pin alone
+  (estimate). Fallback only where a 22 mm boss cannot fit, e.g. thin gripper
+  jaws: a 5×8 bronze sleeve.
+- **Pan and roll stay on 6808s:** a ring of 625 rollers on an aluminium
+  race would work but needs eccentric preload, separate thrust rollers and
+  ≈ 250 MPa race contact (estimate); a 6808 pair costs ≈ $5.
+- **Shoulder lift:** the GIM8108's own bearing carries the arm unless its
+  rating (not yet read from the manual) says otherwise; outboard support
+  would be a 625 pair between the upper-arm ear and the coaxial elbow
+  crank hub, loading the elbow motor's bearing.
+
+Assembly rules:
+
+- **Clamp the pin and inner races to one part; the other part rides the
+  outer races.** One bolt clamps the clevis ears, 5 × 10 × 0.5 shims, inner
+  races and spacers into a single stack, so the pin cannot turn (an M4 at
+  ≈ 3 kN preload holds several N·m by friction) and tightening never pinches
+  a bearing. Elbow stack: fork ear | shim | 625 625 (tongue ear) | spacer |
+  625 625 (tongue ear) | shim | fork ear. Shoulder bolt with the shoulder
+  ≈ 0.5 mm shorter than the stack, or ground rod cut short with M3 end
+  screws and washers.
+- **One bearing per pivot inside a clevis.** The clamped pin cannot tilt,
+  so the moving part only rocks by the bearing's play (≈ 0.2–0.5°,
+  estimate); thin PTFE washers against the ears tighten that if needed.
+  Two spaced bearings only where a part cantilevers along the axis or
+  carries a moment (elbow, pan, roll).
+- **Round pins, no D-flats, no set-screw couplers.** No pin passes torque:
+  the elbow is driven through the rod lug, pinions through the spring tab
+  bolted to the printed pinion. A set screw on a 5 mm flat would hold only
+  ≈ 1 N·m (estimate), under STS3215 stall.
+- Plain ABEC-1 ZZ bearings are enough. ≈ $50–80 for every bearing, pin and
+  rod end in the arm (estimate), most of it the 6808s and rod ends.
 
 Tools, end state: 3D printer, hex drivers, a drill with one printed guide
 (8 or so M3 holes in the tubes), soldering iron for heat-set inserts.

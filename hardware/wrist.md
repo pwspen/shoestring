@@ -15,7 +15,7 @@ it; the bevel layout remains an option if roll range turns out insufficient.
 
 ```
 forearm tube ──► yoke ═╤════════ pitch axis ════════╤═
-                       │ pitch drum (80 mm)         │ roll idlers (2× 623)
+                       │ pitch drum (80 mm)         │ roll idlers (2× 625)
                        │     on the carrier         │   on the pitch axis
                        │          ┌─────────┐       │
                        │          │ carrier │─ roll drum (40 mm), hollow
@@ -23,8 +23,9 @@ forearm tube ──► yoke ═╤════════ pitch axis ═══�
                        │               │ hand (roll)
 ```
 
-- The forearm tube ends in a **yoke**; stub shafts in 6800 bearings carry the
-  **carrier** on the pitch axis.
+- The forearm tube ends in a **yoke**; a 5 mm pin clamped to the carrier
+  turns in a 625 in each yoke arm and carries the **carrier** on the pitch
+  axis (bearing rules in [arm.md](arm.md#bearings-and-pins)).
 - **Pitch loop:** 40 mm pinion at the servo, 80 mm sector drum fixed to the
   carrier (2:1). Pitch ≈ ±82° for one servo turn, ≈ 2 N·m sustained.
 - **Roll loop:** 40 mm pinion, two small idlers whose axles lie on the pitch
@@ -51,8 +52,9 @@ pitch; pitch range does not depend on roll.
 Springs at the servo end: horn → preloaded opposing spring pair → pinion
 shaft on its own bearings → loop. An MT6701 across each spring gives τP and
 τR. Cable preload is internal to each loop and does not appear in the
-deflection. Optional joint-side MT6701s: a magnet in the pitch drum hub read
-through a hollow stub, and one on the roll shaft, to bypass cable stretch.
+deflection. Optional joint-side MT6701s: a magnet on the end of the pitch
+pin (it turns with the carrier) read from the yoke, and one on the roll
+shaft, to bypass cable stretch.
 
 ## Backlash and compliance
 

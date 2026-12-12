@@ -14,13 +14,18 @@ arm.toml ─► spec.py ─► parts.py ─┬─► cad.py    SolidCraft script
   brackets and parts, and the joint chain. The only hand-edited layer.
 - `spec.py`: the TOML's schema as dataclasses and a loader that refuses
   unknown keys and wrong types.
-- `parts.py`: each link as boxes, cylinders and tubes with densities; mass,
-  centre and inertia summed from them, and the gravity-balance torques.
-- `cad.py`: those solids as a SolidCraft command script: a component per
-  link, materials, as-built revolute joints named like the spec's.
-- `model.py` / `sim.py`: the same solids as a Newton model; `SimBus` adds the
-  motors, series springs, gravity balance and rod parallelogram, and feeds a
-  Newton viewer (rerun) when given one.
+- `parts.py`: each body as boxes, cylinders and tubes with densities and the
+  hinges between them (`assembly`); mass, centre and inertia summed from the
+  solids, and the gravity-balance torques. A joint's `drive` (the elbow's rod
+  parallelogram) is real bodies and a loop-closing hinge when `closed`, else
+  lumped onto the links.
+- `cad.py`: the closed assembly as a SolidCraft command script: a component
+  per body, materials, as-built revolute joints named like the spec's.
+- `model.py` / `sim.py`: the same assembly as a Newton model; `SimBus` adds
+  the motors, series springs and gravity balance, and feeds a Newton viewer
+  (rerun) when given one. `--solver kamino` steps the closed loop itself
+  (CUDA-graph captured on a GPU); `featherstone` takes the tree and applies
+  the parallelogram's reaction analytically.
 
 Rules:
 

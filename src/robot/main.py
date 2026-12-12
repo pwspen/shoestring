@@ -10,7 +10,8 @@ Usage:
 With the dashboard, the loop runs in a child process it can stop and restart.
 Options for teleop / demo / sim: --fps N, --port N, --no-dashboard, --no-viewer,
     --log FILE.csv, --load-limit PCT (0 disables), --grip-limit PCT;
-    teleop only: --grip-overshoot PCT; sim only: --payload KG, --rrd FILE, --no-rerun
+    teleop only: --grip-overshoot PCT;
+    sim only: --payload KG, --rrd FILE, --no-rerun, --solver featherstone|kamino
 """
 
 import argparse
@@ -183,6 +184,12 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
         "--rrd", type=Path, help="sim: also record the rerun stream here"
     )
     parser.add_argument("--no-rerun", action="store_true", help="sim: no rerun viewer")
+    parser.add_argument(
+        "--solver",
+        choices=["featherstone", "kamino"],
+        default="featherstone",
+        help="sim: kamino simulates the elbow rod loop itself (GPU recommended)",
+    )
     # Set by the supervisor on the child it runs.
     parser.add_argument("--supervised", action="store_true", help=argparse.SUPPRESS)
     return parser.parse_args(argv)
@@ -297,7 +304,8 @@ def sim(args: argparse.Namespace) -> None:
         viewer = newton.viewer.ViewerRerun(
             serve_web_viewer=False, record_to_rrd=str(args.rrd) if args.rrd else None
         )
-    bus = SimBus(payload=args.payload, viewer=viewer)
+    bus = SimBus(payload=args.payload, viewer=viewer, solver=args.solver)
+    print(f"Physics: {args.solver} on {bus.device}")
     try:
         control_loop(bus, bus.read, bus.send, args)
     finally:

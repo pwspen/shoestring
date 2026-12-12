@@ -7,6 +7,7 @@ from robot.arm import parts, spec
 from robot.arm.model import build
 
 ARM = spec.load()
+BODIES = parts.assembly(ARM)[0]
 
 
 class ModelTest(unittest.TestCase):
@@ -15,9 +16,7 @@ class ModelTest(unittest.TestCase):
         self.assertEqual(model.joint_dof_count, len(ARM.joints))
         self.assertEqual(model.body_count, len(ARM.joints))
         for joint, mass in zip(ARM.joints, model.body_mass.numpy()):
-            expected, _, _ = parts.mass_properties(
-                parts.solids(ARM, ARM.link_of(joint))
-            )
+            expected, _, _ = parts.mass_properties(BODIES[joint.link])
             self.assertAlmostEqual(mass, expected, places=3)
 
     def test_stretched_pose_reaches(self):

@@ -1,4 +1,4 @@
-"""The arm of params.py simulated in Newton behind the fake-bus interface the
+"""The arm from arm.toml simulated in Newton behind the fake-bus interface the
 control loop and dashboard already speak (see control/demo.py).
 
 On top of the rigid bodies: GIM8108 position loops clipped at peak torque, the
@@ -74,21 +74,57 @@ class SimBus:
         payload: float = 0.0,
         viewer: newton.viewer.ViewerBase | None = None,
         targets: Targets | None = None,
+        solver: str = "featherstone",
     ) -> None:
         self.arm = arm or spec.load()
         self.joints = list(self.arm.joints)
         self.motor = [self.arm.motors[joint.motor] for joint in self.joints]
         self.motors = {joint.name: i + 1 for i, joint in enumerate(self.joints)}
         self.springs = parts.balance(self.arm)  # shoulder, elbow k·a·b
-        self.model = build(self.arm, payload)
-        self.solver = newton.solvers.SolverFeatherstone(self.model)
+        # Kamino steps the rod drive as a real loop; Featherstone takes a tree
+        # with the loop's masses lumped on and its reaction applied analytically.
+        self.closed = solver == "kamino"
+        self.device = "cuda" if wp.get_cuda_device_count() else "cpu"
+        self.model = build(self.arm, payload, self.closed, self.device)
+        self.dof = {
+            h.name: i for i, h in enumerate(parts.assembly(self.arm, self.closed)[1])
+        }
         self.state, self._next = self.model.state(), self.model.state()
         self.control = self.model.control()
         newton.eval_fk(self.model, self.model.joint_q, self.model.joint_qd, self.state)
-        self.goal = self.model.joint_q.numpy().astype(float)
+        if self.closed:
+            config = newton.solvers.SolverKamino.Config.from_model(self.model)
+            self.solver = newton.solvers.SolverKamino(self.model, config=config)
+            # The lug joint's base is the rod, whose local +X points to the lug.
+            # Kamino stores its three linear reactions in the joint frame.
+            lug = self.dof["elbow_flex_lug"]
+            layout = self.solver._model_kamino.joints
+            start = int(layout.kinematic_cts_offset.numpy()[lug])
+            self.lug_rows = slice(start, start + 3)
+            self.rod_axis = layout.X_Bj.numpy()[lug, 0].copy()
+            # Keep the pose eval_fk made (the loop is consistent there); the
+            # default reset would put every body back on its own origin.
+            reset = newton.solvers.SolverKamino.ResetConfig
+            keep = reset.Preserve()
+            self.solver.reset(
+                state=self.state,
+                config=reset(body_poses=keep, body_velocities=keep, base_pose=keep),
+            )
+        else:
+            self.solver = newton.solvers.SolverFeatherstone(self.model)
+        self.graph = None
+        if self.device == "cuda":  # one launch per step instead of dozens
+            with wp.ScopedCapture() as capture:
+                self._advance(DT)
+                self.state.assign(self._next)
+            self.graph = capture.graph
+        n = len(self.joints)
+        self.goal = self.model.joint_q.numpy()[:n].astype(float)
         self.horn = self.goal.copy()  # servo horns, in joint space
         self.torque = np.zeros_like(self.goal)
         self.deflection = np.zeros_like(self.goal)  # series spring, servo side
+        self._estimated_force = 0.0  # tension in the elbow rod, the load cell's reading
+        self.step_ms = 0.0  # physics time per step, smoothed
         self.time = 0.0
         self._clock: float | None = None
         self.viewer, self.targets = viewer, targets or sweep(self.arm)
@@ -119,25 +155,53 @@ class SimBus:
         return tau
 
     def _joint_forces(self, motors: np.ndarray) -> np.ndarray:
+        """Every hinge's torque: the motors, the gravity springs, the rod drive."""
         q = self.state.joint_q.numpy()
-        tau = motors.copy()
+        tau = np.zeros(len(self.dof))
+        tau[: len(motors)] = motors
         # Zero-free-length springs: k·a·b·cos(link angle from horizontal), lifting.
         lift, elbow = self.arm.index["shoulder_lift"], self.arm.index["elbow_flex"]
         tau[lift] += self.springs[0] * math.cos(q[lift])
-        tau[elbow] -= self.springs[1] * math.cos(q[lift] - q[elbow])
-        # The elbow's motor and spring sit on the turret, driving through the rod
-        # parallelogram, so their reaction skips the upper arm; a plain joint
-        # would put it there.
-        tau[lift] -= tau[elbow]
+        on_crank = -motors[elbow] + self.springs[1] * math.cos(q[lift] - q[elbow])
+        if self.closed:
+            # The crank turns with the forearm: positive raises it (negative fold).
+            tau[elbow], tau[self.dof["elbow_flex_crank"]] = 0.0, on_crank
+        else:
+            # The crank and its spring sit on the turret, driving through the rod
+            # parallelogram, so their reaction skips the upper arm; a plain
+            # joint would put it there.
+            tau[elbow] = -on_crank
+            tau[lift] += on_crank
+        # Rod force from the crank torque and the crank–rod angle (the fold angle).
+        drive = self.joints[elbow].drive
+        if drive and not self.closed:
+            lever = drive.crank * math.sin(q[elbow])  # zero at the singular ends
+            self._estimated_force = on_crank / lever if abs(lever) > 1e-6 else math.nan
         return tau
+
+    @property
+    def rod_force(self) -> float:
+        """Axial load in newtons, positive in tension at the rod's lug end."""
+        if self.closed:
+            # The multipliers act on the follower (lug), opposite to the rod.
+            reaction = self.state.joint_lambdas.numpy()[self.lug_rows]
+            return -float(self.rod_axis @ reaction)
+        return self._estimated_force
+
+    def _advance(self, dt: float) -> None:
+        self.state.clear_forces()
+        self.solver.step(self.state, self._next, self.control, None, dt)
 
     def step(self, dt: float = DT) -> None:
         self.torque = self._motors(dt)
         forces = self._joint_forces(self.torque)
         self.control.joint_f.assign(forces.astype(np.float32))
-        self.state.clear_forces()
-        self.solver.step(self.state, self._next, self.control, None, dt)
-        self.state, self._next = self._next, self.state
+        if self.graph:
+            assert dt == DT, "the captured step has a fixed dt"
+            wp.capture_launch(self.graph)
+        else:
+            self._advance(dt)
+            self.state, self._next = self._next, self.state
         self.time += dt
 
     def positions(self) -> dict[str, float]:
@@ -151,9 +215,16 @@ class SimBus:
         """Catch the physics up with the wall clock, then report like a bus."""
         now = time.perf_counter()
         self._clock = max(self._clock or now, now - MAX_LAG)
+        steps = 0
         while self._clock + DT <= now:
             self.step()
             self._clock += DT
+            steps += 1
+        if steps:
+            if self.graph:
+                wp.synchronize_device(self.device)
+            ms = (time.perf_counter() - now) * 1000 / steps
+            self.step_ms = 0.9 * self.step_ms + 0.1 * ms if self.step_ms else ms
         self._render()
         return self.positions(), self.targets(self.time)
 
@@ -191,4 +262,6 @@ class SimBus:
             if joint.series:
                 deflection = math.degrees(self.deflection[i])
                 self.viewer.log_scalar(f"deflection/{joint.name}", deflection)
+        self.viewer.log_scalar("rod/force", self.rod_force)
+        self.viewer.log_scalar("sim/step_ms", self.step_ms)
         self.viewer.end_frame()

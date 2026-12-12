@@ -1,3 +1,4 @@
+# pyright: reportOptionalMemberAccess=false
 import json
 import math
 import unittest
@@ -43,6 +44,20 @@ class SimBusTest(unittest.TestCase):
         self.assertAlmostEqual(positions["wrist_roll.pos"], 30.0, delta=1.0)
         pitch = ARM.index["wrist_flex"]
         self.assertGreater(math.degrees(bus.deflection[pitch]), 0.0)  # holding up
+
+    def test_kamino_closes_the_rod_loop(self):
+        bus = SimBus(ARM, targets=lambda t: CENTRE, solver="kamino")
+        self.assertEqual(len(bus.dof), len(ARM.joints) + 3)
+        for _ in range(150):
+            bus.step()
+        q = bus.state.joint_q.numpy()
+        lift, elbow = bus.dof["shoulder_lift"], bus.dof["elbow_flex"]
+        # The crank stays parallel to the forearm: the loop holds, not a transfer.
+        self.assertAlmostEqual(
+            q[bus.dof["elbow_flex_crank"]], q[lift] - q[elbow], places=2
+        )
+        self.assertAlmostEqual(math.degrees(q[elbow]), 75.0, delta=1.0)
+        self.assertGreater(bus.rod_force, 0.0)  # the rod pulls the forearm up
 
     def test_read_catches_up_with_the_clock(self):
         bus = SimBus(ARM, targets=lambda t: CENTRE)

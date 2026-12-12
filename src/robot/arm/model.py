@@ -1,6 +1,7 @@
-"""The spec as a Newton rigid-body model: a chain of revolute joints on a fixed
-base, each link's mass, centre and inertia summed from its solids, which are
-also drawn.
+"""The spec as a Newton rigid-body model: the assembly's bodies with mass,
+centre and inertia summed from their solids (which are also drawn), hinged
+together. `closed` keeps rod drives as real loops, which only SolverKamino
+can step; the tree form lumps them for SolverFeatherstone.
 """
 
 # Newton types its arrays Optional/float32 and its vec and transform aliases
@@ -22,54 +23,95 @@ TURN = {
 }
 
 
-def build(arm: spec.Arm | None = None, payload: float = 0.0) -> newton.Model:
+def initial_q(arm: spec.Arm, hinges: list[parts.Hinge]) -> list[float]:
+    """Range centres for the chain; a rod drive's loop posed to match."""
+    q = {j.name: j.centre for j in arm.joints}
+    for i, j in enumerate(arm.joints):
+        if j.drive:
+            lift, fold = q[arm.joints[i - 1].name], q[j.name]
+            # The crank stays parallel to the forearm, the rod to the upper arm.
+            q |= {
+                f"{j.name}_crank": lift - fold,
+                f"{j.name}_pin": fold,
+                f"{j.name}_lug": -fold,
+            }
+    return [q[h.name] for h in hinges]
+
+
+def build(
+    arm: spec.Arm | None = None,
+    payload: float = 0.0,
+    closed: bool = False,
+    device: str = "cpu",
+) -> newton.Model:
     """The arm at its range centres, with `payload` kg at the fingertips."""
     arm = arm or spec.load()
+    bodies, hinges = parts.assembly(arm, closed)
     builder = newton.ModelBuilder(up_axis=newton.Axis.Z)
+    if closed:
+        newton.solvers.SolverKamino.register_custom_attributes(builder)
     visual = newton.ModelBuilder.ShapeConfig(density=0.0, has_shape_collision=False)
-    parent, at, joints = -1, wp.transform_identity(), []
-    for joint in arm.joints:
-        link = arm.link_of(joint)
-        solids = parts.solids(arm, link)
+    ids: dict[str, int] = {}
+    for name, solids in bodies.items():
         mass, com, tensor = parts.mass_properties(solids)
-        body = builder.add_link(
-            mass=mass + (payload if joint.link == "hand" else 0.0),
+        ids[name] = builder.add_link(
+            mass=mass + (payload if name == "hand" else 0.0),
             com=wp.vec3(*com),
             inertia=wp.mat33(*(x for row in tensor for x in row)),
-            label=joint.link,
+            label=name,
         )
         for solid in solids:
             xform = wp.transform(wp.vec3(*solid.at), TURN[solid.axis])
             if solid.shape == "box":
                 hx, hy, hz = (s / 2 for s in solid.size)
                 builder.add_shape_box(
-                    body, xform=xform, hx=hx, hy=hy, hz=hz, cfg=visual
+                    ids[name], xform=xform, hx=hx, hy=hy, hz=hz, cfg=visual
                 )
             else:
                 length = solid.size[2] if solid.shape == "tube" else solid.size[1]
                 builder.add_shape_cylinder(
-                    body,
+                    ids[name],
                     xform=xform,
                     radius=solid.size[0],
                     half_height=length / 2,
                     cfg=visual,
                 )
-        joints.append(
-            builder.add_joint_revolute(
-                parent,
-                body,
-                parent_xform=at,
-                axis=wp.vec3(*joint.axis),
-                limit_lower=math.radians(joint.range[0]),
-                limit_upper=math.radians(joint.range[1]),
-                target_q=joint.centre,
-                armature=1e-3,
-                damping=0.05,
-                label=joint.name,
-            )
+    tree = []
+    for hinge in hinges:
+        mode = (
+            newton.JointTargetMode.EFFORT
+            if hinge.driven
+            else newton.JointTargetMode.NONE
         )
-        parent, at = body, wp.transform(wp.vec3(*link.end), wp.quat_identity())
-    builder.add_articulation(joints)
-    model = builder.finalize(device="cpu")
-    model.joint_q.assign([joint.centre for joint in arm.joints])
+        # Unlimited hinges keep Newton's unlimited default: Kamino treats any
+        # finite pair, even ±π, as a limit to enforce.
+        limits = (
+            {
+                "limit_lower": math.radians(hinge.range[0]),
+                "limit_upper": math.radians(hinge.range[1]),
+            }
+            if hinge.range
+            else {}
+        )
+        dof = newton.ModelBuilder.JointDofConfig(
+            axis=hinge.axis,
+            armature=1e-3,
+            damping=0.05,
+            actuator_mode=mode,
+            effort_limit=math.inf,
+            **limits,
+        )
+        joint = builder.add_joint_revolute(
+            ids.get(hinge.parent, -1),
+            ids[hinge.child],
+            parent_xform=wp.transform(wp.vec3(*hinge.at), wp.quat_identity()),
+            child_xform=wp.transform(wp.vec3(*hinge.child_at), wp.quat_identity()),
+            axis=dof,
+            label=hinge.name,
+        )
+        if not hinge.closes:
+            tree.append(joint)
+    builder.add_articulation(tree)
+    model = builder.finalize(device=device, skip_validation_joints=closed)
+    model.joint_q.assign(initial_q(arm, hinges))
     return model

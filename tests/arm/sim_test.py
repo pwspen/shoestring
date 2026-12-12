@@ -1,3 +1,4 @@
+import json
 import math
 import unittest
 
@@ -48,3 +49,5 @@ class SimBusTest(unittest.TestCase):
         self.assertEqual(target, CENTRE)
         self.assertEqual(set(positions), set(CENTRE))
         self.assertAlmostEqual(positions["gripper.pos"], 50.0, delta=0.1)
+        # The supervisor sends snapshots as JSON: no numpy scalars allowed.
+        json.dumps([positions, bus.sync_read("Present_Load")])

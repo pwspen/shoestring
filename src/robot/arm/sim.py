@@ -18,9 +18,12 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+import warp as wp
+
+wp.config.log_level = wp.LOG_WARNING  # set before newton starts warp: no banner
+
 import newton
 import numpy as np
-import warp as wp
 
 from robot.arm import params as p
 from robot.arm.model import build
@@ -30,15 +33,17 @@ DT = 1e-3  # physics step
 MAX_LAG = 0.1  # seconds of wall clock caught up per read, so a pause doesn't spiral
 KP, KD = 60.0, 3.0  # GIM8108 driver position loop, N·m/rad and N·m·s/rad (est)
 COUNTS = 4096 / math.tau  # STS3215 encoder steps per radian
-wp.config.quiet = True  # no banner or kernel-load lines in the loop's terminal
 
 Targets = Callable[[float], dict[str, float]]
 
 
 def to_units(joint: p.Joint, angle: float) -> float:
-    """Dashboard units for a joint angle: degrees, or % open for the gripper."""
+    """Dashboard units for a joint angle: degrees, or % open for the gripper.
+
+    A plain float, since the snapshot is sent as JSON.
+    """
     if joint.name == "gripper":
-        return 100 * angle / p.JAW_OPEN
+        return float(100 * angle / p.JAW_OPEN)
     return math.degrees(angle)
 
 

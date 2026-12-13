@@ -77,7 +77,10 @@ def serve(env: Mapping[str, str] = os.environ) -> None:
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(service))
-        print(f"Runs stream to {service['address']}; view at {service['page']}")
+        print(
+            f"Runs stream to {service['address']}; view at {service['page']}",
+            flush=True,
+        )
         server.wait()
     finally:
         server.terminate()

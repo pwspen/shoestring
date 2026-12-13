@@ -26,7 +26,15 @@ class CadTest(unittest.TestCase):
         }
         self.assertEqual(assigned, {m["name"] for m in created})
         bodies, hinges = parts.assembly(ARM, closed=True)
-        self.assertEqual(out["expect"]["bodies"], sum(map(len, bodies.values())) + 1)
+        self.assertEqual(out["expect"]["bodies"], sum(map(len, bodies.values())) + 3)
+        # The plate and the lime floor cross, 1 m out from the base centre each way.
+        floor = [
+            s["params"]
+            for s in out["commands"]
+            if s["params"].get("body_name", "").startswith("base.floor")
+        ]
+        self.assertEqual(sorted(f["length"] for f in floor), [10.0, 2000.0])
+        self.assertTrue(all(f["center"][:2] == [0.0, 0.0] for f in floor))
         # Three round motors; two tubes, four bracket cores and the rod, each with its bore.
         self.assertEqual(commands.count("solid.cylinder"), 3 + 2 * (2 + 4 + 1))
         self.assertEqual(commands.count("joint.as_built"), len(hinges))

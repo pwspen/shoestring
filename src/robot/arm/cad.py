@@ -16,6 +16,10 @@ from robot.arm.spec import Arm, Vec
 
 BASE = parts.WORLD  # the grounded plate the turret pans on
 PLATE = (0.20, 0.20, 0.01)
+# A lime cross on the floor under the plate, 1 m out from the base centre each
+# way, to judge reach and scale by. Not part of the arm, so not in arm.toml.
+FLOOR_LINE = (2.0, 0.01, 0.001)  # length, width, thickness
+FLOOR_MATERIAL = ("floor line", "#32cd32", 1.0)  # name, colour, g/cm³
 MM = 1000.0
 
 
@@ -67,6 +71,14 @@ def script(arm: Arm) -> dict:
         "plate", "box", PLATE, (0, 0, -PLATE[2] / 2), "z", "aluminium", alu
     )
     bodies = {BASE: [plate]} | bodies
+    length, width, thick = FLOOR_LINE
+    floor = [
+        parts.Solid(name, "box", size, (0, 0, -PLATE[2] - thick / 2), "z", "", 0.0)
+        for name, size in (
+            ("floor x", (length, width, thick)),
+            ("floor y", (width, length, thick)),
+        )
+    ]
 
     # Where each body's frame sits at the zero pose: along the tree's hinges.
     origins: dict[str, Vec] = {BASE: (0.0, 0.0, 0.0)}
@@ -91,6 +103,13 @@ def script(arm: Arm) -> dict:
             )
             assigned[component].append((body, material))
             volume += solid.volume
+    name, color, density = FLOOR_MATERIAL
+    materials[name] = (color, density)
+    for solid in floor:
+        body = f"{BASE}.{solid.name}"
+        steps += _solid_steps(body, solid, origins[BASE])
+        assigned[BASE].append((body, name))
+        volume += solid.volume
     for name, (color, density) in sorted(materials.items()):
         params = {"name": name, "density_g_cm3": round(density, 4), "color": color}
         steps.insert(0, {"command": "material.create", "params": params})
@@ -137,7 +156,7 @@ def script(arm: Arm) -> dict:
 
     expect = {
         "volume_mm3": round(volume * MM**3, 1),
-        "bodies": sum(map(len, bodies.values())),
+        "bodies": sum(map(len, bodies.values())) + len(floor),
     }
     return {"commands": steps, "expect": expect}
 

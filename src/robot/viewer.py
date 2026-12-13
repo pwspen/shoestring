@@ -67,8 +67,37 @@ def open_viewer(args: argparse.Namespace) -> "newton.viewer.ViewerRerun | None":
         serve_web_viewer=False,
         record_to_rrd=str(args.rrd) if args.rrd else None,
     )
+    poses_only(viewer)
     print(f"Rerun: {address or 'viewer window'}")
     return viewer
+
+
+def poses_only(viewer: Any) -> None:
+    """Make `viewer` log each body's mesh once and only its pose after that.
+
+    Newton's `log_state` passes the shape colors every frame, which its rerun
+    viewer takes for an appearance change and answers by logging every mesh
+    again: 1.1 MB a frame for the SO-100, more than the stream can carry at 60
+    fps, so the SDK blocked and the page lagged by minutes. Colors here never
+    change after the first frame.
+    """
+    log_instances = viewer.log_instances
+
+    def log(
+        name: str,
+        mesh: str,
+        xforms: Any,
+        scales: Any,
+        colors: Any,
+        materials: Any,
+        hidden: bool = False,
+        opacities: Any = None,
+    ) -> None:
+        if viewer._qualify(name) in viewer._instances:
+            colors = opacities = None
+        log_instances(name, mesh, xforms, scales, colors, materials, hidden, opacities)
+
+    viewer.log_instances = log
 
 
 class Pose:

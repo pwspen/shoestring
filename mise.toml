@@ -1,5 +1,6 @@
 [tools]
 python = "3.12.13"
+uv = "0.13.13"
 
 # The rerun viewer server: anything (teleop, the sim, later a training run)
 # streams to its gRPC port, and the browser views it at http://$HOST:$PORT/?url=...

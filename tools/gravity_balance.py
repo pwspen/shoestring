@@ -25,7 +25,7 @@ PARAMS = {
     / (9.81 * sum(parts.mass_properties(BODIES[j.link])[0] for j in ARM.joints[2:])),
     "K1": SPRINGS[0],  # k·a·b of each spring, N·m
     "K2": SPRINGS[1],
-    "a": ARM.arm.post,
+    "a": ARM.arm.anchor,
     "b": ARM.arm.post,
 }
 

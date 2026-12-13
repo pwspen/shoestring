@@ -8,8 +8,9 @@ uv run main calibrate  # once per arm
 uv run main            # teleoperate (Ctrl+C to stop), --fps N to change the loop rate
 uv run main sim        # the same loop and dashboard on the SO-100 simulated in Newton
 uv run main sim --robot arm  # … on the next arm; `demo` is an alias of `sim`
-uv run main cad        # compile the next arm's spec to a SolidCraft script, build/arm.json;
-                       # `solidcraft-cli run` it to save build/arm.sc, the design the GUI opens
+uv run main cad        # compile the next arm's spec: build/arm.json, a SolidCraft script
+                       # (`solidcraft-cli run` it to save build/arm.sc and the printed parts' STLs),
+                       # build/sheet/*.dxf for SendCutSend and build/bom.md, what to buy
 ```
 
 Live or simulated, every run is drawn in [rerun](https://rerun.io): the robot's

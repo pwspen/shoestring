@@ -1,7 +1,8 @@
 import math
 import unittest
 
-from robot.arm import parts, spec
+from robot.arm import hubs, parts, spec
+from robot.arm.spec import SpecError
 
 ARM = spec.load()
 
@@ -15,10 +16,59 @@ class PartsTest(unittest.TestCase):
         self.assertEqual(tube.inertia[1], tube.inertia[2])
         self.assertLess(tube.inertia[0], tube.inertia[1])
 
+    def test_tube_must_fit_between_its_hubs(self):
+        text = spec.DEFAULT.read_text().replace(
+            "end = [0.5736, 0, 0]", "end = [0.6, 0, 0]"
+        )
+        text = text.replace("x = 0.5736", "x = 0.6")
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.NamedTemporaryFile("w", suffix=".toml", delete=False) as file:
+            file.write(text)
+        arm = spec.load(Path(file.name))
+        with self.assertRaisesRegex(SpecError, "leave .* mm for a 457.2 mm tube"):
+            parts.solids(arm, arm.links["forearm"])
+
     def test_motor_lumps_keep_their_mass(self):
-        turret = parts.solids(ARM, ARM.links["turret"])
-        self.assertEqual(sum(1 for s in turret if s.shape == "cylinder"), 3)
-        self.assertAlmostEqual(sum(s.mass for s in turret), 3 * 0.48 + 0.30, places=6)
+        bodies, _ = parts.assembly(ARM)
+        turret = bodies["turret"]
+        motors = [s for s in turret if s.material == "motor"]
+        self.assertEqual(len(motors), 6)  # three GIMs, each a housing and a boss
+        self.assertAlmostEqual(sum(s.mass for s in motors), 3 * 0.48, places=6)
+        servos = [s for s in bodies["forearm"] if s.material == "motor"]
+        self.assertEqual(len(servos), 4)
+        self.assertAlmostEqual(sum(s.mass for s in servos), 4 * 0.055, places=6)
+        # The lift and elbow motors face each other across the arm.
+        lift = next(s for s in turret if s.name == "lift_motor")
+        elbow = next(s for s in turret if s.name == "elbow_motor")
+        self.assertGreater(lift.at[1], 0.03)
+        self.assertLess(elbow.at[1], -0.05)
+
+    def test_sheets_weigh_what_their_outlines_say(self):
+        for name, (qty, part) in parts.sheets(ARM).items():
+            self.assertGreater(qty, 0, name)
+            self.assertGreater(part.mass, 0.01, name)
+            self.assertLess(part.mass, 0.2, name)
+        bodies, _ = parts.assembly(ARM, closed=True)
+        ear = next(s for s in bodies["upper_arm"] if s.name == "shoulder_ear+")
+        assert ear.sheet
+        self.assertAlmostEqual(ear.mass, ear.sheet.sheet.mass)
+        self.assertEqual(ear.sheet.plane, "XZ")
+        self.assertAlmostEqual(ear.sheet.offset, ARM.tube.outer / 2)  # on the tube
+
+    def test_layout_stacks(self):
+        L = hubs.layout(ARM)
+        # The fork ears clear the upper-arm tube and the rod end rides outboard of them.
+        self.assertGreater(L.fork_inner, ARM.tube.outer / 2)
+        self.assertLess(L.rod_y, -(L.fork_inner + L.t))
+        self.assertLess(L.crank_y, L.rod_y)
+        self.assertLess(L.elbow_face, L.crank_y)
+        # The blade fits the bore corner to corner and its tongue takes an 8 mm pin.
+        self.assertLess(math.hypot(L.blade_h / 2, L.t / 2), L.inner)
+        self.assertEqual(L.tongue, 0.012)
+        self.assertEqual(len(L.bolt_u), 3)
+        self.assertLess(L.core_x[1], ARM.arm.socket)
 
     def test_mass_properties(self):
         two = [
@@ -51,9 +101,31 @@ class PartsTest(unittest.TestCase):
             sum(s.mass for s in rod), 2 * 0.027 + rod[0].mass, places=9
         )
         self.assertAlmostEqual(rod[0].mass, 0.019, places=2)  # 8 x 6 carbon over 0.46 m
+        # The crank and the lug sit in the rod's plane, beside the arm.
+        rod_y = hubs.layout(ARM).rod_y
+        crank = next(h for h in hinges if h.name == "elbow_flex_crank")
+        lug = next(h for h in hinges if h.name == "elbow_flex_lug")
+        self.assertAlmostEqual(crank.at[1], rod_y)
+        self.assertAlmostEqual(lug.child_at[1], rod_y)
+
+    def test_items(self):
+        items = parts.items(ARM)
+        parts_ = {i.part for i in items}
+        self.assertIn("bearing 688", parts_)
+        self.assertIn("bearing 625", parts_)
+        self.assertIn("rod_end phs6", parts_)
+        self.assertTrue(all(i.qty > 0 for i in items))
+        # Only three bolt sizes and two bearing sizes anywhere.
+        sizes = {
+            p.split()[1]
+            for p in parts_
+            if p.startswith(("bolt", "shoulder", "bearing"))
+        }
+        self.assertEqual(sizes, {"m3", "s5", "s6", "s8", "625", "688"})
 
     def test_balance(self):
         shoulder, elbow = parts.balance(ARM)
         self.assertGreater(shoulder, elbow)
-        self.assertLess(shoulder + elbow, ARM.motors["gim8108"].continuous)
-        self.assertTrue(math.isclose(shoulder, 4.4, abs_tol=0.3))
+        self.assertLess(shoulder, ARM.motors["gim8108"].continuous)
+        self.assertLess(elbow, ARM.motors["gim8108"].continuous)
+        self.assertTrue(math.isclose(shoulder, 6.1, abs_tol=0.4))

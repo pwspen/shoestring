@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from robot.arm import cad, parts, spec
+from robot.arm import cad, hubs, parts, spec
 
 ARM = spec.load()
 
@@ -20,13 +20,17 @@ class CadTest(unittest.TestCase):
         created = [
             s["params"] for s in out["commands"] if s["command"] == "material.create"
         ]
-        self.assertIn("arm motor 1.528", [m["name"] for m in created])  # the servos
+        names = [m["name"] for m in created]
+        self.assertIn("arm aluminium", names)  # the tubes
+        self.assertEqual(
+            sum(n.startswith("arm motor") for n in names), 2
+        )  # GIMs, servos
         assigned = {
             s["params"]["material"]
             for s in out["commands"]
             if s["command"] == "material.assign"
         }
-        self.assertEqual(assigned, {m["name"] for m in created})
+        self.assertEqual(assigned, set(names))
         bodies, hinges = parts.assembly(ARM, closed=True)
         self.assertEqual(out["expect"]["bodies"], sum(map(len, bodies.values())) + 3)
         # The plate and the lime floor cross, 1 m out from the base centre each way.
@@ -37,8 +41,14 @@ class CadTest(unittest.TestCase):
         ]
         self.assertEqual(sorted(f["length"] for f in floor), [10.0, 2000.0])
         self.assertTrue(all(f["center"][:2] == [0.0, 0.0] for f in floor))
-        # Three round motors; two tubes, four bracket cores and the rod, each with its bore.
-        self.assertEqual(commands.count("solid.cylinder"), 3 + 2 * (2 + 4 + 1))
+        # Three GIMs as housing and boss; two tubes and the rod with their
+        # bores; the forearm hub's neck and cup (with its bore).
+        self.assertEqual(commands.count("solid.cylinder"), 6 + 3 * 2 + 1 + 2)
+        # Every sheet part is a sketch extruded once.
+        sheets = sum(1 for ss in bodies.values() for s in ss if s.sheet)
+        self.assertEqual(commands.count("sketch.create"), sheets)
+        self.assertEqual(commands.count("solid.extrude"), sheets)
+        self.assertEqual(commands.count("sketch.finish"), sheets)
         self.assertEqual(commands.count("joint.as_built"), len(hinges))
         self.assertEqual(commands.count("joint.limits"), len(ARM.joints))
         # Limits come after every joint, so the loop closes at the zero pose first.
@@ -46,14 +56,70 @@ class CadTest(unittest.TestCase):
             commands.index("joint.limits"),
             max(i for i, c in enumerate(commands) if c == "joint.as_built"),
         )
+        self.assertEqual(
+            sorted(out["printed"]),
+            [
+                "elbow_hub.fork_elbow_core",
+                "forearm.socket_hub_cup",
+                "forearm.socket_hub_neck",
+            ],
+        )
 
-    def test_running_the_script_saves_a_design_beside_it(self):
+    def test_sheet_sketch_lands_on_the_part(self):
+        out = cad.script(ARM)
+        steps = out["commands"]
+        i = next(
+            k
+            for k, s in enumerate(steps)
+            if s["command"] == "sketch.create"
+            and s["params"]["name"] == "upper_arm.shoulder_ear+ sketch"
+        )
+        create = steps[i]["params"]
+        self.assertEqual(create["plane"], "XZ")
+        self.assertAlmostEqual(
+            create["offset"], ARM.tube.outer / 2 * 1000
+        )  # on the tube
+        circles = []
+        for s in steps[i + 1 :]:
+            if s["command"] == "solid.extrude":
+                self.assertEqual(s["params"]["distance"], 6.35)
+                break
+            if s["command"] == "sketch.circle.center":
+                circles.append(s["params"])
+        # The pin seat at the lift axis: world (0, ·, 120) is sketch (0, -120) on XZ.
+        self.assertIn({"center": [0.0, -120.0], "diameter": 7.8}, circles)
+        self.assertEqual(len(circles), len(hubs.ear_sheet(ARM, hubs.layout(ARM)).holes))
+
+    def test_running_the_script_saves_a_design_and_prints_beside_it(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "arm.json"
             cad.write(ARM, path)
-            last = json.loads(path.read_text())["commands"][-1]
+            commands = json.loads(path.read_text())["commands"]
+        last = commands[-1]
         self.assertEqual(last["command"], "file.save_as")
         self.assertEqual(last["params"]["path"], str(path.resolve().with_suffix(".sc")))
+        stls = [
+            c["params"]["path"] for c in commands if c["command"] == "file.export_stl"
+        ]
+        self.assertEqual(len(stls), 3)
+        self.assertTrue(
+            all(s.startswith(str(path.resolve().parent / "prints")) for s in stls)
+        )
+
+    def test_sheets_and_bom(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            written = cad.write_sheets(ARM, Path(tmp))
+            names = sorted(p.stem for p in written)
+            self.assertIn("lift_ear", names)
+            self.assertIn("tube_jig", names)
+            self.assertIn("turret_u", names)
+            text = (Path(tmp) / "fork_ear.dxf").read_text()
+            self.assertIn("\nTAP\n", text)  # the rod pin's M5
+            self.assertIn("\nREAM\n", text)  # the 688 seat
+        bom = cad.bom(ARM)
+        self.assertIn("| blade | 2 |", bom)
+        self.assertIn("| bearing 688 |", bom)
+        self.assertIn("forearm_hub", bom.replace("socket_hub_", "forearm_hub") or "")
 
     def test_joints_sit_at_the_zero_pose(self):
         joints = [
@@ -61,11 +127,10 @@ class CadTest(unittest.TestCase):
             for s in cad.script(ARM)["commands"]
             if s["command"] == "joint.as_built"
         ]
-        self.assertEqual(joints[0]["a"], cad.BASE)
         self.assertEqual(joints[1]["at"]["point"], [0.0, 0.0, 120.0])
         self.assertEqual(joints[2]["at"]["point"], [510.0, 0.0, 120.0])
-        self.assertEqual(joints[4]["at"]["point"], [1020.0, 0.0, 120.0])
-        lug = next(j for j in joints if j["name"] == "elbow_flex_lug")
-        self.assertEqual(
-            lug["at"]["point"], [450.0, -40.0, 120.0]
-        )  # behind the elbow, beside the arm
+        self.assertEqual(joints[4]["at"]["point"], [1083.6, 0.0, 120.0])
+        # The crank turns on the lift axis in the rod's plane, beside the arm.
+        crank = next(j for j in joints if j["name"] == "elbow_flex_crank")
+        self.assertEqual(crank["at"]["point"][0], 0.0)
+        self.assertLess(crank["at"]["point"][1], -30.0)

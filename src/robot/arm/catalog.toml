@@ -1,0 +1,171 @@
+# Bought parts: everything the arm orders by the pack rather than has made.
+# Schema: catalog.py. Metres and kilograms. Figures marked "datasheet" come from
+# a maker's table; the rest are catalogue values or estimates close enough for
+# fit, mass and the bill of materials. Lengths are the stock sizes we buy.
+
+[bearings.625]  # 5x16x5 deep groove, ZZ; F625 is the flanged twin
+bore = 0.005
+outer = 0.016
+width = 0.005
+flange = 0.018
+mass = 0.005
+static_load = 670  # N, catalogue C0
+
+[bearings.688]  # 8x16x5, the same housing as a 625; F688 flanged
+bore = 0.008
+outer = 0.016
+width = 0.005
+flange = 0.018
+mass = 0.004
+static_load = 600  # N, estimate
+
+[bolts.m3]  # ISO 4762 socket head, 12.9 or A2
+diameter = 0.003
+pitch = 0.0005
+head = [0.0055, 0.003]  # diameter, height
+nut = [0.0055, 0.0024]  # across flats, height; a nyloc is `nyloc` tall
+nyloc = 0.004
+thin_nut = 0.0018  # DIN 439 jam nut
+washer = [0.007, 0.0005]
+clearance = 0.0034  # ISO 273 normal fit
+tap_drill = 0.0025
+lengths = [0.006, 0.008, 0.01, 0.012, 0.016, 0.02, 0.025, 0.03, 0.035, 0.04, 0.045, 0.05, 0.055, 0.06, 0.065, 0.07]
+mass_per_metre = 0.0555  # steel shank; a head adds `head_mass`
+head_mass = 0.0005
+
+[bolts.m4]  # the 625 pins' thread (shoulder bolt, see below)
+diameter = 0.004
+pitch = 0.0007
+head = [0.007, 0.004]
+nut = [0.007, 0.0032]
+nyloc = 0.005
+thin_nut = 0.0022  # DIN 439 jam nut
+washer = [0.009, 0.0008]
+clearance = 0.0045
+tap_drill = 0.0033
+lengths = [0.008, 0.01, 0.012, 0.016, 0.02, 0.025, 0.03]
+mass_per_metre = 0.0987
+head_mass = 0.001
+
+[bolts.m5]  # the rod-end pins' thread (shoulder bolt, see below)
+diameter = 0.005
+pitch = 0.0008
+head = [0.0085, 0.005]
+nut = [0.008, 0.004]
+nyloc = 0.005
+thin_nut = 0.0027  # DIN 439 jam nut
+washer = [0.01, 0.001]
+clearance = 0.0055
+tap_drill = 0.0042
+lengths = [0.01, 0.012, 0.016, 0.02, 0.025, 0.03]
+mass_per_metre = 0.154
+head_mass = 0.0015
+
+[bolts.m6]
+diameter = 0.006
+pitch = 0.001
+head = [0.01, 0.006]
+nut = [0.01, 0.005]
+nyloc = 0.006
+thin_nut = 0.0032  # DIN 439 jam nut
+washer = [0.012, 0.0016]
+clearance = 0.0066
+tap_drill = 0.005
+lengths = [0.012, 0.016, 0.02, 0.025, 0.03, 0.04, 0.05]
+mass_per_metre = 0.222
+head_mass = 0.003
+
+# Shoulder (stripper) bolts, DIN 9841 pattern: a ground shoulder with a smaller
+# thread. The shoulder is the pin every bearing or rod end runs on.
+[shoulder_bolts.s5]  # 5 mm shoulder, M4 thread: 625 pins
+shoulder = 0.005
+thread = "m4"
+thread_length = 0.008
+head = [0.008, 0.0035]
+lengths = [0.01, 0.012, 0.016, 0.02, 0.025, 0.03, 0.035, 0.04]  # of the shoulder
+mass_per_metre = 0.154
+
+[shoulder_bolts.s6]  # 6 mm shoulder, M5 thread: PHS6 rod-end pins
+shoulder = 0.006
+thread = "m5"
+thread_length = 0.0095
+head = [0.01, 0.0045]
+lengths = [0.01, 0.012, 0.016, 0.02, 0.025, 0.03]
+mass_per_metre = 0.222
+
+[shoulder_bolts.s8]  # 8 mm shoulder, M6 thread: 688 pins
+shoulder = 0.008
+thread = "m6"
+thread_length = 0.0115
+head = [0.013, 0.0055]
+lengths = [0.012, 0.016, 0.02, 0.025, 0.03, 0.035, 0.04, 0.045, 0.05, 0.06, 0.07, 0.08]
+mass_per_metre = 0.395
+
+[spacers.m3]  # round aluminium, 6 mm outer, M3 clearance bore
+bore = 0.0032
+outer = 0.006
+lengths = [0.003, 0.004, 0.005, 0.006, 0.008, 0.01, 0.012, 0.015, 0.016, 0.018, 0.02, 0.022, 0.025, 0.03, 0.035, 0.036, 0.04, 0.045, 0.05]
+material = "aluminium"
+
+[spacers.m8]  # round aluminium, 12 mm outer: sits on a 688 inner race only (outer race bore is 13.5)
+bore = 0.0082
+outer = 0.012
+lengths = [0.003, 0.005, 0.006, 0.008, 0.01, 0.012, 0.015, 0.02, 0.025, 0.03]
+material = "aluminium"
+
+[shims.s5]  # 5x10x0.5 steel; 10 mm outer touches a 625 inner race only
+bore = 0.005
+outer = 0.01
+thickness = 0.0005
+
+[shims.s6]  # DIN 988 6x12x0.5 steel
+bore = 0.006
+outer = 0.012
+thickness = 0.0005
+
+[shims.s8]  # 8x12x0.5 steel; 12 mm outer so it touches a 688 inner race only
+bore = 0.008
+outer = 0.012
+thickness = 0.0005
+
+[pins.d8]  # 8 mm dowel pins, m6, hardened
+diameter = 0.008
+lengths = [0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.1]
+mass_per_metre = 0.395
+
+[rod_ends.phs6]  # PHS6 male rod end, M6 thread; bore, ball width, housing width
+bore = 0.006
+ball_width = 0.009
+housing_width = 0.00675
+housing_outer = 0.019
+thread = "m6"
+centre_to_end = 0.03  # ball centre to the end of the thread, estimate
+mass = 0.027
+
+[sheets.al6061]  # 1/4 in 6061-T6, laser cut; every flat ear, crank and blade
+thickness = 0.00635
+material = "aluminium"
+bend = false
+seat_undersize = 0.0002  # a bearing seat is cut this much under and reamed to size
+min_edge = 0.006  # hole edge to part edge
+
+[sheets.al5052]  # 3/16 in 5052-H32, the one bent part; 6061 cracks on the bend
+thickness = 0.004763
+material = "aluminium"
+bend = true
+k_factor = 0.44
+seat_undersize = 0.0002
+min_edge = 0.005
+
+[motors.gim8108]  # Steadywin GIM8108-8: mass and patterns datasheet, housing length estimate
+mass = 0.48
+housing = [0.097, 0.0352]  # diameter, length behind the boss
+boss = [0.05, 0.0048]  # output boss diameter and height; the hub bolts to its face
+output_holes = { count = 6, circle = 0.025, thread = "m3", depth = 0.005 }
+housing_holes = { count = 8, circle = 0.092, thread = "m3", depth = 0.006 }
+hollow = false
+
+[motors.sts3215]  # Feetech ST3215-C047; size and mass datasheet. Mount pattern not yet read off the drawing.
+mass = 0.055
+body = [0.0452, 0.0247, 0.035]  # length, width, height (horn axis)
+horn = { teeth = 25, diameter = 0.0059, screw = "m3" }

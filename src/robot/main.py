@@ -205,11 +205,18 @@ def cad(argv: list[str]) -> None:
     from robot.arm import cad, spec
 
     path = Path(argv[0]) if argv else Path("build/arm.json")
-    expect = cad.write(spec.load(), path)
+    arm = spec.load()
+    expect = cad.write(arm, path)
     print(f"{path}: {expect['bodies']} bodies, {expect['volume_mm3']:.0f} mm³ expected")
     print(
-        f"run it with `solidcraft-cli run {path}`, then open {path.with_suffix('.sc')}"
+        f"run it with `solidcraft-cli run {path}`, then open {path.with_suffix('.sc')};"
+        " it also exports the printed parts under prints/"
     )
+    dxfs = cad.write_sheets(arm, path.parent / "sheet")
+    print(f"{path.parent / 'sheet'}: {len(dxfs)} DXFs for SendCutSend")
+    bom = path.parent / "bom.md"
+    bom.write_text(cad.bom(arm))
+    print(f"{bom}: bill of materials")
 
 
 def run(command: str, argv: list[str]) -> None:

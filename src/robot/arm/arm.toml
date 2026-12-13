@@ -1,19 +1,25 @@
-# The arm of hardware/arm.md. Schema: spec.py. Metres, kilograms, newtons,
-# rad/s; ranges in degrees. Values are estimates unless a comment says
-# datasheet. Zero pose: every link along +x at the height of the lift axis.
+# The arm of hardware/arm.md. Schema: spec.py; bought parts: catalog.toml.
+# Metres, kilograms, newtons, rad/s; ranges in degrees. Values are estimates
+# unless a comment says datasheet. Zero pose: every link along +x at the height
+# of the lift axis. How a hub is built from these numbers is hubs.py's rule.
 
 [arm]
 shoulder_height = 0.12  # base plate to the lift axis
-bracket = 0.0264  # tube end to pivot axis inside each sandwich bracket
-clamp = 0.06  # sandwich bracket length along the tube
-bar = [0.02, 0.004]  # aluminium flat bar section of the bracket ears
-post = 0.10  # gravity-balance spring attach radius a and post height b
+bracket = 0.0264  # tube end to the pivot axis at a blade, ear or yoke hub
+clamp = 0.054  # a hub's reach into the tube: blade or spacers, three bolts 18 mm apart
+socket = 0.09  # elbow axis to the forearm tube's start: elbow core, then the printed hub
+anchor = 0.06  # gravity-balance spring attach radius a, on the lift ear and the crank
+post = 0.167  # its post height b above the pivot: k·a·b = m·g·r, a·b as before
+sheet = "al6061"  # every flat part, 1/4 in
+bend_sheet = "al5052"  # the turret U, 3/16 in
 series_stiffness = 6.0  # N·m/rad at the servo horn: stall at ≈ 30° deflection
+print_masses = { elbow_core = 0.06, forearm_hub = 0.04 }  # ribbed PETG, estimates
 
 [materials]  # density kg/m³ and the colour the CAD shows
 aluminium = { density = 2700, color = "#b8bcc0" }  # 6061-T6
 petg = { density = 1270, color = "#e07a20" }
 carbon = { density = 1600, color = "#303030" }
+steel = { density = 7850, color = "#60666c" }  # bolts, bearings, pins
 motor = { density = 3000, color = "#404850" }  # nominal; motors set their mass
 
 [tube]  # 1.5 in x 0.035 in wall, 1.5 ft, used at stock length
@@ -22,54 +28,45 @@ wall = 0.000889
 length = 0.4572
 material = "aluminium"
 
-[motors.gim8108]  # GIM8108-8 QDD; torque and mass datasheet, speed estimate
+[motors.gim8108]  # GIM8108-8 QDD; torque datasheet, speed estimate; body in the catalog
 peak = 22.0
 continuous = 7.5
 speed = 20.0
-mass = 0.48
-size = [0.098, 0.040]  # round: diameter, length
+part = "gim8108"
 
 [motors.sts3215]  # 12 V, 1:345; stall as peak, a third of it sustained
 peak = 2.9
 continuous = 1.0
 speed = 6.0
-mass = 0.055
-size = [0.045, 0.025, 0.032]
+part = "sts3215"
 
-[links.turret]  # pan motor underneath, lift and elbow-drive motors at the shoulder
+[links.turret]  # pan motor under the U bracket; the shoulder hub places the lift and elbow motors
 end = [0, 0, 0.12]
-parts = [
-  { motor = "gim8108", at = [0, 0, 0.02], axis = "z" },
-  { box = [0.08, 0.10, 0.06], at = [0, 0, 0.08], material = "aluminium", mass = 0.30 },
-  { motor = "gim8108", at = [0, 0.07, 0.12], axis = "y" },
-  { motor = "gim8108", at = [0, -0.07, 0.12], axis = "y" },
-]
+parts = [{ motor = "gim8108", at = [0, 0, 0.04], axis = "z" }]
 
-[links.upper_arm]
+[links.upper_arm]  # blade and two ears at the shoulder, bare blade tongue at the elbow
 end = [0.51, 0, 0]
 tube = true
-brackets = [0.0, 0.51]
+hubs = [{ x = 0.0, kind = "shoulder" }, { x = 0.51, kind = "tongue" }]
 
-[links.elbow_hub]  # forearm roll servo and its drum ring, on the elbow axis
+[links.elbow_hub]  # two ears on the elbow pin, printed core carrying the roll axle bearings
 end = [0, 0, 0]
-parts = [
-  { motor = "sts3215", at = [0, 0, -0.045] },
-  { box = [0.03, 0.06, 0.06], at = [0, 0, 0], material = "petg", mass = 0.045 },
-]
+hubs = [{ x = 0.0, kind = "fork" }]
 
-[links.forearm]  # three servos near the elbow: wrist pitch, wrist roll, gripper
-end = [0.51, 0, 0]
+[links.forearm]  # printed hub on the roll axle; four servos clamped round the tube; yoke at the wrist
+end = [0.5736, 0, 0]  # socket + tube + bracket
 tube = true
-brackets = [0.0, 0.51]
-parts = [
-  { motor = "sts3215", at = [0.06, 0.035, 0] },
-  { motor = "sts3215", at = [0.06, -0.035, 0] },
-  { motor = "sts3215", at = [0.06, 0, -0.035] },
+hubs = [{ x = 0.0, kind = "socket" }, { x = 0.5736, kind = "yoke" }]
+parts = [  # forearm roll, wrist pitch, wrist roll, gripper; horns outward
+  { motor = "sts3215", at = [0.14, 0.0376, 0], axis = "y" },
+  { motor = "sts3215", at = [0.14, -0.0376, 0], axis = "-y" },
+  { motor = "sts3215", at = [0.14, 0, 0.0376], axis = "z" },
+  { motor = "sts3215", at = [0.14, 0, -0.0376], axis = "-z" },
 ]
 
-[links.carrier]  # wrist pitch carrier with the roll drum
+[links.carrier]  # wrist pitch carrier with the roll drum, between the yoke ears on a 5 mm pin
 end = [0, 0, 0]
-parts = [{ box = [0.03, 0.04, 0.04], at = [0, 0, 0], material = "petg", mass = 0.05 }]
+parts = [{ box = [0.03, 0.028, 0.04], at = [0, 0, 0], material = "petg", mass = 0.05 }]
 
 [links.hand]
 end = [0.10, 0, 0]
@@ -102,9 +99,9 @@ link = "elbow_hub"
 axis = [0, 1, 0]
 range = [15, 135]
 motor = "gim8108"
-drive = { crank = 0.06, offset = -0.04, rod = [0.008, 0.006], rod_end = 0.027 }
+drive = { crank = 0.06, rod = [0.008, 0.006], rod_end = 0.027 }
 
-[[joints]]  # 2:1 capstan onto the drum ring, behind a series spring
+[[joints]]  # 2:1 capstan from the forearm servo onto a ring on the elbow core, behind a series spring
 name = "forearm_roll"
 link = "forearm"
 axis = [1, 0, 0]

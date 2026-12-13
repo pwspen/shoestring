@@ -1,0 +1,177 @@
+"""Bought parts: catalog.toml's schema, a strict loader, and the small sums a
+design makes with them (which stock length fits a stack, what a bearing seat
+is cut at, what a bolt weighs). The arm's own numbers stay in arm.toml; this
+file knows nothing about the arm.
+"""
+
+import functools
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+
+from robot.arm.spec import SpecError, _build
+
+DEFAULT = Path(__file__).with_name("catalog.toml")
+
+
+@dataclass(frozen=True)
+class Bearing:
+    bore: float
+    outer: float
+    width: float
+    flange: float
+    mass: float
+    static_load: float
+
+
+@dataclass(frozen=True)
+class Bolt:
+    diameter: float
+    pitch: float
+    head: tuple[float, float]  # diameter, height
+    nut: tuple[float, float]  # across flats, height
+    nyloc: float  # a nyloc nut's height
+    thin_nut: float  # a jam nut's
+    washer: tuple[float, float]  # outer diameter, thickness
+    clearance: float
+    tap_drill: float
+    lengths: tuple[float, ...]
+    mass_per_metre: float
+    head_mass: float
+
+    def mass(self, length: float) -> float:
+        return self.head_mass + self.mass_per_metre * length
+
+
+@dataclass(frozen=True)
+class ShoulderBolt:
+    shoulder: float
+    thread: str  # a key of `bolts`
+    thread_length: float
+    head: tuple[float, float]
+    lengths: tuple[float, ...]  # shoulder lengths
+    mass_per_metre: float
+
+    def mass(self, length: float) -> float:
+        return self.mass_per_metre * (length + self.thread_length)
+
+
+@dataclass(frozen=True)
+class Spacer:
+    bore: float
+    outer: float
+    lengths: tuple[float, ...]
+    material: str
+
+
+@dataclass(frozen=True)
+class Shim:
+    bore: float
+    outer: float
+    thickness: float
+
+
+@dataclass(frozen=True)
+class Pin:
+    diameter: float
+    lengths: tuple[float, ...]
+    mass_per_metre: float
+
+
+@dataclass(frozen=True)
+class RodEnd:
+    bore: float
+    ball_width: float
+    housing_width: float
+    housing_outer: float
+    thread: str
+    centre_to_end: float
+    mass: float
+
+
+@dataclass(frozen=True)
+class Sheet:
+    thickness: float
+    material: str
+    bend: bool
+    seat_undersize: float
+    min_edge: float
+    k_factor: float = 0.44
+
+
+@dataclass(frozen=True)
+class HolePattern:
+    count: int
+    circle: float  # bolt circle diameter
+    thread: str
+    depth: float
+
+
+@dataclass(frozen=True)
+class Horn:
+    teeth: int
+    diameter: float
+    screw: str
+
+
+@dataclass(frozen=True)
+class Motor:
+    mass: float
+    housing: tuple[float, float] | None = None  # round: diameter, length
+    boss: tuple[float, float] | None = None  # output boss diameter, height
+    output_holes: HolePattern | None = None
+    housing_holes: HolePattern | None = None
+    hollow: bool = False
+    body: tuple[float, float, float] | None = None  # a box servo: length, width, height
+    horn: Horn | None = None
+
+
+@dataclass(frozen=True)
+class Catalog:
+    bearings: dict[str, Bearing]
+    bolts: dict[str, Bolt]
+    shoulder_bolts: dict[str, ShoulderBolt]
+    spacers: dict[str, Spacer]
+    shims: dict[str, Shim]
+    pins: dict[str, Pin]
+    rod_ends: dict[str, RodEnd]
+    sheets: dict[str, Sheet]
+    motors: dict[str, Motor]
+
+    def __post_init__(self) -> None:
+        for name, bolt in self.shoulder_bolts.items():
+            if bolt.thread not in self.bolts:
+                raise SpecError(f"shoulder bolt {name}: unknown thread {bolt.thread}")
+
+    def seat(self, sheet: Sheet, bearing: Bearing) -> float:
+        """The diameter a bearing seat is cut at, to be reamed to the outer."""
+        return bearing.outer - sheet.seat_undersize
+
+
+def pick(lengths: tuple[float, ...], needed: float, at_least: bool = True) -> float:
+    """The stock length for `needed`: the shortest at or above it, or the
+    longest at or below it (a shoulder shorter than its stack, so a nut can
+    clamp). Refuses a need outside the stock range."""
+    fits = [
+        x for x in lengths if (x >= needed - 1e-9 if at_least else x <= needed + 1e-9)
+    ]
+    if not fits:
+        sign = "≥" if at_least else "≤"
+        raise SpecError(f"no stock length {sign} {needed * 1000:.1f} mm")
+    return min(fits) if at_least else max(fits)
+
+
+def nearest(lengths: tuple[float, ...], needed: float, within: float) -> float:
+    """The stock length closest to `needed`, no further than `within`."""
+    best = min(lengths, key=lambda x: abs(x - needed))
+    if abs(best - needed) > within:
+        raise SpecError(
+            f"no stock length within {within * 1000:.1f} mm of {needed * 1000:.2f}"
+        )
+    return best
+
+
+@functools.cache
+def load(path: Path = DEFAULT) -> Catalog:
+    with path.open("rb") as file:
+        return _build(Catalog, tomllib.load(file), path.name)

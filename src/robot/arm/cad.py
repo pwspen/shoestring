@@ -1,17 +1,20 @@
 """Compile the spec to a SolidCraft command script: one component per body
 holding its solids, materials with the spec's densities, and as-built
 revolute joints named like the spec's (rod drives as real closed loops), all
-at the zero pose in millimetres.
+at the zero pose in millimetres. Sheet parts are sketched and extruded with
+their real outlines and holes; printed bodies are exported as STL.
 
 The script is a batch for SolidCraft's MCP `batch` tool or `solidcraft-cli
 run`. It is regenerated from arm.toml, never edited: the TOML is the
-parametric layer.
+parametric layer. The cut files for the sheet parts (`write_sheets`) and the
+bill of materials (`bom`) come straight from the same solids, no CAD needed.
 """
 
 import json
+from collections import Counter
 from pathlib import Path
 
-from robot.arm import parts
+from robot.arm import hubs, parts, sheet
 from robot.arm.spec import Arm, Vec
 
 BASE = parts.WORLD  # the grounded plate the turret pans on
@@ -27,8 +30,98 @@ def _mm(v: tuple[float, ...]) -> list[float]:
     return [round(x * MM, 3) for x in v]
 
 
+def _sheet_steps(body: str, placed: sheet.Placed, origin: Vec) -> list[dict]:
+    """Sketch the outline and holes on the part's lower face, then extrude."""
+    part = placed.sheet
+    if placed.plane == "XZ":  # sketch x = X, sketch y = -Z, normal +Y
+        offset = origin[1] + placed.offset
+
+        def to_sketch(p: tuple[float, float]) -> list[float]:
+            u, v = placed.to_plane(p)
+            return _mm((origin[0] + u, -(origin[2] + v)))
+    else:  # XY: sketch x = X, sketch y = Y, normal +Z
+        offset = origin[2] + placed.offset
+
+        def to_sketch(p: tuple[float, float]) -> list[float]:
+            u, v = placed.to_plane(p)
+            return _mm((origin[0] + u, origin[1] + v))
+
+    name = f"{body} sketch"
+    steps = [
+        {
+            "command": "sketch.create",
+            "params": {
+                "plane": placed.plane,
+                "offset": round(offset * MM, 3),
+                "name": name,
+            },
+        }
+    ]
+    for seg in part.segments():
+        if seg[0] == "line":
+            steps.append(
+                {
+                    "command": "sketch.line",
+                    "params": {"points": [to_sketch(seg[1]), to_sketch(seg[2])]},
+                }
+            )
+        elif seg[0] == "arc":
+            _, c, r, a0, a1, mid = seg
+            import math
+
+            start = (c[0] + r * math.cos(a0), c[1] + r * math.sin(a0))
+            end = (c[0] + r * math.cos(a1), c[1] + r * math.sin(a1))
+            steps.append(
+                {
+                    "command": "sketch.arc.three_point",
+                    "params": {
+                        "start": to_sketch(start),
+                        "through": to_sketch(mid),
+                        "end": to_sketch(end),
+                    },
+                }
+            )
+        else:
+            _, c, r = seg
+            steps.append(
+                {
+                    "command": "sketch.circle.center",
+                    "params": {
+                        "center": to_sketch(c),
+                        "diameter": round(2 * r * MM, 3),
+                    },
+                }
+            )
+    for hole in part.holes:
+        steps.append(
+            {
+                "command": "sketch.circle.center",
+                "params": {
+                    "center": to_sketch(hole.at),
+                    "diameter": round(hole.diameter * MM, 3),
+                },
+            }
+        )
+    steps.append({"command": "sketch.finish", "params": {}})
+    steps.append(
+        {
+            "command": "solid.extrude",
+            "params": {
+                "sketch": name,
+                "distance": round(part.thickness * MM, 3),
+                "operation": "new",
+                "name": body,
+                "body_name": body,
+            },
+        }
+    )
+    return steps
+
+
 def _solid_steps(body: str, solid: parts.Solid, origin: Vec) -> list[dict]:
     """Primitive steps making `solid` as `body`, in world mm."""
+    if solid.sheet:
+        return _sheet_steps(body, solid.sheet, origin)
     centre = tuple(origin[k] + solid.at[k] for k in range(3))
     common = {"body_name": body, "operation": "new", "name": body}
     if solid.shape == "box":
@@ -90,6 +183,7 @@ def script(arm: Arm) -> dict:
     steps: list[dict] = []
     materials: dict[str, tuple[str, float]] = {}  # name: (colour, g/cm³)
     assigned: dict[str, list[tuple[str, str]]] = {}  # component: [(body, material)]
+    printed: list[str] = []
     volume = 0.0
     for component, solids in bodies.items():
         assigned[component] = []
@@ -102,7 +196,13 @@ def script(arm: Arm) -> dict:
                 solid.density / 1000,
             )
             assigned[component].append((body, material))
-            volume += solid.volume
+            volume += (
+                solid.sheet.sheet.area * solid.sheet.sheet.thickness
+                if solid.sheet
+                else solid.volume
+            )
+            if solid.printed:
+                printed.append(body)
     name, color, density = FLOOR_MATERIAL
     materials[name] = (color, density)
     for solid in floor:
@@ -158,16 +258,93 @@ def script(arm: Arm) -> dict:
         "volume_mm3": round(volume * MM**3, 1),
         "bodies": sum(map(len, bodies.values())) + len(floor),
     }
-    return {"commands": steps, "expect": expect}
+    return {"commands": steps, "expect": expect, "printed": printed}
 
 
 def write(arm: Arm, path: Path) -> dict:
     """Write the script to `path`; running it saves the design the GUI opens
-    beside it, as `.sc` (the script itself is not a design file)."""
+    beside it, as `.sc`, and the printed bodies as STL under `prints/`."""
     path.parent.mkdir(parents=True, exist_ok=True)
     out = script(arm)
-    design = str(path.resolve().with_suffix(".sc"))
+    folder = path.resolve().parent
+    for body in out.pop("printed"):
+        stl = str(folder / "prints" / (body.replace(".", "_") + ".stl"))
+        out["commands"].append(
+            {"command": "file.export_stl", "params": {"path": stl, "bodies": [body]}}
+        )
+    design = str(folder / path.with_suffix(".sc").name)
     save = {"path": design, "overwrite": True}
     out["commands"].append({"command": "file.save_as", "params": save})
     path.write_text(json.dumps(out, indent=1) + "\n")
     return out["expect"]
+
+
+def write_sheets(arm: Arm, folder: Path) -> list[Path]:
+    """One DXF per sheet part, the assembly's and the tooling's."""
+    folder.mkdir(parents=True, exist_ok=True)
+    written = []
+    for name, (_, part) in parts.sheets(arm).items():
+        if part.part_of:  # cut as its bent parent's flat pattern, below
+            continue
+        written.append(folder / f"{name}.dxf")
+        written[-1].write_text(sheet.dxf(part))
+    for part in hubs.tooling(arm):
+        written.append(folder / f"{part.name}.dxf")
+        written[-1].write_text(sheet.dxf(part))
+    return written
+
+
+def bom(arm: Arm) -> str:
+    """The bill of materials as Markdown: sheet parts to cut, parts to buy."""
+    lines = [
+        "# Bill of materials",
+        "",
+        "Generated from arm.toml by `uv run main cad`.",
+        "",
+    ]
+    lines += [
+        "## Sheet parts (SendCutSend)",
+        "",
+        "| Part | Qty | Stock | Mass each | Notes |",
+        "|---|---|---|---|---|",
+    ]
+    for name, (qty, part) in sorted(parts.sheets(arm).items()):
+        if part.part_of:
+            continue
+        lines.append(
+            f"| {name} | {qty} | {part.stock} | {part.mass * 1000:.0f} g | {part.note} |"
+        )
+    for part in hubs.tooling(arm):
+        lines.append(
+            f"| {part.name} | 1 | {part.stock} | {part.mass * 1000:.0f} g | {part.note} |"
+        )
+    holes: Counter = Counter()
+    for qty, part in parts.sheets(arm).values():
+        for hole in part.holes:
+            holes[(hole.kind, hole.note)] += qty
+    lines += [
+        "",
+        "Holes: "
+        + "; ".join(
+            f"{n}× {kind} ({note})" for (kind, note), n in sorted(holes.items())
+        ),
+        "",
+    ]
+    lines += ["## Bought parts", "", "| Part | Qty | Where |", "|---|---|---|"]
+    totals: Counter = Counter()
+    where: dict[str, list[str]] = {}
+    for item in parts.items(arm):
+        totals[item.part] += item.qty
+        where.setdefault(item.part, []).append(f"{item.qty} {item.where}")
+    for part, qty in sorted(totals.items()):
+        lines.append(f"| {part} | {qty} | {', '.join(where[part])} |")
+    printed = sorted(
+        s.name
+        for solids_ in parts.assembly(arm, closed=True)[0].values()
+        for s in solids_
+        if s.printed
+    )
+    lines += (
+        ["", "## Printed parts (PETG)", ""] + [f"- {name}" for name in printed] + [""]
+    )
+    return "\n".join(lines)

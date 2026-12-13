@@ -1,82 +1,18 @@
-"""The spec as solids and hinges: each link's tube, sandwich brackets, motors
-and lumps as axis-aligned boxes, cylinders and tubes with a density, and the
-joints between them. This is what the CAD script and the simulator both
-compile from, so their masses agree exactly.
+"""The spec as solids and hinges: each link's tube and hubs (hubs.py), its
+motors and lumps, and the joints between them. This is what the CAD script and
+the simulator both compile from, so their masses agree exactly.
 
 A rod drive becomes two more bodies (crank and rod) and three hinges, the last
 closing a loop; a tree-only solver gets them lumped onto the links instead.
 """
 
-import math
-from dataclasses import dataclass, replace
+from dataclasses import replace
 
-from robot.arm.spec import Arm, Joint, Link, Part, Vec
+from robot.arm import hubs
+from robot.arm.solid import AXES, WORLD, Hinge, Item, Solid, add, lump
+from robot.arm.spec import Arm, Joint, Link, Part, SpecError, Vec
 
-AXES = {"x": 0, "y": 1, "z": 2}
-WORLD = "base"  # the grounded parent of the first hinge
-
-
-@dataclass(frozen=True)
-class Solid:
-    name: str
-    shape: str  # box | cylinder | tube
-    size: (
-        Vec  # box: x, y, z; cylinder: (radius, length, 0); tube: (outer, inner, length)
-    )
-    at: Vec  # centre in the body frame
-    axis: str  # a cylinder's or tube's
-    material: str
-    density: float
-
-    @property
-    def volume(self) -> float:
-        if self.shape == "box":
-            return math.prod(self.size)
-        outer, inner, length = self._round
-        return math.pi * (outer**2 - inner**2) * length
-
-    @property
-    def mass(self) -> float:
-        return self.density * self.volume
-
-    @property
-    def _round(self) -> Vec:
-        return self.size if self.shape == "tube" else (self.size[0], 0.0, self.size[1])
-
-    @property
-    def inertia(self) -> Vec:
-        """Principal moments about the centre, in the body axes."""
-        m = self.mass
-        if self.shape == "box":
-            x, y, z = self.size
-            return (
-                m * (y * y + z * z) / 12,
-                m * (x * x + z * z) / 12,
-                m * (x * x + y * y) / 12,
-            )
-        outer, inner, length = self._round
-        along = m * (outer**2 + inner**2) / 2
-        across = along / 2 + m * length**2 / 12
-        return tuple(along if a == AXES[self.axis] else across for a in range(3))  # type: ignore[return-value]
-
-
-@dataclass(frozen=True)
-class Hinge:
-    """A revolute joint between two bodies, at `at` in the parent's frame."""
-
-    name: str
-    parent: str
-    child: str
-    axis: Vec
-    at: Vec
-    child_at: Vec = (0.0, 0.0, 0.0)  # the same point in the child's frame
-    range: tuple[float, float] | None = None  # degrees
-    driven: bool = False  # an actuator's torque acts here
-    closes: bool = False  # closes a kinematic loop, so not part of the tree
-
-
-def _add(a: Vec, b: Vec) -> Vec:
-    return (a[0] + b[0], a[1] + b[1], a[2] + b[2])
+__all__ = ["AXES", "WORLD", "Hinge", "Item", "Solid", "assembly", "solids"]
 
 
 def _lump(
@@ -91,52 +27,40 @@ def _lump(
 
 
 def solids(arm: Arm, link: Link) -> list[Solid]:
+    """A link's bodies: its tube between the hubs, the hubs, motors and lumps."""
     g, tube = arm.arm, arm.tube
+    name = next(k for k, v in arm.links.items() if v is link)
     out: list[Solid] = []
     if link.tube:
+        start, end = link.hubs
+        x0 = start.x + (g.socket if start.kind == "socket" else g.bracket)
+        x1 = end.x - g.bracket
+        if abs(x1 - x0 - tube.length) > 1e-6:
+            raise SpecError(
+                f"{name}: hubs {x0 * 1000:.1f}..{x1 * 1000:.1f} mm apart leave "
+                f"{(x1 - x0) * 1000:.1f} mm for a {tube.length * 1000:.1f} mm tube"
+            )
         radius = tube.outer / 2
         size = (radius, radius - tube.wall, tube.length)
-        at = (g.bracket + tube.length / 2, 0.0, 0.0)
         density = arm.materials[tube.material].density
-        out.append(Solid("tube", "tube", size, at, "x", tube.material, density))
-    for i, x in enumerate(link.brackets):
-        # A PETG core wrapped round the tube end, two aluminium ears alongside
-        # reaching from the pivot to the end of the clamp.
-        inward = 1 if x < link.length / 2 else -1
-        core_x = x + inward * (g.bracket + g.clamp / 2)
-        ear_len = g.bracket + g.clamp + 0.02
-        ear_x = x + inward * (ear_len / 2 - 0.02)
-        petg, alu = arm.materials["petg"].density, arm.materials["aluminium"].density
-        radius = tube.outer / 2
-        size = (radius + 0.004, radius, g.clamp)
         out.append(
-            Solid(f"core{i}", "tube", size, (core_x, 0.0, 0.0), "x", "petg", petg)
-        )
-        for side in (1, -1):
-            at = (ear_x, side * (radius + 0.004 + g.bar[1] / 2), 0.0)
-            name = f"ear{i}{'+' if side > 0 else '-'}"
-            out.append(
-                Solid(
-                    name,
-                    "box",
-                    (ear_len, g.bar[1], g.bar[0]),
-                    at,
-                    "x",
-                    "aluminium",
-                    alu,
-                )
+            Solid(
+                "tube",
+                "tube",
+                size,
+                ((x0 + x1) / 2, 0.0, 0.0),
+                "x",
+                tube.material,
+                density,
             )
+        )
+    for hub in link.hubs:
+        built = hubs.build(arm, name, hub)
+        prefix = hub.kind + "_"
+        out += [replace(s, name=prefix + s.name) for s in built.solids]
     for i, part in enumerate(link.parts):
         if part.motor:
-            motor = arm.motors[part.motor]
-            if len(motor.size) == 2:
-                shape, size = "cylinder", (motor.size[0] / 2, motor.size[1], 0.0)
-            else:
-                shape, size = "box", (motor.size[0], motor.size[1], motor.size[2])
-            lump = Part(part.at, mass=motor.mass, axis=part.axis)
-            out.append(
-                _lump(f"{part.motor}{i}", shape, size, part.at, part.axis, arm, lump)
-            )
+            out += hubs.motor_solids(arm, part.motor, part, f"{part.motor}{i}")
         elif part.box:
             out.append(
                 _lump(f"part{i}", "box", part.box, part.at, part.axis, arm, part)
@@ -144,22 +68,30 @@ def solids(arm: Arm, link: Link) -> list[Solid]:
     return out
 
 
+def items(arm: Arm) -> list[Item]:
+    """Every bought part the arm needs, one line per part and place."""
+    out: list[Item] = []
+    for name, link in arm.links.items():
+        for hub in link.hubs:
+            out += hubs.build(arm, name, hub).items
+            if hub.kind == "shoulder":
+                out += hubs.shoulder_motors(arm).items
+    for joint in arm.joints:
+        if joint.drive:
+            out += hubs.crank(arm).items
+            out.append(Item("rod_end phs6", 2, f"{joint.name} rod"))
+    return out
+
+
 def drive_solids(
     arm: Arm, joint: Joint, span: float
-) -> tuple[list[Solid], list[Solid], Solid]:
-    """A rod drive's crank (frame on the shoulder axis, x along the forearm),
-    rod (frame at the crank pin, x along the upper arm, `span` pin to pin) and
-    lug (in the driven link's frame)."""
-    d, bar = joint.drive, arm.arm.bar
+) -> tuple[list[Solid], list[Solid]]:
+    """A rod drive's crank (frame on the shoulder axis in the rod's plane, x
+    along the forearm) and rod (frame at the crank pin, x along the upper arm,
+    `span` pin to pin). The lug is the -y fork ear's tail."""
+    d = joint.drive
     assert d
-    alu = arm.materials["aluminium"].density
-    arm_size = (d.crank + 0.02, bar[1], bar[0])
-    crank = [
-        Solid("crank", "box", arm_size, (-d.crank / 2, 0.0, 0.0), "x", "aluminium", alu)
-    ]
-    lug = Solid(
-        "lug", "box", arm_size, (-d.crank / 2, d.offset, 0.0), "x", "aluminium", alu
-    )
+    crank = hubs.crank(arm).solids
     end = Part((0.0, 0.0, 0.0), mass=d.rod_end, material=d.material)
     rod = [
         Solid(
@@ -174,7 +106,7 @@ def drive_solids(
         _lump("end0", "box", (0.03, 0.012, 0.012), (0.0, 0.0, 0.0), "x", arm, end),
         _lump("end1", "box", (0.03, 0.012, 0.012), (span, 0.0, 0.0), "x", arm, end),
     ]
-    return crank, rod, lug
+    return crank, rod
 
 
 def assembly(
@@ -193,16 +125,18 @@ def assembly(
         hinges.append(
             Hinge(j.name, parent, j.link, j.axis, at, range=j.range, driven=driven)
         )
+        if any(h.kind == "shoulder" for h in arm.link_of(j).hubs):
+            bodies[parent] += hubs.shoulder_motors(arm).solids
         parent, at = j.link, arm.link_of(j).end
+    rod_y = hubs.layout(arm).rod_y
     for i, j in enumerate(arm.joints):
         if not j.drive:
             continue
         d, base, mid = j.drive, arm.joints[i - 2], arm.joints[i - 1]
         span = arm.link_of(mid).length
-        crank, rod, lug = drive_solids(arm, j, span)
-        crank_at = _add(arm.link_of(base).end, (0.0, d.offset, 0.0))
-        pin, lug_at = (-d.crank, 0.0, 0.0), (-d.crank, d.offset, 0.0)
-        bodies[j.link].append(lug)
+        crank, rod = drive_solids(arm, j, span)
+        crank_at = add(arm.link_of(base).end, (0.0, rod_y, 0.0))
+        pin, lug_at = (-d.crank, 0.0, 0.0), (-d.crank, rod_y, 0.0)
         if closed:
             crank_body, rod_body = f"{j.name}_crank", f"{j.name}_rod"
             bodies[crank_body], bodies[rod_body] = crank, rod
@@ -222,18 +156,28 @@ def assembly(
                 ),
             ]
         else:
-            half = Part(
-                (0.0, 0.0, 0.0), mass=sum(s.mass for s in rod) / 2, material=d.material
-            )
-            cube = (0.02, 0.02, 0.02)
-            bodies[base.link] += [replace(s, at=_add(s.at, crank_at)) for s in crank]
+            half = sum(s.mass for s in rod) / 2
+            bodies[base.link] += [
+                replace(s, at=add(s.at, crank_at), name=f"crank_{s.name}")
+                for s in crank
+            ]
             bodies[base.link].append(
-                _lump("rod_half", "box", cube, _add(crank_at, pin), "x", arm, half)
+                lump("rod_half", half, add(crank_at, pin), d.material)
             )
-            bodies[j.link].append(
-                _lump("rod_half", "box", cube, lug_at, "x", arm, half)
-            )
+            bodies[j.link].append(lump("rod_half", half, lug_at, d.material))
     return bodies, hinges
+
+
+def sheets(arm: Arm) -> dict[str, tuple[int, "hubs.Sheet"]]:
+    """Every sheet part the assembly uses, by name, with how many."""
+    bodies, _ = assembly(arm, closed=True)
+    out: dict[str, tuple[int, hubs.Sheet]] = {}
+    for solids_ in bodies.values():
+        for s in solids_:
+            if s.sheet:
+                qty, _ = out.get(s.sheet.sheet.name, (0, s.sheet.sheet))
+                out[s.sheet.sheet.name] = (qty + 1, s.sheet.sheet)
+    return out
 
 
 def mass_properties(parts: list[Solid]) -> tuple[float, Vec, list[list[float]]]:

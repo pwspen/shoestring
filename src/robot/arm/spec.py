@@ -40,27 +40,44 @@ class Motor:
     peak: float  # N·m at the output; a servo's stall torque
     continuous: float  # N·m it holds without overheating
     speed: float  # rad/s, no load
-    mass: float
-    size: tuple[float, ...]  # (diameter, length) for a round motor, else a box
+    part: str  # the catalog motor: its mass, body and mount patterns
 
 
 @dataclass(frozen=True)
 class Part:
-    """A solid on a link: a motor by name, or a box, centred `at` in the link frame."""
+    """A solid on a link: a motor by name, or a box, centred `at` in the link frame.
+
+    A motor's `at` is the centre of its output face and `axis` the direction
+    the output points, "-y" for the negative way; a box servo's horn lies along
+    `axis` with its length along x."""
 
     at: Vec
     motor: str | None = None
     box: Vec | None = None
-    axis: str = "x"  # a round motor's axis
+    axis: str = "x"
     material: str | None = None
     mass: float | None = None  # overrides the material's density
+
+
+HUB_KINDS = ("shoulder", "tongue", "yoke", "socket", "fork")
+
+
+@dataclass(frozen=True)
+class Hub:
+    """What a link ends in at `x`, its joint axis along y there (hubs.py):
+    `shoulder` the blade and two ears the lift motor bolts to; `tongue` a bare
+    blade on the elbow pin; `yoke` two ears with bearings; `socket` the printed
+    hub on the roll axle; `fork` the elbow hub's ears and core."""
+
+    x: float
+    kind: str
 
 
 @dataclass(frozen=True)
 class Link:
     end: Vec = (0.0, 0.0, 0.0)  # where the next joint sits, in the link frame
-    tube: bool = False  # the standard tube runs along +x from the first bracket
-    brackets: tuple[float, ...] = ()  # sandwich brackets at these x positions
+    tube: bool = False  # the standard tube runs along +x between the hubs
+    hubs: tuple[Hub, ...] = ()
     parts: tuple[Part, ...] = ()
 
     @property
@@ -72,10 +89,10 @@ class Link:
 class Drive:
     """A push-pull rod parallelogram: the motor two links up turns a crank on
     the previous joint's axis, a rod parallel to the link between carries the
-    motion to a lug behind this joint's pivot, 1:1 at every angle."""
+    motion to a lug behind this joint's pivot, 1:1 at every angle. The rod's
+    plane follows from the elbow pin stack (hubs.Layout)."""
 
     crank: float  # crank and lug radius
-    offset: float  # the rod's plane, sideways from the arm's
     rod: tuple[float, float]  # tube outer and inner diameter
     rod_end: float  # mass of each rod-end bearing
     material: str = "carbon"
@@ -101,11 +118,15 @@ class Joint:
 @dataclass(frozen=True)
 class General:
     shoulder_height: float
-    bracket: float
-    clamp: float
-    bar: tuple[float, float]
-    post: float
+    bracket: float  # tube end to the pivot axis at a blade, ear or yoke hub
+    clamp: float  # how far a hub reaches into the tube, three bolts along it
+    socket: float  # elbow axis to the forearm tube's start
+    anchor: float  # gravity spring attach radius a on the lift ear and crank
+    post: float  # its post height b above the pivot
+    sheet: str  # the catalog sheet every flat part is cut from
+    bend_sheet: str  # the one for bent parts
     series_stiffness: float
+    print_masses: dict[str, float]  # ribbed PETG parts, by the hub part's name
 
 
 @dataclass(frozen=True)
@@ -133,6 +154,12 @@ class Arm:
                 )
             if joint.drive and self.joints.index(joint) < 2:
                 raise SpecError(f"{joint.name}: a rod drive needs two joints before it")
+        for name, link in self.links.items():
+            for hub in link.hubs:
+                if hub.kind not in HUB_KINDS:
+                    raise SpecError(f"{name}: unknown hub kind {hub.kind}")
+            if link.tube and len(link.hubs) != 2:
+                raise SpecError(f"{name}: a tube link needs a hub at each end")
 
     @property
     def index(self) -> dict[str, int]:
@@ -188,6 +215,8 @@ def _build(hint: Any, value: Any, where: str) -> Any:
         and not isinstance(value, bool)
     ):
         return float(value)
+    if hint is int and isinstance(value, int) and not isinstance(value, bool):
+        return value
     if hint in (str, bool) and isinstance(value, hint):
         return value
     raise SpecError(

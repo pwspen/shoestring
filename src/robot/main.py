@@ -8,6 +8,7 @@ Usage:
     uv run main sim        # the same loop and dashboard on a robot simulated in Newton
     uv run main demo       # alias of sim: try the dashboard without hardware
     uv run main cad [FILE] # compile the next arm's spec to a SolidCraft script (build/arm.json)
+    uv run main rerun      # the rerun server runs stream to by themselves (the service)
 With the dashboard, the loop runs in a child process it can stop and restart.
 Options for teleop / sim: --robot so100|arm, --fps N, --port N, --no-dashboard,
     --log FILE.csv, --load-limit PCT (0 disables), --grip-limit PCT,
@@ -32,10 +33,11 @@ from robot.control.gripper import GRIPPER
 from robot.control.limiter import Limiter
 from robot.control.settings import LiveSettings, Settings
 from robot.control.telemetry import Bus, Telemetry, log_header, log_row, status_line
+from robot.rerun_service import running, serve
 from robot.robots.robot import Read, Send
 from robot.robots.so100 import calibrate, setup
 from robot.supervisor import PRINT_INTERVAL, Link, Supervisor, stop_signal
-from robot.viewer import Pose, open_viewer
+from robot.viewer import Pose, open_viewer, rerun_page
 
 Show = Callable[[dict[str, Any]], None]
 
@@ -75,13 +77,14 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
     parser.add_argument(
         "--rerun",
         metavar="ADDRESS",
-        help="stream to this rerun server (rerun+http://HOST:PORT/proxy) "
-        "instead of opening a viewer window; default $RERUN_ADDRESS",
+        help="stream to this rerun server (rerun+http://HOST:PORT/proxy); "
+        "default $RERUN_ADDRESS, else the rerun service, else a viewer window",
     )
     parser.add_argument(
         "--rerun-page",
         metavar="URL",
-        help="the rerun web viewer the dashboard embeds; default $RERUN_PAGE",
+        help="the rerun web viewer the dashboard embeds; "
+        "default $RERUN_PAGE, else the rerun service's",
     )
     parser.add_argument("--no-rerun", action="store_true", help="don't draw the run")
     parser.add_argument("--rrd", type=Path, help="also record the rerun stream here")
@@ -220,7 +223,7 @@ def run(command: str, argv: list[str]) -> None:
             [*child, "--supervised"],
             LiveSettings(initial_settings(args)),
             args.port,
-            args.rerun_page or os.environ.get("RERUN_PAGE"),
+            rerun_page(args, os.environ, running()),
         )
     except OSError as error:
         sys.exit(
@@ -240,6 +243,7 @@ def main() -> None:
         "sim": lambda argv: run("sim", argv),
         "demo": lambda argv: run("sim", argv),
         "cad": cad,
+        "rerun": lambda _: serve(),
     }
     if command not in commands:
         sys.exit(__doc__)

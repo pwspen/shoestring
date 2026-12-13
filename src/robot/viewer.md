@@ -6,8 +6,9 @@ Teleop poses the model from the angles the arm reports (`Pose` in
 `viewer.py`) and logs each joint's load; the sim logs each joint's torque, the
 deflection of servo and series-spring joints, its own extras such as the rod
 force, and the physics time per step. The dashboard shows the rerun page next
-to the joint table when it knows its URL (`--rerun-page URL` or
-`$RERUN_PAGE`), else a note on where the stream went.
+to the joint table when it knows its URL (`--rerun-page URL`, `$RERUN_PAGE`,
+or the service's page when the run streams to the service), else a note on
+where the stream went.
 
 Where the stream goes is decided in this order:
 
@@ -15,7 +16,10 @@ Where the stream goes is decided in this order:
 2. Else `$RERUN_ADDRESS`, the same thing from the environment.
 3. Else `$GRPC_PORT`, which exo sets for its tasks, means the project's own
    rerun service on this machine: `rerun+http://127.0.0.1:$GRPC_PORT/proxy`.
-4. Else rerun's native viewer is spawned as a window, which needs a display.
+4. Else the rerun service running on this machine, found through its state
+   file (below), so a plain `uv run main sim` from any shell or checkout
+   streams there.
+5. Else rerun's native viewer is spawned as a window, which needs a display.
 
 `--no-rerun` turns the stream off; `--rrd FILE` also records it to a file.
 The stream is flushed every 8 ms (`FLUSH_TICK`) instead of rerun's default
@@ -23,13 +27,20 @@ The stream is flushed every 8 ms (`FLUSH_TICK`) instead of rerun's default
 
 ## The rerun service
 
-`exo.json` declares a `rerun` service, the `rerun` task in `mise.toml`: rerun's
-own server with its web viewer on `$HOST:$PORT` and its gRPC endpoint on
-`$GRPC_PORT`. exo runs it on Home as a long-lived unit on fixed ports and
-publishes both on the tailnet, so the view works from any device and survives
-restarts of the control loop. It uses no GPU; the sim is what costs, so the sim
-stays a command you start and stop, never a service. Rerun works offline: the
-SDK bundles the viewer and the web page, nothing is fetched.
+`exo.json` declares a `rerun` service, the `rerun` task in `mise.toml`, which
+is `uv run main rerun` (`rerun_service.py`): rerun's own server with its web
+viewer on `$HOST:$PORT` and its gRPC endpoint on `$GRPC_PORT` (run by hand,
+rerun's defaults 9090 and 9876). exo runs it on Home as a long-lived unit on
+fixed ports and publishes both on the tailnet, so the view works from any
+device and survives restarts of the control loop. It uses no GPU; the sim is
+what costs, so the sim stays a command you start and stop, never a service.
+Rerun works offline: the SDK bundles the viewer and the web page, nothing is
+fetched.
+
+While it runs it writes its stream address and its local page to
+`$XDG_STATE_HOME/robot/rerun.json` (default `~/.local/state/`) and removes
+the file on exit. Runs use it only if its port answers, so a file left by a
+crash is ignored.
 
 The web viewer page doesn't know where its data is: open it as
 
@@ -37,8 +48,11 @@ The web viewer page doesn't know where its data is: open it as
 http://HOST:PORT/?url=rerun+http://HOST:GRPC_PORT/proxy
 ```
 
-with the host and both ports as exo publishes them. A chat's `preview` task
-runs the same server on the chat's own ports; the preview tool reports them.
+with the host and both ports as exo publishes them (`https` and `rerun+https`
+on the tailnet). rerun's gRPC server only answers browsers on localhost and
+rerun.io, so the service also allows `https://*.ts.net:*`, the tailnet's
+pages. A chat's `preview` task runs the same server on the chat's own ports;
+the preview tool reports them.
 
 Rules:
 

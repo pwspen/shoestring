@@ -14,6 +14,7 @@ import os
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
+from robot.rerun_service import Service, running
 from robot.robots.robot import Robot
 
 if TYPE_CHECKING:
@@ -24,15 +25,32 @@ if TYPE_CHECKING:
 FLUSH_TICK = "0.008"
 
 
-def rerun_address(given: str | None, env: Mapping[str, str]) -> str | None:
+def rerun_address(
+    given: str | None, env: Mapping[str, str], service: Service | None = None
+) -> str | None:
     """Where to stream: the flag, then $RERUN_ADDRESS, then the project's rerun
-    service when exo set its port for this task; None spawns a window."""
+    service when exo set its port for this task, then the running service;
+    None spawns a window."""
     if given:
         return given
     if env.get("RERUN_ADDRESS"):
         return env["RERUN_ADDRESS"]
     if env.get("GRPC_PORT"):
         return f"rerun+http://127.0.0.1:{env['GRPC_PORT']}/proxy"
+    return service["address"] if service else None
+
+
+def rerun_page(
+    args: argparse.Namespace, env: Mapping[str, str], service: Service | None
+) -> str | None:
+    """The web viewer the dashboard embeds: --rerun-page, then $RERUN_PAGE,
+    then the running service's page when the run streams there."""
+    if args.no_rerun:
+        return None
+    if given := args.rerun_page or env.get("RERUN_PAGE"):
+        return given
+    if service and rerun_address(args.rerun, env, service) == service["address"]:
+        return service["page"]
     return None
 
 
@@ -43,7 +61,7 @@ def open_viewer(args: argparse.Namespace) -> "newton.viewer.ViewerRerun | None":
     os.environ.setdefault("RERUN_FLUSH_TICK_SECS", FLUSH_TICK)
     import newton  # takes a moment, so only when it's used
 
-    address = rerun_address(args.rerun, os.environ)
+    address = rerun_address(args.rerun, os.environ, running())
     viewer = newton.viewer.ViewerRerun(
         address=address,
         serve_web_viewer=False,

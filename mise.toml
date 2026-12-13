@@ -1,10 +1,10 @@
 [tools]
 python = "3.12.13"
 
-# The rerun viewer server: anything (the sim, later a training run) streams to
-# its gRPC port, and the browser views it at http://$HOST:$PORT/?url=... See
-# src/robot/arm/rerun.md. exo sets the variables; run by hand, the defaults are
-# rerun's own, which the sim's viewer window would use too. The server buffers
+# The rerun viewer server: anything (teleop, the sim, later a training run)
+# streams to its gRPC port, and the browser views it at http://$HOST:$PORT/?url=...
+# See src/robot/viewer.md. exo sets the variables; run by hand, the defaults are
+# rerun's own, which a run's viewer window would use too. The server buffers
 # the stream for late viewers, so the limit keeps a weeks-long service bounded.
 [tasks.rerun]
 description = "rerun viewer server: web viewer on $HOST:$PORT, SDK stream on $GRPC_PORT"

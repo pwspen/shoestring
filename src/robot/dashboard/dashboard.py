@@ -1,6 +1,5 @@
-"""Serve the joint dashboard: a static page, the 3D view's files, a Server-Sent
-Events stream, and JSON `POST` actions (`/settings`, `/control`) handled by the
-supervisor.
+"""Serve the joint dashboard: a static page, a Server-Sent Events stream, and
+JSON `POST` actions (`/settings`, `/control`) handled by the supervisor.
 
 `publish` is called with every snapshot; the stream sends the latest one to each
 browser at most every `STREAM_INTERVAL` seconds, unless it's forced through.
@@ -15,18 +14,12 @@ from pathlib import Path
 from typing import Any
 
 HERE = Path(__file__).parent
-SCRIPTS = {"/dashboard.js": HERE / "dashboard.js", "/viewer.js": HERE / "viewer.js"}
-# The import map lets three.js's addons find it as "three".
+SCRIPTS = {"/dashboard.js": HERE / "dashboard.js"}
 SHELL = (
-    b"<!doctype html><meta charset=utf-8><title>SO-100 follower</title>"
-    b'<script type=importmap>{"imports": {"three": "/three/three.module.js"}}</script>'
+    b"<!doctype html><meta charset=utf-8><title>Follower dashboard</title>"
     b"<body><script type=module src=/dashboard.js></script>"
 )
-TYPES = {
-    ".js": "text/javascript; charset=utf-8",
-    ".json": "application/json",
-    ".stl": "model/stl",
-}
+JS = "text/javascript; charset=utf-8"
 # Takes the posted JSON object and returns the reply, or raises ValueError/TypeError.
 Action = Callable[[dict[str, Any]], dict[str, Any]]
 STREAM_INTERVAL = 0.05
@@ -38,12 +31,9 @@ class Dashboard:
         port: int,
         actions: Mapping[str, Action],
         host: str = "127.0.0.1",
-        files: Mapping[str, Path] | None = None,
     ) -> None:
-        """`actions` maps a POST path to its handler, `files` a GET path to a
-        file that doesn't change while it runs (the 3D view's)."""
+        """`actions` maps a POST path to its handler."""
         self.actions = actions
-        self.files = files or {}
         self._data = b""
         self._version = 0
         self._published = 0.0
@@ -84,11 +74,9 @@ class Dashboard:
                 if self.path == "/":
                     self._send(SHELL, "text/html; charset=utf-8")
                 elif self.path in SCRIPTS:
-                    self._send(SCRIPTS[self.path].read_bytes(), TYPES[".js"])
+                    self._send(SCRIPTS[self.path].read_bytes(), JS)
                 elif self.path == "/events":
                     self._stream()
-                elif path := dashboard.files.get(self.path):
-                    self._send(path.read_bytes(), TYPES[path.suffix], cache=True)
                 else:
                     self.send_error(404)
 
@@ -109,19 +97,11 @@ class Dashboard:
                     return
                 self._send(json.dumps(reply).encode(), "application/json")
 
-            def _send(
-                self,
-                body: bytes,
-                content_type: str,
-                code: int = 200,
-                cache: bool = False,
-            ) -> None:
+            def _send(self, body: bytes, content_type: str, code: int = 200) -> None:
                 self.send_response(code)
                 self.send_header("Content-Type", content_type)
                 self.send_header("Content-Length", str(len(body)))
-                self.send_header(
-                    "Cache-Control", "max-age=3600" if cache else "no-store"
-                )
+                self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 self.wfile.write(body)
 

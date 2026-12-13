@@ -17,8 +17,7 @@ import sys
 import threading
 import time
 from collections import deque
-from collections.abc import Callable, Mapping
-from pathlib import Path
+from collections.abc import Callable
 from typing import IO, Any
 
 from robot.control.settings import LiveSettings
@@ -89,13 +88,14 @@ class Supervisor:
         command: list[str],
         settings: LiveSettings,
         port: int,
-        files: Mapping[str, Path] | None = None,
+        view: str | None = None,
     ) -> None:
         """`command` starts the child. `settings` outlive it: a restarted child
-        gets the dashboard's latest values. `files` are the 3D view's, served
-        by the dashboard."""
+        gets the dashboard's latest values. `view` is the URL of the rerun page
+        the dashboard embeds, if known."""
         self.command = command
         self.settings = settings
+        self.view = view
         self._lock = threading.RLock()  # one start/stop at a time
         self._process: subprocess.Popen[str] | None = None
         self._state = "stopped"
@@ -106,7 +106,6 @@ class Supervisor:
         self.dashboard = Dashboard(
             port,
             {"/settings": self._change_settings, "/control": self._control},
-            files=files,
         )
         self.url = self.dashboard.url
 
@@ -117,6 +116,7 @@ class Supervisor:
             "state": self._state,
             "pid": process.pid if process else None,
             "exit_code": self._exit_code,
+            "view": self.view,
         }
         if self._state != "running":
             state["log"] = list(self._log)

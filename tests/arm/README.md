@@ -1,6 +1,5 @@
 # tests/arm
 
-Tests for `robot.arm`: the parameter arithmetic, the Newton model's layout, and
-`SimBus` holding and moving the simulated arm. They run the real physics on the
-CPU, so keep each to a couple of simulated seconds. See
-[../README.md](../README.md) for how to run them.
+Tests for `robot.arm`: the parameter arithmetic, the CAD script and the Newton
+model's layout. The simulator's tests are under [../robots/](../robots/README.md).
+See [../README.md](../README.md) for how to run them.

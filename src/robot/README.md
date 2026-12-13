@@ -5,9 +5,12 @@ is the `uv run main` script. `supervisor.py` runs that loop as a child process
 (`python -m robot.main … --supervised`) behind the dashboard, see
 [supervisor.md](supervisor.md).
 
-The rest is split into [control/](control/README.md), the arm side of the loop,
-[dashboard/](dashboard/README.md), the web page, and [arm/](arm/README.md), the
-next arm's parameters and its Newton simulator (`uv run main sim`).
+`sim.py` runs a robot's Newton model behind the same bus interface the hardware
+has (`uv run main sim`); `viewer.py` draws live and simulated runs in rerun, see
+[viewer.md](viewer.md). The rest is split into [robots/](robots/README.md), one
+description per robot for both modes, [control/](control/README.md), the arm
+side of the loop, [dashboard/](dashboard/README.md), the web page, and
+[arm/](arm/README.md), the next arm's spec and its CAD and Newton models.
 
 - Import with absolute `robot.` paths.
 - No tests here; they mirror this tree under `tests/`.

@@ -1,0 +1,226 @@
+"""A robot's Newton model behind the bus interface the control loop and
+dashboard speak, so `sim` runs the same loop and page as the hardware.
+
+On top of the rigid bodies, in plain Python per step: torque motors with their
+driver's position loop clipped at peak torque, servos whose horns move at servo
+speed through their stiffness (and are back-driven when they stall), and
+tendons that also wrap another joint's axis. A robot adds forces of its own
+(springs, rod drives) in a SimBus subclass, see robots/arm.py. A Newton viewer,
+if given, gets the bodies and each joint's torque and deflection every frame.
+"""
+
+# Newton types its arrays Optional/float32 and `contacts` non-Optional; the
+# calls here follow its examples. warp's config module is untyped.
+# pyright: reportOptionalMemberAccess=false, reportArgumentType=false
+# pyright: reportAttributeAccessIssue=false
+
+import math
+import time
+from collections.abc import Callable
+from typing import Any
+
+import warp as wp
+
+wp.config.log_level = wp.LOG_WARNING  # set before newton starts warp: no banner
+
+import newton
+import numpy as np
+
+from robot.robots.robot import Robot
+
+DT = 1e-3  # physics step
+MAX_LAG = 0.1  # seconds of wall clock caught up per read, so a pause doesn't spiral
+KP, KD = 60.0, 3.0  # a torque motor's driver position loop, N·m/rad and N·m·s/rad (est)
+# Raw register values the dashboard reads slowly, as the STS3215 reports them.
+CONSTANT = {
+    "Protection_Current": 500,
+    "Overload_Torque": 80,
+    "Max_Temperature_Limit": 70,
+    "Present_Voltage": 121,
+}
+
+Targets = Callable[[float], dict[str, float]]
+
+
+def sweep(robot: Robot) -> Targets:
+    """A fake leader slowly sweeping each joint over 80 % of its range."""
+
+    def targets(t: float) -> dict[str, float]:
+        out = {}
+        for i, joint in enumerate(robot.joints):
+            swing = 0.4 * (joint.range[1] - joint.range[0])
+            out[f"{joint.name}.pos"] = joint.centre + swing * math.sin(
+                t * (0.15 + 0.07 * i) + i
+            )
+        return out
+
+    return targets
+
+
+class SimBus:
+    def __init__(
+        self,
+        robot: Robot,
+        payload: float = 0.0,
+        viewer: newton.viewer.ViewerBase | None = None,
+        targets: Targets | None = None,
+        solver: str = "featherstone",
+    ) -> None:
+        self.robot, self.joints = robot, list(robot.joints)
+        self.actuators = [joint.actuator for joint in self.joints]
+        self.motors = {joint.name: i + 1 for i, joint in enumerate(self.joints)}
+        # Kamino can step closed kinematic loops; Featherstone takes a tree.
+        self.closed = solver == "kamino"
+        self.device = "cuda" if wp.get_cuda_device_count() else "cpu"
+        self.model = robot.model(payload, self.closed, self.device)
+        # Each hinge's coordinate by name; the robot's joints come first.
+        starts = self.model.joint_q_start.numpy()
+        self.dof = {
+            label.split("/")[-1]: int(starts[i])
+            for i, label in enumerate(self.model.joint_label)
+            if starts[i + 1] > starts[i]
+        }
+        n = len(self.joints)
+        names = [joint.name for joint in self.joints]
+        if sorted(self.dof, key=lambda name: self.dof[name])[:n] != names:
+            raise ValueError(f"{robot.name}: model joints {list(self.dof)} ≠ {names}")
+        self.state, self._next = self.model.state(), self.model.state()
+        self.control = self.model.control()
+        newton.eval_fk(self.model, self.model.joint_q, self.model.joint_qd, self.state)
+        if self.closed:
+            config = newton.solvers.SolverKamino.Config.from_model(self.model)
+            self.solver = newton.solvers.SolverKamino(self.model, config=config)
+            # Keep the pose eval_fk made (any loop is consistent there); the
+            # default reset would put every body back on its own origin.
+            reset = newton.solvers.SolverKamino.ResetConfig
+            keep = reset.Preserve()
+            self.solver.reset(
+                state=self.state,
+                config=reset(body_poses=keep, body_velocities=keep, base_pose=keep),
+            )
+        else:
+            self.solver = newton.solvers.SolverFeatherstone(self.model)
+        self.graph = None
+        if self.device == "cuda":  # one launch per step instead of dozens
+            with wp.ScopedCapture() as capture:
+                self._advance(DT)
+                self.state.assign(self._next)
+            self.graph = capture.graph
+        self.goal = self.model.joint_q.numpy()[:n].astype(float)
+        self.horn = self.goal.copy()  # servo horns, in joint space
+        self.torque = np.zeros_like(self.goal)
+        self.deflection = np.zeros_like(self.goal)  # horn to joint, horn side
+        self.step_ms = 0.0  # physics time per step, smoothed
+        self.time = 0.0
+        self._clock: float | None = None
+        self.viewer, self.targets = viewer, targets or sweep(robot)
+        if viewer:
+            viewer.set_model(self.model)
+
+    def _motors(self, dt: float) -> np.ndarray:
+        """Each actuator's torque at its joint, in joint space."""
+        q, qd = self.state.joint_q.numpy(), self.state.joint_qd.numpy()
+        tau = np.zeros_like(self.goal)
+        for i, a in enumerate(self.actuators):
+            if a.stiffness is None:
+                tau[i] = KP * (self.goal[i] - q[i]) - KD * qd[i]
+            else:
+                # The horn's angle at the joint; a tendon loop also winds with
+                # the joint it wraps.
+                wrap = q[self.dof[a.coupled]] if a.coupled else 0.0
+                cable, target = q[i] + wrap, self.goal[i] + wrap
+                step = a.speed * dt
+                self.horn[i] += min(max(target - self.horn[i], -step), step)
+                tau[i] = a.stiffness * (self.horn[i] - cable)
+                if abs(tau[i]) > a.peak:  # stalled: the load winds the horn back
+                    tau[i] = math.copysign(a.peak, tau[i])
+                    self.horn[i] = cable + tau[i] / a.stiffness
+                self.deflection[i] = (self.horn[i] - cable) * a.ratio
+            tau[i] = min(max(tau[i], -a.peak), a.peak)
+        return tau
+
+    def _joint_forces(self, motors: np.ndarray) -> np.ndarray:
+        """Every hinge's torque; a subclass adds what isn't a motor."""
+        tau = np.zeros(len(self.dof))
+        tau[: len(motors)] = motors
+        return tau
+
+    def scalars(self) -> dict[str, float]:
+        """Extra readings for the viewer, e.g. a load cell."""
+        return {}
+
+    def _advance(self, dt: float) -> None:
+        self.state.clear_forces()
+        self.solver.step(self.state, self._next, self.control, None, dt)
+
+    def step(self, dt: float = DT) -> None:
+        self.torque = self._motors(dt)
+        forces = self._joint_forces(self.torque)
+        self.control.joint_f.assign(forces.astype(np.float32))
+        if self.graph:
+            assert dt == DT, "the captured step has a fixed dt"
+            wp.capture_launch(self.graph)
+        else:
+            self._advance(dt)
+            self.state, self._next = self._next, self.state
+        self.time += dt
+
+    def positions(self) -> dict[str, float]:
+        q = self.state.joint_q.numpy()
+        return {f"{j.name}.pos": j.to_units(q[i]) for i, j in enumerate(self.joints)}
+
+    def read(self) -> tuple[dict[str, float], dict[str, float]]:
+        """Catch the physics up with the wall clock, then report like a bus."""
+        now = time.perf_counter()
+        self._clock = max(self._clock or now, now - MAX_LAG)
+        steps = 0
+        while self._clock + DT <= now:
+            self.step()
+            self._clock += DT
+            steps += 1
+        if steps:
+            if self.graph:
+                wp.synchronize_device(self.device)
+            ms = (time.perf_counter() - now) * 1000 / steps
+            self.step_ms = 0.9 * self.step_ms + 0.1 * ms if self.step_ms else ms
+        self._render()
+        return self.positions(), self.targets(self.time)
+
+    def send(self, goal: dict[str, float]) -> dict[str, float]:
+        for i, joint in enumerate(self.joints):
+            self.goal[i] = joint.to_angle(goal[f"{joint.name}.pos"])
+        return goal
+
+    def sync_read(self, data_name: str, *, normalize: bool = True) -> dict[str, Any]:
+        """STS3215-style raw registers; load is ‰ of peak, the limit continuous."""
+        qd = self.state.joint_qd.numpy()
+        values: dict[str, Any] = {}
+        for i, joint in enumerate(self.joints):
+            a = joint.actuator
+            load = int(1000 * self.torque[i] / a.peak)
+            limit = int(1000 * a.continuous / a.peak)
+            values[joint.name] = {
+                "Present_Load": load,
+                "Present_Current": abs(load) // 2,
+                "Present_Temperature": 35,
+                "Present_Velocity": int(qd[i] * a.counts),
+                "Torque_Limit": limit,
+                "Max_Torque_Limit": limit,
+                "Status": 32 if abs(load) >= limit else 0,  # saturated
+            }.get(data_name, CONSTANT.get(data_name, 0))
+        return values
+
+    def _render(self) -> None:
+        if not self.viewer:
+            return
+        self.viewer.begin_frame(self.time)
+        self.viewer.log_state(self.state)
+        for i, joint in enumerate(self.joints):
+            self.viewer.log_scalar(f"torque/{joint.name}", float(self.torque[i]))
+            if joint.actuator.stiffness is not None:
+                deflection = math.degrees(self.deflection[i])
+                self.viewer.log_scalar(f"deflection/{joint.name}", deflection)
+        for name, value in self.scalars().items():
+            self.viewer.log_scalar(name, value)
+        self.viewer.log_scalar("sim/step_ms", self.step_ms)
+        self.viewer.end_frame()

@@ -1,8 +1,8 @@
 import unittest
 
-from robot.control.demo import OBSTACLE, DemoBus
 from robot.control.limiter import Limiter, usage
 from robot.control.telemetry import Telemetry
+from tests.control.fakes import OBSTACLE, ServoBus
 
 DT = 1 / 60
 
@@ -74,8 +74,8 @@ class LimiterTest(unittest.TestCase):
     def test_usage_uses_lower_limit(self) -> None:
         self.assertEqual(usage({"load": -25, "torque_limit": 50}), 0.5)
 
-    def test_demo_elbow_settles_under_target(self) -> None:
-        bus = DemoBus()
+    def test_elbow_on_an_obstacle_settles_under_target(self) -> None:
+        bus = ServoBus()
         telemetry = Telemetry(bus)
         limiter = Limiter(0.95)
         peak = 0.0

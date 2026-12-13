@@ -1,0 +1,49 @@
+# Viewing a run in rerun
+
+Live or simulated, every run is drawn by [rerun](https://rerun.io) through
+Newton's `ViewerRerun`: the robot's bodies each control frame, plus scalars.
+Teleop poses the model from the angles the arm reports (`Pose` in
+`viewer.py`) and logs each joint's load; the sim logs each joint's torque, the
+deflection of servo and series-spring joints, its own extras such as the rod
+force, and the physics time per step. The dashboard shows the rerun page next
+to the joint table when it knows its URL (`--rerun-page URL` or
+`$RERUN_PAGE`), else a note on where the stream went.
+
+Where the stream goes is decided in this order:
+
+1. `--rerun ADDRESS` streams to a running rerun server.
+2. Else `$RERUN_ADDRESS`, the same thing from the environment.
+3. Else `$GRPC_PORT`, which exo sets for its tasks, means the project's own
+   rerun service on this machine: `rerun+http://127.0.0.1:$GRPC_PORT/proxy`.
+4. Else rerun's native viewer is spawned as a window, which needs a display.
+
+`--no-rerun` turns the stream off; `--rrd FILE` also records it to a file.
+The stream is flushed every 8 ms (`FLUSH_TICK`) instead of rerun's default
+200 ms, which is what made it look laggy.
+
+## The rerun service
+
+`exo.json` declares a `rerun` service, the `rerun` task in `mise.toml`: rerun's
+own server with its web viewer on `$HOST:$PORT` and its gRPC endpoint on
+`$GRPC_PORT`. exo runs it on Home as a long-lived unit on fixed ports and
+publishes both on the tailnet, so the view works from any device and survives
+restarts of the control loop. It uses no GPU; the sim is what costs, so the sim
+stays a command you start and stop, never a service. Rerun works offline: the
+SDK bundles the viewer and the web page, nothing is fetched.
+
+The web viewer page doesn't know where its data is: open it as
+
+```
+http://HOST:PORT/?url=rerun+http://HOST:GRPC_PORT/proxy
+```
+
+with the host and both ports as exo publishes them. A chat's `preview` task
+runs the same server on the chat's own ports; the preview tool reports them.
+
+Rules:
+
+- Runs connect, never serve. One rerun endpoint per machine, declared once in
+  `exo.json`, is the thing everything streams to.
+- Keep the viewer out of the physics and the control loop: `sim.py` and
+  `Pose` log to whatever viewer they are handed, `main.py` chooses it. A later
+  training command reuses `open_viewer` and throttles its logging.

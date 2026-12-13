@@ -8,6 +8,7 @@ dependencies = [
     "lerobot[feetech]>=0.7.0",
     "newton>=1.8.0",
     "rerun-sdk>=0.44,<0.45",
+    "trimesh>=5.2.2",
 ]
 
 [tool.pyright]

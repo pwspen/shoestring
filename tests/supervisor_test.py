@@ -9,7 +9,9 @@ from robot import supervisor
 from robot.control.settings import LiveSettings, Settings
 from robot.supervisor import Supervisor
 
-DEMO = [sys.executable, "-m", "robot.main", "demo", "--no-viewer", "--supervised"]
+# The simulated SO-100 without a viewer; newton's import and the model make it
+# take a few seconds to come up.
+SIM = [sys.executable, "-m", "robot.main", "sim", "--no-rerun", "--supervised"]
 
 
 class SupervisorTest(unittest.TestCase):
@@ -31,8 +33,8 @@ class SupervisorTest(unittest.TestCase):
                 self.fail(f"still {sup.state()} after {timeout} s, wanted {state}")
             time.sleep(0.05)
 
-    def test_runs_stops_and_restarts_the_demo(self) -> None:
-        sup = self.start(DEMO)
+    def test_runs_stops_and_restarts_the_sim(self) -> None:
+        sup = self.start(SIM)
         self.wait_for(sup, "running")
         first = sup.state()["pid"]
         sup.restart()

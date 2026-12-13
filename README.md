@@ -6,16 +6,18 @@ Teleoperate an SO-100 follower arm from an SO-100 leader arm with [LeRobot](http
 uv run main setup      # once: unplug the leader when asked, ports are saved to ports.json
 uv run main calibrate  # once per arm
 uv run main            # teleoperate (Ctrl+C to stop), --fps N to change the loop rate
-uv run main demo       # dashboard with a fake arm, no hardware needed
-uv run main sim        # dashboard on the next arm, simulated in Newton, viewed in rerun
+uv run main sim        # the same loop and dashboard on the SO-100 simulated in Newton
+uv run main sim --robot arm  # … on the next arm; `demo` is an alias of `sim`
 uv run main cad        # compile the next arm's spec to a SolidCraft script
 ```
 
-While teleoperating, a dashboard runs at http://127.0.0.1:8000/: a live 3D view of
-the follower (see [viewer.md](src/robot/dashboard/viewer.md)) and the load on each joint (see
-[dashboard.md](src/robot/dashboard/dashboard.md)).
+Live or simulated, every run is drawn in [rerun](https://rerun.io): the robot's
+bodies and each joint's load, torque or deflection, see [viewer.md](src/robot/viewer.md).
+A dashboard at http://127.0.0.1:8000/ shows that view beside the load on each joint
+(see [dashboard.md](src/robot/dashboard/dashboard.md)).
 Its buttons stop, start and restart the control loop, which runs as a child
 process so a restart loads the latest code (see [supervisor.md](src/robot/supervisor.md)).
+Both modes share one description per robot, see [robots/](src/robot/robots/README.md).
 
 Arms are identified by USB serial number, so replugging or swapping ports is fine.
 `ports.json` is machine-specific and not committed. Teleop runs its own loop
@@ -32,6 +34,6 @@ Tests mirror the package under [tests/](tests/README.md), never next to the code
 `uv run python -m unittest discover -s tests -p '*_test.py'`.
 
 Design notes for the next, force-controlled 6-DOF arm live in [hardware/](hardware/README.md);
-its numbers and simulator in [src/robot/arm/](src/robot/arm/README.md). The sim streams
+its numbers and Newton model in [src/robot/arm/](src/robot/arm/README.md). Runs stream
 to a rerun server, `--rerun ADDRESS`; `mise run rerun` is that server, which exo also
-runs as the project's service (`exo.json`), see [rerun.md](src/robot/arm/rerun.md).
+runs as the project's service (`exo.json`), see [viewer.md](src/robot/viewer.md).

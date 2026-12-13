@@ -1,9 +1,7 @@
-// Follower dashboard: the 3D view (viewer.js) on the left, and on the right the
-// arm as a chain of servos from base to gripper. Each servo shows how hard it is
-// pushing; click one for its load history and readings. Buttons start, stop and
-// restart the control loop process, see supervisor.md.
-
-import { createViewer } from "./viewer.js";
+// Follower dashboard: the rerun view of the run on the left (see viewer.md),
+// and on the right the arm as a chain of servos from base to gripper. Each servo
+// shows how hard it is pushing; click one for its load history and readings.
+// Buttons start, stop and restart the control loop process, see supervisor.md.
 
 /**
  * @typedef {{ load?: number, current?: number, temperature?: number,
@@ -13,10 +11,10 @@ import { createViewer } from "./viewer.js";
  *   max_torque_limit?: number, protection_current?: number,
  *   overload_torque?: number, max_temperature?: number }} Joint
  * @typedef {{ t: number, hz: number, errors: number,
- *   joints: Record<string, Joint>, settings?: Settings,
- *   pose?: Record<string, number> }} Snapshot
+ *   joints: Record<string, Joint>, settings?: Settings }} Snapshot
  * @typedef {{ state: "stopped" | "starting" | "running" | "stopping" | "crashed",
- *   pid: number | null, exit_code: number | null, log?: string[] }} Process
+ *   pid: number | null, exit_code: number | null, log?: string[],
+ *   view?: string | null }} Process
  * @typedef {Partial<Snapshot> & { process?: Process }} Message
  * @typedef {{ fps: number, load_limit: number,
  *   grip_limit: number | null, stall_time: number }} Settings
@@ -26,7 +24,7 @@ import { createViewer } from "./viewer.js";
  */
 
 const HISTORY_SECONDS = 30;
-// Load colours, also used for the 3D servos: idle, working, at limit.
+// Load colours: idle, working, at limit.
 /** @type {[number, number[]][]} */
 const STOPS = [
 	[0, [90, 90, 90]],
@@ -43,14 +41,8 @@ document.head.insertAdjacentHTML(
          font: 14px system-ui, sans-serif; }
   main { flex: 1; display: flex; }
   main { min-width: 0; overflow: hidden; position: relative; }
-  .look { position: absolute; top: 12px; left: 12px; display: flex; gap: 10px;
-          align-items: center; padding: 6px 10px; background: #000a;
-          border-radius: 4px; color: #aaa; font-size: 13px; }
-  .look label { display: flex; align-items: center; gap: 8px; margin: 0; }
-  .look input[type=range] { width: 120px; margin: 0; padding: 0; }
-  .look input[type=color] { width: 28px; height: 22px; padding: 0; border: 0;
-                            background: none; cursor: pointer; }
-  main p { margin: auto; color: #777; }
+  main iframe { flex: 1; border: 0; }
+  main p { margin: auto; max-width: 420px; color: #777; line-height: 1.5; }
   aside { flex: 0 0 380px; overflow-y: auto; padding: 20px; box-sizing: border-box;
           border-left: 1px solid #222; }
   h1 { font-size: 18px; margin: 0 0 4px; }
@@ -150,9 +142,9 @@ function fmt(value, unit = "", digits = 1) {
 const percent = (fraction) => `${Math.round(fraction * 100)}%`;
 
 document.body.innerHTML = `
-<main><p>Loading 3D view…</p></main>
+<main></main>
 <aside>
-  <h1>SO-100 follower</h1>
+  <h1>Follower</h1>
   <div class=status></div>
   <div class=controls>
     <button data-action=start>Start</button><button data-action=stop>Stop</button><button
@@ -162,8 +154,7 @@ document.body.innerHTML = `
   <div class=explain>Each dot is a servo, from the base up to the gripper. The bar
     is how hard it's pushing, as a share of its torque limit; the white tick is
     its peak over the last ${HISTORY_SECONDS} s, and the <span style="color:${HELD}">orange
-    tick</span> the load limit, where it stops following the leader. Same colours
-    on the 3D arm.</div>
+    tick</span> the load limit, where it stops following the leader.</div>
   <div class=scale></div>
   <div class=ticks><span>idle</span><span>working</span><span>at limit</span></div>
   <div id=servos></div>
@@ -212,8 +203,8 @@ details.addEventListener("click", (event) => event.stopPropagation());
 let snapshot = null;
 /** @type {Process | null} null while main.py can't be reached */
 let process = null;
-/** @type {import("./viewer.js").Viewer | null} */
-let viewer = null;
+/** @type {string | null | undefined} the rerun page shown, undefined before the first message */
+let viewShown;
 /** @type {string | null} */
 let selected = null;
 let lastMessage = 0;
@@ -390,14 +381,26 @@ function renderLog() {
 	if (scrolled) log.scrollTop = log.scrollHeight;
 }
 
-function renderViewer() {
-	if (!viewer || !snapshot?.pose) return;
-	/** @type {Record<string, string>} */
-	const tints = {};
-	// In 5 % steps, so a slowly drifting load doesn't recolour every update.
-	for (const [name, joint] of Object.entries(snapshot.joints))
-		tints[name] = loadColor(Math.round(usage(joint) * 20) / 20);
-	viewer.update(snapshot.pose, tints);
+// The rerun web viewer, when the supervisor knows its URL; else where to look.
+// Set once, so the page isn't reloaded on every message.
+function renderView() {
+	const page = process?.view ?? null;
+	if (page === viewShown) return;
+	viewShown = page;
+	main.replaceChildren();
+	if (page) {
+		const frame = document.createElement("iframe");
+		frame.src = page;
+		frame.title = "rerun";
+		main.appendChild(frame);
+	} else {
+		const note = document.createElement("p");
+		note.textContent =
+			"The run is drawn in rerun: in a window on the machine running it, or " +
+			"on the server --rerun names. Pass --rerun-page URL (or set $RERUN_PAGE) " +
+			"to show the rerun web viewer here.";
+		main.appendChild(note);
+	}
 }
 
 function render() {
@@ -508,8 +511,8 @@ events.onmessage = (/** @type {MessageEvent} */ event) => {
 		snapshot = /** @type {Snapshot} */ (message);
 		record(snapshot);
 		lastMessage = Date.now();
-		renderViewer();
 	}
+	renderView();
 	render();
 	renderLog();
 	fillForm();
@@ -520,12 +523,3 @@ events.onerror = () => {
 };
 setInterval(renderStatus, 1000);
 render();
-createViewer(main)
-	.then((created) => {
-		viewer = created;
-		if (!viewer) main.innerHTML = "<p>3D view is off</p>";
-		renderViewer();
-	})
-	.catch((error) => {
-		main.innerHTML = `<p>3D view failed: ${error}</p>`;
-	});

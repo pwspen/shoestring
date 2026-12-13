@@ -1,4 +1,5 @@
 # tests/control
 
-Tests for `robot.control`, mostly against the demo's fake arm (`DemoBus`), so no
-hardware is needed. See [../README.md](../README.md) for how to run them.
+Tests for `robot.control`, against fake buses, so no hardware is needed:
+`fakes.py` is a servo-like bus whose elbow and gripper run into things, for
+the limiter. See [../README.md](../README.md) for how to run them.

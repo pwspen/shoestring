@@ -5,10 +5,10 @@ from typing import Any
 
 from lerobot.motors import MotorCalibration
 
-from robot.control.demo import GRASP, DemoBus
 from robot.control.gripper import GRIPPER, overshoot
 from robot.control.limiter import Limiter, usage
 from robot.control.telemetry import Telemetry
+from tests.control.fakes import GRASP, ServoBus
 
 
 class FakeBus:
@@ -53,8 +53,8 @@ class OvershootTest(unittest.TestCase):
 
 
 class GripLimitTest(unittest.TestCase):
-    def test_demo_grip_held_under_own_limit(self) -> None:
-        bus = DemoBus()
+    def test_grip_held_under_own_limit(self) -> None:
+        bus = ServoBus()
         telemetry = Telemetry(bus)
         limiter = Limiter(0.95, {GRIPPER: 0.5})
         peak = 0.0

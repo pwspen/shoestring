@@ -11,16 +11,18 @@ With the dashboard, the loop runs in a child process it can stop and restart.
 Options for teleop / demo / sim: --fps N, --port N, --no-dashboard, --no-viewer,
     --log FILE.csv, --load-limit PCT (0 disables), --grip-limit PCT;
     teleop only: --grip-overshoot PCT;
-    sim only: --payload KG, --rrd FILE, --no-rerun, --solver featherstone|kamino
+    sim only: --payload KG, --rrd FILE, --no-rerun, --solver featherstone|kamino,
+    --rerun ADDRESS (stream to a rerun server, else $RERUN_ADDRESS, see arm/rerun.md)
 """
 
 import argparse
 import csv
 import json
+import os
 import subprocess
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from lerobot.robots.so_follower import SO100Follower, SO100FollowerConfig
@@ -185,6 +187,12 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
     )
     parser.add_argument("--no-rerun", action="store_true", help="sim: no rerun viewer")
     parser.add_argument(
+        "--rerun",
+        metavar="ADDRESS",
+        help="sim: stream to this rerun server (rerun+http://HOST:PORT/proxy) "
+        "instead of opening a viewer window; default $RERUN_ADDRESS",
+    )
+    parser.add_argument(
         "--solver",
         choices=["featherstone", "kamino"],
         default="featherstone",
@@ -294,6 +302,18 @@ def demo(args: argparse.Namespace) -> None:
     control_loop(bus, bus.read, bus.send, args)
 
 
+def rerun_address(given: str | None, env: Mapping[str, str]) -> str | None:
+    """Where the sim streams to: the flag, then $RERUN_ADDRESS, then the project's
+    rerun service when exo set its port for this task; None spawns a window."""
+    if given:
+        return given
+    if env.get("RERUN_ADDRESS"):
+        return env["RERUN_ADDRESS"]
+    if env.get("GRPC_PORT"):
+        return f"rerun+http://127.0.0.1:{env['GRPC_PORT']}/proxy"
+    return None
+
+
 def sim(args: argparse.Namespace) -> None:
     from robot.arm.sim import SimBus  # newton takes a moment to import
 
@@ -301,9 +321,13 @@ def sim(args: argparse.Namespace) -> None:
     if not args.no_rerun:
         import newton
 
+        address = rerun_address(args.rerun, os.environ)
         viewer = newton.viewer.ViewerRerun(
-            serve_web_viewer=False, record_to_rrd=str(args.rrd) if args.rrd else None
+            address=address,
+            serve_web_viewer=False,
+            record_to_rrd=str(args.rrd) if args.rrd else None,
         )
+        print(f"Rerun: {address or 'viewer window'}")
     bus = SimBus(payload=args.payload, viewer=viewer, solver=args.solver)
     print(f"Physics: {args.solver} on {bus.device}")
     try:

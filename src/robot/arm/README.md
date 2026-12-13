@@ -23,7 +23,7 @@ arm.toml ─► spec.py ─► parts.py ─┬─► cad.py    SolidCraft script
   per body, materials, as-built revolute joints named like the spec's.
 - `model.py` / `sim.py`: the same assembly as a Newton model; `SimBus` adds
   the motors, series springs and gravity balance, and feeds a Newton viewer
-  (rerun) when given one. `--solver kamino` steps the closed loop itself
+  (rerun) when given one, see [rerun.md](rerun.md). `--solver kamino` steps the closed loop itself
   (CUDA-graph captured on a GPU); `featherstone` takes the tree and applies
   the parallelogram's reaction analytically.
 

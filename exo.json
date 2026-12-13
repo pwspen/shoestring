@@ -1,0 +1,6 @@
+{
+  "ports": ["GRPC_PORT"],
+  "services": [
+    { "name": "rerun", "task": "rerun", "ports": ["GRPC_PORT"] }
+  ]
+}

@@ -2,7 +2,25 @@ import unittest
 from typing import Any, cast
 from unittest import mock
 
-from robot.main import connect
+from robot.main import connect, rerun_address
+
+
+class RerunAddressTest(unittest.TestCase):
+    def test_flag_wins(self) -> None:
+        env = {"RERUN_ADDRESS": "rerun+http://a:1/proxy", "GRPC_PORT": "2"}
+        self.assertEqual(
+            rerun_address("rerun+http://b:3/proxy", env), "rerun+http://b:3/proxy"
+        )
+
+    def test_environment_then_the_service_port(self) -> None:
+        env = {"RERUN_ADDRESS": "rerun+http://a:1/proxy", "GRPC_PORT": "2"}
+        self.assertEqual(rerun_address(None, env), "rerun+http://a:1/proxy")
+        self.assertEqual(
+            rerun_address("", {"GRPC_PORT": "2"}), "rerun+http://127.0.0.1:2/proxy"
+        )
+
+    def test_nothing_configured_spawns_a_window(self) -> None:
+        self.assertIsNone(rerun_address(None, {}))
 
 
 def device(calibrated: bool, calibration: dict[str, Any] | None) -> mock.Mock:

@@ -32,4 +32,6 @@ Tests mirror the package under [tests/](tests/README.md), never next to the code
 `uv run python -m unittest discover -s tests -p '*_test.py'`.
 
 Design notes for the next, force-controlled 6-DOF arm live in [hardware/](hardware/README.md);
-its numbers and simulator in [src/robot/arm/](src/robot/arm/README.md).
+its numbers and simulator in [src/robot/arm/](src/robot/arm/README.md). The sim streams
+to a rerun server, `--rerun ADDRESS`; `mise run rerun` is that server, which exo also
+runs as the project's service (`exo.json`), see [rerun.md](src/robot/arm/rerun.md).

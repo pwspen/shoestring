@@ -162,7 +162,12 @@ def script(arm: Arm) -> dict:
 
 
 def write(arm: Arm, path: Path) -> dict:
+    """Write the script to `path`; running it saves the design the GUI opens
+    beside it, as `.sc` (the script itself is not a design file)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     out = script(arm)
+    design = str(path.resolve().with_suffix(".sc"))
+    save = {"path": design, "overwrite": True}
+    out["commands"].append({"command": "file.save_as", "params": save})
     path.write_text(json.dumps(out, indent=1) + "\n")
     return out["expect"]

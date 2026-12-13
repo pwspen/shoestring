@@ -207,6 +207,9 @@ def cad(argv: list[str]) -> None:
     path = Path(argv[0]) if argv else Path("build/arm.json")
     expect = cad.write(spec.load(), path)
     print(f"{path}: {expect['bodies']} bodies, {expect['volume_mm3']:.0f} mm³ expected")
+    print(
+        f"run it with `solidcraft-cli run {path}`, then open {path.with_suffix('.sc')}"
+    )
 
 
 def run(command: str, argv: list[str]) -> None:

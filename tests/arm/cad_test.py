@@ -1,5 +1,7 @@
 import json
+import tempfile
 import unittest
+from pathlib import Path
 
 from robot.arm import cad, parts, spec
 
@@ -44,6 +46,14 @@ class CadTest(unittest.TestCase):
             commands.index("joint.limits"),
             max(i for i, c in enumerate(commands) if c == "joint.as_built"),
         )
+
+    def test_running_the_script_saves_a_design_beside_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "arm.json"
+            cad.write(ARM, path)
+            last = json.loads(path.read_text())["commands"][-1]
+        self.assertEqual(last["command"], "file.save_as")
+        self.assertEqual(last["params"]["path"], str(path.resolve().with_suffix(".sc")))
 
     def test_joints_sit_at_the_zero_pose(self):
         joints = [

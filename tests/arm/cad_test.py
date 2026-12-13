@@ -92,9 +92,11 @@ class CadTest(unittest.TestCase):
 
     def test_running_the_script_saves_a_design_and_prints_beside_it(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "arm.json"
+            path = Path(tmp) / "build" / "arm.json"
             cad.write(ARM, path)
             commands = json.loads(path.read_text())["commands"]
+            # The export can't make the folder its STLs go in, so the writer does.
+            self.assertTrue((path.parent / "prints").is_dir())
         last = commands[-1]
         self.assertEqual(last["command"], "file.save_as")
         self.assertEqual(last["params"]["path"], str(path.resolve().with_suffix(".sc")))

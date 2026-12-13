@@ -264,9 +264,9 @@ def script(arm: Arm) -> dict:
 def write(arm: Arm, path: Path) -> dict:
     """Write the script to `path`; running it saves the design the GUI opens
     beside it, as `.sc`, and the printed bodies as STL under `prints/`."""
-    path.parent.mkdir(parents=True, exist_ok=True)
     out = script(arm)
     folder = path.resolve().parent
+    (folder / "prints").mkdir(parents=True, exist_ok=True)  # the export won't
     for body in out.pop("printed"):
         stl = str(folder / "prints" / (body.replace(".", "_") + ".stl"))
         out["commands"].append(

@@ -14,8 +14,8 @@ class CadTest(unittest.TestCase):
         json.dumps(out)  # a batch file
         commands = [step["command"] for step in out["commands"]]
         self.assertEqual(
-            commands.count("component.create"), len(ARM.joints) + 3
-        )  # base, crank, rod
+            commands.count("component.create"), len(ARM.joints) + 4
+        )  # base, crank, two rods
         # Materials per density: nominal ones plus one per lump with a set mass.
         created = [
             s["params"] for s in out["commands"] if s["command"] == "material.create"
@@ -41,9 +41,9 @@ class CadTest(unittest.TestCase):
         ]
         self.assertEqual(sorted(f["length"] for f in floor), [10.0, 2000.0])
         self.assertTrue(all(f["center"][:2] == [0.0, 0.0] for f in floor))
-        # Three GIMs as housing and boss; two tubes and the rod with their
+        # Three GIMs as housing and boss; two tubes and two rods with their
         # bores; the forearm hub's neck and cup (with its bore).
-        self.assertEqual(commands.count("solid.cylinder"), 6 + 3 * 2 + 1 + 2)
+        self.assertEqual(commands.count("solid.cylinder"), 6 + 4 * 2 + 1 + 2)
         # Every sheet part is a sketch extruded once.
         sheets = sum(1 for ss in bodies.values() for s in ss if s.sheet)
         self.assertEqual(commands.count("sketch.create"), sheets)
@@ -86,8 +86,9 @@ class CadTest(unittest.TestCase):
                 break
             if s["command"] == "sketch.circle.center":
                 circles.append(s["params"])
-        # The pin seat at the lift axis: world (0, ·, 120) is sketch (0, -120) on XZ.
-        self.assertIn({"center": [0.0, -120.0], "diameter": 7.8}, circles)
+        # A boss-bolt head pocket on the Ø25 circle about the lift axis: world
+        # (12.5, ·, 120) is sketch (12.5, -120) on XZ.
+        self.assertIn({"center": [12.5, -120.0], "diameter": 6.5}, circles)
         self.assertEqual(len(circles), len(hubs.ear_sheet(ARM, hubs.layout(ARM)).holes))
 
     def test_running_the_script_saves_a_design_and_prints_beside_it(self):
@@ -120,7 +121,9 @@ class CadTest(unittest.TestCase):
             self.assertIn("\nREAM\n", text)  # the 688 seat
         bom = cad.bom(ARM)
         self.assertIn("| blade | 2 |", bom)
+        self.assertIn("| journal_disc | 3 |", bom)
         self.assertIn("| bearing 688 |", bom)
+        self.assertIn("| rod_end phs6 | 4 |", bom)
         self.assertIn("forearm_hub", bom.replace("socket_hub_", "forearm_hub") or "")
 
     def test_joints_sit_at_the_zero_pose(self):

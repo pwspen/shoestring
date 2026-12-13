@@ -64,7 +64,8 @@ class ArmSimTest(unittest.TestCase):
 
     def test_kamino_closes_the_rod_loop(self) -> None:
         bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver="kamino")
-        self.assertEqual(len(bus.dof), len(ARM.joints) + 3)
+        # The crank, then a pin and a lug hinge per rod.
+        self.assertEqual(len(bus.dof), len(ARM.joints) + 5)
         for _ in range(150):
             bus.step()
         q = bus.state.joint_q.numpy()
@@ -74,7 +75,7 @@ class ArmSimTest(unittest.TestCase):
             q[bus.dof["elbow_flex_crank"]], q[lift] - q[elbow], places=2
         )
         self.assertAlmostEqual(math.degrees(q[elbow]), 75.0, delta=1.0)
-        self.assertGreater(bus.rod_force, 0.0)  # the rod pulls the forearm up
+        self.assertGreater(bus.rod_force, 0.0)  # the rods pull the forearm up
         self.assertIn("rod/force", bus.scalars())
 
     def test_read_catches_up_with_the_clock(self) -> None:

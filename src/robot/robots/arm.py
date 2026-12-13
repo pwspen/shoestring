@@ -65,13 +65,18 @@ class ArmSim(SimBus):
         self._estimated_force = 0.0  # tension in the elbow rod, the load cell's reading
         super().__init__(robot, **options)
         if self.closed:
-            # The lug joint's base is the rod, whose local +X points to the lug.
+            # Each lug joint's base is its rod, whose local +X points to the lug.
             # Kamino stores its three linear reactions in the joint frame.
-            lug = self.dof["elbow_flex_lug"]
             layout = self.solver._model_kamino.joints
-            start = int(layout.kinematic_cts_offset.numpy()[lug])
-            self.lug_rows = slice(start, start + 3)
-            self.rod_axis = layout.X_Bj.numpy()[lug, 0].copy()
+            self.lugs = []
+            for name in ("elbow_flex_lug", "elbow_flex_lug2"):
+                if name not in self.dof:
+                    continue
+                lug = self.dof[name]
+                start = int(layout.kinematic_cts_offset.numpy()[lug])
+                self.lugs.append(
+                    (slice(start, start + 3), layout.X_Bj.numpy()[lug, 0].copy())
+                )
 
     def _joint_forces(self, motors: np.ndarray) -> np.ndarray:
         """Every hinge's torque: the motors, the gravity springs, the rod drive."""
@@ -99,11 +104,11 @@ class ArmSim(SimBus):
 
     @property
     def rod_force(self) -> float:
-        """Axial load in newtons, positive in tension at the rod's lug end."""
+        """Axial load in newtons over both rods, positive in tension at the lugs."""
         if self.closed:
             # The multipliers act on the follower (lug), opposite to the rod.
-            reaction = self.state.joint_lambdas.numpy()[self.lug_rows]
-            return -float(self.rod_axis @ reaction)
+            lambdas = self.state.joint_lambdas.numpy()
+            return -float(sum(axis @ lambdas[rows] for rows, axis in self.lugs))
         return self._estimated_force
 
     def scalars(self) -> dict[str, float]:

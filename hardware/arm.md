@@ -139,27 +139,30 @@ the rod's load cell) separates them. Range ≈ 120° (crank 30–150°); the end
 are singular where the rod would lie on the tube. A rod on the tube's axis
 cannot work: the crank pin swings ±50 mm sideways.
 
-- Rod: pultruded carbon **8 × 6 mm** tube (fibres axial; this is where
-  pultruded is right, and the one carbon part left in the arm), ≈ 19 g over
-  0.46 m, pin-to-pin 0.51 m. Pinned-pinned Euler load ≈ 840 N, 2.3× the
-  motor-peak rod force at mid range, so no mid-span support. Impacts can
-  exceed any rod size; they are handled by the backdrivable motor and
-  collision detection, not by the rod. Upgrade to 10 × 8 (≈ 1800 N, +5 g)
-  only if the rig shows a problem.
-- Ends: an M6 threaded stud epoxied 30–35 mm into the bore (fills it, no
-  centring), M6 rod-end bearing (PHS6, ≈ 27 g) threaded on with a lock nut,
-  which also sets the rod length. Rod ends, not clevises: the rod must be
-  free to find its plane. Test each bond to ≈ 40 kg in both pull and
-  compression before trusting it. This is the only epoxy in the arm.
-- Rod force is τ/(r·sinθ): 7 N·m at the range end (θ = 30°) ≈ 230 N; motor
-  peak (22 N·m) ≈ 370–730 N depending on angle. Cap motor torque in software.
+- Two rods, one each side of the arm on a stirrup crank (see Brackets), so
+  the elbow hub and the motor outputs see no yaw couple and each rod carries
+  half the force. Rod: **8 × 1.5 mm 6061 tube**, ≈ 40 g over 0.48 m, pin to
+  pin 0.51 m. Its 5 mm bore is the M6 tap drill, so the rod ends thread
+  straight in. Pinned-pinned Euler load ≈ 525 N per rod against ≈ 250 N
+  each with the elbow capped at 15 N·m (≈ 365 N at the uncapped motor
+  peak); tension is never the limit, the slender column is. Carbon 8 × 6
+  (≈ 800 N, 16 g) is the lighter choice if bonding studs is acceptable.
+  Impacts can exceed any rod size; they are handled by the backdrivable
+  motor and collision detection, not by the rod.
+- Ends: PHS6 M6 rod ends (≈ 27 g) threaded ≈ 15 mm into the tapped tube
+  with a lock nut and washer, light torque so the 1 mm wall cannot split;
+  the nuts set the rod length. Rod ends, not clevises: the rod must be free
+  to find its plane, and the shoulder plates sit 0.2 mm off the lugs'
+  planes. No epoxy anywhere in the arm.
+- Rod force per rod is τ/(2·r·sinθ): 7 N·m at the range end (θ = 30°)
+  ≈ 115 N; motor peak (22 N·m) ≈ 185–365 N depending on angle. Cap motor
+  torque in software.
 - The rod is mostly in tension (orient the forearm lug so gravity pulls it)
   but pushing down, braking and overhead poses put it in compression; do
   not rely on tension-only.
-- Twin rods, one each side, would cancel the bending moment on the elbow
-  bracket; start with one.
-- A 20 kg tension/compression load cell in the rod, or a strain gauge on it,
-  measures elbow torque in both directions.
+- A 20 kg tension/compression load cell in one rod, or a strain gauge on
+  it, measures elbow torque in both directions; with two rods it reads half,
+  and the stirrup's stiffness decides how equal the halves are.
 - Elbow range window: aim the lug so the elbow runs ≈ 165° (nearly straight)
   to ≈ 45°; fully straight would sit on the singular end.
 
@@ -185,8 +188,9 @@ stiffer (EI ≈ 1240 N·m², ≈ 0.7 mm sag at 20 N over 0.5 m, estimate), stron
 in torsion, happy under clamps, drillable and cheap; the price is ≈ 60 g more
 per section (≈ 130 g per tube). The tendons, the Bowden and the wiring run
 outside the tube in printed guides, so the bore holds only each end's blade or
-spacers and nothing has to thread through a joint. Only the elbow push-pull
-rod stays carbon. Buy three: one spare doubles as the test piece.
+spacers and nothing has to thread through a joint. The elbow rods are
+aluminium tube too, so no carbon is left in the arm. Buy three: one spare
+doubles as the test piece.
 
 Lengths: the tube ends sit ≈ 26 mm from the pivot axis at the shoulder, the
 elbow tongue and the wrist, so the upper arm is **0.51 m axis to axis**; the
@@ -199,11 +203,12 @@ These numbers, the masses and the motor limits live in
 which [src/robot/arm/](../src/robot/arm/README.md) compiles the CAD, the cut
 files, the bill of materials, the simulator and the tools' figures.
 
-Standard stock: 1.5 × 0.035 in 6061 tube, 8 × 6 pultruded carbon rod, 2 mm
-UHMWPE, 625 and 688 bearings (one 16 mm seat), M3 socket screws, shoulder
-bolts with 5, 6 and 8 mm shoulders (M4, M5, M6 threads), M3 and M8 round
-aluminium spacers, PHS6 rod ends, 1/4 in 6061-T6 sheet for every flat part
-and 3/16 in 5052 for the one bent one.
+Standard stock: 1.5 × 0.035 in 6061 tube, 8 × 1.5 mm 6061 tube for the
+elbow rods, 2 mm UHMWPE, 625 and 688 bearings (one 16 mm seat) plus one
+6808, M3 socket screws, shoulder bolts with 5, 6 and 8 mm shoulders (M4, M5,
+M6 threads), M3 and M8 round aluminium spacers, M6 aluminium hex standoffs,
+PHS6 rod ends, 1/4 in 6061-T6 sheet for every flat part, 3/16 in for one
+disc and 3/16 in 5052 for the one bent one.
 
 ## Brackets and assembly
 
@@ -224,15 +229,24 @@ the tap drill and tapped by the cutter.
   torque. At the shoulder two ears sandwich the tube outside, bolted through
   the same three holes; at the elbow two small straps do. A laser-cut jig
   registered on the tube end places the holes.
-- **Shoulder hub:** the +y ear bolts to the lift motor's output, 6 × M3 on
-  Ø25 on its Ø50 boss (datasheets/; the 8 × M3 on Ø92 is the housing mount),
-  through a Ø48 disc that lifts the ear off the boss so bolt heads and the
-  stub pin clear the turret plate. 22 N·m through six M3s at 12.5 mm radius
-  is ≈ 300 N each in shear. Both ears carry the 8 mm reamed hole of an
-  optional stub pin into a 688 in the crank, which would tie the two motor
-  outputs together; the motors are not hollow, so a turret-borne axle is
-  impossible, and with both outputs on their own bearings the stub is an
-  over-constraint left out until a motor bearing proves soft.
+- **Shoulder hub and the symmetric stack.** The lift and elbow motors mirror
+  each other across the arm's centre plane, boss faces ≈ 51 mm out. On +y the
+  lift ear carries a spool of four Ø48/Ø40 discs up to the lift motor's boss
+  (6 × M3 on Ø25 on the Ø50 boss, datasheets/; the 8 × M3 on Ø92 is the
+  housing mount); the spool's bolts are tightened through head pockets in
+  the ear, and the ear bolts to the first disc on a Ø36 circle. 22 N·m
+  through six M3s at 12.5 mm radius is ≈ 300 N each in shear. The motors are
+  not hollow, so no axle can pass through them; each output carries its own
+  radial load.
+- **Stirrup crank, two rods.** The elbow crank is a pair of plates: the −y
+  one bolts to the elbow motor through a 3/16 in disc, the +y one is a ring
+  on a 6808 thin-section bearing round the spool's outer three discs, and two
+  M6 aluminium standoffs behind the lift axis, 42 mm out, tie them into one
+  crank. The arm never points within 30° of the standoffs over the elbow's
+  range. Each plate's tail carries a rod end on a tapped M5 pin; the two
+  rods run either side of the arm to the fork ears' tails, so the elbow hub
+  and both motor outputs see no yaw couple and each rod carries half the
+  force.
 - **Turret:** a bent 3/16 in 5052 U on the pan motor's boss; the lift and
   elbow motors bolt to its sides by their front faces, outputs inward,
   drivers on their backs. The lift ear tip clears the base plate by ≈ 6 mm at
@@ -240,12 +254,13 @@ the tap drill and tapped by the cutter.
 - **Elbow:** the upper arm's blade is the tongue; the elbow hub is the fork,
   two 1/4 in ears each seating one 688, on an 8 mm shoulder bolt clamped to
   the blade through 20 mm spacers, which also keep the ears 2 mm outside the
-  upper-arm tube as the elbow folds. The −y ear's tail is the rod lug, M5
-  tapped for the rod end's pin; the rod end rides outboard of it, and the
-  same offset puts the crank inboard of the shoulder's rod end, so the rod's
-  plane follows from the stack (≈ 34.5 mm beside the arm). A printed PETG
-  core between the ears, in compression under four M3 through-bolts, carries
-  the forearm roll bearings and the roll drum ring.
+  upper-arm tube as the elbow folds. Each ear's tail is a rod lug, M5 tapped
+  for its rod end's pin; the rod ends ride outboard of the ears, which sets
+  the rods' planes (≈ 34.5 mm either side of the arm), and the crank plates
+  at the shoulder land within 0.2 mm of them, which a rod end's misalignment
+  swallows. A printed PETG core between the ears, in compression under four
+  M3 through-bolts, carries the forearm roll bearings and the roll drum
+  ring.
 - **Forearm roll:** an 8 mm shoulder bolt along the forearm axis, head in
   the core, two 688s 20 mm apart in the core, thread into a nut captured in
   the forearm's printed hub, which cups the tube end with two cross bolts.
@@ -268,9 +283,10 @@ load, play and friction do.
 
 | Part | Where |
 |---|---|
-| **688 / F688** (8×16×5) on 8 mm shoulder bolts (M6 thread) | elbow pin (one per fork ear), forearm roll axle (two in the core), optional crank stub |
+| **688 / F688** (8×16×5) on 8 mm shoulder bolts (M6 thread) | elbow pin (one per fork ear), forearm roll axle (two in the core) |
 | **625 / F625** (5×16×5) on 5 mm shoulder bolts (M4 thread) | wrist pitch, pinions, roll idlers, gravity-balance pulleys, gripper jaws and pulley, tensioners |
-| PHS6 rod ends, bought complete | elbow rod, on 6 mm shoulder bolts (M5 thread) tapped into the crank and the lug |
+| **6808** (40×52×7), the one exception | the +y crank ring on the lift hub's disc journal |
+| PHS6 rod ends, bought complete | elbow rods, on 6 mm shoulder bolts (M5 thread) tapped into the crank plates and the lugs |
 
 - **Why 5 and 8 mm:** both are hobby standards (printer rod and bearings),
   and a ball bearing's capacity comes from its OD, not its bore: a 625
@@ -317,10 +333,10 @@ Assembly rules:
 
 Tools, end state: 3D printer, hex drivers, a drill with the laser-cut jig
 (three M3 holes per tube end), 16 mm and 8 mm H7 hand reamers, Loctite 641,
-soldering iron for heat-set inserts. Removed by design: epoxy (except the rod
-ends), hacksaw (tubes used at stock length, everything else laser-cut or
-bought to length), crimping (board connectors with pre-made leads once the
-PCB exists). An ST-Link is needed to recover XDrive Minis.
+an M6 tap for the rod tubes, soldering iron for heat-set inserts. Removed by
+design: epoxy, hacksaw (tubes used at stock length, everything else
+laser-cut or bought to length), crimping (board connectors with pre-made
+leads once the PCB exists). An ST-Link is needed to recover XDrive Minis.
 
 ## Electronics
 

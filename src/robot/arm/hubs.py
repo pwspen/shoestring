@@ -16,9 +16,19 @@ from robot.arm.sheet import Hole, Placed, Sheet, circle_holes
 from robot.arm.solid import Item, Solid, lump, with_mass
 from robot.arm.spec import Arm, Hub, Part, Vec
 
-PIN_SHEET = "al6061"
-DISC = 0.048  # the hub disc between a GIM boss and its plate: inside the Ø52 boss hole
+DISC = 0.048  # a hub disc on a GIM boss: inside the Ø52 boss hole, over the Ø25 bolts
 BOSS_HOLE = 0.052
+EAR_CIRCLE = (
+    0.036  # the lift ear bolts to its hub disc on this circle, outside the boss bolts
+)
+CRANK_DISC = (
+    "al6061_3_16"  # the disc behind the -y crank; its thickness mirrors the motors
+)
+RING_BEARING = "6808"  # the +y crank ring turns on the lift hub's journal in this
+BRIDGE = (
+    0.042,
+    (195.0, 225.0),
+)  # the crank bridge standoffs: radius, angles from the forearm
 CORE_HEIGHT = 0.05  # the elbow core's z extent
 ROLL_SPACER = 0.015  # between the roll axle's bearings
 EDGE_TURN = 2.0  # mm of clearance the fork ears keep from the upper-arm tube
@@ -52,10 +62,13 @@ class Layout:
     fork_inner: float  # a fork ear's inner face, |y|
     core_bolt: float
     pin_shoulder: float  # the elbow pin
-    rod_y: float  # the rod's plane (negative side)
-    crank_y: float  # the crank plate's face toward the arm (negative side)
+    rod_y: float  # the -y rod's plane; the +y rod mirrors it
+    crank_y: float  # the -y crank plate's face toward the arm
+    crank_disc: float  # the disc behind the crank, its thickness
+    ring_y: float  # the +y crank ring's face toward the arm
+    bridge: float  # the standoff length tying crank and ring
     lift_face: float  # +y: the lift motor's boss face
-    elbow_face: float  # -y: the elbow motor's boss face
+    elbow_face: float  # -y: the elbow motor's boss face, mirrored
     core_x: tuple[float, float]  # the elbow core along the forearm
     axle_x: tuple[float, float]  # the roll bearings' centres along the forearm
     boss_bolt: float  # through an ear and a disc into a GIM boss
@@ -102,12 +115,22 @@ def layout(arm: Arm) -> Layout:
     # The stack overhangs the shoulder; a jam nut must still sit on full thread.
     assert pin_stack - pin_shoulder + m6.thin_nut <= s8.thread_length
 
-    # The rod end rides outboard of the -y fork ear; the crank is inboard of it
-    # at the shoulder, with a disc behind the crank so the rod pin can protrude.
+    # The rod ends ride outboard of the fork ears, so the rods' planes are set
+    # at the elbow. At the shoulder the motors sit symmetric: the lift motor's
+    # boss on a spool of four discs over the +y ear (the outer three the
+    # journal of the +y crank ring), the elbow motor's on the -y crank and a
+    # thinner disc. The crank's rod end then lands within 0.2 mm of the rod's
+    # plane, which a rod end's misalignment swallows.
     rod_y = -(fork_inner + t + shim + ball / 2)
-    crank_y = rod_y - ball / 2 - shim
-    lift_face = outer + 2 * t
-    elbow_face = crank_y - 2 * t
+    lift_face = outer + 5 * t
+    elbow_face = -lift_face
+    crank_disc = c.sheets[CRANK_DISC].thickness
+    crank_y = elbow_face + crank_disc + t
+    assert abs(crank_y - (rod_y - ball / 2 - shim)) < 0.0003
+    bridge = cat.pick(c.standoffs["m6"].lengths, -2 * crank_y)
+    ring_y = bridge + crank_y
+    ring_bearing = c.bearings[RING_BEARING]
+    assert outer + 2 * t <= ring_y and ring_y + ring_bearing.width <= lift_face
 
     head = s8.head[1]
     core_start = tongue + 2 / 1000  # past the blade tip's sweep
@@ -117,8 +140,8 @@ def layout(arm: Arm) -> Layout:
     assert core_end <= g.socket - 0.02, "no room for the forearm hub"
 
     depth = gim.output_holes.depth
-    boss_bolt = cat.pick(m3.lengths, 2 * t + 0.6 * depth)
-    assert boss_bolt <= 2 * t + depth
+    boss_bolt = cat.pick(m3.lengths, t + crank_disc + 0.6 * depth)
+    assert boss_bolt <= t + crank_disc + depth
     pan_bolt = cat.pick(m3.lengths, tb + 0.6 * depth)
     assert pan_bolt <= tb + depth
 
@@ -129,7 +152,8 @@ def layout(arm: Arm) -> Layout:
         t, tb, outer, inner, wall, blade_h, tongue, bolt_u,
         tube_spacer, tube_bolt, yoke_spacer, yoke_bolt,
         fork_spacer, fork_inner, core_bolt, pin_shoulder,
-        rod_y, crank_y, lift_face, elbow_face, (core_start, core_end), axle_x,
+        rod_y, crank_y, crank_disc, ring_y, bridge, lift_face, elbow_face,
+        (core_start, core_end), axle_x,
         boss_bolt, pan_bolt, pan.at[2], side_top, side_top,
     )  # fmt: skip
 
@@ -184,6 +208,11 @@ def _item_mass(c: cat.Catalog, part: str) -> float:
         return c.pins[key].mass_per_metre * float(length)
     if kind == "rod_end":
         return c.rod_ends[rest.split()[0]].mass
+    if kind == "standoff":  # "standoff m6 x 0.08"
+        key, length = rest.split(" x ")
+        s = c.standoffs[key]
+        density = 2700 if s.material == "aluminium" else 7850
+        return density * (0.866 * s.outer**2 - math.pi / 4 * s.bore**2) * float(length)
     raise ValueError(f"unknown catalog item {part}")
 
 
@@ -225,47 +254,81 @@ def ear_sheet(arm: Arm, L: Layout) -> Sheet:
     m3 = c.bolts["m3"]
     gim = c.motors["gim8108"]
     assert gim.output_holes
-    pin = c.shoulder_bolts["s8"].shoulder
     end = L.bolt_u[-1] + 0.008
-    outline = (
-        pt(-20, -22),
-        pt(40, -22),
+    outline = (  # ±24 and -26 about the axis: 4 mm round the Ø36 bolt circle
+        pt(-26, -24),
+        pt(40, -24),
         (end, -0.012),
         (end, 0.012),
-        pt(40, 22),
-        pt(-20, 22),
+        pt(40, 24),
+        pt(-26, 24),
     )
+    # The spool's boss bolts are tightened through the ear: their heads sit in
+    # these pockets. The ear itself bolts to the first disc on a wider circle.
     holes = (
-        (Hole((0.0, 0.0), pin - sheet.seat_undersize, "seat", "ream 8 H7"),)
-        + circle_holes(
+        circle_holes(
             gim.output_holes.count,
             gim.output_holes.circle,
-            m3.clearance,
-            note="GIM boss",
+            m3.head[0] + 0.001,
+            "plain",
+            "boss bolt heads pass",
+        )
+        + circle_holes(
+            gim.output_holes.count, EAR_CIRCLE, m3.clearance, note="M3 to the hub disc"
         )
         + _tube_holes(L, c)
         + (Hole((g.anchor, 0.0), m3.clearance, "clearance", "spring anchor"),)
     )
     return Sheet("lift_ear", g.sheet, sheet.thickness, arm.materials[sheet.material].density, outline, 0.005, holes=holes,
-                 note="two per arm; the +y one carries the lift motor via a hub disc")  # fmt: skip
+                 note="two per arm; the +y one carries the lift motor on the disc spool")  # fmt: skip
 
 
-def disc_sheet(arm: Arm, L: Layout) -> Sheet:
+def _boss_holes(c: cat.Catalog) -> tuple[Hole, ...]:
+    gim = c.motors["gim8108"]
+    assert gim.output_holes
+    return circle_holes(
+        gim.output_holes.count,
+        gim.output_holes.circle,
+        c.bolts["m3"].clearance,
+        note="GIM boss",
+    )
+
+
+def ear_disc_sheet(arm: Arm, L: Layout) -> Sheet:
+    """The first disc of the lift hub's spool: the ear bolts to it."""
     c = cat.load()
     g = arm.arm
     sheet = c.sheets[g.sheet]
-    m3 = c.bolts["m3"]
     gim = c.motors["gim8108"]
     assert gim.output_holes
-    holes = circle_holes(
-        gim.output_holes.count, gim.output_holes.circle, m3.clearance, note="GIM boss"
-    ) + (
-        Hole(
-            (0.0, 0.0), c.pins["d8"].diameter + 0.0004, "clearance", "stub pin passes"
-        ),
+    holes = _boss_holes(c) + circle_holes(
+        gim.output_holes.count,
+        EAR_CIRCLE,
+        c.bolts["m3"].tap_drill,
+        "tap",
+        "M3 tapped: lift ear",
     )
-    return Sheet("hub_disc", g.sheet, sheet.thickness, arm.materials[sheet.material].density, disc=DISC, holes=holes,
-                 note="between a GIM boss and its ear or crank, so bolts and the rod pin can protrude")  # fmt: skip
+    return Sheet("ear_disc", g.sheet, sheet.thickness, arm.materials[sheet.material].density, disc=DISC, holes=holes,
+                 note="lift hub spool, first disc: the ear bolts to it, the boss bolts pass")  # fmt: skip
+
+
+def journal_sheet(arm: Arm, L: Layout) -> Sheet:
+    """The three discs the +y crank ring's bearing rides on."""
+    c = cat.load()
+    g = arm.arm
+    sheet = c.sheets[g.sheet]
+    bore = c.bearings[RING_BEARING].bore
+    return Sheet("journal_disc", g.sheet, sheet.thickness, arm.materials[sheet.material].density, disc=bore,
+                 holes=_boss_holes(c), note=f"lift hub spool, three stacked: the {RING_BEARING}'s journal; "
+                 "cut to size, the inner race slides on")  # fmt: skip
+
+
+def crank_disc_sheet(arm: Arm, L: Layout) -> Sheet:
+    """The disc behind the -y crank, thinner so the two motors mirror."""
+    c = cat.load()
+    sheet = c.sheets[CRANK_DISC]
+    return Sheet("crank_disc", CRANK_DISC, sheet.thickness, arm.materials[sheet.material].density, disc=DISC,
+                 holes=_boss_holes(c), note="between the crank and the elbow motor's boss")  # fmt: skip
 
 
 def strap_sheet(arm: Arm, L: Layout) -> Sheet:
@@ -316,32 +379,74 @@ def fork_sheet(arm: Arm, L: Layout) -> Sheet:
         Hole((-r, 0.0), m5.tap_drill, "tap", "M5 tapped: rod-end pin"),
     ) + bolts
     return Sheet("fork_ear", g.sheet, sheet.thickness, arm.materials[sheet.material].density, outline, 0.004, holes=holes,
-                 note="elbow hub ear, one each side; the -y one takes the rod pin")  # fmt: skip
+                 note="elbow hub ear, one each side; its tail is the rod lug")  # fmt: skip
 
 
-def crank_sheet(arm: Arm, L: Layout) -> Sheet:
+def _crank_outline(
+    arm: Arm,
+) -> tuple[tuple[tuple[float, float], ...], tuple[Hole, ...]]:
+    """The crank plates' shape: the rod pin behind, the spring anchor ahead,
+    and a lobe below the pin for the bridge standoffs, which the arm never
+    sweeps over the elbow's range."""
     c = cat.load()
     g = arm.arm
-    sheet = c.sheets[g.sheet]
-    b = c.bearings["688"]
-    m3, m5 = c.bolts["m3"], c.bolts["m5"]
-    gim = c.motors["gim8108"]
-    assert gim.output_holes
+    m5, m6 = c.bolts["m5"], c.bolts["m6"]
     drive = next(j.drive for j in arm.joints if j.drive)
     assert drive
     r, a = drive.crank, g.anchor
+    # ±32 mm about the axis leaves a 6 mm wall round the ring's 52 mm seat.
     outline = (
-        (-r - 0.01, -0.01), pt(-20, -22), pt(20, -22), (a + 0.01, -0.01),
-        (a + 0.01, 0.01), pt(20, 22), pt(-20, 22), (-r - 0.01, 0.01),
+        (-r - 0.01, -0.01), pt(-48, -36), pt(-20, -36), pt(24, -32), (a + 0.01, -0.01),
+        (a + 0.01, 0.01), pt(24, 32), pt(-24, 32), (-r - 0.01, 0.01),
     )  # fmt: skip
-    holes = (
-        (Hole((0.0, 0.0), c.seat(sheet, b), "seat", "ream 16 H7, 688 on the stub pin (optional)"),)
-        + circle_holes(gim.output_holes.count, gim.output_holes.circle, m3.clearance, note="GIM boss")
-        + (Hole((-r, 0.0), m5.tap_drill, "tap", "M5 tapped: rod-end pin"),
-           Hole((a, 0.0), m3.clearance, "clearance", "spring anchor"))
-    )  # fmt: skip
+    radius, angles = BRIDGE
+    bridge = tuple(
+        Hole(
+            (
+                radius * math.cos(math.radians(phi)),
+                radius * math.sin(math.radians(phi)),
+            ),
+            m6.clearance,
+            "clearance",
+            "M6 bridge standoff",
+        )
+        for phi in angles
+    )
+    holes = (Hole((-r, 0.0), m5.tap_drill, "tap", "M5 tapped: rod-end pin"),) + bridge
+    return outline, holes
+
+
+def crank_sheet(arm: Arm, L: Layout) -> Sheet:
+    """The -y crank: bolted to the elbow motor, with the spring anchor."""
+    c = cat.load()
+    g = arm.arm
+    sheet = c.sheets[g.sheet]
+    outline, holes = _crank_outline(arm)
+    holes += _boss_holes(c) + (
+        Hole((g.anchor, 0.0), c.bolts["m3"].clearance, "clearance", "spring anchor"),
+    )
     return Sheet("crank", g.sheet, sheet.thickness, arm.materials[sheet.material].density, outline, 0.005, holes=holes,
-                 note="elbow motor crank, parallel to the forearm")  # fmt: skip
+                 note="elbow motor crank, -y, parallel to the forearm")  # fmt: skip
+
+
+def ring_sheet(arm: Arm, L: Layout) -> Sheet:
+    """The +y crank: the same plate on a thin-section bearing round the lift
+    hub's journal, tied to the -y crank by the bridge."""
+    c = cat.load()
+    g = arm.arm
+    sheet = c.sheets[g.sheet]
+    bearing = c.bearings[RING_BEARING]
+    outline, holes = _crank_outline(arm)
+    holes += (
+        Hole(
+            (0.0, 0.0),
+            c.seat(sheet, bearing),
+            "seat",
+            f"{RING_BEARING} seat: open to 52 H8 or bond",
+        ),
+    )
+    return Sheet("crank_ring", g.sheet, sheet.thickness, arm.materials[sheet.material].density, outline, 0.005,
+                 holes=holes, note="elbow crank, +y, on the lift hub's journal")  # fmt: skip
 
 
 def side_sheet(arm: Arm, L: Layout) -> Sheet:
@@ -499,10 +604,25 @@ def build(arm: Arm, link_name: str, hub: Hub) -> Build:
             for side, name in ((1, "ear+"), (-1, "ear-")):
                 y_lo = R if side > 0 else -R - t
                 solids.append(_sheet(name, _placed(ear, x0, inward, y_lo), alu))
-            disc = disc_sheet(arm, L)
-            solids.append(_sheet("disc", _placed(disc, x0, inward, R + t), alu))
-            items.append(bolt_item("m3", L.boss_bolt, 6, where + " to the lift motor"))
-            items.append(Item("pin d8 x 0.080", 1, where + " stub, optional"))
+            # The spool: the ear disc, then the journal discs up to the boss.
+            solids.append(
+                _sheet(
+                    "ear_disc", _placed(ear_disc_sheet(arm, L), x0, inward, R + t), alu
+                )
+            )
+            journal = journal_sheet(arm, L)
+            for i, y_lo in enumerate((R + 2 * t, R + 3 * t, R + 4 * t)):
+                solids.append(
+                    _sheet(f"journal{i}", _placed(journal, x0, inward, y_lo), alu)
+                )
+            gim = c.motors["gim8108"]
+            assert gim.output_holes
+            depth = gim.output_holes.depth
+            spool = cat.pick(c.bolts["m3"].lengths, 4 * t + 0.6 * depth)
+            assert spool <= 4 * t + depth
+            items.append(bolt_item("m3", spool, 6, where + " spool to the lift motor"))
+            ear_bolt = cat.pick(c.bolts["m3"].lengths, t + 0.8 * t)
+            items.append(bolt_item("m3", ear_bolt, 6, where + " ear to the spool"))
         else:
             strap = strap_sheet(arm, L)
             for side, name in ((1, "strap+"), (-1, "strap-")):
@@ -606,8 +726,11 @@ def build(arm: Arm, link_name: str, hub: Hub) -> Build:
         rod_pin = cat.pick(
             s6.lengths, c.rod_ends["phs6"].ball_width + 2 * c.shims["s6"].thickness
         )
-        items.append(Item(f"shoulder s6 x {rod_pin:.3f}", 1, where + " rod-end pin"))
-        items.append(Item("shim s6", 2, where))
+        rods = next(j.drive.rods for j in arm.joints if j.drive)
+        items.append(
+            Item(f"shoulder s6 x {rod_pin:.3f}", rods, where + " rod-end pins")
+        )
+        items.append(Item("shim s6", 2 * rods, where))
         solids.append(_hardware("hardware", ((x_lo + x_hi) / 2, 0.0, 0.0), items, arm))
     else:
         raise ValueError(hub.kind)
@@ -615,29 +738,43 @@ def build(arm: Arm, link_name: str, hub: Hub) -> Build:
 
 
 def crank(arm: Arm) -> Build:
-    """The elbow motor's crank in its body frame: origin on the lift axis in
-    the rod's plane, x along the forearm; the plate and its disc sit toward
-    the motor (-y), the rod end toward the arm."""
+    """The elbow crank in its body frame: origin on the lift axis in the -y
+    rod's plane, x along the forearm. The -y plate and its disc sit toward
+    the elbow motor, the rod end toward the arm; with two rods the +y ring
+    mirrors it on the lift hub's journal and the bridge ties them."""
     L = layout(arm)
     c = cat.load()
     alu = _density(arm, "aluminium")
-    plate = crank_sheet(arm, L)
-    disc = disc_sheet(arm, L)
+    drive = next(j.drive for j in arm.joints if j.drive)
+    assert drive
     y_plate = L.crank_y - L.rod_y  # the plate's face toward the arm, crank frame
     solids = [
-        _sheet("crank", Placed(plate, "XZ", y_plate - L.t), alu),
-        _sheet("disc", Placed(disc, "XZ", y_plate - 2 * L.t), alu),
+        _sheet("crank", Placed(crank_sheet(arm, L), "XZ", y_plate - L.t), alu),
+        _sheet(
+            "disc",
+            Placed(crank_disc_sheet(arm, L), "XZ", y_plate - L.t - L.crank_disc),
+            alu,
+        ),
     ]
-    items = [
-        bolt_item("m3", L.boss_bolt, 6, "crank to the elbow motor"),
-        Item("bearing 688", 1, "crank, on the stub pin (optional)"),
-    ]
+    items = [bolt_item("m3", L.boss_bolt, 6, "crank to the elbow motor")]
     s6 = c.shoulder_bolts["s6"]
     rod_pin = cat.pick(
         s6.lengths, c.rod_ends["phs6"].ball_width + 2 * c.shims["s6"].thickness
     )
-    items.append(Item(f"shoulder s6 x {rod_pin:.3f}", 1, "crank rod-end pin"))
-    items.append(Item("shim s6", 2, "crank"))
+    items.append(Item(f"shoulder s6 x {rod_pin:.3f}", drive.rods, "crank rod-end pins"))
+    items.append(Item("shim s6", 2 * drive.rods, "crank"))
+    if drive.rods == 2:
+        solids.append(
+            _sheet("ring", Placed(ring_sheet(arm, L), "XZ", L.ring_y - L.rod_y), alu)
+        )
+        items.append(
+            Item(f"bearing {RING_BEARING}", 1, "crank ring on the lift hub's journal")
+        )
+        items.append(Item(f"standoff m6 x {L.bridge:.3f}", 2, "crank bridge"))
+        m6 = c.bolts["m6"]
+        items.append(
+            bolt_item("m6", cat.pick(m6.lengths, L.t + 0.005), 4, "crank bridge")
+        )
     solids.append(_hardware("hardware", (0.0, y_plate - L.t, 0.0), items, arm))
     return Build(solids, items)
 

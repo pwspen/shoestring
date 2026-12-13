@@ -132,6 +132,7 @@ class Catalog:
     bolts: dict[str, Bolt]
     shoulder_bolts: dict[str, ShoulderBolt]
     spacers: dict[str, Spacer]
+    standoffs: dict[str, Spacer]  # threaded both ends; `outer` across corners
     shims: dict[str, Shim]
     pins: dict[str, Pin]
     rod_ends: dict[str, RodEnd]

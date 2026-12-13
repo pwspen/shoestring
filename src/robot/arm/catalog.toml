@@ -19,6 +19,14 @@ flange = 0.018
 mass = 0.004
 static_load = 600  # N, estimate
 
+[bearings.6808]  # 40x52x7 thin section: the +y elbow crank ring on the lift hub's journal
+bore = 0.04
+outer = 0.052
+width = 0.007
+flange = 0.052
+mass = 0.03
+static_load = 4500  # N, estimate
+
 [bolts.m3]  # ISO 4762 socket head, 12.9 or A2
 diameter = 0.003
 pitch = 0.0005
@@ -113,6 +121,12 @@ outer = 0.012
 lengths = [0.003, 0.005, 0.006, 0.008, 0.01, 0.012, 0.015, 0.02, 0.025, 0.03]
 material = "aluminium"
 
+[standoffs.m6]  # aluminium hex female-female, 10 mm across flats: the elbow crank's bridge
+bore = 0.006
+outer = 0.0115  # across corners
+lengths = [0.02, 0.025, 0.03, 0.035, 0.04, 0.045, 0.05, 0.06, 0.07, 0.075, 0.08, 0.09, 0.1]
+material = "aluminium"
+
 [shims.s5]  # 5x10x0.5 steel; 10 mm outer touches a 625 inner race only
 bore = 0.005
 outer = 0.01
@@ -148,6 +162,13 @@ material = "aluminium"
 bend = false
 seat_undersize = 0.0002  # a bearing seat is cut this much under and reamed to size
 min_edge = 0.006  # hole edge to part edge
+
+[sheets.al6061_3_16]  # 3/16 in 6061-T6, for one disc that sets the motors' symmetry
+thickness = 0.004763
+material = "aluminium"
+bend = false
+seat_undersize = 0.0002
+min_edge = 0.005
 
 [sheets.al5052]  # 3/16 in 5052-H32, the one bent part; 6061 cracks on the bend
 thickness = 0.004763

@@ -42,8 +42,8 @@ class PartsTest(unittest.TestCase):
         # The lift and elbow motors face each other across the arm.
         lift = next(s for s in turret if s.name == "lift_motor")
         elbow = next(s for s in turret if s.name == "elbow_motor")
-        self.assertGreater(lift.at[1], 0.03)
-        self.assertLess(elbow.at[1], -0.05)
+        self.assertAlmostEqual(lift.at[1], -elbow.at[1])  # mirrored
+        self.assertGreater(lift.at[1], 0.05)
 
     def test_sheets_weigh_what_their_outlines_say(self):
         for name, (qty, part) in parts.sheets(ARM).items():
@@ -64,6 +64,12 @@ class PartsTest(unittest.TestCase):
         self.assertLess(L.rod_y, -(L.fork_inner + L.t))
         self.assertLess(L.crank_y, L.rod_y)
         self.assertLess(L.elbow_face, L.crank_y)
+        # The motors mirror across the arm's centre plane; the +y crank ring
+        # sits on the lift hub's journal, inside the lift motor's boss face.
+        self.assertAlmostEqual(L.lift_face, -L.elbow_face)
+        self.assertGreater(L.ring_y, ARM.tube.outer / 2 + 2 * L.t)
+        self.assertLess(L.ring_y + 0.007, L.lift_face)
+        self.assertAlmostEqual(L.ring_y, L.bridge + L.crank_y)
         # The blade fits the bore corner to corner and its tongue takes an 8 mm pin.
         self.assertLess(math.hypot(L.blade_h / 2, L.t / 2), L.inner)
         self.assertEqual(L.tongue, 0.012)
@@ -91,8 +97,10 @@ class PartsTest(unittest.TestCase):
         lumped, tree = parts.assembly(ARM)
         closed, hinges = parts.assembly(ARM, closed=True)
         self.assertEqual(len(tree), len(ARM.joints))
-        self.assertEqual(len(hinges), len(ARM.joints) + 3)
-        self.assertEqual([h.name for h in hinges if h.closes], ["elbow_flex_lug"])
+        self.assertEqual(len(hinges), len(ARM.joints) + 5)  # crank, two rods
+        self.assertEqual(
+            [h.name for h in hinges if h.closes], ["elbow_flex_lug", "elbow_flex_lug2"]
+        )
         self.assertFalse(next(h for h in hinges if h.name == "elbow_flex").driven)
         total = lambda bodies: sum(s.mass for solids in bodies.values() for s in solids)
         self.assertAlmostEqual(total(lumped), total(closed), places=9)
@@ -100,13 +108,17 @@ class PartsTest(unittest.TestCase):
         self.assertAlmostEqual(
             sum(s.mass for s in rod), 2 * 0.027 + rod[0].mass, places=9
         )
-        self.assertAlmostEqual(rod[0].mass, 0.019, places=2)  # 8 x 6 carbon over 0.46 m
+        self.assertAlmostEqual(
+            rod[0].mass, 0.040, places=2
+        )  # 8 x 1.5 aluminium, 0.48 m
         # The crank and the lug sit in the rod's plane, beside the arm.
         rod_y = hubs.layout(ARM).rod_y
         crank = next(h for h in hinges if h.name == "elbow_flex_crank")
         lug = next(h for h in hinges if h.name == "elbow_flex_lug")
+        lug2 = next(h for h in hinges if h.name == "elbow_flex_lug2")
         self.assertAlmostEqual(crank.at[1], rod_y)
         self.assertAlmostEqual(lug.child_at[1], rod_y)
+        self.assertAlmostEqual(lug2.child_at[1], -rod_y)  # the mirrored rod
 
     def test_items(self):
         items = parts.items(ARM)
@@ -121,11 +133,11 @@ class PartsTest(unittest.TestCase):
             for p in parts_
             if p.startswith(("bolt", "shoulder", "bearing"))
         }
-        self.assertEqual(sizes, {"m3", "s5", "s6", "s8", "625", "688"})
+        self.assertEqual(sizes, {"m3", "m6", "s5", "s6", "s8", "625", "688", "6808"})
 
     def test_balance(self):
         shoulder, elbow = parts.balance(ARM)
         self.assertGreater(shoulder, elbow)
         self.assertLess(shoulder, ARM.motors["gim8108"].continuous)
         self.assertLess(elbow, ARM.motors["gim8108"].continuous)
-        self.assertTrue(math.isclose(shoulder, 6.1, abs_tol=0.4))
+        self.assertTrue(math.isclose(shoulder, 6.4, abs_tol=0.4))

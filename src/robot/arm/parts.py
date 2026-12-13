@@ -77,27 +77,46 @@ def items(arm: Arm) -> list[Item]:
             if hub.kind == "shoulder":
                 out += hubs.shoulder_motors(arm).items
     for joint in arm.joints:
-        if joint.drive:
+        if (d := joint.drive) is not None:
             out += hubs.crank(arm).items
-            out.append(Item("rod_end phs6", 2, f"{joint.name} rod"))
+            out.append(Item("rod_end phs6", 2 * d.rods, f"{joint.name} rods"))
+            span = arm.link_of(arm.joints[arm.index[joint.name] - 1]).length
+            out.append(
+                Item(
+                    f"rod {d.rod[0] * 1000:.0f} x {(d.rod[0] - d.rod[1]) * 500:.1f} mm "
+                    f"{d.material} tube, {_rod_length(arm, span) * 1000:.0f} mm, "
+                    "tapped M6 both ends",
+                    d.rods,
+                    f"{joint.name} rods",
+                )
+            )
     return out
+
+
+def _rod_length(arm: Arm, span: float) -> float:
+    """The rod tube between its rod ends' ball centres, 15 mm each threaded in."""
+    from robot.arm import catalog
+
+    end = catalog.load().rod_ends["phs6"].centre_to_end
+    return span - 2 * end + 0.03
 
 
 def drive_solids(
     arm: Arm, joint: Joint, span: float
 ) -> tuple[list[Solid], list[Solid]]:
-    """A rod drive's crank (frame on the shoulder axis in the rod's plane, x
-    along the forearm) and rod (frame at the crank pin, x along the upper arm,
-    `span` pin to pin). The lug is the -y fork ear's tail."""
+    """A rod drive's crank (frame on the shoulder axis in the -y rod's plane,
+    x along the forearm) and one rod (frame at the crank pin, x along the
+    upper arm, `span` pin to pin). The lugs are the fork ears' tails."""
     d = joint.drive
     assert d
     crank = hubs.crank(arm).solids
     end = Part((0.0, 0.0, 0.0), mass=d.rod_end, material=d.material)
+    length = _rod_length(arm, span)
     rod = [
         Solid(
             "rod",
             "tube",
-            (d.rod[0] / 2, d.rod[1] / 2, span - 0.05),
+            (d.rod[0] / 2, d.rod[1] / 2, length),
             (span / 2, 0.0, 0.0),
             "x",
             d.material,
@@ -136,35 +155,62 @@ def assembly(
         span = arm.link_of(mid).length
         crank, rod = drive_solids(arm, j, span)
         crank_at = add(arm.link_of(base).end, (0.0, rod_y, 0.0))
-        pin, lug_at = (-d.crank, 0.0, 0.0), (-d.crank, rod_y, 0.0)
+        # Rod planes in the crank frame: the -y one is its own, a second mirrors it.
+        planes = [0.0, -2 * rod_y][: d.rods]
         if closed:
-            crank_body, rod_body = f"{j.name}_crank", f"{j.name}_rod"
-            bodies[crank_body], bodies[rod_body] = crank, rod
-            hinges += [
+            crank_body = f"{j.name}_crank"
+            bodies[crank_body] = crank
+            hinges.append(
                 Hinge(
                     crank_body, base.link, crank_body, mid.axis, crank_at, driven=True
-                ),
-                Hinge(f"{j.name}_pin", crank_body, rod_body, mid.axis, pin),
-                Hinge(
-                    f"{j.name}_lug",
-                    rod_body,
-                    j.link,
-                    mid.axis,
-                    (span, 0.0, 0.0),
-                    lug_at,
-                    closes=True,
-                ),
-            ]
+                )
+            )
+            # Tree hinges first, then the loop closers: Newton wants the
+            # articulation's joints contiguous.
+            lugs = []
+            for n, plane in enumerate(planes):
+                tag = "" if n == 0 else str(n + 1)
+                rod_body = f"{j.name}_rod{tag}"
+                bodies[rod_body] = rod
+                hinges.append(
+                    Hinge(
+                        f"{j.name}_pin{tag}",
+                        crank_body,
+                        rod_body,
+                        mid.axis,
+                        (-d.crank, plane, 0.0),
+                    )
+                )
+                lugs.append(
+                    Hinge(
+                        f"{j.name}_lug{tag}",
+                        rod_body,
+                        j.link,
+                        mid.axis,
+                        (span, 0.0, 0.0),
+                        (-d.crank, rod_y + plane, 0.0),
+                        closes=True,
+                    )
+                )
+            hinges += lugs
         else:
             half = sum(s.mass for s in rod) / 2
             bodies[base.link] += [
                 replace(s, at=add(s.at, crank_at), name=f"crank_{s.name}")
                 for s in crank
             ]
-            bodies[base.link].append(
-                lump("rod_half", half, add(crank_at, pin), d.material)
-            )
-            bodies[j.link].append(lump("rod_half", half, lug_at, d.material))
+            for n, plane in enumerate(planes):
+                tag = "" if n == 0 else str(n + 1)
+                at = add(crank_at, (-d.crank, plane, 0.0))
+                bodies[base.link].append(lump(f"rod_half{tag}", half, at, d.material))
+                bodies[j.link].append(
+                    lump(
+                        f"rod_half{tag}",
+                        half,
+                        (-d.crank, rod_y + plane, 0.0),
+                        d.material,
+                    )
+                )
     return bodies, hinges
 
 

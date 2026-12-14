@@ -17,6 +17,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from robot.readouts import blueprint
 from robot.robots.robot import Robot
 from robot.service import Service, running, state_file
 
@@ -59,6 +60,11 @@ def open_viewer(args: argparse.Namespace) -> "newton.viewer.ViewerRerun | None":
         record_to_rrd=str(args.rrd) if args.rrd else None,
     )
     poses_only(viewer)
+    # Newton sends its own layout again on the first scalar; make it ours.
+    viewer._get_blueprint = blueprint
+    import rerun as rr
+
+    rr.send_blueprint(blueprint())
     if service and address == service["address"] and not args.rrd:
         follow_service(viewer, state_file("rerun"))
     print(f"Rerun: {address or 'viewer window'}")

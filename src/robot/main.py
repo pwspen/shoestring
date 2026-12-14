@@ -35,6 +35,7 @@ from robot.control.gripper import GRIPPER
 from robot.control.limiter import Limiter
 from robot.control.settings import LiveSettings, Settings
 from robot.control.telemetry import Bus, Telemetry, log_header, log_row, status_line
+from robot.readouts import Readouts
 from robot.robots.leader import so101_targets
 from robot.robots.robot import Read, Send
 from robot.robots.so100 import calibrate, setup
@@ -206,10 +207,19 @@ def teleop(args: argparse.Namespace) -> None:
             f"try `uv run main sim --robot {robot.name}`."
         )
     viewer = open_viewer(args)
-    pose = Pose(robot, viewer) if viewer else None
+    show: Show | None = None
+    if viewer:
+        pose, readouts = Pose(robot, viewer), Readouts()
+
+        def both(snapshot: dict[str, Any]) -> None:
+            pose.show(snapshot)  # first: it sets the frame's time
+            readouts.show(snapshot)
+
+        show = both
+
     try:
         with robot.live(args) as (bus, read, send):
-            control_loop(bus, read, send, args, pose.show if pose else None)
+            control_loop(bus, read, send, args, show)
     finally:
         if viewer:
             viewer.close()
@@ -238,7 +248,9 @@ def sim(args: argparse.Namespace) -> None:
             )
             steps = "" if bus.kinematic else f", {bus.dt * 1000:g} ms steps"
             print(f"Physics: {solver} on {bus.device}{steps}")
-            control_loop(bus, bus.read, bus.send, args)
+            # The bus draws each frame as it reads, so the readouts share its time.
+            show = Readouts().show if viewer else None
+            control_loop(bus, bus.read, bus.send, args, show)
         finally:
             if viewer:
                 viewer.close()

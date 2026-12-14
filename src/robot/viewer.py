@@ -13,13 +13,14 @@ import argparse
 import os
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from robot.readouts import blueprint
 from robot.robots.robot import Robot
 from robot.service import Service, running, state_file
+from robot.stream import pack
 
 if TYPE_CHECKING:
     import newton
@@ -59,19 +60,20 @@ def open_viewer(args: argparse.Namespace) -> "newton.viewer.ViewerRerun | None":
         serve_web_viewer=False,
         record_to_rrd=str(args.rrd) if args.rrd else None,
     )
-    poses_only(viewer)
-    # Newton sends its own layout again on the first scalar; make it ours.
-    viewer._get_blueprint = blueprint
+    viewer._get_blueprint = blueprint  # what a resend and a reconnect send
+    resend = pack(viewer)
     import rerun as rr
 
     rr.send_blueprint(blueprint())
     if service and address == service["address"] and not args.rrd:
-        follow_service(viewer, state_file("rerun"))
+        follow_service(viewer, state_file("rerun"), resend)
     print(f"Rerun: {address or 'viewer window'}")
     return viewer
 
 
-def follow_service(viewer: Any, path: Path, every: float = CHECK_SERVICE) -> None:
+def follow_service(
+    viewer: Any, path: Path, resend: Callable[[], None], every: float = CHECK_SERVICE
+) -> None:
     """Keep `viewer` drawing to the service across its restarts.
 
     rerun's SDK never reconnects once its stream drops, and a new server has
@@ -79,7 +81,7 @@ def follow_service(viewer: Any, path: Path, every: float = CHECK_SERVICE) -> Non
     seconds the first thing a frame does is look whether the service has
     advertised itself anew (`path` rewritten). If so, a thread reconnects, as
     replacing a dead stream can block for seconds, and the next frame after
-    that logs the model again.
+    that sends what was logged once again (`resend`).
     """
     import rerun as rr
 
@@ -101,11 +103,7 @@ def follow_service(viewer: Any, path: Path, every: float = CHECK_SERVICE) -> Non
         nonlocal seen, checked
         if connected.is_set():
             connected.clear()
-            # Newton logs a mesh it has seen before as static, which the
-            # Clear that hides each reference mesh can't hide: every part
-            # would also show at its origin. Forget them all first.
-            viewer._meshes, viewer._instances = {}, {}
-            viewer.set_model(viewer.model)  # logs every mesh again
+            resend()
         now = time.monotonic()
         if now - checked >= every:
             checked = now
@@ -119,34 +117,6 @@ def follow_service(viewer: Any, path: Path, every: float = CHECK_SERVICE) -> Non
         begin_frame(t)
 
     viewer.begin_frame = begin
-
-
-def poses_only(viewer: Any) -> None:
-    """Make `viewer` log each body's mesh once and only its pose after that.
-
-    Newton's `log_state` passes the shape colors every frame, which its rerun
-    viewer takes for an appearance change and answers by logging every mesh
-    again: 1.1 MB a frame for the SO-100, more than the stream can carry at 60
-    fps, so the SDK blocked and the page lagged by minutes. Colors here never
-    change after the first frame.
-    """
-    log_instances = viewer.log_instances
-
-    def log(
-        name: str,
-        mesh: str,
-        xforms: Any,
-        scales: Any,
-        colors: Any,
-        materials: Any,
-        hidden: bool = False,
-        opacities: Any = None,
-    ) -> None:
-        if viewer._qualify(name) in viewer._instances:
-            colors = opacities = None
-        log_instances(name, mesh, xforms, scales, colors, materials, hidden, opacities)
-
-    viewer.log_instances = log
 
 
 class Pose:

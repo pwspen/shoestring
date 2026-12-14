@@ -50,8 +50,9 @@ class FollowServiceTest(unittest.TestCase):
         path.write_text("{}")
         viewer = mock.Mock()
         frames = viewer.begin_frame
+        resend = mock.Mock()
         with mock.patch("rerun.connect_grpc") as connect:
-            follow_service(viewer, path, every=0)
+            follow_service(viewer, path, resend, every=0)
             viewer.begin_frame(1.0)
             connect.assert_not_called()  # the same service
             with socket.create_server(("127.0.0.1", 0)) as server:
@@ -66,9 +67,9 @@ class FollowServiceTest(unittest.TestCase):
             self.assertEqual(connect.call_args.args[0], service["address"])
             time.sleep(0.05)  # let the thread finish
             viewer.begin_frame(3.0)
-            viewer.set_model.assert_called_once_with(viewer.model)
+            resend.assert_called_once_with()
             viewer.begin_frame(4.0)
-        viewer.set_model.assert_called_once()
+        resend.assert_called_once()
         self.assertEqual(
             [c.args[0] for c in frames.call_args_list], [1.0, 2.0, 3.0, 4.0]
         )

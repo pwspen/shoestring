@@ -16,7 +16,8 @@ The right side holds the controls. `page.py` relays them to the run's API
 (`dashboard.py`, `--port`, default 8000, localhost only), which it finds in
 the run's `run.json`.
 
-The service's rerun server keeps the history (up to 1 GB). To keep it as a table, pass `--log loads.csv`: every loop
+The service's rerun server keeps only the last 20 MB, under a minute, so a page
+opens at the live run (see [stream.md](../stream.md)). To keep the history, pass `--log loads.csv`: every loop
 cycle is written as one row (`t`, `hz`, then `<joint>.<key>` for position, leader
 target, goal, limited, load, current, temperature, voltage, velocity, status). Slow
 registers are blank until first read.

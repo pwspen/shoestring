@@ -1,0 +1,74 @@
+import math
+import unittest
+from unittest import mock
+
+from robot import stream
+from robot.robots import arm
+
+
+class ScalarsTest(unittest.TestCase):
+    def test_a_frame_is_one_entity_per_group(self) -> None:
+        with mock.patch.object(stream, "rr") as rr:
+            scalars = stream.Scalars()
+            for name, value in [("torque/a", 1), ("torque/b", 2), ("sim/step_ms", 3)]:
+                scalars.add(name, value)
+            scalars.send()
+            logged = {c.args[0]: c.args[1] for c in rr.log.call_args_list}
+            self.assertEqual(set(logged), {"torque", "sim"})  # styles and values
+            rr.Scalars.assert_any_call([1.0, 2.0])
+            rr.SeriesLines.assert_any_call(names=["a", "b"])
+            rr.reset_mock()
+            scalars.add("torque/b", 5)  # a missing series is a gap
+            scalars.send()
+            values = rr.Scalars.call_args.args[0]
+            self.assertTrue(math.isnan(values[0]))
+            self.assertEqual(values[1], 5.0)
+            rr.SeriesLines.assert_not_called()  # nothing new to name
+
+
+class PackTest(unittest.TestCase):
+    def test_draws_at_the_rate_and_skips_the_frames_between(self) -> None:
+        viewer = mock.Mock()
+        with mock.patch.object(stream, "rr") as rr:
+            stream.pack(viewer, rate=1000)
+            clock = iter([0.0, 0.0005, 0.002])
+            with mock.patch.object(stream.time, "perf_counter", lambda: next(clock)):
+                for _ in range(3):
+                    viewer.log_scalar("torque/a", 1.0)
+                    viewer.log_state(None)
+                    viewer.end_frame()
+            sent = [c for c in rr.log.call_args_list if c.args[0] == "torque"]
+            # Styled once, then values on the first and third frames only.
+            self.assertEqual(len(sent), 3)
+
+
+class BodiesTest(unittest.TestCase):
+    def test_the_arm_is_meshes_under_one_transform_per_body(self) -> None:
+        import newton
+
+        with (
+            mock.patch("rerun.connect_grpc"),
+            mock.patch.object(stream, "rr") as rr,
+        ):
+            viewer = newton.viewer.ViewerRerun(address="x", serve_web_viewer=False)
+            resend = stream.pack(viewer)
+            model = arm.ROBOT.model(0.0, False, "cpu")
+            viewer.set_model(model)
+            parts = [c for c in rr.log.call_args_list if c.kwargs.get("static")]
+            self.assertGreater(len(parts), 20)  # every visible part, logged once
+            self.assertTrue(all("/model/bodies/" in c.args[0] for c in parts))
+            rr.reset_mock()
+            viewer.log_state(model.state())
+            moving = {c.args[0] for c in rr.log.call_args_list}
+            self.assertLessEqual(len(moving), model.body_count)
+            self.assertTrue(all(p.count("/") == 3 for p in moving))  # bodies only
+            rr.reset_mock()
+            resend()
+            self.assertEqual(
+                len([c for c in rr.log.call_args_list if c.kwargs.get("static")]),
+                len(parts),
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()

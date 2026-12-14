@@ -123,9 +123,11 @@ def serve(env: Mapping[str, str] = os.environ) -> None:
         f"--bind={host}",
         f"--port={grpc_port}",
         f"--cors-allow-origin={TAILNET_ORIGIN}",
-        # The server buffers the stream for late viewers; bounded, as a
-        # service runs for weeks.
-        "--server-memory-limit=1GB",
+        # The server replays what it holds to every page that opens. A run
+        # streams about 0.5 MB/s and resends what it logs once every 10 s
+        # (stream.py), so this is under a minute: a page starts at the live
+        # run instead of downloading a gigabyte of the past.
+        "--server-memory-limit=20MB",
     ]
     service = describe(host, port, grpc_port)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))

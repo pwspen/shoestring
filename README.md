@@ -8,6 +8,7 @@ uv run main calibrate  # once per arm
 uv run main            # teleoperate (Ctrl+C to stop), --fps N to change the loop rate
 uv run main sim        # the same loop and dashboard on the SO-100 simulated in Newton
 uv run main sim --robot arm  # … on the next arm; `demo` is an alias of `sim`
+uv run main sim --robot arm --leader  # drive the simulation with an SO-101 over USB
 uv run main cad        # compile the next arm's spec: build/arm.json, a SolidCraft script
                        # (`solidcraft-cli run` it to save build/arm.sc and the printed parts' STLs),
                        # build/sheet/*.dxf for SendCutSend and build/bom.md, what to buy
@@ -21,6 +22,7 @@ Its buttons stop, start and restart the control loop, which runs as a child
 process so a restart loads the latest code (see [supervisor.md](src/robot/supervisor.md)).
 Both modes share one description per robot, see [robots/](src/robot/robots/README.md).
 
+For [SO-101 input to the simulator](src/robot/robots/leader.md), only the leader is needed.
 Arms are identified by USB serial number, so replugging or swapping ports is fine.
 `ports.json` is machine-specific and not committed. Teleop runs its own loop
 on lerobot's SO-100 classes (same calibration files as `lerobot-teleoperate`) so it

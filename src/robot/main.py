@@ -6,6 +6,7 @@ Usage:
     uv run main calibrate  # calibrate both arms (once)
     uv run main            # teleoperate, dashboard at http://127.0.0.1:8000/
     uv run main sim        # the same loop and dashboard on a robot simulated in Newton
+    uv run main sim --robot arm --leader  # drive the simulation with an SO-101
     uv run main demo       # alias of sim: try the dashboard without hardware
     uv run main cad [FILE] # compile the next arm's spec to a SolidCraft script (build/arm.json)
     uv run main rerun      # the rerun server runs stream to by themselves (the service)
@@ -23,6 +24,7 @@ import os
 import sys
 import time
 from collections.abc import Callable
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -34,6 +36,7 @@ from robot.control.limiter import Limiter
 from robot.control.settings import LiveSettings, Settings
 from robot.control.telemetry import Bus, Telemetry, log_header, log_row, status_line
 from robot.rerun_service import running, serve
+from robot.robots.leader import so101_targets
 from robot.robots.robot import Read, Send
 from robot.robots.so100 import calibrate, setup
 from robot.supervisor import PRINT_INTERVAL, Link, Supervisor, stop_signal
@@ -98,9 +101,30 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
         help="sim: kamino simulates closed loops such as the arm's elbow rod itself "
         "(GPU recommended)",
     )
+    if command == "sim":
+        parser.add_argument(
+            "--leader",
+            action="store_true",
+            help="drive --robot arm with the physical SO-101 leader from ports.json",
+        )
+        parser.add_argument(
+            "--leader-port",
+            metavar="DEVICE",
+            help="use this SO-101 USB port instead of ports.json (implies --leader)",
+        )
+        parser.add_argument(
+            "--leader-id",
+            metavar="ID",
+            help="LeRobot calibration ID (default leader, implies --leader)",
+        )
     # Set by the supervisor on the child it runs.
     parser.add_argument("--supervised", action="store_true", help=argparse.SUPPRESS)
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if command == "sim":
+        args.leader = bool(args.leader or args.leader_port or args.leader_id)
+        if args.leader and args.robot != "arm":
+            parser.error("SO-101 input requires sim --robot arm")
+    return args
 
 
 def initial_settings(args: argparse.Namespace) -> Settings:
@@ -189,16 +213,28 @@ def sim(args: argparse.Namespace) -> None:
     from robot.sim import SimBus  # newton takes a moment to import
 
     robot = robots.load(args.robot)
-    viewer = open_viewer(args)
-    simulate = robot.sim or SimBus
-    solver = args.solver or robot.solver
-    bus = simulate(robot, payload=args.payload, viewer=viewer, solver=solver)
-    print(f"Physics: {solver} on {bus.device}")
-    try:
-        control_loop(bus, bus.read, bus.send, args)
-    finally:
-        if viewer:
-            viewer.close()
+    source = (
+        so101_targets(robot, args.leader_port, args.leader_id)
+        if args.leader
+        else nullcontext(None)
+    )
+    with source as targets:
+        viewer = open_viewer(args)
+        try:
+            simulate = robot.sim or SimBus
+            solver = args.solver or robot.solver
+            bus = simulate(
+                robot,
+                payload=args.payload,
+                viewer=viewer,
+                solver=solver,
+                targets=targets,
+            )
+            print(f"Physics: {solver} on {bus.device}")
+            control_loop(bus, bus.read, bus.send, args)
+        finally:
+            if viewer:
+                viewer.close()
 
 
 def cad(argv: list[str]) -> None:

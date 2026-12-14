@@ -11,6 +11,9 @@ loads one by name.
 - `arm.py`: the next arm, from [arm/](../arm/README.md)'s spec and model, plus
   its gravity springs and rod drive in the simulator. No live driver yet.
 
+The [SO-101 leader](leader.md) supplies targets for the simulated arm independently
+of the physical SO-100 pair.
+
 Rules:
 
 - A robot's numbers live here (or in its spec), never in `sim.py`, `main.py`

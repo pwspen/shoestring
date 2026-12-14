@@ -35,8 +35,9 @@ STS3215s. Every joint rides on its own bearings; servos supply torque only.
 
 The wrist is singular when pitch is straight (the two roll axes align);
 inverse kinematics must handle that or the home pose should carry an offset.
-A 6-DOF follower needs a 6-DOF leader; a cheap STS3215 leader with the same
-kinematics keeps the current joint-copy teleop working.
+Independent control of both roll axes needs a sixth arm input. With the
+[SO-101 leader](../src/robot/robots/leader.md), the simulator holds forearm
+roll at neutral and maps the leader's roll to the wrist.
 
 ## Why STS3215 beyond the shoulder
 

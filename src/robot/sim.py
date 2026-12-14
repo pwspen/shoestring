@@ -2,7 +2,8 @@
 dashboard speak, so `sim` runs the same loop and page as the hardware.
 
 On top of the rigid bodies, in plain Python per step: torque motors with their
-driver's position loop clipped at peak torque, servos whose horns move at servo
+driver's position loop clipped at peak torque, falling linearly to none at
+no-load speed while driving, servos whose horns move at servo
 speed through their stiffness (and are back-driven when they stall), and
 tendons that also wrap another joint's axis. A robot adds forces of its own
 (springs, rod drives) in a SimBus subclass, see robots/arm.py. A Newton viewer,
@@ -142,10 +143,14 @@ class SimBus:
     def _motors(self, dt: float) -> np.ndarray:
         """Each actuator's torque at its joint, in joint space."""
         q, qd = self.state.joint_q.numpy(), self.state.joint_qd.numpy()
+        spin = self._motor_speeds(qd)
         tau = np.zeros_like(self.goal)
         for i, a in enumerate(self.actuators):
             if a.stiffness is None:
                 tau[i] = KP * (self.goal[i] - q[i]) - KD * qd[i]
+                if tau[i] * spin[i] > 0:  # back-EMF: none left at no-load speed
+                    top = a.peak * max(0.0, 1.0 - abs(spin[i]) / a.speed)
+                    tau[i] = min(max(tau[i], -top), top)
             else:
                 # The horn's angle at the joint; a tendon loop also winds with
                 # the joint it wraps.
@@ -160,6 +165,10 @@ class SimBus:
                 self.deflection[i] = (self.horn[i] - cable) * a.ratio
             tau[i] = min(max(tau[i], -a.peak), a.peak)
         return tau
+
+    def _motor_speeds(self, qd: np.ndarray) -> np.ndarray:
+        """How fast each motor turns, in its joint's radians per second."""
+        return qd[: len(self.goal)]
 
     def _joint_forces(self, motors: np.ndarray) -> np.ndarray:
         """Every hinge's torque; a subclass adds what isn't a motor."""

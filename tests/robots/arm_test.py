@@ -56,6 +56,26 @@ class ArmSimTest(unittest.TestCase):
         self.assertGreater(load["shoulder_lift"], 100)  # > 10 % of peak
         self.assertEqual(bus.sync_read("Torque_Limit")["shoulder_lift"], 340)
 
+    def test_torque_motors_fade_to_none_at_no_load_speed(self) -> None:
+        bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver="featherstone")
+        lift, elbow = ARM.index["shoulder_lift"], ARM.index["elbow_flex"]
+        speed = ROBOT.joints[lift].actuator.speed
+        bus.goal[lift] += 1.0  # far ahead: the position loop asks for peak
+        qd = bus.state.joint_qd.numpy()
+        for fraction, expected in ((0.0, 1.0), (0.5, 0.5), (1.0, 0.0)):
+            qd[lift] = fraction * speed
+            bus.state.joint_qd.assign(qd)
+            torque = bus._motors(bus.dt)[lift]
+            self.assertAlmostEqual(torque / bus.actuators[lift].peak, expected, 3)
+        # Braking against the motion keeps the full peak.
+        qd[lift] = -speed
+        bus.state.joint_qd.assign(qd)
+        self.assertAlmostEqual(bus._motors(bus.dt)[lift], bus.actuators[lift].peak)
+        # The elbow motor rides the turret: lifting with the fold holds it still.
+        qd[elbow] = qd[lift] = speed
+        bus.state.joint_qd.assign(qd)
+        self.assertEqual(bus._motor_speeds(qd)[elbow], 0.0)
+
     def test_series_joints_follow_through_the_spring(self) -> None:
         bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver="featherstone")
         goal = dict(CENTRE, **{"wrist_flex.pos": 40.0, "wrist_roll.pos": 30.0})

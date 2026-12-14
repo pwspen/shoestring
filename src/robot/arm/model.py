@@ -102,7 +102,8 @@ def build(
         )
         dof = newton.ModelBuilder.JointDofConfig(
             axis=hinge.axis,
-            armature=1e-3,
+            # A driven hinge carries its motor's rotor; 1e-3 keeps the rest stable.
+            armature=max(hinge.armature, 1e-3),
             damping=0.05,
             actuator_mode=mode,
             effort_limit=math.inf,

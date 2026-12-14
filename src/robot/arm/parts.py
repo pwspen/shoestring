@@ -173,6 +173,14 @@ def drive_solids(
     return crank, rod
 
 
+def rotor(arm: Arm, joint: Joint) -> float:
+    """kg·m² of motor rotor the joint turns: through the ratio squared, or
+    none behind a series spring, where the horn is posed rather than pushed."""
+    if joint.series:
+        return 0.0
+    return arm.motors[joint.motor].rotor * joint.ratio**2
+
+
 def assembly(
     arm: Arm, closed: bool = False
 ) -> tuple[dict[str, list[Solid]], list[Hinge]]:
@@ -187,7 +195,16 @@ def assembly(
     for j in arm.joints:
         driven = not (closed and j.drive)
         hinges.append(
-            Hinge(j.name, parent, j.link, j.axis, at, range=j.range, driven=driven)
+            Hinge(
+                j.name,
+                parent,
+                j.link,
+                j.axis,
+                at,
+                range=j.range,
+                driven=driven,
+                armature=rotor(arm, j) if driven else 0.0,
+            )
         )
         if any(h.kind == "shoulder" for h in arm.link_of(j).hubs):
             bodies[parent] += hubs.shoulder_motors(arm).solids
@@ -210,7 +227,13 @@ def assembly(
             bodies[crank_body] = crank
             hinges.append(
                 Hinge(
-                    crank_body, base.link, crank_body, mid.axis, crank_at, driven=True
+                    crank_body,
+                    base.link,
+                    crank_body,
+                    mid.axis,
+                    crank_at,
+                    driven=True,
+                    armature=rotor(arm, j),
                 )
             )
             # Tree hinges first, then the loop closers: Newton wants the

@@ -41,6 +41,7 @@ class Motor:
     continuous: float  # N·m it holds without overheating
     speed: float  # rad/s, no load
     part: str  # the catalog motor: its mass, body and mount patterns
+    rotor: float = 0.0  # kg·m², its rotor's inertia seen at the output
 
 
 @dataclass(frozen=True)

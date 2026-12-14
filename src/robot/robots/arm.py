@@ -87,6 +87,14 @@ class ArmSim(SimBus):
         for name, angle in loop_q(self.arm, chain).items():
             q[self.dof[name]] = angle
 
+    def _motor_speeds(self, qd: np.ndarray) -> np.ndarray:
+        """The elbow motor sits on the turret and turns the crank, which keeps
+        parallel to the forearm: its speed is the fold less the lift."""
+        speeds = super()._motor_speeds(qd).copy()
+        lift, elbow = self.arm.index["shoulder_lift"], self.arm.index["elbow_flex"]
+        speeds[elbow] -= qd[lift]
+        return speeds
+
     def _joint_forces(self, motors: np.ndarray) -> np.ndarray:
         """Every hinge's torque: the motors, the gravity springs, the rod drive."""
         q = self.state.joint_q.numpy()

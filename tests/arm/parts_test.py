@@ -126,6 +126,18 @@ class PartsTest(unittest.TestCase):
             lug2.child_at[1], hubs.layout(ARM).fork_planes[0]
         )  # the mirrored rod
 
+    def test_driven_hinges_carry_their_rotor(self):
+        rotor = ARM.motors["gim8108"].rotor
+        tree = {h.name: h for h in parts.assembly(ARM)[1]}
+        closed = {h.name: h for h in parts.assembly(ARM, closed=True)[1]}
+        self.assertAlmostEqual(tree["shoulder_lift"].armature, rotor)
+        self.assertAlmostEqual(tree["elbow_flex"].armature, rotor)
+        # Closed, the elbow motor turns the crank, not the elbow hinge.
+        self.assertEqual(closed["elbow_flex"].armature, 0.0)
+        self.assertAlmostEqual(closed["elbow_flex_crank"].armature, rotor)
+        # A servo behind a series spring leaves its rotor on the horn side.
+        self.assertEqual(tree["wrist_flex"].armature, 0.0)
+
     def test_items(self):
         items = parts.items(ARM)
         parts_ = {i.part for i in items}

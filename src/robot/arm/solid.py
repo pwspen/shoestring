@@ -72,6 +72,7 @@ class Hinge:
     child_at: Vec = (0.0, 0.0, 0.0)  # the same point in the child's frame
     range: tuple[float, float] | None = None  # degrees
     driven: bool = False  # an actuator's torque acts here
+    armature: float = 0.0  # kg·m² of rotor turning with this hinge
     closes: bool = False  # closes a kinematic loop, so not part of the tree
 
 

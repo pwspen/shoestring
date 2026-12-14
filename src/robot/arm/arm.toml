@@ -34,6 +34,7 @@ peak = 22.0
 continuous = 7.5
 speed = 20.0
 part = "gim8108"
+rotor = 5.1e-3  # 800 g·cm² × 8²: the GIM8108-6 manual's rotor, as the -8 has none
 
 [motors.sts3215]  # 12 V, 1:345; stall as peak, a third of it sustained
 peak = 2.9

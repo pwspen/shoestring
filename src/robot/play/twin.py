@@ -16,6 +16,7 @@ import newton
 import numpy as np
 import rerun as rr
 
+from robot.play.scene import point
 from robot.robots import so100
 from robot.stream import label, rgba
 
@@ -48,6 +49,24 @@ class Twin:
                 self.joints[label(name)] = (int(starts[i]), lower[dof], upper[dof])
         self.gripper = next(j for j in so100.JOINTS if j.name == "gripper")
         self.bodies = [f"{ROOT}/{label(name)}" for name in m.body_label]
+        # The pan axis at base level, and the tips of the two jaws: on each
+        # jaw's body, the vertex farthest from where it's hinged.
+        names = [label(name) for name in m.joint_label]
+        pan = m.joint_X_p.numpy()[names.index("shoulder_pan")]
+        self.axis = np.array([pan[0], pan[1], 0.0])
+        shapes = m.shape_body.numpy()
+        self.tips = []
+        for joint in ("wrist_roll", "gripper"):  # each turns one jaw
+            child = int(m.joint_child.numpy()[names.index(joint)])
+            vertices = np.concatenate(
+                [
+                    np.asarray(mesh.vertices) * m.shape_scale.numpy()[i]
+                    for i, mesh in enumerate(m.shape_source)
+                    if shapes[i] == child and isinstance(mesh, newton.Mesh)
+                ]
+            )
+            far = vertices[np.argmax(np.linalg.norm(vertices, axis=1))]
+            self.tips.append((child, far))
 
     def pose(self, angles: dict[str, float], open_: float) -> np.ndarray:
         """Each body's pose in the SO-100's frame for the robot's joint
@@ -100,7 +119,13 @@ class Twin:
                 static=True,
             )
 
-    def draw(self, angles: dict[str, float], open_: float) -> None:
+    def extent(self, body_q: np.ndarray) -> np.ndarray:
+        """Where its joints and jaw tips are, in its own frame."""
+        tips = [point(body_q[body], at) for body, at in self.tips]
+        return np.concatenate([body_q[1:, :3], tips])
+
+    def draw(self, angles: dict[str, float], open_: float) -> np.ndarray:
+        """Pose it; its bodies' poses in its own frame."""
         body_q = self.pose(angles, open_)
         for path, xform in zip(self.bodies, body_q):
             rr.log(
@@ -109,3 +134,4 @@ class Twin:
                     translation=xform[:3], quaternion=rr.Quaternion(xyzw=xform[3:7])
                 ),
             )
+        return body_q

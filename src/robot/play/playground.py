@@ -1,6 +1,6 @@
 """What `sim --play` adds to a SimBus: the scene's bodies, the games, and
-how they're scored and drawn in rerun, with a 1 m ring and an SO-100 twin
-for scale. See play.md."""
+how they're scored and drawn in rerun, with a reach line under each arm and
+an SO-100 twin for scale. See play.md."""
 
 # Newton types its arrays Optional; the calls here follow its examples.
 # pyright: reportOptionalMemberAccess=false, reportArgumentType=false
@@ -12,9 +12,9 @@ import newton
 import numpy as np
 import rerun as rr
 
-from robot.play.games import HOLD, RADIUS, Targets, Trail
+from robot.play.games import HOLD, RADIUS, Targets, Trail, reach
 from robot.play.scene import Scene, point
-from robot.play.twin import Twin
+from robot.play.twin import ROOT, Twin
 from robot.robots.robot import Robot
 from robot.stream import RATE, STATIC_EVERY
 
@@ -24,8 +24,8 @@ TRIES = 200  # poses tried for a target clear of the props
 FAST = 3.0  # m/s and up the trail is drawn reddest; a fixed scale, so a colour
 # means the same speed in every run
 SCALE = ((60, 140, 255), (255, 210, 0), (230, 40, 30))  # still, FAST/2, FAST
-RING = 1.0  # m radius around the pan axis, level with the base
-LIME = (50, 205, 50)
+LIME = (50, 205, 50)  # the reach lines and their lengths
+DROP = 0.05  # m a reach line's length is shown under its axis
 
 
 def speed_colour(speed: float) -> tuple[int, int, int]:
@@ -35,6 +35,22 @@ def speed_colour(speed: float) -> tuple[int, int, int]:
     a, b, f = SCALE[i], SCALE[i + 1], x - i
     r, g, bl = (round(u + (v - u) * f) for u, v in zip(a, b))
     return r, g, bl
+
+
+def show_reach(path: str, axis: np.ndarray, extent: np.ndarray) -> None:
+    """A lime line at base level from `axis` out as far as `extent` reaches,
+    and its length, fixed under the axis."""
+    line, length = reach(axis, extent)
+    rr.log(path, rr.LineStrips3D([line], radii=0.005, colors=[LIME]))
+    rr.log(
+        f"{path}/length",
+        rr.Points3D(
+            [axis - (0.0, 0.0, DROP)],
+            radii=[0.005],
+            colors=[LIME],
+            labels=[f"{length:.2f}m"],
+        ),
+    )
 
 
 class Playground:
@@ -126,8 +142,9 @@ class Playground:
     def draw(self) -> None:
         """Into the viewer's frame: the notes, then at most `RATE` times a
         second the trail coloured by speed, the fingertip's speed (on the
-        floor under the base) and the target, under /model/play, and the
-        twin's pose. The ring and the twin's meshes go every `STATIC_EVERY`."""
+        floor under the base), the target and the arm's reach, under
+        /model/play, and the twin's pose and reach. The twin's meshes go
+        every `STATIC_EVERY`."""
         assert self.targets, "settle first"
         for note in self.notes:
             rr.log("events", rr.TextLog(note, level="INFO"))
@@ -142,7 +159,8 @@ class Playground:
         if self.twin:
             angles = {j.name: self.joint_q[i] for i, j in enumerate(self.robot.joints)}
             gripper = self.robot.joints[self.robot.index["gripper"]]
-            self.twin.draw(angles, gripper.to_units(angles["gripper"]))
+            posed = self.twin.draw(angles, gripper.to_units(angles["gripper"]))
+            show_reach(f"{ROOT}/reach", self.twin.axis, self.twin.extent(posed))
         steps, fade = self.trail.segments(self.time)
         if steps:
             colours = [
@@ -175,23 +193,12 @@ class Playground:
                 labels=[str(self.targets.done + 1)],
             ),
         )
+        # The robot's own bodies and fingertip, from its pan axis at the base.
+        robot = self.body_q[: self.scene.robot_bodies, :3]
+        extent = np.concatenate([robot, [self.tip_at(self.body_q)]])
+        show_reach("/model/play/reach", np.zeros(3), extent)
 
     def send(self) -> None:
-        """What's logged once: the ring, its label and the twin's meshes."""
-        turns = np.linspace(0, 2 * math.pi, 129)
-        ring = np.stack([RING * np.cos(turns), RING * np.sin(turns), 0 * turns], 1)
-        rr.log(
-            "/model/play/ring",
-            rr.LineStrips3D([ring], radii=0.005, colors=[LIME]),
-            static=True,
-        )
-        corner = RING * math.sqrt(0.5)  # on the ring toward the viewer
-        rr.log(
-            "/model/play/ring/label",
-            rr.Points3D(
-                [(corner, -corner, 0.0)], radii=[0.005], colors=[LIME], labels=["1m"]
-            ),
-            static=True,
-        )
+        """What's logged once: the twin's meshes."""
         if self.twin:
             self.twin.send()

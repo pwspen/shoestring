@@ -1,5 +1,6 @@
 """The playground's games, plain numbers in and out: a fading trail behind
-the fingertip, how fast it went, and targets to touch with it. See play.md."""
+the fingertip, how fast it went, targets to touch with it, and how far out an
+arm reaches. See play.md."""
 
 import math
 from collections import deque
@@ -14,6 +15,17 @@ RADIUS = 0.04  # m from a target's centre that counts as touching it
 HOLD = 1.0  # s to stay there when holding
 
 Sample = Callable[[np.ndarray | None], np.ndarray]  # the last target → the next
+
+
+def reach(axis: np.ndarray, points: np.ndarray) -> tuple[np.ndarray, float]:
+    """A line at the height of `axis` from it toward whichever of `points` is
+    farthest from it across the ground, as long as that distance; and it."""
+    out = points[:, :2] - axis[:2]
+    far = np.linalg.norm(out, axis=1)
+    i = int(np.argmax(far))
+    end = np.array(axis, dtype=float)
+    end[:2] += out[i]
+    return np.array([axis, end], dtype=float), float(far[i])
 
 
 class Trail:

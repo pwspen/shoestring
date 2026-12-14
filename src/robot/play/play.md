@@ -15,9 +15,12 @@ leader's sweep flail about.
   went over it, on a fixed scale: blue when still, yellow at 1.5 m/s, red at
   3 m/s and over (`FAST`). A label on the floor under the base gives its
   speed and, on a second line, the fastest over the last 3 s.
-- For scale, a lime green ring of 1 m radius around the pan axis, level with
-  the base plate and labelled `1m`, and an SO-100 on its own pedestal 0.7 m
-  to the arm's right, base level with the arm's, copying its pose (below).
+- For scale, an SO-100 on its own pedestal 0.7 m to the arm's right, base
+  level with the arm's, copying its pose (below). Under each arm, a lime
+  green line at base level runs from the pan axis toward the arm's farthest
+  point across the ground, as long as that reach, joints and jaw tips
+  counted. Its length (`1.23m`) is shown in the same green just under the
+  base, in place; rerun draws all 3D labels at one fixed size.
 - A numbered target. Touch it with the fingertip (within 4 cm) and the next
   appears. With `--play hold`, stay there for a second instead; the target
   turns from red to green as you hold. Far-out targets with `--payload` make

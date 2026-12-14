@@ -62,6 +62,7 @@ class Scene:
     def build(self, builder: newton.ModelBuilder) -> None:
         """Make the robot's `collide` bodies solid and add the props."""
         names = [label.split("/")[-1] for label in builder.body_label]
+        self.robot_bodies = len(names)  # the props come after
         solid = {names.index(name) for name in self.play.collide}
         for shape, body in enumerate(builder.shape_body):
             if body in solid:

@@ -3,7 +3,7 @@ import unittest
 
 import numpy as np
 
-from robot.play.games import HOLD, RADIUS, Targets, Trail
+from robot.play.games import HOLD, RADIUS, Targets, Trail, reach
 
 ORIGIN = np.zeros(3)
 
@@ -56,6 +56,15 @@ class TrailTest(unittest.TestCase):
         trail = Trail()
         trail.add(0.0, ORIGIN)
         self.assertEqual(trail.segments(0.0), ([], []))
+
+
+class ReachTest(unittest.TestCase):
+    def test_runs_level_toward_the_farthest_point_across_the_ground(self) -> None:
+        axis = np.array([1.0, 2.0, 0.5])
+        points = np.array([[1.0, 2.5, 3.0], [-1.0, 2.0, -0.4], [1.3, 2.4, 0.0]])
+        line, length = reach(axis, points)
+        self.assertAlmostEqual(length, 2.0)  # the second: high or low doesn't count
+        np.testing.assert_allclose(line, [[1.0, 2.0, 0.5], [-1.0, 2.0, 0.5]])
 
 
 class TargetsTest(unittest.TestCase):

@@ -113,19 +113,59 @@ class PlaygroundTest(unittest.TestCase):
             [path for path in paths if not path.startswith("/model/so100")],
             [
                 "events",
-                "/model/play/ring",  # with the twin's meshes: once, then now and then
-                "/model/play/ring/label",
                 "/model/play/trail",
                 "/model/play/speed",
                 "/model/play/target",
+                "/model/play/reach",
+                "/model/play/reach/length",
             ],
         )
         self.assertEqual(play.notes, [])
-        if play.twin:  # placed, its meshes, then a pose per body
+        if play.twin:  # placed, its meshes, a pose per body, then its reach
             twin = play.twin.model
             drawn = [path for path in paths if path.startswith("/model/so100")]
             self.assertEqual(drawn[0], "/model/so100")
-            self.assertEqual(len(drawn), 1 + twin.shape_count + twin.body_count)
+            self.assertEqual(len(drawn), 1 + twin.shape_count + twin.body_count + 2)
+            self.assertEqual(
+                drawn[-2:], ["/model/so100/reach", "/model/so100/reach/length"]
+            )
+
+    def test_each_arm_shows_how_far_it_reaches(self) -> None:
+        sim = bus("kinematic")
+        play = sim.play
+        assert play
+        # Both stretched straight out level, the big arm turned 30 degrees.
+        out = dict(
+            CENTRE,
+            **{
+                "shoulder_pan.pos": 30.0,
+                "shoulder_lift.pos": 0.0,
+                "elbow_flex.pos": 15.0,  # as straight as it goes
+                "wrist_flex.pos": 15.0,
+                "gripper.pos": 0.0,  # an open jaw's tip sits off to one side
+            },
+        )
+        sim.send(out)
+        sim.read()
+        with mock.patch("robot.play.playground.rr.log") as log:
+            play.draw()
+        logged = {c.args[0]: c.args[1] for c in log.call_args_list}
+
+        def shown(path: str) -> tuple[np.ndarray, float]:
+            strip = logged[path].strips.as_arrow_array().to_pylist()[0]
+            text = logged[f"{path}/length"].labels.as_arrow_array().to_pylist()[0]
+            return np.array(strip), float(text.removesuffix("m"))
+
+        line, length = shown("/model/play/reach")
+        tip = play.tip_at(sim.state.body_q.numpy())
+        self.assertAlmostEqual(length, float(np.hypot(*tip[:2])), places=2)
+        self.assertGreater(length, 1.0)
+        np.testing.assert_allclose(line[:, 2], 0.0)  # level with the base
+        heading = np.degrees(np.arctan2(line[1, 1], line[1, 0]))
+        self.assertAlmostEqual(heading, 30.0, delta=1.0)
+        if play.twin:
+            _, small = shown("/model/so100/reach")
+            self.assertTrue(0.3 < small < 0.5, small)  # an SO-100's reach
 
     def test_props_stay_put_without_dynamics(self) -> None:
         sim = bus("kinematic")

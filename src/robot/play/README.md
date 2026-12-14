@@ -5,7 +5,8 @@ about and games for the fingertip, see [play.md](play.md).
 
 - `scene.py`: the bodies (floor, pedestal, table, block towers, a ball) and
   which robot parts collide with them.
-- `games.py`: the trail and the targets, plain numbers with no physics.
+- `games.py`: the trail, the targets and an arm's reach, plain numbers with
+  no physics.
 - `twin.py`: the SO-100 drawn beside the robot in the robot's pose, for scale.
 - `playground.py`: what `SimBus` calls. It builds the scene into the model,
   scores every read and draws the frame.

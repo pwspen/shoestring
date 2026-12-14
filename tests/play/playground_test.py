@@ -5,7 +5,14 @@ from unittest import mock
 import numpy as np
 
 from robot.play.games import RADIUS
-from robot.play.playground import FAST, SCALE, SPACING, Playground, speed_colour
+from robot.play.playground import (
+    FAST,
+    SCALE,
+    SPACING,
+    TIP_DROP,
+    Playground,
+    speed_colour,
+)
 from robot.robots import arm
 from robot.robots.arm import ArmSim
 
@@ -91,11 +98,12 @@ class PlaygroundTest(unittest.TestCase):
             c.args[1] for c in log.call_args_list if c.args[0] == "/model/play/speed"
         )
         self.assertEqual(
-            speed.labels.as_arrow_array().to_pylist(), ["2.0 m/s\nmax 2.0"]
+            speed.labels.as_arrow_array().to_pylist(),
+            ["tip\n2.00 m/s\nmax 2.00 m/s"],
         )
-        # Still, on the floor straight under the base, wherever the tip goes.
+        # Still, under the base below the reach, wherever the tip goes.
         at = speed.positions.as_arrow_array().to_pylist()
-        np.testing.assert_allclose(at, [[0.0, 0.0, arm.PLAY.floor]])
+        np.testing.assert_allclose(at, [[0.0, 0.0, -TIP_DROP]])
 
     def test_draws_into_the_frame(self) -> None:
         sim = bus("kinematic")
@@ -120,13 +128,18 @@ class PlaygroundTest(unittest.TestCase):
             ],
         )
         self.assertEqual(play.notes, [])
-        if play.twin:  # placed, its meshes, a pose per body, then its reach
+        if play.twin:  # placed, its meshes, a pose per body, its reach and speed
             twin = play.twin.model
             drawn = [path for path in paths if path.startswith("/model/so100")]
             self.assertEqual(drawn[0], "/model/so100")
-            self.assertEqual(len(drawn), 1 + twin.shape_count + twin.body_count + 2)
+            self.assertEqual(len(drawn), 1 + twin.shape_count + twin.body_count + 3)
             self.assertEqual(
-                drawn[-2:], ["/model/so100/reach", "/model/so100/reach/length"]
+                drawn[-3:],
+                [
+                    "/model/so100/reach",
+                    "/model/so100/reach/length",
+                    "/model/so100/speed",
+                ],
             )
 
     def test_each_arm_shows_how_far_it_reaches(self) -> None:
@@ -153,7 +166,7 @@ class PlaygroundTest(unittest.TestCase):
         def shown(path: str) -> tuple[np.ndarray, float]:
             strip = logged[path].strips.as_arrow_array().to_pylist()[0]
             text = logged[f"{path}/length"].labels.as_arrow_array().to_pylist()[0]
-            return np.array(strip), float(text.removesuffix("m"))
+            return np.array(strip), float(text.split("\n")[-1].removesuffix("m"))
 
         line, length = shown("/model/play/reach")
         tip = play.tip_at(sim.state.body_q.numpy())

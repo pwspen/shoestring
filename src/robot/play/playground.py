@@ -27,7 +27,9 @@ FAST = 3.0  # m/s and up the trail is drawn reddest; a fixed scale, so a colour
 # means the same speed in every run
 SCALE = ((60, 140, 255), (255, 210, 0), (230, 40, 30))  # still, FAST/2, FAST
 LIME = (50, 205, 50)  # the reach lines and their lengths
-DROP = 0.05  # m a reach line's length is shown under its axis
+BLUE = SCALE[0]  # the tip speeds
+DROP = 0.05  # m under its pan axis where an arm's reach is shown
+TIP_DROP = 0.3  # m under it where its tip speed is, below the reach on screen
 
 
 def speed_colour(speed: float) -> tuple[int, int, int]:
@@ -50,7 +52,22 @@ def show_reach(path: str, axis: np.ndarray, extent: np.ndarray) -> None:
             [axis - (0.0, 0.0, DROP)],
             radii=[0.005],
             colors=[LIME],
-            labels=[f"{length:.2f}m"],
+            labels=[f"reach\n{length:.2f}m"],
+        ),
+    )
+
+
+def show_tip(path: str, axis: np.ndarray, trail: Trail, t: float) -> None:
+    """The fingertip's speed and the fastest over the last few seconds, in
+    blue, fixed under `axis` below its reach."""
+    speed, fastest = trail.speed, trail.fastest(t)
+    rr.log(
+        path,
+        rr.Points3D(
+            [axis - (0.0, 0.0, TIP_DROP)],
+            radii=[0.005],
+            colors=[BLUE],
+            labels=[f"tip\n{speed:.2f} m/s\nmax {fastest:.2f} m/s"],
         ),
     )
 
@@ -74,6 +91,7 @@ class Playground:
         self.joint_q = np.zeros(len(robot.joints))
         self._drawn = self._sent = -math.inf
         self.twin = None
+        self.twin_trail = Trail()  # its fingertip, at the draw rate
         if robot.play.twin:
             try:
                 self.twin = Twin(robot.play.twin)
@@ -143,10 +161,9 @@ class Playground:
 
     def draw(self) -> None:
         """Into the viewer's frame: the notes, then at most `RATE` times a
-        second the trail coloured by speed, the fingertip's speed (on the
-        floor under the base), the target and the arm's reach, under
-        /model/play, and the twin's pose and reach. The twin's meshes go
-        every `STATIC_EVERY`."""
+        second the trail coloured by speed (if shown), the fingertip's speed,
+        the target and the arm's reach, under /model/play, and the twin's
+        pose, reach and tip speed. The twin's meshes go every `STATIC_EVERY`."""
         assert self.targets, "settle first"
         for note in self.notes:
             rr.log("events", rr.TextLog(note, level="INFO"))
@@ -163,6 +180,8 @@ class Playground:
             gripper = self.robot.joints[self.robot.index["gripper"]]
             posed = self.twin.draw(angles, gripper.to_units(angles["gripper"]))
             show_reach(f"{ROOT}/reach", self.twin.axis, self.twin.extent(posed))
+            self.twin_trail.add(self.time, self.twin.tip(posed))
+            show_tip(f"{ROOT}/speed", self.twin.axis, self.twin_trail, self.time)
         steps, fade = self.trail.segments(self.time)
         if SHOW_TRAIL and steps:
             colours = [
@@ -174,16 +193,7 @@ class Playground:
                 rr.LineStrips3D(steps, radii=0.004, colors=colours),
             )
         if self.trail.points:
-            speed, fastest = self.trail.speed, self.trail.fastest(self.time)
-            rr.log(
-                "/model/play/speed",
-                rr.Points3D(
-                    [(0.0, 0.0, self.place.floor)],
-                    radii=[0.006],
-                    colors=[speed_colour(speed)],
-                    labels=[f"{speed:.1f} m/s\nmax {fastest:.1f}"],
-                ),
-            )
+            show_tip("/model/play/speed", np.zeros(3), self.trail, self.time)
         done = self.targets.progress(self.time)
         colour = (round(230 * (1 - done)), round(200 * done + 40), 60)
         rr.log(

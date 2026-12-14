@@ -119,6 +119,11 @@ class Twin:
                 static=True,
             )
 
+    def tip(self, body_q: np.ndarray) -> np.ndarray:
+        """Its fingertip, the fixed jaw's tip, in its own frame."""
+        body, at = self.tips[0]
+        return point(body_q[body], at)
+
     def extent(self, body_q: np.ndarray) -> np.ndarray:
         """Where its joints and jaw tips are, in its own frame."""
         tips = [point(body_q[body], at) for body, at in self.tips]

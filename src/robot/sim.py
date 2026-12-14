@@ -291,7 +291,8 @@ class SimBus:
 
     def _play(self) -> None:
         if self.play:
-            self.play.update(self.time, self.state.body_q.numpy())
+            q = self.state.joint_q.numpy()
+            self.play.update(self.time, self.state.body_q.numpy(), q)
 
     def _render(self) -> None:
         if not self.viewer:

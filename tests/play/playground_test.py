@@ -27,7 +27,7 @@ def run(sim: ArmSim, goal: dict[str, float], seconds: float) -> None:
     for _ in range(int(seconds / sim.dt)):
         sim.step()
     assert sim.play
-    sim.play.update(sim.time, sim.state.body_q.numpy())
+    sim.play.update(sim.time, sim.state.body_q.numpy(), sim.state.joint_q.numpy())
 
 
 class PlaygroundTest(unittest.TestCase):
@@ -55,12 +55,12 @@ class PlaygroundTest(unittest.TestCase):
         sim = bus("kinematic")
         play = sim.play
         assert play and play.targets
-        body_q = sim.state.body_q.numpy()
-        play.update(0.0, body_q)
+        body_q, q = sim.state.body_q.numpy(), sim.state.joint_q.numpy()
+        play.update(0.0, body_q, q)
         self.assertEqual(play.scalars()["play/targets"], 0)
         # Bring the target to the fingertip rather than the arm to the target.
         play.targets.at = play.tip_at(body_q) + [RADIUS / 2, 0, 0]
-        play.update(1.5, body_q)
+        play.update(1.5, body_q, q)
         self.assertEqual(play.scalars()["play/targets"], 1)
         self.assertEqual(play.scalars()["play/seconds"], 1.5)
         self.assertEqual(play.notes, ["Target 1 in 1.5 s"])
@@ -78,11 +78,11 @@ class PlaygroundTest(unittest.TestCase):
         sim = bus("kinematic")
         play = sim.play
         assert play
-        body_q = sim.state.body_q.numpy()
-        play.update(0.0, body_q)
+        body_q, q = sim.state.body_q.numpy(), sim.state.joint_q.numpy()
+        play.update(0.0, body_q, q)
         moved = body_q.copy()
         moved[play.tip, 0] += 0.2  # 0.2 m in 0.1 s
-        play.update(0.1, moved)
+        play.update(0.1, moved, q)
         self.assertAlmostEqual(play.scalars()["play/speed"], 2.0, places=4)
         self.assertAlmostEqual(play.scalars()["play/fastest"], 2.0, places=4)
         with mock.patch("robot.play.playground.rr.log") as log:
@@ -102,23 +102,30 @@ class PlaygroundTest(unittest.TestCase):
         play = sim.play
         assert play
         play.notes = ["hello"]
-        body_q = sim.state.body_q.numpy()
-        play.update(0.0, body_q)
-        play.update(0.1, body_q)
+        body_q, q = sim.state.body_q.numpy(), sim.state.joint_q.numpy()
+        play.update(0.0, body_q, q)
+        play.update(0.1, body_q, q)
         with mock.patch("robot.play.playground.rr.log") as log:
             play.draw()
             play.draw()  # too soon: only the notes would go
         paths = [call.args[0] for call in log.call_args_list]
         self.assertEqual(
-            paths,
+            [path for path in paths if not path.startswith("/model/so100")],
             [
                 "events",
+                "/model/play/ring",  # with the twin's meshes: once, then now and then
+                "/model/play/ring/label",
                 "/model/play/trail",
                 "/model/play/speed",
                 "/model/play/target",
             ],
         )
         self.assertEqual(play.notes, [])
+        if play.twin:  # placed, its meshes, then a pose per body
+            twin = play.twin.model
+            drawn = [path for path in paths if path.startswith("/model/so100")]
+            self.assertEqual(drawn[0], "/model/so100")
+            self.assertEqual(len(drawn), 1 + twin.shape_count + twin.body_count)
 
     def test_props_stay_put_without_dynamics(self) -> None:
         sim = bus("kinematic")

@@ -13,6 +13,7 @@ found by USB serial number, saved in ports.json by `setup`.
 import argparse
 import json
 import logging
+import math
 import re
 import subprocess
 import sys
@@ -76,6 +77,22 @@ JOINTS = (
     Joint("gripper", GRIP, (0.0, 100.0), gain=100 / JAW_OPEN),
 )
 HAND = "gripper"  # the URDF link that carries a payload
+
+# At zero pan the URDF reaches along −y.
+FACING = -math.pi / 2
+# For an SO-100 that copies the next arm's pose (robot.arm, play/twin.py): its
+# URDF angle is sign × the arm's joint angle (rad) + offset, so that, turned to
+# face the arm's way, its upper arm, forearm, hand and jaw hinge point where
+# the arm's do. Measured from the URDF's joint positions and axes and checked
+# by tests/play/twin_test.py. The gripper goes by % open; forearm roll has no
+# counterpart.
+LIKE_ARM = {
+    "shoulder_pan": (1.0, 0.0),
+    "shoulder_lift": (-1.0, 3.1270),
+    "elbow_flex": (1.0, -2.8593),
+    "wrist_flex": (-1.0, -0.6093),
+    "wrist_roll": (-1.0, math.pi / 2),
+}
 
 
 def _fetch(url: str, path: Path) -> None:

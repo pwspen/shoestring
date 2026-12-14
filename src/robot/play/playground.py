@@ -1,5 +1,6 @@
 """What `sim --play` adds to a SimBus: the scene's bodies, the games, and
-how they're scored and drawn in rerun. See play.md."""
+how they're scored and drawn in rerun, with a 1 m ring and an SO-100 twin
+for scale. See play.md."""
 
 # Newton types its arrays Optional; the calls here follow its examples.
 # pyright: reportOptionalMemberAccess=false, reportArgumentType=false
@@ -13,8 +14,9 @@ import rerun as rr
 
 from robot.play.games import HOLD, RADIUS, Targets, Trail
 from robot.play.scene import Scene, point
+from robot.play.twin import Twin
 from robot.robots.robot import Robot
-from robot.stream import RATE
+from robot.stream import RATE, STATIC_EVERY
 
 SPACING = 0.3  # m at least from one target to the next
 SPAN = 0.8  # of each joint's range that targets are drawn from
@@ -22,6 +24,8 @@ TRIES = 200  # poses tried for a target clear of the props
 FAST = 3.0  # m/s and up the trail is drawn reddest; a fixed scale, so a colour
 # means the same speed in every run
 SCALE = ((60, 140, 255), (255, 210, 0), (230, 40, 30))  # still, FAST/2, FAST
+RING = 1.0  # m radius around the pan axis, level with the base
+LIME = (50, 205, 50)
 
 
 def speed_colour(speed: float) -> tuple[int, int, int]:
@@ -34,8 +38,8 @@ def speed_colour(speed: float) -> tuple[int, int, int]:
 
 
 class Playground:
-    """The props, a trail and targets for the fingertip, and how many blocks
-    are off the table. `hold` makes each target a hold."""
+    """The props, a trail and targets for the fingertip, how many blocks are
+    off the table, and things for scale. `hold` makes each target a hold."""
 
     def __init__(self, robot: Robot, hold: bool = False, seed: int | None = None):
         if robot.play is None:
@@ -49,7 +53,14 @@ class Playground:
         self.knocked = 0
         self.notes: list[str] = []  # since the last draw
         self.time, self.body_q = 0.0, np.zeros((0, 7))
-        self._drawn = -math.inf
+        self.joint_q = np.zeros(len(robot.joints))
+        self._drawn = self._sent = -math.inf
+        self.twin = None
+        if robot.play.twin:
+            try:
+                self.twin = Twin(robot.play.twin)
+            except OSError as error:  # offline before the first download
+                print(f"No SO-100 to show for scale: {error}")
 
     def build(self, builder: newton.ModelBuilder) -> None:
         self.scene.build(builder)
@@ -84,10 +95,11 @@ class Playground:
                 break
         return found
 
-    def update(self, t: float, body_q: np.ndarray) -> None:
-        """Score a step of the game from the bodies' poses at time `t`."""
+    def update(self, t: float, body_q: np.ndarray, joint_q: np.ndarray) -> None:
+        """Score a step of the game from the bodies' poses and the joints'
+        angles at time `t`."""
         assert self.targets, "settle first"
-        self.time, self.body_q = t, body_q
+        self.time, self.body_q, self.joint_q = t, body_q, joint_q
         tip = self.tip_at(body_q)
         self.trail.add(t, tip)
         if note := self.targets.update(t, tip):
@@ -114,7 +126,8 @@ class Playground:
     def draw(self) -> None:
         """Into the viewer's frame: the notes, then at most `RATE` times a
         second the trail coloured by speed, the fingertip's speed (on the
-        floor under the base) and the target, under /model/play."""
+        floor under the base) and the target, under /model/play, and the
+        twin's pose. The ring and the twin's meshes go every `STATIC_EVERY`."""
         assert self.targets, "settle first"
         for note in self.notes:
             rr.log("events", rr.TextLog(note, level="INFO"))
@@ -123,6 +136,13 @@ class Playground:
         if now - self._drawn < 1 / RATE:
             return
         self._drawn = now
+        if now - self._sent >= STATIC_EVERY:
+            self._sent = now
+            self.send()
+        if self.twin:
+            angles = {j.name: self.joint_q[i] for i, j in enumerate(self.robot.joints)}
+            gripper = self.robot.joints[self.robot.index["gripper"]]
+            self.twin.draw(angles, gripper.to_units(angles["gripper"]))
         steps, fade = self.trail.segments(self.time)
         if steps:
             colours = [
@@ -155,3 +175,23 @@ class Playground:
                 labels=[str(self.targets.done + 1)],
             ),
         )
+
+    def send(self) -> None:
+        """What's logged once: the ring, its label and the twin's meshes."""
+        turns = np.linspace(0, 2 * math.pi, 129)
+        ring = np.stack([RING * np.cos(turns), RING * np.sin(turns), 0 * turns], 1)
+        rr.log(
+            "/model/play/ring",
+            rr.LineStrips3D([ring], radii=0.005, colors=[LIME]),
+            static=True,
+        )
+        corner = RING * math.sqrt(0.5)  # on the ring toward the viewer
+        rr.log(
+            "/model/play/ring/label",
+            rr.Points3D(
+                [(corner, -corner, 0.0)], radii=[0.005], colors=[LIME], labels=["1m"]
+            ),
+            static=True,
+        )
+        if self.twin:
+            self.twin.send()

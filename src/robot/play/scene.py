@@ -1,5 +1,5 @@
-"""The playground's bodies: a floor, a pedestal under the robot's base, and
-a table with block towers and a ball on it. Built into the robot's model
+"""The playground's bodies: a floor, a pedestal under the robot's base (and
+one under its SO-100 twin's), and a table with block towers and a ball on it. Built into the robot's model
 before it's finalized; the robot's `Play` says where. See play.md.
 """
 
@@ -18,6 +18,7 @@ TABLE = (0.7, 1.0, 0.04)  # m: depth along x, width, top thickness
 LEG = 0.04  # m, square
 FLOOR = (0.4, 3.0)  # m: the drawn floor's centre along x and its side
 PEDESTAL = 0.24  # m, square
+TWIN_PEDESTAL = 0.12  # m, square, under the SO-100 twin
 BLOCK = 0.06  # m cube
 TOWERS = ((0.0, 0.3), (0.0, -0.3))  # m from the table's centre
 STOREYS = 4  # blocks in each
@@ -111,6 +112,7 @@ class Scene:
             color=(0.3, 0.3, 0.33),
         )
         half = PEDESTAL / 2
+        grey = (0.35, 0.35, 0.4)
         builder.add_shape_box(
             -1,
             xform=wp.transform((0.0, 0.0, floor / 2), wp.quat_identity()),
@@ -118,8 +120,20 @@ class Scene:
             hy=half,
             hz=-floor / 2,
             cfg=STATIC,
-            color=(0.35, 0.35, 0.4),
+            color=grey,
         )
+        if self.play.twin:  # drawn only, like the twin on it
+            x, y, z = self.play.twin
+            half = TWIN_PEDESTAL / 2
+            builder.add_shape_box(
+                -1,
+                xform=wp.transform((x, y, (floor + z) / 2), wp.quat_identity()),
+                hx=half,
+                hy=half,
+                hz=(z - floor) / 2,
+                cfg=LOOKS,
+                color=grey,
+            )
         x, y, z = self.play.table
         depth, width, thick = TABLE
         wood = (0.55, 0.4, 0.25)

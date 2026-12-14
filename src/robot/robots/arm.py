@@ -62,6 +62,7 @@ PLAY = Play(
     tip_at=(ARM.links["jaw"].end[0], 0.0, 0.0),
     floor=-0.75,
     table=(0.8, 0.0, -0.35),
+    twin=(0.0, -0.7, 0.0),  # level with the base, to its right
 )
 
 

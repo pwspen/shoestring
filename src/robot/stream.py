@@ -83,7 +83,7 @@ class Bodies:
                     self.captions[f"{self.bodies[body]}/caption{i}"] = rr.Points3D(
                         [model.shape_transform.numpy()[i, :3]],
                         radii=[0.001],
-                        colors=[(15, 60, 130)],
+                        colors=[(255, 255, 255)],
                         labels=[name.removeprefix("caption/")],
                     )
 

@@ -101,6 +101,10 @@ def follow_service(viewer: Any, path: Path, every: float = CHECK_SERVICE) -> Non
         nonlocal seen, checked
         if connected.is_set():
             connected.clear()
+            # Newton logs a mesh it has seen before as static, which the
+            # Clear that hides each reference mesh can't hide: every part
+            # would also show at its origin. Forget them all first.
+            viewer._meshes, viewer._instances = {}, {}
             viewer.set_model(viewer.model)  # logs every mesh again
         now = time.monotonic()
         if now - checked >= every:

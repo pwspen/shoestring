@@ -16,6 +16,7 @@ import rerun as rr
 import rerun.blueprint as rrb
 
 INTERVAL = 0.05  # s between logged snapshots, the dashboard's old 20 Hz
+STYLE_EVERY = 5.0  # s between resends of the lines' names and colours
 # Readings plotted per joint: snapshot key and the tab's title.
 READINGS = {
     "current": "Current, mA",
@@ -76,7 +77,7 @@ def note(name: str, joint: Mapping[str, Any], unit: str) -> tuple[str, str] | No
 class Readouts:
     def __init__(self) -> None:
         self._logged = 0.0
-        self._styled = False
+        self._styled = -STYLE_EVERY
         self._notes: dict[str, tuple[str, str] | None] = {}
 
     def show(self, snapshot: Mapping[str, Any]) -> None:
@@ -89,7 +90,9 @@ class Readouts:
         self._logged = now
         joints: Mapping[str, Mapping[str, Any]] = snapshot["joints"]
         names = list(joints)
-        self._style(names)
+        if now - self._styled >= STYLE_EVERY:
+            self._styled = now
+            self._style(names)
         settings = snapshot.get("settings") or {}
         rr.log("usage", rr.Scalars([usage(joint) for joint in joints.values()]))
         rr.log("load_limit", rr.Scalars([load_limit(n, settings) for n in names]))
@@ -107,11 +110,9 @@ class Readouts:
                 self._notes[name] = current
 
     def _style(self, names: list[str]) -> None:
-        """Name and colour each joint's line, once; a joint keeps its colour
-        across the plots."""
-        if self._styled:
-            return
-        self._styled = True
+        """Name and colour each joint's line; a joint keeps its colour across
+        the plots. Static, so sent again every STYLE_EVERY seconds: a server
+        that restarted, or one that dropped the run's start, still gets it."""
         colors = [PALETTE[i % len(PALETTE)] for i in range(len(names))]
         rr.log("usage", rr.SeriesLines(colors=colors, names=names), static=True)
         rr.log(

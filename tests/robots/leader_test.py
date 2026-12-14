@@ -130,7 +130,7 @@ class LeaderTest(unittest.TestCase):
             ConnectionError("unplugged"),
         ]
 
-        def loop(bus, read, send, args):
+        def loop(bus, read, send, args, show=None):
             self.assertTrue(bus.kinematic)  # as asked: no physics in this test
             _, target = read()
             self.assertEqual(target["elbow_flex.pos"], 95)

@@ -60,8 +60,6 @@ PLAY = Play(
     collide=("forearm", "carrier", "hand", "jaw"),
     tip="jaw",
     tip_at=(ARM.links["jaw"].end[0], 0.0, 0.0),
-    tether="hand",
-    tether_at=(0.03, 0.0, 0.0),
     floor=-0.75,
     table=(0.8, 0.0, -0.35),
 )

@@ -129,7 +129,7 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
             nargs="?",
             const="touch",
             choices=["touch", "hold"],
-            help="add the playground: block towers, a ball and a tetherball to knock "
+            help="add the playground: block towers and a ball to knock "
             "about and targets to touch with the fingertip (hold: stay at each a second)",
         )
     # Set by the supervisor on the child it runs.

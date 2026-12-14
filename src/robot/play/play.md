@@ -10,13 +10,11 @@ leader's sweep flail about.
   the forearm can fold below the base.
 - A table under the hand's reach at the range centres, with two towers of four
   6 cm wooden blocks and a foam ball between them.
-- A tetherball tied to the hand on a 0.3 m string. Lift the arm and it swings;
-  lower it and the string goes slack while the ball sits on the table.
 - A fading trail behind the fingertip (the jaw's tip), the last 6 s of it,
   so you can write in the air. Each step is coloured by how fast the tip
   went over it, on a fixed scale: blue when still, yellow at 1.5 m/s, red at
-  3 m/s and over (`FAST`). A label on the tip gives its speed and the fastest
-  over the last 3 s, e.g. `1.4 m/s · max 2.7`.
+  3 m/s and over (`FAST`). A label on the floor under the base gives its
+  speed and, on a second line, the fastest over the last 3 s.
 - A numbered target. Touch it with the fingertip (within 4 cm) and the next
   appears. With `--play hold`, stay there for a second instead; the target
   turns from red to green as you hold. Far-out targets with `--payload` make
@@ -38,15 +36,6 @@ Once all eight blocks are off, press Restart on the dashboard for new towers.
 
 Only the robot's `collide` bodies (the arm's forearm, carrier, hand and jaw)
 hit the props. They share collision group −1, so they never hit each other.
-The tetherball passes through them; a string that snagged on the wrist would
-just tangle.
-
-The string isn't a joint. A joint from the hand would have to join the arm's
-articulation, and a joint can't go slack. Instead, a warp kernel (`pull`)
-adds a stiff spring (2000 N/m, 5 N·s/m) between the knot and the ball while
-the string is taut. The kernel runs every physics step inside the captured
-CUDA graph. It pulls the hand at the knot, so the wrist's series springs
-deflect as the ball swings.
 
 By solver:
 
@@ -54,8 +43,8 @@ By solver:
   Kamino's hard frictional contacts.
 - `featherstone` uses penalty contacts. Their damping and friction gains are
   turned down from Newton's defaults, which blow up a 0.1 kg block at 1 ms steps.
-- `kinematic` has no dynamics: the props stay where they are, and the
-  tetherball stays on the table. The trail and targets still work.
+- `kinematic` has no dynamics: the props stay where they are. The trail and
+  targets still work.
 
 ## Cost
 

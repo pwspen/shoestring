@@ -3,12 +3,11 @@
 The sim's playground, `uv run main sim --robot arm --play`: props to knock
 about and games for the fingertip, see [play.md](play.md).
 
-- `scene.py`: the bodies (floor, pedestal, table, block towers, a ball, a
-  tetherball), which robot parts collide with them, and the tetherball's string.
+- `scene.py`: the bodies (floor, pedestal, table, block towers, a ball) and
+  which robot parts collide with them.
 - `games.py`: the trail and the targets, plain numbers with no physics.
 - `playground.py`: what `SimBus` calls. It builds the scene into the model,
-  settles it, pulls the string every step, scores every read and draws the
-  frame.
+  scores every read and draws the frame.
 
 Rules:
 

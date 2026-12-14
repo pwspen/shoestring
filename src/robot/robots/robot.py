@@ -70,8 +70,6 @@ class Play:
     collide: tuple[str, ...]  # bodies that hit the props; the rest pass through
     tip: str  # the body the fingertip is on
     tip_at: tuple[float, float, float]  # the fingertip in that body's frame
-    tether: str  # the body the tetherball's string is tied to
-    tether_at: tuple[float, float, float]  # the knot in that body's frame
     floor: float  # z of the floor; the base stands on a pedestal down to it
     table: tuple[float, float, float]  # centre of the table's top surface
 

@@ -4,7 +4,6 @@ from unittest import mock
 
 import numpy as np
 
-from robot.play import scene
 from robot.play.games import RADIUS
 from robot.play.playground import FAST, SCALE, SPACING, Playground, speed_colour
 from robot.robots import arm
@@ -75,7 +74,7 @@ class PlaygroundTest(unittest.TestCase):
         self.assertEqual(r, round((SCALE[1][0] + SCALE[2][0]) / 2))
         self.assertEqual(g, round((SCALE[1][1] + SCALE[2][1]) / 2))
 
-    def test_labels_the_fingertip_with_its_speed(self) -> None:
+    def test_shows_the_fingertips_speed_under_the_base(self) -> None:
         sim = bus("kinematic")
         play = sim.play
         assert play
@@ -88,10 +87,15 @@ class PlaygroundTest(unittest.TestCase):
         self.assertAlmostEqual(play.scalars()["play/fastest"], 2.0, places=4)
         with mock.patch("robot.play.playground.rr.log") as log:
             play.draw()
-        tip = next(
-            c.args[1] for c in log.call_args_list if c.args[0] == "/model/play/tip"
+        speed = next(
+            c.args[1] for c in log.call_args_list if c.args[0] == "/model/play/speed"
         )
-        self.assertEqual(tip.labels.as_arrow_array().to_pylist(), ["2.0 m/s · max 2.0"])
+        self.assertEqual(
+            speed.labels.as_arrow_array().to_pylist(), ["2.0 m/s\nmax 2.0"]
+        )
+        # Still, on the floor straight under the base, wherever the tip goes.
+        at = speed.positions.as_arrow_array().to_pylist()
+        np.testing.assert_allclose(at, [[0.0, 0.0, arm.PLAY.floor]])
 
     def test_draws_into_the_frame(self) -> None:
         sim = bus("kinematic")
@@ -110,9 +114,8 @@ class PlaygroundTest(unittest.TestCase):
             [
                 "events",
                 "/model/play/trail",
-                "/model/play/tip",
+                "/model/play/speed",
                 "/model/play/target",
-                "/model/play/string",
             ],
         )
         self.assertEqual(play.notes, [])
@@ -127,17 +130,6 @@ class PlaygroundTest(unittest.TestCase):
             after[sim.play.scene.blocks], before[sim.play.scene.blocks]
         )
         self.assertIsNone(sim.pipeline)
-
-    def test_string_holds_the_tetherball_up(self) -> None:
-        sim = bus("featherstone")
-        run(sim, dict(CENTRE, **{"shoulder_lift.pos": 60.0}), 1.5)
-        play = sim.play
-        assert play
-        body_q = sim.state.body_q.numpy()
-        span = np.linalg.norm(
-            body_q[play.scene.tetherball, :3] - play.scene.knot_at(body_q)
-        )
-        self.assertAlmostEqual(span, scene.STRING, delta=0.02)
 
     def test_sweeping_through_a_tower_knocks_it_off_the_table(self) -> None:
         # LOX, the arm's default, with Kamino's hard contacts.

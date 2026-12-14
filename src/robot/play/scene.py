@@ -1,19 +1,12 @@
-"""The playground's bodies: a floor, a pedestal under the robot's base, a
-table with a block tower and a ball on it, and a tetherball whose string is
-tied to the hand. Built into the robot's model before it's finalized; the
-robot's `Play` says where. See play.md.
-
-The string is a force, not a joint: a joint from the hand would have to join
-the robot's articulation, and a string goes slack. `pull` is the spring it is
-when taut, launched every step inside the captured CUDA graph.
+"""The playground's bodies: a floor, a pedestal under the robot's base, and
+a table with block towers and a ball on it. Built into the robot's model
+before it's finalized; the robot's `Play` says where. See play.md.
 """
 
-# Newton types its arrays Optional and its vec and transform aliases loosely,
-# and a warp kernel's annotations are warp types, not Python ones; the code
-# here follows Newton's examples.
+# Newton types its arrays Optional and its vec and transform aliases loosely;
+# the code here follows Newton's examples.
 # pyright: reportOptionalMemberAccess=false, reportArgumentType=false
-# pyright: reportCallIssue=false, reportGeneralTypeIssues=false
-# pyright: reportOperatorIssue=false
+# pyright: reportCallIssue=false
 
 import newton
 import numpy as np
@@ -30,10 +23,6 @@ TOWERS = ((0.0, 0.3), (0.0, -0.3))  # m from the table's centre
 STOREYS = 4  # blocks in each
 BALL = 0.05  # m radius
 BALL_AT = (-0.2, 0.0)  # m from the table's centre
-STRING = 0.3  # m from the knot to the tetherball's centre
-TETHERBALL = 0.04  # m radius
-STIFFNESS = 2000.0  # N/m of the taut string: ω·dt ≈ 0.3 at 2 ms
-DAMPING = 5.0  # N·s/m along it
 MARGIN = 0.05  # m a target keeps from the props
 # m around each shape where contacts are found before they touch; Newton's
 # 0.1 put every block in contact with the next two, and each contact costs.
@@ -50,40 +39,7 @@ LOOKS = newton.ModelBuilder.ShapeConfig(
 )
 WOOD = newton.ModelBuilder.ShapeConfig(density=600.0, mu=0.6, kd=KD, kf=KF)
 FOAM = newton.ModelBuilder.ShapeConfig(density=150.0, mu=0.6, kd=KD, kf=KF)
-RUBBER = newton.ModelBuilder.ShapeConfig(density=400.0, mu=0.8, kd=KD, kf=KF)
 COLOURS = [(0.9, 0.3, 0.2), (0.95, 0.7, 0.1), (0.2, 0.6, 0.9), (0.3, 0.75, 0.35)]
-
-
-@wp.kernel
-def pull(
-    body_q: wp.array[wp.transform],
-    body_qd: wp.array[wp.spatial_vector],
-    body_com: wp.array[wp.vec3],
-    hand: int,
-    knot: wp.vec3,
-    ball: int,
-    length: float,
-    stiffness: float,
-    damping: float,
-    body_f: wp.array[wp.spatial_vector],
-):
-    """The string's tension on the ball and the hand, when it's taut."""
-    at = wp.transform_point(body_q[hand], knot)
-    centre = wp.transform_point(body_q[ball], body_com[ball])
-    span = centre - at
-    distance = wp.length(span)
-    if distance <= length:
-        return
-    along = span / distance
-    hub = wp.transform_point(body_q[hand], body_com[hand])
-    knot_v = wp.spatial_top(body_qd[hand]) + wp.cross(
-        wp.spatial_bottom(body_qd[hand]), at - hub
-    )
-    stretching = wp.dot(wp.spatial_top(body_qd[ball]) - knot_v, along)
-    tension = wp.max(stiffness * (distance - length) + damping * stretching, 0.0)
-    force = along * tension  # on the hand, toward the ball
-    wp.atomic_add(body_f, ball, wp.spatial_vector(-force, wp.vec3()))
-    wp.atomic_add(body_f, hand, wp.spatial_vector(force, wp.cross(at - hub, force)))
 
 
 def point(xform: np.ndarray, local: np.ndarray) -> np.ndarray:
@@ -100,15 +56,12 @@ class Scene:
         self.top = z
         self.towers = [np.array([x + dx, y + dy]) for dx, dy in TOWERS]
         self.blocks: list[int] = []
-        self.ball = self.tetherball = self.hand = -1
-        self.knot = wp.vec3(*play.tether_at)
+        self.ball = -1
 
     def build(self, builder: newton.ModelBuilder) -> None:
         """Make the robot's `collide` bodies solid and add the props."""
         names = [label.split("/")[-1] for label in builder.body_label]
         solid = {names.index(name) for name in self.play.collide}
-        self.hand = names.index(self.play.tether)
-        arm = []
         for shape, body in enumerate(builder.shape_body):
             if body in solid:
                 # A negative group hits every group but its own: the props,
@@ -118,7 +71,6 @@ class Scene:
                 builder.shape_gap[shape] = GAP
                 builder.shape_material_kd[shape] = KD
                 builder.shape_material_kf[shape] = KF
-                arm.append(shape)
         builder.rigid_gap = GAP  # for everything added from here
         self._furniture(builder)
         half = BLOCK / 2
@@ -142,13 +94,6 @@ class Scene:
         builder.add_shape_sphere(
             self.ball, radius=BALL, cfg=FOAM, color=(0.95, 0.45, 0.1)
         )
-        # Placed under the knot by `settle`, once the hand has a pose.
-        self.tetherball = builder.add_body(label="tetherball")
-        ball = builder.add_shape_sphere(
-            self.tetherball, radius=TETHERBALL, cfg=RUBBER, color=(0.95, 0.9, 0.2)
-        )
-        for shape in arm:  # the string would tangle; let it swing through
-            builder.add_shape_collision_filter_pair(ball, shape)
 
     def _furniture(self, builder: newton.ModelBuilder) -> None:
         floor = self.play.floor
@@ -204,43 +149,6 @@ class Scene:
                     cfg=LOOKS,
                     color=wood,
                 )
-
-    def settle(self, model: newton.Model, state: newton.State) -> None:
-        """Hang the tetherball under its knot, or rest it on what's below."""
-        q = state.joint_q.numpy()
-        start = int(model.joint_q_start.numpy()[self.tetherball_joint(model)])
-        knot = self.knot_at(state.body_q.numpy())
-        below = self.top if self.over_table(knot) else self.play.floor
-        z = max(knot[2] - STRING, below + TETHERBALL)
-        q[start : start + 7] = [knot[0], knot[1], z, 0.0, 0.0, 0.0, 1.0]
-        state.joint_q.assign(q)
-        newton.eval_fk(model, state.joint_q, state.joint_qd, state)
-
-    def tetherball_joint(self, model: newton.Model) -> int:
-        return int(np.flatnonzero(model.joint_child.numpy() == self.tetherball)[0])
-
-    def forces(self, model: newton.Model, state: newton.State) -> None:
-        """Add the string's pull to `state.body_f`; after `clear_forces`."""
-        wp.launch(
-            pull,
-            dim=1,
-            inputs=[
-                state.body_q,
-                state.body_qd,
-                model.body_com,
-                self.hand,
-                self.knot,
-                self.tetherball,
-                STRING,
-                STIFFNESS,
-                DAMPING,
-            ],
-            outputs=[state.body_f],
-            device=model.device,
-        )
-
-    def knot_at(self, body_q: np.ndarray) -> np.ndarray:
-        return point(body_q[self.hand], np.array(self.play.tether_at))
 
     def over_table(self, p: np.ndarray, margin: float = 0.0) -> bool:
         x, y, _ = self.play.table

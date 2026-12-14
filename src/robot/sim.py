@@ -15,8 +15,8 @@ is Kamino's LOX backend at 2 ms steps, which keeps real time on a GPU; and
 `kinematic` skips the dynamics and poses the joints at their goals.
 
 With a playground (robot.play), its props are built into the model and
-collide with each other and the robot's solid parts; its string pulls every
-step and its games are scored every read and drawn in the frame.
+collide with each other and the robot's solid parts; its games are scored
+every read and drawn in the frame.
 """
 
 # Newton types its arrays Optional/float32 and `contacts` non-Optional; the
@@ -202,8 +202,6 @@ class SimBus:
 
     def _advance(self, dt: float) -> None:
         self.state.clear_forces()
-        if self.play:
-            self.play.forces(self.state)
         if self.pipeline:
             self.pipeline.collide(self.state, self.contacts)
         self.solver.step(self.state, self._next, self.control, self.contacts, dt)

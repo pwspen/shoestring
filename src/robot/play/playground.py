@@ -1,5 +1,5 @@
-"""What `sim --play` adds to a SimBus: the scene's bodies and string, the
-games, and how they're scored and drawn in rerun. See play.md."""
+"""What `sim --play` adds to a SimBus: the scene's bodies, the games, and
+how they're scored and drawn in rerun. See play.md."""
 
 # Newton types its arrays Optional; the calls here follow its examples.
 # pyright: reportOptionalMemberAccess=false, reportArgumentType=false
@@ -34,8 +34,8 @@ def speed_colour(speed: float) -> tuple[int, int, int]:
 
 
 class Playground:
-    """The props, the string, a trail and targets for the fingertip, and how
-    many blocks are off the table. `hold` makes each target a hold."""
+    """The props, a trail and targets for the fingertip, and how many blocks
+    are off the table. `hold` makes each target a hold."""
 
     def __init__(self, robot: Robot, hold: bool = False, seed: int | None = None):
         if robot.play is None:
@@ -55,16 +55,12 @@ class Playground:
         self.scene.build(builder)
 
     def settle(self, model: newton.Model, state: newton.State) -> None:
-        """Place what needs the robot's pose, once it's posed."""
-        self.scene.settle(model, state)
+        """Set the games up once the robot is posed."""
         self.model, self.scratch = model, model.state()
         names = [label.split("/")[-1] for label in model.body_label]
         self.tip = names.index(self.place.tip)
         self.body_q = state.body_q.numpy()
         self.targets = Targets(self.sample, self.hold)
-
-    def forces(self, state: newton.State) -> None:
-        self.scene.forces(self.model, state)
 
     def tip_at(self, body_q: np.ndarray) -> np.ndarray:
         return point(body_q[self.tip], np.array(self.place.tip_at))
@@ -117,8 +113,8 @@ class Playground:
 
     def draw(self) -> None:
         """Into the viewer's frame: the notes, then at most `RATE` times a
-        second the trail coloured by speed, the fingertip's speed, the target
-        and the string, under /model/play."""
+        second the trail coloured by speed, the fingertip's speed (on the
+        floor under the base) and the target, under /model/play."""
         assert self.targets, "settle first"
         for note in self.notes:
             rr.log("events", rr.TextLog(note, level="INFO"))
@@ -140,12 +136,12 @@ class Playground:
         if self.trail.points:
             speed, fastest = self.trail.speed, self.trail.fastest(self.time)
             rr.log(
-                "/model/play/tip",
+                "/model/play/speed",
                 rr.Points3D(
-                    [self.trail.points[-1][1]],
+                    [(0.0, 0.0, self.place.floor)],
                     radii=[0.006],
                     colors=[speed_colour(speed)],
-                    labels=[f"{speed:.1f} m/s · max {fastest:.1f}"],
+                    labels=[f"{speed:.1f} m/s\nmax {fastest:.1f}"],
                 ),
             )
         done = self.targets.progress(self.time)
@@ -158,10 +154,4 @@ class Playground:
                 colors=[colour],
                 labels=[str(self.targets.done + 1)],
             ),
-        )
-        knot = self.scene.knot_at(self.body_q)
-        ball = self.body_q[self.scene.tetherball, :3]
-        rr.log(
-            "/model/play/string",
-            rr.LineStrips3D([[knot, ball]], radii=0.003, colors=[(70, 70, 70)]),
         )

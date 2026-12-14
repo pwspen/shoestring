@@ -67,6 +67,22 @@ class LeaderTest(unittest.TestCase):
             main.loop_args("sim", ["--leader"])
 
     @mock.patch.object(leader, "SO101Leader")
+    def test_leader_defaults_to_kinematic_unless_a_solver_is_given(self, create):
+        create.return_value.get_action.return_value = sample(0)
+        for extra, solver in (([], "kinematic"), (["--solver", "kamino"], "kamino")):
+            args = main.loop_args(
+                "sim", ["--robot", "arm", "--leader-port", "test", "--no-rerun", *extra]
+            )
+            sim = mock.Mock()
+            with (
+                mock.patch.object(main.robots, "load", return_value=mock.Mock(sim=sim)),
+                mock.patch.object(main, "control_loop"),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                main.sim(args)
+            self.assertEqual(sim.call_args.kwargs["solver"], solver)
+
+    @mock.patch.object(leader, "SO101Leader")
     def test_rejects_missing_or_stale_calibration(self, create):
         dev = create.return_value
         dev.calibration = {}
@@ -88,7 +104,7 @@ class LeaderTest(unittest.TestCase):
         dev.bus.disconnect.assert_called_once_with(disable_torque=False)
 
     @mock.patch.object(leader, "SO101Leader")
-    def test_usb_input_drives_kamino_and_releases_on_read_failure(self, create):
+    def test_usb_input_poses_the_arm_and_releases_on_read_failure(self, create):
         args = main.loop_args(
             "sim",
             [
@@ -109,15 +125,14 @@ class LeaderTest(unittest.TestCase):
         ]
 
         def loop(bus, read, send, args):
-            self.assertTrue(bus.closed)
+            self.assertTrue(bus.kinematic)  # the default with a leader
             _, target = read()
             self.assertEqual(target["elbow_flex.pos"], 95)
             _, target = read()
             send(target)
             self.assertEqual(target["elbow_flex.pos"], 103)
-            for _ in range(100):
-                bus.step()
-            self.assertGreater(bus.positions()["elbow_flex.pos"], 95)
+            bus.pose()  # the next read draws the goal, no physics in between
+            self.assertAlmostEqual(bus.positions()["elbow_flex.pos"], 103, places=3)
             self.assertLess(bus.positions()["shoulder_pan.pos"], 0)
             read()
 

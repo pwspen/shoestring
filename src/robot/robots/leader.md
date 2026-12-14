@@ -3,8 +3,17 @@
 Run on the computer with USB access to the leader. Stop other teleoperation
 processes using its port. With the usual `ports.json` and leader calibration,
 run `uv run main sim --robot arm --leader`. The physical follower can stay
-unplugged. The dashboard, limiter, Kamino and rerun run as in the normal
+unplugged. The dashboard, limiter and rerun run as in the normal
 simulation. Omit the leader options for the automatic sweep.
+
+With a leader the simulator defaults to `--solver kinematic`. Each frame
+puts the joints at the leader's angles and poses the four rods to close
+their loops, with no dynamics, so the loop keeps its `--fps` (60 Hz by
+default). There are no torque, deflection or rod-force plots. Drawing in
+rerun takes about 10 ms of each frame. Add `--solver kamino` for the full
+physics. Its 200-iteration contact solve costs 6–14 ms per 1 ms step on
+an RTX 3090, so it runs far slower than real time and the loop drops to a
+few hertz.
 
 ## Connecting one arm
 

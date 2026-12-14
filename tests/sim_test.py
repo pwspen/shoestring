@@ -29,6 +29,14 @@ class SimBusTest(unittest.TestCase):
         self.assertIn("sim/step_ms", logged)
         self.assertNotIn("rod/force", logged)  # the plain SimBus knows no rod
 
+    def test_kinematic_draws_the_pose_without_dynamics(self) -> None:
+        viewer = mock.Mock()
+        bus = SimBus(arm.ROBOT, viewer=viewer, solver="kinematic")
+        bus.read()
+        viewer.log_state.assert_called_once_with(bus.state)
+        logged = {call.args[0] for call in viewer.log_scalar.call_args_list}
+        self.assertEqual(logged, {"sim/step_ms"})
+
     def test_refuses_a_model_with_other_joints(self) -> None:
         other = mock.Mock(wraps=arm.ROBOT)
         other.joints = arm.ROBOT.joints[::-1]

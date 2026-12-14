@@ -4,6 +4,8 @@ import math
 import unittest
 from dataclasses import replace
 
+import numpy as np
+
 from robot.robots import arm
 from robot.robots.arm import ArmSim
 
@@ -117,6 +119,36 @@ class ArmSimTest(unittest.TestCase):
             torque = (loads[active] + loads[active + 1]) * arms[active]
             self.assertGreater(abs(torque), 0.5)
             self.assertAlmostEqual(torque, bus._crank_torque, delta=0.2)
+
+    def test_kinematic_poses_the_goal_with_every_loop_closed(self) -> None:
+        bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver="kinematic")
+        self.assertEqual((bus.closed, bus.solver, bus.device), (True, None, "cpu"))
+        goal = {
+            f"{j.name}.pos": j.centre + 0.3 * (j.range[1] - j.range[0])
+            for j in ROBOT.joints
+        }
+        bus.send(goal)
+        positions, _ = bus.read()
+        for key, value in goal.items():
+            self.assertAlmostEqual(positions[key], value, places=3, msg=key)
+        # Every hinge's two anchors meet, the four rod loops' closers included.
+        m, body_q = bus.model, bus.state.body_q.numpy()
+
+        def anchor(body: int, at: np.ndarray) -> np.ndarray:
+            if body < 0:
+                return at[:3]
+            # Warp's quaternions are (x, y, z, w).
+            p, u, w = body_q[body][:3], body_q[body][3:6], body_q[body][6]
+            t = 2 * np.cross(u, at[:3])
+            return p + at[:3] + w * t + np.cross(u, t)
+
+        parents, children = m.joint_parent.numpy(), m.joint_child.numpy()
+        for k, label in enumerate(m.joint_label):
+            gap = anchor(parents[k], m.joint_X_p.numpy()[k]) - anchor(
+                children[k], m.joint_X_c.numpy()[k]
+            )
+            self.assertLess(np.linalg.norm(gap), 1e-5, msg=label)
+        self.assertEqual(bus.scalars(), {})  # no dynamics, no rod forces
 
     def test_read_catches_up_with_the_clock(self) -> None:
         bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver="featherstone")

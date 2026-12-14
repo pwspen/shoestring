@@ -23,18 +23,25 @@ TURN = {
 }
 
 
-def initial_q(arm: spec.Arm, hinges: list[parts.Hinge]) -> list[float]:
-    """Range centres for the chain; a rod drive's loop posed to match."""
-    q = {j.name: j.centre for j in arm.joints}
+def loop_q(arm: spec.Arm, q: dict[str, float]) -> dict[str, float]:
+    """The closed model's crank, pin and lug hinges posed for the chain's `q`."""
+    out = {}
     for i, j in enumerate(arm.joints):
         if j.drive:
             lift, fold = q[arm.joints[i - 1].name], q[j.name]
             # The crank stays parallel to the forearm, the rod to the upper arm.
-            q[f"{j.name}_crank"] = lift - fold
+            out[f"{j.name}_crank"] = lift - fold
             for i in range(2 * len(j.drive.pins)):
                 tag = str(i + 1) if i else ""
-                q[f"{j.name}_pin{tag}"] = fold
-                q[f"{j.name}_lug{tag}"] = -fold
+                out[f"{j.name}_pin{tag}"] = fold
+                out[f"{j.name}_lug{tag}"] = -fold
+    return out
+
+
+def initial_q(arm: spec.Arm, hinges: list[parts.Hinge]) -> list[float]:
+    """Range centres for the chain; a rod drive's loop posed to match."""
+    q = {j.name: j.centre for j in arm.joints}
+    q |= loop_q(arm, q)
     return [q[h.name] for h in hinges]
 
 

@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from robot.arm import parts, spec
-from robot.arm.model import build
+from robot.arm.model import build, loop_q
 from robot.robots.robot import Actuator, Joint, Robot
 from robot.sim import SimBus
 
@@ -57,6 +57,7 @@ class ArmSim(SimBus):
     Kamino closes all four rods and reads each lug's constraint reaction.
     Featherstone takes the tree with the loop's masses
     lumped on and gets the reaction applied analytically.
+    Kinematic poses the rods from the elbow and lift angles alone.
     """
 
     def __init__(self, robot: Robot, **options: Any) -> None:
@@ -67,7 +68,7 @@ class ArmSim(SimBus):
             self.arm, closed=self.closed
         )
         self._crank_torque = 0.0
-        if self.closed:
+        if self.closed and not self.kinematic:
             # Each lug joint's base is its rod, whose local +X points to the lug.
             # Kamino stores its three linear reactions in the joint frame.
             layout = self.solver._model_kamino.joints
@@ -80,6 +81,11 @@ class ArmSim(SimBus):
                 self.lugs.append(
                     (slice(start, start + 3), layout.X_Bj.numpy()[lug, 0].copy())
                 )
+
+    def _close_loops(self, q: np.ndarray) -> None:
+        chain = {name: float(q[i]) for name, i in self.dof.items()}
+        for name, angle in loop_q(self.arm, chain).items():
+            q[self.dof[name]] = angle
 
     def _joint_forces(self, motors: np.ndarray) -> np.ndarray:
         """Every hinge's torque: the motors, the gravity springs, the rod drive."""
@@ -122,6 +128,8 @@ class ArmSim(SimBus):
         return self.arm.drive.arms(float(q[self.dof["elbow_flex"]]))
 
     def scalars(self) -> dict[str, float]:
+        if self.kinematic:  # no dynamics, no rod forces
+            return {}
         loads = self.rod_forces
         values = {
             f"rod/{name}/force": f for name, f in zip(("A-", "A+", "B-", "B+"), loads)

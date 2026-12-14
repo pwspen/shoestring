@@ -15,7 +15,7 @@ Options for teleop / sim: --robot so100|arm, --fps N, --port N, --no-dashboard,
     --log FILE.csv, --load-limit PCT (0 disables), --grip-limit PCT,
     --rerun ADDRESS | --no-rerun, --rrd FILE, --rerun-page URL (see viewer.md);
     teleop only: --grip-overshoot PCT;
-    sim only: --payload KG, --solver featherstone|kamino
+    sim only: --payload KG, --solver featherstone|kamino|kinematic
 """
 
 import argparse
@@ -96,10 +96,11 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
     )
     parser.add_argument(
         "--solver",
-        choices=["featherstone", "kamino"],
+        choices=["featherstone", "kamino", "kinematic"],
         default=None,
         help="sim: kamino simulates closed loops such as the arm's elbow rod itself "
-        "(GPU recommended)",
+        "(GPU recommended); kinematic poses the joints at their goals without "
+        "dynamics, the default with --leader",
     )
     if command == "sim":
         parser.add_argument(
@@ -222,7 +223,7 @@ def sim(args: argparse.Namespace) -> None:
         viewer = open_viewer(args)
         try:
             simulate = robot.sim or SimBus
-            solver = args.solver or robot.solver
+            solver = args.solver or ("kinematic" if args.leader else robot.solver)
             bus = simulate(
                 robot,
                 payload=args.payload,

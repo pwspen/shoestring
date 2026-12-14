@@ -7,6 +7,8 @@ speed through their stiffness (and are back-driven when they stall), and
 tendons that also wrap another joint's axis. A robot adds forces of its own
 (springs, rod drives) in a SimBus subclass, see robots/arm.py. A Newton viewer,
 if given, gets the bodies and each joint's torque and deflection every frame.
+The `kinematic` solver skips all of that and poses the joints at their goals,
+so a leader drives the model at the loop rate.
 """
 
 # Newton types its arrays Optional/float32 and `contacts` non-Optional; the
@@ -70,8 +72,11 @@ class SimBus:
         self.actuators = [joint.actuator for joint in self.joints]
         self.motors = {joint.name: i + 1 for i, joint in enumerate(self.joints)}
         # Kamino can step closed kinematic loops; Featherstone takes a tree.
-        self.closed = solver == "kamino"
-        self.device = "cuda" if wp.get_cuda_device_count() else "cpu"
+        # Kinematic has no dynamics: each read poses the joints at their goals.
+        self.kinematic = solver == "kinematic"
+        self.closed = solver in ("kamino", "kinematic")
+        gpu = wp.get_cuda_device_count() and not self.kinematic
+        self.device = "cuda" if gpu else "cpu"
         self.model = robot.model(payload, self.closed, self.device)
         # Each hinge's coordinate by name; the robot's joints come first.
         starts = self.model.joint_q_start.numpy()
@@ -87,7 +92,9 @@ class SimBus:
         self.state, self._next = self.model.state(), self.model.state()
         self.control = self.model.control()
         newton.eval_fk(self.model, self.model.joint_q, self.model.joint_qd, self.state)
-        if self.closed:
+        if self.kinematic:
+            self.solver = None
+        elif self.closed:
             config = newton.solvers.SolverKamino.Config.from_model(self.model)
             self.solver = newton.solvers.SolverKamino(self.model, config=config)
             # Keep the pose eval_fk made (any loop is consistent there); the
@@ -153,7 +160,22 @@ class SimBus:
         self.state.clear_forces()
         self.solver.step(self.state, self._next, self.control, None, dt)
 
+    def _close_loops(self, q: np.ndarray) -> None:
+        """Pose a closed model's loop hinges in `q` to match its joints."""
+
+    def pose(self) -> None:
+        """Kinematic: the joints straight at their goals, loops closed by FK."""
+        q = self.state.joint_q.numpy()
+        q[: len(self.goal)] = self.goal
+        self._close_loops(q)
+        self.state.joint_q.assign(q)
+        newton.eval_fk(self.model, self.state.joint_q, self.state.joint_qd, self.state)
+
     def step(self, dt: float = DT) -> None:
+        if self.kinematic:
+            self.pose()
+            self.time += dt
+            return
         self.torque = self._motors(dt)
         forces = self._joint_forces(self.torque)
         self.control.joint_f.assign(forces.astype(np.float32))
@@ -172,6 +194,13 @@ class SimBus:
     def read(self) -> tuple[dict[str, float], dict[str, float]]:
         """Catch the physics up with the wall clock, then report like a bus."""
         now = time.perf_counter()
+        if self.kinematic:  # one pose per read, however long since the last
+            self.pose()
+            self.time += now - (self._clock or now)
+            self._clock = now
+            self.step_ms = (time.perf_counter() - now) * 1000
+            self._render()
+            return self.positions(), self.targets(self.time)
         self._clock = max(self._clock or now, now - MAX_LAG)
         steps = 0
         while self._clock + DT <= now:
@@ -215,7 +244,9 @@ class SimBus:
             return
         self.viewer.begin_frame(self.time)
         self.viewer.log_state(self.state)
-        for i, joint in enumerate(self.joints):
+        # Without dynamics there are no torques or deflections to draw.
+        dynamic = () if self.kinematic else self.joints
+        for i, joint in enumerate(dynamic):
             self.viewer.log_scalar(f"torque/{joint.name}", float(self.torque[i]))
             if joint.actuator.stiffness is not None:
                 deflection = math.degrees(self.deflection[i])

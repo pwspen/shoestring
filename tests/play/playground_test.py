@@ -6,7 +6,7 @@ import numpy as np
 
 from robot.play import scene
 from robot.play.games import RADIUS
-from robot.play.playground import SPACING, Playground
+from robot.play.playground import FAST, SCALE, SPACING, Playground, speed_colour
 from robot.robots import arm
 from robot.robots.arm import ArmSim
 
@@ -66,6 +66,33 @@ class PlaygroundTest(unittest.TestCase):
         self.assertEqual(play.scalars()["play/seconds"], 1.5)
         self.assertEqual(play.notes, ["Target 1 in 1.5 s"])
 
+    def test_speed_runs_blue_to_red_on_a_fixed_scale(self) -> None:
+        self.assertEqual(speed_colour(0.0), SCALE[0])
+        self.assertEqual(speed_colour(FAST / 2), SCALE[1])
+        self.assertEqual(speed_colour(FAST), SCALE[-1])
+        self.assertEqual(speed_colour(10 * FAST), SCALE[-1])
+        r, g, _ = speed_colour(FAST * 0.75)  # between yellow and red
+        self.assertEqual(r, round((SCALE[1][0] + SCALE[2][0]) / 2))
+        self.assertEqual(g, round((SCALE[1][1] + SCALE[2][1]) / 2))
+
+    def test_labels_the_fingertip_with_its_speed(self) -> None:
+        sim = bus("kinematic")
+        play = sim.play
+        assert play
+        body_q = sim.state.body_q.numpy()
+        play.update(0.0, body_q)
+        moved = body_q.copy()
+        moved[play.tip, 0] += 0.2  # 0.2 m in 0.1 s
+        play.update(0.1, moved)
+        self.assertAlmostEqual(play.scalars()["play/speed"], 2.0, places=4)
+        self.assertAlmostEqual(play.scalars()["play/fastest"], 2.0, places=4)
+        with mock.patch("robot.play.playground.rr.log") as log:
+            play.draw()
+        tip = next(
+            c.args[1] for c in log.call_args_list if c.args[0] == "/model/play/tip"
+        )
+        self.assertEqual(tip.labels.as_arrow_array().to_pylist(), ["2.0 m/s · max 2.0"])
+
     def test_draws_into_the_frame(self) -> None:
         sim = bus("kinematic")
         play = sim.play
@@ -80,7 +107,13 @@ class PlaygroundTest(unittest.TestCase):
         paths = [call.args[0] for call in log.call_args_list]
         self.assertEqual(
             paths,
-            ["events", "/model/play/trail", "/model/play/target", "/model/play/string"],
+            [
+                "events",
+                "/model/play/trail",
+                "/model/play/tip",
+                "/model/play/target",
+                "/model/play/string",
+            ],
         )
         self.assertEqual(play.notes, [])
 

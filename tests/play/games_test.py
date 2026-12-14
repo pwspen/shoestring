@@ -32,6 +32,26 @@ class TrailTest(unittest.TestCase):
         self.assertEqual(fade, sorted(fade))  # the newest is the brightest
         self.assertAlmostEqual(fade[-1], 1.0)
 
+    def test_speed_over_each_step_and_the_top_one_lately(self) -> None:
+        trail = Trail(seconds=6.0)
+        trail.add(0.0, ORIGIN)
+        trail.add(0.5, np.array([1.0, 0.0, 0.0]))  # 2 m/s, then slower
+        for i in range(1, 9):
+            trail.add(0.5 + i / 2, np.array([1.0, i / 4, 0.0]))
+        self.assertEqual(trail.speeds(), [2.0] + [0.5] * 8)
+        self.assertEqual(trail.speed, 0.5)
+        self.assertEqual(trail.fastest(4.5, seconds=4.0), 2.0)  # 0.5 s counts
+        self.assertEqual(trail.fastest(4.5, seconds=3.0), 0.5)  # 2 m/s is gone
+
+    def test_a_point_at_the_same_time_replaces_the_last(self) -> None:
+        trail = Trail()
+        self.assertEqual((trail.speed, trail.fastest(0.0)), (0.0, 0.0))
+        trail.add(0.0, ORIGIN)
+        trail.add(0.5, np.array([0.5, 0.0, 0.0]))
+        trail.add(0.5, np.array([1.0, 0.0, 0.0]))  # no step takes no time
+        self.assertEqual(len(trail.points), 2)
+        self.assertEqual(trail.speeds(), [2.0])
+
     def test_one_point_draws_nothing(self) -> None:
         trail = Trail()
         trail.add(0.0, ORIGIN)

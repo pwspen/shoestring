@@ -19,7 +19,18 @@ from robot.stream import RATE
 SPACING = 0.3  # m at least from one target to the next
 SPAN = 0.8  # of each joint's range that targets are drawn from
 TRIES = 200  # poses tried for a target clear of the props
-TRAIL_RGB = (80, 200, 255)
+FAST = 3.0  # m/s and up the trail is drawn reddest; a fixed scale, so a colour
+# means the same speed in every run
+SCALE = ((60, 140, 255), (255, 210, 0), (230, 40, 30))  # still, FAST/2, FAST
+
+
+def speed_colour(speed: float) -> tuple[int, int, int]:
+    """Blue when still through yellow to red at `FAST` and over."""
+    x = min(max(speed / FAST, 0.0), 1.0) * (len(SCALE) - 1)
+    i = min(int(x), len(SCALE) - 2)
+    a, b, f = SCALE[i], SCALE[i + 1], x - i
+    r, g, bl = (round(u + (v - u) * f) for u, v in zip(a, b))
+    return r, g, bl
 
 
 class Playground:
@@ -100,11 +111,14 @@ class Playground:
             "play/targets": self.targets.done,
             "play/seconds": self.targets.seconds,
             "play/knocked": self.knocked,
+            "play/speed": self.trail.speed,
+            "play/fastest": self.trail.fastest(self.time),
         }
 
     def draw(self) -> None:
         """Into the viewer's frame: the notes, then at most `RATE` times a
-        second the trail, the target and the string, under /model/play."""
+        second the trail coloured by speed, the fingertip's speed, the target
+        and the string, under /model/play."""
         assert self.targets, "settle first"
         for note in self.notes:
             rr.log("events", rr.TextLog(note, level="INFO"))
@@ -115,10 +129,24 @@ class Playground:
         self._drawn = now
         steps, fade = self.trail.segments(self.time)
         if steps:
-            colours = [(*TRAIL_RGB, round(255 * f)) for f in fade]
+            colours = [
+                (*speed_colour(v), round(255 * f))
+                for v, f in zip(self.trail.speeds(), fade)
+            ]
             rr.log(
                 "/model/play/trail",
                 rr.LineStrips3D(steps, radii=0.004, colors=colours),
+            )
+        if self.trail.points:
+            speed, fastest = self.trail.speed, self.trail.fastest(self.time)
+            rr.log(
+                "/model/play/tip",
+                rr.Points3D(
+                    [self.trail.points[-1][1]],
+                    radii=[0.006],
+                    colors=[speed_colour(speed)],
+                    labels=[f"{speed:.1f} m/s · max {fastest:.1f}"],
+                ),
             )
         done = self.targets.progress(self.time)
         colour = (round(230 * (1 - done)), round(200 * done + 40), 60)

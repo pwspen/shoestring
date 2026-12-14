@@ -13,7 +13,10 @@ leader's sweep flail about.
 - A tetherball tied to the hand on a 0.3 m string. Lift the arm and it swings;
   lower it and the string goes slack while the ball sits on the table.
 - A fading trail behind the fingertip (the jaw's tip), the last 6 s of it,
-  so you can write in the air.
+  so you can write in the air. Each step is coloured by how fast the tip
+  went over it, on a fixed scale: blue when still, yellow at 1.5 m/s, red at
+  3 m/s and over (`FAST`). A label on the tip gives its speed and the fastest
+  over the last 3 s, e.g. `1.4 m/s · max 2.7`.
 - A numbered target. Touch it with the fingertip (within 4 cm) and the next
   appears. With `--play hold`, stay there for a second instead; the target
   turns from red to green as you hold. Far-out targets with `--payload` make
@@ -27,7 +30,8 @@ is reachable. They keep 5 cm from the furniture and the towers and at least
 
 The Events panel notes each target (`Target 3 in 4.2 s`) and each block
 knocked off the table (its centre below the table top). The `play` plot under
-Other has `targets` (how many), `seconds` (the last one's time) and `knocked`.
+Other has `targets` (how many), `seconds` (the last one's time), `knocked`,
+and the fingertip's `speed` and `fastest` in m/s.
 Once all eight blocks are off, press Restart on the dashboard for new towers.
 
 ## How it works

@@ -20,7 +20,7 @@ catalog.toml ► catalog.py ─┘  (sheet.py)       └─► model.py  Newton 
 - `sheet.py`: a flat part as an outline with rounded corners and holes; its
   area, its DXF, and its placement in a link's frame.
 - `hubs.py`: the geometry rules. `Layout` works out every shared size once
-  (pin stacks, the rod's plane, where the shoulder motors sit); the builders
+  (pin stacks, the rod planes, where the shoulder motors sit); the builders
   turn a hub kind into sheets, printed cores, hardware and BOM lines.
 - `parts.py`: each body's solids (`solid.py`) and the hinges between them
   (`assembly`); mass, centre and inertia summed from the solids, the sheet
@@ -29,6 +29,8 @@ catalog.toml ► catalog.py ─┘  (sheet.py)       └─► model.py  Newton 
   sketches extruded, printed bodies exported as STL), one DXF per sheet part,
   and the Markdown bill of materials.
 - `model.py`: the same assembly as a Newton model.
+- [Elbow drive](../../../hardware/elbow.md) covers the closed linkage, clearance
+  checks and the limits of the manufacturing model.
 
 Rules:
 

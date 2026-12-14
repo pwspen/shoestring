@@ -6,11 +6,12 @@ A rod drive becomes two more bodies (crank and rod) and three hinges, the last
 closing a loop; a tree-only solver gets them lumped onto the links instead.
 """
 
+import math
 from dataclasses import replace
 from fractions import Fraction
 
-from robot.arm import hubs
-from robot.arm.solid import AXES, WORLD, Hinge, Item, Solid, add, lump
+from robot.arm import catalog, hubs
+from robot.arm.solid import AXES, WORLD, Hinge, Item, Solid, add, lump, with_mass
 from robot.arm.spec import Arm, Joint, Link, Part, SpecError, Vec
 
 __all__ = ["AXES", "WORLD", "Hinge", "Item", "Solid", "assembly", "solids"]
@@ -80,7 +81,10 @@ def items(arm: Arm) -> list[Item]:
     for joint in arm.joints:
         if (d := joint.drive) is not None:
             out += hubs.crank(arm).items
-            out.append(Item("rod_end phs6", 2 * d.rods, f"{joint.name} rods"))
+            count = 2 * len(d.pins)
+            for hand in ("RH", "LH"):
+                out.append(Item(f"POS6 male steel M6 × 1 {hand}", count, joint.name))
+                out.append(Item(f"M6 × 1 thin jam nut {hand}", count, joint.name))
             span = arm.link_of(arm.joints[arm.index[joint.name] - 1]).length
             outer, inner = d.rod
             od_inches = Fraction(outer / 0.0254).limit_denominator()
@@ -89,8 +93,8 @@ def items(arm: Arm) -> list[Item]:
                 Item(
                     f"rod {od_inches} in OD × {wall_inches:.3f} in wall "
                     f"{d.rod_grade or d.material} tube, {_rod_length(arm, span) * 1000:.0f} mm, "
-                    "drill both ends to 5 mm then tap M6 × 1",
-                    d.rods,
+                    "drill both ends to 5 mm then tap M6 × 1 (one RH, one LH)",
+                    count,
                     f"{joint.name} rods",
                 )
             )
@@ -98,23 +102,20 @@ def items(arm: Arm) -> list[Item]:
 
 
 def _rod_length(arm: Arm, span: float) -> float:
-    """The rod tube between its rod ends' ball centres, 15 mm each threaded in."""
-    from robot.arm import catalog
-
-    end = catalog.load().rod_ends["phs6"].centre_to_end
-    return span - 2 * end + 0.03
+    """Nominal stock cut with equal thread engagement at both ends."""
+    end = catalog.load().rod_ends["pos6"].centre_to_end
+    return span - 2 * (end - arm.drive.engagement)
 
 
 def drive_solids(
     arm: Arm, joint: Joint, span: float
 ) -> tuple[list[Solid], list[Solid]]:
-    """A rod drive's crank (frame on the shoulder axis in the -y rod's plane,
-    x along the forearm) and one rod (frame at the crank pin, x along the
-    upper arm, `span` pin to pin). The lugs are the fork ears' tails."""
+    """The shoulder crank and one adjustable rod, local x from crank to lug."""
     d = joint.drive
     assert d
     crank = hubs.crank(arm).solids
-    end = Part((0.0, 0.0, 0.0), mass=d.rod_end, material=d.material)
+    c = catalog.load()
+    end = c.rod_ends["pos6"]
     length = _rod_length(arm, span)
     rod = [
         Solid(
@@ -126,9 +127,49 @@ def drive_solids(
             d.material,
             arm.materials[d.material].density,
         ),
-        _lump("end0", "box", (0.03, 0.012, 0.012), (0.0, 0.0, 0.0), "x", arm, end),
-        _lump("end1", "box", (0.03, 0.012, 0.012), (span, 0.0, 0.0), "x", arm, end),
     ]
+    # Head and exposed stem share the end mass. Nuts are separate so
+    # the clearance envelope includes the hex corners.
+    steel = arm.materials["steel"].density
+    nut = c.bolts[end.thread]
+    stem_start = end.housing_outer / 2
+    stem_end = end.centre_to_end - d.engagement - nut.thin_nut
+    for i, (x, sign) in enumerate(((0.0, 1), (span, -1))):
+        head = Solid(
+            f"eye{i}",
+            "tube",
+            (end.housing_outer / 2, end.bore / 2, end.ball_width),
+            (x, 0.0, 0.0),
+            "y",
+            "steel",
+            steel,
+        )
+        stem = Solid(
+            f"stem{i}",
+            "cylinder",
+            (nut.diameter / 2, stem_end - stem_start, 0.0),
+            (x + sign * (stem_start + stem_end) / 2, 0.0, 0.0),
+            "x",
+            "steel",
+            steel,
+        )
+        share = head.volume / (head.volume + stem.volume)
+        jam = Solid(
+            f"nut{i}",
+            "tube",
+            (nut.nut[0] / math.sqrt(3), nut.diameter / 2, nut.thin_nut),
+            (x + sign * (stem_end + nut.thin_nut / 2), 0.0, 0.0),
+            "x",
+            "steel",
+            steel,
+        )
+        rod.extend(
+            (
+                with_mass(head, share * end.mass),
+                with_mass(stem, (1 - share) * end.mass),
+                with_mass(jam, jam.mass * 0.8),
+            )
+        )
     return crank, rod
 
 
@@ -151,16 +192,19 @@ def assembly(
         if any(h.kind == "shoulder" for h in arm.link_of(j).hubs):
             bodies[parent] += hubs.shoulder_motors(arm).solids
         parent, at = j.link, arm.link_of(j).end
-    rod_y = hubs.layout(arm).rod_y
+    layout = hubs.layout(arm)
     for i, j in enumerate(arm.joints):
         if not j.drive:
             continue
         d, base, mid = j.drive, arm.joints[i - 2], arm.joints[i - 1]
         span = arm.link_of(mid).length
         crank, rod = drive_solids(arm, j, span)
-        crank_at = add(arm.link_of(base).end, (0.0, rod_y, 0.0))
-        # Rod planes in the crank frame: the -y one is its own, a second mirrors it.
-        planes = [0.0, -2 * rod_y][: d.rods]
+        crank_at = arm.link_of(base).end
+        pins = [
+            (x, y, z)
+            for (x, z), plane in zip(d.pins, (layout.rod_y, layout.outer_rod_y))
+            for y in (plane, -plane)
+        ]
         if closed:
             crank_body = f"{j.name}_crank"
             bodies[crank_body] = crank
@@ -172,17 +216,27 @@ def assembly(
             # Tree hinges first, then the loop closers: Newton wants the
             # articulation's joints contiguous.
             lugs = []
-            for n, plane in enumerate(planes):
+            for n, pin in enumerate(pins):
                 tag = "" if n == 0 else str(n + 1)
                 rod_body = f"{j.name}_rod{tag}"
-                bodies[rod_body] = rod
+                # Ball centres can differ slightly along the pin axis.
+                # Keep the stock tube parallel. Set the fork eye, nut and
+                # stem at the true plane instead of burying them in a shim.
+                y = math.copysign(layout.fork_planes[n // 2], pin[1])
+                dy = y - pin[1]
+                bodies[rod_body] = [
+                    replace(s, at=add(s.at, (0.0, dy, 0.0)))
+                    if s.name in ("eye1", "stem1", "nut1")
+                    else s
+                    for s in rod
+                ]
                 hinges.append(
                     Hinge(
                         f"{j.name}_pin{tag}",
                         crank_body,
                         rod_body,
                         mid.axis,
-                        (-d.crank, plane, 0.0),
+                        pin,
                     )
                 )
                 lugs.append(
@@ -191,8 +245,8 @@ def assembly(
                         rod_body,
                         j.link,
                         mid.axis,
-                        (span, 0.0, 0.0),
-                        (-d.crank, rod_y + plane, 0.0),
+                        (span, dy, 0.0),
+                        (pin[0], y, pin[2]),
                         closes=True,
                     )
                 )
@@ -203,15 +257,15 @@ def assembly(
                 replace(s, at=add(s.at, crank_at), name=f"crank_{s.name}")
                 for s in crank
             ]
-            for n, plane in enumerate(planes):
+            for n, pin in enumerate(pins):
                 tag = "" if n == 0 else str(n + 1)
-                at = add(crank_at, (-d.crank, plane, 0.0))
+                at = add(crank_at, pin)
                 bodies[base.link].append(lump(f"rod_half{tag}", half, at, d.material))
                 bodies[j.link].append(
                     lump(
                         f"rod_half{tag}",
                         half,
-                        (-d.crank, rod_y + plane, 0.0),
+                        pin,
                         d.material,
                     )
                 )
@@ -233,10 +287,17 @@ def sheets(arm: Arm) -> dict[str, tuple[int, "hubs.Sheet"]]:
 def mass_properties(parts: list[Solid]) -> tuple[float, Vec, list[list[float]]]:
     """Total mass, centre of mass and inertia tensor about it, body axes."""
     mass = sum(s.mass for s in parts)
-    com = tuple(sum(s.mass * s.at[k] for s in parts) / mass for k in range(3))
+    # Keep the visual boxes centred on their bounds, but use the cut
+    # profiles for gravity. Individual sheet inertias remain box estimates.
+    centres = [
+        s.sheet.to_link(s.sheet.sheet.centroid) if s.sheet else s.at for s in parts
+    ]
+    com = tuple(
+        sum(s.mass * at[k] for s, at in zip(parts, centres)) / mass for k in range(3)
+    )
     tensor = [[0.0] * 3 for _ in range(3)]
-    for s in parts:
-        d = [s.at[k] - com[k] for k in range(3)]
+    for s, at in zip(parts, centres):
+        d = [at[k] - com[k] for k in range(3)]
         dd = sum(x * x for x in d)
         for i in range(3):
             for j in range(3):
@@ -245,22 +306,42 @@ def mass_properties(parts: list[Solid]) -> tuple[float, Vec, list[list[float]]]:
     return mass, com, tensor  # type: ignore[return-value]
 
 
-def balance(arm: Arm, g: float = 9.81) -> tuple[float, float]:
-    """Peak torque k·a·b of the shoulder and elbow gravity springs, N·m.
+def gravity_moments(
+    arm: Arm, g: float = 9.81, *, closed: bool = True
+) -> tuple[float, float, float]:
+    """Lift amplitude and forearm x,z first moments in N·m at neutral wrist.
 
-    The shoulder spring carries the upper arm plus everything beyond the elbow
-    as a point mass there; the elbow spring, on the crank the rod keeps parallel
-    to the forearm, carries the forearm chain about the elbow (exact at straight
-    wrist pitch).
+    Each rod translates with its crank pin and spans along the upper arm.
+    The open tree puts half on the fixed turret, so compensate that model
+    using just the moving half. The real crank rotates with the forearm.
     """
-    bodies, _ = assembly(arm)
-    links = [arm.link_of(joint) for joint in arm.joints[1:]]
-    props = [mass_properties(bodies[joint.link]) for joint in arm.joints[1:]]
-    (m1, com1, _), upper = props[0], links[0]
-    distal = sum(m for m, _, _ in props[1:])
-    shoulder = g * (m1 * com1[0] + distal * upper.length)
-    elbow, along = 0.0, 0.0
-    for link, (m, com, _) in zip(links[1:], props[1:]):
-        elbow += g * m * (along + com[0])
-        along += link.length
-    return shoulder, elbow
+    bodies, _ = assembly(arm, closed=True)
+    props = {k: mass_properties(v)[:2] for k, v in bodies.items()}
+    upper = arm.links["upper_arm"]
+    m1, com1 = props["upper_arm"]
+    rods = sum(m for k, (m, _) in props.items() if k.startswith("elbow_flex_rod"))
+    distal = sum(props[j.link][0] for j in arm.joints[2:])
+    shoulder = g * (m1 * com1[0] + (distal + rods / 2) * upper.length)
+    x = z = dx = dz = 0.0
+    for j in arm.joints[2:]:
+        m, com = props[j.link]
+        x += m * (dx + com[0])
+        z += m * (dz + com[2])
+        end = arm.link_of(j).end
+        dx += end[0]
+        dz += end[2]
+    if closed:
+        mass, com = props["elbow_flex_crank"]
+        x += mass * com[0]
+        z += mass * com[2]
+    weight = rods / len(arm.drive.pins) * (1 if closed else 0.5)
+    for px, pz in arm.drive.pins:
+        x += weight * px
+        z += weight * pz
+    return shoulder, g * x, g * z
+
+
+def balance(arm: Arm, g: float = 9.81) -> tuple[float, float]:
+    """Peak lift and crank torque for independent vertical balance posts."""
+    shoulder, x, z = gravity_moments(arm, g)
+    return shoulder, math.hypot(x, z)

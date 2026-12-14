@@ -27,4 +27,6 @@ class ModelTest(unittest.TestCase):
         newton.eval_fk(model, model.joint_q, model.joint_qd, state)
         jaw = state.body_q.numpy()[-1][:3]
         self.assertAlmostEqual(jaw[0], ARM.reach - ARM.links["jaw"].length, places=3)
-        self.assertAlmostEqual(jaw[2], ARM.arm.shoulder_height, places=3)
+        self.assertAlmostEqual(
+            jaw[2], ARM.arm.shoulder_height + ARM.links["elbow_hub"].end[2], places=3
+        )

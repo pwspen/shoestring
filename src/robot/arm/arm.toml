@@ -1,7 +1,7 @@
 # The arm of hardware/arm.md. Schema: spec.py; bought parts: catalog.toml.
 # Metres, kilograms, newtons, rad/s; ranges in degrees. Values are estimates
-# unless a comment says datasheet. Zero pose: every link along +x at the height
-# of the lift axis. How a hub is built from these numbers is hubs.py's rule.
+# unless a comment says datasheet. Zero pose: both tubes point along +x,
+# with the roll axis above the elbow. How a hub is built from these numbers is hubs.py's rule.
 
 [arm]
 shoulder_height = 0.12  # base plate to the lift axis
@@ -9,6 +9,7 @@ bracket = 0.0264  # tube end to the pivot axis at a blade, ear or yoke hub
 clamp = 0.054  # a hub's reach into the tube: blade or spacers, three bolts 18 mm apart
 socket = 0.09  # elbow axis to the forearm tube's start: elbow core, then the printed hub
 anchor = 0.06  # gravity-balance spring attach radius a, on the lift ear and the crank
+anchor_angle = 14.65  # degrees above forearm for the crank balance attachment
 post = 0.167  # its post height b above the pivot: k·a·b = m·g·r, a·b as before
 sheet = "al6061"  # every flat part, 1/4 in
 bend_sheet = "al5052"  # the turret U, 3/16 in
@@ -50,7 +51,7 @@ tube = true
 hubs = [{ x = 0.0, kind = "shoulder" }, { x = 0.51, kind = "tongue" }]
 
 [links.elbow_hub]  # two ears on the elbow pin, printed core carrying the roll axle bearings
-end = [0, 0, 0]
+end = [0, 0, 0.060]  # roll axis above the pivot before folding
 hubs = [{ x = 0.0, kind = "fork" }]
 
 [links.forearm]  # printed hub on the roll axle; four servos clamped round the tube; yoke at the wrist
@@ -58,10 +59,10 @@ end = [0.5736, 0, 0]  # socket + tube + bracket
 tube = true
 hubs = [{ x = 0.0, kind = "socket" }, { x = 0.5736, kind = "yoke" }]
 parts = [  # forearm roll, wrist pitch, wrist roll, gripper; horns outward
-  { motor = "sts3215", at = [0.14, 0.0376, 0], axis = "y" },
-  { motor = "sts3215", at = [0.14, -0.0376, 0], axis = "-y" },
-  { motor = "sts3215", at = [0.14, 0, 0.0376], axis = "z" },
-  { motor = "sts3215", at = [0.14, 0, -0.0376], axis = "-z" },
+  { motor = "sts3215", at = [0.25, 0.0561, 0], axis = "y" },
+  { motor = "sts3215", at = [0.25, -0.0561, 0], axis = "-y" },
+  { motor = "sts3215", at = [0.25, 0, 0.0561], axis = "z" },
+  { motor = "sts3215", at = [0.25, 0, -0.0561], axis = "-z" },
 ]
 
 [links.carrier]  # wrist pitch carrier with the roll drum, between the yoke ears on a 5 mm pin
@@ -93,20 +94,28 @@ axis = [0, -1, 0]
 range = [-60, 120]
 motor = "gim8108"
 
-[[joints]]  # motor on the turret; a stirrup crank at the shoulder and a rod each side of the arm,
+[[joints]]  # motor on the turret; a stirrup crank at the shoulder and two mirrored pairs of rods
 # 5/16 in OD x 0.065 in wall 6061-T6. Drill both ends to 5 mm and tap M6 x 1.
 name = "elbow_flex"
 link = "elbow_hub"
 axis = [0, 1, 0]
-range = [15, 135]
+range = [15, 175]
 motor = "gim8108"
 [joints.drive]
 crank = 0.06
 rod = [0.0079375, 0.0046355]
-rod_end = 0.027
+engagement = 0.015
+phase = 20  # degrees from the rearward ray toward +z, second pair another 90°
+bridge = 0.100
+bridge_radius = 0.052
+bridge_angles = [220, 265, 310]
+journals = 8
+crank_discs = 4
+# Sleeve + shim totals either side of each 9 mm ball, plate first.
+crank_stacks = [[0.0025, 0.0005], [0.0035, 0.0035]]
+fork_stacks = [[0.009, 0.002], [0.0305, 0.0005]]
 material = "aluminium"
 rod_grade = "6061-T6"
-rods = 2
 
 [[joints]]  # 2:1 capstan from the forearm servo onto a ring on the elbow core, behind a series spring
 name = "forearm_roll"

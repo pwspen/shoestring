@@ -94,7 +94,7 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
     parser.add_argument(
         "--solver",
         choices=["featherstone", "kamino"],
-        default="featherstone",
+        default=None,
         help="sim: kamino simulates closed loops such as the arm's elbow rod itself "
         "(GPU recommended)",
     )
@@ -191,8 +191,9 @@ def sim(args: argparse.Namespace) -> None:
     robot = robots.load(args.robot)
     viewer = open_viewer(args)
     simulate = robot.sim or SimBus
-    bus = simulate(robot, payload=args.payload, viewer=viewer, solver=args.solver)
-    print(f"Physics: {args.solver} on {bus.device}")
+    solver = args.solver or robot.solver
+    bus = simulate(robot, payload=args.payload, viewer=viewer, solver=solver)
+    print(f"Physics: {solver} on {bus.device}")
     try:
         control_loop(bus, bus.read, bus.send, args)
     finally:
@@ -202,10 +203,18 @@ def sim(args: argparse.Namespace) -> None:
 
 def cad(argv: list[str]) -> None:
     """Compile the arm spec to a SolidCraft command script."""
-    from robot.arm import cad, spec
+    from robot.arm import cad, clearance, spec
 
     path = Path(argv[0]) if argv else Path("build/arm.json")
     arm = spec.load()
+    gaps = clearance.sweep(arm)
+    for pair, gap in sorted(gaps.items(), key=lambda item: item[1]):
+        print(f"{pair}: {gap:.2f} mm sampled gap")
+    if min(gaps.values()) <= 0:
+        sys.exit("Elbow clearance check failed. Review the indicated envelopes.")
+    print(
+        "Local checks only. See hardware/elbow.md for known fold collisions and pin loads."
+    )
     expect = cad.write(arm, path)
     print(f"{path}: {expect['bodies']} bodies, {expect['volume_mm3']:.0f} mm³ expected")
     print(

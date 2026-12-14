@@ -67,6 +67,27 @@ class Sheet:
         return self.area * self.thickness * self.density
 
     @property
+    def centroid(self) -> Point:
+        """First moments of the polygon and holes, neglecting corner fillets."""
+        area = mx = my = 0.0
+        if self.disc:
+            area = math.pi * (self.disc / 2) ** 2
+        else:
+            for p, q in zip(self.outline, self.outline[1:] + self.outline[:1]):
+                a = _cross(p, q) / 2
+                area += a
+                mx += a * (p[0] + q[0]) / 3
+                my += a * (p[1] + q[1]) / 3
+        if area < 0:  # some profiles are wound clockwise
+            area, mx, my = -area, -mx, -my
+        for h in self.holes:
+            a = math.pi * (h.diameter / 2) ** 2
+            area -= a
+            mx -= a * h.at[0]
+            my -= a * h.at[1]
+        return mx / area, my / area
+
+    @property
     def bounds(self) -> tuple[Point, Point]:
         if self.disc:
             r = self.disc / 2

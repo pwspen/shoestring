@@ -2,6 +2,7 @@
 import json
 import math
 import unittest
+from dataclasses import replace
 
 from robot.robots import arm
 from robot.robots.arm import ArmSim
@@ -35,7 +36,7 @@ class JointsTest(unittest.TestCase):
 
 class ArmSimTest(unittest.TestCase):
     def test_holds_centre_against_gravity(self) -> None:
-        bus = ArmSim(ROBOT, targets=lambda t: CENTRE)
+        bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver="featherstone")
         positions = run(bus, 1.5)
         for key, value in CENTRE.items():
             self.assertAlmostEqual(positions[key], value, delta=0.5, msg=key)
@@ -44,7 +45,9 @@ class ArmSimTest(unittest.TestCase):
         self.assertLess(abs(bus.torque[ARM.index["elbow_flex"]]), 0.5)
 
     def test_payload_loads_the_lift_motor(self) -> None:
-        bus = ArmSim(ROBOT, payload=1.0, targets=lambda t: CENTRE)
+        bus = ArmSim(
+            ROBOT, payload=1.0, targets=lambda t: CENTRE, solver="featherstone"
+        )
         run(bus, 1.5)
         load = bus.sync_read("Present_Load")
         self.assertEqual(set(load), set(bus.motors))
@@ -52,7 +55,7 @@ class ArmSimTest(unittest.TestCase):
         self.assertEqual(bus.sync_read("Torque_Limit")["shoulder_lift"], 340)
 
     def test_series_joints_follow_through_the_spring(self) -> None:
-        bus = ArmSim(ROBOT, targets=lambda t: CENTRE)
+        bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver="featherstone")
         goal = dict(CENTRE, **{"wrist_flex.pos": 40.0, "wrist_roll.pos": 30.0})
         bus.send(goal)
         positions = run(bus, 1.5)
@@ -63,9 +66,9 @@ class ArmSimTest(unittest.TestCase):
         self.assertGreater(math.degrees(bus.deflection[pitch]), 0.0)  # holding up
 
     def test_kamino_closes_the_rod_loop(self) -> None:
-        bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver="kamino")
+        bus = ArmSim(ROBOT, targets=lambda t: CENTRE)
         # The crank, then a pin and a lug hinge per rod.
-        self.assertEqual(len(bus.dof), len(ARM.joints) + 5)
+        self.assertEqual(len(bus.dof), len(ARM.joints) + 9)
         for _ in range(150):
             bus.step()
         q = bus.state.joint_q.numpy()
@@ -74,12 +77,49 @@ class ArmSimTest(unittest.TestCase):
         self.assertAlmostEqual(
             q[bus.dof["elbow_flex_crank"]], q[lift] - q[elbow], places=2
         )
-        self.assertAlmostEqual(math.degrees(q[elbow]), 75.0, delta=1.0)
-        self.assertGreater(bus.rod_force, 0.0)  # the rods pull the forearm up
-        self.assertIn("rod/force", bus.scalars())
+        self.assertAlmostEqual(math.degrees(q[elbow]), 95.0, delta=1.0)
+        self.assertTrue(bus.closed)
+        self.assertEqual(len(bus.rod_forces), 4)
+        self.assertGreater(bus.rod_forces[0], 0)
+        self.assertLess(bus.rod_forces[2], 0)
+        self.assertAlmostEqual(
+            bus.scalars()["rod/torque"], bus._crank_torque, delta=0.15
+        )
+
+    def test_kamino_transfers_torque_at_each_dead_centre(self):
+        # Start at each exact crossing, avoiding a long position-control transient.
+        for angle, inactive in ((90 - ARM.drive.phase, 2), (180 - ARM.drive.phase, 0)):
+
+            def posed(payload: float, closed: bool, device: str, degrees=angle):
+                fold = math.radians(degrees)
+                model = arm.model(payload, closed, device)
+                q = model.joint_q.numpy()
+                q[2] = fold
+                q[7] = q[1] - fold
+                q[8:12] = fold
+                q[12:] = -fold
+                model.joint_q.assign(q)
+                return model
+
+            bus = ArmSim(replace(ROBOT, model=posed))
+            for _ in range(100):
+                bus.step()
+            q = bus.state.joint_q.numpy()
+            self.assertAlmostEqual(math.degrees(q[2]), angle, delta=0.1)
+            self.assertAlmostEqual(q[7], q[1] - q[2], delta=0.001)
+            for pin, lug in zip(q[8:12], q[12:]):
+                self.assertAlmostEqual(pin, q[2], delta=0.001)
+                self.assertAlmostEqual(lug, -q[2], delta=0.001)
+            loads = bus.rod_forces
+            arms = bus.levers()
+            self.assertAlmostEqual(arms[inactive], 0, delta=0.0002)
+            active = 2 - inactive
+            torque = (loads[active] + loads[active + 1]) * arms[active]
+            self.assertGreater(abs(torque), 0.5)
+            self.assertAlmostEqual(torque, bus._crank_torque, delta=0.2)
 
     def test_read_catches_up_with_the_clock(self) -> None:
-        bus = ArmSim(ROBOT, targets=lambda t: CENTRE)
+        bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver="featherstone")
         positions, target = bus.read()
         self.assertEqual(target, CENTRE)
         self.assertEqual(set(positions), set(CENTRE))

@@ -54,23 +54,26 @@ def model(
 class ArmSim(SimBus):
     """SimBus plus what the arm's drivetrain does beyond its motors.
 
-    Kamino steps the rod drive as a real loop and reports the rod's load from
-    the loop's constraint; Featherstone takes the tree with the loop's masses
+    Kamino closes all four rods and reads each lug's constraint reaction.
+    Featherstone takes the tree with the loop's masses
     lumped on and gets the reaction applied analytically.
     """
 
     def __init__(self, robot: Robot, **options: Any) -> None:
         self.arm = ARM
-        self.springs = parts.balance(self.arm)  # shoulder, elbow k·a·b
-        self._estimated_force = 0.0  # tension in the elbow rod, the load cell's reading
+        options.setdefault("solver", robot.solver)
         super().__init__(robot, **options)
+        self.lift_balance, self.crank_x, self.crank_z = parts.gravity_moments(
+            self.arm, closed=self.closed
+        )
+        self._crank_torque = 0.0
         if self.closed:
             # Each lug joint's base is its rod, whose local +X points to the lug.
             # Kamino stores its three linear reactions in the joint frame.
             layout = self.solver._model_kamino.joints
             self.lugs = []
-            for name in ("elbow_flex_lug", "elbow_flex_lug2"):
-                if name not in self.dof:
+            for name in self.dof:
+                if not name.startswith("elbow_flex_lug"):
                     continue
                 lug = self.dof[name]
                 start = int(layout.kinematic_cts_offset.numpy()[lug])
@@ -84,8 +87,14 @@ class ArmSim(SimBus):
         tau = super()._joint_forces(motors)
         # Zero-free-length springs: k·a·b·cos(link angle from horizontal), lifting.
         lift, elbow = self.arm.index["shoulder_lift"], self.arm.index["elbow_flex"]
-        tau[lift] += self.springs[0] * math.cos(q[lift])
-        on_crank = -motors[elbow] + self.springs[1] * math.cos(q[lift] - q[elbow])
+        tau[lift] += self.lift_balance * math.cos(q[lift])
+        angle = q[lift] - q[elbow]
+        on_crank = (
+            -motors[elbow]
+            + self.crank_x * math.cos(angle)
+            - self.crank_z * math.sin(angle)
+        )
+        self._crank_torque = float(on_crank)
         if self.closed:
             # The crank turns with the forearm: positive raises it (negative fold).
             tau[elbow], tau[self.dof["elbow_flex_crank"]] = 0.0, on_crank
@@ -95,24 +104,30 @@ class ArmSim(SimBus):
             # joint would put it there.
             tau[elbow] = -on_crank
             tau[lift] += on_crank
-        # Rod force from the crank torque and the crank–rod angle (the fold angle).
-        drive = self.arm.joints[elbow].drive
-        if drive and not self.closed:
-            lever = drive.crank * math.sin(q[elbow])  # zero at the singular ends
-            self._estimated_force = on_crank / lever if abs(lever) > 1e-6 else math.nan
         return tau
 
     @property
-    def rod_force(self) -> float:
-        """Axial load in newtons over both rods, positive in tension at the lugs."""
+    def rod_forces(self) -> tuple[float, ...]:
+        """N, tension positive. Rigid redundant reactions depend on the solver."""
         if self.closed:
-            # The multipliers act on the follower (lug), opposite to the rod.
             lambdas = self.state.joint_lambdas.numpy()
-            return -float(sum(axis @ lambdas[rows] for rows, axis in self.lugs))
-        return self._estimated_force
+            return tuple(-float(axis @ lambdas[rows]) for rows, axis in self.lugs)
+        # Minimum-norm split for the optional tree approximation.
+        levers = self.levers()
+        denom = sum(a * a for a in levers)
+        return tuple(self._crank_torque * a / denom for a in levers)
+
+    def levers(self) -> tuple[float, ...]:
+        q = self.state.joint_q.numpy()
+        return self.arm.drive.arms(float(q[self.dof["elbow_flex"]]))
 
     def scalars(self) -> dict[str, float]:
-        return {"rod/force": self.rod_force}
+        loads = self.rod_forces
+        values = {
+            f"rod/{name}/force": f for name, f in zip(("A-", "A+", "B-", "B+"), loads)
+        }
+        values["rod/torque"] = sum(f * a for f, a in zip(loads, self.levers()))
+        return values
 
 
-ROBOT = Robot("arm", joints(ARM), model, sim=ArmSim)
+ROBOT = Robot("arm", joints(ARM), model, sim=ArmSim, solver="kamino")

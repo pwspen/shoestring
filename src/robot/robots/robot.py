@@ -81,6 +81,7 @@ class Robot:
     # Runs in the terminal before the loop is put under the supervisor, where
     # nothing may prompt: e.g. finding the arms' ports, with setup on first use.
     prepare: Callable[[], object] | None = None
+    solver: str = "featherstone"
 
     @property
     def index(self) -> dict[str, int]:

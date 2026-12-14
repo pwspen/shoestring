@@ -93,12 +93,12 @@ head = [0.008, 0.0035]
 lengths = [0.01, 0.012, 0.016, 0.02, 0.025, 0.03, 0.035, 0.04]  # of the shoulder
 mass_per_metre = 0.154
 
-[shoulder_bolts.s6]  # 6 mm shoulder, M5 thread: PHS6 rod-end pins
+[shoulder_bolts.s6]  # 6 mm shoulder, M5 thread: POS6 rod-end pins
 shoulder = 0.006
 thread = "m5"
 thread_length = 0.0095
 head = [0.01, 0.0045]
-lengths = [0.01, 0.012, 0.016, 0.02, 0.025, 0.03]
+lengths = [0.01, 0.012, 0.016, 0.02, 0.025, 0.03, 0.04]
 mass_per_metre = 0.222
 
 [shoulder_bolts.s8]  # 8 mm shoulder, M6 thread: 688 pins
@@ -113,6 +113,12 @@ mass_per_metre = 0.395
 bore = 0.0032
 outer = 0.006
 lengths = [0.003, 0.004, 0.005, 0.006, 0.008, 0.01, 0.012, 0.015, 0.016, 0.018, 0.02, 0.022, 0.025, 0.03, 0.035, 0.036, 0.04, 0.045, 0.05]
+material = "aluminium"
+
+[spacers.m6]  # pin sleeves
+bore = 0.0062
+outer = 0.010
+lengths = [0.002, 0.003, 0.004, 0.009, 0.030]
 material = "aluminium"
 
 [spacers.m8]  # round aluminium, 12 mm outer: sits on a 688 inner race only (outer race bore is 13.5)
@@ -147,14 +153,14 @@ diameter = 0.008
 lengths = [0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.1]
 mass_per_metre = 0.395
 
-[rod_ends.phs6]  # PHS6 male rod end, M6 thread; bore, ball width, housing width
+[rod_ends.pos6]  # POS6 male rod end, M6 thread; bore, ball width, housing width
 bore = 0.006
 ball_width = 0.009
 housing_width = 0.00675
-housing_outer = 0.019
+housing_outer = 0.018
 thread = "m6"
-centre_to_end = 0.03  # ball centre to the end of the thread, estimate
-mass = 0.027
+centre_to_end = 0.036  # VXB POS6 centre to tip, check both hands before cutting
+mass = 0.027  # estimate per steel end
 
 [sheets.al6061]  # 1/4 in 6061-T6, laser cut; every flat ear, crank and blade
 thickness = 0.00635

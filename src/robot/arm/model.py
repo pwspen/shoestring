@@ -31,7 +31,8 @@ def initial_q(arm: spec.Arm, hinges: list[parts.Hinge]) -> list[float]:
             lift, fold = q[arm.joints[i - 1].name], q[j.name]
             # The crank stays parallel to the forearm, the rod to the upper arm.
             q[f"{j.name}_crank"] = lift - fold
-            for tag in ("", "2")[: j.drive.rods]:
+            for i in range(2 * len(j.drive.pins)):
+                tag = str(i + 1) if i else ""
                 q[f"{j.name}_pin{tag}"] = fold
                 q[f"{j.name}_lug{tag}"] = -fold
     return [q[h.name] for h in hinges]

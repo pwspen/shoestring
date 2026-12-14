@@ -32,12 +32,9 @@ class SpecTest(unittest.TestCase):
         with self.assertRaisesRegex(spec.SpecError, "unknown link"):
             load_text(good.replace('link = "jaw"', 'link = "claw"'))
         with self.assertRaisesRegex(spec.SpecError, "two joints before"):
-            load_text(
-                good.replace(
-                    'name = "shoulder_pan"',
-                    'name = "shoulder_pan"\ndrive = { crank = 0.06, rod = [0.008, 0.006], rod_end = 0.027 }',
-                )
-            )
+            drive = good[good.index("[joints.drive]") :].split("[[joints]]")[0]
+            motor = '\nmotor = "gim8108"\n'
+            load_text(good.replace(drive, "").replace(motor, motor + drive, 1))
         with self.assertRaisesRegex(spec.SpecError, "expected 3 values"):
             load_text(good.replace("axis = [0, 0, 1]", "axis = [0, 1]", 1))
         with self.assertRaisesRegex(spec.SpecError, "unknown hub kind"):

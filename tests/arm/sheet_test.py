@@ -1,5 +1,6 @@
 import math
 import unittest
+from dataclasses import replace
 
 from robot.arm import sheet
 
@@ -20,6 +21,15 @@ class SheetTest(unittest.TestCase):
         holed = square(0.1, holes=(sheet.Hole((0.0, 0.0), 0.02),))
         self.assertAlmostEqual(holed.area, 0.01 - math.pi * 0.01**2)
         self.assertAlmostEqual(plain.mass, 0.01 * 0.006 * 2700)
+
+    def test_centroid_subtracts_holes_for_either_winding(self):
+        plate = square(0.1, holes=(sheet.Hole((0.03, 0.0), 0.02),))
+        removed = math.pi * 0.01**2
+        expected = -0.03 * removed / plate.area
+        self.assertAlmostEqual(plate.centroid[0], expected)
+        self.assertAlmostEqual(
+            replace(plate, outline=plate.outline[::-1]).centroid[0], expected
+        )
 
     def test_segments_alternate_arcs_and_lines(self):
         kinds = [s[0] for s in square(0.1, 0.01).segments()]

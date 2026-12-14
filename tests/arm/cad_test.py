@@ -14,8 +14,8 @@ class CadTest(unittest.TestCase):
         json.dumps(out)  # a batch file
         commands = [step["command"] for step in out["commands"]]
         self.assertEqual(
-            commands.count("component.create"), len(ARM.joints) + 4
-        )  # base, crank, two rods
+            commands.count("component.create"), len(ARM.joints) + 6
+        )  # base, crank, four rods
         # Materials per density: nominal ones plus one per lump with a set mass.
         created = [
             s["params"] for s in out["commands"] if s["command"] == "material.create"
@@ -41,15 +41,24 @@ class CadTest(unittest.TestCase):
         ]
         self.assertEqual(sorted(f["length"] for f in floor), [10.0, 2000.0])
         self.assertTrue(all(f["center"][:2] == [0.0, 0.0] for f in floor))
-        # Three GIMs as housing and boss; two tubes and two rods with their
-        # bores; the forearm hub's neck and cup (with its bore).
-        self.assertEqual(commands.count("solid.cylinder"), 6 + 4 * 2 + 1 + 2)
+        cylinders = sum(
+            1 + int(s.shape == "tube")
+            for ss in bodies.values()
+            for s in ss
+            if s.shape != "box"
+        )
+        self.assertEqual(commands.count("solid.cylinder"), cylinders)
         rods = {
             s["params"]["name"]: s["params"]["radius"]
             for s in out["commands"]
             if s["command"] == "solid.cylinder"
         }
-        for body in ("elbow_flex_rod", "elbow_flex_rod2"):
+        for body in (
+            "elbow_flex_rod",
+            "elbow_flex_rod2",
+            "elbow_flex_rod3",
+            "elbow_flex_rod4",
+        ):
             self.assertEqual(rods[f"{body}.rod"], 3.96875)
             self.assertEqual(rods[f"{body}.rod bore"], 2.31775)
         # Every sheet part is a sketch extruded once.
@@ -129,14 +138,16 @@ class CadTest(unittest.TestCase):
             self.assertIn("\nREAM\n", text)  # the 688 seat
         bom = cad.bom(ARM)
         self.assertIn(
-            "| rod 5/16 in OD × 0.065 in wall 6061-T6 tube, 480 mm, "
-            "drill both ends to 5 mm then tap M6 × 1 | 2 |",
+            "| rod 5/16 in OD × 0.065 in wall 6061-T6 tube, 468 mm, "
+            "drill both ends to 5 mm then tap M6 × 1 (one RH, one LH) | 4 |",
             bom,
         )
         self.assertIn("| blade | 2 |", bom)
-        self.assertIn("| journal_disc | 3 |", bom)
+        self.assertIn("| journal_disc | 8 |", bom)
         self.assertIn("| bearing 688 |", bom)
-        self.assertIn("| rod_end phs6 | 4 |", bom)
+        for hand in ("RH", "LH"):
+            self.assertIn(f"| POS6 male steel M6 × 1 {hand} | 4 |", bom)
+            self.assertIn(f"| M6 × 1 thin jam nut {hand} | 4 |", bom)
         self.assertIn("forearm_hub", bom.replace("socket_hub_", "forearm_hub") or "")
 
     def test_joints_sit_at_the_zero_pose(self):
@@ -147,8 +158,8 @@ class CadTest(unittest.TestCase):
         ]
         self.assertEqual(joints[1]["at"]["point"], [0.0, 0.0, 120.0])
         self.assertEqual(joints[2]["at"]["point"], [510.0, 0.0, 120.0])
-        self.assertEqual(joints[4]["at"]["point"], [1083.6, 0.0, 120.0])
-        # The crank turns on the lift axis in the rod's plane, beside the arm.
+        self.assertEqual(joints[4]["at"]["point"], [1083.6, 0.0, 180.0])
+        # The crank turns at the centre of the common lift axis.
         crank = next(j for j in joints if j["name"] == "elbow_flex_crank")
         self.assertEqual(crank["at"]["point"][0], 0.0)
-        self.assertLess(crank["at"]["point"][1], -30.0)
+        self.assertEqual(crank["at"]["point"][1], 0.0)

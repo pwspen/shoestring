@@ -24,7 +24,7 @@ Six joints plus gripper, roll-pitch-roll spherical wrist:
 |---|---|---|---|
 | 1 | shoulder pan | GIM8108 | direct |
 | 2 | shoulder lift | GIM8108 | direct |
-| 3 | elbow | GIM8108 on the shoulder turret | two aluminium push-pull rods beside the upper arm |
+| 3 | elbow | GIM8108 on the shoulder turret | four aluminium push-pull rods beside the upper arm |
 | 4 | forearm roll | STS3215 on the forearm turret | 2:1 capstan onto a ring on the elbow core; the forearm turns on an 8 mm axle in two 688s |
 | 5 | wrist pitch | STS3215 on the forearm turret | 2:1 tendon loop to the carrier, see [wrist.md](wrist.md) |
 | 6 | wrist roll | STS3215 on the forearm turret | 1:1 tendon loop routed over the pitch axis, coupled to pitch in software |
@@ -122,52 +122,18 @@ Drum rules (one parametric generator, build123d or CadQuery, in `src/`):
   creeps).
 - Loads concentrate into metal: GIM8108 mounts on 3–4 mm aluminium plate
   (also the heatsink), heat-set inserts or through-bolts for anything torqued.
-  Every pin runs in aluminium ears in double shear, see Brackets below.
+  The rod-end pins are cantilevered, see [elbow checks](elbow.md).
 
-### Elbow: push-pull rod
+### Elbow drive
 
-A tendon loop drives both ways with one motor, but only with permanent
-preload (≥ half the peak working tension), which is exactly what creeps in
-PETG and UHMWPE. A rod carries both signs of load with no preload, no wrap
-friction, and one inline load cell gives two-way elbow torque directly.
-Geometry: a parallelogram beside the upper arm. Equal cranks (r ≈ 60 mm) at
-the motor and elbow axes, rod length equal to the tube's pivot-to-pivot
-length, rod running parallel to the tube in the plane of elbow motion on the
-side the forearm folds away from. The ratio is exactly 1:1 at every angle,
-so the GIM8108 encoder is the elbow encoder; only rod compliance (known from
-the rod's load cell) separates them. The spec allows 15–135° of flexion from
-straight. The pins lie on the forearm centreline in side view, so the
-transmission reaches dead centre at 0° and 180°.
+Four push-pull rods make two mirrored parallelograms phased 90° apart.
+They transmit both signs of torque without tendon preload. The crank tracks
+the absolute forearm angle 1:1. The elbow opens from 5° to 165° (175° to 15°
+of flexion from straight). Moving the roll axis 60 mm above the pivot in
+the extended pose lets the forearm fold underneath the upper arm.
 
-- Two rods, one each side of the arm on a stirrup crank (see Brackets).
-  Order two **480 mm** lengths of **5/16 in OD × 0.065 in wall 6061-T6** tube.
-  Each bare tube weighs ≈ 42 g. CAD and simulation use the nominal stock
-  diameters (7.9375 mm OD, 4.6355 mm ID) along the full length.
-  Drill both ends to 5 mm diameter, deep enough to tap M6 × 1 for 15 mm
-  of full thread engagement. Allow extra depth for the tap lead.
-- Ends: PHS6 M6 rod ends (≈ 27 g) threaded ≈ 15 mm into the tapped tube
-  with a lock nut and washer, light torque so the 1 mm wall cannot split;
-  the nuts set the rod length. Rod ends, not clevises: the rod must be free
-  to find its plane, and the shoulder plates sit 0.2 mm off the lugs'
-  planes. No epoxy anywhere in the arm.
-- **Compression near extension needs a torque limit.** With equal sharing,
-  each rod carries τ/(2·r·sinθ), where θ is flexion. At 15 N·m this rises
-  from 250 N at 30° to 483 N at 15°. The 22 N·m motor peak gives 708 N
-  at 15°. Both 15° loads exceed the ideal pinned-pinned Euler estimate
-  of 451 N per rod (E ≈ 69 GPa, 510 mm pin to pin, uniform tube).
-  A fixed 15 N·m cap is insufficient. Set a lower, angle-dependent
-  compression limit with allowance for imperfections, unequal loading
-  and impacts before operating near extension.
-- The rod is mostly in tension (orient the forearm lug so gravity pulls it)
-  but pushing down, braking and overhead poses put it in compression; do
-  not rely on tension-only.
-- A 20 kg tension/compression load cell in one rod, or a strain gauge on
-  it, measures elbow torque in both directions; with two rods it reads half,
-  and the stirrup's stiffness decides how equal the halves are.
-- Elbow range window: aim the lug so the elbow runs ≈ 165° (nearly straight)
-  to ≈ 45°; fully straight would sit on the singular end.
-
-Fallback if range turns out insufficient: the capstan below.
+See [elbow geometry, loads and assembly](elbow.md) for the pin stacks,
+adjustment sequence, clearance sweep, cost and checks before fabrication.
 
 ### Elbow capstan (fallback)
 
@@ -207,9 +173,9 @@ files, the bill of materials, the simulator and the tools' figures.
 Standard stock: 1.5 × 0.035 in 6061 tube, 5/16 × 0.065 in 6061-T6 tube for
 the elbow rods, 2 mm UHMWPE, 625 and 688 bearings (one 16 mm seat) plus one
 6808, M3 socket screws, shoulder bolts with 5, 6 and 8 mm shoulders (M4, M5,
-M6 threads), M3 and M8 round aluminium spacers, M6 aluminium hex standoffs,
-PHS6 rod ends, 1/4 in 6061-T6 sheet for every flat part, 3/16 in for one
-disc and 3/16 in 5052 for the one bent one.
+M6 threads), M3, M6 and M8 round aluminium spacers, M6 aluminium hex standoffs,
+POS6 steel male ends in both hands, 1/4 in 6061-T6 sheet for flat parts
+and 3/16 in 5052 for the bent turret.
 
 ## Brackets and assembly
 
@@ -230,24 +196,14 @@ the tap drill and tapped by the cutter.
   torque. At the shoulder two ears sandwich the tube outside, bolted through
   the same three holes; at the elbow two small straps do. A laser-cut jig
   registered on the tube end places the holes.
-- **Shoulder hub and the symmetric stack.** The lift and elbow motors mirror
-  each other across the arm's centre plane, boss faces ≈ 51 mm out. On +y the
-  lift ear carries a spool of four Ø48/Ø40 discs up to the lift motor's boss
-  (6 × M3 on Ø25 on the Ø50 boss, datasheets/; the 8 × M3 on Ø92 is the
-  housing mount); the spool's bolts are tightened through head pockets in
-  the ear, and the ear bolts to the first disc on a Ø36 circle. 22 N·m
-  through six M3s at 12.5 mm radius is ≈ 300 N each in shear. The motors are
-  not hollow, so no axle can pass through them; each output carries its own
-  radial load.
-- **Stirrup crank, two rods.** The elbow crank is a pair of plates: the −y
-  one bolts to the elbow motor through a 3/16 in disc, the +y one is a ring
-  on a 6808 thin-section bearing round the spool's outer three discs, and two
-  M6 aluminium standoffs behind the lift axis, 42 mm out, tie them into one
-  crank. The arm never points within 30° of the standoffs over the elbow's
-  range. Each plate's tail carries a rod end on a tapped M5 pin; the two
-  rods run either side of the arm to the fork ears' tails, so the elbow hub
-  and both motor outputs see no yaw couple and each rod carries half the
-  force.
+- **Shoulder hub.** The lift boss is at +82.55 mm and the elbow boss
+  at −81.75 mm across the arm. The lift ear carries a Ø48 disc and eight
+  Ø40 journal discs. The 6808 bearing carries the ring on the journal.
+  The other crank plate bolts through four Ø48 discs to the elbow boss.
+  Check bolt engagement and runout on the actual stacks.
+- **Stirrup crank.** Three 100 mm M6 aluminium standoffs on a 52 mm
+  radius tie the two plates together below the arm sweep. Each plate
+  carries one inward and one outward facing pin. See [elbow](elbow.md).
 - **Turret:** a bent 3/16 in 5052 U on the pan motor's boss; the lift and
   elbow motors bolt to its sides by their front faces, outputs inward,
   drivers on their backs. The lift ear tip clears the base plate by ≈ 6 mm at
@@ -255,13 +211,9 @@ the tap drill and tapped by the cutter.
 - **Elbow:** the upper arm's blade is the tongue; the elbow hub is the fork,
   two 1/4 in ears each seating one 688, on an 8 mm shoulder bolt clamped to
   the blade through 20 mm spacers, which also keep the ears 2 mm outside the
-  upper-arm tube as the elbow folds. Each ear's tail is a rod lug, M5 tapped
-  for its rod end's pin; the rod ends ride outboard of the ears, which sets
-  the rods' planes (≈ 34.5 mm either side of the arm), and the crank plates
-  at the shoulder land within 0.2 mm of them, which a rod end's misalignment
-  swallows. A printed PETG core between the ears, in compression under four
-  M3 through-bolts, carries the forearm roll bearings and the roll drum
-  ring.
+  upper-arm tube as the elbow folds. Both lug pins project outwards to
+  clear the through-pin. Four M3 bolts clamp a printed PETG core between
+  the ears. The core carries the offset roll bearings and roll drum.
 - **Forearm roll:** an 8 mm shoulder bolt along the forearm axis, head in
   the core, two 688s 20 mm apart in the core, thread into a nut captured in
   the forearm's printed hub, which cups the tube end with two cross bolts.
@@ -270,7 +222,7 @@ the tap drill and tapped by the cutter.
 - **Wrist:** two yoke ears bolt through the forearm's tube end on 36 mm
   spacers, each seating a 625; the carrier turns on a 5 mm shoulder bolt
   clamped to it.
-- **Servo turret:** the four forearm servos clamp round the tube 140 mm
+- **Servo turret:** the four forearm servos clamp round the tube 250 mm
   past the elbow axis, horns outward; the roll servo's capstan reaches the
   ring on the elbow core, the others' tendons run along the tube outside.
 - Expect PETG parts to be the sacrificial ones after a collision; the sheet,
@@ -287,14 +239,12 @@ load, play and friction do.
 | **688 / F688** (8×16×5) on 8 mm shoulder bolts (M6 thread) | elbow pin (one per fork ear), forearm roll axle (two in the core) |
 | **625 / F625** (5×16×5) on 5 mm shoulder bolts (M4 thread) | wrist pitch, pinions, roll idlers, gravity-balance pulleys, gripper jaws and pulley, tensioners |
 | **6808** (40×52×7), the one exception | the +y crank ring on the lift hub's disc journal |
-| PHS6 rod ends, bought complete | elbow rods, on 6 mm shoulder bolts (M5 thread) tapped into the crank plates and the lugs |
+| POS6 male rod ends, four per thread direction | elbow rods, on 6 mm shoulder bolts (M5 thread) tapped into the crank plates and the lugs |
 
 - **Why 5 and 8 mm:** both are hobby standards (printer rod and bearings),
   and a ball bearing's capacity comes from its OD, not its bore: a 625
   (C0 ≈ 0.67 kN, catalogue) matches a 688, and the two share a 16 mm seat.
-  At 30° flexion and peak motor torque, ≈ 365 N per ear gives an estimated
-  80 MPa bending stress on the 8 mm pin over the spacer, versus ≈ 300 MPa
-  on a 5 mm pin. Loads increase closer to extension (see Elbow above).
+  Check pin bending for the [four-rod load cases](elbow.md).
 - **Seats in aluminium, reamed:** laser cuts hold ≈ ±0.13 mm, so a seat is
   cut 0.2 mm under and hand-reamed to 16 H7 (a hand reamer in a slow drill,
   with oil, is fine in 1/4 in); the bearing slides in and Loctite 641 holds
@@ -330,12 +280,12 @@ Assembly rules:
   the elbow is driven through the rod lug, pinions through the spring tab
   bolted to the printed pinion. A set screw on a 5 mm flat would hold only
   ≈ 1 N·m (estimate), under STS3215 stall.
-- Plain ABEC-1 ZZ bearings are enough. ≈ $50–80 for every bearing, pin and
-  rod end in the arm (estimate), most of it the 6808s and rod ends.
+- Plain ABEC-1 ZZ bearings are sufficient for the intended speeds.
+  Price the rod ends and pins separately using the generated BOM.
 
 Tools, end state: 3D printer, hex drivers, a drill with the laser-cut jig
 (three M3 holes per tube end), 16 mm and 8 mm H7 hand reamers, Loctite 641,
-a 5 mm drill bit and M6 × 1 tap for the rod tubes, soldering iron for
+a 5 mm drill bit and RH/LH M6 × 1 taps for the rod tubes, soldering iron for
 heat-set inserts. The arm uses no epoxy. Ordering the rods cut to length
 and the main tubes at stock length avoids a hacksaw. Board connectors with
 pre-made leads avoid crimping once the PCB exists. An ST-Link is needed
@@ -380,41 +330,37 @@ the GIM8108-8's ≈ 7.5 N·m continuous (thermal, so mount to aluminium) and
 | 0.5 m | ≈ 1.5 kg | ≈ 4.5 kg |
 | 1.0 m | ≈ 0.75 kg | ≈ 2.2 kg |
 
-Without the springs subtract the self-weight, ≈ 8.5 N·m at full stretch,
-which is more than the continuous rating: the balance is not optional.
-
 ### Gravity balance (in v1)
 
-Moving mass is ≈ 1.6 kg (two 130 g tubes, four servos, the 1/4 in ears and
-blades, the elbow hub, wrist and hand, summed from the solids
-`src/robot/arm/arm.toml` describes); its torque at full horizontal stretch is
-≈ 8.5 N·m, above the lift motor's 7.5 N·m continuous rating. Going from
-20 × 4 mm bar to 1/4 in sheet added ≈ 0.5 kg, mostly the fork ears, the
-crank and the lift ears; pocketing them is the first place to look if that
-matters. Two zero-free-length springs on the turret cancel it at every angle
-(see [gravity-balance.plot.json](gravity-balance.plot.json)):
+The model estimates 4.80 kg overall, including the turret and pan motor.
+The bodies above the turret total 2.79 kg, including the crank and rods.
+With both tubes horizontal at the design datum the gravity moment about
+the shoulder is about 9.82 N·m. The two turret motors share this load.
+The datum is outside the operating range.
 
-- A spring from a point at distance a on the link to a post at height b
-  directly above the pivot gives torque k·a·b·sin θ, the same shape as
-  gravity's m·g·r·sin θ; with k·a·b = m·g·r they cancel everywhere. Zero
-  free length is realised with a cable over a small pulley at the post to an
-  extension spring anchored further along the turret, pretension adjustable.
-- **Shoulder spring** on the lift ear's anchor hole: balances the upper arm
-  plus everything beyond the elbow as a point mass there, ≈ 6.1 N·m; with
-  a = 60 mm (so the ear clears the turret base at −60°) and b = 167 mm,
-  k ≈ 0.61 N/mm, peak ≈ 140 N.
-- **Elbow spring** on the elbow motor's crank at the shoulder: the
-  parallelogram keeps that crank parallel to the forearm, so the same
-  geometry on the crank balances the forearm and hand (≈ 2.4 N·m,
-  k ≈ 0.24 N/mm) with nothing added to the arm. This is a reason to keep
-  the 1:1 rod drive.
+At neutral wrist, use the two independent moments from `parts.gravity_moments`.
+A vertical balance post at height b and anchor radius a gives an ideal
+zero-free-length spring a torque amplitude k·a·b. With a = 60 mm and
+b = 167 mm, the nominal settings are
+
+- **Lift** balances the upper arm, rod translation and the mass carried at
+  the elbow. Peak 7.24 N·m, k ≈ 0.723 N/mm.
+- **Crank** balances the offset forearm, crank and rotating component of
+  the rods. At forearm elevation φ the torque is approximately
+  2.579 cos φ − 0.673 sin φ N·m. Peak 2.66 N·m, k ≈ 0.266 N/mm.
+  The crank attachment is 14.65° above the forearm in its own frame.
+
+See the [lift calculation](gravity-balance.plot.json). These are ideal
+compensation torques in simulation. Physical springs, routing, post
+actuators and their masses are outside this model.
+
 - Anchors in aluminium only: the springs load the structure permanently.
   Tune by reading near-zero holding current with each link horizontal.
 - Balances the arm's own weight only; payload and inertia still cost torque
   (by design). A balanced arm floats when unpowered: plan a park pose.
 
-Continuous payload at full stretch rises from nothing to ≈ 0.65 kg, and the
-lift motor runs cool when parked extended.
+The payload figures are static torque estimates. Verify holding current,
+thermal limits and residual balance under load.
 
 For comparison, a 12 V SO-101 holds ≈ 0.3 kg at its 0.2 m mid reach:
 this arm is roughly 10× in payload × distance with 2.5× the reach.

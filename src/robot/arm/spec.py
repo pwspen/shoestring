@@ -94,10 +94,32 @@ class Drive:
 
     crank: float  # crank and lug radius
     rod: tuple[float, float]  # tube outer and inner diameter
-    rod_end: float  # mass of each rod-end bearing
+    engagement: float  # male thread inside each tube end
+    phase: float
+    bridge: float
+    bridge_radius: float
+    bridge_angles: tuple[float, float, float]
+    journals: int
+    crank_discs: int
+    crank_stacks: tuple[tuple[float, float], tuple[float, float]]
+    fork_stacks: tuple[tuple[float, float], tuple[float, float]]
     material: str = "carbon"
     rod_grade: str = ""  # stock grade for purchasing
-    rods: int = 1  # one rod on the -y side, or a pair on a stirrup crank
+
+    @property
+    def pins(self) -> tuple[tuple[float, float], ...]:
+        """Crank and fork holes in the x,z plane, inner then outer."""
+        a = math.radians(self.phase)
+        x, z = -self.crank * math.cos(a), self.crank * math.sin(a)
+        return (x, z), (z, -x)
+
+    def arms(self, fold: float) -> tuple[float, ...]:
+        """Signed moment arms in pin order, metres, two sides per phase."""
+        return tuple(
+            z * math.cos(fold) - x * math.sin(fold)
+            for x, z in self.pins
+            for _ in range(2)
+        )
 
 
 @dataclass(frozen=True)
@@ -124,6 +146,7 @@ class General:
     clamp: float  # how far a hub reaches into the tube, three bolts along it
     socket: float  # elbow axis to the forearm tube's start
     anchor: float  # gravity spring attach radius a on the lift ear and crank
+    anchor_angle: float
     post: float  # its post height b above the pivot
     sheet: str  # the catalog sheet every flat part is cut from
     bend_sheet: str  # the one for bent parts
@@ -171,9 +194,13 @@ class Arm:
         return self.links[joint.link]
 
     @property
+    def drive(self) -> Drive:
+        return next(j.drive for j in self.joints if j.drive)
+
+    @property
     def reach(self) -> float:
         """Shoulder axis to fingertips with every link stretched along +x."""
-        return sum(self.link_of(joint).length for joint in self.joints[1:])
+        return sum(self.link_of(joint).end[0] for joint in self.joints[1:])
 
     @property
     def jaw_open(self) -> float:

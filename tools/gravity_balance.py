@@ -7,6 +7,7 @@ spring torque on each motor. Numbers come from robot.arm.spec and parts.
 """
 
 import json
+import math
 import os
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -19,10 +20,12 @@ FOREARM_CHAIN = [ARM.link_of(j) for j in ARM.joints[2:]]
 
 PARAMS = {
     "L1": ARM.links["upper_arm"].length,
-    "L2": sum(link.length for link in FOREARM_CHAIN),
+    "L2": sum(link.end[0] for link in FOREARM_CHAIN),
+    "offset": ARM.links["elbow_hub"].end[2],
+    "pins": ARM.drive.pins,
+    "phase": math.radians(ARM.arm.anchor_angle),
+    "range": ARM.joints[ARM.index["elbow_flex"]].range,
     "r1": parts.mass_properties(BODIES["upper_arm"])[1][0],
-    "r2": SPRINGS[1]
-    / (9.81 * sum(parts.mass_properties(BODIES[j.link])[0] for j in ARM.joints[2:])),
     "K1": SPRINGS[0],  # k·a·b of each spring, N·m
     "K2": SPRINGS[1],
     "a": ARM.arm.anchor,
@@ -48,17 +51,15 @@ PAGE = r"""<!doctype html>
   <label>Shoulder angle (upper arm from horizontal): <b id="v1"></b></label>
   <input id="s1" type="range" min="-60" max="120" value="15">
   <label>Elbow angle (between upper arm and forearm): <b id="v2"></b></label>
-  <input id="s2" type="range" min="45" max="165" value="150">
+  <input id="s2" type="range" value="150">
   <label><input id="springs" type="checkbox" checked> springs attached</label>
   <label><input id="anim" type="checkbox"> animate</label>
   <table id="t"></table>
-  <p>Grey: links and rod. Orange: elbow motor crank, a bar through the
-  shoulder axis. Blue: shoulder spring from the upper arm. Green: elbow spring
+  <p>Grey links and two pairs of rods. Orange elbow crank. Blue: shoulder spring from the upper arm. Green: elbow spring
   from the crank's forward end. Both cables run over pulleys on one post.</p>
 </aside>
 <script>
-const {L1, L2, r1, r2, K1, K2, a, b} = __PARAMS__;  // see PARAMS below
-const r = 0.06;                 // crank radius
+const {L1, L2, r1, K1, K2, a, b, pins, offset, phase, range} = __PARAMS__;
 const k1 = K1 / (a * b), k2 = K2 / (a * b);
 
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
@@ -87,26 +88,27 @@ function spring(p, q, col) {   // zigzag between two points
 
 function draw(phi1Deg, elbowDeg, springs) {
   const phi1 = phi1Deg * Math.PI / 180;
-  const phi2 = phi1 + Math.PI - elbowDeg * Math.PI / 180;  // forearm absolute angle
+  const phi2 = phi1 - Math.PI + elbowDeg * Math.PI / 180;  // forearm absolute angle
   ctx.clearRect(0, 0, cv.width, cv.height);
 
   const P = [0, 0], T = [0, b];
-  const E = add(P, phi1, L1), H = add(E, phi2, L2);
-  const C = add(P, phi2 + Math.PI, r), D = add(E, phi2 + Math.PI, r);  // rod ends
-  const A1 = add(P, phi1, a), A2 = add(P, phi2, a);                     // spring attachments
+  const E = add(P, phi1, L1), F = add(E, phi2 + Math.PI/2, offset), H = add(F, phi2, L2);
+  const A1 = add(P, phi1, a), A2 = add(P, phi2 + phase, a);
   const anchor1 = [-0.22, b + 0.02], anchor2 = [-0.22, b - 0.03];
 
   // turret and post
   ctx.fillStyle = '#ddd'; ctx.fillRect(OX - 110, OY + 40, 220, 30);
   line([0, -0.1], T, 10, '#bbb');
   // links and rod
-  line(P, E, 9, '#888'); line(E, H, 8, '#888');
-  line(C, D, 4, '#555');
-  line(P, add(P, phi2, a + 0.01), 5, '#e80');  // crank bar through the axis
-  line(P, C, 5, '#e80');
-  line(E, D, 5, '#888');
-  dot(P, 7, '#333'); dot(E, 6, '#333'); dot(C, 4, '#333'); dot(D, 4, '#333');
-  dot(add(E, phi2, r2), 6, '#444'); dot(add(P, phi1, r1), 6, '#444');
+  line(P, E, 9, '#888'); line(E, F, 8, '#888'); line(F,H,8,'#888');
+  line(P, A2, 5, '#e80');
+  for (const [x,z] of pins) {
+    const angle = phi2 + Math.atan2(z,x), r = Math.hypot(x,z);
+    const C = add(P, angle, r), D = add(E, angle, r);
+    line(C, D, 4, '#555'); line(P, C, 5, '#e80'); line(E, D, 5, '#888');
+    dot(C,4,'#333'); dot(D,4,'#333');
+  }
+  dot(P, 7, '#333'); dot(E, 6, '#333'); dot(add(P, phi1, r1), 6, '#444');
   if (springs) {
     line(A1, T, 2, '#36c'); spring(T, anchor1, '#36c'); dot(A1, 4, '#36c');
     line(A2, T, 2, '#2a7'); spring(T, anchor2, '#2a7'); dot(A2, 4, '#2a7');
@@ -120,8 +122,8 @@ function draw(phi1Deg, elbowDeg, springs) {
   // torques (N·m), positive = lifting
   const tg1 = K1 * Math.cos(phi1);
   const ts1 = springs ? k1 * a * b * Math.cos(phi1) : 0;
-  const tg2 = K2 * Math.cos(phi2);
-  const ts2 = springs ? k2 * a * b * Math.cos(phi2) : 0;
+  const tg2 = K2 * Math.cos(phi2 + phase);
+  const ts2 = springs ? k2 * a * b * Math.cos(phi2 + phase) : 0;
   const f = x => x.toFixed(2);
   const row = (n, v, cls = '') => `<tr><td>${n}</td><td class="${cls}">${v}</td></tr>`;
   document.getElementById('t').innerHTML =
@@ -137,12 +139,13 @@ function draw(phi1Deg, elbowDeg, springs) {
 
 const s1 = document.getElementById('s1'), s2 = document.getElementById('s2');
 const sp = document.getElementById('springs'), an = document.getElementById('anim');
+s2.min = 180 - range[1]; s2.max = 180 - range[0]; s2.value = 150;
 let t = 0;
 function frame() {
   if (an.checked) {
     t += 0.012;
     s1.value = 30 + 60 * Math.sin(t);
-    s2.value = 105 + 55 * Math.sin(0.7 * t + 1);
+    s2.value = (+s2.max + +s2.min)/2 + (s2.max - s2.min)/2 * Math.sin(0.7 * t + 1);
   }
   document.getElementById('v1').textContent = s1.value + '°';
   document.getElementById('v2').textContent = s2.value + '°';

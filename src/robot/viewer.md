@@ -47,14 +47,13 @@ While it runs it writes its stream address and its local page to
 the file on exit. Runs use it only if its port answers, so a file left by a
 crash is ignored.
 
-The web viewer page doesn't know where its data is: open it as
-
-```
-http://HOST:PORT/?url=rerun+http://HOST:GRPC_PORT/proxy
-```
-
-with the host and both ports as exo publishes them (`https` and `rerun+https`
-on the tailnet). rerun's gRPC server only answers browsers on localhost and
+rerun's web viewer page doesn't know where its data is; it needs
+`?url=rerun+http://HOST:GRPC_PORT/proxy`. So the service runs rerun's page on
+an internal port behind a small front on `$PORT` (`front()`). A bare `/`
+gets a page that rewrites itself to `/?url=` with the scheme and host the
+browser used and `$GRPC_PORT`; everything else is passed through. The plain
+address, such as exo's open button on the tailnet, shows the live stream. It
+relies on exo publishing each port under its own number. rerun's gRPC server only answers browsers on localhost and
 rerun.io, so the service also allows `https://*.ts.net:*`, the tailnet's
 pages. A chat's `preview` task runs the same server on the chat's own ports;
 the preview tool reports them.

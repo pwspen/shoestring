@@ -4,18 +4,15 @@ import json
 import math
 import shlex
 import subprocess
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING
 
+from lerobot.motors import MotorCalibration
 from lerobot.teleoperators.so_leader import SO101Leader, SO101LeaderConfig
 
-from robot.robots import so100
+from robot.robots import so100, so101
 from robot.robots.robot import Robot
-
-if TYPE_CHECKING:
-    from robot.sim import Targets
 
 
 def _saved_config() -> Path:
@@ -54,39 +51,67 @@ def leader_port(port: str | None) -> str:
     )
 
 
-# SO-101 new-calibration URDF axes in the extended frame: pan about -Z,
-# lift/elbow/pitch about +Y, tool roll about -X. The arm folds about +Y.
-DIRECTION = {
-    "shoulder_pan": -1,
-    "shoulder_lift": -1,
-    "elbow_flex": 1,
-    "wrist_flex": -1,
-    "wrist_roll": -1,
-}
+def leader_pose(
+    raw: Mapping[str, float], calibration: Mapping[str, MotorCalibration]
+) -> dict[str, float]:
+    """Homed STS3215 counts to SO-101 URDF radians. The servo has already
+    applied the saved homing offset. Only the jaw uses the recorded travel."""
+    pose = {}
+    for name in (*so101.LIKE_ARM, "gripper"):
+        reading, cal = raw[name], calibration[name]
+        if not math.isfinite(reading):
+            raise ValueError(f"Invalid SO-101 reading for {name}")
+        if name == "gripper":
+            if cal.range_max <= cal.range_min:
+                raise ValueError("Invalid SO-101 gripper calibration")
+            fraction = (reading - cal.range_min) / (cal.range_max - cal.range_min)
+            if cal.drive_mode:
+                fraction = 1 - fraction
+            pose[name] = so101.JAW_OPEN * min(1.0, max(0.0, fraction))
+        else:
+            angle = (reading - 2047) * math.tau / 4095
+            pose[name] = -angle if cal.drive_mode else angle
+    return pose
 
 
-def arm_targets(robot: Robot, action: dict[str, float]) -> dict[str, float]:
-    """Match calibrated endpoints and centres. The extra roll stays neutral."""
+def arm_targets(robot: Robot, pose: dict[str, float]) -> dict[str, float]:
+    """Invert the link alignment before applying the big arm's stops."""
     goals = {}
     for joint in robot.joints:
-        key = f"{joint.name}.pos"
+        name = joint.name
         lo, hi = joint.range
-        if joint.name == "forearm_roll":
-            value = joint.centre
-        elif joint.name == "gripper":
-            value = action[key]  # already 0–100 % open
+        if name == "forearm_roll":
+            value = 0.0
+        elif name == "gripper":
+            value = 100 * pose[name] / so101.JAW_OPEN
         else:
-            value = joint.centre + DIRECTION[joint.name] * action[key] * (hi - lo) / 200
-        if not math.isfinite(value):
-            raise ValueError(f"Invalid SO-101 reading for {joint.name}")
-        goals[key] = min(hi, max(lo, value))
+            sign, offset = so101.LIKE_ARM[name]
+            value = joint.to_units(sign * (pose[name] - offset))
+        goals[f"{name}.pos"] = min(hi, max(lo, value))
     return goals
+
+
+class LeaderTargets:
+    """One USB sample per cycle, shared with the twin before limiting."""
+
+    def __init__(self, robot: Robot, leader: SO101Leader):
+        self.robot, self.leader = robot, leader
+        self.pose: dict[str, float] = {}
+
+    def __call__(self, t: float) -> dict[str, float]:
+        raw = self.leader.bus.sync_read(
+            "Present_Position",
+            normalize=False,
+            num_retry=self.leader.config.num_read_retries,
+        )
+        self.pose = leader_pose(raw, self.leader.calibration)
+        return arm_targets(self.robot, self.pose)
 
 
 @contextmanager
 def so101_targets(
     robot: Robot, port: str | None, leader_id: str | None
-) -> Iterator["Targets"]:
+) -> Iterator[LeaderTargets]:
     """Open in the control child so a dashboard restart releases and reopens USB."""
     device = leader_port(port)
     config = SO101LeaderConfig(
@@ -118,6 +143,6 @@ def so101_targets(
             )
         leader.disable_torque()
         print(f"SO-101 leader on {device} driving simulated {robot.name}.")
-        yield lambda _: arm_targets(robot, leader.get_action())
+        yield LeaderTargets(robot, leader)
     finally:
         leader.bus.disconnect(disable_torque=False)

@@ -247,9 +247,7 @@ class SimBus:
             self.time += now - (self._clock or now)
             self._clock = now
             self.step_ms = (time.perf_counter() - now) * 1000
-            self._play()
-            self._render()
-            return self.positions(), self.targets(self.time)
+            return self._report()
         self._clock = max(self._clock or now, now - MAX_LAG)
         steps = 0
         while self._clock + self.dt <= now:
@@ -261,9 +259,14 @@ class SimBus:
                 wp.synchronize_device(self.device)
             ms = (time.perf_counter() - now) * 1000 / steps
             self.step_ms = 0.9 * self.step_ms + 0.1 * ms if self.step_ms else ms
+        return self._report()
+
+    def _report(self) -> tuple[dict[str, float], dict[str, float]]:
+        # Sample before drawing so the twin sees this cycle's leader pose.
+        targets = self.targets(self.time)
         self._play()
         self._render()
-        return self.positions(), self.targets(self.time)
+        return self.positions(), targets
 
     def send(self, goal: dict[str, float]) -> dict[str, float]:
         for i, joint in enumerate(self.joints):

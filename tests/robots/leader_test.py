@@ -1,17 +1,29 @@
 import contextlib
 import io
 import json
+import math
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
+from lerobot.motors import MotorCalibration
+
 from robot import main
-from robot.robots import arm, leader, so100
+from robot.robots import arm, leader, so100, so101
 
 
-def sample(value: float) -> dict[str, float]:
-    return {f"{k}.pos": value for k in leader.DIRECTION} | {"gripper.pos": 50.0}
+def sample(delta: int = 0) -> dict[str, int]:
+    return {name: 2047 + delta for name in so101.LIKE_ARM} | {"gripper": 1500}
+
+
+def calibration() -> dict[str, MotorCalibration]:
+    return {
+        name: MotorCalibration(
+            id=i, drive_mode=0, homing_offset=123, range_min=1000, range_max=3000
+        )
+        for i, name in enumerate(sample(), 1)
+    }
 
 
 class LeaderTest(unittest.TestCase):
@@ -35,30 +47,41 @@ class LeaderTest(unittest.TestCase):
                     leader.leader_port(None)
                 self.assertEqual(leader.leader_port("/dev/explicit"), "/dev/explicit")
 
-    def test_maps_calibrated_ranges_and_holds_extra_roll(self):
-        robot = arm.ROBOT
-        self.assertEqual(
-            leader.arm_targets(robot, sample(0)),
-            {f"{j.name}.pos": j.centre for j in robot.joints},
-        )
-        for sign in (-1, 1):
-            action = sample(sign * 100)
-            action["gripper.pos"] = 125 if sign > 0 else -5
-            got = leader.arm_targets(robot, action)
-            self.assertEqual(
-                got,
-                {
-                    "shoulder_pan.pos": -sign * 170,
-                    "shoulder_lift.pos": 30 - sign * 90,
-                    "elbow_flex.pos": 95 + sign * 80,
-                    "forearm_roll.pos": 0,
-                    "wrist_flex.pos": -sign * 82,
-                    "wrist_roll.pos": -sign * 165,
-                    "gripper.pos": 100 if sign > 0 else 0,
-                },
-            )
+    def test_homed_counts_ignore_travel_midpoints_and_respect_drive_mode(self):
+        cal = calibration()
+        cal["shoulder_pan"].drive_mode = cal["gripper"].drive_mode = 1
+        pose = leader.leader_pose(sample(512), cal)
+        self.assertAlmostEqual(pose["shoulder_pan"], -512 * math.tau / 4095)
+        self.assertAlmostEqual(pose["shoulder_lift"], 512 * math.tau / 4095)
+        self.assertAlmostEqual(pose["gripper"], 0.75 * so101.JAW_OPEN)
         with self.assertRaises(ValueError):
-            leader.arm_targets(robot, sample(float("nan")))
+            leader.leader_pose(sample() | {"wrist_roll": float("nan")}, cal)
+        cal["gripper"].range_min = cal["gripper"].range_max
+        with self.assertRaises(ValueError):
+            leader.leader_pose(sample(), cal)
+
+    def test_calibration_pose_and_arm_stops(self):
+        pose = leader.leader_pose(sample(), calibration())
+        goals = leader.arm_targets(arm.ROBOT, pose)
+        for name, expected in {
+            "shoulder_pan": 0,
+            "shoulder_lift": 76.03,
+            "elbow_flex": 73.83,
+            "forearm_roll": 0,
+            "wrist_flex": -2.21,
+            "wrist_roll": 92.79,
+            "gripper": 25,
+        }.items():
+            self.assertAlmostEqual(goals[f"{name}.pos"], expected, delta=0.02)
+        for sign in (-1, 1):
+            raw = sample(sign * 2047) | {"gripper": 2047 + sign * 2047}
+            pose = leader.leader_pose(raw, calibration())
+            got = leader.arm_targets(arm.ROBOT, pose)
+            self.assertEqual(got["shoulder_pan.pos"], -sign * 170)
+            self.assertEqual(got["shoulder_lift.pos"], 30 - sign * 90)
+            self.assertEqual(got["elbow_flex.pos"], 95 + sign * 80)
+            self.assertEqual(got["wrist_flex.pos"], -sign * 82)
+            self.assertEqual(got["gripper.pos"], 100 if sign > 0 else 0)
 
     def test_cli_requires_arm_and_keeps_sweep_by_default(self):
         self.assertFalse(main.loop_args("sim", ["--robot", "arm"]).leader)
@@ -71,7 +94,6 @@ class LeaderTest(unittest.TestCase):
 
     @mock.patch.object(leader, "SO101Leader")
     def test_leader_runs_the_robots_solver_unless_one_is_given(self, create):
-        create.return_value.get_action.return_value = sample(0)
         for extra, solver in (([], "lox"), (["--solver", "kinematic"], "kinematic")):
             args = main.loop_args(
                 "sim", ["--robot", "arm", "--leader-port", "test", "--no-rerun", *extra]
@@ -108,6 +130,48 @@ class LeaderTest(unittest.TestCase):
         dev.bus.disconnect.assert_called_once_with(disable_torque=False)
 
     @mock.patch.object(leader, "SO101Leader")
+    def test_play_draws_same_usb_sample_before_arm_limits(self, create):
+        args = main.loop_args(
+            "sim",
+            [
+                "--robot",
+                "arm",
+                "--play",
+                "--leader-port",
+                "test",
+                "--solver",
+                "kinematic",
+            ],
+        )
+        dev = create.return_value
+        dev.calibration = calibration()
+        # -88 degrees on the SO-101 would ask for 164 degrees of lift.
+        dev.bus.sync_read.return_value = sample() | {"shoulder_lift": 1047}
+
+        def loop(bus, read, send, args, show=None):
+            twin = bus.play.twin
+            if twin is None:
+                self.skipTest("no SO-101 model")
+            current, goal = read()
+            self.assertNotEqual(current["shoulder_lift.pos"], goal["shoulder_lift.pos"])
+            self.assertEqual(goal["shoulder_lift.pos"], 120)
+            q = twin.state.joint_q.numpy()
+            self.assertAlmostEqual(
+                q[twin.joints["shoulder_lift"][0]], -1000 * math.tau / 4095, places=5
+            )
+            self.assertAlmostEqual(
+                q[twin.joints["gripper"][0]], 0.25 * so101.JAW_OPEN, places=5
+            )
+            dev.bus.sync_read.assert_called_once()
+
+        with (
+            mock.patch.object(main, "control_loop", loop),
+            mock.patch.object(main, "open_viewer"),
+            mock.patch("robot.play.playground.rr.log"),
+        ):
+            main.sim(args)
+
+    @mock.patch.object(leader, "SO101Leader")
     def test_usb_input_poses_the_arm_and_releases_on_read_failure(self, create):
         args = main.loop_args(
             "sim",
@@ -124,21 +188,25 @@ class LeaderTest(unittest.TestCase):
             ],
         )
         dev = create.return_value
-        dev.get_action.side_effect = [
-            sample(0),
-            sample(10),
+        dev.calibration = calibration()
+        dev.config.num_read_retries = 2
+        dev.bus.sync_read.side_effect = [
+            sample(),
+            sample(100),
             ConnectionError("unplugged"),
         ]
 
         def loop(bus, read, send, args, show=None):
             self.assertTrue(bus.kinematic)  # as asked: no physics in this test
             _, target = read()
-            self.assertEqual(target["elbow_flex.pos"], 95)
+            self.assertAlmostEqual(target["elbow_flex.pos"], 73.83, delta=0.02)
             _, target = read()
             send(target)
-            self.assertEqual(target["elbow_flex.pos"], 103)
+            self.assertAlmostEqual(target["elbow_flex.pos"], 82.62, delta=0.02)
             bus.pose()  # the next read draws the goal, no physics in between
-            self.assertAlmostEqual(bus.positions()["elbow_flex.pos"], 103, places=3)
+            self.assertAlmostEqual(
+                bus.positions()["elbow_flex.pos"], target["elbow_flex.pos"], places=3
+            )
             self.assertLess(bus.positions()["shoulder_pan.pos"], 0)
             read()
 
@@ -152,6 +220,9 @@ class LeaderTest(unittest.TestCase):
         config = create.call_args.args[0]
         self.assertEqual(
             (config.id, config.port, config.use_degrees), ("desk", "test", False)
+        )
+        dev.bus.sync_read.assert_called_with(
+            "Present_Position", normalize=False, num_retry=2
         )
         dev.bus.connect.assert_called_once()
         dev.disable_torque.assert_called_once()

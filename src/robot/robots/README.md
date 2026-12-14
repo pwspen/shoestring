@@ -6,9 +6,10 @@ units, the actuator behind each, a Newton model, a live connection where the
 hardware exists, a `SimBus` subclass for forces beyond the motors, where
 `sim --play` puts its props); `__init__` loads one by name.
 
-- `so100.py`: the SO-100 over lerobot. Its URDF and meshes are downloaded once
-  into `~/.cache/robot/`; also `setup`, `calibrate`, the port lookup, and how
-  an SO-100 copies the next arm's pose (`LIKE_ARM`, for the playground's twin).
+- `so100.py` owns the SO-100 over LeRobot, setup, calibration and port lookup.
+- `so101.py` shares the SO-101 geometry between the [leader](leader.md) and
+  playground twin. Both SO models use `so_arm.py` to cache pinned URDFs and
+  meshes in `~/.cache/robot/`.
 - `arm.py`: the next arm, from [arm/](../arm/README.md)'s spec and model, plus
   its gravity springs and rod drive in the simulator. No live driver yet.
 

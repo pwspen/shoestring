@@ -72,7 +72,7 @@ class Play:
     tip_at: tuple[float, float, float]  # the fingertip in that body's frame
     floor: float  # z of the floor; the base stands on a pedestal down to it
     table: tuple[float, float, float]  # centre of the table's top surface
-    # Where an SO-100 copying the robot's pose stands for scale (its base),
+    # Where the SO-101 twin stands for scale (its base),
     # on a pedestal of its own; None draws none.
     twin: tuple[float, float, float] | None = None
 

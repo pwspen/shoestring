@@ -15,8 +15,8 @@ leader's sweep flail about.
   so you can write in the air. Each step is coloured by how fast the tip
   went over it, on a fixed scale: blue when still, yellow at 1.5 m/s, red at
   3 m/s and over (`FAST`).
-- For scale, an SO-100 on its own pedestal 0.7 m to the arm's right, base
-  level with the arm's, copying its pose (below). Under each arm, a lime
+- For scale, an SO-101 on its own pedestal 0.7 m to the arm's right, base
+  level with the arm's (below). Under each arm, a lime
   green line at base level runs from the pan axis toward the arm's farthest
   point across the ground, as long as that reach, joints and jaw tips
   counted. Under each base, in place (rerun draws all 3D labels at one
@@ -39,18 +39,18 @@ Other has `targets` (how many), `seconds` (the last one's time), `knocked`,
 and the fingertip's `speed` and `fastest` in m/s.
 Once all eight blocks are off, press Restart on the dashboard for new towers.
 
-## The SO-100 twin
+## The SO-101 twin
 
-The twin takes the arm's joint angles, so the two hold the same shape and
-differ only in size. Its upper arm, forearm and hand point where the arm's
-do, and its jaw hinges the same way (`so100.LIKE_ARM`, measured from the
-URDF). Forearm roll has no SO-100 counterpart and is ignored. Where the arm
-goes past the SO-100's own limits, the twin stops at them, as a real one would.
+With `--leader`, the twin shows the [leader's measured pose](../robots/leader.md)
+directly. Its reach and tip speed come from that pose. The big arm follows
+the same sample through its own joint limits, load limiter and dynamics.
 
-It's only drawn. A separate Newton model of the SO-100 on the CPU poses it
-each drawn frame, with no physics and no collisions, so the arm swings
-straight through it. Its meshes download once on first use, as for
-`sim --robot so100`. Offline before then, `--play` runs without it.
+Without a leader, the twin copies the simulated arm's actual joint angles
+up to the SO-101's own limits. It ignores forearm roll, which it lacks.
+
+A separate Newton model on the CPU poses the twin each drawn frame. It has
+no physics or collisions, so the arm swings straight through it. Its meshes
+download once on first use. Offline before then, `--play` runs without it.
 
 ## How it works
 

@@ -1,5 +1,5 @@
 """The playground's bodies: a floor, a pedestal under the robot's base (and
-one under its SO-100 twin's), and a table with block towers and a ball on it. Built into the robot's model
+one under its SO-101 twin's), and a table with block towers and a ball on it. Built into the robot's model
 before it's finalized; the robot's `Play` says where. See play.md.
 """
 
@@ -18,7 +18,7 @@ TABLE = (0.7, 1.0, 0.04)  # m: depth along x, width, top thickness
 LEG = 0.04  # m, square
 FLOOR = (0.4, 3.0)  # m: the drawn floor's centre along x and its side
 PEDESTAL = 0.24  # m, square
-TWIN_PEDESTAL = 0.12  # m, square, under the SO-100 twin
+TWIN_PEDESTAL = 0.12  # m, square, under the SO-101 twin
 BLOCK = 0.06  # m cube
 TOWERS = ((0.0, 0.3), (0.0, -0.3))  # m from the table's centre
 STOREYS = 4  # blocks in each

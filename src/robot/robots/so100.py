@@ -12,13 +12,9 @@ found by USB serial number, saved in ports.json by `setup`.
 
 import argparse
 import json
-import logging
-import math
-import re
 import subprocess
 import sys
 import time
-import urllib.request
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -29,6 +25,7 @@ from lerobot.teleoperators.so_leader import SO100Leader, SO100LeaderConfig
 from serial.tools import list_ports
 
 from robot.control.gripper import overshoot
+from robot.robots import so_arm
 from robot.robots.robot import DEG, Actuator, Extra, Joint, Loop, Robot
 
 if TYPE_CHECKING:
@@ -39,22 +36,6 @@ CONFIG = Path(__file__).resolve().parents[3] / "ports.json"
 BIN = Path(sys.executable).parent
 FOLLOWER_ID = "follower"
 LEADER_ID = "leader"
-
-COMMIT = "141aea7bcac2744d92998e30268c413202a56f96"
-SOURCE = f"https://raw.githubusercontent.com/TheRobotStudio/SO-ARM100/{COMMIT}/Simulation/SO100"
-CACHE = Path.home() / ".cache" / "robot" / f"so100-{COMMIT[:7]}"
-MESHES = [
-    f"{part}{suffix}"
-    for part in (
-        "Base",
-        "Rotation_Pitch",
-        "Upper_Arm",
-        "Lower_Arm",
-        "Wrist_Pitch_Roll",
-        "Fixed_Jaw",
-    )
-    for suffix in ("", "_Motor")
-] + ["Moving_Jaw"]
 
 # STS3215 at 12 V through its 1:345 gearbox, straight on each joint: stall as
 # peak (datasheet 30 kg·cm), a third of it sustained, no-load speed. The
@@ -78,49 +59,10 @@ JOINTS = (
 )
 HAND = "gripper"  # the URDF link that carries a payload
 
-# At zero pan the URDF reaches along −y.
-FACING = -math.pi / 2
-# For an SO-100 that copies the next arm's pose (robot.arm, play/twin.py): its
-# URDF angle is sign × the arm's joint angle (rad) + offset, so that, turned to
-# face the arm's way, its upper arm, forearm, hand and jaw hinge point where
-# the arm's do. Measured from the URDF's joint positions and axes and checked
-# by tests/play/twin_test.py. The gripper goes by % open; forearm roll has no
-# counterpart.
-LIKE_ARM = {
-    "shoulder_pan": (1.0, 0.0),
-    "shoulder_lift": (-1.0, 3.1270),
-    "elbow_flex": (1.0, -2.8593),
-    "wrist_flex": (-1.0, -0.6093),
-    "wrist_roll": (-1.0, math.pi / 2),
-}
-
-
-def _fetch(url: str, path: Path) -> None:
-    if path.exists():
-        return
-    print(f"Downloading SO-100 model: {path.name}")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with urllib.request.urlopen(url, timeout=30) as response:
-        data = response.read()
-    part = path.with_name(path.name + ".part")
-    part.write_bytes(data)
-    part.rename(path)
-
 
 def fetch() -> Path:
     """Download what's missing; the path of a URDF Newton can read."""
-    for name in ["so100.urdf", *(f"assets/{mesh}.stl" for mesh in MESHES)]:
-        _fetch(f"{SOURCE}/{name}", CACHE / name)
-    fixed = CACHE / "so100.newton.urdf"
-    if not fixed.exists():
-        # Some <collision> blocks are closed by </visual>, which isn't XML; they
-        # only repeat the visual meshes anyway.
-        text = (CACHE / "so100.urdf").read_text()
-        text = re.sub(
-            r"<collision>.*?</(?:collision|visual)>", "", text, flags=re.DOTALL
-        )
-        fixed.write_text(text)
-    return fixed
+    return so_arm.fetch("SO100", "so100.urdf")
 
 
 def model(
@@ -133,7 +75,6 @@ def model(
     `extra` adds to the builder last."""
     import newton
 
-    logging.getLogger("trimesh").setLevel(logging.ERROR)  # it misses scipy, harmlessly
     builder = newton.ModelBuilder(up_axis=newton.Axis.Z)
     builder.add_urdf(str(fetch()), floating=False, enable_self_collisions=False)
     n = builder.joint_dof_count

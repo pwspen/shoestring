@@ -9,6 +9,7 @@ dependencies = [
     "manifold3d>=4.0.0",
     "newton>=1.8.0",
     "rerun-sdk>=0.44,<0.45",
+    "scipy>=1.16",  # sparse vertex normals for the high-resolution SO-101 meshes
     "trimesh>=5.2.2",
 ]
 

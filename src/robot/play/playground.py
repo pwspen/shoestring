@@ -1,6 +1,6 @@
 """What `sim --play` adds to a SimBus: the scene's bodies, the games, and
 how they're scored and drawn in rerun, with a reach line under each arm and
-an SO-100 twin for scale. See play.md."""
+an SO-101 twin for scale. See play.md."""
 
 # Newton types its arrays Optional; the calls here follow its examples.
 # pyright: reportOptionalMemberAccess=false, reportArgumentType=false
@@ -15,6 +15,7 @@ import rerun as rr
 from robot.play.games import HOLD, RADIUS, Targets, Trail, reach
 from robot.play.scene import Scene, point
 from robot.play.twin import ROOT, Twin
+from robot.robots.leader import LeaderTargets
 from robot.robots.robot import Robot
 from robot.stream import RATE, STATIC_EVERY
 
@@ -76,7 +77,13 @@ class Playground:
     """The props, a trail and targets for the fingertip, how many blocks are
     off the table, and things for scale. `hold` makes each target a hold."""
 
-    def __init__(self, robot: Robot, hold: bool = False, seed: int | None = None):
+    def __init__(
+        self,
+        robot: Robot,
+        hold: bool = False,
+        seed: int | None = None,
+        leader: LeaderTargets | None = None,
+    ):
         if robot.play is None:
             raise ValueError(f"The {robot.name} has no playground")
         self.robot, self.place = robot, robot.play
@@ -90,13 +97,14 @@ class Playground:
         self.time, self.body_q = 0.0, np.zeros((0, 7))
         self.joint_q = np.zeros(len(robot.joints))
         self._drawn = self._sent = -math.inf
+        self.leader = leader
         self.twin = None
         self.twin_trail = Trail()  # its fingertip, at the draw rate
         if robot.play.twin:
             try:
                 self.twin = Twin(robot.play.twin)
             except OSError as error:  # offline before the first download
-                print(f"No SO-100 to show for scale: {error}")
+                print(f"No SO-101 to show for scale: {error}")
 
     def build(self, builder: newton.ModelBuilder) -> None:
         self.scene.build(builder)
@@ -176,9 +184,15 @@ class Playground:
             self._sent = now
             self.send()
         if self.twin:
-            angles = {j.name: self.joint_q[i] for i, j in enumerate(self.robot.joints)}
-            gripper = self.robot.joints[self.robot.index["gripper"]]
-            posed = self.twin.draw(angles, gripper.to_units(angles["gripper"]))
+            if self.leader:
+                pose = self.leader.pose
+            else:
+                angles = {
+                    j.name: self.joint_q[i] for i, j in enumerate(self.robot.joints)
+                }
+                gripper = self.robot.joints[self.robot.index["gripper"]]
+                pose = self.twin.from_arm(angles, gripper.to_units(angles["gripper"]))
+            posed = self.twin.draw(pose)
             show_reach(f"{ROOT}/reach", self.twin.axis, self.twin.extent(posed))
             self.twin_trail.add(self.time, self.twin.tip(posed))
             show_tip(f"{ROOT}/speed", self.twin.axis, self.twin_trail, self.time)

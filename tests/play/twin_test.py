@@ -6,8 +6,8 @@ from unittest import mock
 import newton
 import numpy as np
 
-from robot.play.twin import ROOT, Twin, normals
-from robot.robots import arm, so100
+from robot.play.twin import ROOT, Twin
+from robot.robots import arm, leader, so101
 
 
 def turn(xyzw: np.ndarray, v: np.ndarray) -> np.ndarray:
@@ -25,16 +25,12 @@ def degrees(a: np.ndarray, b: np.ndarray) -> float:
     return math.degrees(math.acos(max(-1.0, min(1.0, float(unit(a) @ unit(b))))))
 
 
-# The twin's turn onto the arm's +x, as twin.send places it.
-FACE = np.array([0.0, 0.0, math.sin(-so100.FACING / 2), math.cos(-so100.FACING / 2)])
-
-
 class TwinTest(unittest.TestCase):
     def setUp(self) -> None:
         try:
             self.twin = Twin((0.0, 0.0, 0.0))
         except OSError as error:
-            self.skipTest(f"no SO-100 model: {error}")
+            self.skipTest(f"no SO-101 model: {error}")
         self.arm = arm.model(0.0, False, "cpu")
         self.arm_state = self.arm.state()
 
@@ -59,7 +55,7 @@ class TwinTest(unittest.TestCase):
         ]
 
     def twin_pose(self, body_q: np.ndarray) -> list[np.ndarray]:
-        """The same from the SO-100: joint to joint along its bent links, the
+        """The same from the SO-101: joint to joint along its bent links, the
         hand along its roll axis, the jaw's hinge axis; turned like the arm."""
         m = self.twin.model
         names = [label.split("/")[-1] for label in m.joint_label]
@@ -75,13 +71,12 @@ class TwinTest(unittest.TestCase):
             j = names.index(name)
             return turn(body_q[child[j]][3:], turn(x_c[j][3:], axes[dofs[j]]))
 
-        parts = [
+        return [
             anchor("elbow_flex") - anchor("shoulder_lift"),
             anchor("wrist_flex") - anchor("elbow_flex"),
             -axis("wrist_roll"),  # the URDF's roll axis points back up the arm
             axis("gripper"),
         ]
-        return [turn(FACE, v) for v in parts]
 
     def test_holds_the_arms_shape(self) -> None:
         random = np.random.default_rng(0)
@@ -90,18 +85,25 @@ class TwinTest(unittest.TestCase):
             angles = {
                 j.name: j.to_angle(random.uniform(*j.range)) for j in arm.ROBOT.joints
             }
-            angles["forearm_roll"] = 0.0  # the SO-100 has none
+            angles["forearm_roll"] = 0.0  # the SO-101 has none
             raw = {
                 name: sign * angles[name] + offset
-                for name, (sign, offset) in so100.LIKE_ARM.items()
+                for name, (sign, offset) in so101.LIKE_ARM.items()
             }
             if any(
                 not low <= raw[name] <= high
                 for name, (_, low, high) in self.twin.joints.items()
                 if name in raw
             ):
-                continue  # past the SO-100's limits: it stops short instead
-            body_q = self.twin.pose(angles, 50.0)
+                continue  # past the SO-101's limits: it stops short instead
+            pose = self.twin.from_arm(angles, 50.0)
+            goals = leader.arm_targets(arm.ROBOT, pose)
+            for joint in arm.ROBOT.joints:
+                if joint.name != "gripper":
+                    self.assertAlmostEqual(
+                        joint.to_angle(goals[f"{joint.name}.pos"]), angles[joint.name]
+                    )
+            body_q = self.twin.pose(pose)
             for name, a, b in zip(
                 ("upper arm", "forearm", "hand", "jaw hinge"),
                 self.arm_pose(angles),
@@ -112,13 +114,13 @@ class TwinTest(unittest.TestCase):
 
     def test_stops_at_its_own_limits(self) -> None:
         angles = {j.name: j.to_angle(j.centre) for j in arm.ROBOT.joints}
-        angles["shoulder_lift"] = math.radians(-60)  # below where the SO-100 goes
-        self.twin.pose(angles, 100.0)
+        angles["shoulder_lift"] = math.radians(-60)  # below where the SO-101 goes
+        self.twin.pose(self.twin.from_arm(angles, 100.0))
         q = self.twin.state.joint_q.numpy()
         at, _, high = self.twin.joints["shoulder_lift"]
         self.assertAlmostEqual(float(q[at]), float(high), places=5)
         at, _, _ = self.twin.joints["gripper"]
-        open_ = so100.JOINTS[-1].to_angle(100.0)
+        open_ = so101.JAW_OPEN
         self.assertAlmostEqual(float(q[at]), open_, places=5)
 
     def test_logs_its_meshes_once_and_a_pose_per_body(self) -> None:
@@ -126,7 +128,7 @@ class TwinTest(unittest.TestCase):
         with mock.patch("robot.play.twin.rr.log") as log:
             self.twin.send()
             sent = [call for call in log.call_args_list if call.kwargs.get("static")]
-            self.twin.draw(angles, 50.0)
+            self.twin.draw(self.twin.from_arm(angles, 50.0))
         m = self.twin.model
         self.assertEqual(sent[0].args[0], ROOT)
         self.assertEqual(len(sent), 1 + m.shape_count)  # placed, then its meshes
@@ -134,12 +136,15 @@ class TwinTest(unittest.TestCase):
         self.assertEqual(len(posed), m.body_count)
         self.assertTrue(all(call.args[0].startswith(ROOT + "/") for call in posed))
 
-
-class NormalsTest(unittest.TestCase):
-    def test_points_out_of_a_counter_clockwise_face(self) -> None:
-        vertices = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]], dtype=np.float32)
-        out = normals(vertices, np.array([[0, 1, 2]]))
-        np.testing.assert_allclose(out, [[0, 0, 1]] * 3)
+    def test_fixed_tip_is_near_the_urdf_gripper_frame(self) -> None:
+        # The SO-101 fixed jaw mesh is turned over in its body's frame.
+        pose = dict.fromkeys(self.twin.joints, 0.0)
+        body_q = self.twin.pose(pose)
+        frame = self.twin.bodies.index(f"{ROOT}/gripper_frame_link")
+        tip = self.twin.tip(body_q)
+        self.assertLess(np.linalg.norm(tip - body_q[frame, :3]), 0.01)
+        pose["gripper"] = so101.JAW_OPEN
+        np.testing.assert_allclose(self.twin.tip(self.twin.pose(pose)), tip)
 
 
 if __name__ == "__main__":

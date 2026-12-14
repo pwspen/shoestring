@@ -256,7 +256,9 @@ def sim(args: argparse.Namespace) -> None:
                 viewer=viewer,
                 solver=solver,
                 targets=targets,
-                play=Playground(robot, args.play == "hold") if args.play else None,
+                play=Playground(robot, args.play == "hold", leader=targets)
+                if args.play
+                else None,
             )
             steps = "" if bus.kinematic else f", {bus.dt * 1000:g} ms steps"
             print(f"Physics: {solver} on {bus.device}{steps}")

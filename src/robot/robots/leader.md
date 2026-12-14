@@ -42,19 +42,33 @@ and the LOX step costs the same at any size.
 
 ## Joint mapping
 
-The simulation uses the leader's calibrated travel. Midpoints map to
-midpoints and endpoints to the simulated limits. The two arms have
-different geometry, so the hand paths will differ. Signs follow the
-[SO-101 joint axes](https://github.com/TheRobotStudio/SO-ARM100/blob/main/Simulation/SO101/so101_new_calib.urdf).
+Each control cycle reads all six homed positions together. LeRobot checks
+the saved calibration against the servos at connection. The servos already
+apply the homing offsets, so the angle from the calibration pose is
+`(reading − 2047) × 360° / 4095`, negated for reversed drive mode. Only
+the jaw uses the saved travel endpoints, as 0–100% open.
 
-| Leader | Simulated arm | Sign |
-|---|---|---|
-| Shoulder pan | Shoulder pan | − |
-| Shoulder lift | Shoulder lift | − |
-| Elbow flex | Elbow flex | + |
-| Wrist flex | Wrist flex | − |
-| Wrist roll | Wrist roll | − |
-| Gripper | Jaw opening in percent | + |
+The [SO-101 model](https://github.com/TheRobotStudio/SO-ARM100/blob/141aea7bcac2744d92998e30268c413202a56f96/Simulation/SO101/so101_new_calib.urdf)
+defines the calibration pose. To align the upper arm, forearm, hand and jaw
+hinge, `so101.LIKE_ARM` gives these conversions (rounded to degrees here).
+The big arm stops at its joint limits and holds forearm roll at zero.
 
-Forearm roll stays commanded to 0°. The jaw is a visual and joint model.
+| Joint | Big arm target for leader angle θ |
+|---|---|
+| Shoulder pan | −θ |
+| Shoulder lift | 76.03° − θ |
+| Elbow flex | 73.83° + θ |
+| Wrist flex | −2.21° − θ |
+| Wrist roll | 92.79° − θ |
+
+## Checking alignment
+
+Run `uv run main sim --robot arm --leader --play --solver kinematic`.
+Hold the calibration pose and then a few other poses. Compare the physical
+leader to the small twin first. The twin uses the measured angles before
+the big arm's limits. A consistent offset on the twin can mean the pose
+used during calibration differed from the model's zero. Then compare the
+directions of the big arm's links to the twin's within their shared travel.
+Their lengths differ, so their fingertips follow different paths.
+
 The simulator does not enforce self-collision or simulate grasp contact.

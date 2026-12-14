@@ -113,12 +113,15 @@ class PlaygroundTest(unittest.TestCase):
         body_q, q = sim.state.body_q.numpy(), sim.state.joint_q.numpy()
         play.update(0.0, body_q, q)
         play.update(0.1, body_q, q)
-        with mock.patch("robot.play.playground.rr.log") as log:
+        with (
+            mock.patch("robot.play.playground.rr.log") as log,
+            mock.patch("robot.play.playground.time.perf_counter", return_value=1.0),
+        ):
             play.draw()
             play.draw()  # too soon: only the notes would go
         paths = [call.args[0] for call in log.call_args_list]
         self.assertEqual(
-            [path for path in paths if not path.startswith("/model/so100")],
+            [path for path in paths if not path.startswith("/model/so101")],
             [
                 "events",
                 "/model/play/speed",
@@ -130,15 +133,15 @@ class PlaygroundTest(unittest.TestCase):
         self.assertEqual(play.notes, [])
         if play.twin:  # placed, its meshes, a pose per body, its reach and speed
             twin = play.twin.model
-            drawn = [path for path in paths if path.startswith("/model/so100")]
-            self.assertEqual(drawn[0], "/model/so100")
+            drawn = [path for path in paths if path.startswith("/model/so101")]
+            self.assertEqual(drawn[0], "/model/so101")
             self.assertEqual(len(drawn), 1 + twin.shape_count + twin.body_count + 3)
             self.assertEqual(
                 drawn[-3:],
                 [
-                    "/model/so100/reach",
-                    "/model/so100/reach/length",
-                    "/model/so100/speed",
+                    "/model/so101/reach",
+                    "/model/so101/reach/length",
+                    "/model/so101/speed",
                 ],
             )
 
@@ -176,8 +179,8 @@ class PlaygroundTest(unittest.TestCase):
         heading = np.degrees(np.arctan2(line[1, 1], line[1, 0]))
         self.assertAlmostEqual(heading, 30.0, delta=1.0)
         if play.twin:
-            _, small = shown("/model/so100/reach")
-            self.assertTrue(0.3 < small < 0.5, small)  # an SO-100's reach
+            _, small = shown("/model/so101/reach")
+            self.assertTrue(0.3 < small < 0.5, small)  # an SO-101's reach
 
     def test_props_stay_put_without_dynamics(self) -> None:
         sim = bus("kinematic")

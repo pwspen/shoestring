@@ -135,7 +135,7 @@ def _solid_steps(body: str, solid: parts.Solid, origin: Vec) -> list[dict]:
         base = list(centre)
         base[axis] -= length / 2
         return {
-            "radius": round(radius * MM, 3),
+            "radius": round(radius * MM, 5),
             "height": round(length * MM, 3),
             "base": _mm(tuple(base)),
             "axis": solid.axis.upper(),

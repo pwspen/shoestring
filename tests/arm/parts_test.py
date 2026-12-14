@@ -108,9 +108,11 @@ class PartsTest(unittest.TestCase):
         self.assertAlmostEqual(
             sum(s.mass for s in rod), 2 * 0.027 + rod[0].mass, places=9
         )
-        self.assertAlmostEqual(
-            rod[0].mass, 0.040, places=2
-        )  # 8 x 1.5 aluminium, 0.48 m
+        outer, inner, length = rod[0].size
+        self.assertAlmostEqual(2 * outer, 0.0079375)
+        self.assertAlmostEqual(2 * inner, 0.0046355)
+        self.assertAlmostEqual(length, 0.480)
+        self.assertAlmostEqual(rod[0].mass, 0.042258, places=6)
         # The crank and the lug sit in the rod's plane, beside the arm.
         rod_y = hubs.layout(ARM).rod_y
         crank = next(h for h in hinges if h.name == "elbow_flex_crank")

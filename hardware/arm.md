@@ -24,7 +24,7 @@ Six joints plus gripper, roll-pitch-roll spherical wrist:
 |---|---|---|---|
 | 1 | shoulder pan | GIM8108 | direct |
 | 2 | shoulder lift | GIM8108 | direct |
-| 3 | elbow | GIM8108 on the shoulder turret | push-pull carbon rod inside the upper arm (capstan as fallback) |
+| 3 | elbow | GIM8108 on the shoulder turret | two aluminium push-pull rods beside the upper arm |
 | 4 | forearm roll | STS3215 on the forearm turret | 2:1 capstan onto a ring on the elbow core; the forearm turns on an 8 mm axle in two 688s |
 | 5 | wrist pitch | STS3215 on the forearm turret | 2:1 tendon loop to the carrier, see [wrist.md](wrist.md) |
 | 6 | wrist roll | STS3215 on the forearm turret | 1:1 tendon loop routed over the pitch axis, coupled to pitch in software |
@@ -135,28 +135,29 @@ the motor and elbow axes, rod length equal to the tube's pivot-to-pivot
 length, rod running parallel to the tube in the plane of elbow motion on the
 side the forearm folds away from. The ratio is exactly 1:1 at every angle,
 so the GIM8108 encoder is the elbow encoder; only rod compliance (known from
-the rod's load cell) separates them. Range ≈ 120° (crank 30–150°); the ends
-are singular where the rod would lie on the tube. A rod on the tube's axis
-cannot work: the crank pin swings ±50 mm sideways.
+the rod's load cell) separates them. The spec allows 15–135° of flexion from
+straight. The pins lie on the forearm centreline in side view, so the
+transmission reaches dead centre at 0° and 180°.
 
-- Two rods, one each side of the arm on a stirrup crank (see Brackets), so
-  the elbow hub and the motor outputs see no yaw couple and each rod carries
-  half the force. Rod: **8 × 1.5 mm 6061 tube**, ≈ 40 g over 0.48 m, pin to
-  pin 0.51 m. Its 5 mm bore is the M6 tap drill, so the rod ends thread
-  straight in. Pinned-pinned Euler load ≈ 525 N per rod against ≈ 250 N
-  each with the elbow capped at 15 N·m (≈ 365 N at the uncapped motor
-  peak); tension is never the limit, the slender column is. Carbon 8 × 6
-  (≈ 800 N, 16 g) is the lighter choice if bonding studs is acceptable.
-  Impacts can exceed any rod size; they are handled by the backdrivable
-  motor and collision detection, not by the rod.
+- Two rods, one each side of the arm on a stirrup crank (see Brackets).
+  Order two **480 mm** lengths of **5/16 in OD × 0.065 in wall 6061-T6** tube.
+  Each bare tube weighs ≈ 42 g. CAD and simulation use the nominal stock
+  diameters (7.9375 mm OD, 4.6355 mm ID) along the full length.
+  Drill both ends to 5 mm diameter, deep enough to tap M6 × 1 for 15 mm
+  of full thread engagement. Allow extra depth for the tap lead.
 - Ends: PHS6 M6 rod ends (≈ 27 g) threaded ≈ 15 mm into the tapped tube
   with a lock nut and washer, light torque so the 1 mm wall cannot split;
   the nuts set the rod length. Rod ends, not clevises: the rod must be free
   to find its plane, and the shoulder plates sit 0.2 mm off the lugs'
   planes. No epoxy anywhere in the arm.
-- Rod force per rod is τ/(2·r·sinθ): 7 N·m at the range end (θ = 30°)
-  ≈ 115 N; motor peak (22 N·m) ≈ 185–365 N depending on angle. Cap motor
-  torque in software.
+- **Compression near extension needs a torque limit.** With equal sharing,
+  each rod carries τ/(2·r·sinθ), where θ is flexion. At 15 N·m this rises
+  from 250 N at 30° to 483 N at 15°. The 22 N·m motor peak gives 708 N
+  at 15°. Both 15° loads exceed the ideal pinned-pinned Euler estimate
+  of 451 N per rod (E ≈ 69 GPa, 510 mm pin to pin, uniform tube).
+  A fixed 15 N·m cap is insufficient. Set a lower, angle-dependent
+  compression limit with allowance for imperfections, unequal loading
+  and impacts before operating near extension.
 - The rod is mostly in tension (orient the forearm lug so gravity pulls it)
   but pushing down, braking and overhead poses put it in compression; do
   not rely on tension-only.
@@ -189,8 +190,8 @@ in torsion, happy under clamps, drillable and cheap; the price is ≈ 60 g more
 per section (≈ 130 g per tube). The tendons, the Bowden and the wiring run
 outside the tube in printed guides, so the bore holds only each end's blade or
 spacers and nothing has to thread through a joint. The elbow rods are
-aluminium tube too, so no carbon is left in the arm. Buy three: one spare
-doubles as the test piece.
+aluminium tube too, so no carbon is left in the arm. Buy three 1.5 in
+tubes so the spare doubles as the test piece.
 
 Lengths: the tube ends sit ≈ 26 mm from the pivot axis at the shoulder, the
 elbow tongue and the wrist, so the upper arm is **0.51 m axis to axis**; the
@@ -203,8 +204,8 @@ These numbers, the masses and the motor limits live in
 which [src/robot/arm/](../src/robot/arm/README.md) compiles the CAD, the cut
 files, the bill of materials, the simulator and the tools' figures.
 
-Standard stock: 1.5 × 0.035 in 6061 tube, 8 × 1.5 mm 6061 tube for the
-elbow rods, 2 mm UHMWPE, 625 and 688 bearings (one 16 mm seat) plus one
+Standard stock: 1.5 × 0.035 in 6061 tube, 5/16 × 0.065 in 6061-T6 tube for
+the elbow rods, 2 mm UHMWPE, 625 and 688 bearings (one 16 mm seat) plus one
 6808, M3 socket screws, shoulder bolts with 5, 6 and 8 mm shoulders (M4, M5,
 M6 threads), M3 and M8 round aluminium spacers, M6 aluminium hex standoffs,
 PHS6 rod ends, 1/4 in 6061-T6 sheet for every flat part, 3/16 in for one
@@ -291,8 +292,9 @@ load, play and friction do.
 - **Why 5 and 8 mm:** both are hobby standards (printer rod and bearings),
   and a ball bearing's capacity comes from its OD, not its bore: a 625
   (C0 ≈ 0.67 kN, catalogue) matches a 688, and the two share a 16 mm seat.
-  An 8 mm pin at the elbow's ≈ 365 N per ear (GIM peak, estimate) bends to
-  ≈ 80 MPa over the spacer; the same load on 5 mm would be ≈ 300 MPa.
+  At 30° flexion and peak motor torque, ≈ 365 N per ear gives an estimated
+  80 MPa bending stress on the 8 mm pin over the spacer, versus ≈ 300 MPa
+  on a 5 mm pin. Loads increase closer to extension (see Elbow above).
 - **Seats in aluminium, reamed:** laser cuts hold ≈ ±0.13 mm, so a seat is
   cut 0.2 mm under and hand-reamed to 16 H7 (a hand reamer in a slow drill,
   with oil, is fine in 1/4 in); the bearing slides in and Loctite 641 holds
@@ -333,10 +335,11 @@ Assembly rules:
 
 Tools, end state: 3D printer, hex drivers, a drill with the laser-cut jig
 (three M3 holes per tube end), 16 mm and 8 mm H7 hand reamers, Loctite 641,
-an M6 tap for the rod tubes, soldering iron for heat-set inserts. Removed by
-design: epoxy, hacksaw (tubes used at stock length, everything else
-laser-cut or bought to length), crimping (board connectors with pre-made
-leads once the PCB exists). An ST-Link is needed to recover XDrive Minis.
+a 5 mm drill bit and M6 × 1 tap for the rod tubes, soldering iron for
+heat-set inserts. The arm uses no epoxy. Ordering the rods cut to length
+and the main tubes at stock length avoids a hacksaw. Board connectors with
+pre-made leads avoid crimping once the PCB exists. An ST-Link is needed
+to recover XDrive Minis.
 
 ## Electronics
 

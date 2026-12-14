@@ -96,6 +96,7 @@ class Drive:
     rod: tuple[float, float]  # tube outer and inner diameter
     rod_end: float  # mass of each rod-end bearing
     material: str = "carbon"
+    rod_grade: str = ""  # stock grade for purchasing
     rods: int = 1  # one rod on the -y side, or a pair on a stirrup crank
 
 

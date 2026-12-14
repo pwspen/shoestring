@@ -7,6 +7,7 @@ closing a loop; a tree-only solver gets them lumped onto the links instead.
 """
 
 from dataclasses import replace
+from fractions import Fraction
 
 from robot.arm import hubs
 from robot.arm.solid import AXES, WORLD, Hinge, Item, Solid, add, lump
@@ -81,11 +82,14 @@ def items(arm: Arm) -> list[Item]:
             out += hubs.crank(arm).items
             out.append(Item("rod_end phs6", 2 * d.rods, f"{joint.name} rods"))
             span = arm.link_of(arm.joints[arm.index[joint.name] - 1]).length
+            outer, inner = d.rod
+            od_inches = Fraction(outer / 0.0254).limit_denominator()
+            wall_inches = (outer - inner) / (2 * 0.0254)
             out.append(
                 Item(
-                    f"rod {d.rod[0] * 1000:.0f} x {(d.rod[0] - d.rod[1]) * 500:.1f} mm "
-                    f"{d.material} tube, {_rod_length(arm, span) * 1000:.0f} mm, "
-                    "tapped M6 both ends",
+                    f"rod {od_inches} in OD × {wall_inches:.3f} in wall "
+                    f"{d.rod_grade or d.material} tube, {_rod_length(arm, span) * 1000:.0f} mm, "
+                    "drill both ends to 5 mm then tap M6 × 1",
                     d.rods,
                     f"{joint.name} rods",
                 )

@@ -94,13 +94,19 @@ range = [-60, 120]
 motor = "gim8108"
 
 [[joints]]  # motor on the turret; a stirrup crank at the shoulder and a rod each side of the arm,
-# 8 x 1.5 mm 6061 tube tapped M6 for the rod ends (no epoxy)
+# 5/16 in OD x 0.065 in wall 6061-T6. Drill both ends to 5 mm and tap M6 x 1.
 name = "elbow_flex"
 link = "elbow_hub"
 axis = [0, 1, 0]
 range = [15, 135]
 motor = "gim8108"
-drive = { crank = 0.06, rod = [0.008, 0.005], rod_end = 0.027, material = "aluminium", rods = 2 }
+[joints.drive]
+crank = 0.06
+rod = [0.0079375, 0.0046355]
+rod_end = 0.027
+material = "aluminium"
+rod_grade = "6061-T6"
+rods = 2
 
 [[joints]]  # 2:1 capstan from the forearm servo onto a ring on the elbow core, behind a series spring
 name = "forearm_roll"

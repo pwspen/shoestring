@@ -44,6 +44,14 @@ class CadTest(unittest.TestCase):
         # Three GIMs as housing and boss; two tubes and two rods with their
         # bores; the forearm hub's neck and cup (with its bore).
         self.assertEqual(commands.count("solid.cylinder"), 6 + 4 * 2 + 1 + 2)
+        rods = {
+            s["params"]["name"]: s["params"]["radius"]
+            for s in out["commands"]
+            if s["command"] == "solid.cylinder"
+        }
+        for body in ("elbow_flex_rod", "elbow_flex_rod2"):
+            self.assertEqual(rods[f"{body}.rod"], 3.96875)
+            self.assertEqual(rods[f"{body}.rod bore"], 2.31775)
         # Every sheet part is a sketch extruded once.
         sheets = sum(1 for ss in bodies.values() for s in ss if s.sheet)
         self.assertEqual(commands.count("sketch.create"), sheets)
@@ -120,6 +128,11 @@ class CadTest(unittest.TestCase):
             self.assertIn("\nTAP\n", text)  # the rod pin's M5
             self.assertIn("\nREAM\n", text)  # the 688 seat
         bom = cad.bom(ARM)
+        self.assertIn(
+            "| rod 5/16 in OD × 0.065 in wall 6061-T6 tube, 480 mm, "
+            "drill both ends to 5 mm then tap M6 × 1 | 2 |",
+            bom,
+        )
         self.assertIn("| blade | 2 |", bom)
         self.assertIn("| journal_disc | 3 |", bom)
         self.assertIn("| bearing 688 |", bom)

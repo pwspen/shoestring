@@ -1,7 +1,8 @@
 """The spec as a Newton rigid-body model: the assembly's bodies with mass,
-centre and inertia summed from their solids (which are also drawn), hinged
-together. `closed` keeps rod drives as real loops, which only SolverKamino
-can step; the tree form lumps them for SolverFeatherstone.
+centre and inertia summed from their solids and drawn as those solids fused
+per material (mesh.py), hinged together. `closed` keeps rod drives as real
+loops, which only SolverKamino can step; the tree form lumps them for
+SolverFeatherstone.
 """
 
 # Newton types its arrays Optional/float32 and its vec and transform aliases
@@ -14,13 +15,7 @@ import newton
 import warp as wp
 
 from robot.arm import parts, spec
-
-# Newton's cylinders stand along z; turn them onto the solid's axis.
-TURN = {
-    "x": wp.quat_from_axis_angle(wp.vec3(0.0, 1.0, 0.0), math.pi / 2),
-    "y": wp.quat_from_axis_angle(wp.vec3(1.0, 0.0, 0.0), -math.pi / 2),
-    "z": wp.quat_identity(),
-}
+from robot.arm.mesh import meshes
 
 
 def loop_q(arm: spec.Arm, q: dict[str, float]) -> dict[str, float]:
@@ -67,22 +62,19 @@ def build(
             inertia=wp.mat33(*(x for row in tensor for x in row)),
             label=name,
         )
-        for solid in solids:
-            xform = wp.transform(wp.vec3(*solid.at), TURN[solid.axis])
-            if solid.shape == "box":
-                hx, hy, hz = (s / 2 for s in solid.size)
-                builder.add_shape_box(
-                    ids[name], xform=xform, hx=hx, hy=hy, hz=hz, cfg=visual
-                )
-            else:
-                length = solid.size[2] if solid.shape == "tube" else solid.size[1]
-                builder.add_shape_cylinder(
-                    ids[name],
-                    xform=xform,
-                    radius=solid.size[0],
-                    half_height=length / 2,
-                    cfg=visual,
-                )
+        for part in meshes(arm, solids):
+            builder.add_shape_mesh(
+                ids[name],
+                mesh=newton.Mesh(
+                    part.vertices,
+                    part.indices.flatten(),
+                    normals=part.normals,
+                    compute_inertia=False,
+                ),
+                cfg=visual,
+                color=part.color,
+                label=part.material,
+            )
     tree = []
     for hinge in hinges:
         mode = (

@@ -1,0 +1,105 @@
+import unittest
+
+import manifold3d as mf
+import numpy as np
+
+from robot.arm import mesh, parts, sheet, spec
+
+ARM = spec.load()
+PLATE = sheet.Sheet(
+    "plate",
+    "al 1.5",
+    0.0015,
+    2700,
+    outline=((0.0, 0.0), (0.1, 0.0), (0.1, 0.05), (0.0, 0.05)),
+    corners=0.01,
+    holes=(sheet.Hole((0.02, 0.025), 0.006), sheet.Hole((0.08, 0.025), 0.006)),
+)
+DISC = sheet.Sheet(
+    "disc", "al 1.5", 0.0015, 2700, disc=0.05, holes=(sheet.Hole((0.0, 0.0), 0.008),)
+)
+# 24-gons sit inside their circles, so areas and volumes run about 1 % low.
+POLYGON = 0.012
+
+
+def bounds(s: parts.Solid) -> tuple[np.ndarray, np.ndarray]:
+    """The box a solid fits in, body frame."""
+    if s.sheet:
+        centre, size = s.sheet.centre, list(s.sheet.size)
+    elif s.shape == "box":
+        centre, size = s.at, list(s.size)
+    else:
+        outer, _, length = s._round
+        size = [2 * outer] * 3
+        size[parts.AXES[s.axis]] = length
+        centre = s.at
+    half = np.array(size) / 2
+    return np.array(centre) - half, np.array(centre) + half
+
+
+class ContourTest(unittest.TestCase):
+    def test_outline_and_holes_match_the_sheet_area(self):
+        for part in (PLATE, DISC):
+            with self.subTest(sheet=part.name):
+                polygons = mesh.contours(part)
+                self.assertEqual(len(polygons), 1 + len(part.holes))
+                area = mf.CrossSection(polygons).area()
+                self.assertAlmostEqual(area, part.area, delta=POLYGON * part.area)
+
+    def test_every_sheet_of_the_arm(self):
+        for name, (_, part) in parts.sheets(ARM).items():
+            with self.subTest(sheet=name):
+                area = mf.CrossSection(mesh.contours(part)).area()
+                self.assertAlmostEqual(area, part.area, delta=POLYGON * part.area)
+
+
+class PlacedTest(unittest.TestCase):
+    def test_sheet_lands_where_placed(self):
+        for plane in ("XZ", "XY"):
+            for mirror in (False, True):
+                with self.subTest(plane=plane, mirror=mirror):
+                    placed = sheet.Placed(PLATE, plane, 0.03, (0.2, -0.01), mirror)
+                    solid = parts.Solid(
+                        "s",
+                        "box",
+                        placed.size,
+                        placed.centre,
+                        "x",
+                        "aluminium",
+                        2700,
+                        sheet=placed,
+                    )
+                    [m] = mesh.meshes(ARM, [solid])
+                    lo, hi = bounds(solid)
+                    np.testing.assert_allclose(m.vertices.min(0), lo, atol=1e-6)
+                    np.testing.assert_allclose(m.vertices.max(0), hi, atol=1e-6)
+                    volume = PLATE.area * PLATE.thickness
+                    self.assertAlmostEqual(m.volume, volume, delta=POLYGON * volume)
+
+
+class BodyTest(unittest.TestCase):
+    def test_bodies_fuse_closed_within_their_solids(self):
+        bodies, _ = parts.assembly(ARM, closed=True)
+        for name, solids in bodies.items():
+            with self.subTest(body=name):
+                meshes = mesh.meshes(ARM, solids)
+                materials = list(dict.fromkeys(s.material for s in solids))
+                self.assertEqual([m.material for m in meshes], materials)
+                total = sum(
+                    s.sheet.sheet.area * s.sheet.sheet.thickness
+                    if s.sheet
+                    else s.volume
+                    for s in solids
+                )
+                fused = sum(m.volume for m in meshes)
+                self.assertLessEqual(fused, total * (1 + POLYGON))  # overlaps once
+                self.assertGreater(fused, 0.8 * total)
+                lo = np.min([bounds(s)[0] for s in solids], axis=0)
+                hi = np.max([bounds(s)[1] for s in solids], axis=0)
+                for m in meshes:
+                    self.assertTrue((m.vertices.min(0) >= lo - 1e-6).all())
+                    self.assertTrue((m.vertices.max(0) <= hi + 1e-6).all())
+                    self.assertEqual(m.indices.shape[1], 3)
+                    self.assertLess(m.indices.max(), len(m.vertices))
+                    lengths = np.linalg.norm(m.normals, axis=1)
+                    np.testing.assert_allclose(lengths, 1.0, atol=1e-3)

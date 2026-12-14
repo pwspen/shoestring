@@ -15,6 +15,9 @@ class ModelTest(unittest.TestCase):
         model = build(ARM)
         self.assertEqual(model.joint_dof_count, len(ARM.joints))
         self.assertEqual(model.body_count, len(ARM.joints))
+        # One fused mesh per body and material, nothing else drawn.
+        groups = sum(len({s.material for s in b}) for b in BODIES.values())
+        self.assertEqual(model.shape_count, groups)
         for joint, mass in zip(ARM.joints, model.body_mass.numpy()):
             expected, _, _ = parts.mass_properties(BODIES[joint.link])
             self.assertAlmostEqual(mass, expected, places=3)

@@ -2,5 +2,12 @@
   "ports": ["GRPC_PORT"],
   "services": [
     { "name": "rerun", "task": "rerun", "ports": ["GRPC_PORT"] }
+  ],
+  "allow_deps": [
+    {
+      "name": "manifold3d",
+      "version": "4.0.0",
+      "reason": "fuses the sim's body meshes; released 2026-12-09, taken on request before it was a week old"
+    }
   ]
 }

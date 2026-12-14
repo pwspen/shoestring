@@ -55,7 +55,8 @@ class BodiesTest(unittest.TestCase):
             model = arm.ROBOT.model(0.0, False, "cpu")
             viewer.set_model(model)
             parts = [c for c in rr.log.call_args_list if c.kwargs.get("static")]
-            self.assertGreater(len(parts), 20)  # every visible part, logged once
+            # Every shape (one fused mesh per body and material), logged once.
+            self.assertEqual(len(parts), model.shape_count)
             self.assertTrue(all("/model/bodies/" in c.args[0] for c in parts))
             rr.reset_mock()
             viewer.log_state(model.state())

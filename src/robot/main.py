@@ -124,6 +124,14 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
             metavar="ID",
             help="LeRobot calibration ID (default leader, implies --leader)",
         )
+        parser.add_argument(
+            "--play",
+            nargs="?",
+            const="touch",
+            choices=["touch", "hold"],
+            help="add the playground: block towers, a ball and a tetherball to knock "
+            "about and targets to touch with the fingertip (hold: stay at each a second)",
+        )
     # Set by the supervisor on the child it runs.
     parser.add_argument("--supervised", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
@@ -226,9 +234,12 @@ def teleop(args: argparse.Namespace) -> None:
 
 
 def sim(args: argparse.Namespace) -> None:
-    from robot.sim import SimBus  # newton takes a moment to import
+    from robot.play.playground import Playground  # newton takes a moment to import
+    from robot.sim import SimBus
 
     robot = robots.load(args.robot)
+    if args.play and robot.play is None:
+        sys.exit(f"The {robot.name} has no playground yet; try --robot arm.")
     source = (
         so101_targets(robot, args.leader_port, args.leader_id)
         if args.leader
@@ -245,6 +256,7 @@ def sim(args: argparse.Namespace) -> None:
                 viewer=viewer,
                 solver=solver,
                 targets=targets,
+                play=Playground(robot, args.play == "hold") if args.play else None,
             )
             steps = "" if bus.kinematic else f", {bus.dt * 1000:g} ms steps"
             print(f"Physics: {solver} on {bus.device}{steps}")

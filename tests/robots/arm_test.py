@@ -134,9 +134,9 @@ class ArmSimTest(unittest.TestCase):
         # Start at each exact crossing, avoiding a long position-control transient.
         for angle, inactive in ((90 - ARM.drive.phase, 2), (180 - ARM.drive.phase, 0)):
 
-            def posed(payload: float, closed: bool, device: str, degrees=angle):
+            def posed(payload, closed, device, extra=None, degrees=angle):
                 fold = math.radians(degrees)
-                model = arm.model(payload, closed, device)
+                model = arm.model(payload, closed, device, extra)
                 q = model.joint_q.numpy()
                 q[2] = fold
                 q[7] = q[1] - fold

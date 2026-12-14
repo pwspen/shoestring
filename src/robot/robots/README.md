@@ -3,8 +3,8 @@
 One description per robot, shared by every mode: `uv run main teleop|sim
 --robot NAME`. `robot.py` says what a description is (joints in dashboard
 units, the actuator behind each, a Newton model, a live connection where the
-hardware exists, a `SimBus` subclass for forces beyond the motors); `__init__`
-loads one by name.
+hardware exists, a `SimBus` subclass for forces beyond the motors, where
+`sim --play` puts its props); `__init__` loads one by name.
 
 - `so100.py`: the SO-100 over lerobot. Its URDF and meshes are downloaded once
   into `~/.cache/robot/`; also `setup`, `calibrate` and the port lookup.

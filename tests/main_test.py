@@ -16,6 +16,25 @@ class LoopArgsTest(unittest.TestCase):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             main.loop_args("sim", ["--robot", "toaster"])
 
+    def test_play_touches_unless_told_to_hold(self) -> None:
+        self.assertIsNone(main.loop_args("sim", []).play)
+        self.assertEqual(main.loop_args("sim", ["--play"]).play, "touch")
+        self.assertEqual(main.loop_args("sim", ["--play", "hold"]).play, "hold")
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            main.loop_args("teleop", ["--play"])  # the hardware has no props
+
+
+class SimTest(unittest.TestCase):
+    def test_refuses_to_play_with_a_robot_without_a_playground(self) -> None:
+        args = main.loop_args("sim", ["--play", "--no-rerun"])
+        with (
+            self.assertRaises(SystemExit) as caught,
+            mock.patch.object(main, "open_viewer") as viewer,
+        ):
+            main.sim(args)
+        self.assertIn("no playground", str(caught.exception))
+        viewer.assert_not_called()
+
 
 class TeleopTest(unittest.TestCase):
     def test_refuses_a_robot_without_a_live_driver(self) -> None:

@@ -15,7 +15,7 @@ import math
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from robot.control.telemetry import Bus
 
@@ -63,12 +63,35 @@ class Joint:
         return sum(self.range) / 2
 
 
+@dataclass(frozen=True)
+class Play:
+    """Where the sim's playground (robot.play) goes for this robot, in m."""
+
+    collide: tuple[str, ...]  # bodies that hit the props; the rest pass through
+    tip: str  # the body the fingertip is on
+    tip_at: tuple[float, float, float]  # the fingertip in that body's frame
+    tether: str  # the body the tetherball's string is tied to
+    tether_at: tuple[float, float, float]  # the knot in that body's frame
+    floor: float  # z of the floor; the base stands on a pedestal down to it
+    table: tuple[float, float, float]  # centre of the table's top surface
+
+
 Read = Callable[[], tuple[dict[str, float], dict[str, float]]]
 Send = Callable[[dict[str, float]], dict[str, float]]
 Loop = tuple[Bus, Read, Send]  # what the control loop needs: bus, read, send
 Live = Callable[[argparse.Namespace], AbstractContextManager[Loop]]
-# payload kg at the hand, closed kinematic loops kept, warp device
-Model = Callable[[float, bool, str], "newton.Model"]
+# Adds to a model's builder before it's finalized, e.g. the sim's playground.
+Extra = Callable[["newton.ModelBuilder"], None]
+
+
+class Model(Protocol):
+    def __call__(
+        self,
+        payload: float,  # kg at the hand
+        closed: bool,  # closed kinematic loops kept
+        device: str,  # warp device
+        extra: Extra | None = None,
+    ) -> newton.Model: ...
 
 
 @dataclass(frozen=True)
@@ -82,6 +105,7 @@ class Robot:
     # nothing may prompt: e.g. finding the arms' ports, with setup on first use.
     prepare: Callable[[], object] | None = None
     solver: str = "featherstone"
+    play: Play | None = None  # where `sim --play` puts its props; None has none
 
     @property
     def index(self) -> dict[str, int]:

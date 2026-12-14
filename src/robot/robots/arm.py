@@ -15,7 +15,7 @@ import numpy as np
 
 from robot.arm import parts, spec
 from robot.arm.model import build, loop_q
-from robot.robots.robot import Actuator, Joint, Robot
+from robot.robots.robot import Actuator, Extra, Joint, Play, Robot
 from robot.sim import SimBus
 
 if TYPE_CHECKING:
@@ -46,9 +46,25 @@ def joints(arm: spec.Arm) -> tuple[Joint, ...]:
 
 
 def model(
-    payload: float = 0.0, closed: bool = False, device: str = "cpu"
+    payload: float = 0.0,
+    closed: bool = False,
+    device: str = "cpu",
+    extra: Extra | None = None,
 ) -> "newton.Model":
-    return build(ARM, payload, closed, device)
+    return build(ARM, payload, closed, device, extra)
+
+
+# On a bench-height pedestal, so the forearm can fold below the base, with
+# the table under the hand's reach at the range centres.
+PLAY = Play(
+    collide=("forearm", "carrier", "hand", "jaw"),
+    tip="jaw",
+    tip_at=(ARM.links["jaw"].end[0], 0.0, 0.0),
+    tether="hand",
+    tether_at=(0.03, 0.0, 0.0),
+    floor=-0.75,
+    table=(0.8, 0.0, -0.35),
+)
 
 
 class ArmSim(SimBus):
@@ -161,4 +177,4 @@ class ArmSim(SimBus):
         return values
 
 
-ROBOT = Robot("arm", joints(ARM), model, sim=ArmSim, solver="lox")
+ROBOT = Robot("arm", joints(ARM), model, sim=ArmSim, solver="lox", play=PLAY)

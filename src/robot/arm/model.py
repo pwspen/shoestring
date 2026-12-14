@@ -10,6 +10,7 @@ SolverFeatherstone.
 # pyright: reportOptionalMemberAccess=false, reportArgumentType=false
 
 import math
+from collections.abc import Callable
 
 import newton
 import warp as wp
@@ -45,8 +46,10 @@ def build(
     payload: float = 0.0,
     closed: bool = False,
     device: str = "cpu",
+    extra: Callable[[newton.ModelBuilder], None] | None = None,
 ) -> newton.Model:
-    """The arm at its range centres, with `payload` kg at the fingertips."""
+    """The arm at its range centres, with `payload` kg at the fingertips;
+    `extra` adds to the builder last, e.g. the sim's playground."""
     arm = arm or spec.load()
     bodies, hinges = parts.assembly(arm, closed)
     builder = newton.ModelBuilder(up_axis=newton.Axis.Z)
@@ -112,6 +115,10 @@ def build(
         if not hinge.closes:
             tree.append(joint)
     builder.add_articulation(tree)
+    if extra:
+        extra(builder)
     model = builder.finalize(device=device, skip_validation_joints=closed)
-    model.joint_q.assign(initial_q(arm, hinges))
+    q = model.joint_q.numpy()
+    q[: len(hinges)] = initial_q(arm, hinges)  # what `extra` added keeps its own
+    model.joint_q.assign(q)
     return model

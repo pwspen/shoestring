@@ -9,6 +9,8 @@ uv run main            # teleoperate (Ctrl+C to stop), --fps N to change the loo
 uv run main sim        # the same loop and dashboard on the SO-100 simulated in Newton
 uv run main sim --robot arm  # … on the next arm; `demo` is an alias of `sim`
 uv run main sim --robot arm --leader  # drive the simulation with an SO-101 over USB
+uv run main sim --robot arm --play  # … in a playground: blocks to knock off a table,
+                       # a tetherball, targets to touch (`--play hold`: hold still at each)
                        # (--solver lox|kamino|kinematic: real-time, exact or no physics)
 uv run main cad        # compile the next arm's spec: build/arm.json, a SolidCraft script
                        # (`solidcraft-cli run` it to save build/arm.sc and the printed parts' STLs),
@@ -22,6 +24,7 @@ that view beside the run's controls (see [dashboard.md](src/robot/dashboard/dash
 Its buttons stop, start and restart the control loop, which runs as a child
 process so a restart loads the latest code (see [supervisor.md](src/robot/supervisor.md)).
 Both modes share one description per robot, see [robots/](src/robot/robots/README.md).
+The simulated arm's playground and its games are described in [play.md](src/robot/play/play.md).
 
 For [SO-101 input to the simulator](src/robot/robots/leader.md), only the leader is needed.
 Arms are identified by USB serial number, so replugging or swapping ports is fine.

@@ -28,7 +28,7 @@ from lerobot.teleoperators.so_leader import SO100Leader, SO100LeaderConfig
 from serial.tools import list_ports
 
 from robot.control.gripper import overshoot
-from robot.robots.robot import DEG, Actuator, Joint, Loop, Robot
+from robot.robots.robot import DEG, Actuator, Extra, Joint, Loop, Robot
 
 if TYPE_CHECKING:
     import newton
@@ -107,9 +107,13 @@ def fetch() -> Path:
 
 
 def model(
-    payload: float = 0.0, closed: bool = False, device: str = "cpu"
+    payload: float = 0.0,
+    closed: bool = False,
+    device: str = "cpu",
+    extra: Extra | None = None,
 ) -> "newton.Model":
-    """The URDF as a Newton model, at lerobot's zero, `payload` kg in the hand."""
+    """The URDF as a Newton model, at lerobot's zero, `payload` kg in the hand;
+    `extra` adds to the builder last."""
     import newton
 
     logging.getLogger("trimesh").setLevel(logging.ERROR)  # it misses scipy, harmlessly
@@ -120,12 +124,16 @@ def model(
     builder.joint_damping[:] = [0.05] * n
     bodies = [label.split("/")[-1] for label in builder.body_label]
     builder.body_mass[bodies.index(HAND)] += payload
-    model = builder.finalize(device=device)
-    joints = [label.split("/")[-1] for label in model.joint_label]
+    joints = [label.split("/")[-1] for label in builder.joint_label]
     expected = [joint.name for joint in JOINTS]
     if joints[-len(JOINTS) :] != expected:
         raise ValueError(f"URDF joints {joints} don't end with {expected}")
-    model.joint_q.assign([joint.to_angle(joint.centre) for joint in JOINTS])
+    if extra:
+        extra(builder)
+    model = builder.finalize(device=device)
+    q = model.joint_q.numpy()  # the fixed base has none, so the joints come first
+    q[: len(JOINTS)] = [joint.to_angle(joint.centre) for joint in JOINTS]
+    model.joint_q.assign(q)
     return model
 
 

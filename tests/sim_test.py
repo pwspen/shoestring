@@ -3,6 +3,7 @@ from unittest import mock
 
 from newton.solvers import SolverKamino
 
+from robot.play.playground import Playground
 from robot.robots import arm
 from robot.sim import SimBus, sweep
 
@@ -52,6 +53,23 @@ class SimBusTest(unittest.TestCase):
         self.assertAlmostEqual(bus.time, 4e-3)
         # PADMM keeps the 1 ms step.
         self.assertEqual(SimBus(arm.ROBOT, solver="kamino").dt, 1e-3)
+
+    def test_a_playground_collides_and_is_scored_every_read(self) -> None:
+        viewer = mock.Mock()
+        with mock.patch("robot.play.playground.rr.log") as log:
+            bus = SimBus(arm.ROBOT, viewer=viewer, play=Playground(arm.ROBOT))
+            bus.read()
+        self.assertIsNotNone(bus.contacts)
+        # The props' free joints have six dofs each: forces cover them all.
+        joint_f = bus.control.joint_f
+        assert joint_f is not None
+        self.assertEqual(len(joint_f), bus.model.joint_dof_count)
+        logged = {call.args[0] for call in viewer.log_scalar.call_args_list}
+        self.assertLessEqual({"play/targets", "play/knocked", "play/seconds"}, logged)
+        self.assertIn(
+            "/model/play/target", {call.args[0] for call in log.call_args_list}
+        )
+        self.assertIsNone(SimBus(arm.ROBOT).contacts)  # no props, nothing to hit
 
     def test_refuses_a_model_with_other_joints(self) -> None:
         other = mock.Mock(wraps=arm.ROBOT)

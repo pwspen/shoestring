@@ -13,6 +13,10 @@ Solvers: `featherstone` steps a tree; `kamino` keeps closed loops and solves
 them with Kamino's PADMM backend, exact but far slower than real time; `lox`
 is Kamino's LOX backend at 2 ms steps, which keeps real time on a GPU; and
 `kinematic` skips the dynamics and poses the joints at their goals.
+
+With a playground (robot.play), its props are built into the model and
+collide with each other and the robot's solid parts; its string pulls every
+step and its games are scored every read and drawn in the frame.
 """
 
 # Newton types its arrays Optional/float32 and `contacts` non-Optional; the
@@ -23,7 +27,7 @@ is Kamino's LOX backend at 2 ms steps, which keeps real time on a GPU; and
 import math
 import time
 from collections.abc import Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import warp as wp
 
@@ -33,6 +37,9 @@ import newton
 import numpy as np
 
 from robot.robots.robot import Robot
+
+if TYPE_CHECKING:
+    from robot.play.playground import Playground
 
 DT = 1e-3  # physics step
 # LOX steps at 2 ms: the stiffest joint (the arm's gripper) is about 25 Hz, so
@@ -75,6 +82,7 @@ class SimBus:
         viewer: newton.viewer.ViewerBase | None = None,
         targets: Targets | None = None,
         solver: str = "featherstone",
+        play: "Playground | None" = None,
     ) -> None:
         self.robot, self.joints = robot, list(robot.joints)
         self.actuators = [joint.actuator for joint in self.joints]
@@ -86,7 +94,10 @@ class SimBus:
         self.dt = STEPS.get(solver, DT)
         gpu = wp.get_cuda_device_count() and not self.kinematic
         self.device = "cuda" if gpu else "cpu"
-        self.model = robot.model(payload, self.closed, self.device)
+        self.play = play
+        self.model = robot.model(
+            payload, self.closed, self.device, play.build if play else None
+        )
         # Each hinge's coordinate by name; the robot's joints come first.
         starts = self.model.joint_q_start.numpy()
         self.dof = {
@@ -101,6 +112,15 @@ class SimBus:
         self.state, self._next = self.model.state(), self.model.state()
         self.control = self.model.control()
         newton.eval_fk(self.model, self.model.joint_q, self.model.joint_qd, self.state)
+        if play:
+            play.settle(self.model, self.state)
+        # Without dynamics the props stay where they are: nothing to collide.
+        self.pipeline = (
+            newton.CollisionPipeline(self.model)
+            if play and not self.kinematic
+            else None
+        )
+        self.contacts = self.pipeline.contacts() if self.pipeline else None
         if self.kinematic:
             self.solver = None
         elif self.closed:
@@ -172,7 +192,7 @@ class SimBus:
 
     def _joint_forces(self, motors: np.ndarray) -> np.ndarray:
         """Every hinge's torque; a subclass adds what isn't a motor."""
-        tau = np.zeros(len(self.dof))
+        tau = np.zeros(self.model.joint_dof_count)
         tau[: len(motors)] = motors
         return tau
 
@@ -182,7 +202,11 @@ class SimBus:
 
     def _advance(self, dt: float) -> None:
         self.state.clear_forces()
-        self.solver.step(self.state, self._next, self.control, None, dt)
+        if self.play:
+            self.play.forces(self.state)
+        if self.pipeline:
+            self.pipeline.collide(self.state, self.contacts)
+        self.solver.step(self.state, self._next, self.control, self.contacts, dt)
 
     def _close_loops(self, q: np.ndarray) -> None:
         """Pose a closed model's loop hinges in `q` to match its joints."""
@@ -225,6 +249,7 @@ class SimBus:
             self.time += now - (self._clock or now)
             self._clock = now
             self.step_ms = (time.perf_counter() - now) * 1000
+            self._play()
             self._render()
             return self.positions(), self.targets(self.time)
         self._clock = max(self._clock or now, now - MAX_LAG)
@@ -238,6 +263,7 @@ class SimBus:
                 wp.synchronize_device(self.device)
             ms = (time.perf_counter() - now) * 1000 / steps
             self.step_ms = 0.9 * self.step_ms + 0.1 * ms if self.step_ms else ms
+        self._play()
         self._render()
         return self.positions(), self.targets(self.time)
 
@@ -265,11 +291,17 @@ class SimBus:
             }.get(data_name, CONSTANT.get(data_name, 0))
         return values
 
+    def _play(self) -> None:
+        if self.play:
+            self.play.update(self.time, self.state.body_q.numpy())
+
     def _render(self) -> None:
         if not self.viewer:
             return
         self.viewer.begin_frame(self.time)
         self.viewer.log_state(self.state)
+        if self.play:
+            self.play.draw()
         # Without dynamics there are no torques or deflections to draw.
         dynamic = () if self.kinematic else self.joints
         for i, joint in enumerate(dynamic):
@@ -277,7 +309,8 @@ class SimBus:
             if joint.actuator.stiffness is not None:
                 deflection = math.degrees(self.deflection[i])
                 self.viewer.log_scalar(f"deflection/{joint.name}", deflection)
-        for name, value in self.scalars().items():
+        scalars = self.scalars() | (self.play.scalars() if self.play else {})
+        for name, value in scalars.items():
             self.viewer.log_scalar(name, value)
         self.viewer.log_scalar("sim/step_ms", self.step_ms)
         if not self.kinematic:  # how many times faster than the clock physics runs

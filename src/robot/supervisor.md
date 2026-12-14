@@ -1,7 +1,8 @@
 # Start, stop and restart from the dashboard
 
 `uv run main` (and `sim`) runs as a small supervisor (`supervisor.py`). It
-serves the dashboard and runs the control loop in a child process,
+serves the run's control API, which the service's dashboard relays (it finds
+the API in `run.json`, see [viewer.md](viewer.md)), and runs the control loop in a child process,
 `python -m robot.main <command> ... --supervised`. The dashboard's buttons:
 
 - **Stop** sends the child SIGTERM. The loop finishes its cycle, disconnects the
@@ -12,7 +13,7 @@ serves the dashboard and runs the control loop in a child process,
 - **Restart** is Stop then Start. The child is a fresh Python process, so it
   loads the newest code in every file it imports. The supervisor's own code
   (`supervisor.py`, `dashboard.py`, `settings.py` validation) only changes when
-  you rerun `uv run main`. `dashboard.js` is re-read on every page load.
+  you rerun `uv run main`. `dashboard.js` is re-read by the service on every page load.
 
 If the child exits on its own, e.g. a syntax error or an unplugged arm, the
 dashboard shows "crashed" and the last 40 lines it printed. Fix it and press
@@ -24,7 +25,7 @@ wipe the CSV.
 runs in its own session, so the terminal's Ctrl+C reaches only the supervisor,
 which shuts things down in order. If the supervisor dies anyway, the child sees
 its stdin close and stops by itself. "Can't serve the dashboard on port 8000"
-means another `uv run main` still has it.
+means another `uv run main` still has the API port.
 
 Pipes: the child writes snapshots as JSON lines on stdout (at most 20 a second).
 It gets its starting settings in the `ROBOT_SETTINGS` environment variable and
@@ -38,8 +39,7 @@ happens after a killed run leaves the gripper's limits widened
 ([gripper.md](control/gripper.md)). `connect` in `main.py` writes the file to the motors
 instead, as pressing Enter there would. With no calibration file it exits and
 asks you to run `calibrate`. Each snapshot the dashboard streams carries `process` (state, pid,
-exit code, the output while not running, and `view`, the rerun page's URL if
-`--rerun-page` gave one, see [viewer.md](viewer.md)).
+exit code, and the output while not running).
 
 `--no-dashboard` skips the supervisor and runs the loop in the terminal process,
 where the first Ctrl+C stops it cleanly and a second one ends it at once.

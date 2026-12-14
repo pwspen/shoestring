@@ -14,10 +14,8 @@ in proportion to their lever arms (N, tension positive), the minimum-norm
 split equal rods settle into. A solver's own split of redundant reactions is
 arbitrary and wanders by hundreds of newtons, so it is not shown.
 
-The dashboard shows the rerun page next
-to the joint table when it knows its URL (`--rerun-page URL`, `$RERUN_PAGE`,
-or the service's page when the run streams to the service), else a note on
-where the stream went.
+The dashboard page embeds rerun's viewer of the service's stream next to the
+controls, see [dashboard.md](dashboard/dashboard.md).
 
 Where the stream goes is decided in this order:
 
@@ -34,33 +32,31 @@ Where the stream goes is decided in this order:
 The stream is flushed every 8 ms (`FLUSH_TICK`) instead of rerun's default
 200 ms, which is what made it look laggy.
 
-## The rerun service
+## The service
 
 `exo.json` declares a `rerun` service, the `rerun` task in `mise.toml`, which
-is `uv run main rerun` (`rerun_service.py`): rerun's own server with its web
-viewer on `$HOST:$PORT` and its gRPC endpoint on `$GRPC_PORT` (run by hand,
-rerun's defaults 9090 and 9876). exo runs it on Home as a long-lived unit on
-fixed ports and publishes both on the tailnet, so the view works from any
-device and survives restarts of the control loop. It uses no GPU; the sim is
-what costs, so the sim stays a command you start and stop, never a service.
-Rerun works offline: the SDK bundles the viewer and the web page, nothing is
-fetched.
+is `uv run main rerun` (`service.py`): rerun's gRPC server on `$GRPC_PORT`,
+which runs stream to, and the dashboard page on `$HOST:$PORT` (run by hand,
+9876 and 9090). exo runs it on Home as a long-lived unit on fixed ports and
+publishes both on the tailnet, so the dashboard works from any device and
+survives restarts of the control loop. It uses no GPU; the sim is what costs,
+so the sim stays a command you start and stop, never a service.
 
-While it runs it writes its stream address and its local page to
+While it runs it writes its stream address and its page to
 `$XDG_STATE_HOME/robot/rerun.json` (default `~/.local/state/`) and removes
 the file on exit. Runs use it only if its port answers, so a file left by a
-crash is ignored.
+crash is ignored. A supervised run advertises its control API the same way in
+`run.json`, which is how the page finds it.
 
-rerun's web viewer page doesn't know where its data is; it needs
-`?url=rerun+http://HOST:GRPC_PORT/proxy`. So the service runs rerun's page on
-an internal port behind a small front on `$PORT` (`front()`). A bare `/`
-gets a page that rewrites itself to `/?url=` with the scheme and host the
-browser used and `$GRPC_PORT`; everything else is passed through. The plain
-address, such as exo's open button on the tailnet, shows the live stream. It
-relies on exo publishing each port under its own number. rerun's gRPC server only answers browsers on localhost and
+The page's viewer connects to the gRPC port on the host the page came from,
+so there's no `?url=` to pass; this relies on exo publishing each port under
+its own number. rerun's gRPC server only answers browsers on localhost and
 rerun.io, so the service also allows `https://*.ts.net:*`, the tailnet's
-pages. A chat's `preview` task runs the same server on the chat's own ports;
+pages. A chat's `preview` task runs the same service on the chat's own ports;
 the preview tool reports them.
+
+A run's rerun connection doesn't survive a restart of the service, e.g. after
+a merge: restart the run to draw it again.
 
 Rules:
 

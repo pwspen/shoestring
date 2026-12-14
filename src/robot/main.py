@@ -4,24 +4,23 @@ loop on a simulated robot.
 Usage:
     uv run main setup      # detect which USB port is leader / follower
     uv run main calibrate  # calibrate both arms (once)
-    uv run main            # teleoperate, dashboard at http://127.0.0.1:8000/
+    uv run main            # teleoperate, with the dashboard on the service's page
     uv run main sim        # the same loop and dashboard on a robot simulated in Newton
     uv run main sim --robot arm --leader  # drive the simulation with an SO-101
     uv run main demo       # alias of sim: try the dashboard without hardware
     uv run main cad [FILE] # compile the next arm's spec to a SolidCraft script (build/arm.json)
-    uv run main rerun      # the rerun server runs stream to by themselves (the service)
+    uv run main rerun      # the service: the rerun server runs stream to, and the dashboard
 With the dashboard, the loop runs in a child process it can stop and restart.
 Options for teleop / sim: --robot so100|arm, --fps N (60 for teleop, 50 for sim),
     --port N, --no-dashboard, --log FILE.csv, --load-limit PCT (0 disables),
-    --grip-limit PCT, --rerun ADDRESS | --no-rerun, --rrd FILE, --rerun-page URL
-    (see viewer.md); teleop only: --grip-overshoot PCT;
+    --grip-limit PCT, --rerun ADDRESS | --no-rerun, --rrd FILE (see viewer.md);
+    teleop only: --grip-overshoot PCT;
     sim only: --payload KG, --solver featherstone|kamino|lox|kinematic,
     --leader, --leader-port DEVICE, --leader-id ID (see robots/leader.md)
 """
 
 import argparse
 import csv
-import os
 import sys
 import time
 from collections.abc import Callable
@@ -36,12 +35,12 @@ from robot.control.gripper import GRIPPER
 from robot.control.limiter import Limiter
 from robot.control.settings import LiveSettings, Settings
 from robot.control.telemetry import Bus, Telemetry, log_header, log_row, status_line
-from robot.rerun_service import running, serve
 from robot.robots.leader import so101_targets
 from robot.robots.robot import Read, Send
 from robot.robots.so100 import calibrate, setup
+from robot.service import serve
 from robot.supervisor import PRINT_INTERVAL, Link, Supervisor, stop_signal
-from robot.viewer import Pose, open_viewer, rerun_page
+from robot.viewer import Pose, open_viewer
 
 Show = Callable[[dict[str, Any]], None]
 
@@ -58,7 +57,12 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
         default=60 if command == "teleop" else 50,
         help="control loop rate",
     )
-    parser.add_argument("--port", type=int, default=8000, help="dashboard port")
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=8000,
+        help="port of the run's control API, which the dashboard relays",
+    )
     parser.add_argument("--no-dashboard", action="store_true")
     parser.add_argument("--log", type=Path, help="write every snapshot to this CSV")
     parser.add_argument(
@@ -89,12 +93,6 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
         metavar="ADDRESS",
         help="stream to this rerun server (rerun+http://HOST:PORT/proxy); "
         "default $RERUN_ADDRESS, else the rerun service, else a viewer window",
-    )
-    parser.add_argument(
-        "--rerun-page",
-        metavar="URL",
-        help="the rerun web viewer the dashboard embeds; "
-        "default $RERUN_PAGE, else the rerun service's",
     )
     parser.add_argument("--no-rerun", action="store_true", help="don't draw the run")
     parser.add_argument("--rrd", type=Path, help="also record the rerun stream here")
@@ -287,7 +285,6 @@ def run(command: str, argv: list[str]) -> None:
             [*child, "--supervised"],
             LiveSettings(initial_settings(args)),
             args.port,
-            rerun_page(args, os.environ, running()),
         )
     except OSError as error:
         sys.exit(

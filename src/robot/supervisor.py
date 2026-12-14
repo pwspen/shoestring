@@ -1,7 +1,7 @@
 """Run the control loop as a child process the dashboard can start, stop and restart.
 
-`Supervisor` lives in the `uv run main` process: it serves the dashboard and
-spawns `python -m robot.main <command> --supervised`, so every start loads the newest code.
+`Supervisor` lives in the `uv run main` process: it serves the run's control
+API, which the service's dashboard page relays, and spawns `python -m robot.main <command> --supervised`, so every start loads the newest code.
 `Link` is the child's end. The child sends snapshots as JSON lines on its stdout,
 gets its starting settings in `SETTINGS_ENV` and changes as JSON lines on its
 stdin, and prints to stderr. The supervisor echoes that, and any stdout line
@@ -23,6 +23,7 @@ from typing import IO, Any
 from robot.control.settings import LiveSettings
 from robot.control.telemetry import status_line
 from robot.dashboard.dashboard import STREAM_INTERVAL, Dashboard
+from robot.service import advertise, running, state_file
 
 STOP_TIMEOUT = 5.0  # s a child gets to stop cleanly before it's killed
 SETTINGS_ENV = "ROBOT_SETTINGS"  # the child's starting settings, as JSON
@@ -88,14 +89,11 @@ class Supervisor:
         command: list[str],
         settings: LiveSettings,
         port: int,
-        view: str | None = None,
     ) -> None:
         """`command` starts the child. `settings` outlive it: a restarted child
-        gets the dashboard's latest values. `view` is the URL of the rerun page
-        the dashboard embeds, if known."""
+        gets the dashboard's latest values."""
         self.command = command
         self.settings = settings
-        self.view = view
         self._lock = threading.RLock()  # one start/stop at a time
         self._process: subprocess.Popen[str] | None = None
         self._state = "stopped"
@@ -116,20 +114,25 @@ class Supervisor:
             "state": self._state,
             "pid": process.pid if process else None,
             "exit_code": self._exit_code,
-            "view": self.view,
         }
         if self._state != "running":
             state["log"] = list(self._log)
         return state
 
     def run(self) -> None:
-        """Start the child and serve until Ctrl+C, then stop it and exit."""
-        print(f"Dashboard: {self.url}")
+        """Start the child and serve until Ctrl+C, then stop it and exit. The
+        service's page finds the API in `run.json` meanwhile."""
+        service = running()
+        if service:
+            print(f"Dashboard: {service['page']}")
+        else:
+            print("No dashboard: the service isn't running (`mise run rerun`).")
         print("Ctrl+C to stop.")
         self.start()
         try:
-            while True:
-                time.sleep(1)
+            with advertise(state_file("run"), {"api": self.url}):
+                while True:
+                    time.sleep(1)
         except KeyboardInterrupt:
             pass
         finally:

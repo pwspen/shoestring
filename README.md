@@ -17,8 +17,8 @@ uv run main cad        # compile the next arm's spec: build/arm.json, a SolidCra
 
 Live or simulated, every run is drawn in [rerun](https://rerun.io): the robot's
 bodies and each joint's load, torque or deflection, see [viewer.md](src/robot/viewer.md).
-A dashboard at http://127.0.0.1:8000/ shows that view beside the load on each joint
-(see [dashboard.md](src/robot/dashboard/dashboard.md)).
+The service's dashboard (`mise run rerun`, http://127.0.0.1:9090/ by hand) shows
+that view beside the run's controls (see [dashboard.md](src/robot/dashboard/dashboard.md)).
 Its buttons stop, start and restart the control loop, which runs as a child
 process so a restart loads the latest code (see [supervisor.md](src/robot/supervisor.md)).
 Both modes share one description per robot, see [robots/](src/robot/robots/README.md).
@@ -41,5 +41,5 @@ Tests mirror the package under [tests/](tests/README.md), never next to the code
 Design notes for the next, force-controlled 6-DOF arm live in [hardware/](hardware/README.md);
 its numbers and Newton model in [src/robot/arm/](src/robot/arm/README.md). Runs stream
 to the rerun server running on the machine by themselves (else `--rerun ADDRESS`);
-`mise run rerun` is that server, which exo also runs as the project's service
-(`exo.json`), see [viewer.md](src/robot/viewer.md).
+`mise run rerun` is that server and the dashboard, which exo also runs as the
+project's service (`exo.json`), see [viewer.md](src/robot/viewer.md).

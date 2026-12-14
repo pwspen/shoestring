@@ -2,12 +2,13 @@
 python = "3.12.13"
 uv = "0.13.13"
 
-# The rerun viewer server: anything (teleop, the sim, later a training run)
-# finds it and streams to its gRPC port. See src/robot/viewer.md.
+# The service: rerun's server, which anything (teleop, the sim, later a
+# training run) finds and streams to, and the dashboard page. See
+# src/robot/viewer.md.
 [tasks.rerun]
-description = "rerun viewer server: web viewer on $HOST:$PORT, SDK stream on $GRPC_PORT"
+description = "dashboard on $HOST:$PORT, rerun's SDK stream on $GRPC_PORT"
 run = "uv run main rerun"
 
 [tasks.preview]
-description = "the rerun service, so a chat can start and inspect its own copy"
+description = "the service, so a chat can start and inspect its own copy"
 run = "mise run rerun"

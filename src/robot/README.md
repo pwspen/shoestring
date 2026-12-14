@@ -7,8 +7,8 @@ is the `uv run main` script. `supervisor.py` runs that loop as a child process
 
 `sim.py` runs a robot's Newton model behind the same bus interface the hardware
 has (`uv run main sim`); `viewer.py` draws live and simulated runs in rerun and
-`rerun_service.py` is the server they find and stream to, see
-[viewer.md](viewer.md). The rest is split into [robots/](robots/README.md), one
+`service.py` is the project's service, the rerun server they find and
+stream to plus the dashboard page, see [viewer.md](viewer.md). The rest is split into [robots/](robots/README.md), one
 description per robot for both modes, [control/](control/README.md), the arm
 side of the loop, [dashboard/](dashboard/README.md), the web page, and
 [arm/](arm/README.md), the next arm's spec and its CAD and Newton models.

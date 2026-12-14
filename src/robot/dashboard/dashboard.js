@@ -1,37 +1,19 @@
-// Follower dashboard: the rerun view of the run on the left (see viewer.md),
-// and on the right the arm as a chain of servos from base to gripper. Each servo
-// shows how hard it is pushing; click one for its load history and readings.
-// Buttons start, stop and restart the control loop process, see supervisor.md.
+// Follower dashboard: rerun's viewer of the run on the left (see viewer.md),
+// and on the right the controls: start, stop and restart the control loop
+// process (supervisor.md), its output, and its settings. The service serves
+// this page and relays the controls to whichever run is up (page.py).
 
 /**
- * @typedef {{ load?: number, current?: number, temperature?: number,
- *   voltage?: number, velocity?: number, status?: number, alarms?: string[],
- *   position?: number | null, goal?: number | null, target?: number | null,
- *   limited?: boolean, torque_limit?: number,
- *   max_torque_limit?: number, protection_current?: number,
- *   overload_torque?: number, max_temperature?: number }} Joint
  * @typedef {{ t: number, hz: number, errors: number,
- *   joints: Record<string, Joint>, settings?: Settings }} Snapshot
+ *   joints: Record<string, unknown>, settings?: Settings }} Snapshot
  * @typedef {{ state: "stopped" | "starting" | "running" | "stopping" | "crashed",
- *   pid: number | null, exit_code: number | null, log?: string[],
- *   view?: string | null }} Process
- * @typedef {Partial<Snapshot> & { process?: Process }} Message
+ *   pid: number | null, exit_code: number | null, log?: string[] }} Process
+ * @typedef {Partial<Snapshot> & { process?: Process | null }} Message
  * @typedef {{ fps: number, load_limit: number,
  *   grip_limit: number | null, stall_time: number }} Settings
- * @typedef {{ row: HTMLElement, dot: HTMLElement, value: HTMLElement,
- *   fill: HTMLElement, peak: HTMLElement, limit: HTMLElement,
- *   note: HTMLElement }} Row
+ * @typedef {{ grpc_port: number, viewer: string }} Config
  */
 
-const HISTORY_SECONDS = 30;
-// Load colours: idle, working, at limit.
-/** @type {[number, number[]][]} */
-const STOPS = [
-	[0, [90, 90, 90]],
-	[0.5, [240, 180, 40]],
-	[1, [230, 50, 50]],
-];
-const HELD = "#f90";
 const ALARM = "#f55";
 
 document.head.insertAdjacentHTML(
@@ -39,11 +21,9 @@ document.head.insertAdjacentHTML(
 	`<style>
   body { margin: 0; height: 100vh; display: flex; background: #111; color: #ddd;
          font: 14px system-ui, sans-serif; }
-  main { flex: 1; display: flex; }
-  main { min-width: 0; overflow: hidden; position: relative; }
-  main iframe { flex: 1; border: 0; }
-  main p { margin: auto; max-width: 420px; color: #777; line-height: 1.5; }
-  aside { flex: 0 0 380px; overflow-y: auto; padding: 20px; box-sizing: border-box;
+  main { flex: 1; min-width: 0; overflow: hidden; position: relative; }
+  main p { margin: 40px auto; max-width: 420px; color: #777; line-height: 1.5; }
+  aside { flex: 0 0 340px; overflow-y: auto; padding: 20px; box-sizing: border-box;
           border-left: 1px solid #222; }
   h1 { font-size: 18px; margin: 0 0 4px; }
   .status { color: #888; margin-bottom: 16px; }
@@ -57,23 +37,6 @@ document.head.insertAdjacentHTML(
          white-space: pre-wrap; }
   .log:empty { display: none; }
   .explain { color: #999; font-size: 13px; line-height: 1.4; margin-bottom: 6px; }
-  .scale { height: 8px; border-radius: 4px; margin-bottom: 4px; }
-  .ticks { display: flex; justify-content: space-between; color: #777;
-           font-size: 11px; margin-bottom: 18px; }
-  .servo { position: relative; padding: 0 0 14px 28px; cursor: pointer; }
-  .servo::before { content: ""; position: absolute; left: 8px; top: 18px;
-                   bottom: -2px; width: 2px; background: #333; }
-  .servo:last-child::before { display: none; }
-  .dot { position: absolute; left: 0; top: 3px; width: 14px; height: 14px;
-         border-radius: 50%; border: 2px solid #111; }
-  .servo.selected .dot { border-color: #fff; }
-  .line { display: flex; justify-content: space-between; margin-bottom: 4px; }
-  .value { font-weight: 600; font-variant-numeric: tabular-nums; }
-  .bar { position: relative; height: 6px; background: #222; border-radius: 3px; }
-  .fill { height: 100%; border-radius: 3px; }
-  .peak, .limit { position: absolute; top: -3px; width: 2px; height: 12px;
-                  background: #ccc; }
-  .limit { background: ${HELD}; }
   h2 { font-size: 15px; margin: 24px 0 10px; }
   label { display: block; margin-bottom: 12px; }
   label input { width: 64px; margin: 0 4px 0 8px; background: #1b1b1b; color: #ddd;
@@ -82,64 +45,8 @@ document.head.insertAdjacentHTML(
   button { background: #2a5bd7; color: #fff; border: 0; border-radius: 4px;
            padding: 6px 16px; font: inherit; cursor: pointer; }
   .saved { margin-left: 10px; font-size: 13px; color: #888; }
-  .note { font-size: 12px; color: #888; margin-top: 3px; min-height: 15px; }
-  .details { padding: 10px 0 4px; cursor: default; }
-  .details canvas { width: 100%; height: 90px; background: #181818; border-radius: 4px; }
-  .caption { color: #777; font-size: 12px; margin: 2px 0 10px; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  td { padding: 3px 0; border-bottom: 1px solid #1e1e1e; }
-  td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
 </style>`,
 );
-
-/** @param {number} fraction */
-function loadColor(fraction) {
-	const x = Math.min(1, Math.max(0, fraction));
-	for (let i = 1; i < STOPS.length; i++) {
-		const [a, low] = STOPS[i - 1];
-		const [b, high] = STOPS[i];
-		if (x <= b) {
-			const f = (x - a) / (b - a);
-			const rgb = low.map((c, k) => Math.round(c + (high[k] - c) * f));
-			return `rgb(${rgb.join(",")})`;
-		}
-	}
-	return `rgb(${STOPS[STOPS.length - 1][1].join(",")})`;
-}
-
-// Effective torque limit in % of max torque: the lower of the live and EEPROM limits.
-/** @param {Joint} joint */
-function torqueLimit(joint) {
-	const limits = [joint.torque_limit ?? 0, joint.max_torque_limit ?? 0].filter(
-		(v) => v > 0,
-	);
-	return limits.length ? Math.min(...limits) : 100;
-}
-
-// Fraction of the joint's torque limit currently in use.
-/** @param {Joint} joint */
-function usage(joint) {
-	return Math.abs(joint.load ?? 0) / torqueLimit(joint);
-}
-
-/** @param {string} name */
-function title(name) {
-	const words = name.replaceAll("_", " ");
-	return words[0].toUpperCase() + words.slice(1);
-}
-
-/**
- * @param {number | null | undefined} value
- * @param {string} unit
- */
-function fmt(value, unit = "", digits = 1) {
-	return typeof value === "number" && Number.isFinite(value)
-		? `${value.toFixed(digits)}${unit}`
-		: "–";
-}
-
-/** @param {number} fraction */
-const percent = (fraction) => `${Math.round(fraction * 100)}%`;
 
 document.body.innerHTML = `
 <main></main>
@@ -151,13 +58,8 @@ document.body.innerHTML = `
       data-action=restart title="Stop, then start again with the latest code">Restart</button>
   </div>
   <pre class=log></pre>
-  <div class=explain>Each dot is a servo, from the base up to the gripper. The bar
-    is how hard it's pushing, as a share of its torque limit; the white tick is
-    its peak over the last ${HISTORY_SECONDS} s, and the <span style="color:${HELD}">orange
-    tick</span> the load limit, where it stops following the leader.</div>
-  <div class=scale></div>
-  <div class=ticks><span>idle</span><span>working</span><span>at limit</span></div>
-  <div id=servos></div>
+  <div class=explain>The view on the left is rerun's: each servo's load, its
+    limits and readings are entities you can show, hide and rearrange there.</div>
   <h2>Settings</h2>
   <form>
     <label>Control loop rate<input name=fps type=number min=1 max=200 step=1>Hz
@@ -184,163 +86,23 @@ const main = /** @type {HTMLElement} */ (document.querySelector("main"));
 const log = /** @type {HTMLElement} */ (document.querySelector(".log"));
 /** @type {NodeListOf<HTMLButtonElement>} */
 const buttons = document.querySelectorAll(".controls button");
-const servos = /** @type {HTMLElement} */ (document.querySelector("#servos"));
-/** @type {HTMLElement} */ (document.querySelector(".scale")).style.background =
-	`linear-gradient(to right, ${[0, 0.25, 0.5, 0.75, 1].map(loadColor).join(", ")})`;
-
-const details = document.createElement("div");
-details.className = "details";
-details.innerHTML =
-	"<canvas width=680 height=180></canvas><div class=caption></div><table></table>";
-const sparkline = /** @type {HTMLCanvasElement} */ (
-	details.querySelector("canvas")
-);
-const caption = /** @type {HTMLElement} */ (details.querySelector(".caption"));
-const table = /** @type {HTMLElement} */ (details.querySelector("table"));
-details.addEventListener("click", (event) => event.stopPropagation());
 
 /** @type {Snapshot | null} */
 let snapshot = null;
-/** @type {Process | null} null while main.py can't be reached */
+/** @type {Process | null} null while there's no run */
 let process = null;
-/** @type {string | null | undefined} the rerun page shown, undefined before the first message */
-let viewShown;
-/** @type {string | null} */
-let selected = null;
+// Whether the service answers; the page loaded from it, so start hopeful.
+let connected = true;
 let lastMessage = 0;
-/** @type {Record<string, Row>} */
-const rows = {};
-/** @type {Record<string, { t: number, load: number, usage: number }[]>} */
-const loadHistory = {};
-
-/** @param {string} name */
-function addRow(name) {
-	const row = document.createElement("div");
-	row.className = "servo";
-	row.innerHTML = `<div class=dot></div>
-    <div class=line><span>${title(name)}</span><span class=value></span></div>
-    <div class=bar><div class=fill></div><div class=limit></div><div class=peak></div></div>
-    <div class=note></div>`;
-	row.addEventListener("click", () => {
-		selected = selected === name ? null : name;
-		render();
-	});
-	servos.appendChild(row);
-	/** @param {string} selector */
-	const part = (selector) =>
-		/** @type {HTMLElement} */ (row.querySelector(selector));
-	rows[name] = {
-		row,
-		dot: part(".dot"),
-		value: part(".value"),
-		fill: part(".fill"),
-		peak: part(".peak"),
-		limit: part(".limit"),
-		note: part(".note"),
-	};
-}
-
-/** @param {Snapshot} snapshot */
-function record(snapshot) {
-	for (const [name, joint] of Object.entries(snapshot.joints)) {
-		loadHistory[name] ??= [];
-		const samples = loadHistory[name];
-		samples.push({ t: snapshot.t, load: joint.load ?? 0, usage: usage(joint) });
-		while (samples[0].t < snapshot.t - HISTORY_SECONDS) samples.shift();
-	}
-}
-
-/** @param {string} name */
-function peakUsage(name) {
-	return Math.max(0, ...(loadHistory[name] ?? []).map((s) => s.usage));
-}
 
 /**
- * Why a servo needs attention, in words.
- * @param {string} name
- * @param {Joint} joint
+ * @param {number | null | undefined} value
+ * @param {string} unit
  */
-function note(name, joint) {
-	const unit = name === "gripper" ? "%" : "°";
-	if (joint.alarms?.length)
-		return `<span style="color:${ALARM}">Alarm: ${joint.alarms.join(", ")}</span>`;
-	if (joint.limited) {
-		const gap = (joint.target ?? Number.NaN) - (joint.goal ?? Number.NaN);
-		return `<span style="color:${HELD}">Held ${fmt(Math.abs(gap), unit)} short of the leader to stay under the load limit</span>`;
-	}
-	return "";
-}
-
-// Signed load over the last 30 s, segments coloured by usage, with the
-// torque limit as dashed lines.
-/**
- * @param {string} name
- * @param {Joint} joint
- */
-function drawSparkline(name, joint) {
-	const ctx = /** @type {CanvasRenderingContext2D} */ (
-		sparkline.getContext("2d")
-	);
-	const { width, height } = sparkline;
-	ctx.clearRect(0, 0, width, height);
-	const samples = loadHistory[name] ?? [];
-	const limit = torqueLimit(joint);
-	const scale = Math.max(limit, ...samples.map((s) => Math.abs(s.load))) * 1.1;
-	const end = samples.at(-1)?.t ?? 0;
-	/** @param {number} t */
-	const x = (t) => width - ((end - t) / HISTORY_SECONDS) * width;
-	/** @param {number} load */
-	const y = (load) => height / 2 - (load / scale) * (height / 2);
-	ctx.lineWidth = 2;
-	ctx.strokeStyle = "#555";
-	ctx.setLineDash([6, 6]);
-	for (const level of [limit, -limit]) {
-		ctx.beginPath();
-		ctx.moveTo(0, y(level));
-		ctx.lineTo(width, y(level));
-		ctx.stroke();
-	}
-	ctx.setLineDash([]);
-	ctx.strokeStyle = "#333";
-	ctx.beginPath();
-	ctx.moveTo(0, y(0));
-	ctx.lineTo(width, y(0));
-	ctx.stroke();
-	ctx.lineWidth = 3;
-	for (let i = 1; i < samples.length; i++) {
-		ctx.strokeStyle = loadColor(samples[i].usage);
-		ctx.beginPath();
-		ctx.moveTo(x(samples[i - 1].t), y(samples[i - 1].load));
-		ctx.lineTo(x(samples[i].t), y(samples[i].load));
-		ctx.stroke();
-	}
-	caption.textContent = `Load over the last ${HISTORY_SECONDS} s, up is one direction and down the other. Dashed: torque limit.`;
-}
-
-/**
- * @param {string} name
- * @param {Joint} joint
- * @returns {[string, string][]}
- */
-function readings(name, joint) {
-	const unit = name === "gripper" ? "% open" : "°";
-	return [
-		["Leader is at", fmt(joint.target, unit)],
-		["Sent to servo", fmt(joint.goal, unit)],
-		["Servo is at", fmt(joint.position, unit)],
-		["Load", `${fmt(joint.load, "%")} of max torque`],
-		["Torque limit", `${fmt(torqueLimit(joint), "%", 0)} of max torque`],
-		[
-			"Current",
-			`${fmt(joint.current, " mA", 0)} (cuts out at ${fmt(joint.protection_current, " mA", 0)})`,
-		],
-		[
-			"Temperature",
-			`${fmt(joint.temperature, " °C", 0)} (cuts out at ${fmt(joint.max_temperature, " °C", 0)})`,
-		],
-		["Voltage", fmt(joint.voltage, " V")],
-		["Speed", fmt(joint.velocity, " steps/s", 0)],
-	];
+function fmt(value, unit = "", digits = 1) {
+	return typeof value === "number" && Number.isFinite(value)
+		? `${value.toFixed(digits)}${unit}`
+		: "–";
 }
 
 function renderStatus() {
@@ -357,9 +119,14 @@ function renderStatus() {
 		stopped: "control loop stopped",
 		crashed: `control loop crashed (exit code ${process?.exit_code})`,
 	};
+	const idle = !connected
+		? "can't reach the service, retrying…"
+		: state
+			? words[state]
+			: "no run: start one with `uv run main`";
 	statusLine.innerHTML = live
 		? `<b>●</b> live · ${fmt(snapshot?.hz, " Hz")} control loop${errors}`
-		: `<b class=off>●</b> ${state ? words[state] : "can't reach main.py, is it running?"}`;
+		: `<b class=off>●</b> ${idle}`;
 	/** @type {Record<string, boolean>} */
 	const enabled = {
 		start: state === "stopped" || state === "crashed",
@@ -368,9 +135,6 @@ function renderStatus() {
 	};
 	for (const button of buttons)
 		button.disabled = !enabled[button.dataset.action ?? ""];
-	// Last readings, not current ones.
-	servos.style.opacity = live ? "" : "0.5";
-	main.style.opacity = live ? "" : "0.5";
 }
 
 // The process's output, while it isn't running normally.
@@ -379,68 +143,6 @@ function renderLog() {
 	const scrolled = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
 	log.textContent = lines.join("\n");
 	if (scrolled) log.scrollTop = log.scrollHeight;
-}
-
-// The rerun web viewer, when the supervisor knows its URL; else where to look.
-// Set once, so the page isn't reloaded on every message.
-function renderView() {
-	const page = process?.view ?? null;
-	if (page === viewShown) return;
-	viewShown = page;
-	main.replaceChildren();
-	if (page) {
-		const frame = document.createElement("iframe");
-		frame.src = page;
-		frame.title = "rerun";
-		main.appendChild(frame);
-	} else {
-		const note = document.createElement("p");
-		note.textContent =
-			"The run is drawn in rerun: in a window on the machine running it, or " +
-			"on the server --rerun names. Pass --rerun-page URL (or set $RERUN_PAGE) " +
-			"to show the rerun web viewer here.";
-		main.appendChild(note);
-	}
-}
-
-function render() {
-	for (const [name, joint] of Object.entries(snapshot?.joints ?? {})) {
-		if (!rows[name]) addRow(name);
-		const view = rows[name];
-		const used = usage(joint);
-		const color = loadColor(used);
-		view.row.classList.toggle("selected", name === selected);
-		view.dot.style.background = color;
-		view.value.textContent = percent(used);
-		view.fill.style.width = `${Math.min(1, used) * 100}%`;
-		view.fill.style.background = color;
-		view.peak.style.left = `calc(${Math.min(1, peakUsage(name)) * 100}% - 1px)`;
-		view.peak.title = `peak ${percent(peakUsage(name))} in the last ${HISTORY_SECONDS} s`;
-		const limit = loadLimit(name);
-		view.limit.style.display = limit ? "" : "none";
-		view.limit.style.left = `calc(${limit}% - 1px)`;
-		view.limit.title = `load limit ${limit}%`;
-		view.note.innerHTML = note(name, joint);
-	}
-	const joint = selected ? snapshot?.joints[selected] : null;
-	if (selected && joint) {
-		rows[selected].row.appendChild(details);
-		drawSparkline(selected, joint);
-		table.innerHTML = readings(selected, joint)
-			.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`)
-			.join("");
-	} else details.remove();
-	renderStatus();
-}
-
-// Load limit in % for a joint from the current settings, 0 if off.
-/** @param {string} name */
-function loadLimit(name) {
-	const settings = snapshot?.settings;
-	if (!settings) return 0;
-	if (name === "gripper" && settings.grip_limit !== null)
-		return settings.grip_limit;
-	return settings.load_limit;
 }
 
 const form = /** @type {HTMLFormElement} */ (document.querySelector("form"));
@@ -500,26 +202,62 @@ for (const button of buttons)
 		renderStatus(); // the stream brings the new state
 	});
 
+// rerun's viewer, pointed at the service's gRPC port on whatever host this
+// page came from, so the same page works on localhost and on the tailnet.
+const scheme = location.protocol === "https:" ? "rerun+https" : "rerun+http";
+/** @type {string | null} */
+let stream = null;
+/** @type {any} the package ships no types the page can see */
+let viewer = null;
+
+async function startViewer() {
+	try {
+		const config = /** @type {Config} */ (
+			await (await fetch("/config.json")).json()
+		);
+		stream = `${scheme}://${location.hostname}:${config.grpc_port}/proxy`;
+		const { WebViewer } = await import(config.viewer);
+		const starting = new WebViewer();
+		await starting.start(stream, main, {
+			hideWelcomeScreen: true,
+			analytics: "off",
+			checkForUpdatesOnStartup: false,
+			width: "100%",
+			height: "100%",
+		});
+		viewer = starting;
+	} catch (error) {
+		main.innerHTML = `<p>rerun's viewer didn't load: ${error}</p>`;
+	}
+}
+
+// rerun doesn't report a dropped stream, but this one drops with it: when the
+// service comes back, open the stream again.
 const events = new EventSource("/events");
+events.onopen = async () => {
+	if (!connected && viewer) {
+		await viewer.close("all");
+		await viewer.open(stream);
+	}
+	connected = true;
+	renderStatus();
+};
 events.onmessage = (/** @type {MessageEvent} */ event) => {
 	const message = /** @type {Message} */ (JSON.parse(event.data));
-	// A new process starts its own history.
-	if (message.process?.pid !== process?.pid && message.process?.pid)
-		for (const name of Object.keys(loadHistory)) delete loadHistory[name];
 	process = message.process ?? null;
 	if (message.joints) {
 		snapshot = /** @type {Snapshot} */ (message);
-		record(snapshot);
 		lastMessage = Date.now();
 	}
-	renderView();
-	render();
+	renderStatus();
 	renderLog();
 	fillForm();
 };
 events.onerror = () => {
+	connected = false;
 	process = null;
 	renderStatus();
 };
 setInterval(renderStatus, 1000);
-render();
+renderStatus();
+startViewer();

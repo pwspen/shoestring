@@ -1,5 +1,7 @@
-"""Serve the joint dashboard: a static page, a Server-Sent Events stream, and
-JSON `POST` actions (`/settings`, `/control`) handled by the supervisor.
+"""Serve a run's control API for the dashboard page: a Server-Sent Events
+stream and JSON `POST` actions (`/settings`, `/control`) handled by the
+supervisor. The page itself is served by the service, which relays these
+(`page.py`).
 
 `publish` is called with every snapshot; the stream sends the latest one to each
 browser at most every `STREAM_INTERVAL` seconds, unless it's forced through.
@@ -10,16 +12,8 @@ import threading
 import time
 from collections.abc import Callable, Mapping
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from typing import Any
 
-HERE = Path(__file__).parent
-SCRIPTS = {"/dashboard.js": HERE / "dashboard.js"}
-SHELL = (
-    b"<!doctype html><meta charset=utf-8><title>Follower dashboard</title>"
-    b"<body><script type=module src=/dashboard.js></script>"
-)
-JS = "text/javascript; charset=utf-8"
 # Takes the posted JSON object and returns the reply, or raises ValueError/TypeError.
 Action = Callable[[dict[str, Any]], dict[str, Any]]
 STREAM_INTERVAL = 0.05
@@ -71,11 +65,7 @@ class Dashboard:
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self) -> None:
-                if self.path == "/":
-                    self._send(SHELL, "text/html; charset=utf-8")
-                elif self.path in SCRIPTS:
-                    self._send(SCRIPTS[self.path].read_bytes(), JS)
-                elif self.path == "/events":
+                if self.path == "/events":
                     self._stream()
                 else:
                     self.send_error(404)

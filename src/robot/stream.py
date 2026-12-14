@@ -73,9 +73,25 @@ class Bodies:
                     )
                 )
 
+        # A caption lives in the same body frame as its shape, so the body's
+        # transform carries it along without another per-frame log.
+        self.captions: dict[str, rr.Points3D] = {}
+        for i, name in enumerate(model.shape_label):
+            if name.startswith("caption/"):
+                body = int(model.shape_body.numpy()[i])
+                if body in self.bodies:
+                    self.captions[f"{self.bodies[body]}/caption{i}"] = rr.Points3D(
+                        [model.shape_transform.numpy()[i, :3]],
+                        radii=[0.001],
+                        colors=[(15, 60, 130)],
+                        labels=[name.removeprefix("caption/")],
+                    )
+
     def send_meshes(self) -> None:
         for path, part in self.parts:
             rr.log(path, part["mesh"], part["place"], static=True)
+        for path, caption in self.captions.items():
+            rr.log(path, caption, static=True)
 
     def log(self, state: Any) -> None:
         q = state.body_q.numpy()

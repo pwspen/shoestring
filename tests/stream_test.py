@@ -43,6 +43,30 @@ class PackTest(unittest.TestCase):
 
 
 class BodiesTest(unittest.TestCase):
+    def test_weight_caption_follows_the_jaw_and_resends_with_the_meshes(self):
+        import newton
+
+        with (
+            mock.patch("rerun.connect_grpc"),
+            mock.patch.object(stream.rr, "log") as log,
+            mock.patch.object(stream.rr, "send_blueprint"),
+        ):
+            viewer = newton.viewer.ViewerRerun(address="x", serve_web_viewer=False)
+            resend = stream.pack(viewer)
+            viewer.set_model(arm.ROBOT.model(1.21, False, "cpu"))
+            resend()
+            captions = [c for c in log.call_args_list if "/caption" in c.args[0]]
+            self.assertEqual(len(captions), 2)
+            for call in captions:
+                self.assertTrue(call.args[0].startswith("/model/bodies/jaw/"))
+                self.assertTrue(call.kwargs["static"])
+                tag = call.args[1]
+                self.assertEqual(tag.labels.as_arrow_array().to_pylist(), ["1.2kg"])
+                self.assertAlmostEqual(
+                    tag.positions.as_arrow_array().to_pylist()[0][0],
+                    arm.ARM.links["jaw"].length,
+                )
+
     def test_the_arm_is_meshes_under_one_transform_per_body(self) -> None:
         import newton
 

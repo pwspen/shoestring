@@ -142,6 +142,7 @@ class Joint:
 
 @dataclass(frozen=True)
 class General:
+    payload_radius: float
     shoulder_height: float
     bracket: float  # tube end to the pivot axis at a blade, ear or yoke hub
     clamp: float  # how far a hub reaches into the tube, three bolts along it

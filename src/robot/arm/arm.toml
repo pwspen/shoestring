@@ -4,6 +4,7 @@
 # with the roll axis above the elbow. How a hub is built from these numbers is hubs.py's rule.
 
 [arm]
+payload_radius = 0.025  # optional simulated fingertip weight, m
 shoulder_height = 0.12  # base plate to the lift axis
 bracket = 0.0264  # tube end to the pivot axis at a blade, ear or yoke hub
 clamp = 0.054  # a hub's reach into the tube: blade or spacers, three bolts 18 mm apart

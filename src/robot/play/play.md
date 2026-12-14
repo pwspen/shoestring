@@ -31,6 +31,17 @@ Targets come from random poses within 80 % of each joint's range, so each one
 is reachable. They keep 5 cm from the furniture and the towers and at least
 0.3 m from the last target.
 
+## Fingertip weight
+
+`uv run main sim --robot arm --play --payload 1` mounts a 5 cm diameter
+ball on the big arm's moving jaw at the fingertip, labelled `1.0kg`.
+The weight contributes to the jaw's mass, centre of mass and inertia, and
+can hit the props. It stays attached as the jaw opens. The SO-101 carries
+nothing. The same option works without `--play`.
+
+The value is in kg. Changing it changes the mass and label while the ball
+keeps its size. Zero (the default) leaves the fingertip bare.
+
 ## Scoring
 
 The Events panel notes each target (`Target 3 in 4.2 s`) and each block

@@ -9,6 +9,8 @@ per-frame logging of the Newton viewer (`pack`, called by `open_viewer`):
 - Each visible part's mesh is logged once, static, under its body:
   `/model/bodies/<body>/<part>`, placed by its fixed offset from the body. Parts
   on the world are under `/model/bodies/world`.
+- A shape named `caption/<text>` adds a static label at its centre in the
+  same body frame, for example the simulated arm’s payload mass.
 - Each drawn frame logs one transform per body: 12 for the arm instead of 36
   parts.
 - The scalars a frame logs go out as one entity per group, a series per name:

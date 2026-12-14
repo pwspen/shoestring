@@ -60,7 +60,7 @@ def build(
     for name, solids in bodies.items():
         mass, com, tensor = parts.mass_properties(solids)
         ids[name] = builder.add_link(
-            mass=mass + (payload if name == "hand" else 0.0),
+            mass=mass,
             com=wp.vec3(*com),
             inertia=wp.mat33(*(x for row in tensor for x in row)),
             label=name,
@@ -78,6 +78,22 @@ def build(
                 color=part.color,
                 label=part.material,
             )
+    if payload:
+        if not math.isfinite(payload) or payload < 0:
+            raise ValueError("Payload must be a finite, nonnegative mass in kg")
+        # Newton combines the sphere's mass, centre and inertia with the jaw's.
+        radius = arm.arm.payload_radius
+        builder.add_shape_sphere(
+            ids["jaw"],
+            xform=wp.transform(arm.links["jaw"].end, wp.quat_identity()),
+            radius=radius,
+            cfg=newton.ModelBuilder.ShapeConfig(
+                density=payload / (4 / 3 * math.pi * radius**3),
+                has_shape_collision=False,
+            ),
+            color=(0.25, 0.55, 0.85),
+            label=f"caption/{payload:.1f}kg",
+        )
     tree = []
     for hinge in hinges:
         mode = (

@@ -113,7 +113,6 @@ class PlaygroundTest(unittest.TestCase):
             [path for path in paths if not path.startswith("/model/so100")],
             [
                 "events",
-                "/model/play/trail",
                 "/model/play/speed",
                 "/model/play/target",
                 "/model/play/reach",

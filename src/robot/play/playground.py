@@ -21,6 +21,8 @@ from robot.stream import RATE, STATIC_EVERY
 SPACING = 0.3  # m at least from one target to the next
 SPAN = 0.8  # of each joint's range that targets are drawn from
 TRIES = 200  # poses tried for a target clear of the props
+# The fingertip trail isn't drawn for now; its speeds still feed the label.
+SHOW_TRAIL = False
 FAST = 3.0  # m/s and up the trail is drawn reddest; a fixed scale, so a colour
 # means the same speed in every run
 SCALE = ((60, 140, 255), (255, 210, 0), (230, 40, 30))  # still, FAST/2, FAST
@@ -162,7 +164,7 @@ class Playground:
             posed = self.twin.draw(angles, gripper.to_units(angles["gripper"]))
             show_reach(f"{ROOT}/reach", self.twin.axis, self.twin.extent(posed))
         steps, fade = self.trail.segments(self.time)
-        if steps:
+        if SHOW_TRAIL and steps:
             colours = [
                 (*speed_colour(v), round(255 * f))
                 for v, f in zip(self.trail.speeds(), fade)

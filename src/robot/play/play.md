@@ -10,7 +10,8 @@ leader's sweep flail about.
   the forearm can fold below the base.
 - A table under the hand's reach at the range centres, with two towers of four
   6 cm wooden blocks and a foam ball between them.
-- A fading trail behind the fingertip (the jaw's tip), the last 6 s of it,
+- A fading trail behind the fingertip (the jaw's tip), the last 6 s of it
+  (off for now: `SHOW_TRAIL` in `playground.py`),
   so you can write in the air. Each step is coloured by how fast the tip
   went over it, on a fixed scale: blue when still, yellow at 1.5 m/s, red at
   3 m/s and over (`FAST`). A label on the floor under the base gives its

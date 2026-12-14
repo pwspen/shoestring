@@ -4,11 +4,15 @@ Live or simulated, every run is drawn by [rerun](https://rerun.io) through
 Newton's `ViewerRerun`: the robot's bodies each control frame, plus scalars.
 Teleop poses the model from the angles the arm reports (`Pose` in
 `viewer.py`) and logs each joint's load; the sim logs each joint's torque, the
-deflection of servo and series-spring joints, its own extras and the physics time per step.
-For the arm, `rod/{A-,A+,B-,B+}/force` is axial force in N (tension positive)
-and `rod/torque` sums the signed lever contributions in N·m. Kamino gives
-constraint reactions whose individual split depends on the solver. The
-optional Featherstone tree estimates a minimum-norm split.
+deflection of servo and series-spring joints, its own extras, the physics time
+per step (`sim/step_ms`) and how many times faster than the clock the physics
+runs (`sim/realtime`; under 1 it falls behind and the arm slows).
+For the arm, `rod/torque` is the elbow torque the four rods carry together in
+N·m: Kamino's summed constraint reactions, or the crank torque the Featherstone
+tree applies in their place. `rod/{A-,A+,B-,B+}/force` splits it over the rods
+in proportion to their lever arms (N, tension positive), the minimum-norm
+split equal rods settle into. A solver's own split of redundant reactions is
+arbitrary and wanders by hundreds of newtons, so it is not shown.
 
 The dashboard shows the rerun page next
 to the joint table when it knows its URL (`--rerun-page URL`, `$RERUN_PAGE`,

@@ -134,10 +134,12 @@ The hand placeholder overlaps the wrist carrier and both yoke ears.
 intersected the base. The local checks do not enforce workspace limits.
 The printed core and sockets are mass and envelope models. Verify bearing pockets and mounting details separately.
 
-`uv run main sim --robot arm` defaults to Kamino. All four rod bodies
-close on the fork. Read individual signed reactions and their torque sum
-in [rerun](../src/robot/viewer.md). A single rod load cannot measure
-elbow torque across this range. Check aggregate torque near 70° and 160°
-flexion. Individual reactions in redundant rigid constraints can depend
-on the solver. The optional Featherstone tree uses lumped masses and an
-analytical force split. Neither simulation tests physical interference.
+`uv run main sim --robot arm` defaults to Kamino's LOX backend, which
+closes all four rod bodies on the fork in real time; `--solver kamino` is
+its exact but slow PADMM backend. Read the rods' summed torque and its
+lever-arm split in [rerun](../src/robot/viewer.md). A single rod load
+cannot measure elbow torque across this range. Check aggregate torque near
+70° and 160° flexion. Individual reactions in redundant rigid constraints
+depend on the solver, so the split shown is the minimum-norm one, not a
+solver's. The optional Featherstone tree uses lumped masses and the same
+split of its crank torque. Neither simulation tests physical interference.

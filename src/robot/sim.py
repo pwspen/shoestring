@@ -7,8 +7,11 @@ speed through their stiffness (and are back-driven when they stall), and
 tendons that also wrap another joint's axis. A robot adds forces of its own
 (springs, rod drives) in a SimBus subclass, see robots/arm.py. A Newton viewer,
 if given, gets the bodies and each joint's torque and deflection every frame.
-The `kinematic` solver skips all of that and poses the joints at their goals,
-so a leader drives the model at the loop rate.
+
+Solvers: `featherstone` steps a tree; `kamino` keeps closed loops and solves
+them with Kamino's PADMM backend, exact but far slower than real time; `lox`
+is Kamino's LOX backend at 2 ms steps, which keeps real time on a GPU; and
+`kinematic` skips the dynamics and poses the joints at their goals.
 """
 
 # Newton types its arrays Optional/float32 and `contacts` non-Optional; the
@@ -31,6 +34,10 @@ import numpy as np
 from robot.robots.robot import Robot
 
 DT = 1e-3  # physics step
+# LOX steps at 2 ms: the stiffest joint (the arm's gripper) is about 25 Hz, so
+# ω·dt stays near 0.3, and ten steps fit a 50 Hz control cycle with room to draw.
+# Featherstone's penalty limit springs need the shorter step.
+STEPS = {"lox": 2e-3}
 MAX_LAG = 0.1  # seconds of wall clock caught up per read, so a pause doesn't spiral
 KP, KD = 60.0, 3.0  # a torque motor's driver position loop, N·m/rad and N·m·s/rad (est)
 # Raw register values the dashboard reads slowly, as the STS3215 reports them.
@@ -74,7 +81,8 @@ class SimBus:
         # Kamino can step closed kinematic loops; Featherstone takes a tree.
         # Kinematic has no dynamics: each read poses the joints at their goals.
         self.kinematic = solver == "kinematic"
-        self.closed = solver in ("kamino", "kinematic")
+        self.closed = solver in ("kamino", "lox", "kinematic")
+        self.dt = STEPS.get(solver, DT)
         gpu = wp.get_cuda_device_count() and not self.kinematic
         self.device = "cuda" if gpu else "cpu"
         self.model = robot.model(payload, self.closed, self.device)
@@ -95,8 +103,15 @@ class SimBus:
         if self.kinematic:
             self.solver = None
         elif self.closed:
-            config = newton.solvers.SolverKamino.Config.from_model(self.model)
-            self.solver = newton.solvers.SolverKamino(self.model, config=config)
+            # PADMM never converges on redundant loop constraints such as the
+            # arm's four rods and runs all its iterations; LOX solves them
+            # directly in one or two, needing the sparse Jacobian.
+            kamino = newton.solvers.SolverKamino
+            options = {"dynamics_solver": "lox", "sparse_jacobian": True}
+            config = kamino.Config.from_model(
+                self.model, **(options if solver == "lox" else {})
+            )
+            self.solver = kamino(self.model, config=config)
             # Keep the pose eval_fk made (any loop is consistent there); the
             # default reset would put every body back on its own origin.
             reset = newton.solvers.SolverKamino.ResetConfig
@@ -110,7 +125,7 @@ class SimBus:
         self.graph = None
         if self.device == "cuda":  # one launch per step instead of dozens
             with wp.ScopedCapture() as capture:
-                self._advance(DT)
+                self._advance(self.dt)
                 self.state.assign(self._next)
             self.graph = capture.graph
         self.goal = self.model.joint_q.numpy()[:n].astype(float)
@@ -171,7 +186,9 @@ class SimBus:
         self.state.joint_q.assign(q)
         newton.eval_fk(self.model, self.state.joint_q, self.state.joint_qd, self.state)
 
-    def step(self, dt: float = DT) -> None:
+    def step(self, dt: float | None = None) -> None:
+        """Advance one physics step, the solver's own `dt` unless given."""
+        dt = self.dt if dt is None else dt
         if self.kinematic:
             self.pose()
             self.time += dt
@@ -180,7 +197,7 @@ class SimBus:
         forces = self._joint_forces(self.torque)
         self.control.joint_f.assign(forces.astype(np.float32))
         if self.graph:
-            assert dt == DT, "the captured step has a fixed dt"
+            assert dt == self.dt, "the captured step has a fixed dt"
             wp.capture_launch(self.graph)
         else:
             self._advance(dt)
@@ -203,9 +220,9 @@ class SimBus:
             return self.positions(), self.targets(self.time)
         self._clock = max(self._clock or now, now - MAX_LAG)
         steps = 0
-        while self._clock + DT <= now:
+        while self._clock + self.dt <= now:
             self.step()
-            self._clock += DT
+            self._clock += self.dt
             steps += 1
         if steps:
             if self.graph:
@@ -254,4 +271,7 @@ class SimBus:
         for name, value in self.scalars().items():
             self.viewer.log_scalar(name, value)
         self.viewer.log_scalar("sim/step_ms", self.step_ms)
+        if not self.kinematic:  # how many times faster than the clock physics runs
+            realtime = self.dt * 1000 / self.step_ms if self.step_ms else 0.0
+            self.viewer.log_scalar("sim/realtime", realtime)
         self.viewer.end_frame()

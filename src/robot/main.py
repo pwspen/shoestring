@@ -11,11 +11,12 @@ Usage:
     uv run main cad [FILE] # compile the next arm's spec to a SolidCraft script (build/arm.json)
     uv run main rerun      # the rerun server runs stream to by themselves (the service)
 With the dashboard, the loop runs in a child process it can stop and restart.
-Options for teleop / sim: --robot so100|arm, --fps N, --port N, --no-dashboard,
-    --log FILE.csv, --load-limit PCT (0 disables), --grip-limit PCT,
-    --rerun ADDRESS | --no-rerun, --rrd FILE, --rerun-page URL (see viewer.md);
-    teleop only: --grip-overshoot PCT;
-    sim only: --payload KG, --solver featherstone|kamino|kinematic
+Options for teleop / sim: --robot so100|arm, --fps N (60 for teleop, 50 for sim),
+    --port N, --no-dashboard, --log FILE.csv, --load-limit PCT (0 disables),
+    --grip-limit PCT, --rerun ADDRESS | --no-rerun, --rrd FILE, --rerun-page URL
+    (see viewer.md); teleop only: --grip-overshoot PCT;
+    sim only: --payload KG, --solver featherstone|kamino|lox|kinematic,
+    --leader, --leader-port DEVICE, --leader-id ID (see robots/leader.md)
 """
 
 import argparse
@@ -50,7 +51,13 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
     parser.add_argument(
         "--robot", choices=robots.NAMES, default="so100", help="which robot to run"
     )
-    parser.add_argument("--fps", type=int, default=60, help="control loop rate")
+    # The sim's physics steps at 2 ms, ten per cycle at 50 Hz.
+    parser.add_argument(
+        "--fps",
+        type=int,
+        default=60 if command == "teleop" else 50,
+        help="control loop rate",
+    )
     parser.add_argument("--port", type=int, default=8000, help="dashboard port")
     parser.add_argument("--no-dashboard", action="store_true")
     parser.add_argument("--log", type=Path, help="write every snapshot to this CSV")
@@ -96,11 +103,11 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
     )
     parser.add_argument(
         "--solver",
-        choices=["featherstone", "kamino", "kinematic"],
+        choices=["featherstone", "kamino", "lox", "kinematic"],
         default=None,
-        help="sim: kamino simulates closed loops such as the arm's elbow rod itself "
-        "(GPU recommended); kinematic poses the joints at their goals without "
-        "dynamics, the default with --leader",
+        help="sim: the robot's own unless given. lox (the arm's default) runs its "
+        "closed rod loops in real time on a GPU; kamino solves them exactly but "
+        "far slower; kinematic poses the joints at their goals without dynamics",
     )
     if command == "sim":
         parser.add_argument(
@@ -223,7 +230,7 @@ def sim(args: argparse.Namespace) -> None:
         viewer = open_viewer(args)
         try:
             simulate = robot.sim or SimBus
-            solver = args.solver or ("kinematic" if args.leader else robot.solver)
+            solver = args.solver or robot.solver
             bus = simulate(
                 robot,
                 payload=args.payload,
@@ -231,7 +238,8 @@ def sim(args: argparse.Namespace) -> None:
                 solver=solver,
                 targets=targets,
             )
-            print(f"Physics: {solver} on {bus.device}")
+            steps = "" if bus.kinematic else f", {bus.dt * 1000:g} ms steps"
+            print(f"Physics: {solver} on {bus.device}{steps}")
             control_loop(bus, bus.read, bus.send, args)
         finally:
             if viewer:

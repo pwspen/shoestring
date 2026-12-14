@@ -6,14 +6,22 @@ run `uv run main sim --robot arm --leader`. The physical follower can stay
 unplugged. The dashboard, limiter and rerun run as in the normal
 simulation. Omit the leader options for the automatic sweep.
 
-With a leader the simulator defaults to `--solver kinematic`. Each frame
-puts the joints at the leader's angles and poses the four rods to close
-their loops, with no dynamics, so the loop keeps its `--fps` (60 Hz by
-default). There are no torque, deflection or rod-force plots. Drawing in
-rerun takes about 10 ms of each frame. Add `--solver kamino` for the full
-physics. Its 200-iteration contact solve costs 6–14 ms per 1 ms step on
-an RTX 3090, so it runs far slower than real time and the loop drops to a
-few hertz.
+The leader drives the arm's full physics. The default `--solver lox`,
+Kamino's LOX backend, steps 2 ms at a time at about 0.5 ms each on an
+RTX 3090, so the ten steps of a 50 Hz control cycle (`sim`'s default
+`--fps`) leave room to draw. Its loops stay closed within 0.02 mm and its
+joints stay within a degree or two of the exact but slow PADMM backend
+(`--solver kamino`: 1 ms steps costing 1.5–6.5 ms each, which never
+converges on the four redundant rods) even under fast motion. Watch
+`sim/realtime` in rerun: under about 2 the physics has little headroom,
+under 1 it falls behind and the arm slows. `--solver kinematic` skips the
+dynamics and poses each frame at the leader's angles with the rods closed,
+drawing no torque, deflection or rod-force plots.
+
+Why 2 ms: the arm's stiffest joint, the gripper behind its series spring,
+oscillates at about 25 Hz, so a 2 ms step is 0.3 rad of that cycle. In a
+slow sweep 2 ms steps drift 0.3° RMS from 1 ms ones and 4 ms steps 0.9°,
+and the LOX step costs the same at any size.
 
 ## Connecting one arm
 

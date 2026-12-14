@@ -54,8 +54,8 @@ def model(
 class ArmSim(SimBus):
     """SimBus plus what the arm's drivetrain does beyond its motors.
 
-    Kamino closes all four rods and reads each lug's constraint reaction.
-    Featherstone takes the tree with the loop's masses
+    Kamino (PADMM or LOX) closes all four rods and reads each lug's constraint
+    reaction. Featherstone takes the tree with the loop's masses
     lumped on and gets the reaction applied analytically.
     Kinematic poses the rods from the elbow and lift angles alone.
     """
@@ -112,16 +112,30 @@ class ArmSim(SimBus):
             tau[lift] += on_crank
         return tau
 
-    @property
-    def rod_forces(self) -> tuple[float, ...]:
-        """N, tension positive. Rigid redundant reactions depend on the solver."""
-        if self.closed:
-            lambdas = self.state.joint_lambdas.numpy()
-            return tuple(-float(axis @ lambdas[rows]) for rows, axis in self.lugs)
-        # Minimum-norm split for the optional tree approximation.
+    def rod_torque(self) -> float:
+        """N·m the rods put on the elbow: a closed model's summed reactions,
+        or the crank torque the tree applies in their place."""
+        if not self.closed:
+            return self._crank_torque
+        lambdas = self.state.joint_lambdas.numpy()
+        loads = (-float(axis @ lambdas[rows]) for rows, axis in self.lugs)
+        return sum(f * a for f, a in zip(loads, self.levers()))
+
+    def split(self, torque: float) -> tuple[float, ...]:
+        """Each rod's force in N, tension positive, carrying `torque` together.
+
+        Four rigid rods on one hinge are redundant, so a solver's own split of
+        their reactions is arbitrary and wanders by hundreds of newtons as the
+        arm moves. Equal rods share a load in proportion to their lever arms,
+        the minimum-norm split, so that is what the plots show.
+        """
         levers = self.levers()
         denom = sum(a * a for a in levers)
-        return tuple(self._crank_torque * a / denom for a in levers)
+        return tuple(torque * a / denom for a in levers)
+
+    @property
+    def rod_forces(self) -> tuple[float, ...]:
+        return self.split(self.rod_torque())
 
     def levers(self) -> tuple[float, ...]:
         q = self.state.joint_q.numpy()
@@ -130,12 +144,13 @@ class ArmSim(SimBus):
     def scalars(self) -> dict[str, float]:
         if self.kinematic:  # no dynamics, no rod forces
             return {}
-        loads = self.rod_forces
+        torque = self.rod_torque()
+        loads = self.split(torque)
         values = {
             f"rod/{name}/force": f for name, f in zip(("A-", "A+", "B-", "B+"), loads)
         }
-        values["rod/torque"] = sum(f * a for f, a in zip(loads, self.levers()))
+        values["rod/torque"] = torque
         return values
 
 
-ROBOT = Robot("arm", joints(ARM), model, sim=ArmSim, solver="kamino")
+ROBOT = Robot("arm", joints(ARM), model, sim=ArmSim, solver="lox")

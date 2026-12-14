@@ -63,19 +63,23 @@ class LeaderTest(unittest.TestCase):
     def test_cli_requires_arm_and_keeps_sweep_by_default(self):
         self.assertFalse(main.loop_args("sim", ["--robot", "arm"]).leader)
         self.assertTrue(main.loop_args("sim", ["--robot", "arm", "--leader"]).leader)
+        # Ten 2 ms physics steps per cycle; teleop keeps its 60 Hz.
+        self.assertEqual(main.loop_args("sim", ["--robot", "arm"]).fps, 50)
+        self.assertEqual(main.loop_args("teleop", []).fps, 60)
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             main.loop_args("sim", ["--leader"])
 
     @mock.patch.object(leader, "SO101Leader")
-    def test_leader_defaults_to_kinematic_unless_a_solver_is_given(self, create):
+    def test_leader_runs_the_robots_solver_unless_one_is_given(self, create):
         create.return_value.get_action.return_value = sample(0)
-        for extra, solver in (([], "kinematic"), (["--solver", "kamino"], "kamino")):
+        for extra, solver in (([], "lox"), (["--solver", "kinematic"], "kinematic")):
             args = main.loop_args(
                 "sim", ["--robot", "arm", "--leader-port", "test", "--no-rerun", *extra]
             )
             sim = mock.Mock()
+            robot = mock.Mock(sim=sim, solver="lox")
             with (
-                mock.patch.object(main.robots, "load", return_value=mock.Mock(sim=sim)),
+                mock.patch.object(main.robots, "load", return_value=robot),
                 mock.patch.object(main, "control_loop"),
                 contextlib.redirect_stdout(io.StringIO()),
             ):
@@ -115,6 +119,8 @@ class LeaderTest(unittest.TestCase):
                 "--leader-id",
                 "desk",
                 "--no-rerun",
+                "--solver",
+                "kinematic",
             ],
         )
         dev = create.return_value
@@ -125,7 +131,7 @@ class LeaderTest(unittest.TestCase):
         ]
 
         def loop(bus, read, send, args):
-            self.assertTrue(bus.kinematic)  # the default with a leader
+            self.assertTrue(bus.kinematic)  # as asked: no physics in this test
             _, target = read()
             self.assertEqual(target["elbow_flex.pos"], 95)
             _, target = read()

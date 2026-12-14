@@ -55,8 +55,11 @@ rerun.io, so the service also allows `https://*.ts.net:*`, the tailnet's
 pages. A chat's `preview` task runs the same service on the chat's own ports;
 the preview tool reports them.
 
-A run's rerun connection doesn't survive a restart of the service, e.g. after
-a merge: restart the run to draw it again.
+A run survives restarts of the service, e.g. after a merge: rerun's SDK never
+reconnects by itself and a new server has none of what was logged once, so a
+run streaming to the service checks `rerun.json` every 2 s (`follow_service`),
+and when the service has advertised itself anew it reconnects in a thread and
+logs the model again. The page reopens its stream on its own side.
 
 Rules:
 

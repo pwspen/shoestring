@@ -1,11 +1,17 @@
 # pyright: reportOptionalMemberAccess=false
+import json
 import math
+import os
+import socket
+import tempfile
+import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from robot.robots import arm
 from robot.service import describe
-from robot.viewer import Pose, rerun_address
+from robot.viewer import Pose, follow_service, rerun_address
 
 
 class RerunAddressTest(unittest.TestCase):
@@ -34,6 +40,38 @@ class RerunAddressTest(unittest.TestCase):
 
 
 SERVICE = describe("127.0.0.1", 7802, 7803)
+
+
+class FollowServiceTest(unittest.TestCase):
+    def test_reconnects_and_resends_the_model_when_the_service_restarts(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "rerun.json"
+        path.write_text("{}")
+        viewer = mock.Mock()
+        frames = viewer.begin_frame
+        with mock.patch("rerun.connect_grpc") as connect:
+            follow_service(viewer, path, every=0)
+            viewer.begin_frame(1.0)
+            connect.assert_not_called()  # the same service
+            with socket.create_server(("127.0.0.1", 0)) as server:
+                service = describe("127.0.0.1", 1, server.getsockname()[1])
+                path.write_text(json.dumps(service))
+                os.utime(path, ns=(1, 1))  # surely a new stamp
+                viewer.begin_frame(2.0)
+                deadline = time.monotonic() + 5
+                while not connect.called and time.monotonic() < deadline:
+                    time.sleep(0.01)
+            connect.assert_called_once()
+            self.assertEqual(connect.call_args.args[0], service["address"])
+            time.sleep(0.05)  # let the thread finish
+            viewer.begin_frame(3.0)
+            viewer.set_model.assert_called_once_with(viewer.model)
+            viewer.begin_frame(4.0)
+        viewer.set_model.assert_called_once()
+        self.assertEqual(
+            [c.args[0] for c in frames.call_args_list], [1.0, 2.0, 3.0, 4.0]
+        )
 
 
 class PoseTest(unittest.TestCase):

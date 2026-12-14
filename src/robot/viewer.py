@@ -11,11 +11,14 @@ physics), and `SimBus` in sim.py draws itself.
 
 import argparse
 import os
+import threading
+import time
 from collections.abc import Mapping
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from robot.robots.robot import Robot
-from robot.service import Service, running
+from robot.service import Service, running, state_file
 
 if TYPE_CHECKING:
     import newton
@@ -23,6 +26,7 @@ if TYPE_CHECKING:
 # rerun's SDK batches log calls and flushes on a timer; its default of 200 ms
 # arrives in visible chunks. The variable is read when the stream is made.
 FLUSH_TICK = "0.008"
+CHECK_SERVICE = 2.0  # s between looks for a restarted service
 
 
 def rerun_address(
@@ -47,15 +51,64 @@ def open_viewer(args: argparse.Namespace) -> "newton.viewer.ViewerRerun | None":
     os.environ.setdefault("RERUN_FLUSH_TICK_SECS", FLUSH_TICK)
     import newton  # takes a moment, so only when it's used
 
-    address = rerun_address(args.rerun, os.environ, running())
+    service = running()
+    address = rerun_address(args.rerun, os.environ, service)
     viewer = newton.viewer.ViewerRerun(
         address=address,
         serve_web_viewer=False,
         record_to_rrd=str(args.rrd) if args.rrd else None,
     )
     poses_only(viewer)
+    if service and address == service["address"] and not args.rrd:
+        follow_service(viewer, state_file("rerun"))
     print(f"Rerun: {address or 'viewer window'}")
     return viewer
+
+
+def follow_service(viewer: Any, path: Path, every: float = CHECK_SERVICE) -> None:
+    """Keep `viewer` drawing to the service across its restarts.
+
+    rerun's SDK never reconnects once its stream drops, and a new server has
+    none of what was logged once, the meshes and the layout. So every `every`
+    seconds the first thing a frame does is look whether the service has
+    advertised itself anew (`path` rewritten). If so, a thread reconnects, as
+    replacing a dead stream can block for seconds, and the next frame after
+    that logs the model again.
+    """
+    import rerun as rr
+
+    def stamp() -> int | None:
+        try:
+            return path.stat().st_mtime_ns
+        except OSError:
+            return None
+
+    seen, checked = stamp(), time.monotonic()
+    connected = threading.Event()
+    begin_frame = viewer.begin_frame
+
+    def connect(address: str) -> None:
+        rr.connect_grpc(address, default_blueprint=viewer._get_blueprint())
+        connected.set()
+
+    def begin(t: float) -> None:
+        nonlocal seen, checked
+        if connected.is_set():
+            connected.clear()
+            viewer.set_model(viewer.model)  # logs every mesh again
+        now = time.monotonic()
+        if now - checked >= every:
+            checked = now
+            current = stamp()
+            service = running(path) if current != seen else None
+            if service:
+                seen = current
+                threading.Thread(
+                    target=connect, args=(service["address"],), daemon=True
+                ).start()
+        begin_frame(t)
+
+    viewer.begin_frame = begin
 
 
 def poses_only(viewer: Any) -> None:

@@ -111,8 +111,11 @@ phase = 20  # degrees from the rearward ray toward +z, second pair another 90°
 bridge = 0.100
 bridge_radius = 0.052
 bridge_angles = [220, 265, 310]
-journals = 8
-crank_discs = 4
+# From plate toward motor, [stock, quantity]. Each boss is 1 mm
+# beyond the outer pin head. The last 0.8 mm centres the crank.
+journals = [["al6061", 6], ["al6061_4mm", 2]]
+crank_discs = [["al6061", 2], ["al6061_4mm", 2], ["al6061_0p8mm", 1]]
+boss_spacer = 0.003  # under each M3 head, both shoulder outputs
 # Sleeve + shim totals either side of each 9 mm ball, plate first.
 crank_stacks = [[0.0025, 0.0005], [0.0035, 0.0035]]
 fork_stacks = [[0.009, 0.002], [0.0305, 0.0005]]

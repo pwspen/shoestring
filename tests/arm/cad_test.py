@@ -1,9 +1,10 @@
 import json
+import math
 import tempfile
 import unittest
 from pathlib import Path
 
-from robot.arm import cad, hubs, parts, spec
+from robot.arm import cad, catalog, hubs, parts, sheet, spec
 
 ARM = spec.load()
 
@@ -108,6 +109,60 @@ class CadTest(unittest.TestCase):
         self.assertIn({"center": [12.5, -120.0], "diameter": 6.5}, circles)
         self.assertEqual(len(circles), len(hubs.ear_sheet(ARM, hubs.layout(ARM)).holes))
 
+    def test_turret_tops_follow_the_motor_holes(self):
+        layout = hubs.layout(ARM)
+        side = hubs.side_sheet(ARM, layout)
+        radius = layout.side_half
+        self.assertAlmostEqual(radius, 0.0527)
+        margin = catalog.load().sheets[side.stock].min_edge
+        for hole in side.holes:
+            if hole.kind == "clearance":
+                self.assertAlmostEqual(
+                    radius - math.hypot(*hole.at) - hole.diameter / 2, margin
+                )
+        # Both SolidCraft sketches go from the axis to the crown and back.
+        steps = cad.script(ARM)["commands"]
+        for name in ("turret.side+ sketch", "turret.side- sketch"):
+            start = next(
+                i for i, s in enumerate(steps) if s["params"].get("name") == name
+            )
+            arcs = []
+            for step in steps[start + 1 :]:
+                if step["command"] == "sketch.finish":
+                    break
+                if step["command"] == "sketch.arc.three_point":
+                    arcs.append(step["params"])
+            self.assertEqual(len(arcs), 2)
+            self.assertEqual(arcs[0]["start"], [52.7, -120.0])
+            self.assertEqual(arcs[0]["end"], [0.0, -172.7])
+            self.assertEqual(arcs[1]["start"], arcs[0]["end"])
+            self.assertEqual(arcs[1]["end"], [-52.7, -120.0])
+
+    def test_flat_turret_folds_onto_the_motor_axes(self):
+        layout = hubs.layout(ARM)
+        flat = hubs.turret_flat(ARM, layout)
+        side = hubs.side_sheet(ARM, layout)
+        base = hubs.base_sheet(ARM, layout)
+        length, radius = flat.bounds[1]
+        self.assertEqual(sheet.dxf(flat).count("\nARC\n"), 4)
+        bosses = [hole.at for hole in flat.holes if hole.kind == "plain"]
+        self.assertEqual(bosses, [(radius, 0.0), (length - radius, 0.0)])
+        for hole in flat.holes:
+            if hole.note == "GIM housing":
+                self.assertAlmostEqual(
+                    min(math.dist(hole.at, p) for p in bosses), 0.046
+                )
+
+        # The DXF marks one line per bend, in the middle of its allowance.
+        ((left, _), _), ((right, _), _) = flat.bends
+        t = flat.thickness
+        allowance = math.pi / 2 * t * (1 + catalog.load().sheets[flat.stock].k_factor)
+        for end in (left, length - right):
+            height = end - radius - allowance / 2 + t
+            self.assertAlmostEqual(height, -side.bounds[0][1])
+        outside = right - left - allowance + 4 * t
+        self.assertAlmostEqual(outside, base.bounds[1][1] - base.bounds[0][1])
+
     def test_running_the_script_saves_a_design_and_prints_beside_it(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "build" / "arm.json"
@@ -143,7 +198,12 @@ class CadTest(unittest.TestCase):
             bom,
         )
         self.assertIn("| blade | 2 |", bom)
-        self.assertIn("| journal_disc | 8 |", bom)
+        self.assertIn("| journal_disc | 6 |", bom)
+        self.assertIn("| journal_disc_al6061_4mm | 2 |", bom)
+        self.assertIn("| crank_disc | 2 |", bom)
+        self.assertIn("| crank_disc_al6061_4mm | 2 |", bom)
+        self.assertIn("| crank_disc_al6061_0p8mm | 1 |", bom)
+        self.assertIn("| spacer m3 x 0.003 | 12 |", bom)
         self.assertIn("| bearing 688 |", bom)
         for hand in ("RH", "LH"):
             self.assertIn(f"| POS6 male steel M6 × 1 {hand} | 4 |", bom)

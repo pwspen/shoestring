@@ -169,12 +169,19 @@ bend = false
 seat_undersize = 0.0002  # a bearing seat is cut this much under and reamed to size
 min_edge = 0.006  # hole edge to part edge
 
-[sheets.al6061_3_16]  # 3/16 in 6061-T6, for one disc that sets the motors' symmetry
-thickness = 0.004763
+[sheets.al6061_4mm]  # Metric shoulder discs. Confirm stock and tolerances before cutting.
+thickness = 0.004
 material = "aluminium"
 bend = false
 seat_undersize = 0.0002
 min_edge = 0.005
+
+[sheets.al6061_0p8mm]  # Crank shim, nominal metric stock
+thickness = 0.0008
+material = "aluminium"
+bend = false
+seat_undersize = 0.0002
+min_edge = 0.002
 
 [sheets.al5052]  # 3/16 in 5052-H32, the one bent part; 6061 cracks on the bend
 thickness = 0.004763

@@ -52,7 +52,10 @@ physical ball travel, shoulder stack tolerances and jam nut clearance.
    Fit inward-facing pins before closing the crank around the lift arm.
    Tie the plates with three 100 mm M6 standoffs at 220°, 265° and 310°
    from forward in side view. The 6808 must run freely on the Ø40 journal.
-   Verify the 35 and 60 mm M3 bolt lengths on the real motor bosses.
+   Fit a 3 mm M3 spacer under each of the twelve output screw heads.
+   The 35 mm crank and 60 mm lift screws engage 4.15 and 4.55 mm
+   respectively. Check the actual lengths and usable thread depth before
+   tightening. The nominal 5 mm blind hole leaves just 0.45 mm on the lift.
 4. Fit the fork and offset core. Use the stacks below on **each** side.
    Values are millimetres along the 6 mm shoulder. Put the half-millimetre
    shims against the ball. The 9 mm inner ball is clamped between the two
@@ -98,10 +101,10 @@ One rod including ends and nuts is ≈ 98 g. Four use 1.872 m of tube before
 kerf. Two VXB packs at the observed $19.99 price total **$39.98** before
 shipping and tax. The second pair adds one pack and 0.936 m of tube at
 this cut length. Budget separately for eight shoulder bolts, sleeves,
-shims, jam nuts, LH tap, bridge and sheet work. The wider stack uses eight
-journal discs and four crank discs. At the rough $3–15 per flat part in
-[arm.md](arm.md), eight extra discs alone could add $24–120. This is a
-planning allowance, not a quote.
+shims, jam nuts, LH tap, bridge and sheet work. The [shoulder stacks](arm.md#brackets-and-assembly)
+use eight journal discs and five crank discs including the shim. At the
+rough $3–15 per flat part these thirteen pieces could cost $39–195. Confirm
+pricing and availability for the metric thicknesses separately.
 
 ## Verification and limits
 
@@ -111,12 +114,25 @@ envelope for the yoke and servo boxes, and the mirrored side of the linkage.
 The servo faces are 56.1 mm from the tube axis and 250 mm from the elbow
 along the forearm. A closer station can hit the upper arm at full fold.
 
+The B pin heads set the minimum shoulder width. At 0° lift and 160°
+flexion they point straight down over the lower legs of the U. Each head
+reaches 50 + 6.35 + 16 + 4.5 = 76.85 mm from the midplane, independent of
+lift and flexion. The inner plate face sits 4.8 − 4.763 = 0.037 mm beyond
+the motor boss face. For more than 1 mm nominal gap, the boss offset must
+exceed 77.813 mm. The flat stock thicknesses give 0.05 mm increments at
+best, so 77.85 mm is the shortest symmetric fit. SolidCraft measured
+1.037 mm on both sides in that pose. This leaves little room for bend
+error, disc thickness variation, runout or flexure. Check the actual gap
+on both sides through travel.
+
 | Nominal sampled check | Gap (mm) |
 |---|---:|
+| B pin head to turret side | 1.04 |
 | Rod hardware to crank plate | 1.23 |
 | Crank outline to base, radial bound | 1.32 |
 | Fork edge to strap | 1.56 |
 | Servo body to forearm tube | 2.05 |
+| Rod to shoulder mounts including bends | 2.83 |
 | Rod to rolling forearm | 2.87 |
 | Servo roll envelope to upper arm | 3.32 |
 | Rod to elbow through-pin | 3.51 |
@@ -126,10 +142,12 @@ These are bounds on selected nominal envelopes. Check actual fasteners,
 housing details, tolerances, horn and cable paths and flexure. The base
 check for the returning forearm uses vertical lift. Wrist articulation,
 hand, work surface and combinations of shoulder and wrist angles still
-need a workspace review. SolidCraft spot checks at 120° lift and 15°, 25°, 70°, 95°, 160° and
-175° flexion found no inter-component hits involving the elbow drive.
+need a workspace review. SolidCraft spot checks at 120° lift and 70°, 120°,
+160° and 175° flexion found no elbow drive collisions with the U or motor housings.
 The hand placeholder overlaps the wrist carrier and both yoke ears.
-**Do not fold at arbitrary lift angles.** With 175° flexion and about
+**Do not fold at arbitrary lift angles.** SolidCraft confirmed both B tubes
+cross the horizontal turret base at −20° lift and 160° flexion.
+With 175° flexion and about
 36° lift the returning forearm intersected the pan motor and the wrist
 intersected the base. The local checks do not enforce workspace limits.
 The printed core and sockets are mass and envelope models. Verify bearing pockets and mounting details separately.

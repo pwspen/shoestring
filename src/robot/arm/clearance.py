@@ -97,7 +97,15 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
         upper[n] for n in ("tube", "shoulder_ear+", "tongue_blade", "tongue_strap+")
     ]
     crank = bodies["elbow_flex_crank"]
-    bridge = [box(s, -q) for s in crank if s.name.startswith("bridge")]
+    # Bound the standoffs through both plates, including the M6 heads.
+    head_d, head_h = c.bolts["m6"].head
+    bridge = []
+    for s in crank:
+        if s.name.startswith("bridge"):
+            post = box(s, -q)
+            radius = max(post.hx, head_d / 2)
+            reach = post.hy + L.t + head_h
+            bridge.append(Envelope(post.x, post.z, -q, 0, radius, reach, radius))
     for post in bridge:
         for member in fixed:
             check("bridge to lift", post, member)
@@ -199,6 +207,7 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
             rod = Envelope(x + b.x, z, still, y + b.y, b.hx, b.hy, b.hz)
             chain.append(rod)
             check("rod to elbow pin", rod, pin)
+            check(f"rod to turret base at {lift:g}° lift", rod, floor)
             for target in forearm:
                 check("rod to forearm", rod, target)
             for post in bridge:
@@ -224,13 +233,35 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
                     if part.name.startswith(f"{prefix}pin{other}_1"):
                         check("rod to opposite pins", rod, box(part, -q, origin))
         rods.append(chain)
-    # Both planes must also clear the nearer motor face and its mounting U.
-    gaps["B pin to turret side"] = 1000 * (
-        min(-L.elbow_face, L.lift_face)
-        - max(
-            abs(s.at[1]) + s._round[2] / 2 for s in crank if s.name.startswith("pin1_1")
-        )
+    # These axial and radial bounds hold at every lift and flexion angle.
+    # At 0° lift and 160° flexion B points down over the straight leg of
+    # the U, so its head sees the full side plate even with a round top.
+    side = min(
+        abs(s.at[1]) - s.size[1] / 2
+        for s in bodies["turret"]
+        if s.name.startswith("side")
     )
+    pins = [s for s in crank if s.name.startswith("pin1_")]
+    pin_y = max(abs(s.at[1]) + s._round[2] / 2 for s in pins)
+    pin_radius = max(s.size[0] for s in pins)
+    gaps["B pin to turret side"] = 1000 * (side - pin_y)
+    # The bend starts one inside radius (one thickness) above the base.
+    bend = arm.arm.shoulder_height - L.base_z - 2 * L.tb
+    gaps["B pin to turret bend"] = 1000 * (bend - arm.drive.crank - pin_radius)
+    motor = c.motors["gim8108"]
+    assert motor.housing and motor.housing_holes and motor.boss
+    motor_radius = (
+        max(motor.housing[0], motor.boss[0], motor.housing_holes.circle + bolts.head[0])
+        / 2
+    )
+    gaps["B pin to motor and screws"] = 1000 * (
+        arm.drive.crank - pin_radius - motor_radius
+    )
+    # Rods and bridge fit inboard of the bend, M3 heads and both bosses.
+    inner = min(side - L.tb, side - bolts.head[1], L.lift_face, -L.elbow_face)
+    rod_y = max(abs(r.y) + r.hy for chain in rods for r in chain)
+    gaps["rod to shoulder mounts"] = 1000 * (inner - rod_y)
+    gaps["bridge to shoulder mounts"] = 1000 * (inner - max(p.hy for p in bridge))
     for a in rods[0]:
         for b in rods[1]:
             check("A to B", a, b)

@@ -1,7 +1,8 @@
 import math
 import unittest
+from dataclasses import replace
 
-from robot.arm import hubs, parts, spec
+from robot.arm import catalog, hubs, parts, spec
 from robot.arm.spec import SpecError
 
 ARM = spec.load()
@@ -42,13 +43,16 @@ class PartsTest(unittest.TestCase):
         # The lift and elbow motors face each other across the arm.
         lift = next(s for s in turret if s.name == "lift_motor")
         elbow = next(s for s in turret if s.name == "elbow_motor")
-        self.assertAlmostEqual(lift.at[1], -elbow.at[1], delta=0.001)
+        self.assertAlmostEqual(lift.at[1], -elbow.at[1])
         self.assertGreater(lift.at[1], 0.05)
 
     def test_sheets_weigh_what_their_outlines_say(self):
         for name, (qty, part) in parts.sheets(ARM).items():
             self.assertGreater(qty, 0, name)
-            self.assertGreater(part.mass, 0.01, name)
+            if part.stock == "al6061_0p8mm":
+                self.assertAlmostEqual(part.mass, 0.00379, places=5)
+            else:
+                self.assertGreater(part.mass, 0.01, name)
             self.assertLess(part.mass, 0.25 if name == "turret_base" else 0.2, name)
         bodies, _ = parts.assembly(ARM, closed=True)
         ear = next(s for s in bodies["upper_arm"] if s.name == "shoulder_ear+")
@@ -66,7 +70,8 @@ class PartsTest(unittest.TestCase):
         self.assertLess(L.elbow_face, L.crank_y)
         # The motors mirror across the arm's centre plane; the +y crank ring
         # sits on the lift hub's journal, inside the lift motor's boss face.
-        self.assertAlmostEqual(L.lift_face, -L.elbow_face, delta=0.001)
+        self.assertAlmostEqual(L.lift_face, -L.elbow_face)
+        self.assertAlmostEqual(L.lift_face, 0.07785)
         self.assertGreater(L.ring_y, ARM.tube.outer / 2 + 2 * L.t)
         self.assertLess(L.ring_y + 0.007, L.lift_face)
         self.assertAlmostEqual(L.ring_y, L.bridge + L.crank_y)
@@ -75,6 +80,53 @@ class PartsTest(unittest.TestCase):
         self.assertEqual(L.tongue, 0.012)
         self.assertEqual(len(L.bolt_u), 3)
         self.assertLess(L.core_x[1], ARM.arm.socket)
+
+    def test_discs_reach_both_bosses_and_screws_fit(self):
+        layout = hubs.layout(ARM)
+        bodies, _ = parts.assembly(ARM, closed=True)
+        items = parts.items(ARM)
+        c = catalog.load()
+        motor = c.motors["gim8108"]
+        assert motor.output_holes
+        # The lift output hardware is recessed into the ear.
+        ear = hubs.ear_sheet(ARM, layout)
+        heads = [h.diameter for h in ear.holes if h.kind == "plain"]
+        self.assertEqual(len(heads), motor.output_holes.count)
+        self.assertLess(c.spacers["m3"].outer, min(heads))
+        self.assertLess(c.bolts["m3"].head[1] + ARM.drive.boss_spacer, layout.t)
+        for body, prefix, start, side, motor_name, engagement in (
+            (
+                "upper_arm",
+                "shoulder_journal",
+                layout.outer + 2 * layout.t,
+                1,
+                "lift",
+                4.55,
+            ),
+            ("elbow_flex_crank", "disc", layout.ring_y + layout.t, -1, "elbow", 4.15),
+        ):
+            y = start
+            for disc in bodies[body]:
+                if disc.name.startswith(prefix):
+                    self.assertAlmostEqual(side * disc.at[1] - disc.size[1] / 2, y)
+                    y += disc.size[1]
+            self.assertAlmostEqual(y, layout.lift_face)
+            screw = next(
+                i
+                for i in items
+                if i.part.startswith("bolt m3")
+                and i.where.endswith(f"to the {motor_name} motor")
+            )
+            grip = y - start + layout.t + ARM.drive.boss_spacer
+            thread = float(screw.part.split()[-1]) - grip
+            self.assertAlmostEqual(1000 * thread, engagement)
+            self.assertLess(thread, motor.output_holes.depth)
+
+    def test_missing_crank_shim_breaks_symmetry(self):
+        drive = replace(ARM.drive, crank_discs=ARM.drive.crank_discs[:-1])
+        joints = tuple(replace(j, drive=drive) if j.drive else j for j in ARM.joints)
+        with self.assertRaisesRegex(SpecError, "centre the two motor faces"):
+            hubs.layout(replace(ARM, joints=joints))
 
     def test_mass_properties(self):
         two = [
@@ -103,7 +155,10 @@ class PartsTest(unittest.TestCase):
             [f"elbow_flex_lug{i}" for i in ("", 2, 3, 4)],
         )
         self.assertFalse(next(h for h in hinges if h.name == "elbow_flex").driven)
-        total = lambda bodies: sum(s.mass for solids in bodies.values() for s in solids)
+
+        def total(bodies):
+            return sum(s.mass for solids in bodies.values() for s in solids)
+
         self.assertAlmostEqual(total(lumped), total(closed), places=9)
         rod = closed["elbow_flex_rod"]
         self.assertAlmostEqual(

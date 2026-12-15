@@ -175,15 +175,15 @@ Standard stock: 1.5 × 0.035 in 6061 tube, 5/16 × 0.065 in 6061-T6 tube for
 the elbow rods, 2 mm UHMWPE, 625 and 688 bearings (one 16 mm seat) plus one
 6808, M3 socket screws, shoulder bolts with 5, 6 and 8 mm shoulders (M4, M5,
 M6 threads), M3, M6 and M8 round aluminium spacers, M6 aluminium hex standoffs,
-POS6 steel male ends in both hands, 1/4 in 6061-T6 sheet for flat parts
-and 3/16 in 5052 for the bent turret.
+POS6 steel male ends in both hands, 1/4 in 6061-T6 sheet for flat parts,
+4 mm and 0.8 mm 6061 for shoulder spacing and 3/16 in 5052 for the bent turret.
 
 ## Brackets and assembly
 
 Goal: SO-101-level assembly, bolts and prints only, with metal wherever a
 pin or a bolt preload lives.
 
-Every flat part is laser-cut 1/4 in 6061-T6 (SendCutSend, ≈ $3–15 each);
+Most flat parts are laser-cut 1/4 in 6061-T6 (SendCutSend, ≈ $3–15 each).
 `uv run main cad` writes their DXFs, the drill jig and the bill of materials
 under `build/`. Bearing seats are cut 0.2 mm under and hand-reamed to 16 H7
 or 8 H7, a slip fit a drop of retaining compound fixes; tapped holes are cut at
@@ -197,17 +197,23 @@ the tap drill and tapped by the cutter.
   torque. At the shoulder two ears sandwich the tube outside, bolted through
   the same three holes; at the elbow two small straps do. A laser-cut jig
   registered on the tube end places the holes.
-- **Shoulder hub.** The lift boss is at +82.55 mm and the elbow boss
-  at −81.75 mm across the arm. The lift ear carries a Ø48 disc and eight
-  Ø40 journal discs. The 6808 bearing carries the ring on the journal.
-  The other crank plate bolts through four Ø48 discs to the elbow boss.
-  Check bolt engagement and runout on the actual stacks.
+- **Shoulder hub.** Both output faces sit 77.85 mm from the arm midplane.
+  The lift ear carries a Ø48 × 6.35 mm disc, then a Ø40 journal made of
+  six 6.35 mm and two 4 mm discs. The 6808 carries the ring on that journal.
+  From the opposite crank plate toward the elbow motor, stack Ø48 discs
+  in this order — two 6.35 mm, two 4 mm and a 0.8 mm shim. Check metric
+  stock availability, measure both stacks and verify runout and
+  [pin clearance](elbow.md#verification-and-limits) before assembly.
 - **Stirrup crank.** Three 100 mm M6 aluminium standoffs on a 52 mm
   radius tie the two plates together below the arm sweep. Each plate
   carries one inward and one outward facing pin. See [elbow](elbow.md).
 - **Turret:** a bent 3/16 in 5052 U on the pan motor's boss; the lift and
   elbow motors bolt to its sides by their front faces, outputs inward,
-  drivers on their backs. The lift ear tip clears the base plate by ≈ 6 mm at
+  drivers on their backs. The U is 165.3 mm across the outside of its legs.
+  Each leg is 105.4 mm wide with a semicircular top centred on the motor.
+  Its 52.7 mm radius leaves 5 mm beyond the Ø3.4 holes on the Ø92 circle.
+  The flat pattern marks the centre of each 90° bend. Verify bend allowance
+  with the shop. The lift ear tip clears the base plate by ≈ 6 mm at
   −60°.
 - **Elbow:** the upper arm's blade is the tongue; the elbow hub is the fork,
   two 1/4 in ears each seating one 688, on an 8 mm shoulder bolt clamped to
@@ -333,8 +339,8 @@ the GIM8108-8's ≈ 7.5 N·m continuous (thermal, so mount to aluminium) and
 
 ### Gravity balance (in v1)
 
-The model estimates 4.80 kg overall, including the turret and pan motor.
-The bodies above the turret total 2.79 kg, including the crank and rods.
+The model estimates 4.70 kg overall, including the turret and pan motor.
+The bodies above the turret total 2.75 kg, including the crank and rods.
 With both tubes horizontal at the design datum the gravity moment about
 the shoulder is about 9.82 N·m. The two turret motors share this load.
 The datum is outside the operating range.

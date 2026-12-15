@@ -22,7 +22,29 @@ class LinkageTest(unittest.TestCase):
         low = clearance.sweep(ARM, lift=36)
         self.assertLess(low["forearm to pan at 36° lift"], 0)
         self.assertLess(low["forearm to turret base at 36° lift"], 0)
+        down = clearance.sweep(ARM, lift=-20)
+        self.assertLess(down["rod to turret base at -20° lift"], 0)
         self.assertGreater(min(clearance.sweep(ARM, lift=120).values()), 0)
+
+    def test_b_pin_gap_is_reached_over_both_lower_legs(self):
+        gaps = clearance.sweep(ARM)
+        bodies, _ = parts.assembly(ARM, closed=True)
+        q = math.radians(160)  # horizontal lift, both B pins straight down
+        for sign, label in ((-1, "side-"), (1, "side+")):
+            side = next(s for s in bodies["turret"] if s.name == label)
+            head = next(
+                s for s in bodies["elbow_flex_crank"] if s.name == f"pin1_{sign}head"
+            )
+            x, y, z = head.at
+            self.assertAlmostEqual(x * math.cos(q) + z * math.sin(q), 0)
+            below = x * math.sin(q) - z * math.cos(q)
+            self.assertAlmostEqual(below, ARM.drive.crank)
+            self.assertGreater(below - head.size[0], hubs.layout(ARM).side_half)
+            gap = sign * (side.at[1] - y) - (side.size[1] + head.size[1]) / 2
+            self.assertAlmostEqual(gap * 1000, gaps["B pin to turret side"])
+        self.assertAlmostEqual(gaps["B pin to turret side"], 1.037)
+        self.assertAlmostEqual(gaps["B pin to turret bend"], 5.474)
+        self.assertAlmostEqual(gaps["B pin to motor and screws"], 6.25)
 
     def test_original_servo_station_hits_upper_tube(self):
         f = ARM.links["forearm"]

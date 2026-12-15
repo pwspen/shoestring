@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from robot.arm import catalog as cat
 from robot.arm.sheet import Hole, Placed, Sheet, circle_holes
 from robot.arm.solid import Item, Solid, lump, with_mass
-from robot.arm.spec import Arm, Hub, Part, Vec
+from robot.arm.spec import Arm, Hub, Part, SpecError, Vec
 
 DISC = 0.048  # a hub disc on a GIM boss: inside the Ø52 boss hole, over the Ø25 bolts
 BOSS_HOLE = 0.052
@@ -37,7 +37,7 @@ def pt(u: float, v: float) -> tuple[float, float]:
 
 @dataclass(frozen=True)
 class Layout:
-    """Every derived size the hubs share, metres; see `layout`."""
+    """Shared hub dimensions in metres and the discs that set the motor spacing."""
 
     t: float  # the flat sheet
     tb: float  # the bent sheet
@@ -65,11 +65,11 @@ class Layout:
     elbow_face: float  # -y: the elbow motor's boss face, mirrored
     core_x: tuple[float, float]  # the elbow core along the forearm
     axle_x: tuple[float, float]  # the roll bearings' centres along the forearm
-    boss_bolt: float  # through an ear and a disc into a GIM boss
+    journals: tuple[Sheet, ...]
+    crank_discs: tuple[Sheet, ...]
     pan_bolt: float  # through the turret base into the pan motor's boss
     base_z: float  # the turret base plate's lower face, turret frame
-    side_top: float  # the turret side plates' top above the lift axis
-    side_half: float  # half their width along x
+    side_half: float  # half the turret width along x, radius of each round top
 
 
 def layout(arm: Arm) -> Layout:
@@ -120,8 +120,12 @@ def layout(arm: Arm) -> Layout:
     fork_planes = tuple(fork_inner + t + stack[0] + ball / 2 for stack in d.fork_stacks)
     if max(abs(rod_y + fork_planes[0]), abs(outer_rod_y + fork_planes[1])) > 0.00025:
         raise ValueError("rod-end planes differ by more than 0.25 mm")
-    lift_face = outer + (2 + d.journals) * t
-    elbow_face = crank_y - (1 + d.crank_discs) * t
+    journals = _discs(arm, journal=True)
+    crank_discs = _discs(arm, journal=False)
+    lift_face = outer + 2 * t + sum(s.thickness for s in journals)
+    elbow_face = crank_y - t - sum(s.thickness for s in crank_discs)
+    if not math.isclose(lift_face, -elbow_face, abs_tol=1e-9):
+        raise SpecError("shoulder disc stacks must centre the two motor faces")
     ring_bearing = c.bearings[RING_BEARING]
     assert outer + 2 * t <= ring_y and ring_y + ring_bearing.width <= lift_face
 
@@ -133,21 +137,19 @@ def layout(arm: Arm) -> Layout:
     assert core_end <= g.socket - 0.012, "no room for the forearm hub"
 
     depth = gim.output_holes.depth
-    boss_bolt = cat.pick(m3.lengths, (1 + d.crank_discs) * t + 0.6 * depth)
-    assert boss_bolt <= (1 + d.crank_discs) * t + depth
     pan_bolt = cat.pick(m3.lengths, tb + 0.6 * depth)
     assert pan_bolt <= tb + depth
 
     pan = next(p for p in arm.links["turret"].parts if p.motor)
-    assert gim.housing
-    side_top = gim.housing[0] / 2 + 0.0065  # the side plate clears the housing
+    assert gim.housing_holes
+    side_half = (gim.housing_holes.circle + m3.clearance) / 2 + bent.min_edge
     return Layout(
         t, tb, outer, inner, wall, blade_h, tongue, bolt_u,
         tube_spacer, tube_bolt, yoke_spacer, yoke_bolt,
         fork_spacer, fork_inner, core_bolt, pin_shoulder,
         rod_y, crank_y, (fork_planes[0],fork_planes[1]), outer_rod_y, ring_y, bridge, lift_face, elbow_face,
         (core_start, core_end), axle_x,
-        boss_bolt, pan_bolt, pan.at[2], side_top, side_top,
+        journals, crank_discs, pan_bolt, pan.at[2], side_half,
     )  # fmt: skip
 
 
@@ -303,23 +305,52 @@ def ear_disc_sheet(arm: Arm, L: Layout) -> Sheet:
                  note="lift hub spool, first disc: the ear bolts to it, the boss bolts pass")  # fmt: skip
 
 
-def journal_sheet(arm: Arm, L: Layout) -> Sheet:
-    """The stacked discs the +y crank ring's bearing rides on."""
+def _discs(arm: Arm, *, journal: bool) -> tuple[Sheet, ...]:
+    """Boss extensions in order from plate to motor. One cut file per stock."""
     c = cat.load()
-    g = arm.arm
-    sheet = c.sheets[g.sheet]
-    bore = c.bearings[RING_BEARING].bore
-    return Sheet("journal_disc", g.sheet, sheet.thickness, arm.materials[sheet.material].density, disc=bore,
-                 holes=_boss_holes(c), note=f"lift hub spool, stacked: the {RING_BEARING}'s journal; "
-                 "cut to size, the inner race slides on")  # fmt: skip
+    if journal:
+        stack = arm.drive.journals
+        name = "journal_disc"
+        diameter = c.bearings[RING_BEARING].bore
+        note = f"lift hub, Ø{diameter * 1000:g} journal for the {RING_BEARING}"
+    else:
+        stack = arm.drive.crank_discs
+        name, diameter = "crank_disc", DISC
+        note = "between the crank and the elbow motor's boss"
+    discs = []
+    for stock, count in stack:
+        if stock not in c.sheets or count < 1:
+            raise SpecError(f"invalid {name} stock or quantity: {stock} × {count}")
+        sheet = c.sheets[stock]
+        suffix = "" if stock == arm.arm.sheet else f"_{stock}"
+        disc = Sheet(
+            name + suffix,
+            stock,
+            sheet.thickness,
+            arm.materials[sheet.material].density,
+            disc=diameter,
+            holes=_boss_holes(c),
+            note=note,
+        )
+        discs.extend([disc] * count)
+    return tuple(discs)
 
 
-def crank_disc_sheet(arm: Arm, L: Layout) -> Sheet:
-    """Stacked boss extension to clear the outboard rod hardware."""
+def _boss_items(arm: Arm, grip: float, where: str) -> list[Item]:
+    """Allow at least one diameter of engagement without bottoming the screws."""
     c = cat.load()
-    sheet = c.sheets[arm.arm.sheet]
-    return Sheet("crank_disc", arm.arm.sheet, sheet.thickness, arm.materials[sheet.material].density, disc=DISC,
-                 holes=_boss_holes(c), note="between the crank and the elbow motor's boss")  # fmt: skip
+    holes = c.motors["gim8108"].output_holes
+    assert holes
+    key = holes.thread
+    bolt = c.bolts[key]
+    spacer = cat.nearest(c.spacers[key].lengths, arm.drive.boss_spacer, 1e-9)
+    length = cat.pick(bolt.lengths, grip + spacer + bolt.diameter)
+    if length >= grip + spacer + holes.depth - 1e-9:
+        raise SpecError(f"{where}: no stock bolt clears the bottom of the boss")
+    return [
+        bolt_item(key, length, holes.count, where),
+        Item(f"spacer {key} x {spacer:.3f}", holes.count, where + " under heads"),
+    ]
 
 
 def strap_sheet(arm: Arm, L: Layout) -> Sheet:
@@ -480,9 +511,9 @@ def side_sheet(arm: Arm, L: Layout) -> Sheet:
     m3 = c.bolts["m3"]
     gim = c.motors["gim8108"]
     assert gim.housing_holes
-    w, top = L.side_half, L.side_top
+    w = L.side_half
     bottom = -(g.shoulder_height - L.base_z - L.tb)
-    outline = ((-w, bottom), (w, bottom), (w, top), (-w, top))
+    outline = ((-w, bottom), (w, bottom), (w, w), (-w, w))
     holes = (Hole((0.0, 0.0), BOSS_HOLE, "plain", "GIM boss passes"),) + circle_holes(
         gim.housing_holes.count,
         gim.housing_holes.circle,
@@ -491,7 +522,7 @@ def side_sheet(arm: Arm, L: Layout) -> Sheet:
         start=math.pi / 8,
     )
     return Sheet("turret_side", g.bend_sheet, sheet.thickness, arm.materials[sheet.material].density, outline,
-                 (0.0, 0.0, 0.008, 0.008), holes=holes, part_of="turret_u")  # fmt: skip
+                 (0.0, 0.0, w, w), holes=holes, part_of="turret_u")  # fmt: skip
 
 
 def base_sheet(arm: Arm, L: Layout) -> Sheet:
@@ -530,50 +561,30 @@ def turret_flat(arm: Arm, L: Layout) -> Sheet:
     (_, s_lo), (_, s_hi) = side.bounds
     (_, b_lo), (_, b_hi) = base.bounds
     tb = L.tb
-    leg = s_hi - s_lo - tb  # flat leg: inside height less the bend's own corner
-    width = (b_hi - b_lo) - 2 * tb  # inside width
-    allowance = math.pi / 2 * (tb + sheet.k_factor * tb)
+    # Each 90° bend occupies one inside radius on each inside face.
+    radius = tb
+    leg = s_hi - s_lo - radius
+    width = b_hi - b_lo - 2 * (tb + radius)
+    allowance = math.pi / 2 * (radius + sheet.k_factor * tb)
     w = L.side_half
-    u1 = leg
-    u2 = u1 + allowance
-    u3 = u2 + width
-    u4 = u3 + allowance
-    total = u4 + leg
+    total = 2 * (leg + allowance) + width
     outline = ((0.0, -w), (total, -w), (total, w), (0.0, w))
     # Holes: the -y side's, the base's, the +y side's, each in flat-pattern u.
-    axis_v = -s_lo  # the lift axis above the base top, along the leg
     holes = []
     for hole in side.holes:
-        holes.append(
-            Hole(
-                (u1 - axis_v - hole.at[1], hole.at[0]),
-                hole.diameter,
-                hole.kind,
-                hole.note,
-            )
-        )
-        holes.append(
-            Hole(
-                (u4 + axis_v + hole.at[1], hole.at[0]),
-                hole.diameter,
-                hole.kind,
-                hole.note,
-            )
-        )
-    pan_u = u2 + (0.0 - (b_lo + tb))
+        u = s_hi - hole.at[1]  # from the tip of either round end
+        for x in (u, total - u):
+            holes.append(Hole((x, hole.at[0]), hole.diameter, hole.kind, hole.note))
+    pan_u = leg + allowance - (b_lo + tb + radius)
     for hole in base.holes:
         holes.append(
             Hole((pan_u + hole.at[1], hole.at[0]), hole.diameter, hole.kind, hole.note)
         )
-    bends = (
-        ((u1, -w), (u1, w)),
-        ((u2, -w), (u2, w)),
-        ((u3, -w), (u3, w)),
-        ((u4, -w), (u4, w)),
-    )
-    return Sheet("turret_u", g.bend_sheet, sheet.thickness, arm.materials[sheet.material].density, outline, 0.008,
+    bend = leg + allowance / 2
+    bends = tuple(((u, -w), (u, w)) for u in (bend, total - bend))
+    return Sheet("turret_u", g.bend_sheet, sheet.thickness, arm.materials[sheet.material].density, outline, w,
                  holes=tuple(holes), bends=bends,
-                 note=f"bend up 90° at the BEND lines, inside radius {tb * 1000:.1f} mm, K 0.44; legs toward +v")  # fmt: skip
+                 note=f"bend up 90° at the BEND lines, inside radius {radius * 1000:.3f} mm, K {sheet.k_factor:g}")  # fmt: skip
 
 
 def jig_sheet(arm: Arm, L: Layout) -> Sheet:
@@ -633,20 +644,18 @@ def build(arm: Arm, link_name: str, hub: Hub) -> Build:
                     "ear_disc", _placed(ear_disc_sheet(arm, L), x0, inward, R + t), alu
                 )
             )
-            journal = journal_sheet(arm, L)
-            for i in range(arm.drive.journals):
-                y_lo = R + (2 + i) * t
+            y_lo = R + 2 * t
+            for i, journal in enumerate(L.journals):
                 solids.append(
                     _sheet(f"journal{i}", _placed(journal, x0, inward, y_lo), alu)
                 )
-            gim = c.motors["gim8108"]
-            assert gim.output_holes
-            depth = gim.output_holes.depth
-            spool = cat.pick(
-                c.bolts["m3"].lengths, (1 + arm.drive.journals) * t + 0.5 * depth
+                y_lo += journal.thickness
+            # The heads and spacers sit inside the ear's access holes.
+            items.extend(
+                _boss_items(
+                    arm, L.lift_face - R - t, where + " spool to the lift motor"
+                )
             )
-            assert spool <= (1 + arm.drive.journals) * t + depth
-            items.append(bolt_item("m3", spool, 6, where + " spool to the lift motor"))
             ear_bolt = cat.pick(c.bolts["m3"].lengths, t + 0.8 * t)
             items.append(bolt_item("m3", ear_bolt, 6, where + " ear to the spool"))
         else:
@@ -846,18 +855,17 @@ def crank(arm: Arm) -> Build:
         _sheet("crank", Placed(crank_sheet(arm, L), "XZ", L.crank_y - L.t), alu),
         _sheet("ring", Placed(ring_sheet(arm, L), "XZ", L.ring_y), alu),
     ]
-    for i in range(arm.drive.crank_discs):
-        solids.append(
-            _sheet(
-                f"disc{i}",
-                Placed(crank_disc_sheet(arm, L), "XZ", L.elbow_face + i * L.t),
-                alu,
-            )
-        )
-    items = [
-        bolt_item("m3", L.boss_bolt, 6, "crank to the elbow motor"),
-        Item(f"bearing {RING_BEARING}", 1, "crank ring on the lift hub's journal"),
-    ]
+    y = L.crank_y - L.t
+    for i, disc in enumerate(L.crank_discs):
+        y -= disc.thickness
+        solids.append(_sheet(f"disc{i}", Placed(disc, "XZ", y), alu))
+    items = _boss_items(arm, L.crank_y - L.elbow_face, "crank to the elbow motor")
+    solids.append(
+        _hardware("boss_hardware", (0.0, L.crank_y - L.t / 2, 0.0), items, arm)
+    )
+    items.append(
+        Item(f"bearing {RING_BEARING}", 1, "crank ring on the lift hub's journal")
+    )
     bearing = c.bearings[RING_BEARING]
     seat = c.seat(c.sheets[arm.arm.sheet], bearing)
     ring = Solid(
@@ -870,9 +878,6 @@ def crank(arm: Arm) -> Build:
         _density(arm, "steel"),
     )
     solids.append(with_mass(ring, bearing.mass))
-    solids.append(
-        _hardware("boss_hardware", (0.0, L.crank_y - L.t / 2, 0.0), items[:1], arm)
-    )
 
     m6 = c.bolts["m6"]
     size = cat.pick(m6.lengths, L.t + 0.005)

@@ -100,8 +100,9 @@ class Drive:
     bridge: float
     bridge_radius: float
     bridge_angles: tuple[float, float, float]
-    journals: int
-    crank_discs: int
+    journals: tuple[tuple[str, int], ...]
+    crank_discs: tuple[tuple[str, int], ...]
+    boss_spacer: float
     crank_stacks: tuple[tuple[float, float], tuple[float, float]]
     fork_stacks: tuple[tuple[float, float], tuple[float, float]]
     material: str = "carbon"

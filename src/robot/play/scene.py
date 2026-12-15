@@ -43,13 +43,6 @@ FOAM = newton.ModelBuilder.ShapeConfig(density=150.0, mu=0.6, kd=KD, kf=KF)
 COLOURS = [(0.9, 0.3, 0.2), (0.95, 0.7, 0.1), (0.2, 0.6, 0.9), (0.3, 0.75, 0.35)]
 
 
-def point(xform: np.ndarray, local: np.ndarray) -> np.ndarray:
-    """A point on a body in world coordinates; warp's quaternions are xyzw."""
-    p, u, w = xform[:3], xform[3:6], xform[6]
-    t = 2 * np.cross(u, local)
-    return p + local + w * t + np.cross(u, t)
-
-
 class Scene:
     def __init__(self, play: Play) -> None:
         self.play = play

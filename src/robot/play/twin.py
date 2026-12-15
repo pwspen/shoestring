@@ -10,47 +10,19 @@ import newton
 import numpy as np
 import rerun as rr
 
-from robot.play.scene import point
 from robot.robots import so101
+from robot.robots.robot import point
 from robot.stream import label, rgba
 
 ROOT = "/model/so101"
 
 
-class Twin:
+class Twin(so101.Kinematics):
     def __init__(self, at: tuple[float, float, float]) -> None:
         """Raises OSError if the SO-101's model can't be downloaded."""
+        super().__init__()
         self.at = at
-        self.model = so101.model()
-        self.state = self.model.state()
-        m = self.model
-        starts, dofs = m.joint_q_start.numpy(), m.joint_qd_start.numpy()
-        lower, upper = m.joint_limit_lower.numpy(), m.joint_limit_upper.numpy()
-        self.joints = {}  # name → its coordinate and limits
-        for i, name in enumerate(m.joint_label):
-            if starts[i + 1] > starts[i]:
-                dof = int(dofs[i])
-                self.joints[label(name)] = (int(starts[i]), lower[dof], upper[dof])
-        self.bodies = [f"{ROOT}/{label(name)}" for name in m.body_label]
-        # The pan axis at base level, and the tips of the two jaws: on each
-        # jaw's body, the vertex farthest from where it's hinged.
-        names = [label(name) for name in m.joint_label]
-        pan = m.joint_X_p.numpy()[names.index("shoulder_pan")]
-        self.axis = np.array([pan[0], pan[1], 0.0])
-        shapes = m.shape_body.numpy()
-        places, scales = m.shape_transform.numpy(), m.shape_scale.numpy()
-        self.tips = []
-        for joint in ("wrist_roll", "gripper"):  # each turns one jaw
-            child = int(m.joint_child.numpy()[names.index(joint)])
-            vertices = np.concatenate(
-                [
-                    point(places[i], np.asarray(mesh.vertices) * scales[i])
-                    for i, mesh in enumerate(m.shape_source)
-                    if shapes[i] == child and isinstance(mesh, newton.Mesh)
-                ]
-            )
-            far = vertices[np.argmax(np.linalg.norm(vertices, axis=1))]
-            self.tips.append((child, far))
+        self.bodies = [f"{ROOT}/{label(name)}" for name in self.model.body_label]
 
     def from_arm(self, angles: dict[str, float], open_: float) -> dict[str, float]:
         """Without a leader, copy the simulated arm as far as the SO-101 can."""
@@ -62,16 +34,6 @@ class Twin:
         for name, (_, low, high) in self.joints.items():
             pose[name] = min(max(pose[name], low), high)
         return pose
-
-    def pose(self, angles: dict[str, float]) -> np.ndarray:
-        """Each body's pose in the SO-101 frame from its own joint radians."""
-        s = self.state
-        q = s.joint_q.numpy()
-        for name, (at, _, _) in self.joints.items():
-            q[at] = angles[name]
-        s.joint_q.assign(q)
-        newton.eval_fk(self.model, s.joint_q, s.joint_qd, s)
-        return s.body_q.numpy()
 
     def send(self) -> None:
         """Where it stands, and its meshes; static, so sent again now and then."""

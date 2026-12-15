@@ -13,10 +13,10 @@ import numpy as np
 import rerun as rr
 
 from robot.play.games import HOLD, RADIUS, Targets, Trail, reach
-from robot.play.scene import Scene, point
+from robot.play.scene import Scene
 from robot.play.twin import ROOT, Twin
 from robot.robots.leader import LeaderTargets
-from robot.robots.robot import Robot
+from robot.robots.robot import Robot, point
 from robot.stream import STATIC_EVERY, due
 
 SPACING = 0.3  # m at least from one target to the next
@@ -58,9 +58,12 @@ def show_reach(path: str, axis: np.ndarray, extent: np.ndarray) -> None:
     )
 
 
-def show_tip(path: str, axis: np.ndarray, trail: Trail, t: float) -> None:
+def show_tip(
+    path: str, axis: np.ndarray, trail: Trail, t: float, clearance: float | None = None
+) -> None:
     """The fingertip's speed and the fastest over the last few seconds, in
     blue, fixed under `axis` below its reach."""
+    height = "" if clearance is None else f"\nclearance {clearance * 1000:.0f} mm"
     speed, fastest = trail.speed, trail.fastest(t)
     rr.log(
         path,
@@ -68,7 +71,7 @@ def show_tip(path: str, axis: np.ndarray, trail: Trail, t: float) -> None:
             [axis - (0.0, 0.0, TIP_DROP)],
             radii=[0.005],
             colors=[BLUE],
-            labels=[f"tip\n{speed:.2f} m/s\nmax {fastest:.2f} m/s"],
+            labels=[f"tip\n{speed:.2f} m/s\nmax {fastest:.2f} m/s{height}"],
         ),
     )
 
@@ -98,6 +101,8 @@ class Playground:
         self.joint_q = np.zeros(len(robot.joints))
         self._drawn = self._sent = -math.inf
         self.leader = leader
+        self.cartesian = leader.cartesian if leader else None
+        self.clearance: float | None = None
         self.twin = None
         self.twin_trail = Trail()  # its fingertip, at the draw rate
         if robot.play.twin:
@@ -113,6 +118,8 @@ class Playground:
         """Set the games up once the robot is posed."""
         self.model, self.scratch = model, model.state()
         names = [label.split("/")[-1] for label in model.body_label]
+        if self.cartesian:
+            self.hand, self.jaw = names.index("hand"), names.index("jaw")
         self.tip = names.index(self.place.tip)
         if self.place.fixed_tip:
             self.fixed = names.index(self.place.fixed_tip[0])
@@ -146,6 +153,12 @@ class Playground:
         angles at time `t`."""
         assert self.targets, "settle first"
         self.time, self.body_q, self.joint_q = t, body_q, joint_q
+        if self.cartesian:
+            from robot.robots.cartesian import lowest
+
+            self.clearance = (
+                lowest(body_q[self.hand], body_q[self.jaw]) - self.scene.top
+            )
         tip = self.tip_at(body_q)
         self.trail.add(t, tip)
         if note := self.targets.update(t, tip):
@@ -161,13 +174,18 @@ class Playground:
 
     def scalars(self) -> dict[str, float]:
         assert self.targets, "settle first"
-        return {
+        values = {
             "play/targets": self.targets.done,
             "play/seconds": self.targets.seconds,
             "play/knocked": self.knocked,
             "play/speed": self.trail.speed,
             "play/fastest": self.trail.fastest(self.time),
         }
+
+        if self.cartesian and self.clearance is not None:
+            values["play/leader_mm"] = 1000 * self.cartesian.clearance
+            values["play/arm_mm"] = 1000 * self.clearance
+        return values
 
     def draw(self) -> None:
         """Into the viewer's frame: the notes, then when the stream's `due` the trail coloured by speed (if shown), the fingertip's speed,
@@ -196,7 +214,13 @@ class Playground:
             posed = self.twin.draw(pose)
             show_reach(f"{ROOT}/reach", self.twin.axis, self.twin.extent(posed))
             self.twin_trail.add(self.time, self.twin.tip(posed))
-            show_tip(f"{ROOT}/speed", self.twin.axis, self.twin_trail, self.time)
+            show_tip(
+                f"{ROOT}/speed",
+                self.twin.axis,
+                self.twin_trail,
+                self.time,
+                self.cartesian.clearance if self.cartesian else None,
+            )
         steps, fade = self.trail.segments(self.time)
         if SHOW_TRAIL and steps:
             colours = [
@@ -208,7 +232,9 @@ class Playground:
                 rr.LineStrips3D(steps, radii=0.004, colors=colours),
             )
         if self.trail.points:
-            show_tip("/model/play/speed", np.zeros(3), self.trail, self.time)
+            show_tip(
+                "/model/play/speed", np.zeros(3), self.trail, self.time, self.clearance
+            )
         done = self.targets.progress(self.time)
         colour = (round(230 * (1 - done)), round(200 * done + 40), 60)
         rr.log(

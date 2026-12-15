@@ -6,7 +6,7 @@ import numpy as np
 
 from robot.arm import parts, spec
 from robot.arm.model import build
-from robot.play.scene import point
+from robot.robots.robot import point
 
 ARM = spec.load()
 BODIES = parts.assembly(ARM)[0]

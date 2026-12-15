@@ -3,6 +3,7 @@ loop on a simulated robot.
 
 Usage:
     uv run main setup      # detect which USB port is leader / follower
+    uv run main calibrate-desk  # record leader desk touches for sim --cartesian
     uv run main calibrate  # calibrate both arms (once)
     uv run main            # teleoperate, with the dashboard on the service's page
     uv run main sim        # the same loop and dashboard on a robot simulated in Newton
@@ -16,7 +17,7 @@ Options for teleop / sim: --robot so100|arm, --fps N (60 for teleop, 50 for sim)
     --grip-limit PCT, --rerun ADDRESS | --no-rerun, --rrd FILE (see viewer.md);
     teleop only: --grip-overshoot PCT;
     sim only: --payload KG, --solver featherstone|kamino|lox|kinematic,
-    --leader, --leader-port DEVICE, --leader-id ID (see robots/leader.md)
+    --leader, --cartesian, --leader-port DEVICE, --leader-id ID (see robots/leader.md)
 """
 
 import argparse
@@ -36,6 +37,7 @@ from robot.control.limiter import Limiter
 from robot.control.settings import LiveSettings, Settings
 from robot.control.telemetry import Bus, Telemetry, log_header, log_row, status_line
 from robot.readouts import Readouts
+from robot.robots import desk
 from robot.robots.leader import so101_targets
 from robot.robots.robot import Read, Send
 from robot.robots.so100 import calibrate, setup
@@ -44,6 +46,33 @@ from robot.supervisor import PRINT_INTERVAL, Link, Supervisor, stop_signal
 from robot.viewer import Pose, open_viewer
 
 Show = Callable[[dict[str, Any]], None]
+
+
+def leader_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--leader-port",
+        metavar="DEVICE",
+        help="use this SO-101 USB port instead of ports.json",
+    )
+    parser.add_argument(
+        "--leader-id",
+        metavar="ID",
+        help="LeRobot calibration ID (default leader)",
+    )
+
+
+def calibrate_desk(argv: list[str]) -> None:
+    parser = argparse.ArgumentParser(
+        prog="main calibrate-desk",
+        description="Record 12 SO-101 desk touches for sim --robot arm --cartesian.",
+    )
+    leader_options(parser)
+    args = parser.parse_args(argv)
+    with so101_targets(robots.load("arm"), args.leader_port, args.leader_id) as source:
+        try:
+            desk.calibrate(source.leader.calibration_fpath, source.read_pose)
+        except (KeyboardInterrupt, EOFError):
+            sys.exit("Desk calibration cancelled.")
 
 
 def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
@@ -114,15 +143,11 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
             action="store_true",
             help="drive --robot arm with the physical SO-101 leader from ports.json",
         )
+        leader_options(parser)
         parser.add_argument(
-            "--leader-port",
-            metavar="DEVICE",
-            help="use this SO-101 USB port instead of ports.json (implies --leader)",
-        )
-        parser.add_argument(
-            "--leader-id",
-            metavar="ID",
-            help="LeRobot calibration ID (default leader, implies --leader)",
+            "--cartesian",
+            action="store_true",
+            help="map SO-101 motion relative to the desk (implies --leader, run calibrate-desk first)",
         )
         parser.add_argument(
             "--play",
@@ -136,7 +161,9 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--supervised", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if command == "sim":
-        args.leader = bool(args.leader or args.leader_port or args.leader_id)
+        args.leader = bool(
+            args.cartesian or args.leader or args.leader_port or args.leader_id
+        )
         if args.leader and args.robot != "arm":
             parser.error("SO-101 input requires sim --robot arm")
     return args
@@ -241,7 +268,7 @@ def sim(args: argparse.Namespace) -> None:
     if args.play and robot.play is None:
         sys.exit(f"The {robot.name} has no playground yet; try --robot arm.")
     source = (
-        so101_targets(robot, args.leader_port, args.leader_id)
+        so101_targets(robot, args.leader_port, args.leader_id, cartesian=args.cartesian)
         if args.leader
         else nullcontext(None)
     )
@@ -325,6 +352,7 @@ def main() -> None:
     command = argv.pop(0) if argv and not argv[0].startswith("-") else "teleop"
     commands: dict[str, Callable[[list[str]], None]] = {
         "setup": lambda _: setup(),
+        "calibrate-desk": calibrate_desk,
         "calibrate": lambda _: calibrate(),
         "teleop": lambda argv: run("teleop", argv),
         "sim": lambda argv: run("sim", argv),

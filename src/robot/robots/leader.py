@@ -7,12 +7,16 @@ import subprocess
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from lerobot.motors import MotorCalibration
 from lerobot.teleoperators.so_leader import SO101Leader, SO101LeaderConfig
 
-from robot.robots import so100, so101
+from robot.robots import desk, so100, so101
 from robot.robots.robot import Robot
+
+if TYPE_CHECKING:
+    from robot.robots.cartesian import Cartesian
 
 
 def _saved_config() -> Path:
@@ -85,8 +89,7 @@ def arm_targets(robot: Robot, pose: dict[str, float]) -> dict[str, float]:
         elif name == "gripper":
             value = 100 * pose[name] / so101.JAW_OPEN
         else:
-            sign, offset = so101.LIKE_ARM[name]
-            value = joint.to_units(sign * (pose[name] - offset))
+            value = joint.to_units(so101.aligned(name, pose[name]))
         goals[f"{name}.pos"] = min(hi, max(lo, value))
     return robot.limit_targets(goals)
 
@@ -97,20 +100,27 @@ class LeaderTargets:
     def __init__(self, robot: Robot, leader: SO101Leader):
         self.robot, self.leader = robot, leader
         self.pose: dict[str, float] = {}
+        self.cartesian: Cartesian | None = None
 
-    def __call__(self, t: float) -> dict[str, float]:
+    def read_pose(self) -> dict[str, float]:
         raw = self.leader.bus.sync_read(
             "Present_Position",
             normalize=False,
             num_retry=self.leader.config.num_read_retries,
         )
-        self.pose = leader_pose(raw, self.leader.calibration)
-        return arm_targets(self.robot, self.pose)
+        return leader_pose(raw, self.leader.calibration)
+
+    def __call__(self, t: float) -> dict[str, float]:
+        self.pose = self.read_pose()
+        direct = arm_targets(self.robot, self.pose)
+        if self.cartesian:
+            return self.cartesian.targets(self.pose, direct)
+        return direct
 
 
 @contextmanager
 def so101_targets(
-    robot: Robot, port: str | None, leader_id: str | None
+    robot: Robot, port: str | None, leader_id: str | None, *, cartesian: bool = False
 ) -> Iterator[LeaderTargets]:
     """Open in the control child so a dashboard restart releases and reopens USB."""
     device = leader_port(port)
@@ -133,6 +143,12 @@ def so101_targets(
             f"No calibration at {leader.calibration_fpath}. Run {calibrate}"
         )
 
+    targets = LeaderTargets(robot, leader)
+    if cartesian:
+        from robot.robots.cartesian import Cartesian
+
+        targets.cartesian = Cartesian(desk.load(leader.calibration_fpath))
+
     # Use the bus handshake without reconfiguring the motors or writing a
     # calibration. Only release torque after verifying the saved calibration.
     leader.bus.connect()
@@ -142,7 +158,7 @@ def so101_targets(
                 f"Leader calibration mismatch. Check --leader-id or run {calibrate}"
             )
         leader.disable_torque()
-        print(f"SO-101 leader on {device} driving simulated {robot.name}.")
-        yield LeaderTargets(robot, leader)
+        print(f"SO-101 leader connected on {device}.")
+        yield targets
     finally:
         leader.bus.disconnect(disable_torque=False)

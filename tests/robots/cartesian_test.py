@@ -1,0 +1,150 @@
+import contextlib
+import io
+import math
+import unittest
+from unittest import mock
+
+import numpy as np
+
+from robot import main
+from robot.robots import arm, cartesian, desk, leader, so101
+from robot.robots.robot import point
+from tests.robots.leader_test import calibration
+
+FLAT = desk.Plane(np.array([0.0, 0.0, 1.0]), 0.0)
+
+
+def sample(
+    pan: float, elbow: float, wrist: float, opening: float, roll: float = 0.0
+) -> dict[str, int]:
+    """Synthetic homed counts with 45 degrees of lift."""
+    raw = {}
+    for (name, (sign, offset)), degrees in zip(
+        so101.LIKE_ARM.items(), (pan, 45, elbow, wrist, roll), strict=True
+    ):
+        raw[name] = 2047 + round(
+            (offset + sign * math.radians(degrees)) * 4095 / math.tau
+        )
+    return raw | {"gripper": 1000 + round(2000 * opening / so101.JAW_OPEN)}
+
+
+def pitch(joints):
+    return (
+        joints["shoulder_lift.pos"]
+        - joints["elbow_flex.pos"]
+        + joints["wrist_flex.pos"]
+    )
+
+
+class CartesianTest(unittest.TestCase):
+    def test_height_gain_monotonic_smooth_and_one_to_one_at_contact(self):
+        self.assertEqual(cartesian.height(-0.001), 0.0)
+        self.assertEqual(cartesian.height(0.015), 0.015)
+        gains = np.diff([cartesian.height(i / 10000) for i in range(2000)]) * 10000
+        self.assertAlmostEqual(gains[0], 1.0)
+        self.assertAlmostEqual(gains[-1], cartesian.SCALE)
+        self.assertGreaterEqual(min(np.diff(gains)), -1e-10)
+        self.assertLess(max(np.diff(gains)), 0.004)
+
+    def test_unreachable_targets_respect_all_stops(self):
+        grip = cartesian.Grip(1.0, 0.5)
+        seed = np.radians([20.0, 30.0, 80.0, 0.0])
+        for target in ([3.0, 0.2, -0.35], [0.0, 0.0, -0.35], [-2.0, 0.0, 1.8]):
+            result = cartesian.solve(grip, np.array(target), seed, seed)
+            self.assertTrue(np.all(result >= cartesian.BOUNDS[:, 0]))
+            self.assertTrue(np.all(result <= cartesian.BOUNDS[:, 1]))
+            self.assertGreaterEqual(result[1] - result[2], cartesian.STOP - 1e-10)
+            self.assertLess(
+                np.linalg.norm(grip.forward(result)[0] - target),
+                np.linalg.norm(grip.forward(seed)[0] - target),
+            )
+
+    def test_cli_and_kinematic_playground_follow_measured_clearance(self):
+        args = main.loop_args(
+            "sim",
+            [
+                "--robot",
+                "arm",
+                "--cartesian",
+                "--play",
+                "--leader-port",
+                "test",
+                "--solver",
+                "kinematic",
+                "--no-rerun",
+            ],
+        )
+        self.assertTrue(args.leader)
+        self.assertFalse(
+            main.loop_args("sim", ["--robot", "arm", "--leader"]).cartesian
+        )
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            main.loop_args("sim", ["--cartesian"])
+        try:
+            so101.model()
+        except OSError as error:
+            self.skipTest(str(error))
+
+        def loop(bus, read, send, args, show):
+            play = bus.play
+            previous = None
+            # Approach the desk, then touch across the workspace at two pitches
+            # with both closed and partly open jaws.
+            samples = [sample(0, el, -60, 0.45) for el in range(25, 64)]
+            approach = len(samples)
+            samples += [
+                sample(pan, el, wrist, opening)
+                for pan in (-20, 20)
+                for el, wrist, opening in [
+                    (59, -80, 0.0),
+                    (59.4, -80, 0.7),
+                    (71.3, -30, 0.0),
+                    (71.5, -30, 0.7),
+                ]
+            ]
+            contact_end = len(samples)
+            samples.extend(sample(10, 46, -60, 0.65, roll) for roll in (-45, 45, 90))
+            for i, raw in enumerate(samples):
+                dev.bus.sync_read.return_value = raw
+                _, goal = read()
+                send(goal)
+                # The actual simulated height only changes on the next read.
+                read()
+                values = play.scalars()
+                mid, surface = play.cartesian.kin.grip(
+                    leader.leader_pose(raw, dev.calibration)
+                )
+                gap = surface[:, 2].min()
+                self.assertAlmostEqual(values["play/leader_mm"], gap * 1000, places=3)
+                self.assertAlmostEqual(
+                    values["play/arm_mm"], cartesian.height(gap) * 1000, delta=0.2
+                )
+                if approach <= i < contact_end:
+                    self.assertLess(abs(values["play/leader_mm"]), 1.0)
+                actual = (
+                    point(play.body_q[play.fixed], np.array(play.place.fixed_tip[1]))
+                    + play.tip_at(play.body_q)
+                ) / 2
+                np.testing.assert_allclose(
+                    actual[:2], mid[:2] * cartesian.SCALE, atol=0.001
+                )
+                direct = leader.arm_targets(arm.ROBOT, play.leader.pose)
+                self.assertEqual(goal["wrist_roll.pos"], direct["wrist_roll.pos"])
+                self.assertEqual(goal["forearm_roll.pos"], 0.0)
+                self.assertEqual(goal["gripper.pos"], direct["gripper.pos"])
+
+                self.assertAlmostEqual(pitch(goal), pitch(direct), delta=0.5)
+                q = np.array(list(goal.values()))
+                if previous is not None and i < approach:
+                    self.assertLess(np.max(abs(q - previous)), 3.0)
+                previous = q
+            self.assertEqual(dev.bus.sync_read.call_count, 2 * len(samples))
+
+        with (
+            mock.patch.object(leader, "SO101Leader") as create,
+            mock.patch.object(main, "control_loop", loop),
+            mock.patch.object(desk, "load", return_value=FLAT),
+        ):
+            dev = create.return_value
+            dev.calibration = calibration()
+            main.sim(args)

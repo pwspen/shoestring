@@ -64,6 +64,12 @@ Once all eight blocks are off, press Restart on the dashboard for new towers.
 
 ## The SO-101 twin
 
+With [`--cartesian`](../robots/leader.md#table-relative-cartesian-control),
+the labels under both arms also show measured clearance above their
+respective planes in mm. The Other tab plots `play/leader_mm` and
+`play/arm_mm` together. These use both hand parts, independent of the
+single tip used for scoring.
+
 With `--leader`, the twin shows the [leader's measured pose](../robots/leader.md)
 directly. Its reach and tip speed come from that pose. The big arm follows
 the same sample through its own joint limits, load limiter and dynamics.

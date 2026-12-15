@@ -17,6 +17,8 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
+import numpy as np
+
 from robot.control.telemetry import Bus
 
 if TYPE_CHECKING:
@@ -115,3 +117,10 @@ class Robot:
     @property
     def index(self) -> dict[str, int]:
         return {joint.name: i for i, joint in enumerate(self.joints)}
+
+
+def point(xform: np.ndarray, local: np.ndarray) -> np.ndarray:
+    """A point on a body in world coordinates; warp's quaternions are xyzw."""
+    p, u, w = xform[:3], xform[3:6], xform[6]
+    t = 2 * np.cross(u, local)
+    return p + local + w * t + np.cross(u, t)

@@ -15,7 +15,7 @@ joints stay within a degree or two of the exact but slow PADMM backend
 converges on the four redundant rods) even under fast motion. Watch
 `sim/realtime` in rerun: under about 2 the physics has little headroom,
 under 1 it falls behind and the arm slows. `--solver kinematic` skips the
-dynamics and poses each frame at the leader's angles with the rods closed,
+dynamics and poses each frame at the mapped targets with the rods closed,
 drawing no torque, deflection or rod-force plots.
 
 Why 2 ms: the arm's stiffest joint, the gripper behind its series spring,
@@ -40,7 +40,58 @@ and the LOX step costs the same at any size.
   Each start resolves the saved serial again. Explicit device paths must
   still point to the leader.
 
-## Joint mapping
+## Table-relative Cartesian control
+
+On the USB machine, stop any other loop using the leader. Use the same
+`--leader-id` and `--leader-port` options on all three commands if needed.
+
+```bash
+uv run main calibrate-desk
+uv run main sim --robot arm --cartesian --play --solver kinematic
+uv run main sim --robot arm --cartesian --play
+```
+
+1. Follow the 12 prompts. With the fingers pointing down, touch the bare
+   desk near and far on the left, in the centre and on the right. Repeat
+   with the jaws partly open. Use a wide spread of points. Rest lightly,
+   keep the wrist clear and press Enter at each touch. Ctrl+C cancels.
+   The SO-101 model downloads on first use.
+2. In the kinematic run, check a few **new** locations. The two clearance
+   labels under the arms should be near zero at contact. Lift 10 mm, then
+   try opening and rolling the gripper. Watch the two traces in Other
+   (`play/leader_mm`, `play/arm_mm`). Check the physical leader against the
+   twin if the leader reading varies systematically across the desk.
+3. Stop that run and use the last command for physics. The arm reading
+   comes from its simulated bodies, so it can lag or differ under load or
+   when a block gets in the way. For the original joint mapping, replace
+   `--cartesian` with `--leader`.
+
+The plane fit uses the lowest point of the SO-101 hand and moving jaw
+meshes, updating the contact points as it estimates tilt. It rejects
+clustered or nearly collinear touches, tilt above 15°, RMS error above
+4 mm or any miss above 8 mm. A failed fit leaves the previous file alone.
+The fit lives in `~/.config/robot/desks/<leader-id>.json`. Use distinct IDs
+for distinct leaders. Repeat after moving the mounting surface relative
+to the base or changing the gripper. Changing the LeRobot servo calibration
+file invalidates the fit. Desk calibration never writes servo settings.
+
+The mapper scales the fingertip midpoint's horizontal displacement from
+the pan axis by 2.6. Vertical distance is the shortest signed clearance
+of either hand part from the fitted plane. Negative readings target zero.
+The first 20 mm map 1:1. The gain increases smoothly to 2.6 by 100 mm,
+so lifting from 100 to 110 mm adds 26 mm on the arm. Both planes extend
+indefinitely for mapping. The reference height is the playground table
+top even without `--play`. Only the finite table in physics has contact.
+
+Inverse kinematics adjusts pan, lift, elbow and wrist flex, starting at
+the previous solution. It prioritizes clearance, then horizontal position
+and hand pitch, with a small preference for the direct posture. Wrist roll
+and jaw opening keep their direct mappings and forearm roll stays zero.
+Joint and crank stops can prevent a perfect match. The large arm uses its
+simulated claw meshes for clearance, including both pads and the housing.
+The clearance excludes any attached payload.
+
+## Direct joint mapping (`--leader`)
 
 Each control cycle reads all six homed positions together. LeRobot checks
 the saved calibration against the servos at connection. The servos already
@@ -78,5 +129,5 @@ directions of the big arm's links to the twin's with pan centred. Away
 from centre the extra roll changes the hand orientation. The twin has no
 forearm roll.
 
-Use a physics solver for [claw contact with props](../play/play.md).
-The simulator does not enforce self-collision.
+Use a physics solver for [claw contact with props](../play/play.md#claw)
+in the playground. The simulator does not enforce self-collision.

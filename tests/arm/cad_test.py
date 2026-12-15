@@ -248,6 +248,33 @@ class CadTest(unittest.TestCase):
             all(s.startswith(str(path.resolve().parent / "prints")) for s in stls)
         )
 
+    def test_extruded_profile_masses_match_simulation(self):
+        steps = cad.script(ARM)["commands"]
+        densities = {
+            s["params"]["name"]: s["params"]["density_g_cm3"]
+            for s in steps
+            if s["command"] == "material.create"
+        }
+        assigned = {
+            name: densities[s["params"]["material"]]
+            for s in steps
+            if s["command"] == "material.assign"
+            for name in s["params"]["bodies"]
+        }
+        bodies, _ = parts.assembly(ARM, closed=True)
+        for component, solids in bodies.items():
+            for solid in solids:
+                if solid.sheet:
+                    part = solid.sheet.sheet
+                    name = f"{component}.{solid.name}"
+                    volume = part.area * part.thickness
+                    mass = assigned[name] * 1000 * volume
+                    # CAD densities round to 0.0001 g/cm³, including the
+                    # effective densities of the hand and both fingers.
+                    self.assertAlmostEqual(
+                        mass, solid.mass, delta=0.05 * volume, msg=name
+                    )
+
     def test_sheets_and_bom(self):
         with tempfile.TemporaryDirectory() as tmp:
             written = cad.write_sheets(ARM, Path(tmp))

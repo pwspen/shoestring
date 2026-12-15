@@ -1,7 +1,7 @@
 # Viewing a run in rerun
 
 Live or simulated, every run is drawn by [rerun](https://rerun.io) through
-Newton's `ViewerRerun`: the robot's bodies and scalars at 25 Hz, packed into
+Newton's `ViewerRerun`: the robot's bodies and scalars at 50 Hz, packed into
 few entities, see [stream.md](stream.md).
 Teleop poses the model from the angles the arm reports (`Pose` in
 `viewer.py`) and logs each joint's load; the sim logs each joint's torque, the

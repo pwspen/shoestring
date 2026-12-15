@@ -41,6 +41,10 @@ class PackTest(unittest.TestCase):
             # Styled once, then values on the first and third frames only.
             self.assertEqual(len(sent), 3)
 
+    def test_a_cycle_at_the_rate_draws_even_a_little_early(self) -> None:
+        self.assertTrue(stream.due(0.0, 0.0195, rate=50))
+        self.assertFalse(stream.due(0.0, 0.01, rate=50))  # 100 Hz: every other
+
 
 class BodiesTest(unittest.TestCase):
     def test_weight_caption_follows_the_jaw_and_resends_with_the_meshes(self):

@@ -16,12 +16,13 @@ per-frame logging of the Newton viewer (`pack`, called by `open_viewer`):
 - The scalars a frame logs go out as one entity per group, a series per name:
   `torque/<joint>` → `torque`, `rod/A-/force` → `rod` (series `A-/force`),
   `sim/step_ms` → `sim`.
-- Bodies and scalars are drawn at 25 Hz (`RATE`); the frames between are
-  skipped whole. The control loop and the physics keep their own rates.
+- Bodies and scalars are drawn at 50 Hz (`RATE`): every cycle of the sim's
+  50 Hz loop, since a slightly early cycle still counts (`SLACK`). A faster
+  loop's frames between are skipped whole. The control loop and the physics keep their own rates.
 - Meshes, line names and the layout are sent again every 10 s
   (`STATIC_EVERY`), so a server that only keeps the last few seconds, or one
   that restarted, still has them.
 
-Together with the readouts that's about 0.5 MB/s for the arm, measured with the
-same stream reader on the service, and a page that opens downloads the
+Together with the readouts that was about 0.5 MB/s for the arm at 25 Hz,
+measured with the same stream reader on the service, so about 1 MB/s at 50 Hz, and a page that opens downloads the
 service's last 20 MB (`service.py`) instead of the whole run.

@@ -17,7 +17,7 @@ from robot.play.scene import Scene, point
 from robot.play.twin import ROOT, Twin
 from robot.robots.leader import LeaderTargets
 from robot.robots.robot import Robot
-from robot.stream import RATE, STATIC_EVERY
+from robot.stream import STATIC_EVERY, due
 
 SPACING = 0.3  # m at least from one target to the next
 SPAN = 0.8  # of each joint's range that targets are drawn from
@@ -168,8 +168,7 @@ class Playground:
         }
 
     def draw(self) -> None:
-        """Into the viewer's frame: the notes, then at most `RATE` times a
-        second the trail coloured by speed (if shown), the fingertip's speed,
+        """Into the viewer's frame: the notes, then when the stream's `due` the trail coloured by speed (if shown), the fingertip's speed,
         the target and the arm's reach, under /model/play, and the twin's
         pose, reach and tip speed. The twin's meshes go every `STATIC_EVERY`."""
         assert self.targets, "settle first"
@@ -177,7 +176,7 @@ class Playground:
             rr.log("events", rr.TextLog(note, level="INFO"))
         self.notes = []
         now = time.perf_counter()
-        if now - self._drawn < 1 / RATE:
+        if not due(self._drawn, now):
             return
         self._drawn = now
         if now - self._sent >= STATIC_EVERY:

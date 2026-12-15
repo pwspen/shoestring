@@ -18,7 +18,10 @@ from typing import Any
 
 import rerun as rr
 
-RATE = 25.0  # Hz the 3D view and the scalars are drawn at
+RATE = 50.0  # Hz the 3D view and the scalars are drawn at
+# A cycle that comes a little early still draws, so a loop at `RATE` draws
+# every cycle instead of every other; a loop twice as fast still draws half.
+SLACK = 0.8
 STATIC_EVERY = 10.0  # s between resends of what's logged once
 
 
@@ -133,6 +136,11 @@ class Scalars:
             rr.log(name, rr.SeriesLines(names=self.series[name]), static=True)
 
 
+def due(drawn: float, now: float, rate: float = RATE) -> bool:
+    """Whether a frame last drawn at `drawn` is due again at `now`."""
+    return now - drawn >= SLACK / rate
+
+
 def pack(viewer: Any, rate: float = RATE) -> Callable[[], None]:
     """Take over `viewer`'s per-frame logging once it has a model; returns
     what sends everything logged once again, for a new server."""
@@ -155,7 +163,7 @@ def pack(viewer: Any, rate: float = RATE) -> Callable[[], None]:
     def log_state(frame: Any) -> None:
         """Draws every 1/`rate` s; the frames between are skipped whole."""
         now = time.perf_counter()
-        state["drawing"] = now - state["drawn"] >= 1 / rate
+        state["drawing"] = due(state["drawn"], now, rate)
         if not state["drawing"]:
             return
         state["drawn"] = now

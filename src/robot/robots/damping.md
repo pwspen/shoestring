@@ -42,3 +42,14 @@ The complete request still passes through the usual peak and speed limits.
 The balance springs remain responsible for gravity. Damping targets the
 small-motion modes near a fixed pose. Payload sag, changing inertia during
 motion, contact, saturation and elastic wrist motion can all affect tracking.
+
+## Available torque
+
+The [turret motor curve](../../../hardware/arm.md#turret-motors) limits
+driving torque by linear interpolation at the absolute motor speed. For
+example, 90 rpm allows 20 N·m and 101 rpm allows 19 N·m. At 204 rpm and
+above the motor can no longer drive in that direction. Braking still
+allows 22 N·m. External forces can carry the motor past 204 rpm.
+
+The same 204 rpm endpoint sets the command slope filter. The published
+320 rpm maximum is reference data. Neither speed caps position steps.

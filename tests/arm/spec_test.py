@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 from robot.arm import spec
@@ -22,6 +23,25 @@ class SpecTest(unittest.TestCase):
             self.assertLess(joint.range[0], joint.range[1])
         kinds = [h.kind for link in arm.links.values() for h in link.hubs]
         self.assertEqual(kinds, ["shoulder", "elbow", "fork", "socket", "yoke"])
+
+    def test_turret_motor(self):
+        motor = spec.load().motors["gim8108"]
+        self.assertEqual((motor.driver, motor.voltage), ("MKS XDrive Mini", 48))
+        self.assertEqual((motor.peak, motor.continuous), (22, 7.5))
+        self.assertEqual(motor.max_rpm, 320)
+        curve = motor.torque_curve
+        self.assertEqual((curve[0], curve[-1]), ((0, 22), (204, 0)))
+        for invalid in (
+            (),
+            curve[1:],
+            curve[:-1],
+            (curve[0], *curve),
+            ((0, 22), (1, 23), (2, 0)),
+        ):
+            with self.subTest(curve=invalid), self.assertRaises(spec.SpecError):
+                replace(motor, torque_curve=invalid)
+        with self.assertRaises(spec.SpecError):
+            replace(motor, max_rpm=200)
 
     def test_rejects_unknown_keys_and_wrong_types(self):
         good = spec.DEFAULT.read_text()

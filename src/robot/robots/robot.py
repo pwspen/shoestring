@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import math
+from bisect import bisect_left
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
@@ -44,6 +45,18 @@ class Actuator:
     counts: float = 4096 / math.tau  # encoder steps per joint radian
     coupled: str | None = None  # this joint's tendon also wraps that joint's axis
     plot_load: bool = True  # include this motor in the viewer load plot
+    torque_curve: tuple[tuple[float, float], ...] = ()  # joint rad/s, N·m
+
+    def drive_limit(self, speed: float) -> float:
+        """Available driving torque at this absolute speed. Braking uses peak."""
+        if speed >= self.speed:
+            return 0.0
+        if not self.torque_curve:
+            return self.peak * (1 - speed / self.speed)
+        i = bisect_left(self.torque_curve, (speed,), lo=1)
+        x0, y0 = self.torque_curve[i - 1]
+        x1, y1 = self.torque_curve[i]
+        return y0 + (y1 - y0) * (speed - x0) / (x1 - x0)
 
 
 @dataclass(frozen=True)

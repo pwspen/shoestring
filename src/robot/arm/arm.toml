@@ -47,17 +47,27 @@ crush_gap = 0.0001  # maximum nominal undersize per cut sleeve, verify on test t
 length = 0.4572
 material = "aluminium"
 
-[motors.gim8108]  # GIM8108-8 QDD; torque datasheet, speed estimate; body in the catalog
+[motors.gim8108]  # GIM8108-8 QDD, SteadyWin's 48 V (GDS68) column
 peak = 22.0
 continuous = 7.5
-speed = 20.0
+driver = "MKS XDrive Mini"
+voltage = 48  # assumed for simulation, verify board and power system before use
+max_rpm = 320  # published maximum, separate from the curve's no-load point
+# [output rpm, N·m] read from SteadyWin rev 1.4 p. 6. Test voltage unspecified.
+# Provisional for the XDrive Mini. No voltage scaling.
+torque_curve = [
+  [0, 22], [76, 21], [90, 20], [101, 19], [106, 18], [112, 17],
+  [115, 16], [118, 15], [128, 14], [131, 13], [139, 12], [145, 11],
+  [152, 10], [157, 9], [163, 8], [167, 7], [173, 6], [178, 5],
+  [184, 4], [189, 3], [193, 2], [200, 1], [204, 0],
+]
 part = "gim8108"
 rotor = 5.1e-3  # 800 g·cm² × 8²: the GIM8108-6 manual's rotor, as the -8 has none
 
 [motors.sts3215]  # 12 V, 1:345; stall as peak, a third of it sustained
 peak = 2.9
 continuous = 1.0
-speed = 6.0
+servo_speed = 6.0
 part = "sts3215"
 
 [links.turret]  # pan motor under the U bracket; the shoulder hub places the lift and elbow motors

@@ -2,7 +2,7 @@
 dashboard speak, so `sim` runs the same loop and page as the hardware.
 
 On top of the rigid bodies, in plain Python per step: torque motors with their
-driver's position loop clipped at peak torque, falling linearly to none at
+driver's position loop clipped by the torque–speed curve, falling to none at
 no-load speed while driving, servos whose horns move at servo
 speed through their stiffness (and are back-driven when they stall), and
 tendons that also wrap another joint's axis. A robot adds forces of its own
@@ -185,7 +185,7 @@ class SimBus:
             if a.stiffness is None:
                 tau[i] = request[i]
                 if tau[i] * spin[i] > 0:  # back-EMF: none left at no-load speed
-                    top = a.peak * max(0.0, 1.0 - abs(spin[i]) / a.speed)
+                    top = a.drive_limit(abs(spin[i]))
                     tau[i] = min(max(tau[i], -top), top)
             else:
                 # The horn's angle at the joint; a tendon loop also winds with

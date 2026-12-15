@@ -1,5 +1,6 @@
 """The arm's specification: arm.toml's schema as dataclasses, a strict loader,
-and the kinematic chain. SI units; the TOML's ranges are degrees.
+and the kinematic chain. SI units except joint ranges in degrees and motor
+curve data in output rpm.
 
 The TOML is the design; this module says what it may contain. Geometry made
 from it lives in parts.py, the compile targets in cad.py and model.py.
@@ -9,6 +10,7 @@ import functools
 import math
 import tomllib
 from dataclasses import dataclass, is_dataclass
+from itertools import pairwise
 from pathlib import Path
 from types import UnionType
 from typing import Any, get_args, get_origin, get_type_hints
@@ -40,9 +42,38 @@ class Tube:
 class Motor:
     peak: float  # N·m at the output; a servo's stall torque
     continuous: float  # N·m it holds without overheating
-    speed: float  # rad/s, no load
     part: str  # the catalog motor: its mass, body and mount patterns
     rotor: float = 0.0  # kg·m², its rotor's inertia seen at the output
+    servo_speed: float | None = None  # rad/s, no load
+    torque_curve: tuple[tuple[float, float], ...] = ()  # output rpm, N·m
+    driver: str | None = None
+    voltage: float | None = None
+    max_rpm: float | None = None  # published maximum, not a curve sample
+
+    def __post_init__(self) -> None:
+        curve = self.torque_curve
+        if not curve:
+            if self.servo_speed is None or not 0 < self.servo_speed < math.inf:
+                raise SpecError(f"{self.part}: expected servo_speed or torque_curve")
+            return
+        if self.servo_speed is not None:
+            raise SpecError(f"{self.part}: choose servo_speed or torque_curve")
+        if len(curve) < 2 or curve[0] != (0, self.peak) or curve[-1][1] != 0:
+            raise SpecError(f"{self.part}: torque_curve must span stall to no load")
+        for (rpm, torque), (next_rpm, next_torque) in pairwise(curve):
+            if not (rpm < next_rpm < math.inf and torque > next_torque):
+                raise SpecError(
+                    f"{self.part}: torque_curve needs rising rpm and falling torque"
+                )
+        if self.max_rpm is not None and curve[-1][0] > self.max_rpm:
+            raise SpecError(f"{self.part}: torque_curve exceeds max_rpm")
+
+    @property
+    def speed(self) -> float:
+        """Simulated no-load speed in rad/s at the output."""
+        if self.servo_speed is not None:
+            return self.servo_speed
+        return self.torque_curve[-1][0] * math.tau / 60
 
 
 @dataclass(frozen=True)

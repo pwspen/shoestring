@@ -107,29 +107,38 @@ class ArmSimTest(unittest.TestCase):
         self.assertGreater(load["shoulder_lift"], 100)  # > 10 % of peak
         self.assertEqual(bus.sync_read("Torque_Limit")["shoulder_lift"], 340)
 
-    def test_torque_motors_fade_to_none_at_no_load_speed(self) -> None:
+    def test_torque_motors_follow_output_curve(self) -> None:
         bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver="featherstone")
-        lift, elbow = ARM.index["shoulder_lift"], ARM.index["elbow_flex"]
-        speed = ROBOT.joints[lift].actuator.speed
+        elbow = ARM.index["elbow_flex"]
+        rpm = math.tau / 60
+        np.testing.assert_allclose(bus.motion.speed, [204 * rpm] * 3)
         # Isolate the motor envelope. At high speed the damped controller
         # would already be braking, even with a large position error.
-        request = np.zeros(3)
-        request[lift] = bus.actuators[lift].peak
+        request = np.full(3, 30.0)
         self.enterContext(patch.object(bus, "_torque_request", return_value=request))
         qd = bus.state.joint_qd.numpy()
-        for fraction, expected in ((0.0, 1.0), (0.5, 0.5), (1.0, 0.0)):
-            qd[lift] = fraction * speed
+        for speed, expected in (
+            (0, 22),
+            (90, 20),
+            (95.5, 19.5),
+            (152, 10),
+            (204, 0),
+            (320, 0),
+        ):
+            # Lifting with the fold holds the elbow motor still.
+            qd[:3] = speed * rpm
             bus.state.joint_qd.assign(qd)
-            torque = bus._motors(bus.dt)[lift]
-            self.assertAlmostEqual(torque / bus.actuators[lift].peak, expected, 3)
-        # Braking against the motion keeps the full peak.
-        qd[lift] = -speed
+            np.testing.assert_allclose(
+                bus._motors(bus.dt)[:3], [expected, expected, 22], atol=1e-5
+            )
+            self.assertEqual(bus._motor_speeds(qd)[elbow], 0.0)
+        # Negative drive sees the same curve. Braking keeps peak in either direction.
+        qd[:3] = np.array([-152, 204, 52]) * rpm
         bus.state.joint_qd.assign(qd)
-        self.assertAlmostEqual(bus._motors(bus.dt)[lift], bus.actuators[lift].peak)
-        # The elbow motor rides the turret: lifting with the fold holds it still.
-        qd[elbow] = qd[lift] = speed
-        bus.state.joint_qd.assign(qd)
-        self.assertEqual(bus._motor_speeds(qd)[elbow], 0.0)
+        request[:] = -30
+        np.testing.assert_allclose(bus._motors(bus.dt)[:3], [-10, -22, -10], atol=1e-5)
+        request[:] = 30
+        np.testing.assert_allclose(bus._motors(bus.dt)[:3], [22, 0, 22], atol=1e-5)
 
     def test_series_joints_follow_through_the_spring(self) -> None:
         bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver="featherstone")

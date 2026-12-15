@@ -53,6 +53,10 @@ def joints(arm: spec.Arm) -> tuple[Joint, ...]:
             peak=motor.peak * ratio,
             continuous=motor.continuous * ratio,
             speed=motor.speed / ratio,
+            torque_curve=tuple(
+                (rpm * math.tau / 60 / ratio, torque * ratio)
+                for rpm, torque in motor.torque_curve
+            ),
             stiffness=arm.arm.series_stiffness * ratio**2 if j.series else None,
             ratio=ratio,
             counts=4096 / math.tau * ratio,

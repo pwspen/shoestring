@@ -352,9 +352,28 @@ to recover XDrive Minis.
 
 ## Electronics
 
-One CAN bus (two transceivers in the base; GIM drivers are classic CAN at
-1 Mbps, so motors and arm nodes may need separate buses) plus 24 V and 12 V
-up the arm, through the hollow forearm roll joint. One **node PCB** design
+### Turret motors
+
+Pan, lift and elbow use the **48 V GIM8108-8** with an **MKS XDrive Mini**
+per motor. [SteadyWin's GDS68 column](https://www.steadywin.cn/en/pd.jsp?fromColId=0&id=133)
+identifies the reference driver and motor configuration for the 7.5 N·m
+rated torque, 22 N·m stall torque and 320 rpm maximum. The simulation
+assumes the XDrive Mini can deliver the same torques. Verify the exact
+board revision, current settings, supply and regenerative voltage margin
+before using 48 V on hardware.
+
+[arm.toml](../src/robot/arm/arm.toml) records approximate output rpm at
+each 1 N·m interval from the red speed trace in the
+[SteadyWin manual, p. 6](datasheets/steadywin-gim8108-8-manual-rev1.4-zh.pdf).
+The test voltage is unspecified. We use the curve provisionally without
+voltage scaling. Replace it with measurements on the intended drive and
+supply when available.
+
+### Power and communication
+
+One CAN bus with two transceivers in the base in case the motor drives and
+arm nodes need separate buses. The servo bus takes 12 V through the hollow
+forearm roll joint. One **node PCB** design
 with footprints for an MCU (RP2040 or STM32G4), CAN, two MT6701 inputs, a
 load-cell ADC (NAU7802; CS1237 budget; ADS1220 fast; never HX711) and a
 half-duplex servo-bus driver, populated three ways:
@@ -370,11 +389,12 @@ elbow hub closes the gripper force loop with hand-node readings at ≈ 1 ms
 latency. MT6701 over AS5047P for deflection sensing (≈ $1.5 vs $6, same
 14 bits; the AS5047P only wins at motor-commutation speeds).
 
-Base power: Mean Well LRS-350-24 (or -48 if the drivers are 48 V) inside
-the base, IEC inlet with fuse and switch, 24 → 12 V 8 A buck for the servo
-bus, 2–4 × 4700 µF on the 24 V rail, a regen clamp (TVS or brake resistor),
-e-stop cutting motor power only. ≈ $70–95; the arm then needs a mains cord
-and a USB-C cable.
+The 48 V base supply candidate is a Mean Well LRS-350-48 with an IEC inlet,
+fuse and switch. Check simultaneous motor demand against the supply rating.
+Size the 12 V 8 A servo buck, bulk capacitors and regen clamp for the
+verified bus voltage and transients. The earlier LRS-350-24, 24 → 12 V buck
+and 2–4 × 4700 µF estimate apply to a 24 V build only. The e-stop cuts
+motor power only. The arm needs a mains cord and a USB-C cable.
 
 ## Payload and reach
 

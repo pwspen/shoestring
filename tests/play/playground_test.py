@@ -6,7 +6,7 @@ import numpy as np
 import rerun as rr
 
 from robot.control.settings import Settings
-from robot.overlays import BLUE, TIP_DROP
+from robot.overlays import BLUE
 from robot.play.games import RADIUS
 from robot.play.playground import SPACING, Playground
 from robot.robots import arm
@@ -89,7 +89,7 @@ class PlaygroundTest(unittest.TestCase):
 
         hidden = draw()
         self.assertFalse(
-            any(p.endswith(("/trail", "/speed", "/reach")) for p in hidden)
+            any(p.endswith(("/trail", "/readout", "/reach")) for p in hidden)
         )
         self.assertAlmostEqual(play.scalars()["play/fastest"], 2.0, places=4)
         shown = draw(tip_trail=True)
@@ -102,20 +102,32 @@ class PlaygroundTest(unittest.TestCase):
         self.assertAlmostEqual(play.scalars()["play/fastest"], 0.5, places=4)
         self.assertEqual(len(shorter["/model/play/trail"].strips.as_arrow_array()), 1)
         self.assertEqual(
-            shorter["/model/play/speed"].labels.as_arrow_array().to_pylist(),
+            shorter["/model/play/readout"].labels.as_arrow_array().to_pylist(),
             ["tip\n0.50 m/s\nmax 0.50 m/s"],
         )
         reach = draw(reach_line=True)
         self.assertIsInstance(reach["/model/play/trail"], rr.Clear)
-        self.assertIsInstance(reach["/model/play/speed"], rr.Clear)
-        self.assertIn("/model/play/reach/length", reach)
+        path = "/model/play/readout"
+        distance = reach[path].labels.as_arrow_array().to_pylist()[0]
+        self.assertRegex(distance, r"^reach\n[0-9]+\.[0-9]{2}m$")
         play.clearance = 0.024
+        both = draw(reach_line=True, tip_trail=True, fade_time=0.5)
+        self.assertEqual(
+            both[path].labels.as_arrow_array().to_pylist(),
+            [f"{distance}\ntip\n0.50 m/s\nmax 0.50 m/s\nclearance 24 mm"],
+        )
         cleared = draw()
         self.assertIsInstance(cleared["/model/play/reach"], rr.Clear)
         self.assertEqual(
-            cleared["/model/play/speed"].labels.as_arrow_array().to_pylist(),
+            cleared[path].labels.as_arrow_array().to_pylist(),
             ["clearance 24 mm"],
         )
+        for frame in (shorter, reach, both, cleared):
+            np.testing.assert_allclose(
+                frame[path].positions.as_arrow_array().to_pylist(), [[0, 0, -0.05]]
+            )
+        play.clearance = None
+        self.assertIsInstance(draw()[path], rr.Clear)
 
     def test_shows_the_fingertips_speed_under_the_base(self) -> None:
         sim = bus("kinematic")
@@ -132,15 +144,15 @@ class PlaygroundTest(unittest.TestCase):
         with mock.patch("robot.play.playground.rr.log") as log:
             play.draw()
         speed = next(
-            c.args[1] for c in log.call_args_list if c.args[0] == "/model/play/speed"
+            c.args[1] for c in log.call_args_list if c.args[0] == "/model/play/readout"
         )
         self.assertEqual(
             speed.labels.as_arrow_array().to_pylist(),
             ["tip\n2.00 m/s\nmax 2.00 m/s"],
         )
-        # Still, under the base below the reach, wherever the tip goes.
+        # Still, just under the base, wherever the tip goes.
         at = speed.positions.as_arrow_array().to_pylist()
-        np.testing.assert_allclose(at, [[0.0, 0.0, -TIP_DROP]])
+        np.testing.assert_allclose(at, [[0.0, 0.0, -0.05]])
 
     def test_draws_into_the_frame(self) -> None:
         sim = bus("kinematic")
@@ -163,9 +175,8 @@ class PlaygroundTest(unittest.TestCase):
             [
                 "events",
                 "/model/play/reach",
-                "/model/play/reach/length",
                 "/model/play/trail",
-                "/model/play/speed",
+                "/model/play/readout",
                 "/model/play/target",
             ],
         )
@@ -197,13 +208,13 @@ class PlaygroundTest(unittest.TestCase):
                 play.draw()
             return {c.args[0]: c.args[1] for c in log.call_args_list}
 
-        def shown(path: str) -> tuple[np.ndarray, float]:
-            strip = logged[path].strips.as_arrow_array().to_pylist()[0]
-            text = logged[f"{path}/length"].labels.as_arrow_array().to_pylist()[0]
+        def shown() -> tuple[np.ndarray, float]:
+            strip = logged["/model/play/reach"].strips.as_arrow_array().to_pylist()[0]
+            text = logged["/model/play/readout"].labels.as_arrow_array().to_pylist()[0]
             return np.array(strip), float(text.split("\n")[-1].removesuffix("m"))
 
         logged = draw(0.0)
-        line, length = shown("/model/play/reach")
+        line, length = shown()
         tip = play.tip_at(sim.state.body_q.numpy())
         self.assertAlmostEqual(length, float(np.hypot(*tip[:2])), places=2)
         self.assertGreater(length, 1.0)
@@ -212,7 +223,7 @@ class PlaygroundTest(unittest.TestCase):
         self.assertAlmostEqual(heading, 30.0, delta=1.0)
         # The tips swing off the centreline and retract slightly.
         logged = draw(100.0)
-        opened, _ = shown("/model/play/reach")
+        opened, _ = shown()
         self.assertLess(np.linalg.norm(opened[1]), np.linalg.norm(line[1]))
         self.assertAlmostEqual(
             np.linalg.norm(opened[1]),

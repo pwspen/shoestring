@@ -75,54 +75,9 @@ class Trail:
         return max((b.speed for _, b in self._recent(t)), default=0.0)
 
 
-LIME = (50, 205, 50)  # the reach lines and their lengths
-BLUE = (60, 140, 255)  # trail and base readouts
-DROP = 0.05  # m under its pan axis where an arm's reach is shown
-TIP_DROP = 0.3  # m under it where its tip speed is, below the reach on screen
-
-
-def show_reach(path: str, axis: np.ndarray, extent: np.ndarray) -> None:
-    """A lime line at base level from `axis` out as far as `extent` reaches,
-    and its length, fixed under the axis."""
-    line, length = reach(axis, extent)
-    rr.log(path, rr.LineStrips3D([line], radii=0.005, colors=[LIME]))
-    rr.log(
-        f"{path}/length",
-        rr.Points3D(
-            [axis - (0.0, 0.0, DROP)],
-            radii=[0.005],
-            colors=[LIME],
-            labels=[f"reach\n{length:.2f}m"],
-        ),
-    )
-
-
-def show_readout(
-    path: str,
-    axis: np.ndarray,
-    trail: Trail | None,
-    t: float,
-    clearance: float | None = None,
-    *,
-    label: str = "tip",
-) -> None:
-    """Show clearance independently of the optional speed readout."""
-    lines = []
-    if trail:
-        lines.extend(
-            [label, f"{trail.speed:.2f} m/s", f"max {trail.fastest(t):.2f} m/s"]
-        )
-    if clearance is not None:
-        lines.append(f"clearance {clearance * 1000:.0f} mm")
-    rr.log(
-        path,
-        rr.Points3D(
-            [axis - (0.0, 0.0, TIP_DROP)],
-            radii=[0.005],
-            colors=[BLUE],
-            labels=["\n".join(lines)],
-        ),
-    )
+LIME = (50, 205, 50)  # reach line
+BLUE = (60, 140, 255)  # trail and base readout
+DROP = 0.05  # m below the pan axis for the shared label
 
 
 class Indicators:
@@ -148,9 +103,15 @@ class Indicators:
         clearance: float | None = None,
     ) -> None:
         visible: set[str] = set()
+        lines = []
         if extent is not None:
             visible.add("reach")
-            show_reach(f"{self.root}/reach", axis, extent)
+            line, length = reach(axis, extent)
+            rr.log(
+                f"{self.root}/reach",
+                rr.LineStrips3D([line], radii=0.005, colors=[LIME]),
+            )
+            lines.extend(["reach", f"{length:.2f}m"])
         if self.tip_trail and not self.handle:
             steps, fade = self.trail.segments(t)
             if steps:
@@ -160,17 +121,28 @@ class Indicators:
                     f"{self.root}/trail",
                     rr.LineStrips3D(steps, radii=0.004, colors=colours),
                 )
-        if self.tip_trail or clearance is not None:
-            visible.add("speed")
-            show_readout(
-                f"{self.root}/speed",
-                axis,
-                self.trail if self.tip_trail else None,
-                t,
-                clearance,
-                label="handle" if self.handle else "tip",
+        if self.tip_trail:
+            lines.extend(
+                [
+                    "handle" if self.handle else "tip",
+                    f"{self.trail.speed:.2f} m/s",
+                    f"max {self.trail.fastest(t):.2f} m/s",
+                ]
             )
-        # Rerun retains the last sample, including the child distance label.
+        if clearance is not None:
+            lines.append(f"clearance {clearance * 1000:.0f} mm")
+        if lines:
+            visible.add("readout")
+            rr.log(
+                f"{self.root}/readout",
+                rr.Points3D(
+                    [axis - (0.0, 0.0, DROP)],
+                    radii=[0.005],
+                    colors=[BLUE],
+                    labels=["\n".join(lines)],
+                ),
+            )
+        # Rerun retains the last sample until cleared.
         for name in self._visible - visible:
             rr.log(f"{self.root}/{name}", rr.Clear.recursive())
         self._visible = visible

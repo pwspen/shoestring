@@ -93,7 +93,7 @@ class SimBusTest(unittest.TestCase):
                     {
                         "/model/overlays/reach",
                         "/model/overlays/trail",
-                        "/model/overlays/speed",
+                        "/model/overlays/readout",
                     }
                     <= paths
                 )

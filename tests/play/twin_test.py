@@ -202,14 +202,21 @@ class TwinTest(unittest.TestCase):
         self.assertEqual(base.translation.as_arrow_array().to_pylist(), [[0, -1, 0]])
         self.assertIsNone(base.quaternion)
         self.assertEqual(f"{ROOT}/pedestal" in shown, bool(play))
-        self.assertIn(f"{ROOT}/speed", shown)
+        readout = f"{ROOT}/readout"
+        lines = shown[readout].labels.as_arrow_array().to_pylist()[0].splitlines()
+        self.assertEqual(lines[0], "reach")
+        self.assertEqual(lines[2], "handle")
         line = shown[f"{ROOT}/reach"].strips.as_arrow_array().to_pylist()[0]
         self.assertTrue(0.3 < np.linalg.norm(line[1]) < 0.5)
         meshes = {p for p in shown if p.startswith(ROOT) and "/part" in p}
         self.assertEqual(len(meshes), self.twin.model.shape_count)
         reach = draw(True, 3, reach_line=True)
-        self.assertIsInstance(reach[f"{ROOT}/speed"], rr.Clear)
-        self.assertIsInstance(draw(True, 4)[f"{ROOT}/reach"], rr.Clear)
+        self.assertEqual(
+            reach[readout].labels.as_arrow_array().to_pylist(), ["\n".join(lines[:2])]
+        )
+        off = draw(True, 4)
+        self.assertIsInstance(off[f"{ROOT}/reach"], rr.Clear)
+        self.assertIsInstance(off[readout], rr.Clear)
         self.assertTrue(meshes <= draw(True, 15, reach_line=True).keys())
         hidden = draw(False, 16, reach_line=True)
         self.assertIsInstance(hidden[ROOT], rr.Clear)

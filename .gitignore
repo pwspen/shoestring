@@ -11,3 +11,6 @@ wheels/
 
 # Machine-specific arm USB serial numbers
 ports.json
+
+# Test coverage data
+.coverage

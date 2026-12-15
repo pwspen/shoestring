@@ -93,7 +93,7 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
         "--rerun",
         metavar="ADDRESS",
         help="stream to this rerun server (rerun+http://HOST:PORT/proxy); "
-        "default $RERUN_ADDRESS, else the rerun service, else a viewer window",
+        "default $RERUN_ADDRESS, else the rerun service",
     )
     parser.add_argument("--no-rerun", action="store_true", help="don't draw the run")
     parser.add_argument("--rrd", type=Path, help="also record the rerun stream here")

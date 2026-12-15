@@ -69,14 +69,36 @@ def read(path: Path, key: str) -> dict[str, Any] | None:
         return None
 
 
-def describe(host: str, port: int, grpc_port: int) -> Service:
-    """The addresses of a service bound to `host`, as seen from this machine."""
+def describe(
+    host: str, port: int, grpc_port: int, published: str | None = None
+) -> Service:
+    """The addresses of a service bound to `host`: runs stream to it on this
+    machine, people open the page at `published`, the tailnet name exo
+    publishes the port under, else here too."""
     if host in ("", "0.0.0.0", "::"):
         host = "127.0.0.1"
     return {
         "address": f"rerun+http://{host}:{grpc_port}/proxy",
-        "page": f"http://{host}:{port}/",
+        "page": f"https://{published}:{port}/"
+        if published
+        else f"http://{host}:{port}/",
     }
+
+
+def tailnet_name() -> str | None:
+    """This machine's name on the tailnet, e.g. `brain.tail1234.ts.net`, or
+    None without tailscale."""
+    try:
+        status = subprocess.run(
+            ["tailscale", "status", "--json"],
+            capture_output=True,
+            timeout=5,
+            check=True,
+        )
+        name = json.loads(status.stdout)["Self"]["DNSName"].rstrip(".")
+        return name or None
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        return None
 
 
 def running(path: Path | None = None) -> Service | None:
@@ -115,6 +137,9 @@ def serve(env: Mapping[str, str] = os.environ) -> None:
 
     host = env.get("HOST", "127.0.0.1")
     port, grpc_port = int(env.get("PORT", 9090)), int(env.get("GRPC_PORT", 9876))
+    # exo sets $PORT and publishes it on the tailnet under the same number; a
+    # service started by hand is only on this machine.
+    published = tailnet_name() if "PORT" in env else None
     command = [
         # The binary itself: the `rerun` script would leave it running when
         # it's stopped.
@@ -129,7 +154,7 @@ def serve(env: Mapping[str, str] = os.environ) -> None:
         # run instead of downloading a gigabyte of the past.
         "--server-memory-limit=20MB",
     ]
-    service = describe(host, port, grpc_port)
+    service = describe(host, port, grpc_port, published)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     server = subprocess.Popen(command)
     page = None

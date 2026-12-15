@@ -1,10 +1,19 @@
 import json
 import socket
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from robot.service import advertise, describe, run_api, running, state_file
+from robot.service import (
+    advertise,
+    describe,
+    run_api,
+    running,
+    state_file,
+    tailnet_name,
+)
 
 
 class DescribeTest(unittest.TestCase):
@@ -19,6 +28,24 @@ class DescribeTest(unittest.TestCase):
 
     def test_a_wildcard_bind_is_reached_on_localhost(self) -> None:
         self.assertEqual(describe("0.0.0.0", 1, 2)["page"], "http://127.0.0.1:1/")
+
+    def test_the_page_is_on_the_tailnet_once_published(self) -> None:
+        service = describe("127.0.0.1", 7802, 7803, "brain.tail1.ts.net")
+        self.assertEqual(service["page"], "https://brain.tail1.ts.net:7802/")
+        self.assertEqual(service["address"], "rerun+http://127.0.0.1:7803/proxy")
+
+
+class TailnetNameTest(unittest.TestCase):
+    def test_from_tailscale_status(self) -> None:
+        done = subprocess.CompletedProcess(
+            [], 0, b'{"Self": {"DNSName": "brain.tail1.ts.net."}}'
+        )
+        with mock.patch("subprocess.run", return_value=done):
+            self.assertEqual(tailnet_name(), "brain.tail1.ts.net")
+
+    def test_none_without_tailscale(self) -> None:
+        with mock.patch("subprocess.run", side_effect=FileNotFoundError):
+            self.assertIsNone(tailnet_name())
 
 
 class StateFileTest(unittest.TestCase):

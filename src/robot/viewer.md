@@ -27,9 +27,12 @@ Where the stream goes is decided in this order:
 4. Else the rerun service running on this machine, found through its state
    file (below), so a plain `uv run main sim` from any shell or checkout
    streams there.
-5. Else rerun's native viewer is spawned as a window, which needs a display.
+5. Else the run isn't drawn and says so. It never opens a rerun window of its
+   own: the dashboard is the one place a run is shown.
 
-`--no-rerun` turns the stream off; `--rrd FILE` also records it to a file.
+`--no-rerun` turns the stream off; `--rrd FILE` also records it to a file,
+or only that with no server. A run prints the stream's address only when it
+isn't the service's, so its one link is the dashboard's.
 The stream is flushed every 8 ms (`FLUSH_TICK`) instead of rerun's default
 200 ms, which is what made it look laggy.
 
@@ -46,7 +49,10 @@ so the sim stays a command you start and stop, never a service.
 While it runs it writes its stream address and its page to
 `$XDG_STATE_HOME/robot/rerun.json` (default `~/.local/state/`) and removes
 the file on exit. Runs use it only if its port answers, so a file left by a
-crash is ignored. A supervised run advertises its control API the same way in
+crash is ignored. Run by exo (`$PORT` set), the page it advertises, which
+a run prints as `Dashboard:`, is the tailnet address exo publishes it at,
+`https://<machine>.ts.net:$PORT/` from `tailscale status`; by hand it's
+localhost. A supervised run advertises its control API the same way in
 `run.json`, which is how the page finds it.
 
 The page's viewer connects to the gRPC port on the host the page came from,

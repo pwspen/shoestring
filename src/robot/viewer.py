@@ -36,7 +36,7 @@ def rerun_address(
 ) -> str | None:
     """Where to stream: the flag, then $RERUN_ADDRESS, then the project's rerun
     service when exo set its port for this task, then the running service;
-    None spawns a window."""
+    None when there's nowhere."""
     if given:
         return given
     if env.get("RERUN_ADDRESS"):
@@ -47,27 +47,47 @@ def rerun_address(
 
 
 def open_viewer(args: argparse.Namespace) -> "newton.viewer.ViewerRerun | None":
-    """A rerun viewer per the --rerun, --rrd and --no-rerun flags, or None."""
+    """A rerun viewer per the --rerun, --rrd and --no-rerun flags, or None.
+
+    It never opens a window: the service's dashboard is the one place a run
+    is shown, so with no server to stream to only --rrd records it."""
     if args.no_rerun:
+        return None
+    service = running()
+    address = rerun_address(args.rerun, os.environ, service)
+    if address is None and not args.rrd:
+        print(
+            "Not drawn: the rerun service isn't running (`mise run rerun`); "
+            "--rrd FILE records the run instead."
+        )
         return None
     os.environ.setdefault("RERUN_FLUSH_TICK_SECS", FLUSH_TICK)
     import newton  # takes a moment, so only when it's used
-
-    service = running()
-    address = rerun_address(args.rerun, os.environ, service)
-    viewer = newton.viewer.ViewerRerun(
-        address=address,
-        serve_web_viewer=False,
-        record_to_rrd=str(args.rrd) if args.rrd else None,
-    )
-    viewer._get_blueprint = blueprint  # what a resend and a reconnect send
-    resend = pack(viewer)
     import rerun as rr
 
+    spawn = rr.spawn
+    if address is None:
+        # Newton spawns a window when given no address, which would also take
+        # the stream from the file.
+        rr.spawn = lambda **_: None
+    try:
+        viewer = newton.viewer.ViewerRerun(
+            address=address,
+            serve_web_viewer=False,
+            record_to_rrd=str(args.rrd) if args.rrd else None,
+        )
+    finally:
+        rr.spawn = spawn
+    viewer._get_blueprint = blueprint  # what a resend and a reconnect send
+    resend = pack(viewer)
     rr.send_blueprint(blueprint())
-    if service and address == service["address"] and not args.rrd:
+    to_service = service is not None and address == service["address"]
+    if to_service and not args.rrd:
         follow_service(viewer, state_file("rerun"), resend)
-    print(f"Rerun: {address or 'viewer window'}")
+    if address and not to_service:
+        print(f"Streaming to {address}")
+    if args.rrd:
+        print(f"Recording to {args.rrd}")
     return viewer
 
 

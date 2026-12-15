@@ -35,7 +35,7 @@ class RerunAddressTest(unittest.TestCase):
             "rerun+http://127.0.0.1:2/proxy",
         )
 
-    def test_nothing_configured_spawns_a_window(self) -> None:
+    def test_nothing_configured_is_nowhere(self) -> None:
         self.assertIsNone(rerun_address(None, {}))
 
 

@@ -31,6 +31,7 @@ class Material:
 class Tube:
     outer: float
     wall: float
+    crush_gap: float
     length: float
     material: str
 
@@ -104,6 +105,7 @@ class Drive:
     bridge: float
     bridge_radius: float
     bridge_angles: tuple[float, float, float]
+    face_offset: float
     journals: tuple[tuple[str, int], ...]
     crank_discs: tuple[tuple[str, int], ...]
     crank_stacks: tuple[tuple[float, float], tuple[float, float]]
@@ -150,10 +152,8 @@ class General:
     shoulder_height: float
     turret_width: float
     turret_fillet: float
-    saddle: (
-        float  # printed half shell between the tube and a shoulder plate, at the crown
-    )
-    sink: float  # the motor boss screws' heads are counterbored this deep into their plate
+    sink: float  # counterbore depth on the elbow crank
+    head_clearance: float  # diameter in the lift strap
     bracket: float  # tube end to the pivot axis at a blade or yoke hub
     clamp: float  # how far a hub reaches into the tube, three bolts along it
     socket: float  # elbow axis to the forearm tube's start

@@ -13,7 +13,7 @@ class PartsTest(unittest.TestCase):
         tube = next(
             s for s in parts.solids(ARM, ARM.links["upper_arm"]) if s.name == "tube"
         )
-        # 6061, 1.5 x 0.035 in, 516.6 mm from the rear saddle to the tongue.
+        # 6061, 1.5 x 0.035 in, 516.6 mm from the rear cut to the tongue.
         self.assertAlmostEqual(tube.mass, 0.145, places=3)
         self.assertEqual(tube.inertia[1], tube.inertia[2])
         self.assertLess(tube.inertia[0], tube.inertia[1])
@@ -44,14 +44,18 @@ class PartsTest(unittest.TestCase):
         # The lift and elbow motors face each other across the arm.
         lift = next(s for s in turret if s.name == "lift_motor")
         elbow = next(s for s in turret if s.name == "elbow_motor")
-        self.assertAlmostEqual(lift.at[1], -elbow.at[1])
+        self.assertAlmostEqual(lift.at[1] + elbow.at[1], -0.00005)
         self.assertGreater(lift.at[1], 0.05)
 
     def test_sheets_weigh_what_their_outlines_say(self):
         for name, (qty, part) in parts.sheets(ARM).items():
             self.assertGreater(qty, 0, name)
             if part.stock == "al6061_0p8mm":
-                self.assertAlmostEqual(part.mass, 0.00379, places=5)
+                self.assertAlmostEqual(
+                    part.mass,
+                    0.00379 if name.startswith("crank") else 0.00260,
+                    places=5,
+                )
             else:
                 self.assertGreater(part.mass, 0.01, name)
             self.assertLess(part.mass, 0.25 if name == "turret_base" else 0.2, name)
@@ -60,42 +64,99 @@ class PartsTest(unittest.TestCase):
         assert plate.sheet
         self.assertAlmostEqual(plate.mass, plate.sheet.sheet.mass)
         self.assertEqual(plate.sheet.plane, "XZ")
-        # On the saddle's land, which starts at the tube's crown.
-        self.assertAlmostEqual(plate.sheet.offset, ARM.tube.outer / 2 + ARM.arm.saddle)
+        self.assertAlmostEqual(
+            plate.sheet.offset, ARM.tube.outer / 2 + hubs.layout(ARM).t
+        )
 
-    def test_saddles_straddle_the_lift_axis(self):
+    def test_sheet_clamps_share_tangents_and_hole_centres(self):
         L = hubs.layout(ARM)
         bodies, _ = parts.assembly(ARM, closed=True)
         tube = bodies["upper_arm"][0]
         self.assertAlmostEqual(tube.at[0] - tube.size[2] / 2, -0.033)
-        saddles = [
-            s for s in bodies["upper_arm"] if s.name.startswith("shoulder_saddle")
-        ]
-        self.assertEqual(len(saddles), 4)
-        for s in saddles:
-            self.assertTrue(s.printed)
-            self.assertEqual(s.channel, ARM.tube.outer / 2)
-            length, height, width = s.size
-            # A block with the tube's half bore out of it.
-            block = length * (width * height - math.pi * s.channel**2 / 2)
-            self.assertAlmostEqual(s.volume, block, places=8)
-            self.assertAlmostEqual(abs(s.at[1]), height / 2)
-            self.assertAlmostEqual(height, ARM.tube.outer / 2 + ARM.arm.saddle)
-            lo, hi = L.saddles[0 if "rear" in s.name else 1]
-            self.assertAlmostEqual(s.at[0] - length / 2, lo)
-            self.assertAlmostEqual(s.at[0] + length / 2, hi)
-            self.assertGreater(min(abs(lo), abs(hi)), 0.016)
-        self.assertEqual([round(1000 * u) for u in L.shoulder_u], [-24, 24, 42])
-        self.assertAlmostEqual(L.shoulder_u[-1], ARM.arm.lift_anchor)
-        self.assertAlmostEqual(L.shoulder_bolt, 0.065)
+        self.assertFalse(any(s.printed for s in bodies["upper_arm"]))
+        for link, prefix, clamp in (
+            ("upper_arm", "shoulder_strap", L.shoulder),
+            ("upper_arm", "tongue_strap", L.blade),
+            ("forearm", "yoke_yoke", L.yoke),
+        ):
+            for sign in ("+", "-"):
+                part = next(s for s in bodies[link] if s.name == prefix + sign)
+                assert part.sheet
+                self.assertAlmostEqual(abs(part.at[1]) - part.size[1] / 2, L.outer)
+                self.assertEqual(
+                    tuple(h for h in part.sheet.sheet.holes if h.kind == "clearance"),
+                    clamp.holes(),
+                )
+        self.assertEqual([round(1000 * u) for u in L.shoulder.stations], [-24, 24, 42])
+        self.assertAlmostEqual(L.shoulder.stations[-1], ARM.arm.lift_anchor)
+        self.assertAlmostEqual(L.shoulder.bolt, 0.065)
+        self.assertEqual(L.blade.stations, L.yoke.stations)
+        self.assertAlmostEqual(L.yoke.bolt, 0.055)
+        self.assertEqual(L.yoke.bolt, L.blade.bolt)
+
+    def test_clamp_hardware_tracks_both_tube_walls_and_blade(self):
+        L = hubs.layout(ARM)
+        bodies, _ = parts.assembly(ARM, closed=True)
+        for link, count in (("upper_arm", 6), ("forearm", 3)):
+            solids = bodies[link]
+            tube = solids[0]
+            self.assertEqual(len(tube.cross_holes), count)
+            for x, r in tube.cross_holes:
+                self.assertAlmostEqual(r, 0.0017)
+                self.assertLess(abs(x - tube.at[0]) + r, tube.size[2] / 2)
+                row = [s for s in solids if s.at[0] == x and "hardware" in s.name]
+                (shank,) = [s for s in row if s.name.endswith("_bolt")]
+                (head,) = [s for s in row if s.name.endswith("_head")]
+                (nut,) = [s for s in row if s.name.endswith("_nut")]
+                self.assertLess(shank.size[0], r)
+                self.assertAlmostEqual(
+                    shank.at[1] + shank.size[1] / 2, head.at[1] - head.size[1] / 2
+                )
+                self.assertLessEqual(
+                    shank.at[1] - shank.size[1] / 2, nut.at[1] - nut.size[2] / 2
+                )
+                supports = [s for s in row if "_support" in s.name]
+                split = shank.name.startswith("tongue")
+                self.assertEqual(len(supports), 2 if split else 1)
+                for pack in supports:
+                    rim = abs(pack.at[1]) + pack.size[2] / 2
+                    self.assertLessEqual(math.hypot(rim, pack.size[0]), L.inner)
+                    if split:
+                        self.assertAlmostEqual(
+                            abs(pack.at[1]) - pack.size[2] / 2, L.t / 2
+                        )
+
+    def test_lift_strap_refuses_trapped_screw_heads(self):
+        for clearance in (0.0055, 0.014):
+            arm = replace(ARM, arm=replace(ARM.arm, head_clearance=clearance))
+            with self.assertRaisesRegex(SpecError, "lift screw"):
+                parts.solids(arm, arm.links["upper_arm"])
+
+    def test_crush_stacks_fit_the_chord_not_the_diameter(self):
+        c, L = catalog.load(), hubs.layout(ARM)
+        chord = 2 * math.sqrt(L.inner**2 - (c.spacers["m3"].outer / 2) ** 2)
+        self.assertEqual(L.shoulder.support, L.yoke.support)
+        for pack, expected, room in (
+            (L.shoulder.support, 0.0358, chord),
+            (L.blade.support, 0.0147, (chord - L.t) / 2),
+        ):
+            self.assertAlmostEqual(pack.available, room)
+            self.assertAlmostEqual(
+                pack.spacer + sum(c.shims[k].thickness for k in pack.shims), expected
+            )
+            self.assertAlmostEqual(pack.length, expected)
+            self.assertLessEqual(pack.length, room)
+            self.assertLess(room - pack.length, ARM.tube.crush_gap)
+        with self.assertRaisesRegex(SpecError, "crush stack"):
+            hubs.crush_stack(c, L.inner, 0.00001)
 
     def test_lift_plate_wrap_and_jig_registration(self):
         L = hubs.layout(ARM)
         plate = hubs.plate_sheet(ARM, L)
-        jig = hubs.shoulder_jig_sheet(ARM, L)
+        jig = hubs.jig_sheet(ARM, L.shoulder, "shoulder_jig")
         self.assertEqual(len(plate.holes), 9)
-        for guide, bolt in zip(jig.holes, L.shoulder_u, strict=True):
-            self.assertAlmostEqual(guide.at[0] + L.saddles[0][0], bolt)
+        for guide, bolt in zip(jig.holes, L.shoulder.stations, strict=True):
+            self.assertAlmostEqual(guide.at[0] + L.shoulder.start, bolt)
             self.assertIn((bolt, 0), [h.at for h in plate.holes])
         arcs = [s for s in plate.segments() if s[0] == "arc"]
         self.assertCountEqual([round(s[1][0] * 1000) for s in arcs], [-24, 0, 0, 42])
@@ -112,17 +173,15 @@ class PartsTest(unittest.TestCase):
         self.assertLess(L.rod_y, -(L.fork_inner + L.t))
         self.assertLess(L.crank_y, L.rod_y)
         self.assertLess(L.elbow_face, L.crank_y)
-        # The motors mirror across the arm's centre plane; the +y crank ring
-        # sits on the lift hub's journal, inside the lift motor's boss face.
-        self.assertAlmostEqual(L.lift_face, -L.elbow_face)
-        self.assertAlmostEqual(L.lift_face, 0.062)
+        self.assertAlmostEqual(L.elbow_face, -0.062)
+        self.assertAlmostEqual(L.lift_face, 0.06195)
         self.assertGreater(L.ring_y, ARM.tube.outer / 2 + 2 * L.t)
         self.assertLess(L.ring_y + 0.007, L.lift_face)
         self.assertAlmostEqual(L.ring_y, L.bridge + L.crank_y)
         # The blade fits the bore corner to corner and its tongue takes an 8 mm pin.
         self.assertLess(math.hypot(L.blade_h / 2, L.t / 2), L.inner)
         self.assertEqual(L.tongue, 0.012)
-        self.assertEqual(len(L.bolt_u), 3)
+        self.assertEqual(len(L.blade.stations), 3)
         self.assertLess(L.core_x[1], ARM.arm.socket)
 
     def test_discs_reach_both_bosses_and_screws_fit(self):
@@ -132,21 +191,30 @@ class PartsTest(unittest.TestCase):
         c = catalog.load()
         motor = c.motors["gim8108"]
         assert motor.output_holes
-        # The boss screw heads are counterbored into the plate and the crank,
-        # standing proud of the +y plate at least a millimetre off the tube.
         plate = hubs.plate_sheet(ARM, layout)
-        sunk = [h for h in plate.holes if "counterbore" in h.note]
-        self.assertEqual(len(sunk), motor.output_holes.count)
-        proud = c.bolts["m3"].head[1] - ARM.arm.sink
-        self.assertLessEqual(proud, ARM.arm.saddle - 0.001)
+        self.assertFalse(any("counterbore" in h.note for h in plate.holes))
+        strap = next(s for s in bodies["upper_arm"] if s.name == "shoulder_strap+")
+        assert strap.sheet
+        reliefs = [h for h in strap.sheet.sheet.holes if h.kind == "plain"]
+        self.assertEqual(len(reliefs), 2)
+        head, height = c.bolts["m3"].head
+        self.assertGreater(layout.t, height)
+        for h in plate.holes:
+            if "GIM boss" in h.note and abs(h.at[1]) < ARM.arm.edge + head / 2:
+                self.assertTrue(
+                    any(
+                        math.dist(r.at, h.at) + head / 2 < r.diameter / 2
+                        for r in reliefs
+                    )
+                )
         for body, prefix, start, side, motor_name, engagement in (
             (
                 "upper_arm",
                 "shoulder_journal",
-                layout.outer + ARM.arm.saddle + layout.t,
+                layout.outer + 2 * layout.t,
                 1,
                 "lift",
-                3.4,
+                3.45,
             ),
             ("elbow_flex_crank", "disc", layout.ring_y + layout.t, -1, "elbow", 4.0),
         ):
@@ -155,14 +223,16 @@ class PartsTest(unittest.TestCase):
                 if disc.name.startswith(prefix):
                     self.assertAlmostEqual(side * disc.at[1] - disc.size[1] / 2, y)
                     y += disc.size[1]
-            self.assertAlmostEqual(y, layout.lift_face)
+            self.assertAlmostEqual(
+                y, layout.lift_face if side > 0 else -layout.elbow_face
+            )
             screw = next(
                 i
                 for i in items
                 if i.part.startswith("bolt m3")
                 and i.where.endswith(f"to the {motor_name} motor")
             )
-            grip = y - start + layout.t - ARM.arm.sink
+            grip = y - start + layout.t - (ARM.arm.sink if side < 0 else 0)
             thread = float(screw.part.split()[-1]) - grip
             self.assertAlmostEqual(1000 * thread, engagement)
             self.assertLess(thread, motor.output_holes.depth)
@@ -170,7 +240,7 @@ class PartsTest(unittest.TestCase):
     def test_missing_crank_shim_breaks_symmetry(self):
         drive = replace(ARM.drive, crank_discs=ARM.drive.crank_discs[:-1])
         joints = tuple(replace(j, drive=drive) if j.drive else j for j in ARM.joints)
-        with self.assertRaisesRegex(SpecError, "centre the two motor faces"):
+        with self.assertRaisesRegex(SpecError, "motor face offset"):
             hubs.layout(replace(ARM, joints=joints))
 
     def test_mass_properties(self):
@@ -260,4 +330,4 @@ class PartsTest(unittest.TestCase):
         self.assertGreater(shoulder, elbow)
         self.assertLess(shoulder, ARM.motors["gim8108"].continuous)
         self.assertLess(elbow, ARM.motors["gim8108"].continuous)
-        self.assertTrue(math.isclose(shoulder, 7.405, abs_tol=0.01))
+        self.assertTrue(math.isclose(shoulder, 7.400, abs_tol=0.01))

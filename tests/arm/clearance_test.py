@@ -23,7 +23,7 @@ class LinkageTest(unittest.TestCase):
             self.assertGreater(gap, 1.0, pair)
         self.assertGreater(gaps["servo to upper arm"], 3)
         self.assertGreater(gaps["rod to elbow pin"], 2)
-        self.assertGreater(gaps["bridge to lift"], 5)
+        self.assertGreater(gaps["bridge to lift"], 7)
         self.assertGreater(gaps["rod to clamp"], 6)
         self.assertGreater(gaps["A pin to clamp"], 10)
         self.assertGreater(gaps["bridge to clamp"], 15)
@@ -79,6 +79,7 @@ class LinkageTest(unittest.TestCase):
         L = hubs.layout(ARM)
         eye = catalog.load().rod_ends["pos6"]
         half = eye.ball_width / 2
+        pin_gaps = []
         for sign, label in ((-1, "side-"), (1, "side+")):
             side = next(s for s in bodies["turret"] if s.name == label)
             inner = sign * side.at[1] - side.size[1] / 2
@@ -92,11 +93,10 @@ class LinkageTest(unittest.TestCase):
             )
             axial = sign * (shim.at[1] - side.at[1]) - (side.size[1] + shim.size[2]) / 2
             radial = ARM.drive.crank - L.side_half - shim.size[0]
-            self.assertAlmostEqual(axial * 1000, 0.55)
+            self.assertAlmostEqual(axial * 1000, 0.55 if sign < 0 else 0.60)
             self.assertAlmostEqual(radial * 1000, 4.8)
-            self.assertAlmostEqual(
-                gaps["B pin to turret side"], 1000 * math.hypot(axial, radial)
-            )
+            pin_gaps.append(1000 * math.hypot(axial, radial))
+        self.assertAlmostEqual(gaps["B pin to turret side"], min(pin_gaps))
         self.assertAlmostEqual(
             gaps["B eye to turret side"],
             1000 * (ARM.drive.crank - L.side_half - eye.housing_outer / 2),

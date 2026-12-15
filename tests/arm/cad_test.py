@@ -42,9 +42,9 @@ class CadTest(unittest.TestCase):
         ]
         self.assertEqual(sorted(f["length"] for f in floor), [10.0, 2000.0])
         self.assertTrue(all(f["center"][:2] == [0.0, 0.0] for f in floor))
-        # Round solids, bores and the saddles' channels are each a cylinder step.
+        # Round solids and bores are each a cylinder step.
         cylinders = sum(
-            int(s.shape != "box") + int(s.shape == "tube") + int(s.channel > 0)
+            int(s.shape != "box") + int(s.shape == "tube") + len(s.cross_holes)
             for ss in bodies.values()
             for s in ss
         )
@@ -87,12 +87,24 @@ class CadTest(unittest.TestCase):
                 "elbow_hub.fork_elbow_core",
                 "forearm.socket_hub_cup",
                 "forearm.socket_hub_neck",
-                "upper_arm.shoulder_saddle_front+",
-                "upper_arm.shoulder_saddle_front-",
-                "upper_arm.shoulder_saddle_rear+",
-                "upper_arm.shoulder_saddle_rear-",
             ],
         )
+
+    def test_clamp_holes_cut_both_tube_walls(self):
+        cuts = [
+            step["params"]
+            for step in cad.script(ARM)["commands"]
+            if " clamp hole " in step["params"].get("name", "")
+        ]
+        self.assertEqual(len(cuts), 9)
+        for cut in cuts:
+            self.assertEqual(cut["operation"], "cut")
+            self.assertEqual(cut["axis"], "Y")
+            self.assertEqual(cut["radius"], 1.7)
+            self.assertLess(cut["base"][1], -19.05)
+            self.assertGreater(cut["base"][1] + cut["height"], 19.05)
+        upper = [cut["base"][0] for cut in cuts if cut["targets"] == ["upper_arm.tube"]]
+        self.assertCountEqual(upper, [-24, 24, 42, 474.6, 456.6, 438.6])
 
     def test_sheet_sketch_lands_on_the_part(self):
         out = cad.script(ARM)
@@ -106,8 +118,8 @@ class CadTest(unittest.TestCase):
         create = steps[i]["params"]
         self.assertEqual(create["plane"], "XZ")
         self.assertAlmostEqual(
-            create["offset"], (ARM.tube.outer / 2 + ARM.arm.saddle) * 1000
-        )  # on the saddle's land
+            create["offset"], (ARM.tube.outer / 2 + hubs.layout(ARM).t) * 1000
+        )
         circles = []
         for s in steps[i + 1 :]:
             if s["command"] == "solid.extrude":
@@ -221,7 +233,7 @@ class CadTest(unittest.TestCase):
         stls = [
             c["params"]["path"] for c in commands if c["command"] == "file.export_stl"
         ]
-        self.assertEqual(len(stls), 7)
+        self.assertEqual(len(stls), 3)
         self.assertTrue(
             all(s.startswith(str(path.resolve().parent / "prints")) for s in stls)
         )
@@ -247,17 +259,27 @@ class CadTest(unittest.TestCase):
         )
         self.assertIn("upper_arm tube, 516.6 mm", bom)
         self.assertIn("| blade | 1 |", bom)
-        self.assertIn("| shoulder_plate | 2 |", bom)
+        self.assertIn("| shoulder_plate | 1 |", bom)
         self.assertIn("counterbore Ø6 × 1.5", bom)
-        self.assertIn("- shoulder_saddle_front+", bom)
-        self.assertIn("| journal_disc | 5 |", bom)
-        self.assertNotIn("al6061_4mm", bom)
+        self.assertNotIn("saddle", bom)
+        self.assertIn("| lift_strap | 1 |", bom)
+        self.assertIn("| shoulder_strap | 1 |", bom)
+        self.assertIn("| journal_disc | 4 |", bom)
+        self.assertIn("| journal_disc_al6061_4mm | 1 |", bom)
+        self.assertIn("| journal_disc_al6061_0p8mm | 1 |", bom)
         self.assertIn("| crank_disc | 1 |", bom)
         self.assertIn("| crank_disc_al6061_0p8mm | 1 |", bom)
         self.assertIn("| bolt m6_csk x 0.012 | 6 | 6 crank bridge, flush |", bom)
         self.assertIn("countersink the outer face", bom)
         self.assertNotIn("under heads", bom)
-        self.assertIn("| spacer m3 x 0.036 | 8 |", bom)
+        self.assertIn("35 + 0.3 + 0.5 | 35.823 | 0.023", bom)
+        self.assertIn("14 + 0.2 + 0.5 | 14.737 | 0.037", bom)
+        self.assertIn("| spacer m3 x 0.035 | 8 |", bom)
+        self.assertIn("| spacer m3 x 0.014 | 6 |", bom)
+        self.assertIn("| shim m3_0p2 | 6 |", bom)
+        self.assertIn("| shim m3_0p3 | 8 |", bom)
+        self.assertIn("| shim m3_0p5 | 14 |", bom)
+        self.assertIn("| bolt m3 x 0.055 | 8 |", bom)
         self.assertIn("| bolt m3 x 0.065 | 7 | 3 upper_arm shoulder", bom)
         self.assertIn("standoff m6 x 0.100 | 3 | 3 crank bridge, trim to 97 mm", bom)
         self.assertIn("fork A plate, trim to 7 mm", bom)

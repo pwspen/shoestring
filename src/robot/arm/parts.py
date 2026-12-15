@@ -37,7 +37,7 @@ def solids(arm: Arm, link: Link) -> list[Solid]:
         start, end = link.hubs
         reach = {"socket": g.socket}
         if start.kind == "shoulder":
-            reach["shoulder"] = hubs.layout(arm).saddles[0][0]
+            reach["shoulder"] = hubs.layout(arm).shoulder.start
         x0 = start.x + reach.get(start.kind, g.bracket)
         x1 = end.x - g.bracket
         length = link.cut or tube.length
@@ -62,6 +62,8 @@ def solids(arm: Arm, link: Link) -> list[Solid]:
         )
     for hub in link.hubs:
         built = hubs.build(arm, name, hub)
+        if built.cross_holes:
+            out[0] = replace(out[0], cross_holes=out[0].cross_holes + built.cross_holes)
         prefix = hub.kind + "_"
         out += [replace(s, name=prefix + s.name) for s in built.solids]
     for i, part in enumerate(link.parts):

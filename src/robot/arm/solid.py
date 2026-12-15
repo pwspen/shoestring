@@ -5,7 +5,7 @@ draw the real shape; a printed one is flagged for export.
 """
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from robot.arm.sheet import Placed
 from robot.arm.spec import Vec
@@ -27,35 +27,24 @@ class Solid:
     density: float
     sheet: Placed | None = None  # cut from sheet: the box is its bounds
     printed: bool = False  # a PETG part to export for printing
-    channel: float = 0.0  # a box's round channel along `axis`, radius
-    channel_at: Vec = (0.0, 0.0, 0.0)  # the channel's centre in the body frame
+
+    cross_holes: tuple[
+        tuple[float, float], ...
+    ] = ()  # x, radius through both walls along y
 
     @property
     def volume(self) -> float:
         if self.shape == "box":
-            return math.prod(self.size) - self._channel_volume
+            return math.prod(self.size)
         outer, inner, length = self._round
-        return math.pi * (outer**2 - inner**2) * length
-
-    @property
-    def _channel_volume(self) -> float:
-        """The channel's volume inside the box: its section's overlap with the
-        box's section, in strips across one in-plane axis."""
-        if not self.channel:
-            return 0.0
-        along = AXES[self.axis]
-        u, v = [k for k in range(3) if k != along]
-        cu, cv = self.channel_at[u] - self.at[u], self.channel_at[v] - self.at[v]
-        hu, hv = self.size[u] / 2, self.size[v] / 2
-        r, n, area = self.channel, 400, 0.0
-        for i in range(n):
-            x = cu - r + (i + 0.5) * 2 * r / n
-            if abs(x) > hu:
-                continue
-            h = math.sqrt(max(r * r - (x - cu) ** 2, 0.0))
-            lo, hi = max(cv - h, -hv), min(cv + h, hv)
-            area += max(hi - lo, 0.0) * 2 * r / n
-        return area * self.size[along]
+        volume = math.pi * (outer**2 - inner**2) * length
+        # Wall depth grows slightly away from the crown. Average the
+        # quadratic term of sqrt(R²-z²) across each small drill circle.
+        for _, r in self.cross_holes:
+            volume -= (
+                2 * math.pi * r**2 * (outer - inner) * (1 + r**2 / (8 * outer * inner))
+            )
+        return volume
 
     @property
     def mass(self) -> float:
@@ -114,22 +103,7 @@ def lump(name: str, mass: float, at: Vec, material: str, size: float = 0.01) -> 
 
 def with_mass(solid: Solid, mass: float) -> Solid:
     """The same solid with its density set so it weighs `mass`."""
-    probe = Solid(
-        solid.name, solid.shape, solid.size, solid.at, solid.axis, solid.material, 1.0
-    )
-    return Solid(
-        solid.name,
-        solid.shape,
-        solid.size,
-        solid.at,
-        solid.axis,
-        solid.material,
-        mass / probe.volume,
-        solid.sheet,
-        solid.printed,
-        solid.channel,
-        solid.channel_at,
-    )
+    return replace(solid, density=mass / solid.volume)
 
 
 def add(a: Vec, b: Vec) -> Vec:

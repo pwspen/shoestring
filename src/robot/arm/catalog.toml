@@ -127,7 +127,7 @@ mass_per_metre = 0.395
 [spacers.m3]  # round aluminium, 6 mm outer, M3 clearance bore
 bore = 0.0032
 outer = 0.006
-lengths = [0.002, 0.003, 0.004, 0.005, 0.006, 0.008, 0.01, 0.012, 0.015, 0.016, 0.018, 0.02, 0.022, 0.025, 0.03, 0.035, 0.036, 0.04, 0.045, 0.05]
+lengths = [0.002, 0.003, 0.004, 0.005, 0.006, 0.008, 0.01, 0.012, 0.014, 0.015, 0.016, 0.018, 0.02, 0.022, 0.025, 0.03, 0.035, 0.036, 0.04, 0.045, 0.05]
 material = "aluminium"
 
 [spacers.m6]  # pin sleeves
@@ -147,6 +147,22 @@ bore = 0.006
 outer = 0.0115  # across corners
 lengths = [0.02, 0.025, 0.03, 0.035, 0.04, 0.045, 0.05, 0.06, 0.07, 0.075, 0.08, 0.09, 0.1]
 material = "aluminium"
+
+# M3 steel shim washers. Nominal sizes, confirm stock and measure before assembly.
+[shims.m3_0p2]
+bore = 0.0032
+outer = 0.006
+thickness = 0.0002
+
+[shims.m3_0p3]
+bore = 0.0032
+outer = 0.006
+thickness = 0.0003
+
+[shims.m3_0p5]
+bore = 0.0032
+outer = 0.006
+thickness = 0.0005
 
 [shims.s5]  # 5x10x0.5 steel; 10 mm outer touches a 625 inner race only
 bore = 0.005

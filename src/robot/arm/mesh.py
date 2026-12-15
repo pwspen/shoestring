@@ -12,7 +12,7 @@ import manifold3d as mf
 import numpy as np
 
 from robot.arm import sheet
-from robot.arm.solid import AXES, Solid
+from robot.arm.solid import Solid
 from robot.arm.spec import Arm
 
 Point = tuple[float, float]
@@ -94,19 +94,19 @@ def _solid(s: Solid) -> mf.Manifold:
     if s.sheet:
         return _sheet(s.sheet)
     if s.shape == "box":
-        box = mf.Manifold.cube(s.size, center=True).translate(s.at)
-        if s.channel:
-            length = s.size[AXES[s.axis]] * 1.01
-            r = s.channel
-            cut = mf.Manifold.cylinder(length, r, r, SEGMENTS, center=True)
-            box -= cut.rotate(TURN[s.axis]).translate(s.channel_at)
-        return box
+        return mf.Manifold.cube(s.size, center=True).translate(s.at)
     outer, inner, length = s._round
     shape = mf.Manifold.cylinder(length, outer, outer, SEGMENTS, center=True)
     if inner:  # the bore a touch longer, so it cuts clean through both ends
         bore = mf.Manifold.cylinder(length * 1.01, inner, inner, SEGMENTS, center=True)
         shape -= bore
-    return shape.rotate(TURN[s.axis]).translate(s.at)
+    shape = shape.rotate(TURN[s.axis]).translate(s.at)
+    for x, radius in s.cross_holes:
+        cutter = mf.Manifold.cylinder(
+            outer * 2.02, radius, radius, SEGMENTS, center=True
+        )
+        shape -= cutter.rotate(TURN["y"]).translate((x, 0, 0))
+    return shape
 
 
 def meshes(arm: Arm, solids: list[Solid]) -> list[Mesh]:

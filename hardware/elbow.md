@@ -56,11 +56,11 @@ physical ball travel, shoulder stack tolerances and jam nut clearance.
    from forward in side view, with 12 mm countersunk screws flush in the
    plates' outer faces: proud heads would hit the motor screw heads as the
    crank turns. The 6808 must run freely on the Ø40 journal.
-   The twelve output screw heads sit in 1.5 mm counterbores in the crank
-   and the +y shoulder plate, no spacers. The 16 mm crank and 40 mm lift
-   screws engage 4.0 and 3.4 mm respectively. Check the actual lengths and
-   usable thread depth before tightening. The nominal 5 mm blind hole
-   leaves 1.0 mm on the crank and 1.6 mm on the lift.
+   Only the six crank screws use 1.5 mm counterbores. The lift screw
+   heads clear the tube through the [strap geometry](arm.md#brackets-and-assembly).
+   The 16 mm crank and 40 mm lift screws engage 4.0 and 3.45 mm respectively.
+   Check actual lengths and usable thread depth before tightening. The
+   nominal 5 mm blind hole leaves 1.0 mm on the crank and 1.55 mm on the lift.
 4. Fit the fork and offset core. Use the stacks below on **each** side.
    Trim the fork A and B plate-side sleeves from 9 to 7 mm and 30 to
    29 mm respectively. Keep both faces square and match each pair.
@@ -109,9 +109,9 @@ kerf. Two VXB packs at the observed $19.99 price total **$39.98** before
 shipping and tax. The second pair adds one pack and 0.936 m of tube at
 this cut length. Budget separately for eight shoulder bolts, sleeves,
 shims, jam nuts, LH tap, bridge and sheet work. The [shoulder stacks](arm.md#brackets-and-assembly)
-use five journal discs and two crank discs including the shim. At the
-rough $3–15 per flat part these seven pieces could cost $21–105. Confirm
-pricing and availability for the 0.8 mm shim stock separately.
+use six journal discs and two crank discs including the shim. At the
+rough $3–15 per flat part these eight pieces could cost $24–120. Confirm
+pricing and availability for the 4 mm and 0.8 mm stock separately.
 
 ## Verification and limits
 
@@ -122,8 +122,8 @@ The servo faces are 56.1 mm from the tube axis and 250 mm from the elbow
 along the forearm. A closer station can hit the upper arm at full fold.
 
 The outer (B) rod eyes lie in the plane of the turret's side plates: each
-eye's ball spans 58.35 to 67.35 mm from the midplane, the plate 62.04 to
-66.8 mm. The eye clears the plate by radius alone, 63.5 − 9 − 52.7 = 1.8 mm
+eye's ball spans 58.35 to 67.35 mm from the midplane, the −y plate 62.04 to
+66.80 mm and the +y plate 61.99 to 66.75 mm. The eye clears the plate by radius alone, 63.5 − 9 − 52.7 = 1.8 mm
 to the circular motor pad, so the 63.5 mm crank radius is what keeps the
 stack short. Below the motor the pad narrows to the 76 mm leg, and the
 eye runs into that neck when B points more than about 42° below
@@ -131,8 +131,8 @@ horizontal. B points `lift − flexion + 70°`, so the spec stops the crank
 at a forearm elevation of −108° (B at −38°, 3.0 mm from the leg); the
 simulator enforces it as a stop and the sweep checks it. Straight down
 and 18° past it are still reachable. The bridge screws are countersunk
-so the crank's flush outer faces pass 4.2 mm under the motor screw heads;
-proud heads would collide. On the lift side the 6808 stops 6.5 mm short
+so the crank's flush outer faces pass at least 4.1 mm under the motor screw heads;
+proud heads would collide. On the lift side the 6808 stops 6.45 mm short
 of the motor boss. This leaves room for bend error, disc thickness
 variation, runout or flexure, but check the actual gaps on both sides
 through travel.
@@ -151,9 +151,9 @@ through travel.
 | Rod to opposite pins | 3.03 |
 | Servo roll envelope to upper arm | 3.32 |
 | Crank outline to base, lowest pad over travel | 3.88 |
-| Bridge to shoulder mounts | 4.19 |
-| Bridge to lift parts | 5.50 |
-| Rod to lift clamp bolts | 6.55 |
+| Bridge to shoulder mounts | 4.14 |
+| Rod to lift clamp bolts | 6.98 |
+| Bridge to lift parts | 7.59 |
 | A pin to lift clamp bolts | 10.16 |
 | Bridge to U base | 15.99 |
 

@@ -6,7 +6,7 @@ This checks specific interference risks, not arbitrary self-collision.
 """
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -212,8 +212,8 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
         for n in (
             "tube",
             "shoulder_plate+",
-            "shoulder_saddle_rear+",
-            "shoulder_saddle_front+",
+            "shoulder_strap+",
+            "shoulder_strap-",
         )
     ]
     for post in bridge:
@@ -349,15 +349,12 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
     # the positive side journal and negative side boss extension.
     rods = []
     fork = bodies["elbow_hub"]
-    bolts = c.bolts["m3"]
-    # Shoulder through-bolts, including heads, nylocs and thread tips.
-    # Bound both sides by whichever sticks out farther.
-    face = L.outer + arm.arm.saddle + L.t
-    extent = max(face + max(bolts.nyloc, bolts.head[1]), L.shoulder_bolt - face)
-    radius = max(bolts.nut[0] / math.sqrt(3), bolts.head[0] / 2)
+    # Check the actual shanks, heads, nuts and supports against either
+    # mirrored rod path. Project the hardware onto the positive side.
     clamps = [
-        Envelope(still + x, still, still, 0, radius, extent, radius, True)
-        for x in L.shoulder_u
+        replace(box(s, still), y=abs(s.at[1]))
+        for s in bodies["upper_arm"]
+        if s.name.startswith("shoulder_hardware")
     ]
     for member in clamps:
         for post in bridge:
@@ -410,12 +407,13 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
                     if part.name.startswith(f"{prefix}pin{other}_1"):
                         check("rod to opposite pins", rod, box(part, -q, origin))
         rods.append(chain)
-    side = min(
-        abs(s.at[1]) - s.size[1] / 2
-        for s in bodies["turret"]
-        if s.name.startswith("side")
-    )
-    gaps.update(_mount_gaps(arm, L, side, crank, bridge, rods[0]))
+    # The two stock disc stacks put the sides at slightly different
+    # distances. A closer side helps the outboard heads but hurts the rods.
+    for s in bodies["turret"]:
+        if s.name.startswith("side"):
+            side = abs(s.at[1]) - s.size[1] / 2
+            for label, gap in _mount_gaps(arm, L, side, crank, bridge, rods[0]).items():
+                gaps[label] = min(gaps.get(label, math.inf), gap)
     for a in rods[0]:
         for b in rods[1]:
             check("A to B", a, b)

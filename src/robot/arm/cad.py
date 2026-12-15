@@ -14,7 +14,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from robot.arm import hubs, parts, sheet
+from robot.arm import catalog, hubs, parts, sheet
 from robot.arm.spec import Arm, Vec
 
 BASE = parts.WORLD  # the grounded plate the turret pans on
@@ -129,8 +129,8 @@ def _solid_steps(body: str, solid: parts.Solid, origin: Vec) -> list[dict]:
     common = {"body_name": body, "operation": "new", "name": body}
     axis = parts.AXES[solid.axis]
 
-    def cylinder(radius: float, length: float, at: Vec = centre) -> dict:
-        base = list(at)
+    def cylinder(radius: float, length: float) -> dict:
+        base = list(centre)
         base[axis] -= length / 2
         return {
             "radius": round(radius * MM, 5),
@@ -142,19 +142,29 @@ def _solid_steps(body: str, solid: parts.Solid, origin: Vec) -> list[dict]:
     if solid.shape == "box":
         x, y, z = _mm(solid.size)
         params = {"length": x, "width": y, "height": z, "center": _mm(centre)}
-        steps = [{"command": "solid.box", "params": params | common}]
-        if solid.channel:
-            at = parts.add(origin, solid.channel_at)
-            cut = cylinder(solid.channel, solid.size[axis] + 0.002, at)
-            cut |= {"operation": "cut", "targets": [body], "name": f"{body} channel"}
-            steps.append({"command": "solid.cylinder", "params": cut})
-        return steps
+        return [{"command": "solid.box", "params": params | common}]
     outer, inner, length = solid._round
     steps = [{"command": "solid.cylinder", "params": cylinder(outer, length) | common}]
     if inner:
         bore = cylinder(inner, length + 0.002)
         bore |= {"operation": "cut", "targets": [body], "name": f"{body} bore"}
         steps.append({"command": "solid.cylinder", "params": bore})
+    for i, (x, radius) in enumerate(solid.cross_holes):
+        base = parts.add(origin, (x, -outer - 0.001, 0.0))
+        steps.append(
+            {
+                "command": "solid.cylinder",
+                "params": {
+                    "name": f"{body} clamp hole {i}",
+                    "base": _mm(base),
+                    "axis": "Y",
+                    "height": round((2 * outer + 0.002) * MM, 3),
+                    "radius": round(radius * MM, 5),
+                    "operation": "cut",
+                    "targets": [body],
+                },
+            }
+        )
     return steps
 
 
@@ -339,10 +349,32 @@ def bom(arm: Arm) -> str:
         ),
         "",
     ]
+    lines += ["## Tube cuts and clamp fit", ""]
     for name, link in arm.links.items():
         if link.tube:
             length = link.cut or arm.tube.length
             lines.append(f"- {name} tube, {length * MM:g} mm finished length")
+    layout, stock = hubs.layout(arm), catalog.load()
+    sleeve = stock.spacers["m3"]
+    lines += [
+        "",
+        (
+            f"Use Ø{sleeve.bore * MM:g} × Ø{sleeve.outer * MM:g} mm aluminium sleeves and steel shims. "
+            "Measure the tube bore and stock before selecting shims. Check fit on an offcut."
+        ),
+        "",
+        "| Location | Sleeve + shims (mm) | Available (mm) | Nominal gap (mm) |",
+        "|---|---|---|---|",
+    ]
+    for label, pack in (
+        ("Shoulder, wrist and forearm socket", layout.yoke.support),
+        ("Each side of the elbow blade", layout.blade.support),
+    ):
+        sizes = [pack.spacer, *(stock.shims[k].thickness for k in pack.shims)]
+        stack = " + ".join(f"{x * MM:g}" for x in sizes)
+        lines.append(
+            f"| {label} | {stack} | {pack.available * MM:.3f} | {(pack.available - pack.length) * MM:.3f} |"
+        )
     lines += ["", "## Bought parts", "", "| Part | Qty | Where |", "|---|---|---|"]
     totals: Counter = Counter()
     where: dict[str, list[str]] = {}

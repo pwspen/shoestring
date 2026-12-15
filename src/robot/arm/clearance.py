@@ -277,8 +277,9 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
             check(
                 "servo to forearm tube", box(s, still), box(bodies["forearm"][0], still)
             )
-    # The crank turns with the forearm's elevation, lift minus flexion. Its
-    # lowest vertex over that range bounds the plate above the base.
+    # The cranks turn with the forearm's elevation, lift minus flexion.
+    # Wrapped round their holes, their lowest point over that range is on a
+    # pad: its centre's lowest point less its radius.
     lo_e = arm.drive.crank_min
     hi_e = arm.joints[arm.index["shoulder_lift"]].range[1] - lo
 
@@ -289,10 +290,16 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
             z.append(-r)
         return min(z)
 
-    edge = -min(map(lowest, hubs.crank_sheet(arm, L).outline))
+    edge = -min(
+        lowest(s[1]) - s[2]
+        for plate in (hubs.crank_sheet(arm, L), hubs.ring_sheet(arm, L))
+        for s in plate.segments()
+        if s[0] == "arc"
+    )
     gaps["crank to base"] = (arm.arm.shoulder_height - L.base_z - L.tb - edge) * 1000
-    # Both plates have the same envelope. Allow for the larger of the
-    # positive side journal and negative side boss extension.
+    # The rods mirror across the arm, a stack off either plate in y whatever
+    # its outline, so the +y side stands for both. Allow for the larger of
+    # the positive side journal and negative side boss extension.
     rods = []
     fork = bodies["elbow_hub"]
     bolts = c.bolts["m3"]

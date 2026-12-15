@@ -12,6 +12,12 @@ def square(side: float, corner: float = 0.0, **kw) -> sheet.Sheet:
     )
 
 
+def wrapped(holes: tuple[sheet.Hole, ...], edge: float) -> sheet.Sheet:
+    return sheet.Sheet(
+        "w", "al6061", 0.006, 2700, *sheet.wrap(holes, edge), holes=holes
+    )
+
+
 class SheetTest(unittest.TestCase):
     def test_area_of_a_filleted_square_with_a_hole(self):
         plain = square(0.1)
@@ -72,6 +78,45 @@ class SheetTest(unittest.TestCase):
         self.assertEqual(xz.size, (0.1, 0.006, 0.1))
         xy = sheet.Placed(part, "XY", -0.01)
         self.assertEqual(xy.centre, (0.0, 0.0, -0.007))
+
+    def test_wrap_rounds_the_holes_at_the_edge_radius(self):
+        side, edge = 0.04, 0.006
+        holes = tuple(sheet.Hole((x, y), 0.0034) for x in (0, side) for y in (0, side))
+        plate = wrapped(holes, edge)
+        removed = 4 * math.pi * 0.0017**2
+        full = side**2 + 4 * side * edge + math.pi * edge**2
+        self.assertAlmostEqual(plate.area + removed, full, places=12)
+        # One arc per pad, each a quarter turn about its hole.
+        arcs = [s for s in plate.segments() if s[0] == "arc"]
+        self.assertEqual(len(arcs), 4)
+        for h in holes:
+            self.assertAlmostEqual(min(math.dist(a[1], h.at) for a in arcs), 0)
+        for _, _, r, a0, a1, _ in arcs:
+            self.assertAlmostEqual(r, edge)
+            self.assertAlmostEqual((a1 - a0) % math.tau, math.pi / 2)
+        # A hole inside the rope changes nothing.
+        inner = holes + (sheet.Hole((0.02, 0.02), 0.01),)
+        self.assertEqual(wrapped(inner, edge).outline, plate.outline)
+
+    def test_wrap_skips_holes_on_a_straight_run(self):
+        holes = tuple(sheet.Hole((u, 0.0), 0.0034) for u in (0.0, 0.018, 0.036))
+        strap = wrapped(holes, 0.0066)
+        kinds = [s[0] for s in strap.segments()]
+        self.assertEqual(kinds, ["arc", "line", "arc", "line"])
+        removed = 3 * math.pi * 0.0017**2
+        stadium = 2 * 0.0066 * 0.036 + math.pi * 0.0066**2
+        self.assertAlmostEqual(strap.area + removed, stadium)
+
+    def test_wrap_gives_a_wide_hole_half_the_edge_as_wall(self):
+        seat = sheet.Hole((0.0, 0.0), 0.016, "seat")
+        pin = sheet.Hole((0.05, 0.0), 0.0042, "tap")
+        plate = wrapped((seat, pin), 0.0066)
+        radii = {plate.radius(i) for i in range(len(plate.outline))}
+        self.assertEqual(radii, {0.0066, 0.008 + 0.0033})
+        lo, hi = plate.bounds
+        # Vertices stand at most 0.9 % of a radius outside the pads.
+        self.assertAlmostEqual(lo[0], -0.0113, delta=0.0113 * 0.009)
+        self.assertAlmostEqual(hi[0], 0.05 + 0.0066, delta=0.0066 * 0.009)
 
     def test_circle_holes(self):
         holes = sheet.circle_holes(6, 0.025, 0.0034)

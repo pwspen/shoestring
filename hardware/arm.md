@@ -191,6 +191,15 @@ under `build/`. Bearing seats are cut 0.2 mm under and hand-reamed to 16 H7
 or 8 H7, a slip fit a drop of retaining compound fixes; tapped holes are cut at
 the tap drill and tapped by the cutter.
 
+The two crank plates, the fork ears and the elbow straps are defined by their
+holes alone: the outline is a rope pulled tight round them, each hole centre
+6.6 mm from the edge (`edge` in arm.toml, the M6 clearance hole for now), and
+a hole wider than that, a bearing seat, keeps 3.3 mm of wall. Holes inside the
+rope add nothing, so the +y ring, with no spring anchor, is smaller than the
+crank. Load runs straight between the holes with no hand-drawn notches; stress
+simulation can later tune the rule. The convex fork ear needs the narrower
+13 mm strap to clear it at a straight elbow.
+
 - **Blade at the elbow, saddles at the shoulder.** At the elbow end a 1/4 in
   blade stands on the tube's centre plane inside the tube, 54 mm deep, and
   reaches past the tube end as a 24 mm tongue to the pivot pin. Three M3
@@ -220,8 +229,8 @@ the tap drill and tapped by the cutter.
   radius tie the two plates together below the arm sweep, with
   countersunk screws so the plates' outer faces pass flush under the
   motor screw heads. Each plate carries one inward and one outward
-  facing pin; the rearward lug is a 9 mm arc round its pin so the plate
-  clears the base at full elevation. See [elbow](elbow.md).
+  facing pin; the rearward lug is the wrapped 6.6 mm arc round its pin,
+  so the plate clears the base at full elevation. See [elbow](elbow.md).
 - **Turret:** a bent 3/16 in 5052 U on the pan motor's boss; the lift and
   elbow motors bolt to its sides by their front faces, outputs inward,
   drivers on their backs. The U is 136.6 mm across the outside of its legs.
@@ -370,11 +379,11 @@ zero-free-length spring a torque amplitude k·a·b. With a = 60 mm and
 b = 167 mm, the nominal settings are
 
 - **Lift** balances the upper arm, rod translation and the mass carried at
-  the elbow. Peak 7.28 N·m, k ≈ 0.727 N/mm.
+  the elbow. Peak 7.49 N·m, k ≈ 0.747 N/mm.
 - **Crank** balances the offset forearm, crank and rotating component of
   the rods. At forearm elevation φ the torque is approximately
-  2.578 cos φ − 0.701 sin φ N·m. Peak 2.67 N·m, k ≈ 0.267 N/mm.
-  The crank attachment is 15.21° above the forearm in its own frame.
+  2.544 cos φ − 0.717 sin φ N·m. Peak 2.64 N·m, k ≈ 0.264 N/mm.
+  The crank attachment is 15.74° above the forearm in its own frame.
 
 See the [lift calculation](gravity-balance.plot.json). These are ideal
 compensation torques in simulation. Physical springs, routing, post

@@ -137,14 +137,14 @@ through travel.
 |---|---:|
 | Rod hardware to crank plate | 1.23 |
 | Rod eye to base at 120° lift | 1.48 |
-| Crank outline to base, lowest vertex over travel | 1.52 |
-| Fork edge to strap | 1.55 |
 | Rod to rolling forearm | 1.57 |
+| Fork edge to strap | 1.82 |
 | Servo body to forearm tube | 2.05 |
 | Rod to opposite pins | 3.03 |
 | B eye to turret side | 3.30 |
 | Servo roll envelope to upper arm | 3.32 |
 | Rod to elbow through-pin | 3.51 |
+| Crank outline to base, lowest pad over travel | 3.88 |
 | Bridge to shoulder mounts | 4.19 |
 | B rod to turret side | 4.31 |
 | Bridge to lift parts | 6.28 |

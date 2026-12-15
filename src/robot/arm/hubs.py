@@ -12,7 +12,7 @@ import math
 from dataclasses import dataclass
 
 from robot.arm import catalog as cat
-from robot.arm.sheet import Hole, Placed, Point, Sheet, circle_holes
+from robot.arm.sheet import Hole, Placed, Point, Sheet, circle_holes, wrap
 from robot.arm.solid import Item, Solid, lump, with_mass
 from robot.arm.spec import Arm, Hub, Part, SpecError, Vec
 
@@ -358,10 +358,9 @@ def strap_sheet(arm: Arm, L: Layout) -> Sheet:
     c = cat.load()
     g = arm.arm
     sheet = c.sheets[g.sheet]
-    lo, hi = L.bolt_u[0] - 0.005, L.bolt_u[-1] + 0.005
-    outline = ((lo, -0.01), (hi, -0.01), (hi, 0.01), (lo, 0.01))
-    return Sheet("strap", g.sheet, sheet.thickness, arm.materials[sheet.material].density, outline, 0.003,
-                 holes=_tube_holes(L, c), note="spreads the tube bolts' load where no ear is")  # fmt: skip
+    holes = _tube_holes(L, c)
+    return Sheet("strap", g.sheet, sheet.thickness, arm.materials[sheet.material].density, *wrap(holes, g.edge),
+                 holes=holes, note="spreads the tube bolts' load where no ear is")  # fmt: skip
 
 
 def yoke_sheet(arm: Arm, L: Layout) -> Sheet:
@@ -386,22 +385,6 @@ def fork_sheet(arm: Arm, L: Layout) -> Sheet:
     m3, m5 = c.bolts["m3"], c.bolts["m5"]
     h = arm.links["elbow_hub"].end[2]
     x0, x1 = L.core_x
-    (ax, az), (bx, bz) = arm.drive.pins
-    # Both lugs face out. Leave a web between the pivot and the offset
-    # roll core and a separate tail for the rearward A pin.
-    outline = (
-        (ax - 0.010, az - 0.010),
-        pt(-24, 7),
-        pt(-13, -15),
-        pt(12, -16),
-        (x0, h - 0.026),
-        (x1 - 0.002, h - 0.026),
-        (x1 - 0.002, h + 0.026),
-        (bx - 0.010, h + 0.026),
-        (bx - 0.012, bz + 0.009),
-        pt(-12, 19),
-        (ax - 0.010, az + 0.012),
-    )
     bolts = tuple(
         Hole((u, v), m3.clearance, "clearance", "core bolt")
         for u in (x0 + 0.01, x1 - 0.01)
@@ -414,8 +397,8 @@ def fork_sheet(arm: Arm, L: Layout) -> Sheet:
             for p in arm.drive.pins
         ),
     ) + bolts
-    return Sheet("fork_ear", g.sheet, sheet.thickness, arm.materials[sheet.material].density, outline, 0.004, holes=holes,
-                 note="elbow hub ear, one each side; both rod ends outboard")  # fmt: skip
+    return Sheet("fork_ear", g.sheet, sheet.thickness, arm.materials[sheet.material].density, *wrap(holes, g.edge),
+                 holes=holes, note="elbow hub ear, one each side; both rod ends outboard")  # fmt: skip
 
 
 def bridge_points(arm: Arm) -> tuple[tuple[float, float], ...]:
@@ -430,44 +413,17 @@ def bridge_points(arm: Arm) -> tuple[tuple[float, float], ...]:
     )
 
 
-def _crank_outline(
-    arm: Arm,
-) -> tuple[tuple[tuple[float, float], ...], tuple[Hole, ...]]:
+def _crank_holes(arm: Arm) -> tuple[Hole, ...]:
+    """The rod-end pins and bridge standoffs both crank plates carry."""
     c = cat.load()
     m5, m6 = c.bolts["m5"], c.bolts["m6"]
-    (ax, az), (bx, bz) = arm.drive.pins
-    # Reach the three bridge pads on the unused side of the lift sweep. The
-    # rearward lug is an arc the size of the rod eye: at full elevation it
-    # points at the turret base.
-    pads = bridge_points(arm)
-    r = c.rod_ends["pos6"].housing_outer / 2
-    lug = [
-        (ax + r * math.cos(math.radians(a)), az + r * math.sin(math.radians(a)))
-        for a in (205, 160, 115)
-    ]
-    outline = (
-        lug[0],
-        pt(-40, -14),
-        (pads[0][0] - 0.014, pads[0][1] - 0.005),
-        (pads[0][0] - 0.005, pads[0][1] - 0.013),
-        (pads[1][0], pads[1][1] - 0.012),
-        (pads[2][0] + 0.012, pads[2][1] - 0.011),
-        (pads[2][0] + 0.012, pads[2][1] + 0.005),
-        pt(35, -15),
-        (arm.arm.anchor + 0.009, -0.005),
-        (arm.arm.anchor + 0.009, 0.025),
-        (bx + 0.012, bz + 0.010),
-        (bx - 0.011, bz + 0.010),
-        pt(-18, 33),
-        lug[2],
-        lug[1],
-    )
     holes = tuple(
         Hole(p, m5.tap_drill, "tap", "M5 tapped: rod-end pin") for p in arm.drive.pins
     )
     note = "M6 bridge standoff, countersink the outer face"
+    pads = bridge_points(arm)
     bridge = tuple(Hole(p, m6.clearance, "clearance", note) for p in pads)
-    return outline, holes + bridge
+    return holes + bridge
 
 
 def crank_sheet(arm: Arm, L: Layout) -> Sheet:
@@ -475,31 +431,28 @@ def crank_sheet(arm: Arm, L: Layout) -> Sheet:
     c = cat.load()
     g = arm.arm
     sheet = c.sheets[g.sheet]
-    outline, holes = _crank_outline(arm)
-    holes += _boss_holes(c, sunk=g.sink) + (
-        Hole(
-            (
-                g.anchor * math.cos(math.radians(g.anchor_angle)),
-                g.anchor * math.sin(math.radians(g.anchor_angle)),
-            ),
-            c.bolts["m3"].clearance,
-            "clearance",
-            "spring anchor",
+    anchor = Hole(
+        (
+            g.anchor * math.cos(math.radians(g.anchor_angle)),
+            g.anchor * math.sin(math.radians(g.anchor_angle)),
         ),
+        c.bolts["m3"].clearance,
+        "clearance",
+        "spring anchor",
     )
-    return Sheet("crank", g.sheet, sheet.thickness, arm.materials[sheet.material].density, outline, 0.005, holes=holes,
-                 note="elbow motor crank, -y, parallel to the forearm")  # fmt: skip
+    holes = _crank_holes(arm) + _boss_holes(c, sunk=g.sink) + (anchor,)
+    return Sheet("crank", g.sheet, sheet.thickness, arm.materials[sheet.material].density, *wrap(holes, g.edge),
+                 holes=holes, note="elbow motor crank, -y, parallel to the forearm")  # fmt: skip
 
 
 def ring_sheet(arm: Arm, L: Layout) -> Sheet:
-    """The +y crank: the same plate on a thin-section bearing round the lift
-    hub's journal, tied to the -y crank by the bridge."""
+    """The +y crank: the same pins and bridge on a thin-section bearing round
+    the lift hub's journal, tied to the -y crank by the bridge; no anchor."""
     c = cat.load()
     g = arm.arm
     sheet = c.sheets[g.sheet]
     bearing = c.bearings[RING_BEARING]
-    outline, holes = _crank_outline(arm)
-    holes += (
+    holes = _crank_holes(arm) + (
         Hole(
             (0.0, 0.0),
             c.seat(sheet, bearing),
@@ -507,7 +460,7 @@ def ring_sheet(arm: Arm, L: Layout) -> Sheet:
             f"{RING_BEARING} seat: open to 52 H8 or bond",
         ),
     )
-    return Sheet("crank_ring", g.sheet, sheet.thickness, arm.materials[sheet.material].density, outline, 0.005,
+    return Sheet("crank_ring", g.sheet, sheet.thickness, arm.materials[sheet.material].density, *wrap(holes, g.edge),
                  holes=holes, note="elbow crank, +y, on the lift hub's journal")  # fmt: skip
 
 

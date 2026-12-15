@@ -1,7 +1,8 @@
 """Flat parts cut from sheet: an outline with rounded corners and holes, in the
 part's own plane, in metres. One `Sheet` is one SendCutSend part; `Placed` puts
 it in a link's frame for the assembly. `dxf` writes the cut file, `segments`
-gives the outline as lines and arcs for any drawer.
+gives the outline as lines and arcs for any drawer. `wrap` makes an outline
+from the holes alone, the way a rope pulled tight round them would.
 
 Hole kinds: `clearance` (a bolt passes), `tap` (cut at the tap drill, tapped by
 the cutter), `seat` (cut under size, reamed to a bearing's outer), `plain`.
@@ -134,7 +135,9 @@ class Sheet:
         for i in range(n):
             _, leave, arc = ends[i]
             arrive, _, _ = ends[(i + 1) % n]
-            if arc:
+            if arc and out and (joined := _join(out[-1], arc)):
+                out[-1] = joined  # the next piece of the same arc
+            elif arc:
                 out.append(arc)
             centre = self.arc_centres[i] if self.arc_centres else None
             if centre is not None:
@@ -202,6 +205,25 @@ def _arc(c: Point, p: Point, q: Point) -> tuple[float, float, float]:
     start = math.atan2(p[1] - c[1], p[0] - c[0])
     end = math.atan2(q[1] - c[1], q[0] - c[0])
     return radius, start, math.remainder(end - start, math.tau)
+
+
+def _join(a: tuple, b: tuple) -> tuple | None:
+    """Two arcs that meet on one circle as one arc short of a full turn, else
+    None."""
+    if a[0] != "arc" or math.dist(a[1], b[1]) > 1e-9 or abs(a[2] - b[2]) > 1e-9:
+        return None
+    c, r = a[1], a[2]
+    if abs(math.remainder(a[4] - b[3], math.tau)) < 1e-9:
+        a0, a1 = a[3], b[4]
+    elif abs(math.remainder(b[4] - a[3], math.tau)) < 1e-9:  # a clockwise outline
+        a0, a1 = b[3], a[4]
+    else:
+        return None
+    sweep = (a[4] - a[3]) % math.tau + (b[4] - b[3]) % math.tau
+    if sweep > math.tau - 1e-6:
+        return None
+    m = a0 + sweep / 2
+    return ("arc", c, r, a0, a1, (c[0] + r * math.cos(m), c[1] + r * math.sin(m)))
 
 
 def _corner(pts: tuple[Point, ...], i: int, r: float) -> tuple[float, float, float]:
@@ -297,3 +319,90 @@ def circle_holes(
         )
         for i in range(count)
     )
+
+
+def wrap(
+    holes: tuple[Hole, ...], edge: float, step: float = math.radians(15)
+) -> tuple[tuple[Point, ...], tuple[float, ...]]:
+    """The outline of a rope pulled tight round the holes, and its corners.
+
+    The rope runs round a pad about each hole: `edge` from its centre, or for
+    a hole wider than `edge`, its own radius plus `edge / 2`, the wall the
+    widest hole within the rule keeps. Holes inside the rope add nothing.
+    Each pad's arc is split into pieces of at most `step`, one rounded vertex
+    each, so `Sheet.segments` gives the pads exactly; a vertex stands at most
+    1 / cos(step / 2) - 1 of its radius outside them (0.9 % at 15°)."""
+    pads = list({(h.at, max(edge, h.diameter / 2 + edge / 2)) for h in holes})
+    pads = [
+        (c, r)
+        for c, r in pads
+        if not any(
+            math.dist(c, q) + r <= s + 1e-12 and (q, s) != (c, r) for q, s in pads
+        )
+    ]
+
+    def rope(i: int, j: int) -> Point | None:
+        """Outward normal of the tangent from pad i to pad j with every pad
+        on its left, if there is one."""
+        (ci, ri), (cj, rj) = pads[i], pads[j]
+        dx, dy = cj[0] - ci[0], cj[1] - ci[1]
+        d = math.hypot(dx, dy)
+        if abs(ri - rj) >= d:
+            return None
+        a, b = (ri - rj) / d, math.sqrt(1 - ((ri - rj) / d) ** 2)
+        n = ((a * dx + b * dy) / d, (a * dy - b * dx) / d)
+        line = n[0] * ci[0] + n[1] * ci[1] + ri
+        if any(n[0] * c[0] + n[1] * c[1] + r > line + 1e-12 for c, r in pads):
+            return None
+        return n
+
+    def length(i: int, j: int) -> float:
+        n = rope(i, j)
+        assert n
+        (ci, ri), (cj, rj) = pads[i], pads[j]
+        return math.dist(
+            (ci[0] + ri * n[0], ci[1] + ri * n[1]),
+            (cj[0] + rj * n[0], cj[1] + rj * n[1]),
+        )
+
+    # Round from the rightmost pad, always to the farthest pad the rope
+    # touches next, so pads touching a straight run are passed over.
+    first = max(
+        range(len(pads)), key=lambda i: (pads[i][0][0] + pads[i][1], pads[i][0][1])
+    )
+    chain = [first]
+    while len(pads) > 1:
+        i = chain[-1]
+        j = max(
+            (j for j in range(len(pads)) if j != i and rope(i, j)),
+            key=lambda j: length(i, j),
+        )
+        if j == first:
+            break
+        assert len(chain) < len(pads), "the rope did not close"
+        chain.append(j)
+
+    outline: list[Point] = []
+    corners: list[float] = []
+    for k, i in enumerate(chain):
+        c, r = pads[i]
+        if len(chain) == 1:
+            start, sweep, room = 0.0, math.tau, math.inf
+        else:
+            before, after = chain[k - 1], chain[(k + 1) % len(chain)]
+            n0, n1 = rope(before, i), rope(i, after)
+            assert n0 and n1
+            start = math.atan2(n0[1], n0[0])
+            sweep = (math.atan2(n1[1], n1[0]) - start) % math.tau
+            room = min(length(before, i), length(i, after)) / 2
+        # A piece's corner sits r·tan(piece / 2) along each tangent: keep it
+        # within half the straight run, so no corner has to shrink to fit.
+        piece = min(step, 2 * math.atan(max(room, 1e-4) / r))
+        count = max(1, math.ceil(sweep / piece - 1e-9))
+        piece = sweep / count
+        for m in range(count):
+            a = start + piece * (m + 0.5)
+            far = r / math.cos(piece / 2)
+            outline.append((c[0] + far * math.cos(a), c[1] + far * math.sin(a)))
+            corners.append(r)
+    return tuple(outline), tuple(corners)

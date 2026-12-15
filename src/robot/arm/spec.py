@@ -162,6 +162,7 @@ class General:
     post: float  # its post height b above the pivot
     sheet: str  # the catalog sheet every flat part is cut from
     bend_sheet: str  # the one for bent parts
+    edge: float  # hole centre to the edge of a plate wrapped round its holes
     series_stiffness: float
     print_masses: dict[str, float]  # ribbed PETG parts, by the hub part's name
 

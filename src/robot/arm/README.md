@@ -19,7 +19,8 @@ catalog.toml ► catalog.py ─┘  (sheet.py)       └─► model.py  Newton 
 - `spec.py`: the TOML's schema as dataclasses and a loader that refuses
   unknown keys and wrong types.
 - `sheet.py`: a flat part as an outline with rounded corners and holes; its
-  area, its DXF, and its placement in a link's frame.
+  area, its DXF, and its placement in a link's frame. `wrap` draws a plate's
+  outline from its holes alone, at arm.toml's `edge` (see hardware/arm.md).
 - `hubs.py`: the geometry rules. `Layout` works out every shared size once
   (pin stacks, the rod planes, where the shoulder motors sit); the builders
   turn a hub kind into sheets, printed cores, hardware and BOM lines.

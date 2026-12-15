@@ -19,7 +19,11 @@ class ReadoutsTest(unittest.TestCase):
             "a": {"load": 10.0, "current": 5},
             "b": {"load": 20.0, "limited": True},
         }
-        with mock.patch.object(readouts, "rr") as rr:
+        with (
+            mock.patch.object(readouts, "rr") as rr,
+            mock.patch.object(readouts, "time") as clock,
+        ):
+            clock.perf_counter.side_effect = [1.0, 1.0 + readouts.INTERVAL / 2]
             shown = readouts.Readouts()
             shown.show({"joints": joints, "settings": {"load_limit": 80}})
             paths = [c.args[0] for c in rr.log.call_args_list]

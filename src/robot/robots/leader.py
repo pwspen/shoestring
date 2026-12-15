@@ -11,12 +11,15 @@ from typing import TYPE_CHECKING
 
 from lerobot.motors import MotorCalibration
 from lerobot.teleoperators.so_leader import SO101Leader, SO101LeaderConfig
+from lerobot.utils.constants import HF_LEROBOT_CALIBRATION, TELEOPERATORS
 
 from robot.robots import desk, so100, so101
+from robot.robots.replay import Recorder, Replay
 from robot.robots.robot import Robot
 
 if TYPE_CHECKING:
     from robot.robots.cartesian import Cartesian
+    from robot.robots.workspace import Workspace
 
 
 def _saved_config() -> Path:
@@ -95,14 +98,30 @@ def arm_targets(robot: Robot, pose: dict[str, float]) -> dict[str, float]:
 
 
 class LeaderTargets:
-    """One USB sample per cycle, shared with the twin before limiting."""
+    """One leader sample per cycle, shared with the twin before limiting."""
 
-    def __init__(self, robot: Robot, leader: SO101Leader):
+    def __init__(self, robot: Robot, leader: SO101Leader | None):
         self.robot, self.leader = robot, leader
         self.pose: dict[str, float] = {}
-        self.cartesian: Cartesian | None = None
+        self.cartesian: Cartesian | Workspace | None = None
+        self.replay: Replay | None = None
+        self.recording: Recorder | None = None
+
+    def configure(self, calibration: Path, cartesian: bool, workspace: bool) -> None:
+        if workspace:
+            from robot.robots import workspace_profile
+            from robot.robots.workspace import Workspace
+
+            plane = desk.load(calibration)
+            profile = workspace_profile.load(calibration)
+            self.cartesian = Workspace(workspace_profile.Handle(plane), profile)
+        elif cartesian:
+            from robot.robots.cartesian import Cartesian
+
+            self.cartesian = Cartesian(desk.load(calibration))
 
     def read_pose(self) -> dict[str, float]:
+        assert self.leader is not None
         raw = self.leader.bus.sync_read(
             "Present_Position",
             normalize=False,
@@ -111,7 +130,9 @@ class LeaderTargets:
         return leader_pose(raw, self.leader.calibration)
 
     def __call__(self, t: float) -> dict[str, float]:
-        self.pose = self.read_pose()
+        self.pose = self.replay.pose(t) if self.replay else self.read_pose()
+        if self.recording:
+            self.recording.add(t, self.pose)
         direct = arm_targets(self.robot, self.pose)
         if self.cartesian:
             return self.cartesian.targets(self.pose, direct)
@@ -120,9 +141,30 @@ class LeaderTargets:
 
 @contextmanager
 def so101_targets(
-    robot: Robot, port: str | None, leader_id: str | None, *, cartesian: bool = False
+    robot: Robot,
+    port: str | None,
+    leader_id: str | None,
+    *,
+    cartesian: bool = False,
+    workspace: bool = False,
+    replay: Path | None = None,
+    record: Path | None = None,
 ) -> Iterator[LeaderTargets]:
     """Open in the control child so a dashboard restart releases and reopens USB."""
+    if replay:
+        calibration = (
+            HF_LEROBOT_CALIBRATION
+            / TELEOPERATORS
+            / SO101Leader.name
+            / f"{leader_id or so100.LEADER_ID}.json"
+        )
+        targets = LeaderTargets(robot, None)
+        targets.replay = Replay(replay, calibration if workspace or cartesian else None)
+        targets.configure(calibration, cartesian, workspace)
+        print(f"Replaying {replay}. Holding the final pose until stopped.")
+        yield targets
+        return
+
     device = leader_port(port)
     config = SO101LeaderConfig(
         port=device, id=leader_id or so100.LEADER_ID, use_degrees=False
@@ -144,10 +186,7 @@ def so101_targets(
         )
 
     targets = LeaderTargets(robot, leader)
-    if cartesian:
-        from robot.robots.cartesian import Cartesian
-
-        targets.cartesian = Cartesian(desk.load(leader.calibration_fpath))
+    targets.configure(leader.calibration_fpath, cartesian, workspace)
 
     # Use the bus handshake without reconfiguring the motors or writing a
     # calibration. Only release torque after verifying the saved calibration.
@@ -159,6 +198,12 @@ def so101_targets(
             )
         leader.disable_torque()
         print(f"SO-101 leader connected on {device}.")
-        yield targets
+        if record:
+            with record.open("x", buffering=1) as stream:
+                targets.recording = Recorder(stream, leader.calibration_fpath)
+                print(f"Recording leader motion to {record}.")
+                yield targets
+        else:
+            yield targets
     finally:
         leader.bus.disconnect(disable_torque=False)

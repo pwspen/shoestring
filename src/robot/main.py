@@ -4,6 +4,7 @@ loop on a simulated robot.
 Usage:
     uv run main setup      # detect which USB port is leader / follower
     uv run main calibrate-desk  # record leader desk touches for sim --cartesian
+    uv run main calibrate-workspace  # teach six reference poses after calibrate-desk
     uv run main calibrate  # calibrate both arms (once)
     uv run main            # teleoperate, with the dashboard on the service's page
     uv run main sim        # the same loop and dashboard on a robot simulated in Newton
@@ -18,7 +19,7 @@ Options for teleop / sim: --robot so100|arm, --fps N (60 for teleop, 50 for sim)
     --grip-limit PCT, --rerun ADDRESS | --no-rerun, --rrd FILE (see viewer.md);
     teleop only: --grip-overshoot PCT;
     sim only: --payload KG, --solver featherstone|kamino|lox|kinematic,
-    --leader | --no-leader, --cartesian, --leader-port DEVICE, --leader-id ID (see robots/leader.md)
+    --leader | --no-leader, --cartesian | --workspace, --record-leader FILE | --replay-leader FILE, --leader-port DEVICE, --leader-id ID (see robots/leader.md)
 """
 
 import argparse
@@ -63,18 +64,25 @@ def leader_options(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def calibrate_desk(argv: list[str]) -> None:
+def calibrate_desk(argv: list[str], *, workspace: bool = False) -> None:
+    from robot.robots import workspace_profile
+
+    command = "calibrate-workspace" if workspace else "calibrate-desk"
     parser = argparse.ArgumentParser(
-        prog="main calibrate-desk",
-        description="Record 12 SO-101 desk touches for sim --robot arm --cartesian.",
+        prog=f"main {command}",
+        description="Record six reference poses for sim --robot arm --workspace."
+        if workspace
+        else "Record 12 SO-101 desk touches for sim --robot arm --cartesian.",
     )
     leader_options(parser)
     args = parser.parse_args(argv)
     with so101_targets(robots.load("arm"), args.leader_port, args.leader_id) as source:
         try:
-            desk.calibrate(source.leader.calibration_fpath, source.read_pose)
+            assert source.leader is not None
+            module = workspace_profile if workspace else desk
+            module.calibrate(source.leader.calibration_fpath, source.read_pose)
         except (KeyboardInterrupt, EOFError):
-            sys.exit("Desk calibration cancelled.")
+            sys.exit("Calibration cancelled.")
 
 
 def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
@@ -161,7 +169,26 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
             help="run the automatic sweep without USB hardware",
         )
         leader_options(parser)
-        parser.add_argument(
+        motion = parser.add_mutually_exclusive_group()
+        motion.add_argument(
+            "--record-leader",
+            type=Path,
+            metavar="FILE",
+            help="record calibrated leader samples to a new file",
+        )
+        motion.add_argument(
+            "--replay-leader",
+            type=Path,
+            metavar="FILE",
+            help="use recorded samples without USB and hold the last pose",
+        )
+        mapping = parser.add_mutually_exclusive_group()
+        mapping.add_argument(
+            "--workspace",
+            action="store_true",
+            help="use calibrated workspace references (run calibrate-workspace first)",
+        )
+        mapping.add_argument(
             "--cartesian",
             action="store_true",
             help="map SO-101 motion relative to the desk (implies --leader, run calibrate-desk first)",
@@ -182,10 +209,19 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
             args.robot != "arm" or not all(map(math.isfinite, args.balance_mm))
         ):
             parser.error("--balance-mm requires sim --robot arm and two finite heights")
-        if args.cartesian or args.leader_port is not None or args.leader_id is not None:
+        if args.replay_leader and args.leader_port:
+            parser.error("--replay-leader conflicts with --leader-port")
+        if (
+            args.record_leader
+            or args.replay_leader
+            or args.workspace
+            or args.cartesian
+            or args.leader_port is not None
+            or args.leader_id is not None
+        ):
             if args.leader is False:
                 parser.error(
-                    "--no-leader conflicts with --cartesian, --leader-port or --leader-id"
+                    "--no-leader conflicts with leader input and mapping options"
                 )
             args.leader = True
         if args.leader is None:
@@ -312,7 +348,13 @@ def sim(args: argparse.Namespace) -> None:
         targets = None
         if args.leader:
             source = so101_targets(
-                robot, args.leader_port, args.leader_id, cartesian=args.cartesian
+                robot,
+                args.leader_port,
+                args.leader_id,
+                cartesian=args.cartesian,
+                workspace=args.workspace,
+                record=args.record_leader,
+                replay=args.replay_leader,
             )
             try:
                 targets = stack.enter_context(source)
@@ -421,6 +463,7 @@ def main() -> None:
     commands: dict[str, Callable[[list[str]], None]] = {
         "setup": lambda _: setup(),
         "calibrate-desk": calibrate_desk,
+        "calibrate-workspace": lambda argv: calibrate_desk(argv, workspace=True),
         "calibrate": lambda _: calibrate(),
         "teleop": lambda argv: run("teleop", argv),
         "sim": lambda argv: run("sim", argv),

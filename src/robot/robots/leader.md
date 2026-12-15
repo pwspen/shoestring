@@ -41,6 +41,10 @@ and the LOX step costs the same at any size.
   Each start resolves the saved serial again. Explicit device paths must
   still point to the leader.
 
+For full tuck and extension, teach the six [workspace references](workspace.md)
+after desk calibration. That guide also covers recording one USB session and
+replaying it with each mapping.
+
 ## Table-relative Cartesian control
 
 On the USB machine, stop any other loop using the leader. Use the same

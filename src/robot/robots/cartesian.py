@@ -81,7 +81,7 @@ class Grip:
 
     def forward(self, q: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """Grasp x,y and lowest z, with their Jacobian. Forearm roll is zero."""
-        pan, lift, elbow, wrist = q
+        pan, lift, elbow, wrist = q[:4]
         fore = lift - elbow
         pitch = fore + wrist
         c, s = cos(pitch), sin(pitch)
@@ -92,7 +92,18 @@ class Grip:
         )
         x, y, z = self.mid
         radius = ux + fx + c * x - s * z
-        low = self.surface[np.argmin(s * self.surface[:, 0] + c * self.surface[:, 2])]
+        # Workspace IK varies roll too. Rotate the vertical direction into
+        # the hand frame to avoid rebuilding the claw hull each iteration.
+        surface = self.surface
+        if len(q) == 5:
+            cr, sr = cos(q[4]), sin(q[4])
+            z_roll = sr * surface[:, 1] + cr * surface[:, 2]
+            i = np.argmin(s * surface[:, 0] + c * z_roll)
+            x_low, y_low, z_low = surface[i]
+            low = (x_low, y_low, z_roll[i])
+            droll = c * (cr * y_low - sr * z_low)
+        else:
+            low = surface[np.argmin(s * surface[:, 0] + c * surface[:, 2])]
         bottom = SHOULDER + uz + fz + s * low[0] + c * low[2]
         a, b = cos(pan), sin(pan)
         pos = np.array([a * radius - b * y, b * radius + a * y, bottom])
@@ -108,6 +119,8 @@ class Grip:
                 [0.0, ux + fx + dz, -fx - dz, dz],
             ]
         )
+        if len(q) == 5:
+            jac = np.column_stack((jac, [0.0, 0.0, droll]))
         return pos, jac
 
 

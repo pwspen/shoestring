@@ -16,7 +16,9 @@ hardware exists, a `SimBus` subclass for forces beyond the motors, where
   in the simulator. No live driver yet.
 
 The [SO-101 leader](leader.md) supplies targets for the simulated arm independently
-of the physical SO-100 pair.
+of the physical SO-100 pair. Keep [workspace calibration and replay](workspace.md)
+separate from the follower solver. Leader geometry converts encoder angles to
+handle measurements before the mapping uses them.
 
 Rules:
 

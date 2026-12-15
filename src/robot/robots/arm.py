@@ -171,6 +171,16 @@ class ArmSim(SimBus):
         self.leader_view = TwinView(
             robot, TWIN_BASE, self.play.place.floor if self.play else None, self.targets
         )
+        self.workspace_view = None
+        leader = self.leader_view.leader
+        if leader and leader.cartesian and self.viewer:
+            from robot.robots.workspace import Workspace
+            from robot.robots.workspace_view import WorkspaceView
+
+            if isinstance(leader.cartesian, Workspace):
+                self.workspace_view = WorkspaceView(
+                    leader.cartesian, self.model.body_label, self.overlays
+                )
         self.lift_balance, self.crank_x, self.crank_z = parts.gravity_moments(
             self.arm, closed=self.closed, mounted=True
         )
@@ -259,6 +269,11 @@ class ArmSim(SimBus):
 
         q = self.state.joint_q.numpy()
         self.leader_view.frame(self.time, q)
+        if self.workspace_view:
+            error = self.workspace_view.frame(
+                self.time, self.state.body_q.numpy(), self.leader_view.enabled
+            )
+            self.viewer.log_scalar("workspace/error_mm", error)
         draw(
             self.arm,
             (self.lift_slide, self.crank_slide),

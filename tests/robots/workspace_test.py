@@ -1,0 +1,200 @@
+import contextlib
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import numpy as np
+
+from robot.robots import (
+    arm,
+    cartesian,
+    desk,
+    leader,
+    so101,
+    workspace,
+    workspace_profile,
+    workspace_view,
+)
+from robot.robots.replay import Recorder
+
+# Synthetic SO-101 postures expressed in aligned degrees.
+FOLDED = (142, 166, -13)
+WORKING = (65, 80, -20)
+EXTENDED = (0, 0, 0)
+POSES = (FOLDED, WORKING, EXTENDED, (90, 0, 0), (*WORKING, 90), (*WORKING, -90))
+
+
+def pose(lift, elbow, bend, pan=0, roll=0):
+    angles = np.radians([pan, lift, elbow, bend, roll])
+    return {
+        name: float(offset + sign * v)
+        for (name, (sign, offset)), v in zip(
+            so101.LIKE_ARM.items(), angles, strict=True
+        )
+    } | {"gripper": 0.0}
+
+
+class WorkspaceTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        try:
+            so101.model()
+        except OSError as error:
+            raise unittest.SkipTest(str(error)) from error
+        cls.handle = workspace_profile.Handle(
+            desk.Plane(np.array([0.0, 0.0, 1.0]), 0.0)
+        )
+        cls.profile = workspace_profile.Profile(
+            *(cls.handle.measure(pose(*p)) for p in POSES)
+        )
+
+    def setUp(self):
+        self.mapper = workspace.Workspace(self.handle, self.profile)
+
+    def command(self, p):
+        goal = self.mapper.targets(p, leader.arm_targets(arm.ROBOT, p))
+        self.assertEqual(goal, arm.limit_targets(goal))
+        self.assertEqual(goal["forearm_roll.pos"], 0)
+        return goal
+
+    def test_round_trip_through_hand_guide_and_extension(self):
+        def sweep(a, b):
+            return np.array(
+                [list(self.command(pose(*p)).values()) for p in np.linspace(a, b, 101)]
+            )
+
+        for start, end in [(FOLDED, WORKING), (WORKING, EXTENDED)]:
+            forward = sweep(start, end)
+            reverse = sweep(end, start)
+            for path in [forward, reverse]:
+                self.assertLess(abs(np.diff(path, axis=0)).max(), 3.0)
+            np.testing.assert_allclose(forward, reverse[::-1], atol=1.2)
+        for roll in (0, 90, -120):
+            q = self.command(pose(*FOLDED, roll=roll))
+            self.assertAlmostEqual(q["elbow_flex.pos"], 180)
+            self.assertAlmostEqual(q["wrist_roll.pos"], 0)
+            self.assertIn("hand guide", self.mapper.limits)
+            self.assertAlmostEqual(q["shoulder_lift.pos"] + q["wrist_flex.pos"], 90)
+        q = self.command(pose(*EXTENDED))
+        self.assertAlmostEqual(q["elbow_flex.pos"], 17)
+        self.assertAlmostEqual(self.mapper.requested[0], self.mapper.mapping.outer)
+
+    def test_horizontal_sweep_preserves_radius_and_hits_both_limits(self):
+        radii = []
+        pans = []
+        for pan in np.linspace(-90, 90, 9):
+            goal = self.command(pose(*WORKING, pan=pan))
+            pans.append(goal["shoulder_pan.pos"])
+            radii.append(np.linalg.norm(self.mapper.requested[:2]))
+        np.testing.assert_allclose(radii, radii[0], atol=1e-5)
+        np.testing.assert_allclose(pans, np.linspace(-144, 144, 9), atol=1e-6)
+
+    def test_desk_and_high_references(self):
+        self.command(pose(90, 0, 0))
+        self.assertGreater(self.mapper.requested[2], 1.0)
+        for roll in (0, 30, 90):
+            for elbow in range(63, 58, -1):
+                self.command(pose(45, elbow, -80, roll=roll))
+                pos, _ = cartesian.Grip(0.0, 0.0).forward(
+                    np.r_[0.0, self.mapper.previous]
+                )
+                z = cartesian.TOP + max(0.0, self.mapper.clearance)
+                self.assertAlmostEqual(self.mapper.requested[2], z, places=6)
+                self.assertAlmostEqual(pos[2], z, delta=0.0003)
+
+    def test_roll_jacobian_matches_rolled_claw(self):
+        q = np.radians([10, 40, 70, -35, 30])
+        grip = cartesian.Grip(0.0, 0.2)
+        pos, jac = grip.forward(q)
+
+        def fixed(roll):
+            return cartesian.Grip(roll, 0.2).forward(q[:4])[0]
+
+        np.testing.assert_allclose(pos, fixed(q[-1]), atol=1e-9)
+        np.testing.assert_allclose(
+            jac[:, 4], (fixed(q[-1] + 1e-6) - fixed(q[-1] - 1e-6)) / 2e-6, atol=1e-8
+        )
+
+    def test_teach_save_and_replay_without_usb_or_stepping_physics(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(Path, "home", return_value=Path(tmp)),
+            mock.patch.object(leader, "HF_LEROBOT_CALIBRATION", Path(tmp)),
+            mock.patch.object(leader, "leader_port", side_effect=AssertionError("USB")),
+            mock.patch("builtins.input") as prompt,
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            calibration = (
+                Path(tmp)
+                / leader.TELEOPERATORS
+                / leader.SO101Leader.name
+                / "bench.json"
+            )
+            calibration.parent.mkdir(parents=True)
+            calibration.write_text("servo data")
+            plane = desk.desk_path(calibration)
+            plane.parent.mkdir(parents=True)
+            plane.write_text(
+                json.dumps(
+                    {
+                        "normal": [0, 0, 1],
+                        "offset": 0,
+                        "servo": desk.fingerprint(calibration),
+                        "model": so101.URDF,
+                    }
+                )
+            )
+            workspace_profile.calibrate(
+                calibration, iter(pose(*p) for p in POSES).__next__
+            )
+            self.assertEqual(prompt.call_count, 6)
+            with self.assertRaises(SystemExit):
+                workspace_profile.calibrate(calibration, lambda: pose(*WORKING))
+            self.assertEqual(workspace_profile.load(calibration), self.profile)
+            recording = Path(tmp) / "session.jsonl"
+            with recording.open("x") as stream:
+                writer = Recorder(stream, calibration)
+                writer.add(0.0, pose(*WORKING))
+                writer.add(0.5, pose(*FOLDED))
+            for flags in ({}, {"cartesian": True}, {"workspace": True}):
+                with leader.so101_targets(
+                    arm.ROBOT, None, "bench", replay=recording, **flags
+                ) as source:
+                    first = source(0.0)
+                    last = source(1.0)
+                    self.assertNotEqual(first, last)
+                    if flags.get("workspace"):
+                        self.assertAlmostEqual(last["elbow_flex.pos"], 180.0)
+                        self.check_view(source, last)
+            plane.write_text("{}")
+            with self.assertRaisesRegex(SystemExit, "desk calibration changed"):
+                workspace_profile.load(calibration)
+
+    def check_view(self, source, goal):
+        sim = arm.ArmSim(
+            arm.ROBOT, targets=source, solver="kinematic", viewer=mock.Mock()
+        )
+        sim.send(goal)
+        sim.step(0.02)
+        sim.overlays.tip_trail = True
+        view = sim.workspace_view
+        actual = view.achieved(sim.state.body_q.numpy())
+        np.testing.assert_allclose(actual, source.cartesian.requested, atol=1e-5)
+        with (
+            mock.patch.object(workspace_view.rr, "log") as log,
+            mock.patch.object(workspace_view, "due", return_value=True),
+        ):
+            for t in [0.0, 0.02]:
+                view.frame(t, sim.state.body_q.numpy(), True)
+            paths = {call.args[0] for call in log.call_args_list}
+            for name in (
+                "tracking",
+                "range",
+                "error",
+                "trails/requested",
+                "trails/actual",
+            ):
+                self.assertIn(f"/model/workspace/{name}", paths)

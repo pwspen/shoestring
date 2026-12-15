@@ -29,10 +29,10 @@ def fetch(model: str, name: str) -> Path:
     urdf = cache / name
     _fetch(f"{source}/{name}", urdf)
     fixed = urdf.with_suffix(".newton.urdf")
-    if not fixed.exists():
+    if not fixed.exists() or "<collision " in fixed.read_text():
         # Collisions repeat the visuals, and some SO-100 ones end in </visual>.
         text = re.sub(
-            r"<collision>.*?</(?:collision|visual)>",
+            r"<collision\b[^>]*>.*?</(?:collision|visual)>",
             "",
             urdf.read_text(),
             flags=re.DOTALL,

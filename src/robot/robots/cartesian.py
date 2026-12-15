@@ -31,7 +31,7 @@ PITCH = np.array([0.0, 1.0, -1.0, 1.0])
 # Relative weights for squared errors. Angular scales are in metres per
 # radian. Keep pan closer to the leader when the hand nears the base axis.
 POSITION_WEIGHT = np.array([1.0, 1.0, 10.0]) ** 2
-POSTURE_WEIGHT = np.array([0.06, 0.005, 0.005, 0.005]) ** 2
+POSTURE_WEIGHT = np.array([0.035, 0.005, 0.005, 0.005]) ** 2
 PITCH_WEIGHT = 0.18**2
 
 
@@ -146,10 +146,10 @@ class Cartesian:
     def targets(
         self, pose: dict[str, float], direct: dict[str, float]
     ) -> dict[str, float]:
-        mid, surface = self.kin.grip(pose)
+        handle, surface = self.kin.grip(pose)
         self.clearance = self.desk.clearance(surface)
         target = np.array(
-            [SCALE * mid[0], SCALE * mid[1], TOP + height(self.clearance)]
+            [SCALE * handle[0], SCALE * handle[1], TOP + height(self.clearance)]
         )
         preferred = np.array([so101.aligned(name, pose[name]) for name in NAMES])
         start = self.previous

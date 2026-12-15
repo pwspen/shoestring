@@ -21,7 +21,8 @@ leader's sweep flail about.
   point across the ground, as long as that reach, joints and jaw tips
   counted. Under each base, in place (rerun draws all 3D labels at one
   fixed size), `reach` and that length in the same green, and below it, in
-  blue, `tip` with the fingertip's speed and the fastest over the last 3 s.
+  blue, `tip` (or `handle` on the SO-101) with current speed and the fastest
+  over the last 3 s.
 - A numbered target. Touch it with the fingertip (within 4 cm) and the next
   appears. With `--play hold`, stay there for a second instead; the target
   turns from red to green as you hold. Far-out targets with `--payload` make
@@ -67,12 +68,14 @@ Once all eight blocks are off, press Restart on the dashboard for new towers.
 With [`--cartesian`](../robots/leader.md#table-relative-cartesian-control),
 the labels under both arms also show measured clearance above their
 respective planes in mm. The Other tab plots `play/leader_mm` and
-`play/arm_mm` together. These use both hand parts, independent of the
-single tip used for scoring.
+`play/arm_mm` together. These use the rigid leader handle assembly and both
+parts of the large claw, independent of the single tip used for scoring.
 
 With `--leader`, the twin shows the [leader's measured pose](../robots/leader.md)
-directly. Its reach and tip speed come from that pose. The big arm follows
-the same sample through its own joint limits, load limiter and dynamics.
+directly. Its reach includes the handle and trigger. The speed label tracks
+the fixed handle frame, so pulling the trigger alone adds no speed.
+The big arm follows the same sample through its own joint limits, load
+limiter and dynamics.
 
 Without a leader, the twin copies the simulated arm's actual joint angles
 up to the SO-101's own limits. It ignores forearm roll, which it lacks.

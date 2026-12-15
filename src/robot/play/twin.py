@@ -23,6 +23,9 @@ class Twin(so101.Kinematics):
         super().__init__()
         self.at = at
         self.bodies = [f"{ROOT}/{label(name)}" for name in self.model.body_label]
+        self.physical = [
+            i for i, name in enumerate(self.bodies) if not name.endswith("_frame_link")
+        ]
 
     def from_arm(self, angles: dict[str, float], open_: float) -> dict[str, float]:
         """Without a leader, copy the simulated arm as far as the SO-101 can."""
@@ -30,7 +33,7 @@ class Twin(so101.Kinematics):
             name: sign * angles[name] + offset
             for name, (sign, offset) in so101.LIKE_ARM.items()
         }
-        pose["gripper"] = so101.JAW_OPEN * open_ / 100
+        pose["gripper"] = so101.TRIGGER_OPEN * open_ / 100
         for name, (_, low, high) in self.joints.items():
             pose[name] = min(max(pose[name], low), high)
         return pose
@@ -63,15 +66,15 @@ class Twin(so101.Kinematics):
                 static=True,
             )
 
-    def tip(self, body_q: np.ndarray) -> np.ndarray:
-        """Its fingertip, the fixed jaw's tip, in its own frame."""
-        body, at = self.tips[0]
-        return point(body_q[body], at)
-
     def extent(self, body_q: np.ndarray) -> np.ndarray:
-        """Where its joints and jaw tips are, in its own frame."""
-        tips = [point(body_q[body], at) for body, at in self.tips]
-        return np.concatenate([body_q[1:, :3], tips])
+        """Joint locations and the physical handle and trigger, excluding dummy frames."""
+        return np.concatenate(
+            [
+                body_q[self.physical, :3],
+                point(body_q[self.wrist], so101.surface(self.wrist)),
+                point(body_q[self.trigger], so101.surface(self.trigger)),
+            ]
+        )
 
     def draw(self, angles: dict[str, float]) -> np.ndarray:
         """Pose it; its bodies' poses in its own frame."""

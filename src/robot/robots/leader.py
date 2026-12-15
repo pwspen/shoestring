@@ -59,7 +59,7 @@ def leader_pose(
     raw: Mapping[str, float], calibration: Mapping[str, MotorCalibration]
 ) -> dict[str, float]:
     """Homed STS3215 counts to SO-101 URDF radians. The servo has already
-    applied the saved homing offset. Only the jaw uses the recorded travel."""
+    applied the saved homing offset. Only the trigger uses the recorded travel."""
     pose = {}
     for name in (*so101.LIKE_ARM, "gripper"):
         reading, cal = raw[name], calibration[name]
@@ -71,7 +71,7 @@ def leader_pose(
             fraction = (reading - cal.range_min) / (cal.range_max - cal.range_min)
             if cal.drive_mode:
                 fraction = 1 - fraction
-            pose[name] = so101.JAW_OPEN * min(1.0, max(0.0, fraction))
+            pose[name] = so101.TRIGGER_OPEN * min(1.0, max(0.0, fraction))
         else:
             angle = (reading - 2047) * math.tau / 4095
             pose[name] = -angle if cal.drive_mode else angle
@@ -87,7 +87,7 @@ def arm_targets(robot: Robot, pose: dict[str, float]) -> dict[str, float]:
         if name == "forearm_roll":
             value = goals["shoulder_pan.pos"]
         elif name == "gripper":
-            value = 100 * pose[name] / so101.JAW_OPEN
+            value = 100 * pose[name] / so101.TRIGGER_OPEN
         else:
             value = joint.to_units(so101.aligned(name, pose[name]))
         goals[f"{name}.pos"] = min(hi, max(lo, value))

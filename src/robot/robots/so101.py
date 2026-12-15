@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 # At zero the arm faces +X. Inclinations from shoulder to elbow and elbow
 # to wrist from the URDF's joint origins. The hand points horizontally and
-# the jaw hinge leans 0.04868 rad below -Y. Forearm roll has no counterpart.
+# the trigger hinge leans 0.04868 rad below -Y. Forearm roll has no counterpart.
 UPPER = math.atan2(0.11257, 0.028)
 LOWER = math.atan2(0.0052, 0.1349)
 # SO-101 angle = sign * big arm angle + offset (radians).
@@ -27,7 +27,8 @@ LIKE_ARM = {
     "wrist_flex": (-1, -LOWER),
     "wrist_roll": (-1, math.pi / 2 + 0.0486795),
 }
-JAW_OPEN = 1.74533  # URDF upper limit, closed at zero
+URDF = "so101_leader_new_calib.urdf"
+TRIGGER_OPEN = math.pi / 4  # provisional URDF travel, closed at zero
 
 
 def aligned(name: str, angle: float) -> float:
@@ -42,37 +43,28 @@ def model() -> "newton.Model":
     import newton
 
     builder = newton.ModelBuilder(up_axis=newton.Axis.Z)
-    path = so_arm.fetch("SO101", "so101_new_calib.urdf")
+    path = so_arm.fetch("SO101", URDF)
     builder.add_urdf(str(path), floating=False, enable_self_collisions=False)
     return builder.finalize(device="cpu", skip_validation_inertia=True)
 
 
 @cache
-def _jaws() -> tuple[list[tuple[int, np.ndarray]], list[tuple[int, np.ndarray]]]:
-    """Read-only fingertip and plane contact geometry shared across poses."""
+def surface(body: int) -> np.ndarray:
+    """Hull of the body's visual meshes, sufficient for reach and plane contact."""
     import newton
     from scipy.spatial import ConvexHull
 
     m = model()
-    names = [label(name) for name in m.joint_label]
     shapes = m.shape_body.numpy()
     places, scales = m.shape_transform.numpy(), m.shape_scale.numpy()
-    tips = []
-    surfaces = []
-    for joint in ("wrist_roll", "gripper"):  # each turns one jaw
-        child = int(m.joint_child.numpy()[names.index(joint)])
-        vertices = np.concatenate(
-            [
-                point(places[i], np.asarray(mesh.vertices) * scales[i])
-                for i, mesh in enumerate(m.shape_source)
-                if shapes[i] == child and isinstance(mesh, newton.Mesh)
-            ]
-        )
-        far = vertices[np.argmax(np.linalg.norm(vertices, axis=1))]
-        tips.append((child, far))
-        # Only convex hull vertices can be first to touch any plane.
-        surfaces.append((child, vertices[ConvexHull(vertices).vertices]))
-    return tips, surfaces
+    vertices = np.concatenate(
+        [
+            point(places[i], np.asarray(mesh.vertices) * scales[i])
+            for i, mesh in enumerate(m.shape_source)
+            if shapes[i] == body and isinstance(mesh, newton.Mesh)
+        ]
+    )
+    return vertices[ConvexHull(vertices).vertices]
 
 
 class Kinematics:
@@ -89,12 +81,14 @@ class Kinematics:
             if starts[i + 1] > starts[i]:
                 dof = int(dofs[i])
                 self.joints[label(name)] = (int(starts[i]), lower[dof], upper[dof])
-        # The pan axis at base level, and the tips of the two jaws: on each
-        # jaw's body, the vertex farthest from where it's hinged.
+        bodies = [label(name) for name in m.body_label]
+        # The URDF also retains the follower's dummy gripper_frame_link.
+        self.handle = bodies.index("handle_frame_link")
+        self.wrist = bodies.index("gripper_link")
+        self.trigger = bodies.index("trigger_link")
         names = [label(name) for name in m.joint_label]
         pan = m.joint_X_p.numpy()[names.index("shoulder_pan")]
         self.axis = np.array([pan[0], pan[1], 0.0])
-        self.tips, self.surfaces = _jaws()
 
     def pose(self, angles: dict[str, float]) -> np.ndarray:
         """Each body's pose in the SO-101 frame from its own joint radians."""
@@ -109,8 +103,10 @@ class Kinematics:
         return s.body_q.numpy()
 
     def grip(self, angles: dict[str, float]) -> tuple[np.ndarray, np.ndarray]:
-        """Midpoint of the two tips and both contact surfaces relative to pan."""
+        """Fixed handle reference and rigid contact surface relative to pan.
+
+        The trigger moves independently, including when resting on the desk.
+        """
         bodies = self.pose(angles)
-        tips = [point(bodies[i], at) for i, at in self.tips]
-        surfaces = [point(bodies[i], vs) for i, vs in self.surfaces]
-        return np.mean(tips, axis=0) - self.axis, np.concatenate(surfaces) - self.axis
+        fixed = point(bodies[self.wrist], surface(self.wrist))
+        return bodies[self.handle, :3] - self.axis, fixed - self.axis

@@ -58,10 +58,16 @@ def show_reach(path: str, axis: np.ndarray, extent: np.ndarray) -> None:
     )
 
 
-def show_tip(
-    path: str, axis: np.ndarray, trail: Trail, t: float, clearance: float | None = None
+def show_speed(
+    path: str,
+    axis: np.ndarray,
+    trail: Trail,
+    t: float,
+    clearance: float | None = None,
+    *,
+    label: str = "tip",
 ) -> None:
-    """The fingertip's speed and the fastest over the last few seconds, in
+    """The tracked point's speed and the fastest over the last few seconds, in
     blue, fixed under `axis` below its reach."""
     height = "" if clearance is None else f"\nclearance {clearance * 1000:.0f} mm"
     speed, fastest = trail.speed, trail.fastest(t)
@@ -71,7 +77,7 @@ def show_tip(
             [axis - (0.0, 0.0, TIP_DROP)],
             radii=[0.005],
             colors=[BLUE],
-            labels=[f"tip\n{speed:.2f} m/s\nmax {fastest:.2f} m/s{height}"],
+            labels=[f"{label}\n{speed:.2f} m/s\nmax {fastest:.2f} m/s{height}"],
         ),
     )
 
@@ -213,13 +219,14 @@ class Playground:
                 pose = self.twin.from_arm(angles, gripper.to_units(angles["gripper"]))
             posed = self.twin.draw(pose)
             show_reach(f"{ROOT}/reach", self.twin.axis, self.twin.extent(posed))
-            self.twin_trail.add(self.time, self.twin.tip(posed))
-            show_tip(
+            self.twin_trail.add(self.time, posed[self.twin.handle, :3].copy())
+            show_speed(
                 f"{ROOT}/speed",
                 self.twin.axis,
                 self.twin_trail,
                 self.time,
                 self.cartesian.clearance if self.cartesian else None,
+                label="handle",
             )
         steps, fade = self.trail.segments(self.time)
         if SHOW_TRAIL and steps:
@@ -232,7 +239,7 @@ class Playground:
                 rr.LineStrips3D(steps, radii=0.004, colors=colours),
             )
         if self.trail.points:
-            show_tip(
+            show_speed(
                 "/model/play/speed", np.zeros(3), self.trail, self.time, self.clearance
             )
         done = self.targets.progress(self.time)

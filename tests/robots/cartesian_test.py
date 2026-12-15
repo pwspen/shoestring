@@ -25,7 +25,7 @@ def sample(
         raw[name] = 2047 + round(
             (offset + sign * math.radians(degrees)) * 4095 / math.tau
         )
-    return raw | {"gripper": 1000 + round(2000 * opening / so101.JAW_OPEN)}
+    return raw | {"gripper": 1000 + round(2000 * opening / so101.TRIGGER_OPEN)}
 
 
 def pitch(joints):
@@ -89,19 +89,25 @@ class CartesianTest(unittest.TestCase):
             play = bus.play
             previous = None
             # Approach the desk, then touch across the workspace at two pitches
-            # with both closed and partly open jaws.
-            samples = [sample(0, el, -60, 0.45) for el in range(25, 64)]
+            # with the trigger squeezed and released.
+            samples = [sample(0, el, -60, 0.45) for el in range(25, 66)]
             approach = len(samples)
             samples += [
                 sample(pan, el, wrist, opening)
                 for pan in (-20, 20)
                 for el, wrist, opening in [
-                    (59, -80, 0.0),
-                    (59.4, -80, 0.7),
-                    (71.3, -30, 0.0),
-                    (71.5, -30, 0.7),
+                    (63, -80, 0.0),
+                    (63, -80, so101.TRIGGER_OPEN),
+                    (72.4, -30, 0.0),
+                    (72.4, -30, so101.TRIGGER_OPEN),
                 ]
             ]
+            # Hold the handle at the table and release the trigger.
+            trigger_start = len(samples)
+            samples.extend(
+                sample(10, 63.5, -60, opening)
+                for opening in np.linspace(0, so101.TRIGGER_OPEN, 11)
+            )
             contact_end = len(samples)
             samples.extend(sample(10, 46, -60, 0.65, roll) for roll in (-45, 45, 90))
             for i, raw in enumerate(samples):
@@ -111,7 +117,7 @@ class CartesianTest(unittest.TestCase):
                 # The actual simulated height only changes on the next read.
                 read()
                 values = play.scalars()
-                mid, surface = play.cartesian.kin.grip(
+                handle, surface = play.cartesian.kin.grip(
                     leader.leader_pose(raw, dev.calibration)
                 )
                 gap = surface[:, 2].min()
@@ -126,8 +132,15 @@ class CartesianTest(unittest.TestCase):
                     + play.tip_at(play.body_q)
                 ) / 2
                 np.testing.assert_allclose(
-                    actual[:2], mid[:2] * cartesian.SCALE, atol=0.001
+                    actual[:2], handle[:2] * cartesian.SCALE, atol=0.001
                 )
+                if i == trigger_start:
+                    closed = actual[:2].copy()
+                if trigger_start <= i < contact_end:
+                    self.assertLess(np.linalg.norm(actual[:2] - closed), 0.0003)
+                    self.assertAlmostEqual(
+                        goal["gripper.pos"], 10 * (i - trigger_start)
+                    )
                 direct = leader.arm_targets(arm.ROBOT, play.leader.pose)
                 self.assertEqual(goal["wrist_roll.pos"], direct["wrist_roll.pos"])
                 self.assertEqual(goal["forearm_roll.pos"], 0.0)

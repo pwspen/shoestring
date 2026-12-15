@@ -60,6 +60,8 @@ def load(calibration: Path) -> Plane:
     path = desk_path(calibration)
     try:
         data = json.loads(path.read_text())
+        if not isinstance(data, dict) or data.get("model") != so101.URDF:
+            raise ValueError("leader geometry changed")
         if data["servo"] != fingerprint(calibration):
             raise ValueError("servo calibration changed")
         normal = np.asarray(data["normal"], dtype=float)
@@ -90,14 +92,14 @@ def kinematics() -> so101.Kinematics:
 def calibrate(calibration: Path, read: Callable[[], dict[str, float]]) -> None:
     kin = kinematics()
     print(
-        "Rest the fingertips gently on the desk, pointing down. Keep the wrist clear.\n"
+        "Rest the fixed SO-101 handle lightly on the desk. Keep the trigger and your fingers clear.\n"
         "Spread touches across the workspace. Hold still and press Enter at each one. Ctrl+C cancels."
     )
     touches = []
-    for grip in ("closed", "partly open"):
+    for tilt in ("handle angled down", "handle pointing straight down"):
         for reach in ("near", "far"):
             for side in ("left", "centre", "right"):
-                input(f"{len(touches) + 1}/12  {grip}, {reach} {side} > ")
+                input(f"{len(touches) + 1}/12  {tilt}, {reach} {side} > ")
                 _, surface = kin.grip(read())
                 touches.append(surface)
     try:
@@ -111,6 +113,7 @@ def calibrate(calibration: Path, read: Callable[[], dict[str, float]]) -> None:
     temp.write_text(
         json.dumps(
             {
+                "model": so101.URDF,
                 "servo": fingerprint(calibration),
                 "normal": plane.normal.tolist(),
                 "offset": plane.offset,

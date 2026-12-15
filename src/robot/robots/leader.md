@@ -51,14 +51,16 @@ uv run main sim --robot arm --cartesian --play --solver kinematic
 uv run main sim --robot arm --cartesian --play
 ```
 
-1. Follow the 12 prompts. With the fingers pointing down, touch the bare
-   desk near and far on the left, in the centre and on the right. Repeat
-   with the jaws partly open. Use a wide spread of points. Rest lightly,
-   keep the wrist clear and press Enter at each touch. Ctrl+C cancels.
+1. Follow the 12 prompts. Rest the fixed handle lightly on the bare desk,
+   keeping your fingers and the trigger clear. Touch near and far on the
+   left, in the centre and on the right, first with the handle angled down
+   and then pointing straight down. Spread the points out and press Enter
+   at each touch. Ctrl+C cancels.
    The SO-101 model downloads on first use.
 2. In the kinematic run, check a few **new** locations. The two clearance
-   labels under the arms should be near zero at contact. Lift 10 mm, then
-   try opening and rolling the gripper. Watch the two traces in Other
+   labels under the arms should be near zero at contact. Lift 10 mm and
+   squeeze the trigger while holding the handle still. Then roll the
+   wrist. Watch the two traces in Other
    (`play/leader_mm`, `play/arm_mm`). Check the physical leader against the
    twin if the leader reading varies systematically across the desk.
 3. Stop that run and use the last command for physics. The arm reading
@@ -66,18 +68,22 @@ uv run main sim --robot arm --cartesian --play
    when a block gets in the way. For the original joint mapping, replace
    `--cartesian` with `--leader`.
 
-The plane fit uses the lowest point of the SO-101 hand and moving jaw
-meshes, updating the contact points as it estimates tilt. It rejects
+The plane fit uses the lowest point of the SO-101 leader's rigid handle
+and wrist assembly, updating the contact points as it estimates tilt. It rejects
 clustered or nearly collinear touches, tilt above 15°, RMS error above
 4 mm or any miss above 8 mm. A failed fit leaves the previous file alone.
 The fit lives in `~/.config/robot/desks/<leader-id>.json`. Use distinct IDs
-for distinct leaders. Repeat after moving the mounting surface relative
-to the base or changing the gripper. Changing the LeRobot servo calibration
-file invalidates the fit. Desk calibration never writes servo settings.
+for distinct leaders. Recalibrate once if you used the old follower-based
+mapping. Repeat after moving the surface relative to the base or changing
+the handle. Changing the LeRobot servo calibration file invalidates the
+fit. Desk calibration never writes servo settings.
 
-The mapper scales the fingertip midpoint's horizontal displacement from
-the pan axis by 2.6. Vertical distance is the shortest signed clearance
-of either hand part from the fitted plane. Negative readings target zero.
+The mapper measures horizontal displacement from the pan axis to the fixed
+handle frame and scales it by 2.6 to position the midpoint between the
+large claw's tips. Height comes from the rigid handle assembly's signed
+clearance above the fitted plane. Squeezing the trigger changes claw opening while both
+leader references stay fixed. The simulated wrist can move to compensate
+for the changing claw shape. Negative readings target zero.
 The first 20 mm map 1:1. The gain increases smoothly to 2.6 by 100 mm,
 so lifting from 100 to 110 mm adds 26 mm on the arm. Both planes extend
 indefinitely for mapping. The reference height is the playground table
@@ -97,9 +103,11 @@ Each control cycle reads all six homed positions together. LeRobot checks
 the saved calibration against the servos at connection. The servos already
 apply the homing offsets, so the angle from the calibration pose is
 `(reading − 2047) × 360° / 4095`, negated for reversed drive mode. Only
-the jaw uses the saved travel endpoints, as 0–100% open.
+the trigger uses the saved travel endpoints, as 0–100% open. The twin
+shows this fraction over the leader model's provisional 0–45° travel.
+The trigger angle estimate does not enter the desk fit.
 
-The [SO-101 model](https://github.com/TheRobotStudio/SO-ARM100/blob/141aea7bcac2744d92998e30268c413202a56f96/Simulation/SO101/so101_new_calib.urdf)
+The [SO-101 leader model](https://github.com/TheRobotStudio/SO-ARM100/blob/141aea7bcac2744d92998e30268c413202a56f96/Simulation/SO101/so101_leader_new_calib.urdf)
 defines the calibration pose. To align the upper arm, forearm, hand and jaw
 hinge, `so101.LIKE_ARM` gives these conversions (rounded to degrees here).
 The big arm copies its shoulder pan target to forearm roll, stopping at ±90°.

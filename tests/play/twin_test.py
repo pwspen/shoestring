@@ -123,7 +123,7 @@ class TwinTest(unittest.TestCase):
         at, _, high = self.twin.joints["shoulder_lift"]
         self.assertAlmostEqual(float(q[at]), float(high), places=5)
         at, _, _ = self.twin.joints["gripper"]
-        open_ = so101.JAW_OPEN
+        open_ = so101.TRIGGER_OPEN
         self.assertAlmostEqual(float(q[at]), open_, places=5)
 
     def test_logs_its_meshes_once_and_a_pose_per_body(self) -> None:
@@ -139,15 +139,20 @@ class TwinTest(unittest.TestCase):
         self.assertEqual(len(posed), m.body_count)
         self.assertTrue(all(call.args[0].startswith(ROOT + "/") for call in posed))
 
-    def test_fixed_tip_is_near_the_urdf_gripper_frame(self) -> None:
-        # The SO-101 fixed jaw mesh is turned over in its body's frame.
-        pose = dict.fromkeys(self.twin.joints, 0.0)
-        body_q = self.twin.pose(pose)
-        frame = self.twin.bodies.index(f"{ROOT}/gripper_frame_link")
-        tip = self.twin.tip(body_q)
-        self.assertLess(np.linalg.norm(tip - body_q[frame, :3]), 0.01)
-        pose["gripper"] = so101.JAW_OPEN
-        np.testing.assert_allclose(self.twin.tip(self.twin.pose(pose)), tip)
+    def test_trigger_moves_independently_of_handle_and_desk_contact(self) -> None:
+        twin = self.twin
+        pose = dict.fromkeys(twin.joints, 0.0)
+        handle, surface = twin.grip(pose)
+        bodies = twin.pose(pose).copy()
+        frame = twin.bodies.index(f"{ROOT}/handle_frame_link")
+        np.testing.assert_allclose(handle, bodies[frame, :3] - twin.axis)
+        self.assertAlmostEqual(twin.joints["gripper"][2], math.pi / 4, places=6)
+        pose["gripper"] = so101.TRIGGER_OPEN
+        opened, contact = twin.grip(pose)
+        np.testing.assert_allclose(opened, handle)
+        np.testing.assert_allclose(contact, surface)
+        trigger = twin.bodies.index(f"{ROOT}/trigger_link")
+        self.assertFalse(np.allclose(bodies[trigger], twin.pose(pose)[trigger]))
 
 
 if __name__ == "__main__":

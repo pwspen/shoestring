@@ -58,6 +58,11 @@ class DeskTest(unittest.TestCase):
             kin.return_value.grip.side_effect = [(None, s) for s in touches() * 2]
             with self.assertRaisesRegex(SystemExit, "calibrate-desk"):
                 desk.load(path)
+            old = desk.desk_path(path)
+            old.parent.mkdir(parents=True)
+            old.write_text('{"normal":[0,0,1],"offset":0}')
+            with self.assertRaisesRegex(SystemExit, "geometry changed"):
+                desk.load(path)
             main.calibrate_desk(["--leader-id", "bench", "--leader-port", "test"])
             self.assertEqual(create.call_args.args[0].id, "bench")
             self.assertEqual(enter.call_count, 12)

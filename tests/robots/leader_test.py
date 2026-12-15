@@ -53,7 +53,7 @@ class LeaderTest(unittest.TestCase):
         pose = leader.leader_pose(sample(512), cal)
         self.assertAlmostEqual(pose["shoulder_pan"], -512 * math.tau / 4095)
         self.assertAlmostEqual(pose["shoulder_lift"], 512 * math.tau / 4095)
-        self.assertAlmostEqual(pose["gripper"], 0.75 * so101.JAW_OPEN)
+        self.assertAlmostEqual(pose["gripper"], 0.75 * so101.TRIGGER_OPEN)
         with self.assertRaises(ValueError):
             leader.leader_pose(sample() | {"wrist_roll": float("nan")}, cal)
         cal["gripper"].range_min = cal["gripper"].range_max
@@ -170,7 +170,7 @@ class LeaderTest(unittest.TestCase):
                 q[twin.joints["shoulder_lift"][0]], -1000 * math.tau / 4095, places=5
             )
             self.assertAlmostEqual(
-                q[twin.joints["gripper"][0]], 0.25 * so101.JAW_OPEN, places=5
+                q[twin.joints["gripper"][0]], 0.25 * so101.TRIGGER_OPEN, places=5
             )
             dev.bus.sync_read.assert_called_once()
 

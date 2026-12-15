@@ -23,3 +23,8 @@ main = "robot.main:main"
 [build-system]
 requires = ["uv_build>=0.9,<0.12"]
 build-backend = "uv_build"
+
+[tool.uv]
+# exo.json's allow_deps exception: manifold3d 4.0.0 came out 2026-12-09, inside
+# the week-old cutoff exo resolves with.
+exclude-newer-package = { manifold3d = "2026-12-10T00:00:00Z" }

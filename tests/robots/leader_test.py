@@ -186,10 +186,10 @@ class LeaderTest(unittest.TestCase):
         # -88 degrees on the SO-101 would ask for 164 degrees of lift.
         dev.bus.sync_read.return_value = sample() | {"shoulder_lift": 1047}
 
-        def loop(bus, read, send, args, show, configure_play):
-            configure_play(Settings(60, 95, None, tip_trail=True, fade_time=2.5))
-            self.assertTrue(bus.play.tip_trail)
-            self.assertEqual(bus.play.twin_trail.seconds, 2.5)
+        def loop(bus, read, send, args, show, configure_overlays):
+            configure_overlays(Settings(60, 95, None, tip_trail=True, fade_time=2.5))
+            self.assertTrue(bus.overlays.tip_trail)
+            self.assertEqual(bus.play.handle.trail.seconds, 2.5)
             twin = bus.play.twin
             if twin is None:
                 self.skipTest("no SO-101 model")
@@ -237,8 +237,9 @@ class LeaderTest(unittest.TestCase):
             ConnectionError("unplugged"),
         ]
 
-        def loop(bus, read, send, args, show, configure_play):
-            self.assertIsNone(configure_play)
+        def loop(bus, read, send, args, show, configure_overlays):
+            configure_overlays(Settings(60, 95, None, reach_line=True))
+            self.assertTrue(bus.overlays.reach_line)
             self.assertTrue(bus.kinematic)  # as asked: no physics in this test
             _, target = read()
             self.assertAlmostEqual(target["elbow_flex.pos"], 73.83, delta=0.02)

@@ -6,13 +6,9 @@ import numpy as np
 import rerun as rr
 
 from robot.control.settings import Settings
+from robot.overlays import BLUE, TIP_DROP
 from robot.play.games import RADIUS
-from robot.play.playground import (
-    BLUE,
-    SPACING,
-    TIP_DROP,
-    Playground,
-)
+from robot.play.playground import SPACING, Playground
 from robot.robots import arm
 from robot.robots.arm import ArmSim
 
@@ -130,7 +126,7 @@ class PlaygroundTest(unittest.TestCase):
         assert play
         body_q, q = sim.state.body_q.numpy(), sim.state.joint_q.numpy()
         play.update(0.0, body_q, q)
-        play.tip_trail = True
+        play.configure(Settings(60, 95, None, tip_trail=True))
         moved = body_q.copy()
         moved[play.tip, 0] += 0.2  # 0.2 m in 0.1 s
         play.update(0.1, moved, q)
@@ -153,7 +149,7 @@ class PlaygroundTest(unittest.TestCase):
         sim = bus("kinematic")
         play = sim.play
         assert play
-        play.reach_line = play.tip_trail = True
+        play.configure(Settings(60, 95, None, tip_trail=True, reach_line=True))
         play.notes = ["hello"]
         body_q, q = sim.state.body_q.numpy(), sim.state.joint_q.numpy()
         play.update(0.0, body_q, q)
@@ -169,11 +165,11 @@ class PlaygroundTest(unittest.TestCase):
             [path for path in paths if not path.startswith("/model/so101")],
             [
                 "events",
+                "/model/play/reach",
+                "/model/play/reach/length",
                 "/model/play/trail",
                 "/model/play/speed",
                 "/model/play/target",
-                "/model/play/reach",
-                "/model/play/reach/length",
             ],
         )
         self.assertEqual(play.notes, [])
@@ -195,7 +191,7 @@ class PlaygroundTest(unittest.TestCase):
         sim = bus("kinematic")
         play = sim.play
         assert play
-        play.reach_line = True
+        play.configure(Settings(60, 95, None, reach_line=True))
         # Both stretched straight out level, the big arm turned 30 degrees.
         out = dict(
             CENTRE,

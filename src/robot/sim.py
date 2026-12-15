@@ -36,6 +36,8 @@ wp.config.log_level = wp.LOG_WARNING  # set before newton starts warp: no banner
 import newton
 import numpy as np
 
+from robot.control.settings import Settings
+from robot.overlays import ArmOverlays
 from robot.robots.robot import Robot
 from robot.stream import Rate
 
@@ -115,6 +117,11 @@ class SimBus:
         newton.eval_fk(self.model, self.model.joint_q, self.model.joint_qd, self.state)
         if play:
             play.settle(self.model, self.state)
+        self.overlays = (
+            play.overlays
+            if play
+            else ArmOverlays(robot.fingertips, self.model.body_label)
+        )
         # Without dynamics the props stay where they are: nothing to collide.
         self.pipeline = (
             newton.CollisionPipeline(self.model)
@@ -304,6 +311,12 @@ class SimBus:
             }.get(data_name, CONSTANT.get(data_name, 0))
         return values
 
+    def configure_overlays(self, settings: Settings) -> None:
+        if self.play:
+            self.play.configure(settings)
+        else:
+            self.overlays.configure(settings)
+
     def _play(self) -> None:
         if self.play:
             q = self.state.joint_q.numpy()
@@ -320,6 +333,9 @@ class SimBus:
         self._draw_extras()
         if self.play:
             self.play.draw()
+            readings = self.play.scalars()
+        else:
+            readings = self.overlays.frame(self.time, self.state.body_q.numpy())
         # Without dynamics there are no torques or deflections to draw.
         dynamic = () if self.kinematic else self.joints
         for i, joint in enumerate(dynamic):
@@ -332,7 +348,7 @@ class SimBus:
             if joint.actuator.stiffness is not None:
                 deflection = math.degrees(self.deflection[i])
                 self.viewer.log_scalar(f"deflection/{joint.name}", deflection)
-        scalars = self.scalars() | (self.play.scalars() if self.play else {})
+        scalars = self.scalars() | readings
         for name, value in scalars.items():
             self.viewer.log_scalar(name, value)
         self.viewer.log_scalar("sim/step_ms", self.step_ms)

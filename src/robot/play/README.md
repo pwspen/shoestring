@@ -5,8 +5,8 @@ about and games for the fingertip, see [play.md](play.md).
 
 - `scene.py`: the bodies (floor, pedestal, table, block towers, a ball) and
   which robot parts collide with them.
-- `games.py`: the trail, the targets and an arm's reach, plain numbers with
-  no physics.
+- `games.py`: target scoring, independent of physics. Reach and motion
+  use the [shared viewer overlays](../viewer.md#overlays).
 - `twin.py`: the SO-101 drawn beside the robot from leader or robot angles.
 - `playground.py`: what `SimBus` calls. It builds the scene into the model,
   scores every read and draws the frame.

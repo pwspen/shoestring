@@ -17,6 +17,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from robot.overlays import ArmOverlays
 from robot.readouts import blueprint
 from robot.robots.robot import Robot
 from robot.service import Service, running, state_file
@@ -149,6 +150,7 @@ class Pose:
         self.robot, self.viewer = robot, viewer
         self.model = robot.model(0.0, False, "cpu")
         self.state = self.model.state()
+        self.overlays = ArmOverlays(robot.fingertips, self.model.body_label)
         self.q = self.model.joint_q.numpy().astype(float)
         self._eval_fk = newton.eval_fk
         viewer.set_model(self.model)
@@ -161,8 +163,11 @@ class Pose:
                 self.q[i] = joint.to_angle(position)
         self.model.joint_q.assign(self.q)
         self._eval_fk(self.model, self.model.joint_q, self.model.joint_qd, self.state)
-        self.viewer.begin_frame(float(snapshot["t"]))
+        t = float(snapshot["t"])
+        self.viewer.begin_frame(t)
         self.viewer.log_state(self.state)
+        for name, value in self.overlays.frame(t, self.state.body_q.numpy()).items():
+            self.viewer.log_scalar(name, value)
         for joint in self.robot.joints:
             load = joints.get(joint.name, {}).get("load")
             if load is None:

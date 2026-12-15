@@ -5,7 +5,7 @@
 
 /**
  * @typedef {{ t: number, hz: number, errors: number,
- *   joints: Record<string, unknown>, playground?: boolean, settings?: Settings }} Snapshot
+ *   joints: Record<string, unknown>, settings?: Settings }} Snapshot
  * @typedef {{ state: "stopped" | "starting" | "running" | "stopping" | "crashed",
  *   pid: number | null, exit_code: number | null, log?: string[] }} Process
  * @typedef {Partial<Snapshot> & { process?: Process | null }} Message
@@ -42,10 +42,10 @@ document.head.insertAdjacentHTML(
   label { display: block; margin-bottom: 12px; }
   label input { width: 64px; margin: 0 4px 0 8px; background: #1b1b1b; color: #ddd;
                 border: 1px solid #333; border-radius: 4px; padding: 3px 6px; }
-  .play label { display: inline-block; margin-right: 14px; }
-  .play input[type=checkbox] { width: auto; margin: 0 6px 0 0; accent-color: #538cff; }
-  .play small { display: block; color: #aaa; }
-  .play output { color: ${ALARM}; }
+  .overlays label { display: inline-block; margin-right: 14px; }
+  .overlays input[type=checkbox] { width: auto; margin: 0 6px 0 0; accent-color: #538cff; }
+  .overlays small { display: block; color: #aaa; }
+  .overlays output { color: ${ALARM}; }
   label small { display: block; color: #888; font-size: 12px; margin-top: 3px; }
   button { background: #2a5bd7; color: #fff; border: 0; border-radius: 4px;
            padding: 6px 16px; font: inherit; cursor: pointer; }
@@ -65,8 +65,8 @@ document.body.innerHTML = `
   <pre class=log></pre>
   <div class=explain>The view on the left is rerun's: each servo's load, its
     limits and readings are entities you can show, hide and rearrange there.</div>
-  <section class=play hidden>
-    <h2>Playground</h2>
+  <section class=overlays hidden>
+    <h2>Overlays</h2>
     <label><input name=reach_line type=checkbox>Reach line</label>
     <label><input name=tip_trail type=checkbox>Tip trail</label>
     <label>Fade time<input name=fade_time type=number min=0.1 max=10 step=any required>s</label>
@@ -158,14 +158,14 @@ function renderLog() {
 	if (scrolled) log.scrollTop = log.scrollHeight;
 }
 
-const play = /** @type {HTMLElement} */ (document.querySelector(".play"));
-const overlays = play.querySelectorAll("input");
-const playError = /** @type {HTMLElement} */ (play.querySelector("output"));
+const panel = /** @type {HTMLElement} */ (document.querySelector(".overlays"));
+const overlays = panel.querySelectorAll("input");
+const overlayError = /** @type {HTMLElement} */ (panel.querySelector("output"));
 
-function fillPlayground() {
-	play.hidden = !snapshot?.playground || !process;
+function fillOverlays() {
+	panel.hidden = !snapshot?.settings || !process;
 	const settings = snapshot?.settings;
-	if (play.hidden || !settings) return;
+	if (panel.hidden || !settings) return;
 	for (const field of overlays) {
 		if (field.disabled) continue;
 		if (field.name === "fade_time") {
@@ -190,7 +190,7 @@ for (const field of overlays) {
 		field.disabled = true;
 		const result = await updateSettings({ [field.name]: value });
 		field.disabled = false;
-		playError.textContent = result.error ?? "";
+		overlayError.textContent = result.error ?? "";
 	});
 }
 
@@ -306,13 +306,13 @@ events.onmessage = (/** @type {MessageEvent} */ event) => {
 	}
 	renderStatus();
 	renderLog();
-	fillPlayground();
+	fillOverlays();
 	fillForm();
 };
 events.onerror = () => {
 	connected = false;
 	process = null;
-	fillPlayground();
+	fillOverlays();
 	renderStatus();
 };
 setInterval(renderStatus, 1000);

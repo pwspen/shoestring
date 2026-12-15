@@ -205,7 +205,7 @@ def control_loop(
     send: Send,
     args: argparse.Namespace,
     show: Show | None = None,
-    configure_play: Callable[[Settings], None] | None = None,
+    configure_overlays: Callable[[Settings], None] | None = None,
 ) -> None:
     """Each cycle: `read` position and leader target, limit, `send` the goal.
 
@@ -241,12 +241,11 @@ def control_loop(
                 else {GRIPPER: current.grip_limit / 100}
             )
             limiter.stall_time = current.stall_time
-            if configure_play:
-                configure_play(current)
+            if configure_overlays:
+                configure_overlays(current)
             position, target = read()
             goal = send(limiter.limit(position, target, telemetry.joints, dt))
             snapshot = telemetry.poll(position, target, goal, limiter.holds)
-            snapshot["playground"] = configure_play is not None
             snapshot["settings"] = current.to_dict()
             if show:
                 show(snapshot)
@@ -273,8 +272,11 @@ def teleop(args: argparse.Namespace) -> None:
         )
     viewer = open_viewer(args)
     show: Show | None = None
+    configure_overlays = None
     if viewer:
         pose, readouts = Pose(robot, viewer), Readouts()
+
+        configure_overlays = pose.overlays.configure
 
         def both(snapshot: dict[str, Any]) -> None:
             pose.show(snapshot)  # first: it sets the frame's time
@@ -284,7 +286,7 @@ def teleop(args: argparse.Namespace) -> None:
 
     try:
         with robot.live(args) as (bus, read, send):
-            control_loop(bus, read, send, args, show)
+            control_loop(bus, read, send, args, show, configure_overlays)
     finally:
         if viewer:
             viewer.close()
@@ -335,7 +337,7 @@ def sim(args: argparse.Namespace) -> None:
                 bus.send,
                 args,
                 show,
-                configure_play=bus.play.configure if bus.play else None,
+                configure_overlays=bus.configure_overlays,
             )
         finally:
             if viewer:

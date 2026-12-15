@@ -3,6 +3,7 @@ from unittest import mock
 
 from newton.solvers import SolverKamino
 
+from robot.control.settings import Settings
 from robot.play.playground import Playground
 from robot.robots import arm
 from robot.sim import SimBus, sweep
@@ -61,7 +62,43 @@ class SimBusTest(unittest.TestCase):
         bus.read()
         viewer.log_state.assert_called_once_with(bus.state)
         logged = {call.args[0] for call in viewer.log_scalar.call_args_list}
-        self.assertEqual(logged, {"sim/step_ms", "rate/control"})
+        self.assertEqual(
+            logged, {"sim/step_ms", "rate/control", "tip/speed", "tip/fastest"}
+        )
+
+    def test_overlays_draw_without_a_playground(self) -> None:
+        from robot.robots import so100
+
+        for robot in (arm.ROBOT, so100.ROBOT):
+            with self.subTest(robot=robot.name):
+                try:
+                    bus = SimBus(robot, viewer=mock.Mock(), solver="kinematic")
+                except OSError as error:
+                    self.skipTest(str(error))
+                self.assertIsNone(bus.play)
+                bus.configure_overlays(
+                    Settings(
+                        60, 95, None, reach_line=True, tip_trail=True, fade_time=0.25
+                    )
+                )
+                with (
+                    mock.patch("robot.overlays.due", return_value=True),
+                    mock.patch("robot.overlays.rr.log") as log,
+                ):
+                    bus.read()
+                    bus.step(0.125)
+                    bus.read()
+                paths = {c.args[0] for c in log.call_args_list}
+                self.assertTrue(
+                    {
+                        "/model/overlays/reach",
+                        "/model/overlays/trail",
+                        "/model/overlays/speed",
+                    }
+                    <= paths
+                )
+                self.assertFalse(any(p.startswith("/model/play") for p in paths))
+                self.assertEqual(bus.overlays.trail.seconds, 0.25)
 
     def test_lox_is_kaminos_lox_backend_stepping_two_milliseconds(self) -> None:
         bus = SimBus(arm.ROBOT, solver="lox")

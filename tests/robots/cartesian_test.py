@@ -85,8 +85,8 @@ class CartesianTest(unittest.TestCase):
         except OSError as error:
             self.skipTest(str(error))
 
-        def loop(bus, read, send, args, show, configure_play):
-            configure_play(main.initial_settings(args))
+        def loop(bus, read, send, args, show, configure_overlays):
+            configure_overlays(main.initial_settings(args))
             play = bus.play
             previous = None
             # Approach the desk, then touch across the workspace at two pitches
@@ -129,7 +129,10 @@ class CartesianTest(unittest.TestCase):
                 if approach <= i < contact_end:
                     self.assertLess(abs(values["play/leader_mm"]), 1.0)
                 actual = (
-                    point(play.body_q[play.other], np.array(play.place.other_tip[1]))
+                    point(
+                        play.body_q[play.other],
+                        np.array(play.robot.fingertips.other_tip[1]),
+                    )
                     + play.tip_at(play.body_q)
                 ) / 2
                 np.testing.assert_allclose(

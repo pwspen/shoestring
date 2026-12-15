@@ -9,6 +9,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import numpy as np
+
 from robot.robots import arm, so100
 from robot.service import describe
 from robot.viewer import Pose, follow_service, rerun_address
@@ -79,7 +81,13 @@ class PoseTest(unittest.TestCase):
     def test_live_load_uses_stall_torque_for_all_six_servos(self) -> None:
         viewer = mock.Mock()
         with mock.patch("newton.eval_fk"):
-            robot = mock.Mock(joints=so100.ROBOT.joints)
+            robot = mock.Mock(
+                joints=so100.ROBOT.joints, fingertips=so100.ROBOT.fingertips
+            )
+            robot.model.return_value.body_label = ["jaw", "gripper"]
+            robot.model.return_value.state.return_value.body_q.numpy.return_value = (
+                np.zeros((2, 7))
+            )
             pose = Pose(robot, viewer)
             joints = {j.name: {"load": -50.0, "torque_limit": 30} for j in robot.joints}
             pose.show({"t": 1.0, "joints": joints})

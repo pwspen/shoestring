@@ -36,6 +36,25 @@ isn't the service's, so its one link is the dashboard's.
 The stream is flushed every 8 ms (`FLUSH_TICK`) instead of rerun's default
 200 ms, which is what made it look laggy.
 
+## Overlays
+
+The dashboard offers these controls in live teleoperation and every
+simulation, including the [playground](play/play.md#overlays). Both toggles
+start off. Changes apply immediately and survive Restart.
+
+- **Reach line** draws a green line at base level from the pan axis toward
+  the farthest joint or jaw tip in the horizontal plane. Its length appears
+  under the base.
+- **Tip trail** draws the moving jaw tip's path in blue, fading with age.
+  The label under the base shows current and maximum speed in m/s.
+- **Fade time** sets the path duration and maximum speed window together
+  (0.1–10 seconds, default 1). Increasing it reveals earlier motion.
+
+The live view uses reported follower positions and sample timestamps.
+Simulation uses the simulated poses and clock. The speed series keep
+recording with the trail off as `tip/speed` and `tip/fastest`, or
+`play/speed` and `play/fastest` in the playground.
+
 ## The service
 
 `exo.json` declares a `rerun` service, the `rerun` task in `mise.toml`, which

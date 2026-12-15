@@ -2,7 +2,8 @@
 
 One description per robot, shared by every mode: `uv run main teleop|sim
 --robot NAME`. `robot.py` says what a description is (joints in dashboard
-units, the actuator behind each, a Newton model, a live connection where the
+units, the actuator behind each, a Newton model, fingertip and pan-axis
+locations for [overlays](../viewer.md#overlays), a live connection where the
 hardware exists, a `SimBus` subclass for forces beyond the motors, where
 `sim --play` puts its props); `__init__` loads one by name.
 

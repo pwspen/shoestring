@@ -25,7 +25,7 @@ from robot.robots.damping import (
     Inertia,
     damping_matrix,
 )
-from robot.robots.robot import Actuator, Extra, Joint, Play, Robot
+from robot.robots.robot import Actuator, Extra, Fingertips, Joint, Play, Robot
 from robot.sim import KP, SimBus
 
 ARM = spec.load()
@@ -75,9 +75,6 @@ def limit_targets(goal: dict[str, float]) -> dict[str, float]:
 # the table under the hand's reach at the range centres.
 PLAY = Play(
     collide=("forearm", "carrier", "hand", "jaw", "opposite"),
-    tip="jaw",
-    tip_at=ARM.claw_tip,
-    other_tip=("opposite", (ARM.claw_tip[0], ARM.claw.offset, 0.0)),
     floor=-0.75,
     table=(0.8, 0.0, -0.35),
     twin=(0.0, -0.7, 0.0),  # level with the base, to its right
@@ -339,6 +336,11 @@ ROBOT = Robot(
     "arm",
     joints(ARM),
     model,
+    fingertips=Fingertips(
+        tip="jaw",
+        tip_at=ARM.claw_tip,
+        other_tip=("opposite", (ARM.claw_tip[0], ARM.claw.offset, 0.0)),
+    ),
     sim=ArmSim,
     solver="lox",
     play=PLAY,

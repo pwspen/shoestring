@@ -26,7 +26,7 @@ from serial.tools import list_ports
 
 from robot.control.gripper import overshoot
 from robot.robots import so_arm
-from robot.robots.robot import DEG, Actuator, Extra, Joint, Loop, Robot
+from robot.robots.robot import DEG, Actuator, Extra, Fingertips, Joint, Loop, Robot
 
 if TYPE_CHECKING:
     import newton
@@ -223,4 +223,18 @@ def live(args: argparse.Namespace) -> Iterator[Loop]:
         follower.disconnect()
 
 
-ROBOT = Robot("so100", JOINTS, model, live=live, prepare=resolve_ports)
+# Distal ends of Moving_Jaw.stl and Fixed_Jaw.stl in the pinned URDF.
+# Project shoulder_pan's origin down to the base plane.
+ROBOT = Robot(
+    "so100",
+    JOINTS,
+    model,
+    fingertips=Fingertips(
+        tip="jaw",
+        tip_at=(-0.010, -0.082, 0.0),
+        other_tip=(HAND, (0.010, -0.106375, 0.0)),
+        axis=(0.0, -0.0452, 0.0),
+    ),
+    live=live,
+    prepare=resolve_ports,
+)

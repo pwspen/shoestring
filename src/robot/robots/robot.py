@@ -71,15 +71,22 @@ class Play:
     """Where the sim's playground (robot.play) goes for this robot, in m."""
 
     collide: tuple[str, ...]  # bodies that hit the props; the rest pass through
-    tip: str  # the body the fingertip is on
-    tip_at: tuple[float, float, float]  # the fingertip in that body's frame
     floor: float  # z of the floor; the base stands on a pedestal down to it
     table: tuple[float, float, float]  # centre of the table's top surface
     # Where the SO-101 twin stands for scale (its base),
     # on a pedestal of its own; None draws none.
     twin: tuple[float, float, float] | None = None
+
+
+@dataclass(frozen=True)
+class Fingertips:
+    """Jaw landmarks in local body frames and the pan axis at base level."""
+
+    tip: str  # the body the fingertip is on
+    tip_at: tuple[float, float, float]  # the fingertip in that body's frame
     # A second fingertip counts toward reach only, never game scoring.
     other_tip: tuple[str, tuple[float, float, float]] | None = None
+    axis: tuple[float, float, float] = (0.0, 0.0, 0.0)
 
 
 Read = Callable[[], tuple[dict[str, float], dict[str, float]]]
@@ -105,6 +112,7 @@ class Robot:
     name: str
     joints: tuple[Joint, ...]
     model: Model
+    fingertips: Fingertips
     live: Live | None = None  # connects the hardware; None while it has no driver
     sim: type[SimBus] | None = None  # a SimBus subclass adding the robot's own forces
     # Runs in the terminal before the loop is put under the supervisor, where

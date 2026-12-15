@@ -110,6 +110,8 @@ class Drive:
     crank_discs: tuple[tuple[str, int], ...]
     crank_stacks: tuple[tuple[float, float], tuple[float, float]]
     fork_stacks: tuple[tuple[float, float], tuple[float, float]]
+    fork_window: Vec
+    fork_bolts: tuple[float, float]
     material: str = "carbon"
     rod_grade: str = ""  # stock grade for purchasing
 

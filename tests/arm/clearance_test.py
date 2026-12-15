@@ -7,9 +7,9 @@ from robot.arm import catalog, clearance, hubs, parts, spec
 ARM = spec.load()
 
 
-def with_crank_min(degrees):
+def with_drive(**changes):
     joints = tuple(
-        replace(j, drive=replace(j.drive, crank_min=degrees)) if j.drive else j
+        replace(j, drive=replace(j.drive, **changes)) if j.drive else j
         for j in ARM.joints
     )
     return replace(ARM, joints=joints)
@@ -28,6 +28,44 @@ class LinkageTest(unittest.TestCase):
         self.assertGreater(gaps["A pin to clamp"], 10)
         # The larger one-piece sleeve now sets the clamp envelope.
         self.assertAlmostEqual(gaps["bridge to clamp"], 14.27, places=2)
+
+    def test_fork_ties_clear_core_and_passing_rod(self):
+        gaps = clearance.sweep(ARM)
+        self.assertAlmostEqual(gaps["fork sleeve to core"], 1.03125)
+        self.assertGreater(gaps["fork sleeve to upper arm"], 13)
+        self.assertAlmostEqual(gaps["rod to opposite pins"], 1.23125)
+        # The A nut clears, but the untrimmed tip would hit the negative B rod.
+        long = with_drive(fork_bolts=(0.110, 0.155))
+        self.assertAlmostEqual(clearance.sweep(long)["rod to opposite pins"], -1.76875)
+
+        short = with_drive(fork_bolts=(0.106, 0.155))
+        with self.assertRaisesRegex(spec.SpecError, "locknut"):
+            parts.assembly(short, closed=True)
+
+    def test_fork_window_web(self):
+        # Check the tangent lines of the convex outline and the finished seat.
+        bearing = catalog.load().bearings["688"]
+        for tapped in (False, True):
+            ear = hubs.fork_sheet(ARM, hubs.layout(ARM), tapped=tapped)
+            window = next(h for h in ear.holes if h.kind == "plain")
+            x, z = window.at
+            radius = window.diameter / 2
+            self.assertAlmostEqual(
+                math.hypot(x, z) - radius - bearing.outer / 2, 0.0085
+            )
+            for h in ear.holes:
+                if h != window:
+                    self.assertGreater(
+                        math.dist(h.at, window.at) - radius - h.diameter / 2,
+                        ear.thickness,
+                    )
+            for segment in ear.segments():
+                if segment[0] == "line":
+                    _, a, b = segment
+                    distance = (
+                        (b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0])
+                    ) / math.dist(a, b)
+                    self.assertGreater(distance - radius, ear.thickness)
 
     def test_axle_envelope_includes_retention(self):
         gaps = clearance.sweep(ARM)
@@ -50,7 +88,7 @@ class LinkageTest(unittest.TestCase):
 
     def test_fold_requires_shoulder_clearance(self):
         # Removing the stop reintroduces the known full-fold contacts.
-        unrestricted = with_crank_min(-235)
+        unrestricted = with_drive(crank_min=-235)
         low = clearance.sweep(unrestricted, lift=36)
         self.assertLess(low["forearm to pan at 36° lift"], 0)
         self.assertLess(low["forearm to turret base at 36° lift"], 0)
@@ -120,7 +158,7 @@ class LinkageTest(unittest.TestCase):
 
     def test_extending_crank_travel_runs_the_eye_into_the_neck(self):
         # B points 46° down. Its outer eye is beside the straight leg.
-        gaps = clearance.sweep(with_crank_min(-116))
+        gaps = clearance.sweep(with_drive(crank_min=-116))
         radial = 63.5 * math.cos(math.radians(46)) - 38 - 9
         self.assertAlmostEqual(gaps["B eye to turret side"], radial)
         self.assertLess(gaps["B eye to turret side"], 0)
@@ -141,9 +179,18 @@ class LinkageTest(unittest.TestCase):
         self.assertEqual(len(lugs), 4)
         self.assertEqual(len({pin.at[1] for pin in pins}), 4)
         layout = hubs.layout(ARM)
-        for plate in (hubs.crank_sheet, hubs.ring_sheet, hubs.fork_sheet):
+        for plate in (hubs.crank_sheet, hubs.ring_sheet):
             holes = {hole.at for hole in plate(ARM, layout).holes if hole.kind == "tap"}
             self.assertEqual(holes, set(ARM.drive.pins))
+        for tapped in (False, True):
+            sheet = hubs.fork_sheet(ARM, layout, tapped=tapped)
+            holes = [h for h in sheet.holes if h.at in ARM.drive.pins]
+            self.assertEqual(len(holes), 2)
+            for hole in holes:
+                self.assertEqual(hole.kind, "clearance")
+                self.assertAlmostEqual(
+                    hole.diameter, catalog.load().bolts["m6"].clearance
+                )
         for pin, lug in zip(pins, lugs):
             self.assertEqual(pin.child, lug.parent)
             self.assertEqual(pin.at[::2], lug.child_at[::2])
@@ -167,7 +214,7 @@ class LinkageTest(unittest.TestCase):
         # The ribbed hand shifts the ideal phase slightly ahead of the
         # existing crank eye. Keep track of the residual with that eye.
         phase = math.degrees(math.atan2(z, x))
-        self.assertAlmostEqual(phase - ARM.arm.anchor_angle, 0.17, delta=0.01)
+        self.assertAlmostEqual(phase - ARM.arm.anchor_angle, 0.14, delta=0.01)
 
         # Independent check via the potential energy of all moving bodies.
         def height(angle, point):

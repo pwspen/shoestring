@@ -58,10 +58,43 @@ The rod stock bore gives M3 about 0.82 mm radial play. Fixture the ears
 while tightening and verify the joint resists shear without slip. Resolve
 lateral location and roll bearing seats before loading the core.
 
-Each sleeve has a 1.651 mm wall and 32.61 mm² section. At an illustrative
+Each M3 core sleeve has a 1.651 mm wall and 32.61 mm² section. At an illustrative
 500 N per screw, average compression is about 15 MPa and elastic shortening
 about 0.012 mm over 54 mm assuming E = 69 GPa. Verify thread strength,
 actual material, seating and local indentation before choosing a torque.
+
+## Fork through-bolts
+
+Each pair of rod ends shares one M6 bolt. Both ears have Ø6.6 mm clearance
+holes. The head sits on +y and a 6 mm tall locknut sits on −y. Match two
+more 54 mm sleeves to the four core sleeves and [drill only these two](cut-jig.md)
+to Ø6.2 mm. Seat the ends on the flat ears. Check that all six sleeves
+bear evenly and the ears stay parallel with the balls clamped.
+
+The drilled sleeves have 0.869 mm walls and 19.29 mm² of section. The
+concentric land at each Ø6.6 mm hole is only 0.669 mm wide (15.27 mm²).
+At an illustrative 500 N each, expect 26 MPa bulk compression, 33 MPa
+average face pressure and 0.020 mm shortening. Offset, burrs and drill
+wander can reduce contact. Check actual preload and indentation.
+
+**Hold both bolts for McMaster verification.** Dimensions below are mm
+from under the head. The smooth portion must reach through the far ball
+and the thread runout must end before the locknut. Verify actual shank fit,
+strength grade, thread length, nut height and end clearance before ordering.
+
+| Pair | Smooth through | Full thread by | Finished length | Beyond locknut |
+|---|---:|---:|---:|---:|
+| A | 95.2 | 98.7 | 107 | 2.3 |
+| B | 140.7 | 146.7 | 155 | 2.3 |
+
+A 110 mm finished A bolt would overlap the B rod by 1.77 mm. Check the
+assembled stack for at least two exposed pitches and sweep both ends.
+The nominal lengths leave only 0.3 mm beyond that engagement allowance.
+
+Each ear has a Ø35 mm through-cut centred 34 mm above the pivot. Together
+they save about 33 g, keeping the bare lift moment below 7.5 N·m.
+The web to the finished Ø16 bearing seat is 8.5 mm. Verify ear stiffness
+and fatigue at the cutout and bolt holes before loading.
 
 ## Buying and assembly
 
@@ -91,9 +124,9 @@ actual material, seating and local indentation before choosing a torque.
    nominal 5 mm blind hole leaves 1.0 mm on the crank and 1.55 mm on the lift.
 4. Fit the fork and offset core. Use the stacks below on **each** side.
    Fork A uses the crank B stack. For fork B trim the plate-side
-   sleeve from 30 to 25 mm and the head-side sleeve from 9 to 6 mm.
+   sleeve from 30 to 25 mm and the outer sleeve from 9 to 6 mm.
    Keep both faces square and match each pair.
-   Values are millimetres along the 6 mm shoulder. Put the half-millimetre
+   Stack lengths are in millimetres. Put the half-millimetre
    shims against the ball. The 9 mm inner ball is clamped between the two
    stacks. Check that tightening clamps the ball without binding the housing.
 5. Fixture the crank parallel to the forearm at mid travel. Set all four
@@ -103,14 +136,14 @@ actual material, seating and local indentation before choosing a torque.
    hand unloaded through both crossings. Binding or a pin that needs force
    means the linkage needs adjustment.
 
-| Position | Plate to ball | Ball to head | Shoulder length |
+| Position | Plate to ball | Ball to head or nut | Crank shoulder length |
 |---|---:|---:|---:|
 | Crank A | 2 + 0.5 | 0.5 | 12 |
 | Crank B | 3 + 0.5 | 3 + 0.5 | 16 |
-| Fork A | 3 + 0.5 | 3 + 0.5 | 16 |
-| Fork B | 25 | 6 | 40 |
+| Fork A | 3 + 0.5 | 3 + 0.5 | — |
+| Fork B | 25 | 6 | — |
 
-**Thread tips must finish flush** where they face a passing rod. The
+**Crank thread tips must finish flush** where they face a passing rod. The
 catalogue shoulder bolt has 9.5 mm of M5 thread in 6.35 mm plate.
 Source a suitable short thread or finish it flush and check engagement.
 The nominal 3.15 mm protrusion can foul the A rod at the B crank pin.
@@ -126,18 +159,18 @@ The ideal pinned Euler load is ≈ 451 N (69 GPa, 510 mm column). Include
 spring and dynamic torque, misalignment and preload when sizing. Motor
 torque alone does not bound the internal load.
 
-**The long fork B pin needs a strength check.** A 29.5 mm cantilever carrying
+**The fork B bolt needs a strength check.** A 29.5 mm cantilever carrying
 118 N gives 3.48 N·m at the ear, about 164 MPa nominal bending on a bare
-6 mm shank. At an unsupported 4 mm thread root the same calculation gives
-≈ 554 MPa. Verify sleeve clamping, preload, aluminium thread strength,
-fatigue and bending under reversal before powered testing. Do not assume
-the sleeve carries the moment without testing. The solver has rigid pins.
+6 mm shank. The through-bolt still carries that outboard load. Check
+sleeve clamping, preload, fatigue and bending under reversal before
+powered testing. Do not assume the sleeve carries the moment without testing. The solver has rigid pins.
 
 One rod including ends and nuts is ≈ 98 g. Four use 1.872 m of tube before
 kerf. Two VXB packs at the observed $19.99 price total **$39.98** before
 shipping and tax. The second pair adds one pack and 0.936 m of tube at
-this cut length. Budget separately for eight shoulder bolts, sleeves,
-shims, jam nuts, LH tap, bridge and sheet work. The [shoulder stacks](arm.md#brackets-and-assembly)
+this cut length. Budget separately for four crank shoulder bolts, two M6
+fork bolts, locknuts, sleeves, shims, jam nuts, LH tap, bridge and sheet
+work. The [shoulder stacks](arm.md#brackets-and-assembly)
 use six journal discs and two crank discs including the shim. At the
 rough $3–15 per flat part these eight pieces could cost $24–120. Confirm
 pricing and availability for the 4 mm and 0.8 mm stock separately.
@@ -178,7 +211,9 @@ through travel.
 | Rod to elbow axle ends | 2.38 |
 | Servo body to forearm tube | 2.05 |
 | B rod to turret side | 2.86 |
-| Rod to opposite pins | 3.03 |
+| Rod to opposite pins | 1.23 |
+| Fork tie sleeve to printed core | 1.03 |
+| Fork tie sleeves to upper arm and clamp hardware | 13.40 |
 | Servo roll envelope to upper arm | 3.32 |
 | Crank outline to base, lowest pad over travel | 3.88 |
 | Bridge to shoulder mounts | 4.14 |

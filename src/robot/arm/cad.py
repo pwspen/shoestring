@@ -365,10 +365,10 @@ def bom(arm: Arm) -> str:
     support = layout.end_clamp.support
     bodies, _ = parts.assembly(arm, closed=True)
     sleeves = Counter(
-        s.size[2]
+        (s.name.endswith("_cross"), s.size[2])
         for solids in bodies.values()
         for s in solids
-        if s.name.endswith("_support")
+        if s.name.endswith(("_support", "_cross"))
     )
     od, bore = arm.drive.rod
     lines += [
@@ -378,12 +378,17 @@ def bom(arm: Arm) -> str:
         "| Sleeve | Qty | Rough cut (mm) | Finished (mm) |",
         "|---|---:|---:|---:|",
     ]
-    for label, length in (
-        ("Tube clamps", support.length),
-        ("Elbow core", arm.arm.core_sleeve),
+    for label, length, drilled in (
+        ("Tube clamps", support.length, False),
+        ("Elbow core", arm.arm.core_sleeve, False),
+        (
+            f"Fork ties, drill Ø{stock.spacers['m6'].bore * MM:g} mm",
+            arm.arm.core_sleeve,
+            True,
+        ),
     ):
         lines.append(
-            f"| {label} | {sleeves[length]} | {(length + arm.arm.cut_allowance) * MM:g} | {length * MM:g} |"
+            f"| {label} | {sleeves[drilled, length]} | {(length + arm.arm.cut_allowance) * MM:g} | {length * MM:g} |"
         )
     lines += [
         "",
@@ -401,6 +406,12 @@ def bom(arm: Arm) -> str:
         (
             f"Match the four core sleeves. Finish the printed passages to Ø{(od + arm.arm.sleeve_clearance) * MM:g} mm. "
             f"Check PETG clearance on both faces after tightening ({arm.arm.core_relief * MM:g} mm nominal relief per face)."
+        ),
+        "",
+        (
+            "**HOLD M6 fork ties.** Bolt lengths below are finished envelopes. Verify McMaster grip, "
+            "thread runout, nut engagement and tip clearance. Match both drilled sleeves to the four "
+            "core sleeves. Check sleeve seating, ear strength and bolt bending before loading."
         ),
         "",
         (

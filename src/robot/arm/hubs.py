@@ -424,7 +424,7 @@ def fork_sheet(arm: Arm, L: Layout, *, tapped: bool = False) -> Sheet:
     c, g = cat.load(), arm.arm
     sheet = c.sheets[g.sheet]
     b = c.bearings["688"]
-    m3, m5 = c.bolts["m3"], c.bolts["m5"]
+    m3, m6 = c.bolts["m3"], c.bolts["m6"]
     bolts = tuple(
         Hole(p, m3.tap_drill, "tap", "M3 tapped: core bolt")
         if tapped
@@ -434,11 +434,15 @@ def fork_sheet(arm: Arm, L: Layout, *, tapped: bool = False) -> Sheet:
     holes = (
         Hole((0.0, 0.0), c.seat(sheet, b), "seat", "ream 16 H7, 688"),
         *(
-            Hole(p, m5.tap_drill, "tap", "M5 tapped: rod-end pin")
+            Hole(p, m6.clearance, "clearance", "M6 rod through-bolt")
             for p in arm.drive.pins
         ),
-    ) + bolts
-    return Sheet("fork_ear_tapped" if tapped else "fork_ear", g.sheet, sheet.thickness, arm.materials[sheet.material].density, *wrap(holes, g.edge),
+    )
+    x, z, diameter = arm.drive.fork_window
+    window = Hole((x, z), diameter, "plain", "fork lightening hole")
+    outline = wrap(holes + bolts, g.edge)
+    holes += (window,) + bolts
+    return Sheet("fork_ear_tapped" if tapped else "fork_ear", g.sheet, sheet.thickness, arm.materials[sheet.material].density, *outline,
                  holes=holes, note="-y, tap four M3 core holes" if tapped else "+y, four M3 clearance holes")  # fmt: skip
 
 
@@ -674,8 +678,12 @@ def _m3_screw(prefix: str, seat: Vec, end: float, mass: float) -> list[Solid]:
     return [with_mass(head, bolt.head_mass), with_mass(shank, mass - bolt.head_mass)]
 
 
-def _sleeve(arm: Arm, name: str, x: float, z: float, length: float) -> Solid:
-    outer, bore = arm.drive.rod
+def _sleeve(
+    arm: Arm, name: str, x: float, z: float, length: float, *, bore: float | None = None
+) -> Solid:
+    outer, stock_bore = arm.drive.rod
+    if bore is None:
+        bore = stock_bore
     material = arm.drive.material
     return Solid(
         name,
@@ -974,6 +982,68 @@ def _cut_stock(
     return Item(f"{kind} m6 x {stock:.3f}", qty, where)
 
 
+def _fork_tie(arm: Arm, i: int, grip: float) -> Build:
+    """One head at +y, a continuous M6 through both balls and a nut at -y."""
+    c = cat.load()
+    bolt = c.bolts["m6"]
+    bore = c.spacers["m6"].bore
+    od, stock_bore = arm.drive.rod
+    if not stock_bore < bolt.diameter < bore < od or bolt.clearance >= od:
+        raise SpecError(
+            "fork tie needs drillable stock with a bearing land on each ear"
+        )
+    if bolt.diameter != c.rod_ends["pos6"].bore:
+        raise SpecError("fork bolt must fit the rod-end balls")
+    length = arm.drive.fork_bolts[i]
+    if length < grip + bolt.nyloc + 2 * bolt.pitch:
+        raise SpecError("fork bolt must reach two pitches beyond the locknut")
+    x, z = arm.drive.pins[i]
+    prefix = f"pin{i}_"
+    seat = grip / 2
+    head = Solid(
+        prefix + "head",
+        "cylinder",
+        (bolt.head[0] / 2, bolt.head[1], 0.0),
+        (x, seat + bolt.head[1] / 2, z),
+        "y",
+        "steel",
+        0,
+    )
+    shank = Solid(
+        prefix + "bolt",
+        "cylinder",
+        (bolt.diameter / 2, length, 0.0),
+        (x, seat - length / 2, z),
+        "y",
+        "steel",
+        0,
+    )
+    nut = Solid(
+        prefix + "nut",
+        "tube",
+        (bolt.nut[0] / math.sqrt(3), bolt.diameter / 2, bolt.nyloc),
+        (x, -seat - bolt.nyloc / 2, z),
+        "y",
+        "steel",
+        0,
+    )
+    solids = [
+        _sleeve(arm, prefix + "cross", x, z, arm.arm.core_sleeve, bore=bore),
+        with_mass(head, bolt.head_mass),
+        with_mass(shank, bolt.mass_per_metre * length),
+        with_mass(nut, _item_mass(c, "nut m6 nyloc")),
+    ]
+    location = f"fork {'AB'[i]}"
+    smooth = grip - arm.drive.fork_stacks[i][1]
+    note = (
+        f"{location} HOLD, smooth through {smooth * 1000:g} mm, "
+        f"full thread by {grip * 1000:g} mm from under head"
+    )
+    return Build(
+        solids, [bolt_item("m6", length, 1, note), Item("nut m6 nyloc", 1, location)]
+    )
+
+
 def _rod_pins(arm: Arm, L: Layout, fork: bool) -> Build:
     """Pin shanks, sleeve stacks and heads on the two sides of each phase."""
     c = cat.load()
@@ -984,13 +1054,22 @@ def _rod_pins(arm: Arm, L: Layout, fork: bool) -> Build:
     solids: list[Solid] = []
     items: list[Item] = []
     for i, ((x, z), stack) in enumerate(zip(arm.drive.pins, stacks)):
-        pin = cat.nearest(bolt.lengths, ball + sum(stack), 1e-8)
+        pin = ball + sum(stack)
         location = f"{where} {'AB'[i]}"
-        items.append(Item(f"shoulder s6 x {pin:.3f}", 2, location + ", M5 tip flush"))
         face = L.fork_inner + L.t if fork else L.ring_y + i * L.t
-        # Start at either end of the shoulder and finish against the ball.
+        if fork:
+            tie = _fork_tie(arm, i, 2 * (face + pin))
+            solids.extend(tie.solids)
+            items.extend(tie.items)
+        else:
+            pin = cat.nearest(bolt.lengths, pin, 1e-8)
+            items.append(
+                Item(f"shoulder s6 x {pin:.3f}", 2, location + ", M5 tip flush")
+            )
+        # Start at either end of the stack and finish against the ball.
         # The larger shim OD matters where the pin sweeps around the turret.
         rings = []
+        outer = " outer" if fork else " head"
         spacer, shim = c.spacers["m6"], c.shims["s6"]
         for j, length in enumerate(stack):
             whole = math.floor(length * 1000) / 1000
@@ -1009,7 +1088,7 @@ def _rod_pins(arm: Arm, L: Layout, fork: bool) -> Build:
                         spacer.lengths,
                         whole,
                         2,
-                        location + (" head" if j else " plate"),
+                        location + (outer if j else " plate"),
                     )
                 )
             if length > whole:
@@ -1022,28 +1101,27 @@ def _rod_pins(arm: Arm, L: Layout, fork: bool) -> Build:
                         "steel",
                     )
                 )
-                items.append(
-                    Item("shim s6", 2, location + (" head" if j else " plate"))
-                )
+                items.append(Item("shim s6", 2, location + (outer if j else " plate")))
         for side in (-1, 1):
             sign = side if fork or i == 1 else -side
             y = side * face
             prefix = f"pin{i}_{side}"
-            for label, start, length, diameter in (
-                ("shank", -L.t, pin + L.t, bolt.shoulder),
-                ("head", pin, bolt.head[1], bolt.head[0]),
-            ):
-                solids.append(
-                    Solid(
-                        prefix + label,
-                        "cylinder",
-                        (diameter / 2, length, 0.0),
-                        (x, y + sign * (start + length / 2), z),
-                        "y",
-                        "steel",
-                        _density(arm, "steel"),
+            if not fork:
+                for label, start, length, diameter in (
+                    ("shank", -L.t, pin + L.t, bolt.shoulder),
+                    ("head", pin, bolt.head[1], bolt.head[0]),
+                ):
+                    solids.append(
+                        Solid(
+                            prefix + label,
+                            "cylinder",
+                            (diameter / 2, length, 0.0),
+                            (x, y + sign * (start + length / 2), z),
+                            "y",
+                            "steel",
+                            _density(arm, "steel"),
+                        )
                     )
-                )
             for label, start, size, material in rings:
                 solids.append(
                     Solid(

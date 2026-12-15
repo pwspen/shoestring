@@ -259,7 +259,11 @@ class CadTest(unittest.TestCase):
             self.assertIn("shoulder_jig", names)
             self.assertIn("turret_u", names)
             text = (Path(tmp) / "fork_ear.dxf").read_text()
-            self.assertIn("\nTAP\n", text)  # the rod pin's M5
+            tapped = (Path(tmp) / "fork_ear_tapped.dxf").read_text()
+            for ear, count in ((text, 0), (tapped, 4)):
+                self.assertEqual(ear.count("\nCIRCLE\n8\nTAP\n"), count)
+                self.assertEqual(ear.count("\n40\n3.3000\n"), 2)
+                self.assertEqual(ear.count("\n40\n17.5000\n"), 1)
             self.assertIn("\nREAM\n", text)  # the 688 seat
         bom = cad.bom(ARM)
         self.assertIn(
@@ -290,12 +294,20 @@ class CadTest(unittest.TestCase):
         self.assertIn("35.444 mm chord (0.044 mm gap)", bom)
         self.assertIn("| Tube clamps | 11 | 35.7 | 35.4 |", bom)
         self.assertIn("| Elbow core | 4 | 54.3 | 54 |", bom)
+        self.assertIn("| Fork ties, drill Ø6.2 mm | 2 | 54.3 | 54 |", bom)
+        self.assertIn(
+            "fork A HOLD, smooth through 95.2 mm, full thread by 98.7 mm", bom
+        )
+        self.assertIn(
+            "fork B HOLD, smooth through 140.7 mm, full thread by 146.7 mm", bom
+        )
+        self.assertNotIn("shoulder s6 x 0.040", bom)
         self.assertIn("cut_jig.stl", bom)
         self.assertNotIn("shim m3_", bom)
         self.assertIn("| bolt m3 x 0.055 | 8 |", bom)
         self.assertIn("| bolt m3 x 0.065 | 7 | 3 upper_arm shoulder", bom)
         self.assertIn("standoff m6 x 0.100 | 3 | 3 crank bridge, trim to 97 mm", bom)
-        self.assertIn("fork B head, trim to 6 mm", bom)
+        self.assertIn("fork B outer, trim to 6 mm", bom)
         self.assertIn("fork B plate, trim to 25 mm", bom)
         self.assertIn("| bearing 688 |", bom)
         for hand in ("RH", "LH"):

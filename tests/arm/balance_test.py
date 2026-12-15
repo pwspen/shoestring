@@ -117,7 +117,7 @@ class BalanceTest(unittest.TestCase):
             balance.slides(ARM),
             (-60, -108),
             (120, 105),
-            (1.187, 1.200),
+            (1.187, 1.202),
             (0.46, 0.11),
             strict=True,
         ):

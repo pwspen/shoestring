@@ -246,6 +246,12 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
     core = next(s for s in bodies["elbow_hub"] if s.name == "fork_elbow_core")
     for member in fixed:
         check("core to upper arm", box(core, -q, span), member)
+    for sleeve in bodies["elbow_hub"]:
+        if sleeve.name.endswith("_cross"):
+            tie = box(sleeve, -q, span)
+            check("fork sleeve to core", tie, box(core, -q, span))
+            for obstacle in fixed + elbow_clamps:
+                check("fork sleeve to upper arm", tie, obstacle)
     # The ears overlap in side view. Check the stationary clamp hardware
     # against the moving perimeter. Bound each fillet by its full circle.
     gaps["fork to fixed ear"] = (L.fork_inner - L.outer - L.t) * 1000
@@ -419,13 +425,17 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
             )
             gaps["rod to spool"] = min(gaps.get("rod to spool", math.inf), 1000 * gap)
             check("rod to plate", rod, plate)
-            # A passes underneath B in projection. Include spacers, pin
-            # heads and full plate thickness, assuming flush thread tips.
+            # Fold both fork ends onto the positive rod plane. The exposed
+            # thread extends past the nut and farther than the opposite head.
             other = 1 - len(rods)
-            for body, origin, prefix in ((crank, 0, ""), (fork, span, "fork_")):
+            for body, origin, prefix in (
+                (crank, 0, f"pin{other}_1"),
+                (fork, span, f"fork_pin{other}_"),
+            ):
                 for part in body:
-                    if part.name.startswith(f"{prefix}pin{other}_1"):
-                        check("rod to opposite pins", rod, box(part, -q, origin))
+                    if part.name.startswith(prefix):
+                        obstacle = replace(box(part, -q, origin), y=abs(part.at[1]))
+                        check("rod to opposite pins", rod, obstacle)
         rods.append(chain)
     # The two stock disc stacks put the sides at slightly different
     # distances. A closer side helps the outboard heads but hurts the rods.

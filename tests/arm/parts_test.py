@@ -335,12 +335,38 @@ class PartsTest(unittest.TestCase):
             if p.startswith(("bolt", "shoulder", "bearing"))
         }
         self.assertEqual(
-            sizes, {"m3", "m6_csk", "s5", "s6", "s8", "625", "688", "6808"}
+            sizes, {"m3", "m6", "m6_csk", "s5", "s6", "s8", "625", "688", "6808"}
         )
+
+    def test_fork_through_bolts_and_cross_sleeves(self):
+        fork = {s.name: s for s in parts.solids(ARM, ARM.links["elbow_hub"])}
+        self.assertFalse(any(name.endswith("shank") for name in fork))
+        m6 = catalog.load().bolts["m6"]
+        for i, (x, z) in enumerate(ARM.drive.pins):
+            prefix = f"fork_pin{i}_"
+            sleeve = fork[prefix + "cross"]
+            self.assertEqual(sleeve.at, (x, 0, z))
+            self.assertEqual(
+                sleeve.size, (ARM.drive.rod[0] / 2, 0.0031, ARM.arm.core_sleeve)
+            )
+            bolt, head, nut = (fork[prefix + part] for part in ("bolt", "head", "nut"))
+            seat = head.at[1] - head.size[1] / 2
+            self.assertAlmostEqual(seat, -nut.at[1] - nut.size[2] / 2)
+            self.assertAlmostEqual(
+                seat,
+                hubs.layout(ARM).fork_planes[i] + 0.0045 + ARM.drive.fork_stacks[i][1],
+            )
+            self.assertEqual(bolt.at[::2], (x, z))
+            self.assertEqual(bolt.size[0], m6.diameter / 2)
+            self.assertAlmostEqual(bolt.at[1] + bolt.size[1] / 2, seat)
+            self.assertAlmostEqual(
+                bolt.mass + head.mass, m6.mass(ARM.drive.fork_bolts[i])
+            )
+            self.assertGreaterEqual(bolt.size[1] - 2 * seat - nut.size[2], 2 * m6.pitch)
 
     def test_balance(self):
         shoulder, elbow = parts.balance(ARM)
         self.assertGreater(shoulder, elbow)
         self.assertLess(shoulder, ARM.motors["gim8108"].continuous)
         self.assertLess(elbow, ARM.motors["gim8108"].continuous)
-        self.assertTrue(math.isclose(shoulder, 7.352, abs_tol=0.01))
+        self.assertTrue(math.isclose(shoulder, 7.349, abs_tol=0.01))

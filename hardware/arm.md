@@ -181,7 +181,7 @@ Standard stock: 1.5 × 0.035 in 6061 tube, 5/16 × 0.065 in 6061-T6 tube for
 the elbow rods, 2 mm UHMWPE, 625 and 688 bearings (one 16 mm seat) plus one
 6808, M3 socket screws, shoulder bolts with 5, 6 and 8 mm shoulders (M4, M5,
 M6 threads), M6 and M8 round aluminium spacers, M6 aluminium hex standoffs
-with countersunk M6 screws,
+with countersunk M6 screws, M6 fork through-bolts pending verification,
 POS6 steel male ends in both hands, 1/4 in 6061-T6 sheet for flat parts,
 4 mm and 0.8 mm 6061 for the shoulder stacks and 3/16 in 5052 for the bent turret.
 
@@ -248,8 +248,9 @@ simulation can later tune the rule.
   the pivot. Use the tube jig for three M3 × 55 bolts at 9, 27 and 45 mm
   from the cut end. The fixed ears span 50.8 mm. The moving fork has
   a 54 mm opening, leaving 1.6 mm per side. Each moving ear carries one
-  688 with both rod ends outboard. See the [axle hold](elbow.md#axle-and-core)
-  before cutting parts.
+  688 with both rod ends outboard. Two M6 through-bolts pass through both
+  ears and clamp 54 mm aluminium sleeves between flat faces. Check the
+  [axle and fork bolt holds](elbow.md#axle-and-core) before cutting parts.
 - **Core.** Four M3 × 65 screws enter the +y fork ear and engage 4.65 mm
   into the tapped −y ear. Use one 54 mm sleeve per screw through the PETG
   core. The aluminium sleeves carry preload. Check actual engagement,
@@ -270,7 +271,7 @@ simulation can later tune the rule.
 
 ### Tube clamp fit
 
-Cut eleven 35.4 mm sleeves and four 54 mm core sleeves from the same
+Cut eleven 35.4 mm sleeves and six 54 mm elbow sleeves from the same
 5/16 in OD × 0.065 in wall 6061-T6 tube as the elbow rods. See the
 [cut list and printable stops](cut-jig.md). The shoulder, elbow and
 wrist take three short sleeves each. Two more go in the forearm socket
@@ -302,7 +303,7 @@ load, play and friction do.
 | **688 / F688** (8×16×5) on 8 mm shafts | elbow axle pending (one per fork ear), roll shoulder bolt with M6 thread (two in the core) |
 | **625 / F625** (5×16×5) on 5 mm shoulder bolts (M4 thread) | wrist pitch, pinions, roll idlers, gravity-balance pulleys, gripper jaws and pulley, tensioners |
 | **6808** (40×52×7), the one exception | the +y crank ring on the lift hub's disc journal |
-| POS6 male rod ends, four per thread direction | elbow rods, on 6 mm shoulder bolts (M5 thread) tapped into the crank plates and the lugs |
+| POS6 male rod ends, four per thread direction | elbow rods, 6 mm shoulder bolts (M5 thread) tapped into the crank plates and M6 through-bolts at the fork |
 
 - **Why 5 and 8 mm:** both are hobby standards (printer rod and bearings),
   and a ball bearing's capacity comes from its OD, not its bore: a 625
@@ -392,14 +393,14 @@ the GIM8108-8's ≈ 7.5 N·m continuous (thermal, so mount to aluminium) and
 
 The bare CAD assembly weighs an estimated 4.27 kg, with 2.46 kg above the
 turret. At the horizontal design datum (outside the working range) the two
-pitch motors share about 9.93 N·m. At neutral wrist the bare lift moment is
-7.352 cos(lift) N·m. The crank needs 2.576 cos(φ) − 0.738 sin(φ) N·m for
+pitch motors share about 9.92 N·m. At neutral wrist the bare lift moment is
+7.349 cos(lift) N·m. The crank needs 2.570 cos(φ) − 0.740 sin(φ) N·m for
 forearm elevation φ. See `parts.gravity_moments`.
 
 The [original lift calculation](gravity-balance.plot.json) and
 `tools/gravity_balance.py` illustrate ideal zero-free-length springs with
 42 and 60 mm radii and a 170.5 mm post. Peak torque is k·a·b. For the bare
-assembly this gives about 1.027 N/mm for lift and 0.262 N/mm for the crank.
+assembly this gives about 1.026 N/mm for lift and 0.261 N/mm for the crank.
 The horizontal lift spring load is about 180 N.
 The [adjustable prototype](balance.md) in Newton extends the lift strap,
 adds two TR8×8 slides and computes cable tension from actual spring length.

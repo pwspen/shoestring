@@ -41,7 +41,7 @@ Actual motor loads also include wrist motion, payload, dynamics and tracking.
 - Extend the +y upper-arm strap to an eye 90 mm from the pivot. The 42 mm
   bolt route passes through the journal plate. The longer tab also cuts the
   nominal horizontal pull from about 180 to 92 N.
-- Keep the −y crank hole at 60 mm and 15.81° above the forearm. Bring the
+- Keep the −y crank hole at 60 mm and 15.92° above the forearm. Bring the
   eye inward from the crank face by 19.8 mm. The line would hit the current
   shoulder nuts. The prototype taps the −y strap and uses M3×55 screws
   with about 4.2 mm engagement. Verify retention and clamp strength.
@@ -103,12 +103,13 @@ it lumps part of the rod drive onto the turret.
 
 | Height | Target as a fraction of unloaded gravity | Peak lift error | Peak crank error |
 |---|---:|---:|---:|
-| 170.5 mm | 100% | 0.033 N·m | 0.027 N·m |
-| 249.5 mm | 120% | 0.481 N·m | 0.101 N·m |
+| 170.5 mm | 100% | 0.031 N·m | 0.032 N·m |
+| 249.5 mm | 120% | 0.479 N·m | 0.097 N·m |
 
 A least-squares fit across elevation at the top setting gives 118.7% lift
-and 120.0% crank. The ribbed hand puts the ideal crank phase at 15.98°,
-0.17° ahead of the existing hole. The extra tension changes the torque curve with angle.
+and 120.2% crank. With the ribbed hand and fork ties the ideal crank phase
+is 16.06°, 0.14° ahead of the 15.92° hole. The extra tension changes the
+torque curve with angle.
 A real payload changes the two gravity moments by different amounts, so the
 120% comparison describes adjustment range only. Set the slides separately.
 

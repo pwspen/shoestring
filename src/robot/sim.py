@@ -253,8 +253,7 @@ class SimBus:
         now = time.perf_counter()
         self.reads.tick(now)
         if self.kinematic:  # one pose per read, however long since the last
-            self.pose()
-            self.time += now - (self._clock or now)
+            self.step(now - (self._clock or now))
             self._clock = now
             self.step_ms = (time.perf_counter() - now) * 1000
             return self._report()
@@ -310,11 +309,15 @@ class SimBus:
             q = self.state.joint_q.numpy()
             self.play.update(self.time, self.state.body_q.numpy(), q)
 
+    def _draw_extras(self) -> None:
+        """Draw robot-specific parts that change shape with the pose."""
+
     def _render(self) -> None:
         if not self.viewer:
             return
         self.viewer.begin_frame(self.time)
         self.viewer.log_state(self.state)
+        self._draw_extras()
         if self.play:
             self.play.draw()
         # Without dynamics there are no torques or deflections to draw.

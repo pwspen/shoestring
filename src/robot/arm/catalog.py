@@ -129,7 +129,23 @@ class Motor:
 
 
 @dataclass(frozen=True)
+class Adjuster:
+    lead: float
+    length: float
+    diameter: float
+    motor: tuple[float, float, float]
+    mount_pitch: float
+    motor_mass: float
+    guide_width: float
+    guide_mass: float
+    nut_length: float
+    end_allowance: float
+    efficiency: float
+
+
+@dataclass(frozen=True)
 class Catalog:
+    adjuster: Adjuster
     bearings: dict[str, Bearing]
     bolts: dict[str, Bolt]
     shoulder_bolts: dict[str, ShoulderBolt]

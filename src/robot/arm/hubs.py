@@ -9,7 +9,7 @@ pivot, v up, metres.
 """
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from robot.arm import catalog as cat
 from robot.arm.sheet import Hole, Placed, Point, Sheet, circle_holes, wrap
@@ -748,7 +748,7 @@ def _build_core(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> 
 
 
 def _clamp_hardware(
-    clamp: TubeClamp, L: Layout, stations: tuple[float, ...]
+    clamp: TubeClamp, L: Layout, stations: tuple[float, ...], *, tapped: bool = False
 ) -> list[Solid]:
     """Socket heads on +y. Two sleeves meet at the tube midplane."""
     c = cat.load()
@@ -765,6 +765,8 @@ def _clamp_hardware(
                 m3.mass(clamp.bolt),
             )
         )
+        if tapped:
+            continue
         nut = Solid(
             prefix + "nut",
             "tube",
@@ -778,7 +780,7 @@ def _clamp_hardware(
     return solids
 
 
-def build(arm: Arm, link_name: str, hub: Hub) -> Build:
+def build(arm: Arm, link_name: str, hub: Hub, *, mounted: bool = False) -> Build:
     """A hub's solids in its link's frame and its bought parts."""
     L = layout(arm)
     link = arm.links[link_name]
@@ -801,15 +803,38 @@ def build(arm: Arm, link_name: str, hub: Hub) -> Build:
         nonlocal cross_holes
         for suffix, part, y in (("+", positive, R), ("-", negative, -R - t)):
             solids.append(_sheet(prefix + suffix, _placed(part, x0, inward, y), alu))
-        items.extend(clamp.items(where))
+        tapped = mounted and hub.kind == "shoulder"
+        if tapped:
+            items.append(bolt_item("m3", clamp.bolt, len(clamp.stations), where))
+            items.extend(clamp.support.items(len(clamp.stations), where))
+        else:
+            items.extend(clamp.items(where))
         stations = tuple(x0 + inward * u for u in clamp.stations)
         cross_holes = tuple((x, 0.0, c.bolts["m3"].clearance / 2) for x in stations)
-        solids.extend(_clamp_hardware(clamp, L, stations))
+        solids.extend(_clamp_hardware(clamp, L, stations, tapped=tapped))
 
     if hub.kind == "shoulder":
         lift = strap_sheet(arm, L.shoulder, "lift_strap", lift=True)
         back = strap_sheet(arm, L.shoulder, "shoulder_strap")
-        clamp_tube(L.shoulder, lift, back, "strap")
+        clamp = L.shoulder
+        if mounted:
+            # Extend the +y strap past the journal. On -y the crank cable
+            # needs the nuts and protruding bolt ends out of its lane.
+            m3 = c.bolts["m3"]
+            eye = Hole((arm.balance.lift_eye, 0), m3.clearance)
+            outline, corners = wrap(clamp.holes() + (eye,), arm.arm.edge)
+            lift = replace(
+                lift, outline=outline, corners=corners, holes=lift.holes + (eye,)
+            )
+            back = replace(
+                back, holes=tuple(Hole(h.at, m3.tap_drill, "tap") for h in back.holes)
+            )
+            grip = clamp.head_face + R + t
+            length = max(v for v in m3.lengths if v <= grip)
+            if length < grip - t + m3.diameter:
+                raise SpecError("insufficient shoulder strap engagement")
+            clamp = replace(clamp, bolt=length)
+        clamp_tube(clamp, lift, back, "strap")
         land = R + t
         solids.append(
             _sheet("plate+", _placed(plate_sheet(arm, L), x0, inward, land), alu)
@@ -1209,3 +1234,123 @@ def shoulder_motors(arm: Arm) -> Build:
     ]
     solids.append(_hardware("hardware", (axis_at[0], 0.0, L.base_z), items, arm))
     return Build(solids, items)
+
+
+@dataclass(frozen=True)
+class BalanceMount:
+    plate: Sheet
+    bolt: float
+    engagement: float
+    screw_bottom: float  # from lift axis
+    travel: tuple[float, float]  # nut centre heights
+
+
+def balance_mount(arm: Arm) -> BalanceMount:
+    """Provisional sandwich plate. The existing U keeps its developed length."""
+    c, L, b = cat.load(), layout(arm), arm.balance
+    drive = c.adjuster
+    base = base_sheet(arm, L)
+    boss = c.motors["gim8108"].output_holes
+    assert boss
+    m3 = c.bolts[boss.thread]
+    stack = L.t + L.tb + b.washer
+    screw = cat.pick(m3.lengths, stack + 0.6 * boss.depth)
+    if screw >= stack + boss.depth:
+        raise SpecError("balance plate screws bottom out in pan boss")
+    # Keep a narrow spine under the U. Widen for the two motor feet and rails.
+    x, y, h = drive.motor
+    w = arm.arm.turret_width / 2
+    nose = -b.rear + x / 2 + arm.arm.edge
+    back = -b.rear - b.guide_offset - drive.guide_width
+    side = b.side + y / 2 + arm.arm.edge
+    outline = (
+        (back, -side),
+        (nose, -side),
+        (nose + w, -w),
+        (w, -w),
+        (w, w),
+        (nose + w, w),
+        (nose, side),
+        (back, side),
+    )
+    pitch = drive.mount_pitch / 2
+    feet = tuple(
+        Hole((-b.rear + dx, sign * b.side + dy), m3.clearance, note="stepper foot")
+        for sign in (-1, 1)
+        for dx in (-pitch, pitch)
+        for dy in (-pitch, pitch)
+    )
+    plate = Sheet(
+        "balance_plate",
+        arm.arm.sheet,
+        L.t,
+        arm.materials[c.sheets[arm.arm.sheet].material].density,
+        outline,
+        holes=base.holes + feet,
+    )
+    bottom = L.base_z + h - arm.arm.shoulder_height
+    reserve = drive.nut_length / 2 + drive.end_allowance
+    travel = bottom + reserve, bottom + drive.length - reserve
+    return BalanceMount(plate, screw, screw - stack, bottom, travel)
+
+
+def balance_solids(arm: Arm, mount: BalanceMount) -> list[Solid]:
+    """Fixed hardware in turret coordinates. Movable carriage inertia is
+    approximated at the datum height. Its actual shape is drawn at runtime."""
+    L, b = layout(arm), arm.balance
+    d = cat.load().adjuster
+    z = L.base_z
+    plate = mount.plate
+    out = [_sheet(plate.name, Placed(plate, "XY", z - plate.thickness), plate.density)]
+    for name, spring in (("lift", b.lift), ("crank", b.crank)):
+        y = math.copysign(b.side, spring.lane)
+        x = -b.rear
+        h = d.motor[2]
+        centre = z + h + d.length / 2
+        guide = d.guide_width
+        out.extend(
+            [
+                with_mass(
+                    Solid(
+                        name + "_stepper",
+                        "box",
+                        d.motor,
+                        (x, y, z + h / 2),
+                        "z",
+                        "motor",
+                        1,
+                    ),
+                    d.motor_mass,
+                ),
+                Solid(
+                    name + "_tr8",
+                    "cylinder",
+                    (d.diameter / 2, d.length, 0),
+                    (x, y, centre),
+                    "z",
+                    "steel",
+                    _density(arm, "steel"),
+                ),
+                with_mass(
+                    Solid(
+                        name + "_guide",
+                        "box",
+                        (guide, guide, d.length + h),
+                        (x - b.guide_offset, y, centre - h / 2),
+                        "z",
+                        "aluminium",
+                        1,
+                    ),
+                    d.guide_mass,
+                ),
+                # At the guide, inside the rail. Only the mass matters here.
+                lump(
+                    name + "_slider",
+                    b.carriage_mass,
+                    (x - b.guide_offset, y, arm.arm.shoulder_height + arm.arm.post),
+                    "aluminium",
+                    guide,
+                ),
+            ]
+        )
+    return out

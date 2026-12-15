@@ -190,7 +190,39 @@ class Claw:
 
 
 @dataclass(frozen=True)
+class Spring:
+    lane: float
+    minimum: float
+    maximum: float
+    rate: float
+    initial: float
+    free: float
+    cable: float
+    outer: float
+
+
+@dataclass(frozen=True)
+class Balance:
+    lift_eye: float
+    rear: float
+    side: float
+    guide_offset: float
+    washer: float
+    rpm: float
+    pulley: float
+    cable_radius: float
+    tail: float
+    beam_depth: float
+    beam_gap: float
+    beam_width: float
+    carriage_mass: float
+    lift: Spring
+    crank: Spring
+
+
+@dataclass(frozen=True)
 class Arm:
+    balance: Balance
     arm: General
     claw: Claw
     materials: dict[str, Material]

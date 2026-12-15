@@ -206,7 +206,7 @@ simulation can later tune the rule.
   Use the [support stacks and fit check](#tube-clamp-fit) below.
 - **Shoulder clamp.** Use the shoulder jig at the rear cut face. Drill
   9, 57 and 75 mm from the end (−24, +24 and +42 mm from the axis).
-  The forward bolt anchors the lift spring. The −y side gets a plain
+  The forward bolt sets the ideal lift radius. The −y side gets a plain
   strap. The +y side gets the lift strap and the wrapped journal plate.
   Three M3 × 65 bolts span all three layers and the tube.
 - **Shoulder hub.** Bolt the plate to the lift motor first. From plate
@@ -380,36 +380,23 @@ the GIM8108-8's ≈ 7.5 N·m continuous (thermal, so mount to aluminium) and
 | 0.5 m | ≈ 1.5 kg | ≈ 4.5 kg |
 | 1.0 m | ≈ 0.75 kg | ≈ 2.2 kg |
 
-### Gravity balance (in v1)
+### Gravity balance
 
-The model estimates 4.23 kg overall, including the turret and pan motor.
-The bodies above the turret total 2.42 kg, including the crank and rods.
-With both tubes horizontal at the design datum the gravity moment about
-the shoulder is about 9.74 N·m. The two turret motors share this load.
-The datum is outside the operating range.
+The bare CAD assembly weighs an estimated 4.23 kg, with 2.42 kg above the
+turret. At the horizontal design datum (outside the working range) the two
+pitch motors share about 9.74 N·m. At neutral wrist the bare lift moment is
+7.188 cos(lift) N·m. The crank needs 2.550 cos(φ) − 0.722 sin(φ) N·m for
+forearm elevation φ. See `parts.gravity_moments`.
 
-At neutral wrist, use the two independent moments from `parts.gravity_moments`.
-A vertical balance post at height b and anchor radius a gives an ideal
-zero-free-length spring a torque amplitude k·a·b. With b = 167 mm, the nominal settings are
-
-- **Lift** balances the upper arm, rod translation and the mass carried at
-  the elbow. At a = 42 mm, peak 7.188 N·m and k ≈ 1.025 N/mm.
-  The shorter lever increases the horizontal-arm spring load to about
-  176 N (k times the distance to the post). Check the bolt and attachment
-  under this load before fitting a physical spring.
-- **Crank** balances the offset forearm, crank and rotating component of
-  the rods. At forearm elevation φ the torque is approximately
-  2.550 cos φ − 0.722 sin φ N·m. At a = 60 mm, peak 2.65 N·m and k ≈ 0.265 N/mm.
-  The crank attachment is 15.81° above the forearm in its own frame.
-
-See the [lift calculation](gravity-balance.plot.json). These are ideal
-compensation torques in simulation. Physical springs, routing, post
-actuators and their masses are outside this model.
-
-- Anchors in aluminium only: the springs load the structure permanently.
-  Tune by reading near-zero holding current with each link horizontal.
-- Balances the arm's own weight only; payload and inertia still cost torque
-  (by design). A balanced arm floats when unpowered: plan a park pose.
+The [original lift calculation](gravity-balance.plot.json) and
+`tools/gravity_balance.py` illustrate ideal zero-free-length springs with
+42 and 60 mm radii and a 167 mm post. That gives peak torque k·a·b.
+The [adjustable prototype](balance.md) in Newton extends the lift strap,
+adds two TR8×8 slides and computes cable tension from actual spring length.
+Its changes are excluded from the production drawings and shopping list.
+Keep loaded anchors in aluminium. Tune for near-zero holding current with
+each link horizontal and the hand empty. Payload and inertia still cost
+motor torque at this setting. Provide a supported park pose before power-off.
 
 The payload figures are static torque estimates. Verify holding current,
 thermal limits and residual balance under load.

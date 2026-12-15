@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from robot.arm import parts, spec
+from robot.arm import balance, parts, spec
 from robot.arm.model import build, loop_q
 from robot.robots.damping import (
     JOINT_TO_MOTOR,
@@ -91,13 +91,21 @@ class ArmSim(SimBus):
     Kinematic poses the rods from the elbow and lift angles alone.
     """
 
-    def __init__(self, robot: Robot, **options: Any) -> None:
+    def __init__(
+        self,
+        robot: Robot,
+        balance_mm: tuple[float, float] | None = None,
+        **options: Any,
+    ) -> None:
         self.arm = ARM
         options.setdefault("solver", robot.solver)
         super().__init__(robot, **options)
         self.lift_balance, self.crank_x, self.crank_z = parts.gravity_moments(
-            self.arm, closed=self.closed
+            self.arm, closed=self.closed, mounted=True
         )
+        self.lift_slide, self.crank_slide = balance.slides(self.arm)
+        if balance_mm is not None:
+            self.set_balance(*balance_mm)
         self._crank_torque = 0.0
         if not self.kinematic:
             self.inertia = Inertia(self.arm, self.model, closed=self.closed)
@@ -118,6 +126,35 @@ class ArmSim(SimBus):
                 self.lugs.append(
                     (slice(start, start + 3), layout.X_Bj.numpy()[lug, 0].copy())
                 )
+
+    def set_balance(self, lift_mm: float, crank_mm: float) -> None:
+        """Command both nut centres in mm above the shoulder, clipped to travel."""
+        self.lift_slide.command(lift_mm / 1000)
+        self.crank_slide.command(crank_mm / 1000)
+
+    def step(self, dt: float | None = None) -> None:
+        dt = self.dt if dt is None else dt
+        self.lift_slide.advance(dt)
+        self.crank_slide.advance(dt)
+        super().step(dt)
+
+    def _angles(self, q: np.ndarray) -> tuple[float, float]:
+        lift = float(q[self.dof["shoulder_lift"]])
+        crank = (
+            float(q[self.dof["elbow_flex_crank"]])
+            if self.closed
+            else lift - float(q[self.dof["elbow_flex"]])
+        )
+        return lift, crank
+
+    def _draw_extras(self) -> None:
+        from robot.robots.balance_view import draw
+
+        draw(
+            self.arm,
+            (self.lift_slide, self.crank_slide),
+            self._angles(self.state.joint_q.numpy()),
+        )
 
     def _close_loops(self, q: np.ndarray) -> None:
         chain = {name: float(q[i]) for name, i in self.dof.items()}
@@ -160,15 +197,10 @@ class ArmSim(SimBus):
         """Every hinge's torque: the motors, the gravity springs, the rod drive."""
         q = self.state.joint_q.numpy()
         tau = super()._joint_forces(motors)
-        # Zero-free-length springs: k·a·b·cos(link angle from horizontal), lifting.
-        lift, elbow = self.arm.index["shoulder_lift"], self.arm.index["elbow_flex"]
-        tau[lift] += self.lift_balance * math.cos(q[lift])
-        angle = q[lift] - q[elbow]
-        on_crank = (
-            -motors[elbow]
-            + self.crank_x * math.cos(angle)
-            - self.crank_z * math.sin(angle)
-        )
+        lift, elbow = self.dof["shoulder_lift"], self.dof["elbow_flex"]
+        elevation, angle = self._angles(q)
+        tau[lift] += self.lift_slide.pull(elevation).torque
+        on_crank = -motors[elbow] + self.crank_slide.pull(angle).torque
         # The tree has no crank hinge. Apply the same penalty stop as
         # Featherstone's elbow joint, in the absolute forearm coordinate.
         penetration = math.radians(self.arm.drive.crank_min) - angle
@@ -219,13 +251,33 @@ class ArmSim(SimBus):
         return self.arm.drive.arms(float(q[self.dof["elbow_flex"]]))
 
     def scalars(self) -> dict[str, float]:
-        if self.kinematic:  # no dynamics, no rod forces
-            return {}
+        lift, crank = self._angles(self.state.joint_q.numpy())
+        values = {}
+        for name, slide, angle, ideal in (
+            ("lift", self.lift_slide, lift, self.lift_balance * math.cos(lift)),
+            (
+                "crank",
+                self.crank_slide,
+                crank,
+                self.crank_x * math.cos(crank) - self.crank_z * math.sin(crank),
+            ),
+        ):
+            pull = slide.pull(angle)
+            values[f"height_mm/{name}"] = slide.height * 1000
+            values[f"spring_mm/{name}"] = pull.length * 1000
+            values[f"tension_N/{name}"] = pull.tension
+            values[f"thrust_N/{name}"] = pull.thrust
+            values[f"raise_Nm/{name}"] = pull.screw_torque
+            values[f"balance_Nm/{name}"] = pull.torque
+            values[f"ideal_Nm/{name}"] = ideal
+            values[f"residual_Nm/{name}"] = ideal - pull.torque
+        if self.kinematic:
+            return values
         torque = self.rod_torque()
         loads = self.split(torque)
-        values = {
-            f"rod/{name}/force": f for name, f in zip(("A-", "A+", "B-", "B+"), loads)
-        }
+        values.update(
+            {f"rod/{name}/force": f for name, f in zip(("A-", "A+", "B-", "B+"), loads)}
+        )
         values["rod/torque"] = torque
         return values
 

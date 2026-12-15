@@ -16,6 +16,13 @@ class LoopArgsTest(unittest.TestCase):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             main.loop_args("sim", ["--robot", "toaster"])
 
+    def test_balance_heights_for_the_arm_only(self):
+        flags = ["--balance-mm", "170", "200"]
+        args = main.loop_args("sim", ["--robot", "arm", *flags])
+        self.assertEqual(args.balance_mm, [170, 200])
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            main.loop_args("sim", flags)
+
     def test_play_touches_unless_told_to_hold(self) -> None:
         self.assertIsNone(main.loop_args("sim", []).play)
         self.assertEqual(main.loop_args("sim", ["--play"]).play, "touch")

@@ -23,6 +23,7 @@ Options for teleop / sim: --robot so100|arm, --fps N (60 for teleop, 50 for sim)
 
 import argparse
 import csv
+import math
 import sys
 import time
 from collections.abc import Callable
@@ -139,6 +140,13 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
         "far slower; kinematic poses the joints at their goals without dynamics",
     )
     if command == "sim":
+        parser.add_argument(
+            "--balance-mm",
+            type=float,
+            nargs=2,
+            metavar=("LIFT", "CRANK"),
+            help="sim --robot arm: move the two spring guides to these heights above the shoulder (mm, clipped to travel)",
+        )
         source = parser.add_mutually_exclusive_group()
         source.add_argument(
             "--leader",
@@ -170,6 +178,10 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--supervised", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if command == "sim":
+        if args.balance_mm and (
+            args.robot != "arm" or not all(map(math.isfinite, args.balance_mm))
+        ):
+            parser.error("--balance-mm requires sim --robot arm and two finite heights")
         if args.cartesian or args.leader_port is not None or args.leader_id is not None:
             if args.leader is False:
                 parser.error(
@@ -301,6 +313,7 @@ def sim(args: argparse.Namespace) -> None:
             bus = simulate(
                 robot,
                 payload=args.payload,
+                **({"balance_mm": args.balance_mm} if args.balance_mm else {}),
                 viewer=viewer,
                 solver=solver,
                 targets=targets,

@@ -52,7 +52,7 @@ def build(
     """The arm at its range centres, with `payload` kg at the fingertips;
     `extra` adds to the builder last, e.g. the sim's playground."""
     arm = arm or spec.load()
-    bodies, hinges = parts.assembly(arm, closed)
+    bodies, hinges = parts.assembly(arm, closed, mounted=True)
     builder = newton.ModelBuilder(up_axis=newton.Axis.Z)
     if closed:
         newton.solvers.SolverKamino.register_custom_attributes(builder)

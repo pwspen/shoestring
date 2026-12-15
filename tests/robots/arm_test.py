@@ -38,6 +38,39 @@ class JointsTest(unittest.TestCase):
 
 
 class ArmSimTest(unittest.TestCase):
+    def test_guides_move_independently_and_stop(self):
+        bus = ArmSim(ROBOT, solver="kinematic", balance_mm=(300, 155))
+        bus.step(0.5)
+        self.assertAlmostEqual(bus.scalars()["height_mm/lift"], 187)
+        self.assertAlmostEqual(bus.scalars()["height_mm/crank"], 155)
+        bus.step(4.0)
+        self.assertAlmostEqual(bus.scalars()["height_mm/lift"], 249.5)
+        bus.set_balance(0, 0)
+        bus.step(4.0)
+        self.assertAlmostEqual(bus.scalars()["height_mm/lift"], 135)
+        self.assertAlmostEqual(bus.scalars()["height_mm/crank"], 145)
+
+    def test_spring_forces_enter_each_drivetrain(self):
+        for solver in ("featherstone", "lox"):
+            bus = ArmSim(ROBOT, solver=solver)
+            bus.set_balance(210, 148)
+            bus.lift_slide.advance(2)
+            bus.crank_slide.advance(2)
+            tau = bus._joint_forces(np.zeros(len(ARM.joints)))
+            load = bus.scalars()
+            lift = load["balance_Nm/lift"]
+            crank = load["balance_Nm/crank"]
+            self.assertGreater(abs(load["residual_Nm/lift"]), 1)
+            if bus.closed:
+                self.assertAlmostEqual(tau[1], lift, places=5)
+                self.assertAlmostEqual(tau[2], 0)
+                self.assertAlmostEqual(
+                    tau[bus.dof["elbow_flex_crank"]], crank, places=5
+                )
+            else:
+                self.assertAlmostEqual(tau[1], lift + crank, places=5)
+                self.assertAlmostEqual(tau[2], -crank, places=5)
+
     def test_holds_centre_against_gravity(self) -> None:
         bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver="featherstone")
         positions = run(bus, 1.5)
@@ -204,7 +237,9 @@ class ArmSimTest(unittest.TestCase):
         # Both joints feel the reaction, in opposite directions.
         self.assertGreater(forces[1], bus.lift_balance)
         self.assertLess(forces[2], 0)
-        self.assertAlmostEqual(forces[1] + forces[2], bus.lift_balance, places=4)
+        self.assertAlmostEqual(
+            forces[1] + forces[2], bus.lift_slide.pull(0).torque, places=4
+        )
 
     def test_kinematic_poses_the_goal_with_every_loop_closed(self) -> None:
         bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver="kinematic")
@@ -234,7 +269,7 @@ class ArmSimTest(unittest.TestCase):
                 children[k], m.joint_X_c.numpy()[k]
             )
             self.assertLess(np.linalg.norm(gap), 1e-5, msg=label)
-        self.assertEqual(bus.scalars(), {})  # no dynamics, no rod forces
+        self.assertNotIn("rod/torque", bus.scalars())  # geometric spring loads only
 
     def test_read_catches_up_with_the_clock(self) -> None:
         bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver="featherstone")

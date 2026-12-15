@@ -17,10 +17,10 @@ sleeve_clearance = 0.0002  # diametral, finish printed holes to fit
 bracket = 0.0264  # tube end to the pivot axis at an ear or yoke hub
 clamp = 0.054  # a hub's reach into the tube: spacers, three bolts 18 mm apart
 socket = 0.09  # elbow axis to the forearm tube's start: elbow core, then the printed hub
-lift_anchor = 0.042  # forward tube bolt doubles as the lift spring anchor
+lift_anchor = 0.042  # forward tube bolt, datum for the original ideal balance calculation
 anchor = 0.06  # crank spring radius
 anchor_angle = 15.81  # degrees above forearm for the crank balance attachment
-post = 0.167  # its post height b above the pivot: k·a·b = m·g·r, shared by both springs
+post = 0.167  # starting pulley height above the pivot for both slides
 sheet = "al6061"  # every flat part, 1/4 in
 bend_sheet = "al5052"  # the turret U, 3/16 in
 edge = 0.0066  # hole centre to a wrapped plate's edge (cranks, lift plates, fork ears, straps): the largest bolt hole, M6 clearance, for now
@@ -186,3 +186,39 @@ range = [0, 60]
 motor = "sts3215"
 ratio = 2
 series = true
+
+[balance] # Prototype on the rotating turret, excluded from production files.
+lift_eye = 0.090 # extend the +y strap past the journal plate
+rear = 0.275 # screw setback
+side = 0.053 # screw centre from midplane
+guide_offset = 0.032 # behind screw
+washer = 0.001 # under each pan screw head
+rpm = 300 # commanded speed, verify against torque curve
+pulley = 0.010 # pitch radius, centre one radius behind pivot line
+cable_radius = 0.001
+tail = 0.495 # fixed end of each spring behind shoulder, on carriage
+beam_depth = 0.016
+beam_gap = 0.004 # coil to beam
+beam_width = 0.010
+carriage_mass = 0.24 # kg each incl. sliding beam, pulley and spring, estimate
+
+# Spring targets, not vendor ratings. Lengths include end fittings.
+[balance.lift]
+lane = 0.0287
+minimum = 0.135
+maximum = 0.250
+rate = 479 # N/m
+initial = 15 # N initial tension at free length
+free = 0.155
+cable = 0.377
+outer = 0.012
+
+[balance.crank]
+lane = -0.0287
+minimum = 0.145
+maximum = 0.250
+rate = 265
+initial = 20
+free = 0.155
+cable = 0.4212
+outer = 0.012

@@ -438,3 +438,107 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
         for b in rods[1]:
             check("A to B", a, b)
     return gaps
+
+
+def balance_gaps(arm: Arm, step: float = 1.0) -> dict[str, float]:
+    """Prototype screen, mm. Sample permitted joint pairs at three slide heights.
+    Complex numbers below are x + i*z in the shoulder plane.
+    """
+    from robot.arm.balance import slides
+
+    b, d, L, c = arm.balance, arm.drive, hubs.layout(arm), catalog.load()
+
+    def grid(name: str) -> np.ndarray:
+        lo, hi = arm.joints[arm.index[name]].range
+        return np.linspace(lo, hi, math.ceil((hi - lo) / step) + 1)
+
+    lift, fold = np.meshgrid(grid("shoulder_lift"), grid("elbow_flex"))
+    keep = lift - fold >= d.crank_min
+    crank = np.deg2rad((lift - fold)[keep])
+    lift = np.deg2rad(lift[keep])
+    rotation = np.exp(1j * crank)
+    posts = [complex(x, z) * rotation for x, z in hubs.bridge_points(arm)]
+    bridge_r = c.standoffs["m6"].outer / 2
+    pin = c.shoulder_bolts["s6"]
+    eye = c.rod_ends["pos6"]
+    head = L.ring_y - sum(d.crank_stacks[0]) - eye.ball_width - pin.head[1]
+    gaps = {}
+    cable = b.cable_radius
+    for name, slide, q in zip(
+        ("lift", "crank"), slides(arm), (lift, crank), strict=True
+    ):
+        lane = abs(slide.spring.lane)
+        gaps[name + " line to A head"] = head - lane - cable
+        gaps[name + " line to strap"] = lane - L.outer - L.t - cable
+        width = max(slide.spring.outer, b.beam_width) / 2
+        gaps[name + " tail to tube"] = lane - width - L.outer
+        gaps[name + " tail to A rod"] = abs(L.rod_y) - d.rod[0] / 2 - width - lane
+        angles, indices = np.unique(q, return_inverse=True)
+        bridge, plate = math.inf, math.inf
+        for height in (*slide.limits, arm.arm.post):
+            slide.height = height
+            pulls = [slide.pull(angle) for angle in angles]
+            start = np.array([complex(p.x, p.z) for p in pulls])
+            normal = np.exp(1j * np.array([p.tangent for p in pulls]))
+            # Each bridge crosses both lanes. Distance to the forward ray
+            # bounds distance to the finite segment up to the pulley.
+            for post in posts:
+                offset = (start[indices] - post) * normal[indices].conj()
+                gap = np.hypot(offset.real, np.maximum(0, offset.imag)).min()
+                bridge = min(bridge, gap - bridge_r - cable)
+            if name == "lift":
+                # Separate the whole convex plate from the line or the
+                # half-plane beyond its start, whichever gives more room.
+                vertices = np.array(
+                    [complex(*p) for p in hubs.plate_sheet(arm, L).outline]
+                )
+                local = (
+                    (slide.radius - vertices[:, None])
+                    * np.exp(1j * angles)
+                    * normal.conj()
+                )
+                gap = np.maximum(local.real.min(axis=0), local.imag.min(axis=0))
+                plate = min(plate, gap.min() - cable)
+        gaps[name + " line to bridge"] = bridge
+        if name == "lift":
+            gaps["lift line to journal plate"] = plate
+        else:
+            # The long eye pin from the crank to the cable spans the A rod.
+            ray = np.exp(1j * lift)
+            rod = complex(*d.pins[0]) * rotation
+            delta = (start[indices] - rod) * ray.conj()
+            gaps["crank eye to A rod"] = (
+                np.hypot(delta.imag, np.minimum(delta.real, 0)).min()
+                - eye.housing_outer / 2
+                - c.bolts["m3"].diameter / 2
+            )
+    # Conservative rearward extent of the upper arm and its parallel rods.
+    # The support nearest them at each height is the motor or screw/slider.
+    drive = c.adjuster
+    bottom = hubs.balance_mount(arm).screw_bottom
+    high = lift.max()
+    for name, reach, z in (
+        ("stepper", drive.motor[0] / 2, bottom),
+        ("tower", drive.guide_width / 2, bottom + drive.length),
+    ):
+        gaps[name + " to rod sweep"] = (
+            (b.rear - reach) * math.sin(high)
+            + z * math.cos(high)
+            - d.crank
+            - eye.housing_outer / 2
+        )
+    return {k: float(v) * 1000 for k, v in gaps.items()}
+
+
+def lift_tab_gap(arm: Arm, lift: float) -> float:
+    """Lowered arm: signed gap (mm) from the rounded strap to the U's top
+    front corner. The nearest point can fall on the straight or the end cap.
+    """
+    L = hubs.layout(arm)
+    angle = math.radians(lift)
+    corner = complex(
+        arm.arm.turret_width / 2, L.base_z + L.tb - arm.arm.shoulder_height
+    )
+    relative = corner * complex(math.cos(angle), -math.sin(angle))
+    along = min(max(relative.real, L.shoulder.stations[0]), arm.balance.lift_eye)
+    return 1000 * (abs(relative - along) - arm.arm.edge)

@@ -7,7 +7,7 @@ from scipy.optimize import minimize
 from scipy.spatial import ConvexHull
 from scipy.spatial.transform import Rotation
 
-from robot.arm import claw
+from robot.arm import claw, hubs
 from robot.robots import so101
 from robot.robots.arm import ARM, PLAY, ROBOT
 from robot.robots.desk import Plane, kinematics
@@ -21,7 +21,7 @@ LINKS = ARM.links
 UPPER = LINKS["upper_arm"].end[0]
 LOWER = LINKS["forearm"].end[0]
 HUB = LINKS["elbow_hub"].end[2]
-SHOULDER = LINKS["turret"].end[2]
+SHOULDER = LINKS["turret"].end[2] + hubs.balance_mount(ARM).plate.thickness
 NAMES = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex")
 BOUNDS = np.radians([ROBOT.joints[ROBOT.index[name]].range for name in NAMES])
 TOP = PLAY.table[2]

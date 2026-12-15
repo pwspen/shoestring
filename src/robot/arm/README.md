@@ -32,7 +32,8 @@ catalog.toml ► catalog.py ─┘  (sheet.py)       └─► model.py  Newton 
   and the Markdown bill of materials.
 - `mesh.py`: each body's solids fused into one mesh per material, the sheets
   with their real outlines and holes; what the simulator draws.
-- `model.py`: the same assembly as a Newton model.
+- `model.py`: the Newton assembly, including the sim-only
+  [balance prototype](../../../hardware/balance.md) and its independent slides.
 - [Elbow drive](../../../hardware/elbow.md) covers the closed linkage, clearance
   checks and the limits of the manufacturing model.
 
@@ -45,7 +46,7 @@ Rules:
   in `hubs.py` only, so CAD, cut files and sim can never disagree on a mass.
 - Outputs under `build/` are regenerated, never edited: change the TOML and
   recompile with `uv run main cad`.
-- Only bodies and hinges here; what actuators and springs do to joints is
-  plain Python in `robots/arm.py`, so experiments change a few lines.
+- Keep mechanical geometry and force calculations independent of Newton.
+  `robots/arm.py` applies the resulting joint torques.
 - Imports nothing from the rest of the package.
 - Tests under `tests/arm/`; the simulator's under `tests/robots/`.

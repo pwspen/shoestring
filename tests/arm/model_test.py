@@ -9,7 +9,7 @@ from robot.arm.model import build
 from robot.robots.robot import point
 
 ARM = spec.load()
-BODIES = parts.assembly(ARM)[0]
+BODIES = parts.assembly(ARM, mounted=True)[0]
 
 
 class ModelTest(unittest.TestCase):
@@ -93,5 +93,9 @@ class ModelTest(unittest.TestCase):
         jaw = state.body_q.numpy()[-1][:3]
         self.assertAlmostEqual(jaw[0], ARM.reach - ARM.claw_tip[0], places=3)
         self.assertAlmostEqual(
-            jaw[2], ARM.arm.shoulder_height + ARM.links["elbow_hub"].end[2], places=3
+            jaw[2],
+            ARM.arm.shoulder_height
+            + parts.assembly(ARM, mounted=True)[1][0].at[2]
+            + ARM.links["elbow_hub"].end[2],
+            places=3,
         )

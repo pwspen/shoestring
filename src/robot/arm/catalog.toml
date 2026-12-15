@@ -219,3 +219,16 @@ hollow = false
 mass = 0.055
 body = [0.0452, 0.0247, 0.035]  # length, width, height (horn axis)
 horn = { teeth = 25, diameter = 0.0059, screw = "m3" }
+
+[adjuster] # Owner's TR8×8. Motor, nut, guide and bearing dimensions are provisional.
+lead = 0.008
+length = 0.300
+diameter = 0.008
+motor = [0.042, 0.042, 0.048]
+mount_pitch = 0.031
+motor_mass = 0.35
+guide_width = 0.012
+guide_mass = 0.18
+nut_length = 0.016
+end_allowance = 0.012 # thrust support and end clearance, each end
+efficiency = 0.5 # estimated raising efficiency

@@ -28,7 +28,7 @@ def _lump(
     return Solid(name, shape, size, at, axis, material, density)
 
 
-def solids(arm: Arm, link: Link) -> list[Solid]:
+def solids(arm: Arm, link: Link, *, mounted: bool = False) -> list[Solid]:
     """A link's bodies: its tube between the hubs, the hubs, motors and lumps."""
     g, tube = arm.arm, arm.tube
     name = next(k for k, v in arm.links.items() if v is link)
@@ -61,13 +61,15 @@ def solids(arm: Arm, link: Link) -> list[Solid]:
             )
         )
     for hub in link.hubs:
-        built = hubs.build(arm, name, hub)
+        built = hubs.build(arm, name, hub, mounted=mounted)
         if built.cross_holes:
             out[0] = replace(out[0], cross_holes=out[0].cross_holes + built.cross_holes)
         prefix = hub.kind + "_"
         out += [replace(s, name=prefix + s.name) for s in built.solids]
     for i, part in enumerate(link.parts):
         if part.motor:
+            if mounted and name == "turret":
+                part = replace(part, at=add(part.at, (0, 0, -hubs.layout(arm).t)))
             out += hubs.motor_solids(arm, part.motor, part, f"{part.motor}{i}")
         elif part.box:
             out.append(
@@ -188,14 +190,15 @@ def rotor(arm: Arm, joint: Joint) -> float:
 
 
 def assembly(
-    arm: Arm, closed: bool = False
+    arm: Arm, closed: bool = False, *, mounted: bool = False
 ) -> tuple[dict[str, list[Solid]], list[Hinge]]:
     """Every body's solids and the hinges between them, tree order.
 
     `closed`: rod drives are real bodies and a loop-closing hinge; otherwise
     the crank is lumped onto its base link and half the rod onto each pin.
+    Only the simulator sets mounted to include the prototype spring hardware.
     """
-    bodies = {j.link: list(solids(arm, arm.link_of(j))) for j in arm.joints}
+    bodies = {j.link: solids(arm, arm.link_of(j), mounted=mounted) for j in arm.joints}
     hinges: list[Hinge] = []
     parent, at = WORLD, (0.0, 0.0, 0.0)
     for j in arm.joints:
@@ -300,6 +303,11 @@ def assembly(
                         d.material,
                     )
                 )
+    if mounted:
+        # Raise the U and everything it carries, leaving the pan motor on the base.
+        mount = hubs.balance_mount(arm)
+        hinges[0] = replace(hinges[0], at=(0, 0, mount.plate.thickness))
+        bodies["turret"].extend(hubs.balance_solids(arm, mount))
     return bodies, hinges
 
 
@@ -338,7 +346,7 @@ def mass_properties(parts: list[Solid]) -> tuple[float, Vec, list[list[float]]]:
 
 
 def gravity_moments(
-    arm: Arm, g: float = 9.81, *, closed: bool = True
+    arm: Arm, g: float = 9.81, *, closed: bool = True, mounted: bool = False
 ) -> tuple[float, float, float]:
     """Lift amplitude and forearm x,z first moments in N·m at neutral wrist.
 
@@ -346,7 +354,7 @@ def gravity_moments(
     The open tree puts half on the fixed turret, so compensate that model
     using just the moving half. The real crank rotates with the forearm.
     """
-    bodies, _ = assembly(arm, closed=True)
+    bodies, _ = assembly(arm, closed=True, mounted=mounted)
     props = {k: mass_properties(v)[:2] for k, v in bodies.items()}
     upper = arm.links["upper_arm"]
     m1, com1 = props["upper_arm"]

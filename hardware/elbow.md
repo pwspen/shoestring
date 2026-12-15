@@ -54,10 +54,11 @@ physical ball travel, shoulder stack tolerances and jam nut clearance.
    from forward in side view, with 12 mm countersunk screws flush in the
    plates' outer faces: proud heads would hit the motor screw heads as the
    crank turns. The 6808 must run freely on the Ø40 journal.
-   Fit a 3 mm M3 spacer under each of the twelve output screw heads.
-   The 20 mm crank and 45 mm lift screws engage 3.5 and 3.9 mm
-   respectively. Check the actual lengths and usable thread depth before
-   tightening. The nominal 5 mm blind hole leaves just 1.1 mm on the lift.
+   The twelve output screw heads sit in 1.5 mm counterbores in the crank
+   and the +y shoulder plate, no spacers. The 16 mm crank and 40 mm lift
+   screws engage 4.0 and 3.4 mm respectively. Check the actual lengths and
+   usable thread depth before tightening. The nominal 5 mm blind hole
+   leaves 1.0 mm on the crank and 1.6 mm on the lift.
 4. Fit the fork and offset core. Use the stacks below on **each** side.
    Values are millimetres along the 6 mm shoulder. Put the half-millimetre
    shims against the ball. The 9 mm inner ball is clamped between the two

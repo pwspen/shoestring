@@ -149,16 +149,17 @@ direction reversal (joint encoder vs motor encoder) to detect loosening.
 
 ## Structure
 
-One tube for both sections, bought at stock length and never cut:
-**1.5 in × 0.035 in wall 6061-T6 aluminium, 1.5 ft long** (38.1 × 0.89 mm,
-457 mm). Aluminium replaced the roll-wrapped carbon tube: at this size it is
+One tube section for both links:
+**1.5 in × 0.035 in wall 6061-T6 aluminium** (38.1 × 0.89 mm). The forearm
+uses a 1.5 ft length as bought (457 mm); the upper arm runs from the lift
+axis to the elbow tongue, 483.6 mm, cut from a 2 ft length. Aluminium replaced the roll-wrapped carbon tube: at this size it is
 stiffer (EI ≈ 1240 N·m², ≈ 0.7 mm sag at 20 N over 0.5 m, estimate), strong
 in torsion, happy under clamps, drillable and cheap; the price is ≈ 60 g more
 per section (≈ 130 g per tube). The tendons, the Bowden and the wiring run
-outside the tube in printed guides, so the bore holds only each end's blade or
-spacers and nothing has to thread through a joint. The elbow rods are
-aluminium tube too, so no carbon is left in the arm. Buy three 1.5 in
-tubes so the spare doubles as the test piece.
+outside the tube in printed guides, so the bore holds only the elbow blade or
+crush spacers and nothing has to thread through a joint. The elbow rods are
+aluminium tube too, so no carbon is left in the arm. Buy one 2 ft and two
+1.5 ft tubes so the spare doubles as the test piece.
 
 Lengths: the tube ends sit ≈ 26 mm from the pivot axis at the shoulder, the
 elbow tongue and the wrist, so the upper arm is **0.51 m axis to axis**; the
@@ -190,21 +191,29 @@ under `build/`. Bearing seats are cut 0.2 mm under and hand-reamed to 16 H7
 or 8 H7, a slip fit a drop of retaining compound fixes; tapped holes are cut at
 the tap drill and tapped by the cutter.
 
-- **Blade and ears, not sandwich cores.** A 1/4 in blade stands on the tube's
-  centre plane inside each upper-arm end, 54 mm deep, and reaches past the
-  tube end as a 24 mm tongue to the pivot. Three M3 bolts cross the tube
-  through the blade with 15 mm aluminium spacers from blade to wall, so the
-  preload path is all metal and the thin wall is never crushed; nylocs, light
-  torque. At the shoulder two ears sandwich the tube outside, bolted through
-  the same three holes; at the elbow two small straps do. A laser-cut jig
-  registered on the tube end places the holes.
+- **Blade at the elbow, saddles at the shoulder.** At the elbow end a 1/4 in
+  blade stands on the tube's centre plane inside the tube, 54 mm deep, and
+  reaches past the tube end as a 24 mm tongue to the pivot pin. Three M3
+  bolts cross the tube through the blade with 15 mm aluminium spacers from
+  blade to wall, so the preload path is all metal and the thin wall is never
+  crushed; two small straps outside, nylocs, light torque. At the shoulder
+  there is no pin, so the tube runs through the lift axis and two printed
+  PETG saddles, blocks with the tube's half bore out of them and a 6.35 mm
+  crown, sit between it and a flat plate on each side. Three M3 × 70 bolts
+  18 mm apart cross plate, saddle, tube and a 36 mm aluminium spacer across
+  the bore, the row 24 to 60 mm from the axis so the last doubles as the
+  spring anchor. One laser-cut jig per end, registered on the tube end,
+  places the holes. PETG in the preload path creeps: retorque after a day.
 - **Shoulder hub.** Both output faces sit 63.5 mm from the arm midplane.
-  The lift ear carries a Ø48 × 6.35 mm disc, then a Ø40 journal made of
-  five 6.35 mm discs. The 6808 carries the ring on that journal, 6.5 mm
-  short of the lift motor's boss. From the opposite crank plate toward
-  the elbow motor, stack one Ø48 × 6.35 mm disc and a 0.8 mm shim. The
-  outer rod eyes then lie in the plane of each side plate and sweep
-  round its motor pad; the crank radius is set for that, see
+  The +y shoulder plate is the first disc of the lift journal: five Ø40 ×
+  6.35 mm discs follow it to the motor boss, held by six M3 × 40 screws
+  whose heads are counterbored 1.5 mm into the plate's inner face, so one
+  bolt set holds plate and spool. The 6808 carries the ring on that
+  journal, 6.5 mm short of the boss. The −y plate is a plain clamp; the
+  arm hangs off the lift motor's output bearing. From the opposite crank
+  plate toward the elbow motor, stack one Ø48 × 6.35 mm disc and a 0.8 mm
+  shim. The outer rod eyes then lie in the plane of each side plate and
+  sweep round its motor pad; the crank radius is set for that, see
   [pin clearance](elbow.md#verification-and-limits). Measure both stacks
   and verify runout before assembly.
 - **Stirrup crank.** Three 100 mm M6 aluminium standoffs on a 52 mm
@@ -220,8 +229,11 @@ the tap drill and tapped by the cutter.
   52.7 mm pad radius leaves 5 mm beyond the Ø3.4 holes on the Ø92 circle.
   Deburr the cut edges. See [bending and twist estimates](shoulder.md).
   The flat pattern marks the centre of each 90° bend. Verify bend allowance
-  with the shop. The lift ear tip clears the base plate by ≈ 6 mm at
-  −60°.
+  with the shop. Lowered, the upper-arm tube itself reaches the pan motor
+  housing at about −49° lift and the base plate at −50°, the saddle corner
+  3 mm later; the sweep now reports both. The −60° limit in the spec
+  predates that check, so treat −47° as the lift floor or raise the
+  shoulder before relying on it.
 - **Elbow:** the upper arm's blade is the tongue; the elbow hub is the fork,
   two 1/4 in ears each seating one 688, on an 8 mm shoulder bolt clamped to
   the blade through 20 mm spacers, which also keep the ears 2 mm outside the

@@ -122,17 +122,12 @@ def _solid_steps(body: str, solid: parts.Solid, origin: Vec) -> list[dict]:
     """Primitive steps making `solid` as `body`, in world mm."""
     if solid.sheet:
         return _sheet_steps(body, solid.sheet, origin)
-    centre = tuple(origin[k] + solid.at[k] for k in range(3))
+    centre = parts.add(origin, solid.at)
     common = {"body_name": body, "operation": "new", "name": body}
-    if solid.shape == "box":
-        x, y, z = _mm(solid.size)
-        params = {"length": x, "width": y, "height": z, "center": _mm(centre)}
-        return [{"command": "solid.box", "params": params | common}]
-    outer, inner, length = solid._round
     axis = parts.AXES[solid.axis]
 
-    def cylinder(radius: float, length: float) -> dict:
-        base = list(centre)
+    def cylinder(radius: float, length: float, at: Vec = centre) -> dict:
+        base = list(at)
         base[axis] -= length / 2
         return {
             "radius": round(radius * MM, 5),
@@ -141,6 +136,17 @@ def _solid_steps(body: str, solid: parts.Solid, origin: Vec) -> list[dict]:
             "axis": solid.axis.upper(),
         }
 
+    if solid.shape == "box":
+        x, y, z = _mm(solid.size)
+        params = {"length": x, "width": y, "height": z, "center": _mm(centre)}
+        steps = [{"command": "solid.box", "params": params | common}]
+        if solid.channel:
+            at = parts.add(origin, solid.channel_at)
+            cut = cylinder(solid.channel, solid.size[axis] + 0.002, at)
+            cut |= {"operation": "cut", "targets": [body], "name": f"{body} channel"}
+            steps.append({"command": "solid.cylinder", "params": cut})
+        return steps
+    outer, inner, length = solid._round
     steps = [{"command": "solid.cylinder", "params": cylinder(outer, length) | common}]
     if inner:
         bore = cylinder(inner, length + 0.002)

@@ -194,7 +194,7 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
         s.name: box(s, still) for s in bodies["upper_arm"] if "hardware" not in s.name
     }
     fixed = [
-        upper[n] for n in ("tube", "shoulder_ear+", "tongue_blade", "tongue_strap+")
+        upper[n] for n in ("tube", "shoulder_plate+", "tongue_blade", "tongue_strap+")
     ]
     crank = bodies["elbow_flex_crank"]
     # Bound the standoffs through both plates, including any proud heads.
@@ -256,6 +256,10 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
         if s.axis == "z" and s.shape == "cylinder" and "boss" not in s.name
     )
     pan_box = box(pan, turret_angle, offset=-arm.arm.shoulder_height)
+    # Lowered, the upper arm itself reaches the base plate and the pan motor.
+    for n in ("tube", "shoulder_saddle+", "shoulder_plate+"):
+        check(f"upper arm to turret base at {lift:g}° lift", upper[n], floor)
+        check(f"upper arm to pan at {lift:g}° lift", upper[n], pan_box)
     forearm = []
     for s in bodies["forearm"]:
         if "hardware" in s.name:

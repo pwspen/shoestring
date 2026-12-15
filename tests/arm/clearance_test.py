@@ -37,6 +37,16 @@ class LinkageTest(unittest.TestCase):
         for lift in (-20, 36, 120):
             self.assertGreater(min(clearance.sweep(ARM, lift=lift).values()), 0)
 
+    def test_lowered_upper_arm_meets_the_pan_and_base(self):
+        # The spec's -60° lift predates this check: the tube hits the pan
+        # motor housing first, then the base plate. Both clear by -45°.
+        low = clearance.sweep(ARM, lift=-60)
+        self.assertLess(low["upper arm to pan at -60° lift"], -15)
+        self.assertLess(low["upper arm to turret base at -60° lift"], -10)
+        clear = clearance.sweep(ARM, lift=-45)
+        self.assertGreater(clear["upper arm to pan at -45° lift"], 6)
+        self.assertGreater(clear["upper arm to turret base at -45° lift"], 7)
+
     def test_b_hardware_clears_both_mounts(self):
         gaps = clearance.sweep(ARM)
         bodies, _ = parts.assembly(ARM, closed=True)

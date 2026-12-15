@@ -78,6 +78,9 @@ class Hub:
 class Link:
     end: Vec = (0.0, 0.0, 0.0)  # where the next joint sits, in the link frame
     tube: bool = False  # the standard tube runs along +x between the hubs
+    cut: float = (
+        0.0  # this link's tube length when cut from stock; 0 keeps the stock length
+    )
     hubs: tuple[Hub, ...] = ()
     parts: tuple[Part, ...] = ()
 
@@ -103,7 +106,6 @@ class Drive:
     bridge_angles: tuple[float, float, float]
     journals: tuple[tuple[str, int], ...]
     crank_discs: tuple[tuple[str, int], ...]
-    boss_spacer: float
     crank_stacks: tuple[tuple[float, float], tuple[float, float]]
     fork_stacks: tuple[tuple[float, float], tuple[float, float]]
     material: str = "carbon"
@@ -148,10 +150,14 @@ class General:
     shoulder_height: float
     turret_width: float
     turret_fillet: float
-    bracket: float  # tube end to the pivot axis at a blade, ear or yoke hub
+    saddle: (
+        float  # printed half shell between the tube and a shoulder plate, at the crown
+    )
+    sink: float  # the motor boss screws' heads are counterbored this deep into their plate
+    bracket: float  # tube end to the pivot axis at a blade or yoke hub
     clamp: float  # how far a hub reaches into the tube, three bolts along it
     socket: float  # elbow axis to the forearm tube's start
-    anchor: float  # gravity spring attach radius a on the lift ear and crank
+    anchor: float  # gravity spring attach radius a on the shoulder plates and crank
     anchor_angle: float
     post: float  # its post height b above the pivot
     sheet: str  # the catalog sheet every flat part is cut from

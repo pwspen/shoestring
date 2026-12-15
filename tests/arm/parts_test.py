@@ -13,7 +13,8 @@ class PartsTest(unittest.TestCase):
         tube = next(
             s for s in parts.solids(ARM, ARM.links["upper_arm"]) if s.name == "tube"
         )
-        self.assertAlmostEqual(tube.mass, 0.128, places=2)  # 6061, 1.5 x 0.035 in
+        # 6061, 1.5 x 0.035 in, 483.6 mm from the lift axis to the tongue.
+        self.assertAlmostEqual(tube.mass, 0.136, places=2)
         self.assertEqual(tube.inertia[1], tube.inertia[2])
         self.assertLess(tube.inertia[0], tube.inertia[1])
 
@@ -55,11 +56,38 @@ class PartsTest(unittest.TestCase):
                 self.assertGreater(part.mass, 0.01, name)
             self.assertLess(part.mass, 0.25 if name == "turret_base" else 0.2, name)
         bodies, _ = parts.assembly(ARM, closed=True)
-        ear = next(s for s in bodies["upper_arm"] if s.name == "shoulder_ear+")
-        assert ear.sheet
-        self.assertAlmostEqual(ear.mass, ear.sheet.sheet.mass)
-        self.assertEqual(ear.sheet.plane, "XZ")
-        self.assertAlmostEqual(ear.sheet.offset, ARM.tube.outer / 2)  # on the tube
+        plate = next(s for s in bodies["upper_arm"] if s.name == "shoulder_plate+")
+        assert plate.sheet
+        self.assertAlmostEqual(plate.mass, plate.sheet.sheet.mass)
+        self.assertEqual(plate.sheet.plane, "XZ")
+        # On the saddle's land, which starts at the tube's crown.
+        self.assertAlmostEqual(plate.sheet.offset, ARM.tube.outer / 2 + ARM.arm.saddle)
+
+    def test_saddles_grip_the_tube_from_the_axis(self):
+        L = hubs.layout(ARM)
+        bodies, _ = parts.assembly(ARM, closed=True)
+        tube = bodies["upper_arm"][0]
+        self.assertAlmostEqual(tube.at[0] - tube.size[2] / 2, 0.0)  # starts on the axis
+        saddles = [
+            s for s in bodies["upper_arm"] if s.name.startswith("shoulder_saddle")
+        ]
+        self.assertEqual(len(saddles), 2)
+        for s in saddles:
+            self.assertTrue(s.printed)
+            self.assertEqual(s.channel, ARM.tube.outer / 2)
+            length, height, width = s.size
+            # A block with the tube's half bore out of it.
+            block = length * (width * height - math.pi * s.channel**2 / 2)
+            self.assertAlmostEqual(s.volume, block, places=8)
+            self.assertAlmostEqual(abs(s.at[1]), height / 2)
+            self.assertAlmostEqual(height, ARM.tube.outer / 2 + ARM.arm.saddle)
+            self.assertAlmostEqual(s.at[0] - length / 2, L.saddle_x[0])
+        # Three bolts 18 mm apart end on the spring anchor, past the journal.
+        self.assertEqual(len(L.shoulder_u), 3)
+        self.assertAlmostEqual(L.shoulder_u[-1], ARM.arm.anchor)
+        self.assertAlmostEqual(L.shoulder_u[1] - L.shoulder_u[0], ARM.arm.clamp / 3)
+        self.assertGreater(L.shoulder_u[0], 0.020)
+        self.assertAlmostEqual(L.shoulder_bolt, 0.07)
 
     def test_layout_stacks(self):
         L = hubs.layout(ARM)
@@ -88,22 +116,23 @@ class PartsTest(unittest.TestCase):
         c = catalog.load()
         motor = c.motors["gim8108"]
         assert motor.output_holes
-        # The lift output hardware is recessed into the ear.
-        ear = hubs.ear_sheet(ARM, layout)
-        heads = [h.diameter for h in ear.holes if h.kind == "plain"]
-        self.assertEqual(len(heads), motor.output_holes.count)
-        self.assertLess(c.spacers["m3"].outer, min(heads))
-        self.assertLess(c.bolts["m3"].head[1] + ARM.drive.boss_spacer, layout.t)
+        # The boss screw heads are counterbored into the plate and the crank,
+        # standing proud of the +y plate at least a millimetre off the tube.
+        plate = hubs.plate_sheet(ARM, layout)
+        sunk = [h for h in plate.holes if "counterbore" in h.note]
+        self.assertEqual(len(sunk), motor.output_holes.count)
+        proud = c.bolts["m3"].head[1] - ARM.arm.sink
+        self.assertLessEqual(proud, ARM.arm.saddle - 0.001)
         for body, prefix, start, side, motor_name, engagement in (
             (
                 "upper_arm",
                 "shoulder_journal",
-                layout.outer + 2 * layout.t,
+                layout.outer + ARM.arm.saddle + layout.t,
                 1,
                 "lift",
-                3.9,
+                3.4,
             ),
-            ("elbow_flex_crank", "disc", layout.ring_y + layout.t, -1, "elbow", 3.5),
+            ("elbow_flex_crank", "disc", layout.ring_y + layout.t, -1, "elbow", 4.0),
         ):
             y = start
             for disc in bodies[body]:
@@ -117,7 +146,7 @@ class PartsTest(unittest.TestCase):
                 if i.part.startswith("bolt m3")
                 and i.where.endswith(f"to the {motor_name} motor")
             )
-            grip = y - start + layout.t + ARM.drive.boss_spacer
+            grip = y - start + layout.t - ARM.arm.sink
             thread = float(screw.part.split()[-1]) - grip
             self.assertAlmostEqual(1000 * thread, engagement)
             self.assertLess(thread, motor.output_holes.depth)

@@ -35,15 +35,18 @@ def solids(arm: Arm, link: Link) -> list[Solid]:
     out: list[Solid] = []
     if link.tube:
         start, end = link.hubs
-        x0 = start.x + (g.socket if start.kind == "socket" else g.bracket)
+        # The shoulder's saddles grip the tube from the lift axis itself.
+        reach = {"socket": g.socket, "shoulder": 0.0}
+        x0 = start.x + reach.get(start.kind, g.bracket)
         x1 = end.x - g.bracket
-        if abs(x1 - x0 - tube.length) > 1e-6:
+        length = link.cut or tube.length
+        if abs(x1 - x0 - length) > 1e-6:
             raise SpecError(
                 f"{name}: hubs {x0 * 1000:.1f}..{x1 * 1000:.1f} mm apart leave "
-                f"{(x1 - x0) * 1000:.1f} mm for a {tube.length * 1000:.1f} mm tube"
+                f"{(x1 - x0) * 1000:.1f} mm for a {length * 1000:.1f} mm tube"
             )
         radius = tube.outer / 2
-        size = (radius, radius - tube.wall, tube.length)
+        size = (radius, radius - tube.wall, length)
         density = arm.materials[tube.material].density
         out.append(
             Solid(

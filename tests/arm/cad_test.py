@@ -42,11 +42,11 @@ class CadTest(unittest.TestCase):
         ]
         self.assertEqual(sorted(f["length"] for f in floor), [10.0, 2000.0])
         self.assertTrue(all(f["center"][:2] == [0.0, 0.0] for f in floor))
+        # Round solids, bores and the saddles' channels are each a cylinder step.
         cylinders = sum(
-            1 + int(s.shape == "tube")
+            int(s.shape != "box") + int(s.shape == "tube") + int(s.channel > 0)
             for ss in bodies.values()
             for s in ss
-            if s.shape != "box"
         )
         self.assertEqual(commands.count("solid.cylinder"), cylinders)
         rods = {
@@ -87,6 +87,8 @@ class CadTest(unittest.TestCase):
                 "elbow_hub.fork_elbow_core",
                 "forearm.socket_hub_cup",
                 "forearm.socket_hub_neck",
+                "upper_arm.shoulder_saddle+",
+                "upper_arm.shoulder_saddle-",
             ],
         )
 
@@ -97,13 +99,13 @@ class CadTest(unittest.TestCase):
             k
             for k, s in enumerate(steps)
             if s["command"] == "sketch.create"
-            and s["params"]["name"] == "upper_arm.shoulder_ear+ sketch"
+            and s["params"]["name"] == "upper_arm.shoulder_plate+ sketch"
         )
         create = steps[i]["params"]
         self.assertEqual(create["plane"], "XZ")
         self.assertAlmostEqual(
-            create["offset"], ARM.tube.outer / 2 * 1000
-        )  # on the tube
+            create["offset"], (ARM.tube.outer / 2 + ARM.arm.saddle) * 1000
+        )  # on the saddle's land
         circles = []
         for s in steps[i + 1 :]:
             if s["command"] == "solid.extrude":
@@ -111,10 +113,13 @@ class CadTest(unittest.TestCase):
                 break
             if s["command"] == "sketch.circle.center":
                 circles.append(s["params"])
-        # A boss-bolt head pocket on the Ø25 circle about the lift axis: world
-        # (12.5, ·, 120) is sketch (12.5, -120) on XZ.
-        self.assertIn({"center": [12.5, -120.0], "diameter": 6.5}, circles)
-        self.assertEqual(len(circles), len(hubs.ear_sheet(ARM, hubs.layout(ARM)).holes))
+        # A boss screw hole on the Ø25 circle about the lift axis: world
+        # (12.5, ·, 120) is sketch (12.5, -120) on XZ. The last tube bolt is
+        # the spring anchor, 60 mm out.
+        self.assertIn({"center": [12.5, -120.0], "diameter": 3.4}, circles)
+        self.assertIn({"center": [60.0, -120.0], "diameter": 3.4}, circles)
+        plate = hubs.plate_sheet(ARM, hubs.layout(ARM))
+        self.assertEqual(len(circles), len(plate.holes))
 
     def test_turret_tops_follow_the_motor_holes(self):
         layout = hubs.layout(ARM)
@@ -199,7 +204,7 @@ class CadTest(unittest.TestCase):
         stls = [
             c["params"]["path"] for c in commands if c["command"] == "file.export_stl"
         ]
-        self.assertEqual(len(stls), 3)
+        self.assertEqual(len(stls), 5)
         self.assertTrue(
             all(s.startswith(str(path.resolve().parent / "prints")) for s in stls)
         )
@@ -208,8 +213,11 @@ class CadTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             written = cad.write_sheets(ARM, Path(tmp))
             names = sorted(p.stem for p in written)
-            self.assertIn("lift_ear", names)
+            self.assertIn("shoulder_plate", names)
+            self.assertNotIn("lift_ear", names)
+            self.assertNotIn("ear_disc", names)
             self.assertIn("tube_jig", names)
+            self.assertIn("shoulder_jig", names)
             self.assertIn("turret_u", names)
             text = (Path(tmp) / "fork_ear.dxf").read_text()
             self.assertIn("\nTAP\n", text)  # the rod pin's M5
@@ -220,14 +228,19 @@ class CadTest(unittest.TestCase):
             "drill both ends to 5 mm then tap M6 × 1 (one RH, one LH) | 4 |",
             bom,
         )
-        self.assertIn("| blade | 2 |", bom)
+        self.assertIn("| blade | 1 |", bom)
+        self.assertIn("| shoulder_plate | 2 |", bom)
+        self.assertIn("counterbore Ø6 × 1.5", bom)
+        self.assertIn("- shoulder_saddle+", bom)
         self.assertIn("| journal_disc | 5 |", bom)
         self.assertNotIn("al6061_4mm", bom)
         self.assertIn("| crank_disc | 1 |", bom)
         self.assertIn("| crank_disc_al6061_0p8mm | 1 |", bom)
         self.assertIn("| bolt m6_csk x 0.012 | 6 | 6 crank bridge, flush |", bom)
         self.assertIn("countersink the outer face", bom)
-        self.assertIn("| spacer m3 x 0.003 | 12 |", bom)
+        self.assertNotIn("under heads", bom)
+        self.assertIn("| spacer m3 x 0.036 | 8 |", bom)
+        self.assertIn("| bolt m3 x 0.070 | 3 |", bom)
         self.assertIn("| bearing 688 |", bom)
         for hand in ("RH", "LH"):
             self.assertIn(f"| POS6 male steel M6 × 1 {hand} | 4 |", bom)

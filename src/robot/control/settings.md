@@ -10,6 +10,10 @@ restart:
 | Grip limit | `--grip-limit` | 0–100 %, empty uses the load limit, see [gripper.md](gripper.md) |
 | Stall time | `--stall-time` | 0–2 s a joint pushes over its limit unmoving before it's held |
 
+In a [playground run](../play/play.md#playground-controls), the dashboard also
+posts individual changes to `reach_line` and `tip_trail` (booleans, both
+initially false) and `fade_time` (0.1–10 s, initially 1 s).
+
 **Update** posts the form as JSON to `POST /settings`. `settings.py` checks each
 value and either swaps in a whole new `Settings` or rejects the whole request with
 a 400 and a reason, which the form shows. The control loop reads the current

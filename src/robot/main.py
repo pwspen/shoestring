@@ -205,6 +205,7 @@ def control_loop(
     send: Send,
     args: argparse.Namespace,
     show: Show | None = None,
+    configure_play: Callable[[Settings], None] | None = None,
 ) -> None:
     """Each cycle: `read` position and leader target, limit, `send` the goal.
 
@@ -240,9 +241,12 @@ def control_loop(
                 else {GRIPPER: current.grip_limit / 100}
             )
             limiter.stall_time = current.stall_time
+            if configure_play:
+                configure_play(current)
             position, target = read()
             goal = send(limiter.limit(position, target, telemetry.joints, dt))
             snapshot = telemetry.poll(position, target, goal, limiter.holds)
+            snapshot["playground"] = configure_play is not None
             snapshot["settings"] = current.to_dict()
             if show:
                 show(snapshot)
@@ -325,7 +329,14 @@ def sim(args: argparse.Namespace) -> None:
             print(f"Physics: {solver} on {bus.device}{steps}")
             # The bus draws each frame as it reads, so the readouts share its time.
             show = Readouts().show if viewer else None
-            control_loop(bus, bus.read, bus.send, args, show)
+            control_loop(
+                bus,
+                bus.read,
+                bus.send,
+                args,
+                show,
+                configure_play=bus.play.configure if bus.play else None,
+            )
         finally:
             if viewer:
                 viewer.close()

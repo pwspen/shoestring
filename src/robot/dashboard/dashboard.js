@@ -5,12 +5,13 @@
 
 /**
  * @typedef {{ t: number, hz: number, errors: number,
- *   joints: Record<string, unknown>, settings?: Settings }} Snapshot
+ *   joints: Record<string, unknown>, playground?: boolean, settings?: Settings }} Snapshot
  * @typedef {{ state: "stopped" | "starting" | "running" | "stopping" | "crashed",
  *   pid: number | null, exit_code: number | null, log?: string[] }} Process
  * @typedef {Partial<Snapshot> & { process?: Process | null }} Message
  * @typedef {{ fps: number, load_limit: number,
- *   grip_limit: number | null, stall_time: number }} Settings
+ *   grip_limit: number | null, stall_time: number, reach_line: boolean,
+ *   tip_trail: boolean, fade_time: number }} Settings
  * @typedef {{ grpc_port: number, viewer: string }} Config
  */
 
@@ -41,6 +42,10 @@ document.head.insertAdjacentHTML(
   label { display: block; margin-bottom: 12px; }
   label input { width: 64px; margin: 0 4px 0 8px; background: #1b1b1b; color: #ddd;
                 border: 1px solid #333; border-radius: 4px; padding: 3px 6px; }
+  .play label { display: inline-block; margin-right: 14px; }
+  .play input[type=checkbox] { width: auto; margin: 0 6px 0 0; accent-color: #538cff; }
+  .play small { display: block; color: #aaa; }
+  .play output { color: ${ALARM}; }
   label small { display: block; color: #888; font-size: 12px; margin-top: 3px; }
   button { background: #2a5bd7; color: #fff; border: 0; border-radius: 4px;
            padding: 6px 16px; font: inherit; cursor: pointer; }
@@ -60,6 +65,14 @@ document.body.innerHTML = `
   <pre class=log></pre>
   <div class=explain>The view on the left is rerun's: each servo's load, its
     limits and readings are entities you can show, hide and rearrange there.</div>
+  <section class=play hidden>
+    <h2>Playground</h2>
+    <label><input name=reach_line type=checkbox>Reach line</label>
+    <label><input name=tip_trail type=checkbox>Tip trail</label>
+    <label>Fade time<input name=fade_time type=number min=0.1 max=10 step=any required>s</label>
+    <small>Fade time also sets the window for max speed.</small>
+    <output role=status></output>
+  </section>
   <h2>Settings</h2>
   <form>
     <label>Control loop rate<input name=fps type=number min=1 max=200 step=1>Hz
@@ -145,6 +158,52 @@ function renderLog() {
 	if (scrolled) log.scrollTop = log.scrollHeight;
 }
 
+const play = /** @type {HTMLElement} */ (document.querySelector(".play"));
+const overlays = play.querySelectorAll("input");
+const playError = /** @type {HTMLElement} */ (play.querySelector("output"));
+
+function fillPlayground() {
+	play.hidden = !snapshot?.playground || !process;
+	const settings = snapshot?.settings;
+	if (play.hidden || !settings) return;
+	for (const field of overlays) {
+		if (field.disabled) continue;
+		if (field.name === "fade_time") {
+			if (field !== document.activeElement)
+				field.value = String(settings.fade_time);
+		} else {
+			field.checked =
+				field.name === "reach_line" ? settings.reach_line : settings.tip_trail;
+		}
+	}
+}
+
+// Apply one overlay at a time without submitting unfinished limit edits.
+for (const field of overlays) {
+	field.addEventListener("keydown", (event) => {
+		if (field.type === "number" && event.key === "Enter") field.blur();
+	});
+	field.addEventListener("change", async () => {
+		if (!field.reportValidity()) return;
+		const value =
+			field.type === "checkbox" ? field.checked : field.valueAsNumber;
+		field.disabled = true;
+		const result = await updateSettings({ [field.name]: value });
+		field.disabled = false;
+		playError.textContent = result.error ?? "";
+	});
+}
+
+/** @param {Partial<Settings>} changes */
+async function updateSettings(changes) {
+	const response = await fetch("/settings", {
+		method: "POST",
+		body: JSON.stringify(changes),
+	}).catch(() => null);
+	if (!response) return { error: "no connection" };
+	return response.json().catch(() => ({ error: "invalid server response" }));
+}
+
 const form = /** @type {HTMLFormElement} */ (document.querySelector("form"));
 const saved = /** @type {HTMLElement} */ (document.querySelector(".saved"));
 // While the person is editing, incoming snapshots don't overwrite the form.
@@ -172,17 +231,13 @@ form.addEventListener("input", () => {
 form.addEventListener("submit", async (event) => {
 	event.preventDefault();
 	const grip = input("grip_limit").value;
-	const response = await fetch("/settings", {
-		method: "POST",
-		body: JSON.stringify({
-			fps: Number(input("fps").value),
-			load_limit: Number(input("load_limit").value),
-			grip_limit: grip === "" ? null : Number(grip),
-			stall_time: Number(input("stall_time").value),
-		}),
-	}).catch(() => null);
-	const result = response ? await response.json() : { error: "no connection" };
-	if (response?.ok) {
+	const result = await updateSettings({
+		fps: Number(input("fps").value),
+		load_limit: Number(input("load_limit").value),
+		grip_limit: grip === "" ? null : Number(grip),
+		stall_time: Number(input("stall_time").value),
+	});
+	if (!result.error) {
 		editing = false;
 		saved.style.color = "#5c5";
 		saved.textContent = "applied";
@@ -251,11 +306,13 @@ events.onmessage = (/** @type {MessageEvent} */ event) => {
 	}
 	renderStatus();
 	renderLog();
+	fillPlayground();
 	fillForm();
 };
 events.onerror = () => {
 	connected = false;
 	process = null;
+	fillPlayground();
 	renderStatus();
 };
 setInterval(renderStatus, 1000);

@@ -10,19 +10,8 @@ for an automatic sweep.
   the forearm can fold below the base.
 - A table under the hand's reach at the range centres, with two towers of four
   6 cm wooden blocks and a foam ball between them.
-- A fading trail behind the fingertip (the jaw's tip), the last 6 s of it
-  (off for now: `SHOW_TRAIL` in `playground.py`),
-  so you can write in the air. Each step is coloured by how fast the tip
-  went over it, on a fixed scale: blue when still, yellow at 1.5 m/s, red at
-  3 m/s and over (`FAST`).
 - For scale, an SO-101 on its own pedestal 0.7 m to the arm's right, base
-  level with the arm's (below). Under each arm, a lime
-  green line at base level runs from the pan axis toward the arm's farthest
-  point across the ground, as long as that reach, joints and jaw tips
-  counted. Under each base, in place (rerun draws all 3D labels at one
-  fixed size), `reach` and that length in the same green, and below it, in
-  blue, `tip` (or `handle` on the SO-101) with current speed and the fastest
-  over the last 3 s.
+  level with the arm's (below).
 - A numbered target. Touch it with the fingertip (within 4 cm) and the next
   appears. With `--play hold`, stay there for a second instead; the target
   turns from red to green as you hold. Far-out targets with `--payload` make
@@ -31,6 +20,21 @@ for an automatic sweep.
 Targets come from random poses within 80 % of each joint's range, so each one
 is reachable. They keep 5 cm from the furniture and the towers and at least
 0.3 m from the last target.
+
+## Playground controls
+
+Both overlays start off. The dashboard applies changes immediately and
+keeps them across Restart.
+
+- **Reach line** draws a lime line at base level from each pan axis toward
+  the arm's farthest point across the ground, including joints and jaw tips.
+  The distance appears below the base.
+- **Tip trail** draws the moving jaw tip's path in blue, fading with age.
+  Each base shows the current and maximum speed in m/s for the tip or the
+  SO-101 handle. Cartesian clearance stays visible either way.
+- **Fade time** sets both the trail duration and the maximum speed window
+  in simulation seconds (default 1, range 0.1–10). Increasing it reveals
+  earlier steps. The speed plots keep running with the trail off.
 
 ## Claw
 

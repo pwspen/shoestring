@@ -12,6 +12,7 @@ import newton
 import numpy as np
 import rerun as rr
 
+from robot.control.settings import Settings
 from robot.play.games import HOLD, RADIUS, Targets, Trail, reach
 from robot.play.scene import Scene
 from robot.play.twin import ROOT, Twin
@@ -22,24 +23,10 @@ from robot.stream import STATIC_EVERY, due
 SPACING = 0.3  # m at least from one target to the next
 SPAN = 0.8  # of each joint's range that targets are drawn from
 TRIES = 200  # poses tried for a target clear of the props
-# The fingertip trail isn't drawn for now; its speeds still feed the label.
-SHOW_TRAIL = False
-FAST = 3.0  # m/s and up the trail is drawn reddest; a fixed scale, so a colour
-# means the same speed in every run
-SCALE = ((60, 140, 255), (255, 210, 0), (230, 40, 30))  # still, FAST/2, FAST
 LIME = (50, 205, 50)  # the reach lines and their lengths
-BLUE = SCALE[0]  # the tip speeds
+BLUE = (60, 140, 255)  # trail and base readouts
 DROP = 0.05  # m under its pan axis where an arm's reach is shown
 TIP_DROP = 0.3  # m under it where its tip speed is, below the reach on screen
-
-
-def speed_colour(speed: float) -> tuple[int, int, int]:
-    """Blue when still through yellow to red at `FAST` and over."""
-    x = min(max(speed / FAST, 0.0), 1.0) * (len(SCALE) - 1)
-    i = min(int(x), len(SCALE) - 2)
-    a, b, f = SCALE[i], SCALE[i + 1], x - i
-    r, g, bl = (round(u + (v - u) * f) for u, v in zip(a, b))
-    return r, g, bl
 
 
 def show_reach(path: str, axis: np.ndarray, extent: np.ndarray) -> None:
@@ -58,26 +45,30 @@ def show_reach(path: str, axis: np.ndarray, extent: np.ndarray) -> None:
     )
 
 
-def show_speed(
+def show_readout(
     path: str,
     axis: np.ndarray,
-    trail: Trail,
+    trail: Trail | None,
     t: float,
     clearance: float | None = None,
     *,
     label: str = "tip",
 ) -> None:
-    """The tracked point's speed and the fastest over the last few seconds, in
-    blue, fixed under `axis` below its reach."""
-    height = "" if clearance is None else f"\nclearance {clearance * 1000:.0f} mm"
-    speed, fastest = trail.speed, trail.fastest(t)
+    """Show clearance independently of the optional speed readout."""
+    lines = []
+    if trail:
+        lines.extend(
+            [label, f"{trail.speed:.2f} m/s", f"max {trail.fastest(t):.2f} m/s"]
+        )
+    if clearance is not None:
+        lines.append(f"clearance {clearance * 1000:.0f} mm")
     rr.log(
         path,
         rr.Points3D(
             [axis - (0.0, 0.0, TIP_DROP)],
             radii=[0.005],
             colors=[BLUE],
-            labels=[f"{label}\n{speed:.2f} m/s\nmax {fastest:.2f} m/s{height}"],
+            labels=["\n".join(lines)],
         ),
     )
 
@@ -99,6 +90,8 @@ class Playground:
         self.scene = Scene(robot.play)
         self.hold = HOLD if hold else 0.0
         self.random = np.random.default_rng(seed)
+        self.reach_line = self.tip_trail = False
+        self._visible: set[str] = set()
         self.trail = Trail()
         self.targets: Targets | None = None
         self.knocked = 0
@@ -116,6 +109,11 @@ class Playground:
                 self.twin = Twin(robot.play.twin)
             except OSError as error:  # offline before the first download
                 print(f"No SO-101 to show for scale: {error}")
+
+    def configure(self, settings: Settings) -> None:
+        self.reach_line = settings.reach_line
+        self.tip_trail = settings.tip_trail
+        self.trail.seconds = self.twin_trail.seconds = settings.fade_time
 
     def build(self, builder: newton.ModelBuilder) -> None:
         self.scene.build(builder)
@@ -194,9 +192,7 @@ class Playground:
         return values
 
     def draw(self) -> None:
-        """Into the viewer's frame: the notes, then when the stream's `due` the trail coloured by speed (if shown), the fingertip's speed,
-        the target and the arm's reach, under /model/play, and the twin's
-        pose, reach and tip speed. The twin's meshes go every `STATIC_EVERY`."""
+        """Send notes immediately and update the scene at the draw rate."""
         assert self.targets, "settle first"
         for note in self.notes:
             rr.log("events", rr.TextLog(note, level="INFO"))
@@ -208,6 +204,7 @@ class Playground:
         if now - self._sent >= STATIC_EVERY:
             self._sent = now
             self.send()
+        visible: set[str] = set()
         if self.twin:
             if self.leader:
                 pose = self.leader.pose
@@ -218,29 +215,37 @@ class Playground:
                 gripper = self.robot.joints[self.robot.index["gripper"]]
                 pose = self.twin.from_arm(angles, gripper.to_units(angles["gripper"]))
             posed = self.twin.draw(pose)
-            show_reach(f"{ROOT}/reach", self.twin.axis, self.twin.extent(posed))
+            if self.reach_line:
+                visible.add(f"{ROOT}/reach")
+                show_reach(f"{ROOT}/reach", self.twin.axis, self.twin.extent(posed))
             self.twin_trail.add(self.time, posed[self.twin.handle, :3].copy())
-            show_speed(
-                f"{ROOT}/speed",
-                self.twin.axis,
-                self.twin_trail,
+            if self.tip_trail or self.cartesian:
+                visible.add(f"{ROOT}/speed")
+                show_readout(
+                    f"{ROOT}/speed",
+                    self.twin.axis,
+                    self.twin_trail if self.tip_trail else None,
+                    self.time,
+                    self.cartesian.clearance if self.cartesian else None,
+                    label="handle",
+                )
+        if self.tip_trail:
+            steps, fade = self.trail.segments(self.time)
+            if steps:
+                visible.add("/model/play/trail")
+                colours = [(*BLUE, round(255 * f)) for f in fade]
+                rr.log(
+                    "/model/play/trail",
+                    rr.LineStrips3D(steps, radii=0.004, colors=colours),
+                )
+        if self.tip_trail or self.clearance is not None:
+            visible.add("/model/play/speed")
+            show_readout(
+                "/model/play/speed",
+                np.zeros(3),
+                self.trail if self.tip_trail else None,
                 self.time,
-                self.cartesian.clearance if self.cartesian else None,
-                label="handle",
-            )
-        steps, fade = self.trail.segments(self.time)
-        if SHOW_TRAIL and steps:
-            colours = [
-                (*speed_colour(v), round(255 * f))
-                for v, f in zip(self.trail.speeds(), fade)
-            ]
-            rr.log(
-                "/model/play/trail",
-                rr.LineStrips3D(steps, radii=0.004, colors=colours),
-            )
-        if self.trail.points:
-            show_speed(
-                "/model/play/speed", np.zeros(3), self.trail, self.time, self.clearance
+                self.clearance,
             )
         done = self.targets.progress(self.time)
         colour = (round(230 * (1 - done)), round(200 * done + 40), 60)
@@ -253,6 +258,15 @@ class Playground:
                 labels=[str(self.targets.done + 1)],
             ),
         )
+        if self.reach_line:
+            visible.add("/model/play/reach")
+            self._draw_reach()
+        # Rerun retains the last sample, including the child distance labels.
+        for path in self._visible - visible:
+            rr.log(path, rr.Clear.recursive())
+        self._visible = visible
+
+    def _draw_reach(self) -> None:
         # Either fingertip can be farthest from the pan axis.
         robot = self.body_q[: self.scene.robot_bodies, :3]
         tips = [self.tip_at(self.body_q)]

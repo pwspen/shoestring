@@ -85,7 +85,8 @@ class CartesianTest(unittest.TestCase):
         except OSError as error:
             self.skipTest(str(error))
 
-        def loop(bus, read, send, args, show):
+        def loop(bus, read, send, args, show, configure_play):
+            configure_play(main.initial_settings(args))
             play = bus.play
             previous = None
             # Approach the desk, then touch across the workspace at two pitches

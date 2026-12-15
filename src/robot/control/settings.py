@@ -10,12 +10,15 @@ from collections.abc import Mapping
 from dataclasses import asdict, dataclass, replace
 from typing import Any
 
+MAX_FADE = 10.0  # seconds of history kept for live changes
+
 # Field -> (lowest, highest) allowed.
 RANGES = {
     "fps": (1, 200),
     "load_limit": (0, 100),
     "grip_limit": (0, 100),
     "stall_time": (0, 2),
+    "fade_time": (0.1, MAX_FADE),
 }
 
 
@@ -25,6 +28,9 @@ class Settings:
     load_limit: float  # % of torque limit each joint is held under, 0 disables
     grip_limit: float | None  # % for the gripper, None to use load_limit
     stall_time: float = 0.25  # s a joint may push over its limit unmoving before held
+    reach_line: bool = False
+    tip_trail: bool = False
+    fade_time: float = 1.0
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -39,6 +45,11 @@ class LiveSettings:
         """Apply `changes` (JSON from the dashboard), or raise ValueError/TypeError saying why not."""
         values: dict[str, Any] = {}
         for name, value in changes.items():
+            if name in ("reach_line", "tip_trail"):
+                if not isinstance(value, bool):
+                    raise TypeError(f"{name} must be a boolean")
+                values[name] = value
+                continue
             if name not in RANGES:
                 raise ValueError(f"unknown setting {name!r}")
             if name == "grip_limit" and value is None:

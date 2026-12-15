@@ -4,13 +4,14 @@ arm reaches. See play.md."""
 
 import math
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from itertools import pairwise
+from typing import NamedTuple
 
 import numpy as np
 
-TRAIL = 6.0  # s of fingertip path drawn
-RECENT = 3.0  # s the top speed is taken over
+from robot.control.settings import MAX_FADE
+
 RADIUS = 0.04  # m from a target's centre that counts as touching it
 HOLD = 1.0  # s to stay there when holding
 
@@ -28,47 +29,53 @@ def reach(axis: np.ndarray, points: np.ndarray) -> tuple[np.ndarray, float]:
     return np.array([axis, end], dtype=float), float(far[i])
 
 
-class Trail:
-    """Where the fingertip was over the last `seconds`, oldest first."""
+class TipSample(NamedTuple):
+    time: float
+    point: np.ndarray
+    speed: float  # m/s over the step ending here
 
-    def __init__(self, seconds: float = TRAIL) -> None:
+
+class Trail:
+    """Keep enough samples to reveal earlier motion when the fade increases."""
+
+    def __init__(self, seconds: float = 1.0) -> None:
         self.seconds = seconds
-        self.points: deque[tuple[float, np.ndarray]] = deque()
+        self.points: deque[TipSample] = deque()
 
     def add(self, t: float, p: np.ndarray) -> None:
-        """A point at `t`; a second one at the same time replaces the first,
-        so no step takes no time."""
-        if self.points and t <= self.points[-1][0]:
+        """Replace repeated samples and measure each step just once."""
+        while self.points and t <= self.points[-1].time:
             self.points.pop()
-        self.points.append((t, p))
-        while self.points[0][0] < t - self.seconds:
+        speed = 0.0
+        if self.points:
+            last = self.points[-1]
+            speed = float(np.linalg.norm(p - last.point)) / (t - last.time)
+        self.points.append(TipSample(t, p, speed))
+        # Keep the start of the oldest visible step.
+        while len(self.points) > 1 and self.points[1].time <= t - MAX_FADE:
             self.points.popleft()
 
-    def segments(self, t: float) -> tuple[list[np.ndarray], list[float]]:
-        """Each step of the path as its own strip, and how faded it is (0–1)."""
-        steps, fade = [], []
-        for (_, a), (when, b) in pairwise(self.points):
-            steps.append(np.array([a, b]))
-            fade.append(max(0.0, 1 - (t - when) / self.seconds))
-        return steps, fade
+    def _recent(self, t: float) -> Iterator[tuple[TipSample, TipSample]]:
+        """Visible steps, newest first, selected by their end time."""
+        for b, a in pairwise(reversed(self.points)):
+            if b.time <= t - self.seconds:
+                break
+            yield a, b
 
-    def speeds(self) -> list[float]:
-        """The fingertip's speed over each step, m/s, oldest first."""
-        return [
-            float(np.linalg.norm(b - a)) / (tb - ta)
-            for (ta, a), (tb, b) in pairwise(self.points)
-        ]
+    def segments(self, t: float) -> tuple[list[np.ndarray], list[float]]:
+        """Each visible step as its own strip with opacity from 0 to 1."""
+        steps, fade = [], []
+        for a, b in reversed(list(self._recent(t))):
+            steps.append(np.array([a.point, b.point]))
+            fade.append(1 - (t - b.time) / self.seconds)
+        return steps, fade
 
     @property
     def speed(self) -> float:
-        """Over the last step, 0 before there is one."""
-        return (self.speeds() or [0.0])[-1]
+        return self.points[-1].speed if self.points else 0.0
 
-    def fastest(self, t: float, seconds: float = RECENT) -> float:
-        """The top speed over the steps that ended in the last `seconds`."""
-        ends = [when for when, _ in self.points][1:]
-        recent = [v for when, v in zip(ends, self.speeds()) if when >= t - seconds]
-        return max(recent, default=0.0)
+    def fastest(self, t: float) -> float:
+        return max((b.speed for _, b in self._recent(t)), default=0.0)
 
 
 class Targets:

@@ -1,0 +1,92 @@
+"""The through-tube variant is an isolated CAD study with no elbow stops."""
+
+import math
+import unittest
+from itertools import combinations
+
+from robot.arm import clearance, hubs, mesh, parts, rear, spec
+
+BASE = spec.load()
+ARM = rear.layout(BASE)
+
+
+class RearTest(unittest.TestCase):
+    def test_single_tube_and_four_rods(self):
+        bodies, hinges = parts.assembly(ARM, closed=True, mounted=True)
+        self.assertEqual(sum(h.closes for h in hinges), 4)
+        self.assertEqual(ARM.joints[ARM.index["elbow_flex"]].range, (15, 180))
+        self.assertEqual(BASE.joints[BASE.index["elbow_flex"]].range, (15, 182))
+        self.assertEqual(BASE.links["forearm"].end, ARM.links["forearm"].end)
+        self.assertFalse(hubs.arm_stops(ARM)[1])
+        self.assertTrue(hubs.arm_stops(BASE)[1])
+        tube = bodies["forearm"][0]
+        self.assertAlmostEqual(tube.at[0] - tube.size[2] / 2, -ARM.rear.tail)
+        self.assertAlmostEqual(
+            tube.at[0] + tube.size[2] / 2, ARM.links["forearm"].length - ARM.arm.bracket
+        )
+        self.assertTrue(all(x > 0 for x, _, _ in tube.cross_holes))
+        self.assertEqual(
+            sum(s.name.startswith("socket_drum") for s in bodies["forearm"]), 3
+        )
+        for p in ARM.links["forearm"].parts:
+            self.assertEqual(p.at[0], ARM.rear.station)
+
+    def test_packaging_and_roll(self):
+        for above in (False, True):
+            a = rear.layout(BASE, above=above)
+            bodies, _ = parts.assembly(a, closed=True, mounted=True)
+            fork = bodies["elbow_hub"]
+            self.assertLess(
+                sum(s.mass for s in fork if s.name in ("fork_fork+", "fork_fork-")),
+                0.36,
+            )
+            fixed = {s.name: mesh._solid(s) for s in fork}
+            rotating = {
+                s.name: mesh._solid(s)
+                for s in bodies["forearm"]
+                if not s.name.startswith("yoke")
+            }
+            for group in (fixed, rotating):
+                for (n, x), (m, y) in combinations(group.items(), 2):
+                    self.assertLess((x ^ y).volume(), 1e-12, (n, m))
+            for n, x in rotating.items():
+                # Concentric journals fit the race exactly. Avoid phase
+                # differences between polygonal approximations of circles.
+                angles = (0,) if n.startswith("socket_journal") else (-76, 0, 76)
+                for angle in angles:
+                    moved = x.rotate((angle, 0, 0)).translate(a.links["elbow_hub"].end)
+                    for m, y in fixed.items():
+                        self.assertLess((moved ^ y).volume(), 1e-12, (n, m, angle))
+            self.assertGreater(min(clearance.sweep(a).values()), 0)
+
+    def test_limit_is_at_the_base(self):
+        self.assertGreater(rear.fold_gap(ARM, 180), 4)
+        self.assertGreater(rear.fold_gap(ARM, 180.5), 0)
+        self.assertLess(rear.fold_gap(ARM, 180.6), 0)
+        self.assertGreater(min(clearance.roll_balance_gaps(ARM).values()), 0)
+        # Actual closed jaw against the ground disc at the crank limit.
+        bodies, _ = parts.assembly(ARM, closed=True, mounted=True)
+        jaw = (
+            mesh._solid(bodies["jaw"][0])
+            .translate(ARM.claw_hinge(1))
+            .rotate((0, 90, 0))
+        )
+        disc = mesh._solid(hubs.stationary(ARM)[0])
+        elevation = math.radians(ARM.drive.crank_min)
+        shoulder = ARM.arm.shoulder_height + hubs.layout(ARM).t
+        for fold in (180.57, 180.58):
+            lift = elevation + math.radians(fold)
+            x = (
+                ARM.links["upper_arm"].length * math.cos(lift)
+                + ARM.links["forearm"].length * math.cos(elevation)
+                - ARM.rear.offset * math.sin(elevation)
+            )
+            z = (
+                shoulder
+                + ARM.links["upper_arm"].length * math.sin(lift)
+                + ARM.links["forearm"].length * math.sin(elevation)
+                + ARM.rear.offset * math.cos(elevation)
+            )
+            self.assertEqual(
+                (disc ^ jaw.translate((x, 0, z))).volume() > 1e-12, fold == 180.58
+            )

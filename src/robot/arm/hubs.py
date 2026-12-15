@@ -175,16 +175,22 @@ def layout(arm: Arm) -> Layout:
     assert ring_y + ring_bearing.width <= lift_face
 
     stock = c.roll
-    front = g.socket - stock.register[1]
-    core_start = front - stock.shaft + stock.hub[1] + g.roll_shims[0]
-    core_end = front - stock.hub[1] - g.roll_shims[1]
-    half = stock.block[1] / 2
-    axle_x = (core_start + half, core_end - half)
-    if (
-        core_end - core_start <= 2 * (2 * half + t)
-        or stock.block[0] + g.roll_fit > 2 * fork_inner
-    ):
-        raise SpecError("roll bearing stack does not fit fork")
+    if arm.rear.active:
+        axle_x = arm.rear.bearings
+        # Put the cross ties just inside the two bearing plates.
+        inset = t / 2 + g.edge
+        core_start, core_end = axle_x[0] + inset, axle_x[1] - inset
+    else:
+        front = g.socket - stock.register[1]
+        core_start = front - stock.shaft + stock.hub[1] + g.roll_shims[0]
+        core_end = front - stock.hub[1] - g.roll_shims[1]
+        half = stock.block[1] / 2
+        axle_x = (core_start + half, core_end - half)
+        if (
+            core_end - core_start <= 2 * (2 * half + t)
+            or stock.block[0] + g.roll_fit > 2 * fork_inner
+        ):
+            raise SpecError("roll bearing stack does not fit fork")
 
     pan = next(p for p in arm.links["turret"].parts if p.motor)
     assert gim.housing_holes
@@ -291,6 +297,16 @@ def elbow_sheet(arm: Arm, L: Layout) -> Sheet:
         Hole((0.0, 0.0), pilot, "seat", "elbow axle pilot, fit pending"),
         *L.end_clamp.holes(),
     )
+    if arm.rear.active:
+        return Sheet(
+            "elbow_ear",
+            g.sheet,
+            sheet.thickness,
+            arm.materials[sheet.material].density,
+            *wrap(holes, g.edge),
+            holes=holes,
+        )
+
     # The ear is turned over about its local vertical when placed.
     top, bottom = elbow_faces(arm)
     inner, outer = arm.stops.elbow
@@ -485,8 +501,19 @@ def fork_sheet(arm: Arm, L: Layout, *, tapped: bool = False) -> Sheet:
         ),
     )
 
-    outline = wrap(holes + bolts, g.edge)
-    holes += dog_holes(arm) + bolts
+    # Leave a land beyond the tabs even when the ties sit inboard.
+    lands = ()
+    if arm.rear.active:
+        height = arm.links["elbow_hub"].end[2]
+        lands = tuple(
+            Hole((x, height + side * g.roll_tab / 2), 0)
+            for x in L.axle_x
+            for side in (-1, 1)
+        )
+    outline = wrap(holes + bolts + lands, g.edge)
+    if not arm.rear.active:
+        holes += dog_holes(arm)
+    holes += bolts
     slots = tuple(
         _slot(
             x + L.t / 2,
@@ -494,7 +521,7 @@ def fork_sheet(arm: Arm, L: Layout, *, tapped: bool = False) -> Sheet:
             L.t + g.roll_fit,
             g.roll_tab + g.roll_fit,
         )
-        for x in _plate_faces(L)
+        for x in _plate_faces(arm, L)
     )
     return Sheet("fork_ear_tapped" if tapped else "fork_ear", g.sheet, sheet.thickness, arm.materials[sheet.material].density, *outline,
                  holes=holes, windows=slots,note="-y, tap four M3 core holes" if tapped else "+y, four M3 clearance holes")  # fmt: skip
@@ -827,7 +854,10 @@ def _slot(x: float, z: float, w: float, h: float) -> Sheet:
     )
 
 
-def _plate_faces(L: Layout) -> tuple[float, float]:
+def _plate_faces(arm: Arm, L: Layout) -> tuple[float, float]:
+    if arm.rear.active:
+        a, b = L.axle_x
+        return a - L.t / 2, b - L.t / 2
     depth = cat.load().roll.block[1]
     return L.core_x[0] + depth, L.core_x[1] - depth - L.t
 
@@ -843,7 +873,7 @@ def _square(
 
 
 def _roll_mount(arm: Arm, L: Layout, rear: bool) -> Sheet:
-    """Both blocks face out. The rear plate doubles as a servo backstop."""
+    """Both blocks face out. The plate behind the servo supports its straps."""
     g, c = arm.arm, cat.load()
     w = L.fork_inner - g.roll_fit / 2
     tab = w + L.t - g.roll_fit
@@ -854,7 +884,11 @@ def _roll_mount(arm: Arm, L: Layout, rear: bool) -> Sheet:
         Hole((0, 0), c.roll.shaft_clearance),
         *_square(c.roll.block[2], c.bolts["m4"].tap_drill, "tap", "M4 x 0.7 block"),
     )
-    if rear:
+    if arm.rear.active:
+        holes = (Hole((0, 0), c.bearings[RING_BEARING].outer, "seat", "6808 envelope"),)
+    # The through-tube drive puts the case between the two bearings.
+    supports_servo = not rear if arm.rear.active else rear
+    if supports_servo:
         length, width, _ = c.motors["sts3215"].body
         base = roll_belt(arm).centres - c.roll.servo_offset
         bottom = base + length + g.edge
@@ -897,11 +931,28 @@ def _roll_fixed(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> 
     stock = c.roll
     height = arm.links["elbow_hub"].end[2]
     width, depth, pitch = stock.block
-    for i, x in enumerate(_plate_faces(L)):
+    for i, x in enumerate(_plate_faces(arm, L)):
         mount = _roll_mount(arm, L, i == 0)
         solids.append(
-            _sheet(mount.name, Placed(mount, "YZ", x, (0, height)), mount.density)
+            _sheet(
+                mount.name,
+                Placed(mount, "YZ", x, (0, height), mirror_v=arm.rear.above),
+                mount.density,
+            )
         )
+        if arm.rear.active:
+            race = c.bearings[RING_BEARING]
+            ring = Solid(
+                f"roll_race{i}",
+                "tube",
+                (race.outer / 2, race.bore / 2, race.width),
+                (L.axle_x[i], 0, height),
+                "x",
+                "steel",
+                1,
+            )
+            solids.append(with_mass(ring, race.mass))
+            continue
         block = Sheet(
             "bearing_unit",
             "",
@@ -922,13 +973,15 @@ def _roll_fixed(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> 
     belt = roll_belt(arm)
     servo = c.motors["sts3215"]
     length, width, depth = servo.body
-    z = height - belt.centres
-    x = _plate_faces(L)[0] - depth / 2
+    direction = -1 if arm.rear.above else 1
+    z = height - direction * belt.centres
+    back, front = _plate_faces(arm, L)
+    x = (front if arm.rear.active else back) - depth / 2
     case = Solid(
         "roll_servo",
         "box",
         (depth, width, length),
-        (x, 0, z - length / 2 + stock.servo_offset),
+        (x, 0, z - direction * (length / 2 - stock.servo_offset)),
         "x",
         "motor",
         1,
@@ -936,7 +989,7 @@ def _roll_fixed(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> 
     solids.append(with_mass(case, servo.mass))
     # Bridge the body below the horn with two flat straps. Depth and
     # contact pads need checking against a physical case and connectors.
-    support = _roll_mount(arm, L, True)
+    support = _roll_mount(arm, L, not arm.rear.active)
     for i, hole in enumerate(support.holes[-2:]):
         y, dz = hole.at
         holes = tuple(
@@ -956,15 +1009,18 @@ def _roll_fixed(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> 
         solids.append(
             _sheet(
                 f"roll_strap{i}",
-                Placed(strap, "YZ", x - depth / 2 - L.t, (0, height + dz)),
+                Placed(strap, "YZ", x - depth / 2 - L.t, (0, height + direction * dz)),
                 strap.density,
             )
         )
     # Nominal pitch cylinders and external tangents. The actual teeth,
     # spring cassette and sensor are still reserved envelopes.
     _, belt_width, _ = stock.belt
-    face = g.socket - stock.register[1] - stock.shaft
-    x = face - g.roll_pack - belt_width / 2
+    if arm.rear.active:
+        x = arm.rear.belt_x
+    else:
+        face = g.socket - stock.register[1] - stock.shaft
+        x = face - g.roll_pack - belt_width / 2
     solids.append(
         with_mass(
             Solid(
@@ -998,7 +1054,14 @@ def _roll_fixed(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> 
         ),
     )
     for sign in (-1, 1):
-        placed = Placed(web, "YZ", x - belt_width / 2, (0, height), mirror=sign < 0)
+        placed = Placed(
+            web,
+            "YZ",
+            x - belt_width / 2,
+            (0, height),
+            mirror=sign < 0,
+            mirror_v=arm.rear.above,
+        )
         run = replace(_sheet(f"roll_belt{sign:+}", placed, 1), material="belt")
         solids.append(with_mass(run, stock.belt_mass / 2))
     items.extend(
@@ -1039,6 +1102,59 @@ def _roll_fixed(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> 
                 prefix, (x, face, z), -L.fork_inner, c.bolts["m3"].mass(L.core_bolt)
             )
         )
+
+
+def _rear_rotor(arm: Arm, L: Layout) -> list[Solid]:
+    """Through-tube packaging envelopes. Keep the entire cable bore open."""
+    r, c = arm.rear, cat.load()
+    race, stock = c.bearings[RING_BEARING], c.roll
+    alu = _density(arm, "aluminium")
+    solids = []
+
+    def ring(
+        name: str, x: float, radius: float, width: float, mass: float | None = None
+    ):
+        shell = Solid(
+            name, "tube", (radius, L.outer, width), (x, 0, 0), "x", "aluminium", alu
+        )
+        solids.append(shell if mass is None else with_mass(shell, mass))
+
+    for i, x in enumerate(L.axle_x):
+        ring(f"journal{i}", x, race.bore / 2, race.width)
+    width = stock.belt[1]
+    ring("driven", r.belt_x, roll_belt(arm).large, width, stock.driven_mass)
+    ring(
+        "spring_pack",
+        r.belt_x - (width + arm.arm.roll_pack) / 2,
+        race.outer / 2,
+        arm.arm.roll_pack,
+        stock.pack_mass,
+    )
+
+    # A collar tangent to the cases and three output cassettes. Face
+    # locations come from the same radial servo mounts as the short tube.
+    length, _, depth = c.motors["sts3215"].body
+    for i, part in enumerate(arm.links["forearm"].parts):
+        x, y, z = part.at
+        radius = math.hypot(y, z)
+        if i == 0:
+            ring("collar", x, radius - depth, r.collar_width)
+        at = (
+            x - length / 2 + stock.servo_offset,
+            y * (1 + r.drum_width / (2 * radius)),
+            z * (1 + r.drum_width / (2 * radius)),
+        )
+        drum = Solid(
+            f"drum{i}",
+            "cylinder",
+            (r.drum_radius, r.drum_width, 0),
+            at,
+            part.axis.lstrip("-"),
+            "petg",
+            1,
+        )
+        solids.append(with_mass(drum, r.drum_mass))
+    return solids
 
 
 def _roll_rotor(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> None:
@@ -1407,6 +1523,9 @@ def build(arm: Arm, link_name: str, hub: Hub, *, mounted: bool = False) -> Build
         items.append(Item("shim s5", 2, where))
         items.append(Item("nut m4 nyloc", 1, where))
         solids.append(_hardware("hardware", (x0, 0.0, 0.0), items[first:], arm))
+
+    elif hub.kind == "socket" and arm.rear.active:
+        solids.extend(_rear_rotor(arm, L))
 
     elif hub.kind == "socket":
         _roll_rotor(arm, L, solids, items)
@@ -2296,6 +2415,8 @@ def arm_stops(arm: Arm) -> tuple[list[Solid], list[Solid]]:
     )
     upper = [collar]
     fork = []
+    if arm.rear.active:
+        return upper, fork
     a, b = s.elbow
     half = s.elbow_half
     dog = _flat(

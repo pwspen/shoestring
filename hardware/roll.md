@@ -135,12 +135,6 @@ and −15.58° pitch. Limiting fold to 175° would increase that radius to
 would be 2.8 mm below ground disc height. Keep the full fold for clear
 space beyond the edge of a work surface.
 
-For a future through-tube design, moving just the same servo envelope
-to 140 mm behind the pivot leaves 40.5 mm to the balance return axle.
-At 225 mm behind, the 0.5° grid flags the axle, mast or web only near
-vertical reach (87–96° lift and 15–18.5° flexion). This comparison excludes
-the extra tube, new bearings and any increase in drum radius.
-
 **Parallel is a guided pose.** The [crank stop](balance.md#independent-stops)
 requires at least 85° lift for a 180° command. From 145° to 160° of fold
 the simulator progressively narrows both roll ranges to zero and the wrist
@@ -155,3 +149,66 @@ conditions on hardware.
 
 The housing starts 18 mm past the pitch centre and has 22 mm available.
 Verify its attachment, the pitch carrier and jaw travel before fabrication.
+
+
+## Rear servo study
+
+Run `uv run main cad --rear` to compare the two roll motor locations and
+generate `build/rear.json` for SolidCraft. Dimensions are in the
+`[rear]` table of arm.toml. **Packaging only.** The study has a 180° CAD
+limit and omits the two small stop ties, dogs, pads and flared stop faces.
+All four drive rods remain. The standard CAD, cut order and simulation
+keep their stops and original balance settings.
+
+| Nominal model | Standard | Rear, motor inside | Rear, motor above |
+|---|---:|---:|---:|
+| Axis separation (mm) | 135 | 117 | 117 |
+| Fixed height above pivot (mm) | 167.6 | 153.6 | 212.1 |
+| Ear length × height (mm) | 125 × 179 | 93 × 165 | 93 × 165 |
+| Both moving ears (g) | 473 | 358 | 358 |
+| Fork assembly (g) | 970 | 749 | 749 |
+| Drive to upper arm (mm) | 4.16 | 11.68 | 63.98 |
+| Drive to rod cross-sleeve (mm) | 5.80 | 3.30 | 18.67 |
+
+The inside position fits below the tube between the bearings and avoids
+the extra height above. The 523 mm wrist station stays put. A single
+676.6 mm tube starts 180 mm behind the pivot. The three rotating servos
+sit 150 mm behind it with outward Ø40 × 24 mm drum and support envelopes
+at 30 g each. These allowances are new, so the modelled 7.32 kg rotating
+assembly and the standard 7.60 kg have different hardware estimates.
+The pack sweeps an 82.6 mm radius, reaching 199.6 mm above the pivot.
+The highest point of the complete sweep barely changes. The gain is in
+the fork and the space along the working side of the tube.
+
+**What limits the fold.** Centre the rolls and guide the hand down over
+140–155° of fold in the study, five degrees earlier than the standard
+guide. The full hand box carried nearly to 160° overlaps the rod screen
+at this spacing. At 180° the guided hand to deck bound is −0.50 mm at
+112 mm offset, +0.49 at 113, +2.47 at 115 and +4.45 at 117. Choose 117
+to keep about 4 mm nominal. A 0.25° lift/fold sweep with the servo pack
+bounded at all rolls leaves 10.2 mm to the return axle, including high
+reach. The local rod to forearm bound is 9.0 mm.
+
+Both motor placements give the same hand path. At 180.5° the guided
+deck bound drops to 0.04 mm. With the crank at −98° and the fingers
+closed, the jaw mesh clears the ground disc at 180.57° and intersects
+it at 180.58°. This is a contact example, not allowable overtravel.
+A wider work surface can meet the fingers sooner. Restore stops, allow
+for braking and compliance, and verify the guide before hardware use.
+
+**Unresolved interfaces**
+
+- The 40 × 52 × 7 mm 6808s sit 45.175 mm apart in tabbed plates.
+  The 0.95 mm radial sleeves represent the fit to the 38.1 mm tube.
+  Prove the seats, retention, concentricity and tube resistance to crushing.
+  The thin stock and narrow lands around the bearings need review.
+- The 48T annular pulley has only 3.87 mm between the tube and pitch
+  circle before teeth and support. The spring ring, relative sensing,
+  independent pinion support and axial capture are envelope reservations.
+- The collar represents the saddle interface. Fastening and connector
+  access are open. A 36.3 mm bore cannot directly admit the two parallel
+  tangents of a 40 mm capstan. Design the redirects and check the wrist
+  clamp sleeves before counting on internal tendon routing.
+- At neutral wrist the mounted lift amplitude drops to 9.50 N·m and the
+  crank terms to 1.09 cos(φ) − 1.58 sin(φ) N·m with the motor inside.
+  Retune the springs and eye phase before adopting the layout.

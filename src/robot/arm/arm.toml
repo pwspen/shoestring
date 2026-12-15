@@ -292,3 +292,17 @@ angle_sheet = "angle5052"
 angle_width = 0.012
 angle_height = 0.012
 angle_length = 0.017
+
+[rear] # CAD packaging study only. All fits, masses and positions provisional.
+offset = 0.117
+tail = 0.180
+station = -0.150
+bearings = [-0.036, 0.009175] # 6808 centres, front plate doubles as servo saddle
+belt_x = -0.0465
+tie = 0.030
+tab = 0.030
+collar_width = 0.018
+drum_radius = 0.020
+drum_width = 0.024 # includes shaft support and spring allowance
+drum_mass = 0.030 # kg per cassette
+guide = [140, 155] # centre rolls sooner in the deep fold

@@ -12,6 +12,7 @@ Usage:
     uv run main sim --robot arm --no-leader  # automatic sweep without USB
     uv run main demo       # alias of sim: try the dashboard without hardware
     uv run main cad [FILE] # compile the next arm's spec to a SolidCraft script (build/arm.json)
+    uv run main cad --rear # rear servo packaging study, no cut order (build/rear.json)
     uv run main rerun      # the service: the rerun server runs stream to, and the dashboard
 With the dashboard, the loop runs in a child process it can stop and restart.
 Options for teleop / sim: --robot so100|arm, --fps N (60 for teleop, 50 for sim),
@@ -399,6 +400,11 @@ def cad(argv: list[str]) -> None:
     """Compile the arm spec to a SolidCraft command script."""
     from robot.arm import cad, clearance, cut_jig, spec
 
+    if argv == ["--rear"]:
+        from robot.arm import rear
+
+        rear.write(spec.load(), Path("build/rear.json"))
+        return
     path = Path(argv[0]) if argv else Path("build/arm.json")
     arm = spec.load()
     gaps = (

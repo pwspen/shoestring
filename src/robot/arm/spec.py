@@ -307,7 +307,28 @@ class Stops:
 
 
 @dataclass(frozen=True)
+class Rear:
+    """Dimensions for the optional through-tube CAD study."""
+
+    offset: float
+    tail: float
+    station: float
+    bearings: tuple[float, float]
+    belt_x: float
+    tie: float
+    tab: float
+    collar_width: float
+    drum_radius: float
+    drum_width: float
+    drum_mass: float
+    guide: tuple[float, float]
+    active: bool = False
+    above: bool = False
+
+
+@dataclass(frozen=True)
 class Arm:
+    rear: Rear
     stops: Stops
     balance: Balance
     arm: General

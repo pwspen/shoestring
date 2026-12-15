@@ -75,9 +75,10 @@ class Trail:
         return max((b.speed for _, b in self._recent(t)), default=0.0)
 
 
-LIME = (50, 205, 50)  # reach line
-BLUE = (60, 140, 255)  # trail and base readout
-DROP = 0.05  # m below the pan axis for the shared label
+LIME = (50, 205, 50)  # reach line and distance
+BLUE = (60, 140, 255)  # trail, speed and clearance
+DROP = 0.05  # m below the pan axis for the first label
+LABEL_GAP = 0.12  # m for a single line of reach text
 
 
 class Indicators:
@@ -103,7 +104,8 @@ class Indicators:
         clearance: float | None = None,
     ) -> None:
         visible: set[str] = set()
-        lines = []
+        labels = []
+        colors = []
         if extent is not None:
             visible.add("reach")
             line, length = reach(axis, extent)
@@ -111,7 +113,8 @@ class Indicators:
                 f"{self.root}/reach",
                 rr.LineStrips3D([line], radii=0.005, colors=[LIME]),
             )
-            lines.extend(["reach", f"{length:.2f}m"])
+            labels.append(f"reach {length:.2f}m")
+            colors.append(LIME)
         if self.tip_trail and not self.handle:
             steps, fade = self.trail.segments(t)
             if steps:
@@ -121,6 +124,7 @@ class Indicators:
                     f"{self.root}/trail",
                     rr.LineStrips3D(steps, radii=0.004, colors=colours),
                 )
+        lines = []
         if self.tip_trail:
             lines.extend(
                 [
@@ -132,14 +136,21 @@ class Indicators:
         if clearance is not None:
             lines.append(f"clearance {clearance * 1000:.0f} mm")
         if lines:
+            labels.append("\n".join(lines))
+            colors.append(BLUE)
+        if labels:
             visible.add("readout")
             rr.log(
                 f"{self.root}/readout",
                 rr.Points3D(
-                    [axis - (0.0, 0.0, DROP)],
+                    [
+                        axis - (0.0, 0.0, DROP + i * LABEL_GAP)
+                        for i in range(len(labels))
+                    ],
                     radii=[0.005],
-                    colors=[BLUE],
-                    labels=["\n".join(lines)],
+                    colors=colors,
+                    labels=labels,
+                    show_labels=True,
                 ),
             )
         # Rerun retains the last sample until cleared.

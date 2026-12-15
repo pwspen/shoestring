@@ -41,8 +41,9 @@ The stream is flushed every 8 ms (`FLUSH_TICK`) instead of rerun's default
 The dashboard offers these controls in live teleoperation and every
 simulation, including the [playground](play/play.md#overlays). Reach line
 and Tip trail start off. Changes apply immediately and survive Restart.
-Each arm has one label just below its base. It lists only the visible
-measurements in order of reach, tip or handle speed, then clearance.
+The green reach label and blue tip or handle speed label stack just below
+each base. Either label alone sits at the top. Clearance appears in blue
+with or without speed.
 
 - **Reach line** draws a green line at base level from the pan axis toward
   the farthest joint or jaw tip in the horizontal plane. Its length appears

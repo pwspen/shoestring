@@ -203,17 +203,15 @@ class TwinTest(unittest.TestCase):
         self.assertIsNone(base.quaternion)
         self.assertEqual(f"{ROOT}/pedestal" in shown, bool(play))
         readout = f"{ROOT}/readout"
-        lines = shown[readout].labels.as_arrow_array().to_pylist()[0].splitlines()
-        self.assertEqual(lines[0], "reach")
-        self.assertEqual(lines[2], "handle")
+        distance, speed = shown[readout].labels.as_arrow_array().to_pylist()
+        self.assertTrue(distance.startswith("reach "))
+        self.assertTrue(speed.startswith("handle\n"))
         line = shown[f"{ROOT}/reach"].strips.as_arrow_array().to_pylist()[0]
         self.assertTrue(0.3 < np.linalg.norm(line[1]) < 0.5)
         meshes = {p for p in shown if p.startswith(ROOT) and "/part" in p}
         self.assertEqual(len(meshes), self.twin.model.shape_count)
         reach = draw(True, 3, reach_line=True)
-        self.assertEqual(
-            reach[readout].labels.as_arrow_array().to_pylist(), ["\n".join(lines[:2])]
-        )
+        self.assertEqual(reach[readout].labels.as_arrow_array().to_pylist(), [distance])
         off = draw(True, 4)
         self.assertIsInstance(off[f"{ROOT}/reach"], rr.Clear)
         self.assertIsInstance(off[readout], rr.Clear)

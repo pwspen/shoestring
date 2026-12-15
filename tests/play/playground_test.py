@@ -6,7 +6,7 @@ import numpy as np
 import rerun as rr
 
 from robot.control.settings import Settings
-from robot.overlays import BLUE
+from robot.overlays import BLUE, LIME
 from robot.play.games import RADIUS
 from robot.play.playground import SPACING, Playground
 from robot.robots import arm
@@ -109,12 +109,12 @@ class PlaygroundTest(unittest.TestCase):
         self.assertIsInstance(reach["/model/play/trail"], rr.Clear)
         path = "/model/play/readout"
         distance = reach[path].labels.as_arrow_array().to_pylist()[0]
-        self.assertRegex(distance, r"^reach\n[0-9]+\.[0-9]{2}m$")
+        self.assertRegex(distance, r"^reach [0-9]+\.[0-9]{2}m$")
         play.clearance = 0.024
         both = draw(reach_line=True, tip_trail=True, fade_time=0.5)
         self.assertEqual(
             both[path].labels.as_arrow_array().to_pylist(),
-            [f"{distance}\ntip\n0.50 m/s\nmax 0.50 m/s\nclearance 24 mm"],
+            [distance, "tip\n0.50 m/s\nmax 0.50 m/s\nclearance 24 mm"],
         )
         cleared = draw()
         self.assertIsInstance(cleared["/model/play/reach"], rr.Clear)
@@ -122,7 +122,19 @@ class PlaygroundTest(unittest.TestCase):
             cleared[path].labels.as_arrow_array().to_pylist(),
             ["clearance 24 mm"],
         )
-        for frame in (shorter, reach, both, cleared):
+        green, blue = [int.from_bytes(bytes((*rgb, 255))) for rgb in (LIME, BLUE)]
+        for frame, colors in (
+            (shorter, [blue]),
+            (reach, [green]),
+            (both, [green, blue]),
+            (cleared, [blue]),
+        ):
+            self.assertEqual(frame[path].colors.as_arrow_array().to_pylist(), colors)
+        np.testing.assert_allclose(
+            both[path].positions.as_arrow_array().to_pylist(),
+            [[0, 0, -0.05], [0, 0, -0.17]],
+        )
+        for frame in (shorter, reach, cleared):
             np.testing.assert_allclose(
                 frame[path].positions.as_arrow_array().to_pylist(), [[0, 0, -0.05]]
             )
@@ -211,7 +223,7 @@ class PlaygroundTest(unittest.TestCase):
         def shown() -> tuple[np.ndarray, float]:
             strip = logged["/model/play/reach"].strips.as_arrow_array().to_pylist()[0]
             text = logged["/model/play/readout"].labels.as_arrow_array().to_pylist()[0]
-            return np.array(strip), float(text.split("\n")[-1].removesuffix("m"))
+            return np.array(strip), float(text.split()[-1].removesuffix("m"))
 
         logged = draw(0.0)
         line, length = shown()

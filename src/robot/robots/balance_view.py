@@ -13,6 +13,12 @@ TURN = np.linspace(0, 32 * math.pi, 193)
 RING = np.linspace(0, math.tau, 41)
 
 
+def _arc(x: float, y: float, z: float, r: float, angles: np.ndarray) -> np.ndarray:
+    return np.column_stack(
+        (x + r * np.cos(angles), np.full_like(angles, y), z + r * np.sin(angles))
+    )
+
+
 def draw(arm: Arm, slides: tuple[Slide, Slide], angles: tuple[float, float]) -> None:
     root = "/model/bodies/turret/balance"
     b = arm.balance
@@ -25,52 +31,62 @@ def draw(arm: Arm, slides: tuple[Slide, Slide], angles: tuple[float, float]) -> 
         s = slide.spring
         p = slide.pull(angle)
         h, y = pivot + slide.height, s.lane
-        side = math.copysign(b.side, y)
-        top = h + r
-        beam = top + s.outer / 2 + b.beam_gap + b.beam_depth / 2
+        rear = -b.spring_back + r
+        fixed = pivot + b.return_height
         guide = slide.drive.guide_width
+        nut = -b.rear
+        start = nut - b.guide_offset - guide / 2
+        front = -2 * r - b.beam_gap
         boxes.extend(
             [
-                (-(b.tail + r) / 2, y, beam),
-                (-b.rear - b.guide_offset / 2, side, h),
-                (-b.rear - b.guide_offset / 2, (side + y) / 2, beam),
-                (-b.rear - b.guide_offset / 2, side, (beam + h) / 2),
+                ((start + front) / 2, y, h),
+                (nut, y, h),
             ]
         )
         sizes.extend(
             [
-                (b.tail - r, b.beam_width, b.beam_depth),
-                (b.guide_offset + guide, guide, slide.drive.nut_length),
-                (guide, abs(side - y) + guide, b.beam_depth),
-                (guide, guide, beam - h),
+                (front - start, b.beam_width, b.beam_depth),
+                (guide, guide, slide.drive.nut_length),
             ]
         )
-        # Lead from the moving eye to the pulley, around its rim, then aft.
+
         eye = (p.x, y, pivot + p.z)
-        contact = np.linspace(p.tangent, math.pi / 2, 12)
-        arc = [(-r + r * math.cos(t), y, h + r * math.sin(t)) for t in contact]
-        end = -b.tail + p.length
+        foot = pivot + slide.bottom
+        end = foot + p.length
         coil_radius = s.outer / 2 - b.cable_radius
         coil = np.column_stack(
             (
-                np.linspace(end, -b.tail, len(TURN)),
+                -b.spring_back + coil_radius * np.cos(TURN),
                 y + coil_radius * np.sin(TURN),
-                top + coil_radius * np.cos(TURN),
+                np.linspace(end, foot, len(TURN)),
             )
         )
         seat = arm.tube.outer / 2 if slide is slides[0] else -arm.drive.bridge / 2
+        # Offset the fork cheeks to clear the vertical strand at the return.
+        cheek = y - math.copysign(b.beam_width / 2, y)
         strips.extend(
             [
-                [(p.x, seat, eye[2]), eye, *arc, (end, y, top)],
-                [(end, y, top), *coil, (-b.tail, y, top), (-b.tail, y, beam)],
-                [(-r + r * math.cos(t), y, h + r * math.sin(t)) for t in RING],
-                [(-r, y, h), (-r, y, beam)],
+                [
+                    (p.x, seat, eye[2]),
+                    eye,
+                    *_arc(-r, y, h, r, np.linspace(p.tangent, p.transfer, 12)),
+                    *_arc(rear, y, fixed, r, np.linspace(p.transfer, math.pi, 16)),
+                    (-b.spring_back, y, end),
+                ],
+                [(-b.spring_back, y, end), *coil, (-b.spring_back, y, foot)],
+                _arc(-r, y, h, r, RING),
+                _arc(rear, y, fixed, r, RING),
+                [(front, cheek, h), (-r, cheek, h), (-r, y, h)],
+                [
+                    (-b.spring_back - b.support_gap, y, fixed),
+                    (-b.spring_back - b.support_gap, cheek, fixed),
+                    (rear, cheek, fixed),
+                    (rear, y, fixed),
+                ],
             ]
         )
-        colors.extend([color, color, (122, 138, 155), (122, 138, 155)])
-        radii.extend(
-            [b.cable_radius, b.cable_radius, b.cable_radius * 2, b.cable_radius * 2]
-        )
+        colors.extend([color, color] + [(122, 138, 155)] * 4)
+        radii.extend([b.cable_radius] * 2 + [b.cable_radius * 2] * 4)
     rr.log(
         root + "/guides",
         rr.Boxes3D(centers=boxes, sizes=sizes, colors=[(135, 148, 166)]),

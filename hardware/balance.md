@@ -25,18 +25,22 @@ Actual motor loads also include wrist motion, payload, dynamics and tracking.
   shoulder rises to 124.85 mm. Reuse the six M3 holes on the 25 mm circle.
   M3×16 through 1 mm of washers and 4.763 + 6.35 mm of plate gives 3.887 mm
   engagement in nominal 5 mm threads. Measure usable depth before assembly.
-- Put the motors upright on the rotating plate, 275 mm aft and 53 mm each
-  side of centre, with a parallel guide 32 mm behind each screw. The
-  provisional 42 × 42 × 48 mm boxes assume rear mounting feet on 31 mm
-  centres. Check the actual motor mounting face and provide brackets as needed.
-  The guide takes side force and moment. The screw moves the nut vertically.
-- A carriage carries a beam over the shoulder, a 10 mm pitch-radius pulley
-  and the fixed spring eye 495 mm aft. The pulley centre is 10 mm aft so its
-  vertical tangent passes through the pivot in side view. Pulling directly
-  to the rear screw would introduce a large moment with the link vertical.
+- Put both motors 126 mm aft on the same plate at y = ±28.7 mm. Each
+  vertical TR8×8 has a guide 32 mm behind it. The estimated 42 × 42 × 48 mm
+  motors assume 31 mm rear mounting patterns. Check the actual mounting face.
+  A slim nut or custom slider must fit the 12 mm wide guide envelope.
+- Fix each spring's lower eye 10 mm above the plate, 180 mm aft. The spring
+  pulls down on the cable over a fixed return pulley 330 mm above the shoulder
+  and 170 mm aft. The return sits on a 40 × 6.35 mm aluminium mast. The
+  plate ends 237 mm aft. The return rim reaches 465 mm above the pan base.
+- Only the front pulley travels with the nut. Both pitch radii are 10 mm.
+  The front centre is 10 mm aft, making the tangent vertical through the
+  pivot when the moving eye is directly above it. The diagonal cable passes
+  over the screw tip. A fixed high return gives the spring room to extend
+  and takes some of the vertical load off the screw.
 - Extend the +y upper-arm strap to an eye 90 mm from the pivot. The 42 mm
   bolt route passes through the journal plate. The longer tab also cuts the
-  nominal horizontal pull from about 176 to 91 N.
+  nominal horizontal pull from about 180 to 92 N.
 - Keep the −y crank hole at 60 mm and 15.81° above the forearm. Bring the
   eye inward from the crank face by 19.8 mm. The line would hit the current
   shoulder nuts. The prototype taps the −y strap and uses M3×55 screws
@@ -44,9 +48,17 @@ Actual motor loads also include wrist motion, payload, dynamics and tracking.
 - Run 2 mm lines at y = ±28.7 mm, between the straps and the inner rod pin
   heads. `clearance.balance_gaps` samples lift and flexion at 1° intervals
   at both limits and the datum. It checks the journal plate, bridge, cable
-  lanes, crank eye versus inner rod, spring tails and rear supports. Minimum
-  screened clearance is 2.3 mm. The old 42 mm route fails this check.
+  lanes, crank eye versus inner rod, towers and spring travel. At their
+  closest the diagonal cables clear the screw tips by 12.3 mm and the
+  lift spring ends 11.5 mm below the return rim. The smallest screened
+  gap is 2.3 mm beside the incoming lines. The old 42 mm route fails this check.
   These local checks omit flex, tolerances, fittings and general self-contact.
+- **Deep fold can foul the diagonal cable.** At 120° lift, 175° flexion
+  and zero forearm roll, `clearance.transfer_gap` gives 7.2 mm clearance
+  at 170.5 mm but an 8.6 mm overlap with a forearm servo at 205 mm. At
+  165° flexion and 249.5 mm the same check gives 10.2 mm clearance.
+  These are individual poses. Map roll, joint and slide limits together
+  before hardware use. The sim does not resolve cable contact.
 - Keep the existing −47° hardware floor from [arm.md](arm.md). At that
   angle the tab clears the U by 15.9 mm. At the simulated −60° limit the
   new tab overlaps the U by 2.6 mm (`clearance.lift_tab_gap`). The tube
@@ -54,49 +66,74 @@ Actual motor loads also include wrist motion, payload, dynamics and tracking.
 
 ## Force model
 
-The moving eye pulls a fixed length of cable around a frictionless pulley.
-The spring runs from the cable end to the rear eye. Its length is the straight
-tangent plus the changing pulley arc plus the horizontal run minus cable length.
+The spring length equals the cable path from the moving eye to the fixed
+foot minus the inextensible cable length. With equal pulleys the diagonal
+span is the distance between centres. The two wraps sum to π minus the
+incoming contact angle β. At front height h the span is
+√(160² + (330 − h)²) mm. Raising the front pulley shortens this span,
+so the spring extends less than it would with a moving rear pulley.
+
 Below free length the line goes slack. Otherwise tension is initial tension
 plus rate times extension. Torque about −y is x·Fz − z·Fx at the moving eye.
 Kamino and LOX use the measured crank angle. Featherstone maps the crank
-moment into equal and opposite lift and fold contributions.
+moment into equal and opposite lift and fold contributions. The model
+assumes rigid supports and frictionless pulleys.
 
 | Estimated quantity | Lift | Crank |
 |---|---:|---:|
 | Rate (N/mm) | 0.479 | 0.265 |
-| Initial tension at 155 mm (N) | 15 | 20 |
-| Cable length (mm) | 377 | 421.2 |
-| Pulley height range (mm) | 135–249.5 | 145–249.5 |
-| Spring eye separation over full range (mm) | 169–454 | 165–389 |
+| Initial tension (N) | 8 | 8 |
+| Free length (mm) | 110 | 125 |
+| Cable length (mm) | 562.5 | 561.5 |
+| Moving pulley height (mm) | 155–249.5 | 145–249.5 |
+| Spring eye separation over full range (mm) | 170–377 | 198–357 |
 | Peak tension at datum (N) | 121 | 61 |
-| Peak screw thrust over full range (N) | 159 | 84 |
-| Estimated peak raising torque (N·m) | 0.41 | 0.21 |
-| End-to-end time at 300 rpm (s) | 2.86 | 2.61 |
+| Peak tension over full range (N) | 136 | 69 |
+| Peak screw thrust (N) | 75 | 40 |
+| Estimated peak raising torque (N·m) | 0.19 | 0.10 |
+| End-to-end time at 300 rpm (s) | 2.36 | 2.61 |
 
-At the datum the sampled closed-model residual is below 0.05 N·m on each
-axis. The reference uses the mounted masses, including the extended strap.
-The tree has its own ideal reference because it lumps part of the rod drive
-onto the turret. Both use the same physical spring settings.
+## How closely does it balance?
+
+[Calculation across the joint ranges](vertical-balance.plot.json), using
+the mounted closed linkage at neutral wrist, sampled every 0.1° for the
+peaks below. The plot shows samples every 3°. Positive error calls for
+additional lifting torque. The tree has a separate ideal reference because
+it lumps part of the rod drive onto the turret.
+
+| Height | Target as a fraction of unloaded gravity | Peak lift error | Peak crank error |
+|---|---:|---:|---:|
+| 170.5 mm | 100% | 0.033 N·m | 0.006 N·m |
+| 249.5 mm | 120% | 0.481 N·m | 0.116 N·m |
+
+A least-squares fit across elevation at the top setting gives 118.7% lift
+and 119.0% crank. The extra tension changes the torque curve with angle.
+A real payload changes the two gravity moments by different amounts, so the
+120% comparison describes adjustment range only. Set the slides separately.
 
 ## Checks before building
 
 1. At 8 mm/rev, 300 rpm gives 40 mm/s. A 16 mm nut and 12 mm end allowance
    each side leave 260 mm mechanical travel. The screw starts 30.5 mm below
-   the pivot. The lower working limits keep both springs tensioned. The sim
-   assumes the motor follows commands at constant speed and holds position.
-2. Raising torque is thrust × lead / (2π × efficiency), assuming 50% efficiency.
-   Check **running torque at 300 rpm** at the actual current and voltage.
-   Size separate thrust bearings and verify screw stability. Assume backdrive
-   on power loss. Peak frictionless reverse torques are about 0.20 and
-   0.11 N·m. Provide a brake or positive lock and end stops before loading.
-3. The guide must react roughly 44 N·m from 159 N at a 275 mm offset.
-   Check rail spacing, column stiffness, beam deflection, plate bending
-   and pan bearing limits. The simulated assembly grows from about 4.27 to
-   6.65 kg. Each 240 g carriage is lumped at the guide at datum for inertia.
+   the pivot. Lower stops preserve cable wrap on the front pulleys (at least
+   7.7° on lift and 16.8° on crank). Verify retention and fit end stops.
+   The sim assumes the motor follows commands at constant speed and holds position.
+2. The incoming strand pulls down on the carriage while the diagonal pulls
+   up. Raising torque is net thrust × lead / (2π × efficiency), including
+   carriage weight at 50% estimated efficiency. Check running torque at
+   300 rpm, independent thrust support and screw stability. Assume backdrive
+   on power loss. Peak frictionless reverse torques are about 0.095 and
+   0.050 N·m. Provide a brake or positive lock before loading.
+3. The fixed return now takes substantial load. At full assist the lift
+   return sees about 121 N forward and 197 N downward, about 57 N·m at
+   the mast foot. Rerun reports the static moment under `mast_Nm`. Check
+   the base joint, mast bracing, guide side loads and deflection before
+   trusting the clearances. The simulated assembly grows from about 4.27 to
+   6.95 kg.
+   Each 140 g carriage is lumped at the guide at datum and each 40 g
+   spring at its fixed eye for inertia.
 4. Verify spring force, fatigue and permissible extension with a supplier.
-   The 12 mm coil envelopes are packaging targets. Verify cable bend life,
-   pulley bearings, terminations and tab stresses. In particular, 82 N on
-   the offset crank eye gives about 1.6 N·m bending moment at the plate.
-   Design a supported clevis before relying on the existing M3 hole.
-   The drawn eyes, pulley supports and coils are schematic.
+   In particular, the lift spring reaches 3.4 times its free length in
+   a 12 mm outer envelope. These are design targets. Verify cable bend
+   life, terminations, sheave supports and the crank eye clevis (about
+   1.38 N·m bending at the plate). The drawn fittings are schematic.

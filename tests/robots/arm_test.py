@@ -49,20 +49,21 @@ class ArmSimTest(unittest.TestCase):
         self.assertAlmostEqual(bus.scalars()["height_mm/lift"], 249.5)
         bus.set_balance(0, 0)
         bus.step(4.0)
-        self.assertAlmostEqual(bus.scalars()["height_mm/lift"], 135)
+        self.assertAlmostEqual(bus.scalars()["height_mm/lift"], 155)
         self.assertAlmostEqual(bus.scalars()["height_mm/crank"], 145)
 
     def test_spring_forces_enter_each_drivetrain(self):
         for solver in ("featherstone", "lox"):
             bus = ArmSim(ROBOT, solver=solver)
-            bus.set_balance(210, 148)
-            bus.lift_slide.advance(2)
+            bus.set_balance(249.5, 148)
+            bus.lift_slide.advance(3)
             bus.crank_slide.advance(2)
             tau = bus._joint_forces(np.zeros(len(ARM.joints)))
             load = bus.scalars()
             lift = load["balance_Nm/lift"]
             crank = load["balance_Nm/crank"]
-            self.assertGreater(abs(load["residual_Nm/lift"]), 1)
+            self.assertAlmostEqual(load["residual_Nm/lift"], -0.944, delta=0.02)
+            self.assertGreater(load["mast_Nm/lift"], 0)
             if bus.closed:
                 self.assertAlmostEqual(tau[1], lift, places=5)
                 self.assertAlmostEqual(tau[2], 0)

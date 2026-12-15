@@ -464,16 +464,56 @@ def balance_gaps(arm: Arm, step: float = 1.0) -> dict[str, float]:
     head = L.ring_y - sum(d.crank_stacks[0]) - eye.ball_width - pin.head[1]
     gaps = {}
     cable = b.cable_radius
+    drive = c.adjuster
+    bottom = hubs.balance_mount(arm).screw_bottom
+    screw_top = bottom + drive.length
     for name, slide, q in zip(
         ("lift", "crank"), slides(arm), (lift, crank), strict=True
     ):
         lane = abs(slide.spring.lane)
         gaps[name + " line to A head"] = head - lane - cable
         gaps[name + " line to strap"] = lane - L.outer - L.t - cable
-        width = max(slide.spring.outer, b.beam_width) / 2
-        gaps[name + " tail to tube"] = lane - width - L.outer
-        gaps[name + " tail to A rod"] = abs(L.rod_y) - d.rod[0] / 2 - width - lane
+        # Place the narrow towers in the same transverse gap as the lines.
+        # Only the motor boxes at the foot extend into the rod planes.
+        width = (
+            max(
+                slide.spring.outer, b.beam_width, drive.guide_width, drive.diameter, L.t
+            )
+            / 2
+        )
+        gaps[name + " tower to tube"] = lane - width - L.outer
+        gaps[name + " tower to A rod"] = abs(L.rod_y) - d.rod[0] / 2 - width - lane
+        gaps[name + " spring to mast"] = (
+            b.support_gap - (b.mast_depth + slide.spring.outer) / 2
+        )
+        gaps[name + " spring to guide"] = (
+            b.spring_back
+            - b.rear
+            - b.guide_offset
+            - (drive.guide_width + slide.spring.outer) / 2
+        )
+        # Signed distance from the forward top corner to the common tangent.
+        # The cable is closest with the front carriage at its lower stop.
+        slide.height = slide.limits[0]
+        alpha = slide.pull(0).transfer
+        for part, x in (
+            ("screw", b.rear - drive.diameter / 2),
+            ("guide", b.rear + b.guide_offset - drive.guide_width / 2),
+        ):
+            gaps[name + " transfer to " + part] = (
+                b.pulley
+                - cable
+                + (x - b.pulley) * math.cos(alpha)
+                + (slide.height - screw_top) * math.sin(alpha)
+            )
         angles, indices = np.unique(q, return_inverse=True)
+        slide.height = slide.limits[1]
+        gaps[name + " spring to return"] = (
+            b.return_height
+            - slide.bottom
+            - b.pulley
+            - max(slide.pull(angle).length for angle in angles)
+        )
         bridge, plate = math.inf, math.inf
         for height in (*slide.limits, arm.arm.post):
             slide.height = height
@@ -512,21 +552,15 @@ def balance_gaps(arm: Arm, step: float = 1.0) -> dict[str, float]:
                 - eye.housing_outer / 2
                 - c.bolts["m3"].diameter / 2
             )
-    # Conservative rearward extent of the upper arm and its parallel rods.
-    # The support nearest them at each height is the motor or screw/slider.
-    drive = c.adjuster
-    bottom = hubs.balance_mount(arm).screw_bottom
+    # Project the motor's upper front corner onto the normal at maximum lift.
     high = lift.max()
-    for name, reach, z in (
-        ("stepper", drive.motor[0] / 2, bottom),
-        ("tower", drive.guide_width / 2, bottom + drive.length),
-    ):
-        gaps[name + " to rod sweep"] = (
-            (b.rear - reach) * math.sin(high)
-            + z * math.cos(high)
-            - d.crank
-            - eye.housing_outer / 2
-        )
+    gaps["stepper to rod sweep"] = (
+        (b.rear - drive.motor[0] / 2) * math.sin(high)
+        + bottom * math.cos(high)
+        - d.crank
+        - eye.housing_outer / 2
+    )
+    gaps["stepper to guide"] = b.guide_offset - (drive.motor[0] + drive.guide_width) / 2
     return {k: float(v) * 1000 for k, v in gaps.items()}
 
 
@@ -542,3 +576,48 @@ def lift_tab_gap(arm: Arm, lift: float) -> float:
     relative = corner * complex(math.cos(angle), -math.sin(angle))
     along = min(max(relative.real, L.shoulder.stations[0]), arm.balance.lift_eye)
     return 1000 * (abs(relative - along) - arm.arm.edge)
+
+
+def transfer_gap(arm: Arm, lift: float, fold: float, height: float) -> float:
+    """Signed separating-axis gap in mm to forearm servos at zero roll.
+    Both slides at the specified height, joint angles in degrees. The cable
+    is a narrow box along the common tangent between the two sheaves.
+    """
+    from robot.arm.balance import slides
+
+    b = arm.balance
+    crank = math.radians(lift - fold)
+    elbow = arm.links["upper_arm"].length * np.exp(1j * math.radians(lift))
+    offset = arm.links["elbow_hub"].end[2]
+    gaps = []
+    forearm = parts.solids(arm, arm.links["forearm"])
+    for slide in slides(arm):
+        slide.command(height)
+        slide.height = slide.target
+        alpha = slide.pull(0).transfer
+        first = complex(-b.pulley, slide.height) + b.pulley * np.exp(1j * alpha)
+        span = complex(2 * b.pulley - b.spring_back, b.return_height - slide.height)
+        centre = first + span / 2
+        wire = Envelope(
+            np.array(centre.real),
+            np.array(centre.imag),
+            np.array(np.angle(span)),
+            slide.spring.lane,
+            abs(span) / 2,
+            b.cable_radius,
+            b.cable_radius,
+        )
+        for motor in forearm:
+            if motor.material != "motor":
+                continue
+            x, y, z = motor.at
+            pos = elbow + complex(x, z + offset) * np.exp(1j * crank)
+            body = Envelope(
+                np.array(pos.real),
+                np.array(pos.imag),
+                np.array(crank),
+                y,
+                *(v / 2 for v in motor.size),
+            )
+            gaps.append(wire.gap(body))
+    return min(gaps) * 1000

@@ -192,28 +192,32 @@ series = true
 
 [balance] # Prototype on the rotating turret, excluded from production files.
 lift_eye = 0.090 # extend the +y strap past the journal plate
-rear = 0.275 # screw setback
-side = 0.053 # screw centre from midplane
+rear = 0.126 # screw setback
 guide_offset = 0.032 # behind screw
 washer = 0.001 # under each pan screw head
 rpm = 300 # commanded speed, verify against torque curve
 pulley = 0.010 # pitch radius, centre one radius behind pivot line
 cable_radius = 0.001
-tail = 0.495 # fixed end of each spring behind shoulder, on carriage
+spring_back = 0.180 # spring centre behind shoulder, bolted to the pan plate
+eye_height = 0.010 # lower eye above plate
+return_height = 0.330 # fixed rear sheave centre above shoulder
+support_gap = 0.030 # mast centre aft of the spring
+mast_depth = 0.040 # edge-on aluminium plate, fore-aft depth
 beam_depth = 0.016
-beam_gap = 0.004 # coil to beam
+beam_gap = 0.005 # from pulley rim to start of full-depth beam
 beam_width = 0.010
-carriage_mass = 0.24 # kg each incl. sliding beam, pulley and spring, estimate
+carriage_mass = 0.14 # kg each incl. travelling beam and front pulley, estimate
+spring_mass = 0.040 # kg each at the plate, approximate for pan inertia
 
 # Spring targets, not vendor ratings. Lengths include end fittings.
 [balance.lift]
 lane = 0.0287
-minimum = 0.135
+minimum = 0.155
 maximum = 0.250
 rate = 479 # N/m
-initial = 15 # N initial tension at free length
-free = 0.155
-cable = 0.377
+initial = 8 # N initial tension at free length
+free = 0.110
+cable = 0.5625
 outer = 0.012
 
 [balance.crank]
@@ -221,7 +225,7 @@ lane = -0.0287
 minimum = 0.145
 maximum = 0.250
 rate = 265
-initial = 20
-free = 0.155
-cable = 0.4212
+initial = 8
+free = 0.125
+cable = 0.5615
 outer = 0.012

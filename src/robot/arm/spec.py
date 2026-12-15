@@ -208,17 +208,21 @@ class Spring:
 class Balance:
     lift_eye: float
     rear: float
-    side: float
     guide_offset: float
     washer: float
     rpm: float
     pulley: float
     cable_radius: float
-    tail: float
+    spring_back: float
+    eye_height: float
+    return_height: float
+    support_gap: float
+    mast_depth: float
     beam_depth: float
     beam_gap: float
     beam_width: float
     carriage_mass: float
+    spring_mass: float
     lift: Spring
     crank: Spring
 

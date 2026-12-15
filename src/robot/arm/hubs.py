@@ -1231,6 +1231,7 @@ class BalanceMount:
     plate: Sheet
     bolt: float
     engagement: float
+    spring_bottom: float  # from lift axis
     screw_bottom: float  # from lift axis
     travel: tuple[float, float]  # nut centre heights
 
@@ -1251,8 +1252,9 @@ def balance_mount(arm: Arm) -> BalanceMount:
     x, y, h = drive.motor
     w = arm.arm.turret_width / 2
     nose = -b.rear + x / 2 + arm.arm.edge
-    back = -b.rear - b.guide_offset - drive.guide_width
-    side = b.side + y / 2 + arm.arm.edge
+    back = -b.spring_back - b.support_gap - b.mast_depth / 2 - arm.arm.edge
+    lanes = (b.lift.lane, b.crank.lane)
+    side = max(map(abs, lanes)) + y / 2 + arm.arm.edge
     outline = (
         (back, -side),
         (nose, -side),
@@ -1265,8 +1267,8 @@ def balance_mount(arm: Arm) -> BalanceMount:
     )
     pitch = drive.mount_pitch / 2
     feet = tuple(
-        Hole((-b.rear + dx, sign * b.side + dy), m3.clearance, note="stepper foot")
-        for sign in (-1, 1)
+        Hole((-b.rear + dx, lane + dy), m3.clearance, note="stepper foot")
+        for lane in lanes
         for dx in (-pitch, pitch)
         for dy in (-pitch, pitch)
     )
@@ -1276,12 +1278,19 @@ def balance_mount(arm: Arm) -> BalanceMount:
         L.t,
         arm.materials[c.sheets[arm.arm.sheet].material].density,
         outline,
-        holes=base.holes + feet,
+        holes=base.holes
+        + feet
+        + tuple(
+            Hole((-b.spring_back, lane), m3.clearance, note="fixed spring eye")
+            for lane in lanes
+        ),
     )
     bottom = L.base_z + h - arm.arm.shoulder_height
     reserve = drive.nut_length / 2 + drive.end_allowance
     travel = bottom + reserve, bottom + drive.length - reserve
-    return BalanceMount(plate, screw, screw - stack, bottom, travel)
+    return BalanceMount(
+        plate, screw, screw - stack, bottom - h + b.eye_height, bottom, travel
+    )
 
 
 def balance_solids(arm: Arm, mount: BalanceMount) -> list[Solid]:
@@ -1293,11 +1302,13 @@ def balance_solids(arm: Arm, mount: BalanceMount) -> list[Solid]:
     plate = mount.plate
     out = [_sheet(plate.name, Placed(plate, "XY", z - plate.thickness), plate.density)]
     for name, spring in (("lift", b.lift), ("crank", b.crank)):
-        y = math.copysign(b.side, spring.lane)
+        y = spring.lane
         x = -b.rear
         h = d.motor[2]
         centre = z + h + d.length / 2
         guide = d.guide_width
+        mast_x = -b.spring_back - b.support_gap
+        pulley_z = arm.arm.shoulder_height + b.return_height
         out.extend(
             [
                 with_mass(
@@ -1332,6 +1343,28 @@ def balance_solids(arm: Arm, mount: BalanceMount) -> list[Solid]:
                         1,
                     ),
                     d.guide_mass,
+                ),
+                Solid(
+                    name + "_return_mast",
+                    "box",
+                    (b.mast_depth, L.t, pulley_z - z),
+                    (mast_x, y, (z + pulley_z) / 2),
+                    "z",
+                    "aluminium",
+                    _density(arm, "aluminium"),
+                ),
+                # Lump the spring at its fixed foot for the pan inertia.
+                with_mass(
+                    Solid(
+                        name + "_eye",
+                        "cylinder",
+                        (cat.load().bolts["m3"].diameter / 2, b.eye_height, 0),
+                        (-b.spring_back, y, z + b.eye_height / 2),
+                        "z",
+                        "steel",
+                        1,
+                    ),
+                    b.spring_mass,
                 ),
                 # At the guide, inside the rail. Only the mass matters here.
                 lump(

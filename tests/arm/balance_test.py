@@ -48,6 +48,16 @@ class BalanceTest(unittest.TestCase):
                         slide.pull(q + delta).length - slide.pull(q - delta).length
                     ) / (2 * delta)
                     self.assertAlmostEqual(p.torque, -p.tension * derivative, places=6)
+                    slide.height = h + delta
+                    upper = slide.pull(q).length
+                    slide.height = h - delta
+                    lower = slide.pull(q).length
+                    slide.height = h
+                    self.assertAlmostEqual(
+                        p.thrust - slide.frame.carriage_mass * 9.81,
+                        p.tension * (upper - lower) / (2 * delta),
+                        places=6,
+                    )
                     self.assertAlmostEqual(
                         p.screw_torque * math.tau * slide.drive.efficiency,
                         p.thrust * slide.drive.lead,
@@ -59,7 +69,7 @@ class BalanceTest(unittest.TestCase):
     def test_load_envelope_and_residual_at_datum(self):
         shoulder, x, z = parts.gravity_moments(ARM, mounted=True)
         for slide, low, high, peak in zip(
-            balance.slides(ARM), (-60, -108), (120, 105), (164, 83), strict=True
+            balance.slides(ARM), (-60, -108), (120, 105), (136, 70), strict=True
         ):
             for degree in range(low, high + 1):
                 q = math.radians(degree)
@@ -75,7 +85,56 @@ class BalanceTest(unittest.TestCase):
                     p = slide.pull(math.radians(degree))
                     self.assertGreater(p.tension, 0)
                     self.assertLess(p.tension, peak)
-                    self.assertLess(p.length, slide.frame.tail - slide.frame.pulley)
+                    self.assertGreater(p.transfer, p.tangent)
+                    self.assertLess(
+                        slide.bottom + p.length,
+                        slide.frame.return_height - slide.frame.pulley,
+                    )
+
+    def test_fixed_eyes_and_travel(self):
+        mount = hubs.balance_mount(ARM)
+        for slide in balance.slides(ARM):
+            self.assertIn(
+                (-ARM.balance.spring_back, slide.spring.lane),
+                [h.at for h in mount.plate.holes],
+            )
+            self.assertAlmostEqual(
+                slide.bottom + ARM.arm.shoulder_height,
+                hubs.layout(ARM).base_z + ARM.balance.eye_height,
+            )
+            slide.command(slide.limits[1])
+            slide.advance(5)
+            self.assertEqual(slide.bottom, mount.spring_bottom)
+        with self.assertRaisesRegex(spec.SpecError, "loses contact"):
+            balance.slides(
+                replace(ARM, balance=replace(ARM.balance, return_height=0.5))
+            )
+
+    def test_adjusted_torque_shape(self):
+        # Fit a multiple of ideal gravity to the delivered torque at full assist.
+        l, x, z = parts.gravity_moments(ARM, mounted=True)
+        for slide, low, high, error in zip(
+            balance.slides(ARM), (-60, -108), (120, 105), (0.46, 0.11), strict=True
+        ):
+            slide.height = slide.limits[1]
+            angles = [math.radians(i) for i in range(low, high + 1)]
+            pairs = [
+                (
+                    l * math.cos(q)
+                    if low == -60
+                    else x * math.cos(q) - z * math.sin(q),
+                    slide.pull(q).torque,
+                )
+                for q in angles
+            ]
+            scale = sum(a * t for a, t in pairs) / sum(a * a for a, t in pairs)
+            self.assertAlmostEqual(scale, 1.19, delta=0.005)
+            self.assertLess(max(abs(t - scale * a) for a, t in pairs), error)
+
+    def test_transfer_crosses_servo_only_when_raised_in_this_folded_pose(self):
+        self.assertGreater(clearance.transfer_gap(ARM, 120, 175, ARM.arm.post), 7)
+        self.assertLess(clearance.transfer_gap(ARM, 120, 175, 0.205), 0)
+        self.assertGreater(clearance.transfer_gap(ARM, 120, 165, 0.2495), 10)
 
     def test_lowered_tab_keeps_the_existing_hardware_floor(self):
         self.assertGreater(clearance.lift_tab_gap(ARM, -47), 15)

@@ -6,6 +6,7 @@ import numpy as np
 
 from robot.arm import parts, spec
 from robot.arm.model import build
+from robot.play.scene import point
 
 ARM = spec.load()
 BODIES = parts.assembly(ARM)[0]
@@ -16,12 +17,44 @@ class ModelTest(unittest.TestCase):
         model = build(ARM)
         self.assertEqual(model.joint_dof_count, len(ARM.joints))
         self.assertEqual(model.body_count, len(ARM.joints))
-        # One fused mesh per body and material, nothing else drawn.
-        groups = sum(len({s.material for s in b}) for b in BODIES.values())
-        self.assertEqual(model.shape_count, groups)
+        # Only the claw keeps separate contact spans per material.
+        for i, name in enumerate(model.body_label):
+            count = np.count_nonzero(model.shape_body.numpy() == i)
+            if name in ("hand", "jaw"):
+                self.assertGreater(count, 1)
+            else:
+                self.assertEqual(count, len({s.material for s in BODIES[name]}))
         for joint, mass in zip(ARM.joints, model.body_mass.numpy()):
             expected, _, _ = parts.mass_properties(BODIES[joint.link])
             self.assertAlmostEqual(mass, expected, places=3)
+
+    def test_pads_meet_and_open_about_one_hinge(self):
+        model = build(ARM)
+        state = model.state()
+        hand, jaw = (model.body_label.index(name) for name in ("hand", "jaw"))
+        pads = {
+            model.shape_body.numpy()[i]: model.shape_source[i].vertices
+            for i, material in enumerate(model.shape_label)
+            if material == "carbon" and model.shape_body.numpy()[i] in (hand, jaw)
+        }
+        self.assertAlmostEqual(pads[hand][:, 1].max(), 0)
+        self.assertAlmostEqual(pads[jaw][:, 1].min(), 0)
+        np.testing.assert_allclose(pads[jaw][:, 0].max(), ARM.claw_tip[0])
+        q = model.joint_q.numpy()
+        q[:] = 0
+        for fraction in (0, 0.5, 1):
+            angle = ARM.jaw_open * fraction
+            q[ARM.index["gripper"]] = angle
+            model.joint_q.assign(q)
+            newton.eval_fk(model, model.joint_q, model.joint_qd, state)
+            poses = state.body_q.numpy()
+            fixed = poses[hand, :3] + [pads[hand][:, 0].max(), 0, 0]
+            moving = point(poses[jaw], np.array(ARM.claw_tip))
+            self.assertAlmostEqual(
+                np.linalg.norm(moving - fixed),
+                2 * ARM.claw_tip[0] * np.sin(angle / 2),
+                places=6,
+            )
 
     def test_payload_is_a_solid_ball_at_the_moving_tip(self):
         model = build(ARM, payload=1.0)
@@ -31,9 +64,12 @@ class ModelTest(unittest.TestCase):
         self.assertEqual(model.shape_type.numpy()[shape], newton.GeoType.SPHERE)
         radius = model.shape_scale.numpy()[shape, 0]
         self.assertAlmostEqual(radius, 0.025)
-        tip = ARM.links["jaw"].end
+        tip = ARM.claw_tip
         np.testing.assert_allclose(model.shape_transform.numpy()[shape, :3], tip)
-        mass, com, inertia = parts.mass_properties(BODIES["jaw"])
+        bare = build(ARM)
+        mass = float(bare.body_mass.numpy()[jaw])
+        com = bare.body_com.numpy()[jaw]
+        inertia = bare.body_inertia.numpy()[jaw]
         self.assertAlmostEqual(model.body_mass.numpy()[jaw], mass + 1.0)
         self.assertAlmostEqual(
             model.body_com.numpy()[jaw, 0], (mass * com[0] + tip[0]) / (mass + 1)
@@ -55,7 +91,7 @@ class ModelTest(unittest.TestCase):
         state = model.state()
         newton.eval_fk(model, model.joint_q, model.joint_qd, state)
         jaw = state.body_q.numpy()[-1][:3]
-        self.assertAlmostEqual(jaw[0], ARM.reach - ARM.links["jaw"].length, places=3)
+        self.assertAlmostEqual(jaw[0], ARM.reach - ARM.claw_tip[0], places=3)
         self.assertAlmostEqual(
             jaw[2], ARM.arm.shoulder_height + ARM.links["elbow_hub"].end[2], places=3
         )

@@ -60,6 +60,14 @@ class LeaderTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             leader.leader_pose(sample(), cal)
 
+    def test_roll_follows_simulated_pan_until_its_own_stops(self):
+        pose = leader.leader_pose(sample(), calibration())
+        for pan in (-130, -90, -37, 0, 45, 90, 110):
+            pose["shoulder_pan"] = -math.radians(pan)
+            goals = leader.arm_targets(arm.ROBOT, pose)
+            self.assertAlmostEqual(goals["shoulder_pan.pos"], pan)
+            self.assertAlmostEqual(goals["forearm_roll.pos"], max(-90, min(90, pan)))
+
     def test_calibration_pose_and_arm_stops(self):
         pose = leader.leader_pose(sample(), calibration())
         goals = leader.arm_targets(arm.ROBOT, pose)
@@ -210,6 +218,9 @@ class LeaderTest(unittest.TestCase):
                 bus.positions()["elbow_flex.pos"], target["elbow_flex.pos"], places=3
             )
             self.assertLess(bus.positions()["shoulder_pan.pos"], 0)
+            self.assertAlmostEqual(
+                bus.positions()["forearm_roll.pos"], bus.positions()["shoulder_pan.pos"]
+            )
             read()
 
         with (

@@ -102,7 +102,7 @@ class TwinTest(unittest.TestCase):
             pose = self.twin.from_arm(angles, 50.0)
             goals = leader.arm_targets(arm.ROBOT, pose)
             for joint in arm.ROBOT.joints:
-                if joint.name != "gripper":
+                if joint.name in so101.LIKE_ARM:
                     self.assertAlmostEqual(
                         joint.to_angle(goals[f"{joint.name}.pos"]), angles[joint.name]
                     )

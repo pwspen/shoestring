@@ -114,20 +114,22 @@ def meshes(arm: Arm, solids: list[Solid]) -> list[Mesh]:
     groups: dict[str, list[mf.Manifold]] = {}
     for s in solids:
         groups.setdefault(s.material, []).append(_solid(s))
-    out = []
-    for material, shapes in groups.items():
-        fused = mf.Manifold.batch_boolean(shapes, mf.OpType.Add).calculate_normals()
-        mesh = fused.to_mesh()  # xyz then the normal, per vertex
-        hex_ = arm.materials[material].color.lstrip("#")
-        color = tuple(int(hex_[i : i + 2], 16) / 255 for i in (0, 2, 4))
-        out.append(
-            Mesh(
-                material,
-                color,  # type: ignore[arg-type]
-                np.ascontiguousarray(mesh.vert_properties[:, :3], dtype=np.float32),
-                np.ascontiguousarray(mesh.tri_verts, dtype=np.int32),
-                np.ascontiguousarray(mesh.vert_properties[:, 3:6], dtype=np.float32),
-                fused.volume(),
-            )
-        )
-    return out
+    return [
+        surface(arm, material, mf.Manifold.batch_boolean(shapes, mf.OpType.Add))
+        for material, shapes in groups.items()
+    ]
+
+
+def surface(arm: Arm, material: str, shape: mf.Manifold) -> Mesh:
+    """Colour a solid and split its normals at sharp edges."""
+    mesh = shape.calculate_normals().to_mesh()
+    hex_ = arm.materials[material].color.lstrip("#")
+    color = tuple(int(hex_[i : i + 2], 16) / 255 for i in (0, 2, 4))
+    return Mesh(
+        material,
+        color,  # type: ignore[arg-type]
+        np.ascontiguousarray(mesh.vert_properties[:, :3], dtype=np.float32),
+        np.ascontiguousarray(mesh.tri_verts, dtype=np.int32),
+        np.ascontiguousarray(mesh.vert_properties[:, 3:6], dtype=np.float32),
+        shape.volume(),
+    )

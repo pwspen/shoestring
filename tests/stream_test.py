@@ -93,7 +93,7 @@ class BodiesTest(unittest.TestCase):
                 self.assertEqual(tag.labels.as_arrow_array().to_pylist(), ["1.2kg"])
                 self.assertAlmostEqual(
                     tag.positions.as_arrow_array().to_pylist()[0][0],
-                    arm.ARM.links["jaw"].length,
+                    arm.ARM.claw_tip[0],
                 )
 
     def test_the_arm_is_meshes_under_one_transform_per_body(self) -> None:
@@ -108,7 +108,7 @@ class BodiesTest(unittest.TestCase):
             model = arm.ROBOT.model(0.0, False, "cpu")
             viewer.set_model(model)
             parts = [c for c in rr.log.call_args_list if c.kwargs.get("static")]
-            # Every shape (one fused mesh per body and material), logged once.
+            # Every shape, including each claw segment, logged once.
             self.assertEqual(len(parts), model.shape_count)
             self.assertTrue(all("/model/bodies/" in c.args[0] for c in parts))
             rr.reset_mock()

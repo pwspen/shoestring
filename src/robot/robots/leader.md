@@ -51,7 +51,9 @@ the jaw uses the saved travel endpoints, as 0–100% open.
 The [SO-101 model](https://github.com/TheRobotStudio/SO-ARM100/blob/141aea7bcac2744d92998e30268c413202a56f96/Simulation/SO101/so101_new_calib.urdf)
 defines the calibration pose. To align the upper arm, forearm, hand and jaw
 hinge, `so101.LIKE_ARM` gives these conversions (rounded to degrees here).
-The big arm stops at its joint limits and holds forearm roll at zero.
+The big arm copies its shoulder pan target to forearm roll, stopping at ±90°.
+Panning therefore also turns the wrist bend plane. Wrist roll still has its
+own control. The automatic sweep drives all axes independently.
 The shoulder mount also limits how far down the forearm can point.
 When lift minus flexion would fall below the [crank stop](../../../hardware/elbow.md),
 the simulator keeps the requested lift and reduces elbow flexion.
@@ -59,6 +61,7 @@ the simulator keeps the requested lift and reduces elbow flexion.
 | Joint | Big arm target for leader angle θ |
 |---|---|
 | Shoulder pan | −θ |
+| Forearm roll | −θ from shoulder pan, limited to ±90° |
 | Shoulder lift | 76.03° − θ |
 | Elbow flex | 73.83° + θ |
 | Wrist flex | −2.21° − θ |
@@ -71,7 +74,9 @@ Hold the calibration pose and then a few other poses. Compare the physical
 leader to the small twin first. The twin uses the measured angles before
 the big arm's limits. A consistent offset on the twin can mean the pose
 used during calibration differed from the model's zero. Then compare the
-directions of the big arm's links to the twin's within their shared travel.
-Their lengths differ, so their fingertips follow different paths.
+directions of the big arm's links to the twin's with pan centred. Away
+from centre the extra roll changes the hand orientation. The twin has no
+forearm roll.
 
-The simulator does not enforce self-collision or simulate grasp contact.
+Use a physics solver for [claw contact with props](../play/play.md).
+The simulator does not enforce self-collision.

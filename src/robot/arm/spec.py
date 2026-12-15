@@ -169,8 +169,26 @@ class General:
 
 
 @dataclass(frozen=True)
+class Claw:
+    """Simulation geometry. The two CAD links still set reach and mass."""
+
+    palm: float
+    width: float
+    housing: Vec
+    cheek: float
+    pivot: float
+    pin: float
+    root: Vec
+    bend: Vec
+    hook: Vec
+    nose: Vec
+    pad: Vec
+
+
+@dataclass(frozen=True)
 class Arm:
     arm: General
+    claw: Claw
     materials: dict[str, Material]
     tube: Tube
     motors: dict[str, Motor]
@@ -210,6 +228,11 @@ class Arm:
     @property
     def drive(self) -> Drive:
         return next(j.drive for j in self.joints if j.drive)
+
+    @property
+    def claw_tip(self) -> Vec:
+        length = self.links["hand"].length + self.links["jaw"].length
+        return (length - self.claw.palm, 0.0, 0.0)
 
     @property
     def reach(self) -> float:

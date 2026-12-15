@@ -78,6 +78,21 @@ parts = [  # forearm roll, wrist pitch, wrist roll, gripper; horns outward
 end = [0, 0, 0]
 parts = [{ box = [0.03, 0.028, 0.04], at = [0, 0, 0], material = "petg", mass = 0.05 }]
 
+# Simulation only. Shorten the palm to give the fingers room within the
+# hand + jaw reach. Each station is (x, y, radius) from the claw hinge.
+[claw]
+palm = 0.060
+width = 0.018
+housing = [0.040, 0.040, 0.034]
+cheek = 0.006
+pivot = 0.010
+pin = 0.006
+root = [-0.023, 0.012, 0.008] # fixed finger starts under the housing
+bend = [0.032, 0.031, 0.009]
+hook = [0.063, 0.026, 0.007]
+nose = [0.084, 0.011, 0.006]
+pad = [0.016, 0.005, 0.021]
+
 [links.hand]
 end = [0.10, 0, 0]
 parts = [{ box = [0.10, 0.04, 0.03], at = [0.05, 0, 0], material = "petg", mass = 0.10 }]

@@ -157,20 +157,25 @@ class PlaygroundTest(unittest.TestCase):
                 "shoulder_lift.pos": 0.0,
                 "elbow_flex.pos": 15.0,  # as straight as it goes
                 "wrist_flex.pos": 15.0,
-                "gripper.pos": 0.0,  # an open jaw's tip sits off to one side
             },
         )
-        sim.send(out)
-        sim.read()
-        with mock.patch("robot.play.playground.rr.log") as log:
-            play.draw()
-        logged = {c.args[0]: c.args[1] for c in log.call_args_list}
+
+        def draw(opening: float):
+            sim.send(out | {"gripper.pos": opening})
+            sim.read()
+            with (
+                mock.patch("robot.play.playground.due", return_value=True),
+                mock.patch("robot.play.playground.rr.log") as log,
+            ):
+                play.draw()
+            return {c.args[0]: c.args[1] for c in log.call_args_list}
 
         def shown(path: str) -> tuple[np.ndarray, float]:
             strip = logged[path].strips.as_arrow_array().to_pylist()[0]
             text = logged[f"{path}/length"].labels.as_arrow_array().to_pylist()[0]
             return np.array(strip), float(text.split("\n")[-1].removesuffix("m"))
 
+        logged = draw(0.0)
         line, length = shown("/model/play/reach")
         tip = play.tip_at(sim.state.body_q.numpy())
         self.assertAlmostEqual(length, float(np.hypot(*tip[:2])), places=2)
@@ -178,6 +183,10 @@ class PlaygroundTest(unittest.TestCase):
         np.testing.assert_allclose(line[:, 2], 0.0)  # level with the base
         heading = np.degrees(np.arctan2(line[1, 1], line[1, 0]))
         self.assertAlmostEqual(heading, 30.0, delta=1.0)
+        # Opening the jaw leaves the fixed fingertip at the previous reach.
+        logged = draw(100.0)
+        opened, _ = shown("/model/play/reach")
+        np.testing.assert_allclose(opened, line, atol=1e-6)
         if play.twin:
             _, small = shown("/model/so101/reach")
             self.assertTrue(0.3 < small < 0.5, small)  # an SO-101's reach

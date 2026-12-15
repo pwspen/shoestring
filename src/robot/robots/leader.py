@@ -81,7 +81,7 @@ def arm_targets(robot: Robot, pose: dict[str, float]) -> dict[str, float]:
         name = joint.name
         lo, hi = joint.range
         if name == "forearm_roll":
-            value = 0.0
+            value = goals["shoulder_pan.pos"]
         elif name == "gripper":
             value = 100 * pose[name] / so101.JAW_OPEN
         else:

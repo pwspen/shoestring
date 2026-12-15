@@ -1,6 +1,7 @@
 """The spec as a Newton rigid-body model: the assembly's bodies with mass,
 centre and inertia summed from their solids and drawn as those solids fused
-per material (mesh.py), hinged together. `closed` keeps rod drives as real
+per material (mesh.py), except the provisional claw (claw.py) whose spans
+supply their own inertia and contact surfaces. `closed` keeps rod drives as real
 loops, which only SolverKamino can step; the tree form lumps them for
 SolverFeatherstone.
 """
@@ -15,7 +16,7 @@ from collections.abc import Callable
 import newton
 import warp as wp
 
-from robot.arm import parts, spec
+from robot.arm import claw, parts, spec
 from robot.arm.mesh import meshes
 
 
@@ -59,22 +60,35 @@ def build(
     ids: dict[str, int] = {}
     for name, solids in bodies.items():
         mass, com, tensor = parts.mass_properties(solids)
-        ids[name] = builder.add_link(
-            mass=mass,
-            com=wp.vec3(*com),
-            inertia=wp.mat33(*(x for row in tensor for x in row)),
-            label=name,
-        )
-        for part in meshes(arm, solids):
+        # Retain the design's mass budget but distribute it over the
+        # simulated claw. Newton sums the individual spans' inertias.
+        finger = name in ("hand", "jaw")
+        if finger:
+            shapes = claw.meshes(arm, name)
+            density = mass / sum(part.volume for part in shapes)
+            cfg = newton.ModelBuilder.ShapeConfig(
+                density=density, has_shape_collision=False
+            )
+            ids[name] = builder.add_link(label=name)
+        else:
+            shapes = meshes(arm, solids)
+            cfg = visual
+            ids[name] = builder.add_link(
+                mass=mass,
+                com=wp.vec3(*com),
+                inertia=wp.mat33(*(x for row in tensor for x in row)),
+                label=name,
+            )
+        for part in shapes:
             builder.add_shape_mesh(
                 ids[name],
                 mesh=newton.Mesh(
                     part.vertices,
                     part.indices.flatten(),
                     normals=part.normals,
-                    compute_inertia=False,
+                    compute_inertia=finger,
                 ),
-                cfg=visual,
+                cfg=cfg,
                 color=part.color,
                 label=part.material,
             )
@@ -85,7 +99,7 @@ def build(
         radius = arm.arm.payload_radius
         builder.add_shape_sphere(
             ids["jaw"],
-            xform=wp.transform(arm.links["jaw"].end, wp.quat_identity()),
+            xform=wp.transform(arm.claw_tip, wp.quat_identity()),
             radius=radius,
             cfg=newton.ModelBuilder.ShapeConfig(
                 density=payload / (4 / 3 * math.pi * radius**3),
@@ -120,10 +134,11 @@ def build(
             effort_limit=math.inf,
             **limits,
         )
+        at = (arm.claw.palm, 0, 0) if hinge.child == "jaw" else hinge.at
         joint = builder.add_joint_revolute(
             ids.get(hinge.parent, -1),
             ids[hinge.child],
-            parent_xform=wp.transform(wp.vec3(*hinge.at), wp.quat_identity()),
+            parent_xform=wp.transform(wp.vec3(*at), wp.quat_identity()),
             child_xform=wp.transform(wp.vec3(*hinge.child_at), wp.quat_identity()),
             axis=dof,
             label=hinge.name,

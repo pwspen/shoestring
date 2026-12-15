@@ -31,6 +31,18 @@ Targets come from random poses within 80 % of each joint's range, so each one
 is reachable. They keep 5 cm from the furniture and the towers and at least
 0.3 m from the last target.
 
+## Claw
+
+The simulated arm has a fixed hook on the palm and one hinged finger.
+The leader grip moves the jaw from pads together at 0% to 60° open at
+100%. The tips separate by 90 mm. Both count toward reach. Targets,
+speed and the optional weight follow the moving tip.
+
+The palm, tapered finger segments and pads contact props separately.
+A block fits through the open gap. Holding it depends on friction and
+the physics solver. The claw uses the existing hand and jaw mass estimates
+and closed reach. The CAD placeholders and mounting design are unchanged.
+
 ## Fingertip weight
 
 `uv run main sim --robot arm --play --payload 1` mounts a 5 cm diameter

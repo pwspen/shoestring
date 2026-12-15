@@ -75,6 +75,8 @@ class Play:
     # Where the SO-101 twin stands for scale (its base),
     # on a pedestal of its own; None draws none.
     twin: tuple[float, float, float] | None = None
+    # A second fingertip counts toward reach only, never game scoring.
+    fixed_tip: tuple[str, tuple[float, float, float]] | None = None
 
 
 Read = Callable[[], tuple[dict[str, float], dict[str, float]]]

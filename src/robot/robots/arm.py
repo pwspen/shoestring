@@ -65,7 +65,8 @@ def limit_targets(goal: dict[str, float]) -> dict[str, float]:
 PLAY = Play(
     collide=("forearm", "carrier", "hand", "jaw"),
     tip="jaw",
-    tip_at=(ARM.links["jaw"].end[0], 0.0, 0.0),
+    tip_at=ARM.claw_tip,
+    fixed_tip=("hand", (ARM.claw.palm + ARM.claw_tip[0], 0.0, 0.0)),
     floor=-0.75,
     table=(0.8, 0.0, -0.35),
     twin=(0.0, -0.7, 0.0),  # level with the base, to its right

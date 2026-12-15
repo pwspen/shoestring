@@ -114,6 +114,8 @@ class Playground:
         self.model, self.scratch = model, model.state()
         names = [label.split("/")[-1] for label in model.body_label]
         self.tip = names.index(self.place.tip)
+        if self.place.fixed_tip:
+            self.fixed = names.index(self.place.fixed_tip[0])
         self.body_q = state.body_q.numpy()
         self.targets = Targets(self.sample, self.hold)
 
@@ -218,9 +220,14 @@ class Playground:
                 labels=[str(self.targets.done + 1)],
             ),
         )
-        # The robot's own bodies and fingertip, from its pan axis at the base.
+        # Either fingertip can be farthest from the pan axis.
         robot = self.body_q[: self.scene.robot_bodies, :3]
-        extent = np.concatenate([robot, [self.tip_at(self.body_q)]])
+        tips = [self.tip_at(self.body_q)]
+        if self.place.fixed_tip:
+            tips.append(
+                point(self.body_q[self.fixed], np.array(self.place.fixed_tip[1]))
+            )
+        extent = np.concatenate([robot, tips])
         show_reach("/model/play/reach", np.zeros(3), extent)
 
     def send(self) -> None:

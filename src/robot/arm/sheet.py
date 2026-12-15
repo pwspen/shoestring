@@ -35,6 +35,9 @@ class Sheet:
     qty: int = 1
     note: str = ""
     part_of: str = ""  # a face of a bent part: cut and ordered as that flat pattern
+    # For tangent arcs with explicit endpoints, one centre per outgoing edge
+    # (None for a line). Include the extremes in outline for the sheet bounds.
+    arc_centres: tuple[Point | None, ...] = ()
 
     def radius(self, i: int) -> float:
         c = self.corners
@@ -42,25 +45,13 @@ class Sheet:
 
     @property
     def area(self) -> float:
-        if self.disc:
-            area = math.pi * self.disc**2 / 4
-        else:
-            pts = self.outline
-            area = (
-                abs(
-                    sum(
-                        pts[i][0] * pts[(i + 1) % len(pts)][1]
-                        - pts[(i + 1) % len(pts)][0] * pts[i][1]
-                        for i in range(len(pts))
-                    )
-                )
-                / 2
-            )
-            for i in range(len(pts)):
-                turn, d, r = _corner(pts, i, self.radius(i))
+        area, _, _ = self._moments()
+        if self.corners:
+            for i in range(len(self.outline)):
+                turn, d, r = _corner(self.outline, i, self.radius(i))
                 if r:  # the sliver between the sharp corner and its fillet
                     area -= r * d - r * r * turn / 2
-        return area - sum(math.pi * h.diameter**2 / 4 for h in self.holes)
+        return area
 
     @property
     def mass(self) -> float:
@@ -68,16 +59,31 @@ class Sheet:
 
     @property
     def centroid(self) -> Point:
-        """First moments of the polygon and holes, neglecting corner fillets."""
+        area, mx, my = self._moments()
+        return mx / area, my / area
+
+    def _moments(self) -> tuple[float, float, float]:
+        """Area and first moments including arc edges and holes, before corner fillets."""
         area = mx = my = 0.0
         if self.disc:
             area = math.pi * (self.disc / 2) ** 2
         else:
-            for p, q in zip(self.outline, self.outline[1:] + self.outline[:1]):
+            pts = self.outline
+            for p, q in zip(pts, pts[1:] + pts[:1]):
                 a = _cross(p, q) / 2
                 area += a
                 mx += a * (p[0] + q[0]) / 3
                 my += a * (p[1] + q[1]) / 3
+            for i, c in enumerate(self.arc_centres):
+                if c is None:
+                    continue
+                # Signed circular segment between the chord and the arc.
+                r, start, sweep = _arc(c, pts[i], pts[(i + 1) % len(pts)])
+                a = r**2 * (sweep - math.sin(sweep)) / 2
+                moment = 2 / 3 * (r * math.sin(sweep / 2)) ** 3
+                area += a
+                mx += a * c[0] + moment * math.cos(start + sweep / 2)
+                my += a * c[1] + moment * math.sin(start + sweep / 2)
         if area < 0:  # some profiles are wound clockwise
             area, mx, my = -area, -mx, -my
         for h in self.holes:
@@ -85,7 +91,7 @@ class Sheet:
             area -= a
             mx -= a * h.at[0]
             my -= a * h.at[1]
-        return mx / area, my / area
+        return area, mx, my
 
     @property
     def bounds(self) -> tuple[Point, Point]:
@@ -130,7 +136,16 @@ class Sheet:
             arrive, _, _ = ends[(i + 1) % n]
             if arc:
                 out.append(arc)
-            if math.dist(leave, arrive) > 1e-9:
+            centre = self.arc_centres[i] if self.arc_centres else None
+            if centre is not None:
+                r, start, sweep = _arc(centre, leave, arrive)
+                half = start + sweep / 2
+                mid = (centre[0] + r * math.cos(half), centre[1] + r * math.sin(half))
+                end = start + sweep
+                if sweep < 0:
+                    start, end = end, start
+                out.append(("arc", centre, r, start, end, mid))
+            elif math.dist(leave, arrive) > 1e-9:
                 out.append(("line", leave, arrive))
         return out
 
@@ -177,6 +192,16 @@ def _unit(frm: Point, to: Point) -> Point:
 
 def _cross(a: Point, b: Point) -> float:
     return a[0] * b[1] - a[1] * b[0]
+
+
+def _arc(c: Point, p: Point, q: Point) -> tuple[float, float, float]:
+    """Radius, start angle and signed sweep of the minor arc from p to q."""
+    radius = math.dist(c, p)
+    if not math.isclose(radius, math.dist(c, q)):
+        raise ValueError("arc endpoints must lie on the same circle")
+    start = math.atan2(p[1] - c[1], p[0] - c[0])
+    end = math.atan2(q[1] - c[1], q[0] - c[0])
+    return radius, start, math.remainder(end - start, math.tau)
 
 
 def _corner(pts: tuple[Point, ...], i: int, r: float) -> tuple[float, float, float]:

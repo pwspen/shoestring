@@ -54,6 +54,12 @@ def model(
     return build(ARM, payload, closed, device, extra)
 
 
+def limit_targets(goal: dict[str, float]) -> dict[str, float]:
+    """Keep the requested lift and stop folding at the turret leg."""
+    max_fold = goal["shoulder_lift.pos"] - ARM.drive.crank_min
+    return goal | {"elbow_flex.pos": min(goal["elbow_flex.pos"], max_fold)}
+
+
 # On a bench-height pedestal, so the forearm can fold below the base, with
 # the table under the hand's reach at the range centres.
 PLAY = Play(
@@ -123,6 +129,14 @@ class ArmSim(SimBus):
             + self.crank_x * math.cos(angle)
             - self.crank_z * math.sin(angle)
         )
+        # The tree has no crank hinge. Apply the same penalty stop as
+        # Featherstone's elbow joint, in the absolute forearm coordinate.
+        penetration = math.radians(self.arm.drive.crank_min) - angle
+        if not self.closed and penetration > 0:
+            qd = self.state.joint_qd.numpy()
+            k = self.model.joint_limit_ke.numpy()[elbow]
+            damping = self.model.joint_limit_kd.numpy()[elbow]
+            on_crank += max(0.0, k * penetration - damping * (qd[lift] - qd[elbow]))
         self._crank_torque = float(on_crank)
         if self.closed:
             # The crank turns with the forearm: positive raises it (negative fold).
@@ -176,4 +190,12 @@ class ArmSim(SimBus):
         return values
 
 
-ROBOT = Robot("arm", joints(ARM), model, sim=ArmSim, solver="lox", play=PLAY)
+ROBOT = Robot(
+    "arm",
+    joints(ARM),
+    model,
+    sim=ArmSim,
+    solver="lox",
+    play=PLAY,
+    limit_targets=limit_targets,
+)

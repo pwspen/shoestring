@@ -2,9 +2,17 @@ import math
 import unittest
 from dataclasses import replace
 
-from robot.arm import clearance, hubs, parts, spec
+from robot.arm import catalog, clearance, hubs, parts, spec
 
 ARM = spec.load()
+
+
+def with_crank_min(degrees):
+    joints = tuple(
+        replace(j, drive=replace(j.drive, crank_min=degrees)) if j.drive else j
+        for j in ARM.joints
+    )
+    return replace(ARM, joints=joints)
 
 
 class LinkageTest(unittest.TestCase):
@@ -18,33 +26,56 @@ class LinkageTest(unittest.TestCase):
         self.assertGreater(gaps["bridge to lift"], 6)
 
     def test_fold_requires_shoulder_clearance(self):
-        # SolidCraft confirms this contact near full fold.
-        low = clearance.sweep(ARM, lift=36)
+        # Removing the stop reintroduces the known full-fold contacts.
+        unrestricted = with_crank_min(-235)
+        low = clearance.sweep(unrestricted, lift=36)
         self.assertLess(low["forearm to pan at 36° lift"], 0)
         self.assertLess(low["forearm to turret base at 36° lift"], 0)
-        down = clearance.sweep(ARM, lift=-20)
+        down = clearance.sweep(unrestricted, lift=-20)
         self.assertLess(down["rod to turret base at -20° lift"], 0)
-        self.assertGreater(min(clearance.sweep(ARM, lift=120).values()), 0)
+        self.assertLess(down["B pin to turret side"], 0)
+        for lift in (-20, 36, 120):
+            self.assertGreater(min(clearance.sweep(ARM, lift=lift).values()), 0)
 
-    def test_b_pin_gap_is_reached_over_both_lower_legs(self):
+    def test_b_hardware_clears_both_mounts(self):
         gaps = clearance.sweep(ARM)
         bodies, _ = parts.assembly(ARM, closed=True)
-        q = math.radians(160)  # horizontal lift, both B pins straight down
+        L = hubs.layout(ARM)
+        eye = catalog.load().rod_ends["pos6"]
+        half = eye.ball_width / 2
         for sign, label in ((-1, "side-"), (1, "side+")):
             side = next(s for s in bodies["turret"] if s.name == label)
-            head = next(
-                s for s in bodies["elbow_flex_crank"] if s.name == f"pin1_{sign}head"
+            inner = sign * side.at[1] - side.size[1] / 2
+            outer = inner + side.size[1]
+            # The outer eye straddles the plate; only its radius keeps it clear.
+            self.assertLess(abs(L.outer_rod_y) - half, inner)
+            self.assertGreater(abs(L.outer_rod_y) + half, outer)
+            # The head-side shim starts just outside the plate's outer face.
+            shim = next(
+                s for s in bodies["elbow_flex_crank"] if s.name == f"pin1_{sign}_shim1"
             )
-            x, y, z = head.at
-            self.assertAlmostEqual(x * math.cos(q) + z * math.sin(q), 0)
-            below = x * math.sin(q) - z * math.cos(q)
-            self.assertAlmostEqual(below, ARM.drive.crank)
-            self.assertGreater(below - head.size[0], hubs.layout(ARM).side_half)
-            gap = sign * (side.at[1] - y) - (side.size[1] + head.size[1]) / 2
-            self.assertAlmostEqual(gap * 1000, gaps["B pin to turret side"])
-        self.assertAlmostEqual(gaps["B pin to turret side"], 1.037)
-        self.assertAlmostEqual(gaps["B pin to turret bend"], 5.474)
-        self.assertAlmostEqual(gaps["B pin to motor and screws"], 6.25)
+            axial = sign * (shim.at[1] - side.at[1]) - (side.size[1] + shim.size[2]) / 2
+            radial = ARM.drive.crank - L.side_half - shim.size[0]
+            self.assertAlmostEqual(axial * 1000, 0.55)
+            self.assertAlmostEqual(radial * 1000, 6.3)
+            self.assertAlmostEqual(
+                gaps["B pin to turret side"], 1000 * math.hypot(axial, radial)
+            )
+        self.assertAlmostEqual(
+            gaps["B eye to turret side"],
+            1000 * (ARM.drive.crank - L.side_half - eye.housing_outer / 2),
+        )
+        self.assertAlmostEqual(gaps["B eye to turret side"], 3.3)
+        self.assertAlmostEqual(gaps["B end to motor and screws"], 7.25)
+        self.assertGreater(gaps["B rod to turret side"], 4)
+        self.assertGreater(gaps["bridge to shoulder mounts"], 4)
+
+    def test_extending_crank_travel_runs_the_eye_into_the_neck(self):
+        # B points 46° down. Its outer eye is beside the straight leg.
+        gaps = clearance.sweep(with_crank_min(-116))
+        radial = 65 * math.cos(math.radians(46)) - 38 - 9
+        self.assertAlmostEqual(gaps["B eye to turret side"], radial)
+        self.assertLess(gaps["B eye to turret side"], 0)
 
     def test_original_servo_station_hits_upper_tube(self):
         f = ARM.links["forearm"]

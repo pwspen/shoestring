@@ -13,6 +13,10 @@ class SweepTest(unittest.TestCase):
         targets = sweep(arm.ROBOT)
         for t in range(0, 200, 7):
             out = targets(float(t))
+            self.assertGreaterEqual(
+                out["shoulder_lift.pos"] - out["elbow_flex.pos"],
+                arm.ARM.drive.crank_min - 1e-9,
+            )
             for joint in arm.ROBOT.joints:
                 low, high = joint.range
                 self.assertGreaterEqual(out[f"{joint.name}.pos"], low)

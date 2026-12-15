@@ -107,6 +107,8 @@ class Robot:
     prepare: Callable[[], object] | None = None
     solver: str = "featherstone"
     play: Play | None = None  # where `sim --play` puts its props; None has none
+    # Coupled stops that independent joint ranges cannot represent.
+    limit_targets: Callable[[dict[str, float]], dict[str, float]] = dict
 
     @property
     def index(self) -> dict[str, int]:

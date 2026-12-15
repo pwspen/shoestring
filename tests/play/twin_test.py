@@ -96,6 +96,9 @@ class TwinTest(unittest.TestCase):
                 if name in raw
             ):
                 continue  # past the SO-101's limits: it stops short instead
+            fold = angles["shoulder_lift"] - angles["elbow_flex"]
+            if fold < math.radians(arm.ARM.drive.crank_min):
+                continue  # past the crank stop: the arm stops folding instead
             pose = self.twin.from_arm(angles, 50.0)
             goals = leader.arm_targets(arm.ROBOT, pose)
             for joint in arm.ROBOT.joints:

@@ -69,7 +69,7 @@ def sweep(robot: Robot) -> Targets:
             out[f"{joint.name}.pos"] = joint.centre + swing * math.sin(
                 t * (0.15 + 0.07 * i) + i
             )
-        return out
+        return robot.limit_targets(out)
 
     return targets
 
@@ -269,6 +269,8 @@ class SimBus:
         return self.positions(), targets
 
     def send(self, goal: dict[str, float]) -> dict[str, float]:
+        # The load limiter may have held one joint of a coupled pair.
+        goal = self.robot.limit_targets(goal)
         for i, joint in enumerate(self.joints):
             self.goal[i] = joint.to_angle(goal[f"{joint.name}.pos"])
         return goal

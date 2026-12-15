@@ -79,7 +79,9 @@ class LeaderTest(unittest.TestCase):
             got = leader.arm_targets(arm.ROBOT, pose)
             self.assertEqual(got["shoulder_pan.pos"], -sign * 170)
             self.assertEqual(got["shoulder_lift.pos"], 30 - sign * 90)
-            self.assertEqual(got["elbow_flex.pos"], 95 + sign * 80)
+            self.assertEqual(
+                got["elbow_flex.pos"], 15 if sign < 0 else -60 - arm.ARM.drive.crank_min
+            )
             self.assertEqual(got["wrist_flex.pos"], -sign * 82)
             self.assertEqual(got["gripper.pos"], 100 if sign > 0 else 0)
 

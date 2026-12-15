@@ -138,6 +138,7 @@ class ArmSimTest(unittest.TestCase):
                 fold = math.radians(degrees)
                 model = arm.model(payload, closed, device, extra)
                 q = model.joint_q.numpy()
+                q[1] = math.radians(90)  # both crossings clear the turret here
                 q[2] = fold
                 q[7] = q[1] - fold
                 q[8:12] = fold
@@ -164,6 +165,41 @@ class ArmSimTest(unittest.TestCase):
             torque = (loads[active] + loads[active + 1]) * arms[active]
             self.assertGreater(abs(torque), 0.5)
             self.assertAlmostEqual(torque, bus._crank_torque, delta=0.2)
+
+    def test_crank_stop_limits_fold_only_when_needed(self) -> None:
+        bus = ArmSim(ROBOT, solver="kinematic")
+        crank = bus.dof["elbow_flex_crank"]
+        minimum = ARM.drive.crank_min
+        self.assertAlmostEqual(
+            math.degrees(bus.model.joint_limit_lower.numpy()[crank]), minimum, places=4
+        )
+        for lift, fold, permitted in (
+            (0, 160, -minimum),  # B pin would hit the lower leg
+            (60, 150, 150),  # straight down
+            (90, 175, 175),  # full fold
+            (-60, 175, -60 - minimum),
+        ):
+            goal = CENTRE | {"shoulder_lift.pos": lift, "elbow_flex.pos": fold}
+            sent = bus.send(goal)
+            self.assertEqual(goal["elbow_flex.pos"], fold)
+            self.assertEqual(sent["elbow_flex.pos"], permitted)
+            bus.pose()
+            q = bus.state.joint_q.numpy()
+            self.assertAlmostEqual(math.degrees(q[1]), lift, places=4)
+            self.assertAlmostEqual(math.degrees(q[2]), permitted, places=4)
+            self.assertAlmostEqual(math.degrees(q[crank]), lift - permitted, places=4)
+
+    def test_tree_crank_stop_opposes_overtravel(self) -> None:
+        bus = ArmSim(ROBOT, solver="featherstone")
+        q = bus.state.joint_q.numpy()
+        q[1] = 0
+        q[2] = math.radians(1 - ARM.drive.crank_min)
+        bus.state.joint_q.assign(q)
+        forces = bus._joint_forces(np.zeros(len(ARM.joints)))
+        # Both joints feel the reaction, in opposite directions.
+        self.assertGreater(forces[1], bus.lift_balance)
+        self.assertLess(forces[2], 0)
+        self.assertAlmostEqual(forces[1] + forces[2], bus.lift_balance, places=4)
 
     def test_kinematic_poses_the_goal_with_every_loop_closed(self) -> None:
         bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver="kinematic")

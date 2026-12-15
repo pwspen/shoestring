@@ -232,6 +232,8 @@ def assembly(
                     crank_body,
                     mid.axis,
                     crank_at,
+                    # Absolute forearm elevation is lift minus flexion.
+                    range=(d.crank_min, mid.range[1] - j.range[0]),
                     driven=True,
                     armature=rotor(arm, j),
                 )

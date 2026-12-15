@@ -38,6 +38,7 @@ class Bolt:
     lengths: tuple[float, ...]
     mass_per_metre: float
     head_mass: float
+    sunk: bool = False  # a flat head countersunk flush: nothing stands proud
 
     def mass(self, length: float) -> float:
         return self.head_mass + self.mass_per_metre * length

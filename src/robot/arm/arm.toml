@@ -6,11 +6,13 @@
 [arm]
 payload_radius = 0.025  # optional simulated fingertip weight, m
 shoulder_height = 0.12  # base plate to the lift axis
+turret_width = 0.076  # straight legs and base of the U
+turret_fillet = 0.006  # blend each leg into the circular motor mount
 bracket = 0.0264  # tube end to the pivot axis at a blade, ear or yoke hub
 clamp = 0.054  # a hub's reach into the tube: blade or spacers, three bolts 18 mm apart
 socket = 0.09  # elbow axis to the forearm tube's start: elbow core, then the printed hub
 anchor = 0.06  # gravity-balance spring attach radius a, on the lift ear and the crank
-anchor_angle = 14.65  # degrees above forearm for the crank balance attachment
+anchor_angle = 15.21  # degrees above forearm for the crank balance attachment
 post = 0.167  # its post height b above the pivot: k·a·b = m·g·r, a·b as before
 sheet = "al6061"  # every flat part, 1/4 in
 bend_sheet = "al5052"  # the turret U, 3/16 in
@@ -104,17 +106,19 @@ axis = [0, 1, 0]
 range = [15, 175]
 motor = "gim8108"
 [joints.drive]
-crank = 0.06
+crank = 0.065  # the B eyes sweep round the turret's motor pads in their plane
+crank_min = -108  # lift minus elbow flexion, degrees, limited by the neck of the U
 rod = [0.0079375, 0.0046355]
 engagement = 0.015
 phase = 20  # degrees from the rearward ray toward +z, second pair another 90°
 bridge = 0.100
 bridge_radius = 0.052
 bridge_angles = [220, 265, 310]
-# From plate toward motor, [stock, quantity]. Each boss is 1 mm
-# beyond the outer pin head. The last 0.8 mm centres the crank.
-journals = [["al6061", 6], ["al6061_4mm", 2]]
-crank_discs = [["al6061", 2], ["al6061_4mm", 2], ["al6061_0p8mm", 1]]
+# From plate toward motor, [stock, quantity]. The outer rod eyes share the
+# side plates' plane; the flush bridge screws and the motor screw heads
+# set the minimum. The last 0.8 mm centres the crank.
+journals = [["al6061", 5]]
+crank_discs = [["al6061", 1], ["al6061_0p8mm", 1]]
 boss_spacer = 0.003  # under each M3 head, both shoulder outputs
 # Sleeve + shim totals either side of each 9 mm ball, plate first.
 crank_stacks = [[0.0025, 0.0005], [0.0035, 0.0035]]

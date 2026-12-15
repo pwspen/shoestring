@@ -94,6 +94,7 @@ class Drive:
     plane follows from the elbow pin stack (hubs.Layout)."""
 
     crank: float  # crank and lug radius
+    crank_min: float  # minimum shoulder lift minus flexion, degrees
     rod: tuple[float, float]  # tube outer and inner diameter
     engagement: float  # male thread inside each tube end
     phase: float
@@ -145,6 +146,8 @@ class Joint:
 class General:
     payload_radius: float
     shoulder_height: float
+    turret_width: float
+    turret_fillet: float
     bracket: float  # tube end to the pivot axis at a blade, ear or yoke hub
     clamp: float  # how far a hub reaches into the tube, three bolts along it
     socket: float  # elbow axis to the forearm tube's start

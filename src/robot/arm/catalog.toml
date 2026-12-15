@@ -83,6 +83,21 @@ lengths = [0.012, 0.016, 0.02, 0.025, 0.03, 0.04, 0.05]
 mass_per_metre = 0.222
 head_mass = 0.003
 
+[bolts.m6_csk]  # ISO 10642 flat head, 90° countersunk flush; head is the sink diameter and depth
+diameter = 0.006
+pitch = 0.001
+head = [0.012, 0.0033]
+nut = [0.01, 0.005]
+nyloc = 0.006
+thin_nut = 0.0032
+washer = [0.012, 0.0016]
+clearance = 0.0066
+tap_drill = 0.005
+lengths = [0.012, 0.016, 0.02, 0.025, 0.03, 0.04, 0.05]  # overall, head included
+mass_per_metre = 0.222
+head_mass = 0.0015  # estimate
+sunk = true
+
 # Shoulder (stripper) bolts, DIN 9841 pattern: a ground shoulder with a smaller
 # thread. The shoulder is the pin every bearing or rod end runs on.
 [shoulder_bolts.s5]  # 5 mm shoulder, M4 thread: 625 pins
@@ -112,7 +127,7 @@ mass_per_metre = 0.395
 [spacers.m3]  # round aluminium, 6 mm outer, M3 clearance bore
 bore = 0.0032
 outer = 0.006
-lengths = [0.003, 0.004, 0.005, 0.006, 0.008, 0.01, 0.012, 0.015, 0.016, 0.018, 0.02, 0.022, 0.025, 0.03, 0.035, 0.036, 0.04, 0.045, 0.05]
+lengths = [0.002, 0.003, 0.004, 0.005, 0.006, 0.008, 0.01, 0.012, 0.015, 0.016, 0.018, 0.02, 0.022, 0.025, 0.03, 0.035, 0.036, 0.04, 0.045, 0.05]
 material = "aluminium"
 
 [spacers.m6]  # pin sleeves

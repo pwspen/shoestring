@@ -88,7 +88,7 @@ def arm_targets(robot: Robot, pose: dict[str, float]) -> dict[str, float]:
             sign, offset = so101.LIKE_ARM[name]
             value = joint.to_units(sign * (pose[name] - offset))
         goals[f"{name}.pos"] = min(hi, max(lo, value))
-    return goals
+    return robot.limit_targets(goals)
 
 
 class LeaderTargets:

@@ -174,9 +174,10 @@ files, the bill of materials, the simulator and the tools' figures.
 Standard stock: 1.5 × 0.035 in 6061 tube, 5/16 × 0.065 in 6061-T6 tube for
 the elbow rods, 2 mm UHMWPE, 625 and 688 bearings (one 16 mm seat) plus one
 6808, M3 socket screws, shoulder bolts with 5, 6 and 8 mm shoulders (M4, M5,
-M6 threads), M3, M6 and M8 round aluminium spacers, M6 aluminium hex standoffs,
+M6 threads), M3, M6 and M8 round aluminium spacers, M6 aluminium hex standoffs
+with countersunk M6 screws,
 POS6 steel male ends in both hands, 1/4 in 6061-T6 sheet for flat parts,
-4 mm and 0.8 mm 6061 for shoulder spacing and 3/16 in 5052 for the bent turret.
+0.8 mm 6061 for the shoulder shim and 3/16 in 5052 for the bent turret.
 
 ## Brackets and assembly
 
@@ -197,21 +198,27 @@ the tap drill and tapped by the cutter.
   torque. At the shoulder two ears sandwich the tube outside, bolted through
   the same three holes; at the elbow two small straps do. A laser-cut jig
   registered on the tube end places the holes.
-- **Shoulder hub.** Both output faces sit 77.85 mm from the arm midplane.
+- **Shoulder hub.** Both output faces sit 63.5 mm from the arm midplane.
   The lift ear carries a Ø48 × 6.35 mm disc, then a Ø40 journal made of
-  six 6.35 mm and two 4 mm discs. The 6808 carries the ring on that journal.
-  From the opposite crank plate toward the elbow motor, stack Ø48 discs
-  in this order — two 6.35 mm, two 4 mm and a 0.8 mm shim. Check metric
-  stock availability, measure both stacks and verify runout and
-  [pin clearance](elbow.md#verification-and-limits) before assembly.
+  five 6.35 mm discs. The 6808 carries the ring on that journal, 6.5 mm
+  short of the lift motor's boss. From the opposite crank plate toward
+  the elbow motor, stack one Ø48 × 6.35 mm disc and a 0.8 mm shim. The
+  outer rod eyes then lie in the plane of each side plate and sweep
+  round its motor pad; the crank radius is set for that, see
+  [pin clearance](elbow.md#verification-and-limits). Measure both stacks
+  and verify runout before assembly.
 - **Stirrup crank.** Three 100 mm M6 aluminium standoffs on a 52 mm
-  radius tie the two plates together below the arm sweep. Each plate
-  carries one inward and one outward facing pin. See [elbow](elbow.md).
+  radius tie the two plates together below the arm sweep, with
+  countersunk screws so the plates' outer faces pass flush under the
+  motor screw heads. Each plate carries one inward and one outward
+  facing pin; the rearward lug is a 9 mm arc round its pin so the plate
+  clears the base at full elevation. See [elbow](elbow.md).
 - **Turret:** a bent 3/16 in 5052 U on the pan motor's boss; the lift and
   elbow motors bolt to its sides by their front faces, outputs inward,
-  drivers on their backs. The U is 165.3 mm across the outside of its legs.
-  Each leg is 105.4 mm wide with a semicircular top centred on the motor.
-  Its 52.7 mm radius leaves 5 mm beyond the Ø3.4 holes on the Ø92 circle.
+  drivers on their backs. The U is 136.6 mm across the outside of its legs.
+  The 76 mm legs blend into circular motor pads with 6 mm fillets. The
+  52.7 mm pad radius leaves 5 mm beyond the Ø3.4 holes on the Ø92 circle.
+  Deburr the cut edges. See [bending and twist estimates](shoulder.md).
   The flat pattern marks the centre of each 90° bend. Verify bend allowance
   with the shop. The lift ear tip clears the base plate by ≈ 6 mm at
   −60°.
@@ -339,10 +346,10 @@ the GIM8108-8's ≈ 7.5 N·m continuous (thermal, so mount to aluminium) and
 
 ### Gravity balance (in v1)
 
-The model estimates 4.70 kg overall, including the turret and pan motor.
-The bodies above the turret total 2.75 kg, including the crank and rods.
+The model estimates 4.45 kg overall, including the turret and pan motor.
+The bodies above the turret total 2.64 kg, including the crank and rods.
 With both tubes horizontal at the design datum the gravity moment about
-the shoulder is about 9.82 N·m. The two turret motors share this load.
+the shoulder is about 9.86 N·m. The two turret motors share this load.
 The datum is outside the operating range.
 
 At neutral wrist, use the two independent moments from `parts.gravity_moments`.
@@ -351,11 +358,11 @@ zero-free-length spring a torque amplitude k·a·b. With a = 60 mm and
 b = 167 mm, the nominal settings are
 
 - **Lift** balances the upper arm, rod translation and the mass carried at
-  the elbow. Peak 7.24 N·m, k ≈ 0.723 N/mm.
+  the elbow. Peak 7.28 N·m, k ≈ 0.727 N/mm.
 - **Crank** balances the offset forearm, crank and rotating component of
   the rods. At forearm elevation φ the torque is approximately
-  2.579 cos φ − 0.673 sin φ N·m. Peak 2.66 N·m, k ≈ 0.266 N/mm.
-  The crank attachment is 14.65° above the forearm in its own frame.
+  2.578 cos φ − 0.701 sin φ N·m. Peak 2.67 N·m, k ≈ 0.267 N/mm.
+  The crank attachment is 15.21° above the forearm in its own frame.
 
 See the [lift calculation](gravity-balance.plot.json). These are ideal
 compensation torques in simulation. Physical springs, routing, post

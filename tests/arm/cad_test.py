@@ -68,7 +68,14 @@ class CadTest(unittest.TestCase):
         self.assertEqual(commands.count("solid.extrude"), sheets)
         self.assertEqual(commands.count("sketch.finish"), sheets)
         self.assertEqual(commands.count("joint.as_built"), len(hinges))
-        self.assertEqual(commands.count("joint.limits"), len(ARM.joints))
+        self.assertEqual(commands.count("joint.limits"), len(ARM.joints) + 1)
+        crank = next(
+            step["params"]
+            for step in out["commands"]
+            if step["command"] == "joint.limits"
+            and step["params"]["joint"] == "elbow_flex_crank"
+        )
+        self.assertEqual(crank["min"], ARM.drive.crank_min)
         # Limits come after every joint, so the loop closes at the zero pose first.
         self.assertGreater(
             commands.index("joint.limits"),
@@ -114,13 +121,18 @@ class CadTest(unittest.TestCase):
         side = hubs.side_sheet(ARM, layout)
         radius = layout.side_half
         self.assertAlmostEqual(radius, 0.0527)
+        # Independent integration across the straight leg, blends and crown,
+        # with the boss opening and all eight mounting holes removed.
+        self.assertAlmostEqual(side.area * 1e6, 8623.856, places=3)
+        self.assertAlmostEqual(side.centroid[1] * 1000, -14.831, places=3)
         margin = catalog.load().sheets[side.stock].min_edge
         for hole in side.holes:
             if hole.kind == "clearance":
                 self.assertAlmostEqual(
                     radius - math.hypot(*hole.at) - hole.diameter / 2, margin
                 )
-        # Both SolidCraft sketches go from the axis to the crown and back.
+        # Both sketches track the motor circle below the equator, then blend
+        # into straight-sided legs without a line between the tangent arcs.
         steps = cad.script(ARM)["commands"]
         for name in ("turret.side+ sketch", "turret.side- sketch"):
             start = next(
@@ -132,11 +144,16 @@ class CadTest(unittest.TestCase):
                     break
                 if step["command"] == "sketch.arc.three_point":
                     arcs.append(step["params"])
-            self.assertEqual(len(arcs), 2)
-            self.assertEqual(arcs[0]["start"], [52.7, -120.0])
-            self.assertEqual(arcs[0]["end"], [0.0, -172.7])
-            self.assertEqual(arcs[1]["start"], arcs[0]["end"])
-            self.assertEqual(arcs[1]["end"], [-52.7, -120.0])
+            self.assertEqual(len(arcs), 6)
+            self.assertEqual(arcs[0]["end"][0], 38.0)
+            self.assertEqual(arcs[0]["start"], arcs[1]["start"])
+            self.assertEqual(arcs[-1]["start"][0], -38.0)
+            self.assertEqual(arcs[-1]["end"], arcs[-2]["end"])
+            for arc in arcs[1:-1]:
+                for point in arc.values():
+                    self.assertAlmostEqual(
+                        math.dist(point, (0, -120)), 52.7, delta=0.001
+                    )
 
     def test_flat_turret_folds_onto_the_motor_axes(self):
         layout = hubs.layout(ARM)
@@ -144,7 +161,13 @@ class CadTest(unittest.TestCase):
         side = hubs.side_sheet(ARM, layout)
         base = hubs.base_sheet(ARM, layout)
         length, radius = flat.bounds[1]
-        self.assertEqual(sheet.dxf(flat).count("\nARC\n"), 4)
+        self.assertEqual(base.bounds[1][0], 0.038)
+        for start, end in flat.bends:
+            self.assertAlmostEqual(math.dist(start, end), 0.076)
+        dxf = sheet.dxf(flat)
+        self.assertEqual(dxf.count("\nARC\n"), 12)
+        self.assertEqual(dxf.count("\n40\n6.0000\n"), 4)
+        self.assertEqual(dxf.count("\n40\n52.7000\n"), 8)
         bosses = [hole.at for hole in flat.holes if hole.kind == "plain"]
         self.assertEqual(bosses, [(radius, 0.0), (length - radius, 0.0)])
         for hole in flat.holes:
@@ -198,11 +221,12 @@ class CadTest(unittest.TestCase):
             bom,
         )
         self.assertIn("| blade | 2 |", bom)
-        self.assertIn("| journal_disc | 6 |", bom)
-        self.assertIn("| journal_disc_al6061_4mm | 2 |", bom)
-        self.assertIn("| crank_disc | 2 |", bom)
-        self.assertIn("| crank_disc_al6061_4mm | 2 |", bom)
+        self.assertIn("| journal_disc | 5 |", bom)
+        self.assertNotIn("al6061_4mm", bom)
+        self.assertIn("| crank_disc | 1 |", bom)
         self.assertIn("| crank_disc_al6061_0p8mm | 1 |", bom)
+        self.assertIn("| bolt m6_csk x 0.012 | 6 | 6 crank bridge, flush |", bom)
+        self.assertIn("countersink the outer face", bom)
         self.assertIn("| spacer m3 x 0.003 | 12 |", bom)
         self.assertIn("| bearing 688 |", bom)
         for hand in ("RH", "LH"):

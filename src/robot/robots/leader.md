@@ -52,6 +52,9 @@ The [SO-101 model](https://github.com/TheRobotStudio/SO-ARM100/blob/141aea7bcac2
 defines the calibration pose. To align the upper arm, forearm, hand and jaw
 hinge, `so101.LIKE_ARM` gives these conversions (rounded to degrees here).
 The big arm stops at its joint limits and holds forearm roll at zero.
+The shoulder mount also limits how far down the forearm can point.
+When lift minus flexion would fall below the [crank stop](../../../hardware/elbow.md),
+the simulator keeps the requested lift and reduces elbow flexion.
 
 | Joint | Big arm target for leader angle θ |
 |---|---|

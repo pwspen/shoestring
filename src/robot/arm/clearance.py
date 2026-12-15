@@ -26,6 +26,7 @@ class Envelope:
     hx: float
     hy: float
     hz: float
+    round: bool = False  # a circle of radius hx in side view, at any angle
 
     def gap(self, other: "Envelope") -> float:
         axes = [np.full_like(self.angle, abs(self.y - other.y) - self.hy - other.hy)]
@@ -33,19 +34,117 @@ class Envelope:
             dx, dz = b.x - a.x, b.z - a.z
             c, s = np.cos(a.angle), np.sin(a.angle)
             u, v = abs(np.cos(b.angle - a.angle)), abs(np.sin(b.angle - a.angle))
+            if b.round:
+                bx = bz = b.hx
+            else:
+                bx, bz = b.hx * u + b.hz * v, b.hz * u + b.hx * v
             axes.extend(
                 (
-                    abs(dx * c + dz * s) - a.hx - b.hx * u - b.hz * v,
-                    abs(dz * c - dx * s) - a.hz - b.hz * u - b.hx * v,
+                    abs(dx * c + dz * s) - a.hx - bx,
+                    abs(dz * c - dx * s) - a.hz - bz,
                 )
             )
         return float(np.maximum.reduce(axes).min())
 
 
+def _mount_gaps(
+    arm: Arm,
+    L: hubs.Layout,
+    side: float,
+    crank: list[Solid],
+    bridge: list[Envelope],
+    inner_rod: list[Envelope],
+) -> dict[str, float]:
+    """Lower bounds in mm over the full permitted lift and flexion range."""
+    c, d = catalog.load(), arm.drive
+    low, high = arm.joints[arm.index["shoulder_lift"]].range
+    opened, folded = arm.joints[arm.index["elbow_flex"]].range
+    folded = min(folded, high - d.crank_min)
+    # B's direction is lift - flexion + its initial angle from horizontal.
+    initial = 90 - d.phase
+    if not (-90 <= low <= high <= 180 and high - opened + initial <= 180):
+        raise ValueError("B sweep beyond the upper half and lower right quadrant")
+    lowest = max(low - folded, d.crank_min) + initial
+    angle = math.radians(max(-90, min(0, lowest)))
+    x, z = d.crank * math.cos(angle), d.crank * math.sin(angle)
+    w = arm.arm.turret_width / 2
+    cx, cz = L.fillet_centre
+    cap = L.side_half
+    # Below horizontal both x and z decrease as B approaches straight down.
+    # Bound the neck by the straight edge plus the chord over its concave arc.
+    scale = cap / math.hypot(cx, cz)
+    dx, dz = cx * scale - w, cz * (scale - 1)
+    u = min(1, max(0, ((x - w) * dx + (z - cz) * dz) / (dx * dx + dz * dz)))
+    outline = min(
+        d.crank - cap,
+        math.hypot(max(x - w, 0), max(z - cz, 0)),
+        math.hypot(x - w - u * dx, z - cz - u * dz),
+    )
+    pins = [s for s in crank if s.name.startswith("pin1_")]
+
+    def round_gap(radius: float, y: float, length: float) -> float:
+        """A ring on the B pin, centred |y| out, against the side plate."""
+        axial = max(side - y, y - side - L.tb) - length / 2
+        radial = outline - radius
+        if max(axial, radial) <= 0:
+            return max(axial, radial)
+        return math.hypot(max(axial, 0), max(radial, 0))
+
+    def pin_gap(s: Solid) -> float:
+        radius, _, length = s._round
+        return round_gap(radius, abs(s.at[1]), length)
+
+    motor = c.motors["gim8108"]
+    assert motor.housing and motor.housing_holes and motor.boss
+    screw = c.bolts["m3"]
+    motor_radius = (
+        max(motor.housing[0], motor.boss[0], motor.housing_holes.circle + screw.head[0])
+        / 2
+    )
+    # One inside radius (one thickness) above the base the bend starts.
+    bend = arm.arm.shoulder_height - L.base_z - 2 * L.tb
+    inner = min(side - L.tb, side - screw.head[1], L.lift_face, -L.elbow_face)
+    # The bridge turns under the motor screw heads, well above the bend.
+    reach = max(math.hypot(*p) for p in hubs.bridge_points(arm))
+    if max(p.hx for p in bridge) + reach >= bend:
+        raise ValueError("bridge standoffs reach the turret bend")
+    heads = min(side - screw.head[1], L.lift_face, -L.elbow_face)
+    eye = c.rod_ends["pos6"]
+    nut = c.bolts[eye.thread]
+    # Enclose tube, stems and jam nuts in a capsule on the B centreline.
+    # Its radial minimum is at the pin until the rod points back towards
+    # the pivot, then at the perpendicular foot on the rod.
+    radius = max(d.rod[0] / 2, nut.nut[0] / math.sqrt(3))
+    nearest = d.crank * math.cos(math.radians(max(0, folded - initial - 90)))
+    y = max(abs(L.outer_rod_y), L.fork_planes[1])
+    # Below horizontal, x is least at the pin or at the crossing of z=0.
+    # The rod cannot point down and left. At a crossing x >= nearest.
+    # Enclose the blend in a rectangle to its tangency with the cap.
+    neck_x = min(x, nearest)
+    lateral = min(nearest - cap, neck_x - cx * scale, -cz * scale)
+    gaps = {
+        "B pin to turret side": min(map(pin_gap, pins)),
+        "B eye to turret side": round_gap(
+            eye.housing_outer / 2, abs(L.outer_rod_y), eye.ball_width
+        ),
+        "B end to turret bend": bend + z - eye.housing_outer / 2,
+        "B end to motor and screws": d.crank - eye.housing_outer / 2 - motor_radius,
+        "B rod to turret side": math.hypot(max(0, lateral), max(0, side - y)) - radius,
+        "B rod to turret bend": min(neck_x - w, bend) - radius,
+        "B rod to motor and screws": nearest - motor_radius - radius,
+        "A rod to shoulder mounts": inner - max(abs(r.y) + r.hy for r in inner_rod),
+        "bridge to shoulder mounts": heads - max(p.hy for p in bridge),
+    }
+    return {name: value * 1000 for name, value in gaps.items()}
+
+
 def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]:
-    """Minimum sampled separating gaps in mm. Lift in degrees, wrist straight."""
+    """Gaps in mm over permitted flexion at this lift, plus full mount bounds."""
     bodies, hinges = parts.assembly(arm, closed=True)
     lo, hi = arm.joints[arm.index["elbow_flex"]].range
+    hi = min(hi, lift - arm.drive.crank_min)
+    if hi < lo:
+        raise ValueError("no permitted flexion at this lift")
     q = np.radians(np.linspace(lo, hi, math.ceil((hi - lo) / step) + 1))
     still = np.zeros_like(q)
     span = arm.links["upper_arm"].length
@@ -88,6 +187,7 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
             hx,
             hy,
             hz,
+            s.shape != "box" and s.axis == "y",
         )
 
     upper = {
@@ -97,8 +197,9 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
         upper[n] for n in ("tube", "shoulder_ear+", "tongue_blade", "tongue_strap+")
     ]
     crank = bodies["elbow_flex_crank"]
-    # Bound the standoffs through both plates, including the M6 heads.
-    head_d, head_h = c.bolts["m6"].head
+    # Bound the standoffs through both plates, including any proud heads.
+    bolt = c.bolts["m6_csk"]
+    head_d, head_h = (0.0, 0.0) if bolt.sunk else bolt.head
     bridge = []
     for s in crank:
         if s.name.startswith("bridge"):
@@ -172,8 +273,19 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
             check(
                 "servo to forearm tube", box(s, still), box(bodies["forearm"][0], still)
             )
-    # The crank never sweeps below its circumscribed circle, at any lift.
-    edge = max(math.hypot(*v) for v in hubs.crank_sheet(arm, L).outline)
+    # The crank turns with the forearm's elevation, lift minus flexion. Its
+    # lowest vertex over that range bounds the plate above the base.
+    lo_e = arm.drive.crank_min
+    hi_e = arm.joints[arm.index["shoulder_lift"]].range[1] - lo
+
+    def lowest(v: tuple[float, float]) -> float:
+        r, t = math.hypot(*v), math.degrees(math.atan2(v[1], v[0]))
+        z = [r * math.sin(math.radians(t + e)) for e in (lo_e, hi_e)]
+        if (-90 - t - lo_e) % 360 <= hi_e - lo_e:
+            z.append(-r)
+        return min(z)
+
+    edge = -min(map(lowest, hubs.crank_sheet(arm, L).outline))
     gaps["crank to base"] = (arm.arm.shoulder_height - L.base_z - L.tb - edge) * 1000
     # Both plates have the same envelope. Allow for the larger of the
     # positive side journal and negative side boss extension.
@@ -204,7 +316,7 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
         chain = []
         for s in bodies[h.child]:
             b = box(s, still)
-            rod = Envelope(x + b.x, z, still, y + b.y, b.hx, b.hy, b.hz)
+            rod = Envelope(x + b.x, z, still, y + b.y, b.hx, b.hy, b.hz, b.round)
             chain.append(rod)
             check("rod to elbow pin", rod, pin)
             check(f"rod to turret base at {lift:g}° lift", rod, floor)
@@ -233,35 +345,12 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
                     if part.name.startswith(f"{prefix}pin{other}_1"):
                         check("rod to opposite pins", rod, box(part, -q, origin))
         rods.append(chain)
-    # These axial and radial bounds hold at every lift and flexion angle.
-    # At 0° lift and 160° flexion B points down over the straight leg of
-    # the U, so its head sees the full side plate even with a round top.
     side = min(
         abs(s.at[1]) - s.size[1] / 2
         for s in bodies["turret"]
         if s.name.startswith("side")
     )
-    pins = [s for s in crank if s.name.startswith("pin1_")]
-    pin_y = max(abs(s.at[1]) + s._round[2] / 2 for s in pins)
-    pin_radius = max(s.size[0] for s in pins)
-    gaps["B pin to turret side"] = 1000 * (side - pin_y)
-    # The bend starts one inside radius (one thickness) above the base.
-    bend = arm.arm.shoulder_height - L.base_z - 2 * L.tb
-    gaps["B pin to turret bend"] = 1000 * (bend - arm.drive.crank - pin_radius)
-    motor = c.motors["gim8108"]
-    assert motor.housing and motor.housing_holes and motor.boss
-    motor_radius = (
-        max(motor.housing[0], motor.boss[0], motor.housing_holes.circle + bolts.head[0])
-        / 2
-    )
-    gaps["B pin to motor and screws"] = 1000 * (
-        arm.drive.crank - pin_radius - motor_radius
-    )
-    # Rods and bridge fit inboard of the bend, M3 heads and both bosses.
-    inner = min(side - L.tb, side - bolts.head[1], L.lift_face, -L.elbow_face)
-    rod_y = max(abs(r.y) + r.hy for chain in rods for r in chain)
-    gaps["rod to shoulder mounts"] = 1000 * (inner - rod_y)
-    gaps["bridge to shoulder mounts"] = 1000 * (inner - max(p.hy for p in bridge))
+    gaps.update(_mount_gaps(arm, L, side, crank, bridge, rods[0]))
     for a in rods[0]:
         for b in rods[1]:
             check("A to B", a, b)

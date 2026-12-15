@@ -71,7 +71,7 @@ class PartsTest(unittest.TestCase):
         # The motors mirror across the arm's centre plane; the +y crank ring
         # sits on the lift hub's journal, inside the lift motor's boss face.
         self.assertAlmostEqual(L.lift_face, -L.elbow_face)
-        self.assertAlmostEqual(L.lift_face, 0.07785)
+        self.assertAlmostEqual(L.lift_face, 0.0635)
         self.assertGreater(L.ring_y, ARM.tube.outer / 2 + 2 * L.t)
         self.assertLess(L.ring_y + 0.007, L.lift_face)
         self.assertAlmostEqual(L.ring_y, L.bridge + L.crank_y)
@@ -101,9 +101,9 @@ class PartsTest(unittest.TestCase):
                 layout.outer + 2 * layout.t,
                 1,
                 "lift",
-                4.55,
+                3.9,
             ),
-            ("elbow_flex_crank", "disc", layout.ring_y + layout.t, -1, "elbow", 4.15),
+            ("elbow_flex_crank", "disc", layout.ring_y + layout.t, -1, "elbow", 3.5),
         ):
             y = start
             for disc in bodies[body]:
@@ -200,13 +200,15 @@ class PartsTest(unittest.TestCase):
         self.assertIn("bearing 625", parts_)
         self.assertIn("POS6 male steel M6 × 1 RH", parts_)
         self.assertTrue(all(i.qty > 0 for i in items))
-        # Only three bolt sizes and two bearing sizes anywhere.
+        # Only M3 and the flush M6 bridge bolts, and two bearing sizes anywhere.
         sizes = {
             p.split()[1]
             for p in parts_
             if p.startswith(("bolt", "shoulder", "bearing"))
         }
-        self.assertEqual(sizes, {"m3", "m6", "s5", "s6", "s8", "625", "688", "6808"})
+        self.assertEqual(
+            sizes, {"m3", "m6_csk", "s5", "s6", "s8", "625", "688", "6808"}
+        )
 
     def test_balance(self):
         shoulder, elbow = parts.balance(ARM)

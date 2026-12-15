@@ -12,7 +12,7 @@ import math
 from dataclasses import dataclass
 
 from robot.arm import catalog as cat
-from robot.arm.sheet import Hole, Placed, Sheet, circle_holes
+from robot.arm.sheet import Hole, Placed, Point, Sheet, circle_holes
 from robot.arm.solid import Item, Solid, lump, with_mass
 from robot.arm.spec import Arm, Hub, Part, SpecError, Vec
 
@@ -69,7 +69,8 @@ class Layout:
     crank_discs: tuple[Sheet, ...]
     pan_bolt: float  # through the turret base into the pan motor's boss
     base_z: float  # the turret base plate's lower face, turret frame
-    side_half: float  # half the turret width along x, radius of each round top
+    side_half: float  # motor mount radius at the top of each turret side
+    fillet_centre: Point  # right leg blend in x,z about the lift axis, left mirrored
 
 
 def layout(arm: Arm) -> Layout:
@@ -143,13 +144,23 @@ def layout(arm: Arm) -> Layout:
     pan = next(p for p in arm.links["turret"].parts if p.motor)
     assert gim.housing_holes
     side_half = (gim.housing_holes.circle + m3.clearance) / 2 + bent.min_edge
+    # The leg blend is tangent to the straight edge and the motor circle.
+    w, f = g.turret_width / 2, g.turret_fillet
+    if not 0 < w < side_half or f <= 0:
+        raise SpecError(
+            "the turret leg must narrow below the motor with a positive fillet"
+        )
+    x = w + f
+    z = -math.sqrt((side_half + f) ** 2 - x**2)
+    if -z >= g.shoulder_height - pan.at[2] - 2 * tb:
+        raise SpecError("the turret leg fillet reaches into the bend")
     return Layout(
         t, tb, outer, inner, wall, blade_h, tongue, bolt_u,
         tube_spacer, tube_bolt, yoke_spacer, yoke_bolt,
         fork_spacer, fork_inner, core_bolt, pin_shoulder,
         rod_y, crank_y, (fork_planes[0],fork_planes[1]), outer_rod_y, ring_y, bridge, lift_face, elbow_face,
         (core_start, core_end), axle_x,
-        journals, crank_discs, pan_bolt, pan.at[2], side_half,
+        journals, crank_discs, pan_bolt, pan.at[2], side_half, (x, z),
     )  # fmt: skip
 
 
@@ -435,10 +446,17 @@ def _crank_outline(
     c = cat.load()
     m5, m6 = c.bolts["m5"], c.bolts["m6"]
     (ax, az), (bx, bz) = arm.drive.pins
-    # Reach the three bridge pads on the unused side of the lift sweep.
+    # Reach the three bridge pads on the unused side of the lift sweep. The
+    # rearward lug is an arc the size of the rod eye: at full elevation it
+    # points at the turret base.
     pads = bridge_points(arm)
+    r = c.rod_ends["pos6"].housing_outer / 2
+    lug = [
+        (ax + r * math.cos(math.radians(a)), az + r * math.sin(math.radians(a)))
+        for a in (205, 160, 115)
+    ]
     outline = (
-        (ax - 0.010, az - 0.012),
+        lug[0],
         pt(-40, -14),
         (pads[0][0] - 0.014, pads[0][1] - 0.005),
         (pads[0][0] - 0.005, pads[0][1] - 0.013),
@@ -451,14 +469,14 @@ def _crank_outline(
         (bx + 0.012, bz + 0.010),
         (bx - 0.011, bz + 0.010),
         pt(-18, 33),
-        (ax - 0.010, az + 0.012),
+        lug[2],
+        lug[1],
     )
     holes = tuple(
         Hole(p, m5.tap_drill, "tap", "M5 tapped: rod-end pin") for p in arm.drive.pins
     )
-    bridge = tuple(
-        Hole(p, m6.clearance, "clearance", "M6 bridge standoff") for p in pads
-    )
+    note = "M6 bridge standoff, countersink the outer face"
+    bridge = tuple(Hole(p, m6.clearance, "clearance", note) for p in pads)
     return outline, holes + bridge
 
 
@@ -511,9 +529,18 @@ def side_sheet(arm: Arm, L: Layout) -> Sheet:
     m3 = c.bolts["m3"]
     gim = c.motors["gim8108"]
     assert gim.housing_holes
-    w = L.side_half
+    w, r = g.turret_width / 2, L.side_half
     bottom = -(g.shoulder_height - L.base_z - L.tb)
-    outline = ((-w, bottom), (w, bottom), (w, w), (-w, w))
+    x, z = L.fillet_centre
+    # Contact lies on the line between the two circle centres.
+    scale = r / (r + g.turret_fillet)
+    tx, tz = x * scale, z * scale
+    outline = (
+        (-w, bottom), (w, bottom), (w, z), (tx, tz),
+        (r, 0.0), (0.0, r), (-r, 0.0), (-tx, tz), (-w, z),
+    )  # fmt: skip
+    cap = (0.0, 0.0)
+    centres = (None, None, (x, z), cap, cap, cap, cap, (-x, z), None)
     holes = (Hole((0.0, 0.0), BOSS_HOLE, "plain", "GIM boss passes"),) + circle_holes(
         gim.housing_holes.count,
         gim.housing_holes.circle,
@@ -522,7 +549,7 @@ def side_sheet(arm: Arm, L: Layout) -> Sheet:
         start=math.pi / 8,
     )
     return Sheet("turret_side", g.bend_sheet, sheet.thickness, arm.materials[sheet.material].density, outline,
-                 (0.0, 0.0, w, w), holes=holes, part_of="turret_u")  # fmt: skip
+                 arc_centres=centres, holes=holes, part_of="turret_u")  # fmt: skip
 
 
 def base_sheet(arm: Arm, L: Layout) -> Sheet:
@@ -532,7 +559,7 @@ def base_sheet(arm: Arm, L: Layout) -> Sheet:
     m3 = c.bolts["m3"]
     gim = c.motors["gim8108"]
     assert gim.output_holes and gim.boss
-    w = L.side_half
+    w = g.turret_width / 2
     lo, hi = L.elbow_face - gim.boss[1], L.lift_face + gim.boss[1]
     outline = ((-w, lo), (w, lo), (w, hi), (-w, hi))
     holes = circle_holes(
@@ -566,9 +593,18 @@ def turret_flat(arm: Arm, L: Layout) -> Sheet:
     leg = s_hi - s_lo - radius
     width = b_hi - b_lo - 2 * (tb + radius)
     allowance = math.pi / 2 * (radius + sheet.k_factor * tb)
-    w = L.side_half
+    w = g.turret_width / 2
     total = 2 * (leg + allowance) + width
-    outline = ((0.0, -w), (total, -w), (total, w), (0.0, w))
+    # Rotate the two identical ends into the flat. Omit the two feet of each
+    # leg, joining the straight edges across both bends and the base.
+    outline = []
+    centres = []
+    for origin, sign in ((total - s_hi, 1), (s_hi, -1)):
+        for p, centre in zip(side.outline[2:], side.arc_centres[2:]):
+            outline.append((origin + sign * p[1], -sign * p[0]))
+            centres.append(
+                (origin + sign * centre[1], -sign * centre[0]) if centre else None
+            )
     # Holes: the -y side's, the base's, the +y side's, each in flat-pattern u.
     holes = []
     for hole in side.holes:
@@ -582,8 +618,8 @@ def turret_flat(arm: Arm, L: Layout) -> Sheet:
         )
     bend = leg + allowance / 2
     bends = tuple(((u, -w), (u, w)) for u in (bend, total - bend))
-    return Sheet("turret_u", g.bend_sheet, sheet.thickness, arm.materials[sheet.material].density, outline, w,
-                 holes=tuple(holes), bends=bends,
+    return Sheet("turret_u", g.bend_sheet, sheet.thickness, arm.materials[sheet.material].density, tuple(outline),
+                 arc_centres=tuple(centres), holes=tuple(holes), bends=bends,
                  note=f"bend up 90° at the BEND lines, inside radius {radius * 1000:.3f} mm, K {sheet.k_factor:g}")  # fmt: skip
 
 
@@ -794,10 +830,22 @@ def _rod_pins(arm: Arm, L: Layout, fork: bool) -> Build:
         location = f"{where} {'AB'[i]}"
         items.append(Item(f"shoulder s6 x {pin:.3f}", 2, location + ", M5 tip flush"))
         face = L.fork_inner + L.t if fork else L.ring_y + i * L.t
+        # Start at either end of the shoulder and finish against the ball.
+        # The larger shim OD matters where the pin sweeps around the turret.
+        rings = []
+        spacer, shim = c.spacers["m6"], c.shims["s6"]
         for j, length in enumerate(stack):
             whole = math.floor(length * 1000) / 1000
             if whole:
-                cat.nearest(c.spacers["m6"].lengths, whole, 1e-8)
+                cat.nearest(spacer.lengths, whole, 1e-8)
+                rings.append(
+                    (
+                        f"sleeve{j}",
+                        pin - whole if j else 0.0,
+                        (spacer.outer / 2, spacer.bore / 2, whole),
+                        spacer.material,
+                    )
+                )
                 items.append(
                     Item(
                         f"spacer m6 x {whole:.3f}",
@@ -806,7 +854,15 @@ def _rod_pins(arm: Arm, L: Layout, fork: bool) -> Build:
                     )
                 )
             if length > whole:
-                assert math.isclose(length - whole, c.shims["s6"].thickness)
+                assert math.isclose(length - whole, shim.thickness)
+                rings.append(
+                    (
+                        f"shim{j}",
+                        pin - length if j else whole,
+                        (shim.outer / 2, shim.bore / 2, shim.thickness),
+                        "steel",
+                    )
+                )
                 items.append(
                     Item("shim s6", 2, location + (" head" if j else " plate"))
                 )
@@ -829,18 +885,16 @@ def _rod_pins(arm: Arm, L: Layout, fork: bool) -> Build:
                         _density(arm, "steel"),
                     )
                 )
-            for j, length in enumerate(stack):
-                spacer = c.spacers["m6"]
-                start = pin - length if j else 0.0
+            for label, start, size, material in rings:
                 solids.append(
                     Solid(
-                        f"{prefix}_sleeve{j}",
+                        f"{prefix}_{label}",
                         "tube",
-                        (spacer.outer / 2, spacer.bore / 2, length),
-                        (x, y + sign * (start + length / 2), z),
+                        size,
+                        (x, y + sign * (start + size[2] / 2), z),
                         "y",
-                        spacer.material,
-                        _density(arm, spacer.material),
+                        material,
+                        _density(arm, material),
                     )
                 )
     return Build(solids, items)
@@ -879,14 +933,17 @@ def crank(arm: Arm) -> Build:
     )
     solids.append(with_mass(ring, bearing.mass))
 
-    m6 = c.bolts["m6"]
-    size = cat.pick(m6.lengths, L.t + 0.005)
+    # Flat heads sit flush so the plates' outer faces pass under the motor
+    # screw heads as the crank turns.
+    csk = c.bolts["m6_csk"]
+    assert csk.sunk and csk.head[1] < L.t
+    size = cat.pick(csk.lengths, L.t + 0.005)
     posts = bridge_points(arm)
     name = f"standoff m6 x {L.bridge:.3f}"
     items.extend(
         [
             Item(name, len(posts), "crank bridge"),
-            bolt_item("m6", size, 2 * len(posts), "crank bridge"),
+            bolt_item("m6_csk", size, 2 * len(posts), "crank bridge, flush"),
         ]
     )
     for i, (x, z) in enumerate(posts):
@@ -899,7 +956,7 @@ def crank(arm: Arm) -> Build:
             "aluminium",
             alu,
         )
-        solids.append(with_mass(post, _item_mass(c, name) + 2 * m6.mass(size)))
+        solids.append(with_mass(post, _item_mass(c, name) + 2 * csk.mass(size)))
     pins = _rod_pins(arm, L, fork=False)
     return Build(solids + pins.solids, items + pins.items)
 

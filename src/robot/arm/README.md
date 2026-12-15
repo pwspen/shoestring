@@ -30,6 +30,8 @@ catalog.toml ► catalog.py ─┘  (sheet.py)       └─► model.py  Newton 
 - `cad.py`: the closed assembly as a SolidCraft command script (sheets as
   sketches extruded, printed bodies exported as STL), one DXF per sheet part,
   and the Markdown bill of materials.
+- The [cutting jig](../../../hardware/cut-jig.md) is separate tooling. Keep it out
+  of the moving bodies and generate its print mesh from the same CAD operations.
 - `mesh.py`: each body's solids fused into one mesh per material, the sheets
   with their real outlines and holes; what the simulator draws.
 - `model.py`: the Newton assembly, including the sim-only

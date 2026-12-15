@@ -49,20 +49,19 @@ the envelope. Confirm shaft fit, anti-rotation, race location, endplay
 and removal access before finishing the Ø7.8 mm pilots together. CAD uses
 pilot diameters and estimates the envelope mass as steel.
 
-The four compression stacks use three [18 mm sleeves](arm.md#tube-clamp-fit)
-each. Match lengths and check end squareness. Finish the four PETG passages
-to Ø4.7 mm nominal. Centre the 53.5 mm print between the ears. The 0.25 mm
-nominal relief per face keeps bolt preload on the sleeves. Check remaining
-clearance after tightening, fork parallelism, bearing alignment and core
-movement under reversal. The gap allows lateral play. Resolve location
-and the roll bearing seats before relying on the core to carry load.
+Use one [54 mm sleeve](cut-jig.md) per core bolt. Match all four lengths
+and check end squareness. Finish the PETG passages to Ø8.14 mm nominal.
+Centre the 53.5 mm print between the ears. The 0.25 mm nominal relief
+per face keeps preload on the metal. Check for clearance after tightening,
+fork parallelism, bearing alignment and core movement under reversal.
+The rod stock bore gives M3 about 0.82 mm radial play. Fixture the ears
+while tightening and verify the joint resists shear without slip. Resolve
+lateral location and roll bearing seats before loading the core.
 
-Each sleeve has a 0.65 mm wall and 7.86 mm² section. An illustrative
-500 N per screw gives 64 MPa average compression and about 0.050 mm
-elastic shortening across 54 mm assuming E = 69 GPa. This is an estimate.
-The listing does not establish allowable preload. Confirm material yield,
-length tolerances, stack stability, thread strength and local indentation
-by measurement and load testing before choosing a torque.
+Each sleeve has a 1.651 mm wall and 32.61 mm² section. At an illustrative
+500 N per screw, average compression is about 15 MPa and elastic shortening
+about 0.012 mm over 54 mm assuming E = 69 GPa. Verify thread strength,
+actual material, seating and local indentation before choosing a torque.
 
 ## Buying and assembly
 
@@ -184,6 +183,7 @@ through travel.
 | Crank outline to base, lowest pad over travel | 3.88 |
 | Bridge to shoulder mounts | 4.14 |
 | Rod to lift clamp bolts | 6.98 |
+| Bridge to lift clamp hardware | 14.27 |
 | Bridge to lift parts | 7.59 |
 | A pin to lift clamp bolts | 10.16 |
 | Bridge to U base | 15.99 |

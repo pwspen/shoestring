@@ -41,7 +41,9 @@ class ArmSimTest(unittest.TestCase):
     def test_guides_move_independently_and_stop(self):
         bus = ArmSim(ROBOT, solver="kinematic", balance_mm=(300, 155))
         bus.step(0.5)
-        self.assertAlmostEqual(bus.scalars()["height_mm/lift"], 187)
+        self.assertAlmostEqual(
+            bus.scalars()["height_mm/lift"], ARM.arm.post * 1000 + 20
+        )
         self.assertAlmostEqual(bus.scalars()["height_mm/crank"], 155)
         bus.step(4.0)
         self.assertAlmostEqual(bus.scalars()["height_mm/lift"], 249.5)

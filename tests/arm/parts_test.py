@@ -114,12 +114,13 @@ class PartsTest(unittest.TestCase):
                 self.assertLessEqual(
                     shank.at[1] - shank.size[1] / 2, nut.at[1] - nut.size[2] / 2
                 )
-                supports = [s for s in row if "_support" in s.name]
-                self.assertEqual(len(supports), 2)
-                for pack in supports:
-                    rim = abs(pack.at[1]) + pack.size[2] / 2
-                    self.assertLessEqual(math.hypot(rim, pack.size[0]), L.inner)
-                    self.assertAlmostEqual(abs(pack.at[1]), pack.size[2] / 2)
+                (support,) = [s for s in row if s.name.endswith("_support")]
+                self.assertEqual(support.at[1], 0)
+                self.assertLessEqual(
+                    math.hypot(support.size[2] / 2, support.size[0]), L.inner
+                )
+                self.assertAlmostEqual(support.size[2], 0.0354)
+                self.assertEqual(support.size[:2], tuple(v / 2 for v in ARM.drive.rod))
 
     def test_lift_strap_refuses_trapped_screw_heads(self):
         for clearance in (0.0055, 0.014):
@@ -127,18 +128,18 @@ class PartsTest(unittest.TestCase):
             with self.assertRaisesRegex(SpecError, "lift screw"):
                 parts.solids(arm, arm.links["upper_arm"])
 
-    def test_crush_stacks_fit_the_chord_not_the_diameter(self):
-        c, L = catalog.load(), hubs.layout(ARM)
-        chord = 2 * math.sqrt(L.inner**2 - (c.spacers["m3"].outer / 2) ** 2)
+    def test_crush_sleeves_fit_the_chord_not_the_diameter(self):
+        L = hubs.layout(ARM)
+        chord = 2 * math.sqrt(L.inner**2 - (ARM.drive.rod[0] / 2) ** 2)
         self.assertEqual(L.shoulder.support, L.end_clamp.support)
         pack = L.end_clamp.support
         self.assertAlmostEqual(pack.available, chord)
-        self.assertAlmostEqual(pack.length, 0.036)
-        self.assertAlmostEqual(chord - pack.length, 0.000042165, places=8)
-        with self.assertRaisesRegex(SpecError, "crush stack"):
-            hubs.crush_stack(c, L.inner - 0.00003, ARM.tube.crush_gap)
-        with self.assertRaisesRegex(SpecError, "crush stack"):
-            hubs.crush_stack(c, L.inner, 0.00001)
+        self.assertAlmostEqual(pack.length, 0.0354)
+        self.assertAlmostEqual(chord - pack.length, 0.000044094, places=8)
+        with self.assertRaisesRegex(SpecError, "crush sleeve"):
+            hubs.crush_sleeve(ARM, L.inner - 0.00003)
+        with self.assertRaisesRegex(SpecError, "crush sleeve"):
+            hubs.crush_sleeve(ARM, L.inner + 0.00006)
 
     def test_lift_plate_wrap_and_jig_registration(self):
         L = hubs.layout(ARM)
@@ -181,14 +182,12 @@ class PartsTest(unittest.TestCase):
         self.assertEqual(len(core.cross_holes), 4)
         for x, z, r in core.cross_holes:
             sleeves = [s for s in fork if "_support" in s.name and s.at[::2] == (x, z)]
-            self.assertEqual(len(sleeves), 3)
-            for i, sleeve in enumerate(sleeves):
-                self.assertAlmostEqual(sleeve.at[1], (i - 1) * 0.018)
-                self.assertAlmostEqual(r - sleeve.size[0], 0.0001)
-                self.assertAlmostEqual(sleeve.size[2], 0.018)
-            self.assertAlmostEqual(
-                sleeves[-1].at[1] + sleeves[-1].size[2] / 2, L.fork_inner
-            )
+            (sleeve,) = sleeves
+            self.assertEqual(sleeve.at[1], 0)
+            self.assertAlmostEqual(r - sleeve.size[0], 0.0001)
+            self.assertAlmostEqual(sleeve.size[2], 2 * L.fork_inner)
+            self.assertAlmostEqual(sleeve.size[2], 0.054)
+            self.assertAlmostEqual(2 * r, 0.0081375)
         for tapped in (True, False):
             holes = hubs.fork_sheet(ARM, L, tapped=tapped).holes[-4:]
             self.assertEqual(
@@ -344,4 +343,4 @@ class PartsTest(unittest.TestCase):
         self.assertGreater(shoulder, elbow)
         self.assertLess(shoulder, ARM.motors["gim8108"].continuous)
         self.assertLess(elbow, ARM.motors["gim8108"].continuous)
-        self.assertTrue(math.isclose(shoulder, 7.188, abs_tol=0.01))
+        self.assertTrue(math.isclose(shoulder, 7.352, abs_tol=0.01))

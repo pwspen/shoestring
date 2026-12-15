@@ -175,7 +175,7 @@ files, the bill of materials, the simulator and the tools' figures.
 Standard stock: 1.5 × 0.035 in 6061 tube, 5/16 × 0.065 in 6061-T6 tube for
 the elbow rods, 2 mm UHMWPE, 625 and 688 bearings (one 16 mm seat) plus one
 6808, M3 socket screws, shoulder bolts with 5, 6 and 8 mm shoulders (M4, M5,
-M6 threads), M3, M6 and M8 round aluminium spacers, M6 aluminium hex standoffs
+M6 threads), M6 and M8 round aluminium spacers, M6 aluminium hex standoffs
 with countersunk M6 screws,
 POS6 steel male ends in both hands, 1/4 in 6061-T6 sheet for flat parts,
 4 mm and 0.8 mm 6061 for the shoulder stacks and 3/16 in 5052 for the bent turret.
@@ -203,7 +203,7 @@ simulation can later tune the rule.
   of the tube at the shoulder, elbow and wrist. Three Ø3.4 mm
   through-holes carry M3 bolts with the heads on +y and nylocs on −y.
   Register each jig at the tube end, drill Ø3 mm and open to Ø3.4 mm.
-  Use the [support stacks and fit check](#tube-clamp-fit) below.
+  Use the [support sleeves and fit check](#tube-clamp-fit) below.
 - **Shoulder clamp.** Use the shoulder jig at the rear cut face. Drill
   9, 57 and 75 mm from the end (−24, +24 and +42 mm from the axis).
   The forward bolt sets the ideal lift radius. The −y side gets a plain
@@ -246,8 +246,8 @@ simulation can later tune the rule.
   688 with both rod ends outboard. See the [axle hold](elbow.md#axle-and-core)
   before cutting parts.
 - **Core.** Four M3 × 65 screws enter the +y fork ear and engage 4.65 mm
-  into the tapped −y ear. Use three sleeves per screw through the PETG
-  core. The aluminium stacks carry preload. Check actual engagement,
+  into the tapped −y ear. Use one 54 mm sleeve per screw through the PETG
+  core. The aluminium sleeves carry preload. Check actual engagement,
   seating and clearance on the [assembled fork](elbow.md#axle-and-core).
 - **Forearm roll:** an 8 mm shoulder bolt along the forearm axis, head in
   the core, two 688s 20 mm apart in the core, thread into a nut captured in
@@ -265,23 +265,26 @@ simulation can later tune the rule.
 
 ### Tube clamp fit
 
-A flat-ended sleeve must clear the curved bore at its rim. For a bore of
-diameter D and sleeve OD d the available chord is √(D² − d²). With
-D = 36.322 mm and d = 4.5 mm this gives 36.042 mm. Two 18 mm aluminium
-sleeves leave only 0.042 mm nominal clearance. A 0.1 mm lateral offset
-reduces that to about 0.017 mm. Use McMaster-Carr
-[94669A311](https://www.mcmaster.com/94669A311/) (Ø3.2 mm bore) throughout.
-The eleven tube bolts need 22 sleeves including four in the forearm socket,
-which uses M3 × 55 bolts and washers under the heads and nuts. Its hardware
-is still a mass estimate. The elbow core takes another twelve sleeves.
+Cut eleven 35.4 mm sleeves and four 54 mm core sleeves from the same
+5/16 in OD × 0.065 in wall 6061-T6 tube as the elbow rods. See the
+[cut list and printable stops](cut-jig.md). The shoulder, elbow and
+wrist take three short sleeves each. Two more go in the forearm socket
+with M3 × 55 bolts and washers under heads and nuts. The model estimates
+socket bolt positions at the quarter points of the cup and lumps their mass.
 
-**Check on a tube offcut before assembly.** Measure the bore in the drill
-direction, actual sleeve OD and each pair's length. Tube ovality, drilling
-offset and length tolerances can exceed the gap. Reject forced fits or
-gaps over 0.1 mm. Confirm the ends meet squarely and the nyloc engages.
-Mark the tube and ears, load and reverse the joint, then check for slip,
-rim indentation, ovality, sleeve damage and preload loss. The nominal fit
-does not establish wall strength or holding torque.
+**Centre each sleeve and test on an offcut before assembly.** With bore D
+and sleeve OD d the available chord at the rim is √(D² − d²). At nominal
+D = 36.322 mm and d = 7.9375 mm this gives 35.444 mm, only 0.044 mm
+spare. A transverse offset e replaces d by d + 2|e|. Just 0.10 mm of
+offset can cause interference. The 4.6355 mm bore allows about 0.82 mm
+radial movement around M3. The bolt cannot locate the sleeve by itself.
+
+Measure the actual bore, sleeve OD and end squareness. Hold the sleeve
+centred during tightening. Reject forced fits and gaps above 0.1 mm.
+Verify nut engagement, mark the tube and ears, load and reverse on the
+offcut, then check centring, slip, indentation, ovality and preload loss.
+Resolve retention before use if the sleeve shifts. Nominal fit alone
+cannot establish wall strength or holding torque.
 
 ### Bearings and pins
 
@@ -382,15 +385,17 @@ the GIM8108-8's ≈ 7.5 N·m continuous (thermal, so mount to aluminium) and
 
 ### Gravity balance
 
-The bare CAD assembly weighs an estimated 4.23 kg, with 2.42 kg above the
+The bare CAD assembly weighs an estimated 4.27 kg, with 2.46 kg above the
 turret. At the horizontal design datum (outside the working range) the two
-pitch motors share about 9.74 N·m. At neutral wrist the bare lift moment is
-7.188 cos(lift) N·m. The crank needs 2.550 cos(φ) − 0.722 sin(φ) N·m for
+pitch motors share about 9.95 N·m. At neutral wrist the bare lift moment is
+7.352 cos(lift) N·m. The crank needs 2.599 cos(φ) − 0.738 sin(φ) N·m for
 forearm elevation φ. See `parts.gravity_moments`.
 
 The [original lift calculation](gravity-balance.plot.json) and
 `tools/gravity_balance.py` illustrate ideal zero-free-length springs with
-42 and 60 mm radii and a 167 mm post. That gives peak torque k·a·b.
+42 and 60 mm radii and a 170.5 mm post. Peak torque is k·a·b. For the bare
+assembly this gives about 1.027 N/mm for lift and 0.264 N/mm for the crank.
+The horizontal lift spring load is about 180 N.
 The [adjustable prototype](balance.md) in Newton extends the lift strap,
 adds two TR8×8 slides and computes cable tension from actual spring length.
 Its changes are excluded from the production drawings and shopping list.

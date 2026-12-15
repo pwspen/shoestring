@@ -333,7 +333,7 @@ def sim(args: argparse.Namespace) -> None:
 
 def cad(argv: list[str]) -> None:
     """Compile the arm spec to a SolidCraft command script."""
-    from robot.arm import cad, clearance, spec
+    from robot.arm import cad, clearance, cut_jig, spec
 
     path = Path(argv[0]) if argv else Path("build/arm.json")
     arm = spec.load()
@@ -351,6 +351,7 @@ def cad(argv: list[str]) -> None:
         f"run it with `solidcraft-cli run {path}`, then open {path.with_suffix('.sc')};"
         " it also exports the printed parts under prints/"
     )
+    print(f"{cut_jig.write(arm, path.parent)}: tube length gauges, ready to slice")
     dxfs = cad.write_sheets(arm, path.parent / "sheet")
     print(f"{path.parent / 'sheet'}: {len(dxfs)} DXFs for SendCutSend")
     bom = path.parent / "bom.md"

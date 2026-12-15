@@ -63,7 +63,6 @@ class Spacer:
     outer: float
     lengths: tuple[float, ...]
     material: str
-    mcmaster: str = ""
 
 
 @dataclass(frozen=True)

@@ -10,7 +10,7 @@ The production CAD, DXFs and BOM still describe the original assembly.
 uv run main sim --robot arm --no-leader --balance-mm 205 152
 ```
 
-Both guides start 167 mm above the shoulder. The two arguments command lift
+Both guides start 170.5 mm above the shoulder. The two arguments command lift
 then crank, clipped independently. Omit the flag to keep the datum. For
 experiments during a run, call `ArmSim.set_balance(lift_mm, crank_mm)`.
 Kinematic mode moves the guides and reports geometry without applying forces.
@@ -69,7 +69,7 @@ moment into equal and opposite lift and fold contributions.
 | Cable length (mm) | 377 | 421.2 |
 | Pulley height range (mm) | 135–249.5 | 145–249.5 |
 | Spring eye separation over full range (mm) | 169–454 | 165–389 |
-| Peak tension at datum (N) | 119 | 60 |
+| Peak tension at datum (N) | 121 | 61 |
 | Peak screw thrust over full range (N) | 159 | 84 |
 | Estimated peak raising torque (N·m) | 0.41 | 0.21 |
 | End-to-end time at 300 rpm (s) | 2.86 | 2.61 |
@@ -92,8 +92,8 @@ onto the turret. Both use the same physical spring settings.
    0.11 N·m. Provide a brake or positive lock and end stops before loading.
 3. The guide must react roughly 44 N·m from 159 N at a 275 mm offset.
    Check rail spacing, column stiffness, beam deflection, plate bending
-   and pan bearing limits. The simulated assembly grows from about 4.23 to
-   6.61 kg. Each 240 g carriage is lumped at the guide at datum for inertia.
+   and pan bearing limits. The simulated assembly grows from about 4.27 to
+   6.65 kg. Each 240 g carriage is lumped at the guide at datum for inertia.
 4. Verify spring force, fatigue and permissible extension with a supplier.
    The 12 mm coil envelopes are packaging targets. Verify cable bend life,
    pulley bearings, terminations and tab stresses. In particular, 82 N on

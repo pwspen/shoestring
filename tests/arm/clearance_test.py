@@ -26,7 +26,8 @@ class LinkageTest(unittest.TestCase):
         self.assertGreater(gaps["bridge to lift"], 7)
         self.assertGreater(gaps["rod to clamp"], 6)
         self.assertGreater(gaps["A pin to clamp"], 10)
-        self.assertGreater(gaps["bridge to clamp"], 15)
+        # The larger one-piece sleeve now sets the clamp envelope.
+        self.assertAlmostEqual(gaps["bridge to clamp"], 14.27, places=2)
 
     def test_axle_envelope_includes_retention(self):
         gaps = clearance.sweep(ARM)

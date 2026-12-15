@@ -156,6 +156,9 @@ class General:
     head_clearance: float  # diameter in the lift strap
     elbow_span: float
     retainer_od: float
+    clamp_sleeve: float
+    core_sleeve: float
+    cut_allowance: float
     core_relief: float
     sleeve_clearance: float
     bracket: float  # tube end to the pivot axis at an ear or yoke hub

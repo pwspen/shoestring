@@ -26,9 +26,9 @@ class SpecTest(unittest.TestCase):
     def test_rejects_unknown_keys_and_wrong_types(self):
         good = spec.DEFAULT.read_text()
         with self.assertRaisesRegex(spec.SpecError, "unknown key spring"):
-            load_text(good.replace("post = 0.167", "spring = 0.167"))
+            load_text(good.replace("post = ", "spring = ", 1))
         with self.assertRaisesRegex(spec.SpecError, "expected float"):
-            load_text(good.replace("post = 0.167", 'post = "17 cm"'))
+            load_text(good.replace(f"post = {spec.load().arm.post}", 'post = "17 cm"'))
         with self.assertRaisesRegex(spec.SpecError, "unknown link"):
             load_text(good.replace('link = "jaw"', 'link = "claw"'))
         with self.assertRaisesRegex(spec.SpecError, "two joints before"):

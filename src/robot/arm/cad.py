@@ -14,7 +14,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from robot.arm import catalog, hubs, parts, sheet
+from robot.arm import catalog, cut_jig, hubs, parts, sheet
 from robot.arm.spec import Arm, Vec
 
 BASE = parts.WORLD  # the grounded plate the turret pans on
@@ -360,21 +360,45 @@ def bom(arm: Arm) -> str:
             length = link.cut or arm.tube.length
             lines.append(f"- {name} tube, {length * MM:g} mm finished length")
     layout, stock = hubs.layout(arm), catalog.load()
-    sleeve = stock.spacers["m3"]
-    pack = layout.end_clamp.support
+    support = layout.end_clamp.support
+    bodies, _ = parts.assembly(arm, closed=True)
+    sleeves = Counter(
+        s.size[2]
+        for solids in bodies.values()
+        for s in solids
+        if s.name.endswith("_support")
+    )
+    od, bore = arm.drive.rod
+    lines += [
+        "",
+        f"Cut sleeves from the same {arm.drive.rod_grade} stock as the force rods, Ø{od * MM:g} OD × Ø{bore * MM:g} ID in mm.",
+        "",
+        "| Sleeve | Qty | Rough cut (mm) | Finished (mm) |",
+        "|---|---:|---:|---:|",
+    ]
+    for label, length in (
+        ("Tube clamps", support.length),
+        ("Elbow core", arm.arm.core_sleeve),
+    ):
+        lines.append(
+            f"| {label} | {sleeves[length]} | {(length + arm.arm.cut_allowance) * MM:g} | {length * MM:g} |"
+        )
     lines += [
         "",
         (
-            f"Use McMaster-Carr [{sleeve.mcmaster}](https://www.mcmaster.com/{sleeve.mcmaster}/) "
-            f"aluminium sleeves, Ø{sleeve.bore * MM:g} ID × Ø{sleeve.outer * MM:g} OD × {pack.spacer * MM:g} mm."
+            f"Print `prints/cut_jig.stl` once. Fit two fully threaded M3 × {cut_jig.SCREW:g} mm screws and four regular M3 nuts. "
+            "Calibrate each stop on scrap, score the tube, remove the gauge and finish the cut. "
+            "Deburr and square the ends to final length. See `hardware/cut-jig.md`."
+        ),
+        "",
+        (
+            f"Centred tube sleeves have a {support.available * MM:.3f} mm chord "
+            f"({(support.available - support.length) * MM:.3f} mm gap). "
+            "The screw alone cannot centre the sleeve. Check retention and fit on an offcut."
         ),
         (
-            f"Two per tube bolt give {pack.length * MM:g} mm across a nominal {pack.available * MM:.3f} mm chord "
-            f"({(pack.available - pack.length) * MM:.3f} mm gap). Measure each stack and test on an offcut."
-        ),
-        (
-            f"Use {hubs.CORE_SLEEVES} per core bolt. Match the four stacks and verify clearance "
-            f"on both PETG faces after tightening ({arm.arm.core_relief * MM:g} mm nominal relief per face)."
+            f"Match the four core sleeves. Finish the printed passages to Ø{(od + arm.arm.sleeve_clearance) * MM:g} mm. "
+            f"Check PETG clearance on both faces after tightening ({arm.arm.core_relief * MM:g} mm nominal relief per face)."
         ),
         "",
         (
@@ -393,10 +417,7 @@ def bom(arm: Arm) -> str:
     for part, qty in sorted(totals.items()):
         lines.append(f"| {part} | {qty} | {', '.join(where[part])} |")
     printed = sorted(
-        s.name
-        for solids_ in parts.assembly(arm, closed=True)[0].values()
-        for s in solids_
-        if s.printed
+        s.name for solids_ in bodies.values() for s in solids_ if s.printed
     )
     lines += (
         ["", "## Printed parts (PETG)", ""] + [f"- {name}" for name in printed] + [""]

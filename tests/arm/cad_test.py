@@ -99,7 +99,7 @@ class CadTest(unittest.TestCase):
         core = [cut for cut in cuts if cut["targets"] == ["elbow_hub.fork_elbow_core"]]
         self.assertEqual(len(core), 4)
         for cut in core:
-            self.assertEqual(cut["radius"], 2.35)
+            self.assertEqual(cut["radius"], 4.06875)
             self.assertEqual(cut["height"], 55.5)
             self.assertEqual(cut["operation"], "cut")
             self.assertEqual(cut["axis"], "Y")
@@ -284,9 +284,11 @@ class CadTest(unittest.TestCase):
         self.assertIn("| bolt m6_csk x 0.012 | 6 | 6 crank bridge, flush |", bom)
         self.assertIn("countersink the outer face", bom)
         self.assertNotIn("under heads", bom)
-        self.assertIn("94669A311", bom)
-        self.assertIn("36.042 mm chord (0.042 mm gap)", bom)
-        self.assertIn("| spacer m3 x 0.018 | 34 |", bom)
+        self.assertNotIn("94669A311", bom)
+        self.assertIn("35.444 mm chord (0.044 mm gap)", bom)
+        self.assertIn("| Tube clamps | 11 | 35.7 | 35.4 |", bom)
+        self.assertIn("| Elbow core | 4 | 54.3 | 54 |", bom)
+        self.assertIn("cut_jig.stl", bom)
         self.assertNotIn("shim m3_", bom)
         self.assertIn("| bolt m3 x 0.055 | 8 |", bom)
         self.assertIn("| bolt m3 x 0.065 | 7 | 3 upper_arm shoulder", bom)

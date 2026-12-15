@@ -7,6 +7,7 @@ the SO-100 follower that the code in `src/robot/` currently drives.
 - [arm.md](arm.md): agreed design decisions, numbers, parts to buy, open directions.
 - [shoulder.md](shoulder.md) estimates bending and twist in the motor mount.
 - [elbow.md](elbow.md) covers the four-rod drive, assembly and clearance checks.
+- [cut-jig.md](cut-jig.md) covers printing and calibrating the sleeve length gauges.
 - [wrist.md](wrist.md): the tendon wrist (two forearm servos giving pitch and roll, no gears).
 - [datasheets/](datasheets/README.md): vendor PDFs for the motors, servos and drivers.
 - `*.plot.json`: exo plot specs referenced from the documents.

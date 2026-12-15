@@ -21,7 +21,6 @@ BOSS_HOLE = 0.052
 RING_BEARING = "6808"  # the +y crank ring turns on the lift hub's journal in this
 CORE_HEIGHT = 0.05  # the elbow core's z extent
 ROLL_SPACER = 0.015  # between the roll axle's bearings
-CORE_SLEEVES = 3
 
 
 def mm(*v: float) -> tuple[float, ...]:
@@ -33,31 +32,22 @@ def pt(u: float, v: float) -> tuple[float, float]:
 
 
 @dataclass(frozen=True)
-class CrushStack:
-    """Two identical sleeves across a tube bore."""
+class CrushSleeve:
+    """One square-ended cut across a tube bore."""
 
-    spacer: float
+    length: float
     available: float
 
-    @property
-    def length(self) -> float:
-        return 2 * self.spacer
 
-    def items(self, count: int, where: str) -> list[Item]:
-        return [Item(f"spacer m3 x {self.spacer:.3f}", 2 * count, where)]
-
-
-def crush_stack(c: cat.Catalog, inner: float, gap: float) -> CrushStack:
-    """Check both rims of the common sleeve pair against the curved wall."""
-    sleeve = c.spacers["m3"]
-    if sleeve.outer >= 2 * inner:
-        raise SpecError("M3 sleeve does not fit inside the tube")
-    chord = math.sqrt((2 * inner) ** 2 - sleeve.outer**2)
-    (length,) = sleeve.lengths
-    stack = CrushStack(length, chord)
-    if not 0 <= chord - stack.length <= gap:
-        raise SpecError(f"M3 crush stack does not fit {chord * 1000:.3f} mm chord")
-    return stack
+def crush_sleeve(arm: Arm, inner: float) -> CrushSleeve:
+    outer, bore = arm.drive.rod
+    if not cat.load().bolts["m3"].diameter < bore < outer < 2 * inner:
+        raise SpecError("rod stock must clear M3 and fit inside the tube")
+    chord = math.sqrt((2 * inner) ** 2 - outer**2)
+    length = arm.arm.clamp_sleeve
+    if not 0 <= chord - length <= arm.tube.crush_gap:
+        raise SpecError(f"crush sleeve does not fit {chord * 1000:.3f} mm chord")
+    return CrushSleeve(length, chord)
 
 
 @dataclass(frozen=True)
@@ -68,7 +58,7 @@ class TubeClamp:
     stations: tuple[float, ...]
     head_face: float  # +y face under the head
     bolt: float
-    support: CrushStack
+    support: CrushSleeve
 
     def holes(self) -> tuple[Hole, ...]:
         diameter = cat.load().bolts["m3"].clearance
@@ -82,7 +72,6 @@ class TubeClamp:
         return [
             bolt_item("m3", self.bolt, n, where),
             Item("nut m3 nyloc", n, where),
-            *self.support.items(n, where),
         ]
 
 
@@ -132,7 +121,7 @@ def layout(arm: Arm) -> Layout:
     n = 3
     bolt_u = tuple(g.bracket + g.clamp * (2 * i + 1) / (2 * n) for i in range(n))
 
-    full = crush_stack(c, inner, tube.crush_gap)
+    full = crush_sleeve(arm, inner)
 
     def clamp(
         start: float, stations: tuple[float, ...], *, lift: bool = False
@@ -155,7 +144,7 @@ def layout(arm: Arm) -> Layout:
 
     # Metal sleeves set fork spacing. Tap the far ear to keep fasteners
     # inside the two rod paths and leave at least 1.5 diameters engaged.
-    fork_inner = CORE_SLEEVES * full.spacer / 2
+    fork_inner = g.core_sleeve / 2
     if fork_inner <= outer + t or b688.width > t:
         raise SpecError("fork cannot clear fixed ears or house bearings")
     if g.elbow_span <= 2 * (fork_inner + t) or g.retainer_od < b688.bore:
@@ -258,7 +247,7 @@ def _item_mass(c: cat.Catalog, part: str) -> float:
     if kind == "shoulder":  # "shoulder s8 x 0.05"
         key, length = rest.split(" x ")
         return c.shoulder_bolts[key].mass(float(length))
-    if kind == "spacer":  # "spacer m3 x 0.015"
+    if kind == "spacer":  # "spacer m8 x 0.015"
         key, length = rest.split(" x ")
         s = c.spacers[key]
         return 2700 * math.pi / 4 * (s.outer**2 - s.bore**2) * float(length)
@@ -685,32 +674,25 @@ def _m3_screw(prefix: str, seat: Vec, end: float, mass: float) -> list[Solid]:
     return [with_mass(head, bolt.head_mass), with_mass(shank, mass - bolt.head_mass)]
 
 
-def _sleeves(prefix: str, x: float, z: float, count: int, length: float) -> list[Solid]:
-    c = cat.load()
-    sleeve = c.spacers["m3"]
-    mass = _item_mass(c, f"spacer m3 x {length:.3f}")
-    return [
-        with_mass(
-            Solid(
-                f"{prefix}support{i}",
-                "tube",
-                (sleeve.outer / 2, sleeve.bore / 2, length),
-                (x, (i - (count - 1) / 2) * length, z),
-                "y",
-                sleeve.material,
-                0.0,
-            ),
-            mass,
-        )
-        for i in range(count)
-    ]
+def _sleeve(arm: Arm, name: str, x: float, z: float, length: float) -> Solid:
+    outer, bore = arm.drive.rod
+    material = arm.drive.material
+    return Solid(
+        name,
+        "tube",
+        (outer / 2, bore / 2, length),
+        (x, 0.0, z),
+        "y",
+        material,
+        _density(arm, material),
+    )
 
 
 def _build_core(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> None:
     c, g = cat.load(), arm.arm
     x_lo, x_hi = L.core_x
     points = core_points(arm, L)
-    radius = (c.spacers["m3"].outer + g.sleeve_clearance) / 2
+    radius = (arm.drive.rod[0] + g.sleeve_clearance) / 2
     core = Solid(
         "elbow_core",
         "box",
@@ -726,17 +708,11 @@ def _build_core(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> 
     solids.append(
         with_mass(core, g.print_masses["elbow_core"] + 2 * c.bearings["688"].mass)
     )
-    length = L.end_clamp.support.spacer
-    items.extend(
-        [
-            bolt_item("m3", L.core_bolt, len(points), "fork core, tap -y ear"),
-            Item(f"spacer m3 x {length:.3f}", len(points) * CORE_SLEEVES, "fork core"),
-        ]
-    )
+    items.append(bolt_item("m3", L.core_bolt, len(points), "fork core, tap -y ear"))
     face = L.fork_inner + L.t
     for i, (x, z) in enumerate(points):
         prefix = f"core{i}_"
-        solids.extend(_sleeves(prefix, x, z, CORE_SLEEVES, length))
+        solids.append(_sleeve(arm, prefix + "support", x, z, g.core_sleeve))
         solids.extend(
             _m3_screw(
                 prefix,
@@ -748,15 +724,20 @@ def _build_core(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> 
 
 
 def _clamp_hardware(
-    clamp: TubeClamp, L: Layout, stations: tuple[float, ...], *, tapped: bool = False
+    arm: Arm,
+    clamp: TubeClamp,
+    L: Layout,
+    stations: tuple[float, ...],
+    *,
+    tapped: bool = False,
 ) -> list[Solid]:
-    """Socket heads on +y. Two sleeves meet at the tube midplane."""
+    """Socket heads on +y. One cut sleeve per bolt."""
     c = cat.load()
     m3 = c.bolts["m3"]
     solids = []
     for i, x in enumerate(stations):
         prefix = f"hardware{i}_"
-        solids.extend(_sleeves(prefix, x, 0.0, 2, clamp.support.spacer))
+        solids.append(_sleeve(arm, prefix + "support", x, 0.0, clamp.support.length))
         solids.extend(
             _m3_screw(
                 prefix,
@@ -806,12 +787,11 @@ def build(arm: Arm, link_name: str, hub: Hub, *, mounted: bool = False) -> Build
         tapped = mounted and hub.kind == "shoulder"
         if tapped:
             items.append(bolt_item("m3", clamp.bolt, len(clamp.stations), where))
-            items.extend(clamp.support.items(len(clamp.stations), where))
         else:
             items.extend(clamp.items(where))
         stations = tuple(x0 + inward * u for u in clamp.stations)
         cross_holes = tuple((x, 0.0, c.bolts["m3"].clearance / 2) for x in stations)
-        solids.extend(_clamp_hardware(clamp, L, stations, tapped=tapped))
+        solids.extend(_clamp_hardware(arm, clamp, L, stations, tapped=tapped))
 
     if hub.kind == "shoulder":
         lift = strap_sheet(arm, L.shoulder, "lift_strap", lift=True)
@@ -943,7 +923,17 @@ def build(arm: Arm, link_name: str, hub: Hub, *, mounted: bool = False) -> Build
         m3 = c.bolts["m3"]
         clamp_bolt = cat.pick(m3.lengths, 2 * (r + m3.washer[1]) + m3.nyloc)
         items.append(bolt_item("m3", clamp_bolt, 2, where + " tube clamp"))
-        items.extend(L.end_clamp.support.items(2, where))
+        # Quarter points of the cup. The roll socket fasteners remain lumped.
+        for i, fraction in enumerate((0.25, 0.75)):
+            solids.append(
+                _sleeve(
+                    arm,
+                    f"hardware{i}_support",
+                    g.socket + fraction * cup.size[2],
+                    0.0,
+                    L.end_clamp.support.length,
+                )
+            )
         items.append(Item("nut m3 nyloc", 2, where))
         items.append(Item("washer m3", 4, where))
         solids.append(_hardware("hardware", (g.socket, 0.0, 0.0), items, arm))

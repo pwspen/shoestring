@@ -37,6 +37,7 @@ def joints(arm: spec.Arm) -> tuple[Joint, ...]:
             ratio=j.ratio,
             counts=4096 / math.tau * j.ratio,
             coupled=j.coupled,
+            plot_load=j.motor == "gim8108",
         )
         if j.name == "gripper":
             out.append(Joint(j.name, actuator, (0.0, 100.0), gain=100 / arm.jaw_open))

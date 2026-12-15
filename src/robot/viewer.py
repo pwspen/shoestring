@@ -163,7 +163,14 @@ class Pose:
         self._eval_fk(self.model, self.model.joint_q, self.model.joint_qd, self.state)
         self.viewer.begin_frame(float(snapshot["t"]))
         self.viewer.log_state(self.state)
-        for name, data in joints.items():
-            if data.get("load") is not None:
-                self.viewer.log_scalar(f"load/{name}", float(data["load"]))
+        for joint in self.robot.joints:
+            load = joints.get(joint.name, {}).get("load")
+            if load is None:
+                continue
+            self.viewer.log_scalar(f"load/{joint.name}", float(load))
+            actuator = joint.actuator
+            if actuator.plot_load:
+                # Present_Load is signed percent of peak, independent of the limiter.
+                torque = abs(load) * actuator.peak / 100 / actuator.ratio
+                self.viewer.log_scalar(f"motor_load/{joint.name}", torque)
         self.viewer.end_frame()

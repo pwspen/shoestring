@@ -1,10 +1,7 @@
-"""What the dashboard used to draw itself, logged to rerun from each snapshot:
-how hard each servo pushes against its limits, its readings, and when the
-limiter holds it or it raises an alarm. See readouts.md.
+"""Snapshot diagnostics, event log and viewer layout. See readouts.md.
 
-`Readouts` logs at whatever time the robot's frame last set, so the plots line
-up with the 3D view in both modes. `blueprint` is the layout the page opens
-with; anything can be shown, hidden or moved from there in rerun.
+The load plot uses motor torques logged with the 3D frame by SimBus or Pose.
+The other readings stay available in the recording for inspection.
 """
 
 import math
@@ -17,17 +14,15 @@ import rerun.blueprint as rrb
 
 INTERVAL = 0.05  # s between logged snapshots, the dashboard's old 20 Hz
 STYLE_EVERY = 5.0  # s between resends of the lines' names and colours
-# Readings plotted per joint: snapshot key and the tab's title.
-READINGS = {
-    "current": "Current, mA",
-    "temperature": "Temperature, °C",
-    "voltage": "Voltage, V",
-    "velocity": "Speed, steps/s",
-    "position": "Position",
-    "goal": "Goal",
-    "target": "Leader",
-}
-# One colour per joint along the chain, shared by its usage and limit lines.
+READINGS = (
+    "current",
+    "temperature",
+    "voltage",
+    "velocity",
+    "position",
+    "goal",
+    "target",
+)
 PALETTE = [
     (31, 119, 180),
     (255, 127, 14),
@@ -40,25 +35,9 @@ PALETTE = [
 ]
 
 
-def torque_limit(joint: Mapping[str, Any]) -> float:
-    """The joint's effective torque limit, % of max torque: the lower of the
-    live and EEPROM limits that are set."""
-    limits = [
-        v for v in (joint.get("torque_limit"), joint.get("max_torque_limit")) if v
-    ]
-    return min(limits) if limits else 100.0
-
-
-def usage(joint: Mapping[str, Any]) -> float:
-    """How hard the joint pushes, % of its torque limit."""
-    return 100 * abs(joint.get("load") or 0) / torque_limit(joint)
-
-
-def load_limit(name: str, settings: Mapping[str, Any]) -> float:
-    """The limiter's limit for the joint, % of its torque limit, 0 if off."""
-    if name == "gripper" and settings.get("grip_limit") is not None:
-        return float(settings["grip_limit"])
-    return float(settings.get("load_limit") or 0)
+def joint_lines(names: list[str]) -> rr.SeriesLines:
+    colors = [PALETTE[i % len(PALETTE)] for i in range(len(names))]
+    return rr.SeriesLines(colors=colors, names=names)
 
 
 def note(name: str, joint: Mapping[str, Any], unit: str) -> tuple[str, str] | None:
@@ -93,9 +72,6 @@ class Readouts:
         if now - self._styled >= STYLE_EVERY:
             self._styled = now
             self._style(names)
-        settings = snapshot.get("settings") or {}
-        rr.log("usage", rr.Scalars([usage(joint) for joint in joints.values()]))
-        rr.log("load_limit", rr.Scalars([load_limit(n, settings) for n in names]))
         for key in READINGS:
             values = [joints[n].get(key) for n in names]
             if any(isinstance(v, (int, float)) for v in values):
@@ -113,23 +89,8 @@ class Readouts:
         """Name and colour each joint's line; a joint keeps its colour across
         the plots. Static, so sent again every STYLE_EVERY seconds: a server
         that restarted, or one that dropped the run's start, still gets it."""
-        colors = [PALETTE[i % len(PALETTE)] for i in range(len(names))]
-        rr.log("usage", rr.SeriesLines(colors=colors, names=names), static=True)
-        rr.log(
-            "load_limit",
-            rr.SeriesLines(
-                colors=colors,
-                names=[f"{n} limit" for n in names],
-                widths=[0.5] * len(names),
-            ),
-            static=True,
-        )
         for key in READINGS:
-            rr.log(
-                f"readings/{key}",
-                rr.SeriesLines(colors=colors, names=names),
-                static=True,
-            )
+            rr.log(f"readings/{key}", joint_lines(names), static=True)
 
 
 def number(value: Any) -> float:
@@ -138,35 +99,14 @@ def number(value: Any) -> float:
 
 
 def blueprint() -> rrb.Blueprint:
-    """The 3D arm on the left; on the right the load on each servo, its
-    readings in tabs, and the event log. Whatever else a run logs, such as
-    the sim's torques, is under Other."""
-    readings = [
-        rrb.TimeSeriesView(contents=f"/readings/{key}", name=title)
-        for key, title in READINGS.items()
-    ]
-    other = rrb.TimeSeriesView(
-        name="Other",
-        contents=[
-            "+ /**",
-            "- /model/**",
-            "- /usage",
-            "- /load_limit",
-            "- /readings/**",
-            "- /events",
-        ],
-    )
+    """Keep the arm, motor load and events visible together."""
     return rrb.Blueprint(
         rrb.Horizontal(
             rrb.Spatial3DView(name="Arm", origin="/", contents="/model/**"),
             rrb.Vertical(
-                rrb.TimeSeriesView(
-                    name="Load, % of torque limit",
-                    contents=["/usage", "/load_limit"],
-                ),
-                rrb.Tabs(*readings, other),
+                rrb.TimeSeriesView(name="Load (N·m)", contents="/motor_load"),
                 rrb.TextLogView(name="Events", origin="/events"),
-                row_shares=[3, 2, 1],
+                row_shares=[4, 1],
             ),
             column_shares=[3, 2],
         ),

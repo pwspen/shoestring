@@ -37,6 +37,24 @@ class SimBusTest(unittest.TestCase):
         self.assertIn("sim/realtime", logged)
         self.assertNotIn("rod/force", logged)  # the plain SimBus knows no rod
 
+    def test_arm_plots_only_the_three_motor_torque_magnitudes(self) -> None:
+        viewer = mock.Mock()
+        bus = SimBus(arm.ROBOT, viewer=viewer)
+        bus.torque[:] = [-1.25, 2.5, -3.75, 1, 2, 3, 4]
+        bus._render()
+        values = dict(call.args for call in viewer.log_scalar.call_args_list)
+        loads = {k: v for k, v in values.items() if k.startswith("motor_load/")}
+        self.assertEqual(
+            loads,
+            {
+                "motor_load/shoulder_pan": 1.25,
+                "motor_load/shoulder_lift": 2.5,
+                "motor_load/elbow_flex": 3.75,
+            },
+        )
+        self.assertEqual(values["torque/elbow_flex"], -3.75)
+        self.assertEqual(values["torque/gripper"], 4)
+
     def test_kinematic_draws_the_pose_without_dynamics(self) -> None:
         viewer = mock.Mock()
         bus = SimBus(arm.ROBOT, viewer=viewer, solver="kinematic")

@@ -18,6 +18,8 @@ from typing import Any
 
 import rerun as rr
 
+from robot.readouts import joint_lines
+
 RATE = 50.0  # Hz the 3D view and the scalars are drawn at
 # A cycle that comes a little early still draws, so a loop at `RATE` draws
 # every cycle instead of every other; a loop twice as fast still draws half.
@@ -133,7 +135,13 @@ class Scalars:
 
     def style(self, group: str | None = None) -> None:
         for name in [group] if group else list(self.series):
-            rr.log(name, rr.SeriesLines(names=self.series[name]), static=True)
+            names = self.series[name]
+            lines = (
+                joint_lines(names)
+                if name == "motor_load"
+                else rr.SeriesLines(names=names)
+            )
+            rr.log(name, lines, static=True)
 
 
 class Rate:

@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from robot.robots import arm
+from robot.robots import arm, so100
 from robot.service import describe
 from robot.viewer import Pose, follow_service, rerun_address
 
@@ -76,6 +76,19 @@ class FollowServiceTest(unittest.TestCase):
 
 
 class PoseTest(unittest.TestCase):
+    def test_live_load_uses_stall_torque_for_all_six_servos(self) -> None:
+        viewer = mock.Mock()
+        with mock.patch("newton.eval_fk"):
+            robot = mock.Mock(joints=so100.ROBOT.joints)
+            pose = Pose(robot, viewer)
+            joints = {j.name: {"load": -50.0, "torque_limit": 30} for j in robot.joints}
+            pose.show({"t": 1.0, "joints": joints})
+        values = dict(call.args for call in viewer.log_scalar.call_args_list)
+        self.assertEqual(len(joints), 6)
+        for name in joints:
+            self.assertEqual(values[f"load/{name}"], -50.0)
+            self.assertAlmostEqual(values[f"motor_load/{name}"], 1.45)
+
     def test_poses_the_model_from_reported_angles(self) -> None:
         viewer = mock.Mock()
         pose = Pose(arm.ROBOT, viewer)
@@ -93,7 +106,7 @@ class PoseTest(unittest.TestCase):
         self.assertAlmostEqual(pose.q[0], math.radians(30))
         viewer.begin_frame.assert_called_once_with(2.5)
         viewer.log_state.assert_called_once_with(pose.state)
-        viewer.log_scalar.assert_called_once_with("load/shoulder_pan", 12.0)
+        viewer.log_scalar.assert_any_call("load/shoulder_pan", 12.0)
         viewer.end_frame.assert_called_once()
         after = pose.state.body_q.numpy()
         self.assertFalse((before[1:] == after[1:]).all())  # the arm turned

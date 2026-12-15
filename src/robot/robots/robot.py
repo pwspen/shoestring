@@ -43,6 +43,7 @@ class Actuator:
     ratio: float = 1.0  # actuator turns per joint turn, for horn-side figures
     counts: float = 4096 / math.tau  # encoder steps per joint radian
     coupled: str | None = None  # this joint's tendon also wraps that joint's axis
+    plot_load: bool = True  # include this motor in the viewer load plot
 
 
 @dataclass(frozen=True)

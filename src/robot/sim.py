@@ -314,7 +314,12 @@ class SimBus:
         # Without dynamics there are no torques or deflections to draw.
         dynamic = () if self.kinematic else self.joints
         for i, joint in enumerate(dynamic):
-            self.viewer.log_scalar(f"torque/{joint.name}", float(self.torque[i]))
+            torque = float(self.torque[i])
+            self.viewer.log_scalar(f"torque/{joint.name}", torque)
+            if joint.actuator.plot_load:
+                self.viewer.log_scalar(
+                    f"motor_load/{joint.name}", abs(torque) / joint.actuator.ratio
+                )
             if joint.actuator.stiffness is not None:
                 deflection = math.degrees(self.deflection[i])
                 self.viewer.log_scalar(f"deflection/{joint.name}", deflection)

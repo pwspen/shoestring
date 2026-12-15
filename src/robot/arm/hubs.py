@@ -849,7 +849,7 @@ def _roll_mount(arm: Arm, L: Layout, rear: bool) -> Sheet:
     tab = w + L.t - g.roll_fit
     a = g.roll_tab / 2
     b = g.roll_tie
-    top = b
+    bottom = b
     holes = (
         Hole((0, 0), c.roll.shaft_clearance),
         *_square(c.roll.block[2], c.bolts["m4"].tap_drill, "tap", "M4 x 0.7 block"),
@@ -857,10 +857,10 @@ def _roll_mount(arm: Arm, L: Layout, rear: bool) -> Sheet:
     if rear:
         length, width, _ = c.motors["sts3215"].body
         base = roll_belt(arm).centres - c.roll.servo_offset
-        top = base + length + g.edge
+        bottom = base + length + g.edge
         holes += tuple(
             Hole(
-                (side * (width / 2 + g.edge), base + dz),
+                (side * (width / 2 + g.edge), -base - dz),
                 c.bolts["m4"].tap_drill,
                 "tap",
                 "M4 servo saddle",
@@ -874,14 +874,14 @@ def _roll_mount(arm: Arm, L: Layout, rear: bool) -> Sheet:
         L.t,
         _density(arm, "aluminium"),
         outline=(
-            (-w, -b),
-            (w, -b),
+            (-w, -bottom),
+            (w, -bottom),
             (w, -a),
             (tab, -a),
             (tab, a),
             (w, a),
-            (w, top),
-            (-w, top),
+            (w, b),
+            (-w, b),
             (-w, a),
             (-tab, a),
             (-tab, -a),
@@ -922,19 +922,19 @@ def _roll_fixed(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> 
     belt = roll_belt(arm)
     servo = c.motors["sts3215"]
     length, width, depth = servo.body
-    z = height + belt.centres
+    z = height - belt.centres
     x = _plate_faces(L)[0] - depth / 2
     case = Solid(
         "roll_servo",
         "box",
         (depth, width, length),
-        (x, 0, z + length / 2 - stock.servo_offset),
+        (x, 0, z - length / 2 + stock.servo_offset),
         "x",
         "motor",
         1,
     )
     solids.append(with_mass(case, servo.mass))
-    # Bridge the body above the horn with two flat straps. Depth and
+    # Bridge the body below the horn with two flat straps. Depth and
     # contact pads need checking against a physical case and connectors.
     support = _roll_mount(arm, L, True)
     for i, hole in enumerate(support.holes[-2:]):
@@ -983,7 +983,7 @@ def _roll_fixed(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> 
     cos = math.sqrt(1 - sin * sin)
 
     def tangent(r, dz, offset):
-        return ((r + offset) * cos, dz + (r + offset) * sin)
+        return ((r + offset) * cos, -dz - (r + offset) * sin)
 
     web = Sheet(
         "belt_run",

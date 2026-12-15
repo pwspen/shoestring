@@ -343,7 +343,7 @@ class CadTest(unittest.TestCase):
         ]
         self.assertEqual(joints[1]["at"]["point"], [0.0, 0.0, 124.85])
         self.assertEqual(joints[2]["at"]["point"], [510.0, 0.0, 124.85])
-        self.assertEqual(joints[4]["at"]["point"], [1033.0, 0.0, 270.85])
+        self.assertEqual(joints[4]["at"]["point"], [1033.0, 0.0, 259.85])
         # The crank turns at the centre of the common lift axis.
         crank = next(j for j in joints if j["name"] == "elbow_flex_crank")
         self.assertEqual(crank["at"]["point"][0], 0.0)

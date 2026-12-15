@@ -134,7 +134,7 @@ Drum rules (one parametric generator, build123d or CadQuery, in `src/`):
 
 Four push-pull rods make two mirrored parallelograms phased 90° apart.
 They transmit both signs of torque without tendon preload. The crank tracks
-the absolute forearm angle 1:1. The roll axis sits 146 mm above the pivot
+the absolute forearm angle 1:1. The roll axis sits 135 mm above the pivot
 in the extended pose. With lift at least 85°, a 180° command brings the
 tubes parallel. The [fold guide](roll.md#close-in-work) centres both rolls
 and points the fingers down near the base.
@@ -157,7 +157,7 @@ direction reversal (joint encoder vs motor encoder) to detect loosening.
 
 One tube section for both links:
 **1.5 in × 0.035 in wall 6061-T6 aluminium** (38.1 × 0.89 mm). The forearm
-uses 406.6 mm cut from 1.5 ft stock, the upper arm runs from 33 mm
+uses 422.6 mm cut from 1.5 ft stock, the upper arm runs from 33 mm
 behind the lift axis to the elbow clamp, 516.6 mm cut from a 2 ft length.
 Aluminium replaced the roll-wrapped carbon tube: at this size it is
 stiffer (EI ≈ 1240 N·m², ≈ 0.7 mm sag at 20 N over 0.5 m, estimate), strong
@@ -170,7 +170,7 @@ aluminium tube too, so no carbon is left in the arm. Buy one 2 ft and two
 
 The upper tube ends 26.4 mm short of the elbow axis. With its 33 mm
 rear overhang this gives **0.51 m axis to axis**. The forearm tube
-starts 90 mm past the elbow axis, making it **0.523 m** to the wrist.
+starts 74 mm past the elbow axis, making it **0.523 m** to the wrist.
 With a 0.15 m hand the sum of nominal link lengths is 1.183 m from
 the shoulder. The elbow rod is 0.51 m pin to pin, the same as the upper arm,
 and the shoulder lift axis sits 124.85 mm above the ground disc with the deck installed.
@@ -406,7 +406,7 @@ the GIM8108-8's ≈ 7.5 N·m continuous (thermal, so mount to aluminium) and
 
 The [adjustable balance frame](balance.md) is included in the CAD, BOM
 and simulation. At neutral wrist the mounted lift moment is approximately
-11.16 cos(lift) N·m. The crank needs 2.11 cos(φ) − 2.45 sin(φ) N·m for
+10.93 cos(lift) N·m. The crank needs 1.96 cos(φ) − 2.07 sin(φ) N·m for
 forearm elevation φ. See `parts.gravity_moments(arm, mounted=True)`.
 The unaided peak lift moment exceeds the continuous rating.
 

@@ -6,7 +6,7 @@ and clearance checks below before ordering production parts.
 ## Layout
 
 The 510 mm shoulder-to-elbow line stays on the upper-arm tube. In the
-extended datum the forearm roll axis runs parallel to it, 146 mm higher.
+extended datum the forearm roll axis runs parallel to it, 135 mm higher.
 Positive flexion q folds the forearm down. The metal stops allow 15° to 182°.
 Commands stay within 17° to 180° and the crank stop further restricts
 low lifts. See [cushion travel and impact loads](balance.md#independent-stops).
@@ -208,7 +208,9 @@ through travel.
 | Servo body to forearm tube | 2.05 |
 | B rod to turret side | 1.20 |
 | Rod to opposite pins | 1.23 |
-| Fork tie sleeve to metal core | 51.67 |
+| Fork tie sleeve to metal core | 5.80 |
+| Inverted roll drive to upper arm | 4.16 |
+| Rod to forearm at full roll | 13.16 |
 | Fork tie sleeves to upper arm and clamp hardware | 11.57 |
 | Crank outline to base | 5.80 |
 | Bridge to shoulder mounts | 4.14 |

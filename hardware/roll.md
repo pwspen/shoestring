@@ -1,11 +1,20 @@
 # Metal elbow and forearm roll
 
 **Hold ordering and fabrication.** The 63.5 mm crank radius, 510 mm rods
-and 54 mm between the fork ears stay put. The roll centre rises from 60 to
-146 mm. Each fork ear now spans about 190 mm vertically and weighs
-262 g. The two ears together gain about 313 g over the original 60 mm
-layout. The modelled fork with drive and stop dogs is about 1.02 kg.
-The [balance](balance.md) is essential even for unloaded horizontal holds.
+and 54 mm between the fork ears stay put. The roll axis is 135 mm
+above the pivot. Put the servo and belt below it between the ears. The pinion
+centre sits 55.82 mm below the shaft. Mount the rear transverse plate with
+its long end down. Shifting the bearing pair 16 mm aft leaves 5.80 mm
+between the drive and the B cross-sleeve. Simply inverting the drive at
+the former station would put the plate through that sleeve.
+
+Each 6.35 mm ear spans 124.6 × 178.9 mm and weighs about 236 g. Together
+they save 51 g over the 146 mm offset fork with the external servo. The
+mounted fork with drive and stop dogs weighs 970 g. Including the longer
+tube and rephased shoulder crank, the rotating assembly saves 45 g overall.
+The highest fixed point is 167.6 mm above the pivot, down from 241.1 mm.
+The rotating servo envelope still reaches 201.4 mm. The [balance](balance.md)
+remains essential even for unloaded horizontal holds.
 
 ## Metal load path
 
@@ -52,9 +61,9 @@ Dimensions below are mm. The goBILDA STEP assemblies give these interfaces.
    local bearing stress, torque reversal play, tube ovalisation and tear-out.
    Do not count on the thin tube wall alone to carry the bending moment.
 
-A 1 kg tip mass with the horizontal arm adds about 6.2 N·m about the
+A 1 kg tip mass with the horizontal arm adds about 6.4 N·m about the
 bearing midpoint. With the modelled arm weight the moment is about
-8.0 N·m, roughly 169 N of opposing bearing reaction before direct shear,
+8.3 N·m, roughly 174 N of opposing bearing reaction before direct shear,
 belt tension or shock. Proof-test both clamp hubs and the complete stack
 under combined loads. A nominal fit is not a load rating.
 
@@ -90,38 +99,47 @@ and rerun the sweep before releasing any plates.
 
 ## Close-in work
 
-The last 5° save **45 mm** at base height with the new links. They
-cost no extra shoulder crank radius. The longer component is the fork.
-The following comparison uses the same 105° commanded lift ceiling,
-−95° crank limit, 124.85 mm mounted shoulder height, neutral rolls and
-vertical closed fingers. Radii in mm are measured from the pan axis
-at 0.01° fold intervals. The first rows are kinematic comparisons only.
+Keep the 523 mm wrist station. Cut one continuous 422.6 mm tube starting
+74 mm forward of the pivot. The three wrist and grip servos still sit at
+126.5 mm, with drums facing the elbow. Allow 9 mm radially and toward
+the elbow beyond their boxes for wiring and drums. This is provisional.
+The full-roll envelope clears the high lift diagonal by about 121 mm.
 
-| Roll offset / wrist station / maximum commanded fold | At ground disc height | 25 mm higher |
-|---|---:|---:|
-| Original 60 / 573.6 / 175° | 205.8 | 238.0 |
-| 115 / 573.6 / 180° | 219.8 | 250.8 |
-| 105 / 541.4 / 180° | 160.6 | 197.3 |
-| 135 / 523 / 180° | 138.7 | 177.9 |
-| 146 / 523 / 175° | 189.4 | 184.3 |
-| **146 / 523 / 180°** | **144.4** | **182.8** |
+The shoulder check bounds individual solids in the turret, upper arm and
+crank frames, including their transverse positions. The 86 mm crank stop
+is outboard of the tube. Extending its bounding square across the whole
+shoulder would report an 8.2 mm overlap at the chosen offset. The sampled
+tube-to-shoulder bound with individual parts is positive by 29.45 mm.
+Sheets use oriented bounding boxes. Gaps are lower bounds at sampled poses,
+and a negative value means the envelopes overlap.
 
-Cut the forearm tube to 406.6 mm. That gives up 50.6 mm of extended
-length relative to the original. At ground disc height the solution is
-104.97° lift, 180° flexion and −14.97° wrist pitch. At 25 mm higher the
-lift limit binds before parallel. The older 120° lift comparison used
-a different frame. At the new metal limits a 135 mm offset fails the
-conservative tube-to-shoulder screen by 8.2 mm. At 146 mm the bound
-is positive by 2.78 mm. Tighter packaging would need a more detailed
-shoulder contour check or less overtravel.
+| Axis offset (mm) | Drive to upper arm | Rod to forearm | Guided hand to deck |
+|---:|---:|---:|---:|
+| 130 | −0.78 | 9.89 | −0.34 |
+| 131 | 0.20 | 10.53 | 0.65 |
+| 134 | 3.17 | 12.49 | 3.62 |
+| **135** | **4.16** | **13.16** | **4.61** |
+| 136 | 5.15 | 13.84 | 5.60 |
 
-The shorter balance slides give the high diagonal ample clearance.
-With the 115 mm offset and 155 mm servo station the full-roll screen
-leaves about 87 mm. The 146 mm offset and 126.5 mm station leave about
-129 mm. Keep the drums pointing toward the elbow. The estimates include
-9 mm radially and toward the elbow for drums and wiring. The former
-60 mm offset and 250 mm station fail the diagonal screen. No additional
-idler is needed for the nominal route.
+Choose 135 mm as the smallest whole-mm offset leaving about 4 mm at
+both the drive and deck through the metal limits. This is a packaging
+target pending measured tolerances, cable exits and deflection. The
+unchanged rod and turret gaps are tighter, see [elbow.md](elbow.md).
+
+At ground disc height the closest vertical closed grasp is 138.7 mm from
+the pan axis, down from 144.4 mm. At 25 mm higher it is 177.9 mm, down
+from 182.8 mm. With the 105° commanded lift ceiling, −95° crank limit
+and neutral rolls, the ground solution uses 104.98° lift, 179.40° flexion
+and −15.58° pitch. Limiting fold to 175° would increase that radius to
+178.3 mm. At exactly 180° and maximum commanded lift the vertical tips
+would be 2.8 mm below ground disc height. Keep the full fold for clear
+space beyond the edge of a work surface.
+
+For a future through-tube design, moving just the same servo envelope
+to 140 mm behind the pivot leaves 40.5 mm to the balance return axle.
+At 225 mm behind, the 0.5° grid flags the axle, mast or web only near
+vertical reach (87–96° lift and 15–18.5° flexion). This comparison excludes
+the extra tube, new bearings and any increase in drum radius.
 
 **Parallel is a guided pose.** The [crank stop](balance.md#independent-stops)
 requires at least 85° lift for a 180° command. From 145° to 160° of fold

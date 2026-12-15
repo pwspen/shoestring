@@ -157,6 +157,10 @@ class StopsTest(unittest.TestCase):
     def test_slide_sweep_and_unsafe_deep_fold(self):
         gaps = clearance.folded_gaps(ARM)
         self.assertGreater(min(gaps.values()), 0)
+        # The tall striking tab is outboard of the returning tube. Its
+        # old all-width 86 mm square reported an 8 mm overlap here.
+        self.assertGreater(gaps["tube to shoulder"], 29)
+        self.assertGreater(gaps["hand to deck"], 4)
         joints = list(ARM.joints)
         joints[1] = replace(joints[1], range=(-29, 120))
         joints[2] = replace(joints[2], range=(15, 175))
@@ -172,7 +176,9 @@ class StopsTest(unittest.TestCase):
             joints=tuple(joints),
             links=ARM.links | {"elbow_hub": hub, "forearm": far},
         )
-        self.assertLess(clearance.folded_gaps(unsafe)["motor to transfer"], 0)
+        unsafe_gaps = clearance.folded_gaps(unsafe)
+        self.assertLess(unsafe_gaps["tube to shoulder"], 0)
+        self.assertLess(unsafe_gaps["motor to transfer"], 0)
 
     def test_collar_clears_bent_feet_through_lift(self):
         collar = mesh._solid(hubs.arm_stops(ARM)[0][0])

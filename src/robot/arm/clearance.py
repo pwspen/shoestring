@@ -24,7 +24,7 @@ class Envelope:
     angle: np.ndarray
     y: float
     hx: float | np.ndarray
-    hy: float
+    hy: float | np.ndarray
     hz: float | np.ndarray
     round: bool = False  # a circle of radius hx in side view, at any angle
 
@@ -138,6 +138,41 @@ def _mount_gaps(
     return {name: value * 1000 for name, value in gaps.items()}
 
 
+def _solid_envelope(
+    s: Solid,
+    angle: np.ndarray,
+    origin: float = 0,
+    offset: float = 0,
+    roll: bool = False,
+) -> Envelope:
+    x, y, z = s.at
+    z += offset
+    if s.shape == "box":
+        hx, hy, hz = (v / 2 for v in s.size)
+        if roll:
+            hy = hz = math.hypot(abs(y) + hy, abs(z - offset) + hz)
+            y, z = 0, offset
+    else:
+        hx = hy = hz = s.size[0]
+        half = s._round[2] / 2
+        if s.axis == "x":
+            hx = half
+        elif s.axis == "y":
+            hy = half
+        else:
+            hz = half
+    return Envelope(
+        origin + x * np.cos(angle) - z * np.sin(angle),
+        x * np.sin(angle) + z * np.cos(angle),
+        angle,
+        y,
+        hx,
+        hy,
+        hz,
+        s.shape != "box" and s.axis == "y",
+    )
+
+
 def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]:
     """Gaps in mm over permitted flexion at this lift, plus full mount bounds."""
     bodies, hinges = parts.assembly(arm, closed=True)
@@ -156,42 +191,10 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
     def check(label: str, a: Envelope, b: Envelope) -> None:
         gaps[label] = min(gaps.get(label, math.inf), a.gap(b) * 1000)
 
-    def box(
-        s: Solid,
-        angle: np.ndarray,
-        origin: float = 0,
-        offset: float = 0,
-        roll: bool = False,
-    ) -> Envelope:
-        x, y, z = s.at
-        z += offset
-        if s.shape == "box":
-            hx, hy, hz = (v / 2 for v in s.size)
-            if roll:
-                hy = hz = math.hypot(abs(y) + hy, abs(z - offset) + hz)
-                y, z = 0, offset
-        else:
-            hx = hy = hz = s.size[0]
-            half = s._round[2] / 2
-            if s.axis == "x":
-                hx = half
-            elif s.axis == "y":
-                hy = half
-            else:
-                hz = half
-        return Envelope(
-            origin + x * np.cos(angle) - z * np.sin(angle),
-            x * np.sin(angle) + z * np.cos(angle),
-            angle,
-            y,
-            hx,
-            hy,
-            hz,
-            s.shape != "box" and s.axis == "y",
-        )
-
     upper = {
-        s.name: box(s, still) for s in bodies["upper_arm"] if "hardware" not in s.name
+        s.name: _solid_envelope(s, still)
+        for s in bodies["upper_arm"]
+        if "hardware" not in s.name
     }
     fixed = [upper[n] for n in ("tube", "shoulder_plate+", "elbow_ear+")]
     crank = bodies["elbow_flex_crank"]
@@ -201,7 +204,7 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
     bridge = []
     for s in crank:
         if s.name.startswith("bridge"):
-            post = box(s, -q)
+            post = _solid_envelope(s, -q)
             radius = max(post.hx, head_d / 2)
             reach = post.hy + L.t + head_h
             bridge.append(Envelope(post.x, post.z, -q, 0, radius, reach, radius))
@@ -233,18 +236,18 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
         for sign in ("+", "-")
     ]
     core_hardware = [
-        box(s, -q, span)
+        _solid_envelope(s, -q, span)
         for s in bodies["elbow_hub"]
         if s.name.startswith("fork_core") and s.name.endswith("_head")
     ]
     elbow_clamps = [
-        replace(box(s, still), y=abs(s.at[1]))
+        replace(_solid_envelope(s, still), y=abs(s.at[1]))
         for s in bodies["upper_arm"]
         if s.name.startswith("elbow_hardware")
         and s.name.endswith(("_head", "_nut", "_bolt"))
     ]
     core = [
-        box(s, -q, span)
+        _solid_envelope(s, -q, span)
         for s in bodies["elbow_hub"]
         if s.name.startswith("fork_roll_") or s.name.endswith("_support")
     ]
@@ -253,7 +256,7 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
             check("core to upper arm", element, member)
     for sleeve in bodies["elbow_hub"]:
         if sleeve.name.endswith("_cross"):
-            tie = box(sleeve, -q, span)
+            tie = _solid_envelope(sleeve, -q, span)
             for element in core:
                 check("fork sleeve to core", tie, element)
             # The flared stop ear occupies only a triangle of its bounding
@@ -313,13 +316,13 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
     # Rotate the turret into the upper-arm frame. Include the yoke at any roll.
     base = next(s for s in bodies["turret"] if s.name == "base")
     turret_angle = still - math.radians(lift)
-    floor = box(base, turret_angle, offset=-arm.arm.shoulder_height)
+    floor = _solid_envelope(base, turret_angle, offset=-arm.arm.shoulder_height)
     pan = next(
         s
         for s in bodies["turret"]
         if s.axis == "z" and s.shape == "cylinder" and "boss" not in s.name
     )
-    pan_box = box(pan, turret_angle, offset=-arm.arm.shoulder_height)
+    pan_box = _solid_envelope(pan, turret_angle, offset=-arm.arm.shoulder_height)
     # Lowered, the upper arm itself reaches the base plate and the pan motor.
     for member in lift_members:
         check(f"upper arm to turret base at {lift:g}° lift", member, floor)
@@ -328,7 +331,7 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
     for s in bodies["forearm"]:
         if "hardware" in s.name:
             continue
-        env = box(s, -q, span, height, True)
+        env = _solid_envelope(s, -q, span, height, True)
         if s.material == "motor":
             extra = arm.arm.servo_reserve / 2
             env = replace(
@@ -365,7 +368,9 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
         gaps[key] = min(gaps.get(key, math.inf), pan_gap * 1000)
         if s.material == "motor":
             check(
-                "servo to forearm tube", box(s, still), box(bodies["forearm"][0], still)
+                "servo to forearm tube",
+                _solid_envelope(s, still),
+                _solid_envelope(bodies["forearm"][0], still),
             )
     # The cranks turn with the forearm's elevation, lift minus flexion.
     # Bound every arc by its full circle and include the straight-sided
@@ -407,7 +412,7 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
     # Check the actual shanks, heads, nuts and supports against either
     # mirrored rod path. Project the hardware onto the positive side.
     clamps = [
-        replace(box(s, still), y=abs(s.at[1]))
+        replace(_solid_envelope(s, still), y=abs(s.at[1]))
         for s in bodies["upper_arm"]
         if s.name.startswith("shoulder_hardware")
     ]
@@ -416,12 +421,12 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
             check("bridge to clamp", post, member)
         for s in crank:
             if s.name.startswith("pin0_1"):
-                check("A pin to clamp", box(s, -q), member)
+                check("A pin to clamp", _solid_envelope(s, -q), member)
     for s in crank:
         if s.name.startswith("pin0_1"):
             for member in fixed:
-                check("A pin to lift", box(s, -q), member)
-    plate = box(next(s for s in crank if s.name == "ring"), -q)
+                check("A pin to lift", _solid_envelope(s, -q), member)
+    plate = _solid_envelope(next(s for s in crank if s.name == "ring"), -q)
 
     for h in hinges:
         if h.parent != "elbow_flex_crank" or h.at[1] < 0:
@@ -430,7 +435,7 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
         x, z = px * np.cos(q) + pz * np.sin(q), pz * np.cos(q) - px * np.sin(q)
         chain = []
         for s in bodies[h.child]:
-            b = box(s, still)
+            b = _solid_envelope(s, still)
             rod = Envelope(x + b.x, z, still, y + b.y, b.hx, b.hy, b.hz, b.round)
             # CAD draws the tube parallel to the arm. Bound its full lateral
             # drift between the actual ball planes, including at dead centre.
@@ -487,7 +492,9 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
             ):
                 for part in body:
                     if part.name.startswith(prefix):
-                        obstacle = replace(box(part, -q, origin), y=abs(part.at[1]))
+                        obstacle = replace(
+                            _solid_envelope(part, -q, origin), y=abs(part.at[1])
+                        )
                         check("rod to opposite pins", rod, obstacle)
         rods.append(chain)
     # The two stock disc stacks put the sides at slightly different
@@ -813,13 +820,18 @@ def folded_gaps(
     # Only fingers can approach the edge of the ground disc. A single
     # full-depth carrier box down to the fingertips overstates this reach.
     palm = np.where(aligned, arm.links["hand"].length + arm.claw.pivot, reach)
+    # At neutral roll the cheek and housing widths span the palm.
+    # Keep the separate finger envelope wide for any jaw opening.
+    palm_half = max(
+        carrier[1] / 2, arm.claw.housing[1] / 2, arm.claw.offset + arm.claw.pivot
+    )
     hand = Envelope(
         wrist.real,
         wrist.imag - (palm - top) / 2,
         still,
         0,
         top,
-        reach,
+        np.where(aligned, palm_half, reach),
         (palm + top) / 2,
     )
     fingers = Envelope(
@@ -868,7 +880,24 @@ def folded_gaps(
         (xmax - xmin) / 2,
         layout.t / 2,
     )
-    check("shoulder", 0j, arm.stops.crank[1], arm.stops.crank[1])
+    # The crank stop only sweeps a sector in one rod plane. Keep each
+    # component in its own transverse lane and rotate its bounds with
+    # the body it belongs to. Include the collar and the actual chocks.
+    bodies, _ = parts.assembly(arm, closed=True, mounted=True)
+    for body, angle, dz in (
+        ("turret", still, -arm.arm.shoulder_height),
+        ("upper_arm", lift, 0),
+        ("elbow_flex_crank", crank, 0),
+    ):
+        for solid in bodies[body]:
+            if body == "upper_arm" and not solid.name.startswith(
+                ("shoulder_", "lift_")
+            ):
+                continue
+            obstacle = _solid_envelope(solid, angle, offset=dz)
+            for name, member in moving:
+                key = f"{name} to shoulder"
+                gaps[key] = min(gaps.get(key, math.inf), obstacle.gap(member) * 1000)
     check(
         "pan",
         complex(0, -arm.arm.shoulder_height / 2),

@@ -28,7 +28,7 @@ The 6.35 mm deck reaches 165 mm aft, down from 237 mm. The highest edge is
 395 mm above the bench datum, down from 465 mm. The frame, slides and
 pitch stop blocks weigh about 2.57 kg centred 99 mm aft. Their static
 weight moment is about 2.5 N·m, previously 3.94 N·m. The whole rotating
-assembly model including links is about 7.65 kg. Fasteners, drivers and
+assembly model including links is about 7.60 kg. Fasteners, drivers and
 wiring are incomplete. No separate outboard pan bearing is assumed.
 
 ## Assembly and sourcing
@@ -55,9 +55,9 @@ wiring are incomplete. No separate outboard pan bearing is assumed.
   Check the cantilever axle and guide moment at peak pull and the fastener
   heads behind the moving cheeks. The adjusters need thrust bearings,
   positive locking against backdrive, end switches and travel stops.
-- Extend the lift strap to 72 mm and put the crank eye at 38 mm and 49.37°.
-  The phase follows the heavier fork. The shorter radius keeps the eye
-  clear of the A rod by an estimated 2.63 mm.
+- Extend the lift strap to 72 mm and put the crank eye at 38 mm and 46.50°.
+  The phase follows the mounted assembly. The shorter radius keeps the eye
+  clear of the A rod by an estimated 4.23 mm.
   Use M3×55 clamp screws with thin flange barrel nuts in the negative strap.
   Confirm 6 mm sleeves, flange height ≤1 mm, thread engagement, retention
   and tube crush. The 2 mm lines run at ±28.7 mm. Verify cable guards,
@@ -75,12 +75,12 @@ The force model assumes frictionless pulleys and rigid supports.
 
 | Model target | Lift | Crank |
 |---|---:|---:|
-| Rate in N/mm | 1.1335 | 0.628 |
+| Rate in N/mm | 1.110 | 0.5538 |
 | Free eye separation in mm | 90 | 100 |
-| Working cable length in mm | 454.18 | 451.15 |
-| Peak pull over working range in N | 235 | 121 |
-| Peak raising thrust in N | 127 | 70 |
-| Peak motor torque at 50% efficiency in N·m | 0.324 | 0.177 |
+| Working cable length in mm | 454.33 | 452.86 |
+| Peak pull over working range in N | 230 | 108 |
+| Peak raising thrust in N | 125 | 62 |
+| Peak motor torque at 50% efficiency in N·m | 0.317 | 0.158 |
 | Peak unloaded error at datum in N·m | <0.08 | <0.006 |
 | Best fit at 199 mm relative to gravity | 119% | 119% |
 
@@ -88,7 +88,7 @@ The [residual curves](vertical-balance.plot.json) compare the two settings
 with 100% and 120% of neutral-wrist unloaded gravity. Heights are
 130–199 mm above the pivot, 1.73 seconds end to end at
 300 rpm. Verify motor torque at speed. Peak lift return moment about the
-rear web edge is about 78 N·m. The lift spring reaches about 290 mm long
+rear web edge is about 77 N·m. The lift spring reaches about 290 mm long
 in a 12 mm envelope. Confirm allowable extension, fatigue, preload and
 hook strength before committing to this arrangement. The assisting moments
 are independent. A payload does not scale them equally.
@@ -128,7 +128,7 @@ separate joint limits can still overshoot during impacts.
 
 ### Impact sizing
 
-A 4° grid of closed model poses at neutral wrist, using the diagonal of
+A 4° grid of the earlier 146 mm offset model at neutral wrist, using the diagonal of
 the joint inertia matrix with other joints held, gave the following
 approximate maxima. The crank column assumes lift held. It has the same
 inertia as flexion under that assumption.

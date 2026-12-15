@@ -29,7 +29,7 @@ class PartsTest(unittest.TestCase):
         with tempfile.NamedTemporaryFile("w", suffix=".toml", delete=False) as file:
             file.write(text)
         arm = spec.load(Path(file.name))
-        with self.assertRaisesRegex(SpecError, "leave .* mm for a 406.6 mm tube"):
+        with self.assertRaisesRegex(SpecError, "leave .* mm for a 422.6 mm tube"):
             parts.solids(arm, arm.links["forearm"])
 
     def test_motor_lumps_keep_their_mass(self):
@@ -397,4 +397,4 @@ class PartsTest(unittest.TestCase):
         self.assertGreater(shoulder, ARM.motors["gim8108"].continuous)
         self.assertLess(shoulder, ARM.motors["gim8108"].peak)
         self.assertLess(elbow, ARM.motors["gim8108"].continuous)
-        self.assertTrue(math.isclose(shoulder, 11.024, abs_tol=0.01))
+        self.assertTrue(math.isclose(shoulder, 10.793, abs_tol=0.01))

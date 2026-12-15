@@ -96,6 +96,14 @@ class CadTest(unittest.TestCase):
             for step in cad.script(ARM)["commands"]
             if " clamp hole " in step["params"].get("name", "")
         ]
+        core = [cut for cut in cuts if cut["targets"] == ["elbow_hub.fork_elbow_core"]]
+        self.assertEqual(len(core), 4)
+        for cut in core:
+            self.assertEqual(cut["radius"], 2.35)
+            self.assertEqual(cut["height"], 55.5)
+            self.assertEqual(cut["operation"], "cut")
+            self.assertEqual(cut["axis"], "Y")
+        cuts = [cut for cut in cuts if cut not in core]
         self.assertEqual(len(cuts), 9)
         for cut in cuts:
             self.assertEqual(cut["operation"], "cut")
@@ -258,7 +266,11 @@ class CadTest(unittest.TestCase):
             bom,
         )
         self.assertIn("upper_arm tube, 516.6 mm", bom)
-        self.assertIn("| blade | 1 |", bom)
+        self.assertNotIn("blade", bom)
+        self.assertIn("| elbow_ear | 2 |", bom)
+        self.assertIn("| fork_ear_tapped | 1 |", bom)
+        self.assertIn("McMaster axle and retention unresolved", bom)
+        self.assertIn("70 mm overall", bom)
         self.assertIn("| shoulder_plate | 1 |", bom)
         self.assertIn("counterbore Ø6 × 1.5", bom)
         self.assertNotIn("saddle", bom)
@@ -272,18 +284,15 @@ class CadTest(unittest.TestCase):
         self.assertIn("| bolt m6_csk x 0.012 | 6 | 6 crank bridge, flush |", bom)
         self.assertIn("countersink the outer face", bom)
         self.assertNotIn("under heads", bom)
-        self.assertIn("35 + 0.3 + 0.5 | 35.823 | 0.023", bom)
-        self.assertIn("14 + 0.2 + 0.5 | 14.737 | 0.037", bom)
-        self.assertIn("| spacer m3 x 0.035 | 8 |", bom)
-        self.assertIn("| spacer m3 x 0.014 | 6 |", bom)
-        self.assertIn("| shim m3_0p2 | 6 |", bom)
-        self.assertIn("| shim m3_0p3 | 8 |", bom)
-        self.assertIn("| shim m3_0p5 | 14 |", bom)
+        self.assertIn("94669A311", bom)
+        self.assertIn("36.042 mm chord (0.042 mm gap)", bom)
+        self.assertIn("| spacer m3 x 0.018 | 34 |", bom)
+        self.assertNotIn("shim m3_", bom)
         self.assertIn("| bolt m3 x 0.055 | 8 |", bom)
         self.assertIn("| bolt m3 x 0.065 | 7 | 3 upper_arm shoulder", bom)
         self.assertIn("standoff m6 x 0.100 | 3 | 3 crank bridge, trim to 97 mm", bom)
-        self.assertIn("fork A plate, trim to 7 mm", bom)
-        self.assertIn("fork B plate, trim to 29 mm", bom)
+        self.assertIn("fork B head, trim to 6 mm", bom)
+        self.assertIn("fork B plate, trim to 25 mm", bom)
         self.assertIn("| bearing 688 |", bom)
         for hand in ("RH", "LH"):
             self.assertIn(f"| POS6 male steel M6 × 1 {hand} | 4 |", bom)

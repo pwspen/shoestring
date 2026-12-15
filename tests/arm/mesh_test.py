@@ -78,6 +78,27 @@ class PlacedTest(unittest.TestCase):
 
 
 class BodyTest(unittest.TestCase):
+    def test_fork_clears_both_fixed_ears_and_their_fasteners(self):
+        bodies, _ = parts.assembly(ARM, closed=True)
+        span = ARM.links["upper_arm"].length
+        fixed = mf.Manifold.batch_boolean(
+            [
+                mesh._solid(s).translate((-span, 0, 0))
+                for s in bodies["upper_arm"]
+                if s.name.startswith("elbow_") or s.name == "tube"
+            ],
+            mf.OpType.Add,
+        )
+        fork = mf.Manifold.batch_boolean(
+            [mesh._solid(s) for s in bodies["elbow_hub"]], mf.OpType.Add
+        )
+        self.assertGreater(fork.volume(), 0)
+        self.assertGreater(fixed.volume(), 0)
+        lo, hi = ARM.joints[ARM.index["elbow_flex"]].range
+        for degrees in range(int(lo), int(hi) + 1):
+            overlap = fixed ^ fork.rotate((0, degrees, 0))
+            self.assertLess(overlap.volume(), 1e-12, degrees)
+
     def test_bodies_fuse_closed_within_their_solids(self):
         bodies, _ = parts.assembly(ARM, closed=True)
         for name, solids in bodies.items():

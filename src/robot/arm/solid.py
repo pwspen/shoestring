@@ -29,18 +29,20 @@ class Solid:
     printed: bool = False  # a PETG part to export for printing
 
     cross_holes: tuple[
-        tuple[float, float], ...
-    ] = ()  # x, radius through both walls along y
+        tuple[float, float, float], ...
+    ] = ()  # body-frame x, z, radius through the solid along y
 
     @property
     def volume(self) -> float:
         if self.shape == "box":
-            return math.prod(self.size)
+            return math.prod(self.size) - self.size[1] * sum(
+                math.pi * r**2 for _, _, r in self.cross_holes
+            )
         outer, inner, length = self._round
         volume = math.pi * (outer**2 - inner**2) * length
         # Wall depth grows slightly away from the crown. Average the
         # quadratic term of sqrt(R²-z²) across each small drill circle.
-        for _, r in self.cross_holes:
+        for _, _, r in self.cross_holes:
             volume -= (
                 2 * math.pi * r**2 * (outer - inner) * (1 + r**2 / (8 * outer * inner))
             )

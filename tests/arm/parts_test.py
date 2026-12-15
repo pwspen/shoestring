@@ -13,7 +13,7 @@ class PartsTest(unittest.TestCase):
         tube = next(
             s for s in parts.solids(ARM, ARM.links["upper_arm"]) if s.name == "tube"
         )
-        # 6061, 1.5 x 0.035 in, 516.6 mm from the rear cut to the tongue.
+        # 6061, 1.5 x 0.035 in, 516.6 mm from the rear cut to the elbow clamp.
         self.assertAlmostEqual(tube.mass, 0.145, places=3)
         self.assertEqual(tube.inertia[1], tube.inertia[2])
         self.assertLess(tube.inertia[0], tube.inertia[1])
@@ -76,8 +76,8 @@ class PartsTest(unittest.TestCase):
         self.assertFalse(any(s.printed for s in bodies["upper_arm"]))
         for link, prefix, clamp in (
             ("upper_arm", "shoulder_strap", L.shoulder),
-            ("upper_arm", "tongue_strap", L.blade),
-            ("forearm", "yoke_yoke", L.yoke),
+            ("upper_arm", "elbow_ear", L.end_clamp),
+            ("forearm", "yoke_yoke", L.end_clamp),
         ):
             for sign in ("+", "-"):
                 part = next(s for s in bodies[link] if s.name == prefix + sign)
@@ -90,18 +90,17 @@ class PartsTest(unittest.TestCase):
         self.assertEqual([round(1000 * u) for u in L.shoulder.stations], [-24, 24, 42])
         self.assertAlmostEqual(L.shoulder.stations[-1], ARM.arm.lift_anchor)
         self.assertAlmostEqual(L.shoulder.bolt, 0.065)
-        self.assertEqual(L.blade.stations, L.yoke.stations)
-        self.assertAlmostEqual(L.yoke.bolt, 0.055)
-        self.assertEqual(L.yoke.bolt, L.blade.bolt)
+        self.assertAlmostEqual(L.end_clamp.bolt, 0.055)
 
-    def test_clamp_hardware_tracks_both_tube_walls_and_blade(self):
+    def test_clamp_hardware_tracks_both_tube_walls(self):
         L = hubs.layout(ARM)
         bodies, _ = parts.assembly(ARM, closed=True)
         for link, count in (("upper_arm", 6), ("forearm", 3)):
             solids = bodies[link]
             tube = solids[0]
             self.assertEqual(len(tube.cross_holes), count)
-            for x, r in tube.cross_holes:
+            for x, z, r in tube.cross_holes:
+                self.assertEqual(z, 0)
                 self.assertAlmostEqual(r, 0.0017)
                 self.assertLess(abs(x - tube.at[0]) + r, tube.size[2] / 2)
                 row = [s for s in solids if s.at[0] == x and "hardware" in s.name]
@@ -116,15 +115,11 @@ class PartsTest(unittest.TestCase):
                     shank.at[1] - shank.size[1] / 2, nut.at[1] - nut.size[2] / 2
                 )
                 supports = [s for s in row if "_support" in s.name]
-                split = shank.name.startswith("tongue")
-                self.assertEqual(len(supports), 2 if split else 1)
+                self.assertEqual(len(supports), 2)
                 for pack in supports:
                     rim = abs(pack.at[1]) + pack.size[2] / 2
                     self.assertLessEqual(math.hypot(rim, pack.size[0]), L.inner)
-                    if split:
-                        self.assertAlmostEqual(
-                            abs(pack.at[1]) - pack.size[2] / 2, L.t / 2
-                        )
+                    self.assertAlmostEqual(abs(pack.at[1]), pack.size[2] / 2)
 
     def test_lift_strap_refuses_trapped_screw_heads(self):
         for clearance in (0.0055, 0.014):
@@ -135,18 +130,13 @@ class PartsTest(unittest.TestCase):
     def test_crush_stacks_fit_the_chord_not_the_diameter(self):
         c, L = catalog.load(), hubs.layout(ARM)
         chord = 2 * math.sqrt(L.inner**2 - (c.spacers["m3"].outer / 2) ** 2)
-        self.assertEqual(L.shoulder.support, L.yoke.support)
-        for pack, expected, room in (
-            (L.shoulder.support, 0.0358, chord),
-            (L.blade.support, 0.0147, (chord - L.t) / 2),
-        ):
-            self.assertAlmostEqual(pack.available, room)
-            self.assertAlmostEqual(
-                pack.spacer + sum(c.shims[k].thickness for k in pack.shims), expected
-            )
-            self.assertAlmostEqual(pack.length, expected)
-            self.assertLessEqual(pack.length, room)
-            self.assertLess(room - pack.length, ARM.tube.crush_gap)
+        self.assertEqual(L.shoulder.support, L.end_clamp.support)
+        pack = L.end_clamp.support
+        self.assertAlmostEqual(pack.available, chord)
+        self.assertAlmostEqual(pack.length, 0.036)
+        self.assertAlmostEqual(chord - pack.length, 0.000042165, places=8)
+        with self.assertRaisesRegex(SpecError, "crush stack"):
+            hubs.crush_stack(c, L.inner - 0.00003, ARM.tube.crush_gap)
         with self.assertRaisesRegex(SpecError, "crush stack"):
             hubs.crush_stack(c, L.inner, 0.00001)
 
@@ -178,11 +168,35 @@ class PartsTest(unittest.TestCase):
         self.assertGreater(L.ring_y, ARM.tube.outer / 2 + 2 * L.t)
         self.assertLess(L.ring_y + 0.007, L.lift_face)
         self.assertAlmostEqual(L.ring_y, L.bridge + L.crank_y)
-        # The blade fits the bore corner to corner and its tongue takes an 8 mm pin.
-        self.assertLess(math.hypot(L.blade_h / 2, L.t / 2), L.inner)
-        self.assertEqual(L.tongue, 0.012)
-        self.assertEqual(len(L.blade.stations), 3)
+        self.assertAlmostEqual(L.fork_inner - L.outer - L.t, 0.0016)
+        self.assertEqual(len(L.end_clamp.stations), 3)
         self.assertLess(L.core_x[1], ARM.arm.socket)
+
+    def test_core_sleeves_span_both_ears_and_clear_the_print(self):
+        L = hubs.layout(ARM)
+        fork = parts.solids(ARM, ARM.links["elbow_hub"])
+        core = next(s for s in fork if s.printed)
+        self.assertAlmostEqual(core.size[1], 0.0535)
+        self.assertAlmostEqual(L.core_bolt - 2 * L.fork_inner - L.t, 0.00465)
+        self.assertEqual(len(core.cross_holes), 4)
+        for x, z, r in core.cross_holes:
+            sleeves = [s for s in fork if "_support" in s.name and s.at[::2] == (x, z)]
+            self.assertEqual(len(sleeves), 3)
+            for i, sleeve in enumerate(sleeves):
+                self.assertAlmostEqual(sleeve.at[1], (i - 1) * 0.018)
+                self.assertAlmostEqual(r - sleeve.size[0], 0.0001)
+                self.assertAlmostEqual(sleeve.size[2], 0.018)
+            self.assertAlmostEqual(
+                sleeves[-1].at[1] + sleeves[-1].size[2] / 2, L.fork_inner
+            )
+        for tapped in (True, False):
+            holes = hubs.fork_sheet(ARM, L, tapped=tapped).holes[-4:]
+            self.assertEqual(
+                [h.at for h in holes], [(x, z) for x, z, _ in core.cross_holes]
+            )
+            self.assertTrue(
+                all(h.kind == ("tap" if tapped else "clearance") for h in holes)
+            )
 
     def test_discs_reach_both_bosses_and_screws_fit(self):
         layout = hubs.layout(ARM)
@@ -330,4 +344,4 @@ class PartsTest(unittest.TestCase):
         self.assertGreater(shoulder, elbow)
         self.assertLess(shoulder, ARM.motors["gim8108"].continuous)
         self.assertLess(elbow, ARM.motors["gim8108"].continuous)
-        self.assertTrue(math.isclose(shoulder, 7.400, abs_tol=0.01))
+        self.assertTrue(math.isclose(shoulder, 7.188, abs_tol=0.01))

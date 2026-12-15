@@ -142,15 +142,20 @@ def _solid_steps(body: str, solid: parts.Solid, origin: Vec) -> list[dict]:
     if solid.shape == "box":
         x, y, z = _mm(solid.size)
         params = {"length": x, "width": y, "height": z, "center": _mm(centre)}
-        return [{"command": "solid.box", "params": params | common}]
-    outer, inner, length = solid._round
-    steps = [{"command": "solid.cylinder", "params": cylinder(outer, length) | common}]
-    if inner:
-        bore = cylinder(inner, length + 0.002)
-        bore |= {"operation": "cut", "targets": [body], "name": f"{body} bore"}
-        steps.append({"command": "solid.cylinder", "params": bore})
-    for i, (x, radius) in enumerate(solid.cross_holes):
-        base = parts.add(origin, (x, -outer - 0.001, 0.0))
+        steps = [{"command": "solid.box", "params": params | common}]
+        depth = solid.size[1]
+    else:
+        outer, inner, length = solid._round
+        steps = [
+            {"command": "solid.cylinder", "params": cylinder(outer, length) | common}
+        ]
+        if inner:
+            bore = cylinder(inner, length + 0.002)
+            bore |= {"operation": "cut", "targets": [body], "name": f"{body} bore"}
+            steps.append({"command": "solid.cylinder", "params": bore})
+        depth = outer * 2
+    for i, (x, z, radius) in enumerate(solid.cross_holes):
+        base = parts.add(origin, (x, solid.at[1] - depth / 2 - 0.001, z))
         steps.append(
             {
                 "command": "solid.cylinder",
@@ -158,7 +163,7 @@ def _solid_steps(body: str, solid: parts.Solid, origin: Vec) -> list[dict]:
                     "name": f"{body} clamp hole {i}",
                     "base": _mm(base),
                     "axis": "Y",
-                    "height": round((2 * outer + 0.002) * MM, 3),
+                    "height": round((depth + 0.002) * MM, 3),
                     "radius": round(radius * MM, 5),
                     "operation": "cut",
                     "targets": [body],
@@ -356,25 +361,29 @@ def bom(arm: Arm) -> str:
             lines.append(f"- {name} tube, {length * MM:g} mm finished length")
     layout, stock = hubs.layout(arm), catalog.load()
     sleeve = stock.spacers["m3"]
+    pack = layout.end_clamp.support
     lines += [
         "",
         (
-            f"Use Ø{sleeve.bore * MM:g} × Ø{sleeve.outer * MM:g} mm aluminium sleeves and steel shims. "
-            "Measure the tube bore and stock before selecting shims. Check fit on an offcut."
+            f"Use McMaster-Carr [{sleeve.mcmaster}](https://www.mcmaster.com/{sleeve.mcmaster}/) "
+            f"aluminium sleeves, Ø{sleeve.bore * MM:g} ID × Ø{sleeve.outer * MM:g} OD × {pack.spacer * MM:g} mm."
+        ),
+        (
+            f"Two per tube bolt give {pack.length * MM:g} mm across a nominal {pack.available * MM:.3f} mm chord "
+            f"({(pack.available - pack.length) * MM:.3f} mm gap). Measure each stack and test on an offcut."
+        ),
+        (
+            f"Use {hubs.CORE_SLEEVES} per core bolt. Match the four stacks and verify clearance "
+            f"on both PETG faces after tightening ({arm.arm.core_relief * MM:g} mm nominal relief per face)."
         ),
         "",
-        "| Location | Sleeve + shims (mm) | Available (mm) | Nominal gap (mm) |",
-        "|---|---|---|---|",
+        (
+            "**HOLD elbow fabrication and ordering. McMaster axle and retention unresolved.** "
+            f"Allow Ø{stock.bearings['688'].bore * MM:g} mm through the bearings and "
+            f"Ø{arm.arm.retainer_od * MM:g} mm maximum ends within {arm.arm.elbow_span * MM:g} mm overall, centred. "
+            "Confirm fits, axial location, retention and travel before finishing either ear."
+        ),
     ]
-    for label, pack in (
-        ("Shoulder, wrist and forearm socket", layout.yoke.support),
-        ("Each side of the elbow blade", layout.blade.support),
-    ):
-        sizes = [pack.spacer, *(stock.shims[k].thickness for k in pack.shims)]
-        stack = " + ".join(f"{x * MM:g}" for x in sizes)
-        lines.append(
-            f"| {label} | {stack} | {pack.available * MM:.3f} | {(pack.available - pack.length) * MM:.3f} |"
-        )
     lines += ["", "## Bought parts", "", "| Part | Qty | Where |", "|---|---|---|"]
     totals: Counter = Counter()
     where: dict[str, list[str]] = {}

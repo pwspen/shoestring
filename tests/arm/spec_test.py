@@ -21,7 +21,7 @@ class SpecTest(unittest.TestCase):
         for joint in arm.joints:
             self.assertLess(joint.range[0], joint.range[1])
         kinds = [h.kind for link in arm.links.values() for h in link.hubs]
-        self.assertEqual(kinds, ["shoulder", "tongue", "fork", "socket", "yoke"])
+        self.assertEqual(kinds, ["shoulder", "elbow", "fork", "socket", "yoke"])
 
     def test_rejects_unknown_keys_and_wrong_types(self):
         good = spec.DEFAULT.read_text()

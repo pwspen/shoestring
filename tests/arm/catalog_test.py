@@ -26,7 +26,7 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(catalog.pick(lengths, 0.0511), 0.055)
         self.assertEqual(catalog.pick(lengths, 0.0511, at_least=False), 0.05)
         self.assertEqual(
-            catalog.nearest(CAT.spacers["m3"].lengths, 0.01499, 0.0005), 0.015
+            catalog.nearest(CAT.spacers["m3"].lengths, 0.01799, 0.0005), 0.018
         )
         with self.assertRaises(SpecError):
             catalog.pick(lengths, 1.0)

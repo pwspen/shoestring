@@ -27,13 +27,42 @@ stroke. Nominal transverse centres from the midplane are
 
 | Pair | Crank (mm) | Fork (mm) | Crank pin faces |
 |---|---:|---:|---|
-| A | 41.500 | 41.525 | inward |
-| B | 62.850 | 63.025 | outward |
+| A | 41.500 | 41.350 | inward |
+| B | 62.850 | 62.850 | outward |
 
 The CAD and solver place the balls at their individual centres and
 approximate the tube as parallel to the upper arm. The largest lateral
-offset is 0.175 mm over 510 mm (≈ 0.020°). Check the
-physical ball travel, shoulder stack tolerances and jam nut clearance.
+offset is 0.150 mm over 510 mm (≈ 0.017°). The clearance sweep bounds
+the tube across that entire offset. Check the physical ball travel,
+shoulder stack tolerances and jam nut clearance.
+
+## Axle and core
+
+**Hold fabrication and ordering.** The fixed upper-arm ears support an
+8 mm axle alongside the two moving fork bearings. No McMaster-Carr axle
+or retention set has been verified. The model reserves 70 mm overall
+centred on the joint with Ø13 mm maximum ends. The fork spans 66.7 mm,
+leaving only 1.65 mm at each end for retention. The 5.5 mm shoulder bolt
+head plus shim would enter the inner rod path. Both ends pass the rods
+at dead centre, so include clips, washers, axial float and tolerance in
+the envelope. Confirm shaft fit, anti-rotation, race location, endplay
+and removal access before finishing the Ø7.8 mm pilots together. CAD uses
+pilot diameters and estimates the envelope mass as steel.
+
+The four compression stacks use three [18 mm sleeves](arm.md#tube-clamp-fit)
+each. Match lengths and check end squareness. Finish the four PETG passages
+to Ø4.7 mm nominal. Centre the 53.5 mm print between the ears. The 0.25 mm
+nominal relief per face keeps bolt preload on the sleeves. Check remaining
+clearance after tightening, fork parallelism, bearing alignment and core
+movement under reversal. The gap allows lateral play. Resolve location
+and the roll bearing seats before relying on the core to carry load.
+
+Each sleeve has a 0.65 mm wall and 7.86 mm² section. An illustrative
+500 N per screw gives 64 MPa average compression and about 0.050 mm
+elastic shortening across 54 mm assuming E = 69 GPa. This is an estimate.
+The listing does not establish allowable preload. Confirm material yield,
+length tolerances, stack stability, thread strength and local indentation
+by measurement and load testing before choosing a torque.
 
 ## Buying and assembly
 
@@ -62,8 +91,9 @@ physical ball travel, shoulder stack tolerances and jam nut clearance.
    Check actual lengths and usable thread depth before tightening. The
    nominal 5 mm blind hole leaves 1.0 mm on the crank and 1.55 mm on the lift.
 4. Fit the fork and offset core. Use the stacks below on **each** side.
-   Trim the fork A and B plate-side sleeves from 9 to 7 mm and 30 to
-   29 mm respectively. Keep both faces square and match each pair.
+   Fork A uses the crank B stack. For fork B trim the plate-side
+   sleeve from 30 to 25 mm and the head-side sleeve from 9 to 6 mm.
+   Keep both faces square and match each pair.
    Values are millimetres along the 6 mm shoulder. Put the half-millimetre
    shims against the ball. The 9 mm inner ball is clamped between the two
    stacks. Check that tightening clamps the ball without binding the housing.
@@ -78,8 +108,8 @@ physical ball travel, shoulder stack tolerances and jam nut clearance.
 |---|---:|---:|---:|
 | Crank A | 2 + 0.5 | 0.5 | 12 |
 | Crank B | 3 + 0.5 | 3 + 0.5 | 16 |
-| Fork A | 7 + 0.5 | 3 + 0.5 | 20 |
-| Fork B | 29 | 2 | 40 |
+| Fork A | 3 + 0.5 | 3 + 0.5 | 16 |
+| Fork B | 25 | 6 | 40 |
 
 **Thread tips must finish flush** where they face a passing rod. The
 catalogue shoulder bolt has 9.5 mm of M5 thread in 6.35 mm plate.
@@ -97,10 +127,10 @@ The ideal pinned Euler load is ≈ 451 N (69 GPa, 510 mm column). Include
 spring and dynamic torque, misalignment and preload when sizing. Motor
 torque alone does not bound the internal load.
 
-**The long fork B pin needs a strength check.** A 33.5 mm cantilever carrying
-118 N gives 3.96 N·m at the ear, about 187 MPa nominal bending on a bare
+**The long fork B pin needs a strength check.** A 29.5 mm cantilever carrying
+118 N gives 3.48 N·m at the ear, about 164 MPa nominal bending on a bare
 6 mm shank. At an unsupported 4 mm thread root the same calculation gives
-≈ 630 MPa. Verify sleeve clamping, preload, aluminium thread strength,
+≈ 554 MPa. Verify sleeve clamping, preload, aluminium thread strength,
 fatigue and bending under reversal before powered testing. Do not assume
 the sleeve carries the moment without testing. The solver has rigid pins.
 
@@ -144,8 +174,9 @@ through travel.
 | Rod eye to base at 120° lift | 1.48 |
 | Rolled yoke to pan at 67° lift | 1.58 |
 | B eye to turret side | 1.80 |
-| Fork edge to strap | 1.87 |
-| Rod to elbow through-pin | 2.01 |
+| Fork to fixed ear | 1.60 |
+| Fork to elbow clamp hardware | 7.98 |
+| Rod to elbow axle ends | 2.38 |
 | Servo body to forearm tube | 2.05 |
 | B rod to turret side | 2.86 |
 | Rod to opposite pins | 3.03 |
@@ -160,8 +191,6 @@ through travel.
 At 120° lift and 15° flexion the A eye hangs below the bridge and
 crank. The hinge is 73.737 mm above the U floor and the eye needs
 63.5 cos(5°) + 9 ≈ 72.26 mm. Its clearance sets the height of the U.
-The inner rods also need room at the elbow. A 96 mm bridge with matching
-fork stacks leaves only 0.94 mm to the rolling forearm.
 
 At 67° lift the crank stop first allows 175° flexion. The yoke's rounded
 tip can pass the pan at any roll. Its wrist centre is 79.08 mm forward,

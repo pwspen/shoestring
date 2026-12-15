@@ -94,18 +94,23 @@ def _solid(s: Solid) -> mf.Manifold:
     if s.sheet:
         return _sheet(s.sheet)
     if s.shape == "box":
-        return mf.Manifold.cube(s.size, center=True).translate(s.at)
-    outer, inner, length = s._round
-    shape = mf.Manifold.cylinder(length, outer, outer, SEGMENTS, center=True)
-    if inner:  # the bore a touch longer, so it cuts clean through both ends
-        bore = mf.Manifold.cylinder(length * 1.01, inner, inner, SEGMENTS, center=True)
-        shape -= bore
-    shape = shape.rotate(TURN[s.axis]).translate(s.at)
-    for x, radius in s.cross_holes:
+        shape = mf.Manifold.cube(s.size, center=True).translate(s.at)
+        depth = s.size[1]
+    else:
+        outer, inner, length = s._round
+        shape = mf.Manifold.cylinder(length, outer, outer, SEGMENTS, center=True)
+        if inner:  # the bore a touch longer, so it cuts clean through both ends
+            bore = mf.Manifold.cylinder(
+                length * 1.01, inner, inner, SEGMENTS, center=True
+            )
+            shape -= bore
+        shape = shape.rotate(TURN[s.axis]).translate(s.at)
+        depth = 2 * outer
+    for x, z, radius in s.cross_holes:
         cutter = mf.Manifold.cylinder(
-            outer * 2.02, radius, radius, SEGMENTS, center=True
+            depth * 1.01, radius, radius, SEGMENTS, center=True
         )
-        shape -= cutter.rotate(TURN["y"]).translate((x, 0, 0))
+        shape -= cutter.rotate(TURN["y"]).translate((x, s.at[1], z))
     return shape
 
 

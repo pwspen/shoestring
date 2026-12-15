@@ -61,14 +61,14 @@ class Part:
     mass: float | None = None  # overrides the material's density
 
 
-HUB_KINDS = ("shoulder", "tongue", "yoke", "socket", "fork")
+HUB_KINDS = ("shoulder", "elbow", "yoke", "socket", "fork")
 
 
 @dataclass(frozen=True)
 class Hub:
     """What a link ends in at `x`, its joint axis along y there (hubs.py):
-    `shoulder` the blade and two ears the lift motor bolts to; `tongue` a bare
-    blade on the elbow pin; `yoke` two ears with bearings; `socket` the printed
+    `shoulder` the lift clamp and journal; `elbow` two fixed ears
+    carrying the axle; `yoke` two ears with bearings; `socket` the printed
     hub on the roll axle; `fork` the elbow hub's ears and core."""
 
     x: float
@@ -154,7 +154,11 @@ class General:
     turret_fillet: float
     sink: float  # counterbore depth on the elbow crank
     head_clearance: float  # diameter in the lift strap
-    bracket: float  # tube end to the pivot axis at a blade or yoke hub
+    elbow_span: float
+    retainer_od: float
+    core_relief: float
+    sleeve_clearance: float
+    bracket: float  # tube end to the pivot axis at an ear or yoke hub
     clamp: float  # how far a hub reaches into the tube, three bolts along it
     socket: float  # elbow axis to the forearm tube's start
     lift_anchor: float

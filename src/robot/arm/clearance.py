@@ -193,9 +193,7 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
     upper = {
         s.name: box(s, still) for s in bodies["upper_arm"] if "hardware" not in s.name
     }
-    fixed = [
-        upper[n] for n in ("tube", "shoulder_plate+", "tongue_blade", "tongue_strap+")
-    ]
+    fixed = [upper[n] for n in ("tube", "shoulder_plate+", "elbow_ear+")]
     crank = bodies["elbow_flex_crank"]
     # Bound the standoffs through both plates, including any proud heads.
     bolt = c.bolts["m6_csk"]
@@ -228,16 +226,29 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
             gaps["bridge to lift"] = min(
                 gaps.get("bridge to lift", math.inf), gap * 1000
             )
-    pivot = c.shoulder_bolts["s8"]
-    reach = L.fork_inner + L.t + c.shims["s8"].thickness + pivot.head[1]
-    pin = Envelope(
-        still + span, still, still, 0, pivot.head[0] / 2, reach, pivot.head[0] / 2
-    )
+    # Rod paths are mirrored. Project each end and every asymmetric
+    # fastener separately so a longer head on either side counts.
+    ends = [
+        replace(upper["elbow_retainer" + sign], y=abs(upper["elbow_retainer" + sign].y))
+        for sign in ("+", "-")
+    ]
+    core_hardware = [
+        box(s, -q, span)
+        for s in bodies["elbow_hub"]
+        if s.name.startswith("fork_core") and s.name.endswith("_head")
+    ]
+    elbow_clamps = [
+        replace(box(s, still), y=abs(s.at[1]))
+        for s in bodies["upper_arm"]
+        if s.name.startswith("elbow_hardware")
+        and s.name.endswith(("_head", "_nut", "_bolt"))
+    ]
     core = next(s for s in bodies["elbow_hub"] if s.name == "fork_elbow_core")
     for member in fixed:
         check("core to upper arm", box(core, -q, span), member)
-    # The strap overlaps the fork in y. Test each cut edge separately so
-    # the relief in the ear is respected. Bound a fillet by its circle.
+    # The ears overlap in side view. Check the stationary clamp hardware
+    # against the moving perimeter. Bound each fillet by its full circle.
+    gaps["fork to fixed ear"] = (L.fork_inner - L.outer - L.t) * 1000
     for segment in hubs.fork_sheet(arm, L).segments():
         if segment[0] == "line":
             _, (x0, z0), (x1, z1) = segment
@@ -247,9 +258,9 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
                 span + x * np.cos(q) + z * np.sin(q),
                 z * np.cos(q) - x * np.sin(q),
                 math.atan2(z1 - z0, x1 - x0) - q,
-                L.fork_inner,
+                L.fork_inner + L.t / 2,
                 r,
-                L.t,
+                L.t / 2,
                 0,
             )
         else:
@@ -258,12 +269,13 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
                 span + x * np.cos(q) + z * np.sin(q),
                 z * np.cos(q) - x * np.sin(q),
                 still,
-                L.fork_inner,
+                L.fork_inner + L.t / 2,
                 r,
-                L.t,
+                L.t / 2,
                 r,
             )
-        check("fork to strap", edge, upper["tongue_strap+"])
+        for clamp in elbow_clamps:
+            check("fork to elbow clamp", edge, clamp)
     # Rotate the turret into the upper-arm frame. Include the yoke at any roll.
     base = next(s for s in bodies["turret"] if s.name == "base")
     turret_angle = still - math.radians(lift)
@@ -377,8 +389,16 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
         for s in bodies[h.child]:
             b = box(s, still)
             rod = Envelope(x + b.x, z, still, y + b.y, b.hx, b.hy, b.hz, b.round)
+            # CAD draws the tube parallel to the arm. Bound its full lateral
+            # drift between the actual ball planes, including at dead centre.
+            if s.name == "rod":
+                dy = L.fork_planes[len(rods)] - y
+                rod = replace(rod, y=rod.y + dy / 2, hy=rod.hy + abs(dy) / 2)
             chain.append(rod)
-            check("rod to elbow pin", rod, pin)
+            for end in ends:
+                check("rod to elbow pin", rod, end)
+            for head in core_hardware:
+                check("rod to core screw", rod, head)
             check(f"rod to turret base at {lift:g}° lift", rod, floor)
             for target in forearm:
                 check("rod to forearm", rod, target)

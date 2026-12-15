@@ -28,6 +28,17 @@ class LinkageTest(unittest.TestCase):
         self.assertGreater(gaps["A pin to clamp"], 10)
         self.assertGreater(gaps["bridge to clamp"], 15)
 
+    def test_axle_envelope_includes_retention(self):
+        gaps = clearance.sweep(ARM)
+        self.assertAlmostEqual(gaps["fork to fixed ear"], 1.6)
+        self.assertAlmostEqual(gaps["rod to elbow pin"], 2.38125)
+        self.assertGreater(gaps["fork to elbow clamp"], 7)
+        long = replace(ARM, arm=replace(ARM.arm, elbow_span=0.0787))
+        self.assertLess(clearance.sweep(long)["rod to elbow pin"], 0)
+        short = replace(ARM, arm=replace(ARM.arm, elbow_span=0.066))
+        with self.assertRaisesRegex(spec.SpecError, "retainers"):
+            hubs.layout(short)
+
     def test_inner_eye_limits_turret_height(self):
         gaps = clearance.sweep(ARM, lift=120)
         self.assertAlmostEqual(gaps["bridge to base"], 15.987)

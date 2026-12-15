@@ -10,7 +10,6 @@ pivot, v up, metres.
 
 import math
 from dataclasses import dataclass
-from itertools import combinations_with_replacement
 
 from robot.arm import catalog as cat
 from robot.arm.sheet import Hole, Placed, Point, Sheet, circle_holes, wrap
@@ -22,7 +21,7 @@ BOSS_HOLE = 0.052
 RING_BEARING = "6808"  # the +y crank ring turns on the lift hub's journal in this
 CORE_HEIGHT = 0.05  # the elbow core's z extent
 ROLL_SPACER = 0.015  # between the roll axle's bearings
-EDGE_TURN = 2.0  # mm of clearance the fork ears keep from the upper-arm tube
+CORE_SLEEVES = 3
 
 
 def mm(*v: float) -> tuple[float, ...]:
@@ -35,47 +34,30 @@ def pt(u: float, v: float) -> tuple[float, float]:
 
 @dataclass(frozen=True)
 class CrushStack:
-    """One flat-ended sleeve and its shims, wall to wall or wall to blade."""
+    """Two identical sleeves across a tube bore."""
 
     spacer: float
-    shims: tuple[str, ...]
-    length: float
     available: float
 
+    @property
+    def length(self) -> float:
+        return 2 * self.spacer
+
     def items(self, count: int, where: str) -> list[Item]:
-        where += f", {self.length * 1000:g} mm per stack"
-        return [
-            Item(f"spacer m3 x {self.spacer:.3f}", count, where),
-            *(Item(f"shim {key}", count, where) for key in self.shims),
-        ]
+        return [Item(f"spacer m3 x {self.spacer:.3f}", 2 * count, where)]
 
 
-def crush_stack(
-    c: cat.Catalog, inner: float, gap: float, blade: float = 0
-) -> CrushStack:
-    """Fit stock to the chord at the sleeve rim. Limit loose shims to two."""
+def crush_stack(c: cat.Catalog, inner: float, gap: float) -> CrushStack:
+    """Check both rims of the common sleeve pair against the curved wall."""
     sleeve = c.spacers["m3"]
     if sleeve.outer >= 2 * inner:
         raise SpecError("M3 sleeve does not fit inside the tube")
-    chord = 2 * math.sqrt(inner**2 - (sleeve.outer / 2) ** 2)
-    available = (chord - blade) / 2 if blade else chord
-    spacer = cat.pick(sleeve.lengths, available, at_least=False)
-    sizes = [
-        key
-        for key, shim in c.shims.items()
-        if shim.bore == sleeve.bore and shim.outer == sleeve.outer
-    ]
-    best = CrushStack(spacer, (), spacer, available)
-    for n in (1, 2):
-        for keys in combinations_with_replacement(sizes, n):
-            length = spacer + sum(c.shims[key].thickness for key in keys)
-            if best.length < length <= available + 1e-12:
-                best = CrushStack(spacer, keys, length, available)
-    if available - best.length > gap + 1e-12:
-        raise SpecError(
-            f"no M3 crush stack fits {available * 1000:.3f} mm within tolerance"
-        )
-    return best
+    chord = math.sqrt((2 * inner) ** 2 - sleeve.outer**2)
+    (length,) = sleeve.lengths
+    stack = CrushStack(length, chord)
+    if not 0 <= chord - stack.length <= gap:
+        raise SpecError(f"M3 crush stack does not fit {chord * 1000:.3f} mm chord")
+    return stack
 
 
 @dataclass(frozen=True)
@@ -87,7 +69,6 @@ class TubeClamp:
     head_face: float  # +y face under the head
     bolt: float
     support: CrushStack
-    split: bool = False  # a blade splits the bore
 
     def holes(self) -> tuple[Hole, ...]:
         diameter = cat.load().bolts["m3"].clearance
@@ -101,7 +82,7 @@ class TubeClamp:
         return [
             bolt_item("m3", self.bolt, n, where),
             Item("nut m3 nyloc", n, where),
-            *self.support.items(2 * n if self.split else n, where),
+            *self.support.items(n, where),
         ]
 
 
@@ -113,15 +94,10 @@ class Layout:
     tb: float  # the bent sheet
     outer: float  # tube radius
     inner: float  # tube bore radius
-    blade_h: float  # the blade's height inside the tube
-    tongue: float  # the blade's half width where it carries the pin
     shoulder: TubeClamp
-    blade: TubeClamp
-    yoke: TubeClamp
-    fork_spacer: float  # blade face to a fork ear's inner face
+    end_clamp: TubeClamp  # elbow and wrist share the same tube drilling
     fork_inner: float  # a fork ear's inner face, |y|
     core_bolt: float
-    pin_shoulder: float  # the elbow pin
     rod_y: float  # the -y rod's plane; the +y rod mirrors it
     crank_y: float  # the -y crank plate's face toward the arm
     fork_planes: tuple[float, float]  # |y| of the two outboard balls
@@ -146,47 +122,28 @@ def layout(arm: Arm) -> Layout:
     t, tb = flat.thickness, bent.thickness
     outer, wall = tube.outer / 2, tube.wall
     inner = outer - wall
-    m3, m6 = c.bolts["m3"], c.bolts["m6"]
+    m3 = c.bolts["m3"]
     s8, b688 = c.shoulder_bolts["s8"], c.bearings["688"]
     shim = c.shims["s8"].thickness
     ball = c.rod_ends["pos6"].ball_width
     gim = c.motors["gim8108"]
     assert gim.boss and gim.output_holes
 
-    # The blade fills the bore with 0.3 mm to spare at its corners, to the mm.
-    blade_h = (
-        math.floor(2 * math.sqrt((inner - 0.0003) ** 2 - (t / 2) ** 2) * 1000) / 1000
-    )
-    pin = s8.shoulder
-    tongue = 1.5 * pin
     n = 3
     bolt_u = tuple(g.bracket + g.clamp * (2 * i + 1) / (2 * n) for i in range(n))
 
-    # Bolt grip follows the outside faces. The curved bore sets the
-    # independent support length, including both halves around a blade.
     full = crush_stack(c, inner, tube.crush_gap)
-    half = crush_stack(c, inner, tube.crush_gap, t)
 
     def clamp(
-        start: float,
-        stations: tuple[float, ...],
-        *,
-        split: bool = False,
-        lift: bool = False,
+        start: float, stations: tuple[float, ...], *, lift: bool = False
     ) -> TubeClamp:
         head_face = outer + (2 * t if lift else t)
         grip = head_face + outer + t
         return TubeClamp(
-            start,
-            stations,
-            head_face,
-            cat.pick(m3.lengths, grip + m3.nyloc),
-            half if split else full,
-            split,
+            start, stations, head_face, cat.pick(m3.lengths, grip + m3.nyloc), full
         )
 
-    blade = clamp(g.bracket, bolt_u, split=True)
-    yoke = clamp(g.bracket, bolt_u)
+    end_clamp = clamp(g.bracket, bolt_u)
     pitch = g.clamp / n
     near = g.lift_anchor - pitch
     shoulder = clamp(-near - pitch / 2, (-near, near, g.lift_anchor), lift=True)
@@ -196,15 +153,19 @@ def layout(arm: Arm) -> Layout:
     if not 0 <= g.sink < t / 2:
         raise SpecError("invalid crank counterbore depth")
 
-    # Fork ears clear the upper-arm tube as the elbow folds, so they sit at
-    # least EDGE_TURN outside it; the spacer on the pin sets that.
-    fork_spacer = cat.pick(c.spacers["m8"].lengths, outer + EDGE_TURN / 1000 - t / 2)
-    fork_inner = t / 2 + fork_spacer
-    core_bolt = cat.pick(m3.lengths, 2 * t + 2 * fork_inner + m3.nyloc)
-    pin_stack = 2 * b688.width + 2 * fork_spacer + t + shim
-    pin_shoulder = cat.pick(s8.lengths, pin_stack, at_least=False)
-    # The stack overhangs the shoulder; a jam nut must still sit on full thread.
-    assert pin_stack - pin_shoulder + m6.thin_nut <= s8.thread_length
+    # Metal sleeves set fork spacing. Tap the far ear to keep fasteners
+    # inside the two rod paths and leave at least 1.5 diameters engaged.
+    fork_inner = CORE_SLEEVES * full.spacer / 2
+    if fork_inner <= outer + t or b688.width > t:
+        raise SpecError("fork cannot clear fixed ears or house bearings")
+    if g.elbow_span <= 2 * (fork_inner + t) or g.retainer_od < b688.bore:
+        raise SpecError("elbow axle envelope must include both retainers")
+    if not 0 < g.core_relief < fork_inner or g.sleeve_clearance <= 0:
+        raise SpecError("core must clear sleeves and both ears")
+    grip = 2 * fork_inner + t
+    core_bolt = cat.pick(m3.lengths, grip + 1.5 * m3.diameter)
+    if core_bolt > grip + t:
+        raise SpecError("core screw protrudes beyond tapped ear")
 
     # The shoulder plates straddle the two rod planes. Both planes have
     # to pass OUTSIDE the elbow through-pin at their respective dead centres.
@@ -231,7 +192,7 @@ def layout(arm: Arm) -> Layout:
     assert ring_y + ring_bearing.width <= lift_face
 
     head = s8.head[1]
-    core_start = max(tongue + 0.002, d.pins[1][0] + 0.005)  # clear B pin
+    core_start = max(g.retainer_od / 2 + 0.002, d.pins[1][0] + 0.005)  # clear B pin
     first = core_start + head + shim + b688.width / 2
     axle_x = (first, first + b688.width + ROLL_SPACER)
     core_end = axle_x[1] + b688.width / 2 + ROLL_SPACER
@@ -255,8 +216,7 @@ def layout(arm: Arm) -> Layout:
     if -z >= g.shoulder_height - pan.at[2] - 2 * tb:
         raise SpecError("the turret leg fillet reaches into the bend")
     return Layout(
-        t, tb, outer, inner, blade_h, tongue, shoulder, blade, yoke,
-        fork_spacer, fork_inner, core_bolt, pin_shoulder,
+        t, tb, outer, inner, shoulder, end_clamp, fork_inner, core_bolt,
         rod_y, crank_y, (fork_planes[0],fork_planes[1]), outer_rod_y, ring_y, bridge, lift_face, elbow_face,
         (core_start, core_end), axle_x,
         journals, crank_discs, pan_bolt, pan.at[2], side_half, (x, z),
@@ -267,7 +227,7 @@ def layout(arm: Arm) -> Layout:
 class Build:
     solids: list[Solid]
     items: list[Item]
-    cross_holes: tuple[tuple[float, float], ...] = ()
+    cross_holes: tuple[tuple[float, float, float], ...] = ()
 
 
 def _sheet(name: str, placed: Placed, density: float) -> Solid:
@@ -325,25 +285,24 @@ def bolt_item(key: str, length: float, qty: int, where: str) -> Item:
     return Item(f"bolt {key} x {length:.3f}", qty, where)
 
 
-def blade_sheet(arm: Arm, L: Layout) -> Sheet:
-    """The 1/4 in plate inside a tube end, reaching to the pivot as a tongue."""
-    c = cat.load()
-    g = arm.arm
+def elbow_sheet(arm: Arm, L: Layout) -> Sheet:
+    """Identical tangent ears, match-reamed together on the pivot axis."""
+    c, g = cat.load(), arm.arm
     sheet = c.sheets[g.sheet]
-    pin = c.shoulder_bolts["s8"].shoulder
-    h, w = L.blade_h / 2, L.tongue
-    taper = g.bracket - 0.006
-    end = g.bracket + g.clamp
-    outline = (
-        (-w, -w), (-w, w), (taper, w), (g.bracket, h), (end, h),
-        (end, -h), (g.bracket, -h), (taper, -w),
-    )  # fmt: skip
-    corners = (w, w, 0.0, 0.0, 0.003, 0.003, 0.0, 0.0)
+    pilot = c.bearings["688"].bore - sheet.seat_undersize
     holes = (
-        Hole((0.0, 0.0), pin - sheet.seat_undersize, "seat", "ream 8 H7"),
-    ) + L.blade.holes()
-    return Sheet("blade", g.sheet, sheet.thickness, arm.materials[sheet.material].density, outline, corners, holes=holes,
-                 note="inside the tube end; the pin tongue reaches the pivot")  # fmt: skip
+        Hole((0.0, 0.0), pilot, "seat", "elbow axle pilot, fit pending"),
+        *L.end_clamp.holes(),
+    )
+    return Sheet(
+        "elbow_ear",
+        g.sheet,
+        sheet.thickness,
+        arm.materials[sheet.material].density,
+        *wrap(holes, g.edge),
+        holes=holes,
+        note="match ream together after axle selection",
+    )
 
 
 def plate_sheet(arm: Arm, L: Layout) -> Sheet:
@@ -457,27 +416,31 @@ def yoke_sheet(arm: Arm, L: Layout) -> Sheet:
     g = arm.arm
     sheet = c.sheets[g.sheet]
     b = c.bearings["625"]
-    end = L.yoke.stations[-1] + 0.008
+    end = L.end_clamp.stations[-1] + 0.008
     outline = (pt(-14, -14), (end, -0.014), (end, 0.014), pt(-14, 14))
     holes = (
         Hole((0.0, 0.0), c.seat(sheet, b), "seat", "ream 16 H7, 625"),
-    ) + L.yoke.holes()
+    ) + L.end_clamp.holes()
     return Sheet("yoke_ear", g.sheet, sheet.thickness, arm.materials[sheet.material].density, outline,
                  (0.014, 0.003, 0.003, 0.014), holes=holes, note="wrist pitch bearing, one each side")  # fmt: skip
 
 
-def fork_sheet(arm: Arm, L: Layout) -> Sheet:
-    c = cat.load()
-    g = arm.arm
+def core_points(arm: Arm, L: Layout) -> tuple[Point, ...]:
+    h = arm.links["elbow_hub"].end[2]
+    x0, x1 = L.core_x
+    return tuple((u, v) for u in (x0 + 0.01, x1 - 0.01) for v in (h - 0.018, h + 0.018))
+
+
+def fork_sheet(arm: Arm, L: Layout, *, tapped: bool = False) -> Sheet:
+    c, g = cat.load(), arm.arm
     sheet = c.sheets[g.sheet]
     b = c.bearings["688"]
     m3, m5 = c.bolts["m3"], c.bolts["m5"]
-    h = arm.links["elbow_hub"].end[2]
-    x0, x1 = L.core_x
     bolts = tuple(
-        Hole((u, v), m3.clearance, "clearance", "core bolt")
-        for u in (x0 + 0.01, x1 - 0.01)
-        for v in (h - 0.018, h + 0.018)
+        Hole(p, m3.tap_drill, "tap", "M3 tapped: core bolt")
+        if tapped
+        else Hole(p, m3.clearance, "clearance", "core bolt")
+        for p in core_points(arm, L)
     )
     holes = (
         Hole((0.0, 0.0), c.seat(sheet, b), "seat", "ream 16 H7, 688"),
@@ -486,8 +449,8 @@ def fork_sheet(arm: Arm, L: Layout) -> Sheet:
             for p in arm.drive.pins
         ),
     ) + bolts
-    return Sheet("fork_ear", g.sheet, sheet.thickness, arm.materials[sheet.material].density, *wrap(holes, g.edge),
-                 holes=holes, note="elbow hub ear, one each side; both rod ends outboard")  # fmt: skip
+    return Sheet("fork_ear_tapped" if tapped else "fork_ear", g.sheet, sheet.thickness, arm.materials[sheet.material].density, *wrap(holes, g.edge),
+                 holes=holes, note="-y, tap four M3 core holes" if tapped else "+y, four M3 clearance holes")  # fmt: skip
 
 
 def bridge_points(arm: Arm) -> tuple[tuple[float, float], ...]:
@@ -681,7 +644,7 @@ def jig_sheet(arm: Arm, clamp: TubeClamp, name: str) -> Sheet:
 def tooling(arm: Arm) -> list[Sheet]:
     L = layout(arm)
     return [
-        jig_sheet(arm, L.blade, "tube_jig"),
+        jig_sheet(arm, L.end_clamp, "tube_jig"),
         jig_sheet(arm, L.shoulder, "shoulder_jig"),
         turret_flat(arm, L),
     ]
@@ -722,30 +685,78 @@ def _m3_screw(prefix: str, seat: Vec, end: float, mass: float) -> list[Solid]:
     return [with_mass(head, bolt.head_mass), with_mass(shank, mass - bolt.head_mass)]
 
 
+def _sleeves(prefix: str, x: float, z: float, count: int, length: float) -> list[Solid]:
+    c = cat.load()
+    sleeve = c.spacers["m3"]
+    mass = _item_mass(c, f"spacer m3 x {length:.3f}")
+    return [
+        with_mass(
+            Solid(
+                f"{prefix}support{i}",
+                "tube",
+                (sleeve.outer / 2, sleeve.bore / 2, length),
+                (x, (i - (count - 1) / 2) * length, z),
+                "y",
+                sleeve.material,
+                0.0,
+            ),
+            mass,
+        )
+        for i in range(count)
+    ]
+
+
+def _build_core(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> None:
+    c, g = cat.load(), arm.arm
+    x_lo, x_hi = L.core_x
+    points = core_points(arm, L)
+    radius = (c.spacers["m3"].outer + g.sleeve_clearance) / 2
+    core = Solid(
+        "elbow_core",
+        "box",
+        (x_hi - x_lo, 2 * (L.fork_inner - g.core_relief), CORE_HEIGHT),
+        ((x_lo + x_hi) / 2, 0.0, arm.links["elbow_hub"].end[2]),
+        "x",
+        "petg",
+        _density(arm, "petg"),
+        printed=True,
+        cross_holes=tuple((x, z, radius) for x, z in points),
+    )
+    # Roll bearings are still lumped into the core pending the roll seat design.
+    solids.append(
+        with_mass(core, g.print_masses["elbow_core"] + 2 * c.bearings["688"].mass)
+    )
+    length = L.end_clamp.support.spacer
+    items.extend(
+        [
+            bolt_item("m3", L.core_bolt, len(points), "fork core, tap -y ear"),
+            Item(f"spacer m3 x {length:.3f}", len(points) * CORE_SLEEVES, "fork core"),
+        ]
+    )
+    face = L.fork_inner + L.t
+    for i, (x, z) in enumerate(points):
+        prefix = f"core{i}_"
+        solids.extend(_sleeves(prefix, x, z, CORE_SLEEVES, length))
+        solids.extend(
+            _m3_screw(
+                prefix,
+                (x, face, z),
+                -L.fork_inner,  # omit the thread inside the tapped ear
+                c.bolts["m3"].mass(L.core_bolt),
+            )
+        )
+
+
 def _clamp_hardware(
     clamp: TubeClamp, L: Layout, stations: tuple[float, ...]
 ) -> list[Solid]:
-    """Socket heads on +y. Each sleeve and shim pack shares a single envelope."""
+    """Socket heads on +y. Two sleeves meet at the tube midplane."""
     c = cat.load()
-    m3, sleeve = c.bolts["m3"], c.spacers["m3"]
-    stack = clamp.support
-    stack_mass = sum(i.qty * _item_mass(c, i.part) for i in stack.items(1, ""))
-    offset = (L.t + stack.length) / 2
-    centres = (-offset, offset) if clamp.split else (0.0,)
+    m3 = c.bolts["m3"]
     solids = []
     for i, x in enumerate(stations):
         prefix = f"hardware{i}_"
-        for j, y in enumerate(centres):
-            pack = Solid(
-                prefix + f"support{j}",
-                "tube",
-                (sleeve.outer / 2, sleeve.bore / 2, stack.length),
-                (x, y, 0.0),
-                "y",
-                sleeve.material,
-                0,
-            )
-            solids.append(with_mass(pack, stack_mass))
+        solids.extend(_sleeves(prefix, x, 0.0, 2, clamp.support.spacer))
         solids.extend(
             _m3_screw(
                 prefix,
@@ -792,7 +803,7 @@ def build(arm: Arm, link_name: str, hub: Hub) -> Build:
             solids.append(_sheet(prefix + suffix, _placed(part, x0, inward, y), alu))
         items.extend(clamp.items(where))
         stations = tuple(x0 + inward * u for u in clamp.stations)
-        cross_holes = tuple((x, c.bolts["m3"].clearance / 2) for x in stations)
+        cross_holes = tuple((x, 0.0, c.bolts["m3"].clearance / 2) for x in stations)
         solids.extend(_clamp_hardware(clamp, L, stations))
 
     if hub.kind == "shoulder":
@@ -822,15 +833,40 @@ def build(arm: Arm, link_name: str, hub: Hub) -> Build:
                 )
             )
 
-    elif hub.kind == "tongue":
-        blade = blade_sheet(arm, L)
-        solids.append(_sheet("blade", _placed(blade, x0, inward, -t / 2), alu))
-        strap = strap_sheet(arm, L.blade, "strap")
-        clamp_tube(L.blade, strap, strap, "strap")
+    elif hub.kind == "elbow":
+        ear = elbow_sheet(arm, L)
+        clamp_tube(L.end_clamp, ear, ear, "ear")
+        # Placeholder only. Show the pilot fit and both retention limits.
+        face = L.fork_inner + t
+        end = arm.arm.elbow_span / 2
+        steel = _density(arm, "steel")
+        solids.append(
+            Solid(
+                "axle",
+                "cylinder",
+                (ear.holes[0].diameter / 2, 2 * face, 0.0),
+                (x0, 0.0, 0.0),
+                "y",
+                "steel",
+                steel,
+            )
+        )
+        for side, sign in ((1, "+"), (-1, "-")):
+            solids.append(
+                Solid(
+                    "retainer" + sign,
+                    "cylinder",
+                    (arm.arm.retainer_od / 2, end - face, 0.0),
+                    (x0, side * (face + end) / 2, 0.0),
+                    "y",
+                    "steel",
+                    steel,
+                )
+            )
 
     elif hub.kind == "yoke":
         yoke = yoke_sheet(arm, L)
-        clamp_tube(L.yoke, yoke, yoke, "yoke")
+        clamp_tube(L.end_clamp, yoke, yoke, "yoke")
         first = len(items)
         items.append(Item("bearing 625", 2, where))
         s5 = c.shoulder_bolts["s5"]
@@ -882,53 +918,29 @@ def build(arm: Arm, link_name: str, hub: Hub) -> Build:
         m3 = c.bolts["m3"]
         clamp_bolt = cat.pick(m3.lengths, 2 * (r + m3.washer[1]) + m3.nyloc)
         items.append(bolt_item("m3", clamp_bolt, 2, where + " tube clamp"))
-        items.extend(L.yoke.support.items(2, where))
+        items.extend(L.end_clamp.support.items(2, where))
         items.append(Item("nut m3 nyloc", 2, where))
         items.append(Item("washer m3", 4, where))
         solids.append(_hardware("hardware", (g.socket, 0.0, 0.0), items, arm))
 
     elif hub.kind == "fork":
-        fork = fork_sheet(arm, L)
         for side, name in ((1, "fork+"), (-1, "fork-")):
+            fork = fork_sheet(arm, L, tapped=side < 0)
             y_lo = L.fork_inner if side > 0 else -L.fork_inner - t
             solids.append(_sheet(name, _placed(fork, x0, 1.0, y_lo), alu))
-        petg = _density(arm, "petg")
-        x_lo, x_hi = L.core_x
-        core = Solid(
-            "elbow_core",
-            "box",
-            (x_hi - x_lo, 2 * L.fork_inner, CORE_HEIGHT),
-            ((x_lo + x_hi) / 2, 0.0, link.end[2]),
-            "x",
-            "petg",
-            petg,
-            printed=True,
-        )
-        solids.append(with_mass(core, arm.arm.print_masses["elbow_core"]))
-        items.append(bolt_item("m3", L.core_bolt, 4, where + " core"))
-        items.append(Item("nut m3 nyloc", 4, where))
+            bearing = c.bearings["688"]
+            seat = Solid(
+                name + "_bearing",
+                "tube",
+                (fork.holes[0].diameter / 2, bearing.bore / 2, bearing.width),
+                (x0, y_lo + t / 2, 0.0),
+                "y",
+                "steel",
+                0.0,
+            )
+            solids.append(with_mass(seat, bearing.mass))
         items.append(Item("bearing 688", 4, where + ": 2 elbow pin, 2 roll axle"))
-        items.append(
-            Item(f"shoulder s8 x {L.pin_shoulder:.3f}", 1, where + " elbow pin")
-        )
-        items.append(Item(f"spacer m8 x {L.fork_spacer:.3f}", 2, where + " elbow pin"))
-        items.append(Item("shim s8", 2, where))
-        items.append(Item("nut m6 thin", 1, where + " elbow pin, with thread locker"))
-        # Model the pin at the cut pilot diameter until the blade is reamed.
-        bore = c.shoulder_bolts["s8"].shoulder - c.sheets[arm.arm.sheet].seat_undersize
-        axle = Solid(
-            "elbow_pin",
-            "cylinder",
-            (bore / 2, 2 * (L.fork_inner + t), 0.0),
-            (0.0, 0.0, 0.0),
-            "y",
-            "steel",
-            _density(arm, "steel"),
-        )
-        solids.append(
-            with_mass(axle, sum(it.qty * _item_mass(c, it.part) for it in items))
-        )
-
+        _build_core(arm, L, solids, items)
         pins = _rod_pins(arm, L, fork=True)
         solids.extend(pins.solids)
         items.extend(pins.items)

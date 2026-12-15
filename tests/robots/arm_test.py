@@ -3,6 +3,7 @@ import json
 import math
 import unittest
 from dataclasses import replace
+from unittest.mock import patch
 
 import numpy as np
 
@@ -60,7 +61,11 @@ class ArmSimTest(unittest.TestCase):
         bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver="featherstone")
         lift, elbow = ARM.index["shoulder_lift"], ARM.index["elbow_flex"]
         speed = ROBOT.joints[lift].actuator.speed
-        bus.goal[lift] += 1.0  # far ahead: the position loop asks for peak
+        # Isolate the motor envelope. At high speed the damped controller
+        # would already be braking, even with a large position error.
+        request = np.zeros(3)
+        request[lift] = bus.actuators[lift].peak
+        self.enterContext(patch.object(bus, "_torque_request", return_value=request))
         qd = bus.state.joint_qd.numpy()
         for fraction, expected in ((0.0, 1.0), (0.5, 0.5), (1.0, 0.0)):
             qd[lift] = fraction * speed

@@ -1,0 +1,44 @@
+# Turret motor control
+
+The simulated arm runs position and velocity feedback at every physics step.
+The three motor angles are pan, lift and **fold minus lift**. The last is
+negative crank elevation. Position error, speed, feedforward and damping all
+use this same convention. The rod drive in `ArmSim` applies the resulting
+torques to the linkage. The wrist and gripper retain their series springs.
+
+## Damping from the model
+
+`Inertia` projects the Newton bodies' kinetic energy into these three motor
+coordinates. A unit speed of each motor gives a rate at each hinge, including
+the crank, pins and lugs via `loop_q`. Sum the contributions along each
+body's tree path to get its linear and angular velocity Jacobians. Count
+each body once and add reflected joint armatures. The wrist and fingers
+are held at their current angles in this calculation. Newton includes a
+configured payload in the jaw mass, centre and inertia. Playground objects
+are external loads.
+
+At roughly 10 ms intervals the controller recomputes the 3×3 mass matrix
+M from the current pose. With equal motor stiffness K (the existing
+`sim.KP`), each eigenvector of M is a mode. A mode with inertia m gets
+damping 2ζ√(Km), with one damping ratio ζ = 1. Rotating those gains back
+gives a symmetric damping matrix D. A change of length, weight or payload
+therefore changes the gains when the simulation loads the new model.
+
+## Following a moving goal
+
+For measured motor angles q and limited targets r, the torque request is
+
+    K (r − q) + D (ṙ − q̇) + M r̈
+
+Only the derivative estimates are filtered. The position goal goes straight
+to feedback. At each send, the controller rejects above-speed slopes, takes
+the median of three slopes to ignore isolated steps and smooths velocity
+with a 40 ms time constant. Acceleration comes from the change in smoothed
+velocity. Intervals use simulation time. Duplicate timestamps or gaps of
+100 ms reset the estimate, and a held sample expires after 100 ms.
+
+Acceleration feedforward is bounded by each motor's continuous torque.
+The complete request still passes through the usual peak and speed limits.
+The balance springs remain responsible for gravity. Damping targets the
+small-motion modes near a fixed pose. Payload sag, changing inertia during
+motion, contact, saturation and elastic wrist motion can all affect tracking.

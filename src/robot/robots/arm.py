@@ -15,8 +15,16 @@ import numpy as np
 
 from robot.arm import parts, spec
 from robot.arm.model import build, loop_q
+from robot.robots.damping import (
+    JOINT_TO_MOTOR,
+    MODEL_PERIOD,
+    STALE,
+    CommandMotion,
+    Inertia,
+    damping_matrix,
+)
 from robot.robots.robot import Actuator, Extra, Joint, Play, Robot
-from robot.sim import SimBus
+from robot.sim import KP, SimBus
 
 if TYPE_CHECKING:
     import newton
@@ -91,6 +99,12 @@ class ArmSim(SimBus):
             self.arm, closed=self.closed
         )
         self._crank_torque = 0.0
+        if not self.kinematic:
+            self.inertia = Inertia(self.arm, self.model, closed=self.closed)
+            drives = self.actuators[:3]
+            self.motion = CommandMotion(np.array([a.speed for a in drives]))
+            self.continuous = np.array([a.continuous for a in drives])
+            self._update_at = 0.0
         if self.closed and not self.kinematic:
             # Each lug joint's base is its rod, whose local +X points to the lug.
             # Kamino stores its three linear reactions in the joint frame.
@@ -110,12 +124,36 @@ class ArmSim(SimBus):
         for name, angle in loop_q(self.arm, chain).items():
             q[self.dof[name]] = angle
 
+    def send(self, goal: dict[str, float]) -> dict[str, float]:
+        limited = super().send(goal)
+        if not self.kinematic:
+            self.motion.sample(self.time, JOINT_TO_MOTOR @ self.goal[:3])
+        return limited
+
+    def _torque_request(self, q: np.ndarray, spin: np.ndarray) -> np.ndarray:
+        if self.time >= self._update_at:
+            self._mass = self.inertia.matrix(self.state.body_q.numpy())
+            self._damping = damping_matrix(self._mass, KP)
+            self._update_at = self.time + MODEL_PERIOD
+
+        error = JOINT_TO_MOTOR @ (self.goal[:3] - q[:3])
+        feedback = KP * error - self._damping @ spin[:3]
+        if self.time - self.motion.time >= STALE:
+            return feedback
+        # Leave peak effort available for feedback when differentiating a
+        # noisy leader sample would otherwise demand a burst of torque.
+        accel = self._mass @ self.motion.acceleration
+        return (
+            feedback
+            + self._damping @ self.motion.velocity
+            + np.clip(accel, -self.continuous, self.continuous)
+        )
+
     def _motor_speeds(self, qd: np.ndarray) -> np.ndarray:
         """The elbow motor sits on the turret and turns the crank, which keeps
         parallel to the forearm: its speed is the fold less the lift."""
         speeds = super()._motor_speeds(qd).copy()
-        lift, elbow = self.arm.index["shoulder_lift"], self.arm.index["elbow_flex"]
-        speeds[elbow] -= qd[lift]
+        speeds[:3] = JOINT_TO_MOTOR @ qd[:3]
         return speeds
 
     def _joint_forces(self, motors: np.ndarray) -> np.ndarray:

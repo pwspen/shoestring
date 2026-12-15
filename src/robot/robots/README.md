@@ -11,7 +11,8 @@ hardware exists, a `SimBus` subclass for forces beyond the motors, where
   playground twin. Both SO models use `so_arm.py` to cache pinned URDFs and
   meshes in `~/.cache/robot/`.
 - `arm.py`: the next arm, from [arm/](../arm/README.md)'s spec and model, plus
-  its gravity springs and rod drive in the simulator. No live driver yet.
+  the [turret motor controller](damping.md), gravity springs and rod drive
+  in the simulator. No live driver yet.
 
 The [SO-101 leader](leader.md) supplies targets for the simulated arm independently
 of the physical SO-100 pair.

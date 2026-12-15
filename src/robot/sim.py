@@ -163,14 +163,20 @@ class SimBus:
         if viewer:
             viewer.set_model(self.model)
 
+    def _torque_request(self, q: np.ndarray, spin: np.ndarray) -> np.ndarray:
+        """Position feedback before the torque and speed limits."""
+        n = len(self.goal)
+        return KP * (self.goal - q[:n]) - KD * spin[:n]
+
     def _motors(self, dt: float) -> np.ndarray:
         """Each actuator's torque at its joint, in joint space."""
         q, qd = self.state.joint_q.numpy(), self.state.joint_qd.numpy()
         spin = self._motor_speeds(qd)
+        request = self._torque_request(q, spin)
         tau = np.zeros_like(self.goal)
         for i, a in enumerate(self.actuators):
             if a.stiffness is None:
-                tau[i] = KP * (self.goal[i] - q[i]) - KD * qd[i]
+                tau[i] = request[i]
                 if tau[i] * spin[i] > 0:  # back-EMF: none left at no-load speed
                     top = a.peak * max(0.0, 1.0 - abs(spin[i]) / a.speed)
                     tau[i] = min(max(tau[i], -top), top)

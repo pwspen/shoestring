@@ -311,6 +311,8 @@ class Rear:
     """Dimensions for the optional through-tube CAD study."""
 
     offset: float
+    axle_gap: float
+    first_bolt: float
     tail: float
     station: float
     bearings: tuple[float, float]

@@ -334,7 +334,11 @@ def circle_holes(
 
 
 def wrap(
-    holes: tuple[Hole, ...], edge: float, step: float = math.radians(15)
+    holes: tuple[Hole, ...],
+    edge: float,
+    step: float = math.radians(15),
+    *,
+    lands: tuple[tuple[Point, float], ...] = (),
 ) -> tuple[tuple[Point, ...], tuple[float, ...]]:
     """The outline of a rope pulled tight round the holes, and its corners.
 
@@ -344,7 +348,10 @@ def wrap(
     Each pad's arc is split into pieces of at most `step`, one rounded vertex
     each, so `Sheet.segments` gives the pads exactly; a vertex stands at most
     1 / cos(step / 2) - 1 of its radius outside them (0.9 % at 15°)."""
-    pads = list({(h.at, max(edge, h.diameter / 2 + edge / 2)) for h in holes})
+    # Additional circular lands can widen an outline without changing a bore.
+    pads = list(
+        {(h.at, max(edge, h.diameter / 2 + edge / 2)) for h in holes}.union(lands)
+    )
     pads = [
         (c, r)
         for c, r in pads

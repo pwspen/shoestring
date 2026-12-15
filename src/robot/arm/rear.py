@@ -4,13 +4,16 @@ import math
 from dataclasses import replace
 from pathlib import Path
 
-from robot.arm import cad, catalog, clearance, parts
+from robot.arm import cad, catalog, clearance, hubs, parts
 from robot.arm.spec import Arm
 
 
 def layout(arm: Arm, *, above: bool = False) -> Arm:
     """Use parallel as the CAD travel limit while the mechanical stops are absent."""
     r = arm.rear
+    arm = replace(arm, rear=replace(r, active=True, above=above))
+    frame = hubs.layout(arm)
+    upper = arm.links["upper_arm"]
     link = arm.links["forearm"]
     hub = arm.links["elbow_hub"]
     motors = tuple(replace(p, at=(r.station, *p.at[1:])) for p in link.parts)
@@ -26,13 +29,15 @@ def layout(arm: Arm, *, above: bool = False) -> Arm:
         raise ValueError("tube ends before rear servo cases")
     return replace(
         arm,
-        rear=replace(r, active=True, above=above),
         arm=replace(
             arm.arm, socket=-r.tail, roll_tie=r.tie, roll_tab=r.tab, servo_reserve=extra
         ),
         stops=replace(arm.stops, hand_guide=r.guide),
         links=arm.links
         | {
+            "upper_arm": replace(
+                upper, cut=upper.length - frame.shoulder.start - frame.elbow_clamp.start
+            ),
             "elbow_hub": replace(hub, end=(0, 0, r.offset)),
             "forearm": replace(
                 link, cut=link.length - arm.arm.bracket + r.tail, parts=motors

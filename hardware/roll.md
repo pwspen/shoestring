@@ -167,18 +167,31 @@ keep their stops and original balance settings.
 | Ear length × height (mm) | 125 × 179 | 93 × 165 | 93 × 165 |
 | Both moving ears (g) | 473 | 358 | 358 |
 | Fork assembly (g) | 970 | 749 | 749 |
-| Drive to upper arm (mm) | 4.16 | 11.68 | 63.98 |
+| Drive to upper arm (mm) | 4.16 | 2.68 | 63.83 |
 | Drive to rod cross-sleeve (mm) | 5.80 | 3.30 | 18.67 |
 
 The inside position fits below the tube between the bearings and avoids
 the extra height above. The 523 mm wrist station stays put. A single
 676.6 mm tube starts 180 mm behind the pivot. The three rotating servos
 sit 150 mm behind it with outward Ø40 × 24 mm drum and support envelopes
-at 30 g each. These allowances are new, so the modelled 7.32 kg rotating
+at 30 g each. These allowances are new, so the modelled 7.36 kg rotating
 assembly and the standard 7.60 kg have different hardware estimates.
 The pack sweeps an 82.6 mm radius, reaching 199.6 mm above the pivot.
 The highest point of the complete sweep barely changes. The gain is in
 the fork and the space along the working side of the tube.
+
+**Upper-arm clamp.** Cut the upper tube to 537 mm. Its end is 6 mm from
+the hinge centre, leaving 2 mm to the finished Ø8 shaft. Both fixed
+6.35 mm ears taper on common tangents from a Ø38.1 boss at the axle
+to a Ø13.2 pad around the last bolt. This removes the narrow neck at
+the hinge. The wider ears and tube extension add about 45 g together.
+Check the shaft fit, hole bearing stress and fatigue before fabrication.
+
+Drill 21, 39 and 57 mm from this end (27, 45 and 63 mm from the pivot).
+Keep the same three through-bolts and crush sleeves. The wrist jig's
+9 mm first station would foul the moving fork. The nearest nut now has
+1.93 mm nominal clearance through the fold. Allow for cut and hole
+tolerances, fastener projection and flex under load.
 
 **What limits the fold.** Centre the rolls and guide the hand down over
 140–155° of fold in the study, five degrees earlier than the standard
@@ -209,6 +222,6 @@ for braking and compliance, and verify the guide before hardware use.
   access are open. A 36.3 mm bore cannot directly admit the two parallel
   tangents of a 40 mm capstan. Design the redirects and check the wrist
   clamp sleeves before counting on internal tendon routing.
-- At neutral wrist the mounted lift amplitude drops to 9.50 N·m and the
+- At neutral wrist the mounted lift amplitude drops to 9.73 N·m and the
   crank terms to 1.09 cos(φ) − 1.58 sin(φ) N·m with the motor inside.
   Retune the springs and eye phase before adopting the layout.

@@ -82,7 +82,8 @@ class Layout:
     outer: float  # tube radius
     inner: float  # tube bore radius
     shoulder: TubeClamp
-    end_clamp: TubeClamp  # elbow and wrist share the same tube drilling
+    end_clamp: TubeClamp  # wrist and standard elbow drilling
+    elbow_clamp: TubeClamp
     fork_inner: float  # a fork ear's inner face, |y|
     core_bolt: float
     rod_y: float  # the -y rod's plane; the +y rod mirrors it
@@ -130,6 +131,15 @@ def layout(arm: Arm) -> Layout:
 
     end_clamp = clamp(g.bracket, bolt_u)
     pitch = g.clamp / n
+    elbow_clamp = end_clamp
+    if arm.rear.active:
+        start = b688.bore / 2 + arm.rear.axle_gap
+        first = arm.rear.first_bolt
+        if arm.rear.axle_gap <= 0 or first - start < g.edge:
+            raise SpecError(
+                "elbow tube must clear the shaft and retain the first bolt land"
+            )
+        elbow_clamp = clamp(start, tuple(first + i * pitch for i in range(n)))
     near = g.lift_anchor - pitch
     shoulder = clamp(-near - pitch / 2, (-near, near, g.lift_anchor), lift=True)
     journal_r = c.bearings[RING_BEARING].bore / 2
@@ -206,7 +216,7 @@ def layout(arm: Arm) -> Layout:
     if -z >= g.shoulder_height - pan.at[2] - 2 * tb:
         raise SpecError("the turret leg fillet reaches into the bend")
     return Layout(
-        t, tb, outer, inner, shoulder, end_clamp, fork_inner, core_bolt,
+        t, tb, outer, inner, shoulder, end_clamp, elbow_clamp, fork_inner, core_bolt,
         rod_y, crank_y, (fork_planes[0],fork_planes[1]), outer_rod_y, ring_y, bridge, lift_face, elbow_face,
         (core_start, core_end), axle_x,
         journals, crank_discs, pan.at[2], side_half, (x, z),
@@ -295,7 +305,7 @@ def elbow_sheet(arm: Arm, L: Layout) -> Sheet:
     pilot = c.bearings["688"].bore - sheet.seat_undersize
     holes = (
         Hole((0.0, 0.0), pilot, "seat", "elbow axle pilot, fit pending"),
-        *L.end_clamp.holes(),
+        *L.elbow_clamp.holes(),
     )
     if arm.rear.active:
         return Sheet(
@@ -303,15 +313,16 @@ def elbow_sheet(arm: Arm, L: Layout) -> Sheet:
             g.sheet,
             sheet.thickness,
             arm.materials[sheet.material].density,
-            *wrap(holes, g.edge),
+            # Tangents from a tube-diameter boss to the last bolt pad.
+            *wrap(holes, g.edge, lands=((holes[0].at, L.outer),)),
             holes=holes,
         )
 
     # The ear is turned over about its local vertical when placed.
     top, bottom = elbow_faces(arm)
     inner, outer = arm.stops.elbow
-    end = L.end_clamp.stations[-1] + g.edge
-    neck = L.end_clamp.stations[0]
+    end = L.elbow_clamp.stations[-1] + g.edge
+    neck = L.elbow_clamp.stations[0]
 
     def face(r: float, a: float) -> Point:
         x, z = radial(r, a)
@@ -506,11 +517,11 @@ def fork_sheet(arm: Arm, L: Layout, *, tapped: bool = False) -> Sheet:
     if arm.rear.active:
         height = arm.links["elbow_hub"].end[2]
         lands = tuple(
-            Hole((x, height + side * g.roll_tab / 2), 0)
+            ((x, height + side * g.roll_tab / 2), g.edge)
             for x in L.axle_x
             for side in (-1, 1)
         )
-    outline = wrap(holes + bolts + lands, g.edge)
+    outline = wrap(holes + bolts, g.edge, lands=lands)
     if not arm.rear.active:
         holes += dog_holes(arm)
     holes += bolts
@@ -1478,7 +1489,7 @@ def build(arm: Arm, link_name: str, hub: Hub, *, mounted: bool = False) -> Build
 
     elif hub.kind == "elbow":
         ear = elbow_sheet(arm, L)
-        clamp_tube(L.end_clamp, ear, ear, "ear")
+        clamp_tube(L.elbow_clamp, ear, ear, "ear")
         # Placeholder only. Show the pilot fit and both retention limits.
         face = L.fork_inner + t
         end = arm.arm.elbow_span / 2

@@ -251,19 +251,27 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
         for s in bodies["elbow_hub"]
         if s.name.startswith("fork_roll_") or s.name.endswith("_support")
     ]
-    for member in fixed + elbow_clamps:
-        for element in core:
-            check("core to upper arm", element, member)
+    ear = next(s.sheet for s in bodies["upper_arm"] if s.name == "elbow_ear+")
+    assert ear
+    polygon = [ear.to_plane(p) for p in ear.sheet.outline]
+    # A bounding box adds corners outside the round boss. Project the
+    # circumscribed ear polygon onto the fork's vertical axis at each fold.
+    # Its highest point bounds the whole ear, including the tangent arcs.
+    sine, cosine = np.sin(q), np.cos(q)
+    ear_top = np.maximum.reduce([(x - span) * sine + z * cosine for x, z in polygon])
+    for element in core:
+        bottom = (element.x - span) * sine + element.z * cosine - element.hz
+        gap = max(element.gap(upper["elbow_ear+"]), float((bottom - ear_top).min()))
+        key = "core to upper arm"
+        gaps[key] = min(gaps.get(key, math.inf), gap * 1000)
+        for member in fixed[:-1] + elbow_clamps:
+            check(key, element, member)
     for sleeve in bodies["elbow_hub"]:
         if sleeve.name.endswith("_cross"):
             tie = _solid_envelope(sleeve, -q, span)
             for element in core:
                 check("fork sleeve to core", tie, element)
-            # The flared stop ear occupies only a triangle of its bounding
-            # box. Check the circular tie against each actual straight edge.
-            ear = next(s.sheet for s in bodies["upper_arm"] if s.name == "elbow_ear+")
-            assert ear
-            polygon = [ear.to_plane(p) for p in ear.sheet.outline]
+            # Check each circular tie against the same polygon.
             distances = []
             inside = np.zeros_like(q, dtype=bool)
             for (x, z), (u, v) in zip(polygon, polygon[1:] + polygon[:1], strict=True):

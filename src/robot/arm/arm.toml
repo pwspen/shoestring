@@ -295,6 +295,8 @@ angle_length = 0.017
 
 [rear] # CAD packaging study only. All fits, masses and positions provisional.
 offset = 0.117
+axle_gap = 0.002 # radial clearance from square tube cut to finished shaft
+first_bolt = 0.027 # from pivot, keep projecting nuts clear of the fork
 tail = 0.180
 station = -0.150
 bearings = [-0.036, 0.009175] # 6808 centres, front plate doubles as servo saddle

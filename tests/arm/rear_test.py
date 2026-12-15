@@ -2,6 +2,7 @@
 
 import math
 import unittest
+from dataclasses import replace
 from itertools import combinations
 
 from robot.arm import clearance, hubs, mesh, parts, rear, spec
@@ -30,6 +31,33 @@ class RearTest(unittest.TestCase):
         )
         for p in ARM.links["forearm"].parts:
             self.assertEqual(p.at[0], ARM.rear.station)
+
+    def test_upper_tube_and_tangent_ears(self):
+        frame = hubs.layout(ARM)
+        upper = ARM.links["upper_arm"]
+        tube = parts.solids(ARM, upper)[0]
+        end = tube.at[0] + tube.size[2] / 2
+        self.assertAlmostEqual(upper.length - end, 0.006)
+        self.assertAlmostEqual(upper.cut, 0.537)
+        self.assertEqual(len(tube.cross_holes), 6)
+        for (x, _, _), station in zip(
+            tube.cross_holes[-3:], frame.elbow_clamp.stations, strict=True
+        ):
+            self.assertAlmostEqual(upper.length - x, station)
+        ear = hubs.elbow_sheet(ARM, frame)
+        arcs = [s for s in ear.segments() if s[0] == "arc"]
+        self.assertEqual(len(arcs), 2)
+        self.assertEqual(sorted(s[2] for s in arcs), [ARM.arm.edge, frame.outer])
+        self.assertEqual(len(ear.holes), 4)
+        self.assertEqual(frame.end_clamp, hubs.layout(BASE).end_clamp)
+
+    def test_clamp_hardware_clears_fork(self):
+        gaps = clearance.sweep(ARM)
+        self.assertGreater(gaps["core to upper arm"], 2.6)
+        self.assertGreater(gaps["fork to elbow clamp"], 1.9)
+        # Copying the wrist jig's 9 mm inset puts the nyloc in the fork.
+        close = replace(BASE, rear=replace(BASE.rear, first_bolt=0.015))
+        self.assertLess(clearance.sweep(rear.layout(close))["fork to elbow clamp"], 0)
 
     def test_packaging_and_roll(self):
         for above in (False, True):

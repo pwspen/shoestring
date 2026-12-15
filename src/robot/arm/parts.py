@@ -41,9 +41,11 @@ def solids(arm: Arm, link: Link, *, mounted: bool = False) -> list[Solid]:
         start, end = link.hubs
         reach = {"socket": g.socket}
         if start.kind == "shoulder":
-            reach["shoulder"] = hubs.layout(arm).shoulder.start
+            layout = hubs.layout(arm)
+            reach["shoulder"] = layout.shoulder.start
+            reach["elbow"] = layout.elbow_clamp.start
         x0 = start.x + reach.get(start.kind, g.bracket)
-        x1 = end.x - g.bracket
+        x1 = end.x - reach.get(end.kind, g.bracket)
         length = link.cut or tube.length
         if abs(x1 - x0 - length) > 1e-6:
             raise SpecError(

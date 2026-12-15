@@ -2,9 +2,10 @@
 
 Run on the computer with USB access to the leader. Stop other teleoperation
 processes using its port. With the usual `ports.json` and leader calibration,
-run `uv run main sim --robot arm --leader`. The physical follower can stay
+run `uv run main sim --robot arm`. The physical follower can stay
 unplugged. The dashboard, limiter and rerun run as in the normal
-simulation. Omit the leader options for the automatic sweep.
+simulation. Add `--no-leader` for the automatic sweep without USB.
+The `demo` alias uses the same defaults. Plain `sim` still sweeps the SO-100.
 
 The leader drives the arm's full physics. The default `--solver lox`,
 Kamino's LOX backend, steps 2 ms at a time at about 0.5 ms each on an
@@ -29,7 +30,7 @@ and the LOX step costs the same at any size.
   Git worktree without that file also checks the main checkout.
 - To bypass that file, identify the leader with `uv run lerobot-find-port`
   and use `uv run main sim --robot arm --leader-port DEVICE`. Replace
-  `DEVICE` with the USB device path. A port or ID implies `--leader`.
+  `DEVICE` with the USB device path. A port or ID requires leader input.
 - The default LeRobot calibration ID is `leader`. Use `--leader-id NAME`
   for another saved calibration. LeRobot shares the SO-100 and SO-101
   leader driver and calibration directory.
@@ -65,8 +66,8 @@ uv run main sim --robot arm --cartesian --play
    twin if the leader reading varies systematically across the desk.
 3. Stop that run and use the last command for physics. The arm reading
    comes from its simulated bodies, so it can lag or differ under load or
-   when a block gets in the way. For the original joint mapping, replace
-   `--cartesian` with `--leader`.
+   when a block gets in the way. For the original joint mapping, omit
+   `--cartesian`.
 
 The plane fit uses the lowest point of the SO-101 leader's rigid handle
 and wrist assembly, updating the contact points as it estimates tilt. It rejects
@@ -128,7 +129,7 @@ the simulator keeps the requested lift and reduces elbow flexion.
 
 ## Checking alignment
 
-Run `uv run main sim --robot arm --leader --play --solver kinematic`.
+Run `uv run main sim --robot arm --play --solver kinematic`.
 Hold the calibration pose and then a few other poses. Compare the physical
 leader to the small twin first. The twin uses the measured angles before
 the big arm's limits. A consistent offset on the twin can mean the pose

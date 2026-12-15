@@ -93,14 +93,41 @@ class LeaderTest(unittest.TestCase):
             self.assertEqual(got["wrist_flex.pos"], -sign * 82)
             self.assertEqual(got["gripper.pos"], 100 if sign > 0 else 0)
 
-    def test_cli_requires_arm_and_keeps_sweep_by_default(self):
-        self.assertFalse(main.loop_args("sim", ["--robot", "arm"]).leader)
-        self.assertTrue(main.loop_args("sim", ["--robot", "arm", "--leader"]).leader)
+    def test_cli_defaults_to_leader_only_for_arm(self):
+        self.assertFalse(main.loop_args("sim", []).leader)
+        for extra in ([], ["--play"], ["--leader"]):
+            self.assertTrue(main.loop_args("sim", ["--robot", "arm", *extra]).leader)
+        self.assertFalse(
+            main.loop_args("sim", ["--robot", "arm", "--no-leader"]).leader
+        )
         # Ten 2 ms physics steps per cycle; teleop keeps its 60 Hz.
         self.assertEqual(main.loop_args("sim", ["--robot", "arm"]).fps, 50)
         self.assertEqual(main.loop_args("teleop", []).fps, 60)
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             main.loop_args("sim", ["--leader"])
+
+    def test_sweep_rejects_leader_options(self):
+        for extra in (
+            ["--leader"],
+            ["--cartesian"],
+            ["--leader-port", "test"],
+            ["--leader-id", "bench"],
+        ):
+            with (
+                self.subTest(extra=extra),
+                contextlib.redirect_stderr(io.StringIO()),
+                self.assertRaises(SystemExit),
+            ):
+                main.loop_args("sim", ["--robot", "arm", "--no-leader", *extra])
+
+    def test_missing_leader_suggests_sweep(self):
+        with (
+            mock.patch.object(
+                leader, "leader_port", side_effect=SystemExit("No saved leader.")
+            ),
+            self.assertRaisesRegex(SystemExit, r"No saved leader.\n.*--no-leader"),
+        ):
+            main.sim(main.loop_args("sim", ["--robot", "arm"]))
 
     @mock.patch.object(leader, "SO101Leader")
     def test_leader_runs_the_robots_solver_unless_one_is_given(self, create):

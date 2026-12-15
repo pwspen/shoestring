@@ -7,7 +7,8 @@ Usage:
     uv run main calibrate  # calibrate both arms (once)
     uv run main            # teleoperate, with the dashboard on the service's page
     uv run main sim        # the same loop and dashboard on a robot simulated in Newton
-    uv run main sim --robot arm --leader  # drive the simulation with an SO-101
+    uv run main sim --robot arm  # drive the simulation with an SO-101
+    uv run main sim --robot arm --no-leader  # automatic sweep without USB
     uv run main demo       # alias of sim: try the dashboard without hardware
     uv run main cad [FILE] # compile the next arm's spec to a SolidCraft script (build/arm.json)
     uv run main rerun      # the service: the rerun server runs stream to, and the dashboard
@@ -17,7 +18,7 @@ Options for teleop / sim: --robot so100|arm, --fps N (60 for teleop, 50 for sim)
     --grip-limit PCT, --rerun ADDRESS | --no-rerun, --rrd FILE (see viewer.md);
     teleop only: --grip-overshoot PCT;
     sim only: --payload KG, --solver featherstone|kamino|lox|kinematic,
-    --leader, --cartesian, --leader-port DEVICE, --leader-id ID (see robots/leader.md)
+    --leader | --no-leader, --cartesian, --leader-port DEVICE, --leader-id ID (see robots/leader.md)
 """
 
 import argparse
@@ -25,7 +26,7 @@ import csv
 import sys
 import time
 from collections.abc import Callable
-from contextlib import nullcontext
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 
@@ -138,10 +139,18 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
         "far slower; kinematic poses the joints at their goals without dynamics",
     )
     if command == "sim":
-        parser.add_argument(
+        source = parser.add_mutually_exclusive_group()
+        source.add_argument(
             "--leader",
             action="store_true",
-            help="drive --robot arm with the physical SO-101 leader from ports.json",
+            default=None,
+            help="drive the simulation with the SO-101 leader (default for --robot arm)",
+        )
+        source.add_argument(
+            "--no-leader",
+            dest="leader",
+            action="store_false",
+            help="run the automatic sweep without USB hardware",
         )
         leader_options(parser)
         parser.add_argument(
@@ -161,9 +170,14 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--supervised", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if command == "sim":
-        args.leader = bool(
-            args.cartesian or args.leader or args.leader_port or args.leader_id
-        )
+        if args.cartesian or args.leader_port is not None or args.leader_id is not None:
+            if args.leader is False:
+                parser.error(
+                    "--no-leader conflicts with --cartesian, --leader-port or --leader-id"
+                )
+            args.leader = True
+        if args.leader is None:
+            args.leader = args.robot == "arm"
         if args.leader and args.robot != "arm":
             parser.error("SO-101 input requires sim --robot arm")
     return args
@@ -267,12 +281,19 @@ def sim(args: argparse.Namespace) -> None:
     robot = robots.load(args.robot)
     if args.play and robot.play is None:
         sys.exit(f"The {robot.name} has no playground yet; try --robot arm.")
-    source = (
-        so101_targets(robot, args.leader_port, args.leader_id, cartesian=args.cartesian)
-        if args.leader
-        else nullcontext(None)
-    )
-    with source as targets:
+    with ExitStack() as stack:
+        targets = None
+        if args.leader:
+            source = so101_targets(
+                robot, args.leader_port, args.leader_id, cartesian=args.cartesian
+            )
+            try:
+                targets = stack.enter_context(source)
+            except (SystemExit, OSError, RuntimeError) as error:
+                raise SystemExit(
+                    f"{error}\nFor an automatic sweep without USB, run "
+                    "'uv run main sim --robot arm --no-leader'."
+                ) from error
         viewer = open_viewer(args)
         try:
             simulate = robot.sim or SimBus

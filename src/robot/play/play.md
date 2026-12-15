@@ -1,8 +1,8 @@
 # The playground
 
-`uv run main sim --robot arm --play` puts the simulated arm in a room. Drive it
-with the [SO-101 leader](../robots/leader.md) (`--leader`) or let the fake
-leader's sweep flail about.
+`uv run main sim --robot arm --play` puts the simulated arm in a room. The
+[SO-101 leader](../robots/leader.md) drives it by default. Add `--no-leader`
+for an automatic sweep.
 
 ## What's there
 
@@ -71,7 +71,7 @@ respective planes in mm. The Other tab plots `play/leader_mm` and
 `play/arm_mm` together. These use the rigid leader handle assembly and both
 parts of the large claw, independent of the single tip used for scoring.
 
-With `--leader`, the twin shows the [leader's measured pose](../robots/leader.md)
+With a physical leader, the twin shows the [leader's measured pose](../robots/leader.md)
 directly. Its reach includes the handle and trigger. The speed label tracks
 the fixed handle frame, so pulling the trigger alone adds no speed.
 The big arm follows the same sample through its own joint limits, load

@@ -55,7 +55,7 @@ class ContourTest(unittest.TestCase):
 
 class PlacedTest(unittest.TestCase):
     def test_sheet_lands_where_placed(self):
-        for plane in ("XZ", "XY"):
+        for plane in ("XZ", "XY", "YZ"):
             for mirror in (False, True):
                 with self.subTest(plane=plane, mirror=mirror):
                     placed = sheet.Placed(PLATE, plane, 0.03, (0.2, -0.01), mirror)

@@ -163,7 +163,7 @@ class Sheet:
 
 @dataclass(frozen=True)
 class Placed:
-    """A sheet in a link's frame: on plane "XZ" (normal +y) or "XY" (normal +z)
+    """A sheet in a link's frame: on "XZ" (+y), "YZ" (+x) or "XY" (+z)
     with its lower face at `offset` along the normal, its (0, 0) at `origin`
     in the plane's (u, v), `mirror` flipping u (the same part turned over)."""
 
@@ -182,6 +182,8 @@ class Placed:
     def to_link(self, p: Point) -> tuple[float, float, float]:
         u, v = self.to_plane(p)
         mid = self.offset + self.sheet.thickness / 2
+        if self.plane == "YZ":
+            return (mid, u, v)
         return (u, mid, v) if self.plane == "XZ" else (u, v, mid)
 
     @property
@@ -193,6 +195,8 @@ class Placed:
     def size(self) -> tuple[float, float, float]:
         lo, hi = self.sheet.bounds
         du, dv, t = hi[0] - lo[0], hi[1] - lo[1], self.sheet.thickness
+        if self.plane == "YZ":
+            return (t, du, dv)
         return (du, t, dv) if self.plane == "XZ" else (du, dv, t)
 
 

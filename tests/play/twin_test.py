@@ -121,7 +121,9 @@ class TwinTest(unittest.TestCase):
             ):
                 continue  # past the SO-101's limits: it stops short instead
             fold = angles["shoulder_lift"] - angles["elbow_flex"]
-            if fold < math.radians(arm.ARM.drive.crank_min):
+            if angles["elbow_flex"] > math.radians(arm.ARM.stops.hand_guide[0]):
+                continue  # the arm guides the hand down on deep folds
+            if fold < math.radians(arm.CUSHIONS[3].commands[0]):
                 continue  # past the crank stop: the arm stops folding instead
             pose = self.twin.from_arm(angles, 50.0)
             goals = leader.arm_targets(arm.ROBOT, pose)

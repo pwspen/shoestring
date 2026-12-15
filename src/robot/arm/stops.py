@@ -59,15 +59,23 @@ class Stop:
 
 def cushions(arm: Arm) -> tuple[Stop, ...]:
     s = arm.stops
+    start, end = s.hand_guide
+    if not start < end:
+        raise SpecError("hand guide requires increasing fold angles")
     limits = [
         arm.joints[arm.index[name]].range
         for name in ("shoulder_pan", "shoulder_lift", "elbow_flex")
     ]
     limits.append((arm.drive.crank_min, math.inf))
     out = []
-    for (a, b), (lo, hi) in zip((s.pan, s.lift, s.elbow, s.crank), limits, strict=True):
+    for (a, b), (lo, hi), pad in zip(
+        (s.pan, s.lift, s.elbow, s.crank),
+        limits,
+        (s.pad, s.pad, s.elbow_pad, s.pad),
+        strict=True,
+    ):
         # Pad occupies the inner half of the face. Its centroid lies at 1/4.
-        stroke = s.pad * s.compression
+        stroke = pad * s.compression
         if not (
             0 < stroke < a < b
             and 0 < s.compression < 1

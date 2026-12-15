@@ -145,7 +145,30 @@ class Adjuster:
 
 
 @dataclass(frozen=True)
+class RollStock:
+    bore: float
+    shaft: float
+    block: tuple[float, float, float]
+    block_mass: float
+    hub: tuple[float, float, float]
+    hub_mass: float
+    hub_tap_depth: float
+    register: tuple[float, float]
+    belt: tuple[float, float, float]
+    pinion: int
+    servo_offset: float
+    shaft_clearance: float
+    shim_od: float
+    belt_depth: float
+    pinion_mass: float
+    belt_mass: float
+    driven_mass: float
+    pack_mass: float
+
+
+@dataclass(frozen=True)
 class Catalog:
+    roll: RollStock
     adjuster: Adjuster
     bearings: dict[str, Bearing]
     bolts: dict[str, Bolt]

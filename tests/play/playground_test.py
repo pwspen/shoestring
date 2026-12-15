@@ -16,7 +16,7 @@ CENTRE = {f"{j.name}.pos": j.centre for j in arm.ROBOT.joints}
 # The forearm low over the table, sweeping through a tower as it pans.
 LOW = dict(
     CENTRE,
-    **{"shoulder_lift.pos": 10.0, "elbow_flex.pos": 60.0, "wrist_flex.pos": 30.0},
+    **{"shoulder_lift.pos": 4.0, "elbow_flex.pos": 60.0, "wrist_flex.pos": 30.0},
 )
 
 
@@ -205,7 +205,7 @@ class PlaygroundTest(unittest.TestCase):
             **{
                 "shoulder_pan.pos": 30.0,
                 "shoulder_lift.pos": 0.0,
-                "elbow_flex.pos": 15.0,  # as straight as it goes
+                "elbow_flex.pos": 17.0,  # as straight as it goes
                 "wrist_flex.pos": 15.0,
             },
         )

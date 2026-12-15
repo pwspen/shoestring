@@ -49,9 +49,14 @@ def joints(arm: spec.Arm) -> tuple[Joint, ...]:
         # The gripper spec is per included angle. Each hinge moves half
         # that far, so the same horn travel takes twice the ratio.
         ratio = j.ratio * (2 if j.name == "gripper" else 1)
+        peak, continuous = motor.peak * ratio, motor.continuous * ratio
+        if j.name == "forearm_roll":
+            stop = arm.arm.series_stiffness * ratio**2 * math.radians(arm.arm.roll_stop)
+            peak = min(peak * arm.arm.roll_efficiency, stop)
+            continuous *= arm.arm.roll_efficiency
         actuator = Actuator(
-            peak=motor.peak * ratio,
-            continuous=motor.continuous * ratio,
+            peak=peak,
+            continuous=continuous,
             speed=motor.speed / ratio,
             torque_curve=tuple(
                 (rpm * math.tau / 60 / ratio, torque * ratio)
@@ -86,7 +91,7 @@ def model(
 
 
 def limit_targets(goal: dict[str, float]) -> dict[str, float]:
-    """Keep the requested lift and stop folding at the turret leg."""
+    """Respect the crank stop and guide the hand past the base on deep folds."""
     limited = goal.copy()
     for name, cushion in zip(
         ("shoulder_pan.pos", "shoulder_lift.pos", "elbow_flex.pos"),
@@ -97,6 +102,24 @@ def limit_targets(goal: dict[str, float]) -> dict[str, float]:
         limited[name] = max(lo, min(hi, goal[name]))
     max_fold = limited["shoulder_lift.pos"] - CUSHIONS[3].commands[0]
     limited["elbow_flex.pos"] = min(limited["elbow_flex.pos"], max_fold)
+    start, end = ARM.stops.hand_guide
+    fold = limited["elbow_flex.pos"]
+    if fold > start:
+        # Shrink permitted ranges so limiting twice (leader, then bus)
+        # produces the same command as limiting once.
+        free = max(0.0, (end - fold) / (end - start))
+        for name in ("forearm_roll", "wrist_roll", "wrist_flex"):
+            target = (
+                fold - limited["shoulder_lift.pos"] - 90
+                if name == "wrist_flex"
+                else 0.0
+            )
+            lo, hi = ARM.joints[ARM.index[name]].range
+            key = name + ".pos"
+            limited[key] = max(
+                target + free * (lo - target),
+                min(target + free * (hi - target), goal[key]),
+            )
     return limited
 
 

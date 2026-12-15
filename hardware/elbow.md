@@ -6,17 +6,19 @@ and clearance checks below before ordering production parts.
 ## Layout
 
 The 510 mm shoulder-to-elbow line stays on the upper-arm tube. In the
-extended datum the forearm roll axis runs parallel to it, 60 mm higher.
-Positive flexion q folds the forearm down. Opening is 180° − q. Metal stops
-limit opening to 30° through 165°. Commands stay within 40° through 155°. The CAD script assembles the joints at zero
+extended datum the forearm roll axis runs parallel to it, 146 mm higher.
+Positive flexion q folds the forearm down. The metal stops allow 15° to 182°.
+Commands stay within 17° to 180° and the crank stop further restricts
+low lifts. See [cushion travel and impact loads](balance.md#independent-stops).
+The CAD script assembles the joints at zero
 flexion first to establish their axes. That construction pose can intersect
 the shoulder spool and is outside the operating range.
 
 The 63.5 mm crank and fork holes are identical in side view. From the ray
-pointing back along the forearm, measure 20° toward +z for A and 110° for B.
+pointing back along the forearm, measure 18° toward +z for A and 108° for B.
 Each has a left and a right rod. Their signed moment arms are
-63.5 sin(q + 20°) and 63.5 cos(q + 20°) mm. B crosses dead centre at 70°
-flexion, A at 160°. The other pair has full leverage at each crossing.
+63.5 sin(q + 18°) and 63.5 cos(q + 18°) mm. B crosses dead centre at 72°
+flexion, A at 162°. The other pair has full leverage at each crossing.
 Symmetry cancels side moments only when opposite sides share load equally.
 
 The shoulder plates have one rod on each face. At the elbow **both rods
@@ -50,13 +52,9 @@ and removal access before finishing the Ø7.8 mm pilots together. CAD uses
 pilot diameters and estimates the envelope mass as steel.
 
 Use one [54 mm sleeve](cut-jig.md) per core bolt. Match all four lengths
-and check end squareness. Finish the PETG passages to Ø8.14 mm nominal.
-Centre the 53.5 mm print between the ears. The 0.25 mm nominal relief
-per face keeps preload on the metal. Check for clearance after tightening,
-fork parallelism, bearing alignment and core movement under reversal.
-The rod stock bore gives M3 about 0.82 mm radial play. Fixture the ears
-while tightening and verify the joint resists shear without slip. Resolve
-lateral location and roll bearing seats before loading the core.
+and check end squareness. These tie the slotted ears around the two
+[tabbed roll support plates](roll.md). Check parallelism and clamp slip.
+The stock sleeve bore leaves about 0.82 mm radial clearance around M3.
 
 Each M3 core sleeve has a 1.651 mm wall and 32.61 mm² section. At an illustrative
 500 N per screw, average compression is about 15 MPa and elastic shortening
@@ -179,8 +177,10 @@ pricing and availability for the 4 mm and 0.8 mm stock separately.
 Run `uv run main cad` to check local clearances at 0.25° steps and regenerate
 the BOM, CAD script and DXFs. The check uses separating axes, a full-roll
 envelope for the yoke and servo boxes, and the mirrored side of the linkage.
-The servo faces are 56.1 mm from the tube axis and 250 mm from the elbow
-along the forearm. A closer station can hit the upper arm at full fold.
+The servo faces are 56.1 mm from the tube axis at 126.5 mm from the elbow.
+The CAD command also screens the full-roll envelope against the balance
+routes at 1° lift and flexion intervals, enclosing the independent slide
+ranges. See [drive packaging and close-in reach](roll.md).
 
 The outer (B) rod eyes lie in the plane of the turret's side plates: each
 eye's ball spans 58.35 to 67.35 mm from the midplane, the −y plate 62.04 to
@@ -188,8 +188,8 @@ eye's ball spans 58.35 to 67.35 mm from the midplane, the −y plate 62.04 to
 to the circular motor pad, so the 63.5 mm crank radius is what keeps the
 stack short. Below the motor the pad narrows to the 76 mm leg, and the
 eye runs into that neck when B points more than about 42° below
-horizontal. B points `lift − flexion + 70°`, so the spec stops the crank
-at a forearm elevation of −98° (B at −28°); the
+horizontal. B points `lift − flexion + 72°`, so the spec stops the crank
+at a forearm elevation of −98° (B at −26°); the
 simulator enforces it as a stop and the sweep checks it. The metal limit is 8° past straight down. The bridge screws are countersunk
 so the crank's flush outer faces pass at least 4.1 mm under the motor screw heads;
 proud heads would collide. On the lift side the 6808 stops 6.45 mm short
@@ -200,40 +200,41 @@ through travel.
 | Nominal sampled check | Gap (mm) |
 |---|---:|
 | Rod hardware to crank plate | 1.23 |
-| A eye to base over lift travel | 4.01 |
+| A eye to base over lift travel | 3.40 |
 | B eye to turret side | 1.80 |
 | Fork to fixed ear | 1.60 |
-| Fork to elbow clamp hardware | 7.98 |
+| Fork to elbow clamp hardware | 7.00 |
 | Rod to elbow axle ends | 2.38 |
 | Servo body to forearm tube | 2.05 |
-| B rod to turret side | 5.03 |
+| B rod to turret side | 1.20 |
 | Rod to opposite pins | 1.23 |
-| Fork tie sleeve to printed core | 1.03 |
-| Fork tie sleeves to upper arm and clamp hardware | 13.40 |
-| Crank outline to base | 6.41 |
+| Fork tie sleeve to metal core | 51.67 |
+| Fork tie sleeves to upper arm and clamp hardware | 11.57 |
+| Crank outline to base | 5.80 |
 | Bridge to shoulder mounts | 4.14 |
 | Rod to lift clamp bolts | 6.98 |
 | Bridge to lift clamp hardware | 14.27 |
-| Bridge to lift parts | 7.68 |
-| A pin to lift clamp bolts | 14.12 |
+| Bridge to lift parts | 2.84 |
+| A pin to lift clamp bolts | 9.63 |
 | Bridge to U base | 15.99 |
 
 These are bounds on selected nominal envelopes. The local checks use
 vertical lift for the returning forearm. See the [combined fold and slide
-screen](balance.md#scope-of-checks) for the new frame. At the old 175°
-fold the rolling servo pack can enter the diagonal line. Keep the separate
-crank restriction even with the reduced flexion range. Check actual
-fasteners, horn and cable paths, wrist articulation, installation height
-and flexure. The prototype hand housing overlaps the wrist carrier and
-both yoke ears. The local checks do not enforce workspace limits.
-The printed core and sockets are mass and envelope models. Verify bearing pockets and mounting details separately.
+screen](balance.md#scope-of-checks) for the new frame. Moving the pin pattern by 2° keeps the
+B rod clear past parallel. Leaving it at 20° reduces the estimated
+clearance to the turret side to 0.40 mm at the new stop. The 1.20 mm
+remaining at 18° still needs a tolerance and deflection budget.
+Check fasteners, horn and cable paths, wrist articulation and installation
+height. The hand guide assumes tracking. Moving a wrist independently
+beside the base can cause contact. The [roll drive](roll.md) still
+needs physical interfaces and retention verified.
 
 `uv run main sim --robot arm` defaults to Kamino's LOX backend, which
 closes all four rod bodies on the fork in real time; `--solver kamino` is
 its exact but slow PADMM backend. Read the rods' summed torque and its
 lever-arm split in [rerun](../src/robot/viewer.md). A single rod load
 cannot measure elbow torque across this range. Check aggregate torque near
-70° and 160° flexion. Individual reactions in redundant rigid constraints
+72° and 162° flexion. Individual reactions in redundant rigid constraints
 depend on the solver, so the split shown is the minimum-norm one, not a
 solver's. The optional Featherstone tree uses lumped masses and the same
 split of its crank torque. Neither simulation tests physical interference.

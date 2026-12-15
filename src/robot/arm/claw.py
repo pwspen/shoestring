@@ -83,6 +83,7 @@ def opposite(finger: Solid) -> Solid:
 def hand(arm: Arm) -> list[Solid]:
     c = arm.claw
     length, _, height = c.housing
+    shoulder = c.housing_start + length
     palm = arm.links["hand"].length
     half = c.offset + c.pivot
     end = palm + c.pivot
@@ -92,11 +93,21 @@ def hand(arm: Arm) -> list[Solid]:
         "",
         c.cheek,
         arm.materials["motor"].density,
-        outline=((length, -half), (end, -half), (end, half), (length, half)),
+        outline=((shoulder, -half), (end, -half), (end, half), (shoulder, half)),
         corners=(0, c.pivot, c.pivot, 0),
         holes=tuple(Hole((x, y), 2 * c.pin) for x, y, _ in pins),
     )
-    solids = [Solid("housing", "box", c.housing, (length / 2, 0, 0), "z", "motor", 1.0)]
+    solids = [
+        Solid(
+            "housing",
+            "box",
+            c.housing,
+            (c.housing_start + length / 2, 0, 0),
+            "z",
+            "motor",
+            1.0,
+        )
+    ]
     for i, at in enumerate(pins):
         solids.append(
             Solid(

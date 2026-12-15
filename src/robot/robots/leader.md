@@ -111,17 +111,21 @@ The trigger angle estimate does not enter the desk fit.
 The [SO-101 leader model](https://github.com/TheRobotStudio/SO-ARM100/blob/141aea7bcac2744d92998e30268c413202a56f96/Simulation/SO101/so101_leader_new_calib.urdf)
 defines the calibration pose. To align the upper arm, forearm, hand and jaw
 hinge, `so101.LIKE_ARM` gives these conversions (rounded to degrees here).
-The big arm copies its shoulder pan target to forearm roll, stopping at ±90°.
+The big arm copies its shoulder pan target to forearm roll, stopping at ±76°.
 Panning therefore also turns the wrist bend plane. Wrist roll still has its
 own control. The automatic sweep drives all axes independently.
 The shoulder mount also limits how far down the forearm can point.
 When lift minus flexion would fall below the [crank stop](../../../hardware/elbow.md),
 the simulator keeps the requested lift and reduces elbow flexion.
+From 145° to 160° flexion, both roll ranges narrow to zero and wrist
+flexion converges on the angle that points the hand down. The gripper
+remains independent. See [close-in work](../../../hardware/roll.md#close-in-work)
+for the reach limits and the risk of lag during a fast fold.
 
 | Joint | Big arm target for leader angle θ |
 |---|---|
 | Shoulder pan | −θ |
-| Forearm roll | −θ from shoulder pan, limited to ±90° |
+| Forearm roll | −θ from shoulder pan, limited to ±76° |
 | Shoulder lift | 76.03° − θ |
 | Elbow flex | 73.83° + θ |
 | Wrist flex | −2.21° − θ |

@@ -69,7 +69,7 @@ class BalanceTest(unittest.TestCase):
     def test_load_envelope_and_residual_at_datum(self):
         shoulder, x, z = parts.gravity_moments(ARM, mounted=True)
         for slide, low, high, peak in zip(
-            balance.slides(ARM), (-29, -98), (108, 93), (165, 74), strict=True
+            balance.slides(ARM), (-29, -98), (108, 93), (235, 121), strict=True
         ):
             for degree in range(low, high + 1):
                 q = math.radians(degree)
@@ -78,7 +78,9 @@ class BalanceTest(unittest.TestCase):
                     if low == -29
                     else x * math.cos(q) - z * math.sin(q)
                 )
-                self.assertAlmostEqual(slide.pull(q).torque, expected, delta=0.07)
+                self.assertAlmostEqual(
+                    slide.pull(q).torque, expected, delta=0.08 if low == -29 else 0.006
+                )
             for height in slide.limits:
                 slide.height = height
                 for degree in range(low, high + 1):
@@ -117,8 +119,8 @@ class BalanceTest(unittest.TestCase):
             balance.slides(ARM),
             (-29, -98),
             (108, 93),
-            (1.180, 1.196),
-            (0.42, 0.13),
+            (1.186, 1.191),
+            (0.57, 0.10),
             strict=True,
         ):
             slide.height = slide.limits[1]
@@ -136,10 +138,18 @@ class BalanceTest(unittest.TestCase):
             self.assertAlmostEqual(scale, expected, delta=0.002)
             self.assertLess(max(abs(t - scale * a) for a, t in pairs), error)
 
-    def test_transfer_in_former_problem_pose_at_zero_roll(self):
-        self.assertGreater(clearance.transfer_gap(ARM, 120, 175, ARM.arm.post), 7)
-        self.assertGreater(clearance.transfer_gap(ARM, 120, 175, 0.199), 9)
-        self.assertGreater(clearance.transfer_gap(ARM, 120, 165, 0.1995), 10)
+    def test_ring_clears_both_independent_slides_at_full_roll(self):
+        gaps = clearance.roll_balance_gaps(ARM)
+        for pair, gap in gaps.items():
+            self.assertGreater(gap, 2.4 if pair.startswith("yoke ") else 3.5, pair)
+        # Restore both the original 60 mm offset and the 250 mm station.
+        link = ARM.links["forearm"]
+        far = replace(
+            link, parts=tuple(replace(p, at=(0.25, *p.at[1:])) for p in link.parts)
+        )
+        hub = replace(ARM.links["elbow_hub"], end=(0, 0, 0.06))
+        old = replace(ARM, links=ARM.links | {"forearm": far, "elbow_hub": hub})
+        self.assertLess(clearance.roll_balance_gaps(old)["lift diagonal"], 0)
 
     def test_lowered_tab_keeps_the_existing_hardware_floor(self):
         self.assertGreater(clearance.lift_tab_gap(ARM, -47), 15)

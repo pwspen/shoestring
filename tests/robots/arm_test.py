@@ -22,6 +22,27 @@ def run(bus: ArmSim, seconds: float) -> dict[str, float]:
 
 
 class JointsTest(unittest.TestCase):
+    def test_deep_fold_guides_the_hand_once_and_keeps_jaw_control(self):
+        goal = CENTRE | {
+            "shoulder_lift.pos": 105,
+            "forearm_roll.pos": 76,
+            "wrist_roll.pos": -165,
+            "wrist_flex.pos": 82,
+            "gripper.pos": 77,
+        }
+        for fold, roll, twist, pitch in (
+            (145, 76, -165, 82),
+            (152.5, 38, -82.5, 19.75),
+            (160, 0, 0, -35),
+            (180, 0, 0, -15),
+        ):
+            limited = arm.limit_targets(goal | {"elbow_flex.pos": fold})
+            self.assertEqual(arm.limit_targets(limited), limited)
+            self.assertEqual(limited["forearm_roll.pos"], roll)
+            self.assertEqual(limited["wrist_roll.pos"], twist)
+            self.assertEqual(limited["wrist_flex.pos"], pitch)
+            self.assertEqual(limited["gripper.pos"], 77)
+
     def test_actuators_are_in_joint_space(self) -> None:
         joints = {joint.name: joint for joint in ROBOT.joints}
         lift = ARM.joints[ARM.index["shoulder_lift"]]
@@ -30,6 +51,12 @@ class JointsTest(unittest.TestCase):
             joints["shoulder_lift"].actuator.peak, motor.peak * lift.ratio
         )
         self.assertIsNone(joints["shoulder_lift"].actuator.stiffness)  # a torque motor
+        roll = joints["forearm_roll"].actuator
+        self.assertAlmostEqual(roll.continuous, 1.7658)
+        self.assertAlmostEqual(roll.speed, math.pi * 0.75, places=5)
+        self.assertAlmostEqual(
+            roll.peak, roll.stiffness * math.radians(ARM.arm.roll_stop)
+        )
         pitch = joints["wrist_flex"]
         self.assertIsNotNone(pitch.actuator.stiffness)  # behind a series spring
         self.assertAlmostEqual(pitch.to_units(math.radians(30)), 30.0)
@@ -76,7 +103,7 @@ class ArmSimTest(unittest.TestCase):
             load = bus.scalars()
             lift = load["balance_Nm/lift"]
             crank = load["balance_Nm/crank"]
-            self.assertAlmostEqual(load["residual_Nm/lift"], -0.781, delta=0.02)
+            self.assertAlmostEqual(load["residual_Nm/lift"], -1.176, delta=0.02)
             self.assertGreater(load["mast_Nm/lift"], 0)
             if bus.closed:
                 self.assertAlmostEqual(tau[1], lift, places=5)
@@ -197,8 +224,8 @@ class ArmSimTest(unittest.TestCase):
         self.assertEqual(bus.rod_torque(), bus._crank_torque)  # the tree's
 
     def test_rods_transfer_torque_at_each_dead_centre(self):
-        # Only the first crossing is still inside the mechanical limits.
-        for angle, inactive in ((90 - ARM.drive.phase, 2),):
+        # Both crossings are back inside the mechanical limits.
+        for angle, inactive in ((90 - ARM.drive.phase, 2), (180 - ARM.drive.phase, 0)):
 
             def posed(payload, closed, device, extra=None, degrees=angle):
                 fold = math.radians(degrees)
@@ -241,7 +268,8 @@ class ArmSimTest(unittest.TestCase):
         for lift, fold, permitted in (
             (0, 160, 95),  # B pin would hit the lower leg
             (60, 140, 140),
-            (90, 175, 140),  # full fold
+            (90, 175, 175),
+            (85, 182, 180),  # parallel, just clear of both cushions
             (-26, 175, 69),
         ):
             goal = CENTRE | {"shoulder_lift.pos": lift, "elbow_flex.pos": fold}

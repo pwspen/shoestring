@@ -42,6 +42,12 @@ def _sheet_steps(body: str, placed: sheet.Placed, origin: Vec) -> list[dict]:
         def to_sketch(p: tuple[float, float]) -> list[float]:
             u, v = placed.to_plane(p)
             return _mm((origin[0] + u, -(origin[2] + v)))
+    elif placed.plane == "YZ":
+        offset = origin[0] + placed.offset
+
+        def to_sketch(p: tuple[float, float]) -> list[float]:
+            u, v = placed.to_plane(p)
+            return _mm((origin[1] + u, origin[2] + v))
     else:  # XY: sketch x = X, sketch y = Y, normal +Z
         offset = origin[2] + placed.offset
 
@@ -417,8 +423,9 @@ def bom(arm: Arm) -> str:
             "The screw alone cannot centre the sleeve. Check retention and fit on an offcut."
         ),
         (
-            f"Match the four core sleeves. Finish the printed passages to Ø{(od + arm.arm.sleeve_clearance) * MM:g} mm. "
-            f"Check PETG clearance on both faces after tightening ({arm.arm.core_relief * MM:g} mm nominal relief per face)."
+            "**HOLD forearm roll and fork.** See hardware/roll.md before ordering. "
+            "Check tab fit, hub grip, bearing alignment, shim selection, plug shims and keeper, "
+            "servo mount, belt, spring and sensor interfaces. Transmission envelopes only."
         ),
         "",
         (

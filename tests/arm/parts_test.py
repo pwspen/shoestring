@@ -20,16 +20,16 @@ class PartsTest(unittest.TestCase):
 
     def test_tube_must_fit_between_its_hubs(self):
         text = spec.DEFAULT.read_text().replace(
-            "end = [0.5736, 0, 0]", "end = [0.6, 0, 0]"
+            "end = [0.523, 0, 0]", "end = [0.6, 0, 0]"
         )
-        text = text.replace("x = 0.5736", "x = 0.6")
+        text = text.replace("x = 0.523", "x = 0.6")
         import tempfile
         from pathlib import Path
 
         with tempfile.NamedTemporaryFile("w", suffix=".toml", delete=False) as file:
             file.write(text)
         arm = spec.load(Path(file.name))
-        with self.assertRaisesRegex(SpecError, "leave .* mm for a 457.2 mm tube"):
+        with self.assertRaisesRegex(SpecError, "leave .* mm for a 406.6 mm tube"):
             parts.solids(arm, arm.links["forearm"])
 
     def test_motor_lumps_keep_their_mass(self):
@@ -39,6 +39,8 @@ class PartsTest(unittest.TestCase):
         self.assertEqual(len(motors), 6)  # three GIMs, each a housing and a boss
         self.assertAlmostEqual(sum(s.mass for s in motors), 3 * 0.48, places=6)
         servos = [s for s in bodies["forearm"] if s.material == "motor"]
+        self.assertEqual(len(servos), 3)
+        servos += [s for s in bodies["elbow_hub"] if s.material == "motor"]
         self.assertEqual(len(servos), 4)
         self.assertAlmostEqual(sum(s.mass for s in servos), 4 * 0.055, places=6)
         # The lift and elbow motors face each other across the arm.
@@ -62,9 +64,13 @@ class PartsTest(unittest.TestCase):
                 self.assertGreater(part.mass, 0.003, name)
             self.assertLess(
                 part.mass,
-                {"ground": 0.7, "balance_plate": 0.43, "balance_web": 0.25}.get(
-                    name, 0.2
-                ),
+                {
+                    "fork_ear": 0.27,
+                    "fork_ear_tapped": 0.27,
+                    "ground": 0.7,
+                    "balance_plate": 0.43,
+                    "balance_web": 0.25,
+                }.get(name, 0.2),
                 name,
             )
         bodies, _ = parts.assembly(ARM, closed=True)
@@ -103,7 +109,7 @@ class PartsTest(unittest.TestCase):
     def test_clamp_hardware_tracks_both_tube_walls(self):
         L = hubs.layout(ARM)
         bodies, _ = parts.assembly(ARM, closed=True)
-        for link, count in (("upper_arm", 6), ("forearm", 3)):
+        for link, count in (("upper_arm", 6), ("forearm", 4)):
             solids = bodies[link]
             tube = solids[0]
             self.assertEqual(len(tube.cross_holes), count)
@@ -181,29 +187,41 @@ class PartsTest(unittest.TestCase):
         self.assertEqual(len(L.end_clamp.stations), 3)
         self.assertLess(L.core_x[1], ARM.arm.socket)
 
-    def test_core_sleeves_span_both_ears_and_clear_the_print(self):
+    def test_roll_blocks_and_hubs_capture_the_shaft(self):
         L = hubs.layout(ARM)
-        fork = parts.solids(ARM, ARM.links["elbow_hub"])
-        core = next(s for s in fork if s.printed)
-        self.assertAlmostEqual(core.size[1], 0.0535)
-        self.assertAlmostEqual(L.core_bolt - 2 * L.fork_inner - L.t, 0.00465)
-        self.assertEqual(len(core.cross_holes), 4)
-        for x, z, r in core.cross_holes:
-            sleeves = [s for s in fork if "_support" in s.name and s.at[::2] == (x, z)]
-            (sleeve,) = sleeves
-            self.assertEqual(sleeve.at[1], 0)
-            self.assertAlmostEqual(r - sleeve.size[0], 0.0001)
-            self.assertAlmostEqual(sleeve.size[2], 2 * L.fork_inner)
-            self.assertAlmostEqual(sleeve.size[2], 0.054)
-            self.assertAlmostEqual(2 * r, 0.0081375)
-        for tapped in (True, False):
-            holes = hubs.fork_sheet(ARM, L, tapped=tapped).holes[-4:]
+        bodies, _ = parts.assembly(ARM)
+        fork, rotor = ({s.name: s for s in bodies[k]} for k in ("elbow_hub", "forearm"))
+        self.assertFalse(any(s.printed for s in [*fork.values(), *rotor.values()]))
+        stock = catalog.load().roll
+        for i, sign in enumerate((-1, 1)):
+            block = fork[f"fork_roll_block{i}"]
+            self.assertEqual(block.sheet.sheet.holes[0].diameter, stock.bore)
+            plate = fork["fork_roll_back" if i == 0 else "fork_roll_front"]
+            self.assertEqual(plate.sheet.plane, "YZ")
             self.assertEqual(
-                [h.at for h in holes], [(x, z) for x, z, _ in core.cross_holes]
+                [h.at for h in block.sheet.sheet.holes],
+                [h.at for h in plate.sheet.sheet.holes[:5]],
             )
-            self.assertTrue(
-                all(h.kind == ("tap" if tapped else "clearance") for h in holes)
+            self.assertAlmostEqual(
+                block.at[0] - plate.at[0], sign * (block.size[0] + plate.size[0]) / 2
             )
+            shim = rotor[f"socket_shim{sign:+}"]
+            hub = rotor[f"socket_hub{sign:+}"]
+            self.assertAlmostEqual(
+                shim.at[0] - block.at[0], sign * (block.size[0] + shim.size[2]) / 2
+            )
+            self.assertAlmostEqual(
+                hub.at[0] - shim.at[0], sign * (hub.size[2] + shim.size[2]) / 2
+            )
+            slot = fork["fork_fork+"].sheet.sheet.windows[i]
+            self.assertAlmostEqual(slot.centroid[0], plate.at[0])
+            self.assertAlmostEqual(
+                slot.bounds[1][0] - slot.bounds[0][0], L.t + ARM.arm.roll_fit
+            )
+        self.assertEqual(rotor["socket_shaft"].size, (stock.bore / 2, stock.shaft, 0))
+        self.assertEqual(parts.sheets(ARM)["roll_plug"][0], ARM.arm.plug_layers)
+        self.assertAlmostEqual(L.core_bolt - 2 * L.fork_inner - L.t, 0.00465)
+        self.assertEqual(sum(s.name.endswith("_support") for s in fork.values()), 4)
 
     def test_discs_reach_both_bosses_and_screws_fit(self):
         layout = hubs.layout(ARM)
@@ -336,14 +354,14 @@ class PartsTest(unittest.TestCase):
         self.assertIn("bearing 625", parts_)
         self.assertIn("POS6 male steel M6 × 1 RH", parts_)
         self.assertTrue(all(i.qty > 0 for i in items))
-        # Only M3 and the flush M6 bridge bolts, and two bearing sizes anywhere.
+        # Standard catalogue fastener and loose bearing families.
         sizes = {
             p.split()[1]
             for p in parts_
             if p.startswith(("bolt", "shoulder", "bearing"))
         }
         self.assertEqual(
-            sizes, {"m3", "m6", "m6_csk", "s5", "s6", "s8", "625", "688", "6808"}
+            sizes, {"m3", "m4", "m6", "m6_csk", "s5", "s6", "625", "688", "6808"}
         )
 
     def test_fork_through_bolts_and_cross_sleeves(self):
@@ -375,6 +393,8 @@ class PartsTest(unittest.TestCase):
     def test_balance(self):
         shoulder, elbow = parts.balance(ARM)
         self.assertGreater(shoulder, elbow)
-        self.assertGreater(shoulder, ARM.motors["gim8108"].continuous)  # unassisted
+        # The metal fork requires balance even without payload.
+        self.assertGreater(shoulder, ARM.motors["gim8108"].continuous)
+        self.assertLess(shoulder, ARM.motors["gim8108"].peak)
         self.assertLess(elbow, ARM.motors["gim8108"].continuous)
-        self.assertTrue(math.isclose(shoulder, 7.696, abs_tol=0.01))
+        self.assertTrue(math.isclose(shoulder, 11.024, abs_tol=0.01))

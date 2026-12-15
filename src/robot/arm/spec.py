@@ -99,8 +99,7 @@ HUB_KINDS = ("shoulder", "elbow", "yoke", "socket", "fork")
 class Hub:
     """What a link ends in at `x`, its joint axis along y there (hubs.py):
     `shoulder` the lift clamp and journal; `elbow` two fixed ears
-    carrying the axle; `yoke` two ears with bearings; `socket` the printed
-    hub on the roll axle; `fork` the elbow hub's ears and core."""
+    carrying the axle; `yoke` two ears with bearings; `socket` the tube plug and roll shaft; `fork` the elbow hub's ears and core."""
 
     x: float
     kind: str
@@ -192,8 +191,6 @@ class General:
     clamp_sleeve: float
     core_sleeve: float
     cut_allowance: float
-    core_relief: float
-    sleeve_clearance: float
     bracket: float  # tube end to the pivot axis at an ear or yoke hub
     clamp: float  # how far a hub reaches into the tube, three bolts along it
     socket: float  # elbow axis to the forearm tube's start
@@ -205,7 +202,16 @@ class General:
     bend_sheet: str  # the one for bent parts
     edge: float  # hole centre to the edge of a plate wrapped round its holes
     series_stiffness: float
-    print_masses: dict[str, float]  # ribbed PETG parts, by the hub part's name
+    roll_tab: float
+    roll_fit: float
+    plug_layers: int
+    plug_gap: float
+    roll_shims: tuple[float, float]
+    roll_tie: float
+    roll_pack: float
+    roll_stop: float
+    roll_efficiency: float
+    servo_reserve: float
 
 
 @dataclass(frozen=True)
@@ -216,6 +222,7 @@ class Claw:
     finger_mass: float
     width: float
     housing: Vec
+    housing_start: float
     cheek: float
     pivot: float
     pin: float
@@ -289,8 +296,10 @@ class Stops:
     collar_radius: float
     elbow: tuple[float, float]
     elbow_half: float
+    hand_guide: tuple[float, float]
     crank: tuple[float, float]
     crank_phase: float
+    elbow_pad: float
     pad: float
     compression: float
     stiffness: float

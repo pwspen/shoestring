@@ -84,9 +84,6 @@ class CadTest(unittest.TestCase):
         self.assertEqual(
             sorted(out["printed"]),
             [
-                "elbow_hub.fork_elbow_core",
-                "forearm.socket_hub_cup",
-                "forearm.socket_hub_neck",
                 "jaw.finger",
                 "opposite.finger",
             ],
@@ -98,15 +95,7 @@ class CadTest(unittest.TestCase):
             for step in cad.script(ARM)["commands"]
             if " clamp hole " in step["params"].get("name", "")
         ]
-        core = [cut for cut in cuts if cut["targets"] == ["elbow_hub.fork_elbow_core"]]
-        self.assertEqual(len(core), 4)
-        for cut in core:
-            self.assertEqual(cut["radius"], 4.06875)
-            self.assertEqual(cut["height"], 55.5)
-            self.assertEqual(cut["operation"], "cut")
-            self.assertEqual(cut["axis"], "Y")
-        cuts = [cut for cut in cuts if cut not in core]
-        self.assertEqual(len(cuts), 9)
+        self.assertEqual(len(cuts), 10)
         for cut in cuts:
             self.assertEqual(cut["operation"], "cut")
             self.assertEqual(cut["axis"], "Y")
@@ -243,7 +232,7 @@ class CadTest(unittest.TestCase):
         stls = [
             c["params"]["path"] for c in commands if c["command"] == "file.export_stl"
         ]
-        self.assertEqual(len(stls), 5)
+        self.assertEqual(len(stls), 2)
         self.assertTrue(
             all(s.startswith(str(path.resolve().parent / "prints")) for s in stls)
         )
@@ -291,6 +280,10 @@ class CadTest(unittest.TestCase):
                 self.assertEqual(ear.count("\nCIRCLE\n8\nTAP\n"), count)
                 self.assertEqual(ear.count("\n40\n3.3000\n"), 2)
                 self.assertEqual(ear.count("\n40\n1.7000\n"), 6 - count)
+                # Two four-sided tab slots in addition to the perimeter.
+                profile = parts.sheets(ARM)["fork_ear"][1]
+                edges = sum(seg[0] == "line" for seg in profile.segments())
+                self.assertEqual(ear.count("\nLINE\n8\nOUTLINE\n"), edges + 8)
             self.assertIn("\nREAM\n", text)  # the 688 seat
         bom = cad.bom(ARM)
         self.assertIn(
@@ -306,7 +299,7 @@ class CadTest(unittest.TestCase):
         self.assertIn("70 mm overall", bom)
         self.assertIn("| shoulder_plate | 1 |", bom)
         self.assertIn("counterbore Ø6 × 1.5", bom)
-        self.assertNotIn("saddle", bom)
+        self.assertIn("HOLD forearm roll", bom)
         self.assertIn("| lift_strap | 1 |", bom)
         self.assertIn("| shoulder_strap | 1 |", bom)
         self.assertIn("| journal_disc | 4 |", bom)
@@ -319,7 +312,7 @@ class CadTest(unittest.TestCase):
         self.assertNotIn("under heads", bom)
         self.assertNotIn("94669A311", bom)
         self.assertIn("35.444 mm chord (0.044 mm gap)", bom)
-        self.assertIn("| Tube clamps | 11 | 35.7 | 35.4 |", bom)
+        self.assertIn("| Tube clamps | 10 | 35.7 | 35.4 |", bom)
         self.assertIn("| Elbow core | 4 | 54.3 | 54 |", bom)
         self.assertIn("| Fork ties, drill Ø6.2 mm | 2 | 54.3 | 54 |", bom)
         self.assertIn(
@@ -331,7 +324,7 @@ class CadTest(unittest.TestCase):
         self.assertNotIn("shoulder s6 x 0.040", bom)
         self.assertIn("cut_jig.stl", bom)
         self.assertNotIn("shim m3_", bom)
-        self.assertIn("| bolt m3 x 0.055 | 11 | 3 upper_arm shoulder", bom)
+        self.assertIn("| bolt m3 x 0.055 | 9 | 3 upper_arm shoulder", bom)
         self.assertIn("| bolt m3 x 0.065 | 4 | 4 fork core", bom)
         self.assertIn("standoff m6 x 0.100 | 3 | 3 crank bridge, trim to 97 mm", bom)
         self.assertIn("fork B outer, trim to 6 mm", bom)
@@ -340,7 +333,7 @@ class CadTest(unittest.TestCase):
         for hand in ("RH", "LH"):
             self.assertIn(f"| POS6 male steel M6 × 1 {hand} | 4 |", bom)
             self.assertIn(f"| M6 × 1 thin jam nut {hand} | 4 |", bom)
-        self.assertIn("forearm_hub", bom.replace("socket_hub_", "forearm_hub") or "")
+        self.assertIn("goBILDA 1310-0016-0012 Hyper Hub | 2", bom)
 
     def test_joints_sit_at_the_zero_pose(self):
         joints = [
@@ -350,7 +343,7 @@ class CadTest(unittest.TestCase):
         ]
         self.assertEqual(joints[1]["at"]["point"], [0.0, 0.0, 124.85])
         self.assertEqual(joints[2]["at"]["point"], [510.0, 0.0, 124.85])
-        self.assertEqual(joints[4]["at"]["point"], [1083.6, 0.0, 184.85])
+        self.assertEqual(joints[4]["at"]["point"], [1033.0, 0.0, 270.85])
         # The crank turns at the centre of the common lift axis.
         crank = next(j for j in joints if j["name"] == "elbow_flex_crank")
         self.assertEqual(crank["at"]["point"][0], 0.0)

@@ -360,7 +360,10 @@ def cad(argv: list[str]) -> None:
     path = Path(argv[0]) if argv else Path("build/arm.json")
     arm = spec.load()
     gaps = (
-        clearance.sweep(arm) | clearance.balance_gaps(arm) | clearance.folded_gaps(arm)
+        clearance.sweep(arm)
+        | clearance.balance_gaps(arm)
+        | clearance.folded_gaps(arm)
+        | clearance.roll_balance_gaps(arm)
     )
     for pair, gap in sorted(gaps.items(), key=lambda item: item[1]):
         print(f"{pair}: {gap:.2f} mm sampled gap")
@@ -368,6 +371,12 @@ def cad(argv: list[str]) -> None:
         sys.exit("Arm clearance check failed. Review the indicated envelopes.")
     print(
         "Sampled envelopes only. HOLD fabrication pending hardware/balance.md and hardware/elbow.md checks."
+    )
+    pose = clearance.vertical_grasp(arm)
+    print(
+        f"Mounted, vertical closed grip at base height: radius {pose.radius * 1000:.1f} mm "
+        f"at lift {pose.lift:.2f}°, fold {pose.fold:.2f}°, pitch {pose.pitch:.2f}°. "
+        "Geometry only. Hold fabrication pending hardware/roll.md checks."
     )
     expect = cad.write(arm, path)
     print(f"{path}: {expect['bodies']} bodies, {expect['volume_mm3']:.0f} mm³ expected")

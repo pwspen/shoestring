@@ -67,7 +67,7 @@ class LeaderTest(unittest.TestCase):
             pose["shoulder_pan"] = -math.radians(pan)
             goals = leader.arm_targets(arm.ROBOT, pose)
             self.assertAlmostEqual(goals["shoulder_pan.pos"], pan)
-            self.assertAlmostEqual(goals["forearm_roll.pos"], max(-90, min(90, pan)))
+            self.assertAlmostEqual(goals["forearm_roll.pos"], max(-76, min(76, pan)))
 
     def test_calibration_pose_and_arm_stops(self):
         pose = leader.leader_pose(sample(), calibration())
@@ -88,7 +88,7 @@ class LeaderTest(unittest.TestCase):
             got = leader.arm_targets(arm.ROBOT, pose)
             self.assertEqual(got["shoulder_pan.pos"], -sign * 144)
             self.assertEqual(got["shoulder_lift.pos"], -26 if sign > 0 else 105)
-            self.assertEqual(got["elbow_flex.pos"], 25 if sign < 0 else 69)
+            self.assertEqual(got["elbow_flex.pos"], 17 if sign < 0 else 69)
             self.assertEqual(got["wrist_flex.pos"], -sign * 82)
             self.assertEqual(got["gripper.pos"], 100 if sign > 0 else 0)
 

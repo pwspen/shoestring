@@ -84,6 +84,8 @@ def _sheet(placed: sheet.Placed) -> mf.Manifold:
         for i, c in enumerate(contours(part))
     ]
     solid = mf.CrossSection(polygons).extrude(part.thickness)  # (u, v, 0..t)
+    if placed.plane == "YZ":  # (u,v,w) -> (w,u,v)
+        return solid.rotate((90.0, 0.0, 90.0)).translate((placed.offset, 0.0, 0.0))
     if placed.plane == "XZ":  # (u, v, w) -> (u, -w, v), then the lower face to offset
         return solid.rotate((90.0, 0.0, 0.0)).translate(
             (0.0, placed.offset + part.thickness, 0.0)

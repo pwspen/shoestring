@@ -8,6 +8,24 @@ ARM = spec.load()
 
 
 class StopsTest(unittest.TestCase):
+    def test_elbow_stop_ties_pass_the_flared_ears(self):
+        bodies, _ = parts.assembly(ARM, True, mounted=True)
+        ear = mesh._solid(
+            next(s for s in bodies["upper_arm"] if s.name == "elbow_ear+")
+        )
+        stop = stops.cushions(ARM)[2]
+        self.assertEqual(stop.commands, (17, 180))
+        self.assertAlmostEqual(stop.stroke, 0.0006)
+        origin = ARM.links["upper_arm"].end
+        for tie in bodies["elbow_hub"]:
+            if tie.name.startswith("dog_tie"):
+                model = mesh._solid(tie)
+                for angle in range(
+                    round(math.degrees(stop.low)), round(math.degrees(stop.high)) + 1
+                ):
+                    posed = model.rotate((0, angle, 0)).translate(origin)
+                    self.assertLess((posed ^ ear).volume(), 1e-12, (angle, tie.name))
+
     def test_damping_only_on_approach(self):
         for stop in stops.cushions(ARM):
             for sign, limit, command in (
@@ -142,7 +160,18 @@ class StopsTest(unittest.TestCase):
         joints = list(ARM.joints)
         joints[1] = replace(joints[1], range=(-29, 120))
         joints[2] = replace(joints[2], range=(15, 175))
-        unsafe = replace(ARM, joints=tuple(joints))
+        self.assertLess(clearance.folded_gaps(ARM, guided=False)["hand to pan"], 0)
+        original = ARM.links["forearm"]
+        far = replace(
+            original,
+            parts=tuple(replace(p, at=(0.25, *p.at[1:])) for p in original.parts),
+        )
+        hub = replace(ARM.links["elbow_hub"], end=(0, 0, 0.06))
+        unsafe = replace(
+            ARM,
+            joints=tuple(joints),
+            links=ARM.links | {"elbow_hub": hub, "forearm": far},
+        )
         self.assertLess(clearance.folded_gaps(unsafe)["motor to transfer"], 0)
 
     def test_collar_clears_bent_feet_through_lift(self):

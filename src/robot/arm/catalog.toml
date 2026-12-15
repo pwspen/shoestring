@@ -51,7 +51,7 @@ thin_nut = 0.0022  # DIN 439 jam nut
 washer = [0.009, 0.0008]
 clearance = 0.0045
 tap_drill = 0.0033
-lengths = [0.008, 0.01, 0.012, 0.016, 0.02, 0.025, 0.03]
+lengths = [0.008, 0.01, 0.012, 0.016, 0.02, 0.025, 0.03, 0.035, 0.04, 0.045]
 mass_per_metre = 0.0987
 head_mass = 0.001
 
@@ -235,3 +235,29 @@ bend = true
 seat_undersize = 0.0002
 min_edge = 0.003
 k_factor = 0.44
+
+[roll] # goBILDA STEP envelopes, see hardware/roll.md. SI units.
+bore = 0.012
+shaft = 0.100 # ground steel, fit pending
+block = [0.040, 0.0105, 0.032] # 1622-0032-0012 square, depth, hole pitch
+block_mass = 0.050
+hub = [0.026, 0.020, 0.016] # 1310-0016-0012 OD, length excluding register, hole pitch
+hub_mass = 0.025
+hub_tap_depth = 0.008 # STEP thread representation, verify usable depth
+register = [0.014, 0.002]
+belt = [0.003, 0.009, 0.222] # HTD pitch, width, pitch length. Sourcing pending
+pinion = 24
+servo_offset = 0.0125 # C047 page 6 from short end to spline centre
+shaft_clearance = 0.018
+shim_od = 0.016
+belt_depth = 0.0025
+pinion_mass = 0.012 # transmission masses below are estimates, kg
+belt_mass = 0.005
+driven_mass = 0.024
+pack_mass = 0.032
+
+[spacers.m4] # candidate metric unthreaded spacer, confirm OD
+bore = 0.0043
+outer = 0.007
+lengths = [0.010]
+material = "aluminium"

@@ -1,6 +1,6 @@
 # Tube length jig
 
-Use the short gauge for the eleven tube clamp sleeves and the long one
+Use the short gauge for the ten tube clamp sleeves and the long one
 for all six elbow sleeves. They share the force rods' 5/16 in OD
 × 0.065 in wall 6061-T6 stock. Keep the clamp and M3 core bores as supplied.
 Mark two long blanks for the M6 fork ties. Fixture them concentrically,
@@ -9,16 +9,16 @@ Only the [four rods](elbow.md#buying-and-assembly) get tapped.
 
 | Part | Count | Gauge setting, rough (mm) | Finished length (mm) |
 |---|---:|---:|---:|
-| Clamp sleeve | 11 | 35.7 | 35.4 nominal, verify on offcut |
+| Clamp sleeve | 10 | 35.7 | 35.4 nominal, verify on offcut |
 | Core sleeve | 4 | 54.3 | 54.0, match all six long sleeves |
 | Fork tie sleeve | 2 | 54.3 | 54.0, drill Ø6.2 mm |
 | Force rod | 4 | Measure separately | 468 nominal |
 
-Net length is 2,585.4 mm. For example, buy three 2 ft lengths and one
+Net length is 2,550.0 mm. For example, buy three 2 ft lengths and one
 3 ft length. From each short length allow one rod, one core sleeve and
 two clamp sleeves (593.7 mm before rod finishing allowance). Use the
 long length for the remaining rod, one core sleeve, both fork ties and
-five clamp sleeves (809.4 mm before rod finishing allowance), plus trial
+four clamp sleeves (773.7 mm before rod finishing allowance), plus trial
 cuts. Check actual rod ends and cutting losses before dividing stock.
 
 ## Print and assemble

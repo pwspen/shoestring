@@ -28,7 +28,7 @@ The 6.35 mm deck reaches 165 mm aft, down from 237 mm. The highest edge is
 395 mm above the bench datum, down from 465 mm. The frame, slides and
 pitch stop blocks weigh about 2.57 kg centred 99 mm aft. Their static
 weight moment is about 2.5 N·m, previously 3.94 N·m. The whole rotating
-assembly model including links is about 7.0 kg. Fasteners, drivers and
+assembly model including links is about 7.65 kg. Fasteners, drivers and
 wiring are incomplete. No separate outboard pan bearing is assumed.
 
 ## Assembly and sourcing
@@ -55,7 +55,9 @@ wiring are incomplete. No separate outboard pan bearing is assumed.
   Check the cantilever axle and guide moment at peak pull and the fastener
   heads behind the moving cheeks. The adjusters need thrust bearings,
   positive locking against backdrive, end switches and travel stops.
-- Extend the lift strap to 72 mm and retain the 60 mm crank eye at 15.92°.
+- Extend the lift strap to 72 mm and put the crank eye at 38 mm and 49.37°.
+  The phase follows the heavier fork. The shorter radius keeps the eye
+  clear of the A rod by an estimated 2.63 mm.
   Use M3×55 clamp screws with thin flange barrel nuts in the negative strap.
   Confirm 6 mm sleeves, flange height ≤1 mm, thread engagement, retention
   and tube crush. The 2 mm lines run at ±28.7 mm. Verify cable guards,
@@ -73,20 +75,20 @@ The force model assumes frictionless pulleys and rigid supports.
 
 | Model target | Lift | Crank |
 |---|---:|---:|
-| Rate in N/mm | 0.799 | 0.329 |
+| Rate in N/mm | 1.1335 | 0.628 |
 | Free eye separation in mm | 90 | 100 |
-| Working cable length in mm | 458.42 | 462.85 |
-| Peak pull over working range in N | 165 | 73 |
-| Peak raising thrust in N | 90 | 43 |
-| Peak motor torque at 50% efficiency in N·m | 0.23 | 0.11 |
-| Peak unloaded error at datum in N·m | <0.07 | <0.03 |
-| Best fit at 199 mm relative to gravity | 118% | 120% |
+| Working cable length in mm | 454.18 | 451.15 |
+| Peak pull over working range in N | 235 | 121 |
+| Peak raising thrust in N | 127 | 70 |
+| Peak motor torque at 50% efficiency in N·m | 0.324 | 0.177 |
+| Peak unloaded error at datum in N·m | <0.08 | <0.006 |
+| Best fit at 199 mm relative to gravity | 119% | 119% |
 
 The [residual curves](vertical-balance.plot.json) compare the two settings
 with 100% and 120% of neutral-wrist unloaded gravity. Heights are
 130–199 mm above the pivot, 1.73 seconds end to end at
 300 rpm. Verify motor torque at speed. Peak lift return moment about the
-rear web edge is about 55 N·m. The lift spring reaches about 286 mm long
+rear web edge is about 78 N·m. The lift spring reaches about 290 mm long
 in a 12 mm envelope. Confirm allowable extension, fatigue, preload and
 hook strength before committing to this arrangement. The assisting moments
 are independent. A payload does not scale them equally.
@@ -102,7 +104,7 @@ Moving lines are visual and do not collide in Newton.
 |---|---:|---:|---:|
 | Pan | ±144° | ±148° | 52–78 mm |
 | Lift | −26° to 105° | −29° to 108° | 82–100 mm |
-| Elbow flexion | 25° to 140° | 15° to 150° | 18–38 mm |
+| Elbow flexion | 17° to 180° | 15° to 182° | 18–38 mm |
 | Crank (lift minus flexion) | ≥−95° | ≥−98° | 73–86 mm |
 
 The lower crank stop prevents the outer rod eye reaching the turret neck.
@@ -112,8 +114,13 @@ dogs land against the flared fixed ears. Both must seat together. Fit the
 through ties with spacing sleeves and verify nut and head clearance to rods.
 Keep the pan wiring inside its travel allowance.
 
-The inner half of each stop face has a 3 mm cut recess for a 6 mm bonded
-microcellular urethane strip. Leave the other half bare. The metal limits
+Bond microcellular urethane to the inner half of each stop face. Leave
+the other half bare. Use a 3 mm cut recess with a 6 mm strip at pan,
+lift and crank. The elbow uses a 0.6 mm recess and a 1.2 mm strip. At
+18 mm radius the first corner contacts about 1.91° before metal. That
+leaves only 0.09° nominal margin at parallel. Confirm the strip, adhesive
+and shallow laser-cut step on a coupon. Calibrate each stop and reduce the
+command if tolerances eat that margin. The metal limits
 remain with the pads missing. The simulator uses a lumped spring of
 100 N/mm and compression damping of 500 N·s/m per stop. These estimates
 need measurements. Limit commands before first corner contact. The solver's
@@ -126,17 +133,19 @@ the joint inertia matrix with other joints held, gave the following
 approximate maxima. The crank column assumes lift held. It has the same
 inertia as flexion under that assumption.
 
-| Axis | Empty kg·m² | Loaded kg·m² (1 kg) | Loaded at 3 rad/s | Mean force over 3 mm |
+| Axis | Empty kg·m² | Loaded kg·m² (1 kg) | Loaded at 3 rad/s | Mean force over stroke |
 |---|---:|---:|---:|---:|
-| Pan | 0.85 | 2.36 | 10.6 J | 3.54 kN |
-| Lift | 0.81 | 2.33 | 10.5 J | 3.50 kN |
-| Elbow or crank | 0.14 | 0.67 | 3.0 J | 1.01 kN |
+| Pan | 1.05 | 2.44 | 11.0 J | 3.66 kN |
+| Lift | 1.04 | 2.44 | 11.0 J | 3.65 kN |
+| Crank | 0.15 | 0.62 | 2.8 J | 0.93 kN |
+| Elbow | 0.15 | 0.62 | 2.8 J | 4.66 kN |
 
 Use half the inertia times speed squared, plus applied torque times
 stopping angle. These examples omit motor work, gravity and coupled motion.
 Peak loads can be higher. The estimated spring term stores only 0.45 J at
-3 mm. At an illustrative 300 N mean resisting force the loaded lift would
-need 35 mm at 3 rad/s. **These are low-speed cushions. A runaway impact
+3 mm and 0.018 J at the elbow's 0.6 mm. At an illustrative 300 N mean
+resisting force the loaded lift would need 37 mm at 3 rad/s.
+**These are low-speed cushions. A runaway impact
 could break the assembly.** Before powered operation, establish independent
 overspeed and end switches, braking and power-loss support. Verify stopping
 distance at maximum payload and simultaneous motion. Provide longer rated
@@ -147,9 +156,11 @@ sweep, test with a restrained fixture and provide a supported park pose.
 
 The CAD command runs [linkage checks](elbow.md), local cable screens and
 a combined lift/fold grid at 1° with slide intervals ≤5 mm. Each diagonal
-is swept independently. Roll envelopes bound the servos and a sphere
-around the wrist covers hand articulation. Pan rotates the linkage and
-frame together. Sampled gaps include 6.4 mm from the rods to the deck,
+is swept independently. Roll envelopes bound the servos. A box
+encloses all hand orientations through the guide transition. At 160° and
+beyond, the hand and yoke checks against the base assume the [guided
+pose](roll.md#close-in-work). Pan rotates the linkage and frame together.
+Sampled gaps include 5.82 mm from the rods to the deck,
 1.44 mm from cheek to spring and just 1.3 mm axially at a barrel flange.
 The tests intersect cut meshes on either side of each metal stop.
 These checks omit tolerances, cable sag, fastener detail, deflection,

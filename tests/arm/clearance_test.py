@@ -24,22 +24,22 @@ def original_limits(arm=ARM):
 
 class LinkageTest(unittest.TestCase):
     def test_full_fold_and_roll_envelope(self):
-        self.assertEqual(ARM.joints[ARM.index["elbow_flex"]].range, (15, 150))
+        self.assertEqual(ARM.joints[ARM.index["elbow_flex"]].range, (15, 182))
         gaps = clearance.sweep(ARM)
         for pair, gap in gaps.items():
             self.assertGreater(gap, 1.0, pair)
         self.assertGreater(gaps["servo to upper arm"], 3)
         self.assertGreater(gaps["rod to elbow pin"], 2)
-        self.assertGreater(gaps["bridge to lift"], 7)
+        self.assertGreater(gaps["bridge to lift"], 2.8)
         self.assertGreater(gaps["rod to clamp"], 6)
-        self.assertGreater(gaps["A pin to clamp"], 10)
+        self.assertGreater(gaps["A pin to clamp"], 9.6)
         # The larger one-piece sleeve now sets the clamp envelope.
         self.assertAlmostEqual(gaps["bridge to clamp"], 14.27, places=2)
 
     def test_fork_ties_clear_core_and_passing_rod(self):
         gaps = clearance.sweep(ARM)
-        self.assertAlmostEqual(gaps["fork sleeve to core"], 1.03125)
-        self.assertGreater(gaps["fork sleeve to upper arm"], 13)
+        self.assertGreater(gaps["fork sleeve to core"], 3)
+        self.assertGreater(gaps["fork sleeve to upper arm"], 11.5)
         self.assertAlmostEqual(gaps["rod to opposite pins"], 1.23125)
         # The A nut clears, but the untrimmed tip would hit the negative B rod.
         long = with_drive(fork_bolts=(0.110, 0.155))
@@ -76,7 +76,7 @@ class LinkageTest(unittest.TestCase):
     def test_inner_eye_limits_turret_height(self):
         gaps = clearance.sweep(original_limits(with_drive(crank_min=-108)), lift=120)
         self.assertAlmostEqual(gaps["bridge to base"], 15.987)
-        self.assertAlmostEqual(gaps["A eye to base"], 1.48, places=2)
+        self.assertAlmostEqual(gaps["A eye to base"], 1.32, places=2)
         self.assertAlmostEqual(
             gaps["A eye to base"], gaps["rod to turret base at 120° lift"]
         )
@@ -84,6 +84,8 @@ class LinkageTest(unittest.TestCase):
     def test_fold_requires_shoulder_clearance(self):
         # Removing the stop reintroduces the known full-fold contacts.
         unrestricted = original_limits(with_drive(crank_min=-235))
+        hub = replace(ARM.links["elbow_hub"], end=(0, 0, 0.060))
+        unrestricted = replace(unrestricted, links=ARM.links | {"elbow_hub": hub})
         low = clearance.sweep(unrestricted, lift=36)
         self.assertLess(low["forearm to pan at 36° lift"], 0)
         self.assertLess(low["forearm to turret base at 36° lift"], 0)
@@ -94,21 +96,15 @@ class LinkageTest(unittest.TestCase):
             self.assertGreater(min(clearance.sweep(ARM, lift=lift).values()), 0)
 
     def test_full_fold_yoke_tip_passes_outside_pan(self):
-        # At 67° lift the crank stop first allows 175° flexion. Bound
-        # the tip at every roll by its radius about the wrist centre.
-        lift, elevation = math.radians(67), math.radians(-108)
+        # At 84° lift the crank stop first allows 182° flexion.
+        lift, elevation = math.radians(84), math.radians(-98)
         wrist_x = (
-            510 * math.cos(lift)
-            + 573.6 * math.cos(elevation)
-            - 60 * math.sin(elevation)
+            510 * math.cos(lift) + 523 * math.cos(elevation) - 146 * math.sin(elevation)
         )
         gap = wrist_x - math.hypot(25.4, 14) - 48.5
-        self.assertAlmostEqual(gap, 1.58, places=2)
-        self.assertAlmostEqual(
-            clearance.sweep(original_limits(with_drive(crank_min=-108)), lift=67)[
-                "forearm to pan at 67° lift"
-            ],
-            gap,
+        self.assertGreater(gap, 47)
+        self.assertGreaterEqual(
+            clearance.sweep(ARM, lift=84)["forearm to pan at 84° lift"], gap - 1e-6
         )
 
     def test_lowered_upper_arm_meets_the_pan_and_base(self):
@@ -151,23 +147,20 @@ class LinkageTest(unittest.TestCase):
         )
         self.assertAlmostEqual(gaps["B eye to turret side"], 1.8)
         self.assertAlmostEqual(gaps["B end to motor and screws"], 5.75)
-        self.assertGreater(gaps["B rod to turret side"], 2.8)
+        self.assertGreater(gaps["B rod to turret side"], 1.1)
         self.assertGreater(gaps["bridge to shoulder mounts"], 4)
 
     def test_extending_crank_travel_runs_the_eye_into_the_neck(self):
-        # B points 46° down. Its outer eye is beside the straight leg.
+        # B points 44° down. Its outer eye is beside the straight leg.
         gaps = clearance.sweep(with_drive(crank_min=-116))
-        radial = 63.5 * math.cos(math.radians(46)) - 38 - 9
+        radial = 63.5 * math.cos(math.radians(44)) - 38 - 9
         self.assertAlmostEqual(gaps["B eye to turret side"], radial)
         self.assertLess(gaps["B eye to turret side"], 0)
 
-    def test_original_servo_station_hits_upper_tube(self):
-        f = ARM.links["forearm"]
-        close = replace(
-            f, parts=tuple(replace(p, at=(0.14, *p.at[1:])) for p in f.parts)
-        )
-        arm = replace(ARM, links={**ARM.links, "forearm": close})
-        self.assertLess(clearance.sweep(original_limits(arm))["servo to upper arm"], 0)
+    def test_original_offset_hits_upper_tube_at_parallel_fold(self):
+        old = replace(ARM.links["elbow_hub"], end=(0, 0, 0.060))
+        arm = replace(ARM, links=ARM.links | {"elbow_hub": old})
+        self.assertLess(clearance.sweep(arm)["servo to upper arm"], 0)
 
     def test_every_crank_pin_matches_its_fork_and_holes(self):
         bodies, hinges = parts.assembly(ARM, closed=True)
@@ -206,13 +199,12 @@ class LinkageTest(unittest.TestCase):
                 self.assertAlmostEqual(a, z * math.cos(fold) - x * math.sin(fold))
 
     def test_moments_match_rotated_closed_linkage(self):
-        bodies, hinges = parts.assembly(ARM, closed=True)
+        bodies, hinges = parts.assembly(ARM, closed=True, mounted=True)
         props = {k: parts.mass_properties(v) for k, v in bodies.items()}
-        lift, x, z = parts.gravity_moments(ARM)
-        # The ribbed hand shifts the ideal phase slightly ahead of the
-        # existing crank eye. Keep track of the residual with that eye.
+        lift, x, z = parts.gravity_moments(ARM, mounted=True)
+        # Phase the crank eye for the assembled fork, including its dogs.
         phase = math.degrees(math.atan2(z, x))
-        self.assertAlmostEqual(phase - ARM.arm.anchor_angle, 0.41, delta=0.01)
+        self.assertAlmostEqual(phase, ARM.arm.anchor_angle, delta=0.01)
 
         # Independent check via the potential energy of all moving bodies.
         def height(angle, point):

@@ -15,23 +15,31 @@ retainer_od = 0.013  # maximum OD of each end, estimate
 clamp_sleeve = 0.0354  # centred, measure actual chord on the tube offcut
 core_sleeve = 0.054  # fixes fork spacing
 cut_allowance = 0.0003  # finish square after wheel cutting
-core_relief = 0.00025  # per face, verify after printing and tightening
-sleeve_clearance = 0.0002  # diametral, finish printed holes to fit
 bracket = 0.0264  # tube end to the pivot axis at an ear or yoke hub
 clamp = 0.054  # a hub's reach into the tube: spacers, three bolts 18 mm apart
-socket = 0.09  # elbow axis to the forearm tube's start: elbow core, then the printed hub
+socket = 0.09  # elbow axis to the forearm tube's start: front hub register ends here
 lift_anchor = 0.042  # forward tube bolt, datum for the original ideal balance calculation
-anchor = 0.06  # crank spring radius
-anchor_angle = 15.92  # degrees above forearm for the crank balance attachment
+anchor = 0.038  # crank spring radius
+anchor_angle = 49.37  # degrees above forearm for the crank balance attachment
 post = 0.135  # starting pulley height above the pivot for both slides
 sheet = "al6061"  # every flat part, 1/4 in
 web_sheet = "al6061_4mm"
 bend_sheet = "al5052"  # the turret U, 3/16 in
 edge = 0.0066  # hole centre to a wrapped plate's edge (cranks, lift plates, fork ears, straps): the largest bolt hole, M6 clearance, for now
 series_stiffness = 6.0  # N·m/rad at the servo horn: stall at ≈ 30° deflection
-print_masses = { elbow_core = 0.06, forearm_hub = 0.04 }  # ribbed PETG, estimates
+roll_tab = 0.018 # plate tenon height
+roll_fit = 0.0004 # total clearance, verify cut coupons
+plug_layers = 3
+plug_gap = 0.00025 # radial shim gap, estimate
+roll_shims = [0.001, 0.001] # nominal. Select to actual endplay
+roll_tie = 0.026 # off axis
+roll_pack = 0.010 # spring cassette allocation behind rear flange, provisional
+roll_stop = 12 # output deflection degrees
+roll_efficiency = 0.9 # belt and bearings, estimate
+servo_reserve = 0.009 # radial and proximal extra over rolled boxes, provisional drums and wiring
 
 [materials]  # density kg/m³ and the colour the CAD shows
+belt = { density = 1200, color = "#252535" }
 aluminium = { density = 2700, color = "#b8bcc0" }  # 6061-T6
 petg = { density = 1270, color = "#e07a20" }
 carbon = { density = 1600, color = "#303030" }
@@ -40,7 +48,7 @@ motor = { density = 3000, color = "#404850" }  # nominal; motors set their mass
 urethane = { density = 1100, color = "#f4a42b" } # provisional bumper strip
 finger = { density = 1270, color = "#139de0" } # prototype fingers
 
-[tube]  # 1.5 in x 0.035 in wall, 1.5 ft, used at stock length
+[tube]  # 1.5 in x 0.035 in wall, 1.5 ft, stock length
 outer = 0.0381
 wall = 0.000889
 crush_gap = 0.0001  # maximum nominal undersize per cut sleeve, verify on test tube
@@ -64,10 +72,10 @@ torque_curve = [
 part = "gim8108"
 rotor = 5.1e-3  # 800 g·cm² × 8²: the GIM8108-6 manual's rotor, as the -8 has none
 
-[motors.sts3215]  # 12 V, 1:345; stall as peak, a third of it sustained
-peak = 2.9
-continuous = 1.0
-servo_speed = 6.0
+[motors.sts3215]  # 12 V, 1:345; C047 p3, rated and stall torque, no-load speed
+peak = 2.942
+continuous = 0.981
+servo_speed = 4.71239
 part = "sts3215"
 
 [links.turret]  # pan motor under the U bracket; the shoulder hub places the lift and elbow motors
@@ -80,19 +88,19 @@ cut = 0.5166  # from 33 mm behind the lift axis to the elbow clamp: cut from 2 f
 tube = true
 hubs = [{ x = 0.0, kind = "shoulder" }, { x = 0.51, kind = "elbow" }]
 
-[links.elbow_hub]  # two ears on the elbow pin, printed core carrying the roll axle bearings
-end = [0, 0, 0.060]  # roll axis above the pivot before folding
+[links.elbow_hub]  # two ears on the elbow pin, tabbed plates carrying flanged bearings and roll servo
+end = [0, 0, 0.146]  # roll axis above the pivot before folding
 hubs = [{ x = 0.0, kind = "fork" }]
 
-[links.forearm]  # printed hub on the roll axle; four servos clamped round the tube; yoke at the wrist
-end = [0.5736, 0, 0]  # socket + tube + bracket
+[links.forearm]  # retained metal plug on the roll axle; three servos clamped round the tube; yoke at the wrist
+end = [0.523, 0, 0]  # socket + tube + bracket
+cut = 0.4066 # one straight cut for close-in vertical reach
 tube = true
-hubs = [{ x = 0.0, kind = "socket" }, { x = 0.5736, kind = "yoke" }]
-parts = [  # forearm roll, wrist pitch, wrist roll, gripper; horns outward
-  { motor = "sts3215", at = [0.25, 0.0561, 0], axis = "y" },
-  { motor = "sts3215", at = [0.25, -0.0561, 0], axis = "-y" },
-  { motor = "sts3215", at = [0.25, 0, 0.0561], axis = "z" },
-  { motor = "sts3215", at = [0.25, 0, -0.0561], axis = "-z" },
+hubs = [{ x = 0.0, kind = "socket" }, { x = 0.523, kind = "yoke" }]
+parts = [  # wrist pitch, wrist roll, gripper; horns outward
+  { motor = "sts3215", at = [0.1265, -0.0561, 0], axis = "-y" },
+  { motor = "sts3215", at = [0.1265, 0, 0.0561], axis = "z" },
+  { motor = "sts3215", at = [0.1265, 0, -0.0561], axis = "-z" },
 ]
 
 [links.carrier]  # wrist pitch carrier with the roll drum, between the yoke ears on a 5 mm pin
@@ -104,7 +112,8 @@ parts = [{ box = [0.03, 0.028, 0.04], at = [0, 0, 0], material = "petg", mass = 
 hand_mass = 0.100 # kg including the drive, estimate
 finger_mass = 0.005 # kg per finger, estimate
 width = 0.018
-housing = [0.040, 0.040, 0.034]
+housing_start = 0.018 # beyond the carrier and rounded yoke ends
+housing = [0.022, 0.040, 0.034]
 cheek = 0.006
 offset = 0.016 # pivot to wrist centreline
 pivot = 0.010
@@ -147,14 +156,14 @@ motor = "gim8108"
 name = "elbow_flex"
 link = "elbow_hub"
 axis = [0, 1, 0]
-range = [15, 150]
+range = [15, 182]
 motor = "gim8108"
 [joints.drive]
 crank = 0.0635  # the B eyes sweep round the turret's motor pads in their plane
 crank_min = -98  # lift minus elbow flexion, degrees, limited by the neck of the U
 rod = [0.0079375, 0.0046355]
 engagement = 0.015
-phase = 20  # degrees from the rearward ray toward +z, second pair another 90°
+phase = 18  # degrees from the rearward ray toward +z, second pair another 90°
 bridge = 0.097  # finished span, trim evenly
 bridge_radius = 0.052
 bridge_angles = [220, 265, 310]
@@ -172,11 +181,11 @@ fork_bolts = [0.107, 0.155]  # under-head envelopes only, McMaster grip and thre
 material = "aluminium"
 rod_grade = "6061-T6"
 
-[[joints]]  # 2:1 capstan from the forearm servo onto a ring on the elbow core, behind a series spring
+[[joints]]  # 2:1 belt from fork servo, reserve travel for spring and stops
 name = "forearm_roll"
 link = "forearm"
 axis = [1, 0, 0]
-range = [-90, 90]
+range = [-76, 76]
 motor = "sts3215"
 ratio = 2
 series = true
@@ -232,20 +241,20 @@ spring_mass = 0.040 # kg each at the plate, approximate for pan inertia
 lane = 0.0287
 minimum = 0.130
 maximum = 0.199
-rate = 799 # N/m
+rate = 1133.5 # N/m
 initial = 8 # N initial tension at free length
 free = 0.090
-cable = 0.45842
+cable = 0.45418
 outer = 0.012
 
 [balance.crank]
 lane = -0.0287
 minimum = 0.130
 maximum = 0.199
-rate = 329
+rate = 628.0
 initial = 8
 free = 0.100
-cable = 0.46285
+cable = 0.45115
 outer = 0.012
 
 [stops] # radii and phases of the metal contact faces, estimates
@@ -256,9 +265,11 @@ lift = [0.082, 0.100]
 collar_radius = 0.0254
 elbow = [0.018, 0.038]
 elbow_half = 20
+hand_guide = [145, 160] # fold angles to progressively align hand downward near the base
 crank = [0.073, 0.086]
 crank_phase = 59
 crank_width = 10
+elbow_pad = 0.0012 # thinner strip for two degrees between parallel and metal
 pad = 0.006 # free thickness
 compression = 0.5 # assumed working fraction, verify against force/deflection data
 stiffness = 100000 # N/m combined per stop, provisional

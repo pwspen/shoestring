@@ -17,7 +17,7 @@ class SpecTest(unittest.TestCase):
         arm = spec.load()
         self.assertEqual([j.name for j in arm.joints][-1], "gripper")
         self.assertEqual(len(arm.index), 7)
-        self.assertAlmostEqual(arm.reach, 1.23, places=2)
+        self.assertAlmostEqual(arm.reach, 1.183, places=3)
         self.assertEqual(arm.link_of(arm.joints[1]).end, (0.51, 0.0, 0.0))
         for joint in arm.joints:
             self.assertLess(joint.range[0], joint.range[1])
@@ -60,4 +60,4 @@ class SpecTest(unittest.TestCase):
         with self.assertRaisesRegex(spec.SpecError, "unknown hub kind"):
             load_text(good.replace('kind = "yoke"', 'kind = "yolk"'))
         with self.assertRaisesRegex(spec.SpecError, "hub at each end"):
-            load_text(good.replace(', { x = 0.5736, kind = "yoke" }', ""))
+            load_text(good.replace(', { x = 0.523, kind = "yoke" }', ""))

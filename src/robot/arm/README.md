@@ -23,7 +23,8 @@ catalog.toml ► catalog.py ─┘  (sheet.py)       └─► model.py  Newton 
   outline from its holes alone, at arm.toml's `edge` (see hardware/arm.md).
 - `hubs.py`: the geometry rules. `Layout` works out every shared size once
   (pin stacks, the rod planes, where the shoulder motors sit); the builders
-  turn a hub kind into sheets, printed cores, hardware and BOM lines.
+  turn a hub kind into sheets, hardware and BOM lines. See the
+  [metal roll joint](../../../hardware/roll.md) for the fork and drive.
 - `claw.py`: the [gripper](../../../hardware/arm.md#gripper) profiles for both
   CAD and simulation. Only profiles with sheet stock go into the cut order.
 - `parts.py`: each body's solids (`solid.py`) and the hinges between them

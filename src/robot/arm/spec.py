@@ -157,7 +157,8 @@ class General:
     bracket: float  # tube end to the pivot axis at a blade or yoke hub
     clamp: float  # how far a hub reaches into the tube, three bolts along it
     socket: float  # elbow axis to the forearm tube's start
-    anchor: float  # gravity spring attach radius a on the shoulder plates and crank
+    lift_anchor: float
+    anchor: float  # crank spring radius
     anchor_angle: float
     post: float  # its post height b above the pivot
     sheet: str  # the catalog sheet every flat part is cut from

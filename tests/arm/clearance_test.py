@@ -22,8 +22,19 @@ class LinkageTest(unittest.TestCase):
         for pair, gap in gaps.items():
             self.assertGreater(gap, 1.0, pair)
         self.assertGreater(gaps["servo to upper arm"], 3)
-        self.assertGreater(gaps["rod to elbow pin"], 3)
-        self.assertGreater(gaps["bridge to lift"], 6)
+        self.assertGreater(gaps["rod to elbow pin"], 2)
+        self.assertGreater(gaps["bridge to lift"], 5)
+        self.assertGreater(gaps["rod to clamp"], 6)
+        self.assertGreater(gaps["A pin to clamp"], 10)
+        self.assertGreater(gaps["bridge to clamp"], 15)
+
+    def test_inner_eye_limits_turret_height(self):
+        gaps = clearance.sweep(ARM, lift=120)
+        self.assertAlmostEqual(gaps["bridge to base"], 15.987)
+        self.assertAlmostEqual(gaps["A eye to base"], 1.48, places=2)
+        self.assertAlmostEqual(
+            gaps["A eye to base"], gaps["rod to turret base at 120° lift"]
+        )
 
     def test_fold_requires_shoulder_clearance(self):
         # Removing the stop reintroduces the known full-fold contacts.
@@ -37,15 +48,30 @@ class LinkageTest(unittest.TestCase):
         for lift in (-20, 36, 120):
             self.assertGreater(min(clearance.sweep(ARM, lift=lift).values()), 0)
 
+    def test_full_fold_yoke_tip_passes_outside_pan(self):
+        # At 67° lift the crank stop first allows 175° flexion. Bound
+        # the tip at every roll by its radius about the wrist centre.
+        lift, elevation = math.radians(67), math.radians(-108)
+        wrist_x = (
+            510 * math.cos(lift)
+            + 573.6 * math.cos(elevation)
+            - 60 * math.sin(elevation)
+        )
+        gap = wrist_x - math.hypot(25.4, 14) - 48.5
+        self.assertAlmostEqual(gap, 1.58, places=2)
+        self.assertAlmostEqual(
+            clearance.sweep(ARM, lift=67)["forearm to pan at 67° lift"], gap
+        )
+
     def test_lowered_upper_arm_meets_the_pan_and_base(self):
         # The spec's -60° lift predates this check: the tube hits the pan
-        # motor housing first, then the base plate. Both clear by -45°.
+        # motor housing first, then the base plate. Both clear by -47°.
         low = clearance.sweep(ARM, lift=-60)
         self.assertLess(low["upper arm to pan at -60° lift"], -15)
         self.assertLess(low["upper arm to turret base at -60° lift"], -10)
-        clear = clearance.sweep(ARM, lift=-45)
-        self.assertGreater(clear["upper arm to pan at -45° lift"], 6)
-        self.assertGreater(clear["upper arm to turret base at -45° lift"], 7)
+        clear = clearance.sweep(ARM, lift=-47)
+        self.assertGreater(clear["upper arm to pan at -47° lift"], 2)
+        self.assertGreater(clear["upper arm to turret base at -47° lift"], 3)
 
     def test_b_hardware_clears_both_mounts(self):
         gaps = clearance.sweep(ARM)
@@ -67,7 +93,7 @@ class LinkageTest(unittest.TestCase):
             axial = sign * (shim.at[1] - side.at[1]) - (side.size[1] + shim.size[2]) / 2
             radial = ARM.drive.crank - L.side_half - shim.size[0]
             self.assertAlmostEqual(axial * 1000, 0.55)
-            self.assertAlmostEqual(radial * 1000, 6.3)
+            self.assertAlmostEqual(radial * 1000, 4.8)
             self.assertAlmostEqual(
                 gaps["B pin to turret side"], 1000 * math.hypot(axial, radial)
             )
@@ -75,15 +101,15 @@ class LinkageTest(unittest.TestCase):
             gaps["B eye to turret side"],
             1000 * (ARM.drive.crank - L.side_half - eye.housing_outer / 2),
         )
-        self.assertAlmostEqual(gaps["B eye to turret side"], 3.3)
-        self.assertAlmostEqual(gaps["B end to motor and screws"], 7.25)
-        self.assertGreater(gaps["B rod to turret side"], 4)
+        self.assertAlmostEqual(gaps["B eye to turret side"], 1.8)
+        self.assertAlmostEqual(gaps["B end to motor and screws"], 5.75)
+        self.assertGreater(gaps["B rod to turret side"], 2.8)
         self.assertGreater(gaps["bridge to shoulder mounts"], 4)
 
     def test_extending_crank_travel_runs_the_eye_into_the_neck(self):
         # B points 46° down. Its outer eye is beside the straight leg.
         gaps = clearance.sweep(with_crank_min(-116))
-        radial = 65 * math.cos(math.radians(46)) - 38 - 9
+        radial = 63.5 * math.cos(math.radians(46)) - 38 - 9
         self.assertAlmostEqual(gaps["B eye to turret side"], radial)
         self.assertLess(gaps["B eye to turret side"], 0)
 

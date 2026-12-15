@@ -151,8 +151,9 @@ direction reversal (joint encoder vs motor encoder) to detect loosening.
 
 One tube section for both links:
 **1.5 in × 0.035 in wall 6061-T6 aluminium** (38.1 × 0.89 mm). The forearm
-uses a 1.5 ft length as bought (457 mm); the upper arm runs from the lift
-axis to the elbow tongue, 483.6 mm, cut from a 2 ft length. Aluminium replaced the roll-wrapped carbon tube: at this size it is
+uses a 1.5 ft length as bought (457 mm); the upper arm runs from 33 mm
+behind the lift axis to the elbow tongue, 516.6 mm cut from a 2 ft length.
+Aluminium replaced the roll-wrapped carbon tube: at this size it is
 stiffer (EI ≈ 1240 N·m², ≈ 0.7 mm sag at 20 N over 0.5 m, estimate), strong
 in torsion, happy under clamps, drillable and cheap; the price is ≈ 60 g more
 per section (≈ 130 g per tube). The tendons, the Bowden and the wiring run
@@ -161,12 +162,11 @@ crush spacers and nothing has to thread through a joint. The elbow rods are
 aluminium tube too, so no carbon is left in the arm. Buy one 2 ft and two
 1.5 ft tubes so the spare doubles as the test piece.
 
-Lengths: the tube ends sit ≈ 26 mm from the pivot axis at the shoulder, the
-elbow tongue and the wrist, so the upper arm is **0.51 m axis to axis**; the
-forearm tube starts 90 mm past the elbow axis (the elbow core and the printed
+The upper tube ends 26.4 mm short of the elbow axis. With its 33 mm
+rear overhang this gives **0.51 m axis to axis**. The forearm tube starts 90 mm past the elbow axis (the elbow core and the printed
 hub come first), making it **0.574 m**; hand ≈ 0.15 m; reach ≈ 1.23 m from
 the shoulder. The elbow rod is 0.51 m pin to pin, the same as the upper arm,
-and the shoulder lift axis sits ≈ 0.12 m above the base plate (estimate).
+and the shoulder lift axis sits 118.5 mm above the base datum.
 These numbers, the masses and the motor limits live in
 `src/robot/arm/arm.toml`, the bought parts in `catalog.toml` beside it, from
 which [src/robot/arm/](../src/robot/arm/README.md) compiles the CAD, the cut
@@ -191,8 +191,8 @@ under `build/`. Bearing seats are cut 0.2 mm under and hand-reamed to 16 H7
 or 8 H7, a slip fit a drop of retaining compound fixes; tapped holes are cut at
 the tap drill and tapped by the cutter.
 
-The two crank plates, the fork ears and the elbow straps are defined by their
-holes alone: the outline is a rope pulled tight round them, each hole centre
+The crank plates, lift plates, fork ears and elbow straps share a perimeter
+rule. Pull a rope tight around the hole pads, with each small hole centre
 6.6 mm from the edge (`edge` in arm.toml, the M6 clearance hole for now), and
 a hole wider than that, a bearing seat, keeps 3.3 mm of wall. Holes inside the
 rope add nothing, so the +y ring, with no spring anchor, is smaller than the
@@ -206,14 +206,17 @@ simulation can later tune the rule. The convex fork ear needs the narrower
   bolts cross the tube through the blade with 15 mm aluminium spacers from
   blade to wall, so the preload path is all metal and the thin wall is never
   crushed; two small straps outside, nylocs, light torque. At the shoulder
-  there is no pin, so the tube runs through the lift axis and two printed
-  PETG saddles, blocks with the tube's half bore out of them and a 6.35 mm
-  crown, sit between it and a flat plate on each side. Three M3 × 70 bolts
-  18 mm apart cross plate, saddle, tube and a 36 mm aluminium spacer across
-  the bore, the row 24 to 60 mm from the axis so the last doubles as the
-  spring anchor. One laser-cut jig per end, registered on the tube end,
-  places the holes. PETG in the preload path creeps: retorque after a day.
-- **Shoulder hub.** Both output faces sit 63.5 mm from the arm midplane.
+  there is no through-pin. The tube extends behind the lift axis so
+  the clamp straddles it without a long plate in the path of the inner
+  rod ends. Wrap each plate around the bolt pads and a solid Ø40 mm
+  journal contact patch. Split each PETG half-shell at the motor screws,
+  with a 4.85 mm crown and an open gap from −16.25 to +16.25 mm.
+  Three M3 × 65 bolts cross both plates, saddles and tube at −24, +24 and
+  +42 mm from the axis. A 36 mm aluminium spacer supports the bore at
+  each bolt. The last bolt anchors the lift spring. Register the shoulder
+  jig at the rear cut face and drill 9, 57 and 75 mm from it. Match-drill
+  the saddles from the plates. PETG in the preload path creeps: retorque after a day.
+- **Shoulder hub.** Both output faces sit 62 mm from the arm midplane.
   The +y shoulder plate is the first disc of the lift journal: five Ø40 ×
   6.35 mm discs follow it to the motor boss, held by six M3 × 40 screws
   whose heads are counterbored 1.5 mm into the plate's inner face, so one
@@ -225,7 +228,7 @@ simulation can later tune the rule. The convex fork ear needs the narrower
   sweep round its motor pad; the crank radius is set for that, see
   [pin clearance](elbow.md#verification-and-limits). Measure both stacks
   and verify runout before assembly.
-- **Stirrup crank.** Three 100 mm M6 aluminium standoffs on a 52 mm
+- **Stirrup crank.** Three M6 aluminium standoffs trimmed to 97 mm on a 52 mm
   radius tie the two plates together below the arm sweep, with
   countersunk screws so the plates' outer faces pass flush under the
   motor screw heads. Each plate carries one inward and one outward
@@ -233,16 +236,15 @@ simulation can later tune the rule. The convex fork ear needs the narrower
   so the plate clears the base at full elevation. See [elbow](elbow.md).
 - **Turret:** a bent 3/16 in 5052 U on the pan motor's boss; the lift and
   elbow motors bolt to its sides by their front faces, outputs inward,
-  drivers on their backs. The U is 136.6 mm across the outside of its legs.
+  drivers on their backs. The U is 133.6 mm across the outside of its legs.
   The 76 mm legs blend into circular motor pads with 6 mm fillets. The
   52.7 mm pad radius leaves 5 mm beyond the Ø3.4 holes on the Ø92 circle.
   Deburr the cut edges. See [bending and twist estimates](shoulder.md).
   The flat pattern marks the centre of each 90° bend. Verify bend allowance
   with the shop. Lowered, the upper-arm tube itself reaches the pan motor
-  housing at about −49° lift and the base plate at −50°, the saddle corner
-  3 mm later; the sweep now reports both. The −60° limit in the spec
-  predates that check, so treat −47° as the lift floor or raise the
-  shoulder before relying on it.
+  housing near −48.4° lift and the base plate near −49.5°.
+  The spec still allows −60°. Treat −47° as the lift floor until the
+  pan and base clearances have been verified on the assembled arm.
 - **Elbow:** the upper arm's blade is the tongue; the elbow hub is the fork,
   two 1/4 in ears each seating one 688, on an 8 mm shoulder bolt clamped to
   the blade through 20 mm spacers, which also keep the ears 2 mm outside the
@@ -367,23 +369,25 @@ the GIM8108-8's ≈ 7.5 N·m continuous (thermal, so mount to aluminium) and
 
 ### Gravity balance (in v1)
 
-The model estimates 4.45 kg overall, including the turret and pan motor.
-The bodies above the turret total 2.64 kg, including the crank and rods.
+The model estimates 4.36 kg overall, including the turret and pan motor.
+The bodies above the turret total 2.55 kg, including the crank and rods.
 With both tubes horizontal at the design datum the gravity moment about
-the shoulder is about 9.86 N·m. The two turret motors share this load.
+the shoulder is about 9.95 N·m. The two turret motors share this load.
 The datum is outside the operating range.
 
 At neutral wrist, use the two independent moments from `parts.gravity_moments`.
 A vertical balance post at height b and anchor radius a gives an ideal
-zero-free-length spring a torque amplitude k·a·b. With a = 60 mm and
-b = 167 mm, the nominal settings are
+zero-free-length spring a torque amplitude k·a·b. With b = 167 mm, the nominal settings are
 
 - **Lift** balances the upper arm, rod translation and the mass carried at
-  the elbow. Peak 7.49 N·m, k ≈ 0.747 N/mm.
+  the elbow. At a = 42 mm, peak 7.405 N·m and k ≈ 1.056 N/mm.
+  The shorter lever increases the horizontal-arm spring load to about
+  182 N (k times the distance to the post). Check the bolt and attachment
+  under this load before fitting a physical spring.
 - **Crank** balances the offset forearm, crank and rotating component of
   the rods. At forearm elevation φ the torque is approximately
-  2.544 cos φ − 0.717 sin φ N·m. Peak 2.64 N·m, k ≈ 0.264 N/mm.
-  The crank attachment is 15.74° above the forearm in its own frame.
+  2.546 cos φ − 0.709 sin φ N·m. At a = 60 mm, peak 2.64 N·m and k ≈ 0.264 N/mm.
+  The crank attachment is 15.56° above the forearm in its own frame.
 
 See the [lift calculation](gravity-balance.plot.json). These are ideal
 compensation torques in simulation. Physical springs, routing, post

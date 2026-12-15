@@ -365,22 +365,20 @@ def wrap(
             (cj[0] + rj * n[0], cj[1] + rj * n[1]),
         )
 
-    # Round from the rightmost pad, always to the farthest pad the rope
-    # touches next, so pads touching a straight run are passed over.
-    first = max(
-        range(len(pads)), key=lambda i: (pads[i][0][0] + pads[i][1], pads[i][0][1])
-    )
-    chain = [first]
-    while len(pads) > 1:
-        i = chain[-1]
-        j = max(
-            (j for j in range(len(pads)) if j != i and rope(i, j)),
-            key=lambda j: length(i, j),
-        )
-        if j == first:
-            break
-        assert len(chain) < len(pads), "the rope did not close"
-        chain.append(j)
+    # Walk supporting tangents in order of their outward normals. A large
+    # pad between smaller ones can appear on the perimeter more than once.
+    # On a shared straight run keep only the longest tangent.
+    runs: dict[Point, tuple[int, int]] = {}
+    for i in range(len(pads)):
+        for j in range(len(pads)):
+            normal = rope(i, j)
+            if normal is None:
+                continue
+            key = (round(normal[0], 12), round(normal[1], 12))
+            if key not in runs or length(i, j) > length(*runs[key]):
+                runs[key] = (i, j)
+    order = sorted(runs, key=lambda n: math.atan2(n[1], n[0]) % math.tau)
+    chain = [runs[n][0] for n in order] if runs else [0]
 
     outline: list[Point] = []
     corners: list[float] = []

@@ -12,10 +12,10 @@ between 5° and 165° opening. The CAD script assembles the joints at zero
 flexion first to establish their axes. That construction pose can intersect
 the shoulder spool and is outside the operating range.
 
-The 65 mm crank and fork holes are identical in side view. From the ray
+The 63.5 mm crank and fork holes are identical in side view. From the ray
 pointing back along the forearm, measure 20° toward +z for A and 110° for B.
 Each has a left and a right rod. Their signed moment arms are
-65 sin(q + 20°) and 65 cos(q + 20°) mm. B crosses dead centre at 70°
+63.5 sin(q + 20°) and 63.5 cos(q + 20°) mm. B crosses dead centre at 70°
 flexion, A at 160°. The other pair has full leverage at each crossing.
 Symmetry cancels side moments only when opposite sides share load equally.
 
@@ -27,8 +27,8 @@ stroke. Nominal transverse centres from the midplane are
 
 | Pair | Crank (mm) | Fork (mm) | Crank pin faces |
 |---|---:|---:|---|
-| A | 43.000 | 43.025 | inward |
-| B | 64.350 | 64.525 | outward |
+| A | 41.500 | 41.525 | inward |
+| B | 62.850 | 63.025 | outward |
 
 The CAD and solver place the balls at their individual centres and
 approximate the tube as parallel to the upper arm. The largest lateral
@@ -50,7 +50,9 @@ physical ball travel, shoulder stack tolerances and jam nut clearance.
    runout, available depth and engagement at both adjustment extremes.
 3. Assemble the boss stacks with both crank plates parallel and concentric.
    Fit inward-facing pins before closing the crank around the lift arm.
-   Tie the plates with three 100 mm M6 standoffs at 220°, 265° and 310°
+   Face 1.5 mm off each end of three 100 mm M6 standoffs. Check equal
+   97 mm lengths and enough usable thread for 5.65 mm engagement after
+   trimming. Tie the plates together at 220°, 265° and 310°
    from forward in side view, with 12 mm countersunk screws flush in the
    plates' outer faces: proud heads would hit the motor screw heads as the
    crank turns. The 6808 must run freely on the Ø40 journal.
@@ -60,6 +62,8 @@ physical ball travel, shoulder stack tolerances and jam nut clearance.
    usable thread depth before tightening. The nominal 5 mm blind hole
    leaves 1.0 mm on the crank and 1.6 mm on the lift.
 4. Fit the fork and offset core. Use the stacks below on **each** side.
+   Trim the fork A and B plate-side sleeves from 9 to 7 mm and 30 to
+   29 mm respectively. Keep both faces square and match each pair.
    Values are millimetres along the 6 mm shoulder. Put the half-millimetre
    shims against the ball. The 9 mm inner ball is clamped between the two
    stacks. Check that tightening clamps the ball without binding the housing.
@@ -74,8 +78,8 @@ physical ball travel, shoulder stack tolerances and jam nut clearance.
 |---|---:|---:|---:|
 | Crank A | 2 + 0.5 | 0.5 | 12 |
 | Crank B | 3 + 0.5 | 3 + 0.5 | 16 |
-| Fork A | 9 | 2 | 20 |
-| Fork B | 30 + 0.5 | 0.5 | 40 |
+| Fork A | 7 + 0.5 | 3 + 0.5 | 20 |
+| Fork B | 29 | 2 | 40 |
 
 **Thread tips must finish flush** where they face a passing rod. The
 catalogue shoulder bolt has 9.5 mm of M5 thread in 6.35 mm plate.
@@ -88,15 +92,15 @@ seats before assembly as described in [arm.md](arm.md).
 ## Load and cost estimates
 
 At equal stiffness and no preload the largest individual axial load is
-|τ|/(2r), about 115 N at 15 N·m transmitted torque or 169 N at 22 N·m.
+|τ|/(2r), about 118 N at 15 N·m transmitted torque or 173 N at 22 N·m.
 The ideal pinned Euler load is ≈ 451 N (69 GPa, 510 mm column). Include
 spring and dynamic torque, misalignment and preload when sizing. Motor
 torque alone does not bound the internal load.
 
-**The long fork B pin needs a strength check.** A 35 mm cantilever carrying
-115 N gives 4.04 N·m at the ear, about 190 MPa nominal bending on a bare
+**The long fork B pin needs a strength check.** A 33.5 mm cantilever carrying
+118 N gives 3.96 N·m at the ear, about 187 MPa nominal bending on a bare
 6 mm shank. At an unsupported 4 mm thread root the same calculation gives
-≈ 640 MPa. Verify sleeve clamping, preload, aluminium thread strength,
+≈ 630 MPa. Verify sleeve clamping, preload, aluminium thread strength,
 fatigue and bending under reversal before powered testing. Do not assume
 the sleeve carries the moment without testing. The solver has rigid pins.
 
@@ -118,13 +122,13 @@ The servo faces are 56.1 mm from the tube axis and 250 mm from the elbow
 along the forearm. A closer station can hit the upper arm at full fold.
 
 The outer (B) rod eyes lie in the plane of the turret's side plates: each
-eye's ball spans 59.85 to 68.85 mm from the midplane, the plate 63.54 to
-68.3 mm. The eye clears the plate by radius alone, 65 − 9 − 52.7 = 3.3 mm
-to the circular motor pad, so the 65 mm crank radius is what keeps the
+eye's ball spans 58.35 to 67.35 mm from the midplane, the plate 62.04 to
+66.8 mm. The eye clears the plate by radius alone, 63.5 − 9 − 52.7 = 1.8 mm
+to the circular motor pad, so the 63.5 mm crank radius is what keeps the
 stack short. Below the motor the pad narrows to the 76 mm leg, and the
-eye runs into that neck when B points more than about 44° below
+eye runs into that neck when B points more than about 42° below
 horizontal. B points `lift − flexion + 70°`, so the spec stops the crank
-at a forearm elevation of −108° (B at −38°, 4.2 mm from the leg); the
+at a forearm elevation of −108° (B at −38°, 3.0 mm from the leg); the
 simulator enforces it as a stop and the sweep checks it. Straight down
 and 18° past it are still reachable. The bridge screws are countersunk
 so the crank's flush outer faces pass 4.2 mm under the motor screw heads;
@@ -136,31 +140,45 @@ through travel.
 | Nominal sampled check | Gap (mm) |
 |---|---:|
 | Rod hardware to crank plate | 1.23 |
+| Rod to rolling forearm | 1.44 |
 | Rod eye to base at 120° lift | 1.48 |
-| Rod to rolling forearm | 1.57 |
-| Fork edge to strap | 1.82 |
+| Rolled yoke to pan at 67° lift | 1.58 |
+| B eye to turret side | 1.80 |
+| Fork edge to strap | 1.87 |
+| Rod to elbow through-pin | 2.01 |
 | Servo body to forearm tube | 2.05 |
+| B rod to turret side | 2.86 |
 | Rod to opposite pins | 3.03 |
-| B eye to turret side | 3.30 |
 | Servo roll envelope to upper arm | 3.32 |
-| Rod to elbow through-pin | 3.51 |
 | Crank outline to base, lowest pad over travel | 3.88 |
 | Bridge to shoulder mounts | 4.19 |
-| B rod to turret side | 4.31 |
-| Bridge to lift parts | 6.28 |
+| Bridge to lift parts | 5.50 |
+| Rod to lift clamp bolts | 6.55 |
+| A pin to lift clamp bolts | 10.16 |
+| Bridge to U base | 15.99 |
+
+At 120° lift and 15° flexion the A eye hangs below the bridge and
+crank. The hinge is 73.737 mm above the U floor and the eye needs
+63.5 cos(5°) + 9 ≈ 72.26 mm. Its clearance sets the height of the U.
+The inner rods also need room at the elbow. A 96 mm bridge with matching
+fork stacks leaves only 0.94 mm to the rolling forearm.
+
+At 67° lift the crank stop first allows 175° flexion. The yoke's rounded
+tip can pass the pan at any roll. Its wrist centre is 79.08 mm forward,
+the tip fits within a 29.00 mm radius, and the motor radius is 48.5 mm.
+A square box around the tip overstates its reach in this pose.
 
 These are bounds on selected nominal envelopes. Check actual fasteners,
-housing details, tolerances, horn and cable paths and flexure. The base
-check for the returning forearm uses vertical lift. Wrist articulation,
+housing details, tolerances, horn and cable paths and flexure. The CAD
+command checks returning forearm clearance at vertical lift. A separate
+sweep at 1° lift increments from −47° to 120° and 0.25° flexion steps
+gave at least 1.22 mm for all checked pairs. Wrist articulation,
 hand, work surface and combinations of shoulder and wrist angles still
-need a workspace review. SolidCraft spot checks at 120° lift and 70°, 120°,
-160° and 175° flexion found no elbow drive collisions with the U or motor housings.
-The hand placeholder overlaps the wrist carrier and both yoke ears.
-**Do not fold at arbitrary lift angles.** SolidCraft confirmed both B tubes
-cross the horizontal turret base at −20° lift and 160° flexion.
-With 175° flexion and about
-36° lift the returning forearm intersected the pan motor and the wrist
-intersected the base. The local checks do not enforce workspace limits.
+need a workspace review. The hand placeholder overlaps the wrist carrier and both
+yoke ears. **Do not fold at arbitrary lift angles.** Without the crank
+stop, the rods cross the turret base at −20° lift and 160° flexion.
+At 175° flexion and 36° lift the returning forearm reaches the pan motor
+and the base. The local checks do not enforce workspace limits.
 The printed core and sockets are mass and envelope models. Verify bearing pockets and mounting details separately.
 
 `uv run main sim --robot arm` defaults to Kamino's LOX backend, which

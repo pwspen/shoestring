@@ -118,6 +118,15 @@ class SheetTest(unittest.TestCase):
         self.assertAlmostEqual(lo[0], -0.0113, delta=0.0113 * 0.009)
         self.assertAlmostEqual(hi[0], 0.05 + 0.0066, delta=0.0066 * 0.009)
 
+    def test_wrap_can_visit_a_large_central_pad_twice(self):
+        holes = tuple(
+            sheet.Hole((x, 0), d)
+            for x, d in ((-0.024, 0.0034), (0, 0.040), (0.042, 0.0034))
+        )
+        arcs = [s for s in wrapped(holes, 0.0066).segments() if s[0] == "arc"]
+        self.assertCountEqual([round(s[1][0], 6) for s in arcs], [-0.024, 0, 0, 0.042])
+        self.assertAlmostEqual(sum((s[4] - s[3]) % math.tau for s in arcs), math.tau)
+
     def test_circle_holes(self):
         holes = sheet.circle_holes(6, 0.025, 0.0034)
         self.assertEqual(len(holes), 6)

@@ -87,8 +87,10 @@ class CadTest(unittest.TestCase):
                 "elbow_hub.fork_elbow_core",
                 "forearm.socket_hub_cup",
                 "forearm.socket_hub_neck",
-                "upper_arm.shoulder_saddle+",
-                "upper_arm.shoulder_saddle-",
+                "upper_arm.shoulder_saddle_front+",
+                "upper_arm.shoulder_saddle_front-",
+                "upper_arm.shoulder_saddle_rear+",
+                "upper_arm.shoulder_saddle_rear-",
             ],
         )
 
@@ -114,12 +116,27 @@ class CadTest(unittest.TestCase):
             if s["command"] == "sketch.circle.center":
                 circles.append(s["params"])
         # A boss screw hole on the Ø25 circle about the lift axis: world
-        # (12.5, ·, 120) is sketch (12.5, -120) on XZ. The last tube bolt is
-        # the spring anchor, 60 mm out.
-        self.assertIn({"center": [12.5, -120.0], "diameter": 3.4}, circles)
-        self.assertIn({"center": [60.0, -120.0], "diameter": 3.4}, circles)
+        # (12.5, ·, 118.5) is sketch (12.5, -118.5) on XZ. The last tube bolt is
+        # the spring anchor, 42 mm out.
+        self.assertIn({"center": [12.5, -118.5], "diameter": 3.4}, circles)
+        self.assertIn({"center": [42.0, -118.5], "diameter": 3.4}, circles)
         plate = hubs.plate_sheet(ARM, hubs.layout(ARM))
         self.assertEqual(len(circles), len(plate.holes))
+
+    def test_rounded_outline_endpoints_still_match(self):
+        # A micron gap can leave only the holes as extrudable profiles.
+        from collections import Counter
+
+        ends = Counter()
+        for step in cad.script(ARM)["commands"]:
+            command, params = step["command"], step["params"]
+            if command == "sketch.line":
+                ends.update(map(tuple, params["points"]))
+            elif command == "sketch.arc.three_point":
+                ends.update(tuple(params[key]) for key in ("start", "end"))
+            elif command == "sketch.finish":
+                self.assertTrue(all(count == 2 for count in ends.values()), ends)
+                ends.clear()
 
     def test_turret_tops_follow_the_motor_holes(self):
         layout = hubs.layout(ARM)
@@ -128,8 +145,8 @@ class CadTest(unittest.TestCase):
         self.assertAlmostEqual(radius, 0.0527)
         # Independent integration across the straight leg, blends and crown,
         # with the boss opening and all eight mounting holes removed.
-        self.assertAlmostEqual(side.area * 1e6, 8623.856, places=3)
-        self.assertAlmostEqual(side.centroid[1] * 1000, -14.831, places=3)
+        self.assertAlmostEqual(side.area * 1e6, 8509.856, places=3)
+        self.assertAlmostEqual(side.centroid[1] * 1000, -14.032, places=3)
         margin = catalog.load().sheets[side.stock].min_edge
         for hole in side.holes:
             if hole.kind == "clearance":
@@ -157,7 +174,7 @@ class CadTest(unittest.TestCase):
             for arc in arcs[1:-1]:
                 for point in arc.values():
                     self.assertAlmostEqual(
-                        math.dist(point, (0, -120)), 52.7, delta=0.001
+                        math.dist(point, (0, -118.5)), 52.7, delta=0.001
                     )
 
     def test_flat_turret_folds_onto_the_motor_axes(self):
@@ -204,7 +221,7 @@ class CadTest(unittest.TestCase):
         stls = [
             c["params"]["path"] for c in commands if c["command"] == "file.export_stl"
         ]
-        self.assertEqual(len(stls), 5)
+        self.assertEqual(len(stls), 7)
         self.assertTrue(
             all(s.startswith(str(path.resolve().parent / "prints")) for s in stls)
         )
@@ -228,10 +245,11 @@ class CadTest(unittest.TestCase):
             "drill both ends to 5 mm then tap M6 × 1 (one RH, one LH) | 4 |",
             bom,
         )
+        self.assertIn("upper_arm tube, 516.6 mm", bom)
         self.assertIn("| blade | 1 |", bom)
         self.assertIn("| shoulder_plate | 2 |", bom)
         self.assertIn("counterbore Ø6 × 1.5", bom)
-        self.assertIn("- shoulder_saddle+", bom)
+        self.assertIn("- shoulder_saddle_front+", bom)
         self.assertIn("| journal_disc | 5 |", bom)
         self.assertNotIn("al6061_4mm", bom)
         self.assertIn("| crank_disc | 1 |", bom)
@@ -240,7 +258,10 @@ class CadTest(unittest.TestCase):
         self.assertIn("countersink the outer face", bom)
         self.assertNotIn("under heads", bom)
         self.assertIn("| spacer m3 x 0.036 | 8 |", bom)
-        self.assertIn("| bolt m3 x 0.070 | 3 |", bom)
+        self.assertIn("| bolt m3 x 0.065 | 7 | 3 upper_arm shoulder", bom)
+        self.assertIn("standoff m6 x 0.100 | 3 | 3 crank bridge, trim to 97 mm", bom)
+        self.assertIn("fork A plate, trim to 7 mm", bom)
+        self.assertIn("fork B plate, trim to 29 mm", bom)
         self.assertIn("| bearing 688 |", bom)
         for hand in ("RH", "LH"):
             self.assertIn(f"| POS6 male steel M6 × 1 {hand} | 4 |", bom)
@@ -253,9 +274,9 @@ class CadTest(unittest.TestCase):
             for s in cad.script(ARM)["commands"]
             if s["command"] == "joint.as_built"
         ]
-        self.assertEqual(joints[1]["at"]["point"], [0.0, 0.0, 120.0])
-        self.assertEqual(joints[2]["at"]["point"], [510.0, 0.0, 120.0])
-        self.assertEqual(joints[4]["at"]["point"], [1083.6, 0.0, 180.0])
+        self.assertEqual(joints[1]["at"]["point"], [0.0, 0.0, 118.5])
+        self.assertEqual(joints[2]["at"]["point"], [510.0, 0.0, 118.5])
+        self.assertEqual(joints[4]["at"]["point"], [1083.6, 0.0, 178.5])
         # The crank turns at the centre of the common lift axis.
         crank = next(j for j in joints if j["name"] == "elbow_flex_crank")
         self.assertEqual(crank["at"]["point"][0], 0.0)

@@ -27,7 +27,10 @@ MM = 1000.0
 
 
 def _mm(v: tuple[float, ...]) -> list[float]:
-    return [round(x * MM, 3) for x in v]
+    # Arc endpoints reconstructed from angles and their tangent lines
+    # can straddle a rounding tie by a few ulps. Snap away that noise
+    # before rounding to microns so the sketch remains closed.
+    return [round(round(x * MM, 9), 3) for x in v]
 
 
 def _sheet_steps(body: str, placed: sheet.Placed, origin: Vec) -> list[dict]:
@@ -336,7 +339,11 @@ def bom(arm: Arm) -> str:
         ),
         "",
     ]
-    lines += ["## Bought parts", "", "| Part | Qty | Where |", "|---|---|---|"]
+    for name, link in arm.links.items():
+        if link.tube:
+            length = link.cut or arm.tube.length
+            lines.append(f"- {name} tube, {length * MM:g} mm finished length")
+    lines += ["", "## Bought parts", "", "| Part | Qty | Where |", "|---|---|---|"]
     totals: Counter = Counter()
     where: dict[str, list[str]] = {}
     for item in parts.items(arm):

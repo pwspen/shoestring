@@ -35,8 +35,9 @@ def solids(arm: Arm, link: Link) -> list[Solid]:
     out: list[Solid] = []
     if link.tube:
         start, end = link.hubs
-        # The shoulder's saddles grip the tube from the lift axis itself.
-        reach = {"socket": g.socket, "shoulder": 0.0}
+        reach = {"socket": g.socket}
+        if start.kind == "shoulder":
+            reach["shoulder"] = hubs.layout(arm).saddles[0][0]
         x0 = start.x + reach.get(start.kind, g.bracket)
         x1 = end.x - g.bracket
         length = link.cut or tube.length

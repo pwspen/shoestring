@@ -5,20 +5,21 @@
 
 [arm]
 payload_radius = 0.025  # optional simulated fingertip weight, m
-shoulder_height = 0.12  # base plate to the lift axis
+shoulder_height = 0.1185  # base plate to the lift axis
 turret_width = 0.076  # straight legs and base of the U
 turret_fillet = 0.006  # blend each leg into the circular motor mount
-saddle = 0.00635  # printed half shell from the tube to each shoulder plate, crown thickness
+saddle = 0.00485  # printed half shell from the tube to each shoulder plate, crown thickness
 sink = 0.0015  # counterbore under each motor boss screw head, lift plate and crank; no spacers
-bracket = 0.0264  # tube end to the pivot axis at a blade or yoke hub; the shoulder's tube starts on the axis
+bracket = 0.0264  # tube end to the pivot axis at a blade or yoke hub
 clamp = 0.054  # a hub's reach into the tube: blade or spacers, three bolts 18 mm apart
 socket = 0.09  # elbow axis to the forearm tube's start: elbow core, then the printed hub
-anchor = 0.06  # gravity-balance spring attach radius a, on the lift ear and the crank
-anchor_angle = 15.74  # degrees above forearm for the crank balance attachment
-post = 0.167  # its post height b above the pivot: k·a·b = m·g·r, a·b as before
+lift_anchor = 0.042  # forward tube bolt doubles as the lift spring anchor
+anchor = 0.06  # crank spring radius
+anchor_angle = 15.56  # degrees above forearm for the crank balance attachment
+post = 0.167  # its post height b above the pivot: k·a·b = m·g·r, shared by both springs
 sheet = "al6061"  # every flat part, 1/4 in
 bend_sheet = "al5052"  # the turret U, 3/16 in
-edge = 0.0066  # hole centre to a wrapped plate's edge (cranks, fork ears, straps): the largest bolt hole, M6 clearance, for now
+edge = 0.0066  # hole centre to a wrapped plate's edge (cranks, lift plates, fork ears, straps): the largest bolt hole, M6 clearance, for now
 series_stiffness = 6.0  # N·m/rad at the servo horn: stall at ≈ 30° deflection
 print_masses = { elbow_core = 0.06, forearm_hub = 0.04 }  # ribbed PETG, estimates
 
@@ -49,12 +50,12 @@ speed = 6.0
 part = "sts3215"
 
 [links.turret]  # pan motor under the U bracket; the shoulder hub places the lift and elbow motors
-end = [0, 0, 0.12]
+end = [0, 0, 0.1185]
 parts = [{ motor = "gim8108", at = [0, 0, 0.04], axis = "z" }]
 
 [links.upper_arm]  # saddles and two plates at the shoulder, bare blade tongue at the elbow
 end = [0.51, 0, 0]
-cut = 0.4836  # the tube runs from the lift axis to the tongue: cut from 2 ft stock
+cut = 0.5166  # from 33 mm behind the lift axis to the tongue: cut from 2 ft stock
 tube = true
 hubs = [{ x = 0.0, kind = "shoulder" }, { x = 0.51, kind = "tongue" }]
 
@@ -110,12 +111,12 @@ axis = [0, 1, 0]
 range = [15, 175]
 motor = "gim8108"
 [joints.drive]
-crank = 0.065  # the B eyes sweep round the turret's motor pads in their plane
+crank = 0.0635  # the B eyes sweep round the turret's motor pads in their plane
 crank_min = -108  # lift minus elbow flexion, degrees, limited by the neck of the U
 rod = [0.0079375, 0.0046355]
 engagement = 0.015
 phase = 20  # degrees from the rearward ray toward +z, second pair another 90°
-bridge = 0.100
+bridge = 0.097  # finished span, trim evenly
 bridge_radius = 0.052
 bridge_angles = [220, 265, 310]
 # From plate toward motor, [stock, quantity]. The outer rod eyes share the
@@ -125,7 +126,7 @@ journals = [["al6061", 5]]
 crank_discs = [["al6061", 1], ["al6061_0p8mm", 1]]
 # Sleeve + shim totals either side of each 9 mm ball, plate first.
 crank_stacks = [[0.0025, 0.0005], [0.0035, 0.0035]]
-fork_stacks = [[0.009, 0.002], [0.0305, 0.0005]]
+fork_stacks = [[0.0075, 0.0035], [0.029, 0.002]]
 material = "aluminium"
 rod_grade = "6061-T6"
 

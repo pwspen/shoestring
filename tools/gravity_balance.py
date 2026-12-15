@@ -28,7 +28,8 @@ PARAMS = {
     "r1": parts.mass_properties(BODIES["upper_arm"])[1][0],
     "K1": SPRINGS[0],  # k·a·b of each spring, N·m
     "K2": SPRINGS[1],
-    "a": ARM.arm.anchor,
+    "a1": ARM.arm.lift_anchor,
+    "a2": ARM.arm.anchor,
     "b": ARM.arm.post,
 }
 
@@ -59,8 +60,8 @@ PAGE = r"""<!doctype html>
   from the crank's forward end. Both cables run over pulleys on one post.</p>
 </aside>
 <script>
-const {L1, L2, r1, K1, K2, a, b, pins, offset, phase, range} = __PARAMS__;
-const k1 = K1 / (a * b), k2 = K2 / (a * b);
+const {L1, L2, r1, K1, K2, a1, a2, b, pins, offset, phase, range} = __PARAMS__;
+const k1 = K1 / (a1 * b), k2 = K2 / (a2 * b);
 
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 const S = 380, OX = 380, OY = 420;   // px per metre and turret origin
@@ -93,7 +94,7 @@ function draw(phi1Deg, elbowDeg, springs) {
 
   const P = [0, 0], T = [0, b];
   const E = add(P, phi1, L1), F = add(E, phi2 + Math.PI/2, offset), H = add(F, phi2, L2);
-  const A1 = add(P, phi1, a), A2 = add(P, phi2 + phase, a);
+  const A1 = add(P, phi1, a1), A2 = add(P, phi2 + phase, a2);
   const anchor1 = [-0.22, b + 0.02], anchor2 = [-0.22, b - 0.03];
 
   // turret and post
@@ -121,9 +122,9 @@ function draw(phi1Deg, elbowDeg, springs) {
 
   // torques (N·m), positive = lifting
   const tg1 = K1 * Math.cos(phi1);
-  const ts1 = springs ? k1 * a * b * Math.cos(phi1) : 0;
+  const ts1 = springs ? k1 * a1 * b * Math.cos(phi1) : 0;
   const tg2 = K2 * Math.cos(phi2 + phase);
-  const ts2 = springs ? k2 * a * b * Math.cos(phi2 + phase) : 0;
+  const ts2 = springs ? k2 * a2 * b * Math.cos(phi2 + phase) : 0;
   const f = x => x.toFixed(2);
   const row = (n, v, cls = '') => `<tr><td>${n}</td><td class="${cls}">${v}</td></tr>`;
   document.getElementById('t').innerHTML =

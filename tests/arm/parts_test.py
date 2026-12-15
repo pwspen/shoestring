@@ -13,8 +13,8 @@ class PartsTest(unittest.TestCase):
         tube = next(
             s for s in parts.solids(ARM, ARM.links["upper_arm"]) if s.name == "tube"
         )
-        # 6061, 1.5 x 0.035 in, 483.6 mm from the lift axis to the tongue.
-        self.assertAlmostEqual(tube.mass, 0.136, places=2)
+        # 6061, 1.5 x 0.035 in, 516.6 mm from the rear saddle to the tongue.
+        self.assertAlmostEqual(tube.mass, 0.145, places=3)
         self.assertEqual(tube.inertia[1], tube.inertia[2])
         self.assertLess(tube.inertia[0], tube.inertia[1])
 
@@ -63,15 +63,15 @@ class PartsTest(unittest.TestCase):
         # On the saddle's land, which starts at the tube's crown.
         self.assertAlmostEqual(plate.sheet.offset, ARM.tube.outer / 2 + ARM.arm.saddle)
 
-    def test_saddles_grip_the_tube_from_the_axis(self):
+    def test_saddles_straddle_the_lift_axis(self):
         L = hubs.layout(ARM)
         bodies, _ = parts.assembly(ARM, closed=True)
         tube = bodies["upper_arm"][0]
-        self.assertAlmostEqual(tube.at[0] - tube.size[2] / 2, 0.0)  # starts on the axis
+        self.assertAlmostEqual(tube.at[0] - tube.size[2] / 2, -0.033)
         saddles = [
             s for s in bodies["upper_arm"] if s.name.startswith("shoulder_saddle")
         ]
-        self.assertEqual(len(saddles), 2)
+        self.assertEqual(len(saddles), 4)
         for s in saddles:
             self.assertTrue(s.printed)
             self.assertEqual(s.channel, ARM.tube.outer / 2)
@@ -81,13 +81,29 @@ class PartsTest(unittest.TestCase):
             self.assertAlmostEqual(s.volume, block, places=8)
             self.assertAlmostEqual(abs(s.at[1]), height / 2)
             self.assertAlmostEqual(height, ARM.tube.outer / 2 + ARM.arm.saddle)
-            self.assertAlmostEqual(s.at[0] - length / 2, L.saddle_x[0])
-        # Three bolts 18 mm apart end on the spring anchor, past the journal.
-        self.assertEqual(len(L.shoulder_u), 3)
-        self.assertAlmostEqual(L.shoulder_u[-1], ARM.arm.anchor)
-        self.assertAlmostEqual(L.shoulder_u[1] - L.shoulder_u[0], ARM.arm.clamp / 3)
-        self.assertGreater(L.shoulder_u[0], 0.020)
-        self.assertAlmostEqual(L.shoulder_bolt, 0.07)
+            lo, hi = L.saddles[0 if "rear" in s.name else 1]
+            self.assertAlmostEqual(s.at[0] - length / 2, lo)
+            self.assertAlmostEqual(s.at[0] + length / 2, hi)
+            self.assertGreater(min(abs(lo), abs(hi)), 0.016)
+        self.assertEqual([round(1000 * u) for u in L.shoulder_u], [-24, 24, 42])
+        self.assertAlmostEqual(L.shoulder_u[-1], ARM.arm.lift_anchor)
+        self.assertAlmostEqual(L.shoulder_bolt, 0.065)
+
+    def test_lift_plate_wrap_and_jig_registration(self):
+        L = hubs.layout(ARM)
+        plate = hubs.plate_sheet(ARM, L)
+        jig = hubs.shoulder_jig_sheet(ARM, L)
+        self.assertEqual(len(plate.holes), 9)
+        for guide, bolt in zip(jig.holes, L.shoulder_u, strict=True):
+            self.assertAlmostEqual(guide.at[0] + L.saddles[0][0], bolt)
+            self.assertIn((bolt, 0), [h.at for h in plate.holes])
+        arcs = [s for s in plate.segments() if s[0] == "arc"]
+        self.assertCountEqual([round(s[1][0] * 1000) for s in arcs], [-24, 0, 0, 42])
+        for _, centre, radius, *_ in arcs:
+            if math.hypot(*centre) < 1e-9:
+                self.assertAlmostEqual(radius, 0.020 + ARM.arm.edge / 2)
+            else:
+                self.assertAlmostEqual(radius, ARM.arm.edge)
 
     def test_layout_stacks(self):
         L = hubs.layout(ARM)
@@ -99,7 +115,7 @@ class PartsTest(unittest.TestCase):
         # The motors mirror across the arm's centre plane; the +y crank ring
         # sits on the lift hub's journal, inside the lift motor's boss face.
         self.assertAlmostEqual(L.lift_face, -L.elbow_face)
-        self.assertAlmostEqual(L.lift_face, 0.0635)
+        self.assertAlmostEqual(L.lift_face, 0.062)
         self.assertGreater(L.ring_y, ARM.tube.outer / 2 + 2 * L.t)
         self.assertLess(L.ring_y + 0.007, L.lift_face)
         self.assertAlmostEqual(L.ring_y, L.bridge + L.crank_y)
@@ -244,4 +260,4 @@ class PartsTest(unittest.TestCase):
         self.assertGreater(shoulder, elbow)
         self.assertLess(shoulder, ARM.motors["gim8108"].continuous)
         self.assertLess(elbow, ARM.motors["gim8108"].continuous)
-        self.assertTrue(math.isclose(shoulder, 7.49, abs_tol=0.1))
+        self.assertTrue(math.isclose(shoulder, 7.405, abs_tol=0.01))

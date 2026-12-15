@@ -207,9 +207,27 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
             radius = max(post.hx, head_d / 2)
             reach = post.hy + L.t + head_h
             bridge.append(Envelope(post.x, post.z, -q, 0, radius, reach, radius))
+    lift_members = [
+        upper[n]
+        for n in (
+            "tube",
+            "shoulder_plate+",
+            "shoulder_saddle_rear+",
+            "shoulder_saddle_front+",
+        )
+    ]
     for post in bridge:
-        for member in fixed:
-            check("bridge to lift", post, member)
+        # Each post spans the arm. Use the distance to the nearest point
+        # on the box so the diagonal past a rear corner is measured too.
+        for member in lift_members:
+            distance = np.hypot(
+                np.maximum(abs(post.x - member.x) - member.hx, 0),
+                np.maximum(abs(post.z - member.z) - member.hz, 0),
+            )
+            gap = float(distance.min()) - post.hx
+            gaps["bridge to lift"] = min(
+                gaps.get("bridge to lift", math.inf), gap * 1000
+            )
     pivot = c.shoulder_bolts["s8"]
     reach = L.fork_inner + L.t + c.shims["s8"].thickness + pivot.head[1]
     pin = Envelope(
@@ -257,9 +275,9 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
     )
     pan_box = box(pan, turret_angle, offset=-arm.arm.shoulder_height)
     # Lowered, the upper arm itself reaches the base plate and the pan motor.
-    for n in ("tube", "shoulder_saddle+", "shoulder_plate+"):
-        check(f"upper arm to turret base at {lift:g}° lift", upper[n], floor)
-        check(f"upper arm to pan at {lift:g}° lift", upper[n], pan_box)
+    for member in lift_members:
+        check(f"upper arm to turret base at {lift:g}° lift", member, floor)
+        check(f"upper arm to pan at {lift:g}° lift", member, pan_box)
     forearm = []
     for s in bodies["forearm"]:
         if "hardware" in s.name:
@@ -272,7 +290,23 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
         for post in bridge:
             check("forearm to bridge", env, post)
         check(f"forearm to turret base at {lift:g}° lift", env, floor)
-        check(f"forearm to pan at {lift:g}° lift", env, pan_box)
+        pan_gap = env.gap(pan_box)
+        if s.sheet and s.sheet.sheet.name == "yoke_ear":
+            # The square end of the roll box clips the pan at full fold.
+            # The actual semicircular tip, at any roll, fits in a sphere
+            # about the wrist axis. Bound the stem and tip together by a
+            # capsule from the proximal end to that axis. Project onto
+            # world X, where the pan housing ends at its radius.
+            theta = math.radians(lift)
+            cos_e = np.cos(theta - q)
+            centre = env.x * math.cos(theta) - env.z * math.sin(theta)
+            wrist = s.sheet.origin[0]
+            tip = centre + (wrist - s.at[0]) * cos_e
+            stem = centre - env.hx * cos_e
+            lateral = np.minimum(tip, stem) - env.hz - pan_box.hx
+            pan_gap = max(pan_gap, float(lateral.min()))
+        key = f"forearm to pan at {lift:g}° lift"
+        gaps[key] = min(gaps.get(key, math.inf), pan_gap * 1000)
         if s.material == "motor":
             check(
                 "servo to forearm tube", box(s, still), box(bodies["forearm"][0], still)
@@ -297,17 +331,35 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
         if s[0] == "arc"
     )
     gaps["crank to base"] = (arm.arm.shoulder_height - L.base_z - L.tb - edge) * 1000
+    # The A eye can hang lower than either crank plate at maximum lift.
+    # Bound both it and the standoffs against the top plane of the U.
+    height_above_base = arm.arm.shoulder_height - L.base_z - L.tb
+    gaps["A eye to base"] = 1000 * (
+        height_above_base
+        + lowest(arm.drive.pins[0])
+        - c.rod_ends["pos6"].housing_outer / 2
+    )
+    gaps["bridge to base"] = 1000 * (
+        height_above_base
+        + min(map(lowest, hubs.bridge_points(arm)))
+        - max(p.hx for p in bridge)
+    )
     # The rods mirror across the arm, a stack off either plate in y whatever
     # its outline, so the +y side stands for both. Allow for the larger of
     # the positive side journal and negative side boss extension.
     rods = []
     fork = bodies["elbow_hub"]
     bolts = c.bolts["m3"]
-    for x in L.bolt_u:
-        radius = bolts.nut[0] / math.sqrt(3)
-        member = Envelope(
-            still + x, still, still, 0, radius, L.outer + L.t + bolts.nyloc, radius
-        )
+    # Shoulder through-bolts, including heads, nylocs and thread tips.
+    # Bound both sides by whichever sticks out farther.
+    face = L.outer + arm.arm.saddle + L.t
+    extent = max(face + max(bolts.nyloc, bolts.head[1]), L.shoulder_bolt - face)
+    radius = max(bolts.nut[0] / math.sqrt(3), bolts.head[0] / 2)
+    clamps = [
+        Envelope(still + x, still, still, 0, radius, extent, radius, True)
+        for x in L.shoulder_u
+    ]
+    for member in clamps:
         for post in bridge:
             check("bridge to clamp", post, member)
         for s in crank:
@@ -335,6 +387,8 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
                 check("rod to forearm", rod, target)
             for post in bridge:
                 check("rod to bridge", rod, post)
+            for member in clamps:
+                check("rod to clamp", rod, member)
             for member in fixed:
                 check("rod to upper arm", rod, member)
             # The journal is circular. Distance to the nearest point of

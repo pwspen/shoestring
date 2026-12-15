@@ -36,7 +36,7 @@ petg = { density = 1270, color = "#e07a20" }
 carbon = { density = 1600, color = "#303030" }
 steel = { density = 7850, color = "#60666c" }  # bolts, bearings, pins
 motor = { density = 3000, color = "#404850" }  # nominal; motors set their mass
-finger = { density = 1270, color = "#139de0" } # simulated PETG fingers
+finger = { density = 1270, color = "#139de0" } # prototype fingers
 
 [tube]  # 1.5 in x 0.035 in wall, 1.5 ft, used at stock length
 outer = 0.0381
@@ -87,9 +87,10 @@ parts = [  # forearm roll, wrist pitch, wrist roll, gripper; horns outward
 end = [0, 0, 0]
 parts = [{ box = [0.03, 0.028, 0.04], at = [0, 0, 0], material = "petg", mass = 0.05 }]
 
-# Simulation prototype, estimated dimensions in m.
+# Gripper prototype, estimated dimensions in m.
 [claw]
-palm = 0.060
+hand_mass = 0.100 # kg including the drive, estimate
+finger_mass = 0.005 # kg per finger, estimate
 width = 0.018
 housing = [0.040, 0.040, 0.034]
 cheek = 0.006
@@ -107,12 +108,10 @@ teeth = 16
 groove = 0.001
 
 [links.hand]
-end = [0.10, 0, 0]
-parts = [{ box = [0.10, 0.04, 0.03], at = [0.05, 0, 0], material = "petg", mass = 0.10 }]
+end = [0.060, 0, 0] # wrist to the midpoint between the pins
 
 [links.jaw]
-end = [0.05, 0, 0]
-parts = [{ box = [0.05, 0.012, 0.02], at = [0.025, 0, 0], material = "petg", mass = 0.01 }]
+end = [0.090, 0, 0] # pin to tip along the closed hand
 
 # Base to fingertips: each joint and the link it moves. Lift and pitch are
 # positive upward; the elbow positive folds the forearm toward the ground

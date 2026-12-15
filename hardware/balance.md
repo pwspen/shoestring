@@ -103,11 +103,12 @@ it lumps part of the rod drive onto the turret.
 
 | Height | Target as a fraction of unloaded gravity | Peak lift error | Peak crank error |
 |---|---:|---:|---:|
-| 170.5 mm | 100% | 0.033 N·m | 0.006 N·m |
-| 249.5 mm | 120% | 0.481 N·m | 0.116 N·m |
+| 170.5 mm | 100% | 0.033 N·m | 0.027 N·m |
+| 249.5 mm | 120% | 0.481 N·m | 0.101 N·m |
 
 A least-squares fit across elevation at the top setting gives 118.7% lift
-and 119.0% crank. The extra tension changes the torque curve with angle.
+and 120.0% crank. The ribbed hand puts the ideal crank phase at 15.98°,
+0.17° ahead of the existing hole. The extra tension changes the torque curve with angle.
 A real payload changes the two gravity moments by different amounts, so the
 120% comparison describes adjustment range only. Set the slides separately.
 

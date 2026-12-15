@@ -1,11 +1,12 @@
 # pyright: reportOptionalMemberAccess=false, reportArgumentType=false
 import unittest
+from dataclasses import replace
 
 import newton
 import numpy as np
 from scipy.spatial import KDTree
 
-from robot.arm import claw, parts, spec
+from robot.arm import cad, mesh, parts, spec
 from robot.arm.model import build
 from robot.robots.robot import point
 
@@ -19,18 +20,44 @@ class ModelTest(unittest.TestCase):
         self.assertEqual(model.joint_dof_count, len(ARM.joints) + 1)
         self.assertEqual(model.body_count, len(ARM.joints) + 1)
         for i, name in enumerate(model.body_label):
-            solids = BODIES["jaw" if name == "opposite" else name]
+            solids = BODIES[name]
             expected, _, _ = parts.mass_properties(solids)
-            if name in ("jaw", "opposite"):
-                expected /= 2
-            elif name != "hand":
-                count = np.count_nonzero(model.shape_body.numpy() == i)
-                self.assertEqual(count, len({s.material for s in solids}))
+            count = np.count_nonzero(model.shape_body.numpy() == i)
+            self.assertEqual(count, len({s.material for s in solids}))
             self.assertAlmostEqual(model.body_mass.numpy()[i], expected, places=5)
+
+    def test_one_claw_edit_reaches_cad_and_newton(self):
+        arm = replace(ARM, claw=replace(ARM.claw, width=0.019, offset=0.017))
+        model = build(arm)
+        steps = cad.script(arm)["commands"]
+
+        def params(command):
+            return [s["params"] for s in steps if s["command"] == command]
+
+        self.assertEqual(
+            params("joint.motion_link"), [{"a": "gripper", "b": "opposite", "ratio": 1}]
+        )
+        for joint, body, y in (("gripper", "jaw", 17), ("opposite", "opposite", -17)):
+            pin = next(p for p in params("joint.as_built") if p["name"] == joint)
+            self.assertEqual(pin["at"]["point"][1], y)
+            i = model.joint_label.index(joint)
+            self.assertAlmostEqual(model.joint_X_p.numpy()[i, 1] * 1000, y, places=5)
+            np.testing.assert_allclose(model.joint_axis.numpy()[i], pin["at"]["z"])
+            extrusion = next(
+                p for p in params("solid.extrude") if p["body_name"] == f"{body}.finger"
+            )
+            self.assertEqual(extrusion["distance"], 19)
+            shape = (
+                model.shape_body.numpy().tolist().index(model.body_label.index(body))
+            )
+            width = np.ptp(model.shape_source[shape].vertices[:, 2])
+            self.assertAlmostEqual(width * 1000, extrusion["distance"], places=5)
+        self.assertNotIn("finger", parts.sheets(arm))
+        self.assertNotIn("cheek", parts.sheets(arm))
 
     def test_finger_has_open_windows_and_grooves(self):
         c = ARM.claw
-        finger = claw._finger(ARM)
+        finger = mesh._solid(BODIES["jaw"][0])
         self.assertEqual(finger.genus(), c.windows + 1)  # plus the pin bore
         vertices = finger.to_mesh().vert_properties
         valleys = vertices[np.isclose(vertices[:, 1], c.groove - c.offset), 0]

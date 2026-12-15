@@ -276,8 +276,8 @@ class PartsTest(unittest.TestCase):
     def test_assembly_lumps_the_rod_drive_or_keeps_it(self):
         lumped, tree = parts.assembly(ARM)
         closed, hinges = parts.assembly(ARM, closed=True)
-        self.assertEqual(len(tree), len(ARM.joints))
-        self.assertEqual(len(hinges), len(ARM.joints) + 9)  # crank, four rods
+        self.assertEqual(len(tree), len(ARM.joints) + 1)
+        self.assertEqual(len(hinges), len(ARM.joints) + 10)  # crank, four rods
         self.assertEqual(
             [h.name for h in hinges if h.closes],
             [f"elbow_flex_lug{i}" for i in ("", 2, 3, 4)],

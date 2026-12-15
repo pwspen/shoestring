@@ -12,6 +12,7 @@ bill of materials (`bom`) come straight from the same solids, no CAD needed.
 
 import json
 from collections import Counter
+from itertools import chain
 from pathlib import Path
 
 from robot.arm import catalog, cut_jig, hubs, parts, sheet
@@ -60,7 +61,7 @@ def _sheet_steps(body: str, placed: sheet.Placed, origin: Vec) -> list[dict]:
             },
         }
     ]
-    for seg in part.segments():
+    for seg in chain(part.segments(), *(w.segments() for w in part.windows)):
         if seg[0] == "line":
             steps.append(
                 {
@@ -220,11 +221,7 @@ def script(arm: Arm) -> dict:
                 solid.density / 1000,
             )
             assigned[component].append((body, material))
-            volume += (
-                solid.sheet.sheet.area * solid.sheet.sheet.thickness
-                if solid.sheet
-                else solid.volume
-            )
+            volume += solid.volume
             if solid.printed:
                 printed.append(body)
     name, color, density = FLOOR_MATERIAL
@@ -277,6 +274,11 @@ def script(arm: Arm) -> dict:
         if h.range:
             params = {"joint": h.name, "min": h.range[0], "max": h.range[1]}
             steps.append({"command": "joint.limits", "params": params})
+
+    for h in hinges:
+        if h.follows:
+            params = {"a": h.follows, "b": h.name, "ratio": 1}
+            steps.append({"command": "joint.motion_link", "params": params})
 
     expect = {
         "volume_mm3": round(volume * MM**3, 1),

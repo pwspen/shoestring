@@ -38,7 +38,7 @@ keeps them across Restart.
 
 ## Claw
 
-The simulated claw has two mirrored fingers on separate pivots. Each
+The [shared CAD and simulation model](../../../hardware/arm.md#gripper) has two mirrored fingers on separate pivots. Each
 finger has a tapered outer rail, diagonal ribs and a grooved gripping
 face. At 0% the flat lands meet along the 78 mm faces. At 100% each
 finger has swung out 30°, giving a 60° opening and 94 mm between tips.
@@ -47,11 +47,10 @@ reach. Targets, speed and the optional weight follow the `jaw` tip.
 
 Both fingers are rigid and each mesh contacts props. A 60 mm block fits
 through the open gap. Holding it depends on friction and the solver.
-The simulation splits the jaw mass and drive torque between the fingers.
+The simulation splits the drive torque between the fingers.
 After each physics step it synchronizes their angles and speeds, weighted
 by inertia about each pin, then updates both poses. This approximates
-ideal coupling without modelling gears or rib flex. Closed reach and the
-CAD placeholders are unchanged.
+ideal coupling without modelling gears or rib flex.
 
 ## Fingertip weight
 

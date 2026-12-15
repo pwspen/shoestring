@@ -203,7 +203,7 @@ command checks returning forearm clearance at vertical lift. A separate
 sweep at 1° lift increments from −47° to 120° and 0.25° flexion steps
 gave at least 1.22 mm for all checked pairs. Wrist articulation,
 hand, work surface and combinations of shoulder and wrist angles still
-need a workspace review. The hand placeholder overlaps the wrist carrier and both
+need a workspace review. The prototype hand housing overlaps the wrist carrier and both
 yoke ears. **Do not fold at arbitrary lift angles.** Without the crank
 stop, the rods cross the turret base at −20° lift and 160° flexion.
 At 175° flexion and 36° lift the returning forearm reaches the pan motor

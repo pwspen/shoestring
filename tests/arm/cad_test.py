@@ -15,8 +15,8 @@ class CadTest(unittest.TestCase):
         json.dumps(out)  # a batch file
         commands = [step["command"] for step in out["commands"]]
         self.assertEqual(
-            commands.count("component.create"), len(ARM.joints) + 6
-        )  # base, crank, four rods
+            commands.count("component.create"), len(ARM.joints) + 7
+        )  # base, opposite jaw, crank, four rods
         # Materials per density: nominal ones plus one per lump with a set mass.
         created = [
             s["params"] for s in out["commands"] if s["command"] == "material.create"
@@ -24,8 +24,8 @@ class CadTest(unittest.TestCase):
         names = [m["name"] for m in created]
         self.assertIn("arm aluminium", names)  # the tubes
         self.assertEqual(
-            sum(n.startswith("arm motor") for n in names), 2
-        )  # GIMs, servos
+            sum(n.startswith("arm motor") for n in names), 3
+        )  # GIMs, servos, hand
         assigned = {
             s["params"]["material"]
             for s in out["commands"]
@@ -68,7 +68,7 @@ class CadTest(unittest.TestCase):
         self.assertEqual(commands.count("solid.extrude"), sheets)
         self.assertEqual(commands.count("sketch.finish"), sheets)
         self.assertEqual(commands.count("joint.as_built"), len(hinges))
-        self.assertEqual(commands.count("joint.limits"), len(ARM.joints) + 1)
+        self.assertEqual(commands.count("joint.limits"), len(ARM.joints) + 2)
         crank = next(
             step["params"]
             for step in out["commands"]
@@ -87,6 +87,8 @@ class CadTest(unittest.TestCase):
                 "elbow_hub.fork_elbow_core",
                 "forearm.socket_hub_cup",
                 "forearm.socket_hub_neck",
+                "jaw.finger",
+                "opposite.finger",
             ],
         )
 
@@ -241,7 +243,7 @@ class CadTest(unittest.TestCase):
         stls = [
             c["params"]["path"] for c in commands if c["command"] == "file.export_stl"
         ]
-        self.assertEqual(len(stls), 3)
+        self.assertEqual(len(stls), 5)
         self.assertTrue(
             all(s.startswith(str(path.resolve().parent / "prints")) for s in stls)
         )

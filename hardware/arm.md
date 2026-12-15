@@ -68,9 +68,14 @@ gravity compensation on all distal joints for free.
 STS3215 near the elbow → 2 mm UHMWPE tendon in a PTFE-lined spiral-steel
 Bowden through the forearm tube and the wrist → at the hand: caged compression
 spring → tension load cell → frame anchor, with a pulley on the jaw mechanism
-giving 2:1. Two jaws on one pivot pin (scissor), closed by the tendon and
-opened by a light torsion spring on the pin. TPU (95A) Fin Ray fingers bolted
-to rigid jaw bases so stiffness can be swapped.
+giving 2:1. The transmission between the tendon and fingers remains open.
+
+CAD and Newton share a prototype with two pivots 32 mm apart. A single
+ribbed finger profile is mirrored across the wrist. Each jaw swings out
+30° and the grooved faces meet along their length at zero. SolidCraft links
+the opposite axes 1:1. The two finger STLs are for fit checks. The model
+uses estimated masses and ideal coupling. Wrist mounting, running clearances,
+return springs and the choice of flexible material still need design work.
 
 - The load cell reads true tension downstream of all Bowden friction, so
   friction (30–40 % with 180° of total bend) and cable creep cost no accuracy.
@@ -387,14 +392,14 @@ the GIM8108-8's ≈ 7.5 N·m continuous (thermal, so mount to aluminium) and
 
 The bare CAD assembly weighs an estimated 4.27 kg, with 2.46 kg above the
 turret. At the horizontal design datum (outside the working range) the two
-pitch motors share about 9.95 N·m. At neutral wrist the bare lift moment is
-7.352 cos(lift) N·m. The crank needs 2.599 cos(φ) − 0.738 sin(φ) N·m for
+pitch motors share about 9.93 N·m. At neutral wrist the bare lift moment is
+7.352 cos(lift) N·m. The crank needs 2.576 cos(φ) − 0.738 sin(φ) N·m for
 forearm elevation φ. See `parts.gravity_moments`.
 
 The [original lift calculation](gravity-balance.plot.json) and
 `tools/gravity_balance.py` illustrate ideal zero-free-length springs with
 42 and 60 mm radii and a 170.5 mm post. Peak torque is k·a·b. For the bare
-assembly this gives about 1.027 N/mm for lift and 0.264 N/mm for the crank.
+assembly this gives about 1.027 N/mm for lift and 0.262 N/mm for the crank.
 The horizontal lift spring load is about 180 N.
 The [adjustable prototype](balance.md) in Newton extends the lift strap,
 adds two TR8×8 slides and computes cable tension from actual spring length.

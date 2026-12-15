@@ -113,8 +113,13 @@ class BalanceTest(unittest.TestCase):
     def test_adjusted_torque_shape(self):
         # Fit a multiple of ideal gravity to the delivered torque at full assist.
         l, x, z = parts.gravity_moments(ARM, mounted=True)
-        for slide, low, high, error in zip(
-            balance.slides(ARM), (-60, -108), (120, 105), (0.46, 0.11), strict=True
+        for slide, low, high, expected, error in zip(
+            balance.slides(ARM),
+            (-60, -108),
+            (120, 105),
+            (1.187, 1.200),
+            (0.46, 0.11),
+            strict=True,
         ):
             slide.height = slide.limits[1]
             angles = [math.radians(i) for i in range(low, high + 1)]
@@ -128,7 +133,7 @@ class BalanceTest(unittest.TestCase):
                 for q in angles
             ]
             scale = sum(a * t for a, t in pairs) / sum(a * a for a, t in pairs)
-            self.assertAlmostEqual(scale, 1.19, delta=0.005)
+            self.assertAlmostEqual(scale, expected, delta=0.002)
             self.assertLess(max(abs(t - scale * a) for a, t in pairs), error)
 
     def test_transfer_crosses_servo_only_when_raised_in_this_folded_pose(self):

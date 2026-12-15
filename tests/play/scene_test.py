@@ -51,7 +51,11 @@ class BuildTest(unittest.TestCase):
         contacts = pipeline.contacts()
         bodies = model.shape_body.numpy()
         poses = state.body_q.numpy()
-        centre = poses[model.body_label.index("hand"), :3] + [arm.ARM.claw.palm, 0, 0]
+        centre = poses[model.body_label.index("hand"), :3] + [
+            arm.ARM.links["hand"].length,
+            0,
+            0,
+        ]
         block = play.blocks[0]
         for shift, expected in [(0, set()), (-0.012, {"opposite"}), (0.012, {"jaw"})]:
             poses[block, :3] = centre + [0.090, shift, 0]

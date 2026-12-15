@@ -34,6 +34,8 @@ class Solid:
 
     @property
     def volume(self) -> float:
+        if self.sheet:
+            return self.sheet.sheet.area * self.sheet.sheet.thickness
         if self.shape == "box":
             return math.prod(self.size) - self.size[1] * sum(
                 math.pi * r**2 for _, _, r in self.cross_holes
@@ -86,6 +88,7 @@ class Hinge:
     range: tuple[float, float] | None = None  # degrees
     driven: bool = False  # an actuator's torque acts here
     armature: float = 0.0  # kg·m² of rotor turning with this hinge
+    follows: str | None = None  # equal travel about the hinge's own axis
     closes: bool = False  # closes a kinematic loop, so not part of the tree
 
 

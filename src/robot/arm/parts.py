@@ -10,7 +10,7 @@ import math
 from dataclasses import replace
 from fractions import Fraction
 
-from robot.arm import catalog, hubs
+from robot.arm import catalog, claw, hubs
 from robot.arm.solid import AXES, WORLD, Hinge, Item, Solid, add, lump, with_mass
 from robot.arm.spec import Arm, Joint, Link, Part, SpecError, Vec
 
@@ -32,6 +32,10 @@ def solids(arm: Arm, link: Link, *, mounted: bool = False) -> list[Solid]:
     """A link's bodies: its tube between the hubs, the hubs, motors and lumps."""
     g, tube = arm.arm, arm.tube
     name = next(k for k, v in arm.links.items() if v is link)
+    if name == "hand":
+        return claw.hand(arm)
+    if name == "jaw":
+        return [claw.finger(arm)]
     out: list[Solid] = []
     if link.tube:
         start, end = link.hubs
@@ -218,6 +222,25 @@ def assembly(
         if any(h.kind == "shoulder" for h in arm.link_of(j).hubs):
             bodies[parent] += hubs.shoulder_motors(arm).solids
         parent, at = j.link, arm.link_of(j).end
+    # The gripper command describes the included angle. The two siblings
+    # turn by equal amounts about opposite axes, starting together.
+    i = arm.index["gripper"]
+    jaw = replace(
+        hinges[i], at=arm.claw_hinge(1), range=(0, math.degrees(arm.jaw_open))
+    )
+    hinges[i] = jaw
+    hinges.insert(
+        i + 1,
+        replace(
+            jaw,
+            name="opposite",
+            child="opposite",
+            follows=jaw.name,
+            at=arm.claw_hinge(-1),
+            axis=tuple(-x for x in jaw.axis),
+        ),
+    )
+    bodies["opposite"] = [claw.opposite(bodies["jaw"][0])]
     layout = hubs.layout(arm)
     for i, j in enumerate(arm.joints):
         if not j.drive:
@@ -317,7 +340,7 @@ def sheets(arm: Arm) -> dict[str, tuple[int, "hubs.Sheet"]]:
     out: dict[str, tuple[int, hubs.Sheet]] = {}
     for solids_ in bodies.values():
         for s in solids_:
-            if s.sheet:
+            if s.sheet and s.sheet.sheet.stock:
                 qty, _ = out.get(s.sheet.sheet.name, (0, s.sheet.sheet))
                 out[s.sheet.sheet.name] = (qty + 1, s.sheet.sheet)
     return out
@@ -354,21 +377,23 @@ def gravity_moments(
     The open tree puts half on the fixed turret, so compensate that model
     using just the moving half. The real crank rotates with the forearm.
     """
-    bodies, _ = assembly(arm, closed=True, mounted=mounted)
+    bodies, hinges = assembly(arm, closed=True, mounted=mounted)
     props = {k: mass_properties(v)[:2] for k, v in bodies.items()}
     upper = arm.links["upper_arm"]
     m1, com1 = props["upper_arm"]
     rods = sum(m for k, (m, _) in props.items() if k.startswith("elbow_flex_rod"))
-    distal = sum(props[j.link][0] for j in arm.joints[2:])
+    # Walk from the elbow to include both branches of the hand.
+    origins = {"elbow_hub": (0.0, 0.0, 0.0)}
+    for hinge in hinges:
+        if hinge.parent in origins and not hinge.closes:
+            origins[hinge.child] = add(origins[hinge.parent], hinge.at)
+    distal = sum(props[name][0] for name in origins)
     shoulder = g * (m1 * com1[0] + (distal + rods / 2) * upper.length)
-    x = z = dx = dz = 0.0
-    for j in arm.joints[2:]:
-        m, com = props[j.link]
-        x += m * (dx + com[0])
-        z += m * (dz + com[2])
-        end = arm.link_of(j).end
-        dx += end[0]
-        dz += end[2]
+    x = z = 0.0
+    for name, origin in origins.items():
+        m, com = props[name]
+        x += m * (origin[0] + com[0])
+        z += m * (origin[2] + com[2])
     if closed:
         mass, com = props["elbow_flex_crank"]
         x += mass * com[0]

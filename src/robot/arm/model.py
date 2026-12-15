@@ -12,12 +12,11 @@ SolverFeatherstone.
 
 import math
 from collections.abc import Callable
-from dataclasses import replace
 
 import newton
 import warp as wp
 
-from robot.arm import claw, parts, spec
+from robot.arm import parts, spec
 from robot.arm.mesh import meshes
 
 
@@ -55,24 +54,6 @@ def build(
     `extra` adds to the builder last, e.g. the sim's playground."""
     arm = arm or spec.load()
     bodies, hinges = parts.assembly(arm, closed, mounted=True)
-    # Two sibling hinges share one command. Opposite axes let both angles
-    # increase from zero as the grip opens. Keep all commanded joints first.
-    i = arm.index["gripper"]
-    jaw = replace(
-        hinges[i], at=arm.claw.hinge(1), range=(0, math.degrees(arm.jaw_open))
-    )
-    hinges[i] = jaw
-    hinges.insert(
-        i + 1,
-        replace(
-            jaw,
-            name="opposite",
-            child="opposite",
-            at=arm.claw.hinge(-1),
-            axis=tuple(-x for x in jaw.axis),
-        ),
-    )
-    bodies["opposite"] = bodies["jaw"]
     builder = newton.ModelBuilder(up_axis=newton.Axis.Z)
     if closed:
         newton.solvers.SolverKamino.register_custom_attributes(builder)
@@ -83,17 +64,14 @@ def build(
         # Retain the design's mass budget but distribute it over the
         # simulated claw. Newton sums the mesh inertias.
         is_claw = name in ("hand", "jaw", "opposite")
+        shapes = meshes(arm, solids)
         if is_claw:
-            if name != "hand":
-                mass /= 2
-            shapes = claw.meshes(arm, name)
             density = mass / sum(part.volume for part in shapes)
             cfg = newton.ModelBuilder.ShapeConfig(
                 density=density, has_shape_collision=False
             )
             ids[name] = builder.add_link(label=name)
         else:
-            shapes = meshes(arm, solids)
             cfg = visual
             ids[name] = builder.add_link(
                 mass=mass,

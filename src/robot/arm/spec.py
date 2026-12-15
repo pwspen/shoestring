@@ -177,9 +177,10 @@ class General:
 
 @dataclass(frozen=True)
 class Claw:
-    """Simulation geometry. The two CAD links still set reach and mass."""
+    """Shared hand and finger dimensions and mass estimates."""
 
-    palm: float
+    hand_mass: float
+    finger_mass: float
     width: float
     housing: Vec
     cheek: float
@@ -195,9 +196,6 @@ class Claw:
     fillet: float
     teeth: int
     groove: float
-
-    def hinge(self, sign: int) -> Vec:
-        return (self.palm, sign * self.offset, 0.0)
 
 
 @dataclass(frozen=True)
@@ -280,10 +278,12 @@ class Arm:
     def drive(self) -> Drive:
         return next(j.drive for j in self.joints if j.drive)
 
+    def claw_hinge(self, sign: int) -> Vec:
+        return (self.links["hand"].length, sign * self.claw.offset, 0.0)
+
     @property
     def claw_tip(self) -> Vec:
-        length = self.links["hand"].length + self.links["jaw"].length
-        return (length - self.claw.palm, -self.claw.offset, 0.0)
+        return (self.links["jaw"].length, -self.claw.offset, 0.0)
 
     @property
     def reach(self) -> float:

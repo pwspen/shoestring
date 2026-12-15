@@ -73,6 +73,7 @@ def contours(part: sheet.Sheet) -> list[list[Point]]:
             _, c, r = seg
             outer += _arc(c, r, 0.0, math.tau)
     holes = [_arc(h.at, h.diameter / 2, 0.0, math.tau) for h in part.holes]
+    holes.extend(contours(w)[0] for w in part.windows)
     return [_wound(outer, False)] + [_wound(h, True) for h in holes]
 
 

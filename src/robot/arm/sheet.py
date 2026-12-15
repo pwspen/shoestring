@@ -1,6 +1,6 @@
 """Flat parts cut from sheet: an outline with rounded corners and holes, in the
-part's own plane, in metres. One `Sheet` is one SendCutSend part; `Placed` puts
-it in a link's frame for the assembly. `dxf` writes the cut file, `segments`
+part's own plane, in metres. An empty stock key keeps a profile out of the
+cut order. `Placed` puts it in a link's frame. `dxf` writes the cut file, `segments`
 gives the outline as lines and arcs for any drawer. `wrap` makes an outline
 from the holes alone, the way a rope pulled tight round them would.
 
@@ -25,7 +25,7 @@ class Hole:
 @dataclass(frozen=True)
 class Sheet:
     name: str
-    stock: str  # a key of the catalog's sheets
+    stock: str  # catalog key, empty for non-stock profiles
     thickness: float
     density: float
     outline: tuple[Point, ...] = ()  # counter-clockwise polygon, or empty for a disc
@@ -39,6 +39,8 @@ class Sheet:
     # For tangent arcs with explicit endpoints, one centre per outgoing edge
     # (None for a line). Include the extremes in outline for the sheet bounds.
     arc_centres: tuple[Point | None, ...] = ()
+
+    windows: tuple["Sheet", ...] = ()  # interior profiles in the same frame
 
     def radius(self, i: int) -> float:
         c = self.corners
@@ -92,6 +94,12 @@ class Sheet:
             area -= a
             mx -= a * h.at[0]
             my -= a * h.at[1]
+        for window in self.windows:
+            a = window.area
+            x, y = window.centroid
+            area -= a
+            mx -= a * x
+            my -= a * y
         return area, mx, my
 
     @property

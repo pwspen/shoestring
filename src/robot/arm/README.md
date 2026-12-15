@@ -24,6 +24,8 @@ catalog.toml ► catalog.py ─┘  (sheet.py)       └─► model.py  Newton 
 - `hubs.py`: the geometry rules. `Layout` works out every shared size once
   (pin stacks, the rod planes, where the shoulder motors sit); the builders
   turn a hub kind into sheets, printed cores, hardware and BOM lines.
+- `claw.py`: the [gripper](../../../hardware/arm.md#gripper) profiles for both
+  CAD and simulation. Only profiles with sheet stock go into the cut order.
 - `parts.py`: each body's solids (`solid.py`) and the hinges between them
   (`assembly`); mass, centre and inertia summed from the solids, the sheet
   parts used, the items to buy, and the gravity-balance torques.

@@ -7,7 +7,8 @@ from scipy.optimize import minimize
 from scipy.spatial import ConvexHull
 from scipy.spatial.transform import Rotation
 
-from robot.arm import claw, hubs
+from robot.arm import hubs, parts
+from robot.arm.mesh import meshes
 from robot.robots import so101
 from robot.robots.arm import ARM, PLAY, ROBOT
 from robot.robots.desk import Plane, kinematics
@@ -45,7 +46,8 @@ def height(clearance: float) -> float:
 
 def contact_vertices(name: str) -> np.ndarray:
     """Only hull vertices of the simulated claw can touch a plane first."""
-    vertices = np.concatenate([mesh.vertices for mesh in claw.meshes(ARM, name)])
+    solids = parts.solids(ARM, ARM.links[name])
+    vertices = np.concatenate([mesh.vertices for mesh in meshes(ARM, solids)])
     return vertices[ConvexHull(vertices).vertices]
 
 
@@ -69,7 +71,7 @@ class Grip:
     """Hand points after wrist roll and jaw opening, before pitch and pan."""
 
     def __init__(self, roll: float, opening: float):
-        hinge = np.array(ARM.claw.hinge(1))
+        hinge = np.array(ARM.claw_hinge(1))
         turn = Rotation.from_euler("x", roll)
         jaw = Rotation.from_euler("z", opening)
         tip = hinge + jaw.apply(ARM.claw_tip)

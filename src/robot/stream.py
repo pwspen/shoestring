@@ -136,6 +136,22 @@ class Scalars:
             rr.log(name, rr.SeriesLines(names=self.series[name]), static=True)
 
 
+class Rate:
+    """How many times a second something happens, smoothed."""
+
+    def __init__(self) -> None:
+        self.hz = 0.0
+        self.last: float | None = None
+
+    def tick(self, now: float, count: int = 1) -> float:
+        """`count` more happened by `now` since the last tick."""
+        if self.last is not None and now > self.last:
+            hz = count / (now - self.last)
+            self.hz = 0.9 * self.hz + 0.1 * hz if self.hz else hz
+        self.last = now
+        return self.hz
+
+
 def due(drawn: float, now: float, rate: float = RATE) -> bool:
     """Whether a frame last drawn at `drawn` is due again at `now`."""
     return now - drawn >= SLACK / rate
@@ -147,6 +163,7 @@ def pack(viewer: Any, rate: float = RATE) -> Callable[[], None]:
     bodies: list[Bodies] = []
     scalars = Scalars()
     state = {"drawn": -math.inf, "static": time.perf_counter(), "drawing": False}
+    drawn = Rate()
     set_model = viewer.set_model
 
     def resend() -> None:
@@ -167,6 +184,8 @@ def pack(viewer: Any, rate: float = RATE) -> Callable[[], None]:
         if not state["drawing"]:
             return
         state["drawn"] = now
+        if drawn.tick(now):
+            scalars.add("rate/draw", drawn.hz)
         for each in bodies:
             each.log(frame)
         if now - state["static"] >= STATIC_EVERY:

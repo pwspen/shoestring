@@ -37,6 +37,7 @@ import newton
 import numpy as np
 
 from robot.robots.robot import Robot
+from robot.stream import Rate
 
 if TYPE_CHECKING:
     from robot.play.playground import Playground
@@ -156,6 +157,8 @@ class SimBus:
         self.step_ms = 0.0  # physics time per step, smoothed
         self.time = 0.0
         self._clock: float | None = None
+        # Reads and physics steps per second of wall clock.
+        self.reads, self.steps = Rate(), Rate()
         self.viewer, self.targets = viewer, targets or sweep(robot)
         if viewer:
             viewer.set_model(self.model)
@@ -242,6 +245,7 @@ class SimBus:
     def read(self) -> tuple[dict[str, float], dict[str, float]]:
         """Catch the physics up with the wall clock, then report like a bus."""
         now = time.perf_counter()
+        self.reads.tick(now)
         if self.kinematic:  # one pose per read, however long since the last
             self.pose()
             self.time += now - (self._clock or now)
@@ -254,6 +258,7 @@ class SimBus:
             self.step()
             self._clock += self.dt
             steps += 1
+        self.steps.tick(now, steps)
         if steps:
             if self.graph:
                 wp.synchronize_device(self.device)
@@ -317,7 +322,9 @@ class SimBus:
         for name, value in scalars.items():
             self.viewer.log_scalar(name, value)
         self.viewer.log_scalar("sim/step_ms", self.step_ms)
+        self.viewer.log_scalar("rate/control", self.reads.hz)
         if not self.kinematic:  # how many times faster than the clock physics runs
+            self.viewer.log_scalar("rate/physics", self.steps.hz)
             realtime = self.dt * 1000 / self.step_ms if self.step_ms else 0.0
             self.viewer.log_scalar("sim/realtime", realtime)
         self.viewer.end_frame()

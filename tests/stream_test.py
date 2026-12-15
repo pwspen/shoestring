@@ -45,6 +45,31 @@ class PackTest(unittest.TestCase):
         self.assertTrue(stream.due(0.0, 0.0195, rate=50))
         self.assertFalse(stream.due(0.0, 0.01, rate=50))  # 100 Hz: every other
 
+    def test_logs_the_rate_it_draws_at(self) -> None:
+        viewer = mock.Mock()
+        with mock.patch.object(stream, "rr") as rr:
+            stream.pack(viewer, rate=50)
+            clock = iter([0.0, 0.02, 0.04])
+            with mock.patch.object(stream.time, "perf_counter", lambda: next(clock)):
+                for _ in range(3):
+                    viewer.log_state(None)
+                    viewer.end_frame()
+            rates = [
+                c
+                for c in rr.log.call_args_list
+                if c.args[0] == "rate" and not c.kwargs.get("static")
+            ]
+            self.assertEqual(len(rates), 2)  # none before a second frame
+            self.assertAlmostEqual(rr.Scalars.call_args.args[0][0], 50.0)
+
+
+class RateTest(unittest.TestCase):
+    def test_counts_per_second_smoothed(self) -> None:
+        rate = stream.Rate()
+        self.assertEqual(rate.tick(0.0, 10), 0.0)  # nothing to measure from yet
+        self.assertAlmostEqual(rate.tick(0.02, 10), 500.0)
+        self.assertAlmostEqual(rate.tick(0.04, 5), 475.0)
+
 
 class BodiesTest(unittest.TestCase):
     def test_weight_caption_follows_the_jaw_and_resends_with_the_meshes(self):

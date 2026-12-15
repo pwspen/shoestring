@@ -43,7 +43,7 @@ class SimBusTest(unittest.TestCase):
         bus.read()
         viewer.log_state.assert_called_once_with(bus.state)
         logged = {call.args[0] for call in viewer.log_scalar.call_args_list}
-        self.assertEqual(logged, {"sim/step_ms"})
+        self.assertEqual(logged, {"sim/step_ms", "rate/control"})
 
     def test_lox_is_kaminos_lox_backend_stepping_two_milliseconds(self) -> None:
         bus = SimBus(arm.ROBOT, solver="lox")

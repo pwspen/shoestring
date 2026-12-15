@@ -16,6 +16,9 @@ per-frame logging of the Newton viewer (`pack`, called by `open_viewer`):
 - The scalars a frame logs go out as one entity per group, a series per name:
   `torque/<joint>` → `torque`, `rod/A-/force` → `rod` (series `A-/force`),
   `sim/step_ms` → `sim`.
+- Each loop's rate, smoothed, in Hz under `rate`: `physics` (steps per
+  second of wall clock, 500 while the 2 ms steps keep up), `control` (the
+  sim's reads) and `draw` (frames drawn, logged by `pack`).
 - Bodies and scalars are drawn at 50 Hz (`RATE`): every cycle of the sim's
   50 Hz loop, since a slightly early cycle still counts (`SLACK`). A faster
   loop's frames between are skipped whole. The control loop and the physics keep their own rates.

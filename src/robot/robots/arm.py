@@ -17,6 +17,8 @@ import warp as wp
 
 from robot.arm import balance, parts, spec
 from robot.arm.model import build, loop_q
+from robot.control.settings import Settings
+from robot.play.twin import TwinView
 from robot.robots.damping import (
     JOINT_TO_MOTOR,
     MODEL_PERIOD,
@@ -77,8 +79,9 @@ PLAY = Play(
     collide=("forearm", "carrier", "hand", "jaw", "opposite"),
     floor=-0.75,
     table=(0.8, 0.0, -0.35),
-    twin=(0.0, -0.7, 0.0),  # level with the base, to its right
 )
+
+TWIN_BASE = (0.0, -1.0, 0.0)  # level with the base, to its right
 
 
 @wp.kernel
@@ -115,6 +118,9 @@ class ArmSim(SimBus):
         self.arm = ARM
         options.setdefault("solver", robot.solver)
         super().__init__(robot, **options)
+        self.leader_view = TwinView(
+            robot, TWIN_BASE, self.play.place.floor if self.play else None, self.targets
+        )
         self.lift_balance, self.crank_x, self.crank_z = parts.gravity_moments(
             self.arm, closed=self.closed, mounted=True
         )
@@ -194,13 +200,19 @@ class ArmSim(SimBus):
         )
         return lift, crank
 
+    def configure_overlays(self, settings: Settings) -> None:
+        super().configure_overlays(settings)
+        self.leader_view.configure(settings)
+
     def _draw_extras(self) -> None:
         from robot.robots.balance_view import draw
 
+        q = self.state.joint_q.numpy()
+        self.leader_view.frame(self.time, q)
         draw(
             self.arm,
             (self.lift_slide, self.crank_slide),
-            self._angles(self.state.joint_q.numpy()),
+            self._angles(q),
         )
 
     def _close_loops(self, q: np.ndarray) -> None:

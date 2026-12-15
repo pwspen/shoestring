@@ -30,7 +30,7 @@ def run(sim: ArmSim, goal: dict[str, float], seconds: float) -> None:
     for _ in range(int(seconds / sim.dt)):
         sim.step()
     assert sim.play
-    sim.play.update(sim.time, sim.state.body_q.numpy(), sim.state.joint_q.numpy())
+    sim.play.update(sim.time, sim.state.body_q.numpy())
 
 
 class PlaygroundTest(unittest.TestCase):
@@ -58,12 +58,12 @@ class PlaygroundTest(unittest.TestCase):
         sim = bus("kinematic")
         play = sim.play
         assert play and play.targets
-        body_q, q = sim.state.body_q.numpy(), sim.state.joint_q.numpy()
-        play.update(0.0, body_q, q)
+        body_q = sim.state.body_q.numpy()
+        play.update(0.0, body_q)
         self.assertEqual(play.scalars()["play/targets"], 0)
         # Bring the target to the fingertip rather than the arm to the target.
         play.targets.at = play.tip_at(body_q) + [RADIUS / 2, 0, 0]
-        play.update(1.5, body_q, q)
+        play.update(1.5, body_q)
         self.assertEqual(play.scalars()["play/targets"], 1)
         self.assertEqual(play.scalars()["play/seconds"], 1.5)
         self.assertEqual(play.notes, ["Target 1 in 1.5 s"])
@@ -72,14 +72,14 @@ class PlaygroundTest(unittest.TestCase):
         sim = bus("kinematic")
         play = sim.play
         assert play
-        body_q, q = sim.state.body_q.numpy(), sim.state.joint_q.numpy()
+        body_q = sim.state.body_q.numpy()
         for t, x in [(0, 0), (0.25, 0.5), (0.75, 0.75)]:
             moved = body_q.copy()
             moved[play.tip, 0] += x
-            play.update(t, moved, q)
+            play.update(t, moved)
 
         def draw(**changes):
-            play.configure(Settings(60, 95, None, **changes))
+            sim.configure_overlays(Settings(60, 95, None, **changes))
             with (
                 mock.patch("robot.play.playground.due", return_value=True),
                 mock.patch("robot.play.playground.rr.log") as log,
@@ -116,20 +116,17 @@ class PlaygroundTest(unittest.TestCase):
             cleared["/model/play/speed"].labels.as_arrow_array().to_pylist(),
             ["clearance 24 mm"],
         )
-        if play.twin:
-            self.assertIsInstance(reach["/model/so101/speed"], rr.Clear)
-            self.assertIsInstance(cleared["/model/so101/reach"], rr.Clear)
 
     def test_shows_the_fingertips_speed_under_the_base(self) -> None:
         sim = bus("kinematic")
         play = sim.play
         assert play
-        body_q, q = sim.state.body_q.numpy(), sim.state.joint_q.numpy()
-        play.update(0.0, body_q, q)
-        play.configure(Settings(60, 95, None, tip_trail=True))
+        body_q = sim.state.body_q.numpy()
+        play.update(0.0, body_q)
+        sim.configure_overlays(Settings(60, 95, None, tip_trail=True))
         moved = body_q.copy()
         moved[play.tip, 0] += 0.2  # 0.2 m in 0.1 s
-        play.update(0.1, moved, q)
+        play.update(0.1, moved)
         self.assertAlmostEqual(play.scalars()["play/speed"], 2.0, places=4)
         self.assertAlmostEqual(play.scalars()["play/fastest"], 2.0, places=4)
         with mock.patch("robot.play.playground.rr.log") as log:
@@ -149,11 +146,11 @@ class PlaygroundTest(unittest.TestCase):
         sim = bus("kinematic")
         play = sim.play
         assert play
-        play.configure(Settings(60, 95, None, tip_trail=True, reach_line=True))
+        sim.configure_overlays(Settings(60, 95, None, tip_trail=True, reach_line=True))
         play.notes = ["hello"]
-        body_q, q = sim.state.body_q.numpy(), sim.state.joint_q.numpy()
-        play.update(0.0, body_q, q)
-        play.update(0.1, body_q, q)
+        body_q = sim.state.body_q.numpy()
+        play.update(0.0, body_q)
+        play.update(0.1, body_q)
         with (
             mock.patch("robot.play.playground.rr.log") as log,
             mock.patch("robot.play.playground.time.perf_counter", return_value=1.0),
@@ -162,7 +159,7 @@ class PlaygroundTest(unittest.TestCase):
             play.draw()  # too soon: only the notes would go
         paths = [call.args[0] for call in log.call_args_list]
         self.assertEqual(
-            [path for path in paths if not path.startswith("/model/so101")],
+            paths,
             [
                 "events",
                 "/model/play/reach",
@@ -173,26 +170,13 @@ class PlaygroundTest(unittest.TestCase):
             ],
         )
         self.assertEqual(play.notes, [])
-        if play.twin:  # placed, its meshes, a pose per body, its reach and speed
-            twin = play.twin.model
-            drawn = [path for path in paths if path.startswith("/model/so101")]
-            self.assertEqual(drawn[0], "/model/so101")
-            self.assertEqual(len(drawn), 1 + twin.shape_count + twin.body_count + 3)
-            self.assertEqual(
-                drawn[-3:],
-                [
-                    "/model/so101/reach",
-                    "/model/so101/reach/length",
-                    "/model/so101/speed",
-                ],
-            )
 
-    def test_each_arm_shows_how_far_it_reaches(self) -> None:
+    def test_arm_shows_how_far_it_reaches(self) -> None:
         sim = bus("kinematic")
         play = sim.play
         assert play
-        play.configure(Settings(60, 95, None, reach_line=True))
-        # Both stretched straight out level, the big arm turned 30 degrees.
+        sim.configure_overlays(Settings(60, 95, None, reach_line=True))
+        # Arm stretched straight out level, the big arm turned 30 degrees.
         out = dict(
             CENTRE,
             **{
@@ -226,7 +210,7 @@ class PlaygroundTest(unittest.TestCase):
         np.testing.assert_allclose(line[:, 2], 0.0)  # level with the base
         heading = np.degrees(np.arctan2(line[1, 1], line[1, 0]))
         self.assertAlmostEqual(heading, 30.0, delta=1.0)
-        # Both tips swing off the centreline and retract slightly.
+        # The tips swing off the centreline and retract slightly.
         logged = draw(100.0)
         opened, _ = shown("/model/play/reach")
         self.assertLess(np.linalg.norm(opened[1]), np.linalg.norm(line[1]))
@@ -235,9 +219,6 @@ class PlaygroundTest(unittest.TestCase):
             np.linalg.norm(play.tip_at(play.body_q)[:2]),
             places=5,
         )
-        if play.twin:
-            _, small = shown("/model/so101/reach")
-            self.assertTrue(0.3 < small < 0.5, small)  # an SO-101's reach
 
     def test_props_stay_put_without_dynamics(self) -> None:
         sim = bus("kinematic")

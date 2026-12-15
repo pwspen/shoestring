@@ -196,7 +196,16 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
 
 
 def initial_settings(args: argparse.Namespace) -> Settings:
-    return Settings(args.fps, args.load_limit, args.grip_limit, args.stall_time)
+    leader_arm = None
+    if args.robot == "arm" and hasattr(args, "play"):
+        leader_arm = bool(args.play)
+    return Settings(
+        args.fps,
+        args.load_limit,
+        args.grip_limit,
+        args.stall_time,
+        leader_arm=leader_arm,
+    )
 
 
 def control_loop(

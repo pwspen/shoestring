@@ -31,9 +31,13 @@ class Settings:
     reach_line: bool = False
     tip_trail: bool = False
     fade_time: float = 1.0
+    leader_arm: bool | None = None  # unavailable outside arm simulation
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        values = asdict(self)
+        if self.leader_arm is None:
+            del values["leader_arm"]
+        return values
 
 
 class LiveSettings:
@@ -45,7 +49,9 @@ class LiveSettings:
         """Apply `changes` (JSON from the dashboard), or raise ValueError/TypeError saying why not."""
         values: dict[str, Any] = {}
         for name, value in changes.items():
-            if name in ("reach_line", "tip_trail"):
+            if name in ("reach_line", "tip_trail", "leader_arm"):
+                if name == "leader_arm" and self.current.leader_arm is None:
+                    raise ValueError("Leader arm requires sim --robot arm")
                 if not isinstance(value, bool):
                     raise TypeError(f"{name} must be a boolean")
                 values[name] = value

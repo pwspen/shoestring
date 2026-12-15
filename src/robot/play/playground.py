@@ -1,6 +1,5 @@
 """What `sim --play` adds to a SimBus: the scene's bodies, the games, and
-how they're scored and drawn in rerun, with a reach line under each arm and
-an SO-101 twin for scale. See play.md."""
+how they're scored and drawn in rerun, with overlays for the arm. See play.md."""
 
 # Newton types its arrays Optional; the calls here follow its examples.
 # pyright: reportOptionalMemberAccess=false, reportArgumentType=false
@@ -12,14 +11,12 @@ import newton
 import numpy as np
 import rerun as rr
 
-from robot.control.settings import Settings
-from robot.overlays import ArmOverlays, Indicators
+from robot.overlays import ArmOverlays
 from robot.play.games import HOLD, RADIUS, Targets
 from robot.play.scene import Scene
-from robot.play.twin import ROOT, Twin
 from robot.robots.leader import LeaderTargets
 from robot.robots.robot import Robot
-from robot.stream import STATIC_EVERY, due
+from robot.stream import due
 
 SPACING = 0.3  # m at least from one target to the next
 SPAN = 0.8  # of each joint's range that targets are drawn from
@@ -47,22 +44,10 @@ class Playground:
         self.knocked = 0
         self.notes: list[str] = []  # since the last draw
         self.time, self.body_q = 0.0, np.zeros((0, 7))
-        self.joint_q = np.zeros(len(robot.joints))
-        self._drawn = self._sent = -math.inf
+        self._drawn = -math.inf
         self.leader = leader
         self.cartesian = leader.cartesian if leader else None
         self.clearance: float | None = None
-        self.twin = None
-        self.handle = Indicators(ROOT, handle=True)
-        if robot.play.twin:
-            try:
-                self.twin = Twin(robot.play.twin)
-            except OSError as error:  # offline before the first download
-                print(f"No SO-101 to show for scale: {error}")
-
-    def configure(self, settings: Settings) -> None:
-        self.overlays.configure(settings)
-        self.handle.configure(settings)
 
     def build(self, builder: newton.ModelBuilder) -> None:
         self.scene.build(builder)
@@ -108,11 +93,10 @@ class Playground:
                 break
         return found
 
-    def update(self, t: float, body_q: np.ndarray, joint_q: np.ndarray) -> None:
-        """Score a step of the game from the bodies' poses and the joints'
-        angles at time `t`."""
+    def update(self, t: float, body_q: np.ndarray) -> None:
+        """Score a step of the game from the bodies' poses at time `t`."""
         assert self.targets, "settle first"
-        self.time, self.body_q, self.joint_q = t, body_q, joint_q
+        self.time, self.body_q = t, body_q
         if self.cartesian:
             from robot.robots.cartesian import lowest
 
@@ -157,26 +141,6 @@ class Playground:
         if not due(self._drawn, now):
             return
         self._drawn = now
-        if now - self._sent >= STATIC_EVERY:
-            self._sent = now
-            self.send()
-        if self.twin:
-            if self.leader:
-                pose = self.leader.pose
-            else:
-                angles = {
-                    j.name: self.joint_q[i] for i, j in enumerate(self.robot.joints)
-                }
-                gripper = self.robot.joints[self.robot.index["gripper"]]
-                pose = self.twin.from_arm(angles, gripper.to_units(angles["gripper"]))
-            posed = self.twin.draw(pose)
-            self.handle.trail.add(self.time, posed[self.twin.handle, :3].copy())
-            self.handle.draw(
-                self.time,
-                self.twin.axis,
-                self.twin.extent(posed) if self.handle.reach_line else None,
-                self.cartesian.clearance if self.cartesian else None,
-            )
         self.overlays.draw_arm(
             self.time, self.body_q[: self.scene.robot_bodies], self.clearance
         )
@@ -191,8 +155,3 @@ class Playground:
                 labels=[str(self.targets.done + 1)],
             ),
         )
-
-    def send(self) -> None:
-        """What's logged once: the twin's meshes."""
-        if self.twin:
-            self.twin.send()

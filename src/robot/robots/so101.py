@@ -3,6 +3,7 @@
 # pyright: reportOptionalMemberAccess=false, reportArgumentType=false
 import math
 from functools import cache
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -38,12 +39,18 @@ def aligned(name: str, angle: float) -> float:
 
 
 @cache
+def fetch() -> Path:
+    """Cache the URDF and meshes independently of building the Newton model."""
+    return so_arm.fetch("SO101", URDF)
+
+
+@cache
 def model() -> "newton.Model":
     """Read-only geometry for forward kinematics. Each twin owns its state."""
     import newton
 
     builder = newton.ModelBuilder(up_axis=newton.Axis.Z)
-    path = so_arm.fetch("SO101", URDF)
+    path = fetch()
     builder.add_urdf(str(path), floating=False, enable_self_collisions=False)
     return builder.finalize(device="cpu", skip_validation_inertia=True)
 

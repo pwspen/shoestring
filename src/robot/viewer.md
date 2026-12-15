@@ -39,8 +39,8 @@ The stream is flushed every 8 ms (`FLUSH_TICK`) instead of rerun's default
 ## Overlays
 
 The dashboard offers these controls in live teleoperation and every
-simulation, including the [playground](play/play.md#overlays). Both toggles
-start off. Changes apply immediately and survive Restart.
+simulation, including the [playground](play/play.md#overlays). Reach line
+and Tip trail start off. Changes apply immediately and survive Restart.
 
 - **Reach line** draws a green line at base level from the pan axis toward
   the farthest joint or jaw tip in the horizontal plane. Its length appears
@@ -49,6 +49,11 @@ start off. Changes apply immediately and survive Restart.
   The label under the base shows current and maximum speed in m/s.
 - **Fade time** sets the path duration and maximum speed window together
   (0.1–10 seconds, default 1). Increasing it reveals earlier motion.
+
+In `sim --robot arm`, **Leader arm** shows the [SO-101 twin](play/play.md#the-so-101-twin)
+1 m to the right, with both bases level and facing the same direction.
+It starts on with `--play` and off otherwise. Hiding it also hides its
+measurements and playground pedestal. The first download runs in the background.
 
 The live view uses reported follower positions and sample timestamps.
 Simulation uses the simulated poses and clock. The speed series keep

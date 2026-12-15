@@ -312,15 +312,11 @@ class SimBus:
         return values
 
     def configure_overlays(self, settings: Settings) -> None:
-        if self.play:
-            self.play.configure(settings)
-        else:
-            self.overlays.configure(settings)
+        self.overlays.configure(settings)
 
     def _play(self) -> None:
         if self.play:
-            q = self.state.joint_q.numpy()
-            self.play.update(self.time, self.state.body_q.numpy(), q)
+            self.play.update(self.time, self.state.body_q.numpy())
 
     def _draw_extras(self) -> None:
         """Draw robot-specific parts that change shape with the pose."""

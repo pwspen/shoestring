@@ -1,4 +1,4 @@
-"""SO-101 on its own pedestal. Forward kinematics only, from the leader's
+"""SO-101 beside the simulated arm. Forward kinematics only, from the leader's
 measured pose or the simulated arm's angles when no leader is connected.
 See play.md.
 """
@@ -6,15 +6,24 @@ See play.md.
 # Newton types its arrays Optional; the calls here follow its examples.
 # pyright: reportOptionalMemberAccess=false, reportArgumentType=false
 
+import math
+import threading
+import time
+from collections.abc import Callable
+
 import newton
 import numpy as np
 import rerun as rr
 
+from robot.control.settings import Settings
+from robot.overlays import Indicators
 from robot.robots import so101
-from robot.robots.robot import point
-from robot.stream import label, rgba
+from robot.robots.leader import LeaderTargets
+from robot.robots.robot import Robot, point
+from robot.stream import STATIC_EVERY, due, label, rgba
 
 ROOT = "/model/so101"
+PEDESTAL = 0.12  # m, square
 
 
 class Twin(so101.Kinematics):
@@ -38,20 +47,26 @@ class Twin(so101.Kinematics):
             pose[name] = min(max(pose[name], low), high)
         return pose
 
-    def send(self) -> None:
+    def send(self, *, clear: bool = False) -> None:
         """Where it stands, and its meshes; static, so sent again now and then."""
-        rr.log(ROOT, rr.Transform3D(translation=self.at), static=True)
+        if not clear:
+            rr.log(ROOT, rr.Transform3D(translation=self.at), static=True)
         m = self.model
         bodies, places = m.shape_body.numpy(), m.shape_transform.numpy()
         scales, colours = m.shape_scale.numpy(), m.shape_color.numpy()
         for i, mesh in enumerate(m.shape_source):
             if not isinstance(mesh, newton.Mesh):
                 continue
+            path = f"{self.bodies[bodies[i]]}/part{i}"
+            if clear:
+                # A temporal Clear alone leaves static meshes behind.
+                rr.log(path, rr.Mesh3D.cleared(), static=True)
+                continue
             vertices = np.asarray(mesh.vertices, dtype=np.float32)
             faces = np.asarray(mesh.indices, dtype=np.int32).reshape(-1, 3)
             place = places[i]
             rr.log(
-                f"{self.bodies[bodies[i]]}/part{i}",
+                path,
                 rr.Mesh3D(
                     vertex_positions=vertices,
                     triangle_indices=faces,
@@ -87,3 +102,105 @@ class Twin(so101.Kinematics):
                 ),
             )
         return body_q
+
+
+class TwinView:
+    """One viewer overlay for both plain and playground arm simulations."""
+
+    def __init__(
+        self,
+        robot: Robot,
+        at: tuple[float, float, float],
+        floor: float | None,
+        targets: Callable[[float], dict[str, float]],
+    ) -> None:
+        self.robot, self.at, self.floor = robot, at, floor
+        self.leader = targets if isinstance(targets, LeaderTargets) else None
+        self.enabled = floor is not None
+        self.handle = Indicators(ROOT, handle=True)
+        self.twin: Twin | None = None
+        self.download: threading.Thread | None = None
+        self._failed = False
+        self._sent = self._drawn = -math.inf
+
+    def configure(self, settings: Settings) -> None:
+        self.handle.configure(settings)
+        if settings.leader_arm is not None:
+            self.enabled = settings.leader_arm
+
+    def _fetch(self) -> None:
+        # Only network and disk work here. Newton stays on the simulation thread.
+        try:
+            so101.fetch()
+        except OSError as error:
+            self._failed = True
+            print(f"No SO-101 to show for scale: {error}")
+
+    def _send(self, *, clear: bool = False) -> None:
+        assert self.twin
+        self.twin.send(clear=clear)
+        if self.floor is not None:
+            height = self.at[2] - self.floor
+            pedestal = (
+                rr.Boxes3D.cleared()
+                if clear
+                else rr.Boxes3D(
+                    centers=[[0, 0, -height / 2]],
+                    sizes=[[PEDESTAL, PEDESTAL, height]],
+                    colors=[[89, 89, 102]],
+                    fill_mode=rr.components.FillMode.Solid,
+                )
+            )
+            rr.log(f"{ROOT}/pedestal", pedestal, static=True)
+
+    def prepare(self) -> None:
+        """Start the download on demand, without stalling a read."""
+        self.download = threading.Thread(target=self._fetch, daemon=True)
+        self.download.start()
+
+    def frame(self, t: float, q: np.ndarray) -> None:
+        if not self.enabled:
+            if self._sent != -math.inf:
+                self._send(clear=True)
+                rr.log(ROOT, rr.Clear.recursive())
+                self._sent = self._drawn = -math.inf
+                self.handle = Indicators(ROOT, handle=True)
+            if self._failed:
+                self.download = None  # retry on the next enable
+                self._failed = False
+            return
+        if self.twin is None:
+            if self.download is None:
+                self.prepare()
+                return
+            if self.download.is_alive() or self._failed:
+                return
+            try:
+                self.twin = Twin(self.at)
+            except OSError as error:
+                self._failed = True
+                print(f"Cannot load the SO-101 model: {error}")
+                return
+        now = time.perf_counter()
+        if not due(self._drawn, now):
+            return
+        self._drawn = now
+        if now - self._sent >= STATIC_EVERY:
+            self._send()
+            self._sent = now
+        twin = self.twin
+        if self.leader:
+            pose = self.leader.pose
+        else:
+            angles = {j.name: q[i] for i, j in enumerate(self.robot.joints)}
+            gripper = self.robot.joints[self.robot.index["gripper"]]
+            pose = twin.from_arm(angles, gripper.to_units(angles["gripper"]))
+        posed = twin.draw(pose)
+        self.handle.trail.add(t, posed[twin.handle, :3].copy())
+        cartesian = self.leader.cartesian if self.leader else None
+        self.handle.draw(
+            t,
+            twin.axis,
+            twin.extent(posed) if self.handle.reach_line else None,
+            cartesian.clearance if cartesian else None,
+        )

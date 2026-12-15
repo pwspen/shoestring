@@ -73,9 +73,6 @@ class Play:
     collide: tuple[str, ...]  # bodies that hit the props; the rest pass through
     floor: float  # z of the floor; the base stands on a pedestal down to it
     table: tuple[float, float, float]  # centre of the table's top surface
-    # Where the SO-101 twin stands for scale (its base),
-    # on a pedestal of its own; None draws none.
-    twin: tuple[float, float, float] | None = None
 
 
 @dataclass(frozen=True)

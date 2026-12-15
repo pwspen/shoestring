@@ -10,7 +10,7 @@ for an automatic sweep.
   the forearm can fold below the base.
 - A table under the hand's reach at the range centres, with two towers of four
   6 cm wooden blocks and a foam ball between them.
-- For scale, an SO-101 on its own pedestal 0.7 m to the arm's right, base
+- For scale, an SO-101 on its own pedestal 1 m to the arm's right, base
   level with the arm's (below).
 - A numbered target. Touch it with the fingertip (within 4 cm) and the next
   appears. With `--play hold`, stay there for a second instead; the target
@@ -24,9 +24,11 @@ is reachable. They keep 5 cm from the furniture and the towers and at least
 ## Overlays
 
 The [dashboard overlays](../viewer.md#overlays) apply to the main arm and
-the twin. **Reach line** shows both reaches. **Tip trail** draws the main
+the twin. **Leader arm** toggles the twin and its pedestal.
+**Reach line** shows both reaches. **Tip trail** draws the main
 arm's path and shows speeds for its tip and the twin's handle. Cartesian
-clearance stays visible with either toggle off.
+clearance stays visible for each displayed arm even when both measurements
+are off.
 
 ## Claw
 
@@ -82,7 +84,8 @@ up to the SO-101's own limits. It ignores forearm roll, which it lacks.
 
 A separate Newton model on the CPU poses the twin each drawn frame. It has
 no physics or collisions, so the arm swings straight through it. Its meshes
-download once on first use. Offline before then, `--play` runs without it.
+download once on first use. Offline before then, the simulation runs without
+it. Toggle **Leader arm** off and on to retry the download.
 
 ## How it works
 

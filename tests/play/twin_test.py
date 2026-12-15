@@ -5,8 +5,11 @@ from unittest import mock
 
 import newton
 import numpy as np
+import rerun as rr
 
-from robot.play.twin import ROOT, Twin
+from robot.control.settings import Settings
+from robot.play.playground import Playground
+from robot.play.twin import ROOT, Twin, TwinView
 from robot.robots import arm, leader, so101
 
 
@@ -23,6 +26,27 @@ def unit(v: np.ndarray) -> np.ndarray:
 def degrees(a: np.ndarray, b: np.ndarray) -> float:
     """The angle between two directions."""
     return math.degrees(math.acos(max(-1.0, min(1.0, float(unit(a) @ unit(b))))))
+
+
+class DownloadTest(unittest.TestCase):
+    def test_offline_retry_only_when_reenabled(self):
+        view = TwinView(arm.ROBOT, arm.TWIN_BASE, None, lambda t: {})
+        q = np.zeros(len(arm.ROBOT.joints))
+        with (
+            mock.patch.object(so101, "fetch", side_effect=OSError("offline")) as fetch,
+            mock.patch("builtins.print"),
+        ):
+            view.configure(Settings(60, 95, None, leader_arm=True))
+            view.frame(0, q)
+            view.download.join()
+            view.frame(1, q)
+            fetch.assert_called_once()
+            view.configure(Settings(60, 95, None, leader_arm=False))
+            view.frame(2, q)
+            view.configure(Settings(60, 95, None, leader_arm=True))
+            view.frame(3, q)
+            view.download.join()
+            self.assertEqual(fetch.call_count, 2)
 
 
 class TwinTest(unittest.TestCase):
@@ -138,6 +162,70 @@ class TwinTest(unittest.TestCase):
         posed = log.call_args_list[len(sent) :]
         self.assertEqual(len(posed), m.body_count)
         self.assertTrue(all(call.args[0].startswith(ROOT + "/") for call in posed))
+
+    def test_live_visibility_and_resends_with_and_without_play(self) -> None:
+        for play in (None, Playground(arm.ROBOT)):
+            with self.subTest(play=bool(play)):
+                self.check_visibility(play)
+
+    def check_visibility(self, play: Playground | None) -> None:
+        bus = arm.ArmSim(arm.ROBOT, solver="kinematic", viewer=mock.Mock(), play=play)
+        goal = {f"{j.name}.pos": j.centre for j in arm.ROBOT.joints}
+        bus.send(
+            goal
+            | {
+                "shoulder_pan.pos": 30,
+                "shoulder_lift.pos": 0,
+                "elbow_flex.pos": 15,
+                "wrist_flex.pos": 15,
+            }
+        )
+
+        def draw(enabled: bool, now: float, **changes):
+            bus.configure_overlays(
+                Settings(60, 95, None, leader_arm=enabled, **changes)
+            )
+            with (
+                mock.patch("robot.play.twin.time.perf_counter", return_value=now),
+                mock.patch("robot.play.twin.rr.log") as log,
+            ):
+                bus.read()
+            return {c.args[0]: c.args[1] for c in log.call_args_list}
+
+        if not play:
+            draw(False, 0)
+            self.assertIsNone(bus.leader_view.download)
+        draw(True, 1)
+        bus.leader_view.download.join()
+        shown = draw(True, 2, tip_trail=True, reach_line=True)
+        base = shown[ROOT]
+        self.assertEqual(base.translation.as_arrow_array().to_pylist(), [[0, -1, 0]])
+        self.assertIsNone(base.quaternion)
+        self.assertEqual(f"{ROOT}/pedestal" in shown, bool(play))
+        self.assertIn(f"{ROOT}/speed", shown)
+        line = shown[f"{ROOT}/reach"].strips.as_arrow_array().to_pylist()[0]
+        self.assertTrue(0.3 < np.linalg.norm(line[1]) < 0.5)
+        meshes = {p for p in shown if p.startswith(ROOT) and "/part" in p}
+        self.assertEqual(len(meshes), self.twin.model.shape_count)
+        reach = draw(True, 3, reach_line=True)
+        self.assertIsInstance(reach[f"{ROOT}/speed"], rr.Clear)
+        self.assertIsInstance(draw(True, 4)[f"{ROOT}/reach"], rr.Clear)
+        self.assertTrue(meshes <= draw(True, 15, reach_line=True).keys())
+        hidden = draw(False, 16, reach_line=True)
+        self.assertIsInstance(hidden[ROOT], rr.Clear)
+        primary = "/model/play" if play else "/model/overlays"
+        self.assertIn(f"{primary}/reach", hidden)
+        for path in meshes:
+            self.assertEqual(len(hidden[path].vertex_positions.as_arrow_array()), 0)
+        if play:
+            self.assertEqual(
+                len(hidden[f"{ROOT}/pedestal"].half_sizes.as_arrow_array()), 0
+            )
+        self.assertFalse(any(p.startswith(ROOT) for p in draw(False, 30)))
+        again = draw(True, 31, reach_line=True)
+        self.assertIn(f"{ROOT}/reach", again)
+        for path in meshes:
+            self.assertGreater(len(again[path].vertex_positions.as_arrow_array()), 0)
 
     def test_trigger_moves_independently_of_handle_and_desk_contact(self) -> None:
         twin = self.twin

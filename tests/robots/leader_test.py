@@ -189,11 +189,13 @@ class LeaderTest(unittest.TestCase):
         def loop(bus, read, send, args, show, configure_overlays):
             configure_overlays(Settings(60, 95, None, tip_trail=True, fade_time=2.5))
             self.assertTrue(bus.overlays.tip_trail)
-            self.assertEqual(bus.play.handle.trail.seconds, 2.5)
-            twin = bus.play.twin
+            self.assertEqual(bus.leader_view.handle.trail.seconds, 2.5)
+            bus.leader_view.prepare()
+            bus.leader_view.download.join()
+            current, goal = read()
+            twin = bus.leader_view.twin
             if twin is None:
                 self.skipTest("no SO-101 model")
-            current, goal = read()
             self.assertNotEqual(current["shoulder_lift.pos"], goal["shoulder_lift.pos"])
             self.assertEqual(goal["shoulder_lift.pos"], 120)
             q = twin.state.joint_q.numpy()

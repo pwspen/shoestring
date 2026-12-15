@@ -23,6 +23,18 @@ class LoopArgsTest(unittest.TestCase):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             main.loop_args("sim", flags)
 
+    def test_leader_overlay_only_for_arm_simulations(self):
+        for command, flags, expected in [
+            ("sim", [], None),
+            ("teleop", ["--robot", "arm"], None),
+            ("sim", ["--robot", "arm"], False),
+            ("sim", ["--robot", "arm", "--play"], True),
+            ("sim", ["--robot", "arm", "--play", "hold"], True),
+        ]:
+            settings = main.initial_settings(main.loop_args(command, flags)).to_dict()
+            self.assertIs(settings.get("leader_arm"), expected)
+            self.assertEqual("leader_arm" in settings, expected is not None)
+
     def test_play_touches_unless_told_to_hold(self) -> None:
         self.assertIsNone(main.loop_args("sim", []).play)
         self.assertEqual(main.loop_args("sim", ["--play"]).play, "touch")

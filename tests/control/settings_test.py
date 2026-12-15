@@ -26,6 +26,15 @@ class UpdateTest(unittest.TestCase):
         settings.update({"reach_line": True})
         self.assertEqual(live().update(settings.current.to_dict()), settings.current)
 
+    def test_leader_arm_is_a_boolean_only_when_available(self):
+        with self.assertRaises(ValueError):
+            live().update({"leader_arm": True})
+        settings = LiveSettings(Settings(60, 95, None, leader_arm=False))
+        with self.assertRaises(TypeError):
+            settings.update({"leader_arm": 1})
+        self.assertTrue(settings.update({"leader_arm": True}).leader_arm)
+        self.assertFalse(settings.update({"leader_arm": False}).leader_arm)
+
     def test_rejects_bad_values_and_keeps_current(self) -> None:
         settings = live()
         for changes in (

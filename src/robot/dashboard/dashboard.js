@@ -11,7 +11,7 @@
  * @typedef {Partial<Snapshot> & { process?: Process | null }} Message
  * @typedef {{ fps: number, load_limit: number,
  *   grip_limit: number | null, stall_time: number, reach_line: boolean,
- *   tip_trail: boolean, fade_time: number }} Settings
+ *   tip_trail: boolean, leader_arm?: boolean, fade_time: number }} Settings
  * @typedef {{ grpc_port: number, viewer: string }} Config
  */
 
@@ -39,10 +39,10 @@ document.head.insertAdjacentHTML(
   .log:empty { display: none; }
   .explain { color: #999; font-size: 13px; line-height: 1.4; margin-bottom: 6px; }
   h2 { font-size: 15px; margin: 24px 0 10px; }
-  label { display: block; margin-bottom: 12px; }
+  label:not([hidden]) { display: block; margin-bottom: 12px; }
   label input { width: 64px; margin: 0 4px 0 8px; background: #1b1b1b; color: #ddd;
                 border: 1px solid #333; border-radius: 4px; padding: 3px 6px; }
-  .overlays label { display: inline-block; margin-right: 14px; }
+  .overlays label:not([hidden]) { display: inline-block; margin-right: 8px; }
   .overlays input[type=checkbox] { width: auto; margin: 0 6px 0 0; accent-color: #538cff; }
   .overlays small { display: block; color: #aaa; }
   .overlays output { color: ${ALARM}; }
@@ -69,6 +69,7 @@ document.body.innerHTML = `
     <h2>Overlays</h2>
     <label><input name=reach_line type=checkbox>Reach line</label>
     <label><input name=tip_trail type=checkbox>Tip trail</label>
+    <label hidden><input name=leader_arm type=checkbox>Leader arm</label>
     <label>Fade time<input name=fade_time type=number min=0.1 max=10 step=any required>s</label>
     <small>Fade time also sets the window for max speed.</small>
     <output role=status></output>
@@ -172,8 +173,9 @@ function fillOverlays() {
 			if (field !== document.activeElement)
 				field.value = String(settings.fade_time);
 		} else {
-			field.checked =
-				field.name === "reach_line" ? settings.reach_line : settings.tip_trail;
+			const value = settings[/** @type {keyof Settings} */ (field.name)];
+			if (field.parentElement) field.parentElement.hidden = value == null;
+			field.checked = value === true;
 		}
 	}
 }

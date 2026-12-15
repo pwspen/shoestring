@@ -12,7 +12,8 @@ restart:
 
 The dashboard sends [overlay](../viewer.md#overlays) changes individually
 for every run. These include `reach_line` and `tip_trail` (booleans, both
-initially false) and `fade_time` (0.1–10 s, initially 1 s).
+initially false) and `fade_time` (0.1–10 s, initially 1 s). Only `sim --robot arm`
+accepts `leader_arm`, a boolean initially true with `--play` and false otherwise.
 
 **Update** posts the form as JSON to `POST /settings`. `settings.py` checks each
 value and either swaps in a whole new `Settings` or rejects the whole request with

@@ -30,7 +30,8 @@ Under the title, **Start / Stop / Restart** control the loop process, with its
 output shown when it stops or crashes, see [supervisor.md](../supervisor.md).
 
 In every run, **Reach line**, **Tip trail** and **Fade time**
-apply independently of the Settings form. See [Overlays](../viewer.md#overlays).
+apply independently of the Settings form. Arm simulations also offer
+**Leader arm**. See [Overlays](../viewer.md#overlays).
 
 The **Settings** form changes the loop rate, load limit and grip
 limit while teleop runs, see [settings.md](../control/settings.md).

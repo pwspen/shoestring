@@ -1,141 +1,156 @@
-# Adjustable gravity balance
+# Compact shoulder, counterbalance and stops
 
-This is a simulation prototype. The two 300 mm TR8×8 screws are on hand.
-The motor envelope, guide, spring and pulley dimensions are estimates.
-The production CAD, DXFs and BOM still describe the original assembly.
+**Prototype. Hold fabrication and powered testing.** The geometry establishes
+nominal travel. No impact capacity, spring rating or safe speed has been verified.
 
-## Try the slides
+`uv run main cad` generates the shared assembly script, DXFs and BOM.
+`uv run main sim --robot arm --no-leader --balance-mm 180 150` moves the
+lift and crank guides independently. Omit the flag for the 135 mm datum.
+`ArmSim.set_balance(lift_mm, crank_mm)` changes those targets during a run.
+They stay put between commands. Rerun shows the changing routes and reports
+spring length, tension, thrust, ideal residual and return moment.
+Kinematic mode skips the forces.
 
-```sh
-uv run main sim --robot arm --no-leader --balance-mm 205 152
-```
+## Why the guides are upright
 
-Both guides start 170.5 mm above the shoulder. The two arguments command lift
-then crank, clipped independently. Omit the flag to keep the datum. For
-experiments during a run, call `ArmSim.set_balance(lift_mm, crank_mm)`.
-Kinematic mode moves the guides and reports geometry without applying forces.
-Rerun draws lift in blue and crank in amber. Add the two series in
-`residual_Nm` to a time plot to see how much torque is left for the motors
-at neutral wrist, unloaded. Positive residual calls for more lifting torque.
-Actual motor loads also include wrist motion, payload, dynamics and tracking.
+We compared the same slide assembly rotated about the datum front pulley.
+Leaning 30° back to follow the former 120° lift line moves the return
+from 138 to 183 mm aft and the motor centre from 96 mm aft to 10 mm
+forward, inside the U. Even 18° puts the motor centre only 33 mm aft.
+At 30° the lift spring would contribute about 1.35 N·m at vertical at
+the high setting. The motor interference drove the decision.
 
-## Attachment and packaging
+Keep the guides upright and incline the forward edge of the frame along
+the raised arm. Two cut 4 mm aluminium webs fit in the 15.4 mm gap between
+the motors. They support the returns, tie the guides together and take
+the upper lift stop into the U. Four triangular cutouts per web save weight.
+The 6.35 mm deck reaches 165 mm aft, down from 237 mm. The highest edge is
+395 mm above the bench datum, down from 465 mm. The frame, slides and
+pitch stop blocks weigh about 2.57 kg centred 99 mm aft. Their static
+weight moment is about 2.5 N·m, previously 3.94 N·m. The whole rotating
+assembly model including links is about 7.0 kg. Fasteners, drivers and
+wiring are incomplete. No separate outboard pan bearing is assumed.
 
-- Insert a 6.35 mm aluminium plate between the pan boss and the U. The
-  shoulder rises to 124.85 mm. Reuse the six M3 holes on the 25 mm circle.
-  M3×16 through 1 mm of washers and 4.763 + 6.35 mm of plate gives 3.887 mm
-  engagement in nominal 5 mm threads. Measure usable depth before assembly.
-- Put both motors 126 mm aft on the same plate at y = ±28.7 mm. Each
-  vertical TR8×8 has a guide 32 mm behind it. The estimated 42 × 42 × 48 mm
-  motors assume 31 mm rear mounting patterns. Check the actual mounting face.
-  A slim nut or custom slider must fit the 12 mm wide guide envelope.
-- Fix each spring's lower eye 10 mm above the plate, 180 mm aft. The spring
-  pulls down on the cable over a fixed return pulley 330 mm above the shoulder
-  and 170 mm aft. The return sits on a 40 × 6.35 mm aluminium mast. The
-  plate ends 237 mm aft. The return rim reaches 465 mm above the pan base.
-- Only the front pulley travels with the nut. Both pitch radii are 10 mm.
-  The front centre is 10 mm aft, making the tangent vertical through the
-  pivot when the moving eye is directly above it. The diagonal cable passes
-  over the screw tip. A fixed high return gives the spring room to extend
-  and takes some of the vertical load off the screw.
-- Extend the +y upper-arm strap to an eye 90 mm from the pivot. The 42 mm
-  bolt route passes through the journal plate. The longer tab also cuts the
-  nominal horizontal pull from about 180 to 92 N.
-- Keep the −y crank hole at 60 mm and 15.92° above the forearm. Bring the
-  eye inward from the crank face by 19.8 mm. The line would hit the current
-  shoulder nuts. The prototype taps the −y strap and uses M3×55 screws
-  with about 4.2 mm engagement. Verify retention and clamp strength.
-- Run 2 mm lines at y = ±28.7 mm, between the straps and the inner rod pin
-  heads. `clearance.balance_gaps` samples lift and flexion at 1° intervals
-  at both limits and the datum. It checks the journal plate, bridge, cable
-  lanes, crank eye versus inner rod, towers and spring travel. At their
-  closest the diagonal cables clear the screw tips by 12.3 mm and the
-  lift spring ends 11.5 mm below the return rim. The smallest screened
-  gap is 2.3 mm beside the incoming lines. The old 42 mm route fails this check.
-  These local checks omit flex, tolerances, fittings and general self-contact.
-- **Deep fold can foul the diagonal cable.** At 120° lift, 175° flexion
-  and zero forearm roll, `clearance.transfer_gap` gives 7.2 mm clearance
-  at 170.5 mm but an 8.6 mm overlap with a forearm servo at 205 mm. At
-  165° flexion and 249.5 mm the same check gives 10.2 mm clearance.
-  These are individual poses. Map roll, joint and slide limits together
-  before hardware use. The sim does not resolve cable contact.
-- Keep the existing −47° hardware floor from [arm.md](arm.md). At that
-  angle the tab clears the U by 15.9 mm. At the simulated −60° limit the
-  new tab overlaps the U by 2.6 mm (`clearance.lift_tab_gap`). The tube
-  already hits the base before that. The simulator allows those poses.
+## Assembly and sourcing
 
-## Force model
+- The ground disc carries four stacked pan stop plates. Confirm the actual
+  motor rear mounting face, driver clearance and bench pattern before adding
+  the mounting holes. Fit the three moving plates under the deck at 27° to
+  clear the lower lift stop feet. Keep the fasteners out of the swept volume.
+- Sandwich the deck between the boss and the U with six M3×16 screws and
+  1 mm of washers each. Nominal engagement is 3.887 mm. Verify thread depth,
+  pan bearing moment capacity and clamp slip. The shoulder axis is 124.85 mm up.
+- Bend the six identical web angles and one wider crank angle at the marked
+  lines. Pair the web plates and fasten the toe through both the U floor
+  and the deck. Fasten the heel through the deck beside the spring feet.
+  The remaining pair of small angles flank the lower lift chock. The wide
+  angle mounts the crank chock inboard. Verify small-flange bend feasibility,
+  bolt access, tear-out, twist and out-of-plane stiffness with the cutter.
+- Use 250 mm TR8×8 screws with stock ends. The 300 mm screws on hand are
+  too long for the diagonal cables. Keep them intact if buying short units.
+  Motors have provisional 42×42×48 mm envelopes and a 31 mm rear pattern.
+  Verify actual guide shoe, nut and stepper interfaces before cutting.
+  The cheek assumes 18 mm horizontal M3 pairs, a 12 mm wide sliding assembly
+  and Ø20 pitch sheaves with M4 axles. Those are targets, not sourced parts.
+  Check the cantilever axle and guide moment at peak pull and the fastener
+  heads behind the moving cheeks. The adjusters need thrust bearings,
+  positive locking against backdrive, end switches and travel stops.
+- Extend the lift strap to 72 mm and retain the 60 mm crank eye at 15.92°.
+  Use M3×55 clamp screws with thin flange barrel nuts in the negative strap.
+  Confirm 6 mm sleeves, flange height ≤1 mm, thread engagement, retention
+  and tube crush. The 2 mm lines run at ±28.7 mm. Verify cable guards,
+  bend life, terminations and the crank clevis. Contain broken springs.
+- New custom parts are cut or bent sheet. The inherited linkage still has
+  supplier finishing, bearing fits and tapped rod ends. See [elbow.md](elbow.md).
 
-The spring length equals the cable path from the moving eye to the fixed
-foot minus the inextensible cable length. With equal pulleys the diagonal
-span is the distance between centres. The two wraps sum to π minus the
-incoming contact angle β. At front height h the span is
-√(160² + (330 − h)²) mm. Raising the front pulley shortens this span,
-so the spring extends less than it would with a moving rear pulley.
+## Balance and adjustment
 
-Below free length the line goes slack. Otherwise tension is initial tension
-plus rate times extension. Torque about −y is x·Fz − z·Fx at the moving eye.
-Kamino and LOX use the measured crank angle. Featherstone maps the crank
-moment into equal and opposite lift and fold contributions. The model
-assumes rigid supports and frictionless pulleys.
+The front pulley follows the nut. A fixed return directs the line down to
+the spring anchored 148 mm aft. Length is the sum of the incoming tangent,
+both wraps, the common tangent and the drop to the foot, less the line
+length. The initial tension is 8 N and the line goes slack below free length.
+The force model assumes frictionless pulleys and rigid supports.
 
-| Estimated quantity | Lift | Crank |
+| Model target | Lift | Crank |
 |---|---:|---:|
-| Rate (N/mm) | 0.479 | 0.265 |
-| Initial tension (N) | 8 | 8 |
-| Free length (mm) | 110 | 125 |
-| Cable length (mm) | 562.5 | 561.5 |
-| Moving pulley height (mm) | 155–249.5 | 145–249.5 |
-| Spring eye separation over full range (mm) | 170–377 | 198–357 |
-| Peak tension at datum (N) | 121 | 61 |
-| Peak tension over full range (N) | 136 | 69 |
-| Peak screw thrust (N) | 75 | 40 |
-| Estimated peak raising torque (N·m) | 0.19 | 0.10 |
-| End-to-end time at 300 rpm (s) | 2.36 | 2.61 |
+| Rate in N/mm | 0.799 | 0.329 |
+| Free eye separation in mm | 90 | 100 |
+| Working cable length in mm | 458.42 | 462.85 |
+| Peak pull over working range in N | 165 | 73 |
+| Peak raising thrust in N | 90 | 43 |
+| Peak motor torque at 50% efficiency in N·m | 0.23 | 0.11 |
+| Peak unloaded error at datum in N·m | <0.07 | <0.03 |
+| Best fit at 199 mm relative to gravity | 118% | 120% |
 
-## How closely does it balance?
+The [residual curves](vertical-balance.plot.json) compare the two settings
+with 100% and 120% of neutral-wrist unloaded gravity. Heights are
+130–199 mm above the pivot, 1.73 seconds end to end at
+300 rpm. Verify motor torque at speed. Peak lift return moment about the
+rear web edge is about 55 N·m. The lift spring reaches about 286 mm long
+in a 12 mm envelope. Confirm allowable extension, fatigue, preload and
+hook strength before committing to this arrangement. The assisting moments
+are independent. A payload does not scale them equally.
 
-[Calculation across the joint ranges](vertical-balance.plot.json), using
-the mounted closed linkage at neutral wrist, sampled every 0.1° for the
-peaks below. The plot shows samples every 3°. Positive error calls for
-additional lifting torque. The tree has a separate ideal reference because
-it lumps part of the rod drive onto the turret.
+CAD shows zero-angle hardware envelopes. The straight assembly reference
+is outside elbow travel, so use the simulator for working poses. The
+simulator lumps slider mass at the guide and spring mass at its foot.
+Moving lines are visual and do not collide in Newton.
 
-| Height | Target as a fraction of unloaded gravity | Peak lift error | Peak crank error |
+## Independent stops
+
+| Coordinate | Command limits | Metal limits | Contact radii |
 |---|---:|---:|---:|
-| 170.5 mm | 100% | 0.031 N·m | 0.032 N·m |
-| 249.5 mm | 120% | 0.479 N·m | 0.097 N·m |
+| Pan | ±144° | ±148° | 52–78 mm |
+| Lift | −26° to 105° | −29° to 108° | 82–100 mm |
+| Elbow flexion | 25° to 140° | 15° to 150° | 18–38 mm |
+| Crank (lift minus flexion) | ≥−95° | ≥−98° | 73–86 mm |
 
-A least-squares fit across elevation at the top setting gives 118.7% lift
-and 120.2% crank. With the ribbed hand and fork ties the ideal crank phase
-is 16.06°, 0.14° ahead of the 15.92° hole. The extra tension changes the
-torque curve with angle.
-A real payload changes the two gravity moments by different amounts, so the
-120% comparison describes adjustment range only. Set the slides separately.
+The lower crank stop prevents the outer rod eye reaching the turret neck.
+The moving split collar bears against the centre webs or lower chocks.
+Verify collar availability, slip and local tube ovalisation. Two fork
+dogs land against the flared fixed ears. Both must seat together. Fit the
+through ties with spacing sleeves and verify nut and head clearance to rods.
+Keep the pan wiring inside its travel allowance.
 
-## Checks before building
+The inner half of each stop face has a 3 mm cut recess for a 6 mm bonded
+microcellular urethane strip. Leave the other half bare. The metal limits
+remain with the pads missing. The simulator uses a lumped spring of
+100 N/mm and compression damping of 500 N·s/m per stop. These estimates
+need measurements. Limit commands before first corner contact. The solver's
+separate joint limits can still overshoot during impacts.
 
-1. At 8 mm/rev, 300 rpm gives 40 mm/s. A 16 mm nut and 12 mm end allowance
-   each side leave 260 mm mechanical travel. The screw starts 30.5 mm below
-   the pivot. Lower stops preserve cable wrap on the front pulleys (at least
-   7.7° on lift and 16.8° on crank). Verify retention and fit end stops.
-   The sim assumes the motor follows commands at constant speed and holds position.
-2. The incoming strand pulls down on the carriage while the diagonal pulls
-   up. Raising torque is net thrust × lead / (2π × efficiency), including
-   carriage weight at 50% estimated efficiency. Check running torque at
-   300 rpm, independent thrust support and screw stability. Assume backdrive
-   on power loss. Peak frictionless reverse torques are about 0.095 and
-   0.050 N·m. Provide a brake or positive lock before loading.
-3. The fixed return now takes substantial load. At full assist the lift
-   return sees about 121 N forward and 197 N downward, about 57 N·m at
-   the mast foot. Rerun reports the static moment under `mast_Nm`. Check
-   the base joint, mast bracing, guide side loads and deflection before
-   trusting the clearances. The simulated assembly grows from about 4.27 to
-   6.95 kg.
-   Each 140 g carriage is lumped at the guide at datum and each 40 g
-   spring at its fixed eye for inertia.
-4. Verify spring force, fatigue and permissible extension with a supplier.
-   In particular, the lift spring reaches 3.4 times its free length in
-   a 12 mm outer envelope. These are design targets. Verify cable bend
-   life, terminations, sheave supports and the crank eye clevis (about
-   1.38 N·m bending at the plate). The drawn fittings are schematic.
+### Impact sizing
+
+A 4° grid of closed model poses at neutral wrist, using the diagonal of
+the joint inertia matrix with other joints held, gave the following
+approximate maxima. The crank column assumes lift held. It has the same
+inertia as flexion under that assumption.
+
+| Axis | Empty kg·m² | Loaded kg·m² (1 kg) | Loaded at 3 rad/s | Mean force over 3 mm |
+|---|---:|---:|---:|---:|
+| Pan | 0.85 | 2.36 | 10.6 J | 3.54 kN |
+| Lift | 0.81 | 2.33 | 10.5 J | 3.50 kN |
+| Elbow or crank | 0.14 | 0.67 | 3.0 J | 1.01 kN |
+
+Use half the inertia times speed squared, plus applied torque times
+stopping angle. These examples omit motor work, gravity and coupled motion.
+Peak loads can be higher. The estimated spring term stores only 0.45 J at
+3 mm. At an illustrative 300 N mean resisting force the loaded lift would
+need 35 mm at 3 rad/s. **These are low-speed cushions. A runaway impact
+could break the assembly.** Before powered operation, establish independent
+overspeed and end switches, braking and power-loss support. Verify stopping
+distance at maximum payload and simultaneous motion. Provide longer rated
+absorbers if the residual energy exceeds the tested capacity. Guard the
+sweep, test with a restrained fixture and provide a supported park pose.
+
+## Scope of checks
+
+The CAD command runs [linkage checks](elbow.md), local cable screens and
+a combined lift/fold grid at 1° with slide intervals ≤5 mm. Each diagonal
+is swept independently. Roll envelopes bound the servos and a sphere
+around the wrist covers hand articulation. Pan rotates the linkage and
+frame together. Sampled gaps include 6.4 mm from the rods to the deck,
+1.44 mm from cheek to spring and just 1.3 mm axially at a barrel flange.
+The tests intersect cut meshes on either side of each metal stop.
+These checks omit tolerances, cable sag, fastener detail, deflection,
+environment contact and general self-collision. Recheck with purchased parts.

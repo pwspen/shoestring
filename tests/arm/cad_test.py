@@ -24,16 +24,16 @@ class CadTest(unittest.TestCase):
         names = [m["name"] for m in created]
         self.assertIn("arm aluminium", names)  # the tubes
         self.assertEqual(
-            sum(n.startswith("arm motor") for n in names), 3
-        )  # GIMs, servos, hand
+            sum(n.startswith("arm motor") for n in names), 4
+        )  # GIMs, servos, hand, steppers
         assigned = {
             s["params"]["material"]
             for s in out["commands"]
             if s["command"] == "material.assign"
         }
         self.assertEqual(assigned, set(names))
-        bodies, hinges = parts.assembly(ARM, closed=True)
-        self.assertEqual(out["expect"]["bodies"], sum(map(len, bodies.values())) + 3)
+        bodies, hinges = cad.assembly(ARM)
+        self.assertEqual(out["expect"]["bodies"], sum(map(len, bodies.values())) + 2)
         # The plate and the lime floor cross, 1 m out from the base centre each way.
         floor = [
             s["params"]
@@ -138,10 +138,10 @@ class CadTest(unittest.TestCase):
             if s["command"] == "sketch.circle.center":
                 circles.append(s["params"])
         # A boss screw hole on the Ø25 circle about the lift axis: world
-        # (12.5, ·, 118.5) is sketch (12.5, -118.5) on XZ. The last tube bolt is
+        # (12.5, ·, 124.85) is sketch (12.5, -124.85) on XZ. The last tube bolt is
         # the spring anchor, 42 mm out.
-        self.assertIn({"center": [12.5, -118.5], "diameter": 3.4}, circles)
-        self.assertIn({"center": [42.0, -118.5], "diameter": 3.4}, circles)
+        self.assertIn({"center": [12.5, -124.85], "diameter": 3.4}, circles)
+        self.assertIn({"center": [42.0, -124.85], "diameter": 3.4}, circles)
         plate = hubs.plate_sheet(ARM, hubs.layout(ARM))
         self.assertEqual(len(circles), len(plate.holes))
 
@@ -196,7 +196,7 @@ class CadTest(unittest.TestCase):
             for arc in arcs[1:-1]:
                 for point in arc.values():
                     self.assertAlmostEqual(
-                        math.dist(point, (0, -118.5)), 52.7, delta=0.001
+                        math.dist(point, (0, -124.85)), 52.7, delta=0.001
                     )
 
     def test_flat_turret_folds_onto_the_motor_axes(self):
@@ -261,7 +261,7 @@ class CadTest(unittest.TestCase):
             if s["command"] == "material.assign"
             for name in s["params"]["bodies"]
         }
-        bodies, _ = parts.assembly(ARM, closed=True)
+        bodies, _ = parts.assembly(ARM, closed=True, mounted=True)
         for component, solids in bodies.items():
             for solid in solids:
                 if solid.sheet:
@@ -290,7 +290,7 @@ class CadTest(unittest.TestCase):
             for ear, count in ((text, 0), (tapped, 4)):
                 self.assertEqual(ear.count("\nCIRCLE\n8\nTAP\n"), count)
                 self.assertEqual(ear.count("\n40\n3.3000\n"), 2)
-                self.assertEqual(ear.count("\n40\n17.5000\n"), 1)
+                self.assertEqual(ear.count("\n40\n1.7000\n"), 6 - count)
             self.assertIn("\nREAM\n", text)  # the 688 seat
         bom = cad.bom(ARM)
         self.assertIn(
@@ -331,8 +331,8 @@ class CadTest(unittest.TestCase):
         self.assertNotIn("shoulder s6 x 0.040", bom)
         self.assertIn("cut_jig.stl", bom)
         self.assertNotIn("shim m3_", bom)
-        self.assertIn("| bolt m3 x 0.055 | 8 |", bom)
-        self.assertIn("| bolt m3 x 0.065 | 7 | 3 upper_arm shoulder", bom)
+        self.assertIn("| bolt m3 x 0.055 | 11 | 3 upper_arm shoulder", bom)
+        self.assertIn("| bolt m3 x 0.065 | 4 | 4 fork core", bom)
         self.assertIn("standoff m6 x 0.100 | 3 | 3 crank bridge, trim to 97 mm", bom)
         self.assertIn("fork B outer, trim to 6 mm", bom)
         self.assertIn("fork B plate, trim to 25 mm", bom)
@@ -348,9 +348,9 @@ class CadTest(unittest.TestCase):
             for s in cad.script(ARM)["commands"]
             if s["command"] == "joint.as_built"
         ]
-        self.assertEqual(joints[1]["at"]["point"], [0.0, 0.0, 118.5])
-        self.assertEqual(joints[2]["at"]["point"], [510.0, 0.0, 118.5])
-        self.assertEqual(joints[4]["at"]["point"], [1083.6, 0.0, 178.5])
+        self.assertEqual(joints[1]["at"]["point"], [0.0, 0.0, 124.85])
+        self.assertEqual(joints[2]["at"]["point"], [510.0, 0.0, 124.85])
+        self.assertEqual(joints[4]["at"]["point"], [1083.6, 0.0, 184.85])
         # The crank turns at the centre of the common lift axis.
         crank = next(j for j in joints if j["name"] == "elbow_flex_crank")
         self.assertEqual(crank["at"]["point"][0], 0.0)

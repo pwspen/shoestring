@@ -50,15 +50,23 @@ class PartsTest(unittest.TestCase):
     def test_sheets_weigh_what_their_outlines_say(self):
         for name, (qty, part) in parts.sheets(ARM).items():
             self.assertGreater(qty, 0, name)
-            if part.stock == "al6061_0p8mm":
+            if part.part_of and part.stock == ARM.stops.angle_sheet:
+                self.assertGreater(part.mass, 0)
+            elif part.stock == "al6061_0p8mm":
                 self.assertAlmostEqual(
                     part.mass,
                     0.00379 if name.startswith("crank") else 0.00260,
                     places=5,
                 )
             else:
-                self.assertGreater(part.mass, 0.01, name)
-            self.assertLess(part.mass, 0.25 if name == "turret_base" else 0.2, name)
+                self.assertGreater(part.mass, 0.003, name)
+            self.assertLess(
+                part.mass,
+                {"ground": 0.7, "balance_plate": 0.43, "balance_web": 0.25}.get(
+                    name, 0.2
+                ),
+                name,
+            )
         bodies, _ = parts.assembly(ARM, closed=True)
         plate = next(s for s in bodies["upper_arm"] if s.name == "shoulder_plate+")
         assert plate.sheet
@@ -367,6 +375,6 @@ class PartsTest(unittest.TestCase):
     def test_balance(self):
         shoulder, elbow = parts.balance(ARM)
         self.assertGreater(shoulder, elbow)
-        self.assertLess(shoulder, ARM.motors["gim8108"].continuous)
+        self.assertGreater(shoulder, ARM.motors["gim8108"].continuous)  # unassisted
         self.assertLess(elbow, ARM.motors["gim8108"].continuous)
-        self.assertTrue(math.isclose(shoulder, 7.349, abs_tol=0.01))
+        self.assertTrue(math.isclose(shoulder, 7.696, abs_tol=0.01))

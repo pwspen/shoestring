@@ -250,7 +250,29 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
         if sleeve.name.endswith("_cross"):
             tie = box(sleeve, -q, span)
             check("fork sleeve to core", tie, box(core, -q, span))
-            for obstacle in fixed + elbow_clamps:
+            # The flared stop ear occupies only a triangle of its bounding
+            # box. Check the circular tie against each actual straight edge.
+            ear = next(s.sheet for s in bodies["upper_arm"] if s.name == "elbow_ear+")
+            assert ear
+            polygon = [ear.to_plane(p) for p in ear.sheet.outline]
+            distances = []
+            inside = np.zeros_like(q, dtype=bool)
+            for (x, z), (u, v) in zip(polygon, polygon[1:] + polygon[:1], strict=True):
+                dx, dz = u - x, v - z
+                t = np.clip(
+                    ((tie.x - x) * dx + (tie.z - z) * dz) / (dx * dx + dz * dz), 0, 1
+                )
+                distances.append(np.hypot(tie.x - x - t * dx, tie.z - z - t * dz))
+                if dz:
+                    inside ^= ((z > tie.z) != (v > tie.z)) & (
+                        tie.x < x + (tie.z - z) * dx / dz
+                    )
+            signed = np.where(inside, -1, 1) * np.minimum.reduce(distances)
+            gaps["tie to stop ear"] = min(
+                gaps.get("tie to stop ear", math.inf),
+                1000 * (float(signed.min()) - tie.hx),
+            )
+            for obstacle in fixed[:-1] + elbow_clamps:
                 check("fork sleeve to upper arm", tie, obstacle)
     # The ears overlap in side view. Check the stationary clamp hardware
     # against the moving perimeter. Bound each fillet by its full circle.
@@ -330,8 +352,8 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
                 "servo to forearm tube", box(s, still), box(bodies["forearm"][0], still)
             )
     # The cranks turn with the forearm's elevation, lift minus flexion.
-    # Wrapped round their holes, their lowest point over that range is on a
-    # pad: its centre's lowest point less its radius.
+    # Bound every arc by its full circle and include the straight-sided
+    # stop tab. Linear edges reach their minimum at an endpoint.
     lo_e = arm.drive.crank_min
     hi_e = arm.joints[arm.index["shoulder_lift"]].range[1] - lo
 
@@ -343,10 +365,9 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
         return min(z)
 
     edge = -min(
-        lowest(s[1]) - s[2]
+        lowest(s[1]) - s[2] if s[0] == "arc" else min(lowest(s[1]), lowest(s[2]))
         for plate in (hubs.crank_sheet(arm, L), hubs.ring_sheet(arm, L))
         for s in plate.segments()
-        if s[0] == "arc"
     )
     gaps["crank to base"] = (arm.arm.shoulder_height - L.base_z - L.tb - edge) * 1000
     # The A eye can hang lower than either crank plate at maximum lift.
@@ -476,13 +497,17 @@ def balance_gaps(arm: Arm, step: float = 1.0) -> dict[str, float]:
     cable = b.cable_radius
     drive = c.adjuster
     bottom = hubs.balance_mount(arm).screw_bottom
-    screw_top = bottom + drive.length
+    screw_top = bottom + b.screw_length
     for name, slide, q in zip(
         ("lift", "crank"), slides(arm), (lift, crank), strict=True
     ):
         lane = abs(slide.spring.lane)
         gaps[name + " line to A head"] = head - lane - cable
         gaps[name + " line to strap"] = lane - L.outer - L.t - cable
+        if name == "crank":
+            gaps["line to barrel flange (axial)"] = (
+                gaps[name + " line to strap"] - drive.barrel[3]
+            )
         # Place the narrow towers in the same transverse gap as the lines.
         # Only the motor boxes at the foot extend into the rod planes.
         width = (
@@ -491,10 +516,24 @@ def balance_gaps(arm: Arm, step: float = 1.0) -> dict[str, float]:
             )
             / 2
         )
+        cheek = hubs.carriage(arm, slide.spring.lane, 0)
+        inside = abs(cheek.centre[1]) - cheek.size[1] / 2
+        gaps[name + " cheek to tube"] = inside - L.outer
+        gaps[name + " cheek to spring"] = (
+            math.hypot(
+                drive.guide_width / 2, max(0, b.spring_back + cheek.sheet.bounds[0][0])
+            )
+            - slide.spring.outer / 2
+        )
+        gaps[name + " cheek to rail ties"] = (
+            min(slide.limits[0] - b.rail_ties[0], b.rail_ties[1] - slide.limits[1])
+            - cheek.size[2] / 2
+            - c.bolts["m4"].diameter / 2
+        )
         gaps[name + " tower to tube"] = lane - width - L.outer
         gaps[name + " tower to A rod"] = abs(L.rod_y) - d.rod[0] / 2 - width - lane
-        gaps[name + " spring to mast"] = (
-            b.support_gap - (b.mast_depth + slide.spring.outer) / 2
+        gaps[name + " spring to web"] = (
+            lane - c.sheets[arm.arm.web_sheet].thickness - slide.spring.outer / 2
         )
         gaps[name + " spring to guide"] = (
             b.spring_back
@@ -631,3 +670,133 @@ def transfer_gap(arm: Arm, lift: float, fold: float, height: float) -> float:
             )
             gaps.append(wire.gap(body))
     return min(gaps) * 1000
+
+
+def folded_gaps(
+    arm: Arm, step: float = 1.0, slide_step: float = 0.005
+) -> dict[str, float]:
+    """Sample lift × fold × independent slides. All roll angles bounded together.
+
+    Pan rotates both obstacles and arm together. The wrist centre is swept
+    with a sphere large enough for the extended fingers in any orientation.
+    Distances are separating-axis lower bounds in mm, not closest points.
+    """
+    from robot.arm.balance import slides
+
+    def grid(lo: float, hi: float, spacing: float) -> np.ndarray:
+        return np.linspace(lo, hi, math.ceil((hi - lo) / spacing) + 1)
+
+    up, fold = np.meshgrid(
+        *(
+            grid(*arm.joints[arm.index[key]].range, step)
+            for key in ("shoulder_lift", "elbow_flex")
+        )
+    )
+    valid = up - fold >= arm.drive.crank_min
+    crank = np.deg2rad((up - fold)[valid])
+    lift = np.deg2rad(up[valid])
+    elbow = arm.links["upper_arm"].length * np.exp(1j * lift)
+    rotation = np.exp(1j * crank)
+    offset = arm.links["elbow_hub"].end[2]
+    b = arm.balance
+    still = np.zeros_like(crank)
+    moving = []
+    for s in parts.solids(arm, arm.links["forearm"]):
+        if s.name != "tube" and s.material != "motor":
+            continue
+        x, y, z = s.at
+        centre = elbow + complex(x, offset) * rotation
+        if s.name == "tube":
+            radius, _, length = s.size
+            half = length / 2
+        else:
+            half = s.size[0] / 2
+            radius = math.hypot(abs(y) + s.size[1] / 2, abs(z) + s.size[2] / 2)
+        moving.append(
+            (
+                "tube" if s.name == "tube" else s.material,
+                Envelope(centre.real, centre.imag, crank, 0, half, radius, radius),
+            )
+        )
+    wrist = elbow + complex(arm.links["forearm"].length, offset) * rotation
+    reach = arm.links["hand"].length + arm.links["jaw"].length + arm.claw.width
+    moving.append(
+        ("hand", Envelope(wrist.real, wrist.imag, still, 0, reach, reach, reach, True))
+    )
+    gaps = {}
+
+    def check(
+        label: str, centre: complex, half: float, radius: float, angle: float = 0.0
+    ) -> None:
+        obstacle = Envelope(
+            np.full_like(still, centre.real),
+            np.full_like(still, centre.imag),
+            np.full_like(still, angle),
+            0,
+            half,
+            arm.balance.spring_back,
+            radius,
+        )
+        for name, member in moving:
+            key = f"{name} to {label}"
+            gaps[key] = min(gaps.get(key, math.inf), obstacle.gap(member) * 1000)
+
+    # Bound all deck hardware, the whole web and the descending strand.
+    mount = hubs.balance_mount(arm)
+    layout = hubs.layout(arm)
+    floor = layout.base_z - arm.arm.shoulder_height
+    (xmin, _), (xmax, _) = mount.plate.bounds
+    top = b.return_height + b.pulley
+    check(
+        "frame",
+        complex(xmin / 2, (floor + top) / 2),
+        -xmin / 2,
+        (top - floor) / 2,
+    )
+    check(
+        "deck",
+        complex((xmin + xmax) / 2, floor - layout.t / 2),
+        (xmax - xmin) / 2,
+        layout.t / 2,
+    )
+    check("shoulder", 0j, arm.stops.crank[1], arm.stops.crank[1])
+    check(
+        "pan",
+        complex(0, -arm.arm.shoulder_height / 2),
+        arm.stops.base_half,
+        arm.arm.shoulder_height / 2 + 2 * layout.t,
+    )
+    # Project both rod tubes onto the entire deck width, including the
+    # new forward corners. The end fittings are wider than the tubes.
+    span = arm.links["upper_arm"].length
+    deck = Envelope(
+        np.full_like(still, (xmin + xmax) / 2),
+        np.full_like(still, floor - layout.t / 2),
+        still,
+        0,
+        (xmax - xmin) / 2,
+        layout.t,
+        layout.t / 2,
+    )
+    radius = catalog.load().rod_ends["pos6"].housing_outer / 2
+    for i, pin in enumerate(arm.drive.pins):
+        centre = complex(*pin) * rotation + elbow / 2
+        rod = Envelope(
+            centre.real, centre.imag, lift, 0, span / 2 + radius, radius, radius
+        )
+        gaps[f"rod {i} to deck"] = 1000 * deck.gap(rod)
+    low, high = zip(*(s.limits for s in slides(arm)), strict=True)
+    r = b.pulley
+    for h in grid(min(low), max(high), slide_step):
+        span = complex(2 * r - b.spring_back, b.return_height - h)
+        mid = complex(-r, h) + span / 2 - 1j * r * span / abs(span)
+        check("transfer", mid, abs(span) / 2, b.cable_radius, float(np.angle(span)))
+    # Include the complete moving beam and front pulley at all heights.
+    back = -hubs.carriage(arm, b.lift.lane, 0).sheet.bounds[0][0]
+    check(
+        "carriage",
+        complex(-back / 2, (max(high) + min(low)) / 2),
+        back / 2,
+        (max(high) - min(low)) / 2 + max(r, b.beam_depth / 2),
+    )
+    return gaps

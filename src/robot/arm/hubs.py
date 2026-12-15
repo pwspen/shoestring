@@ -99,7 +99,6 @@ class Layout:
     axle_x: tuple[float, float]  # the roll bearings' centres along the forearm
     journals: tuple[Sheet, ...]
     crank_discs: tuple[Sheet, ...]
-    pan_bolt: float  # through the turret base into the pan motor's boss
     base_z: float  # the turret base plate's lower face, turret frame
     side_half: float  # motor mount radius at the top of each turret side
     fillet_centre: Point  # right leg blend in x,z about the lift axis, left mirrored
@@ -187,10 +186,6 @@ def layout(arm: Arm) -> Layout:
     core_end = axle_x[1] + b688.width / 2 + ROLL_SPACER
     assert core_end <= g.socket - 0.012, "no room for the forearm hub"
 
-    depth = gim.output_holes.depth
-    pan_bolt = cat.pick(m3.lengths, tb + 0.6 * depth)
-    assert pan_bolt <= tb + depth
-
     pan = next(p for p in arm.links["turret"].parts if p.motor)
     assert gim.housing_holes
     side_half = (gim.housing_holes.circle + m3.clearance) / 2 + bent.min_edge
@@ -208,7 +203,7 @@ def layout(arm: Arm) -> Layout:
         t, tb, outer, inner, shoulder, end_clamp, fork_inner, core_bolt,
         rod_y, crank_y, (fork_planes[0],fork_planes[1]), outer_rod_y, ring_y, bridge, lift_face, elbow_face,
         (core_start, core_end), axle_x,
-        journals, crank_discs, pan_bolt, pan.at[2], side_half, (x, z),
+        journals, crank_discs, pan.at[2], side_half, (x, z),
     )  # fmt: skip
 
 
@@ -274,6 +269,19 @@ def bolt_item(key: str, length: float, qty: int, where: str) -> Item:
     return Item(f"bolt {key} x {length:.3f}", qty, where)
 
 
+def radial(r: float, degrees: float, offset: float = 0) -> Point:
+    """Radius and tangential offset in a stop's working plane."""
+    a = math.radians(degrees)
+    return r * math.cos(a) - offset * math.sin(a), r * math.sin(a) + offset * math.cos(
+        a
+    )
+
+
+def elbow_faces(arm: Arm) -> tuple[float, float]:
+    low, high = arm.joints[arm.index["elbow_flex"]].range
+    return (90 + arm.stops.elbow_half - low, 90 - arm.stops.elbow_half - high)
+
+
 def elbow_sheet(arm: Arm, L: Layout) -> Sheet:
     """Identical tangent ears, match-reamed together on the pivot axis."""
     c, g = cat.load(), arm.arm
@@ -283,12 +291,36 @@ def elbow_sheet(arm: Arm, L: Layout) -> Sheet:
         Hole((0.0, 0.0), pilot, "seat", "elbow axle pilot, fit pending"),
         *L.end_clamp.holes(),
     )
+    # The ear is turned over about its local vertical when placed.
+    top, bottom = elbow_faces(arm)
+    inner, outer = arm.stops.elbow
+    end = L.end_clamp.stations[-1] + g.edge
+    neck = L.end_clamp.stations[0]
+
+    def face(r: float, a: float) -> Point:
+        x, z = radial(r, a)
+        return -x, z
+
+    outline = (
+        face(outer, bottom),
+        (neck, -g.edge),
+        (end, -g.edge),
+        (end, g.edge),
+        (neck, g.edge),
+        face(outer, top),
+        face(inner, top),
+        (-g.edge, g.edge),
+        (-g.edge, -g.edge),
+        face(inner, bottom),
+    )
+    for angle, sign in ((top, -1), (bottom, 1)):
+        outline = _pocket(arm, outline, 180 - angle, arm.stops.elbow, -sign)
     return Sheet(
         "elbow_ear",
         g.sheet,
         sheet.thickness,
         arm.materials[sheet.material].density,
-        *wrap(holes, g.edge),
+        outline,
         holes=holes,
         note="match ream together after axle selection",
     )
@@ -420,6 +452,14 @@ def core_points(arm: Arm, L: Layout) -> tuple[Point, ...]:
     return tuple((u, v) for u in (x0 + 0.01, x1 - 0.01) for v in (h - 0.018, h + 0.018))
 
 
+def dog_holes(arm: Arm) -> tuple[Hole, ...]:
+    a, b = arm.stops.elbow
+    return tuple(
+        Hole((0, r), cat.load().bolts["m3"].clearance, note="fork stop tie")
+        for r in (a + arm.arm.edge, b - arm.arm.edge)
+    )
+
+
 def fork_sheet(arm: Arm, L: Layout, *, tapped: bool = False) -> Sheet:
     c, g = cat.load(), arm.arm
     sheet = c.sheets[g.sheet]
@@ -438,10 +478,9 @@ def fork_sheet(arm: Arm, L: Layout, *, tapped: bool = False) -> Sheet:
             for p in arm.drive.pins
         ),
     )
-    x, z, diameter = arm.drive.fork_window
-    window = Hole((x, z), diameter, "plain", "fork lightening hole")
+
     outline = wrap(holes + bolts, g.edge)
-    holes += (window,) + bolts
+    holes += dog_holes(arm) + bolts
     return Sheet("fork_ear_tapped" if tapped else "fork_ear", g.sheet, sheet.thickness, arm.materials[sheet.material].density, *outline,
                  holes=holes, note="-y, tap four M3 core holes" if tapped else "+y, four M3 clearance holes")  # fmt: skip
 
@@ -486,7 +525,27 @@ def crank_sheet(arm: Arm, L: Layout) -> Sheet:
         "spring anchor",
     )
     holes = _crank_holes(arm) + _boss_holes(c, sunk=g.sink) + (anchor,)
-    return Sheet("crank", g.sheet, sheet.thickness, arm.materials[sheet.material].density, *wrap(holes, g.edge),
+    # Splice a radial striking face into the long tangent between the
+    # spring eye and the B pin. Keep the original bearing and bolt lands.
+    outline, corners = wrap(holes, g.edge)
+    i = (
+        next(
+            i
+            for i, (x, z) in enumerate(outline)
+            if x > 0 and z > 0 and outline[i + 1][1] - z > g.edge
+        )
+        + 1
+    )
+    a, b = arm.stops.crank
+    phase = arm.stops.crank_phase
+    tab = (
+        radial(a - g.edge, phase),
+        radial(b, phase),
+        radial(b, phase + arm.stops.crank_width),
+    )
+    outline = outline[:i] + tab + outline[i:]
+    corners = corners[:i] + (0, 0, 0) + corners[i:]
+    return Sheet("crank", g.sheet, sheet.thickness, arm.materials[sheet.material].density, outline,corners,
                  holes=holes, note="elbow motor crank, -y, parallel to the forearm")  # fmt: skip
 
 
@@ -562,7 +621,7 @@ def base_sheet(arm: Arm, L: Layout) -> Sheet:
         sheet.thickness,
         arm.materials[sheet.material].density,
         outline,
-        holes=holes,
+        holes=holes + brace_holes(arm),
         part_of="turret_u",
     )
 
@@ -640,6 +699,8 @@ def tooling(arm: Arm) -> list[Sheet]:
         jig_sheet(arm, L.end_clamp, "tube_jig"),
         jig_sheet(arm, L.shoulder, "shoulder_jig"),
         turret_flat(arm, L),
+        angle_flat(arm, False),
+        angle_flat(arm, True),
     ]
 
 
@@ -737,7 +798,7 @@ def _clamp_hardware(
     L: Layout,
     stations: tuple[float, ...],
     *,
-    tapped: bool = False,
+    barrel: bool = False,
 ) -> list[Solid]:
     """Socket heads on +y. One cut sleeve per bolt."""
     c = cat.load()
@@ -754,7 +815,24 @@ def _clamp_hardware(
                 m3.mass(clamp.bolt),
             )
         )
-        if tapped:
+        if barrel:
+            od, grip, head, height = c.adjuster.barrel
+            y = -L.outer - L.t
+            for label, r, h, centre in (
+                ("sleeve", od / 2, grip, y + grip / 2),
+                ("flange", head / 2, height, y - height / 2),
+            ):
+                solids.append(
+                    Solid(
+                        prefix + label,
+                        "tube",
+                        (r, m3.diameter / 2, h),
+                        (x, centre, 0),
+                        "y",
+                        "steel",
+                        _density(arm, "steel"),
+                    )
+                )
             continue
         nut = Solid(
             prefix + "nut",
@@ -792,14 +870,19 @@ def build(arm: Arm, link_name: str, hub: Hub, *, mounted: bool = False) -> Build
         nonlocal cross_holes
         for suffix, part, y in (("+", positive, R), ("-", negative, -R - t)):
             solids.append(_sheet(prefix + suffix, _placed(part, x0, inward, y), alu))
-        tapped = mounted and hub.kind == "shoulder"
-        if tapped:
+        barrel = mounted and hub.kind == "shoulder"
+        if barrel:
+            items.append(
+                Item(
+                    "M3 low flange barrel nut, verify grip", len(clamp.stations), where
+                )
+            )
             items.append(bolt_item("m3", clamp.bolt, len(clamp.stations), where))
         else:
             items.extend(clamp.items(where))
         stations = tuple(x0 + inward * u for u in clamp.stations)
         cross_holes = tuple((x, 0.0, c.bolts["m3"].clearance / 2) for x in stations)
-        solids.extend(_clamp_hardware(arm, clamp, L, stations, tapped=tapped))
+        solids.extend(_clamp_hardware(arm, clamp, L, stations, barrel=barrel))
 
     if hub.kind == "shoulder":
         lift = strap_sheet(arm, L.shoulder, "lift_strap", lift=True)
@@ -814,12 +897,21 @@ def build(arm: Arm, link_name: str, hub: Hub, *, mounted: bool = False) -> Build
             lift = replace(
                 lift, outline=outline, corners=corners, holes=lift.holes + (eye,)
             )
+            od, sleeve, _, height = c.adjuster.barrel
+            if sleeve > t or R + t + height + arm.balance.cable_radius >= abs(
+                arm.balance.crank.lane
+            ):
+                raise SpecError("barrel nut fouls tube or crank cable")
+            clearance = od + m3.clearance - m3.diameter
             back = replace(
-                back, holes=tuple(Hole(h.at, m3.tap_drill, "tap") for h in back.holes)
+                back,
+                holes=tuple(
+                    Hole(h.at, clearance, note="M3 barrel nut") for h in back.holes
+                ),
             )
             grip = clamp.head_face + R + t
             length = max(v for v in m3.lengths if v <= grip)
-            if length < grip - t + m3.diameter:
+            if length < grip - sleeve + m3.diameter:
                 raise SpecError("insufficient shoulder strap engagement")
             clamp = replace(clamp, bolt=length)
         clamp_tube(clamp, lift, back, "strap")
@@ -1298,7 +1390,7 @@ def shoulder_motors(arm: Arm) -> Build:
             2 * gim.housing_holes.count,
             "turret sides to the GIM housings",
         ),
-        bolt_item("m3", L.pan_bolt, 6, "turret base to the pan motor"),
+        bolt_item("m3", balance_mount(arm).bolt, 6, "turret base to the pan motor"),
     ]
     solids.append(_hardware("hardware", (axis_at[0], 0.0, L.base_z), items, arm))
     return Build(solids, items)
@@ -1330,14 +1422,19 @@ def balance_mount(arm: Arm) -> BalanceMount:
     x, y, h = drive.motor
     w = arm.arm.turret_width / 2
     nose = -b.rear + x / 2 + arm.arm.edge
-    back = -b.spring_back - b.support_gap - b.mast_depth / 2 - arm.arm.edge
+    back = -b.spring_back - b.support_gap - arm.arm.edge
     lanes = (b.lift.lane, b.crank.lane)
     side = max(map(abs, lanes)) + y / 2 + arm.arm.edge
+    front = arm.stops.pan[1] + arm.arm.edge
     outline = (
         (back, -side),
         (nose, -side),
         (nose + w, -w),
         (w, -w),
+        (w, -side),
+        (front, -side),
+        (front, side),
+        (w, side),
         (w, w),
         (nose + w, w),
         (nose, side),
@@ -1357,6 +1454,7 @@ def balance_mount(arm: Arm) -> BalanceMount:
         arm.materials[c.sheets[arm.arm.sheet].material].density,
         outline,
         holes=base.holes
+        + deck_holes(arm)
         + feet
         + tuple(
             Hole((-b.spring_back, lane), m3.clearance, note="fixed spring eye")
@@ -1365,7 +1463,9 @@ def balance_mount(arm: Arm) -> BalanceMount:
     )
     bottom = L.base_z + h - arm.arm.shoulder_height
     reserve = drive.nut_length / 2 + drive.end_allowance
-    travel = bottom + reserve, bottom + drive.length - reserve
+    if not 2 * reserve < b.screw_length <= drive.length:
+        raise SpecError("balance screw outside usable stock")
+    travel = bottom + reserve, bottom + b.screw_length - reserve
     return BalanceMount(
         plate, screw, screw - stack, bottom - h + b.eye_height, bottom, travel
     )
@@ -1375,7 +1475,7 @@ def balance_solids(arm: Arm, mount: BalanceMount) -> list[Solid]:
     """Fixed hardware in turret coordinates. Movable carriage inertia is
     approximated at the datum height. Its actual shape is drawn at runtime."""
     L, b = layout(arm), arm.balance
-    d = cat.load().adjuster
+    d = replace(cat.load().adjuster, length=b.screw_length)
     z = L.base_z
     plate = mount.plate
     out = [_sheet(plate.name, Placed(plate, "XY", z - plate.thickness), plate.density)]
@@ -1385,8 +1485,6 @@ def balance_solids(arm: Arm, mount: BalanceMount) -> list[Solid]:
         h = d.motor[2]
         centre = z + h + d.length / 2
         guide = d.guide_width
-        mast_x = -b.spring_back - b.support_gap
-        pulley_z = arm.arm.shoulder_height + b.return_height
         out.extend(
             [
                 with_mass(
@@ -1422,15 +1520,6 @@ def balance_solids(arm: Arm, mount: BalanceMount) -> list[Solid]:
                     ),
                     d.guide_mass,
                 ),
-                Solid(
-                    name + "_return_mast",
-                    "box",
-                    (b.mast_depth, L.t, pulley_z - z),
-                    (mast_x, y, (z + pulley_z) / 2),
-                    "z",
-                    "aluminium",
-                    _density(arm, "aluminium"),
-                ),
                 # Lump the spring at its fixed foot for the pan inertia.
                 with_mass(
                     Solid(
@@ -1454,4 +1543,657 @@ def balance_solids(arm: Arm, mount: BalanceMount) -> list[Solid]:
                 ),
             ]
         )
+    # Common transverse support through the two cheeks, with independent
+    # sheaves on either side. Guide brackets land on the other two ties.
+    bolt = cat.load().bolts["m4"]
+    for name, x, height in (
+        ("return", -b.spring_back + b.pulley, b.return_height),
+        ("rail_lower", -b.rear - b.guide_offset, b.rail_ties[0]),
+        ("rail_upper", -b.rear - b.guide_offset, b.rail_ties[1]),
+    ):
+        span = (
+            b.lift.lane
+            - b.crank.lane
+            + (b.beam_width if name == "return" else -d.guide_width)
+        )
+        out.append(
+            Solid(
+                name + "_axle",
+                "cylinder",
+                (bolt.diameter / 2, span, 0),
+                (x, (b.lift.lane + b.crank.lane) / 2, arm.arm.shoulder_height + height),
+                "y",
+                "steel",
+                _density(arm, "steel"),
+            )
+        )
+    for name, s in (("lift", b.lift), ("crank", b.crank)):
+        out.append(
+            Solid(
+                name + "_return",
+                "tube",
+                (b.pulley, bolt.diameter / 2, b.beam_width),
+                (
+                    -b.spring_back + b.pulley,
+                    s.lane,
+                    arm.arm.shoulder_height + b.return_height,
+                ),
+                "y",
+                "aluminium",
+                _density(arm, "aluminium"),
+            )
+        )
+    out.extend(frame(arm, L))
+    out.extend(angle_feet(arm, L))
+    return out
+
+
+def pan_holes(arm: Arm) -> tuple[Hole, ...]:
+    lo, hi = arm.stops.pan
+    return tuple(
+        Hole(
+            radial(r, arm.stops.pan_phase),
+            cat.load().bolts["m4"].clearance,
+            note="pan dog",
+        )
+        for r in (lo + arm.arm.edge, hi - arm.arm.edge)
+    )
+
+
+def brace_holes(arm: Arm) -> tuple[Hole, ...]:
+    y = arm.stops.foot_y + cat.load().sheets[arm.arm.web_sheet].thickness
+    return tuple(
+        Hole(
+            (arm.stops.brace_x, v),
+            cat.load().bolts["m4"].clearance,
+            note="web to U angle",
+        )
+        for v in (-y, y)
+    )
+
+
+def deck_holes(arm: Arm) -> tuple[Hole, ...]:
+    b, s = arm.balance, arm.stops
+    L = layout(arm)
+    web = s.foot_y + cat.load().sheets[arm.arm.web_sheet].thickness
+    lift = s.foot_y + L.t
+    return pan_holes(arm) + tuple(
+        Hole((x, y), cat.load().bolts["m4"].clearance, note="angle foot")
+        for x, y in (
+            (-b.spring_back, web),
+            (-b.spring_back, -web),
+            (s.chock_x, lift),
+            (s.chock_x, -lift),
+            (s.chock_x, L.crank_y + s.foot_y),
+        )
+    )
+
+
+def _flat(
+    arm: Arm,
+    name: str,
+    points: tuple[Point, ...],
+    holes: tuple[Hole, ...] = (),
+    note: str = "",
+) -> Sheet:
+    g = arm.arm
+    return Sheet(
+        name,
+        g.sheet,
+        cat.load().sheets[g.sheet].thickness,
+        _density(arm, "aluminium"),
+        points,
+        holes=holes,
+        note=note,
+    )
+
+
+def _xz(part: Sheet, y: float, origin: Point = (0, 0), suffix: str = "") -> Solid:
+    return _sheet(part.name + suffix, Placed(part, "XZ", y, origin), part.density)
+
+
+def _pocket(
+    arm: Arm,
+    outline: tuple[Point, ...],
+    angle: float,
+    radii: tuple[float, float],
+    direction: int,
+    tangent: float = 0,
+) -> tuple[Point, ...]:
+    """Laser cut the recess into the edge. Leave half the face as a positive stop."""
+    a, b = radii
+    middle = (a + b) / 2
+    depth = arm.stops.pad * (1 - arm.stops.compression)
+
+    def at(r: float, v: float = 0) -> Point:
+        return radial(r, angle, tangent - direction * v)
+
+    points = []
+    for i, p in enumerate(outline):
+        if math.dist(p, at(a)) > 1e-8:
+            points.append(p)
+        q = outline[(i + 1) % len(outline)]
+        if math.dist(p, at(a)) < 1e-8 and math.dist(q, at(b)) < 1e-8:
+            points.extend((at(a, depth), at(middle, depth), at(middle)))
+        if math.dist(p, at(b)) < 1e-8 and math.dist(q, at(a)) < 1e-8:
+            points.extend((at(middle), at(middle, depth), at(a, depth)))
+    if len(points) != len(outline) + 2:
+        raise SpecError("stop pocket needs a radial face")
+    return tuple(points)
+
+
+def _pad(
+    arm: Arm,
+    name: str,
+    angle: float,
+    radii: tuple[float, float],
+    direction: int,
+    offset: float,
+    depth: float,
+    origin: Point = (0, 0),
+    plane: str = "XZ",
+    tangent: float = 0,
+) -> Solid:
+    """Bond strip to the inboard half of a stop. Outboard half is metal."""
+    a, b = radii
+    b = (a + b) / 2
+    mat = arm.materials["urethane"]
+    tangent -= direction * arm.stops.pad * (1 - arm.stops.compression)
+    points = tuple(
+        radial(r, angle, tangent + v)
+        for r, v in (
+            (a, 0),
+            (b, 0),
+            (b, direction * arm.stops.pad),
+            (a, direction * arm.stops.pad),
+        )
+    )
+    pad = Sheet(name, "", depth, mat.density, points)
+    return replace(
+        _sheet(name, Placed(pad, plane, offset, origin), mat.density),
+        material="urethane",
+    )
+
+
+def frame(arm: Arm, L: Layout) -> list[Solid]:
+    """Twin centre webs. Both the diagonal and the upper stop react into
+    the U via the toe. The two steppers straddle the webs."""
+    b, s, g = arm.balance, arm.stops, arm.arm
+    c = cat.load()
+    floor = L.base_z - g.shoulder_height
+    high = b.return_height
+    rear = -b.spring_back
+    axle = rear + b.pulley
+    guide = -b.rear - b.guide_offset
+    edge = g.edge
+    low, up = arm.joints[arm.index["shoulder_lift"]].range
+    a, d = s.lift
+    rim = s.collar_radius
+    root = (0, g.shoulder_height)
+    holes = tuple(
+        Hole(p, c.bolts["m4"].clearance, note="web tie")
+        for p in (
+            (rear, floor + s.foot_height),
+            (s.brace_x, floor + L.tb + s.foot_height),
+            (guide, b.rail_ties[0]),
+            (guide, b.rail_ties[1]),
+            (axle, high),
+        )
+    )
+    back = rear - b.support_gap
+    toe = -g.turret_width / 2
+    front = s.web_front
+    top = high + b.pulley
+    points = (
+        (back, floor),
+        (toe, floor),
+        (toe, floor + L.tb),
+        (s.brace_x + edge, floor + L.tb),
+        (s.brace_x + edge, floor + L.tb + s.foot_height + edge),
+        (front, floor + L.tb + s.foot_height + edge),
+        (front, s.web_knee),
+        radial(a, up, rim),
+        radial(d, up, rim),
+        (guide + 2 * edge, top),
+        (back, top),
+    )
+    points = _pocket(arm, points, up, s.lift, -1, rim)
+    web = _flat(
+        arm,
+        "balance_web",
+        points,
+        holes,
+        "pair back to back between motors, bolt through angles",
+    )
+    windows = tuple(_flat(arm, "relief", profile) for profile in s.windows)
+    web = replace(
+        web,
+        windows=windows,
+        stock=g.web_sheet,
+        thickness=c.sheets[g.web_sheet].thickness,
+    )
+    out = []
+    for sign, y in (("+", 0), ("-", -web.thickness)):
+        out.append(_xz(web, y, root, sign))
+    out.append(
+        _pad(
+            arm,
+            "lift_upper_pad",
+            up,
+            s.lift,
+            -1,
+            -web.thickness,
+            2 * web.thickness,
+            root,
+            tangent=rim,
+        )
+    )
+    # The lower stop is separate so the upper arm can pass between them.
+    inner, outer = radial(a, low, -rim), radial(d, low, -rim)
+    chock = _flat(
+        arm,
+        "lift_chock",
+        (
+            (inner[0] - edge, floor),
+            (outer[0], floor),
+            outer,
+            inner,
+            (inner[0] - edge, inner[1]),
+        ),
+        (
+            Hole(
+                (s.chock_x, floor + s.foot_height),
+                c.bolts["m4"].clearance,
+                note="chock tie",
+            ),
+        ),
+    )
+    chock = replace(chock, outline=_pocket(arm, chock.outline, low, s.lift, 1, -rim))
+    for sign, y in (("+", 0), ("-", -L.t)):
+        out.append(_xz(chock, y, root, sign))
+    out.append(
+        _pad(arm, "lift_lower_pad", low, s.lift, 1, -L.t, 2 * L.t, root, tangent=-rim)
+    )
+    angle = arm.drive.crank_min + s.crank_phase
+    inner, outer = (radial(r, angle) for r in s.crank)
+    chock = _flat(
+        arm,
+        "crank_chock",
+        (
+            (inner[0] - edge, floor),
+            (outer[0] + edge, floor),
+            (outer[0] + edge, outer[1]),
+            outer,
+            inner,
+            (inner[0] - edge, inner[1] - 2 * edge),
+        ),
+        tuple(
+            Hole(
+                (x, floor + s.foot_height), c.bolts["m3"].clearance, note="crank chock"
+            )
+            for x in s.crank_holes
+        ),
+    )
+    chock = replace(chock, outline=_pocket(arm, chock.outline, angle, s.crank, 1))
+    out.append(_xz(chock, L.crank_y - L.t, root))
+    out.append(_pad(arm, "crank_pad", angle, s.crank, 1, L.crank_y - L.t, L.t, root))
+    return out
+
+
+def pan_stop(arm: Arm, ground: bool) -> list[Solid]:
+    """Laminated pan sector on the stationary base, striker under the deck."""
+    L = layout(arm)
+    s = arm.stops
+    a, b = s.pan
+    alpha = s.pan_half
+    if ground:
+        lo, hi = arm.joints[arm.index["shoulder_pan"]].range
+        start, end = s.pan_phase + hi + alpha, s.pan_phase + 360 + lo - alpha
+        holes = tuple(
+            Hole(radial(r, angle), cat.load().bolts["m4"].clearance, note="ground stop")
+            for angle in (start + alpha, end - alpha)
+            for r in (a + arm.arm.edge, b - arm.arm.edge)
+        )
+        name = "pan_block"
+        layers = 4
+        z = 0
+    else:
+        start, end = s.pan_phase - alpha, s.pan_phase + alpha
+        holes = pan_holes(arm)
+        name = "pan_dog"
+        layers = 3
+        z = L.base_z - (layers + 1) * L.t
+    if end - start <= 0 or (ground and end - start <= 2 * alpha):
+        raise SpecError("insufficient pan dead sector")
+    # Break the chord at the middle to clear the motor.
+    mid = (start + end) / 2
+    profile = tuple(
+        radial(r, v)
+        for r, v in ((a, start), (b, start), (b, mid), (b, end), (a, end), (a, mid))
+    )
+    if ground:
+        for angle, sign in ((start, -1), (end, 1)):
+            profile = _pocket(arm, profile, angle, s.pan, sign)
+    plate = _flat(arm, name, profile, holes)
+    out = [
+        _sheet(name + str(i), Placed(plate, "XY", z + i * L.t), plate.density)
+        for i in range(layers)
+    ]
+    if ground:
+        for angle, sign in ((start, -1), (end, 1)):
+            out.append(
+                _pad(
+                    arm,
+                    f"pan_pad{sign}",
+                    angle,
+                    s.pan,
+                    sign,
+                    z,
+                    layers * L.t,
+                    plane="XY",
+                )
+            )
+    return out
+
+
+def arm_stops(arm: Arm) -> tuple[list[Solid], list[Solid]]:
+    L, s = layout(arm), arm.stops
+    a, b = s.lift
+    collar = Solid(
+        "lift_split_collar",
+        "tube",
+        (s.collar_radius, L.outer, b - a),
+        ((a + b) / 2, 0, 0),
+        "x",
+        "aluminium",
+        _density(arm, "aluminium"),
+    )
+    upper = [collar]
+    fork = []
+    a, b = s.elbow
+    half = s.elbow_half
+    dog = _flat(
+        arm,
+        "elbow_dog",
+        tuple(
+            radial(r, v)
+            for r, v in ((a, 90 - half), (b, 90 - half), (b, 90 + half), (a, 90 + half))
+        ),
+        dog_holes(arm),
+    )
+    for sign, y in ((1, L.fork_inner - L.t), (-1, -L.fork_inner)):
+        fork.append(_xz(dog, y, suffix=str(sign)))
+        for angle, direction in zip(elbow_faces(arm), (-1, 1), strict=True):
+            upper.append(
+                _pad(
+                    arm,
+                    f"elbow_pad{sign}_{direction}",
+                    angle,
+                    s.elbow,
+                    direction,
+                    L.outer if sign > 0 else -L.outer - L.t,
+                    L.t,
+                    (arm.links["upper_arm"].length, 0),
+                )
+            )
+    for i, hole in enumerate(dog.holes):
+        fork.append(
+            Solid(
+                f"dog_tie{i}",
+                "cylinder",
+                (cat.load().bolts["m3"].diameter / 2, 2 * (L.fork_inner + L.t), 0),
+                (0, 0, hole.at[1]),
+                "y",
+                "steel",
+                _density(arm, "steel"),
+            )
+        )
+    return upper, fork
+
+
+def stationary(arm: Arm) -> list[Solid]:
+    blocks = pan_stop(arm, True)
+    plate = blocks[0].sheet
+    assert plate
+    h = arm.stops.base_half
+    base = _flat(
+        arm,
+        "ground",
+        (),
+        plate.sheet.holes,
+        "HOLD verify pan rear pattern and bench anchors",
+    )
+    base = replace(base, disc=2 * h)
+    return [_sheet("plate", Placed(base, "XY", -base.thickness), base.density), *blocks]
+
+
+def balance_items(arm: Arm) -> list[Item]:
+    b, s = arm.balance, arm.stops
+    d = cat.load().adjuster
+    out = [
+        Item(
+            f"TR8×8 × {b.screw_length * 1000:g} mm with stepper, thrust bearing, nut and positive lock",
+            2,
+            "slides",
+        ),
+        Item(
+            f"{d.guide_width * 1000:g} mm guide × {(b.screw_length + d.motor[2]) * 1000:g} mm with carriage",
+            2,
+            "slides",
+        ),
+        Item(f"Ø{b.pulley * 2000:g} pitch pulley with M4 axle", 4, "return and slides"),
+        Item("M3 motor foot fixing", 8, "deck"),
+        Item("M3 low head fixing", 8, "moving cheeks"),
+        Item("M3 clevis with cable end", 4, "spring anchors"),
+        Item(
+            "M4 low head through fixing and locknut",
+            7,
+            "angle bases, verify underside sweep",
+        ),
+        Item("M4 through bolt and locknut", 3, "two web ties and lift chock"),
+        Item("M3 through bolt and locknut", 2, "crank chock"),
+        Item("M4 axle, nuts and spacing sleeves", 3, "web guide ties and return"),
+        Item("M4 flush through bolt with locknut", 6, "pan dog and ground block"),
+        Item("M3 low profile through tie with spacers", 2, "fork stops"),
+        Item(
+            f"Split aluminium collar ID {arm.tube.outer * 1000:g} OD {s.collar_radius * 2000:g} width {(s.lift[1] - s.lift[0]) * 1000:g} mm",
+            1,
+            "lift stop",
+        ),
+        Item(
+            f"{s.pad * 1000:g} mm microcellular urethane strips with adhesive",
+            9,
+            "pan, lift, paired fork and crank",
+        ),
+        Item(
+            "M3 washer", round(6 * b.washer / cat.load().bolts["m3"].washer[1]), "deck"
+        ),
+    ]
+    for name, p in (("lift", b.lift), ("crank", b.crank)):
+        out.extend(
+            [
+                Item(
+                    f"Extension spring target {p.rate / 1000:g} N/mm, initial {p.initial:g} N, free {p.free * 1000:g} mm, OD ≤{p.outer * 1000:g} mm",
+                    1,
+                    name,
+                ),
+                Item(
+                    f"Ø{b.cable_radius * 2000:g} mm line, working length {p.cable * 1000:g} mm",
+                    1,
+                    name,
+                ),
+            ]
+        )
+    return out
+
+
+def carriage(arm: Arm, lane: float, height: float) -> Placed:
+    """Inboard cheek, leaving the transfer strand in its own plane."""
+    c, b = cat.load(), arm.balance
+    guide = -b.rear - b.guide_offset
+    stock = arm.stops.angle_sheet
+    thickness = c.sheets[stock].thickness
+    pitch = c.adjuster.mount_spacing
+    holes = tuple(
+        Hole((x + dx, 0), c.bolts["m3"].clearance, note="carrier")
+        for x in (guide, -b.rear)
+        for dx in (-pitch / 2, pitch / 2)
+    )
+    holes += (Hole((-b.pulley, 0), c.bolts["m4"].clearance, note="moving sheave"),)
+    x0 = guide - pitch / 2 - arm.arm.edge
+    x1 = -b.pulley + arm.arm.edge
+    half = b.beam_depth / 2
+    plate = Sheet(
+        "slide_cheek",
+        stock,
+        thickness,
+        _density(arm, "aluminium"),
+        ((x0, -half), (x1, -half), (x1, half), (x0, half)),
+        holes=holes,
+        note="HOLD confirm stock carriage and nut patterns",
+    )
+    y = lane - math.copysign(c.adjuster.guide_width / 2, lane)
+    return Placed(plate, "XZ", y - thickness if y > 0 else y, (0, height))
+
+
+def datum_hardware(arm: Arm) -> list[Solid]:
+    """Static CAD envelopes for the moving parts that Rerun draws live.
+    Use the same zero-angle pose as the CAD hinge frames."""
+    from robot.arm.balance import slides
+
+    b = arm.balance
+    out = []
+    for name, slide in zip(("lift", "crank"), slides(arm), strict=True):
+        h = arm.arm.shoulder_height + slide.height
+        s = slide.spring
+        y = s.lane
+        cheek = carriage(arm, y, h)
+        beam = _sheet(name + "_slider", cheek, cheek.sheet.density)
+        axle = Solid(
+            name + "_sheave_axle",
+            "cylinder",
+            (
+                cat.load().bolts["m4"].diameter / 2,
+                slide.drive.guide_width + cheek.sheet.thickness,
+                0,
+            ),
+            (-b.pulley, y - math.copysign(cheek.sheet.thickness / 2, y), h),
+            "y",
+            "steel",
+            _density(arm, "steel"),
+        )
+        pulley = Solid(
+            name + "_pulley",
+            "tube",
+            (b.pulley, axle.size[0], b.beam_width),
+            (-b.pulley, y, h),
+            "y",
+            "aluminium",
+            _density(arm, "aluminium"),
+        )
+        nut = Solid(
+            name + "_nut",
+            "tube",
+            (
+                slide.drive.guide_width / 2,
+                slide.drive.diameter / 2,
+                slide.drive.nut_length,
+            ),
+            (-b.rear, y, h),
+            "z",
+            "steel",
+            1,
+        )
+        out.extend(
+            [
+                beam,
+                pulley,
+                axle,
+                with_mass(nut, b.carriage_mass - pulley.mass - axle.mass - beam.mass),
+            ]
+        )
+        length = slide.pull(0).length
+        spring = Solid(
+            name + "_spring",
+            "cylinder",
+            (s.outer / 2, length, 0),
+            (-b.spring_back, y, arm.arm.shoulder_height + slide.bottom + length / 2),
+            "z",
+            "steel",
+            1,
+        )
+        out.append(with_mass(spring, b.spring_mass))
+    return out
+
+
+def _angle_panel(arm: Arm, crank: bool, face: str) -> Sheet:
+    """Single 90° bend, outside dimensions. Place the holes from the
+    outer corner in the assembly and from the free edges in the flat."""
+    c, s = cat.load(), arm.stops
+    stock = c.sheets[s.angle_sheet]
+    t = stock.thickness
+    half = s.angle_width / 2
+    if crank:
+        half += (s.crank_holes[1] - s.crank_holes[0]) / 2
+    name = "crank_angle" if crank else "web_angle"
+    span = s.angle_length
+    upright = s.angle_height
+    xs = tuple(x - s.chock_x for x in s.crank_holes) if crank else (0.0,)
+    hole = c.bolts["m3" if crank else "m4"].clearance
+    bends = ()
+    holes = ()
+    if face == "flat":
+        # Inside radius = stock thickness. Allow for both tangent setbacks.
+        band = math.pi / 2 * t * (1 + stock.k_factor)
+        bend = span - 2 * t + band / 2
+        bends = (((-half, bend), (half, bend)),)
+        length = span + upright - 4 * t + band
+        tie = length - s.foot_height
+    elif face == "sole":
+        length = span
+    else:
+        length = upright - t
+        tie = s.foot_height - t
+    if face != "sole":
+        holes = tuple(Hole((x, tie), hole, note="angle tie") for x in xs)
+    if face != "rise":
+        holes += (Hole((0, s.foot_y), c.bolts["m4"].clearance, note="angle foot"),)
+    flat = face == "flat"
+    return Sheet(
+        name if flat else name + "_" + face,
+        s.angle_sheet,
+        t,
+        _density(arm, stock.material),
+        ((-half, 0), (half, 0), (half, length), (-half, length)),
+        holes=holes,
+        bends=bends,
+        qty=1 if crank else 6,
+        part_of="" if flat else name,
+        note=f"bend 90°, inside R{t * 1000:g} mm, K {stock.k_factor:g}",
+    )
+
+
+def angle_flat(arm: Arm, crank: bool) -> Sheet:
+    return _angle_panel(arm, crank, "flat")
+
+
+def angle_feet(arm: Arm, L: Layout) -> list[Solid]:
+    out = []
+    for i, h in enumerate(brace_holes(arm) + deck_holes(arm)[len(pan_holes(arm)) :]):
+        x, y = h.at
+        crank = math.isclose(y, L.crank_y + arm.stops.foot_y)
+        sign = 1 if y > 0 or crank else -1
+        base = L.base_z + (L.tb if x == arm.stops.brace_x else 0)
+        edge = y - sign * arm.stops.foot_y
+        sole = _angle_panel(arm, crank, "sole")
+        rise = _angle_panel(arm, crank, "rise")
+        t = sole.thickness
+        out.append(
+            _sheet(
+                f"foot{i}",
+                Placed(sole, "XY", base, (x, edge), mirror_v=sign < 0),
+                sole.density,
+            )
+        )
+        out.append(_xz(rise, edge + min(0, sign * t), (x, base + t), str(i)))
     return out

@@ -16,7 +16,7 @@ from collections.abc import Callable
 import newton
 import warp as wp
 
-from robot.arm import parts, spec
+from robot.arm import hubs, parts, spec
 from robot.arm.mesh import meshes
 
 
@@ -92,6 +92,19 @@ def build(
                 color=part.color,
                 label=part.material,
             )
+    for part in meshes(arm, hubs.stationary(arm)):
+        builder.add_shape_mesh(
+            -1,
+            mesh=newton.Mesh(
+                part.vertices,
+                part.indices.flatten(),
+                normals=part.normals,
+                compute_inertia=False,
+            ),
+            cfg=visual,
+            color=part.color,
+            label=part.material,
+        )
     if payload:
         if not math.isfinite(payload) or payload < 0:
             raise ValueError("Payload must be a finite, nonnegative mass in kg")

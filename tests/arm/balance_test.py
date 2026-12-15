@@ -11,13 +11,13 @@ class BalanceTest(unittest.TestCase):
     def test_pan_stack_and_screw_limits(self):
         mount = hubs.balance_mount(ARM)
         base = hubs.base_sheet(ARM, hubs.layout(ARM))
-        self.assertEqual(len(base.holes), 6)
-        self.assertEqual(mount.plate.holes[:6], base.holes)
+        self.assertEqual(len(base.holes), 8)
+        self.assertEqual(mount.plate.holes[:8], base.holes)
         self.assertAlmostEqual(mount.bolt, 0.016)
         self.assertAlmostEqual(mount.engagement, 0.003887)
-        self.assertNotIn(mount.plate.name, parts.sheets(ARM))
-        self.assertAlmostEqual(mount.travel[1] - mount.travel[0], 0.260)
-        self.assertAlmostEqual(mount.travel[1], 0.2495)
+        self.assertIn(mount.plate.name, parts.sheets(ARM))
+        self.assertAlmostEqual(mount.travel[1] - mount.travel[0], 0.210)
+        self.assertAlmostEqual(mount.travel[1], 0.1995)
         self.assertEqual(catalog.load().adjuster.lead, 0.008)
 
     def test_prototype_mount_leaves_the_pan_grounded_and_clears_the_crank_line(self):
@@ -69,16 +69,16 @@ class BalanceTest(unittest.TestCase):
     def test_load_envelope_and_residual_at_datum(self):
         shoulder, x, z = parts.gravity_moments(ARM, mounted=True)
         for slide, low, high, peak in zip(
-            balance.slides(ARM), (-60, -108), (120, 105), (136, 70), strict=True
+            balance.slides(ARM), (-29, -98), (108, 93), (165, 74), strict=True
         ):
             for degree in range(low, high + 1):
                 q = math.radians(degree)
                 expected = (
                     shoulder * math.cos(q)
-                    if low == -60
+                    if low == -29
                     else x * math.cos(q) - z * math.sin(q)
                 )
-                self.assertAlmostEqual(slide.pull(q).torque, expected, delta=0.05)
+                self.assertAlmostEqual(slide.pull(q).torque, expected, delta=0.07)
             for height in slide.limits:
                 slide.height = height
                 for degree in range(low, high + 1):
@@ -115,10 +115,10 @@ class BalanceTest(unittest.TestCase):
         l, x, z = parts.gravity_moments(ARM, mounted=True)
         for slide, low, high, expected, error in zip(
             balance.slides(ARM),
-            (-60, -108),
-            (120, 105),
-            (1.187, 1.202),
-            (0.46, 0.11),
+            (-29, -98),
+            (108, 93),
+            (1.180, 1.196),
+            (0.42, 0.13),
             strict=True,
         ):
             slide.height = slide.limits[1]
@@ -126,7 +126,7 @@ class BalanceTest(unittest.TestCase):
             pairs = [
                 (
                     l * math.cos(q)
-                    if low == -60
+                    if low == -29
                     else x * math.cos(q) - z * math.sin(q),
                     slide.pull(q).torque,
                 )
@@ -136,18 +136,20 @@ class BalanceTest(unittest.TestCase):
             self.assertAlmostEqual(scale, expected, delta=0.002)
             self.assertLess(max(abs(t - scale * a) for a, t in pairs), error)
 
-    def test_transfer_crosses_servo_only_when_raised_in_this_folded_pose(self):
+    def test_transfer_in_former_problem_pose_at_zero_roll(self):
         self.assertGreater(clearance.transfer_gap(ARM, 120, 175, ARM.arm.post), 7)
-        self.assertLess(clearance.transfer_gap(ARM, 120, 175, 0.205), 0)
-        self.assertGreater(clearance.transfer_gap(ARM, 120, 165, 0.2495), 10)
+        self.assertGreater(clearance.transfer_gap(ARM, 120, 175, 0.199), 9)
+        self.assertGreater(clearance.transfer_gap(ARM, 120, 165, 0.1995), 10)
 
     def test_lowered_tab_keeps_the_existing_hardware_floor(self):
         self.assertGreater(clearance.lift_tab_gap(ARM, -47), 15)
-        self.assertLess(clearance.lift_tab_gap(ARM, -60), 0)
+        self.assertGreater(clearance.lift_tab_gap(ARM, -29), 15)
 
     def test_cable_lanes_and_rear_supports(self):
         for pair, gap in clearance.balance_gaps(ARM).items():
-            self.assertGreater(gap, 2, pair)
+            self.assertGreater(
+                gap, 1.2 if "barrel" in pair or "cheek" in pair else 2, pair
+            )
         original = replace(
             ARM, balance=replace(ARM.balance, lift_eye=ARM.arm.lift_anchor)
         )

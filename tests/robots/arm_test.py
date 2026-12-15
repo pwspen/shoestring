@@ -60,23 +60,23 @@ class ArmSimTest(unittest.TestCase):
         )
         self.assertAlmostEqual(bus.scalars()["height_mm/crank"], 155)
         bus.step(4.0)
-        self.assertAlmostEqual(bus.scalars()["height_mm/lift"], 249.5)
+        self.assertAlmostEqual(bus.scalars()["height_mm/lift"], 199)
         bus.set_balance(0, 0)
         bus.step(4.0)
-        self.assertAlmostEqual(bus.scalars()["height_mm/lift"], 155)
-        self.assertAlmostEqual(bus.scalars()["height_mm/crank"], 145)
+        self.assertAlmostEqual(bus.scalars()["height_mm/lift"], 130)
+        self.assertAlmostEqual(bus.scalars()["height_mm/crank"], 130)
 
     def test_spring_forces_enter_each_drivetrain(self):
         for solver in ("featherstone", "lox"):
             bus = ArmSim(ROBOT, solver=solver)
-            bus.set_balance(249.5, 148)
+            bus.set_balance(199, 148)
             bus.lift_slide.advance(3)
             bus.crank_slide.advance(2)
             tau = bus._joint_forces(np.zeros(len(ARM.joints)))
             load = bus.scalars()
             lift = load["balance_Nm/lift"]
             crank = load["balance_Nm/crank"]
-            self.assertAlmostEqual(load["residual_Nm/lift"], -0.944, delta=0.02)
+            self.assertAlmostEqual(load["residual_Nm/lift"], -0.781, delta=0.02)
             self.assertGreater(load["mast_Nm/lift"], 0)
             if bus.closed:
                 self.assertAlmostEqual(tau[1], lift, places=5)
@@ -159,7 +159,9 @@ class ArmSimTest(unittest.TestCase):
                 self.assertAlmostEqual(
                     q[bus.dof["elbow_flex_crank"]], q[lift] - q[elbow], places=2
                 )
-                self.assertAlmostEqual(math.degrees(q[elbow]), 95.0, delta=1.0)
+                self.assertAlmostEqual(
+                    math.degrees(q[elbow]), CENTRE["elbow_flex.pos"], delta=1.0
+                )
                 self.assertEqual(len(bus.rod_forces), 4)
                 self.assertGreater(bus.rod_forces[0], 0)
                 self.assertLess(bus.rod_forces[2], 0)
@@ -186,8 +188,8 @@ class ArmSimTest(unittest.TestCase):
         self.assertEqual(bus.rod_torque(), bus._crank_torque)  # the tree's
 
     def test_rods_transfer_torque_at_each_dead_centre(self):
-        # Start at each exact crossing, avoiding a long position-control transient.
-        for angle, inactive in ((90 - ARM.drive.phase, 2), (180 - ARM.drive.phase, 0)):
+        # Only the first crossing is still inside the mechanical limits.
+        for angle, inactive in ((90 - ARM.drive.phase, 2),):
 
             def posed(payload, closed, device, extra=None, degrees=angle):
                 fold = math.radians(degrees)
@@ -228,10 +230,10 @@ class ArmSimTest(unittest.TestCase):
             math.degrees(bus.model.joint_limit_lower.numpy()[crank]), minimum, places=4
         )
         for lift, fold, permitted in (
-            (0, 160, -minimum),  # B pin would hit the lower leg
-            (60, 150, 150),  # straight down
-            (90, 175, 175),  # full fold
-            (-60, 175, -60 - minimum),
+            (0, 160, 95),  # B pin would hit the lower leg
+            (60, 140, 140),
+            (90, 175, 140),  # full fold
+            (-26, 175, 69),
         ):
             goal = CENTRE | {"shoulder_lift.pos": lift, "elbow_flex.pos": fold}
             sent = bus.send(goal)

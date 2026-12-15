@@ -359,13 +359,15 @@ def cad(argv: list[str]) -> None:
 
     path = Path(argv[0]) if argv else Path("build/arm.json")
     arm = spec.load()
-    gaps = clearance.sweep(arm)
+    gaps = (
+        clearance.sweep(arm) | clearance.balance_gaps(arm) | clearance.folded_gaps(arm)
+    )
     for pair, gap in sorted(gaps.items(), key=lambda item: item[1]):
         print(f"{pair}: {gap:.2f} mm sampled gap")
     if min(gaps.values()) <= 0:
-        sys.exit("Elbow clearance check failed. Review the indicated envelopes.")
+        sys.exit("Arm clearance check failed. Review the indicated envelopes.")
     print(
-        "Local checks only. See hardware/elbow.md for known fold collisions and pin loads."
+        "Sampled envelopes only. HOLD fabrication pending hardware/balance.md and hardware/elbow.md checks."
     )
     expect = cad.write(arm, path)
     print(f"{path}: {expect['bodies']} bodies, {expect['volume_mm3']:.0f} mm³ expected")

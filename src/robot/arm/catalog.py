@@ -129,6 +129,8 @@ class Motor:
 
 @dataclass(frozen=True)
 class Adjuster:
+    mount_spacing: float
+    barrel: tuple[float, float, float, float]
     lead: float
     length: float
     diameter: float

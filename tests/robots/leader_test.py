@@ -86,11 +86,9 @@ class LeaderTest(unittest.TestCase):
             raw = sample(sign * 2047) | {"gripper": 2047 + sign * 2047}
             pose = leader.leader_pose(raw, calibration())
             got = leader.arm_targets(arm.ROBOT, pose)
-            self.assertEqual(got["shoulder_pan.pos"], -sign * 170)
-            self.assertEqual(got["shoulder_lift.pos"], 30 - sign * 90)
-            self.assertEqual(
-                got["elbow_flex.pos"], 15 if sign < 0 else -60 - arm.ARM.drive.crank_min
-            )
+            self.assertEqual(got["shoulder_pan.pos"], -sign * 144)
+            self.assertEqual(got["shoulder_lift.pos"], -26 if sign > 0 else 105)
+            self.assertEqual(got["elbow_flex.pos"], 25 if sign < 0 else 69)
             self.assertEqual(got["wrist_flex.pos"], -sign * 82)
             self.assertEqual(got["gripper.pos"], 100 if sign > 0 else 0)
 
@@ -197,7 +195,7 @@ class LeaderTest(unittest.TestCase):
             if twin is None:
                 self.skipTest("no SO-101 model")
             self.assertNotEqual(current["shoulder_lift.pos"], goal["shoulder_lift.pos"])
-            self.assertEqual(goal["shoulder_lift.pos"], 120)
+            self.assertEqual(goal["shoulder_lift.pos"], 105)
             q = twin.state.joint_q.numpy()
             self.assertAlmostEqual(
                 q[twin.joints["shoulder_lift"][0]], -1000 * math.tau / 4095, places=5

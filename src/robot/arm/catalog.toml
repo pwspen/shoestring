@@ -214,6 +214,8 @@ body = [0.0452, 0.0247, 0.035]  # length, width, height (horn axis)
 horn = { teeth = 25, diameter = 0.0059, screw = "m3" }
 
 [adjuster] # Owner's TR8×8. Motor, nut, guide and bearing dimensions are provisional.
+mount_spacing = 0.018 # horizontal M3 pair on slim guide shoe and nut carrier, estimate
+barrel = [0.0045,0.006,0.008,0.001] # M3 sleeve nut OD, grip, head OD and height, target envelope
 lead = 0.008
 length = 0.300
 diameter = 0.008
@@ -225,3 +227,11 @@ guide_mass = 0.18
 nut_length = 0.016
 end_allowance = 0.012 # thrust support and end clearance, each end
 efficiency = 0.5 # estimated raising efficiency
+
+[sheets.angle5052] # nominal 2 mm, confirm bend radius and K with cutter
+thickness = 0.002
+material = "aluminium"
+bend = true
+seat_undersize = 0.0002
+min_edge = 0.003
+k_factor = 0.44

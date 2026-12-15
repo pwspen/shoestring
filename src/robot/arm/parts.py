@@ -87,7 +87,7 @@ def items(arm: Arm) -> list[Item]:
     out: list[Item] = []
     for name, link in arm.links.items():
         for hub in link.hubs:
-            out += hubs.build(arm, name, hub).items
+            out += hubs.build(arm, name, hub, mounted=True).items
             if hub.kind == "shoulder":
                 out += hubs.shoulder_motors(arm).items
     for joint in arm.joints:
@@ -110,7 +110,7 @@ def items(arm: Arm) -> list[Item]:
                     f"{joint.name} rods",
                 )
             )
-    return out
+    return out + hubs.balance_items(arm)
 
 
 def _rod_length(arm: Arm, span: float) -> float:
@@ -200,7 +200,7 @@ def assembly(
 
     `closed`: rod drives are real bodies and a loop-closing hinge; otherwise
     the crank is lumped onto its base link and half the rod onto each pin.
-    Only the simulator sets mounted to include the prototype spring hardware.
+    CAD and simulation set mounted. Bare linkage checks can omit the frame.
     """
     bodies = {j.link: solids(arm, arm.link_of(j), mounted=mounted) for j in arm.joints}
     hinges: list[Hinge] = []
@@ -331,12 +331,18 @@ def assembly(
         mount = hubs.balance_mount(arm)
         hinges[0] = replace(hinges[0], at=(0, 0, mount.plate.thickness))
         bodies["turret"].extend(hubs.balance_solids(arm, mount))
+        bodies["turret"].extend(hubs.pan_stop(arm, False))
+        upper, fork = hubs.arm_stops(arm)
+        bodies["upper_arm"] += upper
+        bodies["elbow_hub"] += fork
     return bodies, hinges
 
 
 def sheets(arm: Arm) -> dict[str, tuple[int, "hubs.Sheet"]]:
     """Every sheet part the assembly uses, by name, with how many."""
-    bodies, _ = assembly(arm, closed=True)
+    bodies, _ = assembly(arm, closed=True, mounted=True)
+    bodies[WORLD] = hubs.stationary(arm)
+    bodies["turret"].extend(hubs.datum_hardware(arm))
     out: dict[str, tuple[int, hubs.Sheet]] = {}
     for solids_ in bodies.values():
         for s in solids_:

@@ -10,7 +10,7 @@ from scipy.spatial.transform import Rotation
 from robot.arm import hubs, parts
 from robot.arm.mesh import meshes
 from robot.robots import so101
-from robot.robots.arm import ARM, PLAY, ROBOT
+from robot.robots.arm import ARM, CUSHIONS, PLAY, ROBOT
 from robot.robots.desk import Plane, kinematics
 from robot.robots.robot import point
 
@@ -26,7 +26,7 @@ SHOULDER = LINKS["turret"].end[2] + hubs.balance_mount(ARM).plate.thickness
 NAMES = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex")
 BOUNDS = np.radians([ROBOT.joints[ROBOT.index[name]].range for name in NAMES])
 TOP = PLAY.table[2]
-STOP = np.radians(ARM.drive.crank_min)
+STOP = np.radians(CUSHIONS[3].commands[0])
 FOLD = np.array([0.0, 1.0, -1.0, 0.0])
 PITCH = np.array([0.0, 1.0, -1.0, 1.0])
 # Relative weights for squared errors. Angular scales are in metres per

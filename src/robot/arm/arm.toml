@@ -23,8 +23,9 @@ socket = 0.09  # elbow axis to the forearm tube's start: elbow core, then the pr
 lift_anchor = 0.042  # forward tube bolt, datum for the original ideal balance calculation
 anchor = 0.06  # crank spring radius
 anchor_angle = 15.92  # degrees above forearm for the crank balance attachment
-post = 0.1705  # starting pulley height above the pivot for both slides
+post = 0.135  # starting pulley height above the pivot for both slides
 sheet = "al6061"  # every flat part, 1/4 in
+web_sheet = "al6061_4mm"
 bend_sheet = "al5052"  # the turret U, 3/16 in
 edge = 0.0066  # hole centre to a wrapped plate's edge (cranks, lift plates, fork ears, straps): the largest bolt hole, M6 clearance, for now
 series_stiffness = 6.0  # N·m/rad at the servo horn: stall at ≈ 30° deflection
@@ -36,6 +37,7 @@ petg = { density = 1270, color = "#e07a20" }
 carbon = { density = 1600, color = "#303030" }
 steel = { density = 7850, color = "#60666c" }  # bolts, bearings, pins
 motor = { density = 3000, color = "#404850" }  # nominal; motors set their mass
+urethane = { density = 1100, color = "#f4a42b" } # provisional bumper strip
 finger = { density = 1270, color = "#139de0" } # prototype fingers
 
 [tube]  # 1.5 in x 0.035 in wall, 1.5 ft, used at stock length
@@ -120,14 +122,14 @@ end = [0.090, 0, 0] # pin to tip along the closed hand
 name = "shoulder_pan"
 link = "turret"
 axis = [0, 0, 1]
-range = [-170, 170]
+range = [-148, 148]
 motor = "gim8108"
 
 [[joints]]
 name = "shoulder_lift"
 link = "upper_arm"
 axis = [0, -1, 0]
-range = [-60, 120]
+range = [-29, 108]
 motor = "gim8108"
 
 [[joints]]  # motor on the turret; a stirrup crank at the shoulder and two mirrored pairs of rods
@@ -135,11 +137,11 @@ motor = "gim8108"
 name = "elbow_flex"
 link = "elbow_hub"
 axis = [0, 1, 0]
-range = [15, 175]
+range = [15, 150]
 motor = "gim8108"
 [joints.drive]
 crank = 0.0635  # the B eyes sweep round the turret's motor pads in their plane
-crank_min = -108  # lift minus elbow flexion, degrees, limited by the neck of the U
+crank_min = -98  # lift minus elbow flexion, degrees, limited by the neck of the U
 rod = [0.0079375, 0.0046355]
 engagement = 0.015
 phase = 20  # degrees from the rearward ray toward +z, second pair another 90°
@@ -154,7 +156,7 @@ journals = [["al6061", 4], ["al6061_4mm", 1], ["al6061_0p8mm", 1]]
 crank_discs = [["al6061", 1], ["al6061_0p8mm", 1]]
 # Sleeve + shim totals either side of each 9 mm ball, plate first.
 crank_stacks = [[0.0025, 0.0005], [0.0035, 0.0035]]
-fork_window = [0, 0.034, 0.035]  # x, z, diameter of the through-cut in each moving ear
+
 fork_stacks = [[0.0035, 0.0035], [0.025, 0.006]]
 fork_bolts = [0.107, 0.155]  # under-head envelopes only, McMaster grip and thread lengths pending
 material = "aluminium"
@@ -196,21 +198,21 @@ motor = "sts3215"
 ratio = 2
 series = true
 
-[balance] # Prototype on the rotating turret, excluded from production files.
-lift_eye = 0.090 # extend the +y strap past the journal plate
-rear = 0.126 # screw setback
+[balance] # Rotating frame. Verify all stock envelopes before ordering.
+lift_eye = 0.072 # extend the +y strap past the journal plate
+rear = 0.096 # screw setback
 guide_offset = 0.032 # behind screw
 washer = 0.001 # under each pan screw head
 rpm = 300 # commanded speed, verify against torque curve
 pulley = 0.010 # pitch radius, centre one radius behind pivot line
 cable_radius = 0.001
-spring_back = 0.180 # spring centre behind shoulder, bolted to the pan plate
+spring_back = 0.148 # spring centre behind shoulder, bolted to the pan plate
 eye_height = 0.010 # lower eye above plate
-return_height = 0.330 # fixed rear sheave centre above shoulder
-support_gap = 0.030 # mast centre aft of the spring
-mast_depth = 0.040 # edge-on aluminium plate, fore-aft depth
-beam_depth = 0.016
-beam_gap = 0.005 # from pulley rim to start of full-depth beam
+return_height = 0.260 # fixed rear sheave centre above shoulder
+support_gap = 0.010 # rear web edge aft of spring
+screw_length = 0.250 # buy short or shorten the free end
+beam_depth = 0.020
+rail_ties = [0.110, 0.214] # outside the moving cheek travel
 beam_width = 0.010
 carriage_mass = 0.14 # kg each incl. travelling beam and front pulley, estimate
 spring_mass = 0.040 # kg each at the plate, approximate for pan inertia
@@ -218,20 +220,54 @@ spring_mass = 0.040 # kg each at the plate, approximate for pan inertia
 # Spring targets, not vendor ratings. Lengths include end fittings.
 [balance.lift]
 lane = 0.0287
-minimum = 0.155
-maximum = 0.250
-rate = 479 # N/m
+minimum = 0.130
+maximum = 0.199
+rate = 799 # N/m
 initial = 8 # N initial tension at free length
-free = 0.110
-cable = 0.5625
+free = 0.090
+cable = 0.45842
 outer = 0.012
 
 [balance.crank]
 lane = -0.0287
-minimum = 0.145
-maximum = 0.250
-rate = 265
+minimum = 0.130
+maximum = 0.199
+rate = 329
 initial = 8
-free = 0.125
-cable = 0.5615
+free = 0.100
+cable = 0.46285
 outer = 0.012
+
+[stops] # radii and phases of the metal contact faces, estimates
+pan = [0.052, 0.078]
+pan_half = 9
+pan_phase = 27 # leave lower lift chock foot clear
+lift = [0.082, 0.100]
+collar_radius = 0.0254
+elbow = [0.018, 0.038]
+elbow_half = 20
+crank = [0.073, 0.086]
+crank_phase = 59
+crank_width = 10
+pad = 0.006 # free thickness
+compression = 0.5 # assumed working fraction, verify against force/deflection data
+stiffness = 100000 # N/m combined per stop, provisional
+damping = 500 # N s/m combined, compression only
+brace_x = -0.029
+foot_y = 0.011 # distance from outside of bend to base hole
+foot_height = 0.008
+chock_x = 0.062
+crank_holes = [0.056,0.068]
+web_front = -0.068
+web_knee = 0.046
+windows = [
+  [[-0.145,-0.043],[-0.083,-0.043],[-0.083,0.033]],
+  [[-0.145,-0.015],[-0.085,0.056],[-0.145,0.103]],
+  [[-0.110,0.110],[-0.079,0.085],[-0.110,0.176]],
+  [[-0.146,0.144],[-0.128,0.144],[-0.146,0.226]],
+]
+base_half = 0.1
+angle_sheet = "angle5052"
+angle_width = 0.012
+angle_height = 0.012
+angle_length = 0.017

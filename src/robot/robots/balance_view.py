@@ -5,6 +5,7 @@ import math
 import numpy as np
 import rerun as rr
 
+from robot.arm import hubs
 from robot.arm.balance import Slide
 from robot.arm.spec import Arm
 
@@ -35,20 +36,9 @@ def draw(arm: Arm, slides: tuple[Slide, Slide], angles: tuple[float, float]) -> 
         fixed = pivot + b.return_height
         guide = slide.drive.guide_width
         nut = -b.rear
-        start = nut - b.guide_offset - guide / 2
-        front = -2 * r - b.beam_gap
-        boxes.extend(
-            [
-                ((start + front) / 2, y, h),
-                (nut, y, h),
-            ]
-        )
-        sizes.extend(
-            [
-                (front - start, b.beam_width, b.beam_depth),
-                (guide, guide, slide.drive.nut_length),
-            ]
-        )
+        beam = hubs.carriage(arm, y, h)
+        boxes.extend([beam.centre, (nut, y, h)])
+        sizes.extend([beam.size, (guide, guide, slide.drive.nut_length)])
 
         eye = (p.x, y, pivot + p.z)
         foot = pivot + slide.bottom
@@ -63,7 +53,7 @@ def draw(arm: Arm, slides: tuple[Slide, Slide], angles: tuple[float, float]) -> 
         )
         seat = arm.tube.outer / 2 if slide is slides[0] else -arm.drive.bridge / 2
         # Offset the fork cheeks to clear the vertical strand at the return.
-        cheek = y - math.copysign(b.beam_width / 2, y)
+        cheek = beam.centre[1]
         strips.extend(
             [
                 [
@@ -76,10 +66,9 @@ def draw(arm: Arm, slides: tuple[Slide, Slide], angles: tuple[float, float]) -> 
                 [(-b.spring_back, y, end), *coil, (-b.spring_back, y, foot)],
                 _arc(-r, y, h, r, RING),
                 _arc(rear, y, fixed, r, RING),
-                [(front, cheek, h), (-r, cheek, h), (-r, y, h)],
+                [(-r, cheek, h), (-r, y, h)],
                 [
-                    (-b.spring_back - b.support_gap, y, fixed),
-                    (-b.spring_back - b.support_gap, cheek, fixed),
+                    (rear, 0, fixed),
                     (rear, cheek, fixed),
                     (rear, y, fixed),
                 ],

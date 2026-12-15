@@ -110,7 +110,6 @@ class Drive:
     crank_discs: tuple[tuple[str, int], ...]
     crank_stacks: tuple[tuple[float, float], tuple[float, float]]
     fork_stacks: tuple[tuple[float, float], tuple[float, float]]
-    fork_window: Vec
     fork_bolts: tuple[float, float]
     material: str = "carbon"
     rod_grade: str = ""  # stock grade for purchasing
@@ -150,6 +149,7 @@ class Joint:
 
 @dataclass(frozen=True)
 class General:
+    web_sheet: str
     payload_radius: float
     shoulder_height: float
     turret_width: float
@@ -225,9 +225,9 @@ class Balance:
     eye_height: float
     return_height: float
     support_gap: float
-    mast_depth: float
+    screw_length: float
     beam_depth: float
-    beam_gap: float
+    rail_ties: tuple[float, float]
     beam_width: float
     carriage_mass: float
     spring_mass: float
@@ -236,7 +236,39 @@ class Balance:
 
 
 @dataclass(frozen=True)
+class Stops:
+    pan_phase: float
+    crank_width: float
+    base_half: float
+    brace_x: float
+    foot_y: float
+    foot_height: float
+    chock_x: float
+    angle_sheet: str
+    angle_width: float
+    angle_height: float
+    angle_length: float
+    crank_holes: tuple[float, float]
+    web_front: float
+    web_knee: float
+    windows: tuple[tuple[tuple[float, float], ...], ...]
+    pan: tuple[float, float]
+    pan_half: float
+    lift: tuple[float, float]
+    collar_radius: float
+    elbow: tuple[float, float]
+    elbow_half: float
+    crank: tuple[float, float]
+    crank_phase: float
+    pad: float
+    compression: float
+    stiffness: float
+    damping: float
+
+
+@dataclass(frozen=True)
 class Arm:
+    stops: Stops
     balance: Balance
     arm: General
     claw: Claw

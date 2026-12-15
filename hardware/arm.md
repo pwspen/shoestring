@@ -134,7 +134,7 @@ Drum rules (one parametric generator, build123d or CadQuery, in `src/`):
 
 Four push-pull rods make two mirrored parallelograms phased 90° apart.
 They transmit both signs of torque without tendon preload. The crank tracks
-the absolute forearm angle 1:1. The elbow opens from 5° to 165° (175° to 15°
+the absolute forearm angle 1:1. The elbow opens from 30° to 165° (150° to 15°
 of flexion from straight). Moving the roll axis 60 mm above the pivot in
 the extended pose lets the forearm fold underneath the upper arm.
 
@@ -196,24 +196,24 @@ under `build/`. Cut the small bearing seats 0.2 mm under and finish to
 16 H7. The elbow axle pilots await a fit decision. Tapped holes are cut at
 the tap drill and tapped by the cutter.
 
-The crank plates, lift plates, fork ears and fixed elbow ears share a perimeter
-rule. Pull a rope tight around the hole pads, with each small hole centre
+Most hub plates share a perimeter rule. Pull a rope tight around the hole pads, with each small hole centre
 6.6 mm from the edge (`edge` in arm.toml, the M6 clearance hole for now), and
 a hole wider than that, a bearing seat, keeps 3.3 mm of wall. Holes inside the
 rope add nothing, so the +y ring, with no spring anchor, is smaller than the
-crank. Load runs straight between the holes with no hand-drawn notches; stress
-simulation can later tune the rule.
+crank. The negative crank plate and the fixed elbow ears also have
+[stop faces](balance.md) outside this rule.
 
 - **Tube clamps.** Flat 1/4 in sheet bears directly on opposite tangents
   of the tube at the shoulder, elbow and wrist. Three Ø3.4 mm
-  through-holes carry M3 bolts with the heads on +y and nylocs on −y.
+  through-holes carry M3 bolts with heads on +y. Use nylocs on −y
+  except at the shoulder.
   Register each jig at the tube end, drill Ø3 mm and open to Ø3.4 mm.
   Use the [support sleeves and fit check](#tube-clamp-fit) below.
 - **Shoulder clamp.** Use the shoulder jig at the rear cut face. Drill
   9, 57 and 75 mm from the end (−24, +24 and +42 mm from the axis).
-  The forward bolt sets the ideal lift radius. The −y side gets a plain
-  strap. The +y side gets the lift strap and the wrapped journal plate.
-  Three M3 × 65 bolts span all three layers and the tube.
+  The +y strap extends to the 72 mm lift eye. Three M3 × 55 bolts
+  engage low flange barrel nuts in the −y strap to clear the crank cable.
+  Verify the nut dimensions against [balance.md](balance.md).
 - **Shoulder hub.** Bolt the plate to the lift motor first. From plate
   to motor the Ø40 journal uses four 6.35 mm discs, one 4 mm disc and
   one 0.8 mm disc. Six M3 × 40 screws seat flat on the plate. Two heads
@@ -242,8 +242,8 @@ simulation can later tune the rule.
   The flat pattern marks the centre of each 90° bend. Verify bend allowance
   with the shop. Lowered, the upper-arm tube itself reaches the pan motor
   housing near −48.4° lift and the base plate near −49.5°.
-  The spec still allows −60°. Treat −47° as the lift floor until the
-  pan and base clearances have been verified on the assembled arm.
+  The new lift collar meets its lower chocks at −29°. See the
+  [deck, brace and impact checks](balance.md).
 - **Elbow.** Two identical 6.35 mm ears run from the tube tangents to
   the pivot. Use the tube jig for three M3 × 55 bolts at 9, 27 and 45 mm
   from the cut end. The fixed ears span 50.8 mm. The moving fork has
@@ -301,7 +301,7 @@ load, play and friction do.
 | Part | Where |
 |---|---|
 | **688 / F688** (8×16×5) on 8 mm shafts | elbow axle pending (one per fork ear), roll shoulder bolt with M6 thread (two in the core) |
-| **625 / F625** (5×16×5) on 5 mm shoulder bolts (M4 thread) | wrist pitch, pinions, roll idlers, gravity-balance pulleys, gripper jaws and pulley, tensioners |
+| **625 / F625** (5×16×5) on 5 mm shoulder bolts (M4 thread) | wrist pitch, pinions, roll idlers, gripper jaws and pulley, tensioners |
 | **6808** (40×52×7), the one exception | the +y crank ring on the lift hub's disc journal |
 | POS6 male rod ends, four per thread direction | elbow rods, 6 mm shoulder bolts (M5 thread) tapped into the crank plates and M6 through-bolts at the fork |
 
@@ -391,20 +391,17 @@ the GIM8108-8's ≈ 7.5 N·m continuous (thermal, so mount to aluminium) and
 
 ### Gravity balance
 
-The bare CAD assembly weighs an estimated 4.27 kg, with 2.46 kg above the
-turret. At the horizontal design datum (outside the working range) the two
-pitch motors share about 9.92 N·m. At neutral wrist the bare lift moment is
-7.349 cos(lift) N·m. The crank needs 2.570 cos(φ) − 0.740 sin(φ) N·m for
-forearm elevation φ. See `parts.gravity_moments`.
+The [adjustable balance frame](balance.md) is included in the CAD, BOM
+and simulation. At neutral wrist the mounted lift moment is approximately
+7.84 cos(lift) N·m. The crank needs 2.57 cos(φ) − 0.76 sin(φ) N·m for
+forearm elevation φ. See `parts.gravity_moments(arm, mounted=True)`.
+The unaided peak lift moment exceeds the continuous rating.
 
 The [original lift calculation](gravity-balance.plot.json) and
-`tools/gravity_balance.py` illustrate ideal zero-free-length springs with
-42 and 60 mm radii and a 170.5 mm post. Peak torque is k·a·b. For the bare
-assembly this gives about 1.026 N/mm for lift and 0.261 N/mm for the crank.
-The horizontal lift spring load is about 180 N.
-The [adjustable prototype](balance.md) in Newton extends the lift strap,
-adds two TR8×8 slides and computes cable tension from actual spring length.
-Its changes are excluded from the production drawings and shopping list.
+`tools/gravity_balance.py` illustrate the ideal zero-free-length spring.
+The physical routing instead uses initial tension, cable tangents and
+two independently adjustable slide heights.
+
 Keep loaded anchors in aluminium. Tune for near-zero holding current with
 each link horizontal and the hand empty. Payload and inertia still cost
 motor torque at this setting. Provide a supported park pose before power-off.

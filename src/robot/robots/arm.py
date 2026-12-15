@@ -15,7 +15,7 @@ import newton
 import numpy as np
 import warp as wp
 
-from robot.arm import balance, parts, spec
+from robot.arm import balance, parts, spec, stops
 from robot.arm.model import build, loop_q
 from robot.control.settings import Settings
 from robot.play.twin import TwinView
@@ -31,11 +31,19 @@ from robot.robots.robot import Actuator, Extra, Fingertips, Joint, Play, Robot
 from robot.sim import KP, SimBus
 
 ARM = spec.load()
+CUSHIONS = stops.cushions(ARM)
 
 
 def joints(arm: spec.Arm) -> tuple[Joint, ...]:
     """The spec's joints in dashboard units: degrees, the gripper in % open."""
     out = []
+    travel = dict(
+        zip(
+            ("shoulder_pan", "shoulder_lift", "elbow_flex"),
+            stops.cushions(arm)[:3],
+            strict=True,
+        )
+    )
     for j in arm.joints:
         motor = arm.motors[j.motor]
         # The gripper spec is per included angle. Each hinge moves half
@@ -54,7 +62,13 @@ def joints(arm: spec.Arm) -> tuple[Joint, ...]:
         if j.name == "gripper":
             out.append(Joint(j.name, actuator, (0.0, 100.0), gain=100 / arm.jaw_open))
         else:
-            out.append(Joint(j.name, actuator, j.range))
+            out.append(
+                Joint(
+                    j.name,
+                    actuator,
+                    travel[j.name].commands if j.name in travel else j.range,
+                )
+            )
     return tuple(out)
 
 
@@ -69,8 +83,17 @@ def model(
 
 def limit_targets(goal: dict[str, float]) -> dict[str, float]:
     """Keep the requested lift and stop folding at the turret leg."""
-    max_fold = goal["shoulder_lift.pos"] - ARM.drive.crank_min
-    return goal | {"elbow_flex.pos": min(goal["elbow_flex.pos"], max_fold)}
+    limited = goal.copy()
+    for name, cushion in zip(
+        ("shoulder_pan.pos", "shoulder_lift.pos", "elbow_flex.pos"),
+        CUSHIONS[:3],
+        strict=True,
+    ):
+        lo, hi = cushion.commands
+        limited[name] = max(lo, min(hi, goal[name]))
+    max_fold = limited["shoulder_lift.pos"] - CUSHIONS[3].commands[0]
+    limited["elbow_flex.pos"] = min(limited["elbow_flex.pos"], max_fold)
+    return limited
 
 
 # On a bench-height pedestal, so the forearm can fold below the base, with
@@ -262,11 +285,19 @@ class ArmSim(SimBus):
         elevation, angle = self._angles(q)
         tau[lift] += self.lift_slide.pull(elevation).torque
         on_crank = -motors[elbow] + self.crank_slide.pull(angle).torque
+        qd = self.state.joint_qd.numpy()
+        pan = self.dof["shoulder_pan"]
+        tau[pan] += CUSHIONS[0].torque(q[pan], qd[pan])
+        tau[lift] += CUSHIONS[1].torque(elevation, qd[lift])
+        fold_stop = CUSHIONS[2].torque(q[elbow], qd[elbow])
+        crank_speed = (
+            qd[self.dof["elbow_flex_crank"]] if self.closed else qd[lift] - qd[elbow]
+        )
+        on_crank += CUSHIONS[3].torque(angle, crank_speed)
         # The tree has no crank hinge. Apply the same penalty stop as
         # Featherstone's elbow joint, in the absolute forearm coordinate.
         penetration = math.radians(self.arm.drive.crank_min) - angle
         if not self.closed and penetration > 0:
-            qd = self.state.joint_qd.numpy()
             k = self.model.joint_limit_ke.numpy()[elbow]
             damping = self.model.joint_limit_kd.numpy()[elbow]
             on_crank += max(0.0, k * penetration - damping * (qd[lift] - qd[elbow]))
@@ -280,6 +311,7 @@ class ArmSim(SimBus):
             # joint would put it there.
             tau[elbow] = -on_crank
             tau[lift] += on_crank
+        tau[elbow] += fold_stop
         return tau
 
     def rod_torque(self) -> float:

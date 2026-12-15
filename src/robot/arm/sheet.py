@@ -277,7 +277,7 @@ def dxf(sheet: Sheet) -> str:
     for i, layer in enumerate(sorted(set(LAYERS.values()))):
         add((0, "LAYER"), (2, layer), (70, 0), (62, i + 1), (6, "CONTINUOUS"))
     add((0, "ENDTAB"), (0, "ENDSEC"), (0, "SECTION"), (2, "ENTITIES"))
-    for seg in sheet.segments():
+    for seg in (s for profile in (sheet, *sheet.windows) for s in profile.segments()):
         if seg[0] == "line":
             _, p0, p1 = seg
             add((0, "LINE"), (8, LAYERS["outline"]))

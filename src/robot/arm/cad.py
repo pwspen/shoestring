@@ -19,7 +19,6 @@ from robot.arm import catalog, cut_jig, hubs, parts, sheet
 from robot.arm.spec import Arm, Vec
 
 BASE = parts.WORLD  # the grounded plate the turret pans on
-PLATE = (0.20, 0.20, 0.01)
 # A lime cross on the floor under the plate, 1 m out from the base centre each
 # way, to judge reach and scale by. Not part of the arm, so not in arm.toml.
 FLOOR_LINE = (2.0, 0.01, 0.001)  # length, width, thickness
@@ -182,16 +181,28 @@ def _material(arm: Arm, solid: parts.Solid) -> str:
     return f"arm {solid.material} {solid.density / 1000:.3f}"
 
 
+def assembly(arm: Arm):
+    bodies, hinges = parts.assembly(arm, closed=True, mounted=True)
+    # Replace the simulator's inertia proxies with the zero-pose envelopes.
+    bodies["turret"] = [
+        s for s in bodies["turret"] if not s.name.endswith(("_slider", "_eye"))
+    ] + hubs.datum_hardware(arm)
+    return {BASE: hubs.stationary(arm)} | bodies, hinges
+
+
 def script(arm: Arm) -> dict:
-    bodies, hinges = parts.assembly(arm, closed=True)
-    alu = arm.materials["aluminium"].density
-    plate = parts.Solid(
-        "plate", "box", PLATE, (0, 0, -PLATE[2] / 2), "z", "aluminium", alu
-    )
-    bodies = {BASE: [plate]} | bodies
+    bodies, hinges = assembly(arm)
     length, width, thick = FLOOR_LINE
     floor = [
-        parts.Solid(name, "box", size, (0, 0, -PLATE[2] - thick / 2), "z", "", 0.0)
+        parts.Solid(
+            name,
+            "box",
+            size,
+            (0, 0, -bodies[BASE][0].size[2] - thick / 2),
+            "z",
+            "",
+            0.0,
+        )
         for name, size in (
             ("floor x", (length, width, thick)),
             ("floor y", (width, length, thick)),
@@ -329,6 +340,8 @@ def bom(arm: Arm) -> str:
         "",
     ]
     lines += [
+        "**HOLD frame and stop fabrication.** Verify interfaces, spring ratings, clearances and impact loads in hardware/balance.md before ordering.",
+        "",
         "## Sheet parts (SendCutSend)",
         "",
         "| Part | Qty | Stock | Mass each | Notes |",
@@ -342,7 +355,7 @@ def bom(arm: Arm) -> str:
         )
     for part in hubs.tooling(arm):
         lines.append(
-            f"| {part.name} | 1 | {part.stock} | {part.mass * 1000:.0f} g | {part.note} |"
+            f"| {part.name} | {part.qty} | {part.stock} | {part.mass * 1000:.0f} g | {part.note} |"
         )
     holes: Counter = Counter()
     for qty, part in parts.sheets(arm).values():
@@ -363,7 +376,7 @@ def bom(arm: Arm) -> str:
             lines.append(f"- {name} tube, {length * MM:g} mm finished length")
     layout, stock = hubs.layout(arm), catalog.load()
     support = layout.end_clamp.support
-    bodies, _ = parts.assembly(arm, closed=True)
+    bodies, _ = parts.assembly(arm, closed=True, mounted=True)
     sleeves = Counter(
         (s.name.endswith("_cross"), s.size[2])
         for solids in bodies.values()

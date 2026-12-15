@@ -7,8 +7,8 @@ and clearance checks below before ordering production parts.
 
 The 510 mm shoulder-to-elbow line stays on the upper-arm tube. In the
 extended datum the forearm roll axis runs parallel to it, 60 mm higher.
-Positive flexion q folds the forearm down. Opening is 180° − q. Operate
-between 5° and 165° opening. The CAD script assembles the joints at zero
+Positive flexion q folds the forearm down. Opening is 180° − q. Metal stops
+limit opening to 30° through 165°. Commands stay within 40° through 155°. The CAD script assembles the joints at zero
 flexion first to establish their axes. That construction pose can intersect
 the shoulder spool and is outside the operating range.
 
@@ -91,10 +91,9 @@ A 110 mm finished A bolt would overlap the B rod by 1.77 mm. Check the
 assembled stack for at least two exposed pitches and sweep both ends.
 The nominal lengths leave only 0.3 mm beyond that engagement allowance.
 
-Each ear has a Ø35 mm through-cut centred 34 mm above the pivot. Together
-they save about 33 g, keeping the bare lift moment below 7.5 N·m.
-The web to the finished Ø16 bearing seat is 8.5 mm. Verify ear stiffness
-and fatigue at the cutout and bolt holes before loading.
+The two fork ears carry the [elbow stops](balance.md). Two M3 ties
+through the centre web pick up the inside dogs. Keep this web solid.
+The tie sleeves and low-profile end hardware need verification at assembly.
 
 ## Buying and assembly
 
@@ -190,9 +189,8 @@ to the circular motor pad, so the 63.5 mm crank radius is what keeps the
 stack short. Below the motor the pad narrows to the 76 mm leg, and the
 eye runs into that neck when B points more than about 42° below
 horizontal. B points `lift − flexion + 70°`, so the spec stops the crank
-at a forearm elevation of −108° (B at −38°, 3.0 mm from the leg); the
-simulator enforces it as a stop and the sweep checks it. Straight down
-and 18° past it are still reachable. The bridge screws are countersunk
+at a forearm elevation of −98° (B at −28°); the
+simulator enforces it as a stop and the sweep checks it. The metal limit is 8° past straight down. The bridge screws are countersunk
 so the crank's flush outer faces pass at least 4.1 mm under the motor screw heads;
 proud heads would collide. On the lift side the 6808 stops 6.45 mm short
 of the motor boss. This leaves room for bend error, disc thickness
@@ -202,47 +200,32 @@ through travel.
 | Nominal sampled check | Gap (mm) |
 |---|---:|
 | Rod hardware to crank plate | 1.23 |
-| Rod to rolling forearm | 1.44 |
-| Rod eye to base at 120° lift | 1.48 |
-| Rolled yoke to pan at 67° lift | 1.58 |
+| A eye to base over lift travel | 4.01 |
 | B eye to turret side | 1.80 |
 | Fork to fixed ear | 1.60 |
 | Fork to elbow clamp hardware | 7.98 |
 | Rod to elbow axle ends | 2.38 |
 | Servo body to forearm tube | 2.05 |
-| B rod to turret side | 2.86 |
+| B rod to turret side | 5.03 |
 | Rod to opposite pins | 1.23 |
 | Fork tie sleeve to printed core | 1.03 |
 | Fork tie sleeves to upper arm and clamp hardware | 13.40 |
-| Servo roll envelope to upper arm | 3.32 |
-| Crank outline to base, lowest pad over travel | 3.88 |
+| Crank outline to base | 6.41 |
 | Bridge to shoulder mounts | 4.14 |
 | Rod to lift clamp bolts | 6.98 |
 | Bridge to lift clamp hardware | 14.27 |
-| Bridge to lift parts | 7.59 |
-| A pin to lift clamp bolts | 10.16 |
+| Bridge to lift parts | 7.68 |
+| A pin to lift clamp bolts | 14.12 |
 | Bridge to U base | 15.99 |
 
-At 120° lift and 15° flexion the A eye hangs below the bridge and
-crank. The hinge is 73.737 mm above the U floor and the eye needs
-63.5 cos(5°) + 9 ≈ 72.26 mm. Its clearance sets the height of the U.
-
-At 67° lift the crank stop first allows 175° flexion. The yoke's rounded
-tip can pass the pan at any roll. Its wrist centre is 79.08 mm forward,
-the tip fits within a 29.00 mm radius, and the motor radius is 48.5 mm.
-A square box around the tip overstates its reach in this pose.
-
-These are bounds on selected nominal envelopes. Check actual fasteners,
-housing details, tolerances, horn and cable paths and flexure. The CAD
-command checks returning forearm clearance at vertical lift. A separate
-sweep at 1° lift increments from −47° to 120° and 0.25° flexion steps
-gave at least 1.22 mm for all checked pairs. Wrist articulation,
-hand, work surface and combinations of shoulder and wrist angles still
-need a workspace review. The prototype hand housing overlaps the wrist carrier and both
-yoke ears. **Do not fold at arbitrary lift angles.** Without the crank
-stop, the rods cross the turret base at −20° lift and 160° flexion.
-At 175° flexion and 36° lift the returning forearm reaches the pan motor
-and the base. The local checks do not enforce workspace limits.
+These are bounds on selected nominal envelopes. The local checks use
+vertical lift for the returning forearm. See the [combined fold and slide
+screen](balance.md#scope-of-checks) for the new frame. At the old 175°
+fold the rolling servo pack can enter the diagonal line. Keep the separate
+crank restriction even with the reduced flexion range. Check actual
+fasteners, horn and cable paths, wrist articulation, installation height
+and flexure. The prototype hand housing overlaps the wrist carrier and
+both yoke ears. The local checks do not enforce workspace limits.
 The printed core and sockets are mass and envelope models. Verify bearing pockets and mounting details separately.
 
 `uv run main sim --robot arm` defaults to Kamino's LOX backend, which

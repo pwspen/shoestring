@@ -36,11 +36,13 @@ class BuildTest(unittest.TestCase):
             self.assertEqual(groups[i], expected, names[bodies[i]])
         self.assertEqual(len(play.blocks), len(scene.TOWERS) * scene.STOREYS)
 
-    def test_block_fits_between_open_fingers_and_hits_either_pad(self):
+    def test_block_fits_between_open_fingers_and_hits_either_face(self):
         play, model, state = built()
         q = state.joint_q.numpy()
         q[: len(arm.ROBOT.joints)] = 0
-        q[arm.ARM.index["gripper"]] = arm.ARM.jaw_open
+        q[model.joint_label.index("opposite")] = q[arm.ARM.index["gripper"]] = (
+            arm.ARM.jaw_open
+        )
         state.joint_q.assign(q)
         newton.eval_fk(model, state.joint_q, state.joint_qd, state)
         # Count actual intersections only, without the solver's contact margin.
@@ -49,15 +51,10 @@ class BuildTest(unittest.TestCase):
         contacts = pipeline.contacts()
         bodies = model.shape_body.numpy()
         poses = state.body_q.numpy()
-        hinge = poses[model.body_label.index("jaw"), :3]
+        centre = poses[model.body_label.index("hand"), :3] + [arm.ARM.claw.palm, 0, 0]
         block = play.blocks[0]
-        # Centre the cube on the bisector of the 60 degree opening.
-        angle = arm.ARM.jaw_open / 2
-        along = np.array([np.cos(angle), np.sin(angle), 0])
-        across = np.array([-along[1], along[0], 0])
-        poses[block, 3:] = [0, 0, np.sin(angle / 2), np.cos(angle / 2)]
-        for shift, expected in [(0, set()), (-0.012, {"hand"}), (0.012, {"jaw"})]:
-            poses[block, :3] = hinge + 0.085 * along + shift * across
+        for shift, expected in [(0, set()), (-0.012, {"opposite"}), (0.012, {"jaw"})]:
+            poses[block, :3] = centre + [0.090, shift, 0]
             state.body_q.assign(poses)
             pipeline.collide(state, contacts)
             n = contacts.rigid_contact_count.numpy()[0]
@@ -71,7 +68,7 @@ class BuildTest(unittest.TestCase):
                     hits.add(b if bodies[a] == block else a)
             self.assertEqual({model.body_label[bodies[i]] for i in hits}, expected)
             if expected:
-                self.assertIn("carbon", {model.shape_label[i] for i in hits})
+                self.assertIn("finger", {model.shape_label[i] for i in hits})
 
     def test_the_robots_own_joints_come_first(self) -> None:
         _, model, _ = built()

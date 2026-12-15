@@ -230,10 +230,15 @@ class PlaygroundTest(unittest.TestCase):
         np.testing.assert_allclose(line[:, 2], 0.0)  # level with the base
         heading = np.degrees(np.arctan2(line[1, 1], line[1, 0]))
         self.assertAlmostEqual(heading, 30.0, delta=1.0)
-        # Opening the jaw leaves the fixed fingertip at the previous reach.
+        # Both tips swing off the centreline and retract slightly.
         logged = draw(100.0)
         opened, _ = shown("/model/play/reach")
-        np.testing.assert_allclose(opened, line, atol=1e-6)
+        self.assertLess(np.linalg.norm(opened[1]), np.linalg.norm(line[1]))
+        self.assertAlmostEqual(
+            np.linalg.norm(opened[1]),
+            np.linalg.norm(play.tip_at(play.body_q)[:2]),
+            places=5,
+        )
         if play.twin:
             _, small = shown("/model/so101/reach")
             self.assertTrue(0.3 < small < 0.5, small)  # an SO-101's reach

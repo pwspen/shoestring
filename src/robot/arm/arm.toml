@@ -36,6 +36,7 @@ petg = { density = 1270, color = "#e07a20" }
 carbon = { density = 1600, color = "#303030" }
 steel = { density = 7850, color = "#60666c" }  # bolts, bearings, pins
 motor = { density = 3000, color = "#404850" }  # nominal; motors set their mass
+finger = { density = 1270, color = "#139de0" } # simulated PETG fingers
 
 [tube]  # 1.5 in x 0.035 in wall, 1.5 ft, used at stock length
 outer = 0.0381
@@ -86,20 +87,24 @@ parts = [  # forearm roll, wrist pitch, wrist roll, gripper; horns outward
 end = [0, 0, 0]
 parts = [{ box = [0.03, 0.028, 0.04], at = [0, 0, 0], material = "petg", mass = 0.05 }]
 
-# Simulation only. Shorten the palm to give the fingers room within the
-# hand + jaw reach. Each station is (x, y, radius) from the claw hinge.
+# Simulation prototype, estimated dimensions in m.
 [claw]
 palm = 0.060
 width = 0.018
 housing = [0.040, 0.040, 0.034]
 cheek = 0.006
+offset = 0.016 # pivot to wrist centreline
 pivot = 0.010
-pin = 0.006
-root = [-0.023, 0.012, 0.008] # fixed finger starts under the housing
-bend = [0.032, 0.031, 0.009]
-hook = [0.063, 0.026, 0.007]
-nose = [0.084, 0.011, 0.006]
-pad = [0.016, 0.005, 0.021]
+pin = 0.004
+shoulder = [0.012, 0.030] # start of gripping face, outer height
+nose = 0.006
+rail = 0.003
+rib = 0.002
+windows = 7
+slope = 0.60
+fillet = 0.0007
+teeth = 16
+groove = 0.001
 
 [links.hand]
 end = [0.10, 0, 0]
@@ -181,7 +186,7 @@ motor = "sts3215"
 series = true
 coupled = "wrist_flex"
 
-[[joints]]  # jaw angle; the dashboard shows it as 0–100 % open
+[[joints]]  # total angle between fingers; the dashboard shows it as 0–100 % open
 name = "gripper"
 link = "jaw"
 axis = [0, 0, 1]

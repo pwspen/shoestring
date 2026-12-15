@@ -1,6 +1,6 @@
 """The spec as a Newton rigid-body model: the assembly's bodies with mass,
 centre and inertia summed from their solids and drawn as those solids fused
-per material (mesh.py), except the provisional claw (claw.py) whose spans
+per material (mesh.py), except the provisional claw (claw.py) whose meshes
 supply their own inertia and contact surfaces. `closed` keeps rod drives as real
 loops, which only SolverKamino can step; the tree form lumps them for
 SolverFeatherstone.
@@ -12,6 +12,7 @@ SolverFeatherstone.
 
 import math
 from collections.abc import Callable
+from dataclasses import replace
 
 import newton
 import warp as wp
@@ -21,8 +22,8 @@ from robot.arm.mesh import meshes
 
 
 def loop_q(arm: spec.Arm, q: dict[str, float]) -> dict[str, float]:
-    """The closed model's crank, pin and lug hinges posed for the chain's `q`."""
-    out = {}
+    """The mirrored jaw and the crank, pin and lug hinges posed for the chain's `q`."""
+    out = {"opposite": q["gripper"]}
     for i, j in enumerate(arm.joints):
         if j.drive:
             lift, fold = q[arm.joints[i - 1].name], q[j.name]
@@ -38,6 +39,7 @@ def loop_q(arm: spec.Arm, q: dict[str, float]) -> dict[str, float]:
 def initial_q(arm: spec.Arm, hinges: list[parts.Hinge]) -> list[float]:
     """Range centres for the chain; a rod drive's loop posed to match."""
     q = {j.name: j.centre for j in arm.joints}
+    q["gripper"] /= 2
     q |= loop_q(arm, q)
     return [q[h.name] for h in hinges]
 
@@ -53,6 +55,24 @@ def build(
     `extra` adds to the builder last, e.g. the sim's playground."""
     arm = arm or spec.load()
     bodies, hinges = parts.assembly(arm, closed, mounted=True)
+    # Two sibling hinges share one command. Opposite axes let both angles
+    # increase from zero as the grip opens. Keep all commanded joints first.
+    i = arm.index["gripper"]
+    jaw = replace(
+        hinges[i], at=arm.claw.hinge(1), range=(0, math.degrees(arm.jaw_open))
+    )
+    hinges[i] = jaw
+    hinges.insert(
+        i + 1,
+        replace(
+            jaw,
+            name="opposite",
+            child="opposite",
+            at=arm.claw.hinge(-1),
+            axis=tuple(-x for x in jaw.axis),
+        ),
+    )
+    bodies["opposite"] = bodies["jaw"]
     builder = newton.ModelBuilder(up_axis=newton.Axis.Z)
     if closed:
         newton.solvers.SolverKamino.register_custom_attributes(builder)
@@ -61,9 +81,11 @@ def build(
     for name, solids in bodies.items():
         mass, com, tensor = parts.mass_properties(solids)
         # Retain the design's mass budget but distribute it over the
-        # simulated claw. Newton sums the individual spans' inertias.
-        finger = name in ("hand", "jaw")
-        if finger:
+        # simulated claw. Newton sums the mesh inertias.
+        is_claw = name in ("hand", "jaw", "opposite")
+        if is_claw:
+            if name != "hand":
+                mass /= 2
             shapes = claw.meshes(arm, name)
             density = mass / sum(part.volume for part in shapes)
             cfg = newton.ModelBuilder.ShapeConfig(
@@ -86,7 +108,7 @@ def build(
                     part.vertices,
                     part.indices.flatten(),
                     normals=part.normals,
-                    compute_inertia=finger,
+                    compute_inertia=is_claw,
                 ),
                 cfg=cfg,
                 color=part.color,
@@ -125,20 +147,22 @@ def build(
             if hinge.range
             else {}
         )
+        # Each finger turns at half the old joint speed. Reflect inertia
+        # and damping through that 2:1 change, split across both hinges.
+        scale = 2 if hinge.child in ("jaw", "opposite") else 1
         dof = newton.ModelBuilder.JointDofConfig(
             axis=hinge.axis,
             # A driven hinge carries its motor's rotor; 1e-3 keeps the rest stable.
-            armature=max(hinge.armature, 1e-3),
-            damping=0.05,
+            armature=scale * max(hinge.armature, 1e-3),
+            damping=scale * 0.05,
             actuator_mode=mode,
             effort_limit=math.inf,
             **limits,
         )
-        at = (arm.claw.palm, 0, 0) if hinge.child == "jaw" else hinge.at
         joint = builder.add_joint_revolute(
             ids.get(hinge.parent, -1),
             ids[hinge.child],
-            parent_xform=wp.transform(wp.vec3(*at), wp.quat_identity()),
+            parent_xform=wp.transform(wp.vec3(*hinge.at), wp.quat_identity()),
             child_xform=wp.transform(wp.vec3(*hinge.child_at), wp.quat_identity()),
             axis=dof,
             label=hinge.name,

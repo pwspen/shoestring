@@ -46,8 +46,7 @@ class Inertia:
         for motion in np.linalg.inv(JOINT_TO_MOTOR).T:
             rates = dict.fromkeys(names, 0.0)
             rates.update(zip(names[:3], motion, strict=True))
-            if closed:
-                rates.update(loop_q(arm, rates))
+            rates.update(loop_q(arm, rates) if closed else {"opposite": 0.0})
             columns.append(rates)
         labels = [s.split("/")[-1] for s in model.joint_label[: len(columns[0])]]
         rates = np.array([[column[name] for column in columns] for name in labels])

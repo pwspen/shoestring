@@ -50,22 +50,32 @@ def contact_vertices(name: str) -> np.ndarray:
 
 
 HAND, JAW = contact_vertices("hand"), contact_vertices("jaw")
+MIRROR = np.array([1.0, -1.0, 1.0])
+OPPOSITE = JAW * MIRROR
 
 
-def lowest(hand: np.ndarray, jaw: np.ndarray) -> float:
-    """Lowest claw vertex from the two Newton body poses."""
-    return float(min(point(hand, HAND)[:, 2].min(), point(jaw, JAW)[:, 2].min()))
+def lowest(hand: np.ndarray, jaw: np.ndarray, opposite: np.ndarray) -> float:
+    """Lowest claw vertex from the three Newton body poses."""
+    return float(
+        min(
+            point(hand, HAND)[:, 2].min(),
+            point(jaw, JAW)[:, 2].min(),
+            point(opposite, OPPOSITE)[:, 2].min(),
+        )
+    )
 
 
 class Grip:
     """Hand points after wrist roll and jaw opening, before pitch and pan."""
 
     def __init__(self, roll: float, opening: float):
-        hinge = np.array([ARM.claw.palm, 0.0, 0.0])
+        hinge = np.array(ARM.claw.hinge(1))
         turn = Rotation.from_euler("x", roll)
         jaw = Rotation.from_euler("z", opening)
-        self.mid = turn.apply(hinge + (ARM.claw_tip + jaw.apply(ARM.claw_tip)) / 2)
-        self.surface = turn.apply(np.vstack((HAND, hinge + jaw.apply(JAW))))
+        tip = hinge + jaw.apply(ARM.claw_tip)
+        self.mid = np.array([tip[0], 0.0, 0.0])
+        finger = hinge + jaw.apply(JAW)
+        self.surface = turn.apply(np.vstack((HAND, finger, finger * MIRROR)))
 
     def forward(self, q: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """Grasp x,y and lowest z, with their Jacobian. Forearm roll is zero."""

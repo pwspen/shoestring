@@ -3,8 +3,9 @@ import unittest
 
 import newton
 import numpy as np
+from scipy.spatial import KDTree
 
-from robot.arm import parts, spec
+from robot.arm import claw, parts, spec
 from robot.arm.model import build
 from robot.robots.robot import point
 
@@ -15,44 +16,68 @@ BODIES = parts.assembly(ARM, mounted=True)[0]
 class ModelTest(unittest.TestCase):
     def test_layout(self):
         model = build(ARM)
-        self.assertEqual(model.joint_dof_count, len(ARM.joints))
-        self.assertEqual(model.body_count, len(ARM.joints))
-        # Only the claw keeps separate contact spans per material.
+        self.assertEqual(model.joint_dof_count, len(ARM.joints) + 1)
+        self.assertEqual(model.body_count, len(ARM.joints) + 1)
         for i, name in enumerate(model.body_label):
-            count = np.count_nonzero(model.shape_body.numpy() == i)
-            if name in ("hand", "jaw"):
-                self.assertGreater(count, 1)
-            else:
-                self.assertEqual(count, len({s.material for s in BODIES[name]}))
-        for joint, mass in zip(ARM.joints, model.body_mass.numpy()):
-            expected, _, _ = parts.mass_properties(BODIES[joint.link])
-            self.assertAlmostEqual(mass, expected, places=3)
+            solids = BODIES["jaw" if name == "opposite" else name]
+            expected, _, _ = parts.mass_properties(solids)
+            if name in ("jaw", "opposite"):
+                expected /= 2
+            elif name != "hand":
+                count = np.count_nonzero(model.shape_body.numpy() == i)
+                self.assertEqual(count, len({s.material for s in solids}))
+            self.assertAlmostEqual(model.body_mass.numpy()[i], expected, places=5)
 
-    def test_pads_meet_and_open_about_one_hinge(self):
+    def test_finger_has_open_windows_and_grooves(self):
+        c = ARM.claw
+        finger = claw._finger(ARM)
+        self.assertEqual(finger.genus(), c.windows + 1)  # plus the pin bore
+        vertices = finger.to_mesh().vert_properties
+        valleys = vertices[np.isclose(vertices[:, 1], c.groove - c.offset), 0]
+        self.assertEqual(len(np.unique(valleys)), c.teeth)
+
+    def test_mirrored_faces_meet_and_swing_out_equally(self):
         model = build(ARM)
         state = model.state()
-        hand, jaw = (model.body_label.index(name) for name in ("hand", "jaw"))
-        pads = {
+        hand, jaw, opposite = (
+            model.body_label.index(name) for name in ("hand", "jaw", "opposite")
+        )
+        fingers = {
             model.shape_body.numpy()[i]: model.shape_source[i].vertices
             for i, material in enumerate(model.shape_label)
-            if material == "carbon" and model.shape_body.numpy()[i] in (hand, jaw)
+            if material == "finger"
         }
-        self.assertAlmostEqual(pads[hand][:, 1].max(), 0)
-        self.assertAlmostEqual(pads[jaw][:, 1].min(), 0)
-        np.testing.assert_allclose(pads[jaw][:, 0].max(), ARM.claw_tip[0])
+        self.assertAlmostEqual(ARM.jaw_open, np.pi / 6)
         q = model.joint_q.numpy()
         q[:] = 0
-        for fraction in (0, 0.5, 1):
+        for fraction in (0, 0.25, 0.5, 0.75, 1):
             angle = ARM.jaw_open * fraction
-            q[ARM.index["gripper"]] = angle
+            for name in ("gripper", "opposite"):
+                q[model.joint_label.index(name)] = angle
             model.joint_q.assign(q)
             newton.eval_fk(model, model.joint_q, model.joint_qd, state)
             poses = state.body_q.numpy()
-            fixed = poses[hand, :3] + [pads[hand][:, 0].max(), 0, 0]
-            moving = point(poses[jaw], np.array(ARM.claw_tip))
+            left, right = [
+                point(poses[i], fingers[i]) - poses[hand, :3] for i in (jaw, opposite)
+            ]
+            # Compare the whole surfaces, independent of tessellation order.
+            distances, _ = KDTree(left).query(right * [1, -1, 1])
+            self.assertLess(distances.max(), 1e-6)
+            self.assertGreaterEqual(left[:, 1].min(), -1e-7)
+            if fraction == 0:
+                face = left[np.abs(left[:, 1]) < 1e-7, 0]
+                self.assertAlmostEqual(
+                    np.ptp(face), ARM.claw_tip[0] - ARM.claw.shoulder[0], places=6
+                )
+                self.assertAlmostEqual(
+                    face.max(),
+                    ARM.links["hand"].length + ARM.links["jaw"].length,
+                    places=6,
+                )
+            tip = point(poses[jaw], np.array(ARM.claw_tip)) - poses[hand, :3]
             self.assertAlmostEqual(
-                np.linalg.norm(moving - fixed),
-                2 * ARM.claw_tip[0] * np.sin(angle / 2),
+                tip[1],
+                ARM.claw_tip[0] * np.sin(angle) + ARM.claw.offset * (1 - np.cos(angle)),
                 places=6,
             )
 
@@ -90,7 +115,7 @@ class ModelTest(unittest.TestCase):
         model.joint_q.zero_()
         state = model.state()
         newton.eval_fk(model, model.joint_q, model.joint_qd, state)
-        jaw = state.body_q.numpy()[-1][:3]
+        jaw = state.body_q.numpy()[model.body_label.index("jaw")][:3]
         self.assertAlmostEqual(jaw[0], ARM.reach - ARM.claw_tip[0], places=3)
         self.assertAlmostEqual(
             jaw[2],

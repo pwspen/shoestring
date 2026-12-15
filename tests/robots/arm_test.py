@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import numpy as np
 
+from robot.arm.model import loop_q
 from robot.robots import arm
 from robot.robots.arm import ArmSim
 
@@ -38,6 +39,19 @@ class JointsTest(unittest.TestCase):
 
 
 class ArmSimTest(unittest.TestCase):
+    def test_same_travel_under_asymmetric_load(self):
+        for solver in ("featherstone", "lox", "kamino", "kinematic"):
+            with self.subTest(solver=solver):
+                bus = ArmSim(ROBOT, solver=solver, payload=0.1)
+                a, b = bus.dof["gripper"], bus.dof["opposite"]
+                bus.send(CENTRE | {"gripper.pos": 100.0})
+                for _ in range(40):
+                    bus.step()
+                    for values in (bus.state.joint_q, bus.state.joint_qd):
+                        q = values.numpy()
+                        self.assertAlmostEqual(q[a], q[b], places=6)
+                self.assertGreater(bus.positions()["gripper.pos"], 51.0)
+
     def test_guides_move_independently_and_stop(self):
         bus = ArmSim(ROBOT, solver="kinematic", balance_mm=(300, 155))
         bus.step(0.5)
@@ -134,8 +148,8 @@ class ArmSimTest(unittest.TestCase):
             with self.subTest(solver=solver):
                 bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver=solver)
                 self.assertEqual((bus.closed, bus.dt), (True, dt))
-                # The crank, then a pin and a lug hinge per rod.
-                self.assertEqual(len(bus.dof), len(ARM.joints) + 9)
+                # Opposite jaw, crank, then a pin and a lug hinge per rod.
+                self.assertEqual(len(bus.dof), len(ARM.joints) + 10)
                 for _ in range(150):
                     bus.step()
                 self.assertAlmostEqual(bus.time, 150 * dt)
@@ -181,9 +195,9 @@ class ArmSimTest(unittest.TestCase):
                 q = model.joint_q.numpy()
                 q[1] = math.radians(90)  # both crossings clear the turret here
                 q[2] = fold
-                q[7] = q[1] - fold
-                q[8:12] = fold
-                q[12:] = -fold
+                angles = dict(zip(model.joint_label, q, strict=True))
+                for name, value in loop_q(ARM, angles).items():
+                    q[model.joint_label.index(name)] = value
                 model.joint_q.assign(q)
                 return model
 
@@ -192,10 +206,9 @@ class ArmSimTest(unittest.TestCase):
                 bus.step()
             q = bus.state.joint_q.numpy()
             self.assertAlmostEqual(math.degrees(q[2]), angle, delta=0.1)
-            self.assertAlmostEqual(q[7], q[1] - q[2], delta=0.001)
-            for pin, lug in zip(q[8:12], q[12:]):
-                self.assertAlmostEqual(pin, q[2], delta=0.001)
-                self.assertAlmostEqual(lug, -q[2], delta=0.001)
+            angles = {name: q[i] for name, i in bus.dof.items()}
+            for name, value in loop_q(ARM, angles).items():
+                self.assertAlmostEqual(angles[name], value, delta=0.001, msg=name)
             loads = bus.rod_forces
             arms = bus.levers()
             self.assertAlmostEqual(arms[inactive], 0, delta=0.0002)

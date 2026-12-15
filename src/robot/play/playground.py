@@ -123,10 +123,12 @@ class Playground:
         self.model, self.scratch = model, model.state()
         names = [label.split("/")[-1] for label in model.body_label]
         if self.cartesian:
-            self.hand, self.jaw = names.index("hand"), names.index("jaw")
+            self.hand = names.index("hand")
         self.tip = names.index(self.place.tip)
-        if self.place.fixed_tip:
-            self.fixed = names.index(self.place.fixed_tip[0])
+        if self.place.other_tip:
+            self.other = names.index(self.place.other_tip[0])
+            hinge = model.joint_child.numpy().tolist().index(self.other)
+            self.other_joint = int(model.joint_q_start.numpy()[hinge])
         self.body_q = state.body_q.numpy()
         self.targets = Targets(self.sample, self.hold)
 
@@ -143,6 +145,8 @@ class Playground:
                 swing = SPAN * (joint.range[1] - joint.range[0]) / 2
                 units = joint.centre + self.random.uniform(-swing, swing)
                 q[i] = joint.to_angle(units)
+            if self.place.other_tip:
+                q[self.other_joint] = q[self.robot.index["gripper"]]
             self.scratch.joint_q.assign(q)
             s = self.scratch
             newton.eval_fk(self.model, s.joint_q, s.joint_qd, s)
@@ -161,7 +165,8 @@ class Playground:
             from robot.robots.cartesian import lowest
 
             self.clearance = (
-                lowest(body_q[self.hand], body_q[self.jaw]) - self.scene.top
+                lowest(body_q[self.hand], body_q[self.tip], body_q[self.other])
+                - self.scene.top
             )
         tip = self.tip_at(body_q)
         self.trail.add(t, tip)
@@ -270,9 +275,9 @@ class Playground:
         # Either fingertip can be farthest from the pan axis.
         robot = self.body_q[: self.scene.robot_bodies, :3]
         tips = [self.tip_at(self.body_q)]
-        if self.place.fixed_tip:
+        if self.place.other_tip:
             tips.append(
-                point(self.body_q[self.fixed], np.array(self.place.fixed_tip[1]))
+                point(self.body_q[self.other], np.array(self.place.other_tip[1]))
             )
         extent = np.concatenate([robot, tips])
         show_reach("/model/play/reach", np.zeros(3), extent)

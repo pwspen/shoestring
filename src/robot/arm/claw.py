@@ -1,65 +1,82 @@
-"""Simulation-only claw. Keep each span convex so contacts follow the
-inside of the hook, including the space between the pad and the palm.
+"""Rigid simulation prototype. Build one open-web finger in the closed
+position and reflect it across the wrist centreline for the opposite jaw.
 """
 
 import manifold3d as mf
 
 from robot.arm.mesh import SEGMENTS, Mesh, surface
-from robot.arm.spec import Arm, Vec
+from robot.arm.spec import Arm
 
 
-def _disc(station: Vec, width: float) -> mf.Manifold:
-    x, y, radius = station
-    return mf.Manifold.cylinder(width, radius, radius, SEGMENTS, center=True).translate(
-        (x, y, 0)
+def _finger(arm: Arm) -> mf.Manifold:
+    c = arm.claw
+    tip = arm.claw_tip[0]
+    # Work in the plane of motion, with y=0 on the gripping face.
+    start, height = c.shoulder
+    root = mf.CrossSection.circle(c.pivot, SEGMENTS).translate((0, c.offset))
+    base = root + mf.CrossSection(
+        [
+            [
+                (0, c.offset - c.pivot),
+                (start, 0),
+                (start, height),
+                (0, c.offset + c.pivot),
+            ]
+        ]
     )
+    # Shallow V grooves leave flat lands all the way to the nose.
+    pitch = (tip - start) / c.teeth
+    edge = [(start, 0)]
+    for i in range(c.teeth):
+        x = start + (i + 0.5) * pitch
+        edge.extend([(x - c.groove, 0), (x, c.groove), (x + c.groove, 0)])
+    outline = base + mf.CrossSection(
+        [[*edge, (tip, 0), (tip, c.nose), (start, height)]]
+    )
+
+    # Cut slanted windows between the rails. Intersect the diagonal sides
+    # x = x0 + slope * (y - rail) with the taper of the outside rail.
+    taper = (height - c.nose) / (tip - start)
+
+    def outer(x: float) -> tuple[float, float]:
+        gap = (height - 2 * c.rail - taper * (x - start)) / (1 + taper * c.slope)
+        return x + c.slope * gap, c.rail + gap
+
+    windows = []
+    spacing = (tip - start - c.rail) / c.windows
+    for i in range(c.windows):
+        x = start + i * spacing
+        end = x + spacing - c.rib
+        windows.append([(x, c.rail), (end, c.rail), outer(end), outer(x)])
+    cut = mf.CrossSection(windows)
+    cut = cut.offset(-c.fillet).offset(c.fillet, quality=SEGMENTS)
+    profile = (
+        outline - cut - mf.CrossSection.circle(c.pin, SEGMENTS).translate((0, c.offset))
+    )
+    return profile.extrude(c.width).translate((0, -c.offset, -c.width / 2))
 
 
 def meshes(arm: Arm, body: str) -> list[Mesh]:
-    """Build both fingers in hinge coordinates, mirrored when closed."""
     c = arm.claw
-    fixed = body == "hand"
-    shapes = []
+    if body != "hand":
+        shape = _finger(arm)
+        if body == "opposite":
+            shape = shape.mirror((0, 1, 0))
+        return [surface(arm, "finger", shape)]
 
-    def add(shape: mf.Manifold, material: str = "petg") -> None:
-        if fixed:
-            shape = shape.mirror((0, 1, 0)).translate((c.palm, 0, 0))
-        shapes.append(surface(arm, material, shape))
-
-    pivot = (0.0, 0.0, c.pivot)
-    if fixed:
-        # A short housing with two cheeks straddling the moving finger.
-        length, _, height = c.housing
-        add(
-            mf.Manifold.cube(c.housing, center=True).translate(
-                (length / 2 - c.palm, 0, 0)
-            ),
-            "motor",
-        )
-        cheek = mf.Manifold.batch_hull(
-            [
-                _disc((length - c.palm, 0, c.pivot), c.cheek),
-                _disc(pivot, c.cheek),
-            ]
-        )
-        for sign in (-1, 1):
-            add(cheek.translate((0, 0, sign * (height - c.cheek) / 2)))
-        add(_disc((0, 0, c.pin), height + c.cheek), "aluminium")
-
-    root = _disc(c.root if fixed else pivot, c.width)
-    bend = _disc(c.bend, c.width)
-    hook = _disc(c.hook, c.width)
-    add(mf.Manifold.batch_hull([root, bend]))
-    add(mf.Manifold.batch_hull([bend, hook]))
-
-    # A flat seat all the way along the pad, with the free corner at the tip.
-    length, thickness, _ = c.pad
-    x = arm.claw_tip[0] - length / 2
-    seat = mf.Manifold.cube((length, thickness, c.width), center=True)
-    add(
-        mf.Manifold.batch_hull(
-            [hook, _disc(c.nose, c.width), seat.translate((x, 1.5 * thickness, 0))]
-        )
-    )
-    add(mf.Manifold.cube(c.pad, center=True).translate((x, thickness / 2, 0)), "carbon")
+    length, _, height = c.housing
+    housing = mf.Manifold.cube(c.housing, center=True).translate((length / 2, 0, 0))
+    shapes = [surface(arm, "motor", housing)]
+    # Cheeks straddle both fingers. The pins stay with the palm.
+    boss = mf.Manifold.cylinder(c.cheek, c.pivot, c.pivot, SEGMENTS, center=True)
+    pin = mf.Manifold.cylinder(height + c.cheek, c.pin, c.pin, SEGMENTS, center=True)
+    bosses = []
+    for sign in (-1, 1):
+        at = c.hinge(sign)
+        shapes.append(surface(arm, "aluminium", pin.translate(at)))
+        bosses.extend([boss.translate(at), boss.translate((length, at[1], 0))])
+    cheek = mf.Manifold.batch_hull(bosses)
+    for sign in (-1, 1):
+        z = sign * (height - c.cheek) / 2
+        shapes.append(surface(arm, "motor", cheek.translate((0, 0, z))))
     return shapes

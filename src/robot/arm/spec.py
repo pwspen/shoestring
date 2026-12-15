@@ -185,11 +185,19 @@ class Claw:
     cheek: float
     pivot: float
     pin: float
-    root: Vec
-    bend: Vec
-    hook: Vec
-    nose: Vec
-    pad: Vec
+    offset: float
+    shoulder: tuple[float, float]
+    nose: float
+    rail: float
+    rib: float
+    windows: int
+    slope: float
+    fillet: float
+    teeth: int
+    groove: float
+
+    def hinge(self, sign: int) -> Vec:
+        return (self.palm, sign * self.offset, 0.0)
 
 
 @dataclass(frozen=True)
@@ -275,7 +283,7 @@ class Arm:
     @property
     def claw_tip(self) -> Vec:
         length = self.links["hand"].length + self.links["jaw"].length
-        return (length - self.claw.palm, 0.0, 0.0)
+        return (length - self.claw.palm, -self.claw.offset, 0.0)
 
     @property
     def reach(self) -> float:
@@ -284,7 +292,8 @@ class Arm:
 
     @property
     def jaw_open(self) -> float:
-        return math.radians(self.joints[-1].range[1])
+        """Travel of one finger in radians, half the included angle."""
+        return math.radians(self.joints[-1].range[1]) / 2
 
 
 def _build(hint: Any, value: Any, where: str) -> Any:

@@ -129,7 +129,7 @@ class CartesianTest(unittest.TestCase):
                 if approach <= i < contact_end:
                     self.assertLess(abs(values["play/leader_mm"]), 1.0)
                 actual = (
-                    point(play.body_q[play.fixed], np.array(play.place.fixed_tip[1]))
+                    point(play.body_q[play.other], np.array(play.place.other_tip[1]))
                     + play.tip_at(play.body_q)
                 ) / 2
                 np.testing.assert_allclose(

@@ -95,7 +95,7 @@ the previous solution. It prioritizes clearance, then horizontal position
 and hand pitch, with a small preference for the direct posture. Wrist roll
 and jaw opening keep their direct mappings and forearm roll stays zero.
 Joint and crank stops can prevent a perfect match. The large arm uses its
-simulated claw meshes for clearance, including both pads and the housing.
+simulated claw meshes for clearance, including both ribbed fingers and the housing.
 The clearance excludes any attached payload.
 
 ## Direct joint mapping (`--leader`)

@@ -38,15 +38,20 @@ keeps them across Restart.
 
 ## Claw
 
-The simulated arm has a fixed hook on the palm and one hinged finger.
-The leader grip moves the jaw from pads together at 0% to 60° open at
-100%. The tips separate by 90 mm. Both count toward reach. Targets,
-speed and the optional weight follow the moving tip.
+The simulated claw has two mirrored fingers on separate pivots. Each
+finger has a tapered outer rail, diagonal ribs and a grooved gripping
+face. At 0% the flat lands meet along the 78 mm faces. At 100% each
+finger has swung out 30°, giving a 60° opening and 94 mm between tips.
+The grasp midpoint stays on the wrist axis. Both tips count toward
+reach. Targets, speed and the optional weight follow the `jaw` tip.
 
-The palm, tapered finger segments and pads contact props separately.
-A block fits through the open gap. Holding it depends on friction and
-the physics solver. The claw uses the existing hand and jaw mass estimates
-and closed reach. The CAD placeholders and mounting design are unchanged.
+Both fingers are rigid and each mesh contacts props. A 60 mm block fits
+through the open gap. Holding it depends on friction and the solver.
+The simulation splits the jaw mass and drive torque between the fingers.
+After each physics step it synchronizes their angles and speeds, weighted
+by inertia about each pin, then updates both poses. This approximates
+ideal coupling without modelling gears or rib flex. Closed reach and the
+CAD placeholders are unchanged.
 
 ## Fingertip weight
 
@@ -72,8 +77,8 @@ Once all eight blocks are off, press Restart on the dashboard for new towers.
 With [`--cartesian`](../robots/leader.md#table-relative-cartesian-control),
 the labels under both arms also show measured clearance above their
 respective planes in mm. The Other tab plots `play/leader_mm` and
-`play/arm_mm` together. These use the rigid leader handle assembly and both
-parts of the large claw, independent of the single tip used for scoring.
+`play/arm_mm` together. These use the rigid leader handle assembly and all
+three parts of the large claw, independent of the single tip used for scoring.
 
 With a physical leader, the twin shows the [leader's measured pose](../robots/leader.md)
 directly. Its reach includes the handle and trigger. The speed label tracks
@@ -90,7 +95,7 @@ download once on first use. Offline before then, `--play` runs without it.
 
 ## How it works
 
-Only the robot's `collide` bodies (the arm's forearm, carrier, hand and jaw)
+Only the robot's `collide` bodies (the arm's forearm, carrier, hand and both fingers)
 hit the props. They share collision group −1, so they never hit each other.
 
 By solver:

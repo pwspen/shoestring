@@ -9,9 +9,11 @@ No live driver yet; its motors' CAN and serial buses aren't built.
 # pyright: reportOptionalMemberAccess=false, reportAttributeAccessIssue=false
 
 import math
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
+import newton
 import numpy as np
+import warp as wp
 
 from robot.arm import balance, parts, spec
 from robot.arm.model import build, loop_q
@@ -26,9 +28,6 @@ from robot.robots.damping import (
 from robot.robots.robot import Actuator, Extra, Joint, Play, Robot
 from robot.sim import KP, SimBus
 
-if TYPE_CHECKING:
-    import newton
-
 ARM = spec.load()
 
 
@@ -37,13 +36,16 @@ def joints(arm: spec.Arm) -> tuple[Joint, ...]:
     out = []
     for j in arm.joints:
         motor = arm.motors[j.motor]
+        # The gripper spec is per included angle. Each hinge moves half
+        # that far, so the same horn travel takes twice the ratio.
+        ratio = j.ratio * (2 if j.name == "gripper" else 1)
         actuator = Actuator(
-            peak=motor.peak * j.ratio,
-            continuous=motor.continuous * j.ratio,
-            speed=motor.speed / j.ratio,
-            stiffness=arm.arm.series_stiffness * j.ratio**2 if j.series else None,
-            ratio=j.ratio,
-            counts=4096 / math.tau * j.ratio,
+            peak=motor.peak * ratio,
+            continuous=motor.continuous * ratio,
+            speed=motor.speed / ratio,
+            stiffness=arm.arm.series_stiffness * ratio**2 if j.series else None,
+            ratio=ratio,
+            counts=4096 / math.tau * ratio,
             coupled=j.coupled,
             plot_load=j.motor == "gim8108",
         )
@@ -59,7 +61,7 @@ def model(
     closed: bool = False,
     device: str = "cpu",
     extra: Extra | None = None,
-) -> "newton.Model":
+) -> newton.Model:
     return build(ARM, payload, closed, device, extra)
 
 
@@ -72,14 +74,30 @@ def limit_targets(goal: dict[str, float]) -> dict[str, float]:
 # On a bench-height pedestal, so the forearm can fold below the base, with
 # the table under the hand's reach at the range centres.
 PLAY = Play(
-    collide=("forearm", "carrier", "hand", "jaw"),
+    collide=("forearm", "carrier", "hand", "jaw", "opposite"),
     tip="jaw",
     tip_at=ARM.claw_tip,
-    fixed_tip=("hand", (ARM.claw.palm + ARM.claw_tip[0], 0.0, 0.0)),
+    other_tip=("opposite", (ARM.claw_tip[0], ARM.claw.offset, 0.0)),
     floor=-0.75,
     table=(0.8, 0.0, -0.35),
     twin=(0.0, -0.7, 0.0),  # level with the base, to its right
 )
+
+
+@wp.kernel
+def _synchronize(
+    q: wp.array[float], qd: wp.array[float], a: int, b: int, limit: float, weight: float
+):
+    # Project both solver results onto the common travel coordinate.
+    angle = wp.lerp(q[b], q[a], weight)
+    speed = wp.lerp(qd[b], qd[a], weight)
+    if (angle <= 0.0 and speed < 0.0) or (angle >= limit and speed > 0.0):
+        speed = 0.0
+    angle = wp.clamp(angle, 0.0, limit)
+    q[a] = angle
+    q[b] = angle
+    qd[a] = speed
+    qd[b] = speed
 
 
 class ArmSim(SimBus):
@@ -108,6 +126,21 @@ class ArmSim(SimBus):
             self.set_balance(*balance_mm)
         self._crank_torque = 0.0
         if not self.kinematic:
+            m = self.model
+            fingers = [self.dof["gripper"], self.dof["opposite"]]
+            mask = np.zeros(m.joint_count, dtype=bool)
+            mask[fingers] = True
+            self.finger_mask = wp.array(mask, dtype=wp.bool, device=self.device)
+            # Normally equal. A test weight at one tip adds rotational inertia
+            # about its pin, so give that side its share of the momentum.
+            bodies = m.joint_child.numpy()[fingers]
+            inertia = (
+                m.joint_armature.numpy()[fingers] + m.body_inertia.numpy()[bodies, 2, 2]
+            )
+            inertia += m.body_mass.numpy()[bodies] * (
+                m.body_com.numpy()[bodies, :2] ** 2
+            ).sum(axis=1)
+            self.jaw_weight = float(inertia[0] / inertia.sum())
             self.inertia = Inertia(self.arm, self.model, closed=self.closed)
             drives = self.actuators[:3]
             self.motion = CommandMotion(np.array([a.speed for a in drives]))
@@ -137,6 +170,23 @@ class ArmSim(SimBus):
         self.lift_slide.advance(dt)
         self.crank_slide.advance(dt)
         super().step(dt)
+        if not self.kinematic:
+            q, qd = self.state.joint_q, self.state.joint_qd
+            wp.launch(
+                _synchronize,
+                dim=1,
+                inputs=[
+                    q,
+                    qd,
+                    self.dof["gripper"],
+                    self.dof["opposite"],
+                    self.arm.jaw_open,
+                    self.jaw_weight,
+                ],
+                device=self.device,
+            )
+            # Refresh only the fingers. Preserve the solver's rods and props.
+            newton.eval_fk(self.model, q, qd, self.state, joint_mask=self.finger_mask)
 
     def _angles(self, q: np.ndarray) -> tuple[float, float]:
         lift = float(q[self.dof["shoulder_lift"]])
@@ -197,6 +247,8 @@ class ArmSim(SimBus):
         """Every hinge's torque: the motors, the gravity springs, the rod drive."""
         q = self.state.joint_q.numpy()
         tau = super()._joint_forces(motors)
+        grip = self.dof["gripper"]
+        tau[grip] = tau[self.dof["opposite"]] = motors[grip] / 2
         lift, elbow = self.dof["shoulder_lift"], self.dof["elbow_flex"]
         elevation, angle = self._angles(q)
         tau[lift] += self.lift_slide.pull(elevation).torque

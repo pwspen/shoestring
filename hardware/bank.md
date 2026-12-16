@@ -3,19 +3,18 @@
 The default arm carries the mixed eight-station bank as an unloaded fit
 reference. `uv run main cad` includes it in the forearm component and writes
 the fit pack beside the arm outputs under `bank/`. The simulator shows the
-same open bank at mid stroke. The nose sits 70 mm behind the elbow along
+same open bank at mid stroke. The nose sits 75 mm behind the elbow along
 forearm −X, with station 1 on +Z. It turns with forearm roll. The full-stroke
 clearance check reserves a cylinder around the open assembly.
 
 Set `enabled = false` under `[bank]` in `src/robot/arm/arm.toml` for the
 bare arm. Standalone generation works with either setting.
 
-The current solid roll shaft and plug block these lines. The gap to the
-drive is reserved for a future hollow roll interface. No physical mount
-or through-routing is modeled. The existing wrist drives, joint controls,
-purchase quantities and simulated mass and balance remain unchanged.
-SolidCraft assigns default density to the reference bodies, so its total
-mass includes placeholder volumes. Do not use it to size the springs.
+A proposed aluminium flange connects the nose to the rotating rear clamp.
+The solid shaft, clamp and plug still block the lines. The mount is a fit
+study. The existing wrist drives, joint controls, purchase quantities and
+simulated bank load remain unchanged. Use the estimate in `fit.md` for
+comparison. SolidCraft assigns placeholder densities to the reference bodies.
 
 ## Generate and inspect
 
@@ -49,7 +48,7 @@ Open `open.glb` to see the mid-stroke assembly. Gold parts are drums, springs
 and line. Violet cylinders reserve a cable route.
 `relaxed.glb` and `loaded.glb` show all channels at the travel limits.
 `service.glb` shows the relaxed bank with the board and Hall chips lifted
-30 mm along Z and the cables removed.
+30 mm along Z and the cables and board screws removed.
 GLB coordinates are metres. STLs and the SolidCraft command script `bank.json`
 use mm. In a new SolidCraft design run the script as a batch. The script uses
 spring and drum root envelopes and straight line segments. The mesh views add coils, the wrapped
@@ -61,8 +60,8 @@ schematic. None of the displayed masses represent a weighed assembly.
 Z increases from the tube entrance toward the PCB. The nose carries the
 spring and stop loads. The rails seat in blind angled sockets in the nose and
 rear retainer. The retainer carries the rear stops independently of the PCB.
-Use one Ø4.5 hole per station on a 71 mm bolt circle and Ø34 passage as provisional
-roll interface datums. Nothing may project into the existing fork clearance.
+Use one Ø4.5 hole per station on a 77 mm bolt circle, a third of a station
+ahead of each fork. The nose has a Ø34 opening.
 The 2 mm lines enter on a 14.5 mm radius through one row of 625 idlers.
 
 The elbow-facing plate ends just outside the inclined spring seats. Its
@@ -74,10 +73,15 @@ a fit allowance. Check plate stiffness and seat strength before loading.
 
 Each cartridge has one 5/16 inch OD × 0.065 inch wall tube, two short lands
 in a relieved sliding bore, and a concentric compression spring. The motor
-case bears against the flat on the slide. The Ø10 stalk carries a Ø8 × 8
+case seats on a ledge between the end walls of a printed pocket. The Ø10 stalk carries a Ø8 × 8
 axial magnet through the rear PCB midplane at half stroke. The Hall chip
 centre is 9 mm away tangentially. Keep the cable away from the magnet
 and measure the field with neighbouring motors powered.
+
+The retainer carries a guide around the stalk with 0.25 mm nominal
+tangential clearance per side and radial relief. At 16 mm offset it
+begins to take twist at about 0.9° with a centred rail. Check drag,
+wear and stalk bending. Guide contact can bias the force reading.
 
 For service, unload the lines and let the slides rest at the rear stops.
 Disconnect and clear the leads, remove the board screws
@@ -93,8 +97,8 @@ on the board have yet to be designed.
 
 | Stations | Nose / rear Ø mm | Clearance envelope | Rail tilt | Rail cut | Adjacent gap |
 |---|---|---|---:|---:|---:|
-| 8 | 114 / 185 | Ø190 × 140 mm | 20° | 116.55 mm | 1.19 mm |
-| 7 | 116 / 173 | Ø178 × 140 mm | 15.5° | 113.85 mm | 1.39 mm |
+| 8 | 114 / 185 | Ø190 × 138 mm | 20° | 112.42 mm | 1.19 mm |
+| 7 | 114 / 179 | Ø184 × 138 mm | 17.5° | 110.85 mm | 3.26 mm |
 
 For each count, combine the maximum lip diameter (25 mm pitch) with
 the widest winding (20 mm pitch) in every station. Follow the fixed
@@ -128,15 +132,63 @@ against the idler, fork and groove at both stops and three winding positions.
 The 0.21 mm flank relief allows angled departure. Test for crossover,
 rubbing and line retention.
 
-The external screens use a cylinder 70 mm behind the elbow. They check the
-existing elbow rods, upper arm, fork, bridge, folded frame and balance hardware
-at the model's permitted angles. The nearest fork surface is only about 3 mm
-away axially. Fasteners, connector bends, structural deflection, dynamics and
-the future hollow bearing stack still need verification.
+## Attachment and access
+
+The bank must follow roll. Bolting the nose to a squared-off stationary
+fork would lock that motion. Leave the fork profile alone. The flange face
+is perpendicular to the forearm, 75 mm aft of the pivot. Trial assembly order
+with the arm supported and all springs removed follows.
+
+1. Fit the Ø30 spigot of `flange-fit` through the provisional Ø31 openings
+   in the driven pulley and spring cassette. Seat on the Ø14 rear register.
+   The 47 mm projection includes a 5 mm flange. Four M4 × 50 screws on a
+   16 mm square sit in 4 mm recesses and engage 7 mm into the clamp.
+   The CAD shanks stop at the hub face. Check actual thread depth and runout.
+2. Install the 625 wheel and pin in each fork, then secure the feet with
+   two M3 × 8 screws from the recessed side of the nose before fitting
+   the flange. Fit one M4 × 10 per station through the nose into the
+   flange. Check tool access before fitting any cartridges.
+3. Seat M4 ties in the angled recesses before closing the stack. They
+   pass through the tubes. The nut models show across-corner envelopes.
+   Use the under-head cut in `fit.md`. Check tool clearance, locking,
+   thread runout, socket depth and tube seating without crushing the prints.
+   The PCB comes last, with one M3 × 8 per station. Printed M3 pilots
+   are Ø2.5 for trial tapping. Check pullout before relying on threads.
+
+The full-roll screen uses the actual Ø185 × 138 mm outer cylinder on
+the eight, with 2.5 mm radial reserve to the Ø190 packaging target.
+The nose clears the fork by 7.95 mm axially and the flange by 2.95 mm.
+The closest sampled gap to balance hardware is 3.88 mm. Check deflection,
+leads and tolerance accumulation. The 0.5 mm radial gap around the spigot
+needs a concentric drive and a way to transfer spring torque to the output.
+That coupling, the hollow tendon path and clamp bending capacity remain
+open. The flange STL is a gauge for a proposed metal part.
+
+## Above or below the elbow
+
+The default eight adds an estimated 1.48 kg including its mount. The
+mid-stroke centre lies 132 mm aft on the roll axis. The estimate uses
+the 55 g servo, 5 g bearing, 10 g spring estimate, modeled metal volumes,
+70% solid PETG, bare FR4 and magnet densities, plus 150 g distributed
+like the assembly for adapters, electronics and wiring. Screw envelopes
+approximate the threads. Reweigh and retune before using this in dynamics.
+
+`fit.md` gives added inertia with other joints held. Translate only the
+bank from 135 mm above to 135 mm below, keeping the wrist and rods fixed.
+At 90° lift and 90° fold this cuts the shoulder contribution from 0.648
+to 0.240 kg·m². The elbow contribution stays near 0.058 kg·m² because
+its radius hardly changes. At 90° lift and 150° fold the lower location
+raises pan inertia by about 0.046 kg·m². With the forearm horizontal,
+either placement adds about 1.92 N·m of rearward gravity moment at
+the elbow. Vertical placement changes that moment in tilted poses.
+
+Keep the bank above. At 45° flexion the lower nose intersects the upper
+tube even at zero roll. The rod and balance screens also fail. A lower
+installation would need a new load path and routing to the roll axis.
 
 ## First fit test
 
-1. Print one each of `test-nose`, `test-retainer`, `test-pcb`, `slide`, `fork`,
+1. Print one each of `test-nose`, `test-retainer`, `test-pcb`, `slide`, `keeper`, `fork`,
    `idler` and a drum such as `drum-20mm`. Each STL contains one solid.
    Use supports for the fork, slide, boss overhangs and relieved sockets.
    The full-size nose, retainer and board template can wait. A board template is a
@@ -151,10 +203,13 @@ the future hollow bearing stack still need verification.
    Confirm full support, both stops and free magnet passage.
    With the carriage relaxed, check that the board template slides
    straight off parallel to the tube.
-3. Check the loose servo, spline position, idler, lead exit and cable bend
-   against the templates. The 625 fits the idler, with a nominal 5 mm axle.
-   Use the assembly GLBs as a positioning reference. The fork feet and servo
-   land need external fixturing. The drum has a clearance pilot only.
+3. On the loose cartridge, drop the servo in from the keeper side before
+   fitting the drum. Seat it against the line-side shoulder, with the
+   spline near the rear. The C047 case has no projecting mounting ears.
+   Allow 0.2 mm per side between returns, 0.4 mm axial play and 0.2 mm
+   under the keeper. Secure the keeper with two M3 × 12 screws. Verify
+   the case, leads, connector and tool access. Remove the cartridge
+   before replacing the servo. The drum has a clearance pilot only.
 4. On a retained bench fixture, compare slow pull and release with the force
    applied along the rail and then at the drum's line of action. At equal
    displacement, half the load/unload difference estimates sliding drag.
@@ -170,8 +225,7 @@ preload or against a stop, the Hall position cannot resolve tension. Confirm
 the allowable working deflection, end conditions and fatigue life separately.
 
 Do not power or load these prints as an assembled drive. The gearcase is a
-45.2 × 24.7 × 35 envelope with estimated 12.35 mm shaft setback. Mount ears,
-horn adapter, radial bearing support, anti-rotation key, physical attachment
-of the fork, angled tie seats, wiring service loops and board layout are
-unresolved. The guide must take twist loads before the stalk touches the PCB.
-The Ø5 cable corridor does not establish connector clearance.
+45.2 × 24.7 × 35 envelope with estimated 12.35 mm shaft setback. Verify the
+horn adapter, bearing support, pin retention, printed threads, angled
+tie seats, wiring service loops and board layout. The Ø5 cable corridor
+does not establish connector clearance.

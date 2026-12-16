@@ -89,9 +89,11 @@ A 110 mm finished A bolt would overlap the B rod by 1.77 mm. Check the
 assembled stack for at least two exposed pitches and sweep both ends.
 The nominal lengths leave only 0.3 mm beyond that engagement allowance.
 
-The two fork ears carry the [elbow stops](balance.md). Two M3 ties
-through the centre web pick up the inside dogs. Keep this web solid.
-The tie sleeves and low-profile end hardware need verification at assembly.
+The [tapered upper ears](roll.md#rear-servo-study) have no physical elbow
+stops. The default moving fork omits the dog holes and ties. The simulator
+retains virtual travel limits. Resolve mechanical overtravel before use.
+The alternate stopped design requires both `elbow_stops = true` and a
+516.6 mm upper tube.
 
 ## Buying and assembly
 
@@ -203,7 +205,7 @@ through travel.
 | A eye to base over lift travel | 3.40 |
 | B eye to turret side | 1.80 |
 | Fork to fixed ear | 1.60 |
-| Fork to elbow clamp hardware | 7.00 |
+| Fork to elbow clamp hardware | 1.93 |
 | Rod to elbow axle ends | 2.38 |
 | Servo body to forearm tube | 2.05 |
 | B rod to turret side | 1.20 |

@@ -175,6 +175,16 @@ class Layout:
     def seat(self):
         return self.along(self.u, self.bank.seat * 1000)
 
+    @property
+    def rail_ends(self):
+        return self.seat - 6, self.along(self.u, self.bank.rear_plate * 1000 - 1)
+
+    @property
+    def tie_seats(self):
+        return self.along(self.u, 5.2), self.along(
+            self.u, self.bank.rear_plate * 1000 + 1
+        )
+
     def slider(self, travel):
         return self.seat + self.relaxed - travel
 

@@ -180,13 +180,14 @@ class RearPack:
     setback: float
     length: float
     radius: float
+    below: bool = False
 
     @classmethod
     def configured(cls, arm: Arm):
         if not arm.bank.enabled:
             return None
         b = arm.bank_model.layout.bank
-        return cls(b.setback, b.length, b.diameter / 2)
+        return cls(b.setback, b.length, b.diameter / 2 - b.radial_reserve)
 
     def fork_gap(self, arm: Arm):
         """Axial separation from the rearmost fork hardware, mm."""
@@ -202,7 +203,10 @@ class RearPack:
     def envelope(self, arm: Arm):
         return (
             "bank",
-            complex(-self.setback - self.length / 2, arm.links["elbow_hub"].end[2]),
+            complex(
+                -self.setback - self.length / 2,
+                (-1 if self.below else 1) * arm.links["elbow_hub"].end[2],
+            ),
             self.length / 2,
             self.radius,
         )

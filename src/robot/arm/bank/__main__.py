@@ -8,7 +8,7 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from robot.arm import spec
-from robot.arm.bank import check, export, frame
+from robot.arm.bank import check, export, frame, inertia
 
 
 def calibration(l):
@@ -80,7 +80,7 @@ def generate(arm, root, diameters: list[float] | None = None):
         writer.writerows(rows)
     summary = folder / "fit.md"
     force = l.spring.rate * (b.stroke + b.preload_travel)
-    rail = l.along(l.u, 1000 * b.rear_plate + 1) - l.seat + 8
+    rail = l.rail_ends[1] - l.rail_ends[0]
     moment = math.hypot(l.u, l.v) * 60 / 1000
     lines = [
         f"# {b.count} actuators at {l.step:g}° spacing",
@@ -121,9 +121,17 @@ def generate(arm, root, diameters: list[float] | None = None):
         "",
         *[f"- {name} {v:.2f}" for name, v in selected.margins.items()],
         "",
+        "## Trial fasteners, verify fit before purchase",
+        "",
+        f"- {2 * b.count} M3 × 12 keeper, {2 * b.count} M3 × 8 idler feet, {b.count} M3 × 8 board",
+        f"- {b.count} M4 rail ties cut to {l.tie_seats[1] - l.tie_seats[0] + 4.6:.2f} mm under head with standard nuts",
+        f"- {b.count} M4 × 10 nose to flange, four M4 × 50 flange to hub",
+        "",
         "## Existing arm separation screens in mm",
         "",
         *[f"- {name} {v:.2f}" for name, v in clear.items()],
+        "",
+        *inertia.report(arm.bank_model),
         "",
         "See bank.md before printing. Negative margins block installation.",
     ]

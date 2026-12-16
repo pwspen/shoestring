@@ -41,7 +41,7 @@ class ModelTest(unittest.TestCase):
             set(model.shape_body.numpy()[tags]), {model.body_label.index("forearm")}
         )
         vertices = np.vstack([model.shape_source[i].vertices for i in tags])
-        self.assertAlmostEqual(vertices[:, 0].max(), -ARM.bank.setback)
+        self.assertAlmostEqual(vertices[:, 0].max(), -0.028)
         np.testing.assert_allclose(
             np.ptp(vertices[:, 1:], axis=0), [0.185, 0.185], atol=1e-6
         )

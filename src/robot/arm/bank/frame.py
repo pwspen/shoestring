@@ -55,12 +55,16 @@ def frame(l: Layout, *, single=False):
             body.pin(at(l.point(x, y, z)), r, depth, f"{label} {i + 1}", axis, cut)
 
         front.pin(
-            at((b.bolt_circle * 500, 0, -1)),
+            at(spin((b.bolt_circle * 500, 0, -1), l.step / 3)),
             FLANGE_HOLE,
             FRONT + 2,
             f"flange {i + 1}",
             cut=True,
         )
+        for side in (-1, 1):
+            foot = at((l.exit + l.idler, side * 6.25, -1))
+            front.pin(foot, 1.7, FRONT + 2, f"fork hole {i} {side}", cut=True)
+            front.pin(foot, 3, 4.2, f"recess {i} {side}", cut=True)
         start = l.along(u, 3.5)
         drill(front, "seat", u, v, start, SEAT_RADIUS, l.seat - start, cut=False)
         # The rail sleeve itself bottoms out on this shoulder before coil bind.
@@ -75,9 +79,16 @@ def frame(l: Layout, *, single=False):
             cut=False,
         )
         drill(
-            front, "rail", u, v, l.seat - 8, l.rail_diameter / 2 + 0.12, l.relaxed + 10
+            front,
+            "rail",
+            u,
+            v,
+            l.rail_ends[0],
+            l.rail_diameter / 2 + 0.12,
+            l.relaxed + 10,
         )
         drill(front, "tie", u, v, start - 6, 2.2, l.seat - start + 7)
+        drill(front, "tie seat", u, v, l.tie_seats[0] - 10, 3.8, 10)
         # A steep rail can put the outer stop lip beyond the plate rim.
         # Inscribe the boss at its farthest section, inside the retainer rim.
         stop = l.slider(0) + SLEEVE
@@ -93,12 +104,26 @@ def frame(l: Layout, *, single=False):
             last - stop,
             cut=False,
         )
-        tip = l.along(u, rear + 1)
+        tip = l.rail_ends[1]
         drill(
             support, "rail", u, v, stop - 1, l.rail_diameter / 2 + 0.12, tip - stop + 1
         )
         drill(support, "tie", u, v, stop, 2.2, tip - stop + 10)
-        drill(support, "magnet window", l.stalk, v, l.along(l.stalk, rear - 4), 6, 22)
+        drill(support, "nut seat", u, v, l.tie_seats[1], 4.5, 10)
+        # The smooth stalk doubles as the torque key. Relieve radially so
+        # only rotation about the rail takes up the tangential clearance.
+        guide = l.along(l.stalk, rear - 8)
+        drill(support, "guide", l.stalk, v, guide, 7.5, 10, cut=False)
+        for j, shift in enumerate((0, -0.8, 0.8)):
+            drill(
+                support,
+                f"keyway {j}",
+                l.stalk + shift,
+                v,
+                guide - 1,
+                5 + b.guide_gap * 1000,
+                22,
+            )
         # Vertical openings follow the projection of the exposed tip during
         # straight axial removal. Leave the chip on the tangential side.
         x = l.point(l.stalk, v, l.along(l.stalk, zpcb))[0]
@@ -112,9 +137,9 @@ def frame(l: Layout, *, single=False):
                 body,
                 "lead",
                 *l.wire,
-                l.along(l.wire[0], rear - 4),
+                l.along(l.wire[0], rear - 13),
                 b.wire_diameter * 500 + 1,
-                22,
+                35,
             )
         # Board screws and spacers are attached to the retainer.
         xy = at((70, 14, 0))[:2]
@@ -126,6 +151,10 @@ def frame(l: Layout, *, single=False):
         )
         for body in [support, pcb]:
             body.pin(
-                (*xy, rear - 1), 1.7, zpcb - rear + 3, f"board bolt {i + 1}", cut=True
+                (*xy, rear - 1),
+                1.7 if body is pcb else 1.25,
+                zpcb - rear + 3,
+                f"board bolt {i + 1}",
+                cut=True,
             )
     return [front, support, pcb]

@@ -36,7 +36,7 @@ class CadTest(unittest.TestCase):
         bodies, hinges = cad.assembly(ARM)
         self.assertEqual(
             out["expect"]["bodies"],
-            sum(map(len, bodies.values())) + 2 + 3 + 15 * ARM.bank.count,
+            sum(map(len, bodies.values())) + 2 + 8 + 24 * ARM.bank.count,
         )
         # The plate and the lime floor cross, 1 m out from the base centre each way.
         floor = [
@@ -113,14 +113,14 @@ class CadTest(unittest.TestCase):
         )
         self.assertEqual(move["angle"], -90)
         self.assertEqual(move["axis"], [0, 1, 0])
-        self.assertEqual(move["translate"], [440, 0, 259.85])
+        self.assertEqual(move["translate"], [435, 0, 259.85])
         members = next(
             p["bodies"]
             for p in params(ARM, "component.move_bodies")
             if p["component"] == "forearm"
         )
         refs = move["bodies"]
-        self.assertEqual(len(set(refs)), 123)
+        self.assertEqual(len(set(refs)), 200)
         self.assertNotIn("Cover", refs)
         self.assertTrue(set(refs) <= set(members))
         for name in ("Board", "Nose", "STS3215 (8)", "Winder_08", "Tendon_08"):
@@ -148,7 +148,7 @@ class CadTest(unittest.TestCase):
             self.assertLess(cut["base"][1], -19.05)
             self.assertGreater(cut["base"][1] + cut["height"], 19.05)
         upper = [cut["base"][0] for cut in cuts if cut["targets"] == ["upper_arm.tube"]]
-        self.assertCountEqual(upper, [-24, 24, 42, 474.6, 456.6, 438.6])
+        self.assertCountEqual(upper, [-24, 24, 42, 483, 465, 447])
 
     def test_sheet_sketch_lands_on_the_part(self):
         out = cad.script(ARM)
@@ -318,13 +318,14 @@ class CadTest(unittest.TestCase):
             self.assertNotIn("ear_disc", names)
             self.assertIn("tube_jig", names)
             self.assertIn("shoulder_jig", names)
+            self.assertIn("elbow_jig", names)
             self.assertIn("turret_u", names)
             text = (Path(tmp) / "fork_ear.dxf").read_text()
             tapped = (Path(tmp) / "fork_ear_tapped.dxf").read_text()
             for ear, count in ((text, 0), (tapped, 4)):
                 self.assertEqual(ear.count("\nCIRCLE\n8\nTAP\n"), count)
                 self.assertEqual(ear.count("\n40\n3.3000\n"), 2)
-                self.assertEqual(ear.count("\n40\n1.7000\n"), 6 - count)
+                self.assertEqual(ear.count("\n40\n1.7000\n"), 4 - count)
                 # Two four-sided tab slots in addition to the perimeter.
                 profile = parts.sheets(ARM)["fork_ear"][1]
                 edges = sum(seg[0] == "line" for seg in profile.segments())
@@ -336,7 +337,8 @@ class CadTest(unittest.TestCase):
             "drill both ends to 5 mm then tap M6 × 1 (one RH, one LH) | 4 |",
             bom,
         )
-        self.assertIn("upper_arm tube, 516.6 mm", bom)
+        self.assertIn("upper_arm tube, 537 mm", bom)
+        self.assertNotIn("fork stops", bom)
         self.assertNotIn("blade", bom)
         self.assertIn("| elbow_ear | 2 |", bom)
         self.assertIn("| fork_ear_tapped | 1 |", bom)

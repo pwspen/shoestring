@@ -20,7 +20,11 @@ class RearTest(unittest.TestCase):
         self.assertEqual(BASE.joints[BASE.index["elbow_flex"]].range, (15, 182))
         self.assertEqual(BASE.links["forearm"].end, ARM.links["forearm"].end)
         self.assertFalse(hubs.arm_stops(ARM)[1])
-        self.assertTrue(hubs.arm_stops(BASE)[1])
+        self.assertFalse(hubs.arm_stops(BASE)[1])
+        self.assertEqual(
+            hubs.elbow_sheet(BASE, hubs.layout(BASE)),
+            hubs.elbow_sheet(ARM, hubs.layout(ARM)),
+        )
         tube = bodies["forearm"][0]
         self.assertAlmostEqual(tube.at[0] - tube.size[2] / 2, -ARM.rear.tail)
         self.assertAlmostEqual(
@@ -57,7 +61,7 @@ class RearTest(unittest.TestCase):
         self.assertGreater(gaps["core to upper arm"], 2.6)
         self.assertGreater(gaps["fork to elbow clamp"], 1.9)
         # Copying the wrist jig's 9 mm inset puts the nyloc in the fork.
-        close = replace(BASE, rear=replace(BASE.rear, first_bolt=0.015))
+        close = replace(BASE, arm=replace(BASE.arm, first_bolt=0.015))
         self.assertLess(clearance.sweep(rear.layout(close))["fork to elbow clamp"], 0)
 
     def test_packaging_and_roll(self):

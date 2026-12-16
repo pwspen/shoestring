@@ -29,7 +29,7 @@ peak torque limits only. They say nothing about allowable duration.
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|
 | Neutral | Unassisted | Rated | 0.4312 | 0.3568 | 0.0920 | 0.0228 | 0.0096 | 0.0000 | 0.0000 |
 | Neutral | Unassisted | Brief | 0.5104 | 0.5104 | 0.5104 | 0.5104 | 0.5104 | 0.5104 | 0.5080 |
-| Neutral | Fixed | Rated | 0.5104 | 0.5104 | 0.5104 | 0.2580 | 0.1440 | 0.0352 | 0.0080 |
+| Neutral | Fixed | Rated | 0.5104 | 0.5104 | 0.5104 | 0.2580 | 0.1444 | 0.0352 | 0.0080 |
 | Neutral | Fixed | Brief | 0.5104 | 0.5104 | 0.5104 | 0.5104 | 0.5104 | 0.5104 | 0.5104 |
 | Neutral | Active | Rated | 0.5104 | 0.5104 | 0.5104 | 0.5104 | 0.2280 | 0.0796 | 0.0244 |
 | Neutral | Active | Brief | 0.5104 | 0.5104 | 0.5104 | 0.5104 | 0.5104 | 0.5104 | 0.5104 |
@@ -37,7 +37,7 @@ peak torque limits only. They say nothing about allowable duration.
 | Downward | Unassisted | Brief | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.3184 |
 | Downward | Fixed | Rated | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.0956 | 0.0368 |
 | Downward | Fixed | Brief | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.3184 |
-| Downward | Active | Rated | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.1848 | 0.0756 |
+| Downward | Active | Rated | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.1852 | 0.0756 |
 | Downward | Active | Brief | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.3184 |
 <!-- end -->
 
@@ -79,12 +79,12 @@ the effects of slide motion on inertia.
 <!-- benchmark reach -->
 | Layout | Forward / height m | Fixed rated | Short rated | Active rated | Active brief | Rated limit |
 |---|---:|---:|---:|---:|---:|---|
-| Rear | 0.600 / 0.300 | 1.490 | 1.688 | 1.688 | 4.249 | Wrist pitch |
-| Rear | 1.100 / 0.300 | 1.230 | 1.376 | 1.376 | 3.643 | Wrist pitch |
-| Rear | 1.161 / 0.391 | 1.162 | 1.301 | 1.301 | 3.542 | Wrist pitch |
-| Standard | 0.600 / 0.300 | 1.320 | 1.539 | 1.595 | 4.062 | Crank |
-| Standard | 1.100 / 0.300 | 1.085 | 1.262 | 1.309 | 3.491 | Crank |
-| Standard | 1.161 / 0.409 | 1.031 | 1.176 | 1.214 | 3.410 | Crank |
+| Rear | 0.600 / 0.300 | 1.491 | 1.688 | 1.688 | 4.250 | Wrist pitch |
+| Rear | 1.100 / 0.300 | 1.231 | 1.376 | 1.376 | 3.644 | Wrist pitch |
+| Rear | 1.161 / 0.391 | 1.163 | 1.301 | 1.301 | 3.542 | Wrist pitch |
+| Standard | 0.600 / 0.300 | 1.320 | 1.539 | 1.596 | 4.063 | Crank |
+| Standard | 1.100 / 0.300 | 1.085 | 1.263 | 1.310 | 3.492 | Crank |
+| Standard | 1.161 / 0.409 | 1.031 | 1.177 | 1.214 | 3.411 | Crank |
 <!-- end -->
 
 ### Force, acceleration and balance
@@ -129,12 +129,12 @@ Lower is better for that column.
 <!-- benchmark sizing -->
 | Trial | Eye mm / ° | Rate N/m / cable mm | Low / high N·m | Rod gap mm | Peak N / screw N·m | Neutral 1.5 kg | Down 2 kg | With reserve | Empty N |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Current | 38.0 / 46.50 | 1661.4 / 530.3 | 1.205 / 2.475 | 4.23 | 176 / 0.257 | 0.2280 | 0.1848 | 0.1380 | 1.82 |
-| Previous | 38.0 / 46.50 | 553.8 / 452.9 | 1.949 / 2.271 | 4.23 | 107 / 0.157 | 0.1752 | 0.1072 | 0.0704 | 1.66 |
-| Longer eye | 47.5 / 46.50 | 553.8 / 452.9 | 2.438 / 2.812 | -0.73 | 111 / 0.163 | Excluded | — | — | — |
-| Longer + rephased | 47.5 / 31.00 | 553.8 / 452.9 | 3.028 / 3.566 | 10.99 | 114 / 0.169 | 0.2280 | 0.1920 | 0.1120 | 2.76 |
-| Rate only | 38.0 / 46.50 | 830.7 / 452.9 | 2.796 / 3.287 | 4.23 | 157 / 0.229 | 0.2280 | 0.2340 | 0.1616 | 3.21 |
-| Current + rephased | 38.0 / 23.25 | 1661.4 / 530.3 | 2.323 / 3.914 | 18.63 | 186 / 0.273 | 0.2280 | 0.3184 | 0.1868 | 2.34 |
+| Current | 38.0 / 46.43 | 1661.4 / 530.3 | 1.208 / 2.480 | 4.27 | 176 / 0.257 | 0.2280 | 0.1852 | 0.1380 | 1.79 |
+| Previous | 38.0 / 46.43 | 553.8 / 452.9 | 1.952 / 2.274 | 4.27 | 107 / 0.157 | 0.1752 | 0.1076 | 0.0704 | 1.64 |
+| Longer eye | 47.5 / 46.43 | 553.8 / 452.9 | 2.441 / 2.816 | -0.68 | 112 / 0.163 | Excluded | — | — | — |
+| Longer + rephased | 47.5 / 30.95 | 553.8 / 452.9 | 3.030 / 3.568 | 11.03 | 114 / 0.169 | 0.2280 | 0.1920 | 0.1120 | 2.76 |
+| Rate only | 38.0 / 46.43 | 830.7 / 452.9 | 2.799 / 3.291 | 4.27 | 157 / 0.229 | 0.2280 | 0.2340 | 0.1616 | 3.22 |
+| Current + rephased | 38.0 / 23.21 | 1661.4 / 530.3 | 2.324 / 3.916 | 18.65 | 186 / 0.273 | 0.2280 | 0.3184 | 0.1868 | 2.33 |
 <!-- end -->
 
 Current triples the previous rate and adds 77.42 mm of cable to limit
@@ -176,9 +176,9 @@ range in 1° steps with a neutral wrist, ignoring collisions and cable friction.
 <!-- benchmark springs -->
 | Layout | Post mm | Rates N/m | Cables mm | Crank eye ° | Worst residual N·m |
 |---|---:|---:|---:|---:|---:|
-| Standard | 135 | 1110.000 / 1661.400 | 454.330 / 530.280 | 46.50 | 0.075 / 0.866 |
-| Rear as drawn | 135 | 1110.000 / 1661.400 | 454.330 / 530.280 | 46.50 | 1.211 / 1.572 |
-| Rear retuned | 135 | 987.697 / 372.827 | 455.222 / 459.872 | 55.29 | 0.067 / 0.003 |
+| Standard | 135 | 1105.000 / 1661.400 | 454.330 / 530.280 | 46.43 | 0.075 / 0.869 |
+| Rear as drawn | 135 | 1105.000 / 1661.400 | 454.330 / 530.280 | 46.43 | 1.164 / 1.572 |
+| Rear retuned | 135 | 987.365 / 373.303 | 455.193 / 459.845 | 55.29 | 0.067 / 0.005 |
 <!-- end -->
 
 The hypothetical empty-hand retune starts with the previous spring pair
@@ -203,8 +203,8 @@ centre. Active assistance is chosen separately for each load.
 | Rear drive | Rated | Brief limit | Rated + spring |
 |---|---:|---:|---:|
 | Pan | 7.500 | 22.000 | 7.500 |
-| Lift | 7.500 | 22.000 | 19.883 |
-| Crank | 7.500 | 22.000 | 9.975 |
+| Lift | 7.500 | 22.000 | 19.830 |
+| Crank | 7.500 | 22.000 | 9.980 |
 | Forearm roll | 1.766 | 5.027 | 1.766 |
 | Wrist pitch | 1.962 | 5.884 | 1.962 |
 | Wrist roll | 0.981 | 2.942 | 0.981 |
@@ -226,11 +226,11 @@ Values above 100% are overload cases.
 <!-- benchmark hold -->
 | kg | Pan | Lift | Crank | Forearm roll | Wrist pitch | Wrist roll | Highest use |
 |---:|---:|---:|---:|---:|---:|---:|---|
-| 0 | 0.000 | -1.046 | -0.112 | -0.041 | 0.048 | 0.000 | Lift 14% |
-| 0.5 | 0.000 | 0.000 | 1.919 | -0.041 | 0.784 | 0.000 | Wrist pitch 40% |
-| 1 | 0.000 | 1.704 | 5.220 | -0.041 | 1.519 | 0.000 | Wrist pitch 77% |
-| 1.5 | 0.000 | 4.097 | 8.521 | -0.041 | 2.255 | 0.000 | Wrist pitch 115% |
-| 2.5 | 0.000 | 8.881 | 15.123 | -0.041 | 3.727 | 0.000 | Crank 202% |
+| 0 | 0.000 | -1.002 | -0.115 | -0.041 | 0.048 | 0.000 | Lift 13% |
+| 0.5 | 0.000 | 0.000 | 1.914 | -0.041 | 0.784 | 0.000 | Wrist pitch 40% |
+| 1 | 0.000 | 1.757 | 5.215 | -0.041 | 1.519 | 0.000 | Wrist pitch 77% |
+| 1.5 | 0.000 | 4.150 | 8.516 | -0.041 | 2.255 | 0.000 | Wrist pitch 115% |
+| 2.5 | 0.000 | 8.934 | 15.119 | -0.041 | 3.727 | 0.000 | Crank 202% |
 <!-- end -->
 
 Each column below gives the centred payload in **kg** at which that drive alone
@@ -241,8 +241,8 @@ reaches its rated torque in this pose. The smallest is the first constraint.
 | Extended | Lift | Crank | Wrist pitch |
 |---|---:|---:|---:|
 | Unassisted | Over empty | 0.970 | 1.301 |
-| Fixed | 1.809 | 1.162 | 1.301 |
-| Active | 2.211 | 1.345 | 1.301 |
+| Fixed | 1.799 | 1.163 | 1.301 |
+| Active | 2.200 | 1.346 | 1.301 |
 <!-- end -->
 
 ### Same arm with and without assistance
@@ -254,16 +254,16 @@ differs across arms. The springs have no direct effect on wrist torque.
 <!-- benchmark comparison -->
 | Pose | kg | Unassisted | Fixed | Active | Wrist pitch |
 |---|---:|---:|---:|---:|---:|
-| Extended | 0 | 9.303 / 1.093 | -1.154 / -0.174 | -1.046 / -0.112 | 0.048 |
-| Extended | 0.5 | 11.695 / 4.394 | 1.238 / 3.127 | 0.000 / 1.919 | 0.784 |
-| Extended | 1 | 14.087 / 7.695 | 3.630 / 6.428 | 1.704 / 5.220 | 1.519 |
-| Extended | 1.5 | 16.479 / 10.996 | 6.023 / 9.729 | 4.097 / 8.521 | 2.255 |
-| Extended | 2.5 | 21.264 / 17.598 | 10.807 / 16.331 | 8.881 / 15.123 | 3.727 |
-| Shared point | 0 | 0.088 / 1.844 | -0.012 / -1.205 | -0.008 / -1.120 | 0.037 |
-| Shared point | 0.5 | 0.110 / 4.765 | 0.010 / 1.716 | 0.007 / 0.100 | 0.607 |
-| Shared point | 1 | 0.133 / 7.685 | 0.033 / 4.636 | 0.029 / 3.020 | 1.177 |
-| Shared point | 1.5 | 0.155 / 10.606 | 0.055 / 7.557 | 0.052 / 5.941 | 1.747 |
-| Shared point | 2.5 | 0.200 / 16.447 | 0.101 / 13.398 | 0.097 / 11.782 | 2.887 |
+| Extended | 0 | 9.303 / 1.093 | -1.110 / -0.177 | -1.002 / -0.115 | 0.048 |
+| Extended | 0.5 | 11.695 / 4.394 | 1.283 / 3.124 | 0.000 / 1.914 | 0.784 |
+| Extended | 1 | 14.087 / 7.695 | 3.675 / 6.425 | 1.757 / 5.215 | 1.519 |
+| Extended | 1.5 | 16.479 / 10.996 | 6.067 / 9.726 | 4.150 / 8.516 | 2.255 |
+| Extended | 2.5 | 21.264 / 17.598 | 10.852 / 16.328 | 8.934 / 15.119 | 3.727 |
+| Shared point | 0 | 0.088 / 1.844 | -0.012 / -1.207 | -0.008 / -1.123 | 0.037 |
+| Shared point | 0.5 | 0.110 / 4.765 | 0.011 / 1.714 | 0.007 / 0.097 | 0.607 |
+| Shared point | 1 | 0.133 / 7.685 | 0.033 / 4.634 | 0.030 / 3.018 | 1.177 |
+| Shared point | 1.5 | 0.155 / 10.606 | 0.056 / 7.555 | 0.052 / 5.938 | 1.747 |
+| Shared point | 2.5 | 0.200 / 16.447 | 0.101 / 13.395 | 0.097 / 11.779 | 2.887 |
 <!-- end -->
 
 ### B601 comparison
@@ -322,7 +322,7 @@ outward starts with the moving fork and excludes the rods.
 | B601-DM | 777 | 4.929 | 4.093 | 3.931 | 2.605 |
 | B601-RS | 763 | 6.550 | 5.349 | 4.883 | 2.919 |
 | Rear | 1161 | 7.984 | 7.362 | 2.949 | 1.547 |
-| Standard | 1161 | 8.225 | 7.604 | 3.191 | 1.797 |
+| Standard | 1161 | 8.215 | 7.593 | 3.181 | 1.779 |
 <!-- end -->
 
 Each triple is pan / shoulder / relative elbow inertia in kg·m², with the
@@ -337,7 +337,7 @@ term even when the empty links are lighter.
 | B601-DM | 0.883 / 0.874 / 0.262 | 1.487 / 1.463 / 0.518 | 0.282 / 0.566 / 0.262 |
 | B601-RS | 0.778 / 0.779 / 0.244 | 1.361 / 1.352 / 0.518 | 0.259 / 0.527 / 0.244 |
 | Rear | 0.707 / 0.767 / 0.117 | 2.054 / 2.185 / 0.583 | 0.144 / 0.763 / 0.117 |
-| Standard | 0.847 / 0.936 / 0.122 | 2.194 / 2.364 / 0.593 | 0.141 / 0.881 / 0.122 |
+| Standard | 0.845 / 0.933 / 0.122 | 2.192 / 2.361 / 0.593 | 0.141 / 0.879 / 0.122 |
 <!-- end -->
 
 **How heavy does the empty hand feel in motion?** At the shared point, each
@@ -352,7 +352,7 @@ drive inertia. Add the point payload in kg to each entry.
 | B601-DM | 72.05 / 88.26 | 2.945 / 1.230 / 1.169 |
 | B601-RS | 74.70 / 90.68 | 3.161 / 1.075 / 1.015 |
 | Rear | 89.48 / 128.70 | 1.858 / 0.358 / 1.001 |
-| Standard | 89.91 / 130.45 | 2.114 / 0.392 / 1.038 |
+| Standard | 89.91 / 130.45 | 2.106 / 0.392 / 1.035 |
 <!-- end -->
 
 ## Reproduction and sources

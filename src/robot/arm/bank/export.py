@@ -135,7 +135,7 @@ def views(folder, l, fixed):
         pose, _ = assembly(fraction)
         pose.export(save(name + ".glb"))
         if fraction == 0:
-            pose.delete_geometry("Cable_space")
+            pose.delete_geometry(["Cable_space", "PCB_bolt"])
             for key in list(pose.graph.nodes_geometry):
                 transform, geometry = pose.graph[key]
                 if geometry in {"Hall", "Board"}:
@@ -151,7 +151,8 @@ def views(folder, l, fixed):
         part.apply_translation(-part.bounds[0])
         part.export(save(name + ".stl"))
 
-    nose, retainer, pcb = fixed
+    nose, retainer, pcb = fixed[:3]
+    stl("flange-fit", next(p.solid for p in fixed if p.name == "Roll_flange"))
     stl("nose", nose.solid)
     stl("retainer", retainer.solid.rotate((180, 0, 0)))
     stl("board-template", pcb.solid)
@@ -164,6 +165,7 @@ def views(folder, l, fixed):
 
     for pitch, parts in samples.items():
         stl(f"drum-{pitch_label(pitch)}mm", untilt(parts["Winder"]).rotate((0, 90, 0)))
+    stl("keeper", untilt(solids["Keeper"]).rotate((-90, 0, 0)))
     stl("slide", untilt(solids["Slide"]).rotate((-90, 0, 0)))
     # Same straight edge and rear datum on all three pieces for bench clamping.
     cut = box(8, -28, -1, 100, 50, l.bank.length * 1000 + 2)

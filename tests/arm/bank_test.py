@@ -10,8 +10,8 @@ from zipfile import ZipFile
 import numpy as np
 import trimesh
 
-from robot.arm import clearance, spec
-from robot.arm.bank import check, fit, frame
+from robot.arm import clearance, mesh, parts, spec
+from robot.arm.bank import check, fit, frame, inertia
 from robot.arm.bank.__main__ import calibration, generate
 from robot.arm.bank.cartridge import cartridge
 from robot.arm.bank.layout import Layout
@@ -31,6 +31,9 @@ class BankTest(unittest.TestCase):
     def test_common_ring(self):
         l = self.selected.layout
         self.assertFalse(l.forward)
+        self.assertAlmostEqual(
+            fit.limits(l)["motor"].bounding_box()[3], l.face + l.body[2]
+        )
         self.assertGreaterEqual(self.selected.gap, 1)
         self.assertEqual({t.roll for t in self.trials}, {0, 90, -90})
         for t in self.trials:
@@ -56,7 +59,7 @@ class BankTest(unittest.TestCase):
                 self.assertEqual(shared(channel), expected)
         self.assertGreater(check.removal(l, frame.frame(l)), 0.6)
         # Independent volume from the SolidCraft model.
-        self.assertAlmostEqual(frame.frame(l)[0].solid.volume(), 66045.25, delta=100)
+        self.assertAlmostEqual(frame.frame(l)[0].solid.volume(), 63598, delta=100)
 
     def test_round_window_fits_at_rest_but_blocks_removal(self):
         l = self.selected.layout
@@ -74,7 +77,7 @@ class BankTest(unittest.TestCase):
 
     def test_arm_clearances_use_the_configured_bank(self):
         gaps = clearance.sweep(ARM)
-        self.assertAlmostEqual(gaps["bank to fork axial"], 2.955, places=3)
+        self.assertAlmostEqual(gaps["bank to fork axial"], 7.955, places=3)
         self.assertGreater(gaps["rod to bank"], 10)
         oversized = clearance.RearPack(ARM.bank.setback, ARM.bank.length, 0.115)
         self.assertLess(clearance.sweep(ARM, pack=oversized)["rod to bank"], 0)
@@ -84,6 +87,77 @@ class BankTest(unittest.TestCase):
         )
         self.assertTrue(any("bank" in key for key in clearance.folded_gaps(ARM)))
         self.assertTrue(any("bank" in key for key in clearance.roll_balance_gaps(ARM)))
+
+    def test_pocket_and_torque_key(self):
+        l = self.selected.layout
+        _, ring, pcb = frame.frame(l)
+        for travel in (0, l.stroke / 2, l.stroke):
+            pieces = {p.name: p.solid for p in cartridge(l, travel, 0)}
+            slide = pieces["Slide"]
+            case = pieces["STS3215"]
+            # Pull toward the line outlet, lift out toward the keeper.
+            self.assertLess((slide ^ case).volume(), 1e-6)
+            self.assertGreater(
+                (slide ^ case.translate((-0.1 * l.s, 0, -0.1 * l.c))).volume(), 1
+            )
+            self.assertGreater(
+                (pieces["Keeper"] ^ case.translate((0, 0.4, 0))).volume(), 1
+            )
+            # The guide closes first even when the tip retracts from the PCB.
+            tip = l.magnet(travel) + l.bank.magnet[1] * 500
+            guide = l.place(fit.pin(l.stalk, l.v, tip - 25, 5, 25))
+            for side in (-1, 1):
+                self.assertLess(
+                    (ring.solid ^ guide.translate((0, side * 0.2, 0))).volume(), 1e-5
+                )
+                displaced = guide.translate((0, side * 0.4, 0))
+                self.assertGreater((ring.solid ^ displaced).volume(), 0.01)
+                self.assertLess((pcb.solid ^ displaced).volume(), 1e-5)
+
+    def test_load_path_and_alternate_position(self):
+        model = ARM.bank_model
+        flange = next(p for p in model.fixed if p.name == "Roll_flange")
+        shoulder = ARM.links["elbow_hub"].end
+        bodies, _ = parts.assembly(ARM, closed=True, mounted=True)
+        mount = (
+            flange.solid.rotate((0, -90, 0))
+            .scale(0.001)
+            .translate((-ARM.bank.setback, 0, 0))
+        )
+        rotor = {s.name: mesh._solid(s) for s in bodies["forearm"] if s.at[0] < 0}
+        self.assertLess(mount.min_gap(rotor["socket_hub-1"], 0.01), 1e-8)
+        for name, part in rotor.items():
+            self.assertLess((mount ^ part).volume(), 1e-12, name)
+        # The flange and stem are circular, so a cylinder screen works at every roll.
+        self.assertGreater(
+            clearance.RearPack.configured(ARM).fork_gap(ARM) - ARM.bank.flange * 1000,
+            2.9,
+        )
+        for s in bodies["elbow_hub"]:
+            self.assertLess(
+                (mesh._solid(s) ^ mount.translate(shoulder)).volume(), 1e-12, s.name
+            )
+        lower = replace(clearance.RearPack.configured(ARM), below=True)
+        self.assertLess(clearance.sweep(ARM, pack=lower)["bank to upper arm"], 0)
+        tube = mesh._solid(next(s for s in bodies["upper_arm"] if s.name == "tube"))
+        nose = model.fixed[0].solid.rotate((0, -90, 0)).scale(0.001)
+        low = nose.translate((-ARM.bank.setback, 0, -shoulder[2])).rotate((0, 45, 0))
+        self.assertGreater(
+            (tube ^ low.translate(ARM.links["upper_arm"].end)).volume(), 1e-7
+        )
+        result = inertia.estimate(model)
+        self.assertAlmostEqual(result.mass, 1.482, delta=0.005)
+        high = result.added(ARM, 90, 90)
+        low = result.added(ARM, 90, 90, below=True)
+        self.assertAlmostEqual(high[2], low[2], delta=0.0001)
+        self.assertAlmostEqual(
+            high[1] - low[1],
+            4 * result.mass * ARM.links["upper_arm"].length * shoulder[2],
+            delta=0.0001,
+        )
+        self.assertGreater(
+            result.added(ARM, 90, 150, below=True)[0], result.added(ARM, 90, 150)[0]
+        )
 
     def test_smaller_count(self):
         t, _ = fit.solve(variant(pitches=(0.0215,) * 7))
@@ -171,12 +245,14 @@ class BankTest(unittest.TestCase):
                 )
                 self.assertIn("bank.md", archive.namelist())
                 self.assertIn("test-retainer.stl", archive.namelist())
+                self.assertIn("keeper.stl", archive.namelist())
+                self.assertIn("flange-fit.stl", archive.namelist())
             folder = pack.parent
             with (folder / "channels.csv").open() as f:
                 rows = list(csv.DictReader(f))
             self.assertEqual([float(row["pitch_mm"]) for row in rows], mix)
             paths = list(folder.glob("*.stl"))
-            self.assertEqual(len(paths), 9 + len(set(mix)))
+            self.assertEqual(len(paths), 11 + len(set(mix)))
             for path in paths:
                 mesh = trimesh.load(path)
                 self.assertTrue(mesh.is_volume, path.name)
@@ -221,4 +297,4 @@ class BankTest(unittest.TestCase):
                 if step["params"].get("body_name", "").startswith("Winder_")
             ]
             self.assertEqual(roots, [d / 2 - 1 for d in mix])
-            self.assertIn("fork axial 2.95", (folder / "fit.md").read_text())
+            self.assertIn("fork axial 7.95", (folder / "fit.md").read_text())

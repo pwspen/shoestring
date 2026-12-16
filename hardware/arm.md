@@ -158,7 +158,7 @@ direction reversal (joint encoder vs motor encoder) to detect loosening.
 One tube section for both links:
 **1.5 in × 0.035 in wall 6061-T6 aluminium** (38.1 × 0.89 mm). The forearm
 uses 422.6 mm cut from 1.5 ft stock, the upper arm runs from 33 mm
-behind the lift axis to the elbow clamp, 516.6 mm cut from a 2 ft length.
+behind the lift axis to the elbow clamp, 537 mm cut from a 2 ft length.
 Aluminium replaced the roll-wrapped carbon tube: at this size it is
 stiffer (EI ≈ 1240 N·m², ≈ 0.7 mm sag at 20 N over 0.5 m, estimate), strong
 in torsion, happy under clamps, drillable and cheap; the price is ≈ 60 g more
@@ -202,7 +202,7 @@ Most hub plates share a perimeter rule. Pull a rope tight around the hole pads, 
 6.6 mm from the edge (`edge` in arm.toml, the M6 clearance hole for now), and
 a hole wider than that, a bearing seat, keeps 3.3 mm of wall. Holes inside the
 rope add nothing, so the +y ring, with no spring anchor, is smaller than the
-crank. The negative crank plate and the fixed elbow ears also have
+crank. The negative crank plate also has
 [stop faces](balance.md) outside this rule.
 
 - **Tube clamps.** Flat 1/4 in sheet bears directly on opposite tangents
@@ -247,7 +247,7 @@ crank. The negative crank plate and the fixed elbow ears also have
   The new lift collar meets its lower chocks at −29°. See the
   [deck, brace and impact checks](balance.md).
 - **Elbow.** Two identical 6.35 mm ears run from the tube tangents to
-  the pivot. Use the tube jig for three M3 × 55 bolts at 9, 27 and 45 mm
+  the pivot. Use elbow_jig for three M3 × 55 bolts at 21, 39 and 57 mm
   from the cut end. The fixed ears span 50.8 mm. The moving fork has
   a 54 mm opening, leaving 1.6 mm per side. Each moving ear carries one
   688 with both rod ends outboard. Two M6 through-bolts pass through both

@@ -132,10 +132,10 @@ def layout(arm: Arm) -> Layout:
     end_clamp = clamp(g.bracket, bolt_u)
     pitch = g.clamp / n
     elbow_clamp = end_clamp
-    if arm.rear.active:
-        start = b688.bore / 2 + arm.rear.axle_gap
-        first = arm.rear.first_bolt
-        if arm.rear.axle_gap <= 0 or first - start < g.edge:
+    if not arm.arm.elbow_stops:
+        start = b688.bore / 2 + g.axle_gap
+        first = g.first_bolt
+        if g.axle_gap <= 0 or first - start < g.edge:
             raise SpecError(
                 "elbow tube must clear the shaft and retain the first bolt land"
             )
@@ -307,7 +307,7 @@ def elbow_sheet(arm: Arm, L: Layout) -> Sheet:
         Hole((0.0, 0.0), pilot, "seat", "elbow axle pilot, fit pending"),
         *L.elbow_clamp.holes(),
     )
-    if arm.rear.active:
+    if not arm.arm.elbow_stops:
         return Sheet(
             "elbow_ear",
             g.sheet,
@@ -522,7 +522,7 @@ def fork_sheet(arm: Arm, L: Layout, *, tapped: bool = False) -> Sheet:
             for side in (-1, 1)
         )
     outline = wrap(holes + bolts, g.edge, lands=lands)
-    if not arm.rear.active:
+    if arm.arm.elbow_stops:
         holes += dog_holes(arm)
     holes += bolts
     slots = tuple(
@@ -751,6 +751,7 @@ def tooling(arm: Arm) -> list[Sheet]:
     return [
         jig_sheet(arm, L.end_clamp, "tube_jig"),
         jig_sheet(arm, L.shoulder, "shoulder_jig"),
+        jig_sheet(arm, L.elbow_clamp, "elbow_jig"),
         turret_flat(arm, L),
         angle_flat(arm, False),
         angle_flat(arm, True),
@@ -1299,8 +1300,8 @@ def _roll_rotor(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> 
     width = stock.belt[1]
     driven = Solid(
         "driven",
-        "cylinder",
-        (belt.large, width, 0),
+        "tube",
+        (belt.large, g.roll_relief / 2, width),
         (rear - g.roll_pack - width / 2, 0, 0),
         "x",
         "aluminium",
@@ -1309,7 +1310,7 @@ def _roll_rotor(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> 
     pack = Solid(
         "spring_pack",
         "tube",
-        (belt.large, pilot / 2, g.roll_pack),
+        (belt.large, g.roll_relief / 2, g.roll_pack),
         (rear - g.roll_pack / 2, 0, 0),
         "x",
         "steel",
@@ -2426,7 +2427,7 @@ def arm_stops(arm: Arm) -> tuple[list[Solid], list[Solid]]:
     )
     upper = [collar]
     fork = []
-    if arm.rear.active:
+    if not arm.arm.elbow_stops:
         return upper, fork
     a, b = s.elbow
     half = s.elbow_half
@@ -2513,7 +2514,6 @@ def balance_items(arm: Arm) -> list[Item]:
         Item("M3 through bolt and locknut", 2, "crank chock"),
         Item("M4 axle, nuts and spacing sleeves", 3, "web guide ties and return"),
         Item("M4 flush through bolt with locknut", 6, "pan dog and ground block"),
-        Item("M3 low profile through tie with spacers", 2, "fork stops"),
         Item(
             f"Split aluminium collar ID {arm.tube.outer * 1000:g} OD {s.collar_radius * 2000:g} width {(s.lift[1] - s.lift[0]) * 1000:g} mm",
             1,
@@ -2525,14 +2525,20 @@ def balance_items(arm: Arm) -> list[Item]:
             "pan, lift and crank",
         ),
         Item(
-            f"{s.elbow_pad * 1000:g} mm microcellular urethane strips with adhesive",
-            4,
-            "paired fork",
-        ),
-        Item(
             "M3 washer", round(6 * b.washer / cat.load().bolts["m3"].washer[1]), "deck"
         ),
     ]
+    if arm.arm.elbow_stops:
+        out.extend(
+            [
+                Item("M3 low profile through tie with spacers", 2, "fork stops"),
+                Item(
+                    f"{s.elbow_pad * 1000:g} mm microcellular urethane strips with adhesive",
+                    4,
+                    "paired fork",
+                ),
+            ]
+        )
     for name, p in (("lift", b.lift), ("crank", b.crank)):
         out.extend(
             [

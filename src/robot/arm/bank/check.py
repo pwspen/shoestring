@@ -11,13 +11,14 @@ from robot.arm.spec import SpecError
 
 def installation(l: Layout):
     arm, b = l.arm, l.bank
-    pack = clearance.RearPack(b.setback, b.length, b.diameter / 2)
+    pack = clearance.RearPack(b.setback, b.length, l.retainer_radius / 1000)
     gaps = clearance.sweep(arm, pack=pack)
     fold = clearance.folded_gaps(arm, pack=pack)
     balance = clearance.roll_balance_gaps(arm, 0.5, pack=pack)
 
     return {
         "fork axial": gaps["bank to fork axial"],
+        "flange axial": gaps["bank to fork axial"] - b.flange * 1000,
         "rods": gaps["rod to bank"],
         "upper arm": gaps["bank to upper arm"],
         "bridge": gaps["bank to bridge"],
@@ -31,13 +32,19 @@ def check_solids(l, fixed):
     # check. Ignore coincident mating faces, but never a finite interference.
     for body in fixed:
         if (
-            radial(body.solid) > l.bank.diameter * 500
+            radial(body.solid) > l.retainer_radius + 1e-4
             or body.solid.bounding_box()[5] > l.bank.length * 1000
         ):
             raise SpecError(f"{body.name} exceeds the bank envelope")
     for position in (0, 0.5, 1):
         for wrap in (0, 1):
             station = list(cartridge(l, position * l.stroke, wrap * l.turns))
+            for part in station:
+                if (
+                    radial(part.solid) > l.retainer_radius + 1e-4
+                    or part.solid.bounding_box()[5] > l.bank.length * 1000
+                ):
+                    raise SpecError(f"{part.name} outside retainer envelope")
             for a, b in combinations([*station, *fixed], 2):
                 if a.solid.min_gap(b.solid, 0.01) < 0.001:
                     volume = (a.solid ^ b.solid).volume()

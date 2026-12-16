@@ -354,6 +354,10 @@ def bom(arm: Arm) -> str:
         "Generated from arm.toml by `uv run main cad`.",
         "",
     ]
+    if not arm.arm.elbow_stops:
+        lines.append(
+            "**HOLD elbow travel.** Tapered ears have no physical elbow stops. Use elbow_jig at the elbow end.\n"
+        )
     if arm.bank.enabled:
         b = arm.bank_model.layout.bank
         diameters = ", ".join(f"{p * MM:g}" for p in b.pitches)
@@ -363,7 +367,7 @@ def bom(arm: Arm) -> str:
                     f"**HOLD rear tendon bank.** {b.count} STS3215 stations, Ø{b.diameter * MM:g} × {b.length * MM:g} mm. "
                     f"Drum pitches in order (mm) {diameters}."
                 ),
-                "Fit reference only. Excluded from purchase quantities, mass and balance pending the hollow roll drive. See hardware/bank.md.",
+                "Fit reference only. See the bank fit report for trial fasteners and inertia. Verify the rear hub flange, annular drive and blocked tendon path before ordering. Excluded from purchase quantities and dynamics. See hardware/bank.md.",
                 "",
             ]
         )

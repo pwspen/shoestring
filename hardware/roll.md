@@ -8,11 +8,7 @@ its long end down. Shifting the bearing pair 16 mm aft leaves 5.80 mm
 between the drive and the B cross-sleeve. Simply inverting the drive at
 the former station would put the plate through that sleeve.
 
-Each 6.35 mm ear spans 124.6 × 178.9 mm and weighs about 236 g. Together
-they save 51 g over the 146 mm offset fork with the external servo. The
-mounted fork with drive and stop dogs weighs 970 g. Including the longer
-tube and rephased shoulder crank, the rotating assembly saves 45 g overall.
-The highest fixed point is 167.6 mm above the pivot, down from 241.1 mm.
+The mounted fork with drive weighs 952 g. The highest fixed point is 167.6 mm above the pivot, down from 241.1 mm.
 The rotating servo envelope still reaches 201.4 mm. The [balance](balance.md)
 remains essential even for unloaded horizontal holds.
 
@@ -157,8 +153,9 @@ Run `uv run main cad --rear` to compare the two roll motor locations and
 generate `build/rear.json` for SolidCraft. Dimensions are in the
 `[rear]` table of arm.toml. **Packaging only.** The study has a 180° CAD
 limit and omits the two small stop ties, dogs, pads and flared stop faces.
-All four drive rods remain. The standard CAD, cut order and simulation
-keep their stops and original balance settings.
+All four drive rods remain. The standard CAD and simulator use the same
+tapered upper-arm ears and omit the same stop hardware. Only the study
+changes the roll drive and limits the fold to 180°.
 
 | Nominal model | Standard | Rear, motor inside | Rear, motor above |
 |---|---:|---:|---:|

@@ -4,7 +4,13 @@ from dataclasses import replace
 
 from robot.arm import clearance, hubs, mesh, parts, spec, stops
 
-ARM = spec.load()
+# Contact tests exercise the optional stopped fork and its shorter tube.
+BASE = spec.load()
+ARM = replace(
+    BASE,
+    arm=replace(BASE.arm, elbow_stops=True),
+    links=BASE.links | {"upper_arm": replace(BASE.links["upper_arm"], cut=0.5166)},
+)
 
 
 class StopsTest(unittest.TestCase):

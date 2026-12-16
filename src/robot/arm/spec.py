@@ -179,6 +179,9 @@ class Joint:
 
 @dataclass(frozen=True)
 class General:
+    elbow_stops: bool
+    axle_gap: float
+    first_bolt: float
     web_sheet: str
     payload_radius: float
     shoulder_height: float
@@ -209,6 +212,7 @@ class General:
     roll_shims: tuple[float, float]
     roll_tie: float
     roll_pack: float
+    roll_relief: float
     roll_stop: float
     roll_efficiency: float
     servo_reserve: float
@@ -316,8 +320,6 @@ class Rear:
     """Dimensions for the optional through-tube CAD study."""
 
     offset: float
-    axle_gap: float
-    first_bolt: float
     tail: float
     station: float
     bearings: tuple[float, float]
@@ -355,11 +357,19 @@ class Bank:
     diameter: float
     length: float
     setback: float
+    flange: float
+    spigot: float
     tilt: tuple[float, float]
     radial_reserve: float
     nose_margin: float
     rail_offset: float
     motor_setback: float
+    case_gap: float
+    guide_gap: float
+    print_fraction: float
+    pcb_density: float
+    magnet_density: float
+    extras: float
     seat: float
     preload_travel: float
     idler: float

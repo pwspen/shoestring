@@ -1,16 +1,18 @@
 """Full-stroke bounds for one wedge and its rotated neighbour, in mm."""
 
 import math
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
+from functools import lru_cache
 
 import numpy as np
 from manifold3d import Manifold as M
 
+from robot.arm import catalog
 from robot.arm.bank.bodies import spin
 from robot.arm.bank.layout import Layout
-from robot.arm.spec import Arm, SpecError
+from robot.arm.bank.pocket import SLEEVE, blanks, holes
+from robot.arm.spec import Arm, Bank, SpecError
 
-SLEEVE = 38
 SLEEVE_R = 7
 FORK_HALF_DEPTH = 4
 FORK_HALF_WIDTH = 6.5
@@ -39,7 +41,18 @@ def limits(l):
         .rotate((0, 90, 0))
         .translate((0, l.axis_v, l.drum(span)))
     )
+    blocks = blanks(l, base)
+    (_, top, _), (_, thickness, _) = blocks["keeper"]
+    diameter, head_height = catalog.load().bolts["m3"].head
+    r = diameter * 500
+    heads = {
+        name + " head": box(
+            x - r, top + thickness, z - r, 2 * r, head_height * 1000, span + 2 * r
+        )
+        for name, x, z in holes(blocks)
+    }
     return {
+        **heads,
         "drum": M.batch_hull([drum, drum.translate((0, 0, span))]),
         "motor": box(
             l.face,
@@ -51,13 +64,13 @@ def limits(l):
         ),
         "spring": pin(u, v, l.seat, l.spring.outer * 500, l.relaxed),
         "shoe": pin(u, v, base, SLEEVE_R, SLEEVE + span),
-        "mount": box(u - 5, v, base, 10, 10, SLEEVE + span),
+        **{name: box(*p, w, h, d + span) for name, (p, (w, h, d)) in blocks.items()},
         "rail": pin(
             u,
             v,
-            l.seat - 8,
+            l.rail_ends[0],
             l.rail_diameter / 2,
-            l.along(u, l.bank.rear_plate * 1000) - l.seat + 8,
+            l.rail_ends[1] - l.rail_ends[0],
         ),
         "stalk": pin(
             l.stalk,
@@ -118,6 +131,7 @@ def gaps(l: Layout, roll=0, local=None):
     margins = {
         f"neighbours {i}/{j}": dist,
         "retainer rim": l.retainer_radius - max(map(radial, shapes.values())),
+        "support above keeper": ring_z - shapes["keeper"].bounding_box()[5],
         "support above motor": ring_z - shapes["motor"].bounding_box()[5],
         "board above drum": b.pcb * 1000 - BOARD / 2 - shapes["drum"].bounding_box()[5],
         "rail socket edge": l.retainer_radius
@@ -133,7 +147,15 @@ def gaps(l: Layout, roll=0, local=None):
         "axial reserve": b.length * 1000 - shapes["stalk"].bounding_box()[5],
         "wire corridor": min(
             wire.min_gap(local[key], 10)
-            for key in ["motor", "arm", "stalk", "shoe", "mount", "drum", "spring"]
+            for key in [
+                "motor",
+                "arm",
+                "stalk",
+                "shoe",
+                *blanks(l, l.slider(0)),
+                "drum",
+                "spring",
+            ]
         ),
         "line corridor": min(
             local["line"].min_gap(local[key], 10)
@@ -159,6 +181,29 @@ class Trial:
         return min(self.margins, key=self.margins.get)
 
 
+@dataclass(frozen=True)
+class Packing:
+    """Only the common bank, rail and line dimensions affect station spacing."""
+
+    bank: Bank
+    rail: float
+    line: float
+    arm: Arm = field(compare=False)
+
+
+@lru_cache(maxsize=8)
+def _margins(key: Packing):
+    lo, hi = key.bank.tilt
+    results = []
+    for a in np.arange(lo, hi + 0.01, 0.5)[::-1]:
+        for forward in (True, False):
+            l = Layout(key.arm, float(a), forward, key.bank.pitch_range[1])
+            local = limits(l)
+            for roll in (0, 90, -90):
+                results.append((l.angle, forward, roll, gaps(l, roll, local)))
+    return results
+
+
 def solve(arm: Arm):
     """Size the common ring independently of the installed mix."""
     b = arm.bank
@@ -182,13 +227,13 @@ def solve(arm: Arm):
     lo, hi = b.tilt
     if not 0 < lo <= hi < 60:
         raise SpecError("invalid tilt search")
-    trials = []
-    for a in np.arange(lo, hi + 0.01, 0.5)[::-1]:
-        for forward in (True, False):
-            l = Layout(arm, float(a), forward, large)
-            local = limits(l)
-            for roll in (0, 90, -90):
-                trials.append(Trial(l, gaps(l, roll, local), roll))
+    key = Packing(
+        replace(b, pitches=(large,) * b.count), arm.drive.rod[0], arm.tendon.line, arm
+    )
+    trials = [
+        Trial(Layout(arm, a, forward, large), dict(margins), roll)
+        for a, forward, roll, margins in _margins(key)
+    ]
     radial_trials = [t for t in trials if not t.roll]
     passing = [t for t in radial_trials if t.gap >= 1]
     if passing:

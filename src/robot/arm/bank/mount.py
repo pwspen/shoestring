@@ -7,6 +7,7 @@ from manifold3d import Manifold, OpType
 from robot.arm import mesh
 from robot.arm.bank import fit, frame
 from robot.arm.bank.cartridge import cartridge
+from robot.arm.bank.flange import interface
 from robot.arm.spec import Arm
 
 # The nose is at local Z=0. Positive bank Z goes back along forearm -X.
@@ -20,7 +21,7 @@ class BankModel:
 
     @cached_property
     def fixed(self):
-        return frame.frame(self.layout)
+        return [*frame.frame(self.layout), *interface(self.layout)]
 
     @cached_property
     def stations(self):

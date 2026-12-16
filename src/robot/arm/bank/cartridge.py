@@ -16,6 +16,7 @@ from robot.arm.bank.fit import (
 )
 from robot.arm.bank.frame import ACCENT, FRAME, FRONT, METAL
 from robot.arm.bank.layout import Layout
+from robot.arm.bank.pocket import retain, screw
 
 DARK = "#202e43"
 LINE = "#ffbe4b"
@@ -30,8 +31,19 @@ def cartridge(l: Layout, travel: float, turns: float, suffix=""):
     t = l.slider(travel)
     length, width, height = l.body
     u, v = l.u, l.v
-    tip = l.along(u, b.rear_plate * 1000 + 1)
-    end = l.seat - 8
+    end, tip = l.rail_ends
+    head, nut = l.tie_seats
+    fastener = catalog.load().bolts["m4"]
+    height_nut = fastener.nut[1] * 1000
+    yield screw(
+        "Rail_tie", (u, v, head), nut - head + height_nut + 1.4, "m4", (0, 0, -1)
+    ).place(l)
+    yield (
+        Body("Rail_nut", METAL)
+        .pin((u, v, nut), fastener.nut[0] * 1000 / math.sqrt(3), height_nut)
+        .pin((u, v, nut - 1), 2.05, height_nut + 2, "thread", cut=True)
+        .place(l)
+    )
     shaft = l.rail_diameter / 2
     yield (
         Body("Rail", METAL)
@@ -56,13 +68,11 @@ def cartridge(l: Layout, travel: float, turns: float, suffix=""):
         .box((l.face, v + 10, t + b.motor_setback * 1000), (height, width, length))
         .place(l)
     )
-    # The shoe and magnet socket print together. The flat land is a fit datum
-    # pending a measured flange pattern, not a structural motor mount.
     md, mh = (1000 * k for k in b.magnet)
     z = l.magnet(travel)
     start = t + SLEEVE - 5
     carrier = Body("Slide", FRAME).pin((u, v, t), SLEEVE_R, SLEEVE)
-    carrier.box((u - 5, v, t), (10, 10, SLEEVE), "servo land")
+    yield from retain(l, t, carrier)
     carrier.box((l.stalk, v - 2.5, start), (u - l.stalk, 5, 5), "stalk arm")
     carrier.pin((l.stalk, v, start), 5, z + mh / 2 - start, "stalk")
     carrier.pin((l.stalk, v, z - mh / 2), md / 2 + 0.1, mh + 1, "magnet seat", cut=True)
@@ -108,6 +118,17 @@ def cartridge(l: Layout, travel: float, turns: float, suffix=""):
     fork.box((x, -width, z + 14), (depth, 2 * width, 2), "tie")
     fork.box((x - depth, width - ear[1], FRONT), ear, "second ear")
     fork.pin((x, -8, z), 2.6, 16, "axle", Y, True)
+    for side in (-1, 1):
+        y = 6.25 * side
+        fork.box((x - 3.25, y - 2.75, FRONT), (6.5, 5.5, 7), f"foot {side}")
+        fork.pin((x, y, FRONT - 1), 1.25, 8, f"pilot {side}", cut=True)
+        yield screw(
+            "Foot_" + ("A" if side == 1 else "B"),
+            (x, y, 3.2),
+            8,
+            axis=(0, 0, -1),
+            tapped=True,
+        )
     yield fork
     bearing = catalog.load().bearings["625"]
     radius = bearing.outer * 500
@@ -124,6 +145,7 @@ def cartridge(l: Layout, travel: float, turns: float, suffix=""):
         .pin((x, -h / 2 - 1, z), bearing.bore * 500, h + 2, "bore", Y, True)
     )
     yield Body("Axle", METAL).pin((x, -7, z), bearing.bore * 500, 14, axis=Y)
+    yield screw("PCB_bolt", (70, 14, b.pcb * 1000 + BOARD / 2), 8, tapped=True)
     centre = l.point(l.stalk, v, l.along(l.stalk, b.pcb * 1000))
     yield Body("Hall", DARK).box(
         (centre[0] - 1.5, v - 10.5, b.pcb * 1000 + BOARD / 2), (3, 3, 1.4)

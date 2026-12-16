@@ -13,6 +13,7 @@ def layout(arm: Arm, *, above: bool = False) -> Arm:
     r = arm.rear
     arm = replace(
         arm,
+        arm=replace(arm.arm, elbow_stops=False),
         rear=replace(r, active=True, above=above),
         bank=replace(arm.bank, enabled=False),
     )

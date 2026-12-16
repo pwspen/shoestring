@@ -4,6 +4,9 @@
 # with the roll axis above the elbow. How a hub is built from these numbers is hubs.py's rule.
 
 [arm]
+elbow_stops = false # tapered ears, virtual elbow limits only
+axle_gap = 0.002 # radial clearance from square tube cut to finished shaft
+first_bolt = 0.027 # from pivot, keep projecting nuts clear of the fork
 payload_radius = 0.025  # optional simulated fingertip weight, m
 shoulder_height = 0.1185  # base plate to the lift axis
 turret_width = 0.076  # straight legs and base of the U
@@ -20,7 +23,7 @@ clamp = 0.054  # a hub's reach into the tube: spacers, three bolts 18 mm apart
 socket = 0.074  # elbow axis to the forearm tube's start: front hub register ends here
 lift_anchor = 0.042  # forward tube bolt, datum for the original ideal balance calculation
 anchor = 0.038  # crank spring radius
-anchor_angle = 46.50  # degrees above forearm for the crank balance attachment
+anchor_angle = 46.43  # degrees above forearm for the crank balance attachment
 post = 0.135  # starting pulley height above the pivot for both slides
 sheet = "al6061"  # every flat part, 1/4 in
 web_sheet = "al6061_4mm"
@@ -34,6 +37,7 @@ plug_gap = 0.00025 # radial shim gap, estimate
 roll_shims = [0.001, 0.001] # nominal. Select to actual endplay
 roll_tie = 0.026 # off axis
 roll_pack = 0.010 # spring cassette allocation behind rear flange, provisional
+roll_relief = 0.031 # central clearance through pulley and compliant annulus, fit envelope
 roll_stop = 12 # output deflection degrees
 roll_efficiency = 0.9 # belt and bearings, estimate
 servo_reserve = 0.009 # radial and proximal extra over rolled boxes, provisional drums and wiring
@@ -84,7 +88,7 @@ parts = [{ motor = "gim8108", at = [0, 0, 0.04], axis = "z" }]
 
 [links.upper_arm]  # two straps and a lift plate at the shoulder, twin ears at the elbow
 end = [0.51, 0, 0]
-cut = 0.5166  # from 33 mm behind the lift axis to the elbow clamp: cut from 2 ft stock
+cut = 0.537  # from 33 mm behind the lift axis to the elbow clamp: cut from 2 ft stock
 tube = true
 hubs = [{ x = 0.0, kind = "shoulder" }, { x = 0.51, kind = "elbow" }]
 
@@ -247,7 +251,7 @@ crank_reference = [553.8, 0.45286] # previous rate (N/m) and cable (m), benchmar
 lane = 0.0287
 minimum = 0.130
 maximum = 0.199
-rate = 1110.0 # N/m
+rate = 1105.0 # N/m
 initial = 8 # N initial tension at free length
 free = 0.090
 cable = 0.45433
@@ -301,8 +305,6 @@ angle_length = 0.017
 
 [rear] # CAD packaging study only. All fits, masses and positions provisional.
 offset = 0.117
-axle_gap = 0.002 # radial clearance from square tube cut to finished shaft
-first_bolt = 0.027 # from pivot, keep projecting nuts clear of the fork
 tail = 0.180
 station = -0.150
 bearings = [-0.036, 0.009175] # 6808 centres, front plate doubles as servo saddle
@@ -332,20 +334,28 @@ pitch_range = [0.020, 0.025] # size all stations for both limits
 stroke = 0.020
 pull = 0.150
 diameter = 0.190 # maximum swept envelope, including clearance
-length = 0.140
+length = 0.138
 radial_reserve = 0.0025 # clearance outside rear ring
 nose_margin = 0.0015 # estimated minimum land beyond seat footprints
-setback = 0.070
+setback = 0.075
+flange = 0.005 # thickness of the proposed aluminium attachment
+spigot = 0.030 # through the roll relief
 tilt = [8, 22]
 rail_offset = 0.034
 motor_setback = 0.002 # from moving spring seat, measured along rail
+case_gap = 0.0002 # printed fit allowance per end, trial print
+guide_gap = 0.00025 # tangential free play per side
+print_fraction = 0.70 # effective solid fraction for fit-study inertia only
+pcb_density = 1850 # estimated kg/m³ for FR4
+magnet_density = 7500 # estimated kg/m³ for NdFeB
+extras = 0.150 # kg wiring, electronics, spline adapters and retention allowance
 seat = 0.013
 preload_travel = 0.002
 idler = 0.024
 idler_station = 0.019
 exit_radius = 0.0145
 bore = 0.034
-bolt_circle = 0.071
+bolt_circle = 0.077
 rear_plate = 0.114
 pcb = 0.122
 magnet = [0.008, 0.008]

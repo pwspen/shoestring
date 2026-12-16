@@ -202,6 +202,7 @@ class SensorSpring:
     outer: float
     wire: float
     rate: float
+    mass: float = 0.0
 
 
 @dataclass(frozen=True)

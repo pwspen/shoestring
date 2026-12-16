@@ -73,7 +73,7 @@ wiring are incomplete. No separate outboard pan bearing is assumed.
   Check the cantilever axle and guide moment at peak pull and the fastener
   heads behind the moving cheeks. The adjusters need thrust bearings,
   positive locking against backdrive, end switches and travel stops.
-- Extend the lift strap to 72 mm and put the crank eye at 38 mm and 46.50°.
+- Extend the lift strap to 72 mm and put the crank eye at 38 mm and 46.43°.
   The phase follows the mounted assembly. The shorter radius keeps the eye
   clear of the A rod by an estimated 4.23 mm.
   Use M3×55 clamp screws with thin flange barrel nuts in the negative strap.
@@ -153,19 +153,19 @@ Moving lines are visual and do not collide in Newton.
 |---|---:|---:|---:|
 | Pan | ±144° | ±148° | 52–78 mm |
 | Lift | −26° to 105° | −29° to 108° | 82–100 mm |
-| Elbow flexion | 17° to 180° | 15° to 182° | 18–38 mm |
+| Elbow flexion | 17° to 180° | 15° to 182° (virtual only) | no physical stop |
 | Crank (lift minus flexion) | ≥−95° | ≥−98° | 73–86 mm |
 
 The lower crank stop prevents the outer rod eye reaching the turret neck.
 The moving split collar bears against the centre webs or lower chocks.
-Verify collar availability, slip and local tube ovalisation. Two fork
+Verify collar availability, slip and local tube ovalisation. Only on the alternate stopped fork, two
 dogs land against the flared fixed ears. Both must seat together. Fit the
 through ties with spacing sleeves and verify nut and head clearance to rods.
 Keep the pan wiring inside its travel allowance.
 
 Bond microcellular urethane to the inner half of each stop face. Leave
 the other half bare. Use a 3 mm cut recess with a 6 mm strip at pan,
-lift and crank. The elbow uses a 0.6 mm recess and a 1.2 mm strip. At
+lift and crank. The alternate elbow uses a 0.6 mm recess and a 1.2 mm strip. At
 18 mm radius the first corner contacts about 1.91° before metal. That
 leaves only 0.09° nominal margin at parallel. Confirm the strip, adhesive
 and shallow laser-cut step on a coupon. Calibrate each stop and reduce the

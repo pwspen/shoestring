@@ -84,7 +84,7 @@ class WorkspaceTest(unittest.TestCase):
                 -90,
             )
         q = self.command(pose(*EXTENDED))
-        self.assertAlmostEqual(q["elbow_flex.pos"], 17)
+        self.assertAlmostEqual(q["elbow_flex.pos"], 18)
         self.assertAlmostEqual(self.mapper.requested[0], self.mapper.mapping.outer)
 
     def test_horizontal_sweep_preserves_radius_and_hits_both_limits(self):

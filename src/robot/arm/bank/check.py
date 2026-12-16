@@ -2,23 +2,25 @@
 
 from itertools import combinations
 
+import numpy as np
+
 from robot.arm import clearance
 from robot.arm.bank.cartridge import cartridge
-from robot.arm.bank.fit import radial
+from robot.arm.bank.frame import taper
 from robot.arm.bank.layout import Layout
 from robot.arm.spec import SpecError
 
 
 def installation(l: Layout):
-    arm, b = l.arm, l.bank
-    pack = clearance.RearPack(b.setback, b.length, l.retainer_radius / 1000)
+    arm = l.arm
+    pack = clearance.RearPack.from_layout(l)
     gaps = clearance.sweep(arm, pack=pack)
     fold = clearance.folded_gaps(arm, pack=pack)
     balance = clearance.roll_balance_gaps(arm, 0.5, pack=pack)
 
     return {
         "fork axial": gaps["bank to fork axial"],
-        "flange axial": gaps["bank to fork axial"] - b.flange * 1000,
+        "flange axial": gaps["bank to fork axial"] - l.bank.flange * 1000,
         "rods": gaps["rod to bank"],
         "upper arm": gaps["bank to upper arm"],
         "bridge": gaps["bank to bridge"],
@@ -30,21 +32,27 @@ def installation(l: Layout):
 def check_solids(l, fixed):
     # Winder is a root and two lips. Groove/flank contact is a separate fleet
     # check. Ignore coincident mating faces, but never a finite interference.
-    for body in fixed:
+    intercept, slope = taper(l)
+
+    def check_envelope(body):
+        points = body.solid.to_mesh().vert_properties[:, :3]
+        radius = np.linalg.norm(points[:, :2], axis=1)
         if (
-            radial(body.solid) > l.retainer_radius + 1e-4
-            or body.solid.bounding_box()[5] > l.bank.length * 1000
+            np.any(
+                radius
+                > np.minimum(l.retainer_radius, intercept + slope * points[:, 2]) + 1e-4
+            )
+            or points[:, 2].max() > l.bank.length * 1000
         ):
-            raise SpecError(f"{body.name} exceeds the bank envelope")
+            raise SpecError(f"{body.name} exceeds the tapered bank envelope")
+
+    for body in fixed:
+        check_envelope(body)
     for position in (0, 0.5, 1):
         for wrap in (0, 1):
             station = list(cartridge(l, position * l.stroke, wrap * l.turns))
             for part in station:
-                if (
-                    radial(part.solid) > l.retainer_radius + 1e-4
-                    or part.solid.bounding_box()[5] > l.bank.length * 1000
-                ):
-                    raise SpecError(f"{part.name} outside retainer envelope")
+                check_envelope(part)
             for a, b in combinations([*station, *fixed], 2):
                 if a.solid.min_gap(b.solid, 0.01) < 0.001:
                     volume = (a.solid ^ b.solid).volume()

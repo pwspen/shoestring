@@ -121,7 +121,7 @@ own control. The automatic sweep drives all axes independently.
 The shoulder mount also limits how far down the forearm can point.
 When lift minus flexion would fall below the [crank stop](../../../hardware/elbow.md),
 the simulator keeps the requested lift and reduces elbow flexion.
-From 145° to 160° flexion, both roll ranges narrow to zero and wrist
+From 139° to 154° flexion, both roll ranges narrow to zero and wrist
 flexion converges on the angle that points the hand down. The gripper
 remains independent. See [close-in work](../../../hardware/roll.md#close-in-work)
 for the reach limits and the risk of lag during a fast fold.

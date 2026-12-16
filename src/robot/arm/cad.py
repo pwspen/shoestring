@@ -80,14 +80,21 @@ def _sheet_steps(body: str, placed: sheet.Placed, origin: Vec) -> list[dict]:
 
             start = (c[0] + r * math.cos(a0), c[1] + r * math.sin(a0))
             end = (c[0] + r * math.cos(a1), c[1] + r * math.sin(a1))
+            first, through, last = map(to_sketch, (start, mid, end))
+            # Very shallow blends can round to three collinear points.
+            # SolidCraft rejects these. Keep the exact rounded chord instead.
+            x, y = first
+            cross = (through[0] - x) * (last[1] - y) - (through[1] - y) * (last[0] - x)
+            if abs(cross) < 1e-9:
+                if first != last:
+                    steps.append(
+                        {"command": "sketch.line", "params": {"points": [first, last]}}
+                    )
+                continue
             steps.append(
                 {
                     "command": "sketch.arc.three_point",
-                    "params": {
-                        "start": to_sketch(start),
-                        "through": to_sketch(mid),
-                        "end": to_sketch(end),
-                    },
+                    "params": {"start": first, "through": through, "end": last},
                 }
             )
         else:

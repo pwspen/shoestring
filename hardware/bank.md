@@ -5,7 +5,7 @@ reference. `uv run main cad` includes it in the forearm component and writes
 the fit pack beside the arm outputs under `bank/`. The simulator shows the
 same open bank at mid stroke. The nose sits 75 mm behind the elbow along
 forearm −X, with station 1 on +Z. It turns with forearm roll. The full-stroke
-clearance check reserves a cylinder around the open assembly.
+clearance check accounts for the taper where the rods pass the nose.
 
 Set `enabled = false` under `[bank]` in `src/robot/arm/arm.toml` for the
 bare arm. Standalone generation works with either setting.
@@ -185,10 +185,13 @@ with the arm supported and all springs removed follows.
    The PCB comes last, with one M3 × 8 per station. Printed M3 pilots
    are Ø2.5 for trial tapping. Check pullout before relying on threads.
 
-The full-roll screen uses the actual Ø179 × 138 mm outer cylinder on
-the six, with 2.5 mm radial reserve to the Ø184 packaging target.
-The nose clears the fork by 7.95 mm axially and the flange by 2.95 mm.
-The closest sampled gap to balance hardware is 5.15 mm. Check deflection,
+The linkage check bounds the full roll with cylinders ≤10 mm long
+through the taper. Their radii follow the outer end of each section
+of a cone enclosing the full-stroke cartridge geometry. For six channels
+its radius is 58 mm plus Z × tan(17.5°), capped at 89.5 mm. This leaves
+8.08 mm to the rods. The nose clears the fork by 7.99 mm axially and the
+flange by 2.99 mm. Against the frame and spring hardware the screen keeps
+the entire Ø179 × 138 mm cylinder. The closest balance gap is 4.04 mm. Check deflection,
 leads and tolerance accumulation. The 0.5 mm radial gap around the spigot
 needs a concentric drive and a way to transfer spring torque to the output.
 That coupling, the hollow tendon path and clamp bending capacity remain
@@ -204,11 +207,11 @@ like the assembly for adapters, electronics and wiring. Screw envelopes
 approximate the threads. Reweigh and retune before using this in dynamics.
 
 `fit.md` gives added inertia with other joints held. Translate only the
-bank from 135 mm above to 135 mm below, keeping the wrist and rods fixed.
-At 90° lift and 90° fold this cuts the shoulder contribution from 0.532
-to 0.196 kg·m². The elbow contribution stays near 0.047 kg·m² because
+bank from 90 mm above to 90 mm below, keeping the wrist and rods fixed.
+At 90° lift and 90° fold this cuts the shoulder contribution from 0.493
+to 0.261 kg·m². The elbow contribution stays near 0.035 kg·m² because
 its radius hardly changes. At 90° lift and 150° fold the lower location
-raises pan inertia by about 0.037 kg·m². With the forearm horizontal,
+raises pan inertia by about 0.025 kg·m². With the forearm horizontal,
 either placement adds about 1.56 N·m of rearward gravity moment at
 the elbow. Vertical placement changes that moment in tilted poses.
 

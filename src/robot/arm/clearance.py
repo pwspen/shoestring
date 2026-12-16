@@ -175,19 +175,52 @@ def _solid_envelope(
 
 @dataclass(frozen=True)
 class RearPack:
-    """A separate full-roll cylinder behind the fork. All lengths in metres."""
+    """Full-roll envelope behind the fork. Lengths in metres."""
 
     setback: float
     length: float
     radius: float
     below: bool = False
+    taper: tuple[float, float] | None = None
 
     @classmethod
     def configured(cls, arm: Arm):
         if not arm.bank.enabled:
             return None
-        b = arm.bank_model.layout.bank
-        return cls(b.setback, b.length, b.diameter / 2 - b.radial_reserve)
+        return cls.from_layout(arm.bank_model.layout)
+
+    @classmethod
+    def from_layout(cls, layout):
+        from robot.arm.bank.frame import taper
+
+        b = layout.bank
+        intercept, slope = taper(layout)
+        return cls(
+            b.setback,
+            b.length,
+            layout.retainer_radius / 1000,
+            taper=(intercept / 1000, slope),
+        )
+
+    def sections(self):
+        """Circumscribe the cone with short cylinders for the local rod sweep."""
+        if not self.taper:
+            yield self
+            return
+        intercept, slope = self.taper
+        n = math.ceil(self.length / 0.010)
+        length = self.length / n
+        for i in range(n):
+            radius = intercept + (i + 1) * length * slope
+            if radius >= self.radius:
+                yield RearPack(
+                    self.setback + i * length,
+                    self.length - i * length,
+                    self.radius,
+                    self.below,
+                )
+                break
+            yield RearPack(self.setback + i * length, length, radius, self.below)
 
     def fork_gap(self, arm: Arm):
         """Axial separation from the rearmost fork hardware, mm."""
@@ -391,7 +424,7 @@ def sweep(
                 hy=env.hy + arm.arm.servo_reserve,
                 hz=env.hz + arm.arm.servo_reserve,
             )
-        forearm.append(env)
+        forearm.append(("forearm", env))
         category = "servo" if s.material == "motor" else "forearm"
         for member in fixed:
             check(category + " to upper arm", env, member)
@@ -424,14 +457,15 @@ def sweep(
     pack = pack or RearPack.configured(arm)
     if pack:
         gaps["bank to fork axial"] = pack.fork_gap(arm)
-        _, centre, half, radius = pack.envelope(arm)
-        xy = span + centre * np.exp(-1j * q)
-        bank = Envelope(xy.real, xy.imag, -q, 0, half, radius, radius)
-        for member in fixed:
-            check("bank to upper arm", bank, member)
-        for post in bridge:
-            check("bank to bridge", bank, post)
-        forearm.append(bank)
+        for section in pack.sections():
+            _, centre, half, radius = section.envelope(arm)
+            xy = span + centre * np.exp(-1j * q)
+            bank = Envelope(xy.real, xy.imag, -q, 0, half, radius, radius)
+            for member in fixed:
+                check("bank to upper arm", bank, member)
+            for post in bridge:
+                check("bank to bridge", bank, post)
+            forearm.append(("bank", bank))
     # The cranks turn with the forearm's elevation, lift minus flexion.
     # Bound every arc by its full circle and include the straight-sided
     # stop tab. Linear edges reach their minimum at an endpoint.
@@ -510,7 +544,7 @@ def sweep(
             check(f"rod to turret base at {lift:g}° lift", rod, floor)
             for element in core:
                 check("rod to roll mount", rod, element)
-            for target in forearm:
+            for kind, target in forearm:
                 # Closest point of the rod box to the forearm axis in
                 # the normal plane. The full-roll envelope is circular,
                 # not a square with material in the corners.
@@ -523,18 +557,16 @@ def sweep(
                 )
                 radial = float(np.hypot(dy, dz).min()) - target.hz
                 gap = max(rod.gap(target), radial)
-                label = "rod to forearm"
-                if pack and target is bank:
-                    label = "rod to bank"
+                label = "rod to " + kind
+                if kind == "bank" and dy < target.hz:
                     # At the nearest rod face the cylinder has half-chord h.
                     # Towards its centre that chord grows at most dy/h per
                     # lateral metre (tangent bound). Project the side-view
                     # separation onto this tangent's normal to bound 3D gap.
-                    if dy < pack.radius:
-                        chord = math.sqrt(pack.radius**2 - dy**2)
-                        side = rod.gap(replace(target, hz=chord))
-                        if side > 0:
-                            gap = max(gap, side * chord / pack.radius)
+                    chord = math.sqrt(target.hz**2 - dy**2)
+                    side = rod.gap(replace(target, hz=chord))
+                    if side > 0:
+                        gap = max(gap, side * chord / target.hz)
                 gaps[label] = min(gaps.get(label, math.inf), gap * 1000)
             for post in bridge:
                 check("rod to bridge", rod, post)

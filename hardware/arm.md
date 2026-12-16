@@ -136,9 +136,9 @@ Drum rules (one parametric generator, build123d or CadQuery, in `src/`):
 
 Four push-pull rods make two mirrored parallelograms phased 90° apart.
 They transmit both signs of torque without tendon preload. The crank tracks
-the absolute forearm angle 1:1. The roll axis sits 135 mm above the pivot
-in the extended pose. With lift at least 85°, a 180° command brings the
-tubes parallel. The [fold guide](roll.md#close-in-work) centres both rolls
+the absolute forearm angle 1:1. The roll axis sits 90 mm above the pivot
+in the extended pose. With lift at least 79°, a 174° command brings the
+tubes within 6° of parallel. The [fold guide](roll.md#close-in-work) centres both rolls
 and points the fingers down near the base.
 
 See [elbow geometry, loads and assembly](elbow.md) for the pin stacks,
@@ -160,7 +160,7 @@ direction reversal (joint encoder vs motor encoder) to detect loosening.
 One tube section for both links:
 **1.5 in × 0.035 in wall 6061-T6 aluminium** (38.1 × 0.89 mm). The forearm
 uses 422.6 mm cut from 1.5 ft stock, the upper arm runs from 33 mm
-behind the lift axis to the elbow clamp, 537 mm cut from a 2 ft length.
+behind the lift axis to the elbow clamp, 557 mm cut from a 2 ft length.
 Aluminium replaced the roll-wrapped carbon tube: at this size it is
 stiffer (EI ≈ 1240 N·m², ≈ 0.7 mm sag at 20 N over 0.5 m, estimate), strong
 in torsion, happy under clamps, drillable and cheap; the price is ≈ 60 g more
@@ -170,11 +170,11 @@ spacers and nothing has to thread through a joint. The elbow rods are
 aluminium tube too, so no carbon is left in the arm. Buy one 2 ft and two
 1.5 ft tubes so the spare doubles as the test piece.
 
-The upper tube ends 26.4 mm short of the elbow axis. With its 33 mm
-rear overhang this gives **0.51 m axis to axis**. The forearm tube
+The upper tube ends 6 mm short of the elbow axis. With its 33 mm
+rear overhang this gives **0.53 m axis to axis**. The forearm tube
 starts 74 mm past the elbow axis, making it **0.523 m** to the wrist.
-With a 0.15 m hand the sum of nominal link lengths is 1.183 m from
-the shoulder. The elbow rod is 0.51 m pin to pin, the same as the upper arm,
+With a 0.15 m hand the sum of nominal link lengths is 1.203 m from
+the shoulder. The elbow rod is 0.53 m pin to pin, the same as the upper arm,
 and the shoulder lift axis sits 124.85 mm above the ground disc with the deck installed.
 These numbers, the masses and the motor limits live in
 `src/robot/arm/arm.toml`, the bought parts in `catalog.toml` beside it, from

@@ -17,8 +17,8 @@ class SpecTest(unittest.TestCase):
         arm = spec.load()
         self.assertEqual([j.name for j in arm.joints][-1], "gripper")
         self.assertEqual(len(arm.index), 7)
-        self.assertAlmostEqual(arm.reach, 1.183, places=3)
-        self.assertEqual(arm.link_of(arm.joints[1]).end, (0.51, 0.0, 0.0))
+        self.assertAlmostEqual(arm.reach, 1.203, places=3)
+        self.assertEqual(arm.link_of(arm.joints[1]).end, (0.53, 0.0, 0.0))
         for joint in arm.joints:
             self.assertLess(joint.range[0], joint.range[1])
         kinds = [h.kind for link in arm.links.values() for h in link.hubs]

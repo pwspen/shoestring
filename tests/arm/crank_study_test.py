@@ -1,6 +1,7 @@
 """Sizing alternatives must stay separate from the specified rear assembly."""
 
 import unittest
+from dataclasses import replace
 
 from robot.arm import balance, crank_study, rear, spec
 
@@ -10,7 +11,12 @@ class CrankStudyTest(unittest.TestCase):
         arm = rear.layout(spec.load())
         original = balance.slides(arm)
         variants = dict(crank_study.variants(arm))
-        interference = crank_study.trial(variants["Longer eye"])
+        longer = variants["Longer eye"]
+        self.assertGreater(crank_study.trial(longer).eye_gap_mm, 5)
+        # The taller fork used a steeper spring eye which fouled the rod.
+        interference = crank_study.trial(
+            replace(longer, arm=replace(longer.arm, anchor_angle=46.38))
+        )
         self.assertLess(interference.eye_gap_mm, 0)
         self.assertIsNone(interference.areas)
         new = original[1]

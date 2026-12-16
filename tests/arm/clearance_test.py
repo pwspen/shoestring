@@ -24,7 +24,7 @@ def original_limits(arm=ARM):
 
 class LinkageTest(unittest.TestCase):
     def test_full_fold_and_roll_envelope(self):
-        self.assertEqual(ARM.joints[ARM.index["elbow_flex"]].range, (15, 182))
+        self.assertEqual(ARM.joints[ARM.index["elbow_flex"]].range, (16, 176))
         gaps = clearance.sweep(ARM)
         for pair, gap in gaps.items():
             self.assertGreater(gap, 1.0, pair)
@@ -40,13 +40,9 @@ class LinkageTest(unittest.TestCase):
         gaps = clearance.sweep(ARM)
         self.assertGreater(gaps["fork sleeve to core"], 5)
         self.assertGreater(gaps["core to upper arm"], 4)
-        # Returning the inverted stack to the old axial station hits B.
-        forward = replace(
-            ARM,
-            arm=replace(ARM.arm, socket=0.090),
-            links=ARM.links | {"forearm": replace(ARM.links["forearm"], cut=0.4066)},
-        )
-        self.assertLess(clearance.sweep(forward)["fork sleeve to core"], 0)
+        # The lower saddle would pass through the upper-arm envelope.
+        lower = replace(ARM, arm=replace(ARM.arm, roll_above=False))
+        self.assertLess(clearance.sweep(lower)["core to upper arm"], -15)
         self.assertGreater(gaps["fork sleeve to upper arm"], 11.5)
         self.assertAlmostEqual(gaps["rod to opposite pins"], 1.23125)
         # The A nut clears, but the untrimmed tip would hit the negative B rod.
@@ -87,9 +83,9 @@ class LinkageTest(unittest.TestCase):
         unrestricted = original_limits(with_drive(crank_min=-235))
         hub = replace(ARM.links["elbow_hub"], end=(0, 0, 0.060))
         unrestricted = replace(unrestricted, links=ARM.links | {"elbow_hub": hub})
-        low = clearance.sweep(unrestricted, lift=36)
-        self.assertLess(low["forearm to pan at 36° lift"], 0)
-        self.assertLess(low["forearm to turret base at 36° lift"], 0)
+        low = clearance.sweep(unrestricted, lift=26)
+        self.assertLess(low["forearm to pan at 26° lift"], 0)
+        self.assertLess(low["forearm to turret base at 26° lift"], 0)
         down = clearance.sweep(unrestricted, lift=-20)
         self.assertLess(down["rod to turret base at -20° lift"], 0)
         self.assertLess(down["B pin to turret side"], 0)
@@ -97,15 +93,15 @@ class LinkageTest(unittest.TestCase):
             self.assertGreater(min(clearance.sweep(ARM, lift=lift).values()), 0)
 
     def test_full_fold_yoke_tip_passes_outside_pan(self):
-        # At 84° lift the crank stop first allows 182° flexion.
-        lift, elevation = math.radians(84), math.radians(-98)
+        # At 78° lift the crank stop first allows 176° flexion.
+        lift, elevation = math.radians(78), math.radians(-98)
         wrist_x = (
-            510 * math.cos(lift) + 523 * math.cos(elevation) - 135 * math.sin(elevation)
+            530 * math.cos(lift) + 523 * math.cos(elevation) - 90 * math.sin(elevation)
         )
         gap = wrist_x - math.hypot(25.4, 14) - 48.5
-        self.assertGreater(gap, 36)
+        self.assertGreater(gap, 49)
         self.assertGreaterEqual(
-            clearance.sweep(ARM, lift=84)["forearm to pan at 84° lift"], gap - 1e-6
+            clearance.sweep(ARM, lift=78)["forearm to pan at 78° lift"], gap - 1e-6
         )
 
     def test_lowered_upper_arm_meets_the_pan_and_base(self):

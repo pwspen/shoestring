@@ -5,10 +5,10 @@ and clearance checks below before ordering production parts.
 
 ## Layout
 
-The 510 mm shoulder-to-elbow line stays on the upper-arm tube. In the
-extended datum the forearm roll axis runs parallel to it, 135 mm higher.
-Positive flexion q folds the forearm down. The metal stops allow 15° to 182°.
-Commands stay within 17° to 180° and the crank stop further restricts
+The 530 mm shoulder-to-elbow line stays on the upper-arm tube. In the
+extended datum the forearm roll axis runs parallel to it, 90 mm higher.
+Positive flexion q folds the forearm down. The virtual stops allow 16° to 176°.
+Commands stay within 18° to 174° and the crank stop further restricts
 low lifts. See [cushion travel and impact loads](balance.md#independent-stops).
 The CAD script assembles the joints at zero
 flexion first to establish their axes. That construction pose can intersect
@@ -34,7 +34,7 @@ stroke. Nominal transverse centres from the midplane are
 
 The CAD and solver place the balls at their individual centres and
 approximate the tube as parallel to the upper arm. The largest lateral
-offset is 0.150 mm over 510 mm (≈ 0.017°). The clearance sweep bounds
+offset is 0.150 mm over 530 mm (≈ 0.016°). The clearance sweep bounds
 the tube across that entire offset. Check the physical ball travel,
 shoulder stack tolerances and jam nut clearance.
 
@@ -103,7 +103,7 @@ The alternate stopped design requires both `elbow_stops = true` and a
    head OD, 36 mm centre to tip and 22 mm threaded length on both hands.
    Weigh a sample. The model assumes 27 g per end.
 2. Make four identical 5/16 in OD × 0.065 in wall 6061-T6 tubes. For 15 mm
-   nominal engagement per end cut 510 − 2(36 − 15) = **468 mm**. Recalculate
+   nominal engagement per end cut 530 − 2(36 − 15) = **488 mm**. Recalculate
    from measured eye lengths before cutting. Drill both ends to Ø5 mm
    deep enough for adjustment and tap lead. Tap RH at the shoulder, LH at
    the elbow, mark the LH end and fit matching thin jam nuts. Check thread
@@ -129,7 +129,7 @@ The alternate stopped design requires both `elbow_stops = true` and a
    shims against the ball. The 9 mm inner ball is clamped between the two
    stacks. Check that tightening clamps the ball without binding the housing.
 5. Fixture the crank parallel to the forearm at mid travel. Set all four
-   eye distances to 510 mm. Turn each tube until its last pin slides in
+   eye distances to 530 mm. Turn each tube until its last pin slides in
    freely, then hold the tube and tighten both jam nuts. One revolution
    changes the span by 2 mm. Recheck each pin for preload and sweep by
    hand unloaded through both crossings. Binding or a pin that needs force
@@ -154,7 +154,7 @@ seats before assembly as described in [arm.md](arm.md).
 
 At equal stiffness and no preload the largest individual axial load is
 |τ|/(2r), about 118 N at 15 N·m transmitted torque or 173 N at 22 N·m.
-The ideal pinned Euler load is ≈ 451 N (69 GPa, 510 mm column). Include
+The ideal pinned Euler load is ≈ 418 N (69 GPa, 530 mm column). Include
 spring and dynamic torque, misalignment and preload when sizing. Motor
 torque alone does not bound the internal load.
 
@@ -201,31 +201,30 @@ through travel.
 | Nominal sampled check | Gap (mm) |
 |---|---:|
 | Rod hardware to crank plate | 1.23 |
-| A eye to base over lift travel | 3.40 |
+| A eye to base over lift travel | 3.70 |
 | B eye to turret side | 1.80 |
 | Fork to fixed ear | 1.60 |
-| Fork to elbow clamp hardware | 1.93 |
+| Fork to elbow clamp hardware | 2.30 |
 | Rod to elbow axle ends | 2.38 |
-| B rod to turret side | 1.20 |
+| B rod to turret side | 3.14 |
 | Rod to opposite pins | 1.23 |
 | Fork tie sleeve to metal core | 5.80 |
-| Inverted roll drive to upper arm | 4.16 |
-| Rod to forearm at full roll | 46.24 |
-| Fork tie sleeves to upper arm and clamp hardware | 11.57 |
-| Crank outline to base | 5.80 |
+| Raised roll drive to upper arm | 40.83 |
+| Rod to forearm at full roll | 35.82 |
+| Rod to tapered bank | 8.08 |
+| Fork tie sleeves to upper arm and clamp hardware | 12.49 |
+| Crank outline to base | 6.10 |
 | Bridge to shoulder mounts | 4.14 |
 | Rod to lift clamp bolts | 6.98 |
 | Bridge to lift clamp hardware | 14.27 |
-| Bridge to lift parts | 2.84 |
-| A pin to lift clamp bolts | 9.63 |
+| Bridge to lift parts | 6.95 |
+| A pin to lift clamp bolts | 10.44 |
 | Bridge to U base | 15.99 |
 
 These are bounds on selected nominal envelopes. The local checks use
 vertical lift for the returning forearm. See the [combined fold and slide
-screen](balance.md#scope-of-checks) for the new frame. Moving the pin pattern by 2° keeps the
-B rod clear past parallel. Leaving it at 20° reduces the estimated
-clearance to the turret side to 0.40 mm at the new stop. The 1.20 mm
-remaining at 18° still needs a tolerance and deflection budget.
+screen](balance.md#scope-of-checks) for the new frame. The B rod clearance at the 18° pin phase still
+needs a tolerance and deflection budget.
 Check fasteners, horn and cable paths, wrist articulation and installation
 height. The hand guide assumes tracking. Moving a wrist independently
 beside the base can cause contact. The [roll drive](roll.md) still

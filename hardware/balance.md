@@ -73,7 +73,7 @@ wiring are incomplete. No separate outboard pan bearing is assumed.
   Check the cantilever axle and guide moment at peak pull and the fastener
   heads behind the moving cheeks. The adjusters need thrust bearings,
   positive locking against backdrive, end switches and travel stops.
-- Extend the lift strap to 72 mm and put the crank eye at 38 mm and 46.38°.
+- Extend the lift strap to 72 mm and put the crank eye at 38 mm and 38.63°.
   The phase follows the mounted assembly. The shorter radius keeps the eye
   clear of the A rod by an estimated 4.23 mm.
   Use M3×55 clamp screws with thin flange barrel nuts in the negative strap.
@@ -93,23 +93,23 @@ The force model assumes frictionless pulleys and rigid supports.
 
 | Model target | Lift | Crank |
 |---|---:|---:|
-| Rate in N/mm | 1.0212 | 1.4867 |
+| Rate in N/mm | 1.0050 | 1.3148 |
 | Free eye separation in mm | 90 | 100 |
-| Working cable length in mm | 454.92 | 530.28 |
-| Peak pull over working range in N | 211 | 159 |
-| Peak raising thrust in N | 115 | 91 |
-| Peak motor torque at 50% efficiency in N·m | 0.292 | 0.232 |
-| Peak unloaded error at datum in N·m | <0.08 | <0.87 |
-| Best fit at 199 mm relative to gravity | 119% | 162% |
+| Working cable length in mm | 455.05 | 530.28 |
+| Peak pull over working range in N | 208 | 145 |
+| Peak raising thrust in N | 113 | 83 |
+| Peak motor torque at 50% efficiency in N·m | 0.287 | 0.212 |
+| Peak unloaded error at datum in N·m | <0.08 | <0.74 |
+| Best fit at 199 mm relative to gravity | 119% | 166% |
 
 These estimates use the claw arm without the bank load or mockup servos.
-The crank's 162% fit averages over angle. See the benchmark for residuals.
+The crank's 166% fit averages over angle. See the benchmark for residuals.
 The [earlier curves](vertical-balance.plot.json) predate servo removal.
 
 The [crank sizing study](../BENCHMARK.md#crank-spring-sizing) trades passive
 balance for more adjustment under load. With the forearm horizontal, the
-crank spring supplies 1.11–2.25 N·m. Empty balance needs 1.76 N·m, near
-175 mm guide height. At some downward angles even the lowest setting
+crank spring supplies 1.31–2.41 N·m. Empty balance needs 1.76 N·m, near
+165 mm guide height. At some downward angles even the lowest setting
 overcompensates, so the motor has to push back. Moving the guide takes
 time after a pickup or release. More steady torque margin alone does
 not establish faster settling or better disturbance rejection.
@@ -152,7 +152,7 @@ Moving lines are visual and do not collide in Newton.
 |---|---:|---:|---:|
 | Pan | ±144° | ±148° | 52–78 mm |
 | Lift | −26° to 105° | −29° to 108° | 82–100 mm |
-| Elbow flexion | 17° to 180° | 15° to 182° (virtual only) | no physical stop |
+| Elbow flexion | 18° to 174° | 16° to 176° (virtual only) | no physical stop |
 | Crank (lift minus flexion) | ≥−95° | ≥−98° | 73–86 mm |
 
 The lower crank stop prevents the outer rod eye reaching the turret neck.
@@ -166,7 +166,7 @@ Bond microcellular urethane to the inner half of each stop face. Leave
 the other half bare. Use a 3 mm cut recess with a 6 mm strip at pan,
 lift and crank. The alternate elbow uses a 0.6 mm recess and a 1.2 mm strip. At
 18 mm radius the first corner contacts about 1.91° before metal. That
-leaves only 0.09° nominal margin at parallel. Confirm the strip, adhesive
+leaves only 0.09° nominal margin at the command limit. Confirm the strip, adhesive
 and shallow laser-cut step on a coupon. Calibrate each stop and reduce the
 command if tolerances eat that margin. The metal limits
 remain with the pads missing. The simulator uses a lumped spring of
@@ -204,11 +204,11 @@ sweep, test with a restrained fixture and provide a supported park pose.
 
 The CAD command runs [linkage checks](elbow.md), local cable screens and
 a combined lift/fold grid at 1° with slide intervals ≤5 mm. Each diagonal
-is swept independently. Roll envelopes bound the servos. A box
-encloses all hand orientations through the guide transition. At 160° and
+is swept independently. The outer bank cylinder bounds every roll. A box
+encloses all hand orientations through the guide transition. At 154° and
 beyond, the hand and yoke checks against the base assume the [guided
 pose](roll.md#close-in-work). Pan rotates the linkage and frame together.
-Sampled gaps include 5.82 mm from the rods to the deck,
+Sampled gaps include 6.12 mm from the rods to the deck,
 1.44 mm from cheek to spring and just 1.3 mm axially at a barrel flange.
 The tests intersect cut meshes on either side of each metal stop.
 These checks omit tolerances, cable sag, fastener detail, deflection,

@@ -13,8 +13,8 @@ def layout(arm: Arm, *, above: bool = False) -> Arm:
     r = arm.rear
     arm = replace(
         arm,
-        arm=replace(arm.arm, elbow_stops=False),
-        rear=replace(r, active=True, above=above),
+        arm=replace(arm.arm, elbow_stops=False, roll_above=above),
+        rear=replace(r, active=True),
         bank=replace(arm.bank, enabled=False),
     )
     frame = hubs.layout(arm)
@@ -41,16 +41,20 @@ def layout(arm: Arm, *, above: bool = False) -> Arm:
         links=arm.links
         | {
             "upper_arm": replace(
-                upper, cut=upper.length - frame.shoulder.start - frame.elbow_clamp.start
+                upper,
+                end=(r.span, 0, 0),
+                hubs=tuple(
+                    replace(hub, x=r.span) if hub.kind == "elbow" else hub
+                    for hub in upper.hubs
+                ),
+                cut=r.span - frame.shoulder.start - frame.elbow_clamp.start,
             ),
             "elbow_hub": replace(hub, end=(0, 0, r.offset)),
             "forearm": replace(
                 link, cut=link.length - arm.arm.bracket + r.tail, parts=motors
             ),
         },
-        joints=tuple(
-            replace(j, range=(j.range[0], 180)) if j.drive else j for j in arm.joints
-        ),
+        joints=tuple(replace(j, range=(15, 180)) if j.drive else j for j in arm.joints),
     )
 
 
@@ -72,8 +76,8 @@ def write(base: Arm, path: Path) -> None:
         top = max(
             s.at[2] + (s.size[2] / 2 if s.shape == "box" else s.size[0]) for s in fork
         )
-        side = "above" if candidate.rear.above else "inside"
-        local = clearance.sweep(candidate) if candidate.rear.above else gaps
+        side = "above" if candidate.arm.roll_above else "inside"
+        local = clearance.sweep(candidate) if candidate.arm.roll_above else gaps
         print(
             f"Roll servo {side}: fork {mass * 1000:.1f} g, ears {ears * 1000:.1f} g, "
             f"top {top * 1000:.1f} mm, drive to arm {local['core to upper arm']:.2f} mm"

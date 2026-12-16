@@ -14,6 +14,7 @@ from robot.arm import (
     parts,
     rear,
     spec,
+    stops,
     workspace,
     workspace_maps,
 )
@@ -69,7 +70,8 @@ def sections(base: spec.Arm, assembly: metrics.Assembly) -> dict[str, str]:
     arm = assembly.arm
     configured = balance.slides(arm)
     tuned = metrics.retune(arm, crank_study.reference(base))
-    extended = assembly.pose(17, 17)
+    minimum = stops.cushions(arm)[2].commands[0]
+    extended = assembly.pose(minimum, minimum)
     shared = assembly.at(0.6, 0.3)
     assist = metrics.assistance(configured, extended.lift, extended.fold)
     active = workspace.active(configured, extended)
@@ -79,7 +81,8 @@ def sections(base: spec.Arm, assembly: metrics.Assembly) -> dict[str, str]:
     sections = {}
     mass, inertia, tip, reach = [], [], [], []
     for label, model in (("Rear", assembly), ("Standard", metrics.Assembly(base))):
-        pose = model.pose(17, 17)
+        minimum = stops.cushions(model.arm)[2].commands[0]
+        pose = model.pose(minimum, minimum)
         reach.extend(reach_rows(label, model, pose))
         mass.append(
             row(

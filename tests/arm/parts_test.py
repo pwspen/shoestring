@@ -13,8 +13,8 @@ class PartsTest(unittest.TestCase):
         tube = next(
             s for s in parts.solids(ARM, ARM.links["upper_arm"]) if s.name == "tube"
         )
-        # 6061, 1.5 x 0.035 in, 537 mm from the rear cut to the elbow clamp.
-        self.assertAlmostEqual(tube.mass, 0.1504, places=4)
+        # 6061, 1.5 x 0.035 in, 557 mm from the rear cut to the elbow clamp.
+        self.assertAlmostEqual(tube.mass, 0.1560, places=4)
         self.assertEqual(tube.inertia[1], tube.inertia[2])
         self.assertLess(tube.inertia[0], tube.inertia[1])
 
@@ -323,8 +323,8 @@ class PartsTest(unittest.TestCase):
         outer, inner, length = rod[0].size
         self.assertAlmostEqual(2 * outer, 0.0079375)
         self.assertAlmostEqual(2 * inner, 0.0046355)
-        self.assertAlmostEqual(length, 0.468)
-        self.assertAlmostEqual(rod[0].mass, 0.041202, places=6)
+        self.assertAlmostEqual(length, 0.488)
+        self.assertAlmostEqual(rod[0].mass, 0.042962, places=6)
         # The crank is centred and the lugs are mirrored across the arm.
         crank = next(h for h in hinges if h.name == "elbow_flex_crank")
         lug = next(h for h in hinges if h.name == "elbow_flex_lug")
@@ -397,4 +397,4 @@ class PartsTest(unittest.TestCase):
         self.assertGreater(shoulder, ARM.motors["gim8108"].continuous)
         self.assertLess(shoulder, ARM.motors["gim8108"].peak)
         self.assertLess(elbow, ARM.motors["gim8108"].continuous)
-        self.assertTrue(math.isclose(shoulder, 10.019, abs_tol=0.01))
+        self.assertTrue(math.isclose(shoulder, 9.859, abs_tol=0.01))

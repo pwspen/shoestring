@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from robot.arm import catalog
+from robot.arm import catalog, stops
 from robot.arm.bank.export import mesh
 from robot.arm.bank.mount import TILT
 
@@ -94,7 +94,8 @@ def report(model):
         "| Lift / fold ° | Position | Pan kg·m² | Lift kg·m² | Elbow kg·m² |",
         "|---|---|---:|---:|---:|",
     ]
-    for lift, fold in ((17, 17), (90, 90), (90, 150)):
+    minimum = stops.cushions(model.layout.arm)[2].commands[0]
+    for lift, fold in ((minimum, minimum), (90, 90), (90, 150)):
         for below in (False, True):
             pan, shoulder, elbow = result.added(model.layout.arm, lift, fold, below)
             lines.append(

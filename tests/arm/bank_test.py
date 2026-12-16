@@ -75,10 +75,39 @@ class BankTest(unittest.TestCase):
         with self.assertRaisesRegex(spec.SpecError, "removal blocked"):
             check.removal(l, fixed)
 
+    def test_compact_fork_needs_the_longer_upper_link_and_fold_limit(self):
+        upper = ARM.links["upper_arm"]
+        short = replace(
+            upper,
+            end=(0.510, 0, 0),
+            cut=0.537,
+            hubs=(upper.hubs[0], replace(upper.hubs[1], x=0.510)),
+        )
+        original = replace(ARM, links=ARM.links | {"upper_arm": short})
+        self.assertLess(clearance.roll_balance_gaps(original)["bank return_axle"], 0)
+        self.assertGreater(
+            clearance.roll_balance_gaps(ARM, step=0.5)["bank return_axle"], 4
+        )
+        parallel = replace(
+            ARM,
+            joints=tuple(
+                replace(j, range=(16, 180)) if j.drive else j for j in ARM.joints
+            ),
+        )
+        self.assertLess(clearance.folded_gaps(parallel)["hand to pan"], 0)
+        self.assertGreater(clearance.folded_gaps(ARM)["hand to pan"], 5)
+
     def test_arm_clearances_use_the_configured_bank(self):
         gaps = clearance.sweep(ARM)
-        self.assertAlmostEqual(gaps["bank to fork axial"], 7.955, places=3)
-        self.assertGreater(gaps["rod to bank"], 10)
+        self.assertAlmostEqual(gaps["bank to fork axial"], 7.991, places=3)
+        self.assertGreater(gaps["rod to bank"], 8)
+        pack = clearance.RearPack.configured(ARM)
+        cylinder = replace(pack, taper=None)
+        self.assertLess(clearance.sweep(ARM, pack=cylinder)["rod to bank"], 0)
+        bands = list(pack.sections())
+        self.assertAlmostEqual(sum(s.length for s in bands), pack.length)
+        self.assertLess(bands[0].radius, 0.065)
+        self.assertEqual(bands[-1].radius, pack.radius)
         oversized = clearance.RearPack(ARM.bank.setback, ARM.bank.length, 0.115)
         self.assertLess(clearance.sweep(ARM, pack=oversized)["rod to bank"], 0)
         self.assertNotIn("rod to bank", clearance.sweep(variant(enabled=False)))
@@ -297,4 +326,4 @@ class BankTest(unittest.TestCase):
                 if step["params"].get("body_name", "").startswith("Winder_")
             ]
             self.assertEqual(roots, [d / 2 - 1 for d in mix])
-            self.assertIn("fork axial 7.95", (folder / "fit.md").read_text())
+            self.assertIn("fork axial 7.99", (folder / "fit.md").read_text())

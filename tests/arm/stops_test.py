@@ -9,7 +9,7 @@ BASE = spec.load()
 ARM = replace(
     BASE,
     arm=replace(BASE.arm, elbow_stops=True),
-    links=BASE.links | {"upper_arm": replace(BASE.links["upper_arm"], cut=0.5166)},
+    links=BASE.links | {"upper_arm": replace(BASE.links["upper_arm"], cut=0.5366)},
 )
 
 
@@ -20,7 +20,7 @@ class StopsTest(unittest.TestCase):
             next(s for s in bodies["upper_arm"] if s.name == "elbow_ear+")
         )
         stop = stops.cushions(ARM)[2]
-        self.assertEqual(stop.commands, (17, 180))
+        self.assertEqual(stop.commands, (18, 174))
         self.assertAlmostEqual(stop.stroke, 0.0006)
         origin = ARM.links["upper_arm"].end
         for tie in bodies["elbow_hub"]:
@@ -165,7 +165,7 @@ class StopsTest(unittest.TestCase):
         self.assertGreater(min(gaps.values()), 0)
         # The tall striking tab is outboard of the returning tube. Its
         # old all-width 86 mm square reported an 8 mm overlap here.
-        self.assertGreater(gaps["tube to shoulder"], 29)
+        self.assertGreater(gaps["tube to shoulder"], 27)
         self.assertGreater(gaps["hand to deck"], 4)
         joints = list(ARM.joints)
         joints[1] = replace(joints[1], range=(-29, 120))
@@ -174,7 +174,7 @@ class StopsTest(unittest.TestCase):
         original = ARM.links["forearm"]
         far = replace(
             original,
-            parts=tuple(replace(p, at=(0.25, *p.at[1:])) for p in ARM.rear.mockups),
+            parts=tuple(replace(p, at=(0.275, *p.at[1:])) for p in ARM.rear.mockups),
         )
         hub = replace(ARM.links["elbow_hub"], end=(0, 0, 0.06))
         unsafe = replace(

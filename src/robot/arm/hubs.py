@@ -948,7 +948,7 @@ def _roll_fixed(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> 
         solids.append(
             _sheet(
                 mount.name,
-                Placed(mount, "YZ", x, (0, height), mirror_v=arm.rear.above),
+                Placed(mount, "YZ", x, (0, height), mirror_v=g.roll_above),
                 mount.density,
             )
         )
@@ -985,7 +985,7 @@ def _roll_fixed(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> 
     belt = roll_belt(arm)
     servo = c.motors["sts3215"]
     length, width, depth = servo.body
-    direction = -1 if arm.rear.above else 1
+    direction = -1 if g.roll_above else 1
     z = height - direction * belt.centres
     back, front = _plate_faces(arm, L)
     x = (front if arm.rear.active else back) - depth / 2
@@ -1072,7 +1072,7 @@ def _roll_fixed(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> 
             x - belt_width / 2,
             (0, height),
             mirror=sign < 0,
-            mirror_v=arm.rear.above,
+            mirror_v=g.roll_above,
         )
         run = replace(_sheet(f"roll_belt{sign:+}", placed, 1), material="belt")
         solids.append(with_mass(run, stock.belt_mass / 2))

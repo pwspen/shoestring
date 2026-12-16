@@ -205,6 +205,7 @@ class General:
     bend_sheet: str  # the one for bent parts
     edge: float  # hole centre to the edge of a plate wrapped round its holes
     series_stiffness: float
+    roll_above: bool
     roll_tab: float
     roll_fit: float
     plug_layers: int
@@ -319,6 +320,7 @@ class Stops:
 class Rear:
     """Dimensions for the optional through-tube CAD study."""
 
+    span: float
     offset: float
     tail: float
     station: float
@@ -333,7 +335,6 @@ class Rear:
     guide: tuple[float, float]
     mockups: tuple[Part, ...] = ()
     active: bool = False
-    above: bool = False
 
 
 @dataclass(frozen=True)

@@ -31,10 +31,10 @@ class JointsTest(unittest.TestCase):
             "gripper.pos": 77,
         }
         for fold, roll, twist, pitch in (
-            (145, 76, -165, 82),
-            (152.5, 38, -82.5, 19.75),
+            (139, 76, -165, 82),
+            (146.5, 38, -82.5, 16.75),
             (160, 0, 0, -35),
-            (180, 0, 0, -15),
+            (180, 0, 0, -21),
         ):
             limited = arm.limit_targets(goal | {"elbow_flex.pos": fold})
             self.assertEqual(arm.limit_targets(limited), limited)
@@ -122,7 +122,7 @@ class ArmSimTest(unittest.TestCase):
         # holds that residual through a small offset in absolute elevation.
         self.assertEqual(bus.crank_slide.height, bus.crank_slide.limits[0])
         residual = bus.scalars()["residual_Nm/crank"]
-        self.assertAlmostEqual(residual, -0.558, delta=0.02)
+        self.assertAlmostEqual(residual, -0.585, delta=0.02)
         self.assertAlmostEqual(
             bus.torque[ARM.index["elbow_flex"]], -residual, delta=0.01
         )
@@ -298,8 +298,8 @@ class ArmSimTest(unittest.TestCase):
         for lift, fold, permitted in (
             (0, 160, 95),  # B pin would hit the lower leg
             (60, 140, 140),
-            (90, 175, 175),
-            (85, 182, 180),  # parallel, just clear of both cushions
+            (90, 173, 173),
+            (85, 182, 174),  # compact fork virtual cushion
             (-26, 175, 69),
         ):
             goal = CENTRE | {"shoulder_lift.pos": lift, "elbow_flex.pos": fold}

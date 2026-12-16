@@ -2,6 +2,8 @@
 
 import math
 
+import numpy as np
+
 from robot.arm.bank.bodies import Body, spin
 from robot.arm.bank.fit import (
     BOARD,
@@ -10,6 +12,7 @@ from robot.arm.bank.fit import (
     RING,
     SLEEVE,
     SLEEVE_R,
+    limits,
 )
 from robot.arm.bank.layout import Layout
 
@@ -30,6 +33,22 @@ def nose_radius(l: Layout):
     fork = math.hypot(l.exit + l.idler + FORK_HALF_DEPTH, FORK_HALF_WIDTH)
     flange = l.bank.bolt_circle * 500 + FLANGE_HOLE
     return math.ceil(max(seat, fork, flange) + l.bank.nose_margin * 1000)
+
+
+def taper(l: Layout):
+    """Bound a full roll by r ≤ intercept + slope*z in bank mm.
+
+    The slope follows the rail. Radius minus a linear function attains
+    its maximum at a vertex of each swept hull. Rotating any station
+    around Z preserves that bound. Check the prints against it on export.
+    """
+    slope = l.s / l.c
+    intercept = nose_radius(l)
+    for shape in limits(l).values():
+        points = l.place(shape).to_mesh().vert_properties[:, :3]
+        radii = np.linalg.norm(points[:, :2], axis=1)
+        intercept = max(intercept, np.max(radii - slope * points[:, 2]))
+    return math.ceil(intercept), slope
 
 
 def frame(l: Layout, *, single=False):

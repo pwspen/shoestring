@@ -23,13 +23,14 @@ clamp = 0.054  # a hub's reach into the tube: spacers, three bolts 18 mm apart
 socket = 0.074  # elbow axis to the forearm tube's start: front hub register ends here
 lift_anchor = 0.042  # forward tube bolt, datum for the original ideal balance calculation
 anchor = 0.038  # crank spring radius
-anchor_angle = 46.38  # degrees above forearm for the crank balance attachment
+anchor_angle = 38.63  # degrees above forearm for the crank balance attachment
 post = 0.135  # starting pulley height above the pivot for both slides
 sheet = "al6061"  # every flat part, 1/4 in
 web_sheet = "al6061_4mm"
 bend_sheet = "al5052"  # the turret U, 3/16 in
 edge = 0.0066  # hole centre to a wrapped plate's edge (cranks, lift plates, fork ears, straps): the largest bolt hole, M6 clearance, for now
 series_stiffness = 6.0  # N·m/rad at the servo horn: stall at ≈ 30° deflection
+roll_above = true # mount the drive over the axis, clear of the elbow linkage
 roll_tab = 0.018 # plate tenon height
 roll_fit = 0.0004 # total clearance, verify cut coupons
 plug_layers = 3
@@ -87,13 +88,13 @@ end = [0, 0, 0.1185]
 parts = [{ motor = "gim8108", at = [0, 0, 0.04], axis = "z" }]
 
 [links.upper_arm]  # two straps and a lift plate at the shoulder, twin ears at the elbow
-end = [0.51, 0, 0]
-cut = 0.537  # from 33 mm behind the lift axis to the elbow clamp: cut from 2 ft stock
+end = [0.530, 0, 0]
+cut = 0.557  # from 33 mm behind the lift axis to the elbow clamp: cut from 2 ft stock
 tube = true
-hubs = [{ x = 0.0, kind = "shoulder" }, { x = 0.51, kind = "elbow" }]
+hubs = [{ x = 0.0, kind = "shoulder" }, { x = 0.530, kind = "elbow" }]
 
 [links.elbow_hub]  # two ears on the elbow pin, tabbed plates carrying flanged bearings and roll servo
-end = [0, 0, 0.135]  # roll axis above the pivot before folding
+end = [0, 0, 0.090]  # roll axis above the pivot before folding
 hubs = [{ x = 0.0, kind = "fork" }]
 
 [links.forearm]  # retained metal plug on the roll axle; yoke at the wrist
@@ -155,7 +156,7 @@ motor = "gim8108"
 name = "elbow_flex"
 link = "elbow_hub"
 axis = [0, 1, 0]
-range = [15, 182]
+range = [16, 176]
 motor = "gim8108"
 [joints.drive]
 crank = 0.0635  # the B eyes sweep round the turret's motor pads in their plane
@@ -240,23 +241,23 @@ carriage_mass = 0.14 # kg each incl. travelling beam and front pulley, estimate
 spring_mass = 0.040 # kg each at the plate, approximate for pan inertia
 
 # Spring targets, not vendor ratings. Lengths include end fittings.
-crank_reference = [495.56, 0.45456] # low-rate baseline (N/m) and cable (m), benchmark only
+crank_reference = [438.26, 0.45667] # low-rate baseline (N/m) and cable (m), benchmark only
 
 [balance.lift]
 lane = 0.0287
 minimum = 0.130
 maximum = 0.199
-rate = 1021.2 # N/m
+rate = 1005.0 # N/m
 initial = 8 # N initial tension at free length
 free = 0.090
-cable = 0.45492
+cable = 0.45505
 outer = 0.012
 
 [balance.crank]
 lane = -0.0287
 minimum = 0.130
 maximum = 0.199
-rate = 1486.7 # higher adjustment range, verify spring stock and fatigue
+rate = 1314.8 # higher adjustment range, verify spring stock and fatigue
 initial = 8
 free = 0.100
 cable = 0.53028 # retain about 4 mm minimum extension at the low stop
@@ -270,11 +271,11 @@ lift = [0.082, 0.100]
 collar_radius = 0.0254
 elbow = [0.018, 0.038]
 elbow_half = 20
-hand_guide = [145, 160] # fold angles to progressively align hand downward near the base
+hand_guide = [139, 154] # fold angles to progressively align hand downward near the base
 crank = [0.073, 0.086]
 crank_phase = 59
 crank_width = 10
-elbow_pad = 0.0012 # thinner strip for two degrees between parallel and metal
+elbow_pad = 0.0012 # virtual 2° cushion at each end
 pad = 0.006 # free thickness
 compression = 0.5 # assumed working fraction, verify against force/deflection data
 stiffness = 100000 # N/m combined per stop, provisional
@@ -304,6 +305,7 @@ mockups = [  # wrist pitch, wrist roll, gripper; horns outward
   { motor = "sts3215", at = [0.1265, 0, 0.0561], axis = "z" },
   { motor = "sts3215", at = [0.1265, 0, -0.0561], axis = "-z" },
 ]
+span = 0.510 # original upper arm length for the through-tube comparison
 offset = 0.117
 tail = 0.180
 station = -0.150

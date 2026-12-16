@@ -113,7 +113,7 @@ class CadTest(unittest.TestCase):
         )
         self.assertEqual(move["angle"], -90)
         self.assertEqual(move["axis"], [0, 1, 0])
-        self.assertEqual(move["translate"], [435, 0, 259.85])
+        self.assertEqual(move["translate"], [455, 0, 214.85])
         members = next(
             p["bodies"]
             for p in params(ARM, "component.move_bodies")
@@ -148,7 +148,7 @@ class CadTest(unittest.TestCase):
             self.assertLess(cut["base"][1], -19.05)
             self.assertGreater(cut["base"][1] + cut["height"], 19.05)
         upper = [cut["base"][0] for cut in cuts if cut["targets"] == ["upper_arm.tube"]]
-        self.assertCountEqual(upper, [-24, 24, 42, 483, 465, 447])
+        self.assertCountEqual(upper, [-24, 24, 42, 503, 485, 467])
 
     def test_sheet_sketch_lands_on_the_part(self):
         out = cad.script(ARM)
@@ -189,6 +189,10 @@ class CadTest(unittest.TestCase):
             if command == "sketch.line":
                 ends.update(map(tuple, params["points"]))
             elif command == "sketch.arc.three_point":
+                x, y = params["start"]
+                u, v = params["through"]
+                a, b = params["end"]
+                self.assertGreater(abs((u - x) * (b - y) - (a - x) * (v - y)), 1e-9)
                 ends.update(tuple(params[key]) for key in ("start", "end"))
             elif command == "sketch.finish":
                 self.assertTrue(all(count == 2 for count in ends.values()), ends)
@@ -333,11 +337,11 @@ class CadTest(unittest.TestCase):
             self.assertIn("\nREAM\n", text)  # the 688 seat
         bom = cad.bom(ARM)
         self.assertIn(
-            "| rod 5/16 in OD × 0.065 in wall 6061-T6 tube, 468 mm, "
+            "| rod 5/16 in OD × 0.065 in wall 6061-T6 tube, 488 mm, "
             "drill both ends to 5 mm then tap M6 × 1 (one RH, one LH) | 4 |",
             bom,
         )
-        self.assertIn("upper_arm tube, 537 mm", bom)
+        self.assertIn("upper_arm tube, 557 mm", bom)
         self.assertNotIn("fork stops", bom)
         self.assertNotIn("blade", bom)
         self.assertIn("| elbow_ear | 2 |", bom)
@@ -389,8 +393,8 @@ class CadTest(unittest.TestCase):
             if s["command"] == "joint.as_built"
         ]
         self.assertEqual(joints[1]["at"]["point"], [0.0, 0.0, 124.85])
-        self.assertEqual(joints[2]["at"]["point"], [510.0, 0.0, 124.85])
-        self.assertEqual(joints[4]["at"]["point"], [1033.0, 0.0, 259.85])
+        self.assertEqual(joints[2]["at"]["point"], [530.0, 0.0, 124.85])
+        self.assertEqual(joints[4]["at"]["point"], [1053.0, 0.0, 214.85])
         # The crank turns at the centre of the common lift axis.
         crank = next(j for j in joints if j["name"] == "elbow_flex_crank")
         self.assertEqual(crank["at"]["point"][0], 0.0)

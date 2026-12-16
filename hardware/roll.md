@@ -1,16 +1,16 @@
 # Metal elbow and forearm roll
 
-**Hold ordering and fabrication.** The 63.5 mm crank radius, 510 mm rods
-and 54 mm between the fork ears stay put. The roll axis is 135 mm
-above the pivot. Put the servo and belt below it between the ears. The pinion
-centre sits 55.82 mm below the shaft. Mount the rear transverse plate with
-its long end down. Shifting the bearing pair 16 mm aft leaves 5.80 mm
-between the drive and the B cross-sleeve. Simply inverting the drive at
-the former station would put the plate through that sleeve.
+**Hold ordering and fabrication.** The roll axis is 90 mm above the
+elbow pivot. Keep the 63.5 mm crank radius and 54 mm fork spacing.
+Mount the rear transverse plate with its long end up. The pinion runs
+55.82 mm above the shaft, with the servo case above the fork ears.
+The same saddle below the axis would overlap the upper-arm envelope by
+15.18 mm. Check connector access, belt support and the free length of
+this projecting plate before loading.
 
-The mounted fork with drive weighs 952 g. The highest fixed point is 167.6 mm above the pivot, down from 241.1 mm.
-The rotating [bank](bank.md) envelope reaches 224.5 mm. The [balance](balance.md)
-remains essential even for unloaded horizontal holds.
+The fork with drive weighs an estimated 839 g. The saddle reaches 185.1 mm
+above the pivot. The rotating [bank](bank.md) reaches 179.5 mm.
+The [balance](balance.md) remains essential even for unloaded holds.
 
 ## Metal load path
 
@@ -99,38 +99,20 @@ Keep the 523 mm wrist station. Cut one continuous 422.6 mm tube starting
 74 mm forward of the pivot. The tube carries no wrist or grip servos.
 The rear bank has its own [full-roll clearance check](bank.md#attachment-and-access).
 
-The shoulder check bounds individual solids in the turret, upper arm and
-crank frames, including their transverse positions. The 86 mm crank stop
-is outboard of the tube. Extending its bounding square across the whole
-shoulder would report an 8.2 mm overlap at the chosen offset. The sampled
-tube-to-shoulder bound with individual parts is positive by 29.45 mm.
-Sheets use oriented bounding boxes. Gaps are lower bounds at sampled poses,
-and a negative value means the envelopes overlap.
+The 530 mm upper link and matching rods give the bank room to swing
+past the balance return axle. With the full rear cylinder the minimum
+sampled gap is 4.04 mm. The [tapered bank screen](bank.md#attachment-and-access)
+leaves 8.08 mm at the rods. The returning tube clears the shoulder by
+27.55 mm, the frame by 6.78 mm and the guided hand clears the pan by
+5.99 mm. These bounds exclude wiring, deflection and fabrication errors.
 
-| Axis offset (mm) | Drive to upper arm | Rod to forearm | Guided hand to deck |
-|---:|---:|---:|---:|
-| 130 | −0.78 | 43.18 | −0.34 |
-| 131 | 0.20 | 43.78 | 0.65 |
-| 134 | 3.17 | 45.61 | 3.62 |
-| **135** | **4.16** | **46.24** | **4.61** |
-| 136 | 5.15 | 46.87 | 5.60 |
+The two-finger claw can reach a vertical closed grasp 143.3 mm from
+the pan axis at ground disc height. The sampled solution uses 92.34°
+lift, 174° fold and −8.34° wrist pitch. At 25 mm higher the closest
+radius is 136.5 mm. The tripod wrist has a separate, shorter sweep.
 
-Choose 135 mm as the smallest whole-mm offset leaving about 4 mm at
-both the drive and deck through the metal limits. This is a packaging
-target pending measured tolerances, cable exits and deflection. The
-unchanged rod and turret gaps are tighter, see [elbow.md](elbow.md).
-
-At ground disc height the closest vertical closed grasp is 138.7 mm from
-the pan axis, down from 144.4 mm. At 25 mm higher it is 177.9 mm, down
-from 182.8 mm. With the 105° commanded lift ceiling, −95° crank limit
-and neutral rolls, the ground solution uses 104.98° lift, 179.40° flexion
-and −15.58° pitch. Limiting fold to 175° would increase that radius to
-178.3 mm. At exactly 180° and maximum commanded lift the vertical tips
-would be 2.8 mm below ground disc height. Keep the full fold for clear
-space beyond the edge of a work surface.
-
-**Parallel is a guided pose.** The [crank stop](balance.md#independent-stops)
-requires at least 85° lift for a 180° command. From 145° to 160° of fold
+**Deep fold is a guided pose.** The [crank stop](balance.md#independent-stops)
+requires at least 79° lift for a 174° command. From 139° to 154° of fold
 the simulator progressively narrows both roll ranges to zero and the wrist
 pitch range to the downward angle (fold − lift − 90°). The gripper stays
 independent. The unrestricted hand envelope overlaps the base on deep
@@ -152,17 +134,17 @@ generate `build/rear.json` for SolidCraft. Dimensions are in the
 `[rear]` table of arm.toml. **Packaging only.** The study has a 180° CAD
 limit and omits the two small stop ties, dogs, pads and flared stop faces.
 All four drive rods remain. The standard CAD and simulator use the same
-tapered upper-arm ears and omit the same stop hardware. Only the study
-changes the roll drive and limits the fold to 180°.
+tapered upper-arm ears and omit the same stop hardware. The comparison keeps its original 510 mm upper link and
+15–180° study limits.
 
 | Nominal model | Standard | Rear, motor inside | Rear, motor above |
 |---|---:|---:|---:|
-| Axis separation (mm) | 135 | 117 | 117 |
-| Fixed height above pivot (mm) | 167.6 | 153.6 | 212.1 |
-| Ear length × height (mm) | 125 × 179 | 93 × 165 | 93 × 165 |
-| Both moving ears (g) | 473 | 358 | 358 |
-| Fork assembly (g) | 970 | 749 | 749 |
-| Drive to upper arm (mm) | 4.16 | 2.68 | 63.83 |
+| Axis separation (mm) | 90 | 117 | 117 |
+| Fixed height above pivot (mm) | 185.1 | 153.6 | 212.1 |
+| Ear length × height (mm) | 125 × 134 | 93 × 165 | 93 × 165 |
+| Both moving ears (g) | 360 | 358 | 358 |
+| Fork assembly (g) | 839 | 749 | 749 |
+| Drive to upper arm (mm) | 40.83 | 2.68 | 63.83 |
 | Drive to rod cross-sleeve (mm) | 5.80 | 3.30 | 18.67 |
 
 The inside position fits below the tube between the bearings and avoids
@@ -170,12 +152,12 @@ the extra height above. The 523 mm wrist station stays put. A single
 676.6 mm tube starts 180 mm behind the pivot. The three rotating servos
 sit 150 mm behind it with outward Ø40 × 24 mm drum and support envelopes
 at 30 g each. These allowances are new, so the modelled 7.36 kg rotating
-assembly and the standard 7.43 kg (excluding the bank) have different hardware estimates.
+assembly and the standard 7.33 kg (excluding the bank) have different hardware estimates.
 The pack sweeps an 82.6 mm radius, reaching 199.6 mm above the pivot.
 The highest point of the complete sweep barely changes. The gain is in
 the fork and the space along the working side of the tube.
 
-**Upper-arm clamp.** Cut the upper tube to 537 mm. Its end is 6 mm from
+**Upper-arm clamp.** Cut the study tube to 537 mm or the standard tube to 557 mm. Its end is 6 mm from
 the hinge centre, leaving 2 mm to the finished Ø8 shaft. Both fixed
 6.35 mm ears taper on common tangents from a Ø38.1 boss at the axle
 to a Ø13.2 pad around the last bolt. This removes the narrow neck at
@@ -185,13 +167,11 @@ Check the shaft fit, hole bearing stress and fatigue before fabrication.
 Drill 21, 39 and 57 mm from this end (27, 45 and 63 mm from the pivot).
 Keep the same three through-bolts and crush sleeves. The wrist jig's
 9 mm first station would foul the moving fork. The nearest nut now has
-1.93 mm nominal clearance through the fold. Allow for cut and hole
+1.93 mm nominal clearance in the study through the fold. Allow for cut and hole
 tolerances, fastener projection and flex under load.
 
 **What limits the fold.** Centre the rolls and guide the hand down over
-140–155° of fold in the study, five degrees earlier than the standard
-guide. The full hand box carried nearly to 160° overlaps the rod screen
-at this spacing. At 180° the guided hand to deck bound is −0.50 mm at
+140–155° of fold in the study, with its historical guide. At 180° the guided hand to deck bound is −0.50 mm at
 112 mm offset, +0.49 at 113, +2.47 at 115 and +4.45 at 117. Choose 117
 to keep about 4 mm nominal. A 0.25° lift/fold sweep with the servo pack
 bounded at all rolls leaves 10.2 mm to the return axle, including high

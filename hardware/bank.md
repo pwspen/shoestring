@@ -36,7 +36,7 @@ ahead of the cross. Across ±15° on both axes, a 1° grid gives −13.38 to
 +14.89 mm of take-up from neutral. Positive values shorten the line.
 At zero applied torque, a 24 N mean gives 19.3–28.7 N per wrist line.
 The simulator reports these ideal tensions and six line displacements.
-Each finger closes 30° with 4.19 mm pull at an assumed 8 mm radius.
+Each finger closes 60° (50° to −10°) with 8.38 mm pull at an assumed 8 mm radius.
 This assumes that wrist motion leaves the finger lines unchanged.
 
 The study still needs physical guides through the roll shaft and wrist,

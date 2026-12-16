@@ -13,7 +13,11 @@ class TripodSimTest(unittest.TestCase):
         bus = robot.sim(robot)
         positions = bus.positions()
         self.assertNotIn("gripper.pos", positions)
-        goal = positions | {"index.pos": 0, "middle.pos": 30, "wrist_deviation.pos": 10}
+        goal = positions | {
+            "index.pos": -10,
+            "middle.pos": 50,
+            "wrist_deviation.pos": 10,
+        }
         bus.send(goal)
         bus.step()
         values = bus.positions()

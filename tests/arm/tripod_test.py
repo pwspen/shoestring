@@ -39,13 +39,15 @@ class TripodTest(unittest.TestCase):
     def test_single_curl(self):
         self.assertEqual(ARM.bank.count, 6)
         for i, name in enumerate(tripod.DIGITS):
-            openings = [ARM.jaw_open] * 3
-            openings[i] = 0
+            openings = [math.radians(50)] * 3
+            openings[i] = math.radians(-10)
             line, _ = tripod.pulls(ARM, 0, 0, openings)
             self.assertEqual(
                 np.flatnonzero(line > 1e-9).tolist(), [tripod.CHANNELS.index(name)]
             )
-            self.assertAlmostEqual(max(line), ARM.tripod.finger_radius * ARM.jaw_open)
+            self.assertAlmostEqual(
+                max(line), ARM.tripod.finger_radius * math.radians(60)
+            )
 
     def test_tripod_cad(self):
         data = cad.script(ARM, three_finger=True)
@@ -87,11 +89,14 @@ class TripodTest(unittest.TestCase):
             if j.name not in tripod.DIGITS:
                 continue
             finger = mesh._solid(b[j.child][0])
-            for angle in (
-                0,
-                math.degrees(ARM.jaw_open) / 2,
-                math.degrees(ARM.jaw_open),
-            ):
-                moving = finger.rotate((0, 0, angle * j.axis[2])).translate(j.at)
-                for fixed in hand:
-                    self.assertLess((moving ^ fixed).volume(), 1e-10)
+            for angle in (-10, 0, 15, 30, 50):
+                turn = (0, 0, angle * j.axis[2])
+                moving = finger.rotate(turn).translate(j.at)
+                for part, fixed in zip(b["hand"], hand, strict=True):
+                    # Test the round hinge pin at zero to align the bore facets.
+                    if part.name == f"digit_pin{int(j.axis[2])}":
+                        self.assertLess(
+                            (finger.translate(j.at) ^ fixed).volume(), 1e-10
+                        )
+                    else:
+                        self.assertLess((moving ^ fixed).volume(), 1e-10)

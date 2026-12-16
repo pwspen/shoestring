@@ -105,9 +105,9 @@ class LeaderTest(unittest.TestCase):
             bus.send(goal)
             bus.step()
             actual = bus.positions()
-            for digit, angle in (("thumb", 30), ("index", 22.5), ("middle", 15)):
+            for digit, angle in (("thumb", 60), ("index", 22.5), ("middle", 7.5)):
                 self.assertAlmostEqual(
-                    actual[f"{digit}.pos"], fraction * angle, places=4
+                    actual[f"{digit}.pos"], -10 + fraction * angle, places=4
                 )
 
     def test_tripod_roll_and_wrist_limits(self):

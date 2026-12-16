@@ -376,6 +376,7 @@ rim = 0.006
 cross = 0.014 # central block width
 clearance = 0.0005
 pretension = 24 # N mean wrist line tension
+finger_range = [-10, 50] # degrees, closed to open
 finger_radius = 0.008 # effective tendon moment arm
 window_radius = 0.028 # palm lightening circle radius
 window = 0.016 # diameter

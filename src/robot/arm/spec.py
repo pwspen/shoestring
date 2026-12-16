@@ -403,6 +403,7 @@ class Tripod:
     cross: float
     clearance: float
     pretension: float
+    finger_range: tuple[float, float]
     finger_radius: float
     window_radius: float
     window: float

@@ -53,10 +53,11 @@ def pulls(arm: Arm, flex, deviation, openings, torque=(0.0, 0.0)):
         raise SpecError("tripod requires six pullers and three finger angles")
     t = arm.tripod
     angle = math.radians(t.tilt)
+    lo, hi = map(math.radians, t.finger_range)
     if not (
         abs(flex) <= angle + 1e-7
         and abs(deviation) <= angle + 1e-7
-        and all(-1e-7 <= a <= arm.jaw_open + 1e-7 for a in openings)
+        and all(lo - 1e-7 <= a <= hi + 1e-7 for a in openings)
     ):
         raise SpecError("outside tripod joint limits")
     length, jac = wrist(arm, flex, deviation)
@@ -77,7 +78,7 @@ def pulls(arm: Arm, flex, deviation, openings, torque=(0.0, 0.0)):
         raise SpecError("wrist tension outside sensing or continuous torque range")
     line = np.empty(6)
     line[::2] = t.guide + t.anchor - length
-    line[1::2] = t.finger_radius * (arm.jaw_open - np.asarray(openings))
+    line[1::2] = t.finger_radius * (hi - np.asarray(openings))
     return line, tension
 
 
@@ -259,7 +260,7 @@ def assembly(arm: Arm, closed=True):
                 name,
                 (0, 0, side),
                 (arm.links["hand"].length, side * c.offset, lane * spacing),
-                range=(0, math.degrees(arm.jaw_open)),
+                range=t.finger_range,
                 driven=True,
             )
         )

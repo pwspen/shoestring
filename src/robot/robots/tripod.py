@@ -1,7 +1,5 @@
 """Kinematic arm variant with independently addressed spring-open digits."""
 
-import math
-
 from robot.arm import tripod
 from robot.arm.model import build, loop_q
 from robot.robots.arm import ARM, CUSHIONS, joints
@@ -65,10 +63,7 @@ ROBOT = Robot(
         *joints(ARM)[: ARM.index["wrist_flex"]],
         Joint("wrist_flex", drive, (-tilt, tilt)),
         Joint("wrist_deviation", drive, (-tilt, tilt)),
-        *(
-            Joint(name, drive, (0.0, math.degrees(ARM.jaw_open)))
-            for name in tripod.DIGITS
-        ),
+        *(Joint(name, drive, ARM.tripod.finger_range) for name in tripod.DIGITS),
     ),
     model,
     Fingertips("thumb", ARM.claw_tip, ("index", (ARM.claw_tip[0], ARM.claw.offset, 0))),

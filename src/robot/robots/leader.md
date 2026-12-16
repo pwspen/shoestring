@@ -145,10 +145,9 @@ Shoulder, elbow and wrist flex follow the table above, with wrist flex
 limited to ±15°. Leader wrist roll drives forearm roll at 92.79° − θ,
 limited to ±76°. Sideways wrist tilt stays at zero.
 
-Each finger opens linearly from 0° at the closed trigger. At full trigger
-opening, the thumb uses 100% of its travel (30°), the index 75% (22.5°)
-and the middle 50% (15°). The different slopes make independent actuation
-visible. All three return to zero together.
+Each finger opens linearly from −10° at the closed trigger. The thumb,
+index and middle move in an 8:3:1 ratio, travelling 60°, 22.5° and 7.5°
+respectively. All three return to −10° together.
 
 ## Checking alignment
 

@@ -82,7 +82,7 @@ def leader_pose(
 
 
 # Fraction of each finger's travel at full trigger opening.
-TRIPOD_OPEN = {"thumb": 1.0, "index": 0.75, "middle": 0.5}
+TRIPOD_OPEN = {"thumb": 1.0, "index": 3 / 8, "middle": 1 / 8}
 
 
 def arm_targets(robot: Robot, pose: dict[str, float]) -> dict[str, float]:
@@ -99,7 +99,7 @@ def arm_targets(robot: Robot, pose: dict[str, float]) -> dict[str, float]:
         elif name == "wrist_deviation":
             value = 0.0
         elif name in TRIPOD_OPEN:
-            value = hi * TRIPOD_OPEN[name] * opening
+            value = lo + (hi - lo) * TRIPOD_OPEN[name] * opening
         elif name == "gripper":
             value = 100 * opening
         else:

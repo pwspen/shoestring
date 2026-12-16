@@ -373,3 +373,12 @@ finger_range = [-10, 50] # degrees, closed to open
 finger_radius = 0.008 # effective tendon moment arm
 window_radius = 0.028 # palm lightening circle radius
 window = 0.016 # diameter
+
+[fork_study] # isolated linear elastic screening assumptions
+young = 69e9 # Pa, 6061-T6 estimate
+poisson = 0.33
+side_force = 50 # N, separate transverse disturbance on the axle
+heavy_share = 0.70 # unequal loading sensitivity, also test its mirror
+web = 0.008 # min ligament to edges, holes, slots and other windows
+min_radius = 0.006 # trial circular windows
+gauges = ["al6061_3_16", "al6061_1_8"]

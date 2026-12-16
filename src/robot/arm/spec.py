@@ -431,7 +431,19 @@ class Tripod:
 
 
 @dataclass(frozen=True)
+class ForkStudy:
+    young: float
+    poisson: float
+    side_force: float
+    heavy_share: float
+    web: float
+    min_radius: float
+    gauges: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class Arm:
+    fork_study: ForkStudy
     tripod: Tripod
     rear: Rear
     bank: Bank

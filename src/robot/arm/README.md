@@ -33,6 +33,7 @@ catalog.toml ► catalog.py ─┘  (sheet.py)       └─► model.py  Newton 
 - `cad.py`: the closed assembly as a SolidCraft command script (sheets as
   sketches extruded, printed bodies exported as STL), one DXF per sheet part,
   and the Markdown bill of materials.
+- [Structural studies](fea/README.md) compare trial sheets independently of the manufacturing BOM.
 - [bank/](bank/README.md) places the rear bank as a forearm fit reference in CAD and Newton.
 - The [tendon sensor rig](../../../hardware/tendon.md) is standalone bench tooling.
   Keep its dimensions out of the simulated wrist and arm BOM.
@@ -42,8 +43,7 @@ catalog.toml ► catalog.py ─┘  (sheet.py)       └─► model.py  Newton 
   with their real outlines and holes; what the simulator draws.
 - CAD and Newton share the [balance frame and travel stops](../../../hardware/balance.md).
   Keep the cushion response independent of Newton and the hard limits independent of the pads.
-- [Elbow drive](../../../hardware/elbow.md) covers the closed linkage, clearance
-  checks and the limits of the manufacturing model.
+- [Elbow drive](../../../hardware/elbow.md) covers linkage, clearances and manufacturing limits.
 
 Rules:
 

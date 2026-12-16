@@ -323,3 +323,18 @@ width = 0.006
 mass = 0.008 # estimate
 flange = 0
 static_load = 0 # pending selection
+
+# Thinner US gauges for the isolated fork study. Check actual tolerances.
+[sheets.al6061_3_16]
+thickness = 0.0047625
+material = "aluminium"
+bend = false
+seat_undersize = 0.0002
+min_edge = 0.005
+
+[sheets.al6061_1_8]
+thickness = 0.003175
+material = "aluminium"
+bend = false
+seat_undersize = 0.0002
+min_edge = 0.004

@@ -82,3 +82,7 @@ chmod +x "$hook"
 description = "Refresh the staged arm comparison and commit through the normal Git hooks"
 depends = ["benchmark-staged"]
 run = "git commit"
+
+[tasks.fea]
+description = "Headless plate FEA and fork cutout study"
+run = "OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run --frozen python -m robot.arm.fea"

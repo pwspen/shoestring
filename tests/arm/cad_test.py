@@ -113,7 +113,7 @@ class CadTest(unittest.TestCase):
         )
         self.assertEqual(move["angle"], -90)
         self.assertEqual(move["axis"], [0, 1, 0])
-        self.assertEqual(move["translate"], [455, 0, 214.85])
+        self.assertEqual(move["translate"], [440, 0, 214.85])
         members = next(
             p["bodies"]
             for p in params(ARM, "component.move_bodies")
@@ -123,7 +123,16 @@ class CadTest(unittest.TestCase):
         self.assertEqual(len(set(refs)), 170)
         self.assertNotIn("Cover", refs)
         self.assertTrue(set(refs) <= set(members))
-        for name in ("Board", "Nose", "STS3215 (6)", "Winder_06", "Tendon_06"):
+        for name in (
+            "Board",
+            "Nose",
+            "Alignment_ring",
+            "Post_guide (6)",
+            "Rail_stop",
+            "STS3215 (6)",
+            "Winder_06",
+            "Tendon_06",
+        ):
             self.assertIn(name, refs)
         self.assertIn("6 STS3215 stations", cad.bom(ARM))
         bare = replace(ARM, bank=replace(ARM.bank, enabled=False))

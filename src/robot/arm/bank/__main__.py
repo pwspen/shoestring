@@ -14,6 +14,14 @@ from robot.arm.bank import check, export, frame, inertia
 from robot.arm.bank.pocket import SLEEVE
 
 
+def rail_flex(l, span, force, moment):
+    """Cantilever deflection at the slide centre, ideal tube, mm and N."""
+    od, bore = (d * 1000 for d in l.arm.drive.rod)
+    rigidity = 69000 * math.pi * (od**4 - bore**4) / 64
+    bending = np.array([moment[1], -moment[0]])
+    return np.linalg.norm(force[:2] * span**3 / 3 + bending * span**2 / 2) / rigidity
+
+
 def calibration(l):
     motor = l.arm.motors["sts3215"]
     row = {
@@ -38,9 +46,16 @@ def calibration(l):
             row[prefix + "axial_fraction"] = -force[2]
             row[prefix + "inclination_deg"] = math.degrees(math.acos(-force[2]))
             row[prefix + "side_at_60N"] = 60 * math.hypot(*force[:2])
-            row[prefix + "moment_at_60N_Nm"] = 0.060 * np.linalg.norm(
-                np.cross(arm_mm, force)
-            )
+            moment = np.cross(arm_mm, force * 60)
+            row[prefix + "moment_at_60N_Nm"] = np.linalg.norm(moment) / 1000
+            if l.parallel:
+                for name, root in (
+                    ("seat", l.slider(l.stroke)),
+                    ("base", l.rail_ends[0]),
+                ):
+                    row[prefix + name + "_flex_mm"] = rail_flex(
+                        l, centre[2] - root, force * 60, moment
+                    )
     return row
 
 
@@ -114,16 +129,28 @@ def generate(arm, root, diameters: list[float] | None = None):
         values = [v for row in rows for k, v in row.items() if k.endswith(field)]
         return f"{min(values):.2f}–{max(values):.2f}"
 
+    support = (
+        f"optional alignment ring Ø{2 * l.retainer_radius:.1f}"
+        if l.parallel
+        else f"rear retainer Ø{2 * l.retainer_radius:g}"
+    )
     lines = [
         f"# {b.count} actuators at {l.step:g}° spacing",
-        f"Ø{1000 * b.diameter:g} × {1000 * b.length:g} mm clearance envelope, {b.setback * 1000:g} mm behind the elbow.",
-        f"Front plate Ø{frame.nose_radius(l) * 2:g} mm, rear retainer Ø{l.retainer_radius * 2:g} mm.",
+        f"Ø{1000 * b.diameter:g} × {1000 * b.length:g} mm clearance envelope. Base face {b.setback * 1000:g} mm behind the elbow.",
+        f"Front plate Ø{frame.nose_radius(l) * 2:g} mm, {support} mm.",
         f"Output end {'forward' if l.forward else 'rearward'}, rail tilt {l.angle:g}°, nominal rail length {rail:.2f} mm.",
         f"Allow {b.pull * 1000:g} mm pull plus {l.stroke:g} mm spring stroke. Common spool width {l.width:.2f} mm.",
         f"Spring at stops {l.spring.rate * b.preload_travel:.1f}–{force:.1f} N.",
         f"Sampled line inclination to rail {limits('inclination_deg')}°. At 60 N tension, side load {limits('side_at_60N')} N and moment about the sleeve midpoint {limits('moment_at_60N_Nm')} N·m.",
+        *(
+            [
+                f"Rail-only cantilever estimate at 60 N, no upper support. Ideal clamp at spring seat tip {limits('seat_flex_mm')} mm, at tube base {limits('base_flex_mm')} mm. Verify the actual joint and guide under load."
+            ]
+            if l.parallel
+            else []
+        ),
         "For ideal static tension divide the spring force by axial_fraction in channels.csv. Check friction and preload on the bench.",
-        f"Relaxed stalk to board or chip during axial removal ≥ {math.floor(removal * 100) / 100:.2f} mm with leads clear.",
+        f"PCB service clearance off the arm ≥ {math.floor(removal * 100) / 100:.2f} mm with leads clear.",
         "",
         *(
             [
@@ -166,9 +193,11 @@ def generate(arm, root, diameters: list[float] | None = None):
         "",
         "## Trial fasteners, verify fit before purchase",
         "",
-        f"- {2 * b.count} M3 × 12 keeper, {2 * b.count} M3 × 8 idler feet, {b.count} M3 × 8 board",
-        f"- {b.count} M4 rail ties cut to {l.tie_seats[1] - l.tie_seats[0] + 4.6:.2f} mm under head with standard nuts",
-        f"- {b.count} M4 × 10 nose to flange, four M4 × 50 flange to hub",
+        f"- {2 * b.count} M3 × 12 keeper, {2 * b.count} M3 × 8 idler feet, {b.count} M3 × {6 if l.parallel else 8} board",
+        f"- {b.count} M4 × 110 rail ties into individual tapped caps"
+        if l.parallel
+        else f"- {b.count} M4 rail ties cut to {l.tie_seats[1] - l.tie_seats[0] + 4.6:.2f} mm under head with standard nuts",
+        f"- {b.count} M4 × 10 nose to flange, four M4 × {65 if l.parallel else 50} flange to hub",
         "",
         "## Existing arm separation screens in mm",
         "",

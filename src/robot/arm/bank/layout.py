@@ -72,6 +72,10 @@ class Layout:
         return self.bank.stroke * 1000
 
     @property
+    def front_limit(self):
+        return 0.0
+
+    @property
     def retainer_radius(self):
         return self.envelope_radius
 

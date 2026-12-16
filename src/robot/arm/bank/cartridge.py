@@ -33,17 +33,22 @@ def cartridge(l: Layout, travel: float, turns: float, suffix=""):
     u, v = l.u, l.v
     end, tip = l.rail_ends
     head, nut = l.tie_seats
-    fastener = catalog.load().bolts["m4"]
-    height_nut = fastener.nut[1] * 1000
-    yield screw(
-        "Rail_tie", (u, v, head), nut - head + height_nut + 1.4, "m4", (0, 0, -1)
-    ).place(l)
-    yield (
-        Body("Rail_nut", METAL)
-        .pin((u, v, nut), fastener.nut[0] * 1000 / math.sqrt(3), height_nut)
-        .pin((u, v, nut - 1), 2.05, height_nut + 2, "thread", cut=True)
-        .place(l)
-    )
+    if l.parallel:
+        yield screw(
+            "Rail_tie", (u, v, head), nut - head, "m4", (0, 0, -1), tapped=True
+        ).place(l)
+    else:
+        fastener = catalog.load().bolts["m4"]
+        height_nut = fastener.nut[1] * 1000
+        yield screw(
+            "Rail_tie", (u, v, head), nut - head + height_nut + 1.4, "m4", (0, 0, -1)
+        ).place(l)
+        yield (
+            Body("Rail_nut", METAL)
+            .pin((u, v, nut), fastener.nut[0] * 1000 / math.sqrt(3), height_nut)
+            .pin((u, v, nut - 1), 2.05, height_nut + 2, "thread", cut=True)
+            .place(l)
+        )
     shaft = l.rail_diameter / 2
     yield (
         Body("Rail", METAL)
@@ -73,17 +78,32 @@ def cartridge(l: Layout, travel: float, turns: float, suffix=""):
     start = t + SLEEVE - 5
     carrier = Body("Slide", FRAME).pin((u, v, t), SLEEVE_R, SLEEVE)
     yield from retain(l, t, carrier)
-    carrier.box((l.stalk, v - 2.5, start), (u - l.stalk, 5, 5), "stalk arm")
-    carrier.pin((l.stalk, v, start), 5, z + mh / 2 - start, "stalk")
-    carrier.pin((l.stalk, v, z - mh / 2), md / 2 + 0.1, mh + 1, "magnet seat", cut=True)
+    if l.parallel:
+        for label, (pos, size) in l.post_arm(t).items():
+            carrier.box(pos, size, label)
+        carrier.pin((l.stalk, v, z - mh / 2), 5, t - 3 - z + mh / 2, "post")
+        carrier.pin(
+            (l.stalk, v, z - mh / 2 - 1), md / 2 + 0.1, mh + 1, "magnet seat", cut=True
+        )
+    else:
+        carrier.box((l.stalk, v - 2.5, start), (u - l.stalk, 5, 5), "stalk arm")
+        carrier.pin((l.stalk, v, start), 5, z + mh / 2 - start, "stalk")
+        carrier.pin(
+            (l.stalk, v, z - mh / 2), md / 2 + 0.1, mh + 1, "magnet seat", cut=True
+        )
     carrier.pin((u, v, t - 1), shaft + 0.12, SLEEVE + 2, "rail bore", cut=True)
     carrier.pin((u, v, t + 5), shaft + 0.6, SLEEVE - 10, "bore relief", cut=True)
     yield carrier.place(l)
     yield Body("Magnet", MAGNET).pin((l.stalk, v, z - mh / 2), md / 2, mh).place(l)
     wire_z = l.along(l.wire[0], b.pcb * 1000 + BOARD)
+    low, high = (
+        (l.along(l.wire[0], b.pcb * 1000 - BOARD), t + 6)
+        if l.parallel
+        else (t - 5, wire_z)
+    )
     yield (
         Body("Cable_space", "#a67dc4")
-        .pin((*l.wire, t - 5), b.wire_diameter * 500, wire_z - t + 5)
+        .pin((*l.wire, low), b.wire_diameter * 500, high - low)
         .place(l)
     )
     horn = l.servo.horn
@@ -151,12 +171,14 @@ def cartridge(l: Layout, travel: float, turns: float, suffix=""):
 
         yield from seats(l)
         yield screw(
-            "PCB_bolt", (*l.board_bolt, b.pcb * 1000 + BOARD / 2), 8, tapped=True
+            "PCB_bolt",
+            (*l.board_bolt, b.pcb * 1000 - BOARD / 2),
+            6,
+            axis=(0, 0, -1),
+            tapped=True,
         )
-        x, y, _ = l.point(l.stalk, l.v, 0)
-        yield Body("Hall", DARK).box(
-            (x + 7.5, y - 1.5, b.pcb * 1000 + BOARD / 2), (3, 3, 1.4)
-        )
+        x, y, _ = l.point(l.stalk, v, 0)
+        yield Body("Hall", DARK).box((x + 7.5, y - 1.5, l.hall_z - 0.7), (3, 3, 1.4))
     else:
         yield screw("PCB_bolt", (70, 14, b.pcb * 1000 + BOARD / 2), 8, tapped=True)
         centre = l.point(l.stalk, v, l.along(l.stalk, b.pcb * 1000))

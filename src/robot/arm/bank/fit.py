@@ -72,20 +72,6 @@ def limits(l):
             l.rail_diameter / 2,
             l.rail_ends[1] - l.rail_ends[0],
         ),
-        "stalk": pin(
-            l.stalk,
-            v,
-            base + SLEEVE - 5,
-            5,
-            l.magnet(0) + l.bank.magnet[1] * 500 - base - SLEEVE + 5,
-        ),
-        "arm": box(l.stalk, v - 2.5, base + SLEEVE - 5, u - l.stalk, 5, 5 + span),
-        "wire": pin(
-            *l.wire,
-            base - 5,
-            l.bank.wire_diameter * 500,
-            l.along(l.wire[0], l.bank.pcb * 1000) - base + 5,
-        ),
         "line": box(
             -l.max_walk / 2 - l.line / 2,
             -l.line / 2 - drift,
@@ -96,7 +82,50 @@ def limits(l):
         ),
     }
 
-    if l.parallel:
+    if not l.parallel:
+        shapes.update(
+            {
+                "stalk": pin(
+                    l.stalk,
+                    v,
+                    base + SLEEVE - 5,
+                    5,
+                    l.magnet(0) + l.bank.magnet[1] * 500 - base - SLEEVE + 5,
+                ),
+                "arm": box(
+                    l.stalk, v - 2.5, base + SLEEVE - 5, u - l.stalk, 5, 5 + span
+                ),
+                "wire": pin(
+                    *l.wire,
+                    base - 5,
+                    l.bank.wire_diameter * 500,
+                    l.along(l.wire[0], l.bank.pcb * 1000) - base + 5,
+                ),
+            }
+        )
+    else:
+        bottom = l.magnet(span) - l.bank.magnet[1] * 500
+        lead = l.along(l.wire[0], l.bank.pcb * 1000 - BOARD)
+        shapes.update(
+            {
+                "stalk": pin(l.stalk, v, bottom, 5, l.slider(0) - 3 - bottom),
+                **{
+                    name: box(*p, w, h, d + span)
+                    for name, (p, (w, h, d)) in l.post_arm(base).items()
+                },
+                "wire": pin(
+                    *l.wire, lead, l.bank.wire_diameter * 500, l.slider(0) + 6 - lead
+                ),
+                "post guide": pin(l.stalk, v, -l.station, 8, 24),
+                "rail cap": pin(
+                    u,
+                    v,
+                    l.slider(0) + SLEEVE,
+                    7,
+                    l.bank.rear_plate * 1000 - l.station - l.slider(0) - SLEEVE + 3.5,
+                ),
+            }
+        )
         # Bound both tangent endpoints, then the entire free span by convexity.
         # For an external tangent the angle increases with decreasing drum
         # radius and shorter span. Include the line radius on all faces.
@@ -165,35 +194,43 @@ def gaps(l: Layout, roll=0, local=None):
         "swept radius reserve": l.envelope_radius - max(map(radial, shapes.values())),
         "support above keeper": ring_z - shapes["keeper"].bounding_box()[5],
         "support above motor": ring_z - shapes["motor"].bounding_box()[5],
-        "board above drum": b.pcb * 1000 - BOARD / 2 - shapes["drum"].bounding_box()[5],
-        "rail socket edge": l.retainer_radius
-        - math.hypot(*axis[:2])
-        - l.rail_diameter / (2 * l.c),
-        "retainer inner edge": math.hypot(*inner[:2])
-        - (b.bore * 500 if l.parallel else 58)
-        - l.rail_diameter / (2 * l.c),
     }
+    if l.parallel:
+        margins.update(
+            {
+                "board below drum": shapes["drum"].bounding_box()[2]
+                - b.pcb * 1000
+                - BOARD / 2,
+                "gauge pilot edge": l.retainer_radius - l.rail_radius - 5.2,
+                "post guide to arm": shapes["post arm"].bounding_box()[2]
+                - shapes["post guide"].bounding_box()[5],
+                "guide to wire": local["post guide"].min_gap(wire, 10),
+            }
+        )
+    else:
+        margins.update(
+            {
+                "board above drum": b.pcb * 1000
+                - BOARD / 2
+                - shapes["drum"].bounding_box()[5],
+                "rail socket edge": l.retainer_radius
+                - math.hypot(*axis[:2])
+                - l.rail_diameter / (2 * l.c),
+                "retainer inner edge": math.hypot(*inner[:2])
+                - 58
+                - l.rail_diameter / (2 * l.c),
+            }
+        )
     if roll:
         return margins
-    # The stalk travels *with* the spool. Comparing two independent stroke
-    # hulls would place the stalk 20 mm ahead of its own winding.
-    line_stalk = local["line"].min_gap(mag, 10)
-    if l.parallel:
-        steep = replace(l, pitch=b.pitch_range[0]).contacts(l.stroke, 0)[2]
-        bottom = min(0, l.slider(0) + SLEEVE - 5 - l.drum(0))
-        near = (
-            l.axis_v
-            - b.pitch_range[1] * 500 / math.cos(steep)
-            + bottom * math.tan(steep)
-        )
-        line_stalk = near - l.line / 2 - (l.v + 5)
+    top = max(p.bounding_box()[5] for p in shapes.values())
     return margins | {
-        "axial reserve": b.length * 1000 - shapes["stalk"].bounding_box()[5],
+        "axial reserve": b.length * 1000 + l.front_limit - top,
         "wire corridor": min(
             wire.min_gap(local[key], 10)
             for key in [
                 "motor",
-                "arm",
+                *(l.post_arm(0) if l.parallel else ("arm",)),
                 "stalk",
                 "shoe",
                 *blanks(l, l.slider(0)),
@@ -202,14 +239,11 @@ def gaps(l: Layout, roll=0, local=None):
             ]
         ),
         "line corridor": min(
-            line_stalk,
-            *(
-                local["line"].min_gap(local[key], 10)
-                for key in ["motor", "spring", "wire"]
-            ),
+            local["line"].min_gap(local[key], 10)
+            for key in ["motor", "stalk", "spring", "wire"]
         ),
-        "magnet behind drum": mag.min_gap(local["drum"], 10),
-        "stalk past rear stop": l.u - sr - 5 - SLEEVE_R,
+        "post to drum": mag.min_gap(local["drum"], 10),
+        "post to sleeve": abs(l.u - sr) - 5 - SLEEVE_R,
     }
 
 

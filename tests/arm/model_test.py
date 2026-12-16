@@ -45,9 +45,9 @@ class ModelTest(unittest.TestCase):
         radius = np.linalg.norm(vertices[:, 1:], axis=1).max()
         self.assertLessEqual(radius, ARM.bank_model.layout.envelope_radius / 1000)
         self.assertGreater(radius, 0.078)
-        face = vertices[np.isclose(vertices[:, 0], -ARM.bank.setback)]
+        face = vertices[np.isclose(vertices[:, 0], -ARM.bank_model.layout.bank.setback)]
         np.testing.assert_allclose(
-            np.ptp(face[:, 1:], axis=0), [0.100, 0.100], atol=1e-6
+            np.ptp(face[:, 1:], axis=0), [0.130, 0.130], atol=1e-6
         )
         bare = build(replace(ARM, bank=replace(ARM.bank, enabled=False)))
         self.assertFalse(any(label.startswith("bank/") for label in bare.shape_label))

@@ -20,7 +20,9 @@ def installation(l: Layout):
 
     return {
         "fork axial": gaps["bank to fork axial"],
-        "flange axial": gaps["bank to fork axial"] - l.bank.flange * 1000,
+        "flange axial": gaps["bank to fork axial"]
+        - l.front_limit
+        - l.bank.flange * 1000,
         "rods": gaps["rod to bank"],
         "upper arm": gaps["bank to upper arm"],
         "bridge": gaps["bank to bridge"],
@@ -42,7 +44,13 @@ def check_solids(l, fixed):
                 radius
                 > np.minimum(l.envelope_radius, intercept + slope * points[:, 2]) + 1e-4
             )
-            or points[:, 2].max() > l.bank.length * 1000
+            or points[:, 2].max() > l.front_limit + l.bank.length * 1000 + 1e-5
+            or (
+                l.parallel
+                and body.name != "Roll_flange"
+                and not body.name.startswith("Hub_bolt")
+                and points[:, 2].min() < l.front_limit - 1e-5
+            )
         ):
             raise SpecError(f"{body.name} exceeds the tapered bank envelope")
 
@@ -78,10 +86,31 @@ def check_groove(l):
 
 
 def removal(l, fixed):
-    """Sweep the relaxed tip back through the stationary board in relative motion."""
+    """Check post and chip clearance in the service direction for each layout."""
     from manifold3d import Manifold as M
 
     from robot.arm.bank.fit import BOARD, pin
+
+    if l.parallel:
+        # Off the arm, pull the annular board over the flange towards -Z.
+        # Sweep the exposed post through the clearance window even at full load.
+        bottom = l.magnet(l.stroke) - l.bank.magnet[1] * 500
+        sweep = l.place(pin(l.stalk, l.v, bottom, 5, -l.station - bottom))
+        chip = next(p.solid for p in cartridge(l, 0, 0) if p.name == "Hall")
+        board = fixed[2].solid
+        flange = next((p.solid for p in fixed if p.name == "Roll_flange"), None)
+        gap = min(
+            sweep.min_gap(board, 5),
+            *(
+                sweep.min_gap(chip.rotate((0, 0, i * l.step)), 5)
+                for i in range(l.bank.count)
+            ),
+        )
+        if flange is not None:
+            gap = min(gap, flange.min_gap(board, 5), flange.min_gap(chip, 5))
+        if gap < 0.1:
+            raise SpecError(f"PCB removal blocked at underside ({gap:.2f} mm)")
+        return gap
 
     z = l.bank.pcb * 1000
     radius = 5

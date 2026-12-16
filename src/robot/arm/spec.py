@@ -367,7 +367,7 @@ class Bank:
     rail_offset: float
     parallel_counts: tuple[int, ...]
     parallel_offset: float
-    parallel_stack: tuple[float, float, float]
+    parallel_stack: tuple[float, float, float, float]
     motor_setback: float
     case_gap: float
     guide_gap: float

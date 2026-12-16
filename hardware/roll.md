@@ -100,9 +100,9 @@ Keep the 523 mm wrist station. Cut one continuous 422.6 mm tube starting
 The rear bank has its own [full-roll clearance check](bank.md#attachment-and-access).
 
 With the 530 mm upper link the full rear cylinder clears the horizontal
-balance return axle by 27.74 mm. The closest balance hardware is 19.06 mm
+balance return axle by 29.94 mm. The closest balance hardware is 21.31 mm
 away. The [tapered bank screen](bank.md#attachment-and-access)
-leaves 4.93 mm at the rods. The returning tube clears the shoulder by
+leaves 5.93 mm at the rods. The returning tube clears the shoulder by
 27.55 mm, the frame by 6.78 mm and the guided hand clears the pan by
 5.99 mm. These bounds exclude wiring, deflection and fabrication errors.
 

@@ -57,9 +57,10 @@ def estimate(model):
     if l.parallel:
         density.update(
             Nose=alu,
-            Retainer=alu,
-            Spring_seat=plastic,
-            Rail_stop=plastic,
+            Alignment_ring=plastic,
+            Post_guide=plastic,
+            Spring_seat=alu,
+            Rail_stop=alu,
             Board_spacer=plastic,
         )
     total = 0

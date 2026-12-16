@@ -27,6 +27,8 @@ FLANGE_HOLE = 2.25
 
 def nose_radius(l: Layout):
     """Smallest whole-mm radius supporting all features at the plate face."""
+    if l.parallel:
+        return math.ceil(math.hypot(*l.point(l.stalk, l.v, 0)[:2]) + 10)
     # Bound the tilted seat's elliptical footprint by its major radius.
     centre = l.point(l.u, l.v, l.along(l.u, FRONT))
     seat = math.hypot(*centre[:2]) + SEAT_RADIUS / l.c
@@ -43,7 +45,7 @@ def taper(l: Layout):
     around Z preserves that bound. Check the prints against it on export.
     """
     slope = 0.30 if l.parallel else l.s / l.c
-    intercept = nose_radius(l)
+    intercept = nose_radius(l) + (2 if l.parallel else 0)
     for shape in limits(l).values():
         points = l.place(shape).to_mesh().vert_properties[:, :3]
         radii = np.linalg.norm(points[:, :2], axis=1)

@@ -196,10 +196,10 @@ class RearPack:
         b = layout.bank
         intercept, slope = taper(layout)
         return cls(
-            b.setback,
+            b.setback + layout.front_limit / 1000,
             b.length,
             layout.envelope_radius / 1000,
-            taper=(intercept / 1000, slope),
+            taper=((intercept + slope * layout.front_limit) / 1000, slope),
         )
 
     def sections(self):

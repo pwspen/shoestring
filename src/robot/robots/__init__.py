@@ -3,7 +3,7 @@ in its own heavy dependencies (lerobot, newton)."""
 
 from robot.robots.robot import Actuator, Joint, Robot
 
-NAMES = ("so100", "arm", "tripod")
+NAMES = ("so100", "arm")
 
 __all__ = ["NAMES", "Actuator", "Joint", "Robot", "load"]
 
@@ -13,10 +13,6 @@ def load(name: str) -> Robot:
         from robot.robots import so100
 
         return so100.ROBOT
-    if name == "tripod":
-        from robot.robots import tripod
-
-        return tripod.ROBOT
     if name == "arm":
         from robot.robots import arm
 

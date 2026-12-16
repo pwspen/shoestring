@@ -47,7 +47,7 @@ class CartesianTest(unittest.TestCase):
         self.assertLess(max(np.diff(gains)), 0.004)
 
     def test_unreachable_targets_respect_all_stops(self):
-        grip = cartesian.Grip(1.0, 0.5)
+        grip = cartesian.Grip(1.0, [0.5] * 3)
         seed = np.radians([20.0, 30.0, 80.0, 0.0])
         for target in ([3.0, 0.2, -0.35], [0.0, 0.0, -0.35], [-2.0, 0.0, 1.8]):
             result = cartesian.solve(grip, np.array(target), seed, seed)
@@ -79,7 +79,7 @@ class CartesianTest(unittest.TestCase):
             main.loop_args("sim", ["--robot", "arm", "--leader"]).cartesian
         )
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-            main.loop_args("sim", ["--cartesian"])
+            main.loop_args("sim", ["--robot", "so100", "--cartesian"])
         try:
             so101.model()
         except OSError as error:
@@ -130,8 +130,8 @@ class CartesianTest(unittest.TestCase):
                     self.assertLess(abs(values["play/leader_mm"]), 1.0)
                 actual = (
                     point(
-                        play.body_q[play.other],
-                        np.array(play.robot.fingertips.other_tip[1]),
+                        play.body_q[play.overlays.others[0][0]],
+                        np.array(play.robot.fingertips.other_tips[0][1]),
                     )
                     + play.tip_at(play.body_q)
                 ) / 2
@@ -143,14 +143,17 @@ class CartesianTest(unittest.TestCase):
                 if trigger_start <= i < contact_end:
                     self.assertLess(np.linalg.norm(actual[:2] - closed), 0.0003)
                     self.assertAlmostEqual(
-                        goal["gripper.pos"], 10 * (i - trigger_start)
+                        goal["thumb.pos"], -10 + 6 * (i - trigger_start)
                     )
                 direct = leader.arm_targets(arm.ROBOT, play.leader.pose)
-                self.assertEqual(goal["wrist_roll.pos"], direct["wrist_roll.pos"])
-                self.assertEqual(goal["forearm_roll.pos"], 0.0)
-                self.assertEqual(goal["gripper.pos"], direct["gripper.pos"])
-
-                self.assertAlmostEqual(pitch(goal), pitch(direct), delta=0.5)
+                for name in ("forearm_roll", "wrist_deviation", *arm.tripod.DIGITS):
+                    self.assertEqual(goal[name + ".pos"], direct[name + ".pos"])
+                # When the new wrist runs out of travel, the grip position
+                # takes priority over matching the leader's pitch.
+                if abs(pitch(goal) - pitch(direct)) > 0.5:
+                    self.assertAlmostEqual(
+                        abs(goal["wrist_flex.pos"]), arm.ARM.tripod.tilt, places=4
+                    )
                 q = np.array(list(goal.values()))
                 if previous is not None and i < approach:
                     self.assertLess(np.max(abs(q - previous)), 3.0)

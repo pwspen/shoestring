@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 # At zero the arm faces +X. Inclinations from shoulder to elbow and elbow
 # to wrist from the URDF's joint origins. The hand points horizontally and
-# the trigger hinge leans 0.04868 rad below -Y. Forearm roll has no counterpart.
+# the trigger hinge leans 0.04868 rad below -Y. Leader wrist roll maps to forearm roll.
 UPPER = math.atan2(0.11257, 0.028)
 LOWER = math.atan2(0.0052, 0.1349)
 # SO-101 angle = sign * big arm angle + offset (radians).

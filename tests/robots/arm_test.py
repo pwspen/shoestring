@@ -22,26 +22,22 @@ def run(bus: ArmSim, seconds: float) -> dict[str, float]:
 
 
 class JointsTest(unittest.TestCase):
-    def test_deep_fold_guides_the_hand_once_and_keeps_jaw_control(self):
+    def test_fold_cap_and_independent_hand_limits(self):
         goal = CENTRE | {
             "shoulder_lift.pos": 105,
+            "elbow_flex.pos": 165,
             "forearm_roll.pos": 76,
-            "wrist_roll.pos": -165,
+            "wrist_deviation.pos": -60,
             "wrist_flex.pos": 82,
-            "gripper.pos": 77,
+            "thumb.pos": 37,
         }
-        for fold, roll, twist, pitch in (
-            (139, 76, -165, 82),
-            (146.5, 38, -82.5, 16.75),
-            (160, 0, 0, -35),
-            (180, 0, 0, -21),
-        ):
-            limited = arm.limit_targets(goal | {"elbow_flex.pos": fold})
-            self.assertEqual(arm.limit_targets(limited), limited)
-            self.assertEqual(limited["forearm_roll.pos"], roll)
-            self.assertEqual(limited["wrist_roll.pos"], twist)
-            self.assertEqual(limited["wrist_flex.pos"], pitch)
-            self.assertEqual(limited["gripper.pos"], 77)
+        limited = arm.limit_targets(goal)
+        self.assertEqual(arm.limit_targets(limited), limited)
+        self.assertEqual(
+            limited,
+            goal
+            | {"elbow_flex.pos": 139, "wrist_deviation.pos": -15, "wrist_flex.pos": 15},
+        )
 
     def test_actuators_are_in_joint_space(self) -> None:
         joints = {joint.name: joint for joint in ROBOT.joints}
@@ -60,24 +56,31 @@ class JointsTest(unittest.TestCase):
         pitch = joints["wrist_flex"]
         self.assertIsNotNone(pitch.actuator.stiffness)  # behind a series spring
         self.assertAlmostEqual(pitch.to_units(math.radians(30)), 30.0)
-        self.assertAlmostEqual(joints["gripper"].to_angle(100.0), ARM.jaw_open)
+        self.assertEqual(ROBOT.grip_joints, arm.tripod.DIGITS)
+        for name in arm.tripod.DIGITS:
+            self.assertEqual(joints[name].range, ARM.tripod.finger_range)
         self.assertIs(ROBOT.sim, ArmSim)
         self.assertIsNone(ROBOT.live)
 
 
 class ArmSimTest(unittest.TestCase):
-    def test_same_travel_under_asymmetric_load(self):
+    def test_independent_travel_under_asymmetric_load(self):
         for solver in ("featherstone", "lox", "kamino", "kinematic"):
             with self.subTest(solver=solver):
                 bus = ArmSim(ROBOT, solver=solver, payload=0.1)
-                a, b = bus.dof["gripper"], bus.dof["opposite"]
-                bus.send(CENTRE | {"gripper.pos": 100.0})
-                for _ in range(40):
-                    bus.step()
-                    for values in (bus.state.joint_q, bus.state.joint_qd):
-                        q = values.numpy()
-                        self.assertAlmostEqual(q[a], q[b], places=6)
-                self.assertGreater(bus.positions()["gripper.pos"], 51.0)
+                targets = {
+                    "thumb.pos": 30,
+                    "index.pos": 0,
+                    "middle.pos": 40,
+                    "wrist_deviation.pos": 10,
+                }
+                bus.send(CENTRE | targets)
+                actual = run(bus, 0.25)
+                for key, goal in targets.items():
+                    self.assertAlmostEqual(actual[key], goal, delta=1.5, msg=key)
+                self.assertGreater(
+                    bus.scalars()["takeup_mm/index"], bus.scalars()["takeup_mm/thumb"]
+                )
 
     def test_guides_move_independently_and_stop(self):
         bus = ArmSim(ROBOT, solver="kinematic", balance_mm=(300, 155))
@@ -99,11 +102,11 @@ class ArmSimTest(unittest.TestCase):
             bus.set_balance(199, 148)
             bus.lift_slide.advance(3, 0)
             bus.crank_slide.advance(2, 0)
-            tau = bus._joint_forces(np.zeros(len(ARM.joints)))
+            tau = bus._joint_forces(np.zeros(len(ROBOT.joints)))
             load = bus.scalars()
             lift = load["balance_Nm/lift"]
             crank = load["balance_Nm/crank"]
-            self.assertAlmostEqual(load["residual_Nm/lift"], -1.060, delta=0.02)
+            self.assertAlmostEqual(load["residual_Nm/lift"], -0.907, delta=0.02)
             self.assertGreater(load["mast_Nm/lift"], 0)
             if bus.closed:
                 self.assertAlmostEqual(tau[1], lift, places=5)
@@ -122,7 +125,7 @@ class ArmSimTest(unittest.TestCase):
         # holds that residual through a small offset in absolute elevation.
         self.assertEqual(bus.crank_slide.height, bus.crank_slide.limits[0])
         residual = bus.scalars()["residual_Nm/crank"]
-        self.assertAlmostEqual(residual, -0.585, delta=0.02)
+        self.assertAlmostEqual(residual, -0.458, delta=0.02)
         self.assertAlmostEqual(
             bus.torque[ARM.index["elbow_flex"]], -residual, delta=0.01
         )
@@ -153,7 +156,7 @@ class ArmSimTest(unittest.TestCase):
 
     def test_manual_balance_overrides_sustained_motor_torque(self):
         bus = ArmSim(ROBOT, solver="featherstone", balance_mm=(136, 134))
-        motors = np.zeros(len(ARM.joints))
+        motors = np.zeros(len(ROBOT.joints))
         motors[1:3] = 4, -4
         for _ in range(30):
             bus._joint_forces(motors, 0.01)
@@ -195,12 +198,11 @@ class ArmSimTest(unittest.TestCase):
 
     def test_series_joints_follow_through_the_spring(self) -> None:
         bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver="featherstone")
-        goal = dict(CENTRE, **{"wrist_flex.pos": 40.0, "wrist_roll.pos": 30.0})
+        goal = dict(CENTRE, **{"wrist_flex.pos": 10.0, "wrist_deviation.pos": 12.0})
         bus.send(goal)
         positions = run(bus, 1.5)
-        self.assertAlmostEqual(positions["wrist_flex.pos"], 40.0, delta=1.0)
-        # Pitching winds the roll tendon; the hub's coupling term undoes it.
-        self.assertAlmostEqual(positions["wrist_roll.pos"], 30.0, delta=1.0)
+        self.assertAlmostEqual(positions["wrist_flex.pos"], 10.0, delta=1.0)
+        self.assertAlmostEqual(positions["wrist_deviation.pos"], 12.0, delta=1.0)
         pitch = ARM.index["wrist_flex"]
         self.assertGreater(math.degrees(bus.deflection[pitch]), 0.0)  # holding up
 
@@ -210,8 +212,8 @@ class ArmSimTest(unittest.TestCase):
             with self.subTest(solver=solver):
                 bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver=solver)
                 self.assertEqual((bus.closed, bus.dt), (True, dt))
-                # Opposite jaw, crank, then a pin and a lug hinge per rod.
-                self.assertEqual(len(bus.dof), len(ARM.joints) + 10)
+                # Crank, then a pin and a lug hinge per rod.
+                self.assertEqual(len(bus.dof), len(ROBOT.joints) + 9)
                 for _ in range(150):
                     bus.step()
                 self.assertAlmostEqual(bus.time, 150 * dt)
@@ -297,9 +299,9 @@ class ArmSimTest(unittest.TestCase):
         )
         for lift, fold, permitted in (
             (0, 160, 95),  # B pin would hit the lower leg
-            (60, 140, 140),
-            (90, 173, 173),
-            (85, 182, 174),  # compact fork virtual cushion
+            (60, 130, 130),
+            (90, 173, 139),
+            (85, 182, 139),  # three-finger hand fold cap
             (-26, 175, 69),
         ):
             goal = CENTRE | {"shoulder_lift.pos": lift, "elbow_flex.pos": fold}
@@ -318,7 +320,7 @@ class ArmSimTest(unittest.TestCase):
         q[1] = 0
         q[2] = math.radians(1 - ARM.drive.crank_min)
         bus.state.joint_q.assign(q)
-        forces = bus._joint_forces(np.zeros(len(ARM.joints)))
+        forces = bus._joint_forces(np.zeros(len(ROBOT.joints)))
         # Both joints feel the reaction, in opposite directions.
         self.assertGreater(forces[1], bus.lift_balance)
         self.assertLess(forces[2], 0)
@@ -330,7 +332,7 @@ class ArmSimTest(unittest.TestCase):
         bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver="kinematic")
         self.assertEqual((bus.closed, bus.solver, bus.device), (True, None, "cpu"))
         goal = {
-            f"{j.name}.pos": j.centre + 0.3 * (j.range[1] - j.range[0])
+            f"{j.name}.pos": j.centre + 0.25 * (j.range[1] - j.range[0])
             for j in ROBOT.joints
         }
         bus.send(goal)
@@ -361,7 +363,7 @@ class ArmSimTest(unittest.TestCase):
         positions, target = bus.read()
         self.assertEqual(target, CENTRE)
         self.assertEqual(set(positions), set(CENTRE))
-        self.assertAlmostEqual(positions["gripper.pos"], 50.0, delta=0.1)
+        self.assertAlmostEqual(positions["thumb.pos"], 20.0, delta=0.1)
         # The supervisor sends snapshots as JSON: no numpy scalars allowed.
         json.dumps([positions, bus.sync_read("Present_Load")])
 

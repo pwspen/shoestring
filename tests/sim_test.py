@@ -41,7 +41,7 @@ class SimBusTest(unittest.TestCase):
     def test_arm_plots_only_the_three_motor_torque_magnitudes(self) -> None:
         viewer = mock.Mock()
         bus = SimBus(arm.ROBOT, viewer=viewer)
-        bus.torque[:] = [-1.25, 2.5, -3.75, 1, 2, 3, 4]
+        bus.torque[:] = [-1.25, 2.5, -3.75, 1, 2, 3, 4, 5, 6]
         bus._render()
         values = dict(call.args for call in viewer.log_scalar.call_args_list)
         loads = {k: v for k, v in values.items() if k.startswith("motor_load/")}
@@ -54,7 +54,7 @@ class SimBusTest(unittest.TestCase):
             },
         )
         self.assertEqual(values["torque/elbow_flex"], -3.75)
-        self.assertEqual(values["torque/gripper"], 4)
+        self.assertEqual(values["torque/thumb"], 4)
 
     def test_kinematic_draws_the_pose_without_dynamics(self) -> None:
         viewer = mock.Mock()

@@ -11,7 +11,16 @@ from robot.supervisor import Supervisor
 
 # The simulated SO-100 without a viewer; newton's import and the model make it
 # take a few seconds to come up.
-SIM = [sys.executable, "-m", "robot.main", "sim", "--no-rerun", "--supervised"]
+SIM = [
+    sys.executable,
+    "-m",
+    "robot.main",
+    "sim",
+    "--robot",
+    "so100",
+    "--no-rerun",
+    "--supervised",
+]
 
 
 class SupervisorTest(unittest.TestCase):

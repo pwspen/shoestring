@@ -11,7 +11,7 @@ from lerobot.motors import MotorCalibration
 
 from robot import main
 from robot.control.settings import Settings
-from robot.robots import arm, leader, so100, so101, tripod
+from robot.robots import arm, leader, so100, so101
 
 
 def sample(delta: int = 0) -> dict[str, int]:
@@ -61,13 +61,13 @@ class LeaderTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             leader.leader_pose(sample(), cal)
 
-    def test_roll_follows_simulated_pan_until_its_own_stops(self):
+    def test_roll_independent_of_pan(self):
         pose = leader.leader_pose(sample(), calibration())
         for pan in (-130, -90, -37, 0, 45, 90, 110):
             pose["shoulder_pan"] = -math.radians(pan)
             goals = leader.arm_targets(arm.ROBOT, pose)
             self.assertAlmostEqual(goals["shoulder_pan.pos"], pan)
-            self.assertAlmostEqual(goals["forearm_roll.pos"], max(-76, min(76, pan)))
+            self.assertAlmostEqual(goals["forearm_roll.pos"], 76)
 
     def test_calibration_pose_and_arm_stops(self):
         pose = leader.leader_pose(sample(), calibration())
@@ -76,10 +76,10 @@ class LeaderTest(unittest.TestCase):
             "shoulder_pan": 0,
             "shoulder_lift": 76.03,
             "elbow_flex": 73.83,
-            "forearm_roll": 0,
+            "forearm_roll": 76,
             "wrist_flex": -2.21,
-            "wrist_roll": 92.79,
-            "gripper": 25,
+            "wrist_deviation": 0,
+            "thumb": 5,
         }.items():
             self.assertAlmostEqual(goals[f"{name}.pos"], expected, delta=0.02)
         for sign in (-1, 1):
@@ -89,13 +89,13 @@ class LeaderTest(unittest.TestCase):
             self.assertEqual(got["shoulder_pan.pos"], -sign * 144)
             self.assertEqual(got["shoulder_lift.pos"], -26 if sign > 0 else 105)
             self.assertEqual(got["elbow_flex.pos"], 18 if sign < 0 else 69)
-            self.assertEqual(got["wrist_flex.pos"], -sign * 82)
-            self.assertEqual(got["gripper.pos"], 100 if sign > 0 else 0)
+            self.assertEqual(got["wrist_flex.pos"], -sign * 15)
+            self.assertEqual(got["thumb.pos"], 50 if sign > 0 else -10)
 
     def test_tripod_trigger_drives_three_linear_openings(self):
-        robot = tripod.ROBOT
+        robot = arm.ROBOT
         targets = leader.LeaderTargets(robot, mock.Mock())
-        bus = robot.sim(robot, targets=targets)
+        bus = robot.sim(robot, targets=targets, solver="kinematic")
         targets.leader.calibration = calibration()
         for fraction in (0, 0.25, 0.5, 1, 0.75, 0, 0.5):
             targets.leader.bus.sync_read.return_value = sample() | {
@@ -115,26 +115,18 @@ class LeaderTest(unittest.TestCase):
         for roll in (-120, -35, 0, 40, 120):
             pose["wrist_roll"] = so101.LIKE_ARM["wrist_roll"][1] - math.radians(roll)
             pose["wrist_flex"] = -so101.LOWER - math.radians(roll)
-            goal = leader.arm_targets(tripod.ROBOT, pose)
+            goal = leader.arm_targets(arm.ROBOT, pose)
             self.assertAlmostEqual(goal["forearm_roll.pos"], max(-76, min(76, roll)))
             self.assertAlmostEqual(goal["wrist_flex.pos"], max(-15, min(15, roll)))
             self.assertEqual(goal["wrist_deviation.pos"], 0)
-            for name in ("shoulder_pan", "shoulder_lift", "elbow_flex"):
-                key = f"{name}.pos"
-                self.assertEqual(goal[key], leader.arm_targets(arm.ROBOT, pose)[key])
 
-    def test_tripod_defaults_to_direct_leader_control(self):
-        args = ["--robot", "tripod"]
-        self.assertTrue(main.loop_args("sim", args).leader)
-        for flag in ("--cartesian", "--workspace"):
-            with (
-                self.assertRaises(SystemExit),
-                contextlib.redirect_stderr(io.StringIO()),
-            ):
-                main.loop_args("sim", [*args, flag])
+    def test_separate_tripod_option_removed(self):
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            main.loop_args("sim", ["--robot", "tripod"])
 
     def test_cli_leader_defaults(self):
-        self.assertFalse(main.loop_args("sim", []).leader)
+        self.assertTrue(main.loop_args("sim", []).leader)
+        self.assertFalse(main.loop_args("sim", ["--robot", "so100"]).leader)
         for extra in ([], ["--play"], ["--leader"]):
             self.assertTrue(main.loop_args("sim", ["--robot", "arm", *extra]).leader)
         self.assertFalse(
@@ -144,7 +136,7 @@ class LeaderTest(unittest.TestCase):
         self.assertEqual(main.loop_args("sim", ["--robot", "arm"]).fps, 50)
         self.assertEqual(main.loop_args("teleop", []).fps, 60)
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
-            main.loop_args("sim", ["--leader"])
+            main.loop_args("sim", ["--robot", "so100", "--leader"])
 
     def test_sweep_rejects_leader_options(self):
         for extra in (
@@ -293,7 +285,7 @@ class LeaderTest(unittest.TestCase):
             )
             self.assertLess(bus.positions()["shoulder_pan.pos"], 0)
             self.assertAlmostEqual(
-                bus.positions()["forearm_roll.pos"], bus.positions()["shoulder_pan.pos"]
+                bus.positions()["forearm_roll.pos"], target["forearm_roll.pos"]
             )
             read()
 

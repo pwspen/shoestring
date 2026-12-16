@@ -32,26 +32,18 @@ are off.
 
 ## Claw
 
-The [shared CAD and simulation model](../../../hardware/arm.md#gripper) has two mirrored fingers on separate pivots. Each
-finger has a tapered outer rail, diagonal ribs and a grooved gripping
-face. At 0% the flat lands meet along the 78 mm faces. At 100% each
-finger has swung out 30°, giving a 60° opening and 94 mm between tips.
-The grasp midpoint stays on the wrist axis. Both tips count toward
-reach. Targets, speed and the optional weight follow the `jaw` tip.
-
-Both fingers are rigid and each mesh contacts props. A 60 mm block fits
-through the open gap. Holding it depends on friction and the solver.
-The simulation splits the drive torque between the fingers.
-After each physics step it synchronizes their angles and speeds, weighted
-by inertia about each pin, then updates both poses. This approximates
-ideal coupling without modelling gears or rib flex.
+The [three-finger hand](../../../hardware/bank.md#six-line-wrist-and-hand)
+has a thumb opposite the index and middle fingers. Each rigid finger has
+its own pivot, drive and contact mesh. Holding a block depends on friction
+and the solver. All three tips count toward reach. The thumb tip sets
+the game score, speed and weight location.
 
 ## Fingertip weight
 
 `uv run main sim --robot arm --play --payload 1` mounts a 5 cm diameter
-ball on the big arm's moving jaw at the fingertip, labelled `1.0kg`.
-The weight contributes to the jaw's mass, centre of mass and inertia, and
-can hit the props. It stays attached as the jaw opens. The SO-101 carries
+ball on the big arm's thumb tip, labelled `1.0kg`.
+The weight contributes to the thumb's mass, centre of mass and inertia, and
+can hit the props. It stays attached as the thumb opens. The SO-101 carries
 nothing. The same option works without `--play`.
 
 The value is in kg. Changing it changes the mass and label while the ball
@@ -70,8 +62,8 @@ Once all eight blocks are off, press Restart on the dashboard for new towers.
 With [`--cartesian`](../robots/leader.md#table-relative-cartesian-control),
 the labels under both arms also show measured clearance above their
 respective planes in mm. The Other tab plots `play/leader_mm` and
-`play/arm_mm` together. These use the rigid leader handle assembly and all
-three parts of the large claw, independent of the single tip used for scoring.
+`play/arm_mm` together. These use the rigid leader handle assembly and the
+palm and all three fingers, independent of the single tip used for scoring.
 
 With a physical leader, the twin shows the [leader's measured pose](../robots/leader.md)
 directly. Its reach includes the handle and trigger. The speed label tracks
@@ -80,7 +72,8 @@ The big arm follows the same sample through its own joint limits, load
 limiter and dynamics.
 
 Without a leader, the twin copies the simulated arm's actual joint angles
-up to the SO-101's own limits. It ignores forearm roll, which it lacks.
+up to the SO-101's own limits. Its wrist roll follows forearm roll and
+its trigger follows the thumb.
 
 A separate Newton model on the CPU poses the twin each drawn frame. It has
 no physics or collisions, so the arm swings straight through it. Its meshes
@@ -89,7 +82,7 @@ it. Toggle **Leader arm** off and on to retry the download.
 
 ## How it works
 
-Only the robot's `collide` bodies (the arm's forearm, carrier, hand and both fingers)
+Only the robot's `collide` bodies (the arm's forearm, carrier, palm and three fingers)
 hit the props. They share collision group −1, so they never hit each other.
 
 By solver:
@@ -103,7 +96,7 @@ By solver:
 
 ## Cost
 
-On the RTX 3090, with nothing else on the GPU, a 2 ms LOX step takes 0.39 ms
+On an idle RTX 3090 with the earlier two-finger arm, a 2 ms LOX step took 0.39 ms
 for the plain arm and 0.61 ms with the playground. Each contact costs solver
 time. Newton's default 10 cm contact gap gave about 85 contacts at rest:
 every block touched the next two, and the hand touched the table below it.

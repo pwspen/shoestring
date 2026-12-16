@@ -8,7 +8,7 @@ import rerun as rr
 
 from robot.overlays import ArmOverlays, Trail
 from robot.robots.arm import TWIN_BASE
-from robot.robots.cartesian import BOUNDS, lowest
+from robot.robots.cartesian import BOUNDS, HULLS, lowest
 from robot.robots.robot import point
 from robot.robots.workspace import Workspace
 from robot.stream import STATIC_EVERY, due, label
@@ -29,7 +29,8 @@ class WorkspaceView:
     def __init__(self, mapper: Workspace, labels: list[str], overlays: ArmOverlays):
         self.mapper = mapper
         self.arm = overlays
-        self.hand = [label(name) for name in labels].index("hand")
+        names = [label(name) for name in labels]
+        self.hand = [names.index(name) for name in HULLS]
         self.trails = (Trail(), Trail())
         self.visible = False
         self.twin: bool | None = None
@@ -46,10 +47,10 @@ class WorkspaceView:
     def achieved(self, bodies: np.ndarray) -> np.ndarray:
         """Same XY midpoint and lowest Z as the IK objective, including deflection."""
         arm = self.arm
-        assert arm.other is not None
-        other = point(bodies[arm.other], arm.other_offset)
+        index, offset = arm.others[0]
+        other = point(bodies[index], offset)
         pos = (arm.tip_at(bodies) + other) / 2
-        pos[2] = lowest(bodies[self.hand], bodies[arm.tip], bodies[arm.other])
+        pos[2] = lowest(bodies[self.hand])
         return pos
 
     def frame(self, t: float, bodies: np.ndarray, twin: bool) -> float:

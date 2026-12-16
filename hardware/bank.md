@@ -19,8 +19,8 @@ densities to the reference bodies.
 ## Six-line wrist and hand
 
 `uv run main cad` also writes `build/tripod.json` for a six-station bank.
-Run `uv run main sim --robot tripod` with an [SO-101 leader](../src/robot/robots/leader.md#tripod).
-Add `--no-leader` for an automatic kinematic sweep. The arm's
+Run `uv run main sim` with an [SO-101 leader](../src/robot/robots/leader.md).
+Add `--no-leader` for an automatic sweep. The arm's
 separate belt drive still provides forearm roll. Three lines tilt the
 wrist about two axes and keep it taut. Three more close the fingers
 independently against assumed opening springs. The thumb opposes the
@@ -40,9 +40,10 @@ Each finger closes 60° (50° to −10°) with 8.38 mm pull at an assumed 8 mm r
 This assumes that wrist motion leaves the finger lines unchanged.
 
 The study still needs physical guides through the roll shaft and wrist,
-spring and tendon terminations, retention and load testing. The SO-101
-mapping, deep fold checks, balance settings, BOM and benchmark continue
-to use the two-finger claw with virtual wrist and grip drives. The old
+spring and tendon terminations, retention and load testing. The simulator
+uses the three-finger geometry for control, balance and contacts with
+independent joint drives. Deep fold checks, manufacturing BOM and
+benchmark still use the two-finger claw. The old
 three servo boxes are absent from both arms. Only the separate `--rear`
 comparison retains them.
 

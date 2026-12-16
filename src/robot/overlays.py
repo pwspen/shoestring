@@ -168,10 +168,9 @@ class ArmOverlays(Indicators):
         self.axis = np.array(tips.axis)
         self.tip = names.index(tips.tip)
         self.offset = np.array(tips.tip_at)
-        self.other = None
-        if tips.other_tip:
-            self.other = names.index(tips.other_tip[0])
-            self.other_offset = np.array(tips.other_tip[1])
+        self.others = [
+            (names.index(name), np.array(at)) for name, at in tips.other_tips
+        ]
         self._drawn = -math.inf
 
     def tip_at(self, body_q: np.ndarray) -> np.ndarray:
@@ -188,8 +187,7 @@ class ArmOverlays(Indicators):
         extent = None
         if self.reach_line:
             tips = [self.tip_at(body_q)]
-            if self.other is not None:
-                tips.append(point(body_q[self.other], self.other_offset))
+            tips.extend(point(body_q[i], at) for i, at in self.others)
             extent = np.concatenate([body_q[:, :3], tips])
         self.draw(t, self.axis, extent, clearance)
 

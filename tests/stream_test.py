@@ -72,7 +72,7 @@ class RateTest(unittest.TestCase):
 
 
 class BodiesTest(unittest.TestCase):
-    def test_weight_caption_follows_the_jaw_and_resends_with_the_meshes(self):
+    def test_weight_caption_follows_the_thumb_and_resends_with_the_meshes(self):
         import newton
 
         with (
@@ -87,7 +87,7 @@ class BodiesTest(unittest.TestCase):
             captions = [c for c in log.call_args_list if "/caption" in c.args[0]]
             self.assertEqual(len(captions), 2)
             for call in captions:
-                self.assertTrue(call.args[0].startswith("/model/bodies/jaw/"))
+                self.assertTrue(call.args[0].startswith("/model/bodies/thumb/"))
                 self.assertTrue(call.kwargs["static"])
                 tag = call.args[1]
                 self.assertEqual(tag.labels.as_arrow_array().to_pylist(), ["1.2kg"])

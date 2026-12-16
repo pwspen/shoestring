@@ -92,16 +92,12 @@ def arm_targets(robot: Robot, pose: dict[str, float]) -> dict[str, float]:
     for joint in robot.joints:
         name = joint.name
         lo, hi = joint.range
-        if name == "forearm_roll" and robot.name == "tripod":
+        if name == "forearm_roll":
             value = joint.to_units(so101.aligned("wrist_roll", pose["wrist_roll"]))
-        elif name == "forearm_roll":
-            value = goals["shoulder_pan.pos"]
         elif name == "wrist_deviation":
             value = 0.0
         elif name in TRIPOD_OPEN:
             value = lo + (hi - lo) * TRIPOD_OPEN[name] * opening
-        elif name == "gripper":
-            value = 100 * opening
         else:
             value = joint.to_units(so101.aligned(name, pose[name]))
         goals[f"{name}.pos"] = min(hi, max(lo, value))

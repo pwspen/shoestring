@@ -5,14 +5,13 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING
 
+import newton
 import numpy as np
 from scipy.spatial.transform import Rotation
 
 from robot.arm.model import loop_q
 
 if TYPE_CHECKING:
-    import newton
-
     from robot.arm.spec import Arm
 
 
@@ -34,23 +33,29 @@ def damping_matrix(inertia: np.ndarray, stiffness: float) -> np.ndarray:
 class Inertia:
     """Project all the links' kinetic energies onto pan, lift and motor fold.
 
-    The wrist and jaw move with the forearm for this calculation, at their
+    The wrist and fingers move with the forearm for this calculation, at their
     current angles. Joint frames in arm.model have identity local rotations.
     """
 
     def __init__(self, arm: Arm, model: newton.Model, *, closed: bool):
         # The revolutes of the arm precede any free playground props. Each
         # motor's unit motion propagates through the same loops as FK.
-        names = [j.name for j in arm.joints]
+        names = []
+        for label, kind in zip(
+            model.joint_label, model.joint_type.numpy(), strict=True
+        ):
+            if kind != newton.JointType.REVOLUTE:
+                break
+            names.append(label.split("/")[-1])
         columns = []
         for motion in np.linalg.inv(JOINT_TO_MOTOR).T:
             rates = dict.fromkeys(names, 0.0)
             rates.update(zip(names[:3], motion, strict=True))
-            rates.update(loop_q(arm, rates) if closed else {"opposite": 0.0})
+            if closed:
+                rates.update(loop_q(arm, rates))
             columns.append(rates)
-        labels = [s.split("/")[-1] for s in model.joint_label[: len(columns[0])]]
-        rates = np.array([[column[name] for column in columns] for name in labels])
-        n = len(labels)
+        rates = np.array([[column[name] for column in columns] for name in names])
+        n = len(names)
         rotor = model.joint_armature.numpy()[:n]
         self.rotor = rates.T @ (rotor[:, None] * rates)
         self.axes = model.joint_axis.numpy()[:n]

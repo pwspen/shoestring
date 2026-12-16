@@ -109,7 +109,8 @@ class TwinTest(unittest.TestCase):
             angles = {
                 j.name: j.to_angle(random.uniform(*j.range)) for j in arm.ROBOT.joints
             }
-            angles["forearm_roll"] = 0.0  # the SO-101 has none
+            angles["forearm_roll"] = angles["wrist_deviation"] = 0.0
+            angles["wrist_roll"] = 0.0
             raw = {
                 name: sign * angles[name] + offset
                 for name, (sign, offset) in so101.LIKE_ARM.items()

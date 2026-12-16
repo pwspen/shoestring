@@ -7,9 +7,8 @@ from scipy.optimize import minimize
 from scipy.spatial import ConvexHull
 from scipy.spatial.transform import Rotation
 
-from robot.arm import hubs, parts
+from robot.arm import hubs, tripod
 from robot.arm.mesh import meshes
-from robot.robots import so101
 from robot.robots.arm import ARM, CUSHIONS, PLAY, ROBOT
 from robot.robots.desk import Plane, kinematics
 from robot.robots.robot import point
@@ -25,6 +24,7 @@ HUB = LINKS["elbow_hub"].end[2]
 SHOULDER = LINKS["turret"].end[2] + hubs.balance_mount(ARM).plate.thickness
 NAMES = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex")
 BOUNDS = np.radians([ROBOT.joints[ROBOT.index[name]].range for name in NAMES])
+BOUNDS[2, 1] = np.radians(ARM.stops.hand_guide[0])
 TOP = PLAY.table[2]
 STOP = np.radians(CUSHIONS[3].commands[0])
 FOLD = np.array([0.0, 1.0, -1.0, 0.0])
@@ -33,7 +33,7 @@ PITCH = np.array([0.0, 1.0, -1.0, 1.0])
 # radian. Keep pan closer to the leader when the hand nears the base axis.
 POSITION_WEIGHT = np.array([1.0, 1.0, 10.0]) ** 2
 POSTURE_WEIGHT = np.array([0.035, 0.005, 0.005, 0.005]) ** 2
-PITCH_WEIGHT = 0.18**2
+PITCH_WEIGHT = 0.012**2
 
 
 def height(clearance: float) -> float:
@@ -44,84 +44,95 @@ def height(clearance: float) -> float:
     return max(0.0, clearance) + (SCALE - 1) * extra
 
 
-def contact_vertices(name: str) -> np.ndarray:
-    """Only hull vertices of the simulated claw can touch a plane first."""
-    solids = parts.solids(ARM, ARM.links[name])
-    vertices = np.concatenate([mesh.vertices for mesh in meshes(ARM, solids)])
-    return vertices[ConvexHull(vertices).vertices]
+def contact_geometry():
+    """Convex hulls and hinge locations from the same bodies Newton uses."""
+    bodies, hinges = tripod.assembly(ARM, closed=False)
+    hulls = {}
+    for name in ("hand", *tripod.DIGITS):
+        vertices = np.concatenate([m.vertices for m in meshes(ARM, bodies[name])])
+        hulls[name] = vertices[ConvexHull(vertices).vertices]
+    return hulls, [h for h in hinges if h.name in tripod.DIGITS]
 
 
-HAND, JAW = contact_vertices("hand"), contact_vertices("jaw")
-MIRROR = np.array([1.0, -1.0, 1.0])
-OPPOSITE = JAW * MIRROR
+HULLS, FINGERS = contact_geometry()
 
 
-def lowest(hand: np.ndarray, jaw: np.ndarray, opposite: np.ndarray) -> float:
-    """Lowest claw vertex from the three Newton body poses."""
+def lowest(poses: np.ndarray) -> float:
+    """Lowest vertex across the palm and all three digits, in HULLS order."""
     return float(
         min(
-            point(hand, HAND)[:, 2].min(),
-            point(jaw, JAW)[:, 2].min(),
-            point(opposite, OPPOSITE)[:, 2].min(),
+            point(p, hull)[:, 2].min()
+            for p, hull in zip(poses, HULLS.values(), strict=True)
         )
     )
 
 
 class Grip:
-    """Hand points after wrist roll and jaw opening, before pitch and pan."""
+    """Thumb/index midpoint and contact hulls with the three finger angles fixed."""
 
-    def __init__(self, roll: float, opening: float):
-        hinge = np.array(ARM.claw_hinge(1))
-        turn = Rotation.from_euler("x", roll)
-        jaw = Rotation.from_euler("z", opening)
-        tip = hinge + jaw.apply(ARM.claw_tip)
-        self.mid = np.array([tip[0], 0.0, 0.0])
-        finger = hinge + jaw.apply(JAW)
-        self.surface = turn.apply(np.vstack((HAND, finger, finger * MIRROR)))
+    def __init__(self, roll: float, openings):
+        self.roll = roll
+        tips = []
+        surface = [HULLS["hand"]]
+        for h, angle in zip(FINGERS, openings, strict=True):
+            turn = Rotation.from_rotvec(np.array(h.axis) * angle)
+            surface.append(h.at + turn.apply(HULLS[h.name]))
+            tip = (
+                ARM.claw_tip
+                if h.name == "thumb"
+                else (ARM.claw_tip[0], ARM.claw.offset, 0)
+            )
+            tips.append(h.at + turn.apply(tip))
+        self.mid = (tips[0] + tips[1]) / 2
+        self.surface = np.vstack(surface)
+
+    @classmethod
+    def from_goal(cls, goal):
+        return cls(
+            np.radians(goal["forearm_roll.pos"]),
+            np.radians([goal[name + ".pos"] for name in tripod.DIGITS]),
+        )
 
     def forward(self, q: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """Grasp x,y and lowest z, with their Jacobian. Forearm roll is zero."""
+        """Grasp XY and lowest Z. Roll precedes wrist flex, deviation stays neutral."""
         pan, lift, elbow, wrist = q[:4]
+        roll = q[4] if len(q) == 5 else self.roll
         fore = lift - elbow
-        pitch = fore + wrist
-        c, s = cos(pitch), sin(pitch)
         ux, uz = UPPER * cos(lift), UPPER * sin(lift)
         fx, fz = (
             LOWER * cos(fore) - HUB * sin(fore),
             LOWER * sin(fore) + HUB * cos(fore),
         )
-        x, y, z = self.mid
-        radius = ux + fx + c * x - s * z
-        # Workspace IK varies roll too. Rotate the vertical direction into
-        # the hand frame to avoid rebuilding the claw hull each iteration.
-        surface = self.surface
-        if len(q) == 5:
-            cr, sr = cos(q[4]), sin(q[4])
-            z_roll = sr * surface[:, 1] + cr * surface[:, 2]
-            i = np.argmin(s * surface[:, 0] + c * z_roll)
-            x_low, y_low, z_low = surface[i]
-            low = (x_low, y_low, z_roll[i])
-            droll = c * (cr * y_low - sr * z_low)
-        else:
-            low = surface[np.argmin(s * surface[:, 0] + c * surface[:, 2])]
-        bottom = SHOULDER + uz + fz + s * low[0] + c * low[2]
+
+        def pitch(angle):
+            c, s = cos(angle), sin(angle)
+            return np.array([[c, 0, -s], [0, 1, 0], [s, 0, c]])
+
+        cr, sr = cos(roll), sin(roll)
+        twist = np.array([[1, 0, 0], [0, cr, -sr], [0, sr, cr]])
+        base = pitch(fore) @ twist
+        orientation = base @ pitch(wrist)
+        low = self.surface[np.argmin(self.surface @ orientation[2])]
+        x, y, _ = orientation @ self.mid
+        bottom = SHOULDER + uz + fz + orientation[2] @ low
+        radius = ux + fx + x
         a, b = cos(pan), sin(pan)
         pos = np.array([a * radius - b * y, b * radius + a * y, bottom])
-        # Derivatives of radial reach and bottom height with respect to
-        # lift, elbow and wrist. Only the lowest corner contributes to dz.
-        dr = -s * x - c * z
-        dz = c * low[0] - s * low[2]
-        radial = np.array([dr - uz - fz, fz - dr, dr])
-        jac = np.array(
-            [
-                [-pos[1], *(a * radial)],
-                [pos[0], *(b * radial)],
-                [0.0, ux + fx + dz, -fx - dz, dz],
-            ]
-        )
+        # For each rotation use the lowest vertex for height and midpoint for XY.
+        dy = np.array([[0, 0, -1], [0, 0, 0], [1, 0, 0]])
+        dx = np.array([[0, 0, 0], [0, 0, -1], [0, 1, 0]])
+
+        def derivative(matrix):
+            r, lateral, _ = matrix @ self.mid
+            return np.array([a * r - b * lateral, b * r + a * lateral, matrix[2] @ low])
+
+        along = np.array([a, b, 0])
+        lower = derivative(dy @ orientation) - along * fz + [0, 0, fx]
+        upper = lower - along * uz + [0, 0, ux]
+        columns = [[-pos[1], pos[0], 0], upper, -lower, derivative(orientation @ dy)]
         if len(q) == 5:
-            jac = np.column_stack((jac, [0.0, 0.0, droll]))
-        return pos, jac
+            columns.append(derivative(base @ dx @ pitch(wrist)))
+        return pos, np.column_stack(columns)
 
 
 def solve(
@@ -176,18 +187,14 @@ class Cartesian:
         target = np.array(
             [SCALE * handle[0], SCALE * handle[1], TOP + height(self.clearance)]
         )
-        preferred = np.array([so101.aligned(name, pose[name]) for name in NAMES])
+        preferred = np.radians([direct[f"{name}.pos"] for name in NAMES])
         start = self.previous
         if start is None:
-            start = np.radians([direct[f"{name}.pos"] for name in NAMES])
-        grip = Grip(
-            np.radians(direct["wrist_roll.pos"]),
-            ARM.jaw_open * direct["gripper.pos"] / 100,
-        )
+            start = preferred
+        grip = Grip.from_goal(direct)
         self.previous = solve(grip, target, preferred, start)
         return ROBOT.limit_targets(
             direct
-            | {"forearm_roll.pos": 0.0}
             | {
                 f"{name}.pos": float(angle)
                 for name, angle in zip(NAMES, np.degrees(self.previous), strict=True)

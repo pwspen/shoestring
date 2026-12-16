@@ -90,12 +90,12 @@ class Play:
 
 @dataclass(frozen=True)
 class Fingertips:
-    """Jaw landmarks in local body frames and the pan axis at base level."""
+    """Fingertip landmarks in local body frames and the pan axis at base level."""
 
     tip: str  # the body the fingertip is on
     tip_at: tuple[float, float, float]  # the fingertip in that body's frame
-    # A second fingertip counts toward reach only, never game scoring.
-    other_tip: tuple[str, tuple[float, float, float]] | None = None
+    # Each additional tip counts toward reach only, never game scoring.
+    other_tips: tuple[tuple[str, tuple[float, float, float]], ...] = ()
     axis: tuple[float, float, float] = (0.0, 0.0, 0.0)
 
 
@@ -129,6 +129,7 @@ class Robot:
     # nothing may prompt: e.g. finding the arms' ports, with setup on first use.
     prepare: Callable[[], object] | None = None
     solver: str = "featherstone"
+    grip_joints: tuple[str, ...] = ()  # motors subject to the grip load limit
     play: Play | None = None  # where `sim --play` puts its props; None has none
     # Coupled stops that independent joint ranges cannot represent.
     limit_targets: Callable[[dict[str, float]], dict[str, float]] = dict

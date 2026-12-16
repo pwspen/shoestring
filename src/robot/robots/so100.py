@@ -232,9 +232,10 @@ ROBOT = Robot(
     fingertips=Fingertips(
         tip="jaw",
         tip_at=(-0.010, -0.082, 0.0),
-        other_tip=(HAND, (0.010, -0.106375, 0.0)),
+        other_tips=((HAND, (0.010, -0.106375, 0.0)),),
         axis=(0.0, -0.0452, 0.0),
     ),
+    grip_joints=("gripper",),
     live=live,
     prepare=resolve_ports,
 )

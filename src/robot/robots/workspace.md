@@ -35,9 +35,9 @@ calibration and leader model. No servo settings are written.
 
 ## Check the feel
 
-First try tucking, reaching out and returning slowly. The tuck uses the
-[closest vertical grasp at base height](../../../hardware/roll.md#close-in-work), currently
-174° of elbow flexion. The hand points down about 35 cm above the playground
+First try tucking, reaching out and returning slowly. The tuck uses
+139° of elbow flexion and −15° of wrist flex. With the trigger closed,
+the lowest finger sits at base height, 35 cm above the playground
 table. Horizontal extension reaches 18° of elbow flexion. **Deep elbow
 flexion deliberately takes priority over desk contact.** Unfold the elbow
 for table work. Test straight sweeps and small lifts from the desk. Remove
@@ -45,9 +45,9 @@ for table work. Test straight sweeps and small lifts from the desk. Remove
 
 Rerun shows the calibrated sweep and reach projected onto each base plane.
 Enable the leader twin to see its outline. These are reference outlines.
-Useful reach depends on height, jaw opening and hand orientation. Orange
-marks the request and teal shows the simulated result. Each uses the tip
-midpoint in XY and the lowest point on either finger or housing for Z.
+Useful reach depends on height, finger angles and hand orientation. Orange
+marks the request and teal shows the simulated result. Each uses the thumb/index
+midpoint in XY and the lowest point on any finger or the palm for Z.
 The label shows active limits and distance between the two points in mm,
 also logged as the `error_mm` series in `workspace`. The actual pose is sampled
 before sending this cycle's new goal, so motion can register a tracking
@@ -78,13 +78,10 @@ The leader adapter projects the fixed handle onto its forward direction,
 measures rigid clearance against the fitted desk, and supplies aligned
 angles. Pan and radius use monotone cubic interpolation through the taught
 references. The first 20 mm of ordinary desk lift map 1:1. The horizontal
-span narrows on descent using the arm's vertical grasp clearance estimates
-at the base and table. The endpoint gestures blend towards known follower
-postures. Trigger travel still controls jaw opening.
+span narrows on descent using the folded and vertical forearm references
+at base and table height. Trigger travel controls all three fingers.
 
-The solver works in the pan plane with neutral forearm roll. It tracks
-reach, clearance, pitch and wrist roll, with a preference for staying near
-the last solution. It includes joint and crank stops and narrows the wrist
-range during the fold. The bus still applies its own limits. The clearance
-estimates cover the vertical approach with closed fingers. The simulation
+The solver tracks forward reach, clearance, pitch and forearm roll with
+neutral wrist deviation and a preference for staying near the last solution.
+It includes the joint limits, crank stop and 139° fold cap. The simulation
 doesn't check arbitrary self-collisions or guarantee clearance during motion.

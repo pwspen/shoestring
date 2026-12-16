@@ -46,10 +46,10 @@ each base. Either label alone sits at the top. Clearance appears in blue
 with or without speed.
 
 - **Reach line** draws a green line at base level from the pan axis to
-  the horizontal position of the farthest joint or jaw tip, then vertically
+  the horizontal position of the farthest joint or fingertip, then vertically
   to that point. The label shows horizontal reach and signed height relative
   to the base in metres.
-- **Tip trail** draws the moving jaw tip's path in blue, fading with age.
+- **Tip trail** draws the primary fingertip's path in blue, fading with age.
   The label under the base shows current and maximum speed in m/s.
 - **Fade time** sets the path duration and maximum speed window together
   (0.1–10 seconds, default 1). Increasing it reveals earlier motion.

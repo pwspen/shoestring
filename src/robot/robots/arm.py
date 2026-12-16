@@ -13,9 +13,8 @@ from typing import Any
 
 import newton
 import numpy as np
-import warp as wp
 
-from robot.arm import balance, parts, spec, stops
+from robot.arm import balance, parts, spec, stops, tripod
 from robot.arm.model import build, loop_q
 from robot.control.settings import Settings
 from robot.play.twin import TwinView
@@ -35,7 +34,7 @@ CUSHIONS = stops.cushions(ARM)
 
 
 def joints(arm: spec.Arm) -> tuple[Joint, ...]:
-    """The spec's joints in dashboard units: degrees, the gripper in % open."""
+    """The spec's joints in dashboard units: degrees."""
     out = []
     travel = dict(
         zip(
@@ -44,11 +43,9 @@ def joints(arm: spec.Arm) -> tuple[Joint, ...]:
             strict=True,
         )
     )
-    for j in arm.joints:
+    for j in arm.joints[: arm.index["wrist_flex"]]:
         motor = arm.motors[j.motor]
-        # The gripper spec is per included angle. Each hinge moves half
-        # that far, so the same horn travel takes twice the ratio.
-        ratio = j.ratio * (2 if j.name == "gripper" else 1)
+        ratio = j.ratio
         continuous, peak = parts.torque_limits(arm, j)
         actuator = Actuator(
             peak=peak,
@@ -64,16 +61,27 @@ def joints(arm: spec.Arm) -> tuple[Joint, ...]:
             coupled=j.coupled,
             plot_load=j.motor == "gim8108",
         )
-        if j.name == "gripper":
-            out.append(Joint(j.name, actuator, (0.0, 100.0), gain=100 / arm.jaw_open))
-        else:
-            out.append(
-                Joint(
-                    j.name,
-                    actuator,
-                    travel[j.name].commands if j.name in travel else j.range,
-                )
+        out.append(
+            Joint(
+                j.name,
+                actuator,
+                travel[j.name].commands if j.name in travel else j.range,
             )
+        )
+    # Approximate each distal axis with a direct series-elastic servo.
+    servo = arm.motors["sts3215"]
+    drive = Actuator(
+        servo.peak,
+        servo.continuous,
+        servo.speed,
+        stiffness=arm.arm.series_stiffness,
+        plot_load=False,
+    )
+    tilt = arm.tripod.tilt
+    out.extend(
+        Joint(name, drive, (-tilt, tilt)) for name in ("wrist_flex", "wrist_deviation")
+    )
+    out.extend(Joint(name, drive, arm.tripod.finger_range) for name in tripod.DIGITS)
     return tuple(out)
 
 
@@ -87,63 +95,30 @@ def model(
 
 
 def limit_targets(goal: dict[str, float]) -> dict[str, float]:
-    """Respect the crank stop and guide the hand past the base on deep folds."""
+    """Stop before the old claw's deep-fold guide and respect the crank stop."""
     limited = goal.copy()
-    for name, cushion in zip(
-        ("shoulder_pan.pos", "shoulder_lift.pos", "elbow_flex.pos"),
-        CUSHIONS[:3],
-        strict=True,
-    ):
-        lo, hi = cushion.commands
-        limited[name] = max(lo, min(hi, goal[name]))
-    max_fold = limited["shoulder_lift.pos"] - CUSHIONS[3].commands[0]
-    limited["elbow_flex.pos"] = min(limited["elbow_flex.pos"], max_fold)
-    start, end = ARM.stops.hand_guide
-    fold = limited["elbow_flex.pos"]
-    if fold > start:
-        # Shrink permitted ranges so limiting twice (leader, then bus)
-        # produces the same command as limiting once.
-        free = max(0.0, (end - fold) / (end - start))
-        for name in ("forearm_roll", "wrist_roll", "wrist_flex"):
-            target = (
-                fold - limited["shoulder_lift.pos"] - 90
-                if name == "wrist_flex"
-                else 0.0
-            )
-            lo, hi = ARM.joints[ARM.index[name]].range
-            key = name + ".pos"
-            limited[key] = max(
-                target + free * (lo - target),
-                min(target + free * (hi - target), goal[key]),
-            )
+    for joint in ROBOT.joints:
+        key = joint.name + ".pos"
+        if key in goal:
+            lo, hi = joint.range
+            limited[key] = max(lo, min(hi, goal[key]))
+    limited["elbow_flex.pos"] = min(
+        limited["elbow_flex.pos"],
+        ARM.stops.hand_guide[0],
+        limited["shoulder_lift.pos"] - CUSHIONS[3].commands[0],
+    )
     return limited
 
 
 # On a bench-height pedestal, so the forearm can fold below the base, with
 # the table under the hand's reach at the range centres.
 PLAY = Play(
-    collide=("forearm", "carrier", "hand", "jaw", "opposite"),
+    collide=("forearm", "carrier", "hand", *tripod.DIGITS),
     floor=-0.75,
     table=(0.8, 0.0, -0.35),
 )
 
 TWIN_BASE = (0.0, -1.0, 0.0)  # level with the base, to its right
-
-
-@wp.kernel
-def _synchronize(
-    q: wp.array[float], qd: wp.array[float], a: int, b: int, limit: float, weight: float
-):
-    # Project both solver results onto the common travel coordinate.
-    angle = wp.lerp(q[b], q[a], weight)
-    speed = wp.lerp(qd[b], qd[a], weight)
-    if (angle <= 0.0 and speed < 0.0) or (angle >= limit and speed > 0.0):
-        speed = 0.0
-    angle = wp.clamp(angle, 0.0, limit)
-    q[a] = angle
-    q[b] = angle
-    qd[a] = speed
-    qd[b] = speed
 
 
 class ArmSim(SimBus):
@@ -177,8 +152,8 @@ class ArmSim(SimBus):
                 self.workspace_view = WorkspaceView(
                     leader.cartesian, self.model.body_label, self.overlays
                 )
-        self.lift_balance, self.crank_x, self.crank_z = parts.gravity_moments(
-            self.arm, closed=self.closed, mounted=True
+        self.lift_balance, self.crank_x, self.crank_z = parts.assembly_moments(
+            self.arm, *tripod.assembly(self.arm), closed=self.closed
         )
         self.lift_slide, self.crank_slide = balance.slides(self.arm)
         self.auto_balance = not self.kinematic
@@ -186,21 +161,6 @@ class ArmSim(SimBus):
             self.set_balance(*balance_mm)
         self._crank_torque = 0.0
         if not self.kinematic:
-            m = self.model
-            fingers = [self.dof["gripper"], self.dof["opposite"]]
-            mask = np.zeros(m.joint_count, dtype=bool)
-            mask[fingers] = True
-            self.finger_mask = wp.array(mask, dtype=wp.bool, device=self.device)
-            # Normally equal. A test weight at one tip adds rotational inertia
-            # about its pin, so give that side its share of the momentum.
-            bodies = m.joint_child.numpy()[fingers]
-            inertia = (
-                m.joint_armature.numpy()[fingers] + m.body_inertia.numpy()[bodies, 2, 2]
-            )
-            inertia += m.body_mass.numpy()[bodies] * (
-                m.body_com.numpy()[bodies, :2] ** 2
-            ).sum(axis=1)
-            self.jaw_weight = float(inertia[0] / inertia.sum())
             self.inertia = Inertia(self.arm, self.model, closed=self.closed)
             drives = self.actuators[:3]
             self.motion = CommandMotion(np.array([a.speed for a in drives]))
@@ -233,23 +193,6 @@ class ArmSim(SimBus):
             lift, crank = self._angles(self.state.joint_q.numpy())
             self.lift_slide.advance(dt, lift)
             self.crank_slide.advance(dt, crank)
-        else:
-            q, qd = self.state.joint_q, self.state.joint_qd
-            wp.launch(
-                _synchronize,
-                dim=1,
-                inputs=[
-                    q,
-                    qd,
-                    self.dof["gripper"],
-                    self.dof["opposite"],
-                    self.arm.jaw_open,
-                    self.jaw_weight,
-                ],
-                device=self.device,
-            )
-            # Refresh only the fingers. Preserve the solver's rods and props.
-            newton.eval_fk(self.model, q, qd, self.state, joint_mask=self.finger_mask)
 
     def _angles(self, q: np.ndarray) -> tuple[float, float]:
         lift = float(q[self.dof["shoulder_lift"]])
@@ -321,8 +264,6 @@ class ArmSim(SimBus):
         """Every hinge's torque: the motors, the gravity springs, the rod drive."""
         q = self.state.joint_q.numpy()
         tau = super()._joint_forces(motors, dt)
-        grip = self.dof["gripper"]
-        tau[grip] = tau[self.dof["opposite"]] = motors[grip] / 2
         lift, elbow = self.dof["shoulder_lift"], self.dof["elbow_flex"]
         elevation, angle = self._angles(q)
         qd = self.state.joint_qd.numpy()
@@ -391,8 +332,29 @@ class ArmSim(SimBus):
         return self.arm.drive.arms(float(q[self.dof["elbow_flex"]]))
 
     def scalars(self) -> dict[str, float]:
-        lift, crank = self._angles(self.state.joint_q.numpy())
-        values = {}
+        q = self.state.joint_q.numpy()
+        lift, crank = self._angles(q)
+
+        # Physical stops can overshoot slightly. Estimate take-up within travel.
+        def travel_angle(name: str) -> float:
+            lo, hi = ROBOT.joints[ROBOT.index[name]].range
+            return min(
+                math.radians(hi), max(math.radians(lo), float(q[self.dof[name]]))
+            )
+
+        line, forces = tripod.pulls(
+            self.arm,
+            travel_angle("wrist_flex"),
+            travel_angle("wrist_deviation"),
+            [travel_angle(name) for name in tripod.DIGITS],
+        )
+        values = {
+            f"takeup_mm/{name}": float(v * 1000)
+            for name, v in zip(tripod.CHANNELS, line, strict=True)
+        } | {
+            f"unloaded_N/{name}": float(v)
+            for name, v in zip(tripod.CHANNELS[::2], forces, strict=True)
+        }
         for name, slide, angle, ideal in (
             ("lift", self.lift_slide, lift, self.lift_balance * math.cos(lift)),
             (
@@ -431,10 +393,14 @@ ROBOT = Robot(
     joints(ARM),
     model,
     fingertips=Fingertips(
-        tip="jaw",
+        tip="thumb",
         tip_at=ARM.claw_tip,
-        other_tip=("opposite", (ARM.claw_tip[0], ARM.claw.offset, 0.0)),
+        other_tips=tuple(
+            (name, (ARM.claw_tip[0], ARM.claw.offset, 0.0))
+            for name in tripod.DIGITS[1:]
+        ),
     ),
+    grip_joints=tripod.DIGITS,
     sim=ArmSim,
     solver="lox",
     play=PLAY,

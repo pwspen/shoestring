@@ -45,8 +45,7 @@ if TYPE_CHECKING:
     from robot.play.playground import Playground
 
 DT = 1e-3  # physics step
-# LOX steps at 2 ms: the stiffest joint (the arm's gripper) is about 25 Hz, so
-# ω·dt stays near 0.3, and ten steps fit a 50 Hz control cycle with room to draw.
+# Ten LOX steps fit one 50 Hz control cycle.
 # Featherstone's penalty limit springs need the shorter step.
 STEPS = {"lox": 2e-3}
 MAX_LAG = 0.1  # seconds of wall clock caught up per read, so a pause doesn't spiral

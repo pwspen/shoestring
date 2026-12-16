@@ -1,6 +1,6 @@
 """The spec as a Newton rigid-body model: the assembly's bodies with mass,
 centre and inertia summed from their solids and drawn as those solids fused
-per material (mesh.py), except the provisional claw (claw.py) whose meshes
+per material (mesh.py), except the hand and digits whose meshes
 supply their own inertia and contact surfaces. `closed` keeps rod drives as real
 loops, which only SolverKamino can step; the tree form lumps them for
 SolverFeatherstone.
@@ -16,13 +16,13 @@ from collections.abc import Callable
 import newton
 import warp as wp
 
-from robot.arm import hubs, parts, spec
+from robot.arm import hubs, parts, spec, tripod
 from robot.arm.mesh import meshes
 
 
 def loop_q(arm: spec.Arm, q: dict[str, float]) -> dict[str, float]:
-    """The mirrored jaw and the crank, pin and lug hinges posed for the chain's `q`."""
-    out = {"opposite": q["gripper"]} if "gripper" in q else {}
+    """The crank, pin and lug hinges posed for the chain's `q`."""
+    out = {}
     for i, j in enumerate(arm.joints):
         if j.drive:
             lift, fold = q[arm.joints[i - 1].name], q[j.name]
@@ -48,20 +48,11 @@ def build(
     closed: bool = False,
     device: str = "cpu",
     extra: Callable[[newton.ModelBuilder], None] | None = None,
-    *,
-    three_finger=False,
 ) -> newton.Model:
     """The arm at its range centres, with `payload` kg at the fingertips;
     `extra` adds to the builder last, e.g. the sim's playground."""
     arm = arm or spec.load()
-    if three_finger:
-        from robot.arm import tripod
-
-        if payload:
-            raise ValueError("Tripod is a kinematic fit study without payload")
-        bodies, hinges = tripod.assembly(arm, closed)
-    else:
-        bodies, hinges = parts.assembly(arm, closed, mounted=True)
+    bodies, hinges = tripod.assembly(arm, closed)
     builder = newton.ModelBuilder(up_axis=newton.Axis.Z)
     if closed:
         newton.solvers.SolverKamino.register_custom_attributes(builder)
@@ -70,14 +61,14 @@ def build(
     for name, solids in bodies.items():
         mass, com, tensor = parts.mass_properties(solids)
         # Retain the design's mass budget but distribute it over the
-        # simulated claw. Newton sums the mesh inertias.
-        is_claw = name in ("hand", "jaw", "opposite")
+        # simulated hand. Newton sums the mesh inertias.
+        is_hand = name in ("hand", *tripod.DIGITS)
         shapes = meshes(arm, solids)
         if name == "forearm" and arm.bank.enabled:
             # A fit reference on the rolling link. No independent actuation
             # or inertial load until the hollow drive and mounts are defined.
             shapes.extend(arm.bank_model.visuals)
-        if is_claw:
+        if is_hand:
             density = mass / sum(part.volume for part in shapes)
             cfg = newton.ModelBuilder.ShapeConfig(
                 density=density, has_shape_collision=False
@@ -98,7 +89,7 @@ def build(
                     part.vertices,
                     part.indices.flatten(),
                     normals=part.normals,
-                    compute_inertia=is_claw,
+                    compute_inertia=is_hand,
                 ),
                 cfg=cfg,
                 color=part.color,
@@ -120,10 +111,10 @@ def build(
     if payload:
         if not math.isfinite(payload) or payload < 0:
             raise ValueError("Payload must be a finite, nonnegative mass in kg")
-        # Newton combines the sphere's mass, centre and inertia with the jaw's.
+        # Newton combines the sphere's mass, centre and inertia with the thumb's.
         radius = arm.arm.payload_radius
         builder.add_shape_sphere(
-            ids["jaw"],
+            ids["thumb"],
             xform=wp.transform(arm.claw_tip, wp.quat_identity()),
             radius=radius,
             cfg=newton.ModelBuilder.ShapeConfig(
@@ -150,14 +141,19 @@ def build(
             if hinge.range
             else {}
         )
-        # Each finger turns at half the old joint speed. Reflect inertia
-        # and damping through that 2:1 change, split across both hinges.
-        scale = 2 if hinge.child in ("jaw", "opposite") else 1
+        # Featherstone integrates stop penalties explicitly. Its defaults are
+        # unstable at 1 ms for the small servo axes with 1e-3 armature.
+        if not closed and hinge.name in (
+            "wrist_flex",
+            "wrist_deviation",
+            *tripod.DIGITS,
+        ):
+            limits.update(limit_ke=500.0, limit_kd=0.8)
         dof = newton.ModelBuilder.JointDofConfig(
             axis=hinge.axis,
             # A driven hinge carries its motor's rotor; 1e-3 keeps the rest stable.
-            armature=scale * max(hinge.armature, 1e-3),
-            damping=scale * 0.05,
+            armature=max(hinge.armature, 1e-3),
+            damping=0.05,
             actuator_mode=mode,
             effort_limit=math.inf,
             **limits,

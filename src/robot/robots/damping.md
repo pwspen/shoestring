@@ -4,7 +4,7 @@ The simulated arm runs position and velocity feedback at every physics step.
 The three motor angles are pan, lift and **fold minus lift**. The last is
 negative crank elevation. Position error, speed, feedforward and damping all
 use this same convention. The rod drive in `ArmSim` applies the resulting
-torques to the linkage. The wrist and gripper retain their series springs.
+torques to the linkage. The wrist and fingers use independent series springs.
 
 ## Damping from the model
 
@@ -14,7 +14,7 @@ the crank, pins and lugs via `loop_q`. Sum the contributions along each
 body's tree path to get its linear and angular velocity Jacobians. Count
 each body once and add reflected joint armatures. The wrist and fingers
 are held at their current angles in this calculation. Newton includes a
-configured payload in the jaw mass, centre and inertia. Playground objects
+configured payload in the thumb mass, centre and inertia. Playground objects
 are external loads.
 
 At roughly 10 ms intervals the controller recomputes the 3×3 mass matrix

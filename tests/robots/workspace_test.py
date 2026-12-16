@@ -8,7 +8,6 @@ from unittest import mock
 
 import numpy as np
 
-from robot.arm.clearance import vertical_grasp
 from robot.robots import (
     arm,
     cartesian,
@@ -45,7 +44,6 @@ class WorkspaceTest(unittest.TestCase):
             so101.model()
         except OSError as error:
             raise unittest.SkipTest(str(error)) from error
-        cls.tuck = vertical_grasp(arm.ARM)
         cls.handle = workspace_profile.Handle(
             desk.Plane(np.array([0.0, 0.0, 1.0]), 0.0)
         )
@@ -59,10 +57,10 @@ class WorkspaceTest(unittest.TestCase):
     def command(self, p):
         goal = self.mapper.targets(p, leader.arm_targets(arm.ROBOT, p))
         self.assertEqual(goal, arm.limit_targets(goal))
-        self.assertEqual(goal["forearm_roll.pos"], 0)
+        self.assertEqual(goal["wrist_deviation.pos"], 0)
         return goal
 
-    def test_round_trip_through_hand_guide_and_extension(self):
+    def test_round_trip_through_fold_limit_and_extension(self):
         def sweep(a, b):
             return np.array(
                 [list(self.command(pose(*p)).values()) for p in np.linspace(a, b, 101)]
@@ -76,13 +74,11 @@ class WorkspaceTest(unittest.TestCase):
             np.testing.assert_allclose(forward, reverse[::-1], atol=1.2)
         for roll in (0, 90, -120):
             q = self.command(pose(*FOLDED, roll=roll))
-            self.assertAlmostEqual(q["elbow_flex.pos"], self.tuck.fold)
-            self.assertAlmostEqual(q["wrist_roll.pos"], 0)
-            self.assertIn("hand guide", self.mapper.limits)
-            self.assertAlmostEqual(
-                q["shoulder_lift.pos"] - q["elbow_flex.pos"] + q["wrist_flex.pos"],
-                -90,
-            )
+            self.assertAlmostEqual(q["elbow_flex.pos"], arm.ARM.stops.hand_guide[0])
+            self.assertAlmostEqual(q["forearm_roll.pos"], 0)
+            self.assertIn("fold limit", self.mapper.limits)
+            self.assertAlmostEqual(q["wrist_flex.pos"], -15)
+            self.assertAlmostEqual(self.mapper.requested[2], 0)
         q = self.command(pose(*EXTENDED))
         self.assertAlmostEqual(q["elbow_flex.pos"], 18)
         self.assertAlmostEqual(self.mapper.requested[0], self.mapper.mapping.outer)
@@ -103,25 +99,25 @@ class WorkspaceTest(unittest.TestCase):
         for roll in (0, 30, 90):
             for elbow in range(63, 58, -1):
                 self.command(pose(45, elbow, -80, roll=roll))
-                pos, _ = cartesian.Grip(0.0, 0.0).forward(
+                pos, _ = cartesian.Grip(0.0, workspace.CLOSED).forward(
                     np.r_[0.0, self.mapper.previous]
                 )
                 z = cartesian.TOP + max(0.0, self.mapper.clearance)
                 self.assertAlmostEqual(self.mapper.requested[2], z, places=6)
                 self.assertAlmostEqual(pos[2], z, delta=0.0003)
 
-    def test_roll_jacobian_matches_rolled_claw(self):
-        q = np.radians([10, 40, 70, -35, 30])
-        grip = cartesian.Grip(0.0, 0.2)
+    def test_jacobian_matches_rolled_hand(self):
+        q = np.radians([10, 40, 70, -12, 30])
+        grip = cartesian.Grip(0.0, [0.2] * 3)
         pos, jac = grip.forward(q)
 
         def fixed(roll):
-            return cartesian.Grip(roll, 0.2).forward(q[:4])[0]
+            return cartesian.Grip(roll, [0.2] * 3).forward(q[:4])[0]
 
         np.testing.assert_allclose(pos, fixed(q[-1]), atol=1e-9)
-        np.testing.assert_allclose(
-            jac[:, 4], (fixed(q[-1] + 1e-6) - fixed(q[-1] - 1e-6)) / 2e-6, atol=1e-8
-        )
+        for k, step in enumerate(np.eye(5) * 1e-6):
+            observed = (grip.forward(q + step)[0] - grip.forward(q - step)[0]) / 2e-6
+            np.testing.assert_allclose(jac[:, k], observed, atol=1e-8)
 
     def test_teach_save_and_replay_without_usb_or_stepping_physics(self):
         with (
@@ -172,7 +168,9 @@ class WorkspaceTest(unittest.TestCase):
                     last = source(1.0)
                     self.assertNotEqual(first, last)
                     if flags.get("workspace"):
-                        self.assertAlmostEqual(last["elbow_flex.pos"], self.tuck.fold)
+                        self.assertAlmostEqual(
+                            last["elbow_flex.pos"], arm.ARM.stops.hand_guide[0]
+                        )
                         self.check_view(source, last)
             plane.write_text("{}")
             with self.assertRaisesRegex(SystemExit, "desk calibration changed"):

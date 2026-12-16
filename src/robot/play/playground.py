@@ -57,15 +57,13 @@ class Playground:
         self.model, self.scratch = model, model.state()
         names = [label.split("/")[-1] for label in model.body_label]
         if self.cartesian:
-            self.hand = names.index("hand")
+            from robot.robots.cartesian import HULLS
+
+            self.hand = [names.index(name) for name in HULLS]
         self.overlays = ArmOverlays(
             self.robot.fingertips, model.body_label, "/model/play"
         )
         self.tip = self.overlays.tip
-        self.other = self.overlays.other
-        if self.other is not None:
-            hinge = model.joint_child.numpy().tolist().index(self.other)
-            self.other_joint = int(model.joint_q_start.numpy()[hinge])
         self.body_q = state.body_q.numpy()
         self.targets = Targets(self.sample, self.hold)
 
@@ -78,12 +76,15 @@ class Playground:
         q = self.scratch.joint_q.numpy()
         found = self.tip_at(self.body_q)
         for _ in range(TRIES):
-            for i, joint in enumerate(self.robot.joints):
+            goal = {}
+            for joint in self.robot.joints:
                 swing = SPAN * (joint.range[1] - joint.range[0]) / 2
-                units = joint.centre + self.random.uniform(-swing, swing)
-                q[i] = joint.to_angle(units)
-            if self.other is not None:
-                q[self.other_joint] = q[self.robot.index["gripper"]]
+                goal[joint.name + ".pos"] = joint.centre + self.random.uniform(
+                    -swing, swing
+                )
+            limited = self.robot.limit_targets(goal)
+            for i, joint in enumerate(self.robot.joints):
+                q[i] = joint.to_angle(limited[joint.name + ".pos"])
             self.scratch.joint_q.assign(q)
             s = self.scratch
             newton.eval_fk(self.model, s.joint_q, s.joint_qd, s)
@@ -100,10 +101,7 @@ class Playground:
         if self.cartesian:
             from robot.robots.cartesian import lowest
 
-            self.clearance = (
-                lowest(body_q[self.hand], body_q[self.tip], body_q[self.other])
-                - self.scene.top
-            )
+            self.clearance = lowest(body_q[self.hand]) - self.scene.top
         tip = self.overlays.update(t, body_q)
         if note := self.targets.update(t, tip):
             self.notes.append(note)

@@ -13,10 +13,8 @@ hardware exists, a `SimBus` subclass for forces beyond the motors, where
   meshes in `~/.cache/robot/`.
 - `arm.py`: the next arm, from [arm/](../arm/README.md)'s spec and model, plus
   the [turret motor controller](damping.md), gravity springs and rod drive
-  in the simulator. No live driver yet.
-- `tripod.py` shares the arm through forearm roll and provides a kinematic
-  [six-line wrist and hand](../../../hardware/bank.md#six-line-wrist-and-hand)
-  with independent fingers. It accepts SO-101 leader input in simulation only.
+  in the simulator. Its [six-line wrist and hand](../../../hardware/bank.md#six-line-wrist-and-hand)
+  use independent joint drives. No live driver yet.
 
 The [SO-101 leader](leader.md) supplies targets for the simulated arm independently
 of the physical SO-100 pair. Keep [workspace calibration and replay](workspace.md)

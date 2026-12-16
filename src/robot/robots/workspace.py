@@ -5,9 +5,8 @@ from math import atan2, cos, pi, sin
 
 import numpy as np
 from scipy.interpolate import PchipInterpolator
-from scipy.optimize import minimize
+from scipy.optimize import brentq, minimize
 
-from robot.arm.clearance import vertical_grasp
 from robot.robots.arm import ARM, ROBOT
 from robot.robots.cartesian import (
     BOUNDS,
@@ -22,20 +21,26 @@ from robot.robots.cartesian import (
 )
 from robot.robots.workspace_profile import Handle, Profile, Sample
 
-AXES = (*NAMES[1:], "wrist_roll")
+AXES = (*NAMES[1:], "forearm_roll")
 LIMITS = np.vstack(
-    [BOUNDS[1:], np.radians(ROBOT.joints[ROBOT.index["wrist_roll"]].range)]
+    [BOUNDS[1:], np.radians(ROBOT.joints[ROBOT.index["forearm_roll"]].range)]
 )
-START, END = np.radians(ARM.stops.hand_guide)
+CLOSED = np.full(3, np.radians(ARM.tripod.finger_range[0]))
 PITCH = np.array([1.0, -1.0, 1.0, 0.0])
 WEIGHTS = np.array([1.0, 0.0, 100.0])  # radial reach and lowest vertex height
 
 
 @cache
 def endpoints() -> tuple[np.ndarray, np.ndarray]:
-    """Vertical, base-clear tuck and longest horizontal wrist reach."""
-    near = vertical_grasp(ARM)
-    tucked = np.radians([near.lift, near.fold, near.pitch, 0.0])
+    """Tuck at base height with maximum permitted fold, and full extension."""
+    grip = Grip(0.0, CLOSED)
+    fold, bend = LIMITS[1, 1], LIMITS[2, 0]
+    lift = brentq(
+        lambda a: grip.forward(np.array([0, a, fold, bend]))[0][2],
+        fold + STOP,
+        LIMITS[0, 1],
+    )
+    tucked = np.array([lift, fold, bend, 0.0])
     elbow = LIMITS[1, 0]
     # The elbow hub offsets the forearm from the elbow axis.
     fore = complex(LOWER, HUB) * np.exp(-1j * elbow)
@@ -44,32 +49,14 @@ def endpoints() -> tuple[np.ndarray, np.ndarray]:
 
 
 def margins(q: np.ndarray) -> np.ndarray:
-    """Crank and both sides of the wrist guide used by arm.limit_targets."""
-    lift, fold, bend, roll = q
-    free = min(1.0, max(0.0, (END - fold) / (END - START)))
-    # Stay inside the linear envelope and meet the fully guided section
-    # tangentially. A sharp corner here can trap the optimizer at END.
-    free *= free * (2 - free)
-    centre = (1 - free) * (fold - lift - pi / 2)
-    return np.array(
-        [
-            lift - fold - STOP,
-            bend - centre - free * LIMITS[2, 0],
-            centre + free * LIMITS[2, 1] - bend,
-            roll - free * LIMITS[3, 0],
-            free * LIMITS[3, 1] - roll,
-        ]
-    )
+    """Distance to the crank stop. The fold cap is already in LIMITS."""
+    return np.array([q[0] - q[1] - STOP])
 
 
 def project(q: np.ndarray) -> np.ndarray:
-    """Make warm starts and unfinished iterations feasible exactly as the bus does."""
-    goal = {
-        name + ".pos": float(v) for name, v in zip(AXES, np.degrees(q), strict=True)
-    }
-    goal.update({"shoulder_pan.pos": 0.0, "forearm_roll.pos": 0.0})
-    limited = ROBOT.limit_targets(goal)
-    return np.radians([limited[name + ".pos"] for name in AXES])
+    result = np.clip(q, *LIMITS.T)
+    result[1] = min(result[1], result[0] - STOP)
+    return result
 
 
 def solve(
@@ -89,7 +76,7 @@ def solve(
         return seed
 
     # Give the downward approach more weight above the desk, where
-    # changing wrist pitch to save a few mm can strand us at the guide.
+    # changing wrist pitch to save a few mm can strand us at the fold cap.
     pitch_scale = 0.18 + 2.0 * ramp((0.55 - target[0]) / 0.20) * ramp(
         (target[2] - TOP) / 0.18
     )
@@ -141,11 +128,17 @@ class Mapping:
         self.profile = profile
         near, mid, far = profile.folded, profile.working, profile.extended
         self.tuck, self.straight = endpoints()
-        grip = Grip(0.0, 0.0)
+        grip = Grip(0.0, CLOSED)
         self.inner, self.outer = (
             grip.forward(np.r_[0.0, q])[0][0] for q in endpoints()
         )
-        self.table_inner = vertical_grasp(ARM, TOP).radius
+
+        # Reference with the forearm vertical and the wrist neutral.
+        def down(lift):
+            return grip.forward(np.array([0, lift, lift + pi / 2, 0]))[0]
+
+        lift = brentq(lambda a: down(a)[2] - TOP, LIMITS[0, 0], LIMITS[1, 1] - pi / 2)
+        self.table_inner = down(lift)[0]
         self.middle = (self.inner + self.outer) / 2
         self.radius = PchipInterpolator(
             [near.reach, mid.reach, far.reach],
@@ -194,7 +187,7 @@ class Mapping:
         if anchor:
             q = self.tuck if fold else self.straight.copy()
             if extend:
-                q[3] = s.roll
+                q[3] = np.clip(s.roll, *LIMITS[3])
             target += anchor * (grip.forward(np.r_[0.0, q])[0] - target)
             preferred += anchor * (q - preferred)
         # The minimum radius at table height is much greater than at
@@ -207,12 +200,13 @@ class Mapping:
             * ramp(target[2] / TOP)
         )
         # When approaching the base near the tuck, give up hand tilt
-        # gradually before the hard guide has to force the wrist vertical.
+        # gradually as the elbow approaches its fold limit.
         down = ramp((self.middle - r) / (self.middle - self.inner) * 1.65)
         down *= ramp(bent * 2.6)
         down = max(down, tuck)
-        preferred[2] += down * (-pi / 2 - PITCH @ preferred)
+        preferred[2] += down * (self.tuck[2] - preferred[2])
         preferred[3] *= 1 - down
+        preferred = np.clip(preferred, *LIMITS.T)
         return pan, target, preferred, anchor
 
 
@@ -230,10 +224,12 @@ class Workspace:
     ) -> dict[str, float]:
         sample = self.handle.measure(pose)
         self.clearance = sample.height
-        grip = Grip(0.0, ARM.jaw_open * direct["gripper.pos"] / 100)
+        grip = Grip.from_goal(direct)
         pan, target, preferred, anchor = self.mapping.request(sample, grip)
+        # Rolled, asymmetric grasps can have a lateral offset at the references.
+        x, y, z = target
         self.requested = np.array(
-            [cos(pan) * target[0], sin(pan) * target[0], target[2]]
+            [cos(pan) * x - sin(pan) * y, sin(pan) * x + cos(pan) * y, z]
         )
         q = solve(grip, target, preferred, self.previous, anchor)
         self.previous = q
@@ -252,13 +248,11 @@ class Workspace:
         gaps = margins(q)
         if gaps[0] < 1e-4:
             self.limits.append("crank")
-        if q[1] > START:
-            self.limits.append("hand guide")
+        if q[1] >= LIMITS[1, 1] - 1e-4:
+            self.limits.append("fold limit")
         goals = {
             name + ".pos": float(v) for name, v in zip(AXES, np.degrees(q), strict=True)
         }
         return ROBOT.limit_targets(
-            direct
-            | goals
-            | {"shoulder_pan.pos": float(np.degrees(pan)), "forearm_roll.pos": 0.0}
+            direct | goals | {"shoulder_pan.pos": float(np.degrees(pan))}
         )

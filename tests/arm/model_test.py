@@ -6,19 +6,19 @@ import newton
 import numpy as np
 from scipy.spatial import KDTree
 
-from robot.arm import cad, mesh, parts, spec
+from robot.arm import cad, mesh, parts, spec, tripod
 from robot.arm.model import build
 from robot.robots.robot import point
 
 ARM = spec.load()
-BODIES = parts.assembly(ARM, mounted=True)[0]
+BODIES = tripod.assembly(ARM, closed=False)[0]
 
 
 class ModelTest(unittest.TestCase):
     def test_layout(self):
         model = build(ARM)
-        self.assertEqual(model.joint_dof_count, len(ARM.joints) + 1)
-        self.assertEqual(model.body_count, len(ARM.joints) + 1)
+        self.assertEqual(model.joint_dof_count, len(BODIES))
+        self.assertEqual(model.body_count, len(BODIES))
         for i, name in enumerate(model.body_label):
             solids = BODIES[name]
             expected, _, _ = parts.mass_properties(solids)
@@ -49,22 +49,20 @@ class ModelTest(unittest.TestCase):
         np.testing.assert_allclose(
             np.ptp(face[:, 1:], axis=0), [0.130, 0.130], atol=1e-6
         )
-        bare = build(replace(ARM, bank=replace(ARM.bank, enabled=False)))
-        self.assertFalse(any(label.startswith("bank/") for label in bare.shape_label))
-        np.testing.assert_array_equal(model.body_mass.numpy(), bare.body_mass.numpy())
+        with self.assertRaisesRegex(spec.SpecError, "six-station"):
+            build(replace(ARM, bank=replace(ARM.bank, enabled=False)))
 
     def test_one_claw_edit_reaches_cad_and_newton(self):
         arm = replace(ARM, claw=replace(ARM.claw, width=0.019, offset=0.017))
         model = build(arm)
-        steps = cad.script(arm)["commands"]
+        steps = cad.script(arm, three_finger=True)["commands"]
 
         def params(command):
             return [s["params"] for s in steps if s["command"] == command]
 
-        self.assertEqual(
-            params("joint.motion_link"), [{"a": "gripper", "b": "opposite", "ratio": 1}]
-        )
-        for joint, body, y in (("gripper", "jaw", 17), ("opposite", "opposite", -17)):
+        self.assertEqual(params("joint.motion_link"), [])
+        for joint, y in (("thumb", 17), ("index", -17), ("middle", -17)):
+            body = joint
             pin = next(p for p in params("joint.as_built") if p["name"] == joint)
             self.assertEqual(pin["at"]["point"][1], y)
             i = model.joint_label.index(joint)
@@ -84,29 +82,29 @@ class ModelTest(unittest.TestCase):
 
     def test_finger_has_open_windows_and_grooves(self):
         c = ARM.claw
-        finger = mesh._solid(BODIES["jaw"][0])
+        finger = mesh._solid(BODIES["thumb"][0])
         self.assertEqual(finger.genus(), c.windows + 1)  # plus the pin bore
         vertices = finger.to_mesh().vert_properties
         valleys = vertices[np.isclose(vertices[:, 1], c.groove - c.offset), 0]
         self.assertEqual(len(np.unique(valleys)), c.teeth)
 
-    def test_mirrored_faces_meet_and_swing_out_equally(self):
+    def test_thumb_and_index_have_mirrored_profiles_in_separate_lanes(self):
         model = build(ARM)
         state = model.state()
         hand, jaw, opposite = (
-            model.body_label.index(name) for name in ("hand", "jaw", "opposite")
+            model.body_label.index(name) for name in ("hand", "thumb", "index")
         )
         fingers = {
             model.shape_body.numpy()[i]: model.shape_source[i].vertices
             for i, material in enumerate(model.shape_label)
             if material == "finger"
         }
-        self.assertAlmostEqual(ARM.jaw_open, np.pi / 6)
+        spacing = ARM.claw.width + ARM.claw.cheek + 2 * ARM.tripod.clearance
         q = model.joint_q.numpy()
         q[:] = 0
         for fraction in (0, 0.25, 0.5, 0.75, 1):
-            angle = ARM.jaw_open * fraction
-            for name in ("gripper", "opposite"):
+            angle = np.pi / 6 * fraction
+            for name in ("thumb", "index"):
                 q[model.joint_label.index(name)] = angle
             model.joint_q.assign(q)
             newton.eval_fk(model, model.joint_q, model.joint_qd, state)
@@ -114,6 +112,7 @@ class ModelTest(unittest.TestCase):
             left, right = [
                 point(poses[i], fingers[i]) - poses[hand, :3] for i in (jaw, opposite)
             ]
+            right[:, 2] -= spacing
             # Compare the whole surfaces, independent of tessellation order.
             distances, _ = KDTree(left).query(right * [1, -1, 1])
             self.assertLess(distances.max(), 1e-6)
@@ -138,7 +137,7 @@ class ModelTest(unittest.TestCase):
     def test_payload_is_a_solid_ball_at_the_moving_tip(self):
         model = build(ARM, payload=1.0)
         shape = model.shape_label.index("caption/1.0kg")
-        jaw = model.body_label.index("jaw")
+        jaw = model.body_label.index("thumb")
         self.assertEqual(model.shape_body.numpy()[shape], jaw)
         self.assertEqual(model.shape_type.numpy()[shape], newton.GeoType.SPHERE)
         radius = model.shape_scale.numpy()[shape, 0]
@@ -161,7 +160,8 @@ class ModelTest(unittest.TestCase):
             model.body_inertia.numpy()[jaw, 1, 1], expected, places=8
         )
         self.assertAlmostEqual(
-            model.body_mass.numpy()[model.body_label.index("hand")], 0.1
+            model.body_mass.numpy()[model.body_label.index("hand")],
+            parts.mass_properties(BODIES["hand"])[0],
         )
 
     def test_stretched_pose_reaches(self):
@@ -169,7 +169,7 @@ class ModelTest(unittest.TestCase):
         model.joint_q.zero_()
         state = model.state()
         newton.eval_fk(model, model.joint_q, model.joint_qd, state)
-        jaw = state.body_q.numpy()[model.body_label.index("jaw")][:3]
+        jaw = state.body_q.numpy()[model.body_label.index("thumb")][:3]
         self.assertAlmostEqual(jaw[0], ARM.reach - ARM.claw_tip[0], places=3)
         self.assertAlmostEqual(
             jaw[2],

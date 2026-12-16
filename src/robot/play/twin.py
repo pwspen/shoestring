@@ -38,6 +38,7 @@ class Twin(so101.Kinematics):
 
     def from_arm(self, angles: dict[str, float], open_: float) -> dict[str, float]:
         """Without a leader, copy the simulated arm as far as the SO-101 can."""
+        angles = angles | {"wrist_roll": angles["forearm_roll"]}
         pose = {
             name: sign * angles[name] + offset
             for name, (sign, offset) in so101.LIKE_ARM.items()
@@ -193,8 +194,10 @@ class TwinView:
             pose = self.leader.pose
         else:
             angles = {j.name: q[i] for i, j in enumerate(self.robot.joints)}
-            gripper = self.robot.joints[self.robot.index["gripper"]]
-            pose = twin.from_arm(angles, gripper.to_units(angles["gripper"]))
+            thumb = self.robot.joints[self.robot.index["thumb"]]
+            lo, hi = thumb.range
+            opening = (thumb.to_units(angles["thumb"]) - lo) / (hi - lo)
+            pose = twin.from_arm(angles, 100 * opening)
         posed = twin.draw(pose)
         self.handle.trail.add(t, posed[twin.handle, :3].copy())
         cartesian = self.leader.cartesian if self.leader else None

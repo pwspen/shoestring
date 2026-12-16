@@ -25,8 +25,8 @@ catalog.toml ► catalog.py ─┘  (sheet.py)       └─► model.py  Newton 
   (pin stacks, the rod planes, where the shoulder motors sit); the builders
   turn a hub kind into sheets, hardware and BOM lines. See the
   [metal roll joint](../../../hardware/roll.md) for the fork and drive.
-- `claw.py`: the [gripper](../../../hardware/arm.md#gripper) profiles for both
-  CAD and simulation. Only profiles with sheet stock go into the cut order.
+- `tripod.py` uses `claw.py` profiles for Newton and the [six-line CAD study](../../../hardware/bank.md#six-line-wrist-and-hand).
+  Keep the two-finger manufacturing outputs and benchmark separate.
 - `parts.py`: each body's solids (`solid.py`) and the hinges between them
   (`assembly`); mass, centre and inertia summed from the solids, the sheet
   parts used, the items to buy, and the gravity-balance torques.

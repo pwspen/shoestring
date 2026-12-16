@@ -7,10 +7,10 @@ from robot import main, robots
 
 class TripodSimTest(unittest.TestCase):
     def test_independent_motion_with_closed_rods(self):
-        args = main.loop_args("sim", ["--robot", "tripod", "--no-leader"])
+        args = main.loop_args("sim", ["--no-leader"])
         self.assertFalse(args.leader)
         robot = robots.load(args.robot)
-        bus = robot.sim(robot)
+        bus = robot.sim(robot, solver="kinematic")
         positions = bus.positions()
         self.assertNotIn("gripper.pos", positions)
         goal = positions | {

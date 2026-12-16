@@ -7,15 +7,15 @@ Usage:
     uv run main calibrate-workspace  # teach six reference poses after calibrate-desk
     uv run main calibrate  # calibrate both arms (once)
     uv run main            # teleoperate, with the dashboard on the service's page
-    uv run main sim        # the same loop and dashboard on a robot simulated in Newton
-    uv run main sim --robot arm  # drive the simulation with an SO-101
+    uv run main sim        # drive the three-finger arm with an SO-101
+    uv run main sim --robot so100  # simulate the SO-100
     uv run main sim --robot arm --no-leader  # automatic sweep without USB
-    uv run main demo       # alias of sim: try the dashboard without hardware
+    uv run main demo       # alias of sim
     uv run main cad [FILE] # compile the next arm's spec to a SolidCraft script (build/arm.json)
     uv run main cad --rear # rear servo packaging study, no cut order (build/rear.json)
     uv run main rerun      # the service: the rerun server runs stream to, and the dashboard
 With the dashboard, the loop runs in a child process it can stop and restart.
-Options for teleop / sim: --robot so100|arm|tripod, --fps N (60 for teleop, 50 for sim),
+Options for teleop / sim: --robot so100|arm, --fps N (60 for teleop, 50 for sim),
     --port N, --no-dashboard, --log FILE.csv, --load-limit PCT (0 disables),
     --grip-limit PCT, --rerun ADDRESS | --no-rerun, --rrd FILE (see viewer.md);
     teleop only: --grip-overshoot PCT;
@@ -36,7 +36,6 @@ from typing import Any
 from lerobot.utils.robot_utils import precise_sleep
 
 from robot import robots
-from robot.control.gripper import GRIPPER
 from robot.control.limiter import Limiter
 from robot.control.settings import LiveSettings, Settings
 from robot.control.telemetry import Bus, Telemetry, log_header, log_row, status_line
@@ -89,7 +88,10 @@ def calibrate_desk(argv: list[str], *, workspace: bool = False) -> None:
 def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog=f"main {command}")
     parser.add_argument(
-        "--robot", choices=robots.NAMES, default="so100", help="which robot to run"
+        "--robot",
+        choices=robots.NAMES,
+        default="arm" if command == "sim" else "so100",
+        help="which robot to run (sim defaults to arm, teleop to so100)",
     )
     # The sim's physics steps at 2 ms, ten per cycle at 50 Hz.
     parser.add_argument(
@@ -163,7 +165,7 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
             "--leader",
             action="store_true",
             default=None,
-            help="drive the simulation with the SO-101 leader (default for arm and tripod)",
+            help="drive the simulation with the SO-101 leader (default for arm)",
         )
         source.add_argument(
             "--no-leader",
@@ -208,10 +210,6 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--supervised", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if command == "sim":
-        if args.robot == "tripod" and (
-            args.payload or args.solver not in (None, "kinematic")
-        ):
-            parser.error("tripod is a kinematic fit study without payload")
         if args.balance_mm and (
             args.robot != "arm" or not all(map(math.isfinite, args.balance_mm))
         ):
@@ -233,11 +231,11 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
             args.leader = True
         if (args.cartesian or args.workspace) and args.robot != "arm":
             parser.error("--cartesian and --workspace require sim --robot arm")
-        supports_leader = args.robot in ("arm", "tripod")
+        supports_leader = args.robot == "arm"
         if args.leader is None:
             args.leader = supports_leader
         if args.leader and not supports_leader:
-            parser.error("SO-101 input requires sim --robot arm or tripod")
+            parser.error("SO-101 input requires sim --robot arm")
     return args
 
 
@@ -273,6 +271,7 @@ def control_loop(
     telemetry = Telemetry(bus)
     settings = LiveSettings(initial_settings(args))
     link = Link(settings, stop) if args.supervised else None
+    grip_joints = robots.load(args.robot).grip_joints
     limiter = Limiter(0)
     # Appended to, so a restart from the dashboard doesn't wipe it.
     log = args.log.open("a", newline="") if args.log else None
@@ -293,7 +292,7 @@ def control_loop(
             limiter.per_joint = (
                 {}
                 if current.grip_limit is None
-                else {GRIPPER: current.grip_limit / 100}
+                else dict.fromkeys(grip_joints, current.grip_limit / 100)
             )
             limiter.stall_time = current.stall_time
             if configure_overlays:

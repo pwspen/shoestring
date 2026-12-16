@@ -12,7 +12,8 @@ class LoopArgsTest(unittest.TestCase):
             args = main.loop_args(command, ["--robot", "arm", "--no-rerun"])
             self.assertEqual(args.robot, "arm")
             self.assertTrue(args.no_rerun)
-        self.assertEqual(main.loop_args("sim", []).robot, "so100")
+        self.assertEqual(main.loop_args("teleop", []).robot, "so100")
+        self.assertEqual(main.loop_args("sim", []).robot, "arm")
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             main.loop_args("sim", ["--robot", "toaster"])
 
@@ -21,11 +22,11 @@ class LoopArgsTest(unittest.TestCase):
         args = main.loop_args("sim", ["--robot", "arm", *flags])
         self.assertEqual(args.balance_mm, [170, 200])
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
-            main.loop_args("sim", flags)
+            main.loop_args("sim", ["--robot", "so100", *flags])
 
     def test_leader_overlay_only_for_arm_simulations(self):
         for command, flags, expected in [
-            ("sim", [], None),
+            ("sim", ["--robot", "so100"], None),
             ("teleop", ["--robot", "arm"], None),
             ("sim", ["--robot", "arm"], False),
             ("sim", ["--robot", "arm", "--play"], True),
@@ -45,7 +46,7 @@ class LoopArgsTest(unittest.TestCase):
 
 class SimTest(unittest.TestCase):
     def test_refuses_to_play_with_a_robot_without_a_playground(self) -> None:
-        args = main.loop_args("sim", ["--play", "--no-rerun"])
+        args = main.loop_args("sim", ["--robot", "so100", "--play", "--no-rerun"])
         with (
             self.assertRaises(SystemExit) as caught,
             mock.patch.object(main, "open_viewer") as viewer,

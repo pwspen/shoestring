@@ -398,11 +398,16 @@ def gravity_moments(
     using just the moving half. The real crank rotates with the forearm.
     """
     bodies, hinges = assembly(arm, closed=True, mounted=mounted)
+    return assembly_moments(arm, bodies, hinges, closed, g)
+
+
+def assembly_moments(arm, bodies, hinges, closed, g=9.81):
+    """Neutral gravity moments from the full assembly, including the rods."""
     props = {k: mass_properties(v)[:2] for k, v in bodies.items()}
     upper = arm.links["upper_arm"]
     m1, com1 = props["upper_arm"]
     rods = sum(m for k, (m, _) in props.items() if k.startswith("elbow_flex_rod"))
-    # Walk from the elbow to include both branches of the hand.
+    # Walk from the elbow to include every digit.
     origins = {"elbow_hub": (0.0, 0.0, 0.0)}
     for hinge in hinges:
         if hinge.parent in origins and not hinge.closes:

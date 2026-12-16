@@ -187,6 +187,18 @@ def drive_solids(
     return crank, rod
 
 
+def torque_limits(arm: Arm, joint: Joint) -> tuple[float, float]:
+    """Rated and brief output torque, gripper referred to single-jaw travel."""
+    motor = arm.motors[joint.motor]
+    ratio = joint.ratio * (2 if joint.name == "gripper" else 1)
+    continuous, peak = motor.continuous * ratio, motor.peak * ratio
+    if joint.name == "forearm_roll":
+        stop = arm.arm.series_stiffness * ratio**2 * math.radians(arm.arm.roll_stop)
+        peak = min(peak * arm.arm.roll_efficiency, stop)
+        continuous *= arm.arm.roll_efficiency
+    return continuous, peak
+
+
 def rotor(arm: Arm, joint: Joint) -> float:
     """kg·m² of motor rotor the joint turns: through the ratio squared, or
     none behind a series spring, where the horn is posed rather than pushed."""

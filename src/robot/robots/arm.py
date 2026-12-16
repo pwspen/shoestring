@@ -49,11 +49,7 @@ def joints(arm: spec.Arm) -> tuple[Joint, ...]:
         # The gripper spec is per included angle. Each hinge moves half
         # that far, so the same horn travel takes twice the ratio.
         ratio = j.ratio * (2 if j.name == "gripper" else 1)
-        peak, continuous = motor.peak * ratio, motor.continuous * ratio
-        if j.name == "forearm_roll":
-            stop = arm.arm.series_stiffness * ratio**2 * math.radians(arm.arm.roll_stop)
-            peak = min(peak * arm.arm.roll_efficiency, stop)
-            continuous *= arm.arm.roll_efficiency
+        continuous, peak = parts.torque_limits(arm, j)
         actuator = Actuator(
             peak=peak,
             continuous=continuous,

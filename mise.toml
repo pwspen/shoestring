@@ -13,3 +13,49 @@ run = "uv run main rerun"
 [tasks.preview]
 description = "the service, so a chat can start and inspect its own copy"
 run = "mise run rerun"
+
+[tasks.benchmark]
+description = "Refresh the arm comparison from the current working tree"
+run = "uv run --frozen python -m robot.arm.benchmark"
+
+[tasks.benchmark-staged]
+description = "Refresh and stage the benchmark using exactly the staged arm sources"
+run = '''
+set -eu
+snapshot=$(mktemp -d)
+trap 'rm -rf "$snapshot"' EXIT
+git ls-files -z -- src/robot/__init__.py src/robot/arm BENCHMARK.md |
+    git checkout-index --prefix="$snapshot/" --stdin -z
+PYTHONPATH="$snapshot/src" uv run --frozen python -m robot.arm.benchmark "$snapshot/BENCHMARK.md"
+if ! git show :BENCHMARK.md | cmp -s - "$snapshot/BENCHMARK.md"; then
+    if test "${BENCHMARK_CHECK:-}" = 1; then
+        echo "Staged arm benchmark is stale. Run mise run benchmark-staged." >&2
+        exit 1
+    fi
+    git diff --quiet -- BENCHMARK.md || {
+        echo "BENCHMARK.md has unstaged edits. Stage or stash them before updating the tables." >&2
+        exit 1
+    }
+    cp "$snapshot/BENCHMARK.md" BENCHMARK.md
+    git add -- BENCHMARK.md
+fi
+'''
+
+[tasks.install-benchmark-hook]
+description = "Enable the automatic arm comparison in a standalone Git checkout"
+run = '''
+set -eu
+hook=$(git rev-parse --git-path hooks/pre-commit)
+if git config --get core.hooksPath >/dev/null || test -e "$hook"; then
+    echo "Keeping existing hooks. Use mise run commit, or add mise run benchmark-staged to custom hooks." >&2
+    exit 1
+fi
+mkdir -p "$(dirname "$hook")"
+printf '%s\n' '#!/bin/sh' 'exec mise run benchmark-staged' > "$hook"
+chmod +x "$hook"
+'''
+
+[tasks.commit]
+description = "Refresh the staged arm comparison and commit through the normal Git hooks"
+depends = ["benchmark-staged"]
+run = "git commit"

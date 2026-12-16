@@ -1,0 +1,88 @@
+"""Independent checks on drive coordinates, point loads and report updates."""
+
+import math
+import os
+import subprocess
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+from robot.arm import balance, benchmark, metrics, parts, rear, spec
+
+
+class BenchmarkTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.base = spec.load()
+        cls.arm = rear.layout(cls.base)
+        cls.model = metrics.Assembly(cls.arm)
+
+    def test_gravity_matches_closed_linkage(self):
+        amplitude, x, z = parts.gravity_moments(self.arm, mounted=True)
+        for lift, fold in ((17, 17), (90, 90), (42, 130), (100, 35)):
+            angle = math.radians(lift - fold)
+            torque = self.model.pose(lift, fold).hold()
+            self.assertAlmostEqual(torque[1], amplitude * math.cos(math.radians(lift)))
+            self.assertAlmostEqual(torque[2], x * math.cos(angle) - z * math.sin(angle))
+
+    def test_horizontal_payload_arms(self):
+        pose = self.model.pose(17, 17)
+        links = self.arm.links
+        pitch = links["hand"].length + self.arm.claw_tip[0]
+        crank = links["forearm"].length + pitch
+        lift = links["upper_arm"].length * math.cos(math.radians(17))
+        np.testing.assert_allclose(
+            pose.hold(1) - pose.hold(),
+            metrics.G * np.array([0, lift, crank, 0, pitch, 0]),
+            atol=1e-10,
+        )
+        self.assertAlmostEqual(
+            pose.diagonal(1)[0] - pose.diagonal()[0], (lift + crank) ** 2
+        )
+        self.assertAlmostEqual(
+            pose.diagonal(1)[2] - pose.diagonal()[2],
+            crank**2 + links["elbow_hub"].end[2] ** 2,
+        )
+
+    def test_common_target(self):
+        point = self.model.at(0.6, 0.3)
+        np.testing.assert_allclose(point.tip, [0.6, 0, 0.3], atol=1e-10)
+        self.assertTrue(np.all(point.apparent() > 0))
+        self.assertAlmostEqual(point.apparent()[1], point.diagonal()[0] / 0.6**2)
+
+    def test_retune_is_separate(self):
+        before = balance.slides(self.arm)
+        tuned = metrics.retune(self.arm, self.base)
+        self.assertEqual(before, balance.slides(self.arm))
+        for new, old in zip(
+            metrics.residuals(self.arm, tuned),
+            metrics.residuals(self.arm, before),
+            strict=True,
+        ):
+            self.assertLess(new, old)
+            self.assertLess(new, 0.1)
+
+    def test_report_is_current(self):
+        # A partial commit can legitimately differ from the working tree.
+        if (
+            Path(".git").exists()
+            and subprocess.run(
+                ["git", "diff", "--quiet", "--", "src/robot/arm", "BENCHMARK.md"],
+                check=False,
+            ).returncode
+        ):
+            subprocess.run(
+                ["mise", "run", "benchmark-staged"],
+                env=dict(os.environ, BENCHMARK_CHECK="1"),
+                check=True,
+            )
+        else:
+            report = benchmark.REPORT.read_text()
+            self.assertEqual(benchmark.render(report), report, "run mise run benchmark")
+
+    def test_regeneration_preserves_reference_rows_and_prose(self):
+        report = benchmark.render(benchmark.REPORT.read_text())
+        old = report.replace("| Rear |", "| obsolete |")
+        self.assertNotEqual(old, report)
+        self.assertEqual(benchmark.render("Preface\n" + old), "Preface\n" + report)

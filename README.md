@@ -42,6 +42,14 @@ at the root. `uv run main` is its `main` script (`[project.scripts]` in `pyproje
 Tests mirror the package under [tests/](tests/README.md), never next to the code:
 `uv run python -m unittest discover -s tests -p '*_test.py'`.
 
+The [arm benchmark against reBot B601](BENCHMARK.md) compares moving mass,
+inertia, spring balance and payload torque. **Commit staged changes with
+`mise run commit -- -m "…"`** to refresh the tables before Exo runs its
+managed checks. The tests reject stale figures.
+In a standalone clone run `mise run install-benchmark-hook` once, or add
+`mise run benchmark-staged` to an existing pre-commit hook.
+Use `mise run benchmark` to preview the working tree figures.
+
 Design notes for the next, force-controlled 6-DOF arm live in [hardware/](hardware/README.md);
 its numbers and Newton model in [src/robot/arm/](src/robot/arm/README.md). Runs stream
 to the rerun server running on the machine by themselves (else `--rerun ADDRESS`);

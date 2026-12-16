@@ -68,7 +68,15 @@ class BenchmarkTest(unittest.TestCase):
         if (
             Path(".git").exists()
             and subprocess.run(
-                ["git", "diff", "--quiet", "--", "src/robot/arm", "BENCHMARK.md"],
+                [
+                    "git",
+                    "diff",
+                    "--quiet",
+                    "--",
+                    "src/robot/arm",
+                    "BENCHMARK.md",
+                    "hardware/workspace-*.svg",
+                ],
                 check=False,
             ).returncode
         ):
@@ -78,11 +86,15 @@ class BenchmarkTest(unittest.TestCase):
                 check=True,
             )
         else:
-            report = benchmark.REPORT.read_text()
-            self.assertEqual(benchmark.render(report), report, "run mise run benchmark")
+            for path, data in benchmark.outputs().items():
+                self.assertTrue(
+                    path.exists() and path.read_text() == data,
+                    f"{path} is stale. Run mise run benchmark",
+                )
 
     def test_regeneration_preserves_reference_rows_and_prose(self):
-        report = benchmark.render(benchmark.REPORT.read_text())
-        old = report.replace("| Rear |", "| obsolete |")
-        self.assertNotEqual(old, report)
-        self.assertEqual(benchmark.render("Preface\n" + old), "Preface\n" + report)
+        source = "Preface\n<!-- benchmark test -->\n| Title |\n|---|\n| B601-DM |\n| obsolete |\n<!-- end -->\n"
+        self.assertEqual(
+            benchmark.render(source, {"test": "| Rear |"}),
+            source.replace("obsolete", "Rear"),
+        )

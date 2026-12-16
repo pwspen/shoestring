@@ -1,6 +1,5 @@
-"""Rigid-body benchmark with a closed, neutral wrist and all four drive rods."""
+"""Rigid-body benchmark with closed fingers and all four drive rods."""
 
-import cmath
 import math
 from dataclasses import dataclass, replace
 
@@ -13,10 +12,21 @@ from robot.arm.spec import Arm
 G = 9.81
 
 
+def drives(torque: np.ndarray) -> np.ndarray:
+    """Convert joint torques to drive outputs by virtual work, last axis."""
+    result = torque.copy()
+    # Absolute crank angle = lift - fold.
+    result[..., 1] += torque[..., 2]
+    result[..., 2] *= -1
+    return result
+
+
 @dataclass
 class Pose:
-    lift: float
-    fold: float
+    """One pose or a batch, with angles in degrees and Cartesian axes X, Y, Z."""
+
+    lift: float | np.ndarray
+    fold: float | np.ndarray
     tip: np.ndarray
     jacobian: np.ndarray
     inertia: np.ndarray
@@ -24,20 +34,19 @@ class Pose:
 
     def diagonal(self, kg: float = 0) -> np.ndarray:
         """Locked-other-joint inertia in pan, lift, relative fold coordinates."""
-        return np.diag(self.inertia + kg * self.jacobian.T @ self.jacobian)[:3]
+        return (
+            np.diagonal(self.inertia, axis1=-2, axis2=-1)
+            + kg * np.sum(self.jacobian**2, axis=-2)
+        )[..., :3]
 
     def apparent(self) -> np.ndarray:
         """Tip mass along each straight path at fixed wrist joint angles."""
-        inverse = np.linalg.inv(self.jacobian[:, :3])
-        return np.diag(inverse.T @ self.inertia[:3, :3] @ inverse)
+        inverse = np.linalg.inv(self.jacobian[..., :3])
+        return np.sum(inverse * (self.inertia[..., :3, :3] @ inverse), axis=-2)
 
     def hold(self, kg: float = 0) -> np.ndarray:
         """Gravity demand at drive outputs before spring assist, in N·m."""
-        torque = self.weight + kg * G * self.jacobian[2]
-        # Absolute crank angle = lift - fold. Transform by virtual work.
-        torque[1] += torque[2]
-        torque[2] *= -1
-        return torque
+        return drives(self.weight + kg * G * self.jacobian[..., 2, :])
 
 
 class Assembly:
@@ -55,68 +64,94 @@ class Assembly:
                 distal.add(h.child)
         self.distal = sum(m for k, (m, _, _) in self.props.items() if k in distal)
 
-    def pose(self, lift: float, fold: float) -> Pose:
-        """Forward kinematics and link Jacobians, angles in degrees."""
-        q = np.radians([0, lift, fold, 0, 0, 0])
+    def pose(self, lift, fold, pitch=0.0) -> Pose:
+        """Forward kinematics for scalars or arrays. Pan, rolls and jaws stay at zero."""
+        angles = np.broadcast_arrays(lift, fold, pitch)
+        shape = angles[0].shape
+        q = np.zeros((*shape, 6))
+        q[..., 1], q[..., 2], q[..., 4] = np.radians(angles)
         rates = dict(
             zip((j.name for j in self.arm.joints[:-1]), np.eye(6), strict=True)
         )
         rates["elbow_flex_crank"] = rates["shoulder_lift"] - rates["elbow_flex"]
         zero = np.zeros((3, 6))
         frames = {parts.WORLD: (np.zeros(3), np.eye(3), zero, zero)}
-        inertia = np.zeros((6, 6))
-        weight = np.zeros(6)
+        inertia = np.zeros((*shape, 6, 6))
+        weight = np.zeros((*shape, 6))
+
+        def shift(v, w, offset):
+            return v + np.cross(w, offset[..., :, None], axis=-2)
+
         for h in self.hinges:
             p, parent, v, w = frames[h.parent]
             offset = parent @ h.at
-            v = v + np.cross(w.T, offset).T
+            v = shift(v, w, offset)
             # Pin rotation keeps the rods parallel to the upper arm.
             rate = (
                 rates["elbow_flex"]
                 if h.parent == "elbow_flex_crank"
                 else rates.get(h.name, np.zeros(6))
             )
-            w = w + np.outer(parent @ h.axis, rate)
-            rotation = (
-                parent @ Rotation.from_rotvec(np.array(h.axis) * (rate @ q)).as_matrix()
-            )
+            w = w + (parent @ h.axis)[..., :, None] * rate
+            angle = (q @ rate).reshape(-1, 1)
+            rotation = parent @ Rotation.from_rotvec(
+                angle * h.axis
+            ).as_matrix().reshape(*shape, 3, 3)
             frames[h.child] = p + offset, rotation, v, w
             m, com, tensor = self.props[h.child]
-            jac = v + np.cross(w.T, rotation @ com).T
-            inertia += m * jac.T @ jac + w.T @ rotation @ tensor @ rotation.T @ w
-            weight += m * G * jac[2]
+            jac = shift(v, w, rotation @ com)
+            local = rotation.swapaxes(-2, -1) @ w
+            inertia += (
+                m * jac.swapaxes(-2, -1) @ jac + local.swapaxes(-2, -1) @ tensor @ local
+            )
+            weight += m * G * jac[..., 2, :]
         p, rotation, v, w = frames["jaw"]
         tip = rotation @ self.arm.claw_tip
-        return Pose(lift, fold, p + tip, v + np.cross(w.T, tip).T, inertia, weight)
+        return Pose(lift, fold, p + tip, shift(v, w, tip), inertia, weight)
+
+    def angles(self, x, z, *, downward=False):
+        """Elbow-up planar inverse kinematics. NaN outside the two-link annulus."""
+        upper = self.arm.links["upper_arm"].length
+        shoulder = (
+            self.arm.arm.shoulder_height + hubs.balance_mount(self.arm).plate.thickness
+        )
+        hand = self.arm.links["hand"].length + self.arm.claw_tip[0]
+        fore = complex(
+            self.arm.links["forearm"].length, self.arm.links["elbow_hub"].end[2]
+        )
+        goal = x + 1j * (z - shoulder)
+        if downward:
+            goal += 1j * hand
+        else:
+            fore += hand
+        cosine = (abs(goal) ** 2 - upper**2 - abs(fore) ** 2) / (2 * upper * abs(fore))
+        with np.errstate(invalid="ignore"):
+            angle = np.arccos(cosine)
+        lift = np.degrees(
+            np.angle(goal) - np.angle(upper + abs(fore) * np.exp(-1j * angle))
+        )
+        fold = np.degrees(angle + np.angle(fore))
+        pitch = fold - lift - 90 if downward else np.zeros_like(fold)
+        return lift, fold, pitch
 
     def at(self, x: float, z: float) -> Pose:
         """Elbow-up solution at a shared benchmark point in the base frame."""
-        upper = self.arm.links["upper_arm"].length
-        straight = self.pose(0, 0).tip
-        offset = self.arm.links["elbow_hub"].end[2]
-        fore = complex(straight[0] - upper, offset)
-        goal = complex(x, z - (straight[2] - offset))
-        angle = math.acos(
-            (abs(goal) ** 2 - upper**2 - abs(fore) ** 2) / (2 * upper * abs(fore))
-        )
-        lift = cmath.phase(goal) - cmath.phase(upper + cmath.rect(abs(fore), -angle))
-        fold = angle + cmath.phase(fore)
-        return self.pose(math.degrees(lift), math.degrees(fold))
+        lift, fold, pitch = self.angles(x, z)
+        if not np.isfinite(lift):
+            raise ValueError("target outside two-link reach")
+        return self.pose(float(lift), float(fold), float(pitch))
 
 
-def assistance(
-    slides: tuple[balance.Slide, balance.Slide], lift: float, fold: float
-) -> np.ndarray:
-    return np.array(
-        [
-            0,
-            slides[0].pull(math.radians(lift)).torque,
-            slides[1].pull(math.radians(lift - fold)).torque,
-            0,
-            0,
-            0,
-        ]
-    )
+def assistance(slides: tuple[balance.Slide, balance.Slide], lift, fold) -> np.ndarray:
+    """Spring torques in drive coordinates, using the actual pulley routes."""
+    angles = np.radians(np.broadcast_arrays(lift, fold))
+    result = np.zeros((*angles.shape[1:], 6))
+    for i, (slide, angle) in enumerate(
+        zip(slides, (angles[0], angles[0] - angles[1]), strict=True), 1
+    ):
+        values = (slide.pull(q).torque for q in np.ravel(angle))
+        result[..., i] = np.fromiter(values, float).reshape(angle.shape)
+    return result
 
 
 def retune(arm: Arm, original: Arm) -> tuple[balance.Slide, balance.Slide]:

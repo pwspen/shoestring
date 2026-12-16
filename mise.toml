@@ -27,17 +27,32 @@ trap 'rm -rf "$snapshot"' EXIT
 git ls-files -z -- src/robot/__init__.py src/robot/arm BENCHMARK.md |
     git checkout-index --prefix="$snapshot/" --stdin -z
 PYTHONPATH="$snapshot/src" uv run --frozen python -m robot.arm.benchmark "$snapshot/BENCHMARK.md"
-if ! git show :BENCHMARK.md | cmp -s - "$snapshot/BENCHMARK.md"; then
+cd "$snapshot"
+set -- BENCHMARK.md hardware/workspace-*.svg
+cd - >/dev/null
+for file do
+    if git show ":$file" 2>/dev/null | cmp -s - "$snapshot/$file"; then
+        continue
+    fi
     if test "${BENCHMARK_CHECK:-}" = 1; then
-        echo "Staged arm benchmark is stale. Run mise run benchmark-staged." >&2
+        echo "Staged $file is stale. Run mise run benchmark-staged." >&2
         exit 1
     fi
-    git diff --quiet -- BENCHMARK.md || {
-        echo "BENCHMARK.md has unstaged edits. Stage or stash them before updating the tables." >&2
+    if test -e "$file" && ! git ls-files --error-unmatch -- "$file" >/dev/null 2>&1; then
+        echo "Refusing to overwrite untracked $file." >&2
+        exit 1
+    fi
+    git diff --quiet -- "$file" || {
+        echo "$file has unstaged edits. Stage or stash them before updating the benchmark." >&2
         exit 1
     }
-    cp "$snapshot/BENCHMARK.md" BENCHMARK.md
-    git add -- BENCHMARK.md
+    echo "$file" >> "$snapshot/changed"
+done
+if test -f "$snapshot/changed"; then
+    while read -r file; do
+        cp "$snapshot/$file" "$file"
+        git add -- "$file"
+    done < "$snapshot/changed"
 fi
 '''
 

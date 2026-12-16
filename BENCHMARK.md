@@ -5,6 +5,77 @@ current simulation geometry. Both are estimates from the mounted, closed assembl
 The rear study inherits the standard springs. A third calculation explores resizing
 them for the new mass distribution. None of our results are hardware ratings.
 
+## Payload workspace in metres
+
+![Rated payload for both orientations and three spring configurations](hardware/workspace-rated.svg)
+
+Each column uses the same rear arm. Switching the springs off removes their
+torque and leaves their hardware in place. **Neutral** keeps the wrist straight.
+**Downward** points the closed fingers vertically down at the sampled point.
+Both use elbow-up poses and zero roll. The arm is viewed from the side with
+forward distance and height measured from the base origin.
+
+**Supported area in m²** counts cell centres that can hold every load from empty
+through the column heading. The region is 1.20 m forward by 0.80 m high
+(0.96 m²), split into 20 mm squares. One cell contributes 0.0004 m². Edge
+cells make these estimates sensitive to grid spacing. Brief values use the
+peak torque limits only. They say nothing about allowable duration.
+
+<!-- benchmark coverage -->
+| Hand | Springs | Budget | Empty | 0.5 kg | 1 kg | 1.5 kg | 2.5 kg |
+|---|---|---|---:|---:|---:|---:|---:|
+| Neutral | No springs | Rated | 0.4312 | 0.3568 | 0.0920 | 0.0096 | 0.0000 |
+| Neutral | No springs | Brief | 0.5104 | 0.5104 | 0.5104 | 0.5104 | 0.5080 |
+| Neutral | As drawn | Rated | 0.5104 | 0.5104 | 0.5104 | 0.1232 | 0.0032 |
+| Neutral | As drawn | Brief | 0.5104 | 0.5104 | 0.5104 | 0.5104 | 0.5104 |
+| Neutral | Retuned | Rated | 0.5104 | 0.5104 | 0.5104 | 0.0640 | 0.0004 |
+| Neutral | Retuned | Brief | 0.5104 | 0.5104 | 0.5104 | 0.5104 | 0.5104 |
+| Downward | No springs | Rated | 0.2812 | 0.2412 | 0.2132 | 0.0368 | 0.0000 |
+| Downward | No springs | Brief | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.3184 |
+| Downward | As drawn | Rated | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.0232 |
+| Downward | As drawn | Brief | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.3184 |
+| Downward | Retuned | Rated | 0.3184 | 0.3184 | 0.3184 | 0.1844 | 0.0124 |
+| Downward | Retuned | Brief | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.3184 |
+<!-- end -->
+
+The lightest grey is outside geometric or joint travel on this branch.
+Darker grey is excluded by the command margins, deep-fold hand guide or
+a singular tip Jacobian. Maroon marks failure to hold the empty arm within
+that budget. The [rear study](hardware/roll.md) has no physical elbow stops.
+We retain the nominal cushion margins for comparison. Every coloured point
+is a **torque estimate**. Table and object collisions, grip, structural limits,
+route clearance to the pose and physical fit of the retune remain unverified.
+
+[Brief payload map](hardware/workspace-brief.svg) ·
+[First limiting drive for both budgets](hardware/workspace-limits.svg)
+
+### Force, acceleration and balance
+
+The maps below use the same grid. Legend marks are thresholds. The outer
+colours include values beyond the last marks. Force and acceleration maps
+use the **as-drawn** springs, an empty hand and both signs of each direction.
+
+| Quantity | Maps | Interpretation |
+|---|---|---|
+| Tip force | [Rated](hardware/workspace-force-rated.svg) · [Brief](hardware/workspace-force-brief.svg) | N exerted along one axis after supporting the arm |
+| Acceleration from rest | [Rated](hardware/workspace-acceleration-rated.svg) · [Brief](hardware/workspace-acceleration-brief.svg) | m/s² with the other two Cartesian accelerations zero |
+| Effective mass | [Three axes](hardware/workspace-mass.svg) | kg for straight-line motion, independent of spring setting |
+| Residual imbalance | [All spring settings](hardware/workspace-balance.svg) | Magnitude in N of the tip force needed to hold the empty arm with the three turret drives passive and wrist locked |
+| Relative winding loss | [Empty and 1 kg](hardware/workspace-heating.svg) | Largest squared ratio of holding torque to rated torque across the six drives, including overloads |
+
+At each sample the required torque is the empty gravity load minus spring
+assist plus a linear term in the applied load. Intersect the positive and
+negative torque bounds of all six drives. For force the slope is Jᵀ times
+the force direction. For acceleration it is the first three columns of M
+times the inverse of the first three columns of J times the direction.
+Both include wrist reactions and the lift/crank coordinate change. Wrist
+angles are held at their initial values during this instantaneous motion.
+Drive inertia, friction, controller response and speed limits are omitted.
+
+The heating comparison assumes torque proportional to current at constant
+resistance for each motor. A value of 2 means twice that motor's estimated
+rated copper loss. It cannot establish total watts, temperature or hold time.
+
 ## How much work do the springs save?
 
 The two motors on the turret control upper-arm lift and **absolute** forearm

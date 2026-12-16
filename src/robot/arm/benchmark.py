@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from robot.arm import balance, metrics, parts, rear, spec
+from robot.arm import balance, metrics, parts, rear, spec, workspace, workspace_maps
 
 REPORT = Path("BENCHMARK.md")
 PAYLOADS = (0, 0.5, 1, 1.5, 2.5)
@@ -21,11 +21,10 @@ def group(values) -> str:
     return " / ".join(f"{v:.3f}" for v in values)
 
 
-def sections(base: spec.Arm) -> dict[str, str]:
-    arm = rear.layout(base)
+def sections(base: spec.Arm, assembly: metrics.Assembly) -> dict[str, str]:
+    arm = assembly.arm
     configured = balance.slides(arm)
     tuned = metrics.retune(arm, base)
-    assembly = metrics.Assembly(arm)
     extended = assembly.pose(17, 17)
     shared = assembly.at(0.6, 0.3)
     assist = metrics.assistance(configured, extended.lift, extended.fold)
@@ -128,8 +127,24 @@ def sections(base: spec.Arm) -> dict[str, str]:
     return sections
 
 
-def render(source: str) -> str:
-    for key, value in sections(spec.load()).items():
+def coverage(studies: dict[str, workspace.Study]) -> str:
+    rows = []
+    for name, study in studies.items():
+        for label, case in study.cases.items():
+            for budget, result in (("Rated", case.rated), ("Brief", case.brief)):
+                rows.append(
+                    row(
+                        name,
+                        label,
+                        budget,
+                        *(f"{result.area(study.mask.grid, kg):.4f}" for kg in PAYLOADS),
+                    )
+                )
+    return "\n".join(rows)
+
+
+def render(source: str, tables: dict[str, str]) -> str:
+    for key, value in tables.items():
         start = f"<!-- benchmark {key} -->"
         end = "<!-- end -->"
         if source.count(start) != 1:
@@ -144,9 +159,25 @@ def render(source: str) -> str:
     return source
 
 
+def outputs(path: Path = REPORT) -> dict[Path, str]:
+    base = spec.load()
+    assembly = metrics.Assembly(rear.layout(base))
+    studies = workspace.study(assembly, base)
+    tables = sections(base, assembly)
+    tables["coverage"] = coverage(studies)
+    return {
+        path: render(path.read_text(), tables),
+        **{
+            path.parent / name: svg
+            for name, svg in workspace_maps.maps(studies).items()
+        },
+    }
+
+
 if __name__ == "__main__":
-    path = Path(sys.argv[1]) if len(sys.argv) > 1 else REPORT
-    old = path.read_text()
-    updated = render(old)
-    if updated != old:
-        path.write_text(updated)
+    for output, data in outputs(
+        Path(sys.argv[1]) if len(sys.argv) > 1 else REPORT
+    ).items():
+        if not output.exists() or output.read_text() != data:
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_text(data)

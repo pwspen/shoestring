@@ -158,7 +158,7 @@ def retune(arm: Arm, original: Arm) -> tuple[balance.Slide, balance.Slide]:
     """Hypothetical rescaling of the original spring curves at fixed post height."""
     lift, x, z = parts.gravity_moments(arm, mounted=True)
     l0, x0, z0 = parts.gravity_moments(original, mounted=True)
-    slides = balance.slides(arm)
+    slides = balance.slides(original)
     slides[1].phase = math.atan2(z, x)
     for slide, scale in zip(
         slides, (lift / l0, math.hypot(x, z) / math.hypot(x0, z0)), strict=True

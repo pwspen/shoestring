@@ -273,6 +273,7 @@ class Balance:
     beam_width: float
     carriage_mass: float
     spring_mass: float
+    crank_reference: tuple[float, float]
     lift: Spring
     crank: Spring
 

@@ -69,7 +69,7 @@ class BalanceTest(unittest.TestCase):
     def test_load_envelope_and_residual_at_datum(self):
         shoulder, x, z = parts.gravity_moments(ARM, mounted=True)
         for slide, low, high, peak in zip(
-            balance.slides(ARM), (-29, -98), (108, 93), (235, 121), strict=True
+            balance.slides(ARM), (-29, -98), (108, 93), (235, 177), strict=True
         ):
             for degree in range(low, high + 1):
                 q = math.radians(degree)
@@ -79,7 +79,7 @@ class BalanceTest(unittest.TestCase):
                     else x * math.cos(q) - z * math.sin(q)
                 )
                 self.assertAlmostEqual(
-                    slide.pull(q).torque, expected, delta=0.08 if low == -29 else 0.006
+                    slide.pull(q).torque, expected, delta=0.08 if low == -29 else 0.87
                 )
             for height in slide.limits:
                 slide.height = height
@@ -92,6 +92,24 @@ class BalanceTest(unittest.TestCase):
                         slide.bottom + p.length,
                         slide.frame.return_height - slide.frame.pulley,
                     )
+
+    def test_crank_preload_and_empty_horizontal_trim(self):
+        _, crank = balance.slides(ARM)
+        # The shortest cable run is directly above the pivot at minimum height.
+        shortest = crank.pull(math.pi / 2 - crank.phase, crank.limits[0])
+        self.assertAlmostEqual(
+            shortest.length - crank.spring.free, 0.00408, delta=0.00001
+        )
+        self.assertGreater(shortest.tension, 14)
+        _, demand, _ = parts.gravity_moments(ARM, mounted=True)
+        self.assertLess(crank.pull(0).torque, demand - 0.65)
+        for _ in range(200):
+            crank.trim(0.01, 0, 0, demand - crank.pull(0).torque)
+            crank.advance(0.01, 0)
+        self.assertAlmostEqual(
+            crank.pull(0).torque, demand, delta=crank.frame.trim_deadband
+        )
+        self.assertGreater(crank.pull(0, crank.limits[1]).torque, demand + 0.5)
 
     def test_fixed_eyes_and_travel(self):
         mount = hubs.balance_mount(ARM)
@@ -155,7 +173,6 @@ class BalanceTest(unittest.TestCase):
 
     def test_negative_crank_effort_raises_guide_past_vertical(self):
         _, crank = balance.slides(ARM)
-        # At the datum this pose has too little leverage for trim.
         crank.height = crank.target = sum(crank.limits) / 2
         crank.trim(crank.frame.trim_window, 1.5, 0, -1)
         self.assertGreater(crank.target, crank.height)
@@ -181,8 +198,8 @@ class BalanceTest(unittest.TestCase):
             balance.slides(ARM),
             (-29, -98),
             (108, 93),
-            (1.186, 1.191),
-            (0.57, 0.10),
+            (1.186, 1.605),
+            (0.57, 0.84),
             strict=True,
         ):
             slide.height = slide.limits[1]

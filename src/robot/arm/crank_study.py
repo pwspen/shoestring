@@ -18,34 +18,37 @@ class Trial:
     median_force: float | None
 
 
-def variants(arm: spec.Arm):
-    """Relative perturbations of the current design, keeping the slide travel."""
-    yield "Current", arm
-    g, b = arm.arm, arm.balance
-    larger = replace(g, anchor=g.anchor * 1.25)
-    yield "Longer eye", replace(arm, arm=larger)
-    yield (
-        "Longer + rephased",
-        replace(arm, arm=replace(larger, anchor_angle=g.anchor_angle * 2 / 3)),
-    )
-    yield (
-        "Stiffer",
-        replace(
-            arm, balance=replace(b, crank=replace(b.crank, rate=b.crank.rate * 1.5))
-        ),
+def reference(arm: spec.Arm) -> spec.Arm:
+    """Keep earlier comparisons anchored to the original datum-balanced pair."""
+    b = arm.balance
+    rate, cable = b.crank_reference
+    return replace(
+        arm, balance=replace(b, crank=replace(b.crank, rate=rate, cable=cable))
     )
 
-    # Longer cable uses 95% of the shortest extension at the low stop.
-    # Minimum run occurs directly above the pivot on the eye orbit.
-    slide = balance.slides(arm)[1]
-    shortest = slide.pull(math.pi / 2 - slide.phase, slide.limits[0]).length
-    cable = b.crank.cable + 0.95 * (shortest - b.crank.free)
-    crank = replace(b.crank, rate=b.crank.rate * 3, cable=cable)
-    sprung = replace(arm, balance=replace(b, crank=crank))
-    yield "Stiffer + longer cable", sprung
+
+def variants(arm: spec.Arm):
+    """Compare the specified spring with the previous one and isolated changes."""
+    yield "Current", arm
+    previous = reference(arm)
+    yield "Previous", previous
+    g, b = previous.arm, previous.balance
+    larger = replace(g, anchor=g.anchor * 1.25)
+    yield "Longer eye", replace(previous, arm=larger)
     yield (
-        "Cable + rephased",
-        replace(sprung, arm=replace(g, anchor_angle=g.anchor_angle / 2)),
+        "Longer + rephased",
+        replace(previous, arm=replace(larger, anchor_angle=g.anchor_angle * 2 / 3)),
+    )
+    yield (
+        "Rate only",
+        replace(
+            previous,
+            balance=replace(b, crank=replace(b.crank, rate=b.crank.rate * 1.5)),
+        ),
+    )
+    yield (
+        "Current + rephased",
+        replace(arm, arm=replace(g, anchor_angle=g.anchor_angle / 2)),
     )
 
 

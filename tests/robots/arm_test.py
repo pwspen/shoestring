@@ -118,11 +118,22 @@ class ArmSimTest(unittest.TestCase):
     def test_holds_centre_against_gravity(self) -> None:
         bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver="featherstone")
         positions = run(bus, 1.5)
-        for key, value in CENTRE.items():
-            self.assertAlmostEqual(positions[key], value, delta=0.5, msg=key)
-        # The springs carry the arm, the motors only the small residual.
+        # At centre even the lowest guide overbalances the crank. The motor
+        # holds that residual through a small offset in absolute elevation.
+        self.assertEqual(bus.crank_slide.height, bus.crank_slide.limits[0])
+        residual = bus.scalars()["residual_Nm/crank"]
+        self.assertAlmostEqual(residual, -0.58, delta=0.02)
+        self.assertAlmostEqual(
+            bus.torque[ARM.index["elbow_flex"]], -residual, delta=0.01
+        )
         self.assertLess(abs(bus.torque[ARM.index["shoulder_lift"]]), 1.0)
-        self.assertLess(abs(bus.torque[ARM.index["elbow_flex"]]), 0.5)
+        for key, value in CENTRE.items():
+            if key == "elbow_flex.pos":
+                value += positions["shoulder_lift.pos"] - CENTRE["shoulder_lift.pos"]
+                value += math.degrees(residual / arm.KP)
+                self.assertAlmostEqual(positions[key], value, delta=0.02)
+            else:
+                self.assertAlmostEqual(positions[key], value, delta=0.5, msg=key)
 
     def test_payload_loads_the_lift_motor(self) -> None:
         bus = ArmSim(
@@ -255,6 +266,10 @@ class ArmSimTest(unittest.TestCase):
                 return model
 
             bus = ArmSim(replace(ROBOT, model=posed))
+            # Bias the motor for the static spring error so the rods stay
+            # exactly at the crossing while we check load sharing.
+            bus.auto_balance = False
+            bus.goal[2] -= bus.scalars()["residual_Nm/crank"] / arm.KP
             for _ in range(100):
                 bus.step()
             q = bus.state.joint_q.numpy()

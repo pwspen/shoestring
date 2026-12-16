@@ -391,16 +391,12 @@ motor power only. The arm needs a mains cord and a USB-C cable.
 
 ## Payload and reach
 
-Shoulder load depends on the payload's horizontal distance from the shoulder,
-not on arm length, so a 1 m arm working at 0.5 m holds about what a 0.5 m arm
-does at full reach. With the arm's own weight cancelled by the springs below,
-the GIM8108-8's ≈ 7.5 N·m continuous (thermal, so mount to aluminium) and
-≈ 22 N·m peak all go to payload:
-
-| Hand distance | Continuous | Brief |
-|---|---|---|
-| 0.5 m | ≈ 1.5 kg | ≈ 4.5 kg |
-| 1.0 m | ≈ 0.75 kg | ≈ 2.2 kg |
+The lift and crank drives each have a 7.5 N·m rated torque budget and
+a 22 N·m brief limit. Each supports its own residual gravity load plus
+the payload moment on that part of the linkage. The wrist can limit
+payload before either turret drive reaches its budget. See the
+[workspace maps and per-drive limits](../BENCHMARK.md) for both layouts
+and the effect of guide position.
 
 ### Gravity balance
 

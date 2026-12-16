@@ -13,8 +13,8 @@ class CrankStudyTest(unittest.TestCase):
         interference = crank_study.trial(variants["Longer eye"])
         self.assertLess(interference.eye_gap_mm, 0)
         self.assertIsNone(interference.areas)
-        new = balance.slides(variants["Stiffer + longer cable"])[1]
-        old = original[1]
+        new = original[1]
+        old = balance.slides(variants["Previous"])[1]
         self.assertGreater(new.spring.rate, old.spring.rate)
         self.assertLess(
             new.pull(0, new.limits[0]).torque, old.pull(0, old.limits[0]).torque

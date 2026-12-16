@@ -68,7 +68,7 @@ def reach_rows(label: str, model: metrics.Assembly, extended: metrics.Pose):
 def sections(base: spec.Arm, assembly: metrics.Assembly) -> dict[str, str]:
     arm = assembly.arm
     configured = balance.slides(arm)
-    tuned = metrics.retune(arm, base)
+    tuned = metrics.retune(arm, crank_study.reference(base))
     extended = assembly.pose(17, 17)
     shared = assembly.at(0.6, 0.3)
     assist = metrics.assistance(configured, extended.lift, extended.fold)

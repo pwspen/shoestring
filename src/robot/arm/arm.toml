@@ -241,6 +241,8 @@ carriage_mass = 0.14 # kg each incl. travelling beam and front pulley, estimate
 spring_mass = 0.040 # kg each at the plate, approximate for pan inertia
 
 # Spring targets, not vendor ratings. Lengths include end fittings.
+crank_reference = [553.8, 0.45286] # previous rate (N/m) and cable (m), benchmark only
+
 [balance.lift]
 lane = 0.0287
 minimum = 0.130
@@ -255,10 +257,10 @@ outer = 0.012
 lane = -0.0287
 minimum = 0.130
 maximum = 0.199
-rate = 553.8
+rate = 1661.4 # higher adjustment range, verify spring stock and fatigue
 initial = 8
 free = 0.100
-cable = 0.45286
+cable = 0.53028 # retain about 4 mm minimum extension at the low stop
 outer = 0.012
 
 [stops] # radii and phases of the metal contact faces, estimates

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-from robot.arm import balance, benchmark, metrics, parts, rear, spec
+from robot.arm import balance, benchmark, crank_study, metrics, parts, rear, spec
 
 
 class BenchmarkTest(unittest.TestCase):
@@ -53,7 +53,11 @@ class BenchmarkTest(unittest.TestCase):
 
     def test_retune_is_separate(self):
         before = balance.slides(self.arm)
-        tuned = metrics.retune(self.arm, self.base)
+        reference = crank_study.reference(self.base)
+        self.assertLess(
+            metrics.residuals(reference, balance.slides(reference))[1], 0.006
+        )
+        tuned = metrics.retune(self.arm, reference)
         self.assertEqual(before, balance.slides(self.arm))
         for new, old in zip(
             metrics.residuals(self.arm, tuned),

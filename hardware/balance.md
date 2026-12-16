@@ -93,17 +93,29 @@ The force model assumes frictionless pulleys and rigid supports.
 
 | Model target | Lift | Crank |
 |---|---:|---:|
-| Rate in N/mm | 1.110 | 0.5538 |
+| Rate in N/mm | 1.110 | 1.6614 |
 | Free eye separation in mm | 90 | 100 |
-| Working cable length in mm | 454.33 | 452.86 |
-| Peak pull over working range in N | 230 | 108 |
-| Peak raising thrust in N | 125 | 62 |
-| Peak motor torque at 50% efficiency in N·m | 0.317 | 0.158 |
-| Peak unloaded error at datum in N·m | <0.08 | <0.006 |
-| Best fit at 199 mm relative to gravity | 119% | 119% |
+| Working cable length in mm | 454.33 | 530.28 |
+| Peak pull over working range in N | 230 | 177 |
+| Peak raising thrust in N | 125 | 101 |
+| Peak motor torque at 50% efficiency in N·m | 0.317 | 0.257 |
+| Peak unloaded error at datum in N·m | <0.08 | <0.87 |
+| Best fit at 199 mm relative to gravity | 119% | 160% |
 
-The [residual curves](vertical-balance.plot.json) compare the two settings
-with 100% and 120% of neutral-wrist unloaded gravity. Heights are
+These estimates use the standard arm. The [residual curves](vertical-balance.plot.json)
+compare the 135 and 199 mm settings with 100% and 120% of neutral-wrist
+unloaded gravity respectively. The crank's 160% fit averages over angle.
+It misses by up to 0.84 N·m even against that scaled target.
+
+The [crank sizing study](../BENCHMARK.md#crank-spring-sizing) trades passive
+balance for more adjustment under load. With the forearm horizontal, the
+crank spring supplies 1.21–2.48 N·m. Empty balance needs 1.96 N·m, near
+174 mm guide height. At some downward angles even the lowest setting
+overcompensates, so the motor has to push back. Moving the guide takes
+time after a pickup or release. More steady torque margin alone does
+not establish faster settling or better disturbance rejection.
+
+Guide heights are
 130–199 mm above the pivot. The 8 mm lead and 300 rpm command ceiling
 give at most 40 mm/s, at least 1.73 seconds end to end.
 
@@ -116,6 +128,13 @@ in reverse and multiply ideal torque by 50%. This quasi-static model
 assumes the guide stays put on overload and omits acceleration, lost
 steps and uncontrolled backdrive. Verify the curve with the actual
 motor, driver, supply and screw before relying on these figures.
+
+The peak crank raising torque slightly exceeds the 300 rpm estimate.
+The model slows the screw to about 289 rpm there. The crank spring spans
+104–201 mm eye to eye. Its minimum extension leaves only about 4 mm
+before slack, including all cable and termination tolerances. Verify that
+a spring within the assumed 12 mm diameter and 40 g mass can sustain the
+stroke and peak load.
 
 Peak lift return moment about the
 rear web edge is about 77 N·m. The lift spring reaches about 290 mm long

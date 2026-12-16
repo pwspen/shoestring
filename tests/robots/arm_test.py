@@ -83,14 +83,14 @@ class ArmSimTest(unittest.TestCase):
                 )
 
     def test_guides_move_independently_and_stop(self):
-        bus = ArmSim(ROBOT, solver="kinematic", balance_mm=(300, 155))
+        bus = ArmSim(ROBOT, solver="kinematic", balance_mm=(300, 150))
         bus.step(0.5)
         self.assertAlmostEqual(
             bus.scalars()["height_mm/lift"], ARM.arm.post * 1000 + 20
         )
-        self.assertAlmostEqual(bus.scalars()["height_mm/crank"], 155)
+        self.assertAlmostEqual(bus.scalars()["height_mm/crank"], 150)
         bus.step(4.0)
-        self.assertAlmostEqual(bus.scalars()["height_mm/lift"], 199)
+        self.assertAlmostEqual(bus.scalars()["height_mm/lift"], 160)
         bus.set_balance(0, 0)
         bus.step(4.0)
         self.assertAlmostEqual(bus.scalars()["height_mm/lift"], 130)
@@ -106,7 +106,7 @@ class ArmSimTest(unittest.TestCase):
             load = bus.scalars()
             lift = load["balance_Nm/lift"]
             crank = load["balance_Nm/crank"]
-            self.assertAlmostEqual(load["residual_Nm/lift"], -0.907, delta=0.02)
+            self.assertAlmostEqual(load["residual_Nm/lift"], -0.114, delta=0.02)
             self.assertGreater(load["mast_Nm/lift"], 0)
             if bus.closed:
                 self.assertAlmostEqual(tau[1], lift, places=5)
@@ -125,7 +125,7 @@ class ArmSimTest(unittest.TestCase):
         # holds that residual through a small offset in absolute elevation.
         self.assertEqual(bus.crank_slide.height, bus.crank_slide.limits[0])
         residual = bus.scalars()["residual_Nm/crank"]
-        self.assertAlmostEqual(residual, -0.458, delta=0.02)
+        self.assertAlmostEqual(residual, -0.426, delta=0.02)
         self.assertAlmostEqual(
             bus.torque[ARM.index["elbow_flex"]], -residual, delta=0.01
         )
@@ -144,9 +144,12 @@ class ArmSimTest(unittest.TestCase):
         )
         run(bus, 1.5)
         readings = bus.scalars()
+        # Lift reaches its shorter stock-spring limit before crank stops.
+        self.assertEqual(readings["height_mm/lift"], 160)
+        self.assertEqual(readings["stepper_rpm/lift"], 0)
+        self.assertGreater(readings["height_mm/crank"], 175)
+        self.assertAlmostEqual(readings["stepper_rpm/crank"], 300)
         for name in ("lift", "crank"):
-            self.assertGreater(readings[f"height_mm/{name}"], 175)
-            self.assertAlmostEqual(readings[f"stepper_rpm/{name}"], 300)
             self.assertGreater(readings[f"stepper_Nm/{name}"], 0)
             self.assertEqual(readings[f"stepper_limited/{name}"], 0)
         load = bus.sync_read("Present_Load")

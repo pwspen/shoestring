@@ -28,6 +28,17 @@ class BankTest(unittest.TestCase):
     def setUpClass(cls):
         cls.selected, cls.trials = fit.solve(ARM)
 
+    def test_stock_spring_working_range(self):
+        l = self.selected.layout
+        s = l.spring
+        self.assertEqual(s.part, "LC072H07M")
+        self.assertAlmostEqual(l.relaxed - l.stroke - s.solid * 1000, 4.95)
+        self.assertGreater((s.outer - 2 * s.wire) * 1000 - l.rail_diameter, 3.6)
+        self.assertAlmostEqual(s.rate * l.bank.preload_travel, 9.106)
+        self.assertAlmostEqual(
+            s.rate * (l.bank.preload_travel + l.bank.stroke), 100.166
+        )
+
     def test_common_ring(self):
         l = self.selected.layout
         self.assertFalse(l.forward)
@@ -204,9 +215,9 @@ class BankTest(unittest.TestCase):
             hubs=(upper.hubs[0], replace(upper.hubs[1], x=0.510)),
         )
         original = replace(ARM, links=ARM.links | {"upper_arm": short})
-        self.assertGreater(clearance.roll_balance_gaps(original)["bank return_axle"], 8)
+        self.assertGreater(clearance.roll_balance_gaps(original)["bank return_axle"], 3)
         self.assertGreater(
-            clearance.roll_balance_gaps(ARM, step=0.5)["bank return_axle"], 27
+            clearance.roll_balance_gaps(ARM, step=0.5)["bank return_axle"], 19
         )
         parallel = replace(
             ARM,
@@ -219,7 +230,7 @@ class BankTest(unittest.TestCase):
 
     def test_arm_clearances_use_the_configured_bank(self):
         gaps = clearance.sweep(ARM)
-        self.assertAlmostEqual(gaps["bank to fork axial"], 5.491, places=3)
+        self.assertAlmostEqual(gaps["bank to fork axial"], 1.700, places=3)
         self.assertGreater(gaps["rod to bank"], 4)
         pack = clearance.RearPack.configured(ARM)
         cylinder = replace(pack, taper=None)
@@ -460,4 +471,4 @@ class BankTest(unittest.TestCase):
                 if step["params"].get("body_name", "").startswith("Winder_")
             ]
             self.assertEqual(roots, [d / 2 - 1 for d in mix])
-            self.assertIn("fork axial 7.99", (folder / "fit.md").read_text())
+            self.assertIn("fork axial 4.20", (folder / "fit.md").read_text())

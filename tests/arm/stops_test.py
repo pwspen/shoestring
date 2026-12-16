@@ -165,7 +165,7 @@ class StopsTest(unittest.TestCase):
         self.assertGreater(min(gaps.values()), 0)
         # The tall striking tab is outboard of the returning tube. Its
         # old all-width 86 mm square reported an 8 mm overlap here.
-        self.assertGreater(gaps["tube to shoulder"], 27)
+        self.assertGreater(gaps["tube to shoulder"], 23)
         self.assertGreater(gaps["hand to deck"], 4)
         joints = list(ARM.joints)
         joints[1] = replace(joints[1], range=(-29, 120))

@@ -248,8 +248,20 @@ hub = [0.026, 0.020, 0.016] # 1310-0016-0012 OD, length excluding register, hole
 hub_mass = 0.025
 hub_tap_depth = 0.008 # STEP thread representation, verify usable depth
 register = [0.014, 0.002]
-belt = [0.003, 0.009, 0.222] # HTD pitch, width, pitch length. Sourcing pending
+belt = [0.003, 0.009, 0.222] # HTD pitch, width, pitch length. B&B 222-3M-09
 pinion = 24
+pinion_part = "24-3M09M6FA6"
+driven_part = "48-3M09M6A8"
+pinion_bore = 0.006
+driven_bore = 0.008
+pinion_face = 0.0128
+driven_face = 0.0127
+pinion_flange = 0.026
+hub_depth = 0.008 # axial reservation, verify drawings for both hubs
+pinion_hub = 0.0159
+driven_hub = 0.0318
+jackshaft = 0.036 # cut from ground shaft stock
+
 servo_offset = 0.0125 # C047 page 6 from short end to spline centre
 shaft_clearance = 0.018
 shim_od = 0.016
@@ -272,10 +284,42 @@ outer = 0.0159
 wire = 0.0018
 rate = 6080 # N/m
 
-[bank_spring] # Ashfield S.315, verify allowable working travel
+[bank_spring] # Lee Spring, verify allowable cyclic travel
+part = "LC072H07M"
 mass = 0.010 # kg estimate per compression spring
 free = 0.0508
-solid = 0.0203
-outer = 0.0159
-wire = 0.0018
-rate = 4510
+solid = 0.02385
+outer = 0.01524
+wire = 0.00183
+rate = 4553
+
+# Lee Spring standard extension series, music wire. SI including the hooks.
+[extensions.LE125JK09M]
+outer = 0.02858
+free = 0.1778
+initial = 24.510
+rate = 1559
+rate_tolerance = 155.9
+free_tolerance = 0.00236
+max_length = 0.33216
+max_load = 265.114
+mass = 0.220 # estimate from close-wound wire plus loops
+
+[extensions.LE093G11M]
+outer = 0.01905
+free = 0.1524
+initial = 15.569
+rate = 1349
+rate_tolerance = 134.9
+free_tolerance = 0.00305
+max_length = 0.2728
+max_load = 177.929
+mass = 0.095 # estimate
+
+[bearings."626"]
+bore = 0.006
+outer = 0.019
+width = 0.006
+mass = 0.008 # estimate
+flange = 0
+static_load = 0 # pending selection

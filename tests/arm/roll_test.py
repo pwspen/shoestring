@@ -24,6 +24,34 @@ class RollTest(unittest.TestCase):
         with self.assertRaisesRegex(spec.SpecError, "servo travel"):
             hubs.roll_belt(replace(ARM, joints=full))
 
+    def test_stock_bores_and_hollow_bank_option(self):
+        stock = catalog.load().roll
+        with self.assertRaisesRegex(spec.SpecError, "blocks the bank"):
+            replace(ARM, arm=replace(ARM.arm, roll_stub=True))
+        bare = replace(
+            ARM,
+            arm=replace(ARM.arm, roll_stub=True),
+            bank=replace(ARM.bank, enabled=False),
+        )
+        for design in (ARM, bare):
+            items = [i.part for i in parts.items(design)]
+            self.assertTrue(any(stock.pinion_part in item for item in items))
+            self.assertEqual(
+                any(stock.driven_part in item for item in items), design.arm.roll_stub
+            )
+            bodies, _ = parts.assembly(design, closed=True, mounted=True)
+            fork = {s.name: s for s in bodies["elbow_hub"]}
+            shaft = fork["fork_roll_jackshaft"]
+            self.assertEqual(shaft.size[0], fork["fork_roll_pinion"].size[1])
+            for i in range(2):
+                self.assertEqual(shaft.size[0], fork[f"fork_roll_626_{i}"].size[1])
+            driven = next(s for s in bodies["forearm"] if s.name == "socket_driven")
+            self.assertAlmostEqual(driven.at[0], fork["fork_roll_pinion"].at[0])
+            self.assertAlmostEqual(
+                2 * driven.size[1],
+                stock.driven_bore if design.arm.roll_stub else design.arm.roll_relief,
+            )
+
     def test_drive_fits_above_axis(self):
         bodies, _ = parts.assembly(ARM, closed=True, mounted=True)
         fork = {s.name: s for s in bodies["elbow_hub"]}

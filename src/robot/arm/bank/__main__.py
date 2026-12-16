@@ -140,7 +140,7 @@ def generate(arm, root, diameters: list[float] | None = None):
         f"Front plate Ø{frame.nose_radius(l) * 2:g} mm, {support} mm.",
         f"Output end {'forward' if l.forward else 'rearward'}, rail tilt {l.angle:g}°, nominal rail length {rail:.2f} mm.",
         f"Allow {b.pull * 1000:g} mm pull plus {l.stroke:g} mm spring stroke. Common spool width {l.width:.2f} mm.",
-        f"Spring at stops {l.spring.rate * b.preload_travel:.1f}–{force:.1f} N.",
+        f"Trial only, {b.count} × Lee Spring {l.spring.part}. Spring at stops {l.spring.rate * b.preload_travel:.1f}–{force:.1f} N.",
         f"Sampled line inclination to rail {limits('inclination_deg')}°. At 60 N tension, side load {limits('side_at_60N')} N and moment about the sleeve midpoint {limits('moment_at_60N_Nm')} N·m.",
         *(
             [

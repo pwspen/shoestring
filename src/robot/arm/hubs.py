@@ -938,6 +938,111 @@ def _roll_mount(arm: Arm, L: Layout, rear: bool) -> Sheet:
     )
 
 
+def _roll_jackshaft(
+    arm: Arm, x: float, z: float, solids: list[Solid], items: list[Item]
+) -> None:
+    """Belt plane through the tooth face. Both hubs point away from the servo."""
+    c = cat.load()
+    r, bearing = c.roll, c.bearings["626"]
+    bore = r.pinion_bore / 2
+    face = x - r.pinion_face / 2
+    end = face - r.hub_depth
+    if (
+        bearing.bore != r.pinion_bore
+        or r.jackshaft < r.pinion_face + r.hub_depth + 2 * bearing.width
+    ):
+        raise SpecError("roll jackshaft does not fit bearings")
+    # Reserve the entire flange OD outside the belt, and the pitch circle
+    # between the flanges. Hub and coupling lengths await a physical check.
+    width = r.belt[1]
+    pitch = roll_belt(arm).small
+    lip = (r.pinion_face - width) / 2
+    solids.append(
+        with_mass(
+            Solid(
+                "roll_pinion",
+                "tube",
+                (pitch, bore, width),
+                (x, 0, z),
+                "x",
+                "aluminium",
+                1,
+            ),
+            r.pinion_mass,
+        )
+    )
+    for i, sign in enumerate((-1, 1)):
+        solids.append(
+            Solid(
+                f"roll_flange{i}",
+                "tube",
+                (r.pinion_flange / 2, bore, lip),
+                (x + sign * (width + lip) / 2, 0, z),
+                "x",
+                "aluminium",
+                _density(arm, "aluminium"),
+            )
+        )
+    solids.append(
+        Solid(
+            "roll_pinion_hub",
+            "tube",
+            (r.pinion_hub / 2, bore, r.hub_depth),
+            (end + r.hub_depth / 2, 0, z),
+            "x",
+            "aluminium",
+            _density(arm, "aluminium"),
+        )
+    )
+    start = end - 2 * bearing.width
+    solids.append(
+        Solid(
+            "roll_jackshaft",
+            "cylinder",
+            (bore, r.jackshaft, 0),
+            (start + r.jackshaft / 2, 0, z),
+            "x",
+            "steel",
+            _density(arm, "steel"),
+        )
+    )
+    for i in range(2):
+        solids.append(
+            with_mass(
+                Solid(
+                    f"roll_626_{i}",
+                    "tube",
+                    (bearing.outer / 2, bore, bearing.width),
+                    (start + (i + 0.5) * bearing.width, 0, z),
+                    "x",
+                    "steel",
+                    1,
+                ),
+                bearing.mass,
+            )
+        )
+    items.extend(
+        [
+            Item(
+                f"B&B {r.pinion_part} {r.pinion}T pulley HOLD",
+                1,
+                f"Ø{2 * bore * 1000:g} mm finished bore",
+            ),
+            Item(
+                f"Ground steel jackshaft Ø{2 * bore * 1000:g} × {r.jackshaft * 1000:g} mm HOLD",
+                1,
+                "cut to coupling fit",
+            ),
+            Item("bearing 626 HOLD", 2, "outboard carrier and retention pending"),
+            Item(
+                f"C047 matching horn and Ø{2 * bore * 1000:g} mm shaft coupling HOLD",
+                1,
+                "check horn pattern and axial room",
+            ),
+        ]
+    )
+
+
 def _roll_fixed(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> None:
     c, g = cat.load(), arm.arm
     stock = c.roll
@@ -1032,21 +1137,25 @@ def _roll_fixed(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> 
         x = arm.rear.belt_x
     else:
         face = g.socket - stock.register[1] - stock.shaft
-        x = face - g.roll_pack - belt_width / 2
-    solids.append(
-        with_mass(
-            Solid(
-                "roll_pinion",
-                "cylinder",
-                (belt.small, belt_width, 0),
-                (x, 0, z),
-                "x",
-                "aluminium",
-                1,
-            ),
-            stock.pinion_mass,
+        x = face - g.roll_pack - stock.pinion_face / 2
+    if arm.rear.active:
+        # The alternate hollow roll study has its own belt plane.
+        solids.append(
+            with_mass(
+                Solid(
+                    "roll_pinion",
+                    "cylinder",
+                    (belt.small, belt_width, 0),
+                    (x, 0, z),
+                    "x",
+                    "aluminium",
+                    1,
+                ),
+                stock.pinion_mass,
+            )
         )
-    )
+    else:
+        _roll_jackshaft(arm, x, z, solids, items)
     sin = (belt.large - belt.small) / belt.centres
     cos = math.sqrt(1 - sin * sin)
 
@@ -1090,12 +1199,7 @@ def _roll_fixed(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> 
             Item("STS3215 C047 12 V", 1, "fork roll"),
             Item("M4 × 45 screw and contact pad HOLD", 4, "roll servo straps"),
             Item(
-                f"HTD {stock.pinion}T 25T spline pinion HOLD",
-                1,
-                "support belt load separately",
-            ),
-            Item(
-                f"HTD {stock.belt[2] * 1000:g}-{stock.belt[0] * 1000:g}M-{belt_width * 1000:g} HOLD",
+                f"B&B HTD {stock.belt[2] * 1000:g}-{stock.belt[0] * 1000:g}M-{belt_width * 1000:02g} HOLD",
                 1,
                 "roll drive",
             ),
@@ -1295,16 +1399,68 @@ def _roll_rotor(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> 
         ]
     )
     belt = roll_belt(arm)
-    width = stock.belt[1]
+    centre = rear - g.roll_pack - stock.pinion_face / 2
     driven = Solid(
         "driven",
         "tube",
-        (belt.large, g.roll_relief / 2, width),
-        (rear - g.roll_pack - width / 2, 0, 0),
+        (
+            belt.large,
+            (stock.driven_bore if g.roll_stub else g.roll_relief) / 2,
+            stock.driven_face,
+        ),
+        (centre, 0, 0),
         "x",
         "aluminium",
         1,
     )
+    teeth = round(belt.large * math.tau / stock.belt[0])
+    if not g.roll_stub:
+        items.append(
+            Item(
+                f"Annular HTD {teeth}T pulley HOLD",
+                1,
+                f"bank spigot needs Ø{g.roll_relief * 1000:g} mm relief, stock bore incompatible",
+            )
+        )
+    else:
+        # The stock pulley runs on its own stub, axially behind the main shaft.
+        edge = centre - stock.driven_face / 2
+        solids.extend(
+            [
+                Solid(
+                    "driven_hub",
+                    "tube",
+                    (stock.driven_hub / 2, stock.driven_bore / 2, stock.hub_depth),
+                    (edge - stock.hub_depth / 2, 0, 0),
+                    "x",
+                    "aluminium",
+                    alu,
+                ),
+                Solid(
+                    "driven_stub",
+                    "cylinder",
+                    (stock.driven_bore / 2, rear - edge + stock.hub_depth, 0),
+                    ((rear + edge - stock.hub_depth) / 2, 0, 0),
+                    "x",
+                    "steel",
+                    steel,
+                ),
+            ]
+        )
+        items.extend(
+            [
+                Item(
+                    f"B&B {stock.driven_part} {teeth}T pulley HOLD",
+                    1,
+                    f"Ø{stock.driven_bore * 1000:g} mm finished bore, floating stub",
+                ),
+                Item(
+                    f"Ø{stock.driven_bore * 1000:g} mm steel stub and bearing HOLD",
+                    1,
+                    "verify floating support inside cassette",
+                ),
+            ]
+        )
     pack = Solid(
         "spring_pack",
         "tube",
@@ -1327,11 +1483,6 @@ def _roll_rotor(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> 
             ),
             Item("inner-race shim stack HOLD", 2, "set axial float"),
             Item("metal shim strip assortment HOLD", 1, "plug stack to tube"),
-            Item(
-                f"HTD {round(belt.large * math.tau / stock.belt[0])}T pulley HOLD",
-                1,
-                "floating, rear hub",
-            ),
             Item("spring cassette, stops and guide HOLD", 1, "rear hub"),
             Item("opposed compression spring HOLD", 2, "roll torque"),
             Item("MT6701 and magnet HOLD", 1, "read across roll spring"),
@@ -2040,7 +2191,7 @@ def balance_solids(arm: Arm, mount: BalanceMount) -> list[Solid]:
                         "steel",
                         1,
                     ),
-                    b.spring_mass,
+                    spring.stock.mass,
                 ),
                 # At the guide, inside the rail. Only the mass matters here.
                 lump(
@@ -2504,6 +2655,11 @@ def balance_items(arm: Arm) -> list[Item]:
         Item("M3 low head fixing", 8, "moving cheeks"),
         Item("M3 clevis with cable end", 4, "spring anchors"),
         Item(
+            "Adjustable line termination HOLD",
+            2,
+            "allow measured spring trim and extra line for terminations",
+        ),
+        Item(
             "M4 low head through fixing and locknut",
             7,
             "angle bases, verify underside sweep",
@@ -2541,12 +2697,12 @@ def balance_items(arm: Arm) -> list[Item]:
         out.extend(
             [
                 Item(
-                    f"Extension spring target {p.rate / 1000:g} N/mm, initial {p.initial:g} N, free {p.free * 1000:g} mm, OD ≤{p.outer * 1000:g} mm",
+                    f"Lee Spring {p.part} extension HOLD {p.rate / 1000:g} N/mm, initial {p.initial:g} N, free {p.free * 1000:g} mm, OD {p.outer * 1000:g} mm, max {p.stock.max_length * 1000:g} mm / {p.stock.max_load:g} N",
                     1,
                     name,
                 ),
                 Item(
-                    f"Ø{b.cable_radius * 2000:g} mm line, working length {p.cable * 1000:g} mm",
+                    f"Ø{b.cable_radius * 2000:g} mm line, nominal working length {p.cable * 1000:g} mm",
                     1,
                     name,
                 ),
@@ -2650,7 +2806,7 @@ def datum_hardware(arm: Arm) -> list[Solid]:
             "steel",
             1,
         )
-        out.append(with_mass(spring, b.spring_mass))
+        out.append(with_mass(spring, s.stock.mass))
     return out
 
 

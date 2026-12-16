@@ -185,6 +185,17 @@ class RollStock:
     register: tuple[float, float]
     belt: tuple[float, float, float]
     pinion: int
+    pinion_part: str
+    driven_part: str
+    pinion_bore: float
+    driven_bore: float
+    pinion_face: float
+    driven_face: float
+    pinion_flange: float
+    hub_depth: float
+    pinion_hub: float
+    driven_hub: float
+    jackshaft: float
     servo_offset: float
     shaft_clearance: float
     shim_od: float
@@ -203,10 +214,31 @@ class SensorSpring:
     wire: float
     rate: float
     mass: float = 0.0
+    part: str = ""
+
+
+@dataclass(frozen=True)
+class Extension:
+    outer: float
+    free: float
+    initial: float
+    rate: float
+    rate_tolerance: float
+    free_tolerance: float
+    max_length: float
+    max_load: float
+    mass: float
+
+    def high_pull(self, length: float) -> float:
+        """Short, stiff catalog corner at nominal initial tension."""
+        return self.initial + (self.rate + self.rate_tolerance) * (
+            length - self.free + self.free_tolerance
+        )
 
 
 @dataclass(frozen=True)
 class Catalog:
+    extensions: dict[str, Extension]
     bank_spring: SensorSpring
     sensor_spring: SensorSpring
     roll: RollStock

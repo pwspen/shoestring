@@ -7,9 +7,9 @@ nominal travel. No impact capacity, spring rating or safe speed has been verifie
 
 ## Automatic adjustment in the simulator
 
-With physics, `uv run main sim --robot arm` starts both guides at 135 mm
+With physics, `uv run main sim --robot arm` starts both guides at 130 mm
 and trims them independently. Use `--payload 1` for a 1 kg fingertip load.
-For fixed targets use `--balance-mm 180 150` (lift and crank, mm above the
+For fixed targets use `--balance-mm 155 150` (lift and crank, mm above the
 shoulder) or call `ArmSim.set_balance(lift_mm, crank_mm)` during a run.
 Both disable automatic adjustment and respect the same travel and drive
 limits. Kinematic mode has no motor effort and defaults to the datum.
@@ -42,12 +42,11 @@ Keep the guides upright and incline the forward edge of the frame along
 the raised arm. Two cut 4 mm aluminium webs fit in the 15.4 mm gap between
 the motors. They support the returns, tie the guides together and take
 the upper lift stop into the U. Four triangular cutouts per web save weight.
-The 6.35 mm deck reaches 165 mm aft, down from 237 mm. The highest edge is
-395 mm above the bench datum, down from 465 mm. The frame, slides and
-pitch stop blocks weigh about 2.57 kg centred 99 mm aft. Their static
-weight moment is about 2.5 N·m, previously 3.94 N·m. The whole rotating
-assembly model including links is about 7.60 kg. Fasteners, drivers and
-wiring are incomplete. No separate outboard pan bearing is assumed.
+The 6.35 mm deck reaches 176.6 mm aft. The fixed return sits 270 mm
+above the shoulder, 160 mm back to the spring centreline. Keep the
+guide hardware narrow where it passes between tube and rods. Only the
+rear coils have room for the wider stock diameters. No separate outboard
+pan bearing is assumed. Verify the added overturning load on the pan drive.
 
 ## Assembly and sourcing
 
@@ -73,9 +72,9 @@ wiring are incomplete. No separate outboard pan bearing is assumed.
   Check the cantilever axle and guide moment at peak pull and the fastener
   heads behind the moving cheeks. The adjusters need thrust bearings,
   positive locking against backdrive, end switches and travel stops.
-- Extend the lift strap to 72 mm and put the crank eye at 38 mm and 38.63°.
+- Extend the lift strap to 57 mm and put the crank eye at 35 mm and 39.86°.
   The phase follows the mounted assembly. The shorter radius keeps the eye
-  clear of the A rod by an estimated 4.23 mm.
+  clear of the A rod by an estimated 10.85 mm.
   Use M3×55 clamp screws with thin flange barrel nuts in the negative strap.
   Confirm 6 mm sleeves, flange height ≤1 mm, thread engagement, retention
   and tube crush. The 2 mm lines run at ±28.7 mm. Verify cable guards,
@@ -85,38 +84,53 @@ wiring are incomplete. No separate outboard pan bearing is assumed.
 
 ## Balance and adjustment
 
-The front pulley follows the nut. A fixed return directs the line down to
-the spring anchored 148 mm aft. Length is the sum of the incoming tangent,
-both wraps, the common tangent and the drop to the foot, less the line
-length. The initial tension is 8 N and the line goes slack below free length.
-The force model assumes frictionless pulleys and rigid supports.
+The front pulley follows the nut. The fixed return directs the line
+down to the spring. The incoming tangent, two wraps, common tangent and
+drop to the foot less the working line length give the eye separation.
+Below free length the line goes slack. The model assumes rigid supports
+and frictionless pulleys. Values below exclude the fit-only tendon bank.
 
-| Model target | Lift | Crank |
+| One music-wire extension spring per axis | [Lift LE125JK09M](https://www.leespring.com/node/265701) | [Crank LE093G11M](https://www.leespring.com/node/263321) |
 |---|---:|---:|
-| Rate in N/mm | 1.0050 | 1.3148 |
-| Free eye separation in mm | 90 | 100 |
-| Working cable length in mm | 455.05 | 530.28 |
-| Peak pull over working range in N | 208 | 145 |
-| Peak raising thrust in N | 113 | 83 |
-| Peak motor torque at 50% efficiency in N·m | 0.287 | 0.212 |
-| Peak unloaded error at datum in N·m | <0.08 | <0.74 |
-| Best fit at 199 mm relative to gravity | 119% | 166% |
+| Lee Spring OD × free length, mm | 28.58 × 177.8 | 19.05 × 152.4 |
+| Rate, N/mm | 1.559 | 1.349 |
+| Initial tension, N | 24.510 | 15.569 |
+| Catalog maximum length, mm | 332.16 | 272.80 |
+| Catalog maximum load, N | 265.11 | 177.93 |
+| Nominal working line, mm | 421 | 504.5 |
+| Guide heights, mm | 130–160 | 130–199 |
+| Modeled eye separation, mm | 219.9–321.1 | 158.4–251.9 |
+| Modeled pull, N | 90.2–247.9 | 23.7–149.7 |
+| Peak raising thrust, N | 88 | 83 |
+| Peak motor torque at 50% efficiency, N·m | 0.224 | 0.211 |
+| Peak unloaded error at datum, N·m | 0.393 | 0.624 |
+| Best fit at maximum height relative to gravity | 109% | 164% |
 
-These estimates use the claw arm without the bank load or mockup servos.
-The crank's 166% fit averages over angle. See the benchmark for residuals.
-The [earlier curves](vertical-balance.plot.json) predate servo removal.
+The lift spring would apply too much initial force at the crank's short
+setting. The crank spring cannot supply the lift load. Two parallel
+[LEM200HB04M](https://www.leespring.com/node/274201) springs nearly match
+the earlier 1.005 N/mm target but give only 214 N combined catalog capacity
+and need a spreader for two Ø22 bodies. Separate single springs keep the
+anchors in their existing lanes. See the [crank study](../BENCHMARK.md#crank-spring-sizing)
+for adjustment under load. The nominal crank offers 1.42–2.43 N·m with
+the forearm horizontal. Unloaded demand there is 1.74 N·m.
 
-The [crank sizing study](../BENCHMARK.md#crank-spring-sizing) trades passive
-balance for more adjustment under load. With the forearm horizontal, the
-crank spring supplies 1.31–2.41 N·m. Empty balance needs 1.76 N·m, near
-165 mm guide height. At some downward angles even the lowest setting
-overcompensates, so the motor has to push back. Moving the guide takes
-time after a pickup or release. More steady torque margin alone does
-not establish faster settling or better disturbance rejection.
+**Allow line adjustment before ordering fixed terminations.** At the short
+free-length tolerance (−2.36 / −3.05 mm) and +10% rate, nominal initial
+tension gives 274.3 / 167.7 N. The lift exceeds its rating. In that case,
+15.4 mm extra working line restores nominal peak lift force. Reserve at
+least 16 mm of adjustable length plus termination stock. The actual
+correction depends on the measured spring. Use the measured free length,
+initial tension and rate with `balance.cable_allowance`, check both stops,
+and rerun the balance sweep with the measured values. A longer cable
+reduces assistance throughout travel. Check minimum tension at the low
+stop and clearance for the termination at the return. Only 7.4 mm remains
+above the nominal lift eye. Keep the adjuster outside the sheave path.
 
-Guide heights are
-130–199 mm above the pivot. The 8 mm lead and 300 rpm command ceiling
-give at most 40 mm/s, at least 1.73 seconds end to end.
+These are static catalog limits. Obtain cyclic travel and hook ratings,
+confirm tolerances and check spring containment before operating. Check
+the drive and support loads after any substitution. The 8 mm lead and
+300 rpm ceiling give at most 40 mm/s, at least 0.75 and 1.73 s end to end.
 
 The [catalog](../src/robot/arm/catalog.toml) uses an **estimated** stepper
 curve of 0.45 N·m at stall, 0.25 N·m at 300 rpm and zero at 600 rpm.
@@ -128,18 +142,9 @@ assumes the guide stays put on overload and omits acceleration, lost
 steps and uncontrolled backdrive. Verify the curve with the actual
 motor, driver, supply and screw before relying on these figures.
 
-The peak crank raising torque slightly exceeds the 300 rpm estimate.
-The model slows the screw to about 289 rpm there. The crank spring spans
-104–201 mm eye to eye. Its minimum extension leaves only about 4 mm
-before slack, including all cable and termination tolerances. Verify that
-a spring within the assumed 12 mm diameter and 40 g mass can sustain the
-stroke and peak load.
-
-Peak lift return moment about the
-rear web edge is about 77 N·m. The lift spring reaches about 290 mm long
-in a 12 mm envelope. Confirm allowable extension, fatigue, preload and
-hook strength before committing to this arrangement. The assisting moments
-are independent. A payload does not scale them equally.
+Peak estimated lift return moment about the rear web edge is 76 N·m.
+Spring masses of 220 and 95 g are estimates. Verify frame stiffness
+and pan inertia with purchased parts.
 
 CAD shows zero-angle hardware envelopes. The straight assembly reference
 is outside elbow travel, so use the simulator for working poses. The
@@ -209,7 +214,7 @@ encloses all hand orientations through the guide transition. At 154° and
 beyond, the hand and yoke checks against the base assume the [guided
 pose](roll.md#close-in-work). Pan rotates the linkage and frame together.
 Sampled gaps include 6.12 mm from the rods to the deck,
-1.44 mm from cheek to spring and just 1.3 mm axially at a barrel flange.
+3.17 mm from cheek to spring and just 1.3 mm axially at a barrel flange.
 The tests intersect cut meshes on either side of each metal stop.
 These checks omit tolerances, cable sag, fastener detail, deflection,
 environment contact and general self-collision. Recheck with purchased parts.

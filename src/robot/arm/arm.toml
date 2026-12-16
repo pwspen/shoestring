@@ -22,9 +22,9 @@ bracket = 0.0264  # tube end to the pivot axis at an ear or yoke hub
 clamp = 0.054  # a hub's reach into the tube: spacers, three bolts 18 mm apart
 socket = 0.074  # elbow axis to the forearm tube's start: front hub register ends here
 lift_anchor = 0.042  # forward tube bolt, datum for the original ideal balance calculation
-anchor = 0.038  # crank spring radius
-anchor_angle = 38.63  # degrees above forearm for the crank balance attachment
-post = 0.135  # starting pulley height above the pivot for both slides
+anchor = 0.035  # crank spring radius
+anchor_angle = 39.86  # degrees above forearm for the crank balance attachment
+post = 0.13  # starting pulley height above the pivot for both slides
 sheet = "al6061"  # every flat part, 1/4 in
 web_sheet = "al6061_4mm"
 bend_sheet = "al5052"  # the turret U, 3/16 in
@@ -39,6 +39,7 @@ roll_shims = [0.001, 0.001] # nominal. Select to actual endplay
 roll_tie = 0.026 # off axis
 roll_pack = 0.010 # spring cassette allocation behind rear flange, provisional
 roll_relief = 0.031 # central clearance through pulley and compliant annulus, fit envelope
+roll_stub = false # 8 mm stock output option requires bank disabled
 roll_stop = 12 # output deflection degrees
 roll_efficiency = 0.9 # belt and bearings, estimate
 servo_reserve = 0.009 # radial and proximal extra over rolled boxes, provisional drums and wiring
@@ -218,7 +219,7 @@ ratio = 2
 series = true
 
 [balance] # Rotating frame. Verify all stock envelopes before ordering.
-lift_eye = 0.072 # extend the +y strap past the journal plate
+lift_eye = 0.057 # extend the +y strap past the journal plate
 rear = 0.096 # screw setback
 guide_offset = 0.032 # behind screw
 washer = 0.001 # under each pan screw head
@@ -229,39 +230,31 @@ trim_deadband = 0.10 # N·m, ignore small residuals
 trim_slope = 2.0 # N·m/m, minimum useful change in assistance per guide travel
 pulley = 0.010 # pitch radius, centre one radius behind pivot line
 cable_radius = 0.001
-spring_back = 0.148 # spring centre behind shoulder, bolted to the pan plate
+spring_back = 0.160 # spring centre behind shoulder, bolted to the pan plate
 eye_height = 0.010 # lower eye above plate
-return_height = 0.260 # fixed rear sheave centre above shoulder
+return_height = 0.270 # fixed rear sheave centre above shoulder
 support_gap = 0.010 # rear web edge aft of spring
 screw_length = 0.250 # buy short or shorten the free end
 beam_depth = 0.020
 rail_ties = [0.110, 0.214] # outside the moving cheek travel
 beam_width = 0.010
 carriage_mass = 0.14 # kg each incl. travelling beam and front pulley, estimate
-spring_mass = 0.040 # kg each at the plate, approximate for pan inertia
-
-# Spring targets, not vendor ratings. Lengths include end fittings.
-crank_reference = [438.26, 0.45667] # low-rate baseline (N/m) and cable (m), benchmark only
+crank_reference = [496.61, 0.4464] # least-squares fit at the datum, benchmark only
+lift_reference = [1343.41, 0.406895]
 
 [balance.lift]
 lane = 0.0287
 minimum = 0.130
-maximum = 0.199
-rate = 1005.0 # N/m
-initial = 8 # N initial tension at free length
-free = 0.090
-cable = 0.45505
-outer = 0.012
+maximum = 0.160 # keep peak extension below stock rating
+part = "LE125JK09M"
+cable = 0.421
 
 [balance.crank]
 lane = -0.0287
 minimum = 0.130
 maximum = 0.199
-rate = 1314.8 # higher adjustment range, verify spring stock and fatigue
-initial = 8
-free = 0.100
-cable = 0.53028 # retain about 4 mm minimum extension at the low stop
-outer = 0.012
+part = "LE093G11M"
+cable = 0.5045
 
 [stops] # radii and phases of the metal contact faces, estimates
 pan = [0.052, 0.078]

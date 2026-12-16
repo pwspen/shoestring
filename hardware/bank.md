@@ -213,10 +213,10 @@ tolerances before ordering.
    Check access for the six M4 × 10 flange screws with the cartridges off.
 
 The foremost magnet face at full stroke is 72.5 mm behind the pivot,
-5.49 mm clear of the fork. The flange clears by 17.99 mm. The rod check
+1.70 mm clear of the fork hardware. The flange clears by 14.20 mm. The rod check
 uses cylinders up to 10 mm long with radius 68 mm + 0.30 × Z at the far
 end, capped at 81 mm. This leaves 5.93 mm at the rods. The full Ø162 × 140
-mm cylinder leaves 21.31 mm at the balance hardware. Check deflection,
+mm cylinder leaves 7.26 mm at the balance hardware. Check deflection,
 leads and tolerance accumulation. The 0.5 mm radial gap around the spigot
 needs a concentric drive and a way to transfer spring torque to the output.
 That coupling, the hollow tendon path and clamp bending capacity remain
@@ -278,11 +278,19 @@ installation would need a new load path and routing to the roll axis.
    and idler losses with known loads in both directions.
    Verify drag at low loads before considering higher loads or full assembly.
 
-The spring candidate is [Ashfield S.315](https://www.ashfield-springs.com/shop/compression-springs-11-20mm),
-15.9 OD, 50.8 free, 20.3 solid, 4.51 N/mm. The model compresses it 2–22 mm.
-That gives a minimum spring length of 28.8 mm and about 9 N preload. Below
-preload or against a stop, the Hall position cannot resolve tension. Confirm
-the allowable working deflection, end conditions and fatigue life separately.
+Each station uses one [Lee Spring LC072H07M](https://www.leespring.com/node/370421)
+compression spring. The 0.600 inch OD fits a nominal ⅝ inch hole. Free
+length is 50.8 mm, solid height 23.85 mm and rate 4.553 N/mm. The 11.58 mm
+ID clears the Ø10.8 seat stop by 0.39 mm radially and the Ø7.9375 rail by
+1.82 mm. Check concentricity and spring bow under load.
+
+Compression of 2–22 mm gives a nominal 9.1–100.2 N axial range and
+4.95 mm above solid at the hard stop. The ±1.58 mm free-length tolerance
+can consume most of the preload. Measure the relaxed and loaded stops for
+each cartridge and calibrate each spring. Below preload and against a stop
+the Hall position cannot resolve tension. Verify allowable cyclic deflection
+and end seating separately. These six springs stay outside purchase counts
+while the bank is a fit reference.
 
 Do not power or load these prints as an assembled drive. The gearcase is a
 45.2 × 24.7 × 35 envelope with estimated 12.35 mm shaft setback. Verify the

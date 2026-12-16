@@ -174,6 +174,8 @@ def retune(arm: Arm, original: Arm) -> tuple[balance.Slide, balance.Slide]:
     lift, x, z = parts.gravity_moments(arm, mounted=True)
     l0, x0, z0 = parts.gravity_moments(original, mounted=True)
     slides = balance.slides(original)
+    rate, cable = original.balance.lift_reference
+    slides[0].spring = replace(slides[0].spring, study_rate=rate, cable=cable)
     slides[1].phase = math.atan2(z, x)
     for slide, scale in zip(
         slides, (lift / l0, math.hypot(x, z) / math.hypot(x0, z0)), strict=True
@@ -181,7 +183,9 @@ def retune(arm: Arm, original: Arm) -> tuple[balance.Slide, balance.Slide]:
         s = slide.spring
         # Scale force at every cable run while retaining the original initial tension.
         slide.spring = replace(
-            s, rate=s.rate * scale, cable=s.cable + (1 / scale - 1) * s.initial / s.rate
+            s,
+            study_rate=s.rate * scale,
+            cable=s.cable + (1 / scale - 1) * s.initial / s.rate,
         )
     return slides
 

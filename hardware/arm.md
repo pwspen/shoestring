@@ -183,7 +183,7 @@ files, the bill of materials, the simulator and the tools' figures.
 
 Standard stock: 1.5 × 0.035 in 6061 tube, 5/16 × 0.065 in 6061-T6 tube for
 the elbow rods, 2 mm UHMWPE, 625 and 688 bearings (one 16 mm seat) plus one
-6808 and two flanged roll blocks, M3 and M4 socket screws, shoulder bolts
+6808, two 626s and two flanged roll blocks, M3 and M4 socket screws, shoulder bolts
 with 5 and 6 mm shoulders, a ground Ø12 shaft, aluminium spacers and M6 hex standoffs
 with countersunk M6 screws, M6 fork through-bolts pending verification,
 POS6 steel male ends in both hands, 1/4 in 6061-T6 sheet for flat parts,
@@ -215,7 +215,7 @@ crank. The negative crank plate also has
   Use the [support sleeves and fit check](#tube-clamp-fit) below.
 - **Shoulder clamp.** Use the shoulder jig at the rear cut face. Drill
   9, 57 and 75 mm from the end (−24, +24 and +42 mm from the axis).
-  The +y strap extends to the 72 mm lift eye. Three M3 × 55 bolts
+  The +y strap extends to the 57 mm lift eye. Three M3 × 55 bolts
   engage low flange barrel nuts in the −y strap to clear the crank cable.
   Verify the nut dimensions against [balance.md](balance.md).
 - **Shoulder hub.** Bolt the plate to the lift motor first. From plate
@@ -403,7 +403,7 @@ and the effect of guide position.
 
 The [adjustable balance frame](balance.md) is included in the CAD, BOM
 and simulation. At neutral wrist the mounted lift moment is approximately
-10.93 cos(lift) N·m. The crank needs 1.96 cos(φ) − 2.07 sin(φ) N·m for
+10.07 cos(lift) N·m. The crank needs 1.74 cos(φ) − 1.45 sin(φ) N·m for
 forearm elevation φ. See `parts.gravity_moments(arm, mounted=True)`.
 The unaided peak lift moment exceeds the continuous rating.
 

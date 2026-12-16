@@ -15,7 +15,7 @@ from collections import Counter
 from itertools import chain
 from pathlib import Path
 
-from robot.arm import catalog, cut_jig, hubs, parts, sheet
+from robot.arm import balance, catalog, cut_jig, hubs, parts, sheet
 from robot.arm.spec import Arm, Vec
 
 BASE = parts.WORLD  # the grounded plate the turret pans on
@@ -377,7 +377,7 @@ def bom(arm: Arm) -> str:
             [
                 (
                     f"**HOLD rear tendon bank.** {b.count} STS3215 stations, Ø{b.diameter * MM:g} × {b.length * MM:g} mm. "
-                    f"Drum pitches in order (mm) {diameters}."
+                    f"Drum pitches in order (mm) {diameters}. Trial only, {b.count} × Lee Spring {catalog.load().bank_spring.part}."
                 ),
                 "Fit reference only. See the bank fit report for trial fasteners and inertia. Verify the rear hub flange, annular drive and blocked tendon path before ordering. Excluded from purchase quantities and dynamics. See hardware/bank.md.",
                 "",
@@ -385,6 +385,32 @@ def bom(arm: Arm) -> str:
         )
     lines += [
         "**HOLD frame and stop fabrication.** Verify interfaces, spring ratings, clearances and impact loads in hardware/balance.md before ordering.",
+        "",
+        "## Balance spring screen",
+        "",
+        "Static estimates. High pull uses short free length and high rate at nominal initial tension with the unadjusted cable. For an overload, extra line returns the peak to nominal. Measure each spring and adjust the cable and stops before use. Confirm hook clearance and fatigue life.",
+        "",
+        "| Lee Spring | Guides (mm) | Eye spacing (mm) | Pull (N) | High pull (N) | Extra line (mm) | Catalog max (mm / N) |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for spring, low, high in balance.stock_ranges(arm):
+        stock = spring.stock
+        corner = stock.high_pull(high.length)
+        extra = balance.cable_allowance(
+            spring,
+            low,
+            high,
+            free=stock.free - stock.free_tolerance,
+            initial=stock.initial,
+            rate=stock.rate + stock.rate_tolerance,
+        )
+        warning = " **OVER LIMIT**" if corner > stock.max_load else ""
+        lines.append(
+            f"| {spring.part} | {spring.minimum * MM:g}–{spring.maximum * MM:g} | "
+            f"{low.length * MM:.1f}–{high.length * MM:.1f} | {low.tension:.1f}–{high.tension:.1f} | "
+            f"{corner:.1f}{warning} | {extra * MM:.2f} | {stock.max_length * MM:g} / {stock.max_load:g} |"
+        )
+    lines += [
         "",
         "## Sheet parts (SendCutSend)",
         "",

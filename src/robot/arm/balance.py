@@ -203,3 +203,52 @@ def slides(arm: Arm) -> tuple[Slide, Slide]:
     return make(b.lift, b.lift_eye, 0), make(
         b.crank, g.anchor, math.radians(g.anchor_angle)
     )
+
+
+def cable_allowance(
+    spring: Spring, low: Pull, high: Pull, *, free: float, initial: float, rate: float
+) -> float:
+    """Extra working line for a measured stiff spring, in metres.
+
+    If a catalog maximum would be exceeded, trim back to nominal peak
+    force. Otherwise preserve line length and available preload.
+    """
+    stock = spring.stock
+    limit = min(stock.max_load, high.tension)
+    if rate <= 0 or not 0 <= initial < limit or free <= 0:
+        raise SpecError("invalid measured spring curve")
+    peak = initial + rate * (high.length - free)
+    if high.length <= stock.max_length and peak <= stock.max_load:
+        longest = high.length
+    else:
+        longest = min(stock.max_length, free + (limit - initial) / rate)
+    extra = max(0.0, high.length - longest)
+    if low.tension <= 0 or low.length - extra <= free:
+        raise SpecError("insufficient spring travel to maintain preload")
+    return extra
+
+
+def stock_ranges(arm: Arm):
+    """Screen the installed springs over travel, independent of slide control.
+
+    Cable run increases with height. Include both endpoints and the two
+    vertical eye positions where the moment arm vanishes.
+    """
+    lift = arm.joints[arm.index["shoulder_lift"]].range
+    crank = (
+        arm.drive.crank_min,
+        lift[1] - arm.joints[arm.index["elbow_flex"]].range[0],
+    )
+    for slide, limits in zip(slides(arm), (lift, crank), strict=True):
+        lo, hi = map(math.radians, limits)
+        angles = [lo, hi]
+        for vertical in (-math.pi / 2, math.pi / 2):
+            angle = vertical - slide.phase
+            if lo < angle < hi:
+                angles.append(angle)
+        pulls = [slide.pull(q, h) for q in angles for h in slide.limits]
+        yield (
+            slide.spring,
+            min(pulls, key=lambda p: p.length),
+            max(pulls, key=lambda p: p.length),
+        )

@@ -214,6 +214,7 @@ class General:
     roll_tie: float
     roll_pack: float
     roll_relief: float
+    roll_stub: bool
     roll_stop: float
     roll_efficiency: float
     servo_reserve: float
@@ -248,11 +249,31 @@ class Spring:
     lane: float
     minimum: float
     maximum: float
-    rate: float
-    initial: float
-    free: float
+    part: str
     cable: float
-    outer: float
+    study_rate: float | None = None
+
+    @functools.cached_property
+    def stock(self):
+        from robot.arm import catalog
+
+        return catalog.load().extensions[self.part]
+
+    @property
+    def rate(self):
+        return self.stock.rate if self.study_rate is None else self.study_rate
+
+    @property
+    def initial(self):
+        return self.stock.initial
+
+    @property
+    def free(self):
+        return self.stock.free
+
+    @property
+    def outer(self):
+        return self.stock.outer
 
 
 @dataclass(frozen=True)
@@ -277,8 +298,8 @@ class Balance:
     rail_ties: tuple[float, float]
     beam_width: float
     carriage_mass: float
-    spring_mass: float
     crank_reference: tuple[float, float]
+    lift_reference: tuple[float, float]
     lift: Spring
     crank: Spring
 
@@ -426,6 +447,8 @@ class Arm:
     joints: tuple[Joint, ...]
 
     def __post_init__(self) -> None:
+        if self.arm.roll_stub and self.bank.enabled:
+            raise SpecError("stock roll stub blocks the bank flange")
         names = [joint.name for joint in self.joints]
         if len(set(names)) != len(names):
             raise SpecError("joint names repeat")

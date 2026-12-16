@@ -69,7 +69,7 @@ class BalanceTest(unittest.TestCase):
     def test_load_envelope_and_residual_at_datum(self):
         shoulder, x, z = parts.gravity_moments(ARM, mounted=True)
         for slide, low, high, peak in zip(
-            balance.slides(ARM), (-29, -98), (108, 93), (235, 177), strict=True
+            balance.slides(ARM), (-29, -98), (108, 93), (250, 155), strict=True
         ):
             for degree in range(low, high + 1):
                 q = math.radians(degree)
@@ -79,7 +79,7 @@ class BalanceTest(unittest.TestCase):
                     else x * math.cos(q) - z * math.sin(q)
                 )
                 self.assertAlmostEqual(
-                    slide.pull(q).torque, expected, delta=0.08 if low == -29 else 0.87
+                    slide.pull(q).torque, expected, delta=0.40 if low == -29 else 0.63
                 )
             for height in slide.limits:
                 slide.height = height
@@ -87,6 +87,8 @@ class BalanceTest(unittest.TestCase):
                     p = slide.pull(math.radians(degree))
                     self.assertGreater(p.tension, 0)
                     self.assertLess(p.tension, peak)
+                    self.assertLess(p.tension, slide.spring.stock.max_load)
+                    self.assertLess(p.length, slide.spring.stock.max_length)
                     self.assertGreater(p.transfer, p.tangent)
                     self.assertLess(
                         slide.bottom + p.length,
@@ -98,11 +100,11 @@ class BalanceTest(unittest.TestCase):
         # The shortest cable run is directly above the pivot at minimum height.
         shortest = crank.pull(math.pi / 2 - crank.phase, crank.limits[0])
         self.assertAlmostEqual(
-            shortest.length - crank.spring.free, 0.00408, delta=0.00001
+            shortest.length - crank.spring.free, 0.00601, delta=0.00001
         )
-        self.assertGreater(shortest.tension, 13.3)
+        self.assertGreater(shortest.tension, 23.6)
         _, demand, _ = parts.gravity_moments(ARM, mounted=True)
-        self.assertLess(crank.pull(0).torque, demand - 0.39)
+        self.assertLess(crank.pull(0).torque, demand - 0.21)
         for _ in range(200):
             crank.trim(0.01, 0, 0, demand - crank.pull(0).torque)
             crank.advance(0.01, 0)
@@ -110,6 +112,38 @@ class BalanceTest(unittest.TestCase):
             crank.pull(0).torque, demand, delta=crank.frame.trim_deadband
         )
         self.assertGreater(crank.pull(0, crank.limits[1]).torque, demand + 0.65)
+
+    def test_stock_tolerances_and_cable_adjustment(self):
+        for s, low, high in balance.stock_ranges(ARM):
+            stock = s.stock
+            self.assertGreater(low.length, stock.free + stock.free_tolerance)
+            self.assertLess(high.length, stock.max_length)
+            self.assertLess(high.tension, stock.max_load)
+            if s == ARM.balance.lift:
+                self.assertGreater(stock.high_pull(high.length), stock.max_load)
+            for sign in (-1, 1):
+                free = stock.free + sign * stock.free_tolerance
+                rate = stock.rate + stock.rate_tolerance
+                extra = balance.cable_allowance(
+                    s, low, high, free=free, initial=stock.initial, rate=rate
+                )
+                self.assertLess(extra, 0.016)
+                self.assertGreater(low.length - extra, free)
+                peak = stock.initial + rate * (high.length - free - extra)
+                self.assertLess(peak, stock.max_load)
+                if s == ARM.balance.lift:
+                    self.assertAlmostEqual(peak, high.tension)
+                else:
+                    self.assertEqual(extra, 0)
+            with self.assertRaisesRegex(spec.SpecError, "maintain preload"):
+                balance.cable_allowance(
+                    s,
+                    low,
+                    high,
+                    free=low.length,
+                    initial=stock.initial,
+                    rate=stock.rate,
+                )
 
     def test_fixed_eyes_and_travel(self):
         mount = hubs.balance_mount(ARM)
@@ -143,7 +177,9 @@ class BalanceTest(unittest.TestCase):
         slide.advance(0.01, -0.5)
         self.assertAlmostEqual(slide.rpm, 300)
         self.assertFalse(slide.limited)
-        slide.height = 0.195
+        # Use a weaker motor curve to exercise limiting within rated travel.
+        slide.drive = replace(drive, torque_curve=((0, 0.30), (300, 0.12), (600, 0)))
+        slide.height = slide.limits[1] - 0.004
         slide.advance(0.01, -0.5)
         self.assertTrue(slide.limited)
         self.assertTrue(0 < slide.rpm < 300)
@@ -180,7 +216,7 @@ class BalanceTest(unittest.TestCase):
 
     def test_trim_tracks_load_and_releases_on_unloading(self):
         for slide, angle in zip(balance.slides(ARM), (0, -1), strict=True):
-            for wanted in (0.18, ARM.arm.post):
+            for wanted in (slide.limits[1] - 0.005, ARM.arm.post):
                 load = slide.pull(angle, wanted).torque
                 for _ in range(250):
                     effort = load - slide.pull(angle).torque
@@ -198,8 +234,8 @@ class BalanceTest(unittest.TestCase):
             balance.slides(ARM),
             (-29, -98),
             (108, 93),
-            (1.186, 1.660),
-            (0.57, 0.84),
+            (1.090, 1.643),
+            (0.61, 0.53),
             strict=True,
         ):
             slide.height = slide.limits[1]
@@ -228,7 +264,11 @@ class BalanceTest(unittest.TestCase):
             parts=tuple(replace(p, at=(0.275, *p.at[1:])) for p in ARM.rear.mockups),
         )
         hub = replace(ARM.links["elbow_hub"], end=(0, 0, 0.06))
-        old = replace(ARM, links=ARM.links | {"forearm": far, "elbow_hub": hub})
+        old = replace(
+            ARM,
+            balance=replace(ARM.balance, lift=replace(ARM.balance.lift, maximum=0.199)),
+            links=ARM.links | {"forearm": far, "elbow_hub": hub},
+        )
         self.assertLess(clearance.roll_balance_gaps(old)["lift diagonal"], 0)
 
     def test_lowered_tab_keeps_the_existing_hardware_floor(self):

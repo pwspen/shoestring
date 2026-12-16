@@ -8,7 +8,7 @@ The same saddle below the axis would overlap the upper-arm envelope by
 15.18 mm. Check connector access, belt support and the free length of
 this projecting plate before loading.
 
-The fork with drive weighs an estimated 839 g. The saddle reaches 185.1 mm
+The fork with drive weighs an estimated 872 g. The saddle reaches 185.1 mm
 above the pivot. The rotating [bank](bank.md) is bounded at 171 mm.
 The [balance](balance.md) remains essential even for unloaded holds.
 
@@ -85,13 +85,31 @@ pulley-to-hub motion. At a 16 mm lever, the linearised pair needs about
 47 N/mm each, 3.35 mm one-way travel and at least 157 N preload each.
 Check coil bind, spring life and preload friction on a bench fixture.
 
-**Packaging only.** The pulley cylinders, straight belt tangents and
-10 mm spring pack bound the intended parts. No qualified stock pulley,
-floating support, spline adapter, belt tension adjustment, spring cage,
-stop or magnet mounting has been found for this envelope. The pack may
-need more space. Support the pinion independently of the servo spline.
-CAD omits some screws, shims, wiring and pads. Verify the purchased parts
-and rerun the sweep before releasing any plates.
+### Stock transmission candidates
+
+- One [B&B 24-3M09M6FA6](https://www.bbman.com/catalog/product/24-3m09m6fa6)
+  flanged pinion, Ø6 finished bore, 12.8 face and Ø26 flange.
+- One [B&B 222-3M-09](https://www.bbman.com/catalog/product/222-3m-09)
+  HTD belt, 74 teeth, 9 wide. Keep the pitch family matched.
+- The C047's matching horn drives a Ø6 round shaft via a coupling.
+  Two 626 bearings (6 × 19 × 6) carry belt load in an outboard carrier.
+  CAD reserves a 36 mm shaft, both bearings and an estimated 8 mm hub
+  depth. Verify the actual hub, shaft retention and set-screw grip.
+  Only 6.5 mm separates the servo case from the pinion flange. Check the
+  spline projection, coupling and connectors before designing the carrier.
+- The default bank needs an annular 48T output with Ø31 clearance.
+  Even with the bank hidden, keep that envelope for mass comparisons.
+  For a bare-arm study only, set `[bank] enabled = false` and
+  `[arm] roll_stub = true` to try the [B&B 48-3M09M6A8](https://www.bbman.com/catalog/product/48-3m09m6a8)
+  with Ø8 finished bore and 12.7 face on its own floating stub.
+  It cannot pass the bank spigot or fit directly over the Ø12 roll shaft.
+
+**Hold fabrication.** Check the carrier-to-fork attachment, coupling,
+axial retention, bearing loads and belt tension adjustment. The 10 mm
+spring cassette, stops and sensor are envelopes. The coupling, carrier
+and output bearing are absent from the mass model. Rerun the sweep with
+these parts before cutting plates. The ground shaft and hubs still carry
+the forearm bending moment.
 
 ## Close-in work
 
@@ -100,10 +118,10 @@ Keep the 523 mm wrist station. Cut one continuous 422.6 mm tube starting
 The rear bank has its own [full-roll clearance check](bank.md#attachment-and-access).
 
 With the 530 mm upper link the full rear cylinder clears the horizontal
-balance return axle by 29.94 mm. The closest balance hardware is 21.31 mm
+balance return axle by 19.73 mm. The closest balance hardware is 7.26 mm
 away. The [tapered bank screen](bank.md#attachment-and-access)
 leaves 5.93 mm at the rods. The returning tube clears the shoulder by
-27.55 mm, the frame by 6.78 mm and the guided hand clears the pan by
+23.80 mm, the frame by 3.03 mm and the guided hand clears the pan by
 5.99 mm. These bounds exclude wiring, deflection and fabrication errors.
 
 The two-finger claw can reach a vertical closed grasp 143.3 mm from
@@ -143,7 +161,7 @@ tapered upper-arm ears and omit the same stop hardware. The comparison keeps its
 | Fixed height above pivot (mm) | 185.1 | 153.6 | 212.1 |
 | Ear length × height (mm) | 125 × 134 | 93 × 165 | 93 × 165 |
 | Both moving ears (g) | 360 | 358 | 358 |
-| Fork assembly (g) | 839 | 749 | 749 |
+| Fork assembly (g) | 872 | 749 | 749 |
 | Drive to upper arm (mm) | 40.83 | 2.68 | 63.83 |
 | Drive to rod cross-sleeve (mm) | 5.80 | 3.30 | 18.67 |
 

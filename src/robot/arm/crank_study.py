@@ -19,11 +19,11 @@ class Trial:
 
 
 def reference(arm: spec.Arm) -> spec.Arm:
-    """Keep earlier comparisons anchored to the original datum-balanced pair."""
+    """Low-rate hypothetical crank fitted to the unloaded arm at the datum."""
     b = arm.balance
     rate, cable = b.crank_reference
     return replace(
-        arm, balance=replace(b, crank=replace(b.crank, rate=rate, cable=cable))
+        arm, balance=replace(b, crank=replace(b.crank, study_rate=rate, cable=cable))
     )
 
 
@@ -31,7 +31,7 @@ def variants(arm: spec.Arm):
     """Compare the specified spring with the previous one and isolated changes."""
     yield "Current", arm
     previous = reference(arm)
-    yield "Previous", previous
+    yield "Datum fit", previous
     g, b = previous.arm, previous.balance
     larger = replace(g, anchor=g.anchor * 1.25)
     yield "Longer eye", replace(previous, arm=larger)
@@ -43,7 +43,7 @@ def variants(arm: spec.Arm):
         "Rate only",
         replace(
             previous,
-            balance=replace(b, crank=replace(b.crank, rate=b.crank.rate * 1.5)),
+            balance=replace(b, crank=replace(b.crank, study_rate=b.crank.rate * 1.5)),
         ),
     )
     yield (

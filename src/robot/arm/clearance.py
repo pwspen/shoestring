@@ -651,12 +651,7 @@ def balance_gaps(arm: Arm, step: float = 1.0) -> dict[str, float]:
             )
         # Place the narrow towers in the same transverse gap as the lines.
         # Only the motor boxes at the foot extend into the rod planes.
-        width = (
-            max(
-                slide.spring.outer, b.beam_width, drive.guide_width, drive.diameter, L.t
-            )
-            / 2
-        )
+        width = max(b.beam_width, drive.guide_width, drive.diameter, L.t) / 2
         cheek = hubs.carriage(arm, slide.spring.lane, 0)
         inside = abs(cheek.centre[1]) - cheek.size[1] / 2
         gaps[name + " cheek to tube"] = inside - L.outer
@@ -698,12 +693,46 @@ def balance_gaps(arm: Arm, step: float = 1.0) -> dict[str, float]:
             )
         angles, indices = np.unique(q, return_inverse=True)
         slide.height = slide.limits[1]
-        gaps[name + " spring to return"] = (
-            b.return_height
-            - slide.bottom
-            - b.pulley
-            - max(slide.pull(angle).length for angle in angles)
-        )
+        # The wider coils sit aft of the moving tower. Bound the vertical
+        # segment up to its highest eye at each pose, including all lower
+        # slide positions. Project onto the upper arm's in-plane normal.
+        top = slide.bottom + np.array([slide.pull(angle).length for angle in angles])
+        gaps[name + " spring to return"] = b.return_height - b.pulley - top.max()
+        normal = np.exp(-1j * lift)
+        low = complex(-b.spring_back, slide.bottom)
+        high = -b.spring_back + 1j * top[indices]
+        near, far = (low * normal).imag, (high * normal).imag
+
+        for member, axis, transverse, radius, overhang in (
+            ("tube", 0j, 0, L.outer, -L.shoulder.start),
+            ("A rod", complex(*d.pins[0]) * rotation, abs(L.rod_y), d.rod[0] / 2, 0),
+        ):
+            # Enclose the vertical segment by a rectangle in link coordinates.
+            offset = (axis * normal).imag
+            distance = np.maximum(
+                0,
+                np.maximum(
+                    np.minimum(near, far) - offset, offset - np.maximum(near, far)
+                ),
+            )
+            behind = np.maximum(
+                0,
+                (axis * normal).real
+                - overhang
+                - np.maximum((low * normal).real, (high * normal).real),
+            )
+            left = axis.real + np.minimum(
+                -overhang * normal.real, arm.links["upper_arm"].length * normal.real
+            )
+            separation = np.maximum(
+                np.hypot(distance, behind), left + b.spring_back
+            ).min()
+            gaps[f"{name} spring to {member}"] = (
+                np.hypot(separation, lane - transverse)
+                - radius
+                - slide.spring.outer / 2
+            )
+
         bridge, plate = math.inf, math.inf
         for height in (*slide.limits, arm.arm.post):
             slide.height = height
@@ -1104,14 +1133,13 @@ def roll_balance_gaps(
             name = "" if component == "motor" else component + " "
             centre = elbow + location * direction
             side = 0 if component == "drive" else lane
-            if side >= radius:
-                gaps[name + label] = (side - radius) * 1000
-                continue
-            depth = math.sqrt(radius**2 - side**2)
+            # Even a small lateral gap can have a large independent
+            # separation in XZ. Use the full radius for that second bound.
+            depth = radius if side >= radius else math.sqrt(radius**2 - side**2)
             axes = [direction, 1j * direction, 1, 1j]
             if normal is not None:
                 axes.append(normal)
-            best = -math.inf
+            best = side - radius if side >= radius else -math.inf
             for axis in axes:
                 proj = direction * axis.conjugate()
                 extent = half * abs(proj.real) + depth * abs(proj.imag) + pad

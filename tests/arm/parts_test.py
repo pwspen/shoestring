@@ -68,8 +68,8 @@ class PartsTest(unittest.TestCase):
                     "fork_ear": 0.27,
                     "fork_ear_tapped": 0.27,
                     "ground": 0.7,
-                    "balance_plate": 0.43,
-                    "balance_web": 0.25,
+                    "balance_plate": 0.45,
+                    "balance_web": 0.30,
                 }.get(name, 0.2),
                 name,
             )
@@ -361,7 +361,7 @@ class PartsTest(unittest.TestCase):
             if p.startswith(("bolt", "shoulder", "bearing"))
         }
         self.assertEqual(
-            sizes, {"m3", "m4", "m6", "m6_csk", "s5", "s6", "625", "688", "6808"}
+            sizes, {"m3", "m4", "m6", "m6_csk", "s5", "s6", "625", "626", "688", "6808"}
         )
 
     def test_fork_through_bolts_and_cross_sleeves(self):
@@ -397,4 +397,4 @@ class PartsTest(unittest.TestCase):
         self.assertGreater(shoulder, ARM.motors["gim8108"].continuous)
         self.assertLess(shoulder, ARM.motors["gim8108"].peak)
         self.assertLess(elbow, ARM.motors["gim8108"].continuous)
-        self.assertTrue(math.isclose(shoulder, 9.859, abs_tol=0.01))
+        self.assertTrue(math.isclose(shoulder, 10.030, abs_tol=0.01))

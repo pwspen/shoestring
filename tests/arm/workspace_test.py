@@ -115,8 +115,8 @@ class WorkspaceTest(unittest.TestCase):
                 )
         lift, crank = self.slides
         self.assertLess(
-            workspace.travel(lift, np.radians(50))[0],
-            min(lift.pull(np.radians(50), h).torque for h in lift.limits),
+            workspace.travel(lift, np.radians(72))[0],
+            min(lift.pull(np.radians(72), h).torque for h in lift.limits),
         )
         self.assertLess(workspace.travel(crank, 1.5)[0], crank.pull(1.5).torque)
         weak = replace(

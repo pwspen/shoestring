@@ -5,7 +5,8 @@ Torques and sensitivities use the six drive outputs, including absolute crank
 elevation. Directional columns are +X, +Y, +Z, -X, -Y, -Z in the base frame.
 """
 
-from dataclasses import dataclass
+import math
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -54,11 +55,72 @@ class Performance:
     heat_loaded: np.ndarray
 
 
+@dataclass(frozen=True)
+class Assist:
+    """Reachable interval of signed spring torque for each drive in N·m."""
+
+    low: np.ndarray
+    high: np.ndarray
+
+    def effort(self, demand: np.ndarray) -> np.ndarray:
+        """Least absolute motor effort per axis for this particular load."""
+        return demand - np.clip(demand, self.low, self.high)
+
+    @classmethod
+    def fixed(cls, torque: np.ndarray) -> "Assist":
+        return cls(torque, torque)
+
+
+def travel(
+    slide: balance.Slide, angle: float, step: float = 0.002
+) -> tuple[float, float]:
+    """Sample both ways from datum, retaining interior and reversed extrema.
+
+    Follow only the connected taut range the screw can traverse under load.
+    Between samples the taut cable model is continuous, so the interval
+    includes every torque between the sampled minimum and maximum.
+    """
+    datum = slide.pull(angle)
+    if datum.tension <= 0:
+        raise ValueError("slack balance cable at datum")
+    low = high = datum.torque
+    stall = slide.drive.torque_curve[0][1]
+    for end in slide.limits:
+        delta = end - slide.height
+        count = math.ceil(abs(delta) / step)
+        # Only the sign of target minus height matters to shaft_torque.
+        # Keep the simulation slide untouched while following each direction.
+        moving = replace(slide, target=end)
+        if abs(moving.shaft_torque(datum)) >= stall:
+            continue
+        for i in range(1, count + 1):
+            pull = slide.pull(angle, slide.height + delta * i / count)
+            if pull.tension <= 0 or abs(moving.shaft_torque(pull)) >= stall:
+                break
+            low = min(low, pull.torque)
+            high = max(high, pull.torque)
+    return low, high
+
+
+def active(slides: tuple[balance.Slide, balance.Slide], pose: metrics.Pose) -> Assist:
+    low = np.zeros_like(pose.weight)
+    high = np.zeros_like(pose.weight)
+    for i, (slide, angle) in enumerate(
+        zip(slides, (pose.lift, pose.lift - pose.fold), strict=True), 1
+    ):
+        values = [travel(slide, q) for q in np.ravel(np.radians(angle))]
+        bounds = np.asarray(values).reshape((*low.shape[:-1], 2))
+        low[..., i], high[..., i] = bounds[..., 0], bounds[..., 1]
+    return Assist(low, high)
+
+
 @dataclass
 class Study:
     mask: GridMask
     mass: np.ndarray
     cases: dict[str, Performance]
+    fixed: np.ndarray
+    active: Assist
 
 
 def samples(
@@ -106,71 +168,80 @@ def samples(
     return GridMask(grid, reachable, valid), pose
 
 
-def ceilings(torque: np.ndarray, slope: np.ndarray, limits: np.ndarray):
-    """First positive crossing of ±limit from a feasible hold for each direction.
+def ceilings(demand: np.ndarray, slope: np.ndarray, limits: np.ndarray, assist: Assist):
+    """Intersect drive budgets for each direction, starting at a feasible hold.
 
-    Shape is samples × directions × drives. A negative sensitivity runs
-    toward the negative limit, even if the spring is already pulling back.
+    The positive crossing is at rated + high, the negative at -rated + low.
+    A fixed setting has equal upper and lower spring torque.
     """
-    room = limits - np.sign(slope) * torque[:, None, :]
+    edge = np.where(slope > 0, assist.high[..., None, :], assist.low[..., None, :])
+    room = limits - np.sign(slope) * (demand[..., None, :] - edge)
     bounds = np.divide(
         room, abs(slope), out=np.full_like(slope, np.inf), where=abs(slope) > 1e-12
     )
     limiting = np.argmin(bounds, axis=-1)
     maximum = np.min(bounds, axis=-1)
-    maximum[(abs(torque) > limits).any(axis=-1)] = np.nan
-    return maximum, limiting
+    feasible = (abs(assist.effort(demand)) <= limits).all(axis=-1, keepdims=True)
+    return np.where(feasible, maximum, np.nan), limiting
 
 
-def evaluate(
-    pose: metrics.Pose, arm: Arm, slides: tuple[balance.Slide, balance.Slide] | None
-) -> Performance:
-    """Capacity for a batch of poses, starting empty with all wrist joints held."""
-    joint = pose.weight.copy()
-    if slides:
-        assist = metrics.assistance(slides, pose.lift, pose.fold)
-        # The crank spring applies opposite moments in lift and relative fold.
-        joint[:, 1] -= assist[:, 1] + assist[:, 2]
-        joint[:, 2] += assist[:, 2]
-    torque = metrics.drives(joint)
+def evaluate(pose: metrics.Pose, arm: Arm, assist: Assist) -> Performance:
+    """Equilibrate for static loads. Freeze the empty trim before acceleration."""
+    demand = pose.hold()
+    empty = assist.effort(demand)
+    frozen = Assist.fixed(demand - empty)
     inverse = np.linalg.inv(pose.jacobian[:, :, :3])
+    # Drive-to-joint torque conversion is its own inverse.
+    joint = metrics.drives(empty)
     residual = np.linalg.norm((joint[:, :3, None] * inverse).sum(axis=1), axis=-1)
-    # Motor torque per N of tip force and per m/s² of prescribed tip acceleration.
-    # Retain the wrist reaction rows of M even though only the first three axes move.
+    # Include the reaction torques at the restrained wrist.
     force = metrics.drives(pose.jacobian)
     acceleration = metrics.drives((pose.inertia[:, :, :3] @ inverse).swapaxes(-2, -1))
-    slopes = np.concatenate((force, -force, acceleration, -acceleration), axis=1)
     rated, peak = np.array([parts.torque_limits(arm, j) for j in arm.joints[:-1]]).T
 
     def budget(limits):
-        maximum, limiting = ceilings(torque, slopes, limits)
+        maximum, limiting = ceilings(
+            demand, np.concatenate((force, -force), axis=1), limits, assist
+        )
+        accel, _ = ceilings(
+            demand,
+            np.concatenate((acceleration, -acceleration), axis=1),
+            limits,
+            frozen,
+        )
         return Budget(
-            (abs(torque) <= limits).all(axis=-1),
+            (abs(empty) <= limits).all(axis=-1),
             maximum[:, 2] / metrics.G,
             limiting[:, 2],
-            maximum[:, :6],
-            maximum[:, 6:],
+            maximum,
+            accel,
         )
 
     def heat(kg):
-        return np.max(((torque + kg * metrics.G * force[:, 2]) / rated) ** 2, axis=-1)
+        effort = assist.effort(pose.hold(kg))
+        return np.max((effort / rated) ** 2, axis=-1)
 
     return Performance(budget(rated), budget(peak), residual, heat(0), heat(1))
 
 
-def study(model: metrics.Assembly, base: Arm, grid: Grid = Grid()) -> dict[str, Study]:
+def study(model: metrics.Assembly, grid: Grid = Grid()) -> dict[str, Study]:
     arm = model.arm
-    slides = {
-        "No springs": None,
-        "As drawn": balance.slides(arm),
-        "Retuned": metrics.retune(arm, base),
-    }
+    slides = balance.slides(arm)
     result = {}
     for name, downward in (("Neutral", False), ("Downward", True)):
         mask, pose = samples(model, grid, downward)
+        fixed = metrics.assistance(slides, pose.lift, pose.fold)
+        adjustable = active(slides, pose)
+        modes = {
+            "Unassisted": Assist.fixed(np.zeros_like(fixed)),
+            "Fixed": Assist.fixed(fixed),
+            "Active": adjustable,
+        }
         result[name] = Study(
             mask,
             pose.apparent(),
-            {label: evaluate(pose, arm, pair) for label, pair in slides.items()},
+            {label: evaluate(pose, arm, mode) for label, mode in modes.items()},
+            fixed,
+            adjustable,
         )
     return result

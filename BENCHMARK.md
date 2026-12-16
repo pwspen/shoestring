@@ -2,15 +2,18 @@
 
 **Rear** is the [through-tube CAD study](hardware/elbow.md). **Standard** is the
 current simulation geometry. Both are estimates from the mounted, closed assembly.
-The rear study inherits the standard springs. A third calculation explores resizing
-them for the new mass distribution. None of our results are hardware ratings.
+The rear study inherits the standard springs. The [crank sizing study](#crank-spring-sizing)
+varies their geometry and rate separately. None of our results are hardware ratings.
 
 ## Payload workspace in metres
 
 ![Rated payload for both orientations and three spring configurations](hardware/workspace-rated.svg)
 
-Each column uses the same rear arm. Switching the springs off removes their
-torque and leaves their hardware in place. **Neutral** keeps the wrist straight.
+Each column uses the same rear arm. **Unassisted** removes the spring torques
+while retaining the hardware. **Fixed** holds both guides at their datum.
+**Active** assumes both guides can settle independently for each pose and
+load. This is an upper bound on what the [automatic controller](hardware/balance.md#automatic-adjustment-in-the-simulator)
+can achieve. **Neutral** keeps the wrist straight.
 **Downward** points the closed fingers vertically down at the sampled point.
 Both use elbow-up poses and zero roll. The arm is viewed from the side with
 forward distance and height measured from the base origin.
@@ -22,20 +25,20 @@ cells make these estimates sensitive to grid spacing. Brief values use the
 peak torque limits only. They say nothing about allowable duration.
 
 <!-- benchmark coverage -->
-| Hand | Springs | Budget | Empty | 0.5 kg | 1 kg | 1.5 kg | 2.5 kg |
-|---|---|---|---:|---:|---:|---:|---:|
-| Neutral | No springs | Rated | 0.4312 | 0.3568 | 0.0920 | 0.0096 | 0.0000 |
-| Neutral | No springs | Brief | 0.5104 | 0.5104 | 0.5104 | 0.5104 | 0.5080 |
-| Neutral | As drawn | Rated | 0.5104 | 0.5104 | 0.5104 | 0.1232 | 0.0032 |
-| Neutral | As drawn | Brief | 0.5104 | 0.5104 | 0.5104 | 0.5104 | 0.5104 |
-| Neutral | Retuned | Rated | 0.5104 | 0.5104 | 0.5104 | 0.0640 | 0.0004 |
-| Neutral | Retuned | Brief | 0.5104 | 0.5104 | 0.5104 | 0.5104 | 0.5104 |
-| Downward | No springs | Rated | 0.2812 | 0.2412 | 0.2132 | 0.0368 | 0.0000 |
-| Downward | No springs | Brief | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.3184 |
-| Downward | As drawn | Rated | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.0232 |
-| Downward | As drawn | Brief | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.3184 |
-| Downward | Retuned | Rated | 0.3184 | 0.3184 | 0.3184 | 0.1844 | 0.0124 |
-| Downward | Retuned | Brief | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.3184 |
+| Hand | Springs | Budget | Empty | 0.5 kg | 1 kg | 1.3 kg | 1.5 kg | 2 kg | 2.5 kg |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Neutral | Unassisted | Rated | 0.4312 | 0.3568 | 0.0920 | 0.0228 | 0.0096 | 0.0000 | 0.0000 |
+| Neutral | Unassisted | Brief | 0.5104 | 0.5104 | 0.5104 | 0.5104 | 0.5104 | 0.5104 | 0.5080 |
+| Neutral | Fixed | Rated | 0.5104 | 0.5104 | 0.5104 | 0.2948 | 0.1232 | 0.0220 | 0.0032 |
+| Neutral | Fixed | Brief | 0.5104 | 0.5104 | 0.5104 | 0.5104 | 0.5104 | 0.5104 | 0.5104 |
+| Neutral | Active | Rated | 0.5104 | 0.5104 | 0.5104 | 0.5104 | 0.1752 | 0.0340 | 0.0064 |
+| Neutral | Active | Brief | 0.5104 | 0.5104 | 0.5104 | 0.5104 | 0.5104 | 0.5104 | 0.5104 |
+| Downward | Unassisted | Rated | 0.2812 | 0.2412 | 0.2132 | 0.0684 | 0.0368 | 0.0080 | 0.0000 |
+| Downward | Unassisted | Brief | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.3184 |
+| Downward | Fixed | Rated | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.0760 | 0.0232 |
+| Downward | Fixed | Brief | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.3184 |
+| Downward | Active | Rated | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.1072 | 0.0348 |
+| Downward | Active | Brief | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.3184 | 0.3184 |
 <!-- end -->
 
 The lightest grey is outside geometric or joint travel on this branch.
@@ -44,16 +47,53 @@ a singular tip Jacobian. Maroon marks failure to hold the empty arm within
 that budget. The [rear study](hardware/roll.md) has no physical elbow stops.
 We retain the nominal cushion margins for comparison. Every coloured point
 is a **torque estimate**. Table and object collisions, grip, structural limits,
-route clearance to the pose and physical fit of the retune remain unverified.
+route clearance to the pose and physical fit of alternative springs remain unverified.
 
 [Brief payload map](hardware/workspace-brief.svg) ·
 [First limiting drive for both budgets](hardware/workspace-limits.svg)
+
+### What active adjustment can add
+
+![Available change in spring torque for lift and crank](hardware/workspace-authority.svg)
+
+Decrease and increase are positive distances from the fixed torque to the
+lower and upper signed torque bounds. The total span measures adjustment
+authority. A stronger spring can shift both bounds up without adding much span.
+
+At every pose, sample each slide in both directions from datum to the travel
+limits at intervals of at most 2 mm. Stop at slack or a stalled screw.
+The sampled extrema include reversed leverage and interior peaks. Between
+them the taut spring torque varies continuously. With spring range [L, H] and
+motor budget T, the supported gravity or contact demand is [L − T, H + T].
+Intersect the six intervals along the applied load direction. For holding
+and heating, trim each drive's assist to the nearest achievable torque to
+its demand. The residual force uses those same empty-hand settings.
+
+The following check uses the neutral wrist. **Short** restricts both guides
+to finish at least 10 mm below their upper stops. All payloads are in kg.
+An ideal steady hold can use more assistance than the moving arm. The
+controller waits for sustained effort and can pause for speed, low leverage
+or small residuals. The maps omit that lag, motor heating in the screws and
+the effects of slide motion on inertia.
+
+<!-- benchmark reach -->
+| Layout | Forward / height m | Fixed rated | Short rated | Active rated | Active brief | Rated limit |
+|---|---:|---:|---:|---:|---:|---|
+| Rear | 0.600 / 0.300 | 1.452 | 1.528 | 1.548 | 4.030 | Crank |
+| Rear | 1.100 / 0.300 | 1.281 | 1.334 | 1.348 | 3.539 | Crank |
+| Rear | 1.161 / 0.391 | 1.267 | 1.301 | 1.301 | 3.511 | Wrist pitch |
+| Standard | 0.600 / 0.300 | 1.276 | 1.352 | 1.371 | 3.838 | Crank |
+| Standard | 1.100 / 0.300 | 1.128 | 1.182 | 1.197 | 3.379 | Crank |
+| Standard | 1.161 / 0.409 | 1.136 | 1.172 | 1.183 | 3.379 | Crank |
+<!-- end -->
 
 ### Force, acceleration and balance
 
 The maps below use the same grid. Legend marks are thresholds. The outer
 colours include values beyond the last marks. Force and acceleration maps
-use the **as-drawn** springs, an empty hand and both signs of each direction.
+use an empty hand and both signs of each direction. Static force allows
+**active** adjustment to the applied load. Acceleration freezes the guides
+at the settings for the unloaded hold immediately before the motion.
 
 | Quantity | Maps | Interpretation |
 |---|---|---|
@@ -61,7 +101,7 @@ use the **as-drawn** springs, an empty hand and both signs of each direction.
 | Acceleration from rest | [Rated](hardware/workspace-acceleration-rated.svg) · [Brief](hardware/workspace-acceleration-brief.svg) | m/s² with the other two Cartesian accelerations zero |
 | Effective mass | [Three axes](hardware/workspace-mass.svg) | kg for straight-line motion, independent of spring setting |
 | Residual imbalance | [All spring settings](hardware/workspace-balance.svg) | Magnitude in N of the tip force needed to hold the empty arm with the three turret drives passive and wrist locked |
-| Relative winding loss | [Empty and 1 kg](hardware/workspace-heating.svg) | Largest squared ratio of holding torque to rated torque across the six drives, including overloads |
+| Relative winding loss | [Empty and 1 kg](hardware/workspace-heating.svg) | Largest squared ratio of holding torque to rated torque across the six arm drives, including overloads |
 
 At each sample the required torque is the empty gravity load minus spring
 assist plus a linear term in the applied load. Intersect the positive and
@@ -75,6 +115,51 @@ Drive inertia, friction, controller response and speed limits are omitted.
 The heating comparison assumes torque proportional to current at constant
 resistance for each motor. A value of 2 means twice that motor's estimated
 rated copper loss. It cannot establish total watts, temperature or hold time.
+
+## Crank spring sizing
+
+These rear-arm experiments keep the lift spring and slide travel unchanged.
+Each variant rebuilds the crank geometry. The torque span is the signed
+crank assistance available with the forearm horizontal. The rated areas in
+m² cover a straight wrist at 1.5 kg and a downward grasp at 2 kg. The reserve
+column repeats the 2 kg task with 10% of each drive’s rated torque held back.
+The last column measures median empty-hand imbalance over the neutral grid.
+Lower is better for that column.
+
+<!-- benchmark sizing -->
+| Trial | Eye mm / ° | Rate N/m / cable mm | Low / high N·m | Rod gap mm | Peak N / screw N·m | Neutral 1.5 kg | Down 2 kg | With reserve | Empty N |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Current | 38.0 / 46.50 | 553.8 / 452.9 | 1.949 / 2.271 | 4.23 | 107 / 0.157 | 0.1752 | 0.1072 | 0.0704 | 1.66 |
+| Longer eye | 47.5 / 46.50 | 553.8 / 452.9 | 2.438 / 2.812 | -0.73 | 111 / 0.163 | Excluded | — | — | — |
+| Longer + rephased | 47.5 / 31.00 | 553.8 / 452.9 | 3.028 / 3.566 | 10.99 | 114 / 0.169 | 0.2280 | 0.1920 | 0.1120 | 2.76 |
+| Stiffer | 38.0 / 46.50 | 830.7 / 452.9 | 2.796 / 3.287 | 4.23 | 157 / 0.229 | 0.2280 | 0.2340 | 0.1616 | 3.21 |
+| Stiffer + longer cable | 38.0 / 46.50 | 1661.4 / 530.3 | 1.205 / 2.475 | 4.23 | 176 / 0.257 | 0.2280 | 0.1848 | 0.1380 | 1.82 |
+| Cable + rephased | 38.0 / 23.25 | 1661.4 / 530.3 | 2.323 / 3.914 | 18.63 | 186 / 0.273 | 0.2280 | 0.3184 | 0.1868 | 2.34 |
+<!-- end -->
+
+The first geometry change increases eye radius by 25%. The second also reduces
+the phase by a third. The rate-only trial increases stiffness by 50%. The
+last two trials triple the rate and lengthen the cable by 95% of the original
+minimum extension to limit preload. The last also halves the original phase.
+
+The rod column screens the eye pin against the A rod with the existing
+[balance clearance model](src/robot/arm/clearance.py). Overlap excludes a
+trial. Peak cable tension and absolute raising torque use 1° crank increments
+and at most 2 mm of guide travel per sample across the mechanical ranges.
+These are sizing estimates with the original spring mass and envelope.
+Positive rod clearance alone cannot establish fit. Check the plate, routing,
+spring stock, fatigue, anchor loads, screw drive and braking before changing
+the hardware. The workspace above uses the existing design throughout.
+
+**Design implication.** On the rear design the wrist pitch servo already
+sets the extended payload ceiling with the slides at full assist. Changing
+the crank has more leverage on downward grasps, where the payload hangs
+directly below the wrist. A high rate with a longer cable gives a larger
+adjustment range without as much unloaded bias as a rate increase alone.
+Moving the eye as well trades more empty-hand effort and cable load for
+more 2 kg coverage. Compare peak screw torque with the [adjuster speed
+curve](hardware/balance.md#balance-and-adjustment) before assuming full
+trim speed.
 
 ## How much work do the springs save?
 
@@ -104,20 +189,20 @@ remain unverified. This is **not** a slide adjustment on the existing machine.
 
 All figures are N·m at the drive output. The rated column is our continuous
 design budget. The last column is the positive static torque available at that
-budget, including signed spring assistance at the extended pose. The opposite
-limit is spring torque minus rated torque. **Sustained zero-speed thermal limits
+budget, including the highest available spring torque at the extended pose.
+The opposite limit uses the lowest spring torque minus rated torque. **Sustained zero-speed thermal limits
 are unverified** for all three arms. Brief or stall torque cannot establish them.
 
 **Extended** uses 17° lift and 17° fold, level forearm, neutral wrist and
 closed fingers. Gravity is 9.81 m/s². All payloads are points at the fingertip
-centre. The springs stay at their empty-arm settings throughout.
+centre. Active assistance is chosen separately for each load.
 
 <!-- benchmark limits -->
 | Rear drive | Rated | Brief limit | Rated + spring |
 |---|---:|---:|---:|
 | Pan | 7.500 | 22.000 | 7.500 |
-| Lift | 7.500 | 22.000 | 17.957 |
-| Crank | 7.500 | 22.000 | 9.459 |
+| Lift | 7.500 | 22.000 | 19.883 |
+| Crank | 7.500 | 22.000 | 9.771 |
 | Forearm roll | 1.766 | 5.027 | 1.766 |
 | Wrist pitch | 1.962 | 5.884 | 1.962 |
 | Wrist roll | 0.981 | 2.942 | 0.981 |
@@ -130,7 +215,7 @@ limits. Tendon transmission is ideal. Gripper torque is the combined output
 referred to one jaw's travel. Grip demand needs friction, contact location and
 squeeze force, which a point payload cannot supply.
 
-### Rear as drawn, extended
+### Rear with active compensation, extended
 
 Signed motor torque after spring assistance. Negative means the motor resists
 excess assist. The last column compares absolute demand with the rated budget.
@@ -139,23 +224,23 @@ Values above 100% are overload cases.
 <!-- benchmark hold -->
 | kg | Pan | Lift | Crank | Forearm roll | Wrist pitch | Wrist roll | Highest use |
 |---:|---:|---:|---:|---:|---:|---:|---|
-| 0 | 0.000 | -1.154 | -0.866 | -0.041 | 0.048 | 0.000 | Lift 15% |
-| 0.5 | 0.000 | 1.238 | 2.435 | -0.041 | 0.784 | 0.000 | Wrist pitch 40% |
-| 1 | 0.000 | 3.630 | 5.736 | -0.041 | 1.519 | 0.000 | Wrist pitch 77% |
-| 1.5 | 0.000 | 6.023 | 9.037 | -0.041 | 2.255 | 0.000 | Crank 120% |
-| 2.5 | 0.000 | 10.807 | 15.639 | -0.041 | 3.727 | 0.000 | Crank 209% |
+| 0 | 0.000 | -1.046 | -0.857 | -0.041 | 0.048 | 0.000 | Lift 14% |
+| 0.5 | 0.000 | 0.000 | 2.123 | -0.041 | 0.784 | 0.000 | Wrist pitch 40% |
+| 1 | 0.000 | 1.704 | 5.424 | -0.041 | 1.519 | 0.000 | Wrist pitch 77% |
+| 1.5 | 0.000 | 4.097 | 8.725 | -0.041 | 2.255 | 0.000 | Crank 116% |
+| 2.5 | 0.000 | 8.881 | 15.327 | -0.041 | 3.727 | 0.000 | Crank 204% |
 <!-- end -->
 
 Each column below gives the centred payload in **kg** at which that drive alone
 reaches its rated torque in this pose. The smallest is the first constraint.
-Excess empty-arm assist can help with a payload. A perfect empty balance
-doesn't necessarily maximize loaded capacity.
+“Over empty” means the unloaded arm already exceeds that drive’s budget.
 
 <!-- benchmark capacity -->
 | Extended | Lift | Crank | Wrist pitch |
 |---|---:|---:|---:|
-| Rear as drawn | 1.81 | 1.27 | 1.30 |
-| Rear retuned | 1.57 | 1.14 | 1.30 |
+| Unassisted | Over empty | 0.970 | 1.301 |
+| Fixed | 1.809 | 1.267 | 1.301 |
+| Active | 2.211 | 1.314 | 1.301 |
 <!-- end -->
 
 ### Same arm with and without assistance
@@ -165,18 +250,18 @@ above the base origin, elbow up. Wrist joints stay at zero, so tool orientation
 differs across arms. The springs have no direct effect on wrist torque.
 
 <!-- benchmark comparison -->
-| Pose | kg | No springs | As drawn | Retuned | Wrist pitch |
+| Pose | kg | Unassisted | Fixed | Active | Wrist pitch |
 |---|---:|---:|---:|---:|---:|
-| Extended | 0 | 9.303 / 1.093 | -1.154 / -0.866 | -0.002 / 0.002 | 0.048 |
-| Extended | 0.5 | 11.695 / 4.394 | 1.238 / 2.435 | 2.390 / 3.303 | 0.784 |
-| Extended | 1 | 14.087 / 7.695 | 3.630 / 5.736 | 4.782 / 6.604 | 1.519 |
-| Extended | 1.5 | 16.479 / 10.996 | 6.023 / 9.037 | 7.175 / 9.905 | 2.255 |
-| Extended | 2.5 | 21.264 / 17.598 | 10.807 / 15.639 | 11.959 / 16.507 | 3.727 |
-| Shared point | 0 | 0.088 / 1.844 | -0.012 / -0.983 | -0.001 / 0.001 | 0.037 |
-| Shared point | 0.5 | 0.110 / 4.765 | 0.010 / 1.938 | 0.021 / 2.922 | 0.607 |
-| Shared point | 1 | 0.133 / 7.685 | 0.033 / 4.858 | 0.044 / 5.842 | 1.177 |
-| Shared point | 1.5 | 0.155 / 10.606 | 0.055 / 7.778 | 0.066 / 8.762 | 1.747 |
-| Shared point | 2.5 | 0.200 / 16.447 | 0.101 / 13.619 | 0.112 / 14.603 | 2.887 |
+| Extended | 0 | 9.303 / 1.093 | -1.154 / -0.866 | -1.046 / -0.857 | 0.048 |
+| Extended | 0.5 | 11.695 / 4.394 | 1.238 / 2.435 | 0.000 / 2.123 | 0.784 |
+| Extended | 1 | 14.087 / 7.695 | 3.630 / 5.736 | 1.704 / 5.424 | 1.519 |
+| Extended | 1.5 | 16.479 / 10.996 | 6.023 / 9.037 | 4.097 / 8.725 | 2.255 |
+| Extended | 2.5 | 21.264 / 17.598 | 10.807 / 15.639 | 8.881 / 15.327 | 3.727 |
+| Shared point | 0 | 0.088 / 1.844 | -0.012 / -0.983 | -0.008 / -0.952 | 0.037 |
+| Shared point | 0.5 | 0.110 / 4.765 | 0.010 / 1.938 | 0.007 / 1.382 | 0.607 |
+| Shared point | 1 | 0.133 / 7.685 | 0.033 / 4.858 | 0.029 / 4.302 | 1.177 |
+| Shared point | 1.5 | 0.155 / 10.606 | 0.055 / 7.778 | 0.052 / 7.222 | 1.747 |
+| Shared point | 2.5 | 0.200 / 16.447 | 0.101 / 13.619 | 0.097 / 13.063 | 2.887 |
 <!-- end -->
 
 ### B601 comparison

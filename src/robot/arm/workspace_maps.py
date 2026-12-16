@@ -208,7 +208,7 @@ def maps(studies: dict[str, Study]) -> dict[str, str]:
             stride = step * (3 if budget == "brief" else 1)
             rows = []
             for name, study in studies.items():
-                data = getattr(getattr(study.cases["As drawn"], budget), metric)
+                data = getattr(getattr(study.cases["Active"], budget), metric)
                 for offset, sign in ((0, "+"), (3, "−")):
                     rows.append(
                         Row(
@@ -219,7 +219,7 @@ def maps(studies: dict[str, Study]) -> dict[str, str]:
                     )
             add(
                 f"{metric}-{budget}",
-                f"{label} {title}  ·  As drawn",
+                f"{label} {title}  ·  Active",
                 Scale(tuple(range(stride, 11 * stride, stride)), unit),
                 rows,
                 ("X   Forward / back", "Y   Left / right", "Z   Up / down"),
@@ -262,5 +262,24 @@ def maps(studies: dict[str, Study]) -> dict[str, str]:
             for load, key in (("Empty", "heat_empty"), ("1 kg", "heat_loaded"))
             for name, s in studies.items()
         ],
+    )
+    authority = []
+    for name, study in studies.items():
+        for i, axis in ((1, "Lift"), (2, "Crank")):
+            high, low = study.active.high[:, i], study.active.low[:, i]
+            fixed = study.fixed[:, i]
+            authority.append(
+                Row(
+                    f"{name}  /  {axis}",
+                    study.mask,
+                    [fixed - low, high - fixed, high - low],
+                )
+            )
+    add(
+        "authority",
+        "Spring adjustment range around the fixed setting",
+        Scale((0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 1, 2), "Torque  /  N·m"),
+        authority,
+        ("Decrease", "Increase", "Total span"),
     )
     return output

@@ -2,11 +2,21 @@
 
 import math
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 
-from robot.arm import balance, metrics, parts, rear, spec, workspace, workspace_maps
+from robot.arm import (
+    balance,
+    crank_study,
+    metrics,
+    parts,
+    rear,
+    spec,
+    workspace,
+    workspace_maps,
+)
 
 REPORT = Path("BENCHMARK.md")
 PAYLOADS = (0, 0.5, 1, 1.5, 2.5)
@@ -21,6 +31,40 @@ def group(values) -> str:
     return " / ".join(f"{v:.3f}" for v in values)
 
 
+def reach_rows(label: str, model: metrics.Assembly, extended: metrics.Pose):
+    slides = balance.slides(model.arm)
+    short = tuple(
+        replace(
+            slide, limits=(slide.limits[0], max(slide.height, slide.limits[1] - 0.010))
+        )
+        for slide in slides
+    )
+    rated, peak = np.array(
+        [parts.torque_limits(model.arm, j) for j in model.arm.joints[:-1]]
+    ).T
+    for point in (model.at(0.6, 0.3), model.at(1.1, 0.3), extended):
+        fixed = workspace.Assist.fixed(
+            metrics.assistance(slides, point.lift, point.fold)
+        )
+        active = workspace.active(slides, point)
+        gravity = point.hold()
+        slope = (point.hold(1) - gravity)[None, :]
+        cases = (
+            (fixed, rated),
+            (workspace.active(short, point), rated),
+            (active, rated),
+            (active, peak),
+        )
+        results = [
+            workspace.ceilings(gravity, slope, limits, mode) for mode, limits in cases
+        ]
+        caps = [
+            f"{kg.item():.3f}" if np.isfinite(kg.item()) else "Over empty"
+            for kg, _ in results
+        ]
+        yield row(label, group(point.tip[::2]), *caps, AXES[results[2][1].item()])
+
+
 def sections(base: spec.Arm, assembly: metrics.Assembly) -> dict[str, str]:
     arm = assembly.arm
     configured = balance.slides(arm)
@@ -28,13 +72,15 @@ def sections(base: spec.Arm, assembly: metrics.Assembly) -> dict[str, str]:
     extended = assembly.pose(17, 17)
     shared = assembly.at(0.6, 0.3)
     assist = metrics.assistance(configured, extended.lift, extended.fold)
+    active = workspace.active(configured, extended)
     demand = extended.hold()
     ratings = [parts.torque_limits(arm, j) for j in arm.joints]
     rated = np.array([r for r, _ in ratings[:-1]])
     sections = {}
-    mass, inertia, tip = [], [], []
+    mass, inertia, tip, reach = [], [], [], []
     for label, model in (("Rear", assembly), ("Standard", metrics.Assembly(base))):
         pose = model.pose(17, 17)
+        reach.extend(reach_rows(label, model, pose))
         mass.append(
             row(
                 label,
@@ -57,6 +103,7 @@ def sections(base: spec.Arm, assembly: metrics.Assembly) -> dict[str, str]:
         tip.append(
             row(label, f"{point.lift:.2f} / {point.fold:.2f}", group(point.apparent()))
         )
+    sections["reach"] = "\n".join(reach)
     sections["mass"] = "\n".join(mass)
     sections["inertia"] = "\n".join(inertia)
     sections["tip"] = "\n".join(tip)
@@ -81,13 +128,13 @@ def sections(base: spec.Arm, assembly: metrics.Assembly) -> dict[str, str]:
 
     limits = []
     for i, (axis, (continuous, peak)) in enumerate(zip(AXES, ratings, strict=True)):
-        hold = "—" if axis == "Gripper" else f"{continuous + assist[i]:.3f}"
+        hold = "—" if axis == "Gripper" else f"{continuous + active.high[i]:.3f}"
         limits.append(row(axis, f"{continuous:.3f}", f"{peak:.3f}", hold))
     sections["limits"] = "\n".join(limits)
 
     rows = []
     for kg in PAYLOADS:
-        net = extended.hold(kg) - assist
+        net = active.effort(extended.hold(kg))
         usage = abs(net) / rated
         rows.append(
             row(
@@ -100,6 +147,8 @@ def sections(base: spec.Arm, assembly: metrics.Assembly) -> dict[str, str]:
 
     comparison = []
     for label, pose in (("Extended", extended), ("Shared point", shared)):
+        adjustable = workspace.active(configured, pose)
+        fixed = metrics.assistance(configured, pose.lift, pose.fold)
         for kg in PAYLOADS:
             load = pose.hold(kg)
             comparison.append(
@@ -107,10 +156,8 @@ def sections(base: spec.Arm, assembly: metrics.Assembly) -> dict[str, str]:
                     label,
                     kg,
                     group(load[1:3]),
-                    *(
-                        group((load - metrics.assistance(s, pose.lift, pose.fold))[1:3])
-                        for s in (configured, tuned)
-                    ),
+                    group((load - fixed)[1:3]),
+                    group(adjustable.effort(load)[1:3]),
                     f"{load[4]:.3f}",
                 )
             )
@@ -118,11 +165,14 @@ def sections(base: spec.Arm, assembly: metrics.Assembly) -> dict[str, str]:
     slope = extended.hold(1) - demand
     capacities = []
     for name, springs_at_pose in (
-        ("Rear as drawn", assist),
-        ("Rear retuned", metrics.assistance(tuned, 17, 17)),
+        ("Unassisted", np.zeros_like(assist)),
+        ("Fixed", assist),
+        ("Active", active.high),
     ):
         limits_kg = (rated - demand + springs_at_pose)[[1, 2, 4]] / slope[[1, 2, 4]]
-        capacities.append(row(name, *(f"{v:.2f}" for v in limits_kg)))
+        capacities.append(
+            row(name, *("Over empty" if v < 0 else f"{v:.3f}" for v in limits_kg))
+        )
     sections["capacity"] = "\n".join(capacities)
     return sections
 
@@ -137,9 +187,36 @@ def coverage(studies: dict[str, workspace.Study]) -> str:
                         name,
                         label,
                         budget,
-                        *(f"{result.area(study.mask.grid, kg):.4f}" for kg in PAYLOADS),
+                        *(
+                            f"{result.area(study.mask.grid, kg):.4f}"
+                            for kg in (0, 0.5, 1, 1.3, 1.5, 2, 2.5)
+                        ),
                     )
                 )
+    return "\n".join(rows)
+
+
+def sizing(arm: spec.Arm, studies: dict[str, workspace.Study]) -> str:
+    rows = []
+    for label, design in crank_study.variants(arm):
+        trial = crank_study.trial(design, studies if design is arm else None)
+        g, s = design.arm, design.balance.crank
+        performance = (
+            ("Excluded", "—", "—", "—")
+            if trial.areas is None
+            else (*(f"{v:.4f}" for v in trial.areas), f"{trial.median_force:.2f}")
+        )
+        rows.append(
+            row(
+                label,
+                f"{g.anchor * 1000:.1f} / {g.anchor_angle:.2f}",
+                f"{s.rate:.1f} / {s.cable * 1000:.1f}",
+                group(trial.range_nm),
+                f"{trial.eye_gap_mm:.2f}",
+                f"{trial.peak_n:.0f} / {trial.peak_screw_nm:.3f}",
+                *performance,
+            )
+        )
     return "\n".join(rows)
 
 
@@ -162,9 +239,10 @@ def render(source: str, tables: dict[str, str]) -> str:
 def outputs(path: Path = REPORT) -> dict[Path, str]:
     base = spec.load()
     assembly = metrics.Assembly(rear.layout(base))
-    studies = workspace.study(assembly, base)
+    studies = workspace.study(assembly)
     tables = sections(base, assembly)
     tables["coverage"] = coverage(studies)
+    tables["sizing"] = sizing(assembly.arm, studies)
     return {
         path: render(path.read_text(), tables),
         **{

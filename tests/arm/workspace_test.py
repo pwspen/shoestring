@@ -1,6 +1,7 @@
 """Compare batched workspace maps with isolated poses and drive limits."""
 
 import unittest
+from dataclasses import replace
 
 import numpy as np
 
@@ -14,7 +15,7 @@ class WorkspaceTest(unittest.TestCase):
         cls.arm = rear.layout(base)
         cls.model = metrics.Assembly(cls.arm)
         cls.grid = workspace.Grid()
-        cls.studies = workspace.study(cls.model, base, cls.grid)
+        cls.studies = workspace.study(cls.model, cls.grid)
         cls.slides = balance.slides(cls.arm)
         cls.limits = np.array(
             [parts.torque_limits(cls.arm, j) for j in cls.arm.joints[:-1]]
@@ -45,7 +46,7 @@ class WorkspaceTest(unittest.TestCase):
         # coordinate. Every direction must reach one motor limit without
         # exceeding any others, including at the restrained wrist.
         for name, study in self.studies.items():
-            case = study.cases["As drawn"]
+            case = study.cases["Fixed"]
             for i in (0, len(study.mass) // 2, len(study.mass) - 1):
                 x, z = [q[study.mask.valid][i] for q in self.grid.centres()]
                 lift, fold, pitch = self.model.angles(x, z, downward=name == "Downward")
@@ -91,9 +92,89 @@ class WorkspaceTest(unittest.TestCase):
         # drive sees zero slope but cannot exceed its budget even at rest.
         torque = np.array([[4.0, 0.0], [0.0, 7.0]])
         slopes = np.array([[[2.0, 0.0], [-2.0, 0.0]]] * 2)
-        maximum, _ = workspace.ceilings(torque, slopes, np.array([6.0, 6.0]))
+        maximum, _ = workspace.ceilings(
+            torque,
+            slopes,
+            np.array([6.0, 6.0]),
+            workspace.Assist.fixed(np.zeros_like(torque)),
+        )
         np.testing.assert_allclose(maximum[0], [1.0, 5.0])
         self.assertTrue(np.isnan(maximum[1]).all())
+
+    def test_active_travel_extrema_and_stall(self):
+        for slide in self.slides:
+            for angle in np.radians([-90, 0, 50, 86]):
+                samples = [
+                    slide.pull(angle, h).torque
+                    for h in np.linspace(*slide.limits, 1001)
+                ]
+                np.testing.assert_allclose(
+                    workspace.travel(slide, angle),
+                    [min(samples), max(samples)],
+                    atol=0.0002,
+                )
+        lift, crank = self.slides
+        self.assertLess(
+            workspace.travel(lift, np.radians(50))[0],
+            min(lift.pull(np.radians(50), h).torque for h in lift.limits),
+        )
+        self.assertLess(workspace.travel(crank, 1.5)[0], crank.pull(1.5).torque)
+        weak = replace(
+            crank, drive=replace(crank.drive, torque_curve=((0.0, 0.001), (300.0, 0.0)))
+        )
+        self.assertEqual(workspace.travel(weak, 0), (weak.pull(0).torque,) * 2)
+
+    def test_directional_bounds_and_zero_slope(self):
+        assist = workspace.Assist(np.array([-1.0, 1.0]), np.array([3.0, 5.0]))
+        gravity = np.array([2.0, 3.0])
+        np.testing.assert_allclose(assist.effort(gravity), 0)
+        slopes = np.array([[2.0, 0.0], [-2.0, 0.0], [0.0, 1.0]])
+        cap, which = workspace.ceilings(gravity, slopes, np.array([6.0, 2.0]), assist)
+        np.testing.assert_allclose(cap, [3.5, 4.5, 4.0])
+        np.testing.assert_array_equal(which, [0, 0, 1])
+
+    def test_trim_for_load_but_freeze_before_acceleration(self):
+        for name, study in self.studies.items():
+            _, p = workspace.samples(self.model, self.grid, name == "Downward")
+            active = study.cases["Active"]
+            fixed = study.cases["Fixed"]
+            valid = fixed.rated.empty_ok
+            self.assertTrue(
+                (
+                    active.rated.payload[valid] >= fixed.rated.payload[valid] - 1e-10
+                ).all()
+            )
+            self.assertTrue((active.heat_loaded <= fixed.heat_loaded + 1e-10).all())
+            empty = p.hold()
+            frozen = workspace.Assist.fixed(empty - study.active.effort(empty))
+            preloaded = workspace.evaluate(p, self.arm, frozen)
+            np.testing.assert_allclose(
+                preloaded.rated.acceleration, active.rated.acceleration
+            )
+            self.assertTrue((active.rated.force > preloaded.rated.force + 0.01).any())
+            self.assertTrue((active.heat_loaded < preloaded.heat_loaded - 0.01).any())
+            for budget, limits in zip(
+                (active.rated, active.brief), self.limits, strict=True
+            ):
+                kg = budget.payload[:, None]
+                effort = study.active.effort(p.hold(kg))
+                np.testing.assert_allclose(np.max(abs(effort) / limits, axis=1), 1)
+                np.testing.assert_allclose(
+                    budget.force[:, 2], budget.payload * metrics.G
+                )
+
+    def test_static_controller_at_extension(self):
+        point = self.model.pose(17, 17)
+        demand = point.hold(1)
+        slides = balance.slides(self.arm)
+        ideal = workspace.active(slides, point).effort(demand)
+        for i, (s, q) in enumerate(zip(slides, np.radians([17, 0]), strict=True), 1):
+            for _ in range(1100):
+                s.trim(0.002, q, 0, demand[i] - s.pull(q).torque)
+                s.advance(0.002, q)
+            self.assertAlmostEqual(
+                demand[i] - s.pull(q).torque, ideal[i], delta=s.frame.trim_deadband
+            )
 
     def test_grid_areas_and_brief_envelope(self):
         for study in self.studies.values():
@@ -112,6 +193,6 @@ class WorkspaceTest(unittest.TestCase):
                 )
                 self.assertTrue(np.isnan(rated.payload[~valid]).all())
             self.assertGreater(
-                study.cases["As drawn"].rated.area(self.grid, 1),
-                study.cases["No springs"].rated.area(self.grid, 1),
+                study.cases["Fixed"].rated.area(self.grid, 1),
+                study.cases["Unassisted"].rated.area(self.grid, 1),
             )

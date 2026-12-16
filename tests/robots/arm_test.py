@@ -103,7 +103,7 @@ class ArmSimTest(unittest.TestCase):
             load = bus.scalars()
             lift = load["balance_Nm/lift"]
             crank = load["balance_Nm/crank"]
-            self.assertAlmostEqual(load["residual_Nm/lift"], -1.152, delta=0.02)
+            self.assertAlmostEqual(load["residual_Nm/lift"], -1.060, delta=0.02)
             self.assertGreater(load["mast_Nm/lift"], 0)
             if bus.closed:
                 self.assertAlmostEqual(tau[1], lift, places=5)
@@ -122,7 +122,7 @@ class ArmSimTest(unittest.TestCase):
         # holds that residual through a small offset in absolute elevation.
         self.assertEqual(bus.crank_slide.height, bus.crank_slide.limits[0])
         residual = bus.scalars()["residual_Nm/crank"]
-        self.assertAlmostEqual(residual, -0.58, delta=0.02)
+        self.assertAlmostEqual(residual, -0.558, delta=0.02)
         self.assertAlmostEqual(
             bus.torque[ARM.index["elbow_flex"]], -residual, delta=0.01
         )

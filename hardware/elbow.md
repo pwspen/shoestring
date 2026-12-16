@@ -178,8 +178,7 @@ pricing and availability for the 4 mm and 0.8 mm stock separately.
 
 Run `uv run main cad` to check local clearances at 0.25° steps and regenerate
 the BOM, CAD script and DXFs. The check uses separating axes, a full-roll
-envelope for the yoke and servo boxes, and the mirrored side of the linkage.
-The servo faces are 56.1 mm from the tube axis at 126.5 mm from the elbow.
+envelope for the yoke and tube, and the mirrored side of the linkage.
 The CAD command also screens the full-roll envelope against the balance
 routes at 1° lift and flexion intervals, enclosing the independent slide
 ranges. See [drive packaging and close-in reach](roll.md).
@@ -207,12 +206,11 @@ through travel.
 | Fork to fixed ear | 1.60 |
 | Fork to elbow clamp hardware | 1.93 |
 | Rod to elbow axle ends | 2.38 |
-| Servo body to forearm tube | 2.05 |
 | B rod to turret side | 1.20 |
 | Rod to opposite pins | 1.23 |
 | Fork tie sleeve to metal core | 5.80 |
 | Inverted roll drive to upper arm | 4.16 |
-| Rod to forearm at full roll | 13.16 |
+| Rod to forearm at full roll | 46.24 |
 | Fork tie sleeves to upper arm and clamp hardware | 11.57 |
 | Crank outline to base | 5.80 |
 | Bridge to shoulder mounts | 4.14 |

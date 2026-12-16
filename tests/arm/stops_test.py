@@ -174,7 +174,7 @@ class StopsTest(unittest.TestCase):
         original = ARM.links["forearm"]
         far = replace(
             original,
-            parts=tuple(replace(p, at=(0.25, *p.at[1:])) for p in original.parts),
+            parts=tuple(replace(p, at=(0.25, *p.at[1:])) for p in ARM.rear.mockups),
         )
         hub = replace(ARM.links["elbow_hub"], end=(0, 0, 0.06))
         unsafe = replace(

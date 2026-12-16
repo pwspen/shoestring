@@ -1,4 +1,7 @@
-# Tendon wrist
+# Two-loop wrist reference
+
+For the three-line tilt wrist and independent fingers see the
+[six-station bank study](bank.md#six-line-wrist-and-hand).
 
 Two STS3215 servos near the elbow drive wrist pitch and wrist roll with two
 independent 2 mm UHMWPE loops down the forearm tube. No gears: the roll loop

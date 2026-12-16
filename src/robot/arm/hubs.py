@@ -1076,6 +1076,9 @@ def _roll_fixed(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> 
         )
         run = replace(_sheet(f"roll_belt{sign:+}", placed, 1), material="belt")
         solids.append(with_mass(run, stock.belt_mass / 2))
+    count = sum(p.motor == "sts3215" for p in arm.links["forearm"].parts)
+    if count:
+        items.append(Item("STS3215 C047 12 V", count, "wrist and grip"))
     items.extend(
         [
             Item("goBILDA 1622-0032-0012 bearing block", 2, "fork roll plates"),
@@ -1085,11 +1088,6 @@ def _roll_fixed(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> 
                 "check head against bearing boss and engagement in plates",
             ),
             Item("STS3215 C047 12 V", 1, "fork roll"),
-            Item(
-                "STS3215 C047 12 V",
-                sum(p.motor == "sts3215" for p in arm.links["forearm"].parts),
-                "wrist and grip",
-            ),
             Item("M4 × 45 screw and contact pad HOLD", 4, "roll servo straps"),
             Item(
                 f"HTD {stock.pinion}T 25T spline pinion HOLD",

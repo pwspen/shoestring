@@ -208,6 +208,10 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--supervised", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if command == "sim":
+        if args.robot == "tripod" and (
+            args.payload or args.solver not in (None, "kinematic")
+        ):
+            parser.error("tripod is a kinematic fit study without payload")
         if args.balance_mm and (
             args.robot != "arm" or not all(map(math.isfinite, args.balance_mm))
         ):
@@ -436,6 +440,14 @@ def cad(argv: list[str]) -> None:
         )
         print(
             "Fit reference only. The solid roll shaft blocks the lines. Bank mass excluded from simulation."
+        )
+    if arm.bank.enabled and arm.bank.count == 6:
+        study = path.with_name(
+            "tripod.json" if path.name != "tripod.json" else "tripod-study.json"
+        )
+        cad.write(arm, study, three_finger=True)
+        print(
+            f"{study}: six-line wrist and three independent fingers. Fit study only, separate from claw clearances and purchase quantities."
         )
     expect = cad.write(arm, path)
     print(f"{path}: {expect['bodies']} bodies, {expect['volume_mm3']:.0f} mm³ expected")

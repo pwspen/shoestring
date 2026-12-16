@@ -187,8 +187,13 @@ def _material(arm: Arm, solid: parts.Solid) -> str:
     return f"arm {solid.material} {solid.density / 1000:.3f}"
 
 
-def assembly(arm: Arm):
-    bodies, hinges = parts.assembly(arm, closed=True, mounted=True)
+def assembly(arm: Arm, *, three_finger=False):
+    if three_finger:
+        from robot.arm import tripod
+
+        bodies, hinges = tripod.assembly(arm)
+    else:
+        bodies, hinges = parts.assembly(arm, closed=True, mounted=True)
     # Replace the simulator's inertia proxies with the zero-pose envelopes.
     bodies["turret"] = [
         s for s in bodies["turret"] if not s.name.endswith(("_slider", "_eye"))
@@ -196,8 +201,8 @@ def assembly(arm: Arm):
     return {BASE: hubs.stationary(arm)} | bodies, hinges
 
 
-def script(arm: Arm) -> dict:
-    bodies, hinges = assembly(arm)
+def script(arm: Arm, *, three_finger=False) -> dict:
+    bodies, hinges = assembly(arm, three_finger=three_finger)
     length, width, thick = FLOOR_LINE
     floor = [
         parts.Solid(
@@ -313,10 +318,10 @@ def script(arm: Arm) -> dict:
     return {"commands": steps, "expect": expect, "printed": printed}
 
 
-def write(arm: Arm, path: Path) -> dict:
+def write(arm: Arm, path: Path, *, three_finger=False) -> dict:
     """Write the script to `path`; running it saves the design the GUI opens
     beside it, as `.sc`, and the printed bodies as STL under `prints/`."""
-    out = script(arm)
+    out = script(arm, three_finger=three_finger)
     folder = path.resolve().parent
     (folder / "prints").mkdir(parents=True, exist_ok=True)  # the export won't
     for body in out.pop("printed"):

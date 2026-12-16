@@ -21,7 +21,7 @@ def layout(arm: Arm, *, above: bool = False) -> Arm:
     upper = arm.links["upper_arm"]
     link = arm.links["forearm"]
     hub = arm.links["elbow_hub"]
-    motors = tuple(replace(p, at=(r.station, *p.at[1:])) for p in link.parts)
+    motors = tuple(replace(p, at=(r.station, *p.at[1:])) for p in r.mockups)
     # Enclose disk edges at every roll in the existing swept-case screen.
     length, width, _ = catalog.load().motors["sts3215"].body
     face = math.hypot(*motors[0].at[1:])

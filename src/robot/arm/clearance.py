@@ -778,29 +778,31 @@ def transfer_gap(arm: Arm, lift: float, fold: float, height: float) -> float:
                 *(v / 2 for v in motor.size),
             )
             gaps.append(wire.gap(body))
-    return min(gaps) * 1000
+    return min(gaps, default=math.inf) * 1000
 
 
 def _roll_envelopes(arm: Arm) -> list[tuple[str, complex, float, float]]:
     """Centre in the fork frame, axial half-length, sweep radius or box half-height."""
     forearm = parts.solids(arm, arm.links["forearm"])
     motors = [s for s in forearm if s.material == "motor"]
-    left = min(s.at[0] - s.size[0] / 2 for s in motors)
-    right = max(s.at[0] + s.size[0] / 2 for s in motors)
-    # Point the wrist drums back toward the elbow.
-    left -= arm.arm.servo_reserve
-
-    radius = (
-        max(
-            math.hypot(abs(s.at[1]) + s.size[1] / 2, abs(s.at[2]) + s.size[2] / 2)
-            for s in motors
-        )
-        + arm.arm.servo_reserve
-    )
     height = arm.links["elbow_hub"].end[2]
-    envelopes = [
-        ("motor", complex((left + right) / 2, height), (right - left) / 2, radius)
-    ]
+    envelopes = []
+    if motors:
+        left = min(s.at[0] - s.size[0] / 2 for s in motors)
+        right = max(s.at[0] + s.size[0] / 2 for s in motors)
+        # Point the wrist drums back toward the elbow.
+        left -= arm.arm.servo_reserve
+
+        radius = (
+            max(
+                math.hypot(abs(s.at[1]) + s.size[1] / 2, abs(s.at[2]) + s.size[2] / 2)
+                for s in motors
+            )
+            + arm.arm.servo_reserve
+        )
+        envelopes.append(
+            ("motor", complex((left + right) / 2, height), (right - left) / 2, radius)
+        )
     yoke = next(s for s in forearm if s.sheet and s.sheet.sheet.name == "yoke_ear")
     envelopes.append(
         (

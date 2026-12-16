@@ -120,12 +120,12 @@ class CadTest(unittest.TestCase):
             if p["component"] == "forearm"
         )
         refs = move["bodies"]
-        self.assertEqual(len(set(refs)), 200)
+        self.assertEqual(len(set(refs)), 152)
         self.assertNotIn("Cover", refs)
         self.assertTrue(set(refs) <= set(members))
-        for name in ("Board", "Nose", "STS3215 (8)", "Winder_08", "Tendon_08"):
+        for name in ("Board", "Nose", "STS3215 (6)", "Winder_06", "Tendon_06"):
             self.assertIn(name, refs)
-        self.assertIn("8 STS3215 stations", cad.bom(ARM))
+        self.assertIn("6 STS3215 stations", cad.bom(ARM))
         bare = replace(ARM, bank=replace(ARM.bank, enabled=False))
         self.assertFalse(params(bare, "solid.pattern.circular"))
         self.assertNotIn("rear tendon bank", cad.bom(bare))

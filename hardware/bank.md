@@ -1,6 +1,6 @@
 # Symmetric rear tendon pack
 
-The default arm carries the mixed eight-station bank as an unloaded fit
+The default arm carries the six-station bank as an unloaded fit
 reference. `uv run main cad` includes it in the forearm component and writes
 the fit pack beside the arm outputs under `bank/`. The simulator shows the
 same open bank at mid stroke. The nose sits 75 mm behind the elbow along
@@ -12,18 +12,47 @@ bare arm. Standalone generation works with either setting.
 
 A proposed aluminium flange connects the nose to the rotating rear clamp.
 The solid shaft, clamp and plug still block the lines. The mount is a fit
-study. The existing wrist drives, joint controls, purchase quantities and
-simulated bank load remain unchanged. Use the estimate in `fit.md` for
-comparison. SolidCraft assigns placeholder densities to the reference bodies.
+study. The bank is excluded from simulated loads and the purchase list.
+Use the estimate in `fit.md` for comparison. SolidCraft assigns placeholder
+densities to the reference bodies.
+
+## Six-line wrist and hand
+
+`uv run main cad` also writes `build/tripod.json` for a six-station bank.
+Run `uv run main sim --robot tripod` for a kinematic sweep. The arm's
+separate belt drive still provides forearm roll. Three lines tilt the
+wrist about two axes and keep it taut. Three more close the fingers
+independently against assumed opening springs. The thumb opposes the
+index and middle fingers. There is no splay drive.
+
+| Station | Line | Default pitch Ø |
+|---|---|---:|
+| 1, 3, 5 | Wrist A, B, C at 120° intervals | 20 mm |
+| 2, 4, 6 | Thumb, index, middle respectively | 25 mm |
+
+The wrist guides and anchors sit on 40 mm radii, 18 mm behind and 32 mm
+ahead of the cross. Across ±15° on both axes, a 1° grid gives −13.38 to
++14.89 mm of take-up from neutral. Positive values shorten the line.
+At zero applied torque, a 24 N mean gives 19.3–28.7 N per wrist line.
+The simulator reports these ideal tensions and six line displacements.
+Each finger closes 30° with 4.19 mm pull at an assumed 8 mm radius.
+This assumes that wrist motion leaves the finger lines unchanged.
+
+The study still needs physical guides through the roll shaft and wrist,
+spring and tendon terminations, retention and load testing. The SO-101
+mapping, deep fold checks, balance settings, BOM and benchmark continue
+to use the two-finger claw with virtual wrist and grip drives. The old
+three servo boxes are absent from both arms. Only the separate `--rear`
+comparison retains them.
 
 ## Generate and inspect
 
 Pass one ordered list of drum diameters to build **one** assembly.
 
 ```bash
-mise run bank                            # default mixed eight in arm.toml
-mise run bank 20 25 22 24 21 23 25 20    # same bank, explicit order
-mise run bank 25 20 22 21 24 23 20       # smaller seven-station bank
+mise run bank                            # default six in arm.toml
+mise run bank 20 25 22 24 21 23 25 20    # eight, explicit order
+mise run bank 25 20 22 21 24 23 20       # seven-station bank
 ```
 
 Pitch is measured at the line centre, in mm. Station 1 has its guide on +X.
@@ -88,7 +117,7 @@ Disconnect and clear the leads, remove the board screws
 and lift the single PCB straight back. The retainer stays in place.
 The window extends radially to clear the projected tip of the angled stalk.
 The removal check sweeps the protruding stalk past the board and Hall
-packages. Eight stations leave about 0.68 mm nominal clearance. Verify
+packages. Six stations leave about 0.75 mm nominal clearance. Verify
 that margin with the template and real wiring. A single MCU and USB-C
 connection are assumed. Connector access, power delivery and routing
 on the board have yet to be designed.
@@ -98,6 +127,7 @@ on the board have yet to be designed.
 | Stations | Nose / rear Ø mm | Clearance envelope | Rail tilt | Rail cut | Adjacent gap |
 |---|---|---|---:|---:|---:|
 | 8 | 114 / 185 | Ø190 × 138 mm | 20° | 112.42 mm | 1.19 mm |
+| 6 | 114 / 179 | Ø184 × 138 mm | 17.5° | 110.85 mm | 6.46 mm |
 | 7 | 114 / 179 | Ø184 × 138 mm | 17.5° | 110.85 mm | 3.26 mm |
 
 For each count, combine the maximum lip diameter (25 mm pitch) with
@@ -116,9 +146,9 @@ See `fit.md` for the final dimensions and actual station order.
 The inward-facing shaft sits 11.25 mm to the side of the nominal line.
 Changing pitch moves the takeoff by at most 1.25 mm either way.
 The path joins tangents to the drum and the fixed idler in perpendicular
-planes. On the eight, the peak out-of-plane angle at the idler reaches
-1.11° at the large end and reverses sign across 22.5 mm. The maximum
-drum fleet angle reaches 2.73° at the small end. The 10.22 mm spool allows
+planes. On the six, the peak out-of-plane angle at the idler reaches
+1.12° at the large end and reverses sign across 22.5 mm. The maximum
+drum fleet angle reaches 2.77° at the small end. The 10.22 mm spool allows
 150 mm pull plus 20 mm sensing stroke at 2.3 mm lead. Dead wraps, knot
 anchorage, installation take-up and termination margin are excluded.
 A termination may require more width and a new clearance run.
@@ -155,10 +185,10 @@ with the arm supported and all springs removed follows.
    The PCB comes last, with one M3 × 8 per station. Printed M3 pilots
    are Ø2.5 for trial tapping. Check pullout before relying on threads.
 
-The full-roll screen uses the actual Ø185 × 138 mm outer cylinder on
-the eight, with 2.5 mm radial reserve to the Ø190 packaging target.
+The full-roll screen uses the actual Ø179 × 138 mm outer cylinder on
+the six, with 2.5 mm radial reserve to the Ø184 packaging target.
 The nose clears the fork by 7.95 mm axially and the flange by 2.95 mm.
-The closest sampled gap to balance hardware is 3.88 mm. Check deflection,
+The closest sampled gap to balance hardware is 5.15 mm. Check deflection,
 leads and tolerance accumulation. The 0.5 mm radial gap around the spigot
 needs a concentric drive and a way to transfer spring torque to the output.
 That coupling, the hollow tendon path and clamp bending capacity remain
@@ -166,8 +196,8 @@ open. The flange STL is a gauge for a proposed metal part.
 
 ## Above or below the elbow
 
-The default eight adds an estimated 1.48 kg including its mount. The
-mid-stroke centre lies 132 mm aft on the roll axis. The estimate uses
+The default six adds an estimated 1.22 kg including its mount. The
+mid-stroke centre lies 130 mm aft on the roll axis. The estimate uses
 the 55 g servo, 5 g bearing, 10 g spring estimate, modeled metal volumes,
 70% solid PETG, bare FR4 and magnet densities, plus 150 g distributed
 like the assembly for adapters, electronics and wiring. Screw envelopes
@@ -175,11 +205,11 @@ approximate the threads. Reweigh and retune before using this in dynamics.
 
 `fit.md` gives added inertia with other joints held. Translate only the
 bank from 135 mm above to 135 mm below, keeping the wrist and rods fixed.
-At 90° lift and 90° fold this cuts the shoulder contribution from 0.648
-to 0.240 kg·m². The elbow contribution stays near 0.058 kg·m² because
+At 90° lift and 90° fold this cuts the shoulder contribution from 0.532
+to 0.196 kg·m². The elbow contribution stays near 0.047 kg·m² because
 its radius hardly changes. At 90° lift and 150° fold the lower location
-raises pan inertia by about 0.046 kg·m². With the forearm horizontal,
-either placement adds about 1.92 N·m of rearward gravity moment at
+raises pan inertia by about 0.037 kg·m². With the forearm horizontal,
+either placement adds about 1.56 N·m of rearward gravity moment at
 the elbow. Vertical placement changes that moment in tilted poses.
 
 Keep the bank above. At 45° flexion the lower nose intersects the upper

@@ -102,14 +102,14 @@ class BalanceTest(unittest.TestCase):
         )
         self.assertGreater(shortest.tension, 14)
         _, demand, _ = parts.gravity_moments(ARM, mounted=True)
-        self.assertLess(crank.pull(0).torque, demand - 0.65)
+        self.assertLess(crank.pull(0).torque, demand - 0.58)
         for _ in range(200):
             crank.trim(0.01, 0, 0, demand - crank.pull(0).torque)
             crank.advance(0.01, 0)
         self.assertAlmostEqual(
             crank.pull(0).torque, demand, delta=crank.frame.trim_deadband
         )
-        self.assertGreater(crank.pull(0, crank.limits[1]).torque, demand + 0.5)
+        self.assertGreater(crank.pull(0, crank.limits[1]).torque, demand + 0.48)
 
     def test_fixed_eyes_and_travel(self):
         mount = hubs.balance_mount(ARM)
@@ -198,7 +198,7 @@ class BalanceTest(unittest.TestCase):
             balance.slides(ARM),
             (-29, -98),
             (108, 93),
-            (1.186, 1.607),
+            (1.186, 1.620),
             (0.57, 0.84),
             strict=True,
         ):
@@ -224,7 +224,8 @@ class BalanceTest(unittest.TestCase):
         # Restore both the original 60 mm offset and the 250 mm station.
         link = ARM.links["forearm"]
         far = replace(
-            link, parts=tuple(replace(p, at=(0.25, *p.at[1:])) for p in link.parts)
+            link,
+            parts=tuple(replace(p, at=(0.25, *p.at[1:])) for p in ARM.rear.mockups),
         )
         hub = replace(ARM.links["elbow_hub"], end=(0, 0, 0.06))
         old = replace(ARM, links=ARM.links | {"forearm": far, "elbow_hub": hub})

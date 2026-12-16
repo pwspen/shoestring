@@ -331,6 +331,7 @@ class Rear:
     drum_width: float
     drum_mass: float
     guide: tuple[float, float]
+    mockups: tuple[Part, ...] = ()
     active: bool = False
     above: bool = False
 
@@ -388,7 +389,24 @@ class Bank:
 
 
 @dataclass(frozen=True)
+class Tripod:
+    tilt: float
+    guide: float
+    anchor: float
+    radius: float
+    eye: float
+    rim: float
+    cross: float
+    clearance: float
+    pretension: float
+    finger_radius: float
+    window_radius: float
+    window: float
+
+
+@dataclass(frozen=True)
 class Arm:
+    tripod: Tripod
     rear: Rear
     bank: Bank
     tendon: Tendon

@@ -7,7 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from robot.arm import spec
+from robot.arm import spec, tripod
 from robot.arm.bank import check, export, frame, inertia
 
 
@@ -71,7 +71,12 @@ def generate(arm, root, diameters: list[float] | None = None):
             )
     channels = folder / "channels.csv"
     rows = [
-        {"station": i + 1, "azimuth_deg": i * l.step, **calibration(l.channel(i))}
+        {
+            "station": i + 1,
+            "azimuth_deg": i * l.step,
+            "function": tripod.CHANNELS[i] if b.count == 6 else "",
+            **calibration(l.channel(i)),
+        }
         for i in range(b.count)
     ]
     with channels.open("w", newline="") as out:
@@ -91,6 +96,15 @@ def generate(arm, root, diameters: list[float] | None = None):
         f"Spring at stops {l.spring.rate * b.preload_travel:.1f}–{force:.1f} N. At 60 N the nominal offset produces {moment:.2f} N·m on the carriage.",
         f"Relaxed stalk to board or chip during axial removal ≥ {math.floor(removal * 100) / 100:.2f} mm with leads clear.",
         "",
+        *(
+            [
+                "Station order for the three-finger wrist and hand",
+                ", ".join(tripod.CHANNELS),
+                "",
+            ]
+            if b.count == 6
+            else []
+        ),
         "| Station | Pitch mm | Turns | Rated N | Unloaded mm/s | Peak fleet ° | Peak idler ° |",
         "|---:|---:|---:|---:|---:|---:|---:|",
     ]

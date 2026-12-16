@@ -22,7 +22,7 @@ from robot.arm.mesh import meshes
 
 def loop_q(arm: spec.Arm, q: dict[str, float]) -> dict[str, float]:
     """The mirrored jaw and the crank, pin and lug hinges posed for the chain's `q`."""
-    out = {"opposite": q["gripper"]}
+    out = {"opposite": q["gripper"]} if "gripper" in q else {}
     for i, j in enumerate(arm.joints):
         if j.drive:
             lift, fold = q[arm.joints[i - 1].name], q[j.name]
@@ -37,8 +37,7 @@ def loop_q(arm: spec.Arm, q: dict[str, float]) -> dict[str, float]:
 
 def initial_q(arm: spec.Arm, hinges: list[parts.Hinge]) -> list[float]:
     """Range centres for the chain; a rod drive's loop posed to match."""
-    q = {j.name: j.centre for j in arm.joints}
-    q["gripper"] /= 2
+    q = {h.name: math.radians(sum(h.range) / 2) if h.range else 0.0 for h in hinges}
     q |= loop_q(arm, q)
     return [q[h.name] for h in hinges]
 
@@ -49,11 +48,20 @@ def build(
     closed: bool = False,
     device: str = "cpu",
     extra: Callable[[newton.ModelBuilder], None] | None = None,
+    *,
+    three_finger=False,
 ) -> newton.Model:
     """The arm at its range centres, with `payload` kg at the fingertips;
     `extra` adds to the builder last, e.g. the sim's playground."""
     arm = arm or spec.load()
-    bodies, hinges = parts.assembly(arm, closed, mounted=True)
+    if three_finger:
+        from robot.arm import tripod
+
+        if payload:
+            raise ValueError("Tripod is a kinematic fit study without payload")
+        bodies, hinges = tripod.assembly(arm, closed)
+    else:
+        bodies, hinges = parts.assembly(arm, closed, mounted=True)
     builder = newton.ModelBuilder(up_axis=newton.Axis.Z)
     if closed:
         newton.solvers.SolverKamino.register_custom_attributes(builder)

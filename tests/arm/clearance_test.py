@@ -28,7 +28,7 @@ class LinkageTest(unittest.TestCase):
         gaps = clearance.sweep(ARM)
         for pair, gap in gaps.items():
             self.assertGreater(gap, 1.0, pair)
-        self.assertGreater(gaps["servo to upper arm"], 3)
+        self.assertNotIn("servo to upper arm", gaps)
         self.assertGreater(gaps["rod to elbow pin"], 2)
         self.assertGreater(gaps["bridge to lift"], 2.8)
         self.assertGreater(gaps["rod to clamp"], 6)
@@ -160,7 +160,14 @@ class LinkageTest(unittest.TestCase):
 
     def test_original_offset_hits_upper_tube_at_parallel_fold(self):
         old = replace(ARM.links["elbow_hub"], end=(0, 0, 0.060))
-        arm = replace(ARM, links=ARM.links | {"elbow_hub": old})
+        arm = replace(
+            ARM,
+            links=ARM.links
+            | {
+                "elbow_hub": old,
+                "forearm": replace(ARM.links["forearm"], parts=ARM.rear.mockups),
+            },
+        )
         self.assertLess(clearance.sweep(arm)["servo to upper arm"], 0)
 
     def test_every_crank_pin_matches_its_fork_and_holes(self):

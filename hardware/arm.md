@@ -18,7 +18,9 @@ datasheet figures; the point is to show which constraint drove each choice.
 
 ## Kinematics
 
-Six joints plus gripper, roll-pitch-roll spherical wrist:
+The [six-line hand](bank.md#six-line-wrist-and-hand) uses forearm roll,
+two wrist axes and independent curls. The following control reference
+describes the SO-101-compatible six joints plus gripper.
 
 | # | Joint | Actuator | Drive |
 |---|---|---|---|
@@ -260,9 +262,8 @@ crank. The negative crank plate also has
 - **Wrist:** use the same tube jig and M3 × 55 bolts as the elbow. The
   two yoke ears serve as straps, each seating a 625; the carrier turns on a 5 mm shoulder bolt
   clamped to it.
-- **Servo turret.** Three wrist and grip servos clamp round the tube
-  126.5 mm from the elbow axis. The fourth servo mounts on the fork.
-  Keep the tendons and wiring outside the rotating joint.
+- **Forearm.** The roll servo mounts on the fork. The six pullers ride
+  behind the elbow. Routing through the rotating joint remains open.
 
 ### Tube clamp fit
 

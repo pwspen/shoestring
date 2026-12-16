@@ -43,7 +43,7 @@ class ModelTest(unittest.TestCase):
         vertices = np.vstack([model.shape_source[i].vertices for i in tags])
         self.assertAlmostEqual(vertices[:, 0].max(), -0.028)
         np.testing.assert_allclose(
-            np.ptp(vertices[:, 1:], axis=0), [0.185, 0.185], atol=1e-6
+            np.ptp(vertices[:, 1:], axis=0), [0.179, 0.179], atol=1e-6
         )
         face = vertices[np.isclose(vertices[:, 0], -ARM.bank.setback)]
         np.testing.assert_allclose(

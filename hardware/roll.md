@@ -9,7 +9,7 @@ between the drive and the B cross-sleeve. Simply inverting the drive at
 the former station would put the plate through that sleeve.
 
 The mounted fork with drive weighs 952 g. The highest fixed point is 167.6 mm above the pivot, down from 241.1 mm.
-The rotating servo envelope still reaches 201.4 mm. The [balance](balance.md)
+The rotating [bank](bank.md) envelope reaches 224.5 mm. The [balance](balance.md)
 remains essential even for unloaded horizontal holds.
 
 ## Metal load path
@@ -96,10 +96,8 @@ and rerun the sweep before releasing any plates.
 ## Close-in work
 
 Keep the 523 mm wrist station. Cut one continuous 422.6 mm tube starting
-74 mm forward of the pivot. The three wrist and grip servos still sit at
-126.5 mm, with drums facing the elbow. Allow 9 mm radially and toward
-the elbow beyond their boxes for wiring and drums. This is provisional.
-The full-roll envelope clears the high lift diagonal by about 121 mm.
+74 mm forward of the pivot. The tube carries no wrist or grip servos.
+The rear bank has its own [full-roll clearance check](bank.md#attachment-and-access).
 
 The shoulder check bounds individual solids in the turret, upper arm and
 crank frames, including their transverse positions. The 86 mm crank stop
@@ -111,11 +109,11 @@ and a negative value means the envelopes overlap.
 
 | Axis offset (mm) | Drive to upper arm | Rod to forearm | Guided hand to deck |
 |---:|---:|---:|---:|
-| 130 | −0.78 | 9.89 | −0.34 |
-| 131 | 0.20 | 10.53 | 0.65 |
-| 134 | 3.17 | 12.49 | 3.62 |
-| **135** | **4.16** | **13.16** | **4.61** |
-| 136 | 5.15 | 13.84 | 5.60 |
+| 130 | −0.78 | 43.18 | −0.34 |
+| 131 | 0.20 | 43.78 | 0.65 |
+| 134 | 3.17 | 45.61 | 3.62 |
+| **135** | **4.16** | **46.24** | **4.61** |
+| 136 | 5.15 | 46.87 | 5.60 |
 
 Choose 135 mm as the smallest whole-mm offset leaving about 4 mm at
 both the drive and deck through the metal limits. This is a packaging
@@ -172,7 +170,7 @@ the extra height above. The 523 mm wrist station stays put. A single
 676.6 mm tube starts 180 mm behind the pivot. The three rotating servos
 sit 150 mm behind it with outward Ø40 × 24 mm drum and support envelopes
 at 30 g each. These allowances are new, so the modelled 7.36 kg rotating
-assembly and the standard 7.60 kg have different hardware estimates.
+assembly and the standard 7.43 kg (excluding the bank) have different hardware estimates.
 The pack sweeps an 82.6 mm radius, reaching 199.6 mm above the pivot.
 The highest point of the complete sweep barely changes. The gain is in
 the fork and the space along the working side of the tube.

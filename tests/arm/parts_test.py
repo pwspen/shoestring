@@ -39,10 +39,10 @@ class PartsTest(unittest.TestCase):
         self.assertEqual(len(motors), 6)  # three GIMs, each a housing and a boss
         self.assertAlmostEqual(sum(s.mass for s in motors), 3 * 0.48, places=6)
         servos = [s for s in bodies["forearm"] if s.material == "motor"]
-        self.assertEqual(len(servos), 3)
+        self.assertEqual(len(servos), 0)
         servos += [s for s in bodies["elbow_hub"] if s.material == "motor"]
-        self.assertEqual(len(servos), 4)
-        self.assertAlmostEqual(sum(s.mass for s in servos), 4 * 0.055, places=6)
+        self.assertEqual(len(servos), 1)
+        self.assertAlmostEqual(sum(s.mass for s in servos), 0.055, places=6)
         # The lift and elbow motors face each other across the arm.
         lift = next(s for s in turret if s.name == "lift_motor")
         elbow = next(s for s in turret if s.name == "elbow_motor")
@@ -397,4 +397,4 @@ class PartsTest(unittest.TestCase):
         self.assertGreater(shoulder, ARM.motors["gim8108"].continuous)
         self.assertLess(shoulder, ARM.motors["gim8108"].peak)
         self.assertLess(elbow, ARM.motors["gim8108"].continuous)
-        self.assertTrue(math.isclose(shoulder, 10.844, abs_tol=0.01))
+        self.assertTrue(math.isclose(shoulder, 10.019, abs_tol=0.01))

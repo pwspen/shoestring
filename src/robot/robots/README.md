@@ -16,7 +16,7 @@ hardware exists, a `SimBus` subclass for forces beyond the motors, where
   in the simulator. No live driver yet.
 - `tripod.py` shares the arm through forearm roll and provides a kinematic
   [six-line wrist and hand](../../../hardware/bank.md#six-line-wrist-and-hand)
-  with independent fingers. It has no live or leader control.
+  with independent fingers. It accepts SO-101 leader input in simulation only.
 
 The [SO-101 leader](leader.md) supplies targets for the simulated arm independently
 of the physical SO-100 pair. Keep [workspace calibration and replay](workspace.md)

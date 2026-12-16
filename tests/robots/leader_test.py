@@ -11,7 +11,7 @@ from lerobot.motors import MotorCalibration
 
 from robot import main
 from robot.control.settings import Settings
-from robot.robots import arm, leader, so100, so101
+from robot.robots import arm, leader, so100, so101, tripod
 
 
 def sample(delta: int = 0) -> dict[str, int]:
@@ -92,7 +92,48 @@ class LeaderTest(unittest.TestCase):
             self.assertEqual(got["wrist_flex.pos"], -sign * 82)
             self.assertEqual(got["gripper.pos"], 100 if sign > 0 else 0)
 
-    def test_cli_defaults_to_leader_only_for_arm(self):
+    def test_tripod_trigger_drives_three_linear_openings(self):
+        robot = tripod.ROBOT
+        targets = leader.LeaderTargets(robot, mock.Mock())
+        bus = robot.sim(robot, targets=targets)
+        targets.leader.calibration = calibration()
+        for fraction in (0, 0.25, 0.5, 1, 0.75, 0, 0.5):
+            targets.leader.bus.sync_read.return_value = sample() | {
+                "gripper": int(1000 + 2000 * fraction)
+            }
+            _, goal = bus.read()
+            bus.send(goal)
+            bus.step()
+            actual = bus.positions()
+            for digit, angle in (("thumb", 30), ("index", 22.5), ("middle", 15)):
+                self.assertAlmostEqual(
+                    actual[f"{digit}.pos"], fraction * angle, places=4
+                )
+
+    def test_tripod_roll_and_wrist_limits(self):
+        pose = leader.leader_pose(sample(), calibration())
+        for roll in (-120, -35, 0, 40, 120):
+            pose["wrist_roll"] = so101.LIKE_ARM["wrist_roll"][1] - math.radians(roll)
+            pose["wrist_flex"] = -so101.LOWER - math.radians(roll)
+            goal = leader.arm_targets(tripod.ROBOT, pose)
+            self.assertAlmostEqual(goal["forearm_roll.pos"], max(-76, min(76, roll)))
+            self.assertAlmostEqual(goal["wrist_flex.pos"], max(-15, min(15, roll)))
+            self.assertEqual(goal["wrist_deviation.pos"], 0)
+            for name in ("shoulder_pan", "shoulder_lift", "elbow_flex"):
+                key = f"{name}.pos"
+                self.assertEqual(goal[key], leader.arm_targets(arm.ROBOT, pose)[key])
+
+    def test_tripod_defaults_to_direct_leader_control(self):
+        args = ["--robot", "tripod"]
+        self.assertTrue(main.loop_args("sim", args).leader)
+        for flag in ("--cartesian", "--workspace"):
+            with (
+                self.assertRaises(SystemExit),
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                main.loop_args("sim", [*args, flag])
+
+    def test_cli_leader_defaults(self):
         self.assertFalse(main.loop_args("sim", []).leader)
         for extra in ([], ["--play"], ["--leader"]):
             self.assertTrue(main.loop_args("sim", ["--robot", "arm", *extra]).leader)

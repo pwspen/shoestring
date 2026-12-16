@@ -19,7 +19,8 @@ densities to the reference bodies.
 ## Six-line wrist and hand
 
 `uv run main cad` also writes `build/tripod.json` for a six-station bank.
-Run `uv run main sim --robot tripod` for a kinematic sweep. The arm's
+Run `uv run main sim --robot tripod` with an [SO-101 leader](../src/robot/robots/leader.md#tripod).
+Add `--no-leader` for an automatic kinematic sweep. The arm's
 separate belt drive still provides forearm roll. Three lines tilt the
 wrist about two axes and keep it taut. Three more close the fingers
 independently against assumed opening springs. The thumb opposes the

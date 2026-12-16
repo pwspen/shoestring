@@ -135,6 +135,21 @@ for the reach limits and the risk of lag during a fast fold.
 | Wrist flex | −2.21° − θ |
 | Wrist roll | 92.79° − θ |
 
+## Tripod
+
+`uv run main sim --robot tripod` uses the SO-101 by default. Add
+`--no-leader` for an automatic sweep. Tripod supports direct joint control
+in kinematic simulation. Desk and workspace mappings require `--robot arm`.
+
+Shoulder, elbow and wrist flex follow the table above, with wrist flex
+limited to ±15°. Leader wrist roll drives forearm roll at 92.79° − θ,
+limited to ±76°. Sideways wrist tilt stays at zero.
+
+Each finger opens linearly from 0° at the closed trigger. At full trigger
+opening, the thumb uses 100% of its travel (30°), the index 75% (22.5°)
+and the middle 50% (15°). The different slopes make independent actuation
+visible. All three return to zero together.
+
 ## Checking alignment
 
 Run `uv run main sim --robot arm --play --solver kinematic`.

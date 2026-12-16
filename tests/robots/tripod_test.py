@@ -7,7 +7,7 @@ from robot import main, robots
 
 class TripodSimTest(unittest.TestCase):
     def test_independent_motion_with_closed_rods(self):
-        args = main.loop_args("sim", ["--robot", "tripod"])
+        args = main.loop_args("sim", ["--robot", "tripod", "--no-leader"])
         self.assertFalse(args.leader)
         robot = robots.load(args.robot)
         bus = robot.sim(robot)

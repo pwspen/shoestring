@@ -15,7 +15,7 @@ Usage:
     uv run main cad --rear # rear servo packaging study, no cut order (build/rear.json)
     uv run main rerun      # the service: the rerun server runs stream to, and the dashboard
 With the dashboard, the loop runs in a child process it can stop and restart.
-Options for teleop / sim: --robot so100|arm, --fps N (60 for teleop, 50 for sim),
+Options for teleop / sim: --robot so100|arm|tripod, --fps N (60 for teleop, 50 for sim),
     --port N, --no-dashboard, --log FILE.csv, --load-limit PCT (0 disables),
     --grip-limit PCT, --rerun ADDRESS | --no-rerun, --rrd FILE (see viewer.md);
     teleop only: --grip-overshoot PCT;
@@ -163,7 +163,7 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
             "--leader",
             action="store_true",
             default=None,
-            help="drive the simulation with the SO-101 leader (default for --robot arm)",
+            help="drive the simulation with the SO-101 leader (default for arm and tripod)",
         )
         source.add_argument(
             "--no-leader",
@@ -231,10 +231,13 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
                     "--no-leader conflicts with leader input and mapping options"
                 )
             args.leader = True
+        if (args.cartesian or args.workspace) and args.robot != "arm":
+            parser.error("--cartesian and --workspace require sim --robot arm")
+        supports_leader = args.robot in ("arm", "tripod")
         if args.leader is None:
-            args.leader = args.robot == "arm"
-        if args.leader and args.robot != "arm":
-            parser.error("SO-101 input requires sim --robot arm")
+            args.leader = supports_leader
+        if args.leader and not supports_leader:
+            parser.error("SO-101 input requires sim --robot arm or tripod")
     return args
 
 
@@ -368,7 +371,7 @@ def sim(args: argparse.Namespace) -> None:
             except (SystemExit, OSError, RuntimeError) as error:
                 raise SystemExit(
                     f"{error}\nFor an automatic sweep without USB, run "
-                    "'uv run main sim --robot arm --no-leader'."
+                    f"'uv run main sim --robot {robot.name} --no-leader'."
                 ) from error
         viewer = open_viewer(args)
         try:

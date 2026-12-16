@@ -155,6 +155,8 @@ class BalanceTest(unittest.TestCase):
 
     def test_negative_crank_effort_raises_guide_past_vertical(self):
         _, crank = balance.slides(ARM)
+        # At the datum this pose has too little leverage for trim.
+        crank.height = crank.target = sum(crank.limits) / 2
         crank.trim(crank.frame.trim_window, 1.5, 0, -1)
         self.assertGreater(crank.target, crank.height)
         self.assertLess(crank.pull(1.5, crank.target).torque, crank.pull(1.5).torque)

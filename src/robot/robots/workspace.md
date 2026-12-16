@@ -35,9 +35,10 @@ calibration and leader model. No servo settings are written.
 
 ## Check the feel
 
-First try tucking, reaching out and returning slowly. The elbow should reach
-180° at the tuck and 17° at horizontal extension. In the tuck the hand points
-down at base height, about 35 cm above the playground table. **Deep elbow
+First try tucking, reaching out and returning slowly. The tuck uses the
+[closest vertical grasp at base height](../../../hardware/roll.md#close-in-work), currently
+179.4° of elbow flexion. The hand points down about 35 cm above the playground
+table. Horizontal extension reaches 17° of elbow flexion. **Deep elbow
 flexion deliberately takes priority over desk contact.** Unfold the elbow
 for table work. Test straight sweeps and small lifts from the desk. Remove
 `--solver kinematic` to compare with physics, including lag and prop contact.

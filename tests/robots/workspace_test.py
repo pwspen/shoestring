@@ -8,6 +8,7 @@ from unittest import mock
 
 import numpy as np
 
+from robot.arm.clearance import vertical_grasp
 from robot.robots import (
     arm,
     cartesian,
@@ -44,6 +45,7 @@ class WorkspaceTest(unittest.TestCase):
             so101.model()
         except OSError as error:
             raise unittest.SkipTest(str(error)) from error
+        cls.tuck = vertical_grasp(arm.ARM)
         cls.handle = workspace_profile.Handle(
             desk.Plane(np.array([0.0, 0.0, 1.0]), 0.0)
         )
@@ -74,10 +76,13 @@ class WorkspaceTest(unittest.TestCase):
             np.testing.assert_allclose(forward, reverse[::-1], atol=1.2)
         for roll in (0, 90, -120):
             q = self.command(pose(*FOLDED, roll=roll))
-            self.assertAlmostEqual(q["elbow_flex.pos"], 180)
+            self.assertAlmostEqual(q["elbow_flex.pos"], self.tuck.fold)
             self.assertAlmostEqual(q["wrist_roll.pos"], 0)
             self.assertIn("hand guide", self.mapper.limits)
-            self.assertAlmostEqual(q["shoulder_lift.pos"] + q["wrist_flex.pos"], 90)
+            self.assertAlmostEqual(
+                q["shoulder_lift.pos"] - q["elbow_flex.pos"] + q["wrist_flex.pos"],
+                -90,
+            )
         q = self.command(pose(*EXTENDED))
         self.assertAlmostEqual(q["elbow_flex.pos"], 17)
         self.assertAlmostEqual(self.mapper.requested[0], self.mapper.mapping.outer)
@@ -167,7 +172,7 @@ class WorkspaceTest(unittest.TestCase):
                     last = source(1.0)
                     self.assertNotEqual(first, last)
                     if flags.get("workspace"):
-                        self.assertAlmostEqual(last["elbow_flex.pos"], 180.0)
+                        self.assertAlmostEqual(last["elbow_flex.pos"], self.tuck.fold)
                         self.check_view(source, last)
             plane.write_text("{}")
             with self.assertRaisesRegex(SystemExit, "desk calibration changed"):

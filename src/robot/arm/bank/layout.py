@@ -1,4 +1,4 @@
-"""One station. Local U is the shaft axis, V circumferential, W along the rail.
+"""One station. Local U is the shaft axis, V transverse, W along the rail.
 
 Z runs from the roll joint to the rear PCB. The origin of the tilted
 frame lies on the incoming tangent at the idler centre's Z station.
@@ -32,7 +32,7 @@ class Layout:
             and b.pull > 0
             and b.stroke > 0
             and b.count >= 3
-            and 0 < self.angle < 60
+            and 0 <= self.angle < 60
         ):
             raise SpecError(
                 "check drum bend diameter (>=10 line diameters), stroke, pull, count and tilt"
@@ -73,6 +73,10 @@ class Layout:
 
     @property
     def retainer_radius(self):
+        return self.envelope_radius
+
+    @property
+    def envelope_radius(self):
         return (self.bank.diameter / 2 - self.bank.radial_reserve) * 1000
 
     @property
@@ -151,6 +155,14 @@ class Layout:
     @property
     def c(self):
         return math.cos(math.radians(self.angle))
+
+    @property
+    def parallel(self):
+        return self.angle == 0
+
+    @property
+    def flange_phase(self):
+        return 0 if self.parallel else self.step / 3
 
     @property
     def origin(self):

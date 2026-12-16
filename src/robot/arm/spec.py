@@ -365,6 +365,9 @@ class Bank:
     radial_reserve: float
     nose_margin: float
     rail_offset: float
+    parallel_counts: tuple[int, ...]
+    parallel_offset: float
+    parallel_stack: tuple[float, float, float]
     motor_setback: float
     case_gap: float
     guide_gap: float

@@ -7,8 +7,11 @@ from dataclasses import replace
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
+import numpy as np
+
 from robot.arm import spec, tripod
 from robot.arm.bank import check, export, frame, inertia
+from robot.arm.bank.pocket import SLEEVE
 
 
 def calibration(l):
@@ -22,10 +25,22 @@ def calibration(l):
         "unloaded_mm_s": motor.speed * l.radius,
     }
     for state, travel in (("relaxed", 0), ("loaded", l.stroke)):
-        for edge, turns in (("start", 0), ("end", l.turns)):
+        for edge, turns in (("start", 0), ("middle", l.turns / 2), ("end", l.turns)):
             fleet, approach = l.approach(travel, turns)
             row[f"{state}_{edge}_fleet_deg"] = fleet
             row[f"{state}_{edge}_idler_deg"] = approach
+            start, touch, *_ = l.contacts(travel, turns)
+            force = np.subtract(touch, start)
+            force /= np.linalg.norm(force)
+            centre = (l.u, l.v, l.slider(travel) + SLEEVE / 2)
+            arm_mm = np.subtract(start, centre)
+            prefix = f"{state}_{edge}_"
+            row[prefix + "axial_fraction"] = -force[2]
+            row[prefix + "inclination_deg"] = math.degrees(math.acos(-force[2]))
+            row[prefix + "side_at_60N"] = 60 * math.hypot(*force[:2])
+            row[prefix + "moment_at_60N_Nm"] = 0.060 * np.linalg.norm(
+                np.cross(arm_mm, force)
+            )
     return row
 
 
@@ -56,7 +71,14 @@ def generate(arm, root, diameters: list[float] | None = None):
     with compare.open("w", newline="") as out:
         writer = csv.writer(out)
         writer.writerow(
-            ["output_end", "roll_deg", "tilt_deg", "limiting_screen", "margin_mm"]
+            [
+                "output_end",
+                "roll_deg",
+                "tilt_deg",
+                "origin_mm",
+                "limiting_screen",
+                "margin_mm",
+            ]
         )
         for trial in trials:
             m = trial.layout
@@ -65,6 +87,7 @@ def generate(arm, root, diameters: list[float] | None = None):
                     "front" if m.forward else "rear",
                     trial.roll,
                     m.angle,
+                    m.origin,
                     trial.worst,
                     round(trial.gap, 3),
                 ]
@@ -86,14 +109,20 @@ def generate(arm, root, diameters: list[float] | None = None):
     summary = folder / "fit.md"
     force = l.spring.rate * (b.stroke + b.preload_travel)
     rail = l.rail_ends[1] - l.rail_ends[0]
-    moment = math.hypot(l.u, l.v) * 60 / 1000
+
+    def limits(field):
+        values = [v for row in rows for k, v in row.items() if k.endswith(field)]
+        return f"{min(values):.2f}–{max(values):.2f}"
+
     lines = [
         f"# {b.count} actuators at {l.step:g}° spacing",
         f"Ø{1000 * b.diameter:g} × {1000 * b.length:g} mm clearance envelope, {b.setback * 1000:g} mm behind the elbow.",
         f"Front plate Ø{frame.nose_radius(l) * 2:g} mm, rear retainer Ø{l.retainer_radius * 2:g} mm.",
         f"Output end {'forward' if l.forward else 'rearward'}, rail tilt {l.angle:g}°, nominal rail length {rail:.2f} mm.",
         f"Allow {b.pull * 1000:g} mm pull plus {l.stroke:g} mm spring stroke. Common spool width {l.width:.2f} mm.",
-        f"Spring at stops {l.spring.rate * b.preload_travel:.1f}–{force:.1f} N. At 60 N the nominal offset produces {moment:.2f} N·m on the carriage.",
+        f"Spring at stops {l.spring.rate * b.preload_travel:.1f}–{force:.1f} N.",
+        f"Sampled line inclination to rail {limits('inclination_deg')}°. At 60 N tension, side load {limits('side_at_60N')} N and moment about the sleeve midpoint {limits('moment_at_60N_Nm')} N·m.",
+        "For ideal static tension divide the spring force by axial_fraction in channels.csv. Check friction and preload on the bench.",
         f"Relaxed stalk to board or chip during axial removal ≥ {math.floor(removal * 100) / 100:.2f} mm with leads clear.",
         "",
         *(
@@ -121,7 +150,7 @@ def generate(arm, root, diameters: list[float] | None = None):
         "## Best envelope clearance by cartridge rotation",
         "",
     ]
-    for roll in (0, 90, -90):
+    for roll in sorted({t.roll for t in trials}):
         t = max(
             (trial for trial in trials if trial.roll == roll),
             key=lambda trial: trial.gap,

@@ -83,7 +83,9 @@ def detailed(l, travel, turns, station):
     for offset in (-0.21, 0.21):
         cutter += l.place(strand(groove + [offset, 0, 0], l.line * 0.54))
     drum = (solids["Winder"] + blank) - cutter
-    if len(drum.decompose()) != 1 or drum.volume() <= solids["Winder"].volume():
+    # Tangential cuts can leave a zero-volume mesh fragment at a groove lip.
+    pieces = [part for part in drum.decompose() if abs(part.volume()) > 1e-8]
+    if len(pieces) != 1 or drum.volume() <= solids["Winder"].volume():
         raise SpecError("invalid test groove")
-    solids["Winder"] = drum
+    solids["Winder"] = pieces[0]
     return solids

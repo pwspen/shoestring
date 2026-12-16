@@ -54,6 +54,14 @@ def estimate(model):
             ["Slide", "Keeper", "Winder", "Idler", "Nose", "Fork", "Retainer"], plastic
         ),
     }
+    if l.parallel:
+        density.update(
+            Nose=alu,
+            Retainer=alu,
+            Spring_seat=plastic,
+            Rail_stop=plastic,
+            Board_spacer=plastic,
+        )
     total = 0
     first = np.zeros(3)
     tensor = np.zeros((3, 3))

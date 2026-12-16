@@ -35,9 +35,14 @@ class BankTest(unittest.TestCase):
             fit.limits(l)["motor"].bounding_box()[3], l.face + l.body[2]
         )
         self.assertGreaterEqual(self.selected.gap, 1)
-        self.assertEqual({t.roll for t in self.trials}, {0, 90, -90})
-        for t in self.trials:
-            if t.roll or t.layout.angle < l.angle:
+        self.assertTrue(l.parallel)
+        self.assertEqual(self.selected.roll, -90)
+        self.assertEqual(l.angle, 0)
+        self.assertEqual(l.rail_ends[1] - l.rail_ends[0], 110)
+        legacy, trials = fit.solve(variant(parallel_counts=()))
+        self.assertEqual({t.roll for t in trials}, {0, 90, -90})
+        for t in trials:
+            if t.roll or t.layout.angle < legacy.layout.angle:
                 self.assertLess(t.gap, 1)
 
         def shared(m):
@@ -58,11 +63,48 @@ class BankTest(unittest.TestCase):
                 self.assertEqual(pitch, channel.pitch)
                 self.assertEqual(shared(channel), expected)
         self.assertGreater(check.removal(l, frame.frame(l)), 0.6)
-        # Six sets of angled seats and sockets.
-        self.assertAlmostEqual(frame.frame(l)[0].solid.volume(), 59180, delta=100)
+        self.assertEqual(
+            [p.steps[0]["params"]["radius"] for p in frame.frame(l)], [50, 58, 58]
+        )
+
+    def test_parallel_fit_pack(self):
+        from robot.arm.bank.parallel import plates, seat_gap
+
+        l = self.selected.layout
+        self.assertGreaterEqual(seat_gap(l), 1)
+        self.assertLess(seat_gap(replace(l, takeoff=l.takeoff - 1)), 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = generate(ARM, Path(tmp))
+            with ZipFile(archive) as files:
+                for plate in plates(l):
+                    dxf = files.read(plate.name.lower() + ".dxf")
+                    self.assertEqual(dxf.count(b"CIRCLE"), 1 + len(plate.holes))
+                for part in ("spring-seat", "rail-stop", "board-spacer"):
+                    self.assertIn(part + ".stl", files.namelist())
+                report = files.read("fit.md").decode()
+                self.assertIn("Ø167 × 140", report)
+                self.assertIn("rear retainer Ø116", report)
+
+    def test_parallel_load_projection(self):
+        l = self.selected.layout.channel(0)
+        row = calibration(l)
+        for travel, state in ((0, "relaxed"), (l.stroke, "loaded")):
+            start, touch, *_ = l.path(travel, 0)
+            line = np.subtract(start, touch)
+            axial = row[state + "_start_axial_fraction"]
+            self.assertAlmostEqual(axial, line[2] / np.linalg.norm(line))
+            self.assertAlmostEqual(
+                math.hypot(60 * axial, row[state + "_start_side_at_60N"]), 60
+            )
+            self.assertLess(row[state + "_start_moment_at_60N_Nm"], 1.61)
+        self.assertLess(
+            row["loaded_start_axial_fraction"], row["relaxed_start_axial_fraction"]
+        )
+        self.assertAlmostEqual(row["loaded_start_side_at_60N"], 27.82, places=2)
+        self.assertAlmostEqual(row["loaded_middle_fleet_deg"], 0)
 
     def test_round_window_fits_at_rest_but_blocks_removal(self):
-        l = self.selected.layout
+        l = variant(parallel_counts=()).bank_model.layout
         fixed = frame.frame(l)
         board = fixed[2]
         z = l.bank.pcb * 1000
@@ -75,7 +117,7 @@ class BankTest(unittest.TestCase):
         with self.assertRaisesRegex(spec.SpecError, "removal blocked"):
             check.removal(l, fixed)
 
-    def test_compact_fork_needs_the_longer_upper_link_and_fold_limit(self):
+    def test_return_axle_runs_across_arm_and_hand_still_limits_fold(self):
         upper = ARM.links["upper_arm"]
         short = replace(
             upper,
@@ -84,9 +126,9 @@ class BankTest(unittest.TestCase):
             hubs=(upper.hubs[0], replace(upper.hubs[1], x=0.510)),
         )
         original = replace(ARM, links=ARM.links | {"upper_arm": short})
-        self.assertLess(clearance.roll_balance_gaps(original)["bank return_axle"], 0)
+        self.assertGreater(clearance.roll_balance_gaps(original)["bank return_axle"], 8)
         self.assertGreater(
-            clearance.roll_balance_gaps(ARM, step=0.5)["bank return_axle"], 4
+            clearance.roll_balance_gaps(ARM, step=0.5)["bank return_axle"], 27
         )
         parallel = replace(
             ARM,
@@ -100,13 +142,13 @@ class BankTest(unittest.TestCase):
     def test_arm_clearances_use_the_configured_bank(self):
         gaps = clearance.sweep(ARM)
         self.assertAlmostEqual(gaps["bank to fork axial"], 7.991, places=3)
-        self.assertGreater(gaps["rod to bank"], 8)
+        self.assertGreater(gaps["rod to bank"], 4)
         pack = clearance.RearPack.configured(ARM)
         cylinder = replace(pack, taper=None)
         self.assertLess(clearance.sweep(ARM, pack=cylinder)["rod to bank"], 0)
         bands = list(pack.sections())
         self.assertAlmostEqual(sum(s.length for s in bands), pack.length)
-        self.assertLess(bands[0].radius, 0.065)
+        self.assertLess(bands[0].radius, 0.073)
         self.assertEqual(bands[-1].radius, pack.radius)
         oversized = clearance.RearPack(ARM.bank.setback, ARM.bank.length, 0.115)
         self.assertLess(clearance.sweep(ARM, pack=oversized)["rod to bank"], 0)
@@ -119,7 +161,7 @@ class BankTest(unittest.TestCase):
 
     def test_pocket_and_torque_key(self):
         l = self.selected.layout
-        _, ring, pcb = frame.frame(l)
+        _, _, pcb = frame.frame(l)
         for travel in (0, l.stroke / 2, l.stroke):
             pieces = {p.name: p.solid for p in cartridge(l, travel, 0)}
             slide = pieces["Slide"]
@@ -130,22 +172,32 @@ class BankTest(unittest.TestCase):
                 (slide ^ case.translate((-0.1 * l.s, 0, -0.1 * l.c))).volume(), 1
             )
             self.assertGreater(
-                (pieces["Keeper"] ^ case.translate((0, 0.4, 0))).volume(), 1
+                (pieces["Keeper"] ^ case.translate((0.4, 0, 0))).volume(), 1
             )
             # The guide closes first even when the tip retracts from the PCB.
             tip = l.magnet(travel) + l.bank.magnet[1] * 500
             guide = l.place(fit.pin(l.stalk, l.v, tip - 25, 5, 25))
             for side in (-1, 1):
                 self.assertLess(
-                    (ring.solid ^ guide.translate((0, side * 0.2, 0))).volume(), 1e-5
+                    (
+                        pieces["Rail_stop"] ^ guide.translate((side * 0.2, 0, 0))
+                    ).volume(),
+                    1e-5,
                 )
-                displaced = guide.translate((0, side * 0.4, 0))
-                self.assertGreater((ring.solid ^ displaced).volume(), 0.01)
+                displaced = guide.translate((side * 0.4, 0, 0))
+                self.assertGreater((pieces["Rail_stop"] ^ displaced).volume(), 0.01)
                 self.assertLess((pcb.solid ^ displaced).volume(), 1e-5)
 
     def test_load_path_and_alternate_position(self):
         model = ARM.bank_model
         flange = next(p for p in model.fixed if p.name == "Roll_flange")
+        l = model.layout
+        x, y, _ = l.point(l.u, l.v, 0)
+        key = fit.pin(x, y, -6, 2, 7)
+        for i in range(l.bank.count):
+            self.assertLess(
+                (flange.solid ^ key.rotate((0, 0, i * l.step))).volume(), 1e-6
+            )
         shoulder = ARM.links["elbow_hub"].end
         bodies, _ = parts.assembly(ARM, closed=True, mounted=True)
         mount = (
@@ -175,7 +227,7 @@ class BankTest(unittest.TestCase):
             (tube ^ low.translate(ARM.links["upper_arm"].end)).volume(), 1e-7
         )
         result = inertia.estimate(model)
-        self.assertAlmostEqual(result.mass, 1.218, delta=0.005)
+        self.assertAlmostEqual(result.mass, 1.278, delta=0.005)
         high = result.added(ARM, 90, 90)
         low = result.added(ARM, 90, 90, below=True)
         self.assertAlmostEqual(high[2], low[2], delta=0.0001)
@@ -192,7 +244,7 @@ class BankTest(unittest.TestCase):
         t, _ = fit.solve(variant(pitches=(0.0215,) * 7))
         l = t.layout
         self.assertAlmostEqual(l.step * 7, 360)
-        self.assertLessEqual(l.angle, self.selected.layout.angle)
+        self.assertGreater(l.angle, 0)
         self.assertLess(l.bank.diameter, ARM.bank.diameter)
         self.assertGreaterEqual(t.gap, 1)
         self.assertGreater(check.removal(l, frame.frame(l)), 0.7)
@@ -203,7 +255,7 @@ class BankTest(unittest.TestCase):
             l = replace(base, pitch=pitch)
             self.assertAlmostEqual(l.turns * math.tau * l.radius, 170)
             self.assertAlmostEqual(l.walk, l.turns * 2.3)
-            self.assertAlmostEqual(l.point(l.stalk, l.v, l.magnet(10))[2], 122)
+            self.assertAlmostEqual(l.point(l.stalk, l.v, l.magnet(10))[2], 125)
             self.assertAlmostEqual(l.slider(0) - l.slider(l.stroke), 20)
             self.assertAlmostEqual(
                 calibration(l)["mm_per_count"] * 4096, math.tau * l.radius
@@ -223,9 +275,8 @@ class BankTest(unittest.TestCase):
                     self.assertAlmostEqual(normal @ span, 0)
                     self.assertLess(end[0] + l.line / 2, l.bank.bore * 500)
                     fleet, approach = l.approach(dist, turns)
-                    self.assertLess(abs(fleet), 2.78)
-                    self.assertLess(abs(approach), 1.13)
-                    self.assertEqual(np.sign(approach), np.sign(l.axis_v - l.radius))
+                    self.assertLess(abs(fleet), 2.80)
+                    self.assertAlmostEqual(approach, -fleet)
 
     def test_rejects_out_of_envelope(self):
         for dims, reason in (

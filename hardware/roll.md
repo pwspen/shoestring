@@ -9,7 +9,7 @@ The same saddle below the axis would overlap the upper-arm envelope by
 this projecting plate before loading.
 
 The fork with drive weighs an estimated 839 g. The saddle reaches 185.1 mm
-above the pivot. The rotating [bank](bank.md) reaches 179.5 mm.
+above the pivot. The rotating [bank](bank.md) is bounded at 171 mm.
 The [balance](balance.md) remains essential even for unloaded holds.
 
 ## Metal load path
@@ -99,10 +99,10 @@ Keep the 523 mm wrist station. Cut one continuous 422.6 mm tube starting
 74 mm forward of the pivot. The tube carries no wrist or grip servos.
 The rear bank has its own [full-roll clearance check](bank.md#attachment-and-access).
 
-The 530 mm upper link and matching rods give the bank room to swing
-past the balance return axle. With the full rear cylinder the minimum
-sampled gap is 4.04 mm. The [tapered bank screen](bank.md#attachment-and-access)
-leaves 8.08 mm at the rods. The returning tube clears the shoulder by
+With the 530 mm upper link the full rear cylinder clears the horizontal
+balance return axle by 27.74 mm. The closest balance hardware is 19.06 mm
+away. The [tapered bank screen](bank.md#attachment-and-access)
+leaves 4.93 mm at the rods. The returning tube clears the shoulder by
 27.55 mm, the frame by 6.78 mm and the guided hand clears the pan by
 5.99 mm. These bounds exclude wiring, deflection and fabrication errors.
 
@@ -174,7 +174,7 @@ tolerances, fastener projection and flex under load.
 140–155° of fold in the study, with its historical guide. At 180° the guided hand to deck bound is −0.50 mm at
 112 mm offset, +0.49 at 113, +2.47 at 115 and +4.45 at 117. Choose 117
 to keep about 4 mm nominal. A 0.25° lift/fold sweep with the servo pack
-bounded at all rolls leaves 10.2 mm to the return axle, including high
+bounded at all rolls leaves 31.56 mm to the return axle, including high
 reach. The local rod to forearm bound is 9.0 mm.
 
 Both motor placements give the same hand path. At 180.5° the guided

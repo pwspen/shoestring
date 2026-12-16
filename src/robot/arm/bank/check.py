@@ -40,7 +40,7 @@ def check_solids(l, fixed):
         if (
             np.any(
                 radius
-                > np.minimum(l.retainer_radius, intercept + slope * points[:, 2]) + 1e-4
+                > np.minimum(l.envelope_radius, intercept + slope * points[:, 2]) + 1e-4
             )
             or points[:, 2].max() > l.bank.length * 1000
         ):

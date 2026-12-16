@@ -161,7 +161,8 @@ def views(folder, l, fixed):
     stl("idler", solids["Idler"].rotate((90, 0, 0)))
 
     def untilt(m):
-        return m.translate((-l.origin, 0, -l.station)).rotate((0, -l.angle, 0))
+        rotation = (0, 0, 90) if l.parallel else (0, -l.angle, 0)
+        return m.translate((-l.origin, 0, -l.station)).rotate(rotation)
 
     for pitch, parts in samples.items():
         stl(f"drum-{pitch_label(pitch)}mm", untilt(parts["Winder"]).rotate((0, 90, 0)))
@@ -169,6 +170,15 @@ def views(folder, l, fixed):
     stl("slide", untilt(solids["Slide"]).rotate((-90, 0, 0)))
     # Same straight edge and rear datum on all three pieces for bench clamping.
     cut = box(8, -28, -1, 100, 50, l.bank.length * 1000 + 2)
+    if l.parallel:
+        from robot.arm.bank.parallel import plates
+        from robot.arm.sheet import dxf
+
+        for name in ("Spring_seat", "Rail_stop", "Board_spacer"):
+            stl(name.lower().replace("_", "-"), solids[name])
+        for plate in plates(l):
+            save(plate.name.lower() + ".dxf").write_text(dxf(plate))
+        cut = box(8, -47, -1, 55, 62, l.bank.length * 1000 + 2)
     nose, ring, pcb = frame(l, single=True)
     stl("test-nose", nose.solid ^ cut)
     stl("test-retainer", (ring.solid ^ cut).rotate((180, 0, 0)))

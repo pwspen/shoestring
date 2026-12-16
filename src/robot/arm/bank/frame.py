@@ -38,11 +38,11 @@ def nose_radius(l: Layout):
 def taper(l: Layout):
     """Bound a full roll by r ≤ intercept + slope*z in bank mm.
 
-    The slope follows the rail. Radius minus a linear function attains
+    Use a virtual slope for straight rails to bound the narrow nose before the slides. Radius minus a linear function attains
     its maximum at a vertex of each swept hull. Rotating any station
     around Z preserves that bound. Check the prints against it on export.
     """
-    slope = l.s / l.c
+    slope = 0.30 if l.parallel else l.s / l.c
     intercept = nose_radius(l)
     for shape in limits(l).values():
         points = l.place(shape).to_mesh().vert_properties[:, :3]
@@ -52,6 +52,10 @@ def taper(l: Layout):
 
 
 def frame(l: Layout, *, single=False):
+    if l.parallel:
+        from robot.arm.bank import parallel
+
+        return parallel.frame(l)
     b = l.bank
     radius = l.retainer_radius
     rear = b.rear_plate * 1000

@@ -51,7 +51,7 @@ def limits(l):
         )
         for name, x, z in holes(blocks)
     }
-    return {
+    shapes = {
         **heads,
         "drum": M.batch_hull([drum, drum.translate((0, 0, span))]),
         "motor": box(
@@ -96,6 +96,38 @@ def limits(l):
         ),
     }
 
+    if l.parallel:
+        # Bound both tangent endpoints, then the entire free span by convexity.
+        # For an external tangent the angle increases with decreasing drum
+        # radius and shorter span. Include the line radius on all faces.
+        small = replace(l, pitch=l.bank.pitch_range[0])
+        a = small.contacts(span, 0)[2]
+        if not 0 < l.contacts(0, 0)[2] <= a < math.pi / 2:
+            raise SpecError("straight rails need an inward takeoff")
+        r = l.line / 2
+        w = l.max_walk / 2 + r
+        shapes["line"] = M.batch_hull(
+            [
+                box(
+                    -r,
+                    l.exit - l.origin - r,
+                    -r,
+                    2 * r,
+                    l.idler * (1 - math.cos(a)) + 2 * r,
+                    l.idler * math.sin(a) + 2 * r,
+                ),
+                box(
+                    -w,
+                    l.axis_v - radius - r,
+                    l.drum(span) - r,
+                    2 * w,
+                    radius - small.radius * math.cos(a) + 2 * r,
+                    span + radius * math.sin(a) + 2 * r,
+                ),
+            ]
+        )
+    return shapes
+
 
 def radial(m):
     return float(np.linalg.norm(m.to_mesh().vert_properties[:, :2], axis=1).max())
@@ -130,7 +162,7 @@ def gaps(l: Layout, roll=0, local=None):
     inner = l.point(u, v, l.along(u, ring_z))
     margins = {
         f"neighbours {i}/{j}": dist,
-        "retainer rim": l.retainer_radius - max(map(radial, shapes.values())),
+        "swept radius reserve": l.envelope_radius - max(map(radial, shapes.values())),
         "support above keeper": ring_z - shapes["keeper"].bounding_box()[5],
         "support above motor": ring_z - shapes["motor"].bounding_box()[5],
         "board above drum": b.pcb * 1000 - BOARD / 2 - shapes["drum"].bounding_box()[5],
@@ -138,11 +170,23 @@ def gaps(l: Layout, roll=0, local=None):
         - math.hypot(*axis[:2])
         - l.rail_diameter / (2 * l.c),
         "retainer inner edge": math.hypot(*inner[:2])
-        - 58
+        - (b.bore * 500 if l.parallel else 58)
         - l.rail_diameter / (2 * l.c),
     }
     if roll:
         return margins
+    # The stalk travels *with* the spool. Comparing two independent stroke
+    # hulls would place the stalk 20 mm ahead of its own winding.
+    line_stalk = local["line"].min_gap(mag, 10)
+    if l.parallel:
+        steep = replace(l, pitch=b.pitch_range[0]).contacts(l.stroke, 0)[2]
+        bottom = min(0, l.slider(0) + SLEEVE - 5 - l.drum(0))
+        near = (
+            l.axis_v
+            - b.pitch_range[1] * 500 / math.cos(steep)
+            + bottom * math.tan(steep)
+        )
+        line_stalk = near - l.line / 2 - (l.v + 5)
     return margins | {
         "axial reserve": b.length * 1000 - shapes["stalk"].bounding_box()[5],
         "wire corridor": min(
@@ -158,8 +202,11 @@ def gaps(l: Layout, roll=0, local=None):
             ]
         ),
         "line corridor": min(
-            local["line"].min_gap(local[key], 10)
-            for key in ["motor", "stalk", "spring", "wire"]
+            line_stalk,
+            *(
+                local["line"].min_gap(local[key], 10)
+                for key in ["motor", "spring", "wire"]
+            ),
         ),
         "magnet behind drum": mag.min_gap(local["drum"], 10),
         "stalk past rear stop": l.u - sr - 5 - SLEEVE_R,
@@ -224,6 +271,10 @@ def solve(arm: Arm):
         < 2 * FORK_HALF_WIDTH + 1
     ):
         raise SpecError(f"{b.count} stations leave less than 1 mm between idler forks")
+    if b.count in b.parallel_counts:
+        from robot.arm.bank import parallel
+
+        return parallel.solve(arm)
     lo, hi = b.tilt
     if not 0 < lo <= hi < 60:
         raise SpecError("invalid tilt search")
@@ -241,7 +292,9 @@ def solve(arm: Arm):
         best = min(passing, key=lambda t: (t.layout.angle, t.layout.forward))
         l = best.layout
         # Keep the board screw pads and an edge land even on small rings.
-        radius = max(81, math.ceil(b.diameter * 500 - best.margins["retainer rim"] + 1))
+        radius = max(
+            81, math.ceil(b.diameter * 500 - best.margins["swept radius reserve"] + 1)
+        )
         if radius < b.diameter * 500:
             bank = replace(b, diameter=radius / 500)
             l = replace(l, arm=replace(arm, bank=bank))

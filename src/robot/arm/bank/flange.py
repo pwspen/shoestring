@@ -47,9 +47,14 @@ def interface(l):
         # As for the plug, stop the shank model at the tapped hub face.
         yield screw(f"Hub_bolt_{i}", (x, y, -depth), grip, "m4")
     for i in range(b.count):
-        x, y, _ = spin((radius, 0, 0), (i + 1 / 3) * l.step)
+        x, y, _ = spin((radius, 0, 0), i * l.step + l.flange_phase)
         flange.pin(
             (x, y, -plate - 1), m4.tap_drill * 500, plate + 2, f"nose tap {i}", cut=True
         )
+        if l.parallel:
+            # The flange covers the rail screw heads. Leave key access while
+            # tightening the nuts from the opposite end of the assembled bank.
+            tx, ty, _ = spin(l.point(l.u, l.v, 0), i * l.step)
+            flange.pin((tx, ty, -plate - 1), 2.25, plate + 2, f"rail key {i}", cut=True)
         yield screw(f"Nose_bolt_{i}", (x, y, FRONT), 10, "m4", tapped=True)
     yield flange

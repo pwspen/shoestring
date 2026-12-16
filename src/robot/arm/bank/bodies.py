@@ -62,10 +62,10 @@ class Body:
             {
                 "command": "solid.move",
                 "params": {
-                    "name": self.name + " tilt",
+                    "name": self.name + " placement",
                     "bodies": [self.name],
-                    "angle": l.angle,
-                    "axis": [0, 1, 0],
+                    "angle": -90 if l.parallel else l.angle,
+                    "axis": [0, 0, 1] if l.parallel else [0, 1, 0],
                     "translate": [l.origin, 0, l.station],
                 },
             }

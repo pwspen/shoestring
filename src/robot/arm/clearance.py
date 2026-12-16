@@ -198,7 +198,7 @@ class RearPack:
         return cls(
             b.setback,
             b.length,
-            layout.retainer_radius / 1000,
+            layout.envelope_radius / 1000,
             taper=(intercept / 1000, slope),
         )
 
@@ -1177,8 +1177,9 @@ def roll_balance_gaps(
         if s.shape == "box":
             a, w, h = (v / 2 for v in s.size)
         else:
-            a = w = s.size[0]
-            h = s._round[2] / 2
+            a, w, h = (
+                s._round[2] / 2 if s.axis == axis else s.size[0] for axis in "xyz"
+            )
         screen(
             s.name,
             max(0, abs(y) - w),

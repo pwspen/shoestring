@@ -134,8 +134,9 @@ def cartridge(l: Layout, travel: float, turns: float, suffix=""):
     radius = bearing.outer * 500
     h = bearing.width * 1000
     wheel = Body("Idler", ACCENT).pin((x, -h / 2, z), l.idler - l.line / 2, h, axis=Y)
-    for i, y in enumerate((-h / 2, 1.1)):
-        wheel.pin((x, y, z), l.idler + 0.9, h / 2 - 1.1, f"flange {i + 1}", Y)
+    half_gap = 1.4 if l.parallel else 1.1
+    for i, y in enumerate((-h / 2, half_gap)):
+        wheel.pin((x, y, z), l.idler + 0.9, h / 2 - half_gap, f"flange {i + 1}", Y)
     yield wheel.pin(
         (x, -h / 2 - 1, z), radius + l.arm.tendon.seat_fit * 500, h + 2, "seat", Y, True
     )
@@ -145,11 +146,23 @@ def cartridge(l: Layout, travel: float, turns: float, suffix=""):
         .pin((x, -h / 2 - 1, z), bearing.bore * 500, h + 2, "bore", Y, True)
     )
     yield Body("Axle", METAL).pin((x, -7, z), bearing.bore * 500, 14, axis=Y)
-    yield screw("PCB_bolt", (70, 14, b.pcb * 1000 + BOARD / 2), 8, tapped=True)
-    centre = l.point(l.stalk, v, l.along(l.stalk, b.pcb * 1000))
-    yield Body("Hall", DARK).box(
-        (centre[0] - 1.5, v - 10.5, b.pcb * 1000 + BOARD / 2), (3, 3, 1.4)
-    )
+    if l.parallel:
+        from robot.arm.bank.parallel import seats
+
+        yield from seats(l)
+        yield screw(
+            "PCB_bolt", (*l.board_bolt, b.pcb * 1000 + BOARD / 2), 8, tapped=True
+        )
+        x, y, _ = l.point(l.stalk, l.v, 0)
+        yield Body("Hall", DARK).box(
+            (x + 7.5, y - 1.5, b.pcb * 1000 + BOARD / 2), (3, 3, 1.4)
+        )
+    else:
+        yield screw("PCB_bolt", (70, 14, b.pcb * 1000 + BOARD / 2), 8, tapped=True)
+        centre = l.point(l.stalk, v, l.along(l.stalk, b.pcb * 1000))
+        yield Body("Hall", DARK).box(
+            (centre[0] - 1.5, v - 10.5, b.pcb * 1000 + BOARD / 2), (3, 3, 1.4)
+        )
     start, contact, *_ = l.path(travel, turns)
     delta = np.subtract(contact, start)
     distance = float(np.linalg.norm(delta))

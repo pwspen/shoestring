@@ -105,12 +105,72 @@ class BalanceTest(unittest.TestCase):
                 hubs.layout(ARM).base_z + ARM.balance.eye_height,
             )
             slide.command(slide.limits[1])
-            slide.advance(5)
+            slide.advance(5, 0)
             self.assertEqual(slide.bottom, mount.spring_bottom)
         with self.assertRaisesRegex(spec.SpecError, "loses contact"):
             balance.slides(
                 replace(ARM, balance=replace(ARM.balance, return_height=0.5))
             )
+
+    def test_stepper_slows_stalls_and_can_back_down(self):
+        slide, _ = balance.slides(ARM)
+        drive = slide.drive
+        self.assertAlmostEqual(drive.max_rpm(0.35), 150)
+        self.assertEqual(drive.max_rpm(0.45), 0)
+        self.assertEqual(drive.max_rpm(0.5), 0)
+        with self.assertRaises(spec.SpecError):
+            replace(drive, torque_curve=((0, 0.4), (200, 0.5), (300, 0)))
+
+        slide.command(slide.limits[1])
+        slide.advance(0.01, -0.5)
+        self.assertAlmostEqual(slide.rpm, 300)
+        self.assertFalse(slide.limited)
+        slide.height = 0.195
+        slide.advance(0.01, -0.5)
+        self.assertTrue(slide.limited)
+        self.assertTrue(0 < slide.rpm < 300)
+        slide.drive = replace(drive, torque_curve=((0, 0.15), (300, 0)))
+        stalled = slide.height
+        slide.advance(1, -0.5)
+        self.assertTrue(slide.limited)
+        self.assertEqual(slide.rpm, 0)
+        self.assertEqual(slide.height, stalled)
+        slide.command(slide.limits[0])
+        slide.advance(0.1, -0.5)
+        self.assertTrue(-300 <= slide.rpm < 0)
+        self.assertLess(slide.height, stalled)
+
+    def test_trim_ignores_bursts_motion_and_poor_leverage(self):
+        slide, _ = balance.slides(ARM)
+        window = slide.frame.trim_window
+        slide.trim(window / 2, 0, 0, 5)
+        slide.trim(window, 0, 0, 0.01)
+        self.assertEqual(slide.target, slide.height)
+        slide.trim(window, math.pi / 2, 0, 5)
+        self.assertEqual(slide.target, slide.height)
+        slide.trim(window, 0, 0, 5)
+        self.assertGreater(slide.target, slide.height)
+        slide.trim(window, 0, -1, 5)
+        self.assertEqual(slide.target, slide.height)
+
+    def test_negative_crank_effort_raises_guide_past_vertical(self):
+        _, crank = balance.slides(ARM)
+        crank.trim(crank.frame.trim_window, 1.5, 0, -1)
+        self.assertGreater(crank.target, crank.height)
+        self.assertLess(crank.pull(1.5, crank.target).torque, crank.pull(1.5).torque)
+
+    def test_trim_tracks_load_and_releases_on_unloading(self):
+        for slide, angle in zip(balance.slides(ARM), (0, -1), strict=True):
+            for wanted in (0.18, ARM.arm.post):
+                load = slide.pull(angle, wanted).torque
+                for _ in range(250):
+                    effort = load - slide.pull(angle).torque
+                    slide.trim(0.01, angle, 0, effort)
+                    slide.advance(0.01, angle)
+                self.assertAlmostEqual(
+                    slide.pull(angle).torque, load, delta=slide.frame.trim_deadband
+                )
+                self.assertAlmostEqual(slide.height, wanted, delta=0.02)
 
     def test_adjusted_torque_shape(self):
         # Fit a multiple of ideal gravity to the delivered torque at full assist.

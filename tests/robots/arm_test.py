@@ -97,8 +97,8 @@ class ArmSimTest(unittest.TestCase):
         for solver in ("featherstone", "lox"):
             bus = ArmSim(ROBOT, solver=solver)
             bus.set_balance(199, 148)
-            bus.lift_slide.advance(3)
-            bus.crank_slide.advance(2)
+            bus.lift_slide.advance(3, 0)
+            bus.crank_slide.advance(2, 0)
             tau = bus._joint_forces(np.zeros(len(ARM.joints)))
             load = bus.scalars()
             lift = load["balance_Nm/lift"]
@@ -129,10 +129,25 @@ class ArmSimTest(unittest.TestCase):
             ROBOT, payload=1.0, targets=lambda t: CENTRE, solver="featherstone"
         )
         run(bus, 1.5)
+        readings = bus.scalars()
+        for name in ("lift", "crank"):
+            self.assertGreater(readings[f"height_mm/{name}"], 175)
+            self.assertAlmostEqual(readings[f"stepper_rpm/{name}"], 300)
+            self.assertGreater(readings[f"stepper_Nm/{name}"], 0)
+            self.assertEqual(readings[f"stepper_limited/{name}"], 0)
         load = bus.sync_read("Present_Load")
         self.assertEqual(set(load), set(bus.motors))
         self.assertGreater(load["shoulder_lift"], 100)  # > 10 % of peak
         self.assertEqual(bus.sync_read("Torque_Limit")["shoulder_lift"], 340)
+
+    def test_manual_balance_overrides_sustained_motor_torque(self):
+        bus = ArmSim(ROBOT, solver="featherstone", balance_mm=(136, 134))
+        motors = np.zeros(len(ARM.joints))
+        motors[1:3] = 4, -4
+        for _ in range(30):
+            bus._joint_forces(motors, 0.01)
+        self.assertAlmostEqual(bus.lift_slide.height, 0.136)
+        self.assertAlmostEqual(bus.crank_slide.height, 0.134)
 
     def test_torque_motors_follow_output_curve(self) -> None:
         bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver="featherstone")

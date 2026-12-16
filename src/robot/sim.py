@@ -206,7 +206,7 @@ class SimBus:
         """How fast each motor turns, in its joint's radians per second."""
         return qd[: len(self.goal)]
 
-    def _joint_forces(self, motors: np.ndarray) -> np.ndarray:
+    def _joint_forces(self, motors: np.ndarray, dt: float = 0.0) -> np.ndarray:
         """Every hinge's torque; a subclass adds what isn't a motor."""
         tau = np.zeros(self.model.joint_dof_count)
         tau[: len(motors)] = motors
@@ -241,7 +241,7 @@ class SimBus:
             self.time += dt
             return
         self.torque = self._motors(dt)
-        forces = self._joint_forces(self.torque)
+        forces = self._joint_forces(self.torque, dt)
         self.control.joint_f.assign(forces.astype(np.float32))
         if self.graph:
             assert dt == self.dt, "the captured step has a fixed dt"

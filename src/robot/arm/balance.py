@@ -35,19 +35,77 @@ class Slide:
     limits: tuple[float, float]
     height: float
     target: float
+    rpm: float = 0.0
+    limited: bool = False
+    _duration: float = 0.0
+    _impulse: float = 0.0
+    _previous_effort: float = 0.0
 
     @property
     def speed(self) -> float:
-        return self.drive.lead * self.frame.rpm / 60
+        return (
+            self.drive.lead * min(self.frame.rpm, self.drive.torque_curve[-1][0]) / 60
+        )
 
     def command(self, height: float) -> None:
         if not math.isfinite(height):
             raise ValueError("balance height must be finite")
         self.target = min(max(height, self.limits[0]), self.limits[1])
 
-    def advance(self, dt: float) -> None:
-        travel = dt * self.speed
-        self.height += max(-travel, min(travel, self.target - self.height))
+    def trim(self, dt: float, angle: float, speed: float, effort: float) -> None:
+        """Replace sustained motor effort in the positive elevation convention."""
+        b = self.frame
+        reversed_load = effort * self._previous_effort < 0
+        self._previous_effort = effort
+        if abs(speed) > b.trim_speed or abs(effort) <= b.trim_deadband or reversed_load:
+            self._duration = self._impulse = 0.0
+            self.command(self.height)
+            return
+
+        self._duration += dt
+        self._impulse += effort * dt
+        if self._duration < b.trim_window:
+            return
+        mean = self._impulse / self._duration
+        self._duration = self._impulse = 0.0
+        # Local sensitivity can reverse sign as the arm passes overhead.
+        lo = max(self.limits[0], self.height - 0.0005)
+        hi = min(self.limits[1], self.height + 0.0005)
+        slope = (self.pull(angle, hi).torque - self.pull(angle, lo).torque) / (hi - lo)
+        # Correct half the estimated error to allow for motion during sampling.
+        self.command(
+            self.height + (0.5 * mean / slope if abs(slope) >= b.trim_slope else 0)
+        )
+
+    def shaft_torque(self, pull: Pull) -> float:
+        # Raising divides by efficiency. When lowering, only a fraction
+        # of ideal torque is transmitted back through the screw.
+        torque = pull.screw_torque
+        if torque * (self.target - self.height) <= 0:
+            return torque * self.drive.efficiency**2
+        return torque
+
+    def advance(self, dt: float, angle: float) -> None:
+        """Quasi-static screw drive. Recheck load during long kinematic frames."""
+        start = self.height
+        self.limited = False
+        remaining = dt
+        while remaining > 0 and self.height != self.target:
+            error = self.target - self.height
+            torque = self.shaft_torque(self.pull(angle))
+            speed = self.drive.lead * self.drive.max_rpm(abs(torque)) / 60
+            self.limited |= speed < self.speed
+            if speed == 0:
+                break
+            step = min(remaining, 0.01)
+            travel = step * min(speed, self.speed)
+            self.height = (
+                self.target
+                if abs(error) <= travel
+                else self.height + math.copysign(travel, error)
+            )
+            remaining -= step
+        self.rpm = (self.height - start) * 60 / (dt * self.drive.lead) if dt else 0.0
 
     def mast_moment(self, pull: Pull) -> float:
         """Static bending moment at the foot from both return strands."""
@@ -58,20 +116,21 @@ class Slide:
             height * math.sin(pull.transfer) + reach * (1 + math.cos(pull.transfer))
         )
 
-    def pull(self, angle: float) -> Pull:
+    def pull(self, angle: float, height: float | None = None) -> Pull:
         """Frictionless pulley. Force acts along the incoming cable tangent."""
         b, s = self.frame, self.spring
+        height = self.height if height is None else height
         x = self.radius * math.cos(angle + self.phase)
         z = self.radius * math.sin(angle + self.phase)
         r = b.pulley
-        dx, dz = x + r, self.height - z
+        dx, dz = x + r, height - z
         distance = math.hypot(dx, dz)
         beta = math.atan2(dx, dz) - math.asin(r / distance)
         straight = math.sqrt(distance**2 - r**2)
         # Equal pitch radii give an external tangent parallel to the line
         # of centres. The two wraps add to (alpha-beta) + (pi-alpha).
         back = b.spring_back - 2 * r
-        rise = b.return_height - self.height
+        rise = b.return_height - height
         alpha = math.atan2(back, rise)
         run = (
             straight
@@ -109,10 +168,22 @@ def slides(arm: Arm) -> tuple[Slide, Slide]:
     def make(s: Spring, radius: float, phase: float) -> Slide:
         low = max(mount.travel[0], s.minimum)
         high = min(mount.travel[1], s.maximum)
-        if not radius + b.pulley < low <= g.post <= high:
+        if not radius + b.pulley < low <= g.post <= high or low == high:
             raise SpecError("balance datum or pulley outside usable travel")
         if (
-            min(drive.lead, drive.efficiency, b.rpm, s.rate, s.free, s.cable, b.pulley)
+            min(
+                drive.lead,
+                drive.efficiency,
+                b.rpm,
+                b.trim_window,
+                b.trim_speed,
+                b.trim_deadband,
+                b.trim_slope,
+                s.rate,
+                s.free,
+                s.cable,
+                b.pulley,
+            )
             <= 0
         ):
             raise SpecError("invalid balance drive or spring")

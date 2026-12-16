@@ -181,6 +181,7 @@ class ArmSim(SimBus):
             self.arm, closed=self.closed, mounted=True
         )
         self.lift_slide, self.crank_slide = balance.slides(self.arm)
+        self.auto_balance = not self.kinematic
         if balance_mm is not None:
             self.set_balance(*balance_mm)
         self._crank_torque = 0.0
@@ -221,15 +222,18 @@ class ArmSim(SimBus):
 
     def set_balance(self, lift_mm: float, crank_mm: float) -> None:
         """Command both nut centres in mm above the shoulder, clipped to travel."""
+        self.auto_balance = False
         self.lift_slide.command(lift_mm / 1000)
         self.crank_slide.command(crank_mm / 1000)
 
     def step(self, dt: float | None = None) -> None:
         dt = self.dt if dt is None else dt
-        self.lift_slide.advance(dt)
-        self.crank_slide.advance(dt)
         super().step(dt)
-        if not self.kinematic:
+        if self.kinematic:
+            lift, crank = self._angles(self.state.joint_q.numpy())
+            self.lift_slide.advance(dt, lift)
+            self.crank_slide.advance(dt, crank)
+        else:
             q, qd = self.state.joint_q, self.state.joint_qd
             wp.launch(
                 _synchronize,
@@ -313,24 +317,29 @@ class ArmSim(SimBus):
         speeds[:3] = JOINT_TO_MOTOR @ qd[:3]
         return speeds
 
-    def _joint_forces(self, motors: np.ndarray) -> np.ndarray:
+    def _joint_forces(self, motors: np.ndarray, dt: float = 0.0) -> np.ndarray:
         """Every hinge's torque: the motors, the gravity springs, the rod drive."""
         q = self.state.joint_q.numpy()
-        tau = super()._joint_forces(motors)
+        tau = super()._joint_forces(motors, dt)
         grip = self.dof["gripper"]
         tau[grip] = tau[self.dof["opposite"]] = motors[grip] / 2
         lift, elbow = self.dof["shoulder_lift"], self.dof["elbow_flex"]
         elevation, angle = self._angles(q)
+        qd = self.state.joint_qd.numpy()
+        lift_speed, crank_speed = self._angles(qd)
+        if dt:
+            if self.auto_balance:
+                # The elbow motor drives fold minus lift, opposite crank elevation.
+                self.lift_slide.trim(dt, elevation, lift_speed, float(motors[lift]))
+                self.crank_slide.trim(dt, angle, crank_speed, -float(motors[elbow]))
+            self.lift_slide.advance(dt, elevation)
+            self.crank_slide.advance(dt, angle)
         tau[lift] += self.lift_slide.pull(elevation).torque
         on_crank = -motors[elbow] + self.crank_slide.pull(angle).torque
-        qd = self.state.joint_qd.numpy()
         pan = self.dof["shoulder_pan"]
         tau[pan] += CUSHIONS[0].torque(q[pan], qd[pan])
-        tau[lift] += CUSHIONS[1].torque(elevation, qd[lift])
+        tau[lift] += CUSHIONS[1].torque(elevation, lift_speed)
         fold_stop = CUSHIONS[2].torque(q[elbow], qd[elbow])
-        crank_speed = (
-            qd[self.dof["elbow_flex_crank"]] if self.closed else qd[lift] - qd[elbow]
-        )
         on_crank += CUSHIONS[3].torque(angle, crank_speed)
         # The tree has no crank hinge. Apply the same penalty stop as
         # Featherstone's elbow joint, in the absolute forearm coordinate.
@@ -395,6 +404,9 @@ class ArmSim(SimBus):
         ):
             pull = slide.pull(angle)
             values[f"height_mm/{name}"] = slide.height * 1000
+            values[f"stepper_rpm/{name}"] = slide.rpm
+            values[f"stepper_limited/{name}"] = float(slide.limited)
+            values[f"stepper_Nm/{name}"] = slide.shaft_torque(pull)
             values[f"spring_mm/{name}"] = pull.length * 1000
             values[f"tension_N/{name}"] = pull.tension
             values[f"thrust_N/{name}"] = pull.thrust

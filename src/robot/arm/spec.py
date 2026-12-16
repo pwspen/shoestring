@@ -257,6 +257,10 @@ class Balance:
     guide_offset: float
     washer: float
     rpm: float
+    trim_window: float
+    trim_speed: float
+    trim_deadband: float
+    trim_slope: float
     pulley: float
     cable_radius: float
     spring_back: float

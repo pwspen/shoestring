@@ -227,6 +227,8 @@ guide_mass = 0.18
 nut_length = 0.016
 end_allowance = 0.012 # thrust support and end clearance, each end
 efficiency = 0.5 # estimated raising efficiency
+# Estimated stepper envelope [rpm, N·m]. Replace with the motor/driver curve.
+torque_curve = [[0, 0.45], [300, 0.25], [600, 0]]
 
 [sheets.angle5052] # nominal 2 mm, confirm bend radius and K with cutter
 thickness = 0.002

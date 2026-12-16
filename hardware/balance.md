@@ -4,12 +4,30 @@
 nominal travel. No impact capacity, spring rating or safe speed has been verified.
 
 `uv run main cad` generates the shared assembly script, DXFs and BOM.
-`uv run main sim --robot arm --no-leader --balance-mm 180 150` moves the
-lift and crank guides independently. Omit the flag for the 135 mm datum.
-`ArmSim.set_balance(lift_mm, crank_mm)` changes those targets during a run.
-They stay put between commands. Rerun shows the changing routes and reports
-spring length, tension, thrust, ideal residual and return moment.
-Kinematic mode skips the forces.
+
+## Automatic adjustment in the simulator
+
+With physics, `uv run main sim --robot arm` starts both guides at 135 mm
+and trims them independently. Use `--payload 1` for a 1 kg fingertip load.
+For fixed targets use `--balance-mm 180 150` (lift and crank, mm above the
+shoulder) or call `ArmSim.set_balance(lift_mm, crank_mm)` during a run.
+Both disable automatic adjustment and respect the same travel and drive
+limits. Kinematic mode has no motor effort and defaults to the datum.
+
+Each guide averages 120 ms of sustained signed motor torque after the
+motor limits. Positive crank elevation opposes the elbow motor direction.
+The controller samples spring torque on either side of the current height
+and commands half the height change predicted to remove the mean effort.
+It pauses above 0.25 rad/s on that axis, below 2 N·m/m of leverage or
+within 0.10 N·m of zero effort. Unloading can reverse the adjustment.
+Sustained contact or pushing against a stop can also look like a payload.
+
+Rerun shows the moving routes and logs each guide's `height_mm`, signed
+`stepper_rpm`, required shaft torque `stepper_Nm` and `stepper_limited`
+(1 when the torque curve slows or stalls the drive). `raise_Nm` always
+reports the raising requirement. `residual_Nm` compares the spring with
+unloaded neutral-wrist gravity. Use `torque/shoulder_lift` and
+`torque/elbow_flex` for actual motor effort.
 
 ## Why the guides are upright
 
@@ -86,8 +104,20 @@ The force model assumes frictionless pulleys and rigid supports.
 
 The [residual curves](vertical-balance.plot.json) compare the two settings
 with 100% and 120% of neutral-wrist unloaded gravity. Heights are
-130–199 mm above the pivot, 1.73 seconds end to end at
-300 rpm. Verify motor torque at speed. Peak lift return moment about the
+130–199 mm above the pivot. The 8 mm lead and 300 rpm command ceiling
+give at most 40 mm/s, at least 1.73 seconds end to end.
+
+The [catalog](../src/robot/arm/catalog.toml) uses an **estimated** stepper
+curve of 0.45 N·m at stall, 0.25 N·m at 300 rpm and zero at 600 rpm.
+The simulator interpolates the maximum sustainable rpm at the current
+screw load, stopping at stall. Raising divides ideal screw torque by
+50% efficiency. Holding and assisted lowering assume the same efficiency
+in reverse and multiply ideal torque by 50%. This quasi-static model
+assumes the guide stays put on overload and omits acceleration, lost
+steps and uncontrolled backdrive. Verify the curve with the actual
+motor, driver, supply and screw before relying on these figures.
+
+Peak lift return moment about the
 rear web edge is about 77 N·m. The lift spring reaches about 290 mm long
 in a 12 mm envelope. Confirm allowable extension, fatigue, preload and
 hook strength before committing to this arrangement. The assisting moments

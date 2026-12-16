@@ -154,7 +154,9 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
             type=float,
             nargs=2,
             metavar=("LIFT", "CRANK"),
-            help="sim --robot arm: move the two spring guides to these heights above the shoulder (mm, clipped to travel)",
+            help="sim --robot arm: fix spring guide targets above the shoulder "
+            "(mm, clipped to travel). Default: automatic torque trim with physics, "
+            "datum in kinematic mode",
         )
         source = parser.add_mutually_exclusive_group()
         source.add_argument(

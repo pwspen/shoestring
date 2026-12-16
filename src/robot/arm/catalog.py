@@ -5,8 +5,10 @@ file knows nothing about the arm.
 """
 
 import functools
+import math
 import tomllib
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 
 from robot.arm.spec import SpecError, _build
@@ -142,6 +144,32 @@ class Adjuster:
     nut_length: float
     end_allowance: float
     efficiency: float
+    torque_curve: tuple[tuple[float, float], ...]
+
+    def __post_init__(self) -> None:
+        curve = self.torque_curve
+        if (
+            len(curve) < 2
+            or curve[0][0] != 0
+            or curve[-1][1] != 0
+            or any(
+                not (a < b < math.inf and math.inf > x > y)
+                for (a, x), (b, y) in pairwise(curve)
+            )
+        ):
+            raise SpecError(
+                "adjuster needs rising rpm and falling torque from stall to no load"
+            )
+
+    def max_rpm(self, load: float) -> float:
+        """Fastest sustainable step rate at this absolute shaft torque."""
+        if load >= self.torque_curve[0][1]:
+            return 0.0
+        for (rpm, torque), (next_rpm, next_torque) in pairwise(self.torque_curve):
+            if load >= next_torque:
+                fraction = (torque - load) / (torque - next_torque)
+                return rpm + fraction * (next_rpm - rpm)
+        return self.torque_curve[-1][0]
 
 
 @dataclass(frozen=True)

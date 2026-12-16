@@ -2,6 +2,7 @@ import json
 import math
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 from robot.arm import cad, catalog, hubs, parts, sheet, spec
@@ -33,7 +34,10 @@ class CadTest(unittest.TestCase):
         }
         self.assertEqual(assigned, set(names))
         bodies, hinges = cad.assembly(ARM)
-        self.assertEqual(out["expect"]["bodies"], sum(map(len, bodies.values())) + 2)
+        self.assertEqual(
+            out["expect"]["bodies"],
+            sum(map(len, bodies.values())) + 2 + 4 + 15 * ARM.bank.count,
+        )
         # The plate and the lime floor cross, 1 m out from the base centre each way.
         floor = [
             s["params"]
@@ -48,7 +52,14 @@ class CadTest(unittest.TestCase):
             for ss in bodies.values()
             for s in ss
         )
-        self.assertEqual(commands.count("solid.cylinder"), cylinders)
+        # Count arm hardware separately from the bank's pattern and angled cuts.
+        arm_cylinders = [
+            step
+            for step in out["commands"]
+            if step["command"] == "solid.cylinder"
+            and step["params"]["name"].split(".")[0] in bodies
+        ]
+        self.assertEqual(len(arm_cylinders), cylinders)
         rods = {
             s["params"]["name"]: s["params"]["radius"]
             for s in out["commands"]
@@ -87,6 +98,39 @@ class CadTest(unittest.TestCase):
                 "jaw.finger",
                 "opposite.finger",
             ],
+        )
+
+    def test_bank_on_rolling_link(self):
+        def params(arm, command):
+            return [
+                p["params"]
+                for p in cad.script(arm)["commands"]
+                if p["command"] == command
+            ]
+
+        move = next(
+            p for p in params(ARM, "solid.move") if p["name"] == "Rear tendon bank"
+        )
+        self.assertEqual(move["angle"], -90)
+        self.assertEqual(move["axis"], [0, 1, 0])
+        self.assertEqual(move["translate"], [440, 0, 259.85])
+        members = next(
+            p["bodies"]
+            for p in params(ARM, "component.move_bodies")
+            if p["component"] == "forearm"
+        )
+        refs = move["bodies"]
+        self.assertEqual(len(set(refs)), 124)
+        self.assertTrue(set(refs) <= set(members))
+        for name in ("Board", "Cover", "STS3215 (8)", "Winder_08", "Tendon_08"):
+            self.assertIn(name, refs)
+        self.assertIn("8 STS3215 stations", cad.bom(ARM))
+        bare = replace(ARM, bank=replace(ARM.bank, enabled=False))
+        self.assertFalse(params(bare, "solid.pattern.circular"))
+        self.assertNotIn("rear tendon bank", cad.bom(bare))
+        self.assertEqual(
+            cad.script(ARM)["expect"]["bodies"] - cad.script(bare)["expect"]["bodies"],
+            len(refs),
         )
 
     def test_clamp_holes_cut_both_tube_walls(self):

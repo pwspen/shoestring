@@ -33,6 +33,9 @@ catalog.toml ► catalog.py ─┘  (sheet.py)       └─► model.py  Newton 
 - `cad.py`: the closed assembly as a SolidCraft command script (sheets as
   sketches extruded, printed bodies exported as STL), one DXF per sheet part,
   and the Markdown bill of materials.
+- [bank/](bank/README.md) places the rear bank as a forearm fit reference in CAD and Newton.
+- The [tendon sensor rig](../../../hardware/tendon.md) is standalone bench tooling.
+  Keep its dimensions out of the simulated wrist and arm BOM.
 - The [cutting jig](../../../hardware/cut-jig.md) is separate tooling. Keep it out
   of the moving bodies and generate its print mesh from the same CAD operations.
 - `mesh.py`: each body's solids fused into one mesh per material, the sheets

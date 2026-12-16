@@ -130,8 +130,12 @@ def meshes(arm: Arm, solids: list[Solid]) -> list[Mesh]:
 
 def surface(arm: Arm, material: str, shape: mf.Manifold) -> Mesh:
     """Colour a solid and split its normals at sharp edges."""
+    return colored_surface(material, arm.materials[material].color, shape)
+
+
+def colored_surface(material: str, color_hex: str, shape: mf.Manifold) -> Mesh:
     mesh = shape.calculate_normals().to_mesh()
-    hex_ = arm.materials[material].color.lstrip("#")
+    hex_ = color_hex.lstrip("#")
     color = tuple(int(hex_[i : i + 2], 16) / 255 for i in (0, 2, 4))
     return Mesh(
         material,

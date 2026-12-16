@@ -11,7 +11,11 @@ from robot.arm.spec import Arm
 def layout(arm: Arm, *, above: bool = False) -> Arm:
     """Use parallel as the CAD travel limit while the mechanical stops are absent."""
     r = arm.rear
-    arm = replace(arm, rear=replace(r, active=True, above=above))
+    arm = replace(
+        arm,
+        rear=replace(r, active=True, above=above),
+        bank=replace(arm.bank, enabled=False),
+    )
     frame = hubs.layout(arm)
     upper = arm.links["upper_arm"]
     link = arm.links["forearm"]

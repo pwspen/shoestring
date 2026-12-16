@@ -428,6 +428,15 @@ def cad(argv: list[str]) -> None:
         f"at lift {pose.lift:.2f}°, fold {pose.fold:.2f}°, pitch {pose.pitch:.2f}°. "
         "Geometry only. Hold fabrication pending hardware/roll.md checks."
     )
+    if arm.bank.enabled:
+        from robot.arm.bank.__main__ import generate
+
+        print(
+            f"{generate(arm, path.parent / 'bank')}: rear tendon bank fit prints and calibration"
+        )
+        print(
+            "Fit reference only. The solid roll shaft blocks the lines. Bank mass excluded from simulation."
+        )
     expect = cad.write(arm, path)
     print(f"{path}: {expect['bodies']} bodies, {expect['volume_mm3']:.0f} mm³ expected")
     print(

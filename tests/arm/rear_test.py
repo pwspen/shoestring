@@ -13,6 +13,7 @@ ARM = rear.layout(BASE)
 
 class RearTest(unittest.TestCase):
     def test_single_tube_and_four_rods(self):
+        self.assertFalse(ARM.bank.enabled)
         bodies, hinges = parts.assembly(ARM, closed=True, mounted=True)
         self.assertEqual(sum(h.closes for h in hinges), 4)
         self.assertEqual(ARM.joints[ARM.index["elbow_flex"]].range, (15, 180))

@@ -1,0 +1,135 @@
+"""Single repeated station. Fit parts, visual envelopes and running line."""
+
+import math
+
+import numpy as np
+
+from robot.arm import catalog
+from robot.arm.bank.bodies import Body
+from robot.arm.bank.fit import BOARD, PAD, SLEEVE, SLEEVE_R
+from robot.arm.bank.frame import ACCENT, FRAME, FRONT, METAL
+from robot.arm.bank.layout import Layout
+
+DARK = "#202e43"
+LINE = "#ffbe4b"
+MAGNET = "#ca4854"
+X = (1, 0, 0)
+Y = (0, 1, 0)
+
+
+def cartridge(l: Layout, travel: float, turns: float, suffix=""):
+    """Local solids rotate into the tilted station before the circular pattern."""
+    b = l.bank
+    t = l.slider(travel)
+    length, width, height = l.body
+    u, v = l.u, l.v
+    tip = l.along(u, b.rear_plate * 1000 + 1)
+    end = l.seat - 8
+    shaft = l.rail_diameter / 2
+    yield (
+        Body("Rail", METAL)
+        .pin((u, v, end), shaft, tip - end)
+        .pin((u, v, end - 1), l.arm.drive.rod[1] * 500, tip - end + 2, "bore", cut=True)
+        .place(l)
+    )
+    yield (
+        Body("Spring", ACCENT)
+        .pin((u, v, l.seat), l.spring.outer * 500, t - l.seat)
+        .pin(
+            (u, v, l.seat - 1),
+            (l.spring.outer / 2 - l.spring.wire) * 1000,
+            t - l.seat + 2,
+            "ID",
+            cut=True,
+        )
+        .place(l)
+    )
+    yield (
+        Body("STS3215", DARK)
+        .box((l.face, v + 10, t + b.motor_setback * 1000), (height, width, length))
+        .place(l)
+    )
+    # The shoe and magnet socket print together. The flat land is a fit datum
+    # pending a measured flange pattern, not a structural motor mount.
+    md, mh = (1000 * k for k in b.magnet)
+    z = l.magnet(travel)
+    start = t + SLEEVE - 5
+    carrier = Body("Slide", FRAME).pin((u, v, t), SLEEVE_R, SLEEVE)
+    carrier.box((u - 5, v, t), (10, 10, SLEEVE), "servo land")
+    carrier.box((l.stalk, v - 2.5, start), (u - l.stalk, 5, 5), "stalk arm")
+    carrier.pin((l.stalk, v, start), 5, z + mh / 2 - start, "stalk")
+    carrier.pin((l.stalk, v, z - mh / 2), md / 2 + 0.1, mh + 1, "magnet seat", cut=True)
+    carrier.pin((u, v, t - 1), shaft + 0.12, SLEEVE + 2, "rail bore", cut=True)
+    carrier.pin((u, v, t + 5), shaft + 0.6, SLEEVE - 10, "bore relief", cut=True)
+    yield carrier.place(l)
+    yield Body("Magnet", MAGNET).pin((l.stalk, v, z - mh / 2), md / 2, mh).place(l)
+    wire_z = l.along(l.wire[0], b.pcb * 1000 + BOARD)
+    yield (
+        Body("Cable_space", "#a67dc4")
+        .pin((*l.wire, t - 5), b.wire_diameter * 500, wire_z - t + 5)
+        .place(l)
+    )
+    horn = l.servo.horn
+    assert horn
+    w = l.drum(travel)
+    yield (
+        Body("Spindle", METAL)
+        .pin((0, l.axis_v, w), horn.diameter * 500, l.face, axis=X)
+        .place(l)
+    )
+    drum = Body("Winder" + suffix, ACCENT).pin(
+        (-l.width / 2, l.axis_v, w), l.radius - l.line / 2, l.width, axis=X
+    )
+    for i, x in enumerate((-l.width / 2, l.width / 2 - 0.8)):
+        drum.pin((x, l.axis_v, w), l.radius + PAD, 0.8, f"lip {i + 1}", X)
+    drum.pin(
+        (-l.width / 2 - 1, l.axis_v, w),
+        horn.diameter * 500 + 0.1,
+        l.width + 2,
+        "pilot",
+        X,
+        True,
+    )
+    yield drum.place(l)
+
+    x = l.exit + l.idler
+    z = l.station
+    # One removable U fork, feet on the nose. The back strap clears the line.
+    fork = Body("Fork", FRAME).box((x - 4, -6.5, FRONT), (8, 3, z + 16 - FRONT))
+    fork.box((x, -6.5, z + 14), (4, 13, 2), "tie")
+    fork.box((x - 4, 3.5, FRONT), (8, 3, z + 16 - FRONT), "second ear")
+    fork.pin((x, -8, z), 2.6, 16, "axle", Y, True)
+    yield fork
+    bearing = catalog.load().bearings["625"]
+    radius = bearing.outer * 500
+    h = bearing.width * 1000
+    wheel = Body("Idler", ACCENT).pin((x, -h / 2, z), l.idler - l.line / 2, h, axis=Y)
+    for i, y in enumerate((-h / 2, 1.1)):
+        wheel.pin((x, y, z), l.idler + 0.9, h / 2 - 1.1, f"flange {i + 1}", Y)
+    yield wheel.pin(
+        (x, -h / 2 - 1, z), radius + l.arm.tendon.seat_fit * 500, h + 2, "seat", Y, True
+    )
+    yield (
+        Body("Bearing", METAL)
+        .pin((x, -h / 2, z), radius, h, axis=Y)
+        .pin((x, -h / 2 - 1, z), bearing.bore * 500, h + 2, "bore", Y, True)
+    )
+    yield Body("Axle", METAL).pin((x, -7, z), bearing.bore * 500, 14, axis=Y)
+    centre = l.point(l.stalk, v, l.along(l.stalk, b.pcb * 1000))
+    yield Body("Hall", DARK).box(
+        (centre[0] - 1.5, v - 10.5, b.pcb * 1000 + BOARD / 2), (3, 3, 1.4)
+    )
+    start, contact, *_ = l.path(travel, turns)
+    delta = np.subtract(contact, start)
+    distance = float(np.linalg.norm(delta))
+    yield Body("Tendon" + suffix, LINE).pin(
+        start, l.line / 2, distance, axis=tuple(delta / distance)
+    )
+    yield Body("Outlet", LINE).pin((l.exit, 0, 0), l.line / 2, l.station)
+
+
+def helix(radius, rise, turns, phase=0):
+    a = np.linspace(0, math.tau * turns, math.ceil(48 * turns) + 1)
+    return np.column_stack(
+        (radius * np.cos(a + phase), radius * np.sin(a + phase), a * rise / math.tau)
+    )

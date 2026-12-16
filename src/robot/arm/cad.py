@@ -241,6 +241,12 @@ def script(arm: Arm) -> dict:
             volume += solid.volume
             if solid.printed:
                 printed.append(body)
+    references = []
+    if arm.bank.enabled:
+        bank = arm.bank_model
+        commands, references = bank.cad(_mm(origins["forearm"]))
+        steps.extend(commands)
+        volume += bank.volume_mm3 / MM**3
     name, color, density = FLOOR_MATERIAL
     materials[name] = (color, density)
     for solid in floor:
@@ -267,10 +273,13 @@ def script(arm: Arm) -> dict:
                     "params": {"bodies": bodies_of, "material": material},
                 }
             )
+        members = [b for b, _ in named]
+        if component == "forearm":
+            members.extend(references)
         steps.append(
             {
                 "command": "component.move_bodies",
-                "params": {"bodies": [b for b, _ in named], "component": component},
+                "params": {"bodies": members, "component": component},
             }
         )
 
@@ -299,7 +308,7 @@ def script(arm: Arm) -> dict:
 
     expect = {
         "volume_mm3": round(volume * MM**3, 1),
-        "bodies": sum(map(len, bodies.values())) + len(floor),
+        "bodies": sum(map(len, bodies.values())) + len(floor) + len(references),
     }
     return {"commands": steps, "expect": expect, "printed": printed}
 
@@ -345,6 +354,19 @@ def bom(arm: Arm) -> str:
         "Generated from arm.toml by `uv run main cad`.",
         "",
     ]
+    if arm.bank.enabled:
+        b = arm.bank_model.layout.bank
+        diameters = ", ".join(f"{p * MM:g}" for p in b.pitches)
+        lines.extend(
+            [
+                (
+                    f"**HOLD rear tendon bank.** {b.count} STS3215 stations, Ø{b.diameter * MM:g} × {b.length * MM:g} mm. "
+                    f"Drum pitches in order (mm) {diameters}."
+                ),
+                "Fit reference only. Excluded from purchase quantities, mass and balance pending the hollow roll drive. See hardware/bank.md.",
+                "",
+            ]
+        )
     lines += [
         "**HOLD frame and stop fabrication.** Verify interfaces, spring ratings, clearances and impact loads in hardware/balance.md before ordering.",
         "",

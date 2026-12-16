@@ -1,0 +1,204 @@
+"""Full-stroke bounds for one wedge and its rotated neighbour, in mm."""
+
+import math
+from dataclasses import dataclass, replace
+
+import numpy as np
+from manifold3d import Manifold as M
+
+from robot.arm.bank.bodies import spin
+from robot.arm.bank.layout import Layout
+from robot.arm.spec import Arm, SpecError
+
+SLEEVE = 38
+SLEEVE_R = 7
+COVER = 2
+RING = 4
+BOARD = 1.6
+PAD = 2
+
+
+def box(x, y, z, dx, dy, dz):
+    return M.cube((dx, dy, dz)).translate((x, y, z))
+
+
+def pin(x, y, z, r, h):
+    return M.cylinder(h, r, quality=48).translate((x, y, z))
+
+
+def limits(l):
+    """Sliding solids extruded through the whole stroke, including both extremes of payout."""
+    u, v, span = l.u, l.v, l.stroke
+    base = l.slider(span)
+    length, width, height = l.body
+    radius = l.bank.pitch_range[1] * 500
+    drift = radius - l.axis_v + 0.1
+    drum = (
+        pin(0, 0, -l.width / 2, radius + PAD, l.width)
+        .rotate((0, 90, 0))
+        .translate((0, l.axis_v, l.drum(span)))
+    )
+    return {
+        "drum": M.batch_hull([drum, drum.translate((0, 0, span))]),
+        "motor": box(
+            l.face,
+            v + 10,
+            base + l.bank.motor_setback * 1000,
+            height,
+            width,
+            length + span,
+        ),
+        "spring": pin(u, v, l.seat, l.spring.outer * 500, l.relaxed),
+        "shoe": pin(u, v, base, SLEEVE_R, SLEEVE + span),
+        "mount": box(u - 5, v, base, 10, 10, SLEEVE + span),
+        "rail": pin(
+            u,
+            v,
+            l.seat - 8,
+            l.rail_diameter / 2,
+            l.along(u, l.bank.rear_plate * 1000) - l.seat + 8,
+        ),
+        "stalk": pin(
+            l.stalk,
+            v,
+            base + SLEEVE - 5,
+            5,
+            l.magnet(0) + l.bank.magnet[1] * 500 - base - SLEEVE + 5,
+        ),
+        "arm": box(l.stalk, v - 2.5, base + SLEEVE - 5, u - l.stalk, 5, 5 + span),
+        "wire": pin(
+            *l.wire,
+            base - 5,
+            l.bank.wire_diameter * 500,
+            l.along(l.wire[0], l.bank.pcb * 1000) - base + 5,
+        ),
+        "line": box(
+            -l.max_walk / 2 - l.line / 2,
+            -l.line / 2 - drift,
+            l.tangent - 2,
+            l.max_walk + l.line,
+            l.line + 2 * drift,
+            l.drum(0) - l.tangent + 4,
+        ),
+    }
+
+
+def radial(m):
+    return float(np.linalg.norm(m.to_mesh().vert_properties[:, :2], axis=1).max())
+
+
+def gaps(l: Layout, roll=0, local=None):
+    if local is None:
+        local = limits(l)
+    u, v, _ = spin((l.u, l.v, 0), roll)
+    # Roll about the incoming line with both rail seats on their original planes.
+    shift = (u - l.u) * l.s / l.c
+    shapes = {
+        k: l.place(m.rotate((0, 0, roll)).translate((0, 0, shift)))
+        for k, m in local.items()
+    }
+    if roll:
+        # Necessary conditions only. The magnet arm and routing would change.
+        for key in ("stalk", "arm", "wire", "line"):
+            del shapes[key]
+    # Full-stroke hulls may overlap between parts on the SAME carriage at
+    # different times. Only test separate channels or disjoint paths here.
+    adjacent = {k: m.rotate((0, 0, l.step)) for k, m in shapes.items()}
+    dist, i, j = min(
+        (m.min_gap(n, 10), i, j) for i, m in shapes.items() for j, n in adjacent.items()
+    )
+    b = l.bank
+    sr = l.stalk
+    wire = local["wire"]
+    mag = local["stalk"]
+    ring_z = b.rear_plate * 1000
+    axis = l.point(u, v, l.along(u, ring_z + RING))
+    inner = l.point(u, v, l.along(u, ring_z))
+    margins = {
+        f"neighbours {i}/{j}": dist,
+        "cover wall": b.diameter * 500 - COVER - max(map(radial, shapes.values())),
+        "support above motor": ring_z - shapes["motor"].bounding_box()[5],
+        "board above drum": b.pcb * 1000 - BOARD / 2 - shapes["drum"].bounding_box()[5],
+        "rail socket edge": b.diameter * 500
+        - COVER
+        - math.hypot(*axis[:2])
+        - l.rail_diameter / (2 * l.c),
+        "retainer inner edge": math.hypot(*inner[:2])
+        - 58
+        - l.rail_diameter / (2 * l.c),
+    }
+    if roll:
+        return margins
+    return margins | {
+        "lid above magnet": b.length * 1000 - COVER - shapes["stalk"].bounding_box()[5],
+        "wire corridor": min(
+            wire.min_gap(local[key], 10)
+            for key in ["motor", "arm", "stalk", "shoe", "mount", "drum", "spring"]
+        ),
+        "line corridor": min(
+            local["line"].min_gap(local[key], 10)
+            for key in ["motor", "stalk", "spring", "wire"]
+        ),
+        "magnet behind drum": mag.min_gap(local["drum"], 10),
+        "stalk past rear stop": l.u - sr - 5 - SLEEVE_R,
+    }
+
+
+@dataclass
+class Trial:
+    layout: Layout
+    margins: dict[str, float]
+    roll: int
+
+    @property
+    def gap(self):
+        return min(self.margins.values())
+
+    @property
+    def worst(self):
+        return min(self.margins, key=self.margins.get)
+
+
+def solve(arm: Arm):
+    """Size the common ring independently of the installed mix."""
+    b = arm.bank
+    small, large = b.pitch_range
+    if b.count < 3:
+        raise SpecError("provide at least three drum diameters for a ring")
+    for i, d in enumerate(b.pitches, 1):
+        if not small <= d <= large:
+            raise SpecError(
+                f"station {i}: {1000 * d:g} mm outside {1000 * small:g}–{1000 * large:g} mm pitch range"
+            )
+    if (
+        2 * (b.exit_radius * 1000 + b.idler * 500 - 4) * math.tan(math.pi / b.count)
+        < 14
+    ):
+        raise SpecError(f"{b.count} stations leave less than 1 mm between idler forks")
+    lo, hi = b.tilt
+    if not 0 < lo <= hi < 60:
+        raise SpecError("invalid tilt search")
+    trials = []
+    for a in np.arange(lo, hi + 0.01, 0.5)[::-1]:
+        for forward in (True, False):
+            l = Layout(arm, float(a), forward, large)
+            local = limits(l)
+            for roll in (0, 90, -90):
+                trials.append(Trial(l, gaps(l, roll, local), roll))
+    radial_trials = [t for t in trials if not t.roll]
+    passing = [t for t in radial_trials if t.gap >= 1]
+    if passing:
+        # With the same ring diameter use the longer lead to reduce fleet.
+        best = min(passing, key=lambda t: (t.layout.angle, t.layout.forward))
+        l = best.layout
+        # Keep the board screw pads and an edge land even on small rings.
+        radius = max(81, math.ceil(b.diameter * 500 - best.margins["cover wall"] + 1))
+        if radius < b.diameter * 500:
+            bank = replace(b, diameter=radius / 500)
+            l = replace(l, arm=replace(arm, bank=bank))
+            best = Trial(l, gaps(l), 0)
+        return best, trials
+    best = max(radial_trials, key=lambda trial: trial.gap)
+    raise SpecError(
+        f"{b.count} stations cannot maintain 1 mm clearance. Best {best.layout.angle} deg, {best.worst}: {best.gap:.2f} mm"
+    )

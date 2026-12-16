@@ -22,9 +22,32 @@ class ModelTest(unittest.TestCase):
         for i, name in enumerate(model.body_label):
             solids = BODIES[name]
             expected, _, _ = parts.mass_properties(solids)
-            count = np.count_nonzero(model.shape_body.numpy() == i)
+            count = sum(
+                body == i and not label.startswith("bank/")
+                for body, label in zip(
+                    model.shape_body.numpy(), model.shape_label, strict=True
+                )
+            )
             self.assertEqual(count, len({s.material for s in solids}))
             self.assertAlmostEqual(model.body_mass.numpy()[i], expected, places=5)
+
+    def test_bank_is_a_forearm_fit_reference(self):
+        model = build(ARM)
+        tags = [
+            i for i, label in enumerate(model.shape_label) if label.startswith("bank/")
+        ]
+        self.assertGreater(len(tags), 1)
+        self.assertEqual(
+            set(model.shape_body.numpy()[tags]), {model.body_label.index("forearm")}
+        )
+        vertices = np.vstack([model.shape_source[i].vertices for i in tags])
+        self.assertAlmostEqual(vertices[:, 0].max(), -ARM.bank.setback)
+        np.testing.assert_allclose(
+            np.ptp(vertices[:, 1:], axis=0), [0.185, 0.185], atol=1e-6
+        )
+        bare = build(replace(ARM, bank=replace(ARM.bank, enabled=False)))
+        self.assertFalse(any(label.startswith("bank/") for label in bare.shape_label))
+        np.testing.assert_array_equal(model.body_mass.numpy(), bare.body_mass.numpy())
 
     def test_one_claw_edit_reaches_cad_and_newton(self):
         arm = replace(ARM, claw=replace(ARM.claw, width=0.019, offset=0.017))

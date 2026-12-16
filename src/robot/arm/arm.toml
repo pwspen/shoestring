@@ -314,3 +314,37 @@ drum_radius = 0.020
 drum_width = 0.024 # includes shaft support and spring allowance
 drum_mass = 0.030 # kg per cassette
 guide = [140, 155] # centre rolls sooner in the deep fold
+
+[tendon] # Independent bench sensor, estimates. SI except encoder counts.
+offset = 0.010
+stroke = 0.010
+span = 0.096
+pitch = 0.024 # pulley diameter at the centre of the line
+line = 0.002
+preload = 5.0 # N at the low stop
+counts = 16384
+seat_fit = 0.00005 # diametral, tune with the coupon
+
+[bank] # One common stack per count. Metres except angles (degrees).
+enabled = true # forearm fit reference, pending hollow roll drive
+pitches = [0.020, 0.025, 0.022, 0.024, 0.021, 0.023, 0.025, 0.020]
+pitch_range = [0.020, 0.025] # size all stations for both limits
+stroke = 0.020
+pull = 0.150
+diameter = 0.190
+length = 0.140
+setback = 0.070
+tilt = [8, 22]
+rail_offset = 0.034
+motor_setback = 0.002 # from moving spring seat, measured along rail
+seat = 0.013
+preload_travel = 0.002
+idler = 0.024
+idler_station = 0.019
+exit_radius = 0.0145
+bore = 0.034
+bolt_circle = 0.071
+rear_plate = 0.114
+pcb = 0.122
+magnet = [0.008, 0.008]
+wire_diameter = 0.005

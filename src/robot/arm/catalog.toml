@@ -211,6 +211,7 @@ hollow = false
 [motors.sts3215]  # Feetech ST3215-C047; size and mass datasheet. Mount pattern not yet read off the drawing.
 mass = 0.055
 body = [0.0452, 0.0247, 0.035]  # length, width, height (horn axis)
+shaft_from_end = 0.01235 # estimate, check mounting ears, spline height and connector
 horn = { teeth = 25, diameter = 0.0059, screw = "m3" }
 
 [adjuster] # Owner's TR8×8. Motor, nut, guide and bearing dimensions are provisional.
@@ -263,3 +264,17 @@ bore = 0.0043
 outer = 0.007
 lengths = [0.010]
 material = "aluminium"
+
+[sensor_spring] # Ashfield S.312, see hardware/tendon.md. No fatigue rating assumed.
+free = 0.0381
+solid = 0.0157
+outer = 0.0159
+wire = 0.0018
+rate = 6080 # N/m
+
+[bank_spring] # Ashfield S.315, verify allowable working travel
+free = 0.0508
+solid = 0.0203
+outer = 0.0159
+wire = 0.0018
+rate = 4510

@@ -7,10 +7,8 @@ The cutter stays outside the gauge. Remove the gauge after scoring the tube.
 import json
 from pathlib import Path
 
-import manifold3d as mf
-import trimesh
-
 from robot.arm import catalog
+from robot.arm.jig_mesh import mesh
 from robot.arm.spec import Arm, SpecError
 
 WALL = 9.0  # along screw
@@ -126,28 +124,6 @@ def script(arm: Arm) -> list[dict]:
             height=INSERT + 1,
         )
     return steps
-
-
-def mesh(steps: list[dict]) -> trimesh.Trimesh:
-    """Evaluate the jig's box and cylinder operations without the desktop CAD app."""
-    bodies: dict[str, mf.Manifold] = {}
-    for step in steps:
-        p = step["params"]
-        if step["command"] == "solid.box":
-            tool = mf.Manifold.cube((p["length"], p["width"], p["height"])).translate(
-                p["corner"]
-            )
-        else:
-            tool = mf.Manifold.cylinder(p["height"], p["diameter"] / 2, quality=96)
-            if p["axis"] == "X":
-                tool = tool.rotate((0, 90, 0))
-            tool = tool.translate(p["base"])
-        if p["operation"] == "new":
-            bodies[p["body_name"]] = tool
-        else:
-            bodies[p["targets"][0]] -= tool
-    result = mf.Manifold.batch_boolean(list(bodies.values()), mf.OpType.Add).to_mesh()
-    return trimesh.Trimesh(result.vert_properties[:, :3], result.tri_verts)
 
 
 def write(arm: Arm, folder: Path) -> Path:

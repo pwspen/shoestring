@@ -10,6 +10,14 @@ uv = "0.13.13"
 description = "dashboard on $HOST:$PORT, rerun's SDK stream on $GRPC_PORT"
 run = "uv run main rerun"
 
+[tasks.bank]
+description = "Symmetric actuator bank, one pitch diameter in mm per station"
+run = "uv run --frozen python -m robot.arm.bank"
+
+[tasks.tendon]
+description = "Build the printable tendon sensor and calibration table"
+run = "uv run --frozen python -m robot.arm.tendon_rig"
+
 [tasks.preview]
 description = "the service, so a chat can start and inspect its own copy"
 run = "mise run rerun"

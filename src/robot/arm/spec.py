@@ -334,8 +334,52 @@ class Rear:
 
 
 @dataclass(frozen=True)
+class Tendon:
+    offset: float
+    stroke: float
+    span: float
+    pitch: float
+    line: float
+    preload: float
+    counts: int
+    seat_fit: float
+
+
+@dataclass(frozen=True)
+class Bank:
+    enabled: bool
+    pitches: tuple[float, ...]
+    pitch_range: tuple[float, float]
+    stroke: float
+    pull: float
+    diameter: float
+    length: float
+    setback: float
+    tilt: tuple[float, float]
+    rail_offset: float
+    motor_setback: float
+    seat: float
+    preload_travel: float
+    idler: float
+    idler_station: float
+    exit_radius: float
+    bore: float
+    bolt_circle: float
+    rear_plate: float
+    pcb: float
+    magnet: tuple[float, float]
+    wire_diameter: float
+
+    @property
+    def count(self) -> int:
+        return len(self.pitches)
+
+
+@dataclass(frozen=True)
 class Arm:
     rear: Rear
+    bank: Bank
+    tendon: Tendon
     stops: Stops
     balance: Balance
     arm: General
@@ -368,6 +412,13 @@ class Arm:
                     raise SpecError(f"{name}: unknown hub kind {hub.kind}")
             if link.tube and len(link.hubs) != 2:
                 raise SpecError(f"{name}: a tube link needs a hub at each end")
+
+    @functools.cached_property
+    def bank_model(self):
+        """Resolve the rear module only when a compile target needs it."""
+        from robot.arm.bank.mount import BankModel
+
+        return BankModel(self)
 
     @property
     def index(self) -> dict[str, int]:

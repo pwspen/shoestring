@@ -127,6 +127,7 @@ class Motor:
     hollow: bool = False
     body: tuple[float, float, float] | None = None  # a box servo: length, width, height
     horn: Horn | None = None
+    shaft_from_end: float | None = None
 
 
 @dataclass(frozen=True)
@@ -195,7 +196,18 @@ class RollStock:
 
 
 @dataclass(frozen=True)
+class SensorSpring:
+    free: float
+    solid: float
+    outer: float
+    wire: float
+    rate: float
+
+
+@dataclass(frozen=True)
 class Catalog:
+    bank_spring: SensorSpring
+    sensor_spring: SensorSpring
     roll: RollStock
     adjuster: Adjuster
     bearings: dict[str, Bearing]

@@ -65,6 +65,10 @@ def build(
         # simulated claw. Newton sums the mesh inertias.
         is_claw = name in ("hand", "jaw", "opposite")
         shapes = meshes(arm, solids)
+        if name == "forearm" and arm.bank.enabled:
+            # A fit reference on the rolling link. No independent actuation
+            # or inertial load until the hollow drive and mounts are defined.
+            shapes.extend(arm.bank_model.visuals)
         if is_claw:
             density = mass / sum(part.volume for part in shapes)
             cfg = newton.ModelBuilder.ShapeConfig(

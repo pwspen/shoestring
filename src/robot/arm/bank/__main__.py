@@ -1,0 +1,153 @@
+"""Compile one symmetric bank from an ordered list of pitch diameters."""
+
+import argparse
+import csv
+import math
+from dataclasses import replace
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
+
+from robot.arm import spec
+from robot.arm.bank import check, export
+
+
+def calibration(l):
+    motor = l.arm.motors["sts3215"]
+    row = {
+        "pitch_mm": 2 * l.radius,
+        "turns": l.turns,
+        "walk_mm": l.walk,
+        "mm_per_count": math.tau * l.radius / 4096,
+        "rated_N": motor.continuous * 1000 / l.radius,
+        "unloaded_mm_s": motor.speed * l.radius,
+    }
+    for state, travel in (("relaxed", 0), ("loaded", l.stroke)):
+        for edge, turns in (("start", 0), ("end", l.turns)):
+            fleet, approach = l.approach(travel, turns)
+            row[f"{state}_{edge}_fleet_deg"] = fleet
+            row[f"{state}_{edge}_idler_deg"] = approach
+    return row
+
+
+def generate(arm, root, diameters: list[float] | None = None):
+    if diameters is not None:
+        arm = replace(
+            arm, bank=replace(arm.bank, pitches=tuple(d / 1000 for d in diameters))
+        )
+    selected, trials = arm.bank_model.fit
+    l = selected.layout
+    b = l.bank
+    fixed = arm.bank_model.fixed
+    removal = check.removal(l, fixed)
+    for d in sorted({*b.pitch_range, *b.pitches}):
+        layout = replace(l, pitch=d)
+        try:
+            check.check_solids(layout, fixed)
+            check.check_groove(layout)
+        except spec.SpecError as exc:
+            raise spec.SpecError(f"{d * 1000:g} mm drum: {exc}") from exc
+    clear = check.installation(l)
+    folder = root / (
+        f"{b.count}x-" + "-".join(export.pitch_label(p) for p in b.pitches)
+    )
+    folder.mkdir(parents=True, exist_ok=True)
+    files = export.views(folder, l, fixed)
+    compare = folder / "angles.csv"
+    with compare.open("w", newline="") as out:
+        writer = csv.writer(out)
+        writer.writerow(
+            ["output_end", "roll_deg", "tilt_deg", "limiting_screen", "margin_mm"]
+        )
+        for trial in trials:
+            m = trial.layout
+            writer.writerow(
+                [
+                    "front" if m.forward else "rear",
+                    trial.roll,
+                    m.angle,
+                    trial.worst,
+                    round(trial.gap, 3),
+                ]
+            )
+    channels = folder / "channels.csv"
+    rows = [
+        {"station": i + 1, "azimuth_deg": i * l.step, **calibration(l.channel(i))}
+        for i in range(b.count)
+    ]
+    with channels.open("w", newline="") as out:
+        writer = csv.DictWriter(out, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    summary = folder / "fit.md"
+    force = l.spring.rate * (b.stroke + b.preload_travel)
+    rail = l.along(l.u, 1000 * b.rear_plate + 1) - l.seat + 8
+    moment = math.hypot(l.u, l.v) * 60 / 1000
+    lines = [
+        f"# {b.count} actuators at {l.step:g}° spacing",
+        f"Ø{1000 * b.diameter:g} × {1000 * b.length:g} mm closed, {b.setback * 1000:g} mm behind the elbow.",
+        f"Output end {'forward' if l.forward else 'rearward'}, rail tilt {l.angle:g}°, nominal rail length {rail:.2f} mm.",
+        f"Allow {b.pull * 1000:g} mm pull plus {l.stroke:g} mm spring stroke. Common spool width {l.width:.2f} mm.",
+        f"Spring at stops {l.spring.rate * b.preload_travel:.1f}–{force:.1f} N. At 60 N the nominal offset produces {moment:.2f} N·m on the carriage.",
+        f"Relaxed stalk to board or chip during axial removal ≥ {math.floor(removal * 100) / 100:.2f} mm with leads clear.",
+        "",
+        "| Station | Pitch mm | Turns | Rated N | Unloaded mm/s | Peak fleet ° | Peak idler ° |",
+        "|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for row in rows:
+        fleet = max(abs(v) for k, v in row.items() if k.endswith("fleet_deg"))
+        idler = max(abs(v) for k, v in row.items() if k.endswith("idler_deg"))
+        lines.append(
+            f"| {row['station']} | {row['pitch_mm']:g} | {row['turns']:.3f} | {row['rated_N']:.1f} | {row['unloaded_mm_s']:.1f} | {fleet:.2f} | {idler:.2f} |"
+        )
+    lines += [
+        "",
+        "Ideal force and speed are separate limits. See channels.csv for signed angles.",
+        "",
+        "## Best envelope clearance by cartridge rotation",
+        "",
+    ]
+    for roll in (0, 90, -90):
+        t = max(
+            (trial for trial in trials if trial.roll == roll),
+            key=lambda trial: trial.gap,
+        )
+        lines.append(
+            f"- {roll}° at {t.layout.angle:g}° tilt, {t.gap:.2f} mm ({t.worst})"
+        )
+    lines += [
+        "",
+        "## Selected pack screens in mm",
+        "",
+        *[f"- {name} {v:.2f}" for name, v in selected.margins.items()],
+        "",
+        "## Existing arm separation screens in mm",
+        "",
+        *[f"- {name} {v:.2f}" for name, v in clear.items()],
+        "",
+        "See bank.md before printing. Negative margins block installation.",
+    ]
+    summary.write_text("\n".join(lines) + "\n")
+    path = folder / "bank.zip"
+    with ZipFile(path, "w", ZIP_DEFLATED) as z:
+        for item in [*files, compare, channels, summary, Path("hardware/bank.md")]:
+            z.write(item, item.name)
+    return path
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "diameters",
+        type=float,
+        nargs="*",
+        help="one drum pitch diameter in mm per channel in angular order",
+    )
+    args = parser.parse_args()
+    try:
+        print(generate(spec.load(), Path("build/bank"), args.diameters or None))
+    except spec.SpecError as exc:
+        parser.error(str(exc))
+
+
+if __name__ == "__main__":
+    main()

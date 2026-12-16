@@ -173,7 +173,44 @@ def _solid_envelope(
     )
 
 
-def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]:
+@dataclass(frozen=True)
+class RearPack:
+    """A separate full-roll cylinder behind the fork. All lengths in metres."""
+
+    setback: float
+    length: float
+    radius: float
+
+    @classmethod
+    def configured(cls, arm: Arm):
+        if not arm.bank.enabled:
+            return None
+        b = arm.bank_model.layout.bank
+        return cls(b.setback, b.length, b.diameter / 2)
+
+    def fork_gap(self, arm: Arm):
+        """Axial separation from the rearmost fork hardware, mm."""
+
+        def rear(s):
+            if s.shape == "box":
+                return s.at[0] - s.size[0] / 2
+            return s.at[0] - (s._round[2] / 2 if s.axis == "x" else s.size[0])
+
+        fork = min(rear(s) for s in parts.solids(arm, arm.links["elbow_hub"]))
+        return (self.setback + fork) * 1000
+
+    def envelope(self, arm: Arm):
+        return (
+            "bank",
+            complex(-self.setback - self.length / 2, arm.links["elbow_hub"].end[2]),
+            self.length / 2,
+            self.radius,
+        )
+
+
+def sweep(
+    arm: Arm, step: float = 0.25, *, lift: float = 90, pack: RearPack | None = None
+) -> dict[str, float]:
     """Gaps in mm over permitted flexion at this lift, plus full mount bounds."""
     bodies, hinges = parts.assembly(arm, closed=True)
     lo, hi = arm.joints[arm.index["elbow_flex"]].range
@@ -380,6 +417,17 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
                 _solid_envelope(s, still),
                 _solid_envelope(bodies["forearm"][0], still),
             )
+    pack = pack or RearPack.configured(arm)
+    if pack:
+        gaps["bank to fork axial"] = pack.fork_gap(arm)
+        _, centre, half, radius = pack.envelope(arm)
+        xy = span + centre * np.exp(-1j * q)
+        bank = Envelope(xy.real, xy.imag, -q, 0, half, radius, radius)
+        for member in fixed:
+            check("bank to upper arm", bank, member)
+        for post in bridge:
+            check("bank to bridge", bank, post)
+        forearm.append(bank)
     # The cranks turn with the forearm's elevation, lift minus flexion.
     # Bound every arc by its full circle and include the straight-sided
     # stop tab. Linear edges reach their minimum at an endpoint.
@@ -471,9 +519,19 @@ def sweep(arm: Arm, step: float = 0.25, *, lift: float = 90) -> dict[str, float]
                 )
                 radial = float(np.hypot(dy, dz).min()) - target.hz
                 gap = max(rod.gap(target), radial)
-                gaps["rod to forearm"] = min(
-                    gaps.get("rod to forearm", math.inf), gap * 1000
-                )
+                label = "rod to forearm"
+                if pack and target is bank:
+                    label = "rod to bank"
+                    # At the nearest rod face the cylinder has half-chord h.
+                    # Towards its centre that chord grows at most dy/h per
+                    # lateral metre (tangent bound). Project the side-view
+                    # separation onto this tangent's normal to bound 3D gap.
+                    if dy < pack.radius:
+                        chord = math.sqrt(pack.radius**2 - dy**2)
+                        side = rod.gap(replace(target, hz=chord))
+                        if side > 0:
+                            gap = max(gap, side * chord / pack.radius)
+                gaps[label] = min(gaps.get(label, math.inf), gap * 1000)
             for post in bridge:
                 check("rod to bridge", rod, post)
             for member in clamps:
@@ -773,7 +831,12 @@ def _roll_envelopes(arm: Arm) -> list[tuple[str, complex, float, float]]:
 
 
 def folded_gaps(
-    arm: Arm, step: float = 1.0, slide_step: float = 0.005, *, guided: bool = True
+    arm: Arm,
+    step: float = 1.0,
+    slide_step: float = 0.005,
+    *,
+    guided: bool = True,
+    pack: RearPack | None = None,
 ) -> dict[str, float]:
     """Sample lift × fold × independent slides through metal contact.
 
@@ -803,7 +866,11 @@ def folded_gaps(
     still = np.zeros_like(crank)
     moving = []
     aligned = (fold[valid] >= arm.stops.hand_guide[1]) & guided
-    for name, location, half, radius in _roll_envelopes(arm):
+    envelopes = _roll_envelopes(arm)
+    pack = pack or RearPack.configured(arm)
+    if pack:
+        envelopes.append(pack.envelope(arm))
+    for name, location, half, radius in envelopes:
         centre = elbow + location * rotation
         depth = radius
         if name == "yoke":
@@ -965,7 +1032,9 @@ def folded_gaps(
     return gaps
 
 
-def roll_balance_gaps(arm: Arm, step: float = 1) -> dict[str, float]:
+def roll_balance_gaps(
+    arm: Arm, step: float = 1, *, pack: RearPack | None = None
+) -> dict[str, float]:
     """Roll drive, tube, servo ring and yoke against both balance routes, mm.
 
     Sample lift and fold. Enclose *all* slide heights by the convex hull of
@@ -987,6 +1056,9 @@ def roll_balance_gaps(arm: Arm, step: float = 1) -> dict[str, float]:
     up = np.exp(1j * np.radians(lift[keep]))
     elbow = arm.links["upper_arm"].length * up
     envelopes = _roll_envelopes(arm)
+    pack = pack or RearPack.configured(arm)
+    if pack:
+        envelopes.append(pack.envelope(arm))
     gaps = {}
 
     def screen(label, lane, points, pad=0.0, normal=None):

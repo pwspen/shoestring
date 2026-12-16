@@ -59,6 +59,7 @@ class ReachTest(unittest.TestCase):
     def test_runs_level_toward_the_farthest_point_across_the_ground(self) -> None:
         axis = np.array([1.0, 2.0, 0.5])
         points = np.array([[1.0, 2.5, 3.0], [-1.0, 2.0, -0.4], [1.3, 2.4, 0.0]])
-        line, length = reach(axis, points)
+        line, length, height = reach(axis, points)
         self.assertAlmostEqual(length, 2.0)  # the second: high or low doesn't count
-        np.testing.assert_allclose(line, [[1.0, 2.0, 0.5], [-1.0, 2.0, 0.5]])
+        self.assertAlmostEqual(height, -0.9)
+        np.testing.assert_allclose(line, [axis, [-1.0, 2.0, 0.5], points[1]])

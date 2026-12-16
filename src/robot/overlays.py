@@ -15,15 +15,13 @@ from robot.robots.robot import Fingertips, point
 from robot.stream import due
 
 
-def reach(axis: np.ndarray, points: np.ndarray) -> tuple[np.ndarray, float]:
-    """A line at the height of `axis` from it toward whichever of `points` is
-    farthest from it across the ground, as long as that distance; and it."""
-    out = points[:, :2] - axis[:2]
-    far = np.linalg.norm(out, axis=1)
+def reach(axis: np.ndarray, points: np.ndarray) -> tuple[np.ndarray, float, float]:
+    """Run level, then vertically to the horizontally farthest point."""
+    far = np.linalg.norm(points[:, :2] - axis[:2], axis=1)
     i = int(np.argmax(far))
-    end = np.array(axis, dtype=float)
-    end[:2] += out[i]
-    return np.array([axis, end], dtype=float), float(far[i])
+    x, y, z = points[i]
+    line = np.array([axis, (x, y, axis[2]), points[i]], dtype=float)
+    return line, float(far[i]), float(z - axis[2])
 
 
 class TipSample(NamedTuple):
@@ -108,12 +106,12 @@ class Indicators:
         colors = []
         if extent is not None:
             visible.add("reach")
-            line, length = reach(axis, extent)
+            line, length, height = reach(axis, extent)
             rr.log(
                 f"{self.root}/reach",
                 rr.LineStrips3D([line], radii=0.005, colors=[LIME]),
             )
-            labels.append(f"reach {length:.2f}m")
+            labels.append(f"reach {length:.2f}m\nheight {height:.2f}m")
             colors.append(LIME)
         if self.tip_trail and not self.handle:
             steps, fade = self.trail.segments(t)

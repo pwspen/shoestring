@@ -109,7 +109,7 @@ class PlaygroundTest(unittest.TestCase):
         self.assertIsInstance(reach["/model/play/trail"], rr.Clear)
         path = "/model/play/readout"
         distance = reach[path].labels.as_arrow_array().to_pylist()[0]
-        self.assertRegex(distance, r"^reach [0-9]+\.[0-9]{2}m$")
+        self.assertRegex(distance, r"^reach \d+\.\d{2}m\nheight -?\d+\.\d{2}m$")
         play.clearance = 0.024
         both = draw(reach_line=True, tip_trail=True, fade_time=0.5)
         self.assertEqual(
@@ -223,14 +223,15 @@ class PlaygroundTest(unittest.TestCase):
         def shown() -> tuple[np.ndarray, float]:
             strip = logged["/model/play/reach"].strips.as_arrow_array().to_pylist()[0]
             text = logged["/model/play/readout"].labels.as_arrow_array().to_pylist()[0]
-            return np.array(strip), float(text.split()[-1].removesuffix("m"))
+            return np.array(strip), float(text.split()[1].removesuffix("m"))
 
         logged = draw(0.0)
         line, length = shown()
         tip = play.tip_at(sim.state.body_q.numpy())
         self.assertAlmostEqual(length, float(np.hypot(*tip[:2])), places=2)
         self.assertGreater(length, 1.0)
-        np.testing.assert_allclose(line[:, 2], 0.0)  # level with the base
+        np.testing.assert_allclose(line[:2, 2], 0.0)  # level with the base
+        np.testing.assert_allclose(line[2], tip, atol=1e-6)
         heading = np.degrees(np.arctan2(line[1, 1], line[1, 0]))
         self.assertAlmostEqual(heading, 30.0, delta=1.0)
         # The tips swing off the centreline and retract slightly.

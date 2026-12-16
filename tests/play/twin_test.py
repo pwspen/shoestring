@@ -206,10 +206,14 @@ class TwinTest(unittest.TestCase):
         self.assertEqual(f"{ROOT}/pedestal" in shown, bool(play))
         readout = f"{ROOT}/readout"
         distance, speed = shown[readout].labels.as_arrow_array().to_pylist()
-        self.assertTrue(distance.startswith("reach "))
         self.assertTrue(speed.startswith("handle\n"))
         line = shown[f"{ROOT}/reach"].strips.as_arrow_array().to_pylist()[0]
-        self.assertTrue(0.3 < np.linalg.norm(line[1]) < 0.5)
+        length = np.linalg.norm(np.subtract(line[1], line[0]))
+        self.assertTrue(0.3 < length < 0.5)
+        self.assertEqual(line[1][:2], line[2][:2])
+        self.assertEqual(
+            distance, f"reach {length:.2f}m\nheight {line[2][2] - line[0][2]:.2f}m"
+        )
         meshes = {p for p in shown if p.startswith(ROOT) and "/part" in p}
         self.assertEqual(len(meshes), self.twin.model.shape_count)
         reach = draw(True, 3, reach_line=True)

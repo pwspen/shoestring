@@ -25,7 +25,7 @@ is reachable. They keep 5 cm from the furniture and the towers and at least
 
 The [dashboard overlays](../viewer.md#overlays) apply to the main arm and
 the twin. **Leader arm** toggles the twin and its pedestal.
-**Reach line** shows both reaches. **Tip trail** draws the main
+**Reach line** shows reach and height for each arm. **Tip trail** draws the main
 arm's path and shows speeds for its tip and the twin's handle. Cartesian
 clearance stays visible for each displayed arm even when both measurements
 are off.

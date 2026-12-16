@@ -1,6 +1,6 @@
 """One station. Local U is the shaft axis, V circumferential, W along the rail.
 
-Z runs from the roll joint to the removable lid. The origin of the tilted
+Z runs from the roll joint to the rear PCB. The origin of the tilted
 frame lies on the incoming tangent at the idler centre's Z station.
 """
 
@@ -70,6 +70,10 @@ class Layout:
     @property
     def stroke(self):
         return self.bank.stroke * 1000
+
+    @property
+    def retainer_radius(self):
+        return (self.bank.diameter / 2 - self.bank.radial_reserve) * 1000
 
     @property
     def radius(self):

@@ -6,7 +6,14 @@ import numpy as np
 
 from robot.arm import catalog
 from robot.arm.bank.bodies import Body
-from robot.arm.bank.fit import BOARD, PAD, SLEEVE, SLEEVE_R
+from robot.arm.bank.fit import (
+    BOARD,
+    FORK_HALF_DEPTH,
+    FORK_HALF_WIDTH,
+    PAD,
+    SLEEVE,
+    SLEEVE_R,
+)
 from robot.arm.bank.frame import ACCENT, FRAME, FRONT, METAL
 from robot.arm.bank.layout import Layout
 
@@ -95,9 +102,11 @@ def cartridge(l: Layout, travel: float, turns: float, suffix=""):
     x = l.exit + l.idler
     z = l.station
     # One removable U fork, feet on the nose. The back strap clears the line.
-    fork = Body("Fork", FRAME).box((x - 4, -6.5, FRONT), (8, 3, z + 16 - FRONT))
-    fork.box((x, -6.5, z + 14), (4, 13, 2), "tie")
-    fork.box((x - 4, 3.5, FRONT), (8, 3, z + 16 - FRONT), "second ear")
+    depth, width = FORK_HALF_DEPTH, FORK_HALF_WIDTH
+    ear = (2 * depth, 3, z + 16 - FRONT)
+    fork = Body("Fork", FRAME).box((x - depth, -width, FRONT), ear)
+    fork.box((x, -width, z + 14), (depth, 2 * width, 2), "tie")
+    fork.box((x - depth, width - ear[1], FRONT), ear, "second ear")
     fork.pin((x, -8, z), 2.6, 16, "axle", Y, True)
     yield fork
     bearing = catalog.load().bearings["625"]

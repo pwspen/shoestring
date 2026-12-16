@@ -4,8 +4,8 @@ The default arm carries the mixed eight-station bank as an unloaded fit
 reference. `uv run main cad` includes it in the forearm component and writes
 the fit pack beside the arm outputs under `bank/`. The simulator shows the
 same open bank at mid stroke. The nose sits 70 mm behind the elbow along
-forearm −X, with station 1 on +Z. It turns with forearm roll. Show the
-hidden Cover in SolidCraft to see the closed envelope used for clearance.
+forearm −X, with station 1 on +Z. It turns with forearm roll. The full-stroke
+clearance check reserves a cylinder around the open assembly.
 
 Set `enabled = false` under `[bank]` in `src/robot/arm/arm.toml` for the
 bare arm. Standalone generation works with either setting.
@@ -24,7 +24,7 @@ Pass one ordered list of drum diameters to build **one** assembly.
 ```bash
 mise run bank                            # default mixed eight in arm.toml
 mise run bank 20 25 22 24 21 23 25 20    # same bank, explicit order
-mise run bank 25 20 22 21 24 23 20       # smaller seven-station housing
+mise run bank 25 20 22 21 24 23 20       # smaller seven-station bank
 ```
 
 Pitch is measured at the line centre, in mm. Station 1 has its guide on +X.
@@ -46,25 +46,31 @@ zero each channel separately. Rated force and unloaded speed are separate
 limits.
 
 Open `open.glb` to see the mid-stroke assembly. Gold parts are drums, springs
-and line. Violet cylinders reserve a cable route. `closed.glb` adds the lift-off
-cup. `relaxed.glb` and `loaded.glb` show all channels at the travel limits.
+and line. Violet cylinders reserve a cable route.
+`relaxed.glb` and `loaded.glb` show all channels at the travel limits.
 `service.glb` shows the relaxed bank with the board and Hall chips lifted
 30 mm along Z and the cables removed.
 GLB coordinates are metres. STLs and the SolidCraft command script `bank.json`
-use mm. In a new SolidCraft design run the script as a batch. Show the hidden
-Cover body for the overall envelope. The script uses spring and drum root
-envelopes and straight line segments. The mesh views add coils, the wrapped
+use mm. In a new SolidCraft design run the script as a batch. The script uses
+spring and drum root envelopes and straight line segments. The mesh views add coils, the wrapped
 idler path and a swept groove. The number of illustrated spring coils is
 schematic. None of the displayed masses represent a weighed assembly.
 
 ## Layout
 
-Z increases from the tube entrance toward the cover. The nose carries the
+Z increases from the tube entrance toward the PCB. The nose carries the
 spring and stop loads. The rails seat in blind angled sockets in the nose and
-rear retainer. The retained stack does not rely on either the PCB or cover.
+rear retainer. The retainer carries the rear stops independently of the PCB.
 Use one Ø4.5 hole per station on a 71 mm bolt circle and Ø34 passage as provisional
 roll interface datums. Nothing may project into the existing fork clearance.
 The 2 mm lines enter on a 14.5 mm radius through one row of 625 idlers.
+
+The elbow-facing plate ends just outside the inclined spring seats. Its
+radius is the largest of the seat footprint, idler fork corners and flange
+hole edges, plus `nose_margin`, rounded up to the next millimetre. The seat
+footprint uses the major radius of the ellipse where the boss meets the
+plate. The bosses flare out above that face. The default 1.5 mm land is
+a fit allowance. Check plate stiffness and seat strength before loading.
 
 Each cartridge has one 5/16 inch OD × 0.065 inch wall tube, two short lands
 in a relieved sliding bore, and a concentric compression spring. The motor
@@ -74,7 +80,7 @@ centre is 9 mm away tangentially. Keep the cable away from the magnet
 and measure the field with neighbouring motors powered.
 
 For service, unload the lines and let the slides rest at the rear stops.
-Remove the cover, disconnect and clear the leads, remove the board screws
+Disconnect and clear the leads, remove the board screws
 and lift the single PCB straight back. The retainer stays in place.
 The window extends radially to clear the projected tip of the angled stalk.
 The removal check sweeps the protruding stalk past the board and Hall
@@ -85,22 +91,23 @@ on the board have yet to be designed.
 
 ## Selecting the common geometry
 
-| Stations | Closed envelope | Rail tilt | Rail cut | Adjacent gap |
-|---|---|---:|---:|---:|
-| 8 | Ø190 × 140 mm | 20° | 116.55 mm | 1.19 mm |
-| 7 | Ø176 × 140 mm | 15.5° | 113.85 mm | 1.39 mm |
+| Stations | Nose / rear Ø mm | Clearance envelope | Rail tilt | Rail cut | Adjacent gap |
+|---|---|---|---:|---:|---:|
+| 8 | 114 / 185 | Ø190 × 140 mm | 20° | 116.55 mm | 1.19 mm |
+| 7 | 116 / 173 | Ø178 × 140 mm | 15.5° | 113.85 mm | 1.39 mm |
 
 For each count, combine the maximum lip diameter (25 mm pitch) with
 the widest winding (20 mm pitch) in every station. Follow the fixed
 idler tangent inward in 0.5° rail tilt steps. Use the shallowest tilt
 with 1 mm clearance in the packing checks, favouring the longer lead
-on ties. Trim the shell radius in whole mm with space for the board pads.
+on ties. Round the envelope radius up in whole mm with room for the
+board pads. The rear retainer sits `radial_reserve` inside that radius.
 See `angles.csv` for both output ends and both quarter-turn comparisons
 inside the original diameter limit. The quarter-turns rotate the motor,
 drum and rail about the incoming line with the seat planes fixed.
 Neither clears the rear support requirements. The screen omits any
 redesign of the magnet arm and guide those orientations would need.
-See `fit.md` for the final housing and actual station order.
+See `fit.md` for the final dimensions and actual station order.
 
 The inward-facing shaft sits 11.25 mm to the side of the nominal line.
 Changing pitch moves the takeoff by at most 1.25 mm either way.
@@ -131,19 +138,19 @@ the future hollow bearing stack still need verification.
 
 1. Print one each of `test-nose`, `test-retainer`, `test-pcb`, `slide`, `fork`,
    `idler` and a drum such as `drum-20mm`. Each STL contains one solid.
-   Use supports for
-   the fork, slide, boss overhangs and relieved sockets. The full-size nose,
-   retainer, board template and cover can wait. A board template is a
+   Use supports for the fork, slide, boss overhangs and relieved sockets.
+   The full-size nose, retainer and board template can wait. A board template is a
    mechanical dummy. Do not populate it.
 2. Check the measured tube OD against the printed slide and socket bores.
    Both use 0.24 mm nominal diametral clearance. Clean the two lands together.
    Clamp the three test sections to a rigid jig using the matching straight
-   side edges and outside arcs. The front datum is Z=0, the front of the
-   retainer web Z=114 and board midplane Z=122. Keep the spring out at first.
+   side edges and aligning the arc centres on a common axis. The front datum
+   is Z=0, the front of the retainer web Z=114 and board midplane Z=122.
+   Keep the spring out at first.
    Insert a tube of the length in `fit.md` and dry-cycle through 20 mm.
-   Confirm full support, both stops and free magnet passage. The cover is
-   absent throughout this test. With the carriage relaxed, check that the
-   board template slides straight off parallel to the tube.
+   Confirm full support, both stops and free magnet passage.
+   With the carriage relaxed, check that the board template slides
+   straight off parallel to the tube.
 3. Check the loose servo, spline position, idler, lead exit and cable bend
    against the templates. The 625 fits the idler, with a nominal 5 mm axle.
    Use the assembly GLBs as a positioning reference. The fork feet and servo
@@ -165,6 +172,6 @@ the allowable working deflection, end conditions and fatigue life separately.
 Do not power or load these prints as an assembled drive. The gearcase is a
 45.2 × 24.7 × 35 envelope with estimated 12.35 mm shaft setback. Mount ears,
 horn adapter, radial bearing support, anti-rotation key, physical attachment
-of the fork, angled tie seats, wiring service loops, board layout and cover
-retention are unresolved. The guide must take twist loads before the stalk
-touches the PCB. The Ø5 cable corridor does not establish connector clearance.
+of the fork, angled tie seats, wiring service loops and board layout are
+unresolved. The guide must take twist loads before the stalk touches the PCB.
+The Ø5 cable corridor does not establish connector clearance.

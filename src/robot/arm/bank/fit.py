@@ -12,7 +12,8 @@ from robot.arm.spec import Arm, SpecError
 
 SLEEVE = 38
 SLEEVE_R = 7
-COVER = 2
+FORK_HALF_DEPTH = 4
+FORK_HALF_WIDTH = 6.5
 RING = 4
 BOARD = 1.6
 PAD = 2
@@ -116,11 +117,10 @@ def gaps(l: Layout, roll=0, local=None):
     inner = l.point(u, v, l.along(u, ring_z))
     margins = {
         f"neighbours {i}/{j}": dist,
-        "cover wall": b.diameter * 500 - COVER - max(map(radial, shapes.values())),
+        "retainer rim": l.retainer_radius - max(map(radial, shapes.values())),
         "support above motor": ring_z - shapes["motor"].bounding_box()[5],
         "board above drum": b.pcb * 1000 - BOARD / 2 - shapes["drum"].bounding_box()[5],
-        "rail socket edge": b.diameter * 500
-        - COVER
+        "rail socket edge": l.retainer_radius
         - math.hypot(*axis[:2])
         - l.rail_diameter / (2 * l.c),
         "retainer inner edge": math.hypot(*inner[:2])
@@ -130,7 +130,7 @@ def gaps(l: Layout, roll=0, local=None):
     if roll:
         return margins
     return margins | {
-        "lid above magnet": b.length * 1000 - COVER - shapes["stalk"].bounding_box()[5],
+        "axial reserve": b.length * 1000 - shapes["stalk"].bounding_box()[5],
         "wire corridor": min(
             wire.min_gap(local[key], 10)
             for key in ["motor", "arm", "stalk", "shoe", "mount", "drum", "spring"]
@@ -162,6 +162,8 @@ class Trial:
 def solve(arm: Arm):
     """Size the common ring independently of the installed mix."""
     b = arm.bank
+    if b.nose_margin < 0 or b.radial_reserve < 0:
+        raise SpecError("negative plate margin or radial reserve")
     small, large = b.pitch_range
     if b.count < 3:
         raise SpecError("provide at least three drum diameters for a ring")
@@ -171,8 +173,10 @@ def solve(arm: Arm):
                 f"station {i}: {1000 * d:g} mm outside {1000 * small:g}–{1000 * large:g} mm pitch range"
             )
     if (
-        2 * (b.exit_radius * 1000 + b.idler * 500 - 4) * math.tan(math.pi / b.count)
-        < 14
+        2
+        * (b.exit_radius * 1000 + b.idler * 500 - FORK_HALF_DEPTH)
+        * math.tan(math.pi / b.count)
+        < 2 * FORK_HALF_WIDTH + 1
     ):
         raise SpecError(f"{b.count} stations leave less than 1 mm between idler forks")
     lo, hi = b.tilt
@@ -192,7 +196,7 @@ def solve(arm: Arm):
         best = min(passing, key=lambda t: (t.layout.angle, t.layout.forward))
         l = best.layout
         # Keep the board screw pads and an edge land even on small rings.
-        radius = max(81, math.ceil(b.diameter * 500 - best.margins["cover wall"] + 1))
+        radius = max(81, math.ceil(b.diameter * 500 - best.margins["retainer rim"] + 1))
         if radius < b.diameter * 500:
             bank = replace(b, diameter=radius / 500)
             l = replace(l, arm=replace(arm, bank=bank))

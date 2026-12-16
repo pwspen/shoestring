@@ -45,6 +45,10 @@ class ModelTest(unittest.TestCase):
         np.testing.assert_allclose(
             np.ptp(vertices[:, 1:], axis=0), [0.185, 0.185], atol=1e-6
         )
+        face = vertices[np.isclose(vertices[:, 0], -ARM.bank.setback)]
+        np.testing.assert_allclose(
+            np.ptp(face[:, 1:], axis=0), [0.114, 0.114], atol=1e-6
+        )
         bare = build(replace(ARM, bank=replace(ARM.bank, enabled=False)))
         self.assertFalse(any(label.startswith("bank/") for label in bare.shape_label))
         np.testing.assert_array_equal(model.body_mass.numpy(), bare.body_mass.numpy())

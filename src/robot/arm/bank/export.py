@@ -22,7 +22,7 @@ def pitch_label(pitch):
 def stack(fixed, l, station):
     count = l.bank.count
     common = [p for p in station if p.name not in VARIABLE]
-    steps = [s for p in fixed[:-1] + common for s in p.steps]
+    steps = [s for p in fixed + common for s in p.steps]
     steps.append(
         {
             "command": "solid.pattern.circular",
@@ -64,7 +64,6 @@ def stack(fixed, l, station):
                     },
                 }
             )
-    steps.extend(fixed[-1].steps)
     steps.extend(
         {"command": "appearance.assign", "params": {"color": color, "bodies": names}}
         for color, names in colors.items()
@@ -76,10 +75,6 @@ def script(fixed, l, station):
     steps, _ = stack(fixed, l, station)
     steps.extend(
         [
-            {
-                "command": "browser.visibility",
-                "params": {"items": ["Cover"], "visible": False},
-            },
             {"command": "view.isometric", "params": {}},
             {"command": "view.fit", "params": {}},
         ]
@@ -123,7 +118,7 @@ def views(folder, l, fixed):
 
     def assembly(fraction):
         scene = trimesh.Scene()
-        for body in fixed[:-1]:
+        for body in fixed:
             insert(scene, body.name, body.solid)
         samples = {}
         for pitch, m in distinct.items():
@@ -136,8 +131,6 @@ def views(folder, l, fixed):
 
     scene, samples = assembly(0.5)
     scene.export(save("open.glb"))
-    insert(scene, fixed[-1].name, fixed[-1].solid)
-    scene.export(save("closed.glb"))
     for fraction, name in [(0, "relaxed"), (1, "loaded")]:
         pose, _ = assembly(fraction)
         pose.export(save(name + ".glb"))
@@ -158,10 +151,9 @@ def views(folder, l, fixed):
         part.apply_translation(-part.bounds[0])
         part.export(save(name + ".stl"))
 
-    nose, retainer, pcb, cap = fixed
+    nose, retainer, pcb = fixed
     stl("nose", nose.solid)
     stl("retainer", retainer.solid.rotate((180, 0, 0)))
-    stl("cover", cap.solid.rotate((180, 0, 0)))
     stl("board-template", pcb.solid)
     solids = samples[channels[0].pitch]
     stl("fork", solids["Fork"].rotate((180, 0, 0)))
@@ -175,7 +167,7 @@ def views(folder, l, fixed):
     stl("slide", untilt(solids["Slide"]).rotate((-90, 0, 0)))
     # Same straight edge and rear datum on all three pieces for bench clamping.
     cut = box(8, -28, -1, 100, 50, l.bank.length * 1000 + 2)
-    nose, ring, pcb, _ = frame(l, single=True)
+    nose, ring, pcb = frame(l, single=True)
     stl("test-nose", nose.solid ^ cut)
     stl("test-retainer", (ring.solid ^ cut).rotate((180, 0, 0)))
     stl("test-pcb", pcb.solid ^ cut)

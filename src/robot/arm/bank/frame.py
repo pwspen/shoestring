@@ -3,7 +3,14 @@
 import math
 
 from robot.arm.bank.bodies import Body, spin
-from robot.arm.bank.fit import BOARD, COVER, RING, SLEEVE, SLEEVE_R
+from robot.arm.bank.fit import (
+    BOARD,
+    FORK_HALF_DEPTH,
+    FORK_HALF_WIDTH,
+    RING,
+    SLEEVE,
+    SLEEVE_R,
+)
 from robot.arm.bank.layout import Layout
 
 FRAME = "#325572"
@@ -11,16 +18,27 @@ ACCENT = "#eb8739"
 METAL = "#a4bdca"
 BOARD_COLOR = "#11776c"
 FRONT = 5
+SEAT_RADIUS = 8.5
+FLANGE_HOLE = 2.25
+
+
+def nose_radius(l: Layout):
+    """Smallest whole-mm radius supporting all features at the plate face."""
+    # Bound the tilted seat's elliptical footprint by its major radius.
+    centre = l.point(l.u, l.v, l.along(l.u, FRONT))
+    seat = math.hypot(*centre[:2]) + SEAT_RADIUS / l.c
+    fork = math.hypot(l.exit + l.idler + FORK_HALF_DEPTH, FORK_HALF_WIDTH)
+    flange = l.bank.bolt_circle * 500 + FLANGE_HOLE
+    return math.ceil(max(seat, fork, flange) + l.bank.nose_margin * 1000)
 
 
 def frame(l: Layout, *, single=False):
     b = l.bank
-    radius = b.diameter * 500 - COVER - 0.5
+    radius = l.retainer_radius
     rear = b.rear_plate * 1000
     zpcb = b.pcb * 1000
-    end = b.length * 1000
     u, v = l.u, l.v
-    front = Body("Nose", FRAME).pin((0, 0, 0), radius, FRONT)
+    front = Body("Nose", FRAME).pin((0, 0, 0), nose_radius(l), FRONT)
     front.pin((0, 0, -1), b.bore * 500, FRONT + 2, "roll interface", cut=True)
     support = Body("Retainer", FRAME).pin((0, 0, rear), radius, RING)
     support.pin((0, 0, rear - 1), 58, RING + 2, "open centre", cut=True)
@@ -38,13 +56,13 @@ def frame(l: Layout, *, single=False):
 
         front.pin(
             at((b.bolt_circle * 500, 0, -1)),
-            2.25,
+            FLANGE_HOLE,
             FRONT + 2,
             f"flange {i + 1}",
             cut=True,
         )
         start = l.along(u, 3.5)
-        drill(front, "seat", u, v, start, 8.5, l.seat - start, cut=False)
+        drill(front, "seat", u, v, start, SEAT_RADIUS, l.seat - start, cut=False)
         # The rail sleeve itself bottoms out on this shoulder before coil bind.
         drill(
             front,
@@ -61,7 +79,7 @@ def frame(l: Layout, *, single=False):
         )
         drill(front, "tie", u, v, start - 6, 2.2, l.seat - start + 7)
         # A steep rail can put the outer stop lip beyond the plate rim.
-        # Inscribe the boss at its farthest section, inside the removable cup.
+        # Inscribe the boss at its farthest section, inside the retainer rim.
         stop = l.slider(0) + SLEEVE
         last = l.along(u, rear + 2)
         room = radius - math.hypot(*l.point(u, v, last)[:2]) - 0.1
@@ -98,7 +116,7 @@ def frame(l: Layout, *, single=False):
                 b.wire_diameter * 500 + 1,
                 22,
             )
-        # Board screws and spacers are attached to the retainer, not the lid.
+        # Board screws and spacers are attached to the retainer.
         xy = at((70, 14, 0))[:2]
         support.pin(
             (*xy, rear + RING - 0.5),
@@ -110,12 +128,4 @@ def frame(l: Layout, *, single=False):
             body.pin(
                 (*xy, rear - 1), 1.7, zpcb - rear + 3, f"board bolt {i + 1}", cut=True
             )
-    cover = Body("Cover", "#7296ae").pin((0, 0, FRONT), b.diameter * 500, end - FRONT)
-    cover.pin(
-        (0, 0, FRONT - 1),
-        b.diameter * 500 - COVER,
-        end - FRONT - COVER + 1,
-        "open cup",
-        cut=True,
-    )
-    return [front, support, pcb, cover]
+    return [front, support, pcb]

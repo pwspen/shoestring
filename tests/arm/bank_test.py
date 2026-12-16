@@ -56,7 +56,7 @@ class BankTest(unittest.TestCase):
                 self.assertEqual(shared(channel), expected)
         self.assertGreater(check.removal(l, frame.frame(l)), 0.6)
         # Independent volume from the SolidCraft model.
-        self.assertAlmostEqual(frame.frame(l)[0].solid.volume(), 149411.34, delta=160)
+        self.assertAlmostEqual(frame.frame(l)[0].solid.volume(), 66045.25, delta=100)
 
     def test_round_window_fits_at_rest_but_blocks_removal(self):
         l = self.selected.layout
@@ -140,10 +140,25 @@ class BankTest(unittest.TestCase):
             ):
                 fit.solve(variant(**dims))
 
-    def test_steep_stop_stays_inside_lid(self):
-        l = Layout(ARM, 21, False, 0.024)
-        _, ring, _, lid = frame.frame(l)
-        self.assertGreater(ring.solid.min_gap(lid.solid, 1), 0.45)
+    def test_nose_supports_tilted_seats(self):
+        for angle in (8, 15.5, 20):
+            l = Layout(ARM, angle, False, 0.024)
+            nose, ring, board = frame.frame(l)
+            radius = nose.steps[0]["params"]["radius"]
+            self.assertLess(radius, ring.steps[0]["params"]["radius"])
+            margin = ARM.bank.nose_margin * 1000
+            # Project the circumference of the inclined seat onto the face.
+            x, y, _ = l.point(l.u, l.v, l.along(l.u, frame.FRONT))
+            phase = np.linspace(0, math.tau, 361)
+            r = frame.SEAT_RADIUS
+            edge = np.hypot(x + r * np.cos(phase) / l.c, y + r * np.sin(phase)).max()
+            self.assertGreaterEqual(radius - edge, margin)
+            self.assertLess(radius - edge, margin + 1)
+            self.assertGreater(board.solid.volume(), 0)
+        self.assertEqual(radius, 57)
+        # Other footprints can set the radius if the roll flange changes.
+        wider = replace(l, arm=variant(bolt_circle=0.12))
+        self.assertEqual(frame.nose_radius(wider), 64)
 
     def test_deliverables(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -151,6 +166,9 @@ class BankTest(unittest.TestCase):
             pack = generate(ARM, Path(tmp), mix)
             with ZipFile(pack) as archive:
                 self.assertIsNone(archive.testzip())
+                self.assertFalse(
+                    {"cover.stl", "closed.glb"}.intersection(archive.namelist())
+                )
                 self.assertIn("bank.md", archive.namelist())
                 self.assertIn("test-retainer.stl", archive.namelist())
             folder = pack.parent
@@ -158,13 +176,19 @@ class BankTest(unittest.TestCase):
                 rows = list(csv.DictReader(f))
             self.assertEqual([float(row["pitch_mm"]) for row in rows], mix)
             paths = list(folder.glob("*.stl"))
-            self.assertEqual(len(paths), 10 + len(set(mix)))
+            self.assertEqual(len(paths), 9 + len(set(mix)))
             for path in paths:
                 mesh = trimesh.load(path)
                 self.assertTrue(mesh.is_volume, path.name)
                 self.assertEqual(mesh.body_count, 1)
-            scene = trimesh.load_scene(folder / "closed.glb")
-            np.testing.assert_allclose(scene.extents, [0.190, 0.190, 0.140], atol=1e-6)
+            scene = trimesh.load_scene(folder / "open.glb")
+            np.testing.assert_allclose(scene.extents[:2], [0.185, 0.185], atol=1e-6)
+            plate = scene.geometry["Nose"].vertices
+            np.testing.assert_allclose(
+                np.ptp(plate[np.isclose(plate[:, 2], 0), :2], axis=0),
+                [0.114, 0.114],
+                atol=1e-6,
+            )
             service = trimesh.load_scene(folder / "service.glb")
             self.assertNotIn("Cable_space", service.geometry)
             for key, lift in [
@@ -184,7 +208,7 @@ class BankTest(unittest.TestCase):
                     self.assertEqual(
                         scene.graph[f"{i:02} {name}"][1], f"{name} {d:g}mm"
                     )
-            self.assertNotIn("Cover", trimesh.load_scene(folder / "open.glb").geometry)
+            self.assertNotIn("Cover", scene.geometry)
             commands = json.loads((folder / "bank.json").read_text())["commands"]
             pattern = next(
                 step for step in commands if step["command"] == "solid.pattern.circular"

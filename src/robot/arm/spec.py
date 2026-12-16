@@ -356,6 +356,8 @@ class Bank:
     length: float
     setback: float
     tilt: tuple[float, float]
+    radial_reserve: float
+    nose_margin: float
     rail_offset: float
     motor_setback: float
     seat: float

@@ -4,6 +4,7 @@ from itertools import combinations
 
 from robot.arm import clearance
 from robot.arm.bank.cartridge import cartridge
+from robot.arm.bank.fit import radial
 from robot.arm.bank.layout import Layout
 from robot.arm.spec import SpecError
 
@@ -28,8 +29,12 @@ def installation(l: Layout):
 def check_solids(l, fixed):
     # Winder is a root and two lips. Groove/flank contact is a separate fleet
     # check. Ignore coincident mating faces, but never a finite interference.
-    if fixed[1].solid.min_gap(fixed[-1].solid, 1) < 0.45:
-        raise SpecError("stop or retainer fouls lift-off cover")
+    for body in fixed:
+        if (
+            radial(body.solid) > l.bank.diameter * 500
+            or body.solid.bounding_box()[5] > l.bank.length * 1000
+        ):
+            raise SpecError(f"{body.name} exceeds the bank envelope")
     for position in (0, 0.5, 1):
         for wrap in (0, 1):
             station = list(cartridge(l, position * l.stroke, wrap * l.turns))

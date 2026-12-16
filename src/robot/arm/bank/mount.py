@@ -54,12 +54,6 @@ class BankModel:
                 },
             }
         )
-        steps.append(
-            {
-                "command": "browser.visibility",
-                "params": {"items": ["Cover"], "visible": False},
-            }
-        )
         return steps, names
 
     @cached_property
@@ -68,8 +62,7 @@ class BankModel:
         l = self.layout
         groups = {}
         for p in self.fixed:
-            if p.name != "Cover":
-                groups.setdefault(p.color, []).append(p.solid)
+            groups.setdefault(p.color, []).append(p.solid)
         for i, station in enumerate(self.stations):
             for p in station:
                 groups.setdefault(p.color, []).append(

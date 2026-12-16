@@ -8,7 +8,7 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from robot.arm import spec
-from robot.arm.bank import check, export
+from robot.arm.bank import check, export, frame
 
 
 def calibration(l):
@@ -84,7 +84,8 @@ def generate(arm, root, diameters: list[float] | None = None):
     moment = math.hypot(l.u, l.v) * 60 / 1000
     lines = [
         f"# {b.count} actuators at {l.step:g}° spacing",
-        f"Ø{1000 * b.diameter:g} × {1000 * b.length:g} mm closed, {b.setback * 1000:g} mm behind the elbow.",
+        f"Ø{1000 * b.diameter:g} × {1000 * b.length:g} mm clearance envelope, {b.setback * 1000:g} mm behind the elbow.",
+        f"Front plate Ø{frame.nose_radius(l) * 2:g} mm, rear retainer Ø{l.retainer_radius * 2:g} mm.",
         f"Output end {'forward' if l.forward else 'rearward'}, rail tilt {l.angle:g}°, nominal rail length {rail:.2f} mm.",
         f"Allow {b.pull * 1000:g} mm pull plus {l.stroke:g} mm spring stroke. Common spool width {l.width:.2f} mm.",
         f"Spring at stops {l.spring.rate * b.preload_travel:.1f}–{force:.1f} N. At 60 N the nominal offset produces {moment:.2f} N·m on the carriage.",

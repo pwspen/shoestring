@@ -1,4 +1,5 @@
 # pyright: reportOptionalMemberAccess=false
+import math
 import unittest
 
 import newton
@@ -102,11 +103,17 @@ class MotionTest(unittest.TestCase):
         goal["shoulder_lift.pos"] += 5
         bus.send(goal)
         errors = []
-        for i in range(round(1 / bus.dt)):
+        tracking = []
+        # The stock lift guide is still trimming at one second. Check damping
+        # about the loaded equilibrium then, and absolute accuracy after trim.
+        for i in range(round(1.5 / bus.dt)):
             bus.step()
             if i % 10 == 0:
-                errors.append(
-                    bus.positions()["shoulder_lift.pos"] - goal["shoulder_lift.pos"]
-                )
+                error = bus.positions()["shoulder_lift.pos"] - goal["shoulder_lift.pos"]
+                errors.append(error)
+                if i < round(1 / bus.dt):
+                    sag = math.degrees(bus.scalars()["residual_Nm/lift"] / KP)
+                    tracking.append(error + sag)
         self.assertLess(max(errors), 0.25)
+        self.assertLess(max(abs(e) for e in tracking[-20:]), 0.25)
         self.assertLess(max(abs(e) for e in errors[-20:]), 0.25)

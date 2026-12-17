@@ -162,16 +162,13 @@ class ArmSim(SimBus):
                 self.workspace_view = WorkspaceView(
                     leader.cartesian, self.model.body_label, self.overlays
                 )
-        self.lift_balance, self.crank_x, self.crank_z = parts.assembly_moments(
-            self.arm, *tripod.assembly(self.arm), closed=self.closed
-        )
+        self.inertia = Inertia(self.arm, self.model, closed=self.closed)
         self.lift_slide, self.crank_slide = balance.slides(self.arm)
         self.auto_balance = not self.kinematic
         if balance_mm is not None:
             self.set_balance(*balance_mm)
         self._crank_torque = 0.0
         if not self.kinematic:
-            self.inertia = Inertia(self.arm, self.model, closed=self.closed)
             drives = self.actuators[:3]
             self.motion = CommandMotion(np.array([a.speed for a in drives]))
             self.continuous = np.array([a.continuous for a in drives])
@@ -257,19 +254,24 @@ class ArmSim(SimBus):
 
     def _torque_request(self, q: np.ndarray, spin: np.ndarray) -> np.ndarray:
         if self.time >= self._update_at:
-            self._mass = self.inertia.matrix(self.state.body_q.numpy())
+            self._mass, self._hold = self.inertia.dynamics(self.state.body_q.numpy())
             self._damping = damping_matrix(self._mass, KP)
             self._update_at = self.time + MODEL_PERIOD
 
         error = JOINT_TO_MOTOR @ (self.goal[:3] - q[:3])
-        feedback = KP * error - self._damping @ spin[:3]
+        # The crank motor drives negative elevation. Use measured guide heights,
+        # including while the trim drive is moving or stalled.
+        lift, crank = self._angles(q)
+        request = self._hold + KP * error - self._damping @ spin[:3]
+        request[1] -= self.lift_slide.pull(lift).torque
+        request[2] += self.crank_slide.pull(crank).torque
         if self.time - self.motion.time >= STALE:
-            return feedback
+            return request
         # Leave peak effort available for feedback when differentiating a
         # noisy leader sample would otherwise demand a burst of torque.
         accel = self._mass @ self.motion.acceleration
         return (
-            feedback
+            request
             + self._damping @ self.motion.velocity
             + np.clip(accel, -self.continuous, self.continuous)
         )
@@ -376,14 +378,10 @@ class ArmSim(SimBus):
             f"unloaded_N/{name}": float(v)
             for name, v in zip(tripod.CHANNELS[::2], forces, strict=True)
         }
+        _, hold = self.inertia.dynamics(self.state.body_q.numpy())
         for name, slide, angle, ideal in (
-            ("lift", self.lift_slide, lift, self.lift_balance * math.cos(lift)),
-            (
-                "crank",
-                self.crank_slide,
-                crank,
-                self.crank_x * math.cos(crank) - self.crank_z * math.sin(crank),
-            ),
+            ("lift", self.lift_slide, lift, hold[1]),
+            ("crank", self.crank_slide, crank, -hold[2]),
         ):
             pull = slide.pull(angle)
             values[f"height_mm/{name}"] = slide.height * 1000

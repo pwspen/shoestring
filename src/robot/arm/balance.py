@@ -22,6 +22,7 @@ class Pull:
     torque: float
     thrust: float
     screw_torque: float
+    run: float  # full cable path before subtracting the working line
 
 
 @dataclass
@@ -158,6 +159,7 @@ class Slide:
             x * fz - z * fx,
             thrust,
             torque,
+            run,
         )
 
 

@@ -118,39 +118,31 @@ class ArmSimTest(unittest.TestCase):
                 self.assertAlmostEqual(tau[1], lift + crank, places=5)
                 self.assertAlmostEqual(tau[2], -crank, places=5)
 
-    def test_centre_sag_matches_unbalanced_torque(self) -> None:
+    def test_holds_centre_at_both_trim_limits(self):
         bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver="featherstone")
         positions = run(bus, 1.5)
-        # At centre even the lowest guide overbalances the crank. The motor
-        # holds that residual through a small offset in absolute elevation.
         self.assertEqual(bus.crank_slide.height, bus.crank_slide.limits[0])
-        residual = bus.scalars()["residual_Nm/crank"]
-        self.assertAlmostEqual(residual, -0.380, delta=0.02)
-        self.assertAlmostEqual(
-            bus.torque[ARM.index["elbow_flex"]], -residual, delta=0.01
-        )
         self.assertEqual(bus.lift_slide.height, bus.lift_slide.limits[1])
-        lift = bus.scalars()["residual_Nm/lift"]
-        self.assertAlmostEqual(lift, 5.37, delta=0.02)
-        self.assertAlmostEqual(bus.torque[ARM.index["shoulder_lift"]], lift, delta=0.02)
-        for key, value in CENTRE.items():
-            if key == "shoulder_lift.pos":
-                self.assertAlmostEqual(
-                    positions[key], value - math.degrees(lift / arm.KP), delta=0.05
-                )
-            elif key == "elbow_flex.pos":
-                value += positions["shoulder_lift.pos"] - CENTRE["shoulder_lift.pos"]
-                value += math.degrees(residual / arm.KP)
-                self.assertAlmostEqual(positions[key], value, delta=0.02)
-            else:
-                self.assertAlmostEqual(positions[key], value, delta=0.5, msg=key)
+        readings = bus.scalars()
+        lift, crank = readings["residual_Nm/lift"], readings["residual_Nm/crank"]
+        self.assertAlmostEqual(lift, 5.13, delta=0.02)
+        self.assertAlmostEqual(crank, -0.374, delta=0.02)
+        np.testing.assert_allclose(bus.torque[1:3], [lift, -crank], atol=0.01)
+        for key, goal in CENTRE.items():
+            self.assertAlmostEqual(
+                positions[key], goal, delta=0.5 if "wrist" in key else 0.02, msg=key
+            )
 
     def test_payload_loads_the_lift_motor(self) -> None:
         bus = ArmSim(
             ROBOT, payload=1.0, targets=lambda t: CENTRE, solver="featherstone"
         )
-        run(bus, 1.5)
+        positions = run(bus, 1.5)
         readings = bus.scalars()
+        for joint in ("shoulder_lift.pos", "elbow_flex.pos"):
+            self.assertAlmostEqual(positions[joint], CENTRE[joint], delta=0.05)
+        self.assertGreater(bus.torque[1], bus.continuous[1])
+        self.assertAlmostEqual(bus.torque[1], readings["residual_Nm/lift"], delta=0.02)
         # Lift reaches its shorter stock-spring limit before crank stops.
         self.assertEqual(readings["height_mm/lift"], 160)
         self.assertEqual(readings["stepper_rpm/lift"], 0)
@@ -234,10 +226,12 @@ class ArmSimTest(unittest.TestCase):
                     q[bus.dof["elbow_flex_crank"]], q[lift] - q[elbow], places=2
                 )
                 self.assertAlmostEqual(
-                    # Shoulder sag also moves the relative elbow. Check crank tracking.
-                    math.degrees(q[elbow] - q[lift]),
-                    CENTRE["elbow_flex.pos"] - CENTRE["shoulder_lift.pos"],
-                    delta=1.0,
+                    math.degrees(q[elbow]), CENTRE["elbow_flex.pos"], delta=0.05
+                )
+                self.assertAlmostEqual(
+                    math.degrees(q[lift]),
+                    CENTRE["shoulder_lift.pos"],
+                    delta=0.05,
                 )
                 self.assertEqual(len(bus.rod_forces), 4)
                 self.assertGreater(bus.rod_forces[0], 0)
@@ -281,10 +275,8 @@ class ArmSimTest(unittest.TestCase):
                 return model
 
             bus = ArmSim(replace(ROBOT, model=posed))
-            # Bias the motor for the static spring error so the rods stay
-            # exactly at the crossing while we check load sharing.
+            # Gravity compensation holds the crossing without a goal offset.
             bus.auto_balance = False
-            bus.goal[2] -= bus.scalars()["residual_Nm/crank"] / arm.KP
             for _ in range(100):
                 bus.step()
             q = bus.state.joint_q.numpy()
@@ -335,7 +327,7 @@ class ArmSimTest(unittest.TestCase):
         bus.state.joint_q.assign(q)
         forces = bus._joint_forces(np.zeros(len(ROBOT.joints)))
         # Both joints feel the reaction, in opposite directions.
-        self.assertGreater(forces[1], bus.lift_balance)
+        self.assertGreater(forces[1], bus.lift_slide.pull(0).torque)
         self.assertLess(forces[2], 0)
         self.assertAlmostEqual(
             forces[1] + forces[2], bus.lift_slide.pull(0).torque, places=4

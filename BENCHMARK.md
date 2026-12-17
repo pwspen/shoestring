@@ -193,6 +193,43 @@ in gravity amplitude and rotates the crank eye to match the new first moment.
 It requires different springs, cable lengths and anchor geometry. Fit,
 tension limits and clearances remain unverified.
 
+### Automatic spring sizing for Standard
+
+The search uses the empty two-finger assembly at neutral wrist, including
+the actuator bank. Each row is the best passing trial for one catalog
+spring on one axis. Lower remaining torque ranks first. Each trial allows
+the guide to settle independently at each angle. The residual is the
+largest absolute motor torque still required with nominal spring properties.
+Margin is the continuous motor budget left after that effort. A negative
+value rules out continuous holding at some poses. The search leaves
+installed springs and purchase quantities unchanged.
+
+<!-- benchmark auto-springs -->
+| Axis | Part | Eye mm / ° | Cable mm | Guide mm | Peak N | Screw N·m | Remaining N·m | Margin N·m |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Lift | LE125JK09M | 74.1 / 0.00 | 432 | 130–135 | 264.1 | 0.166 | 4.566 | +2.934 |
+| Lift | LE093G11M | 57 / 0.00 | 482 | 130–155 | 177.4 | 0.153 | 10.289 | -2.789 |
+| Crank | LE093G11M | 40.25 / 51.82 | 496 | 130–155 | 151.9 | 0.140 | 1.530 | +5.970 |
+| Crank | LE125JK09M | 40.25 / 51.82 | 477 | 130–135 | 158.9 | 0.122 | 1.796 | +5.704 |
+<!-- end -->
+
+Peak force and screw torque include catalog rate and free-length tolerances
+at nominal initial tension. The [search method and limits](hardware/balance.md#automatic-spring-sizing)
+describe the clearance, preload and travel checks.
+
+**Spring targets for sourcing.** At the installed radius and datum height,
+fit a linear pull curve to the gravity moment, allowing the eye phase to
+change freely. Force spans the required working stroke. A negative rod
+gap means the ideal crank eye collides with the linkage. These targets
+would require a fresh layout and load check before use.
+
+<!-- benchmark spring-targets -->
+| Axis | Eye mm / ° | Rate N/mm | Stroke mm | Force N | A rod gap mm |
+|---|---:|---:|---:|---:|---:|
+| Lift | 57 / 0.00 | 2.250 | 92.3 | 167.5–375.2 | — |
+| Crank | 35 / 87.71 | 0.573 | 45.5 | 54.5–80.6 | -8.22 |
+<!-- end -->
+
 ## Torque available and required
 
 All figures are N·m at the drive output. The rated column is our continuous

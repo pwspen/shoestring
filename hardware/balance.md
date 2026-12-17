@@ -25,14 +25,54 @@ Sustained contact or pushing against a stop can also look like a payload.
 Rerun shows the moving routes and logs each guide's `height_mm`, signed
 `stepper_rpm`, required shaft torque `stepper_Nm` and `stepper_limited`
 (1 when the torque curve slows or stalls the drive). `raise_Nm` always
-reports the raising requirement. `residual_Nm` compares the spring with
-unloaded neutral-wrist gravity. Use `torque/shoulder_lift` and
-`torque/elbow_flex` for actual motor effort.
+reports the raising requirement. `ideal_Nm` is the gravity demand at the
+current pose of the three-finger model, including the configured payload.
+`residual_Nm` subtracts the current spring assistance. The [turret
+controller](../src/robot/robots/damping.md) requests this difference even
+at zero position error. The crank motor turns opposite to positive
+elevation. Use `torque/shoulder_lift` and `torque/elbow_flex` for actual
+motor effort after feedback and limits.
 
-With the six-station bank and no payload, the Featherstone simulation
-settles about 5° below the center lift command. Even at the 160 mm lift
-limit, about 5.37 N·m remains for the motor at that pose. The position
-controller generates this torque through its tracking error.
+At the center command with the empty hand, the lift guide reaches
+160 mm and the motor still supplies about 5.13 N·m in Featherstone.
+The same pose with a 1 kg thumb payload takes about 9.14 N·m after
+1.5 s, above the 7.5 N·m continuous budget. Tracking a command in
+simulation does not establish sustained holding capacity.
+
+## Automatic spring sizing
+
+`mise run benchmark` regenerates the [Standard spring
+screen](../BENCHMARK.md#automatic-spring-sizing-for-standard) from the
+mounted two-finger model. It uses the lift first moment and both forearm
+first moments, including the bank. The crank eye's ideal angle follows
+the direction of that moment. The search tries five angles from the
+installed phase toward the ideal and scales each eye radius using
+`balance.trial_scales`. It accounts for changes to the strap and crank
+masses. A crank must still have a tangent for the stop face.
+
+Each axis keeps its lower stop and searches upper stops through the
+mount travel, including the installed limit. Guide and cable increments
+come from `trial_guide_step` and `trial_cable_step`. For each catalog spring
+and eye, the shortest cable path must preload even the longest free
+spring. The longest path must respect stock length, return clearance
+and the short, stiff spring's force rating. Initial tension is nominal.
+The screw must stay below stall at both tension extremes. The search
+screens moving cables, rods, springs, slides and the rolling bank using
+the existing clearance sweeps and `trial_gap`.
+
+The score uses the closest achievable nominal assistance at each angle
+over the guide sweep, sampled at the guide increment and at most 1° of
+arm travel. It includes vertical eye positions for extension extrema.
+The guides may settle between poses. The search keeps the lowest-error
+cable for each upper stop before clearance checks, breaking ties between
+routes by screw torque. It reports the best surviving route per part.
+It can miss a usable setting between samples or a second cable choice.
+The sourcing targets fit torque by least squares at the installed radius
+and datum, without stock or interference constraints.
+
+Treat trials as independent studies. Recheck the combined design,
+spring tolerances, stop contact, structural loads and hardware before
+adopting any result. The simulation uses the installed hardware.
 
 ## Why the guides are upright
 

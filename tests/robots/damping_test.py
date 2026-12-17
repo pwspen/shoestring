@@ -1,5 +1,4 @@
 # pyright: reportOptionalMemberAccess=false
-import math
 import unittest
 
 import newton
@@ -52,7 +51,12 @@ class InertiaTest(unittest.TestCase):
                     rates = m.joint_qd.numpy()
                     rotor = m.joint_armature.numpy() @ (rates**2)
                     speed = JOINT_TO_MOTOR @ rates[:3]
-                    mass = inertia.matrix(poses)
+                    mass, hold = inertia.dynamics(poses)
+                    # Independent virtual work check with the thumb payload.
+                    gravity_power = m.body_mass.numpy() @ (
+                        twist[:, :3] @ m.gravity.numpy()[0]
+                    )
+                    self.assertAlmostEqual(speed @ hold, -gravity_power, places=5)
                     self.assertAlmostEqual(
                         speed @ mass @ speed, linear + angular + rotor, places=5
                     )
@@ -90,12 +94,39 @@ class MotionTest(unittest.TestCase):
         self.assertAlmostEqual(bus.motion.velocity[2], 0)
         self.assertGreater(bus.motion.acceleration[1], 0)
         speed = bus.motion.velocity.copy()
-        # At zero tracking error only the acceleration term should remain.
-        request = bus._torque_request(bus.goal, speed)
+        # Only motion feedforward expires. Measured spring and gravity loads remain.
+        bus.goal[:] = bus.state.joint_q.numpy()[: len(bus.goal)]
+        readings = bus.scalars()
+        residual = [0, readings["residual_Nm/lift"], -readings["residual_Nm/crank"]]
+        request = bus._torque_request(bus.state.joint_q.numpy(), speed)
         mass = bus.inertia.matrix(bus.state.body_q.numpy())
-        np.testing.assert_allclose(request, mass @ bus.motion.acceleration)
+        np.testing.assert_allclose(
+            request, residual + mass @ bus.motion.acceleration, atol=1e-5
+        )
         bus.time += STALE + bus.dt
-        np.testing.assert_allclose(bus._torque_request(bus.goal, np.zeros(3)), 0)
+        np.testing.assert_allclose(
+            bus._torque_request(bus.state.joint_q.numpy(), np.zeros(3)),
+            residual,
+            atol=1e-5,
+        )
+
+        # A new guide target has no effect until the pulley actually moves.
+        q = bus.state.joint_q.numpy()
+        bus.set_balance(160, 190)
+        np.testing.assert_allclose(
+            bus._torque_request(q, np.zeros(3)), residual, atol=1e-5
+        )
+        for slide, angle in zip(
+            (bus.lift_slide, bus.crank_slide), bus._angles(q), strict=True
+        ):
+            slide.advance(0.25, angle)
+            self.assertLess(slide.height, slide.target)
+        moved = bus.scalars()
+        expected = [0, moved["residual_Nm/lift"], -moved["residual_Nm/crank"]]
+        self.assertFalse(np.allclose(residual, expected))
+        np.testing.assert_allclose(
+            bus._torque_request(q, np.zeros(3)), expected, atol=1e-5
+        )
 
     def test_lift_settles_with_little_overshoot(self):
         bus = ArmSim(ROBOT, solver="featherstone")
@@ -103,17 +134,12 @@ class MotionTest(unittest.TestCase):
         goal["shoulder_lift.pos"] += 10
         bus.send(goal)
         errors = []
-        tracking = []
-        # The actuator bank exhausts lift trim. Check damping about the
-        # equilibrium set by the remaining torque and motor stiffness.
+        # The guide still exhausts lift trim. The motor supplies the rest.
         for i in range(round(1.5 / bus.dt)):
             bus.step()
             if i % 10 == 0:
                 error = bus.positions()["shoulder_lift.pos"] - goal["shoulder_lift.pos"]
                 errors.append(error)
-                sag = math.degrees(bus.scalars()["residual_Nm/lift"] / KP)
-                tracking.append(error + sag)
         self.assertEqual(bus.lift_slide.height, bus.lift_slide.limits[1])
-        self.assertAlmostEqual(errors[-1], -4.61, delta=0.05)
-        self.assertLess(max(errors) - errors[-1], 0.25)
-        self.assertLess(max(abs(e) for e in tracking[-20:]), 0.25)
+        self.assertLess(max(errors), 0.25)
+        self.assertLess(max(abs(e) for e in errors[-20:]), 0.05)

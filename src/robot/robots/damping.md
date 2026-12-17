@@ -28,7 +28,15 @@ therefore changes the gains when the simulation loads the new model.
 
 For measured motor angles q and limited targets r, the torque request is
 
-    K (r − q) + D (ṙ − q̇) + M r̈
+    K (r − q) + D (ṙ − q̇) + M r̈ + gravity hold − spring assistance
+
+The same center-of-mass Jacobians used for inertia give the gravity hold
+torque by summing −Jᵀmg in motor coordinates every 10 ms. This follows
+the three-finger pose, actuator bank and configured payload. Spring
+assistance uses the current lift and crank angles and actual guide heights
+at each step. Gravity compensation stays active when motion samples expire.
+The guides continue to trim against sustained motor effort after limiting.
+See [balance](../../../hardware/balance.md#automatic-adjustment-in-the-simulator).
 
 Only the derivative estimates are filtered. The position goal goes straight
 to feedback. At each send, the controller rejects above-speed slopes, takes
@@ -39,8 +47,7 @@ velocity. Intervals use simulation time. Duplicate timestamps or gaps of
 
 Acceleration feedforward is bounded by each motor's continuous torque.
 The complete request still passes through the usual peak and speed limits.
-The balance springs remain responsible for gravity. Damping targets the
-small-motion modes near a fixed pose. Payload sag, changing inertia during
+Damping targets the small-motion modes near a fixed pose. Wrist sag, changing inertia during
 motion, contact, saturation and elastic wrist motion can all affect tracking.
 
 ## Available torque

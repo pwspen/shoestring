@@ -581,14 +581,12 @@ def crank_sheet(arm: Arm, L: Layout) -> Sheet:
     # Splice a radial striking face into the long tangent between the
     # spring eye and the B pin. Keep the original bearing and bolt lands.
     outline, corners = wrap(holes, g.edge)
-    i = (
-        next(
-            i
-            for i, (x, z) in enumerate(outline)
-            if x > 0 and z > 0 and outline[i + 1][1] - z > g.edge
-        )
-        + 1
-    )
+    for i in range(1, len(outline)):
+        x, z = outline[i - 1]
+        if x > 0 and z > 0 and outline[i][1] - z > g.edge:
+            break
+    else:
+        raise SpecError("crank eye leaves no tangent for the stop face")
     a, b = arm.stops.crank
     phase = arm.stops.crank_phase
     tab = (

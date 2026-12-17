@@ -73,12 +73,13 @@ class Inertia:
             path[i] = rates[i]
             paths[body] = path
         self.path = np.stack([paths[i] for i in range(len(paths))])
+        self.gravity = model.gravity.numpy()[0]
         self.mass = model.body_mass.numpy()[: len(paths)]
         self.com = model.body_com.numpy()[: len(paths)]
         self.tensor = model.body_inertia.numpy()[: len(paths)]
 
-    def matrix(self, poses: np.ndarray) -> np.ndarray:
-        """Sum Jvᵀ m Jv + Jωᵀ I Jω for each body, plus reflected armatures."""
+    def dynamics(self, poses: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Motor inertia and gravity holding effort from the same COM Jacobians."""
         bodies = poses[: len(self.mass)]
         rotation = Rotation.from_quat(bodies[:, 3:]).as_matrix()
         centres = bodies[:, :3] + (rotation @ self.com[..., None])[..., 0]
@@ -93,10 +94,15 @@ class Inertia:
             "bhm,hx->bmx", self.path, np.cross(anchors, axes)
         )
         local = angular @ rotation
-        return self.rotor + (
+        matrix = self.rotor + (
             self.mass[:, None, None] * (linear @ linear.transpose(0, 2, 1))
             + local @ self.tensor @ local.transpose(0, 2, 1)
         ).sum(axis=0)
+        hold = -(self.mass @ (linear @ self.gravity))
+        return matrix, hold
+
+    def matrix(self, poses: np.ndarray) -> np.ndarray:
+        return self.dynamics(poses)[0]
 
 
 class CommandMotion:

@@ -279,6 +279,10 @@ class Spring:
 @dataclass(frozen=True)
 class Balance:
     lift_eye: float
+    trial_scales: tuple[float, ...]
+    trial_cable_step: float
+    trial_guide_step: float
+    trial_gap: float
     rear: float
     guide_offset: float
     washer: float

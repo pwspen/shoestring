@@ -15,6 +15,7 @@ from robot.arm import (
     parts,
     rear,
     spec,
+    spring_sizing,
     stops,
     workspace,
     workspace_maps,
@@ -224,6 +225,45 @@ def sizing(arm: spec.Arm, studies: dict[str, workspace.Study]) -> str:
     return "\n".join(rows)
 
 
+def spring_tables(arm: spec.Arm) -> dict[str, str]:
+    candidates, targets = [], []
+    for axis in spring_sizing.axes(arm):
+        name = axis.name.title()
+        joint = "shoulder_lift" if axis.name == "lift" else "elbow_flex"
+        rated, _ = parts.torque_limits(arm, arm.joints[arm.index[joint]])
+        options = spring_sizing.search(arm, axis)
+        if not options:
+            candidates.append(row(name, "No passing combination", *(["—"] * 7)))
+        for trial in options:
+            slide = axis.slide(trial.design)
+            s = slide.spring
+            candidates.append(
+                row(
+                    name,
+                    s.part,
+                    f"{slide.radius * 1000:g} / {math.degrees(slide.phase):.2f}",
+                    f"{s.cable * 1000:g}",
+                    "–".join(f"{height * 1000:g}" for height in slide.limits),
+                    f"{trial.peak_n:.1f}",
+                    f"{trial.screw_nm:.3f}",
+                    f"{trial.residual:.3f}",
+                    f"{rated - trial.residual:+.3f}",
+                )
+            )
+        rate, stroke, low, high, gap = spring_sizing.requirement(arm, axis)
+        targets.append(
+            row(
+                name,
+                f"{axis.radius * 1000:g} / {axis.ideal_phase:.2f}",
+                f"{rate / 1000:.3f}",
+                f"{stroke * 1000:.1f}",
+                f"{low:.1f}–{high:.1f}",
+                f"{gap:.2f}" if name == "Crank" else "—",
+            )
+        )
+    return {"auto-springs": "\n".join(candidates), "spring-targets": "\n".join(targets)}
+
+
 def render(source: str, tables: dict[str, str]) -> str:
     for key, value in tables.items():
         start = f"<!-- benchmark {key} -->"
@@ -245,6 +285,7 @@ def outputs(path: Path = REPORT) -> dict[Path, str]:
     assembly = metrics.Assembly(rear.layout(base))
     studies = workspace.study(assembly)
     tables = sections(base, assembly)
+    tables.update(spring_tables(base))
     tables["coverage"] = coverage(studies)
     tables["sizing"] = sizing(assembly.arm, studies)
     models = {

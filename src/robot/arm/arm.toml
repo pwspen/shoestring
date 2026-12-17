@@ -220,6 +220,12 @@ series = true
 
 [balance] # Rotating frame. Verify all stock envelopes before ordering.
 lift_eye = 0.057 # extend the +y strap past the journal plate
+# Benchmark search only. Eye radius factors, cable increment and minimum
+# sampled gap (provisional), with the installed design left unchanged.
+trial_scales = [0.8, 1.0, 1.15, 1.3, 1.5]
+trial_cable_step = 0.001
+trial_guide_step = 0.005
+trial_gap = 0.0012
 rear = 0.096 # screw setback
 guide_offset = 0.032 # behind screw
 washer = 0.001 # under each pan screw head

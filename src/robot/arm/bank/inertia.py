@@ -1,12 +1,13 @@
-"""Mid-stroke estimate for the fit report only. No change to Newton masses."""
+"""Mid-stroke component masses for the rolling forearm and fit report."""
 
 from dataclasses import dataclass
 
 import numpy as np
 
-from robot.arm import catalog, stops
-from robot.arm.bank.export import mesh
+from robot.arm import catalog, parts, stops
+from robot.arm.bank.export import instance_name, mesh
 from robot.arm.bank.mount import TILT
+from robot.arm.solid import BankPart
 
 
 @dataclass
@@ -34,7 +35,7 @@ class Estimate:
         )
 
 
-def estimate(model):
+def components(model):
     l = model.layout
     b = l.bank
     materials = l.arm.materials
@@ -63,33 +64,47 @@ def estimate(model):
             Rail_stop=alu,
             Board_spacer=plastic,
         )
-    total = 0
-    first = np.zeros(3)
-    tensor = np.zeros((3, 3))
-
-    def shift(r):
-        return np.eye(3) * (r @ r) - np.outer(r, r)
-
-    for i, group in [(0, model.fixed), *enumerate(model.stations)]:
-        for part in group:
-            if part.name in {"Cable_space", "Hall", "Outlet", "Tendon", "Spindle"}:
-                continue
-            solid = (
-                part.solid.rotate((0, 0, l.step * i)).rotate((0, TILT, 0)).scale(0.001)
+    result = []
+    for station, part, angle in model.instances():
+        prefix = f"Bank {station}" if station else "Bank"
+        if part.name in {"Cable_space", "Hall", "Outlet", "Tendon", "Spindle"}:
+            continue
+        solid = part.solid.rotate((0, 0, angle)).rotate((0, TILT, 0)).scale(0.001)
+        body = mesh(solid)
+        m = known.get(
+            part.name,
+            body.volume * density.get(part.name, materials["steel"].density),
+        )
+        center = body.center_mass - (b.setback, 0, 0)
+        tensor = body.moment_inertia * (m / body.volume)
+        result.append(
+            BankPart(
+                f"{prefix} {part.name}",
+                float(m),
+                tuple(center.tolist()),
+                tuple(map(tuple, tensor.tolist())),
+                "motor" if part.name == "STS3215" else "bank",
+                instance_name(part.name, station),
             )
-            body = mesh(solid)
-            m = known.get(
-                part.name,
-                body.volume * density.get(part.name, materials["steel"].density),
+        )
+    if b.extras:
+        # Wiring and unallocated hardware follow the modeled distribution.
+        mass, center, tensor = parts.mass_properties(result)
+        result.append(
+            BankPart(
+                "Bank wiring and hardware allowance",
+                b.extras,
+                center,
+                tuple(map(tuple, (np.array(tensor) * (b.extras / mass)).tolist())),
+                "bank",
             )
-            center = body.center_mass - (b.setback, 0, 0)
-            total += m
-            first += m * center
-            tensor += m * (body.moment_inertia / body.volume + shift(center))
-    center = first / total
-    # Unallocated hardware follows the modeled mass distribution.
-    mass = total + b.extras
-    return Estimate(mass, center, mass * (tensor / total - shift(center)))
+        )
+    return tuple(result)
+
+
+def estimate(model):
+    mass, center, tensor = parts.mass_properties(model.components)
+    return Estimate(mass, np.array(center), np.array(tensor))
 
 
 def report(model):

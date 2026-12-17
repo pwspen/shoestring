@@ -28,11 +28,15 @@ class ModelTest(unittest.TestCase):
                     model.shape_body.numpy(), model.shape_label, strict=True
                 )
             )
-            self.assertEqual(count, len({s.material for s in solids}))
+            self.assertEqual(count, len({s.material for s in parts.primitives(solids)}))
             self.assertAlmostEqual(model.body_mass.numpy()[i], expected, places=5)
 
-    def test_bank_is_a_forearm_fit_reference(self):
+    def test_bank_rolls_with_forearm_mass_and_geometry(self):
         model = build(ARM)
+        i = model.body_label.index("forearm")
+        _, center, tensor = parts.mass_properties(BODIES["forearm"])
+        np.testing.assert_allclose(model.body_com.numpy()[i], center, atol=1e-7)
+        np.testing.assert_allclose(model.body_inertia.numpy()[i], tensor, atol=1e-7)
         tags = [
             i for i, label in enumerate(model.shape_label) if label.startswith("bank/")
         ]

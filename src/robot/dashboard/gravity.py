@@ -12,11 +12,25 @@ import math
 from robot.arm import parts, spec
 
 ARM = spec.load()
-SPRINGS = parts.balance(ARM)
-BODIES = parts.assembly(ARM)[0]
+LIFT, CRANK_X, CRANK_Z = parts.gravity_moments(ARM, mounted=True)
+BODIES = parts.assembly(ARM, closed=True, mounted=True)[0]
 FOREARM_CHAIN = [ARM.link_of(j) for j in ARM.joints[2:]]
 
+bank = None
+if ARM.bank.enabled:
+    layout = ARM.bank_model.layout
+    mass, center, _ = parts.mass_properties(ARM.bank_model.components)
+    bank = {
+        "mass": mass,
+        "x": center[0],
+        "setback": layout.bank.setback,
+        "length": layout.bank.length,
+        "diameter": layout.bank.diameter,
+    }
+
 PARAMS = {
+    "bank": bank,
+    "gravityPhase": math.atan2(CRANK_Z, CRANK_X),
     "L1": ARM.links["upper_arm"].length,
     "L2": sum(link.end[0] for link in FOREARM_CHAIN),
     "offset": ARM.links["elbow_hub"].end[2],
@@ -24,8 +38,8 @@ PARAMS = {
     "phase": math.radians(ARM.arm.anchor_angle),
     "range": ARM.joints[ARM.index["elbow_flex"]].range,
     "r1": parts.mass_properties(BODIES["upper_arm"])[1][0],
-    "K1": SPRINGS[0],  # k·a·b of each spring, N·m
-    "K2": SPRINGS[1],
+    "K1": LIFT,  # k·a·b of each spring, N·m
+    "K2": math.hypot(CRANK_X, CRANK_Z),
     "a1": ARM.arm.lift_anchor,
     "a2": ARM.arm.anchor,
     "b": ARM.arm.post,
@@ -65,12 +79,12 @@ PAGE = r"""<!doctype html>
   <label><input id="springs" type="checkbox" checked> springs attached</label>
   <label><input id="anim" type="checkbox"> animate</label>
   <table id="t"></table>
-  <p>Grey links and two pairs of rods. Orange elbow crank. Blue: shoulder spring from the upper arm. Green: elbow spring
+  <p>Ideal springs sized for the empty arm at the existing eye angles. Grey links and two pairs of rods. Orange elbow crank. Blue: shoulder spring from the upper arm. Green: elbow spring
   from the crank's forward end. Both cables run over pulleys on one post.</p>
 </aside>
 </main>
 <script>
-const {L1, L2, r1, K1, K2, a1, a2, b, pins, offset, phase, range} = __PARAMS__;
+const {L1, L2, r1, K1, K2, a1, a2, b, pins, offset, phase, gravityPhase, bank, range} = __PARAMS__;
 const k1 = K1 / (a1 * b), k2 = K2 / (a2 * b);
 
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
@@ -112,6 +126,17 @@ function draw(phi1Deg, elbowDeg, springs) {
   line([0, -0.1], T, 10, '#bbb');
   // links and rod
   line(P, E, 9, '#888'); line(E, F, 8, '#888'); line(F,H,8,'#888');
+  if (bank) {
+    const nose = add(F, phi2, -bank.setback);
+    line(F, nose, 6, '#087c76');
+    ctx.save();
+    ctx.translate(...px(nose));
+    ctx.rotate(-phi2);
+    ctx.fillStyle = '#087c7640';
+    ctx.fillRect(-bank.length*S, -bank.diameter*S/2, bank.length*S, bank.diameter*S);
+    ctx.restore();
+    dot(add(F, phi2, bank.x), 5, '#087c76');
+  }
   line(P, A2, 5, '#e80');
   for (const [x,z] of pins) {
     const angle = phi2 + Math.atan2(z,x), r = Math.hypot(x,z);
@@ -133,11 +158,12 @@ function draw(phi1Deg, elbowDeg, springs) {
   // torques (N·m), positive = lifting
   const tg1 = K1 * Math.cos(phi1);
   const ts1 = springs ? k1 * a1 * b * Math.cos(phi1) : 0;
-  const tg2 = K2 * Math.cos(phi2 + phase);
+  const tg2 = K2 * Math.cos(phi2 + gravityPhase);
   const ts2 = springs ? k2 * a2 * b * Math.cos(phi2 + phase) : 0;
   const f = x => x.toFixed(2);
   const row = (n, v, cls = '') => `<tr><td>${n}</td><td class="${cls}">${v}</td></tr>`;
   document.getElementById('t').innerHTML =
+    (bank ? row('Actuator bank (teal)', f(bank.mass) + ' kg') : '') +
     row('<b>Lift motor</b>', '') +
     row('gravity torque', f(tg1) + ' N·m') + row('shoulder spring', f(-ts1) + ' N·m') +
     row('motor must supply', f(tg1 - ts1) + ' N·m', Math.abs(tg1 - ts1) < 0.05 ? 'ok' : 'bad') +

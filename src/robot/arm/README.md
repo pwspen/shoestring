@@ -34,7 +34,7 @@ catalog.toml ► catalog.py ─┘  (sheet.py)       └─► model.py  Newton 
   sketches extruded, printed bodies exported as STL), one DXF per sheet part,
   and the Markdown bill of materials.
 - [Structural studies](fea/README.md) compare trial sheets independently of the manufacturing BOM.
-- [bank/](bank/README.md) places the rear bank as a forearm fit reference in CAD and Newton.
+- [bank/](bank/README.md) shares the rolling forearm's actuator geometry and inertia.
 - The [tendon sensor rig](../../../hardware/tendon.md) is standalone bench tooling.
   Keep its dimensions out of the simulated wrist and arm BOM.
 - The [cutting jig](../../../hardware/cut-jig.md) is separate tooling. Keep it out

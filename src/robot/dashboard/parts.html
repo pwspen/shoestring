@@ -21,7 +21,9 @@ summary.row{cursor:pointer;font-weight:600;list-style:none}
 summary:hover{background:#eef4f8}
 summary::-webkit-details-marker{display:none}
 summary b:before{content:"＋";margin-right:10px;color:#60788c}
-details[open] summary b:before{content:"−"}
+details[open]>summary b:before{content:"−"}
+details details summary b{padding-left:1.2em}
+details details div.row b{padding-left:2.4em}
 details div.row{background:#f7fafc;font-size:14px}
 details div.row b{padding-left:1.2em;font-weight:500}
 b{overflow-wrap:anywhere}
@@ -56,7 +58,7 @@ small,label{font-size:10px}
 <header id="totals"></header>
 <div id="rows"></div>
 </section>
-<p>The Parts column counts modeled solids. Choose 3D zones for the seven groups used in the viewer. Bars show each share of the whole arm. Expand an assembly to see its parts. Fixed base hardware contributes only to mass.</p>
+<p>The Parts column counts modeled components, including one entry for the wiring and hardware allowance. Choose 3D zones for the seven groups used in the viewer. Bars show each share of the whole arm. Expand the Standard forearm to see the six-station actuator bank at mid stroke. Rear uses its own servo mockups. Fixed base hardware contributes only to mass.</p>
 <p>Estimated rigid-body inertia with other joints locked. Elbow angles are relative to the upper arm. Extended uses the benchmark stop limit. Bent uses 90° lift and fold. Sheet inertia uses box estimates. Reflected motor inertia is excluded.</p>
 </main>
 <script type="application/json" id="data">{"Standard": [{"body": "turret", "part": "gim81080 boss", "grams": 16.78337327, "Extended": [5.244804e-06, 0.0, 0.0], "Bent": [5.244804e-06, 0.0, 0.0], "zone": "Turret and crank"},
@@ -261,6 +263,147 @@ small,label{font-size:10px}
 {"body": "forearm", "part": "yoke_hardware2_bolt", "grams": 3.0525, "Extended": [0.002788590016, 0.002984401339, 0.000647263348], "Bent": [0.000623319327, 0.001795919098, 0.000647263348], "zone": "Forearm"},
 {"body": "forearm", "part": "yoke_hardware2_nut", "grams": 0.56991, "Extended": [0.000520921177, 0.000557198669, 0.00012084869], "Bent": [0.000116659287, 0.000335305823, 0.00012084869], "zone": "Forearm"},
 {"body": "forearm", "part": "yoke_hardware", "grams": 19.00835317, "Extended": [0.020051318983, 0.021275528862, 0.0053536203], "Bent": [0.00519965264, 0.012506463598, 0.0053536203], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank Nose", "grams": 139.52111458, "group": "Actuator bank", "Extended": [0.023791045273, 0.032776733057, 0.002479794081], "Bent": [0.001349673052, 0.054981589496, 0.002479794081], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank Alignment_ring", "grams": 2.89167381, "group": "Actuator bank", "Extended": [0.000253228004, 0.000439462741, 0.000152669133], "Bent": [0.000129246575, 0.001240805989, 0.000152669133], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank Board", "grams": 17.59824799, "group": "Actuator bank", "Extended": [0.003074120689, 0.004207514458, 0.000306587037], "Bent": [0.000164041229, 0.006928807755, 0.000306587037], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank Hub_bolt_0", "grams": 6.91010889, "group": "Actuator bank", "Extended": [0.001350883978, 0.001767862891, 7.5941154e-05], "Bent": [2.9919829e-05, 0.002617617405, 7.5941154e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank Hub_bolt_1", "grams": 6.91010889, "group": "Actuator bank", "Extended": [0.001350883978, 0.001767862891, 7.5941154e-05], "Bent": [2.9919829e-05, 0.002617617405, 7.5941154e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank Hub_bolt_2", "grams": 6.91010889, "group": "Actuator bank", "Extended": [0.001350883978, 0.00182397939, 9.5842268e-05], "Bent": [2.9919829e-05, 0.002754713966, 9.5842268e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank Hub_bolt_3", "grams": 6.91010889, "group": "Actuator bank", "Extended": [0.001350883978, 0.00182397939, 9.5842268e-05], "Bent": [2.9919829e-05, 0.002754713966, 9.5842268e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank Nose_bolt_0", "grams": 1.87445922, "group": "Actuator bank", "Extended": [0.000314453242, 0.000474582704, 4.7723279e-05], "Bent": [1.6771739e-05, 0.000829578966, 4.7723279e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank Nose_bolt_1", "grams": 1.87445919, "group": "Actuator bank", "Extended": [0.00031653705, 0.000454184495, 3.9144464e-05], "Bent": [1.8855552e-05, 0.000782751796, 3.9144464e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank Nose_bolt_2", "grams": 1.87445919, "group": "Actuator bank", "Extended": [0.00031653705, 0.000417555718, 2.6154462e-05], "Bent": [1.8855552e-05, 0.000693265115, 2.6154462e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank Nose_bolt_3", "grams": 1.87445922, "group": "Actuator bank", "Extended": [0.000314453242, 0.000401325151, 2.1743274e-05], "Bent": [1.6771739e-05, 0.000650605599, 2.1743274e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank Nose_bolt_4", "grams": 1.87445919, "group": "Actuator bank", "Extended": [0.00031653705, 0.000417555718, 2.6154462e-05], "Bent": [1.8855552e-05, 0.000693265115, 2.6154462e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank Nose_bolt_5", "grams": 1.87445919, "group": "Actuator bank", "Extended": [0.00031653705, 0.000454184495, 3.9144464e-05], "Bent": [1.8855552e-05, 0.000782751796, 3.9144464e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank Roll_flange", "grams": 161.74618486, "group": "Actuator bank", "Extended": [0.030431009232, 0.04084807565, 0.002230429815], "Bent": [0.000920285717, 0.063095519179, 0.002230429815], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 1 Rail_tie", "grams": 8.56939579, "group": "Actuator bank", "Extended": [0.001160993307, 0.001855427106, 0.000302483285], "Bent": [0.000180081377, 0.003816912468, 0.000302483285], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 1 Rail", "grams": 8.55920201, "group": "Actuator bank", "Extended": [0.001110637558, 0.001804245289, 0.000315835634], "Bent": [0.000193579331, 0.003826084206, 0.000315835634], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 1 Spring", "grams": 10.0, "group": "Actuator bank", "Extended": [0.001463886048, 0.002274250994, 0.000299896552], "Bent": [0.000157060454, 0.004401036545, 0.000299896552], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 1 STS3215", "grams": 55.0, "group": "Actuator bank", "Extended": [0.006319076798, 0.011501446461, 0.002679496457], "Bent": [0.001571186196, 0.026538771568, 0.002679496457], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 1 Keeper_front", "grams": 1.01899608, "group": "Actuator bank", "Extended": [0.000135665033, 0.000240303477, 4.5487462e-05], "Bent": [2.0888153e-05, 0.000502283758, 4.5487462e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 1 Keeper_back", "grams": 1.01899611, "group": "Actuator bank", "Extended": [9.9249135e-05, 0.00020412832, 6.3346714e-05], "Bent": [3.8506667e-05, 0.000520143023, 6.3346714e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 1 Keeper", "grams": 1.23933692, "group": "Actuator bank", "Extended": [0.000141763924, 0.000269491925, 6.6037939e-05], "Bent": [3.5816004e-05, 0.000622125933, 6.6037939e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 1 Slide", "grams": 12.57819303, "group": "Actuator bank", "Extended": [0.001635858981, 0.002701257882, 0.000487355266], "Bent": [0.000290417114, 0.005739144407, 0.000487355266], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 1 Magnet", "grams": 3.00732345, "group": "Actuator bank", "Extended": [0.000530329121, 0.000769809039, 6.7217234e-05], "Bent": [2.8484832e-05, 0.001300562684, 6.7217234e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 1 Winder", "grams": 2.32194543, "group": "Actuator bank", "Extended": [0.000248991949, 0.000469340143, 0.000120895401], "Bent": [7.2542543e-05, 0.001128166937, 0.000120895401], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 1 Foot_B", "grams": 0.8653005, "group": "Actuator bank", "Extended": [0.000145788354, 0.000213729378, 1.9342883e-05], "Bent": [7.632609e-06, 0.000369261753, 1.9342883e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 1 Foot_A", "grams": 0.8653005, "group": "Actuator bank", "Extended": [0.000145788354, 0.000213729378, 1.9342883e-05], "Bent": [7.632609e-06, 0.000369261753, 1.9342883e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 1 Fork", "grams": 1.35831577, "group": "Actuator bank", "Extended": [0.000211731124, 0.000318458711, 3.4847189e-05], "Bent": [1.6421106e-05, 0.000584242045, 3.4847189e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 1 Idler", "grams": 1.06633763, "group": "Actuator bank", "Extended": [0.000166484925, 0.000250306118, 2.7254476e-05], "Bent": [1.2728244e-05, 0.00045847075, 2.7254476e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 1 Bearing", "grams": 5.0, "group": "Actuator bank", "Extended": [0.000780459813, 0.001173318568, 0.000127441375], "Bent": [5.9502979e-05, 0.002149391376, 0.000127441375], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 1 Axle", "grams": 2.1517242, "group": "Actuator bank", "Extended": [0.000335863187, 0.000504862933, 5.4775079e-05], "Bent": [2.5603133e-05, 0.00092491083, 5.4775079e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 1 Spring_seat", "grams": 7.72481672, "group": "Actuator bank", "Extended": [0.00122838347, 0.00185437554, 0.000202951256], "Bent": [9.2612988e-05, 0.003371006737, 0.000202951256], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 1 Rail_stop", "grams": 7.43693517, "group": "Actuator bank", "Extended": [0.000689668906, 0.001292332067, 0.000409983986], "Bent": [0.000303757704, 0.003459975217, 0.000409983986], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 1 Post_guide", "grams": 1.37709887, "group": "Actuator bank", "Extended": [0.000225738199, 0.000335404218, 3.4809829e-05], "Bent": [1.7069133e-05, 0.000599577355, 3.4809829e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 1 Board_spacer", "grams": 0.04381216, "group": "Actuator bank", "Extended": [7.560716e-06, 1.1550028e-05, 1.196934e-06], "Bent": [3.7769e-07, 1.9959303e-05, 1.196934e-06], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 1 PCB_bolt", "grams": 0.78845323, "group": "Actuator bank", "Extended": [0.000137629522, 0.00020942205, 2.1210403e-05], "Bent": [6.467105e-06, 0.000358862093, 2.1210403e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 2 Rail_tie", "grams": 8.56939557, "group": "Actuator bank", "Extended": [0.001158149766, 0.001879298533, 0.00031278413], "Bent": [0.000177237863, 0.003871128685, 0.00031278413], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 2 Rail", "grams": 8.55920253, "group": "Actuator bank", "Extended": [0.001107797498, 0.001828088486, 0.000326124256], "Bent": [0.000190739215, 0.003880236277, 0.000326124256], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 2 Spring", "grams": 10.0, "group": "Actuator bank", "Extended": [0.001460567832, 0.002302107668, 0.000311917069], "Bent": [0.000153742238, 0.004464303943, 0.000311917069], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 2 STS3215", "grams": 55.0, "group": "Actuator bank", "Extended": [0.00634978208, 0.011308527693, 0.0025912639], "Bent": [0.001601891478, 0.026111767316, 0.0025912639], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 2 Keeper_front", "grams": 1.0189951, "group": "Actuator bank", "Extended": [0.000136874597, 0.000234298364, 4.2577161e-05], "Bent": [2.2097828e-05, 0.000489358602, 4.2577161e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 2 Keeper_back", "grams": 1.01899522, "group": "Actuator bank", "Extended": [0.000100908963, 0.000195657458, 5.9271378e-05], "Bent": [4.0166548e-05, 0.000501843465, 5.9271378e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 2 Keeper", "grams": 1.23933725, "group": "Actuator bank", "Extended": [0.00014358539, 0.000260224857, 6.1575988e-05], "Bent": [3.7637442e-05, 0.000602114274, 6.1575988e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 2 Slide", "grams": 12.57819364, "group": "Actuator bank", "Extended": [0.001628570648, 0.002753124189, 0.000510452725], "Bent": [0.000283128694, 0.005855339652, 0.000510452725], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 2 Magnet", "grams": 3.00732371, "group": "Actuator bank", "Extended": [0.000524460837, 0.00081015576, 8.5312937e-05], "Bent": [2.2616505e-05, 0.001390664102, 8.5312937e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 2 Winder", "grams": 3.84787008, "group": "Actuator bank", "Extended": [0.000421252228, 0.000716325471, 0.000173079899], "Bent": [0.000128844672, 0.001731669297, 0.000173079899], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 2 Foot_B", "grams": 0.86530053, "group": "Actuator bank", "Extended": [0.000146094637, 0.000209981025, 1.7815908e-05], "Bent": [7.938887e-06, 0.000360546236, 1.7815908e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 2 Foot_A", "grams": 0.8653005, "group": "Actuator bank", "Extended": [0.000146342861, 0.000204978414, 1.588159e-05], "Bent": [8.187116e-06, 0.000348682723, 1.588159e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 2 Fork", "grams": 1.35831584, "group": "Actuator bank", "Extended": [0.000212426114, 0.000308603613, 3.0903668e-05], "Bent": [1.7116084e-05, 0.000561168235, 3.0903668e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 2 Idler", "grams": 1.06633759, "group": "Actuator bank", "Extended": [0.000167086769, 0.000242532985, 2.410941e-05], "Bent": [1.3330094e-05, 0.000440348957, 2.410941e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 2 Bearing", "grams": 5.0, "group": "Actuator bank", "Extended": [0.00078315111, 0.001137001553, 0.000112825078], "Bent": [6.2194275e-05, 0.002064550078, 0.000112825078], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 2 Axle", "grams": 2.15172406, "group": "Actuator bank", "Extended": [0.000336972607, 0.000489282805, 4.8533772e-05], "Bent": [2.6712573e-05, 0.000888448502, 4.8533772e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 2 Spring_seat", "grams": 7.72481729, "group": "Actuator bank", "Extended": [0.001225820299, 0.001875894441, 0.000212236899], "Bent": [9.0049734e-05, 0.003419879879, 0.000212236899], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 2 Rail_stop", "grams": 7.43693558, "group": "Actuator bank", "Extended": [0.000687201209, 0.001313048959, 0.000418923585], "Bent": [0.000301289984, 0.003507026942, 0.000418923585], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 2 Post_guide", "grams": 1.37709922, "group": "Actuator bank", "Extended": [0.000223054468, 0.000353876243, 4.3092725e-05], "Bent": [1.4385348e-05, 0.00064083286, 4.3092725e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 2 Board_spacer", "grams": 0.04381215, "group": "Actuator bank", "Extended": [7.665567e-06, 1.0419439e-05, 7.28316e-07], "Bent": [4.82543e-07, 1.7348507e-05, 7.28316e-07], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 2 PCB_bolt", "grams": 0.78845334, "group": "Actuator bank", "Extended": [0.000139516499, 0.000189075799, 1.2777048e-05], "Bent": [8.354063e-06, 0.000311877759, 1.2777048e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 3 Rail_tie", "grams": 8.56939628, "group": "Actuator bank", "Extended": [0.001169513374, 0.00172918721, 0.000252215167], "Bent": [0.000188601397, 0.003520794453, 0.000252215167], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 3 Rail", "grams": 8.5592011, "group": "Actuator bank", "Extended": [0.001119147311, 0.001678155293, 0.000265627269], "Bent": [0.000202089181, 0.003530317863, 0.000265627269], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 3 Spring", "grams": 10.0, "group": "Actuator bank", "Extended": [0.001473828414, 0.002126936074, 0.000241236485], "Bent": [0.00016700282, 0.004055483347, 0.000241236485], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 3 STS3215", "grams": 55.0, "group": "Actuator bank", "Extended": [0.006476974373, 0.009666909163, 0.001926996605], "Bent": [0.00172908377, 0.022284724987, 0.001926996605], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 3 Keeper_front", "grams": 1.01899525, "group": "Actuator bank", "Extended": [0.000140290382, 0.000195761532, 2.6706081e-05], "Bent": [2.5513596e-05, 0.000400139581, 2.6706081e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 3 Keeper_back", "grams": 1.01899517, "group": "Actuator bank", "Extended": [0.000103785391, 0.000157659915, 4.3939621e-05], "Bent": [4.3042979e-05, 0.000413163684, 4.3939621e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 3 Keeper", "grams": 1.23933681, "group": "Actuator bank", "Extended": [0.000147362839, 0.000213484168, 4.2562063e-05], "Bent": [4.1414918e-05, 0.000493374653, 4.2562063e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 3 Slide", "grams": 12.57819231, "group": "Actuator bank", "Extended": [0.001653629424, 0.002479737338, 0.000397327002], "Bent": [0.000308187629, 0.00522359828, 0.000397327002], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 3 Magnet", "grams": 3.00732325, "group": "Actuator bank", "Extended": [0.00053185496, 0.000754069559, 6.065067e-05], "Bent": [3.0010705e-05, 0.001264312009, 6.065067e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 3 Winder", "grams": 2.32194528, "group": "Actuator bank", "Extended": [0.000254145409, 0.000368284413, 8.1731223e-05], "Bent": [7.7696015e-05, 0.000888717499, 8.1731223e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 3 Foot_B", "grams": 0.8653005, "group": "Actuator bank", "Extended": [0.000146342861, 0.000198094247, 1.3440194e-05], "Bent": [8.187116e-06, 0.000331864218, 1.3440194e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 3 Foot_A", "grams": 0.86530053, "group": "Actuator bank", "Extended": [0.000146094637, 0.00019358811, 1.2002337e-05], "Bent": [7.938887e-06, 0.00032049719, 1.2002337e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 3 Fork", "grams": 1.35831583, "group": "Actuator bank", "Extended": [0.000212426113, 0.000290283337, 2.440658e-05], "Bent": [1.7116084e-05, 0.000516410511, 2.440658e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 3 Idler", "grams": 1.06633759, "group": "Actuator bank", "Extended": [0.000167086769, 0.000228190439, 1.902298e-05], "Bent": [1.3330094e-05, 0.000405309105, 1.902298e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 3 Bearing", "grams": 5.0, "group": "Actuator bank", "Extended": [0.00078315111, 0.001069750115, 8.8975078e-05], "Bent": [6.2194275e-05, 0.001900250077, 8.8975078e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 3 Axle", "grams": 2.15172406, "group": "Actuator bank", "Extended": [0.000336972607, 0.000460341498, 3.8270048e-05], "Bent": [2.6712573e-05, 0.000817742849, 3.8270048e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 3 Spring_seat", "grams": 7.72481673, "group": "Actuator bank", "Extended": [0.001236063772, 0.001740577471, 0.000157637428], "Bent": [0.000100293282, 0.003104073225, 0.000157637428], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 3 Rail_stop", "grams": 7.43693576, "group": "Actuator bank", "Extended": [0.000697063035, 0.001182775007, 0.000366358902], "Bent": [0.000311151801, 0.003202989791, 0.000366358902], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 3 Post_guide", "grams": 1.37709902, "group": "Actuator bank", "Extended": [0.000226440354, 0.000328193524, 3.1799498e-05], "Bent": [1.7771265e-05, 0.000582974319, 3.1799498e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 3 Board_spacer", "grams": 0.04381214, "group": "Actuator bank", "Extended": [7.572711e-06, 9.422551e-06, 4.34706e-07], "Bent": [3.89687e-07, 1.4779043e-05, 4.34706e-07], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 3 PCB_bolt", "grams": 0.78845333, "group": "Actuator bank", "Extended": [0.000137845447, 0.000171135598, 7.49318e-06], "Bent": [6.683012e-06, 0.000265637142, 7.49318e-06], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 4 Rail_tie", "grams": 8.56939579, "group": "Actuator bank", "Extended": [0.001160993307, 0.001577931207, 0.000204072344], "Bent": [0.000180081377, 0.003138970431, 0.000204072344], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 4 Rail", "grams": 8.55920201, "group": "Actuator bank", "Extended": [0.001110637558, 0.001527079488, 0.000217541759], "Bent": [0.000193579331, 0.003148948619, 0.000217541759], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 4 Spring", "grams": 10.0, "group": "Actuator bank", "Extended": [0.001463886048, 0.001950428988, 0.000185056555], "Bent": [0.000157060454, 0.003609916562, 0.000185056555], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 4 STS3215", "grams": 55.0, "group": "Actuator bank", "Extended": [0.006319076798, 0.008472593905, 0.001605346419], "Bent": [0.001571186196, 0.019139071308, 0.001605346419], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 4 Keeper_front", "grams": 1.01899608, "group": "Actuator bank", "Extended": [0.000135665033, 0.000170061211, 2.0576796e-05], "Bent": [2.0888153e-05, 0.000330676952, 2.0576796e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 4 Keeper_back", "grams": 1.01899611, "group": "Actuator bank", "Extended": [9.9249135e-05, 0.000133886052, 3.8436048e-05], "Bent": [3.8506667e-05, 0.000348536211, 3.8436048e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 4 Keeper", "grams": 1.23933692, "group": "Actuator bank", "Extended": [0.000141763924, 0.000183565694, 3.5565124e-05], "Bent": [3.5816004e-05, 0.000412202095, 3.5565124e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 4 Slide", "grams": 12.57819303, "group": "Actuator bank", "Extended": [0.001635858981, 0.002204602688, 0.000311221834], "Bent": [0.000290417114, 0.004525780764, 0.000311221834], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 4 Magnet", "grams": 3.00732345, "group": "Actuator bank", "Extended": [0.000530329121, 0.000672425285, 3.2681131e-05], "Bent": [2.8484832e-05, 0.001062647311, 3.2681131e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 4 Winder", "grams": 3.84787005, "group": "Actuator bank", "Extended": [0.000412672604, 0.000565978304, 0.000125297841], "Bent": [0.00012026505, 0.001351979574, 0.000125297841], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 4 Foot_B", "grams": 0.8653005, "group": "Actuator bank", "Extended": [0.000145788354, 0.000190452298, 1.1087916e-05], "Bent": [7.632609e-06, 0.000312394204, 1.1087916e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 4 Foot_A", "grams": 0.8653005, "group": "Actuator bank", "Extended": [0.000145788354, 0.000190452298, 1.1087916e-05], "Bent": [7.632609e-06, 0.000312394204, 1.1087916e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 4 Fork", "grams": 1.35831577, "group": "Actuator bank", "Extended": [0.000211731124, 0.000281818162, 2.1853012e-05], "Bent": [1.6421106e-05, 0.000494726602, 2.1853012e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 4 Idler", "grams": 1.06633763, "group": "Actuator bank", "Extended": [0.000166484925, 0.000221621023, 1.7081615e-05], "Bent": [1.2728244e-05, 0.000388391042, 1.7081615e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 4 Bearing", "grams": 5.0, "group": "Actuator bank", "Extended": [0.000780459813, 0.001038815693, 7.9741374e-05], "Bent": [5.9502979e-05, 0.001820791373, 7.9741374e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 4 Axle", "grams": 2.1517242, "group": "Actuator bank", "Extended": [0.000335863187, 0.000446980316, 3.424763e-05], "Bent": [2.5603133e-05, 0.000783499515, 3.424763e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 4 Spring_seat", "grams": 7.72481672, "group": "Actuator bank", "Extended": [0.00122838347, 0.001604228974, 0.000114239462], "Bent": [9.2612988e-05, 0.002759881046, 0.000114239462], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 4 Rail_stop", "grams": 7.43693517, "group": "Actuator bank", "Extended": [0.000689668906, 0.001051507733, 0.000324578222], "Bent": [0.000303757704, 0.002871624398, 0.000324578222], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 4 Post_guide", "grams": 1.37709887, "group": "Actuator bank", "Extended": [0.000225738199, 0.000290810728, 1.8995227e-05], "Bent": [1.7069133e-05, 0.000490632314, 1.8995227e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 4 Board_spacer", "grams": 0.04381216, "group": "Actuator bank", "Extended": [7.560716e-06, 9.370543e-06, 4.24003e-07], "Bent": [3.7769e-07, 1.4634667e-05, 4.24003e-07], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 4 PCB_bolt", "grams": 0.78845323, "group": "Actuator bank", "Extended": [0.000137629522, 0.000170199557, 7.300567e-06], "Bent": [6.467105e-06, 0.000263038778, 7.300567e-06], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 5 Rail_tie", "grams": 8.56939557, "group": "Actuator bank", "Extended": [0.001158149766, 0.00155974671, 0.000199458507], "Bent": [0.000177237863, 0.003090441059, 0.000199458507], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 5 Rail", "grams": 8.55920253, "group": "Actuator bank", "Extended": [0.001107797498, 0.001508916749, 0.000212933426], "Bent": [0.000190739215, 0.003100477228, 0.000212933426], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 5 Spring", "grams": 10.0, "group": "Actuator bank", "Extended": [0.001460567832, 0.001929208747, 0.000179672471], "Bent": [0.000153742238, 0.003553285597, 0.000179672471], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 5 STS3215", "grams": 55.0, "group": "Actuator bank", "Extended": [0.00634978208, 0.008604102098, 0.001632168401], "Bent": [0.001601891478, 0.019504664984, 0.001632168401], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 5 Keeper_front", "grams": 1.0189951, "group": "Actuator bank", "Extended": [0.000136874597, 0.000173646535, 2.1067641e-05], "Bent": [2.2097828e-05, 0.000341181909, 2.1067641e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 5 Keeper_back", "grams": 1.01899522, "group": "Actuator bank", "Extended": [0.000100908963, 0.000139036789, 3.9191466e-05], "Bent": [4.0166548e-05, 0.000363515179, 3.9191466e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 5 Keeper", "grams": 1.23933725, "group": "Actuator bank", "Extended": [0.00014358539, 0.000189190028, 3.6384248e-05], "Bent": [3.7637442e-05, 0.00042857118, 3.6384248e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 5 Slide", "grams": 12.57819364, "group": "Actuator bank", "Extended": [0.001628570648, 0.002167313506, 0.000302701256], "Bent": [0.000283128694, 0.004424162865, 0.000302701256], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 5 Magnet", "grams": 3.00732371, "group": "Actuator bank", "Extended": [0.000524460837, 0.00064381535, 2.6322097e-05], "Bent": [2.2616505e-05, 0.000984282757, 2.6322097e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 5 Winder", "grams": 2.32194528, "group": "Actuator bank", "Extended": [0.000254145409, 0.000368284413, 8.1731223e-05], "Bent": [7.7696015e-05, 0.000888717499, 8.1731223e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 5 Foot_B", "grams": 0.86530053, "group": "Actuator bank", "Extended": [0.000146094637, 0.00019358811, 1.2002337e-05], "Bent": [7.938887e-06, 0.00032049719, 1.2002337e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 5 Foot_A", "grams": 0.8653005, "group": "Actuator bank", "Extended": [0.000146342861, 0.000198094247, 1.3440194e-05], "Bent": [8.187116e-06, 0.000331864218, 1.3440194e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 5 Fork", "grams": 1.35831584, "group": "Actuator bank", "Extended": [0.000212426114, 0.000290283338, 2.440658e-05], "Bent": [1.7116084e-05, 0.000516410512, 2.440658e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 5 Idler", "grams": 1.06633759, "group": "Actuator bank", "Extended": [0.000167086769, 0.000228190439, 1.902298e-05], "Bent": [1.3330094e-05, 0.000405309105, 1.902298e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 5 Bearing", "grams": 5.0, "group": "Actuator bank", "Extended": [0.00078315111, 0.001069750115, 8.8975078e-05], "Bent": [6.2194275e-05, 0.001900250077, 8.8975078e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 5 Axle", "grams": 2.15172406, "group": "Actuator bank", "Extended": [0.000336972607, 0.000460341498, 3.8270048e-05], "Bent": [2.6712573e-05, 0.000817742849, 3.8270048e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 5 Spring_seat", "grams": 7.72481729, "group": "Actuator bank", "Extended": [0.001225820299, 0.001587836847, 0.000110080366], "Bent": [9.0049734e-05, 0.002716134876, 0.000110080366], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 5 Rail_stop", "grams": 7.43693558, "group": "Actuator bank", "Extended": [0.000687201209, 0.001035726443, 0.000320574132], "Bent": [0.000301289984, 0.002829508489, 0.000320574132], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 5 Post_guide", "grams": 1.37709922, "group": "Actuator bank", "Extended": [0.000223054468, 0.00027770644, 1.6079923e-05], "Bent": [1.4385348e-05, 0.000454744664, 1.6079923e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 5 Board_spacer", "grams": 0.04381215, "group": "Actuator bank", "Extended": [7.665567e-06, 1.0291421e-05, 6.82915e-07], "Bent": [4.82543e-07, 1.7035748e-05, 6.82915e-07], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 5 PCB_bolt", "grams": 0.78845334, "group": "Actuator bank", "Extended": [0.000139516499, 0.000186771947, 1.1960012e-05], "Bent": [8.354063e-06, 0.000306249287, 1.1960012e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 6 Rail_tie", "grams": 8.56939628, "group": "Actuator bank", "Extended": [0.001169513374, 0.001687131272, 0.00023730048], "Bent": [0.000188601397, 0.003418048831, 0.00023730048], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 6 Rail", "grams": 8.5592011, "group": "Actuator bank", "Extended": [0.001119147311, 0.001636149389, 0.000250730326], "Bent": [0.000202089181, 0.00342769448, 0.000250730326], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 6 Spring", "grams": 10.0, "group": "Actuator bank", "Extended": [0.001473828414, 0.002077859178, 0.000223831891], "Bent": [0.00016700282, 0.00393558503, 0.000223831891], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 6 STS3215", "grams": 55.0, "group": "Actuator bank", "Extended": [0.006476974373, 0.009991336048, 0.002042051117], "Bent": [0.00172908377, 0.023077322734, 0.002042051117], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 6 Keeper_front", "grams": 1.01899525, "group": "Actuator bank", "Extended": [0.000140290382, 0.000205351898, 3.0107201e-05], "Bent": [2.5513596e-05, 0.000423569523, 3.0107201e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 6 Keeper_back", "grams": 1.01899517, "group": "Actuator bank", "Extended": [0.000103785391, 0.00017128145, 4.8770352e-05], "Bent": [4.3042979e-05, 0.000446442053, 4.8770352e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 6 Keeper", "grams": 1.23933681, "group": "Actuator bank", "Extended": [0.000147362839, 0.000228375587, 4.7843145e-05], "Bent": [4.1414918e-05, 0.000529755439, 4.7843145e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 6 Slide", "grams": 12.57819231, "group": "Actuator bank", "Extended": [0.001653629424, 0.002390581888, 0.000365708979], "Bent": [0.000308187629, 0.005005785233, 0.000365708979], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 6 Magnet", "grams": 3.00732325, "group": "Actuator bank", "Extended": [0.00053185496, 0.00068511292, 3.6195938e-05], "Bent": [3.0010705e-05, 0.001095846079, 3.6195938e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 6 Winder", "grams": 3.84787008, "group": "Actuator bank", "Extended": [0.000421252228, 0.000716325471, 0.000173079899], "Bent": [0.000128844672, 0.001731669297, 0.000173079899], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 6 Foot_B", "grams": 0.8653005, "group": "Actuator bank", "Extended": [0.000146342861, 0.000204978414, 1.588159e-05], "Bent": [8.187116e-06, 0.000348682723, 1.588159e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 6 Foot_A", "grams": 0.86530053, "group": "Actuator bank", "Extended": [0.000146094637, 0.000209981025, 1.7815908e-05], "Bent": [7.938887e-06, 0.000360546236, 1.7815908e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 6 Fork", "grams": 1.35831583, "group": "Actuator bank", "Extended": [0.000212426113, 0.000308603611, 3.0903668e-05], "Bent": [1.7116084e-05, 0.000561168233, 3.0903668e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 6 Idler", "grams": 1.06633759, "group": "Actuator bank", "Extended": [0.000167086769, 0.000242532985, 2.410941e-05], "Bent": [1.3330094e-05, 0.000440348957, 2.410941e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 6 Bearing", "grams": 5.0, "group": "Actuator bank", "Extended": [0.00078315111, 0.001137001553, 0.000112825078], "Bent": [6.2194275e-05, 0.002064550078, 0.000112825078], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 6 Axle", "grams": 2.15172406, "group": "Actuator bank", "Extended": [0.000336972607, 0.000489282805, 4.8533772e-05], "Bent": [2.6712573e-05, 0.000888448502, 4.8533772e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 6 Spring_seat", "grams": 7.72481673, "group": "Actuator bank", "Extended": [0.001236063772, 0.001702666468, 0.000144192698], "Bent": [0.000100293282, 0.003011453972, 0.000144192698], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 6 Rail_stop", "grams": 7.43693576, "group": "Actuator bank", "Extended": [0.000697063035, 0.001146276834, 0.000353415217], "Bent": [0.000311151801, 0.003113822181, 0.000353415217], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 6 Post_guide", "grams": 1.37709902, "group": "Actuator bank", "Extended": [0.000226440354, 0.00029661723, 2.0601304e-05], "Bent": [1.7771265e-05, 0.000505831208, 2.0601304e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 6 Board_spacer", "grams": 0.04381214, "group": "Actuator bank", "Extended": [7.572711e-06, 1.1474017e-05, 1.162236e-06], "Bent": [3.89687e-07, 1.9790919e-05, 1.162236e-06], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank 6 PCB_bolt", "grams": 0.78845333, "group": "Actuator bank", "Extended": [0.000137845447, 0.000208054245, 2.0585981e-05], "Bent": [6.683012e-06, 0.000355831998, 2.0585981e-05], "zone": "Forearm"},
+{"body": "forearm", "part": "Bank wiring and hardware allowance", "grams": 150.0, "group": "Actuator bank", "Extended": [0.021700056301, 0.031360623968, 0.004105859301], "Bent": [0.002890859296, 0.060550859303, 0.004105859301], "zone": "Forearm"},
 {"body": "carrier", "part": "part0", "grams": 50.0, "Extended": [0.052749624085, 0.055973213305, 0.014091866667], "Bent": [0.013683466667, 0.032906866667, 0.014091866667], "zone": "Wrist"},
 {"body": "hand", "part": "housing", "grams": 58.73597211, "Extended": [0.065516234955, 0.069296880609, 0.018380874269], "Bent": [0.017907286126, 0.040483220573, 0.018380874269], "zone": "Hand"},
 {"body": "hand", "part": "pin0", "grams": 3.9470481, "Extended": [0.004665266161, 0.004918971037, 0.001374071381], "Bent": [0.001342600251, 0.002859345579, 0.001374071381], "zone": "Hand"},
@@ -595,7 +738,7 @@ const number = (x,digits) => x.toLocaleString("en-US",{maximumFractionDigits:dig
 function render(){
   const joint = get("axis");
   const parts = models[get("design").value].map(r => ({
-    body:r.body, zone:r.zone, parts:1, name:r.part, mass:r.grams, inertia:r[get("pose").value][joint.selectedIndex]
+    body:r.body, zone:r.zone, group:r.group, parts:1, name:r.part, mass:r.grams, inertia:r[get("pose").value][joint.selectedIndex]
   }));
   const sum = list => list.reduce((a,b)=>({parts:a.parts+b.parts,mass:a.mass+b.mass,inertia:a.inertia+b.inertia}),{parts:0,mass:0,inertia:0});
   const total = sum(parts);
@@ -634,15 +777,24 @@ function render(){
     for(const part of parts.sort(rank)) rows.append(row(part));
     return;
   }
-  const assemblies = Object.entries(groups).map(([name,list])=>({name,list,...sum(list)}));
-  for(const group of assemblies.sort(rank)){
+  function assembly(name,list){
+    return {name,list,...sum(list)};
+  }
+  function section(group){
     const details=document.createElement("details");
     details.dataset.body=group.name;
     details.open=expanded.has(group.name);
     details.append(row(group,"summary"));
-    for(const part of group.list.sort(rank)) details.append(row(part));
-    rows.append(details);
+    for(const part of group.list.sort(rank)) details.append(part.list ? section(part) : row(part));
+    return details;
   }
+  const assemblies = Object.entries(groups).map(([name,list])=>{
+    const items=list.filter(r=>!r.group);
+    const nested=Object.groupBy(list.filter(r=>r.group),r=>r.group);
+    for(const [label,parts] of Object.entries(nested)) items.push(assembly(label,parts));
+    return assembly(name,items);
+  });
+  for(const group of assemblies.sort(rank)) rows.append(section(group));
 }
 document.querySelector("form").onchange=render;
 render();

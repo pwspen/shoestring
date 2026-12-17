@@ -59,6 +59,11 @@ class Solid:
         return self.size if self.shape == "tube" else (self.size[0], 0.0, self.size[1])
 
     @property
+    def tensor(self) -> tuple[Vec, Vec, Vec]:
+        x, y, z = self.inertia
+        return ((x, 0, 0), (0, y, 0), (0, 0, z))
+
+    @property
     def inertia(self) -> Vec:
         """Principal moments about the centre, in the body axes."""
         m = self.mass
@@ -73,6 +78,24 @@ class Solid:
         along = m * (outer**2 + inner**2) / 2
         across = along / 2 + m * length**2 / 12
         return tuple(along if a == AXES[self.axis] else across for a in range(3))  # type: ignore[return-value]
+
+
+@dataclass(frozen=True)
+class BankPart:
+    """Mid-stroke mass drawn by the bank's own CAD and mesh builders."""
+
+    name: str
+    mass: float
+    at: Vec
+    tensor: tuple[Vec, Vec, Vec]  # about at, in rolling forearm axes
+    material: str
+    cad_name: str | None = None  # distributed allowances have no separate geometry
+    sheet = None
+
+
+def primitives(parts):
+    """Primitive solids only. The bank has its own detailed and swept geometry."""
+    return [s for s in parts if isinstance(s, Solid)]
 
 
 @dataclass(frozen=True)

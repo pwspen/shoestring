@@ -10,7 +10,7 @@ from zipfile import ZipFile
 import numpy as np
 import trimesh
 
-from robot.arm import clearance, mesh, parts, spec
+from robot.arm import clearance, mesh, metrics, parts, spec
 from robot.arm.bank import check, fit, frame, inertia
 from robot.arm.bank.__main__ import calibration, generate
 from robot.arm.bank.cartridge import cartridge
@@ -297,7 +297,11 @@ class BankTest(unittest.TestCase):
             .scale(0.001)
             .translate((-l.bank.setback, 0, 0))
         )
-        rotor = {s.name: mesh._solid(s) for s in bodies["forearm"] if s.at[0] < 0}
+        rotor = {
+            s.name: mesh._solid(s)
+            for s in parts.primitives(bodies["forearm"])
+            if s.at[0] < 0
+        }
         self.assertLess(mount.min_gap(rotor["socket_hub-1"], 0.01), 1e-8)
         for name, part in rotor.items():
             self.assertLess((mount ^ part).volume(), 1e-12, name)
@@ -332,6 +336,37 @@ class BankTest(unittest.TestCase):
         )
         self.assertGreater(
             result.added(ARM, 90, 150, below=True)[0], result.added(ARM, 90, 150)[0]
+        )
+
+    def test_forearm_carries_bank_once(self):
+        loaded = metrics.Assembly(ARM)
+        bare = metrics.Assembly(variant(enabled=False))
+        bank = inertia.estimate(ARM.bank_model)
+        np.testing.assert_allclose(bank.center, [-0.127645, 0, 0], atol=1e-6)
+        np.testing.assert_allclose(
+            bank.tensor, np.diag([0.00295255, 0.00389415, 0.00389415]), atol=1e-7
+        )
+        for field in ("moving", "total", "swing", "distal"):
+            self.assertAlmostEqual(
+                getattr(loaded, field) - getattr(bare, field), bank.mass
+            )
+        for lift, fold in ((18, 18), (90, 90), (90, 150)):
+            delta = (
+                loaded.pose(lift, fold).diagonal() - bare.pose(lift, fold).diagonal()
+            )
+            np.testing.assert_allclose(delta, bank.added(ARM, lift, fold), atol=1e-9)
+        # The bank sits behind the elbow but above its axis.
+        demand = np.array(parts.gravity_moments(ARM, mounted=True))
+        original = parts.gravity_moments(bare.arm, mounted=True)
+        offsets = np.array(
+            [
+                ARM.links["upper_arm"].length,
+                bank.center[0],
+                ARM.links["elbow_hub"].end[2],
+            ]
+        )
+        np.testing.assert_allclose(
+            demand - original, 9.81 * bank.mass * offsets, atol=1e-9
         )
 
     def test_seven_count(self):

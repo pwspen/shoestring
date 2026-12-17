@@ -201,6 +201,8 @@ def assembly(arm: Arm, *, three_finger=False):
         bodies, hinges = tripod.assembly(arm)
     else:
         bodies, hinges = parts.assembly(arm, closed=True, mounted=True)
+    # The bank's patterned bodies are emitted together in script().
+    bodies["forearm"] = parts.primitives(bodies["forearm"])
     # Replace the simulator's inertia proxies with the zero-pose envelopes.
     bodies["turret"] = [
         s for s in bodies["turret"] if not s.name.endswith(("_slider", "_eye"))
@@ -247,17 +249,20 @@ def script(arm: Arm, *, three_finger=False) -> dict:
             material = _material(arm, solid)
             materials[material] = (
                 arm.materials[solid.material].color,
-                solid.density / 1000,
+                round(solid.density / 1000, 4),
             )
             assigned[component].append((body, material))
             volume += solid.volume
             if solid.printed:
                 printed.append(body)
-    references = []
     if arm.bank.enabled:
         bank = arm.bank_model
-        commands, references = bank.cad(_mm(origins["forearm"]))
+        commands, _ = bank.cad(_mm(origins["forearm"]))
         steps.extend(commands)
+        for body, color, density in bank.cad_materials():
+            material = f"bank {color} {density}"
+            materials[material] = (color, density)
+            assigned["forearm"].append((body, material))
         volume += bank.volume_mm3 / MM**3
     name, color, density = FLOOR_MATERIAL
     materials[name] = (color, density)
@@ -267,7 +272,7 @@ def script(arm: Arm, *, three_finger=False) -> dict:
         assigned[BASE].append((body, name))
         volume += solid.volume
     for name, (color, density) in sorted(materials.items()):
-        params = {"name": name, "density_g_cm3": round(density, 4), "color": color}
+        params = {"name": name, "density_g_cm3": density, "color": color}
         steps.insert(0, {"command": "material.create", "params": params})
 
     for component, named in assigned.items():
@@ -286,8 +291,6 @@ def script(arm: Arm, *, three_finger=False) -> dict:
                 }
             )
         members = [b for b, _ in named]
-        if component == "forearm":
-            members.extend(references)
         steps.append(
             {
                 "command": "component.move_bodies",
@@ -320,7 +323,7 @@ def script(arm: Arm, *, three_finger=False) -> dict:
 
     expect = {
         "volume_mm3": round(volume * MM**3, 1),
-        "bodies": sum(map(len, bodies.values())) + len(floor) + len(references),
+        "bodies": sum(map(len, assigned.values())),
     }
     return {"commands": steps, "expect": expect, "printed": printed}
 
@@ -379,7 +382,7 @@ def bom(arm: Arm) -> str:
                     f"**HOLD rear tendon bank.** {b.count} STS3215 stations, Ø{b.diameter * MM:g} × {b.length * MM:g} mm. "
                     f"Drum pitches in order (mm) {diameters}. Trial only, {b.count} × Lee Spring {catalog.load().bank_spring.part}."
                 ),
-                "Fit reference only. See the bank fit report for trial fasteners and inertia. Verify the rear hub flange, annular drive and blocked tendon path before ordering. Excluded from purchase quantities and dynamics. See hardware/bank.md.",
+                "Mid-stroke mass and inertia included in the forearm. See the bank fit report for trial fasteners. Verify the rear hub flange, annular drive and blocked tendon path before ordering. Excluded from purchase quantities. See hardware/bank.md.",
                 "",
             ]
         )
@@ -514,7 +517,10 @@ def bom(arm: Arm) -> str:
     for part, qty in sorted(totals.items()):
         lines.append(f"| {part} | {qty} | {', '.join(where[part])} |")
     printed = sorted(
-        s.name for solids_ in bodies.values() for s in solids_ if s.printed
+        s.name
+        for solids_ in bodies.values()
+        for s in parts.primitives(solids_)
+        if s.printed
     )
     lines += (
         ["", "## Printed parts (PETG)", ""] + [f"- {name}" for name in printed] + [""]

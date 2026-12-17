@@ -323,7 +323,7 @@ counts = 16384
 seat_fit = 0.00005 # diametral, tune with the coupon
 
 [bank] # One common stack per count. Metres except angles (degrees).
-enabled = true # forearm fit reference, pending hollow roll drive
+enabled = true # full mid-stroke bank on rolling forearm, pending hollow roll drive
 pitches = [0.020, 0.025, 0.020, 0.025, 0.020, 0.025] # alternate wrist and single-finger pullers
 pitch_range = [0.020, 0.025] # size all stations for both limits
 stroke = 0.020

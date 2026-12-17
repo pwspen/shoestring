@@ -100,20 +100,20 @@ class MotionTest(unittest.TestCase):
     def test_lift_settles_with_little_overshoot(self):
         bus = ArmSim(ROBOT, solver="featherstone")
         goal = {f"{j.name}.pos": j.centre for j in ROBOT.joints}
-        goal["shoulder_lift.pos"] += 5
+        goal["shoulder_lift.pos"] += 10
         bus.send(goal)
         errors = []
         tracking = []
-        # The stock lift guide is still trimming at one second. Check damping
-        # about the loaded equilibrium then, and absolute accuracy after trim.
+        # The actuator bank exhausts lift trim. Check damping about the
+        # equilibrium set by the remaining torque and motor stiffness.
         for i in range(round(1.5 / bus.dt)):
             bus.step()
             if i % 10 == 0:
                 error = bus.positions()["shoulder_lift.pos"] - goal["shoulder_lift.pos"]
                 errors.append(error)
-                if i < round(1 / bus.dt):
-                    sag = math.degrees(bus.scalars()["residual_Nm/lift"] / KP)
-                    tracking.append(error + sag)
-        self.assertLess(max(errors), 0.25)
+                sag = math.degrees(bus.scalars()["residual_Nm/lift"] / KP)
+                tracking.append(error + sag)
+        self.assertEqual(bus.lift_slide.height, bus.lift_slide.limits[1])
+        self.assertAlmostEqual(errors[-1], -4.61, delta=0.05)
+        self.assertLess(max(errors) - errors[-1], 0.25)
         self.assertLess(max(abs(e) for e in tracking[-20:]), 0.25)
-        self.assertLess(max(abs(e) for e in errors[-20:]), 0.25)

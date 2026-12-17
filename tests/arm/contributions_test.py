@@ -14,6 +14,20 @@ class ContributionsTest(unittest.TestCase):
             model = metrics.Assembly(arm)
             rows = contributions.breakdown(model)
             self.assertAlmostEqual(sum(r["grams"] for r in rows), model.total * 1000)
+            bank = [r for r in rows if r.get("group") == "Actuator bank"]
+            if arm.bank.enabled:
+                self.assertEqual({r["body"] for r in bank}, {"forearm"})
+                self.assertEqual(
+                    sum("STS3215" in r["part"] for r in bank), arm.bank.count
+                )
+                self.assertAlmostEqual(
+                    sum(r["grams"] for r in bank), 1307.17, delta=0.01
+                )
+                self.assertAlmostEqual(
+                    sum(r["Bent"][1] for r in bank), 0.527669, delta=1e-6
+                )
+            else:
+                self.assertFalse(bank)
             fixed = [r for r in rows if r["body"] == parts.WORLD]
             self.assertAlmostEqual(
                 sum(r["grams"] for r in fixed), (model.total - model.moving) * 1000

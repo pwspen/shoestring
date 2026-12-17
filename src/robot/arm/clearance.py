@@ -249,7 +249,10 @@ def sweep(
     arm: Arm, step: float = 0.25, *, lift: float = 90, pack: RearPack | None = None
 ) -> dict[str, float]:
     """Gaps in mm over permitted flexion at this lift, plus full mount bounds."""
-    bodies, hinges = parts.assembly(arm, closed=True)
+    # Test even trial setbacks that cannot yet accept the flange bolts.
+    # The bank is screened separately over its entire stroke below.
+    linkage = replace(arm, bank=replace(arm.bank, enabled=False))
+    bodies, hinges = parts.assembly(linkage, closed=True)
     lo, hi = arm.joints[arm.index["elbow_flex"]].range
     hi = min(hi, lift - arm.drive.crank_min)
     if hi < lo:
@@ -809,7 +812,7 @@ def transfer_gap(arm: Arm, lift: float, fold: float, height: float) -> float:
     elbow = arm.links["upper_arm"].length * np.exp(1j * math.radians(lift))
     offset = arm.links["elbow_hub"].end[2]
     gaps = []
-    forearm = parts.solids(arm, arm.links["forearm"])
+    forearm = parts.primitives(parts.solids(arm, arm.links["forearm"]))
     for slide in slides(arm):
         slide.command(height)
         slide.height = slide.target
@@ -844,7 +847,7 @@ def transfer_gap(arm: Arm, lift: float, fold: float, height: float) -> float:
 
 def _roll_envelopes(arm: Arm) -> list[tuple[str, complex, float, float]]:
     """Centre in the fork frame, axial half-length, sweep radius or box half-height."""
-    forearm = parts.solids(arm, arm.links["forearm"])
+    forearm = parts.primitives(parts.solids(arm, arm.links["forearm"]))
     motors = [s for s in forearm if s.material == "motor"]
     height = arm.links["elbow_hub"].end[2]
     envelopes = []

@@ -134,6 +134,25 @@ class CadTest(unittest.TestCase):
             "Tendon_06",
         ):
             self.assertIn(name, refs)
+        densities = {
+            r["name"]: r["density_g_cm3"] for r in params(ARM, "material.create")
+        }
+        assigned = {
+            name: densities[r["material"]]
+            for r in params(ARM, "material.assign")
+            for name in r["bodies"]
+            if name in refs
+        }
+        self.assertEqual(set(assigned), set(refs))
+        from robot.arm.bank.export import instance_name
+
+        mass = sum(
+            assigned[instance_name(part.name, station)] * part.solid.volume() / 1e6
+            for station, part, _ in ARM.bank_model.instances()
+        )
+        self.assertAlmostEqual(
+            mass, sum(s.mass for s in ARM.bank_model.components), places=7
+        )
         self.assertIn("6 STS3215 stations", cad.bom(ARM))
         bare = replace(ARM, bank=replace(ARM.bank, enabled=False))
         self.assertFalse(params(bare, "solid.pattern.circular"))

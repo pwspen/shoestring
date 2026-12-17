@@ -21,7 +21,9 @@ summary.row{cursor:pointer;font-weight:600;list-style:none}
 summary:hover{background:#eef4f8}
 summary::-webkit-details-marker{display:none}
 summary b:before{content:"＋";margin-right:10px;color:#60788c}
-details[open] summary b:before{content:"−"}
+details[open]>summary b:before{content:"−"}
+details details summary b{padding-left:1.2em}
+details details div.row b{padding-left:2.4em}
 details div.row{background:#f7fafc;font-size:14px}
 details div.row b{padding-left:1.2em;font-weight:500}
 b{overflow-wrap:anywhere}
@@ -56,7 +58,7 @@ small,label{font-size:10px}
 <header id="totals"></header>
 <div id="rows"></div>
 </section>
-<p>The Parts column counts modeled solids. Choose 3D zones for the seven groups used in the viewer. Bars show each share of the whole arm. Expand an assembly to see its parts. Fixed base hardware contributes only to mass.</p>
+<p>The Parts column counts modeled components, including one entry for the wiring and hardware allowance. Choose 3D zones for the seven groups used in the viewer. Bars show each share of the whole arm. Expand the Standard forearm to see the six-station actuator bank at mid stroke. Rear uses its own servo mockups. Fixed base hardware contributes only to mass.</p>
 <p>Estimated rigid-body inertia with other joints locked. Elbow angles are relative to the upper arm. Extended uses the benchmark stop limit. Bent uses 90° lift and fold. Sheet inertia uses box estimates. Reflected motor inertia is excluded.</p>
 </main>
 <script type="application/json" id="data"><!--DATA--></script>
@@ -68,7 +70,7 @@ const number = (x,digits) => x.toLocaleString("en-US",{maximumFractionDigits:dig
 function render(){
   const joint = get("axis");
   const parts = models[get("design").value].map(r => ({
-    body:r.body, zone:r.zone, parts:1, name:r.part, mass:r.grams, inertia:r[get("pose").value][joint.selectedIndex]
+    body:r.body, zone:r.zone, group:r.group, parts:1, name:r.part, mass:r.grams, inertia:r[get("pose").value][joint.selectedIndex]
   }));
   const sum = list => list.reduce((a,b)=>({parts:a.parts+b.parts,mass:a.mass+b.mass,inertia:a.inertia+b.inertia}),{parts:0,mass:0,inertia:0});
   const total = sum(parts);
@@ -107,15 +109,24 @@ function render(){
     for(const part of parts.sort(rank)) rows.append(row(part));
     return;
   }
-  const assemblies = Object.entries(groups).map(([name,list])=>({name,list,...sum(list)}));
-  for(const group of assemblies.sort(rank)){
+  function assembly(name,list){
+    return {name,list,...sum(list)};
+  }
+  function section(group){
     const details=document.createElement("details");
     details.dataset.body=group.name;
     details.open=expanded.has(group.name);
     details.append(row(group,"summary"));
-    for(const part of group.list.sort(rank)) details.append(row(part));
-    rows.append(details);
+    for(const part of group.list.sort(rank)) details.append(part.list ? section(part) : row(part));
+    return details;
   }
+  const assemblies = Object.entries(groups).map(([name,list])=>{
+    const items=list.filter(r=>!r.group);
+    const nested=Object.groupBy(list.filter(r=>r.group),r=>r.group);
+    for(const [label,parts] of Object.entries(nested)) items.push(assembly(label,parts));
+    return assembly(name,items);
+  });
+  for(const group of assemblies.sort(rank)) rows.append(section(group));
 }
 document.querySelector("form").onchange=render;
 render();

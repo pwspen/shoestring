@@ -103,6 +103,7 @@ class BodyTest(unittest.TestCase):
         bodies, _ = parts.assembly(ARM, closed=True)
         for name, solids in bodies.items():
             with self.subTest(body=name):
+                solids = parts.primitives(solids)
                 meshes = mesh.meshes(ARM, solids)
                 materials = list(dict.fromkeys(s.material for s in solids))
                 self.assertEqual([m.material for m in meshes], materials)

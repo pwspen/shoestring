@@ -1,7 +1,9 @@
 # Arm benchmark against Seeed reBot B601
 
-**Rear** is the [through-tube CAD study](hardware/elbow.md). **Standard** is the
-current simulation geometry. Both are estimates from the mounted, closed assembly.
+**Standard** includes the [six-station actuator bank](hardware/bank.md) at
+mid stroke on the rolling forearm. **Rear** is the [through-tube CAD study](hardware/elbow.md)
+with its own three servo mockups. Both use the mounted, closed assembly
+with the two-finger hand. Newton uses the same bank with the three-finger hand.
 The rear study keeps the original 510 mm upper arm and inherits the standard springs. The [crank sizing study](#crank-spring-sizing)
 varies their geometry and rate separately. None of our results are hardware ratings.
 
@@ -82,9 +84,9 @@ the effects of slide motion on inertia.
 | Rear | 0.600 / 0.300 | 1.413 | 1.590 | 1.632 | 4.114 | Crank |
 | Rear | 1.100 / 0.300 | 1.215 | 1.361 | 1.376 | 3.586 | Wrist pitch |
 | Rear | 1.161 / 0.391 | 1.185 | 1.301 | 1.301 | 3.534 | Wrist pitch |
-| Standard | 0.600 / 0.300 | 1.378 | 1.560 | 1.603 | 4.155 | Crank |
-| Standard | 1.100 / 0.300 | 1.142 | 1.289 | 1.324 | 3.542 | Crank |
-| Standard | 1.177 / 0.379 | 1.087 | 1.210 | 1.240 | 3.436 | Crank |
+| Standard | 0.600 / 0.300 | 1.473 | 1.656 | 1.685 | 4.251 | Wrist pitch |
+| Standard | 1.100 / 0.300 | 0.423 | 0.494 | 0.542 | 3.723 | Lift |
+| Standard | 1.177 / 0.379 | 0.224 | 0.320 | 0.376 | 3.308 | Lift |
 <!-- end -->
 
 ### Force, acceleration and balance
@@ -176,13 +178,17 @@ range in 1° steps with a neutral wrist, ignoring collisions and cable friction.
 <!-- benchmark springs -->
 | Layout | Post mm | Rates N/m | Cables mm | Crank eye ° | Worst residual N·m |
 |---|---:|---:|---:|---:|---:|
-| Standard | 130 | 1559.000 / 1349.000 | 421.000 / 504.500 | 39.86 | 0.393 / 0.624 |
+| Standard | 130 | 1559.000 / 1349.000 | 421.000 / 504.500 | 39.86 | 6.553 / 2.010 |
 | Rear as drawn | 130 | 1559.000 / 1349.000 | 421.000 / 504.500 | 39.86 | 0.705 / 0.803 |
 | Rear retuned | 130 | 1297.425 / 420.266 | 407.542 / 452.095 | 55.29 | 0.039 / 0.003 |
 <!-- end -->
 
+On Standard the bank adds lift load and counterweights the hand about
+the elbow. With the forearm horizontal, minimum crank assistance exceeds
+empty demand by 1.31 N·m. See [balance](hardware/balance.md#balance-and-adjustment).
+
 The hypothetical empty-hand retune starts with least-squares spring curves
-fitted to standard gravity at the datum. It scales each force curve by the change
+fitted to the bare Standard linkage before adding the bank. It scales each force curve by the change
 in gravity amplitude and rotates the crank eye to match the new first moment.
 It requires different springs, cable lengths and anchor geometry. Fit,
 tension limits and clearances remain unverified.
@@ -330,7 +336,7 @@ outward starts with the moving fork and excludes the rods.
 | B601-DM | 777 | 4.929 | 4.093 | 3.931 | 2.605 |
 | B601-RS | 763 | 6.550 | 5.349 | 4.883 | 2.919 |
 | Rear | 1161 | 8.348 | 7.726 | 2.946 | 1.547 |
-| Standard | 1177 | 8.347 | 7.725 | 2.945 | 1.534 |
+| Standard | 1177 | 9.654 | 9.032 | 4.252 | 2.841 |
 <!-- end -->
 
 Each triple is pan / shoulder / relative elbow inertia in kg·m², with the
@@ -345,7 +351,7 @@ term even when the empty links are lighter.
 | B601-DM | 0.883 / 0.874 / 0.262 | 1.487 / 1.463 / 0.518 | 0.282 / 0.566 / 0.262 |
 | B601-RS | 0.778 / 0.779 / 0.244 | 1.361 / 1.352 / 0.518 | 0.259 / 0.527 / 0.244 |
 | Rear | 0.717 / 0.767 / 0.117 | 2.064 / 2.185 / 0.583 | 0.155 / 0.763 / 0.117 |
-| Standard | 0.809 / 0.865 / 0.108 | 2.195 / 2.315 / 0.569 | 0.149 / 0.783 / 0.108 |
+| Standard | 0.998 / 1.139 / 0.144 | 2.384 / 2.588 / 0.605 | 0.174 / 1.311 / 0.144 |
 <!-- end -->
 
 **How heavy does the empty hand feel in motion?** At the shared point, each
@@ -360,7 +366,7 @@ drive inertia. Add the point payload in kg to each entry.
 | B601-DM | 72.05 / 88.26 | 2.945 / 1.230 / 1.169 |
 | B601-RS | 74.70 / 90.68 | 3.161 / 1.075 / 1.015 |
 | Rear | 89.48 / 128.70 | 1.858 / 0.386 / 1.001 |
-| Standard | 87.74 / 126.83 | 1.785 / 0.402 / 0.981 |
+| Standard | 87.74 / 126.83 | 3.008 / 0.414 / 1.942 |
 <!-- end -->
 
 ## Reproduction and sources

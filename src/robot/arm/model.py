@@ -64,10 +64,6 @@ def build(
         # simulated hand. Newton sums the mesh inertias.
         is_hand = name in ("hand", *tripod.DIGITS)
         shapes = meshes(arm, solids)
-        if name == "forearm" and arm.bank.enabled:
-            # A fit reference on the rolling link. No independent actuation
-            # or inertial load until the hollow drive and mounts are defined.
-            shapes.extend(arm.bank_model.visuals)
         if is_hand:
             density = mass / sum(part.volume for part in shapes)
             cfg = newton.ModelBuilder.ShapeConfig(

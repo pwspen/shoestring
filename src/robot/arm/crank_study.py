@@ -19,7 +19,11 @@ class Trial:
 
 
 def reference(arm: spec.Arm) -> spec.Arm:
-    """Low-rate hypothetical crank fitted to the unloaded arm at the datum."""
+    """Historical datum fit, calibrated on the bare linkage before the bank."""
+    return _datum_spring(replace(arm, bank=replace(arm.bank, enabled=False)))
+
+
+def _datum_spring(arm: spec.Arm) -> spec.Arm:
     b = arm.balance
     rate, cable = b.crank_reference
     return replace(
@@ -30,7 +34,7 @@ def reference(arm: spec.Arm) -> spec.Arm:
 def variants(arm: spec.Arm):
     """Compare the specified spring with the previous one and isolated changes."""
     yield "Current", arm
-    previous = reference(arm)
+    previous = _datum_spring(arm)
     yield "Datum fit", previous
     g, b = previous.arm, previous.balance
     larger = replace(g, anchor=g.anchor * 1.25)

@@ -77,7 +77,7 @@ class RollTest(unittest.TestCase):
         fixed = {s.name: mesh._solid(s) for s in bodies["elbow_hub"]}
         rotor = {
             s.name: mesh._solid(s)
-            for s in bodies["forearm"]
+            for s in parts.primitives(bodies["forearm"])
             if not s.name.startswith("yoke")
         }
         for group in (fixed, rotor):

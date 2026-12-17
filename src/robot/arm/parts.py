@@ -1,20 +1,42 @@
 """The spec as solids and hinges: each link's tube and hubs (hubs.py), its
 motors and lumps, and the joints between them. This is what the CAD script and
-the simulator both compile from, so their masses agree exactly.
+the simulator both compile from, including the rolling bank at mid stroke.
 
 A rod drive becomes two more bodies (crank and rod) and three hinges, the last
 closing a loop; a tree-only solver gets them lumped onto the links instead.
 """
 
 import math
+from collections.abc import Sequence
 from dataclasses import replace
 from fractions import Fraction
 
 from robot.arm import catalog, claw, hubs
-from robot.arm.solid import AXES, WORLD, Hinge, Item, Solid, add, lump, with_mass
+from robot.arm.solid import (
+    AXES,
+    WORLD,
+    BankPart,
+    Hinge,
+    Item,
+    Solid,
+    add,
+    lump,
+    primitives,
+    with_mass,
+)
 from robot.arm.spec import Arm, Joint, Link, Part, SpecError, Vec
 
-__all__ = ["AXES", "WORLD", "Hinge", "Item", "Solid", "assembly", "solids"]
+__all__ = [
+    "AXES",
+    "WORLD",
+    "BankPart",
+    "Hinge",
+    "Item",
+    "Solid",
+    "assembly",
+    "primitives",
+    "solids",
+]
 
 
 def _lump(
@@ -28,7 +50,7 @@ def _lump(
     return Solid(name, shape, size, at, axis, material, density)
 
 
-def solids(arm: Arm, link: Link, *, mounted: bool = False) -> list[Solid]:
+def solids(arm: Arm, link: Link, *, mounted: bool = False) -> list[Solid | BankPart]:
     """A link's bodies: its tube between the hubs, the hubs, motors and lumps."""
     g, tube = arm.arm, arm.tube
     name = next(k for k, v in arm.links.items() if v is link)
@@ -36,7 +58,7 @@ def solids(arm: Arm, link: Link, *, mounted: bool = False) -> list[Solid]:
         return claw.hand(arm)
     if name == "jaw":
         return [claw.finger(arm)]
-    out: list[Solid] = []
+    out: list[Solid | BankPart] = []
     if link.tube:
         start, end = link.hubs
         reach = {"socket": g.socket}
@@ -81,6 +103,8 @@ def solids(arm: Arm, link: Link, *, mounted: bool = False) -> list[Solid]:
             out.append(
                 _lump(f"part{i}", "box", part.box, part.at, part.axis, arm, part)
             )
+    if name == "forearm" and arm.bank.enabled:
+        out.extend(arm.bank_model.components)
     return out
 
 
@@ -209,7 +233,7 @@ def rotor(arm: Arm, joint: Joint) -> float:
 
 def assembly(
     arm: Arm, closed: bool = False, *, mounted: bool = False
-) -> tuple[dict[str, list[Solid]], list[Hinge]]:
+) -> tuple[dict[str, list[Solid | BankPart]], list[Hinge]]:
     """Every body's solids and the hinges between them, tree order.
 
     `closed`: rod drives are real bodies and a loop-closing hinge; otherwise
@@ -366,7 +390,9 @@ def sheets(arm: Arm) -> dict[str, tuple[int, "hubs.Sheet"]]:
     return out
 
 
-def mass_properties(parts: list[Solid]) -> tuple[float, Vec, list[list[float]]]:
+def mass_properties(
+    parts: Sequence[Solid | BankPart],
+) -> tuple[float, Vec, list[list[float]]]:
     """Total mass, centre of mass and inertia tensor about it, body axes."""
     mass = sum(s.mass for s in parts)
     # Keep the visual boxes centred on their bounds, but use the cut
@@ -381,10 +407,11 @@ def mass_properties(parts: list[Solid]) -> tuple[float, Vec, list[list[float]]]:
     for s, at in zip(parts, centres):
         d = [at[k] - com[k] for k in range(3)]
         dd = sum(x * x for x in d)
+        local = s.tensor
         for i in range(3):
             for j in range(3):
                 tensor[i][j] += s.mass * ((dd if i == j else 0.0) - d[i] * d[j])
-            tensor[i][i] += s.inertia[i]
+                tensor[i][j] += local[i][j]
     return mass, com, tensor  # type: ignore[return-value]
 
 

@@ -206,9 +206,13 @@ class LinkageTest(unittest.TestCase):
         bodies, hinges = parts.assembly(ARM, closed=True, mounted=True)
         props = {k: parts.mass_properties(v) for k, v in bodies.items()}
         lift, x, z = parts.gravity_moments(ARM, mounted=True)
-        # Phase the crank eye for the assembled fork, including its dogs.
-        phase = math.degrees(math.atan2(z, x))
-        self.assertAlmostEqual(phase, ARM.arm.anchor_angle, delta=0.01)
+        # The crank eye was phased before the bank shifted the first moment.
+        bare = replace(ARM, bank=replace(ARM.bank, enabled=False))
+        _, x0, z0 = parts.gravity_moments(bare, mounted=True)
+        self.assertAlmostEqual(
+            math.degrees(math.atan2(z0, x0)), ARM.arm.anchor_angle, delta=0.01
+        )
+        self.assertAlmostEqual(math.degrees(math.atan2(z, x)), 87.71, delta=0.01)
 
         # Independent check via the potential energy of all moving bodies.
         def height(angle, point):

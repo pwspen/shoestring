@@ -39,8 +39,9 @@ class PartsTest(unittest.TestCase):
         self.assertEqual(len(motors), 6)  # three GIMs, each a housing and a boss
         self.assertAlmostEqual(sum(s.mass for s in motors), 3 * 0.48, places=6)
         servos = [s for s in bodies["forearm"] if s.material == "motor"]
-        self.assertEqual(len(servos), 0)
-        servos += [s for s in bodies["elbow_hub"] if s.material == "motor"]
+        self.assertEqual(len(servos), ARM.bank.count)
+        self.assertAlmostEqual(sum(s.mass for s in servos), ARM.bank.count * 0.055)
+        servos = [s for s in bodies["elbow_hub"] if s.material == "motor"]
         self.assertEqual(len(servos), 1)
         self.assertAlmostEqual(sum(s.mass for s in servos), 0.055, places=6)
         # The lift and elbow motors face each other across the arm.
@@ -190,7 +191,10 @@ class PartsTest(unittest.TestCase):
     def test_roll_blocks_and_hubs_capture_the_shaft(self):
         L = hubs.layout(ARM)
         bodies, _ = parts.assembly(ARM)
-        fork, rotor = ({s.name: s for s in bodies[k]} for k in ("elbow_hub", "forearm"))
+        fork, rotor = (
+            {s.name: s for s in parts.primitives(bodies[k])}
+            for k in ("elbow_hub", "forearm")
+        )
         self.assertFalse(any(s.printed for s in [*fork.values(), *rotor.values()]))
         stock = catalog.load().roll
         for i, sign in enumerate((-1, 1)):
@@ -397,4 +401,4 @@ class PartsTest(unittest.TestCase):
         self.assertGreater(shoulder, ARM.motors["gim8108"].continuous)
         self.assertLess(shoulder, ARM.motors["gim8108"].peak)
         self.assertLess(elbow, ARM.motors["gim8108"].continuous)
-        self.assertTrue(math.isclose(shoulder, 10.030, abs_tol=0.01))
+        self.assertTrue(math.isclose(shoulder, 16.826, abs_tol=0.01))

@@ -1,4 +1,4 @@
-"""Place the standalone mid-stroke bank rigidly in the rolling forearm frame."""
+"""Place the mid-stroke actuator bank rigidly in the rolling forearm frame."""
 
 from functools import cached_property
 
@@ -31,11 +31,39 @@ class BankModel:
             for m in (l.channel(i) for i in range(l.bank.count))
         ]
 
+    def instances(self):
+        """Station number, part and rotation about the module axis. Zero is fixed."""
+        for part in self.fixed:
+            yield 0, part, 0
+        for index, station in enumerate(self.stations):
+            for part in station:
+                yield index + 1, part, index * self.layout.step
+
+    @cached_property
+    def components(self):
+        from robot.arm.bank.inertia import components
+
+        return components(self)
+
     @cached_property
     def volume_mm3(self):
-        return sum(
-            p.solid.volume() for group in [self.fixed, *self.stations] for p in group
-        )
+        return sum(part.solid.volume() for _, part, _ in self.instances())
+
+    def cad_materials(self):
+        """Effective densities in g/cm³, spreading the allowance over physical parts."""
+        from robot.arm.bank.export import instance_name
+
+        masses = {s.cad_name: s.mass for s in self.components if s.cad_name}
+        scale = 1 + self.layout.bank.extras / sum(masses.values())
+        for station, part, _ in self.instances():
+            name = instance_name(part.name, station)
+            # SolidCraft requires positive density even for routing envelopes.
+            density = (
+                masses[name] * scale * 1e6 / part.solid.volume()
+                if name in masses
+                else 1e-9
+            )
+            yield name, part.color, round(density, 9)
 
     def cad(self, origin_mm):
         from robot.arm.bank.export import stack
@@ -62,13 +90,8 @@ class BankModel:
         """Open view, one Newton visual per colour, in forearm metres."""
         l = self.layout
         groups = {}
-        for p in self.fixed:
-            groups.setdefault(p.color, []).append(p.solid)
-        for i, station in enumerate(self.stations):
-            for p in station:
-                groups.setdefault(p.color, []).append(
-                    p.solid.rotate((0, 0, i * l.step))
-                )
+        for _, part, angle in self.instances():
+            groups.setdefault(part.color, []).append(part.solid.rotate((0, 0, angle)))
         surfaces = []
         for color, shapes in groups.items():
             shape = Manifold.batch_boolean(shapes, OpType.Add)

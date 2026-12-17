@@ -1,7 +1,7 @@
 # Symmetric rear tendon pack
 
-The default arm carries the six-station bank as an unloaded fit
-reference. `uv run main cad` includes it in the forearm component and writes
+The default arm carries the six-station bank on the rolling forearm.
+`uv run main cad` includes it in the forearm component and writes
 the fit pack beside the arm outputs under `bank/`. The simulator shows the
 same open bank at mid stroke. The nose sits 90 mm behind the elbow along
 forearm −X, with station 1 on +Z. It turns with forearm roll. The full-stroke
@@ -12,9 +12,12 @@ bare arm. Standalone generation works with either setting.
 
 A proposed aluminium flange connects the nose to the rotating rear clamp.
 The solid shaft, clamp and plug still block the lines. The mount is a fit
-study. The bank is excluded from simulated loads and the purchase list.
-Use the estimate in `fit.md` for comparison. SolidCraft assigns placeholder
-densities to the reference bodies.
+study. Hold purchases until the interfaces are verified. Newton, the
+[benchmark](../BENCHMARK.md), the parts explorer and `fit.md` share
+the same component masses and inertia tensors. The slides stay at mid
+stroke for dynamics. SolidCraft distributes the wiring allowance over the physical
+bodies by mass. Routing envelopes carry negligible density because
+SolidCraft requires a positive value.
 
 ## Six-line wrist and hand
 
@@ -229,7 +232,7 @@ mid-stroke centre lies 128 mm aft on the roll axis. The estimate uses
 the 55 g servo, 5 g bearing, 10 g spring estimate, modeled metal volumes,
 70% solid PETG, bare FR4 and magnet densities, plus 150 g distributed
 like the assembly for adapters, electronics and wiring. Screw envelopes
-approximate the threads. Reweigh and retune before using this in dynamics.
+approximate the threads. Reweigh and retune before powered operation.
 
 `fit.md` gives added inertia with other joints held. Translate only the
 bank from 90 mm above to 90 mm below, keeping the wrist and rods fixed.
@@ -290,7 +293,7 @@ can consume most of the preload. Measure the relaxed and loaded stops for
 each cartridge and calibrate each spring. Below preload and against a stop
 the Hall position cannot resolve tension. Verify allowable cyclic deflection
 and end seating separately. These six springs stay outside purchase counts
-while the bank is a fit reference.
+until the assembly is verified.
 
 Do not power or load these prints as an assembled drive. The gearcase is a
 45.2 × 24.7 × 35 envelope with estimated 12.35 mm shaft setback. Verify the

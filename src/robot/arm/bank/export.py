@@ -14,6 +14,13 @@ from robot.arm.spec import SpecError
 VARIABLE = ("Winder", "Tendon")
 
 
+def instance_name(name, station):
+    """SolidCraft names fixed parts and the first pattern member as drawn."""
+    if station and name in VARIABLE:
+        return f"{name}_{station:02}"
+    return f"{name} ({station})" if station > 1 else name
+
+
 def pitch_label(pitch):
     """Keep distinct fractional diameters distinct in mesh and file names."""
     return str(pitch * 1000).removesuffix(".0")
@@ -41,9 +48,7 @@ def stack(fixed, l, station):
         colors.setdefault(p.color, []).append(p.name)
     for i in range(count):
         for p in common:
-            colors.setdefault(p.color, []).append(
-                p.name if not i else f"{p.name} ({i + 1})"
-            )
+            colors.setdefault(p.color, []).append(instance_name(p.name, i + 1))
         channel = l.channel(i)
         suffix = f"_{i + 1:02}"
         names = []

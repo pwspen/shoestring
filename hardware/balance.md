@@ -29,6 +29,11 @@ reports the raising requirement. `residual_Nm` compares the spring with
 unloaded neutral-wrist gravity. Use `torque/shoulder_lift` and
 `torque/elbow_flex` for actual motor effort.
 
+With the six-station bank and no payload, the Featherstone simulation
+settles about 5° below the center lift command. Even at the 160 mm lift
+limit, about 5.37 N·m remains for the motor at that pose. The position
+controller generates this torque through its tracking error.
+
 ## Why the guides are upright
 
 We compared the same slide assembly rotated about the datum front pulley.
@@ -73,7 +78,7 @@ pan bearing is assumed. Verify the added overturning load on the pan drive.
   heads behind the moving cheeks. The adjusters need thrust bearings,
   positive locking against backdrive, end switches and travel stops.
 - Extend the lift strap to 57 mm and put the crank eye at 35 mm and 39.86°.
-  The phase follows the mounted assembly. The shorter radius keeps the eye
+  The phase was set on the bare linkage. The shorter radius keeps the eye
   clear of the A rod by an estimated 10.85 mm.
   Use M3×55 clamp screws with thin flange barrel nuts in the negative strap.
   Confirm 6 mm sleeves, flange height ≤1 mm, thread engagement, retention
@@ -88,7 +93,7 @@ The front pulley follows the nut. The fixed return directs the line
 down to the spring. The incoming tangent, two wraps, common tangent and
 drop to the foot less the working line length give the eye separation.
 Below free length the line goes slack. The model assumes rigid supports
-and frictionless pulleys. Values below exclude the fit-only tendon bank.
+and frictionless pulleys. Values below include the mid-stroke actuator bank.
 
 | One music-wire extension spring per axis | [Lift LE125JK09M](https://www.leespring.com/node/265701) | [Crank LE093G11M](https://www.leespring.com/node/263321) |
 |---|---:|---:|
@@ -103,8 +108,8 @@ and frictionless pulleys. Values below exclude the fit-only tendon bank.
 | Modeled pull, N | 90.2–247.9 | 23.7–149.7 |
 | Peak raising thrust, N | 88 | 83 |
 | Peak motor torque at 50% efficiency, N·m | 0.224 | 0.211 |
-| Peak unloaded error at datum, N·m | 0.393 | 0.624 |
-| Best fit at maximum height relative to gravity | 109% | 164% |
+| Peak unloaded error at datum, N·m | 6.553 | 2.010 |
+| Best fit at maximum height relative to gravity | 65% | 100% |
 
 The lift spring would apply too much initial force at the crank's short
 setting. The crank spring cannot supply the lift load. Two parallel
@@ -113,7 +118,12 @@ the earlier 1.005 N/mm target but give only 214 N combined catalog capacity
 and need a spreader for two Ø22 bodies. Separate single springs keep the
 anchors in their existing lanes. See the [crank study](../BENCHMARK.md#crank-spring-sizing)
 for adjustment under load. The nominal crank offers 1.42–2.43 N·m with
-the forearm horizontal. Unloaded demand there is 1.74 N·m.
+the forearm horizontal. Empty demand there is just 0.10 N·m with the
+bank counterweight. The crank gravity phase has shifted to 87.71° while
+the eye stays at 39.86°. The 100% scale fit still leaves up to 2.35 N·m
+of error at maximum height. Horizontal lift needs 16.87 N·m and receives
+at most 11.29 N·m from the spring. Guide travel alone cannot balance
+the empty arm. Revisit spring sizing and eye geometry before fabrication.
 
 **Allow line adjustment before ordering fixed terminations.** At the short
 free-length tolerance (−2.36 / −3.05 mm) and +10% rate, nominal initial

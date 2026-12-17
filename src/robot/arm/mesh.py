@@ -12,7 +12,7 @@ import manifold3d as mf
 import numpy as np
 
 from robot.arm import sheet
-from robot.arm.solid import Solid
+from robot.arm.solid import BankPart, Solid, primitives
 from robot.arm.spec import Arm
 
 Point = tuple[float, float]
@@ -117,15 +117,18 @@ def _solid(s: Solid) -> mf.Manifold:
     return shape
 
 
-def meshes(arm: Arm, solids: list[Solid]) -> list[Mesh]:
+def meshes(arm: Arm, solids: list[Solid | BankPart]) -> list[Mesh]:
     """`solids` fused per material, in the order the materials first appear."""
     groups: dict[str, list[mf.Manifold]] = {}
-    for s in solids:
+    for s in primitives(solids):
         groups.setdefault(s.material, []).append(_solid(s))
-    return [
+    result = [
         surface(arm, material, mf.Manifold.batch_boolean(shapes, mf.OpType.Add))
         for material, shapes in groups.items()
     ]
+    if any(isinstance(s, BankPart) for s in solids):
+        result.extend(arm.bank_model.visuals)
+    return result
 
 
 def surface(arm: Arm, material: str, shape: mf.Manifold) -> Mesh:

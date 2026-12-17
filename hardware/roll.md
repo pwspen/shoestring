@@ -169,8 +169,8 @@ The inside position fits below the tube between the bearings and avoids
 the extra height above. The 523 mm wrist station stays put. A single
 676.6 mm tube starts 180 mm behind the pivot. The three rotating servos
 sit 150 mm behind it with outward Ø40 × 24 mm drum and support envelopes
-at 30 g each. These allowances are new, so the modelled 7.36 kg rotating
-assembly and the standard 7.33 kg (excluding the bank) have different hardware estimates.
+at 30 g each. The [benchmark](../BENCHMARK.md) counts these mockups in Rear and the
+six-station bank in Standard, giving 7.73 and 9.03 kg of moving mass respectively.
 The pack sweeps an 82.6 mm radius, reaching 199.6 mm above the pivot.
 The highest point of the complete sweep barely changes. The gain is in
 the fork and the space along the working side of the tube.

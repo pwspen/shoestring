@@ -55,18 +55,19 @@ def lines(name, data):
 
 
 def web_plot(data):
+    cases = ("low", "high", "raised", "folded")
     series = []
     for label in ("current", data["selected"]):
         if label is None:
             continue
         row = data["refined"][label]
+        design = "Current" if label == "current" else "Trial"
         for result, style in ((row, "independent"), (row["joined"], "fully joined")):
             series.append(
                 {
-                    "name": f"{label} · {style}",
+                    "name": f"{design} · {style}",
                     "y": [
-                        round(abs(result["cases"][k]["return_mm"][2]), 3)
-                        for k in ("low", "high", "raised", "folded")
+                        round(abs(result["cases"][k]["return_mm"][2]), 3) for k in cases
                     ],
                 }
             )
@@ -74,8 +75,8 @@ def web_plot(data):
         "title": "Balance web lateral movement at the return axle",
         "kind": "bars",
         "x": {
-            "label": "Load case",
-            "values": ["Low guides", "High guides", "Raised", "Folded"],
+            "label": "1 Low guides · 2 High guides · 3 Raised · 4 Folded",
+            "values": list(range(1, len(cases) + 1)),
         },
         "y": {"label": "Movement (mm)"},
         "series": series,
@@ -93,7 +94,9 @@ def run(arm, plate, out):
     (out / "study.json").write_text(json.dumps(data, indent=2, allow_nan=False) + "\n")
     (out / "study.md").write_text("\n".join(lines(plate.name, data)) + "\n")
     if plate.name == "balance_web":
-        (out / "return.plot.json").write_text(json.dumps(web_plot(data)) + "\n")
+        (out / "return.plot.json").write_text(
+            json.dumps(web_plot(data), allow_nan=False) + "\n"
+        )
     for name, q in trials.items():
         (out / f"{name}_{q.name}.dxf").write_text(dxf(q))
     print(

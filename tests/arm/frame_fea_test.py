@@ -8,7 +8,7 @@ import numpy as np
 from shapely import Point, Polygon
 
 from robot.arm import balance, hubs, spec, stops
-from robot.arm.fea import frame, frame_loads, geometry, relief
+from robot.arm.fea import frame, frame_loads, frame_study, geometry, relief
 from robot.arm.sheet import dxf
 
 
@@ -17,6 +17,20 @@ class FrameTest(unittest.TestCase):
     def setUpClass(cls):
         cls.arm = spec.load()
         cls.side, cls.carrier, cls.deck, cls.web = relief.sheets(cls.arm)
+
+    def test_web_plot_numeric_load_cases(self):
+        cases = {
+            name: {"return_mm": [0, 0, -value]}
+            for value, name in enumerate(("low", "high", "raised", "folded"), 1)
+        }
+        row = {"cases": cases, "joined": {"cases": cases}}
+        plot = frame_study.web_plot(
+            {"selected": "trial", "refined": {"current": row, "trial": row}}
+        )
+        self.assertEqual(plot["x"]["values"], [1, 2, 3, 4])
+        self.assertEqual(len(plot["series"]), 4)
+        for series in plot["series"]:
+            self.assertEqual(series["y"], [1, 2, 3, 4])
 
     def test_shoulder_cases_and_flat(self):
         cases = frame_loads.cases(self.arm, self.side)

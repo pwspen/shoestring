@@ -3,7 +3,6 @@ revision = 5
 requires-python = ">=3.12"
 
 [options]
-exclude-newer = "2026-12-08T02:52:26Z"
 
 [options.exclude-newer-package]
 manifold3d = "2026-12-10T00:00:00Z"

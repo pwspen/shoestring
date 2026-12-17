@@ -398,7 +398,24 @@ class BankMount:
 
 
 @dataclass(frozen=True)
+class IdlerStudy:
+    travel: float
+    preload: float
+    drum_radius: float
+    axle_height: float
+    key: float
+    play: float
+    stop_height: float
+    magnet: tuple[float, float]
+    connector: tuple[float, float, float]
+    friction: float
+    offset: float
+    tension: float
+
+
+@dataclass(frozen=True)
 class Bank:
+    study: IdlerStudy
     mount: BankMount
     enabled: bool
     pitches: tuple[float, ...]

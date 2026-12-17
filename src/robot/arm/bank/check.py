@@ -12,13 +12,13 @@ from robot.arm.bank.layout import Layout
 from robot.arm.spec import SpecError
 
 
-def passage(arm, diameter=0.034):
+def passage(arm, diameter=0.034, *, model=None):
     """A coaxial plug is invariant under roll, so one test covers every angle."""
     from manifold3d import Manifold
 
     if not arm.hollow:
         raise SpecError("the bank requires the through-tube joint")
-    model = arm.bank_model
+    model = model or arm.bank_model
     forearm = parts.primitives(parts.solids(arm, arm.links["forearm"]))
     tube = forearm[0]
     first = -model.layout.bank.setback
@@ -52,9 +52,9 @@ def passage(arm, diameter=0.034):
     return length
 
 
-def installation(l: Layout):
+def installation(l: Layout, *, pack=None):
     arm = l.arm
-    pack = clearance.RearPack.from_layout(l)
+    pack = pack or clearance.RearPack.from_layout(l)
     gaps = clearance.sweep(arm, pack=pack)
     fold = clearance.folded_gaps(arm, pack=pack)
     balance = clearance.roll_balance_gaps(arm, 0.5, pack=pack)

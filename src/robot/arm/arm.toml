@@ -367,6 +367,20 @@ rear_plate = 0.114
 pcb = 0.122
 magnet = [0.008, 0.008]
 
+[bank.study] # Fixed-servo comparison only. Estimates, excluded from the installed arm.
+travel = 0.010
+preload = 0.001
+drum_radius = 0.051 # roll axis to spindle
+axle_height = 0.097 # relaxed, from plate underside
+key = 0.007
+play = 0.0002 # per face
+stop_height = 0.039 # relaxed cross pin
+magnet = [0.005, 0.004] # trial axial disc
+connector = [0.016, 0.014, 0.012] # reserved plug and cable exit
+friction = 0.15 # sensitivity only
+offset = 0.001 # lateral error in spring reaction
+tension = 60 # N, same single-line case as the installed pack
+
 [bank.mount] # Six straight rails. Laser stock and printed interfaces, trial only.
 sheet = "al6061_5mm"
 gauges = ["al6061_1_8", "al6061_4mm", "al6061_3_16", "al6061_5mm"]

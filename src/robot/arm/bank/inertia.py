@@ -35,7 +35,7 @@ class Estimate:
         )
 
 
-def components(model):
+def components(model, *, printed=(), omitted=(), spring=None):
     l = model.layout
     b = l.bank
     materials = l.arm.materials
@@ -44,7 +44,7 @@ def components(model):
     known = {
         "STS3215": l.servo.mass,
         "Bearing": catalog.load().bearings["625"].mass,
-        "Spring": l.spring.mass,
+        "Spring": (spring or l.spring).mass,
     }
     density = {
         "Board": b.pcb_density,
@@ -61,10 +61,11 @@ def components(model):
             Guide_frame=plastic,
             Tube_clamp=plastic,
         )
+    density.update(dict.fromkeys(printed, plastic))
     result = []
     for station, part, angle in model.instances():
         prefix = f"Bank {station}" if station else "Bank"
-        if part.name in {"Hall", "Outlet", "Tendon", "Spindle"}:
+        if part.name in omitted or part.name in {"Hall", "Outlet", "Tendon", "Spindle"}:
             continue
         solid = part.solid.rotate((0, 0, angle)).rotate((0, TILT, 0)).scale(0.001)
         body = mesh(solid)

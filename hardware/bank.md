@@ -1,5 +1,7 @@
 # Symmetric rear tendon pack
 
+See the separate [fixed-servo and moving-pulley comparison](fixed-bank.md).
+
 The default arm carries the six-station bank on the rolling forearm.
 `uv run main cad` includes it in the forearm component and writes
 the fit pack beside the arm outputs under `bank/`. The simulator shows the

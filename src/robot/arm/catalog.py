@@ -240,6 +240,7 @@ class Extension:
 class Catalog:
     extensions: dict[str, Extension]
     bank_spring: SensorSpring
+    idler_spring: SensorSpring
     sensor_spring: SensorSpring
     roll: RollStock
     adjuster: Adjuster

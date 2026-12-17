@@ -320,6 +320,15 @@ outer = 0.0159
 wire = 0.0018
 rate = 6080 # N/m
 
+[idler_spring] # Ashfield selector S.310, trial only. See hardware/fixed-bank.md
+part = "S.310"
+free = 0.0318
+solid = 0.0188
+outer = 0.0159
+wire = 0.00236
+rate = 19610
+mass = 0.0117 # estimate, eight turns of steel wire at mean diameter
+
 [bank_spring] # Lee Spring, verify allowable cyclic travel
 part = "LC072H07M"
 mass = 0.010 # kg estimate per compression spring

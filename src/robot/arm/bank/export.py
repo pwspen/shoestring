@@ -26,7 +26,8 @@ def pitch_label(pitch):
     return str(pitch * 1000).removesuffix(".0")
 
 
-def stack(fixed, l, station):
+def stack(model):
+    fixed, l, station = model.fixed, model.layout, model.stations[0]
     count = l.bank.count
     common = [p for p in station if p.name not in VARIABLE]
     steps = [s for p in fixed + common for s in p.steps]
@@ -52,7 +53,7 @@ def stack(fixed, l, station):
         channel = l.channel(i)
         suffix = f"_{i + 1:02}"
         names = []
-        for p in cartridge(channel, l.stroke / 2, channel.turns / 2, suffix):
+        for p in model.variable(channel, suffix):
             if p.name.endswith(suffix):
                 steps.extend(p.steps)
                 names.append(p.name)
@@ -77,7 +78,7 @@ def stack(fixed, l, station):
 
 
 def script(model):
-    steps, _ = stack(model.fixed, model.layout, model.stations[0])
+    steps, _ = stack(model)
     groups = {}
     for body, material, color, density in model.cad_materials():
         groups.setdefault((material, color, density), []).append(body)

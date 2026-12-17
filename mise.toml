@@ -14,6 +14,10 @@ run = "uv run main rerun"
 description = "Symmetric actuator bank, one pitch diameter in mm per station"
 run = "uv run --frozen python -m robot.arm.bank"
 
+[tasks.bank-compare]
+description = "Compare the installed bank with six fixed servos and moving pulleys"
+run = "uv run --frozen python -m robot.arm.bank.comparison"
+
 [tasks.tendon]
 description = "Build the printable tendon sensor and calibration table"
 run = "uv run --frozen python -m robot.arm.tendon_rig"

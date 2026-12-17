@@ -81,10 +81,14 @@ class BankModel:
                 }.get(part.name, label)
             yield name, f"bank {label} {density}", part.color, density
 
+    def variable(self, l, suffix):
+        """Build the pitch-dependent bodies with unique names for the CAD pattern."""
+        return cartridge(l, l.stroke / 2, l.turns / 2, suffix)
+
     def cad(self, origin_mm):
         from robot.arm.bank.export import stack
 
-        steps, colors = stack(self.fixed, self.layout, self.stations[0])
+        steps, colors = stack(self)
         names = [name for group in colors.values() for name in group]
         x, y, z = origin_mm
         steps.append(

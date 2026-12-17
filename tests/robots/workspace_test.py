@@ -77,7 +77,7 @@ class WorkspaceTest(unittest.TestCase):
             self.assertAlmostEqual(q["elbow_flex.pos"], arm.ARM.stops.hand_guide[0])
             self.assertAlmostEqual(q["forearm_roll.pos"], 0)
             self.assertIn("fold limit", self.mapper.limits)
-            self.assertAlmostEqual(q["wrist_flex.pos"], -15)
+            self.assertAlmostEqual(q["wrist_flex.pos"], -arm.ARM.tripod.tilt)
             self.assertAlmostEqual(self.mapper.requested[2], 0)
         q = self.command(pose(*EXTENDED))
         self.assertAlmostEqual(q["elbow_flex.pos"], 18)

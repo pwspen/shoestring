@@ -103,7 +103,7 @@ class ModelTest(unittest.TestCase):
             for i, material in enumerate(model.shape_label)
             if material == "finger"
         }
-        spacing = ARM.claw.width + ARM.claw.cheek + 2 * ARM.tripod.clearance
+        spacing = ARM.claw.width + ARM.tripod.web + 2 * ARM.tripod.clearance
         q = model.joint_q.numpy()
         q[:] = 0
         for fraction in (0, 0.25, 0.5, 0.75, 1):
@@ -152,7 +152,11 @@ class ModelTest(unittest.TestCase):
         mass = float(bare.body_mass.numpy()[jaw])
         com = bare.body_com.numpy()[jaw]
         inertia = bare.body_inertia.numpy()[jaw]
-        self.assertAlmostEqual(model.body_mass.numpy()[jaw], mass + 1.0)
+        self.assertAlmostEqual(
+            model.body_mass.numpy()[jaw],
+            mass + 1.0,
+            delta=np.spacing(np.float32(mass + 1)),
+        )
         self.assertAlmostEqual(
             model.body_com.numpy()[jaw, 0], (mass * com[0] + tip[0]) / (mass + 1)
         )

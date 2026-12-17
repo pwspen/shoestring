@@ -48,6 +48,8 @@ roll_efficiency = 0.9 # belt and bearings, estimate
 servo_reserve = 0.009 # radial and proximal extra over rolled boxes, provisional drums and wiring
 
 [materials]  # density kg/m³ and the colour the CAD shows
+pcb = { density = 1850, color = "#157866" }
+magnet = { density = 7500, color = "#ae3475" }
 belt = { density = 1200, color = "#252535" }
 aluminium = { density = 2700, color = "#b8bcc0" }  # 6061-T6
 petg = { density = 1270, color = "#e07a20" }
@@ -380,19 +382,44 @@ slot = 0.0012
 tube_fit = 0.0001 # diametral, verify on test print
 
 [tripod] # Three-line wrist and three independent spring-open fingers, trial geometry
-tilt = 15 # degrees per axis, local screening range
-guide = 0.018 # fixed line exit behind the universal joint
-anchor = 0.032 # moving attachment ahead of the joint
-radius = 0.040 # wrist tendon moment arm at neutral
+tilt = 45 # command cone half-angle, degrees
+guide = 0.029 # fixed line exit behind the universal joint
+anchor = 0.031 # moving attachment ahead of the joint
+radius = 0.049 # wrist tendon moment arm at neutral
 eye = 0.004 # guide hole diameter
-rim = 0.006
+rim = 0.004
 cross = 0.014 # central block width
 clearance = 0.0005
 pretension = 24 # N mean wrist line tension
 finger_range = [-10, 50] # degrees, closed to open
 finger_radius = 0.008 # effective tendon moment arm
-window_radius = 0.028 # palm lightening circle radius
-window = 0.016 # diameter
+window_radius = 0.032 # palm lightening circle radius
+window = 0.018 # diameter
+plate = 0.0015 # carbon end plates
+web = 0.0015 # carbon palm cheeks with plain bearing liners
+shaft_bore = 0.005 # ID leaves a bonding land for the 6 mm magnet
+ring = [0.012, 0.009, 0.002] # common-axis comparison, OD/ID/thickness
+web_relief = 0.012 # diameter of palm cheek lightening holes
+lug = 0.004 # printed wrist ears
+liner = 0.0005
+running = 0.0001 # radial bearing clearance
+board = [0.012, 0.012, 0.0016] # bonded MT6701 board envelope
+pitch_board = 0.019 # bridge over pitch bearing
+board_mass = 0.00055 # populated, including short flex tail
+magnet = [0.006, 0.002] # diametrically magnetized, OD × length
+gap = 0.0015 # provisional end face to sensor
+mcu = [0.002, 0.022, 0.014] # populated hand CAN board
+mcu_mass = 0.0025 # includes wiring allowance
+housing = 0.125 # free length between articulating ends
+housing_od = 0.003
+housing_density = 0.012 # kg/m incl. cord
+bend = 0.022 # minimum centreline bend radius, verify
+socket = 0.006 # ferrule projection from plate
+socket_od = 0.009
+fittings_mass = 0.001 # per digit, opening spring and terminations allowance
+test_torque = 0.25 # Nm in any joint-space direction
+friction = 0.08 # assumed sliding coefficient, capstan sensitivity only
+return_force = 9 # N equivalent opening spring, screening estimate
 
 [fork_study] # isolated linear elastic screening assumptions
 young = 69e9 # Pa, 6061-T6 estimate

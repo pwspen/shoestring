@@ -15,7 +15,17 @@ from typing import Any
 import newton
 import numpy as np
 
-from robot.arm import balance, contributions, metrics, parts, spec, stops, tripod, zones
+from robot.arm import (
+    balance,
+    bowden,
+    contributions,
+    metrics,
+    parts,
+    spec,
+    stops,
+    tripod,
+    zones,
+)
 from robot.arm.model import build, loop_q
 from robot.control.settings import Settings
 from robot.play.twin import TwinView
@@ -108,6 +118,12 @@ def limit_targets(goal: dict[str, float]) -> dict[str, float]:
         if key in goal:
             lo, hi = joint.range
             limited[key] = max(lo, min(hi, goal[key]))
+    keys = ("wrist_flex.pos", "wrist_deviation.pos")
+    if all(k in limited for k in keys):
+        angles = tuple(math.radians(limited[k]) for k in keys)
+        clipped = tripod.project(ARM.tripod, *angles)
+        if angles != clipped:
+            limited.update(zip(keys, map(math.degrees, clipped), strict=True))
     limited["elbow_flex.pos"] = min(
         limited["elbow_flex.pos"],
         ARM.stops.hand_guide[0],
@@ -226,9 +242,30 @@ class ArmSim(SimBus):
             self._zone_selection = selection
 
     def _draw_extras(self) -> None:
+        import rerun as rr
+
         from robot.robots.balance_view import draw
 
         q = self.state.joint_q.numpy()
+
+        pitch, side = (float(q[self.dof[k]]) for k in ("wrist_flex", "wrist_deviation"))
+        origin = [self.arm.links["forearm"].length, 0, 0]
+        paths, _ = bowden.routes(self.arm.tripod, pitch, side)
+        for label, paths_local, diameter, color in (
+            ("bowden", paths, self.arm.tripod.housing_od, (205, 112, 245)),
+            (
+                "tendons",
+                tripod.spans(self.arm, pitch, side),
+                self.arm.tendon.line,
+                (253, 211, 70),
+            ),
+        ):
+            rr.log(
+                "/model/bodies/forearm/" + label,
+                rr.LineStrips3D(
+                    paths_local + origin, colors=[color], radii=diameter / 2
+                ),
+            )
         self.leader_view.frame(self.time, q)
         if self.workspace_view:
             error = self.workspace_view.frame(
@@ -365,10 +402,15 @@ class ArmSim(SimBus):
                 math.radians(hi), max(math.radians(lo), float(q[self.dof[name]]))
             )
 
+        t = self.arm.tripod
+        pitch, side = tripod.project(
+            t, travel_angle("wrist_flex"), travel_angle("wrist_deviation")
+        )
+        _, radii = bowden.routes(t, pitch, side)
         line, forces = tripod.pulls(
             self.arm,
-            travel_angle("wrist_flex"),
-            travel_angle("wrist_deviation"),
+            pitch,
+            side,
             [travel_angle(name) for name in tripod.DIGITS],
         )
         values = {
@@ -378,6 +420,20 @@ class ArmSim(SimBus):
             f"unloaded_N/{name}": float(v)
             for name, v in zip(tripod.CHANNELS[::2], forces, strict=True)
         }
+        # Actual joint angles remain independent of estimated payout and friction.
+        for name in ("wrist_flex", "wrist_deviation", *tripod.DIGITS):
+            values[f"encoder_deg/{name}"] = math.degrees(float(q[self.dof[name]]))
+        closing = bowden.closing_force(t, radii)
+        # Spool estimate relative to the open, neutral hand at nominal
+        # pretension, including idler travel. No payload or cord stretch.
+        drum = line.copy()
+        drum[::2] += tripod.compliance() * (forces - t.pretension)
+        drum[1::2] += tripod.compliance() * (closing - t.return_force)
+        for name, value in zip(tripod.CHANNELS, drum, strict=True):
+            values[f"drum_mm/{name}"] = float(value * 1000)
+        for name, radius, pull in zip(tripod.DIGITS, radii, closing, strict=True):
+            values[f"bend_mm/{name}"] = float(radius * 1000)
+            values[f"closing_upstream_N/{name}"] = float(pull)
         _, hold = self.inertia.dynamics(self.state.body_q.numpy())
         for name, slide, angle, ideal in (
             ("lift", self.lift_slide, lift, hold[1]),

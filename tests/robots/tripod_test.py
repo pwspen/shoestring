@@ -24,6 +24,14 @@ class TripodSimTest(unittest.TestCase):
         for key in ("index.pos", "middle.pos", "thumb.pos", "wrist_deviation.pos"):
             self.assertAlmostEqual(values[key], goal[key], places=4)
         lines = bus.scalars()
+        self.assertEqual(sum(k.startswith("encoder_deg/") for k in lines), 5)
+        for joint in ("index", "middle", "thumb", "wrist_flex", "wrist_deviation"):
+            self.assertAlmostEqual(
+                lines["encoder_deg/" + joint], values[joint + ".pos"], places=4
+            )
+        self.assertGreater(lines["closing_upstream_N/index"], 0)
+        self.assertGreater(lines["drum_mm/index"], lines["takeup_mm/index"])
+        self.assertEqual(sum(k.startswith("drum_mm/") for k in lines), 6)
         self.assertEqual(sum(name.startswith("takeup_mm/") for name in lines), 6)
         self.assertGreater(lines["takeup_mm/index"], lines["takeup_mm/thumb"])
         self.assertAlmostEqual(lines["takeup_mm/middle"], 0, places=5)

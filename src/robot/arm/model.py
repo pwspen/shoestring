@@ -60,24 +60,15 @@ def build(
     ids: dict[str, int] = {}
     for name, solids in bodies.items():
         mass, com, tensor = parts.mass_properties(solids)
-        # Retain the design's mass budget but distribute it over the
-        # simulated hand. Newton sums the mesh inertias.
-        is_hand = name in ("hand", *tripod.DIGITS)
+        # Small, dense magnets and concentrated ferrule allowances must
+        # keep their own mass properties even when the visuals are fused.
         shapes = meshes(arm, solids)
-        if is_hand:
-            density = mass / sum(part.volume for part in shapes)
-            cfg = newton.ModelBuilder.ShapeConfig(
-                density=density, has_shape_collision=False
-            )
-            ids[name] = builder.add_link(label=name)
-        else:
-            cfg = visual
-            ids[name] = builder.add_link(
-                mass=mass,
-                com=wp.vec3(*com),
-                inertia=wp.mat33(*(x for row in tensor for x in row)),
-                label=name,
-            )
+        ids[name] = builder.add_link(
+            mass=mass,
+            com=wp.vec3(*com),
+            inertia=wp.mat33(*(x for row in tensor for x in row)),
+            label=name,
+        )
         for part in shapes:
             builder.add_shape_mesh(
                 ids[name],
@@ -85,9 +76,9 @@ def build(
                     part.vertices,
                     part.indices.flatten(),
                     normals=part.normals,
-                    compute_inertia=is_hand,
+                    compute_inertia=False,
                 ),
-                cfg=cfg,
+                cfg=visual,
                 color=part.color,
                 label=part.material,
             )

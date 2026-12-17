@@ -148,11 +148,16 @@ class CartesianTest(unittest.TestCase):
                 direct = leader.arm_targets(arm.ROBOT, play.leader.pose)
                 for name in ("forearm_roll", "wrist_deviation", *arm.tripod.DIGITS):
                     self.assertEqual(goal[name + ".pos"], direct[name + ".pos"])
-                # When the new wrist runs out of travel, the grip position
-                # takes priority over matching the leader's pitch.
+                # Either the wrist or the crank can run out of travel first.
                 if abs(pitch(goal) - pitch(direct)) > 0.5:
+                    crank = goal["shoulder_lift.pos"] - goal["elbow_flex.pos"]
                     self.assertAlmostEqual(
-                        abs(goal["wrist_flex.pos"]), arm.ARM.tripod.tilt, places=4
+                        min(
+                            arm.ARM.tripod.tilt - abs(goal["wrist_flex.pos"]),
+                            crank - math.degrees(cartesian.STOP),
+                        ),
+                        0,
+                        places=4,
                     )
                 q = np.array(list(goal.values()))
                 if previous is not None and i < approach:

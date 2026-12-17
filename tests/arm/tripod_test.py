@@ -16,6 +16,7 @@ class TripodTest(unittest.TestCase):
     def test_wrist_jacobian_and_tension(self):
         tilt = math.radians(ARM.tripod.tilt)
         for pitch, side in product(np.linspace(-tilt, tilt, 7), repeat=2):
+            pitch, side = tripod.project(ARM.tripod, pitch, side)
             _, jac = tripod.wrist(ARM, pitch, side)
             eps = 1e-6
             numerical = np.column_stack(
@@ -81,12 +82,16 @@ class TripodTest(unittest.TestCase):
         fork = [
             mesh._solid(s).translate((-x, 0, 0))
             for s in b["forearm"]
-            if s.at[0] > x - ARM.arm.bracket
+            if s.name.startswith(("pitch_race", "wrist_", "yoke_", "line_guide"))
+            or s.name == "tube"
         ]
         hand = [mesh._solid(s) for s in b["hand"]]
         cross = [mesh._solid(s) for s in b["carrier"]]
         tilt = ARM.tripod.tilt
         for pitch, side in product((-tilt, 0, tilt), repeat=2):
+            pitch, side = np.degrees(
+                tripod.project(ARM.tripod, *np.radians((pitch, side)))
+            )
             for part in hand:
                 turned = part.rotate((0, 0, side))
                 for fixed in cross:
@@ -99,15 +104,9 @@ class TripodTest(unittest.TestCase):
         for j in h:
             if j.name not in tripod.DIGITS:
                 continue
-            finger = mesh._solid(b[j.child][0])
-            for angle in (-10, 0, 15, 30, 50):
-                turn = (0, 0, angle * j.axis[2])
-                moving = finger.rotate(turn).translate(j.at)
-                for part, fixed in zip(b["hand"], hand, strict=True):
-                    # Test the round hinge pin at zero to align the bore facets.
-                    if part.name == f"digit_pin{int(j.axis[2])}":
-                        self.assertLess(
-                            (finger.translate(j.at) ^ fixed).volume(), 1e-10
-                        )
-                    else:
-                        self.assertLess((moving ^ fixed).volume(), 1e-10)
+            for solid in b[j.child]:
+                finger = mesh._solid(solid)
+                for angle in (-10, 0, 15, 30, 50):
+                    moving = finger.rotate((0, 0, angle * j.axis[2])).translate(j.at)
+                    for fixed in hand:
+                        self.assertLess((moving ^ fixed).volume(), 1e-12)

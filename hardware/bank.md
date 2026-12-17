@@ -10,8 +10,9 @@ defines Z = 0 in the local dimensions below. Positive local Z is aft.
 Newton, the [benchmark](../BENCHMARK.md), the parts explorer and the
 fit checks use the same mid-stroke components and inertia tensors.
 Newton checks ideal wrist tension against half the spring load at each
-stop. The plungers stay at mid travel for dynamics. Hall feedback and
-guide friction are outside the joint controller. Disable the bank only
+stop. The [wrist study](tripod.md) estimates spring travel and housing
+friction. The plungers stay at mid travel for dynamics. Hall feedback
+and guide friction are outside the joint controller. Disable the bank only
 for a bare-arm calculation or a different wrist.
 
 The installed hardware occupies Ø159 × 127 mm including radial reserve.
@@ -46,21 +47,18 @@ index and middle fingers. There is no splay drive.
 | 1, 3, 5 | Wrist A, B, C at 120° intervals | 20 mm |
 | 2, 4, 6 | Thumb, index, middle respectively | 25 mm |
 
-The wrist guides and anchors sit on 40 mm radii, 18 mm behind and 32 mm
-ahead of the cross. Across ±15° on both axes, a 1° grid gives −13.38 to
-+14.89 mm of take-up from neutral. Positive values shorten the line.
-At zero applied torque, a 24 N mean gives 19.3–28.7 N per wrist line.
-The simulator reports these ideal tensions and six line displacements.
-Each finger closes 60° (50° to −10°) with 8.38 mm pull at an assumed 8 mm radius.
-This assumes that wrist motion leaves the finger lines unchanged.
+The [wrist study](tripod.md) compares three axle layouts, explains the
+five magnetic readers and checks the three short Bowden loops. Run
+`mise run wrist` for the SolidCraft inspection script and GLB views.
+The 45° command cone limits the total tilt. The three wrist lines take
+up the tilt while the finger housings maintain their nominal length.
+Each finger closes 60° (50° to −10°) with 8.38 mm of geometric pull at
+an assumed 8 mm radius. Newton uses independent joint drives. Read
+[the simulator signals](../src/robot/robots/leader.md) as estimates.
 
-The study still needs physical guides inside the tube and through the wrist,
-spring and tendon terminations, retention and load testing. The simulator
-uses the three-finger geometry for control, balance and contacts with
-independent joint drives. Deep fold checks, manufacturing BOM and
-benchmark still use the two-finger claw. The old
-three servo boxes are absent from both arms. Only the separate `--rear`
-comparison retains them.
+Deep fold checks, manufacturing BOM and benchmark still use the
+two-finger claw. The old three servo boxes are absent from both arms.
+Only the separate `--rear` comparison retains them.
 
 ## Mechanical arrangement
 

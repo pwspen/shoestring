@@ -455,6 +455,31 @@ class Tripod:
     finger_radius: float
     window_radius: float
     window: float
+    plate: float
+    web: float
+    shaft_bore: float
+    ring: Vec
+    web_relief: float
+    lug: float
+    liner: float
+    running: float
+    board: Vec
+    pitch_board: float
+    board_mass: float
+    magnet: tuple[float, float]
+    gap: float
+    mcu: Vec
+    mcu_mass: float
+    housing: float
+    housing_od: float
+    housing_density: float
+    bend: float
+    socket: float
+    socket_od: float
+    fittings_mass: float
+    test_torque: float
+    friction: float
+    return_force: float
 
 
 @dataclass(frozen=True)

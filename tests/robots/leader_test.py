@@ -89,7 +89,7 @@ class LeaderTest(unittest.TestCase):
             self.assertEqual(got["shoulder_pan.pos"], -sign * 144)
             self.assertEqual(got["shoulder_lift.pos"], -26 if sign > 0 else 105)
             self.assertEqual(got["elbow_flex.pos"], 18 if sign < 0 else 69)
-            self.assertEqual(got["wrist_flex.pos"], -sign * 15)
+            self.assertEqual(got["wrist_flex.pos"], -sign * arm.ARM.tripod.tilt)
             self.assertEqual(got["thumb.pos"], 50 if sign > 0 else -10)
 
     def test_tripod_trigger_drives_three_linear_openings(self):
@@ -117,7 +117,10 @@ class LeaderTest(unittest.TestCase):
             pose["wrist_flex"] = -so101.LOWER - math.radians(roll)
             goal = leader.arm_targets(arm.ROBOT, pose)
             self.assertAlmostEqual(goal["forearm_roll.pos"], max(-76, min(76, roll)))
-            self.assertAlmostEqual(goal["wrist_flex.pos"], max(-15, min(15, roll)))
+            self.assertAlmostEqual(
+                goal["wrist_flex.pos"],
+                max(-arm.ARM.tripod.tilt, min(arm.ARM.tripod.tilt, roll)),
+            )
             self.assertEqual(goal["wrist_deviation.pos"], 0)
 
     def test_separate_tripod_option_removed(self):

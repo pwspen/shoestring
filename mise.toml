@@ -86,3 +86,7 @@ run = "OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run --frozen python -m robot.
 [tasks.frame-fea]
 description = "Compare shoulder and balance frame cutouts"
 run = "OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run --frozen python -m robot.arm.fea.frame_study"
+
+[tasks.wrist]
+description = "Compare finger pivots, screen wrist tilt and export two inspection views"
+run = "uv run --frozen python -m robot.arm.wrist_study"

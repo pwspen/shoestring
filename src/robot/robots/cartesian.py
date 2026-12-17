@@ -32,8 +32,9 @@ PITCH = np.array([0.0, 1.0, -1.0, 1.0])
 # Relative weights for squared errors. Angular scales are in metres per
 # radian. Keep pan closer to the leader when the hand nears the base axis.
 POSITION_WEIGHT = np.array([1.0, 1.0, 10.0]) ** 2
-POSTURE_WEIGHT = np.array([0.035, 0.005, 0.005, 0.005]) ** 2
-PITCH_WEIGHT = 0.012**2
+# With the wider wrist a direct-posture bias can swamp feasible pitch tracking.
+POSTURE_WEIGHT = np.array([0.005, 0.001, 0.001, 0.001]) ** 2
+PITCH_WEIGHT = 0.03**2
 
 
 def height(clearance: float) -> float:
@@ -163,7 +164,7 @@ def solve(
             "fun": lambda q: FOLD @ q - STOP,
             "jac": lambda q: FOLD,
         },
-        options={"ftol": 1e-10, "maxiter": 24},
+        options={"ftol": 1e-10, "maxiter": 80},
     )
     # On a difficult target keep the best feasible improvement, never send
     # a nonfinite iterate or ask for motion through the crank stop.

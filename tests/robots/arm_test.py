@@ -33,11 +33,16 @@ class JointsTest(unittest.TestCase):
         }
         limited = arm.limit_targets(goal)
         self.assertEqual(arm.limit_targets(limited), limited)
-        self.assertEqual(
-            limited,
-            goal
-            | {"elbow_flex.pos": 139, "wrist_deviation.pos": -15, "wrist_flex.pos": 15},
+        self.assertEqual(limited["elbow_flex.pos"], 139)
+        p, d = np.radians(
+            [limited[k + ".pos"] for k in ("wrist_flex", "wrist_deviation")]
         )
+        self.assertAlmostEqual(
+            math.cos(p) * math.cos(d), math.cos(math.radians(ARM.tripod.tilt))
+        )
+        self.assertLess(d, 0)
+        self.assertGreater(p, 0)
+        self.assertEqual(limited["thumb.pos"], 37)
 
     def test_actuators_are_in_joint_space(self) -> None:
         joints = {joint.name: joint for joint in ROBOT.joints}
@@ -106,7 +111,7 @@ class ArmSimTest(unittest.TestCase):
             load = bus.scalars()
             lift = load["balance_Nm/lift"]
             crank = load["balance_Nm/crank"]
-            self.assertAlmostEqual(load["residual_Nm/lift"], 2.317, delta=0.02)
+            self.assertAlmostEqual(load["residual_Nm/lift"], 1.967, delta=0.02)
             self.assertGreater(load["mast_Nm/lift"], 0)
             if bus.closed:
                 self.assertAlmostEqual(tau[1], lift, places=5)
@@ -125,8 +130,8 @@ class ArmSimTest(unittest.TestCase):
         self.assertEqual(bus.lift_slide.height, bus.lift_slide.limits[1])
         readings = bus.scalars()
         lift, crank = readings["residual_Nm/lift"], readings["residual_Nm/crank"]
-        self.assertAlmostEqual(lift, 2.317, delta=0.02)
-        self.assertAlmostEqual(crank, -0.602, delta=0.02)
+        self.assertAlmostEqual(lift, 1.967, delta=0.02)
+        self.assertAlmostEqual(crank, -0.933, delta=0.02)
         np.testing.assert_allclose(bus.torque[1:3], [lift, -crank], atol=0.01)
         for key, goal in CENTRE.items():
             self.assertAlmostEqual(
@@ -141,7 +146,7 @@ class ArmSimTest(unittest.TestCase):
         readings = bus.scalars()
         for joint in ("shoulder_lift.pos", "elbow_flex.pos"):
             self.assertAlmostEqual(positions[joint], CENTRE[joint], delta=0.05)
-        self.assertAlmostEqual(bus.torque[1], 6.329, delta=0.02)
+        self.assertAlmostEqual(bus.torque[1], 5.979, delta=0.02)
         self.assertLess(bus.torque[1], bus.continuous[1])
         self.assertAlmostEqual(bus.torque[1], readings["residual_Nm/lift"], delta=0.02)
         # Lift reaches its shorter stock-spring limit before crank stops.

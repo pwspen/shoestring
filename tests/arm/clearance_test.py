@@ -209,8 +209,8 @@ class LinkageTest(unittest.TestCase):
         # The crank eye was phased before the bank shifted the first moment.
         bare = replace(ARM, bank=replace(ARM.bank, enabled=False))
         _, x0, z0 = parts.gravity_moments(bare, mounted=True)
-        self.assertAlmostEqual(math.degrees(math.atan2(z0, x0)), 35.52, delta=0.01)
-        self.assertAlmostEqual(math.degrees(math.atan2(z, x)), 82.78, delta=0.01)
+        self.assertAlmostEqual(math.degrees(math.atan2(z0, x0)), 35.61, delta=0.01)
+        self.assertAlmostEqual(math.degrees(math.atan2(z, x)), 81.88, delta=0.01)
 
         # Independent check via the potential energy of all moving bodies.
         def height(angle, point):

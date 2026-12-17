@@ -378,7 +378,28 @@ class Tendon:
 
 
 @dataclass(frozen=True)
+class BankMount:
+    sheet: str
+    gauges: tuple[str, ...]
+    diameter: float
+    outlet: float
+    web: float
+    ring_id: float
+    tongue_block: float
+    guide_top: float
+    socket_od: float
+    socket_gap: float
+    clamp: tuple[float, float, float, float]
+    slot: float
+    tube_fit: float
+    pcb_radius: float
+    strip_width: float
+    nut_tool: float
+
+
+@dataclass(frozen=True)
 class Bank:
+    mount: BankMount
     enabled: bool
     pitches: tuple[float, ...]
     pitch_range: tuple[float, float]

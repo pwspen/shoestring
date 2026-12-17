@@ -51,7 +51,7 @@ class ModelTest(unittest.TestCase):
         self.assertGreater(radius, 0.078)
         face = vertices[np.isclose(vertices[:, 0], -ARM.bank_model.layout.bank.setback)]
         np.testing.assert_allclose(
-            np.ptp(face[:, 1:], axis=0), [0.130961, 0.1206], atol=1e-6
+            np.ptp(face[:, 1:], axis=0), [0.095, 0.095], atol=1e-6
         )
         with self.assertRaisesRegex(spec.SpecError, "six-station"):
             build(replace(ARM, bank=replace(ARM.bank, enabled=False)))

@@ -10,7 +10,7 @@ clearance check accounts for the taper where the rods pass the nose.
 Set `enabled = false` under `[bank]` in `src/robot/arm/arm.toml` for the
 bare arm. Standalone generation works with either setting.
 
-A slotted aluminium base clamps onto the outside of the continuous
+A printed split clamp holds the flat aluminium plate on the outside of the continuous
 [roll tube](roll.md). The six outlets feed a Ø34 mm clear passage to the
 wrist entrance. Keep the interfaces on hold. Newton, the
 [benchmark](../BENCHMARK.md), the parts explorer and `fit.md` share
@@ -97,29 +97,31 @@ The elbow side is the bottom. Local Z increases from the tube end toward
 the free ends of the rails. Each STS3215 stands parallel to its rail with
 a tangential spindle. The servo bracket carries a 10 mm square tongue
 under the motor. Bond the Ø8 × 8 magnet into its tip. The guide is part
-of the base. Its flats have 0.25 mm running clearance per side across
+of the printed frame. Its flats have 0.25 mm running clearance per side across
 the tongue and 0.8 mm relief along the line between tongue and rail.
-Even at the relaxed stop, 12.5 mm of tongue stays engaged.
+Even at the relaxed stop, 13 mm of tongue stays engaged.
 
-The 1.6 mm annular PCB sits on six 1.2 mm spacers. Its Ø16 windows clear
+The 1.6 mm annular PCB sits on six integral printed supports. Its Ø16 windows clear
 the moving tongues. The Hall centre is 10 mm to the side of each magnet,
 at Z = −3.5 mm on the elbow face. At half stroke the magnet centres lie
 in that plane. Check field strength, monotonic response over ±10 mm,
 sensor orientation and interference from the motor and neighbouring
 magnets. A geometric fit alone cannot establish a usable transfer curve.
 
-An M4 × 110 tie passes through each hollow 5/16 inch rail into a threaded
-metal cap. The seat supports the bottom 34.8 mm of rail. The cap captures
-the relaxed end of travel and the shoulder on the spring seat limits
-compression. The 38 mm sliding sleeve runs on two 5 mm lands. No common
-upper support, alignment pilots or PCB carry the preload.
+An M4 × 110 tie clamps each hollow 5/16 inch rail directly against the
+flat plate. A wide steel washer on the tube end stops the relaxed slide.
+A 2 mm spacer leaves room for the locknut socket. The 36.8 mm printed
+rail socket locates the tube and stops the slide at full compression.
+The spring bears on an 11 × 17 × 1 mm washer at the socket root. The
+38 mm sliding sleeve runs on two 5 mm lands. Bolt preload runs through
+metal. Check the printed stops and the spring supports under load.
 
 ## Selecting the common geometry
 
 | Stations | Nose / rear Ø mm | Clearance envelope | Rail tilt | Rail cut | Adjacent gap |
 |---|---|---|---:|---:|---:|
 | 8 | 114 / 185 | Ø190 × 138 mm | 20° | 112.42 mm | 1.19 mm |
-| 6 | 136 PCB / individual caps | Ø167 × 135 mm | 0° | 97.50 mm | 3.94 mm |
+| 6 | 95 plate / 136 PCB | Ø167 × 135 mm | 0° | 94.80 mm | 3.94 mm |
 | 7 | 114 / 179 | Ø184 × 138 mm | 17.5° | 110.85 mm | 3.26 mm |
 
 For each count, combine the maximum lip diameter (25 mm pitch) with
@@ -127,7 +129,7 @@ the widest winding (20 mm pitch) in every station. The six-station search
 moves the common winding radius out in whole mm until the spring seats
 clear the forks and all packing checks have at least 1 mm. At 43 mm the
 closest seat clears a fork by 1.13 mm. The motor cartridges sweep outside
-the scalloped base. The full-roll bound is Ø162 mm before the radial reserve.
+the plate. The full-roll bound is Ø162 mm before the radial reserve.
 
 Other counts retain the inclined layout. Their 0.5° tilt search compares
 both output ends and quarter turns around the incoming tangent. These
@@ -156,45 +158,47 @@ rubbing and line retention.
 
 ## Attachment and access
 
-For the six, `board.dxf` is a mechanical template. The aluminium nose
-has a stepped profile with an 8 mm rib root, 5 mm seat pads and 2 mm
-outer webs. Its integral Ø38.2 socket overlaps the tube by 17 mm. The
-tube butts against the outlet shoulder. A 9 mm wide stainless band closes
-the split neck. Treat the band as an envelope. Verify access, clamp
-force, tube ovality, axial slip and torsion. Keep every fastener outside
-the bore. The smallest nominal axial gap to the fork is 1.70 mm at full
-stroke. The tapered roll envelope clears the rods by 3.90 mm.
+For the six, laser cut `nose.dxf` in flat 5 mm aluminium. The Ø95 mm
+disc has a Ø34.5 outlet, twelve Ø3.4 idler holes and six Ø4.5 tie holes.
+Every profile goes through. Keep all sockets, spring supports, guide
+flats and PCB mounts in the single `guide-frame.stl` print. The PCB
+template is `board.dxf`. Leave the board free of tendon loads.
 
-1. Fit the idler forks with two M3 × 8 screws each from below. Register
-   the metal rail seats in the Ø14 pockets and insert the ties.
-2. Fit each rail, spring and slide under restraint. Engage the tongue,
-   tighten the individual cap and check thread engagement and locking.
-3. Fit the unloaded PCB with six M3 × 6 screws. Test removal toward
-   the elbow off the arm. Check connector reach and secure outside loops
-   through full stroke and roll before closing the tube clamp.
+1. Fit `tube-clamp.stl` on the tube side of the plate and the printed
+   frame on the other. Two M3 × 16 screws per idler pass through this
+   stack into each printed fork. Verify engagement and pullout strength.
+2. Insert the rail ties from below. Fit each rail, washer, spring and
+   slide under restraint. Engage the tongue, then fit the wide stop
+   washer, spacer and nylon-insert locknut. Check thread projection.
+3. Fit the PCB with six M3 × 6 screws. Test removal toward the elbow
+   off the arm. The model leaves at least 1.50 mm for a Ø12 locknut
+   socket and straight drivers as wide as the screw heads. Check
+   connector reach and secure external loops through full travel and roll.
+4. Seat the tube against the plate with 17 mm of overlap. A 9 mm wide
+   stainless band closes the split neck. Verify the band, tool access,
+   clamp force, tube ovality, axial slip and torsion. Pass a Ø34 plug
+   through to the wrist entrance under clamp load. Nominal fork and rod
+   clearances are 1.70 and 3.90 mm respectively.
 
-### Base material
+### Plate sizing
 
-The one-tendon screen in `fit.md` compares the 133 g aluminium body
-with an estimated 48 g PETG print with an 11 mm root. It applies 60 N at
-the drum with the other channels slack, using a stepped 14 mm wide
-cantilever from neck to seat. Integrating curvature estimates socket
-rise and the sleeve displacement from seat rotation. It neglects local
-holes, idler and guide reactions, joint slip and load sharing.
+`fit.md` compares four gauges under one 60 N tendon load with the other
+stations unloaded. Model a 14 mm wide strip fixed at the idler screw
+circle. Apply the winding force and moment at the rail. At 69 GPa the
+80.3 g plate gives 0.019 mm seat rise, 0.217 mm sleeve movement from
+rotation and 45 MPa nominal bending stress. At 4.7625 mm the movement
+is already 0.252 mm against 0.25 mm guide play per face.
 
-At 69 GPa the metal estimate is 0.015 mm seat rise and 0.176 mm sleeve
-shift. At an assumed effective 1.8 GPa the print gives 0.385 and 5.58 mm.
-Reducing modulus by three for creep sensitivity triples both. These large
-deflections flag binding risk well before that movement can occur.
-Keep aluminium for the fit study. The 0.25 mm guide clearance is comparable
-to predicted metal deflection plus rail flex. Measure movement under
-asymmetric and combined pulls, check stress at the rib steps and slot
-ends and repeat after sustained preload before release.
+**Hold fabrication.** The 5 mm plate leaves only 0.033 mm in this
+screen. It excludes local holes, load sharing, rail and clamp flex and
+print creep. Measure alignment, binding and slip with one station loaded
+and with sustained combined loads. Verify sheet availability, cut quality,
+stock washer and spacer dimensions and the band before ordering.
 
 ## Above or below the elbow
 
-The default six adds an estimated 1.079 kg including its mount. The
-mid-stroke centre lies 137.4 mm aft on the roll axis. The estimate uses
+The default six adds an estimated 1.043 kg including its mount. The
+mid-stroke centre lies 139.1 mm aft on the roll axis. The estimate uses
 the 55 g servo, 5 g bearing, 10 g spring estimate, modeled metal volumes,
 70% solid PETG, bare FR4 and magnet densities, plus 150 g distributed
 like the assembly for adapters, electronics and wiring. Screw envelopes
@@ -202,11 +206,11 @@ approximate the threads. Reweigh and retune before powered operation.
 
 `fit.md` gives added inertia with other joints held. Translate only the
 bank from 90 mm above to 90 mm below, keeping the wrist and rods fixed.
-At 90° lift and 90° fold this cuts the shoulder contribution from 0.438
-to 0.232 kg·m². The elbow contribution stays near 0.032 kg·m² because
+At 90° lift and 90° fold this cuts the shoulder contribution from 0.424
+to 0.225 kg·m². The elbow contribution stays near 0.031 kg·m² because
 its radius hardly changes. At 90° lift and 150° fold the lower location
 raises pan inertia by about 0.023 kg·m². With the forearm horizontal,
-either placement adds about 1.45 N·m of rearward gravity moment at
+either placement adds about 1.42 N·m of rearward gravity moment at
 the elbow. Vertical placement changes that moment in tilted poses.
 
 Keep the bank above. At 45° flexion the lower nose intersects the upper
@@ -215,20 +219,18 @@ installation would need a new load path and routing to the roll axis.
 
 ## First fit test
 
-1. Print `test-nose`, `test-pcb`, `board-spacer`, `spring-seat`,
-   `rail-stop`, `slide`, `keeper`, `fork`, `idler` and one drum. Treat the
-   printed seat, cap and plate as fit gauges for metal parts. No top fixture
-   is required. Clamp only the base and align the template by the screw
-   and tongue holes. Leave the spring out.
-2. Check actual tube diameter against the nominal +0.24 mm diametral slide
-   clearance and +0.08 mm seat and cap sockets. Clean the lands together.
+1. Print `test-guide`, `test-pcb`, `tube-clamp`, `slide`, `keeper`, `fork`,
+   `idler` and one drum. Use the flat plate and one set of stock hardware.
+   Clamp only the base. Leave the spring out for the first motion check.
+2. Check actual rail diameter against the nominal +0.24 mm diametral slide
+   clearance and +0.08 mm printed socket allowance. Check both lands.
    Cycle through the 20 mm stroke. Check for binding and measure lateral
    movement. At 60 N the ideal cantilever calculation gives 0.02–0.09 mm
    at the sleeve centre if the tube is fixed at the socket lip, or
-   0.19–0.36 mm if fixed only at the base of the tube. These are sensitivity
+   0.20–0.38 mm if fixed only at the base of the tube. These are sensitivity
    cases using 69 GPa aluminium and a point load plus moment at the sleeve
    centre. Real socket compliance, guide reaction and joint slip are unknown.
-   Verify the metal socket fit and retention before relying on it.
+   Verify the printed socket fit and retention before relying on it.
 3. On the loose cartridge, drop the servo in from the keeper side before
    fitting the drum. Seat it against the line-side shoulder, with the
    spline near the rear. The C047 case has no projecting mounting ears.

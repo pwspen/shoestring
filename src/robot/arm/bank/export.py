@@ -76,8 +76,20 @@ def stack(fixed, l, station):
     return steps, colors
 
 
-def script(fixed, l, station):
-    steps, _ = stack(fixed, l, station)
+def script(model):
+    steps, _ = stack(model.fixed, model.layout, model.stations[0])
+    groups = {}
+    for body, material, color, density in model.cad_materials():
+        groups.setdefault((material, color, density), []).append(body)
+    for (material, color, density), bodies in groups.items():
+        params = {"name": material, "density_g_cm3": density, "color": color}
+        steps.append({"command": "material.create", "params": params})
+        steps.append(
+            {
+                "command": "material.assign",
+                "params": {"material": material, "bodies": bodies},
+            }
+        )
     steps.extend(
         [
             {"command": "view.isometric", "params": {}},
@@ -92,11 +104,11 @@ def mesh(solid):
     return trimesh.Trimesh(raw.vert_properties[:, :3], raw.tri_verts)
 
 
-def views(folder, l, fixed):
+def views(folder, model):
+    l, fixed = model.layout, model.fixed
     channels = [l.channel(i) for i in range(l.bank.count)]
     distinct = {m.pitch: m for m in channels}
-    mid = l.stroke / 2
-    station = list(cartridge(l, mid, l.turns / 2))
+    station = model.stations[0]
     files = []
 
     def save(name):
@@ -104,7 +116,7 @@ def views(folder, l, fixed):
         files.append(path)
         return path
 
-    save("bank.json").write_text(json.dumps(script(fixed, l, station), indent=1) + "\n")
+    save("bank.json").write_text(json.dumps(script(model), indent=1) + "\n")
     colors = {p.name: p.color for p in [*fixed, *station]}
 
     def insert(scene, name, part, index=None, pitch=None):
@@ -157,8 +169,8 @@ def views(folder, l, fixed):
         part.export(save(name + ".stl"))
 
     nose, retainer, pcb = fixed[:3]
-    stl("nose", nose.solid)
     if not l.parallel:
+        stl("nose", nose.solid)
         stl("flange-fit", next(p.solid for p in fixed if p.name == "Roll_flange"))
         stl("retainer", retainer.solid.rotate((180, 0, 0)))
     stl("board-template", pcb.solid)
@@ -177,11 +189,16 @@ def views(folder, l, fixed):
     # Same straight edge and rear datum on all three pieces for bench clamping.
     cut = box(8, -28, -1, 100, 50, l.bank.length * 1000 + 2)
     if l.parallel:
+        from robot.arm.bank.base import plate
         from robot.arm.bank.parallel import board
         from robot.arm.sheet import dxf
 
-        for name in ("Spring_seat", "Rail_stop", "Board_spacer"):
-            stl(name.lower().replace("_", "-"), solids[name])
+        stl("guide-frame", retainer.solid)
+        stl(
+            "tube-clamp",
+            next(p for p in fixed if p.name == "Tube_clamp").solid.rotate((180, 0, 0)),
+        )
+        save("nose.dxf").write_text(dxf(plate(l)))
         save("board.dxf").write_text(dxf(board(l)))
         # Section through both parallel axes exposes the nested rail, tie,
         # spring, stop shoulders and magnet seat in one view.
@@ -192,7 +209,7 @@ def views(folder, l, fixed):
             m = channels[0]
             travel, turns = m.stroke * fraction, m.turns * fraction
             parts = detailed(m, travel, turns, cartridge(m, travel, turns))
-            for part in (nose, pcb):
+            for part in fixed:
                 insert(view, part.name, part.solid ^ section)
             for name, part in parts.items():
                 if name in {
@@ -208,9 +225,11 @@ def views(folder, l, fixed):
                 if not shown.is_empty():
                     insert(view, name, shown)
             view.export(save("section-" + label + ".glb"))
-    nose, ring, pcb = frame(l, single=True)
-    stl("test-nose", nose.solid ^ cut)
-    if not l.parallel:
+    if l.parallel:
+        stl("test-guide", retainer.solid ^ cut)
+    else:
+        nose, ring, pcb = frame(l, single=True)
+        stl("test-nose", nose.solid ^ cut)
         stl("test-retainer", (ring.solid ^ cut).rotate((180, 0, 0)))
     stl("test-pcb", pcb.solid ^ cut)
     return files

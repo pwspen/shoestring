@@ -367,6 +367,24 @@ rear_plate = 0.114
 pcb = 0.122
 magnet = [0.008, 0.008]
 
+[bank.mount] # Six straight rails. Laser stock and printed interfaces, trial only.
+sheet = "al6061_5mm"
+gauges = ["al6061_1_8", "al6061_4mm", "al6061_3_16", "al6061_5mm"]
+diameter = 0.095
+outlet = 0.0345
+web = 0.0025
+ring_id = 0.069
+tongue_block = 0.015
+guide_top = 0.018
+socket_od = 0.0108
+socket_gap = 0.00008 # diametral, verify on test print
+clamp = [0.044, 0.064, 0.003, 0.017] # split neck OD, foot OD, foot depth, overlap
+slot = 0.0012
+tube_fit = 0.0001 # diametral before clamping
+pcb_radius = 0.052
+strip_width = 0.014 # assumed effective plate width for one loaded sector
+nut_tool = 0.012 # envelope for 7 mm socket, verify tool and reach
+
 [tripod] # Three-line wrist and three independent spring-open fingers, trial geometry
 tilt = 15 # degrees per axis, local screening range
 guide = 0.018 # fixed line exit behind the universal joint

@@ -8,7 +8,7 @@ The same saddle below the axis would overlap the upper-arm envelope by
 15.18 mm. Check connector access, belt support and the free length of
 this projecting plate before loading.
 
-The fork with drive weighs an estimated 755 g. The saddle reaches 185.1 mm
+The fork with drive weighs an estimated 754 g. The saddle reaches 185.1 mm
 above the pivot. The rotating [bank](bank.md) is bounded at 171 mm.
 The [balance](balance.md) remains essential even for unloaded holds.
 
@@ -16,12 +16,15 @@ The [balance](balance.md) remains essential even for unloaded holds.
 
 The rotating forearm tube runs from the base of the six-station bank
 at −90 mm to the wrist entrance at +496.6 mm. The tube bears on two
-0.95 mm radial journal sleeves in 6708 bearings (40 × 50 × 6 mm). Finish
-the bearing seats together in the two 6.35 mm tabbed fork plates. The
-centres are 6.675 and 37.325 mm forward of the elbow. The sleeves and
-inner races rotate with the tube. The mass estimate lumps each complete
-bearing on the fork. Prove journal bonding, axial retention, runout and
-the thin seat lands (1 mm minimum) before cutting the plates.
+0.95 mm thick, 6 mm wide wraps of steel shim stock in 6708 bearings
+(40 × 50 × 6 mm). Use laser through-cuts only in the two 6.35 mm tabbed
+fork plates. The Ø50 openings are centred 6.675 and 37.325 mm forward
+of the elbow. Use clearance holes with through-bolts and locknuts for the
+servo straps. Check bolt length, nut space and tool access on a mockup.
+The wraps and inner races rotate with the tube. The mass estimate lumps
+each complete bearing on the fork. Verify shim stock, seam, bonding,
+laser tolerance, axial retention, runout and the thin lands (1 mm minimum).
+If the laser fit fails, develop a separate stock or printed carrier.
 
 A 1 kg payload 150 mm beyond the wrist with a horizontal forearm adds
 6.39 N·m about the bearing midpoint. At 30.65 mm spacing this alone
@@ -73,6 +76,8 @@ project into the tube.
   Only 6.5 mm separates the servo case from the pinion flange. Check the
   spline projection, coupling and connectors before designing the carrier.
 - The default bank needs an annular 48T output with Ø40 clearance.
+  The printed pulley and spring carrier are provisional. Check tooth
+  strength, bearing support and torque transfer before selecting parts.
   Even with the bank hidden, keep that envelope for mass comparisons.
   For a bare-arm study only, set `[bank] enabled = false` and
   `[arm] roll_stub = true` to try the [B&B 48-3M09M6A8](https://www.bbman.com/catalog/product/48-3m09m6a8)
@@ -130,7 +135,7 @@ tapered upper-arm ears and omit the same stop hardware. The comparison keeps its
 | Fixed height above pivot (mm) | 185.1 | 153.6 | 212.1 |
 | Ear length × height (mm) | 125 × 134 | 93 × 165 | 93 × 165 |
 | Both moving ears (g) | 360 | 358 | 358 |
-| Fork assembly (g) | 755 | 749 | 749 |
+| Fork assembly (g) | 754 | 749 | 749 |
 | Drive to upper arm (mm) | 40.83 | 2.68 | 63.83 |
 | Drive to rod cross-sleeve (mm) | 5.80 | 3.30 | 18.67 |
 
@@ -139,7 +144,7 @@ the extra height above. The 523 mm wrist station stays put. A single
 676.6 mm tube starts 180 mm behind the pivot. The three rotating servos
 sit 150 mm behind it with outward Ø40 × 24 mm drum and support envelopes
 at 30 g each. The [benchmark](../BENCHMARK.md) counts these mockups in Rear and the
-six-station bank in Standard, giving 7.73 and 8.55 kg of moving mass respectively.
+six-station bank in Standard, giving 7.73 and 8.52 kg of moving mass respectively.
 The pack sweeps an 82.6 mm radius, reaching 199.6 mm above the pivot.
 The highest point of the complete sweep barely changes. The gain is in
 the fork and the space along the working side of the tube.

@@ -36,7 +36,7 @@ class CadTest(unittest.TestCase):
         bodies, hinges = cad.assembly(ARM)
         self.assertEqual(
             out["expect"]["bodies"],
-            sum(map(len, bodies.values())) + 2 + 3 + 24 * ARM.bank.count,
+            sum(map(len, bodies.values())) + 2 + 5 + 25 * ARM.bank.count,
         )
         # The plate and the lime floor cross, 1 m out from the base centre each way.
         floor = [
@@ -120,12 +120,15 @@ class CadTest(unittest.TestCase):
             if p["component"] == "forearm"
         )
         refs = move["bodies"]
-        self.assertEqual(len(set(refs)), 147)
+        self.assertEqual(len(set(refs)), 155)
         self.assertNotIn("Cover", refs)
         self.assertTrue(set(refs) <= set(members))
         for name in (
             "Board",
             "Nose",
+            "Guide_frame",
+            "Tube_clamp",
+            "Rail_nut (6)",
             "Clamp_band",
             "Rail_stop",
             "STS3215 (6)",

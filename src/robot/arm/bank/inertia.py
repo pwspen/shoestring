@@ -58,9 +58,8 @@ def components(model):
     if l.parallel:
         density.update(
             Nose=alu,
-            Spring_seat=alu,
-            Rail_stop=alu,
-            Board_spacer=plastic,
+            Guide_frame=plastic,
+            Tube_clamp=plastic,
         )
     result = []
     for station, part, angle in model.instances():

@@ -59,7 +59,7 @@ thin_nut = 0.0022  # DIN 439 jam nut
 washer = [0.009, 0.0008]
 clearance = 0.0045
 tap_drill = 0.0033
-lengths = [0.008, 0.01, 0.012, 0.016, 0.02, 0.025, 0.03, 0.035, 0.04, 0.045]
+lengths = [0.008, 0.01, 0.012, 0.016, 0.02, 0.025, 0.03, 0.035, 0.04, 0.045, 0.110]
 mass_per_metre = 0.0987
 head_mass = 0.001
 
@@ -150,6 +150,27 @@ outer = 0.0115  # across corners
 lengths = [0.02, 0.025, 0.03, 0.035, 0.04, 0.045, 0.05, 0.06, 0.07, 0.075, 0.08, 0.09, 0.1]
 material = "aluminium"
 
+# Provisional steel stock sizes for the bank. Verify availability and tolerances.
+[shims.bank_seat] # DIN 988
+bore = 0.011
+outer = 0.017
+thickness = 0.001
+
+[shims.bank_stop] # wide M4 washer
+bore = 0.0043
+outer = 0.012
+thickness = 0.001
+
+[shims.bank_spacer]
+bore = 0.0043
+outer = 0.007
+thickness = 0.002
+
+[shims.bank_band] # stainless swage band, installed envelope
+bore = 0.044
+outer = 0.0454
+thickness = 0.009
+
 [shims.s5]  # 5x10x0.5 steel; 10 mm outer touches a 625 inner race only
 bore = 0.005
 outer = 0.01
@@ -185,6 +206,13 @@ material = "aluminium"
 bend = false
 seat_undersize = 0.0002  # a bearing seat is cut this much under and reamed to size
 min_edge = 0.006  # hole edge to part edge
+
+[sheets.al6061_5mm] # flat bank plate, HOLD cut quality and stock
+thickness = 0.005
+material = "aluminium"
+bend = false
+seat_undersize = 0.0
+min_edge = 0.004
 
 [sheets.al6061_4mm]  # Metric shoulder discs. Confirm stock and tolerances before cutting.
 thickness = 0.004

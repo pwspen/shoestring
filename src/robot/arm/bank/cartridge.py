@@ -34,9 +34,7 @@ def cartridge(l: Layout, travel: float, turns: float, suffix=""):
     end, tip = l.rail_ends
     head, nut = l.tie_seats
     if l.parallel:
-        yield screw(
-            "Rail_tie", (u, v, head), nut - head, "m4", (0, 0, -1), tapped=True
-        ).place(l)
+        yield screw("Rail_tie", (u, v, head), l.tie_length, "m4", (0, 0, -1)).place(l)
     else:
         fastener = catalog.load().bolts["m4"]
         height_nut = fastener.nut[1] * 1000
@@ -129,19 +127,20 @@ def cartridge(l: Layout, travel: float, turns: float, suffix=""):
     z = l.station
     # One removable U fork, feet on the nose. The back strap clears the line.
     depth, width = FORK_HALF_DEPTH, FORK_HALF_WIDTH
-    ear = (2 * depth, 3, z + 16 - FRONT)
-    fork = Body("Fork", FRAME).box((x - depth, -width, FRONT), ear)
+    foot = l.fork_base if l.parallel else FRONT
+    ear = (2 * depth, 3, z + 16 - foot)
+    fork = Body("Fork", FRAME).box((x - depth, -width, foot), ear)
     fork.box((x, -width, z + 14), (depth, 2 * width, 2), "tie")
-    fork.box((x - depth, width - ear[1], FRONT), ear, "second ear")
+    fork.box((x - depth, width - ear[1], foot), ear, "second ear")
     fork.pin((x, -8, z), 2.6, 16, "axle", Y, True)
     for side in (-1, 1):
         y = 6.25 * side
-        fork.box((x - 3.25, y - 2.75, FRONT), (6.5, 5.5, 7), f"foot {side}")
-        fork.pin((x, y, FRONT - 1), 1.25, 8, f"pilot {side}", cut=True)
+        fork.box((x - 3.25, y - 2.75, foot), (6.5, 5.5, 7), f"foot {side}")
+        fork.pin((x, y, foot - 1), 1.25, 8, f"pilot {side}", cut=True)
         yield screw(
             "Foot_" + ("A" if side == 1 else "B"),
-            (x, y, 3.2),
-            8,
+            (x, y, l.foot_head if l.parallel else 3.2),
+            l.foot_screw if l.parallel else 8,
             axis=(0, 0, -1),
             tapped=True,
         )

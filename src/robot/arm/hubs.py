@@ -930,7 +930,14 @@ def _roll_mount(arm: Arm, L: Layout, rear: bool) -> Sheet:
         race = c.bearings["6708"]
         if race.bore <= 2 * L.outer or race.outer + 0.002 > 2 * min(w, b) + 1e-9:
             raise SpecError("thin roll bearing needs a journal and plate land")
-        holes = (Hole((0, 0), race.outer, "seat", "finish to 6708 bearing"),)
+        holes = (
+            Hole(
+                (0, 0),
+                race.outer,
+                "clearance",
+                "6708 laser opening HOLD fit and retention",
+            ),
+        )
     # The through-tube drive puts the case between the two bearings.
     supports_servo = not rear if arm.rear.active else rear
     if supports_servo:
@@ -940,8 +947,8 @@ def _roll_mount(arm: Arm, L: Layout, rear: bool) -> Sheet:
         holes += tuple(
             Hole(
                 (side * (width / 2 + g.edge), -base - dz),
-                c.bolts["m4"].tap_drill,
-                "tap",
+                c.bolts["m4"].clearance if arm.hollow else c.bolts["m4"].tap_drill,
+                "clearance" if arm.hollow else "tap",
                 "M4 servo saddle",
             )
             for side in (-1, 1)
@@ -967,7 +974,7 @@ def _roll_mount(arm: Arm, L: Layout, rear: bool) -> Sheet:
             (-w, -a),
         ),
         holes=holes,
-        note="HOLD trial tabs, verify bearing seat and retention"
+        note="HOLD through-cuts only, verify bearing fit and retention"
         if arm.hollow
         else "HOLD trial tabs, tap M4, shaft hole clearance only",
     )
@@ -1238,7 +1245,13 @@ def _roll_fixed(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> 
                 ]
             ),
             Item("STS3215 C047 12 V", 1, "fork roll"),
-            Item("M4 × 45 screw and contact pad HOLD", 4, "roll servo straps"),
+            Item(
+                "M4 × 55 through-bolt, locknut and pad HOLD"
+                if arm.hollow
+                else "M4 × 45 screw and contact pad HOLD",
+                4,
+                "roll servo straps",
+            ),
             Item(
                 f"B&B HTD {stock.belt[2] * 1000:g}-{stock.belt[0] * 1000:g}M-{belt_width * 1000:02g} HOLD",
                 1,
@@ -1313,10 +1326,9 @@ def _rear_rotor(arm: Arm, L: Layout) -> list[Solid]:
 
 
 def _hollow_rotor(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]):
-    """Bonded thin journals. Reserve a running fit under the input pulley."""
+    """Wrapped shim stock at the bearings, provisionally printed drive carrier."""
     c = cat.load()
     race, stock = c.bearings["6708"], c.roll
-    alu = _density(arm, "aluminium")
     for i, x in enumerate(L.axle_x):
         solids.append(
             Solid(
@@ -1325,8 +1337,8 @@ def _hollow_rotor(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]):
                 (race.bore / 2, L.outer, race.width),
                 (x, 0, 0),
                 "x",
-                "aluminium",
-                alu,
+                "steel",
+                _density(arm, "steel"),
             )
         )
     face = arm.arm.roll_face
@@ -1355,24 +1367,26 @@ def _hollow_rotor(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]):
             stock.pack_mass,
         ),
     ):
-        ring = Solid(name, "tube", (r, inner, d), (x, 0, 0), "x", "aluminium", alu)
+        # Fit envelopes with the catalog mass allowance, not fabrication models.
+        material = "petg" if name == "driven" else "steel"
+        ring = Solid(name, "tube", (r, inner, d), (x, 0, 0), "x", material, 1)
         solids.append(with_mass(ring, mass))
     items.extend(
         [
             Item(
-                "bonded thin journal HOLD",
+                f"wrapped steel shim {(race.bore / 2 - L.outer) * 1000:g} × {race.width * 1000:g} mm HOLD",
                 2,
-                "tube to 6708, check fit and axial retention",
+                "tube to 6708, verify shim stock, seam, bonding and retention",
             ),
             Item(
                 f"annular {round(math.tau * pitch / stock.belt[0])}T pulley HOLD",
                 1,
-                "verify tooth root and running support",
+                "printed fit envelope, verify teeth, material and running support",
             ),
             Item(
                 "annular spring cassette and angle sensor HOLD",
                 1,
-                "torque transfer to tube",
+                "stock spring and printed carrier interface unresolved",
             ),
         ]
     )

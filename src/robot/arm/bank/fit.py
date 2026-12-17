@@ -19,8 +19,6 @@ FORK_HALF_WIDTH = 6.5
 RING = 4
 BOARD = 1.6
 PAD = 2
-GUIDE_RADIUS = 9.4
-GUIDE = 15
 
 
 def box(x, y, z, dx, dy, dz):
@@ -102,16 +100,17 @@ def limits(l):
     else:
         bottom = l.magnet(span) - l.bank.magnet[1] * 500
         corner, size = l.tongue(bottom, l.slider(0))
+        origin, extent = l.guide_box
         shapes.update(
             {
                 "stalk": box(*corner, *size),
-                "guide": pin(l.stalk, l.tip_v, -l.station, GUIDE_RADIUS, GUIDE),
+                "guide": box(*origin, *extent),
                 "rail cap": pin(
                     u,
                     v,
                     l.slider(0) + SLEEVE,
                     6,
-                    l.tie_seats[1] + 2 - l.slider(0) - SLEEVE,
+                    l.tie_length - l.station - l.slider(0) - SLEEVE,
                 ),
             }
         )
@@ -194,9 +193,9 @@ def gaps(l: Layout, roll=0, local=None):
                 "guide to saddle": shapes["front wall"].bounding_box()[2]
                 - shapes["guide"].bounding_box()[5],
                 "minimum guide engagement": shapes["guide"].bounding_box()[5]
-                - max(0, l.station + l.magnet(0) - b.magnet[1] * 500),
+                - max(l.plate_top, l.station + l.magnet(0) - b.magnet[1] * 500),
                 "guide to seat": math.dist(l.tip_xy, l.point(l.u, l.v, 0)[:2])
-                - GUIDE_RADIUS
+                - l.bank.mount.tongue_block * 500
                 - SEAT_RADIUS,
             }
         )

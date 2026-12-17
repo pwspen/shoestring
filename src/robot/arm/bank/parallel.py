@@ -5,7 +5,9 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
+from robot.arm import catalog
 from robot.arm.bank.layout import Layout
+from robot.arm.bank.pocket import SLEEVE
 from robot.arm.spec import SpecError
 
 
@@ -52,7 +54,35 @@ class Parallel(Layout):
 
     @property
     def rail_ends(self):
-        return self.seat - 6, self.tie_seats[1] - 7
+        return self.plate_top - self.station, self.slider(0) + SLEEVE
+
+    @property
+    def plate_top(self):
+        return catalog.load().sheets[self.bank.mount.sheet].thickness * 1000
+
+    @property
+    def fork_base(self):
+        return self.plate_top + self.bank.mount.web * 1000
+
+    @property
+    def guide_box(self):
+        d = self.bank.mount.tongue_block * 1000
+        return (
+            self.stalk - d / 2,
+            self.tip_v - d / 2,
+            self.plate_top - self.station,
+        ), (d, d, self.bank.mount.guide_top * 1000 - self.plate_top)
+
+    @property
+    def foot_head(self):
+        return -1000 * self.bank.mount.clamp[2]
+
+    @property
+    def foot_screw(self):
+        bolt = catalog.load().bolts["m3"]
+        return 1000 * catalog.pick(
+            bolt.lengths, (self.fork_base - self.foot_head) / 1000 + 1.5 * bolt.diameter
+        )
 
     def point(self, u, v, w):
         return (self.origin + v, -u, self.station + w)
@@ -62,12 +92,24 @@ class Parallel(Layout):
 
     @property
     def tie_seats(self):
-        head = self.along(self.u, 1.5)
-        return head, head + 110
+        c = catalog.load()
+        shoulder = self.rail_ends[1] + self.station
+        shoulder += sum(
+            c.shims[name].thickness * 1000 for name in ("bank_stop", "bank_spacer")
+        )
+        return -self.station, shoulder - self.station
+
+    @property
+    def tie_length(self):
+        bolt = catalog.load().bolts["m4"]
+        head, nut = self.tie_seats
+        return 1000 * catalog.pick(
+            bolt.lengths, (nut - head) / 1000 + bolt.nyloc + 2 * bolt.pitch
+        )
 
     @property
     def board_bolt(self):
-        return (51, 0)
+        return self.bank.mount.pcb_radius * 1000, 0
 
     def contacts(self, travel, turns):
         """External common tangent. Groove walk is along the two parallel axes."""
@@ -156,7 +198,7 @@ def solve(arm):
 
 
 def board(l):
-    """Only the FR4 is planar. Leave clearance around all four tongue corners."""
+    """Leave clearance around all four tongue corners."""
     from robot.arm.bank.bodies import spin
     from robot.arm.bank.fit import BOARD
     from robot.arm.bank.frame import nose_radius
@@ -178,46 +220,49 @@ def board(l):
 
 
 def frame(l):
-    from robot.arm.bank.base import band, base
-    from robot.arm.bank.bodies import Body
+    from robot.arm.bank import base
     from robot.arm.bank.fit import BOARD
-    from robot.arm.bank.frame import BOARD_COLOR
+    from robot.arm.bank.frame import BOARD_COLOR, METAL
 
-    pcb = board(l)
-    z = l.bank.pcb * 1000 - BOARD / 2
-    body = Body(pcb.name, BOARD_COLOR).pin((0, 0, z), pcb.disc * 500, BOARD)
-    for i, h in enumerate(pcb.holes):
-        x, y = (v * 1000 for v in h.at)
-        body.pin((x, y, z - 1), h.diameter * 500, BOARD + 2, f"hole {i}", cut=True)
-    return [base(l), band(), body]
+    return [
+        base.blank(base.plate(l), METAL, 0),
+        base.guides(l),
+        base.blank(board(l), BOARD_COLOR, l.bank.pcb * 1000 - BOARD / 2),
+        *base.collar(l),
+    ]
 
 
 def seats(l):
-    """Each tube and its two stops are clamped by a through tie."""
+    """Stock steel seat, stop washer, spacer and locknut. No custom caps."""
     from robot.arm.bank.bodies import Body
-    from robot.arm.bank.fit import BOARD, SLEEVE
-    from robot.arm.bank.frame import FRAME, METAL, SEAT_RADIUS
+    from robot.arm.bank.frame import METAL
 
-    b = l.bank
-    u, v = l.u, l.v
-    bore = l.rail_diameter / 2 + 0.04
-    base = l.along(u, 5)
-    seat = Body("Spring_seat", METAL).pin((u, v, base), SEAT_RADIUS, l.seat - base)
-    seat.pin((u, v, base - 1.5), 6.95, 1.5, "register")
-    seat.pin((u, v, l.seat), 5.4, l.relaxed - l.stroke, "stop")
-    seat.pin((u, v, l.rail_ends[0]), bore, l.relaxed + 10, "socket", cut=True)
-    seat.pin((u, v, base - 2), 2.25, 6, "tie", cut=True)
-    yield seat.place(l)
-    end = l.slider(0) + SLEEVE
-    rim = l.tie_seats[1] + 2
-    stop = Body("Rail_stop", METAL).pin((u, v, end), 6, rim - end)
-    stop.pin((u, v, end - 1), bore, l.rail_ends[1] - end + 1, "socket", cut=True)
-    stop.pin((u, v, end - 1), 1.65, l.tie_seats[1] - end + 3, "tap M4", cut=True)
-    yield stop.place(l)
-
-    z = b.pcb * 1000 + BOARD / 2
+    c = catalog.load()
+    x, y, _ = l.point(l.u, l.v, 0)
+    for name, key, z in (
+        (
+            "Spring_seat",
+            "bank_seat",
+            l.seat + l.station - c.shims["bank_seat"].thickness * 1000,
+        ),
+        ("Rail_stop", "bank_stop", l.rail_ends[1] + l.station),
+        (
+            "Rail_spacer",
+            "bank_spacer",
+            l.rail_ends[1] + l.station + c.shims["bank_stop"].thickness * 1000,
+        ),
+    ):
+        ring = c.shims[key]
+        height = ring.thickness * 1000
+        yield (
+            Body(name, METAL)
+            .pin((x, y, z), ring.outer * 500, height)
+            .pin((x, y, z - 1), ring.bore * 500, height + 2, "bore", cut=True)
+        )
+    m4 = c.bolts["m4"]
+    z = l.tie_seats[1] + l.station
     yield (
-        Body("Board_spacer", FRAME)
-        .pin((*l.board_bolt, z), 4, -z)
-        .pin((*l.board_bolt, z - 1), 1.7, 8, "bore", cut=True)
+        Body("Rail_nut", METAL)
+        .pin((x, y, z), m4.nut[0] * 1000 / math.sqrt(3), m4.nyloc * 1000)
+        .pin((x, y, z - 1), m4.diameter * 500, m4.nyloc * 1000 + 2, "thread", cut=True)
     )

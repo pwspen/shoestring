@@ -66,7 +66,20 @@ class BankModel:
                 if name in masses
                 else 1e-9
             )
-            yield name, part.color, round(density, 9)
+            density = round(density, 9)
+            label = part.color
+            if self.layout.parallel:
+                label = {
+                    "Nose": "laser-cut aluminium",
+                    "Guide_frame": "printed PETG",
+                    "Tube_clamp": "printed PETG",
+                    "Rail": "stock aluminium tube",
+                    "Spring_seat": "steel washer",
+                    "Rail_stop": "steel washer",
+                    "Rail_spacer": "steel spacer",
+                    "Rail_nut": "steel locknut",
+                }.get(part.name, label)
+            yield name, f"bank {label} {density}", part.color, density
 
     def cad(self, origin_mm):
         from robot.arm.bank.export import stack

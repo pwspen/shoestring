@@ -259,8 +259,7 @@ def script(arm: Arm, *, three_finger=False) -> dict:
         bank = arm.bank_model
         commands, _ = bank.cad(_mm(origins["forearm"]))
         steps.extend(commands)
-        for body, color, density in bank.cad_materials():
-            material = f"bank {color} {density}"
+        for body, material, color, density in bank.cad_materials():
             materials[material] = (color, density)
             assigned["forearm"].append((body, material))
         volume += bank.volume_mm3 / MM**3
@@ -381,6 +380,13 @@ def bom(arm: Arm) -> str:
                 (
                     f"**HOLD rear tendon bank.** {b.count} STS3215 stations, Ø{b.diameter * MM:g} × {b.length * MM:g} mm. "
                     f"Drum pitches in order (mm) {diameters}. Trial only, {b.count} × Lee Spring {catalog.load().bank_spring.part}."
+                ),
+                *(
+                    [
+                        f"Fit pack only. Laser cut one flat {b.mount.sheet} nose.dxf with through holes. Print guide-frame.stl and tube-clamp.stl. Check the band, stock washers, spacer and locknut against fit.md."
+                    ]
+                    if arm.hollow
+                    else []
                 ),
                 "Mid-stroke mass and inertia included in the forearm. See the bank fit report for trial fasteners. Verify the tube clamp, annular drive and tendon routing before ordering. Excluded from purchase quantities. See hardware/bank.md.",
                 "",

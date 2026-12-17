@@ -69,6 +69,9 @@ def generate(arm, root, diameters: list[float] | None = None):
     b = l.bank
     fixed = arm.bank_model.fixed
     removal = check.removal(l, fixed)
+    if l.parallel:
+        tool_gap = check.access(l, fixed)
+        bore_length = check.passage(arm)
     for d in sorted({*b.pitch_range, *b.pitches}):
         layout = replace(l, pitch=d)
         try:
@@ -81,7 +84,7 @@ def generate(arm, root, diameters: list[float] | None = None):
         f"{b.count}x-" + "-".join(export.pitch_label(p) for p in b.pitches)
     )
     folder.mkdir(parents=True, exist_ok=True)
-    files = export.views(folder, l, fixed)
+    files = export.views(folder, arm.bank_model)
     compare = folder / "angles.csv"
     with compare.open("w", newline="") as out:
         writer = csv.writer(out)
@@ -193,11 +196,11 @@ def generate(arm, root, diameters: list[float] | None = None):
         "",
         "## Trial fasteners, verify fit before purchase",
         "",
-        f"- {2 * b.count} M3 × 12 keeper, {2 * b.count} M3 × 8 idler feet, {b.count} M3 × {6 if l.parallel else 8} board",
-        f"- {b.count} M4 × 110 rail ties into individual tapped caps"
+        f"- {2 * b.count} M3 × 12 keeper, {2 * b.count} M3 × {l.foot_screw if l.parallel else 8:g} idler feet, {b.count} M3 × {6 if l.parallel else 8} board",
+        f"- {b.count} M4 × {l.tie_length:g} through ties with wide stop washers, stock spacers and nylon-insert locknuts"
         if l.parallel
         else f"- {b.count} M4 rail ties cut to {l.tie_seats[1] - l.tie_seats[0] + 4.6:.2f} mm under head with standard nuts",
-        "- Slotted tube socket and stainless clamp band HOLD"
+        "- Printed split tube adapter and stainless band HOLD"
         if l.parallel
         else f"- {b.count} M4 × 10 nose to flange, four M4 × 50 flange to hub",
         "",
@@ -207,7 +210,10 @@ def generate(arm, root, diameters: list[float] | None = None):
         "",
         *(
             [
-                f"Ø34 mm gauge clear over {check.passage(arm) * 1000:g} mm from outlet to wrist entrance at all roll angles.",
+                f"Ø34 mm gauge clear over {bore_length * 1000:g} mm from outlet to wrist entrance at all roll angles.",
+                f"Minimum off-arm tool gap {tool_gap:.2f} mm using a Ø{b.mount.nut_tool * 1000:g} socket and head-width drivers.",
+                "",
+                *base.fabrication(l),
                 "",
                 *base.report(l),
             ]

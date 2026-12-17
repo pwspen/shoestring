@@ -99,10 +99,14 @@ class RollTest(unittest.TestCase):
         rotor = {s.name: s for s in parts.primitives(bodies["forearm"])}
         fixed = {s.name: s for s in bodies["elbow_hub"]}
         tube = rotor["tube"]
+        self.assertEqual(rotor["socket_driven"].material, "petg")
+        self.assertEqual(rotor["socket_spring_pack"].material, "steel")
         for i, plate in enumerate(("back", "front")):
             journal = rotor[f"socket_journal{i}"]
             bearing = fixed[f"fork_roll_race{i}"]
             mount = fixed["fork_roll_" + plate]
+            self.assertEqual(journal.material, "steel")
+            self.assertTrue(all(h.kind == "clearance" for h in mount.sheet.sheet.holes))
             self.assertAlmostEqual(journal.at[0], bearing.at[0])
             self.assertAlmostEqual(bearing.at[0], mount.at[0])
             self.assertAlmostEqual(journal.size[1], tube.size[0])

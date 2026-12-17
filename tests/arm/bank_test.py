@@ -1,4 +1,5 @@
 import csv
+import itertools
 import json
 import math
 import tempfile
@@ -11,7 +12,7 @@ import numpy as np
 import trimesh
 
 from robot.arm import clearance, mesh, metrics, parts, spec
-from robot.arm.bank import check, fit, frame, inertia
+from robot.arm.bank import base, check, fit, frame, inertia
 from robot.arm.bank.__main__ import calibration, generate
 from robot.arm.bank.cartridge import cartridge
 from robot.arm.bank.layout import Layout
@@ -49,7 +50,7 @@ class BankTest(unittest.TestCase):
         self.assertTrue(l.parallel)
         self.assertEqual(self.selected.roll, -90)
         self.assertEqual(l.angle, 0)
-        self.assertEqual(l.rail_ends[1] - l.rail_ends[0], 97.5)
+        self.assertAlmostEqual(l.rail_ends[1] - l.rail_ends[0], 94.8)
         legacy, trials = fit.solve(variant(parallel_counts=()))
         self.assertEqual({t.roll for t in trials}, {0, 90, -90})
         for t in trials:
@@ -74,34 +75,65 @@ class BankTest(unittest.TestCase):
                 self.assertEqual(pitch, channel.pitch)
                 self.assertEqual(shared(channel), expected)
         self.assertGreater(check.removal(l, frame.frame(l)), 0.6)
-        plate, band, pcb = frame.frame(l)
-        self.assertEqual(plate.solid.min_gap(band.solid, 1), 0)
+        plate, guide, pcb, collar, band = frame.frame(l)
+        self.assertEqual(collar.solid.min_gap(band.solid, 1), 0)
         self.assertLess(pcb.solid.bounding_box()[5], 0)
-        self.assertEqual(
-            {p.name for p in frame.frame(l)}, {"Nose", "Board", "Clamp_band"}
+        self.assertEqual(guide.name, "Guide_frame")
+        self.assertEqual(plate.solid.min_gap(guide.solid, 1), 0)
+        self.assertEqual(plate.solid.min_gap(collar.solid, 1), 0)
+
+    def test_plate_is_through_cut_and_frame_is_one_print(self):
+        l = self.selected.layout
+        plate, guide, pcb, *_ = frame.frame(l)
+        sheet = base.plate(l)
+        self.assertAlmostEqual(
+            plate.solid.volume() * 1e-9, sheet.area * sheet.thickness, delta=3e-8
         )
+        self.assertEqual(len(sheet.holes), 1 + 3 * l.bank.count)
+        self.assertEqual(len(plate.steps), 1 + len(sheet.holes))
+        for step, hole in zip(plate.steps[1:], sheet.holes, strict=True):
+            self.assertEqual(step["command"], "solid.cylinder")
+            cut = step["params"]
+            self.assertEqual(cut["operation"], "cut")
+            np.testing.assert_allclose(cut["base"][:2], np.multiply(hole.at, 1000))
+            self.assertAlmostEqual(cut["radius"], hole.diameter * 500)
+            self.assertLess(cut["base"][2], 0)
+            self.assertGreater(cut["base"][2] + cut["height"], l.plate_top)
+        self.assertEqual(len(guide.solid.decompose()), 1)
+        self.assertAlmostEqual(guide.solid.min_gap(pcb.solid, 1), 0)
+        self.assertGreaterEqual(check.access(l, frame.frame(l)), 1)
+        oversized = replace(
+            l,
+            arm=replace(
+                l.arm, bank=replace(l.bank, mount=replace(l.bank.mount, nut_tool=0.02))
+            ),
+        )
+        with self.assertRaisesRegex(spec.SpecError, "fastener access"):
+            check.access(oversized, frame.frame(l))
 
     def test_single_rail_needs_neither_gauge_nor_board(self):
         l = self.selected.layout
-        plate, _, pcb = frame.frame(l)
+        plate, guide, pcb, *_ = frame.frame(l)
         for travel in (0, 10, 20):
             bodies = {part.name: part.solid for part in cartridge(l, travel, 0)}
             for lower, upper in (
-                ("Spring_seat", "Rail"),
+                ("Rail_spacer", "Rail_nut"),
+                ("Rail_spacer", "Rail_stop"),
                 ("Rail", "Rail_stop"),
-                ("Rail_stop", "Rail_tie"),
+                ("Rail_nut", "Rail_tie"),
             ):
                 self.assertAlmostEqual(
                     bodies[lower].min_gap(bodies[upper], 1), 0, places=5
                 )
-            self.assertAlmostEqual(
-                plate.solid.min_gap(bodies["Spring_seat"], 1), 0, places=5
-            )
+            self.assertAlmostEqual(plate.solid.min_gap(bodies["Rail"], 1), 0, places=5)
             self.assertNotIn("Post_guide", bodies)
             self.assertNotIn("Cable_space", bodies)
+            self.assertAlmostEqual(guide.solid.min_gap(bodies["Spring_seat"], 1), 0)
+            self.assertGreater(bodies["Rail"].min_gap(guide.solid, 1), 0.03)
+            bodies["socket"] = guide.solid
             for stop, distance, direction in (
                 ("Rail_stop", travel, 1),
-                ("Spring_seat", l.stroke - travel, -1),
+                ("socket", l.stroke - travel, -1),
             ):
                 moved = bodies["Slide"].translate((0, 0, distance * direction))
                 self.assertAlmostEqual(moved.min_gap(bodies[stop], 1), 0)
@@ -119,8 +151,11 @@ class BankTest(unittest.TestCase):
                 self.assertAlmostEqual(
                     np.mean(bodies["Hall"].bounding_box()[2::3]), l.hall_z
                 )
-        # The nut is replaced by a threaded cap on every tube.
-        self.assertNotIn("Rail_nut", bodies)
+        self.assertGreaterEqual(
+            bodies["Rail_tie"].bounding_box()[5] - bodies["Rail_nut"].bounding_box()[5],
+            1.4,
+        )
+        self.assertNotIn("Board_spacer", bodies)
 
     def test_parallel_fit_pack(self):
         from robot.arm.bank.parallel import board, seat_gap
@@ -131,6 +166,17 @@ class BankTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             archive = generate(ARM, Path(tmp))
             with ZipFile(archive) as files:
+                commands = json.loads(files.read("bank.json"))["commands"]
+                assigned = {
+                    name: command["params"]["material"]
+                    for command in commands
+                    if command["command"] == "material.assign"
+                    for name in command["params"]["bodies"]
+                }
+                self.assertIn("laser-cut aluminium", assigned["Nose"])
+                for name in ("Guide_frame", "Tube_clamp"):
+                    self.assertIn("printed PETG", assigned[name])
+                self.assertIn("steel washer", assigned["Rail_stop"])
                 dxf = files.read("board.dxf")
                 self.assertEqual(dxf.count(b"CIRCLE"), 1 + len(board(l).holes))
                 self.assertEqual(len(board(l).holes), 1 + 2 * l.bank.count)
@@ -139,15 +185,19 @@ class BankTest(unittest.TestCase):
                     "post-guide.stl",
                     "flange-fit.stl",
                     "without-ring.glb",
-                    "nose.dxf",
+                    "spring-seat.stl",
+                    "rail-stop.stl",
+                    "board-spacer.stl",
+                    "nose.stl",
                 ):
                     self.assertNotIn(removed, files.namelist())
-                for part in (
-                    "spring-seat",
-                    "rail-stop",
-                    "board-spacer",
-                ):
-                    self.assertIn(part + ".stl", files.namelist())
+                for name in ("guide-frame.stl", "tube-clamp.stl", "test-guide.stl"):
+                    self.assertIn(name, files.namelist())
+                from robot.arm.sheet import dxf as sheet_dxf
+
+                self.assertEqual(
+                    files.read("nose.dxf").decode(), sheet_dxf(base.plate(l))
+                )
                 report = files.read("fit.md").decode()
                 self.assertIn("Ø167 × 135", report)
                 self.assertIn("individually tied rails", report)
@@ -178,7 +228,7 @@ class BankTest(unittest.TestCase):
         l = self.selected.layout.channel(0)
         row = calibration(l)
         self.assertAlmostEqual(row["relaxed_start_seat_flex_mm"], 0.092, places=3)
-        self.assertAlmostEqual(row["relaxed_start_base_flex_mm"], 0.356, places=3)
+        self.assertAlmostEqual(row["relaxed_start_base_flex_mm"], 0.379, places=3)
         for travel, state in ((0, "relaxed"), (l.stroke, "loaded")):
             start, touch, *_ = l.path(travel, 0)
             line = np.subtract(start, touch)
@@ -255,7 +305,7 @@ class BankTest(unittest.TestCase):
 
     def test_pocket_and_torque_key(self):
         l = self.selected.layout
-        nose, _, pcb = frame.frame(l)
+        _, nose, pcb, *_ = frame.frame(l)
         for travel in (0, l.stroke / 2, l.stroke):
             pieces = {p.name: p.solid for p in cartridge(l, travel, 0)}
             slide = pieces["Slide"]
@@ -311,16 +361,18 @@ class BankTest(unittest.TestCase):
         self.assertTrue(all(s.name != "socket_shaft" for s in rotor))
 
     def test_asymmetric_base_screen(self):
-        from robot.arm.bank import base
-
-        alu, printed, creep = base.comparison(self.selected.layout)
+        trials = list(base.comparison(self.selected.layout))
         gap = ARM.bank.guide_gap * 1000
-        self.assertLess(alu[5], gap)
-        self.assertLess(printed[2], alu[2])
-        self.assertGreater(printed[5], gap)
-        self.assertGreater(creep[5], printed[5])
+        self.assertGreater(len(trials), 1)
+        self.assertEqual(
+            min((t for t in trials if t[4] < gap), key=lambda t: t[2])[0],
+            ARM.bank.mount.sheet,
+        )
+        for thin, thick in itertools.pairwise(trials):
+            self.assertLess(thin[2], thick[2])
+            self.assertGreater(thin[4], thick[4])
         nose = next(p for p in ARM.bank_model.components if p.name == "Bank Nose")
-        self.assertAlmostEqual(nose.mass * 1000, alu[2], places=3)
+        self.assertAlmostEqual(nose.mass * 1000, trials[-1][2], delta=0.1)
 
     def test_load_path_and_alternate_position(self):
         model = ARM.bank_model
@@ -350,7 +402,7 @@ class BankTest(unittest.TestCase):
             (tube ^ low.translate(ARM.links["upper_arm"].end)).volume(), 1e-7
         )
         result = inertia.estimate(model)
-        self.assertAlmostEqual(result.mass, 1.079, delta=0.005)
+        self.assertAlmostEqual(result.mass, 1.043, delta=0.005)
         high = result.added(ARM, 90, 90)
         low = result.added(ARM, 90, 90, below=True)
         self.assertAlmostEqual(high[2], low[2], delta=0.0001)
@@ -367,9 +419,9 @@ class BankTest(unittest.TestCase):
         loaded = metrics.Assembly(ARM)
         bare = metrics.Assembly(variant(enabled=False))
         bank = inertia.estimate(ARM.bank_model)
-        np.testing.assert_allclose(bank.center, [-0.137362, 0, 0], atol=1e-6)
+        np.testing.assert_allclose(bank.center, [-0.139097, 0, 0], atol=1e-6)
         np.testing.assert_allclose(
-            bank.tensor, np.diag([0.00277822, 0.00277228, 0.00277239]), atol=1e-7
+            bank.tensor, np.diag([0.00268156, 0.00262386, 0.00262390]), atol=1e-7
         )
         for field in ("moving", "total", "swing", "distal"):
             self.assertAlmostEqual(

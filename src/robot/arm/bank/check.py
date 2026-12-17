@@ -7,7 +7,7 @@ import numpy as np
 
 from robot.arm import clearance, mesh, parts
 from robot.arm.bank.cartridge import cartridge
-from robot.arm.bank.frame import FRONT, taper
+from robot.arm.bank.frame import taper
 from robot.arm.bank.layout import Layout
 from robot.arm.spec import SpecError
 
@@ -45,7 +45,7 @@ def passage(arm, diameter=0.034):
     for part in parts.solids(arm, fork):
         check(part.name, mesh._solid(part), raised)
     # A circular check is also independent of the station azimuth.
-    bore = plug.translate((0, 0, -length + FRONT / 1000))
+    bore = plug.translate((0, 0, -length + model.layout.plate_top / 1000))
     for _, part, _ in model.instances():
         if part.name != "Outlet":
             check(part.name, part.solid.scale(0.001), bore)
@@ -67,6 +67,45 @@ def installation(l: Layout):
         "folded frame": min(v for k, v in fold.items() if "bank" in k),
         "balance": min(v for k, v in balance.items() if "bank" in k),
     }
+
+
+def access(l, fixed):
+    """Straight tool entry off the arm, using swept envelopes for moving parts."""
+    from robot.arm.bank import fit
+
+    depth = l.bank.length * 1000
+    x, y, z = l.point(l.u, l.v, l.tie_seats[1])
+    socket = fit.pin(x, y, z, l.bank.mount.nut_tool * 500, depth)
+    bounds = {key: l.place(shape) for key, shape in fit.limits(l).items()}
+    gap = min(
+        socket.min_gap(shape.rotate((0, 0, i * l.step)), depth)
+        for i in range(l.bank.count)
+        for name, shape in bounds.items()
+        if i or name != "rail cap"
+    )
+    # Allow a straight hex driver as wide as each head. Check with the PCB
+    # present, including adjacent stations and the external clamp band.
+    station = list(cartridge(l, l.stroke, 0))
+    tools = [
+        p for p in station if p.name in {"Foot_A", "Foot_B", "Rail_tie", "PCB_bolt"}
+    ]
+    obstacles = [(p, 0, p.solid) for p in fixed]
+    obstacles.extend(
+        (p, i, p.solid.rotate((0, 0, i * l.step)))
+        for i in range(l.bank.count)
+        for p in station
+    )
+    for p in tools:
+        xmin, ymin, z, xmax, ymax, _ = p.solid.bounding_box()
+        tool = fit.pin(
+            (xmin + xmax) / 2, (ymin + ymax) / 2, z - depth, (xmax - xmin) / 2, depth
+        )
+        for other, i, solid in obstacles:
+            if i or other is not p:
+                gap = min(gap, tool.min_gap(solid, gap))
+    if gap < 0.1:
+        raise SpecError("fastener access blocked at the plate or rail locknut")
+    return gap
 
 
 def check_solids(l, fixed):

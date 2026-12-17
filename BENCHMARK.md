@@ -312,6 +312,13 @@ even peak limits. These rows describe demand, not demonstrated payloads.
 
 ## Mass, reach and inertia
 
+[Explore all modeled parts](src/robot/dashboard/parts.html) by assembly or individual
+solid. Open the file locally or follow **Arm mass and inertia** on the dashboard.
+The chart ranks the top five parts by share of total mass and each joint’s
+empty, extended inertia. Fixed parts add mass and zero joint inertia.
+
+![Largest part contributions for Standard and Rear](hardware/contributions.svg)
+
 Masses are from CAD or URDF and differ from catalogue weights. X is the
 extended fingertip position from the base origin, not a maximum reach rating.
 Pan includes the turret. Beyond turret includes our crank and rods. Elbow

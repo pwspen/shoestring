@@ -36,7 +36,7 @@ git ls-files -z -- src/robot/__init__.py src/robot/arm BENCHMARK.md |
     git checkout-index --prefix="$snapshot/" --stdin -z
 PYTHONPATH="$snapshot/src" uv run --frozen python -m robot.arm.benchmark "$snapshot/BENCHMARK.md"
 cd "$snapshot"
-set -- BENCHMARK.md hardware/workspace-*.svg
+set -- BENCHMARK.md hardware/workspace-*.svg hardware/contributions.svg src/robot/dashboard/parts.html
 cd - >/dev/null
 for file do
     if git show ":$file" 2>/dev/null | cmp -s - "$snapshot/$file"; then

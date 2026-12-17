@@ -80,6 +80,8 @@ class BenchmarkTest(unittest.TestCase):
                     "src/robot/arm",
                     "BENCHMARK.md",
                     "hardware/workspace-*.svg",
+                    "hardware/contributions.svg",
+                    "src/robot/dashboard/parts.html",
                 ],
                 check=False,
             ).returncode

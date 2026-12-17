@@ -71,6 +71,10 @@ class Page:
             def do_GET(self) -> None:
                 if self.path == "/":
                     self._send(SHELL, "text/html; charset=utf-8")
+                elif self.path == "/parts.html":
+                    self._send(
+                        (HERE / "parts.html").read_bytes(), "text/html; charset=utf-8"
+                    )
                 elif self.path == "/dashboard.js":
                     self._send((HERE / "dashboard.js").read_bytes(), TYPES[".js"])
                 elif self.path == "/config.json":

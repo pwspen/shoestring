@@ -74,6 +74,7 @@ document.body.innerHTML = `
     <small>Fade time also sets the window for max speed.</small>
     <output role=status></output>
   </section>
+  <p><a href="/parts.html" target="_blank" rel="noopener" style="color:inherit">Arm mass and inertia ↗</a></p>
   <h2>Settings</h2>
   <form>
     <label>Control loop rate<input name=fps type=number min=1 max=200 step=1>Hz

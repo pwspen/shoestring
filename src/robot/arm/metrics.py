@@ -49,11 +49,28 @@ class Pose:
         return drives(self.weight + kg * G * self.jacobian[..., 2, :])
 
 
+def _shift(v, w, offset):
+    return v + np.cross(w, offset[..., :, None], axis=-2)
+
+
+def contribution(frame, props):
+    """Joint inertia and gravity from mass properties in this body's frame."""
+    _, rotation, v, w = frame
+    mass, com, tensor = props
+    jac = _shift(v, w, rotation @ com)
+    local = rotation.swapaxes(-2, -1) @ w
+    inertia = (
+        mass * jac.swapaxes(-2, -1) @ jac + local.swapaxes(-2, -1) @ tensor @ local
+    )
+    return inertia, mass * G * jac[..., 2, :]
+
+
 class Assembly:
     def __init__(self, arm: Arm):
         self.arm = arm
         bodies, hinges = parts.assembly(arm, closed=True, mounted=True)
         self.hinges = [h for h in hinges if not h.closes]
+        self.bodies = bodies
         self.props = {k: parts.mass_properties(v) for k, v in bodies.items()}
         self.moving = sum(m for m, _, _ in self.props.values())
         self.total = self.moving + sum(s.mass for s in hubs.stationary(arm))
@@ -64,7 +81,7 @@ class Assembly:
                 distal.add(h.child)
         self.distal = sum(m for k, (m, _, _) in self.props.items() if k in distal)
 
-    def pose(self, lift, fold, pitch=0.0) -> Pose:
+    def motions(self, lift, fold, pitch=0.0):
         """Forward kinematics for scalars or arrays. Pan, rolls and jaws stay at zero."""
         angles = np.broadcast_arrays(lift, fold, pitch)
         shape = angles[0].shape
@@ -76,16 +93,10 @@ class Assembly:
         rates["elbow_flex_crank"] = rates["shoulder_lift"] - rates["elbow_flex"]
         zero = np.zeros((3, 6))
         frames = {parts.WORLD: (np.zeros(3), np.eye(3), zero, zero)}
-        inertia = np.zeros((*shape, 6, 6))
-        weight = np.zeros((*shape, 6))
-
-        def shift(v, w, offset):
-            return v + np.cross(w, offset[..., :, None], axis=-2)
-
         for h in self.hinges:
             p, parent, v, w = frames[h.parent]
             offset = parent @ h.at
-            v = shift(v, w, offset)
+            v = _shift(v, w, offset)
             # Pin rotation keeps the rods parallel to the upper arm.
             rate = (
                 rates["elbow_flex"]
@@ -98,16 +109,20 @@ class Assembly:
                 angle * h.axis
             ).as_matrix().reshape(*shape, 3, 3)
             frames[h.child] = p + offset, rotation, v, w
-            m, com, tensor = self.props[h.child]
-            jac = shift(v, w, rotation @ com)
-            local = rotation.swapaxes(-2, -1) @ w
-            inertia += (
-                m * jac.swapaxes(-2, -1) @ jac + local.swapaxes(-2, -1) @ tensor @ local
-            )
-            weight += m * G * jac[..., 2, :]
+        return frames
+
+    def pose(self, lift, fold, pitch=0.0) -> Pose:
+        frames = self.motions(lift, fold, pitch)
+        shape = np.broadcast_shapes(np.shape(lift), np.shape(fold), np.shape(pitch))
+        inertia = np.zeros((*shape, 6, 6))
+        weight = np.zeros((*shape, 6))
+        for h in self.hinges:
+            matrix, gravity = contribution(frames[h.child], self.props[h.child])
+            inertia += matrix
+            weight += gravity
         p, rotation, v, w = frames["jaw"]
         tip = rotation @ self.arm.claw_tip
-        return Pose(lift, fold, p + tip, shift(v, w, tip), inertia, weight)
+        return Pose(lift, fold, p + tip, _shift(v, w, tip), inertia, weight)
 
     def angles(self, x, z, *, downward=False):
         """Elbow-up planar inverse kinematics. NaN outside the two-link annulus."""

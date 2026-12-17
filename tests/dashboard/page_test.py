@@ -37,6 +37,8 @@ class PageTest(unittest.TestCase):
 
     def test_serves_the_page_and_the_viewer(self) -> None:
         self.assertIn(b"dashboard.js", self.get(""))
+        self.assertIn(b"parts.html", self.get("dashboard.js"))
+        self.assertIn(b"Mass and joint inertia", self.get("parts.html"))
         self.assertIn(b"EventSource", self.get("dashboard.js"))
         config = json.loads(self.get("config.json"))
         self.assertEqual(config["grpc_port"], 9876)

@@ -9,6 +9,7 @@ import numpy as np
 
 from robot.arm import (
     balance,
+    contributions,
     crank_study,
     metrics,
     parts,
@@ -246,8 +247,14 @@ def outputs(path: Path = REPORT) -> dict[Path, str]:
     tables = sections(base, assembly)
     tables["coverage"] = coverage(studies)
     tables["sizing"] = sizing(assembly.arm, studies)
+    models = {
+        "Standard": contributions.breakdown(metrics.Assembly(base)),
+        "Rear": contributions.breakdown(assembly),
+    }
     return {
         path: render(path.read_text(), tables),
+        path.parent / "hardware/contributions.svg": contributions.chart(models),
+        path.parent / "src/robot/dashboard/parts.html": contributions.report(models),
         **{
             path.parent / name: svg
             for name, svg in workspace_maps.maps(studies).items()

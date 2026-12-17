@@ -42,6 +42,8 @@ at the root. `uv run main` is its `main` script (`[project.scripts]` in `pyproje
 Tests mirror the package under [tests/](tests/README.md), never next to the code:
 `uv run python -m unittest discover -s tests -p '*_test.py'`.
 
+[Explore part mass and inertia](src/robot/dashboard/parts.html) offline or from the dashboard.
+
 The [arm benchmark against reBot B601](BENCHMARK.md) compares moving mass,
 inertia, spring balance and payload torque. **Commit staged changes with
 `mise run commit -- -m "…"`** to refresh the tables before Exo runs its

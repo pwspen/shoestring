@@ -19,6 +19,14 @@ flange = 0.018
 mass = 0.004
 static_load = 600  # N, estimate
 
+[bearings.6708] # HOLD thin section, provisional mass and rating
+bore = 0.040
+outer = 0.050
+width = 0.006
+flange = 0.050
+mass = 0.020
+static_load = 2000
+
 [bearings.6808]  # 40x52x7 thin section: the +y elbow crank ring on the lift hub's journal
 bore = 0.04
 outer = 0.052

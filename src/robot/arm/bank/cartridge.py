@@ -79,11 +79,14 @@ def cartridge(l: Layout, travel: float, turns: float, suffix=""):
     carrier = Body("Slide", FRAME).pin((u, v, t), SLEEVE_R, SLEEVE)
     yield from retain(l, t, carrier)
     if l.parallel:
-        for label, (pos, size) in l.post_arm(t).items():
-            carrier.box(pos, size, label)
-        carrier.pin((l.stalk, v, z - mh / 2), 5, t - 3 - z + mh / 2, "post")
+        # The front wall begins at t - 5. Overlap it without entering the case.
+        carrier.box(*l.tongue(z - mh / 2, t), "keyed magnet tongue")
         carrier.pin(
-            (l.stalk, v, z - mh / 2 - 1), md / 2 + 0.1, mh + 1, "magnet seat", cut=True
+            (l.stalk, l.tip_v, z - mh / 2 - 1),
+            md / 2 + 0.1,
+            mh + 1,
+            "magnet seat",
+            cut=True,
         )
     else:
         carrier.box((l.stalk, v - 2.5, start), (u - l.stalk, 5, 5), "stalk arm")
@@ -94,16 +97,9 @@ def cartridge(l: Layout, travel: float, turns: float, suffix=""):
     carrier.pin((u, v, t - 1), shaft + 0.12, SLEEVE + 2, "rail bore", cut=True)
     carrier.pin((u, v, t + 5), shaft + 0.6, SLEEVE - 10, "bore relief", cut=True)
     yield carrier.place(l)
-    yield Body("Magnet", MAGNET).pin((l.stalk, v, z - mh / 2), md / 2, mh).place(l)
-    wire_z = l.along(l.wire[0], b.pcb * 1000 + BOARD)
-    low, high = (
-        (l.along(l.wire[0], b.pcb * 1000 - BOARD), t + 6)
-        if l.parallel
-        else (t - 5, wire_z)
-    )
     yield (
-        Body("Cable_space", "#a67dc4")
-        .pin((*l.wire, low), b.wire_diameter * 500, high - low)
+        Body("Magnet", MAGNET)
+        .pin((l.stalk, l.tip_v if l.parallel else v, z - mh / 2), md / 2, mh)
         .place(l)
     )
     horn = l.servo.horn
@@ -177,8 +173,8 @@ def cartridge(l: Layout, travel: float, turns: float, suffix=""):
             axis=(0, 0, -1),
             tapped=True,
         )
-        x, y, _ = l.point(l.stalk, v, 0)
-        yield Body("Hall", DARK).box((x + 7.5, y - 1.5, l.hall_z - 0.7), (3, 3, 1.4))
+        x, y = l.tip_xy
+        yield Body("Hall", DARK).box((x - 1.5, y + 8.5, l.hall_z - 0.7), (3, 3, 1.4))
     else:
         yield screw("PCB_bolt", (70, 14, b.pcb * 1000 + BOARD / 2), 8, tapped=True)
         centre = l.point(l.stalk, v, l.along(l.stalk, b.pcb * 1000))

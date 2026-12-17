@@ -138,6 +138,13 @@ def _mount_gaps(
     return {name: value * 1000 for name, value in gaps.items()}
 
 
+def _pinch_radius(arm: Arm, s: Solid) -> float:
+    """Enclose each transverse yoke bolt, head and nut through full roll."""
+    if arm.hollow and s.name.startswith("yoke_hardware") and s.axis == "y":
+        return math.hypot(abs(s.at[1]) + s._round[2] / 2, abs(s.at[2]) + s.size[0])
+    return 0.0
+
+
 def _solid_envelope(
     s: Solid,
     angle: np.ndarray,
@@ -249,7 +256,6 @@ def sweep(
     arm: Arm, step: float = 0.25, *, lift: float = 90, pack: RearPack | None = None
 ) -> dict[str, float]:
     """Gaps in mm over permitted flexion at this lift, plus full mount bounds."""
-    # Test even trial setbacks that cannot yet accept the flange bolts.
     # The bank is screened separately over its entire stroke below.
     linkage = replace(arm, bank=replace(arm.bank, enabled=False))
     bodies, hinges = parts.assembly(linkage, closed=True)
@@ -415,7 +421,16 @@ def sweep(
     forearm = []
     for s in bodies["forearm"]:
         if "hardware" in s.name:
-            continue
+            radius = _pinch_radius(arm, s)
+            if not radius:
+                continue
+            s = replace(
+                s,
+                shape="cylinder",
+                axis="x",
+                size=(radius, 2 * s.size[0], 0),
+                at=(s.at[0], 0, 0),
+            )
         env = _solid_envelope(s, -q, span, height, True)
         if s.material == "motor":
             extra = arm.arm.servo_reserve / 2
@@ -868,12 +883,14 @@ def _roll_envelopes(arm: Arm) -> list[tuple[str, complex, float, float]]:
             ("motor", complex((left + right) / 2, height), (right - left) / 2, radius)
         )
     yoke = next(s for s in forearm if s.sheet and s.sheet.sheet.name == "yoke_ear")
+    radius = math.hypot(abs(yoke.at[1]) + yoke.size[1] / 2, yoke.size[2] / 2)
+    radius = max(radius, max(_pinch_radius(arm, s) for s in forearm))
     envelopes.append(
         (
             "yoke",
             complex(yoke.at[0], height),
             yoke.size[0] / 2,
-            math.hypot(abs(yoke.at[1]) + yoke.size[1] / 2, yoke.size[2] / 2),
+            radius,
         )
     )
     tube = forearm[0]
@@ -947,7 +964,11 @@ def folded_gaps(
             # Include the bolt ends at full roll. With roll centred the
             # transverse heads stay within the ear's vertical extent.
             ear = hubs.yoke_sheet(arm, hubs.layout(arm))
-            depth = np.where(aligned, ear.bounds[1][1], radius + arm.arm.edge)
+            depth = np.where(
+                aligned,
+                ear.bounds[1][1],
+                radius if arm.hollow else radius + arm.arm.edge,
+            )
         moving.append(
             (name, Envelope(centre.real, centre.imag, crank, 0, half, radius, depth))
         )

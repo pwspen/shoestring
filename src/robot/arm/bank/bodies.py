@@ -71,3 +71,17 @@ class Body:
             }
         )
         return self
+
+    def index(self, angle):
+        self.solid = self.solid.rotate((0, 0, angle))
+        self.steps.append(
+            {
+                "command": "solid.move",
+                "params": {
+                    "name": f"{self.name} index {len(self.steps)}",
+                    "bodies": [self.name],
+                    "angle": angle,
+                    "axis": [0, 0, 1],
+                },
+            }
+        )

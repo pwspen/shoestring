@@ -36,7 +36,7 @@ class CadTest(unittest.TestCase):
         bodies, hinges = cad.assembly(ARM)
         self.assertEqual(
             out["expect"]["bodies"],
-            sum(map(len, bodies.values())) + 2 + 8 + 27 * ARM.bank.count,
+            sum(map(len, bodies.values())) + 2 + 3 + 24 * ARM.bank.count,
         )
         # The plate and the lime floor cross, 1 m out from the base centre each way.
         floor = [
@@ -120,14 +120,13 @@ class CadTest(unittest.TestCase):
             if p["component"] == "forearm"
         )
         refs = move["bodies"]
-        self.assertEqual(len(set(refs)), 170)
+        self.assertEqual(len(set(refs)), 147)
         self.assertNotIn("Cover", refs)
         self.assertTrue(set(refs) <= set(members))
         for name in (
             "Board",
             "Nose",
-            "Alignment_ring",
-            "Post_guide (6)",
+            "Clamp_band",
             "Rail_stop",
             "STS3215 (6)",
             "Winder_06",
@@ -168,7 +167,7 @@ class CadTest(unittest.TestCase):
             for step in cad.script(ARM)["commands"]
             if " clamp hole " in step["params"].get("name", "")
         ]
-        self.assertEqual(len(cuts), 10)
+        self.assertEqual(len(cuts), 6)
         for cut in cuts:
             self.assertEqual(cut["operation"], "cut")
             self.assertEqual(cut["axis"], "Y")
@@ -348,7 +347,7 @@ class CadTest(unittest.TestCase):
             self.assertIn("shoulder_plate", names)
             self.assertNotIn("lift_ear", names)
             self.assertNotIn("ear_disc", names)
-            self.assertIn("tube_jig", names)
+            self.assertNotIn("tube_jig", names)
             self.assertIn("shoulder_jig", names)
             self.assertIn("elbow_jig", names)
             self.assertIn("turret_u", names)
@@ -369,6 +368,7 @@ class CadTest(unittest.TestCase):
             "drill both ends to 5 mm then tap M6 × 1 (one RH, one LH) | 4 |",
             bom,
         )
+        self.assertIn("forearm tube, 586.6 mm", bom)
         self.assertIn("upper_arm tube, 557 mm", bom)
         self.assertNotIn("fork stops", bom)
         self.assertNotIn("blade", bom)
@@ -391,7 +391,7 @@ class CadTest(unittest.TestCase):
         self.assertNotIn("under heads", bom)
         self.assertNotIn("94669A311", bom)
         self.assertIn("35.444 mm chord (0.044 mm gap)", bom)
-        self.assertIn("| Tube clamps | 10 | 35.7 | 35.4 |", bom)
+        self.assertIn("| Tube clamps | 6 | 35.7 | 35.4 |", bom)
         self.assertIn("| Elbow core | 4 | 54.3 | 54 |", bom)
         self.assertIn("| Fork ties, drill Ø6.2 mm | 2 | 54.3 | 54 |", bom)
         self.assertIn(
@@ -412,7 +412,10 @@ class CadTest(unittest.TestCase):
         for hand in ("RH", "LH"):
             self.assertIn(f"| POS6 male steel M6 × 1 {hand} | 4 |", bom)
             self.assertIn(f"| M6 × 1 thin jam nut {hand} | 4 |", bom)
-        self.assertIn("goBILDA 1310-0016-0012 Hyper Hub | 2", bom)
+        self.assertNotIn("Hyper Hub", bom)
+        self.assertNotIn("roll_plug", bom)
+        self.assertIn("bearing 6708 HOLD | 2", bom)
+        self.assertIn("annular 48T pulley HOLD", bom)
 
     def test_joints_sit_at_the_zero_pose(self):
         joints = [

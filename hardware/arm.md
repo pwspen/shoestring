@@ -27,7 +27,7 @@ describes the SO-101-compatible six joints plus gripper.
 | 1 | shoulder pan | GIM8108 | direct |
 | 2 | shoulder lift | GIM8108 | direct |
 | 3 | elbow | GIM8108 on the shoulder turret | four aluminium push-pull rods beside the upper arm |
-| 4 | forearm roll | STS3215 on the elbow fork | [2:1 belt, 12 mm shaft and two flanged bearing blocks](roll.md) |
+| 4 | forearm roll | STS3215 on the elbow fork | [2:1 belt, through-tube and two 6708 bearings](roll.md) |
 | 5 | wrist pitch | STS3215 on the forearm turret | 2:1 tendon loop to the carrier, see [wrist.md](wrist.md) |
 | 6 | wrist roll | STS3215 on the forearm turret | 1:1 tendon loop routed over the pitch axis, coupled to pitch in software |
 | – | gripper | STS3215 near the elbow | UHMWPE tendon in a Bowden to the hand |
@@ -159,20 +159,14 @@ direction reversal (joint encoder vs motor encoder) to detect loosening.
 
 One tube section for both links:
 **1.5 in × 0.035 in wall 6061-T6 aluminium** (38.1 × 0.89 mm). The forearm
-uses 422.6 mm cut from 1.5 ft stock, the upper arm runs from 33 mm
-behind the lift axis to the elbow clamp, 557 mm cut from a 2 ft length.
-Aluminium replaced the roll-wrapped carbon tube: at this size it is
-stiffer (EI ≈ 1240 N·m², ≈ 0.7 mm sag at 20 N over 0.5 m, estimate), strong
-in torsion, happy under clamps, drillable and cheap; the price is ≈ 60 g more
-per section (≈ 130 g per tube). The tendons, the Bowden and the wiring run
-outside the tube in printed guides, so the bore holds only the plug and crush
-spacers and nothing has to thread through a joint. The elbow rods are
-aluminium tube too, so no carbon is left in the arm. Buy one 2 ft and two
-1.5 ft tubes so the spare doubles as the test piece.
+uses a continuous 586.6 mm length. The upper arm runs from 33 mm
+behind the lift axis to the elbow clamp, 557 mm long. Allow one 2 ft
+length per tube. Keep forearm fasteners outside the clear bore for the
+tendons. The motor leads loop around the outside of the bank.
 
 The upper tube ends 6 mm short of the elbow axis. With its 33 mm
 rear overhang this gives **0.53 m axis to axis**. The forearm tube
-starts 74 mm past the elbow axis, making it **0.523 m** to the wrist.
+starts 90 mm behind the elbow axis, making it **0.523 m** to the wrist.
 With a 0.15 m hand the sum of nominal link lengths is 1.203 m from
 the shoulder. The elbow rod is 0.53 m pin to pin, the same as the upper arm,
 and the shoulder lift axis sits 124.85 mm above the ground disc with the deck installed.
@@ -183,8 +177,8 @@ files, the bill of materials, the simulator and the tools' figures.
 
 Standard stock: 1.5 × 0.035 in 6061 tube, 5/16 × 0.065 in 6061-T6 tube for
 the elbow rods, 2 mm UHMWPE, 625 and 688 bearings (one 16 mm seat) plus one
-6808, two 626s and two flanged roll blocks, M3 and M4 socket screws, shoulder bolts
-with 5 and 6 mm shoulders, a ground Ø12 shaft, aluminium spacers and M6 hex standoffs
+6808, two 626s and two 6708s, M3 and M4 socket screws, shoulder bolts
+with 5 and 6 mm shoulders, aluminium spacers and M6 hex standoffs
 with countersunk M6 screws, M6 fork through-bolts pending verification,
 POS6 steel male ends in both hands, 1/4 in 6061-T6 sheet for flat parts,
 4 mm and 0.8 mm 6061 for the shoulder stacks and 3/16 in 5052 for the bent turret.
@@ -208,7 +202,7 @@ crank. The negative crank plate also has
 [stop faces](balance.md) outside this rule.
 
 - **Tube clamps.** Flat 1/4 in sheet bears directly on opposite tangents
-  of the tube at the shoulder, elbow and wrist. Three Ø3.4 mm
+  of the upper tube at the shoulder and elbow. Three Ø3.4 mm
   through-holes carry M3 bolts with heads on +y. Use nylocs on −y
   except at the shoulder.
   Register each jig at the tube end, drill Ø3 mm and open to Ø3.4 mm.
@@ -257,21 +251,16 @@ crank. The negative crank plate also has
   [axle and fork bolt holds](elbow.md#axle-and-core) before cutting parts.
 - **Core.** Four M3 × 65 screws enter the +y fork ear and engage 4.65 mm
   into the tapped −y ear. Four 54 mm sleeves set the fork spacing.
-- **Forearm roll.** See [plate tabs, stock hubs, bearing blocks, drive
-  and tube retention](roll.md). Verify alignment and shim fit before load.
-- **Wrist:** use the same tube jig and M3 × 55 bolts as the elbow. The
-  two yoke ears serve as straps, each seating a 625; the carrier turns on a 5 mm shoulder bolt
-  clamped to it.
-- **Forearm.** The roll servo mounts on the fork. The six pullers ride
-  behind the elbow. Routing through the rotating joint remains open.
+- **Forearm roll.** See [bearing seats, drive and external wrist
+  clamp](roll.md). The two yoke ears each seat a 625. Leave the tube
+  intact from the bank to the wrist.
 
 ### Tube clamp fit
 
-Cut ten 35.4 mm sleeves and six 54 mm elbow sleeves from the same
+Cut six 35.4 mm sleeves and six 54 mm elbow sleeves from the same
 5/16 in OD × 0.065 in wall 6061-T6 tube as the elbow rods. See the
-[cut list and printable stops](cut-jig.md). The shoulder, elbow and
-wrist take three short sleeves each. One more goes between the
-forearm plug discs with an M3 × 45 keeper.
+[cut list and printable stops](cut-jig.md). The shoulder and elbow
+take three short sleeves each.
 
 **Centre each sleeve and test on an offcut before assembly.** With bore D
 and sleeve OD d the available chord at the rim is √(D² − d²). At nominal
@@ -289,13 +278,12 @@ cannot establish wall strength or holding torque.
 
 ### Bearings and pins
 
-The 625 and 688 share a seat. The roll shaft uses purchased bearing
-blocks. Verify static load, play and friction for each joint.
+The 625 and 688 share a seat. Two thin bearings support the rolling tube. Verify static load, play and friction for each joint.
 
 | Part | Where |
 |---|---|
 | **688 / F688** (8×16×5) on 8 mm shafts | elbow axle pending (one per fork ear) |
-| **12 mm flanged blocks** | two on the roll shaft, see [roll](roll.md) |
+| **6708** (40×50×6) | two on external journals, see [roll](roll.md) |
 | **625 / F625** (5×16×5) on 5 mm shoulder bolts (M4 thread) | wrist pitch, pinions, roll idlers, gripper jaws and pulley, tensioners |
 | **6808** (40×52×7), the one exception | the +y crank ring on the lift hub's disc journal |
 | POS6 male rod ends, four per thread direction | elbow rods, 6 mm shoulder bolts (M5 thread) tapped into the crank plates and M6 through-bolts at the fork |
@@ -330,14 +318,14 @@ Assembly rules:
   estimate); thin PTFE washers against the ears tighten that if needed.
   Two spaced bearings only where a part cantilevers along the axis or
   carries a moment (elbow, pan, roll).
-- **Round pins, no D-flats, no set-screw couplers.** The roll shaft uses split clamps and
+- **Round pins, no D-flats, no set-screw couplers.** The bank clamps onto the rolling tube and
   the elbow takes torque through the rod lugs. A set screw on a 5 mm flat would hold only
   ≈ 1 N·m (estimate), under STS3215 stall.
 - Plain ABEC-1 ZZ bearings are sufficient for the intended speeds.
   Price the rod ends and pins separately using the generated BOM.
 
 Tools, end state: 3D printer, hex drivers, a drill with the laser-cut jig
-(one cross hole at the plug, three at each other tube end), 16 mm and 8 mm H7 hand reamers, Loctite 641,
+(three holes at each upper tube end), 16 mm and 8 mm H7 hand reamers, Loctite 641,
 a 5 mm drill bit and RH/LH M6 × 1 taps for the rod tubes, soldering iron for
 heat-set inserts. The arm uses no epoxy. Ordering the rods cut to length
 and the main tubes cut to length avoids a hacksaw. Board connectors with
@@ -367,7 +355,7 @@ supply when available.
 
 One CAN bus with two transceivers in the base in case the motor drives and
 arm nodes need separate buses. Route the 12 V servo supply and signals
-in an external service loop around the solid roll shaft. One **node PCB** design
+in an external service loop around the roll tube. One **node PCB** design
 with footprints for an MCU (RP2040 or STM32G4), CAN, two MT6701 inputs, a
 load-cell ADC (NAU7802; CS1237 budget; ADS1220 fast; never HX711) and a
 half-duplex servo-bus driver, populated three ways:
@@ -403,8 +391,8 @@ and the effect of guide position.
 
 The [adjustable balance frame](balance.md) is included in the CAD, BOM
 and simulation. At neutral wrist the mounted lift moment is approximately
-16.87 cos(lift) N·m with the actuator bank. The crank needs
-0.10 cos(φ) − 2.61 sin(φ) N·m for
+14.37 cos(lift) N·m with the actuator bank. The crank needs
+0.28 cos(φ) − 2.19 sin(φ) N·m for
 forearm elevation φ. See `parts.gravity_moments(arm, mounted=True)`.
 The unaided peak lift moment exceeds the continuous rating.
 

@@ -18,7 +18,7 @@ PLATE = sheet.Sheet(
 DISC = sheet.Sheet(
     "disc", "al 1.5", 0.0015, 2700, disc=0.05, holes=(sheet.Hole((0.0, 0.0), 0.008),)
 )
-# 24-gons sit inside their circles, so areas and volumes run about 1 % low.
+# Allow for polygonal cutouts removing a large fraction of a plate.
 POLYGON = 0.012
 
 

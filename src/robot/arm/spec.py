@@ -99,7 +99,7 @@ HUB_KINDS = ("shoulder", "elbow", "yoke", "socket", "fork")
 class Hub:
     """What a link ends in at `x`, its joint axis along y there (hubs.py):
     `shoulder` the lift clamp and journal; `elbow` two fixed ears
-    carrying the axle; `yoke` two ears with bearings; `socket` the tube plug and roll shaft; `fork` the elbow hub's ears and core."""
+    carrying the axle; `yoke` two ears with bearings; `socket` the rolling tube and drive; `fork` the elbow hub's ears and core."""
 
     x: float
     kind: str
@@ -205,6 +205,9 @@ class General:
     bend_sheet: str  # the one for bent parts
     edge: float  # hole centre to the edge of a plate wrapped round its holes
     series_stiffness: float
+    roll_bearings: tuple[float, float]
+    roll_core: tuple[float, float]
+    roll_face: float
     roll_above: bool
     roll_tab: float
     roll_fit: float
@@ -410,7 +413,6 @@ class Bank:
     rear_plate: float
     pcb: float
     magnet: tuple[float, float]
-    wire_diameter: float
 
     @property
     def count(self) -> int:
@@ -475,7 +477,7 @@ class Arm:
 
     def __post_init__(self) -> None:
         if self.arm.roll_stub and self.bank.enabled:
-            raise SpecError("stock roll stub blocks the bank flange")
+            raise SpecError("stock roll stub blocks the bank outlet")
         names = [joint.name for joint in self.joints]
         if len(set(names)) != len(names):
             raise SpecError("joint names repeat")
@@ -497,6 +499,15 @@ class Arm:
                     raise SpecError(f"{name}: unknown hub kind {hub.kind}")
             if link.tube and len(link.hubs) != 2:
                 raise SpecError(f"{name}: a tube link needs a hub at each end")
+
+    @property
+    def hollow(self):
+        """Keep the same roll joint when weighing the arm without the bank."""
+        return (
+            not self.rear.active
+            and not self.arm.roll_stub
+            and self.bank.count in self.bank.parallel_counts
+        )
 
     @functools.cached_property
     def bank_model(self):

@@ -21,7 +21,10 @@ class BankModel:
 
     @cached_property
     def fixed(self):
-        return [*frame.frame(self.layout), *interface(self.layout)]
+        fixed = frame.frame(self.layout)
+        if not self.layout.parallel:
+            fixed.extend(interface(self.layout))
+        return fixed
 
     @cached_property
     def stations(self):

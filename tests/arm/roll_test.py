@@ -49,7 +49,9 @@ class RollTest(unittest.TestCase):
             self.assertAlmostEqual(driven.at[0], fork["fork_roll_pinion"].at[0])
             self.assertAlmostEqual(
                 2 * driven.size[1],
-                stock.driven_bore if design.arm.roll_stub else design.arm.roll_relief,
+                stock.driven_bore
+                if design.arm.roll_stub
+                else catalog.load().bearings["6708"].bore,
             )
 
     def test_drive_fits_above_axis(self):
@@ -72,7 +74,7 @@ class RollTest(unittest.TestCase):
         self.assertLess(sum(s.mass for s in ears), 0.362)
         self.assertLess(ears[0].size[2], 0.135)
 
-    def test_plug_and_drive_solids_do_not_interpenetrate(self):
+    def test_tube_and_drive_solids_do_not_interpenetrate(self):
         bodies, _ = parts.assembly(ARM, closed=True, mounted=True)
         fixed = {s.name: mesh._solid(s) for s in bodies["elbow_hub"]}
         rotor = {
@@ -82,18 +84,42 @@ class RollTest(unittest.TestCase):
         }
         for group in (fixed, rotor):
             for (n, x), (k, y) in combinations(group.items(), 2):
-                # The inscribed tube polygon clips the nominally tangent
-                # sleeve by 0.10 mm³. Check its exact chord independently.
-                sleeve = {n, k} == {"tube", "socket_hardware0_support"}
-                self.assertLess((x ^ y).volume(), 1.1e-10 if sleeve else 1e-12, (n, k))
+                self.assertLess((x ^ y).volume(), 1e-12, (n, k))
         for roll in (*ARM.joints[ARM.index["forearm_roll"]].range, 0):
             for n, x in rotor.items():
-                # Round shaft in an equal round bore. Rotating the mesh
+                # Round journal in an equal round bore. Rotating the mesh
                 # alone would test two out-of-phase inscribed polygons.
-                angle = 0 if n == "socket_shaft" else roll
+                angle = 0 if n.startswith("socket_journal") else roll
                 moved = x.rotate((angle, 0, 0)).translate(ARM.links["elbow_hub"].end)
                 for k, y in fixed.items():
                     self.assertLess((moved ^ y).volume(), 1e-12, (n, k, roll))
+
+    def test_roll_journals_and_yoke_fit_the_tube(self):
+        bodies, _ = parts.assembly(ARM, closed=True, mounted=True)
+        rotor = {s.name: s for s in parts.primitives(bodies["forearm"])}
+        fixed = {s.name: s for s in bodies["elbow_hub"]}
+        tube = rotor["tube"]
+        for i, plate in enumerate(("back", "front")):
+            journal = rotor[f"socket_journal{i}"]
+            bearing = fixed[f"fork_roll_race{i}"]
+            mount = fixed["fork_roll_" + plate]
+            self.assertAlmostEqual(journal.at[0], bearing.at[0])
+            self.assertAlmostEqual(bearing.at[0], mount.at[0])
+            self.assertAlmostEqual(journal.size[1], tube.size[0])
+            self.assertAlmostEqual(journal.size[0], bearing.size[1])
+            self.assertAlmostEqual(
+                mount.sheet.sheet.holes[0].diameter, 2 * bearing.size[0]
+            )
+        for sign in "+-":
+            ear = rotor["yoke_yoke" + sign]
+            self.assertAlmostEqual(abs(ear.at[1]) - ear.size[1] / 2, tube.size[0])
+            for i, hole in enumerate(ear.sheet.sheet.holes[1:]):
+                bolt = rotor[f"yoke_hardware{i}_bolt"]
+                self.assertAlmostEqual(
+                    bolt.at[0], ARM.links["forearm"].length - hole.at[0]
+                )
+                self.assertAlmostEqual(bolt.at[2], hole.at[1])
+                self.assertLess((mesh._solid(bolt) ^ mesh._solid(ear)).volume(), 1e-12)
 
     def test_near_base_at_table_height(self):
         pose = clearance.vertical_grasp(ARM)

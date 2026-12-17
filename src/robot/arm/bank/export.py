@@ -136,16 +136,11 @@ def views(folder, l, fixed):
 
     scene, samples = assembly(0.5)
     scene.export(save("open.glb"))
-    if l.parallel:
-        scene.delete_geometry(["Alignment_ring"])
-        scene.export(save("without-ring.glb"))
     for fraction, name in [(0, "relaxed"), (1, "loaded")]:
         pose, _ = assembly(fraction)
         pose.export(save(name + ".glb"))
         if fraction == 0:
-            pose.delete_geometry(["Cable_space", "PCB_bolt"])
-            if l.parallel:
-                pose.delete_geometry(["Alignment_ring"])
+            pose.delete_geometry(["PCB_bolt"])
             for key in list(pose.graph.nodes_geometry):
                 transform, geometry = pose.graph[key]
                 if geometry in {"Hall", "Board"}:
@@ -162,12 +157,10 @@ def views(folder, l, fixed):
         part.export(save(name + ".stl"))
 
     nose, retainer, pcb = fixed[:3]
-    stl("flange-fit", next(p.solid for p in fixed if p.name == "Roll_flange"))
     stl("nose", nose.solid)
-    stl(
-        "alignment-ring" if l.parallel else "retainer",
-        retainer.solid.rotate((180, 0, 0)),
-    )
+    if not l.parallel:
+        stl("flange-fit", next(p.solid for p in fixed if p.name == "Roll_flange"))
+        stl("retainer", retainer.solid.rotate((180, 0, 0)))
     stl("board-template", pcb.solid)
     solids = samples[channels[0].pitch]
     stl("fork", solids["Fork"].rotate((180, 0, 0)))
@@ -184,17 +177,16 @@ def views(folder, l, fixed):
     # Same straight edge and rear datum on all three pieces for bench clamping.
     cut = box(8, -28, -1, 100, 50, l.bank.length * 1000 + 2)
     if l.parallel:
-        from robot.arm.bank.parallel import plates
+        from robot.arm.bank.parallel import board
         from robot.arm.sheet import dxf
 
-        for name in ("Spring_seat", "Rail_stop", "Post_guide", "Board_spacer"):
+        for name in ("Spring_seat", "Rail_stop", "Board_spacer"):
             stl(name.lower().replace("_", "-"), solids[name])
-        for plate in plates(l):
-            save(plate.name.lower() + ".dxf").write_text(dxf(plate))
+        save("board.dxf").write_text(dxf(board(l)))
         # Section through both parallel axes exposes the nested rail, tie,
         # spring, stop shoulders and magnet seat in one view.
-        cut = box(8, -56, -20, 64, 70, 175)
-        section = box(l.origin + l.v, -57, -20, 42, 73, 175)
+        cut = box(8, -40, -20, 64, 52, 175)
+        section = box(0, -l.u, -20, 75, 40, 175)
         for fraction, label in ((0, "relaxed"), (1, "loaded")):
             view = trimesh.Scene()
             m = channels[0]
@@ -204,7 +196,6 @@ def views(folder, l, fixed):
                 insert(view, part.name, part.solid ^ section)
             for name, part in parts.items():
                 if name in {
-                    "Cable_space",
                     "Outlet",
                     "Tendon",
                     "Fork",

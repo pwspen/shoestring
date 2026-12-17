@@ -34,9 +34,9 @@ elevation. Use `torque/shoulder_lift` and `torque/elbow_flex` for actual
 motor effort after feedback and limits.
 
 At the center command with the empty hand, the lift guide reaches
-160 mm and the motor still supplies about 5.13 N·m in Featherstone.
-The same pose with a 1 kg thumb payload takes about 9.14 N·m after
-1.5 s, above the 7.5 N·m continuous budget. Tracking a command in
+160 mm and the motor still supplies about 3.15 N·m in Featherstone.
+The same pose with a 1 kg thumb payload takes about 7.17 N·m after
+1.5 s, below the 7.5 N·m continuous budget. Tracking a command in
 simulation does not establish sustained holding capacity.
 
 ## Automatic spring sizing
@@ -148,8 +148,8 @@ and frictionless pulleys. Values below include the mid-stroke actuator bank.
 | Modeled pull, N | 90.2–247.9 | 23.7–149.7 |
 | Peak raising thrust, N | 88 | 83 |
 | Peak motor torque at 50% efficiency, N·m | 0.224 | 0.211 |
-| Peak unloaded error at datum, N·m | 6.553 | 2.010 |
-| Best fit at maximum height relative to gravity | 65% | 100% |
+| Peak unloaded error at datum, N·m | 4.067 | 1.557 |
+| Best fit at maximum height relative to gravity | 76% | 127% |
 
 The lift spring would apply too much initial force at the crank's short
 setting. The crank spring cannot supply the lift load. Two parallel
@@ -158,10 +158,10 @@ the earlier 1.005 N/mm target but give only 214 N combined catalog capacity
 and need a spreader for two Ø22 bodies. Separate single springs keep the
 anchors in their existing lanes. See the [crank study](../BENCHMARK.md#crank-spring-sizing)
 for adjustment under load. The nominal crank offers 1.42–2.43 N·m with
-the forearm horizontal. Empty demand there is just 0.10 N·m with the
-bank counterweight. The crank gravity phase has shifted to 87.71° while
-the eye stays at 39.86°. The 100% scale fit still leaves up to 2.35 N·m
-of error at maximum height. Horizontal lift needs 16.87 N·m and receives
+the forearm horizontal. Empty demand there is just 0.28 N·m with the
+bank counterweight. The crank gravity phase has shifted to 82.78° while
+the eye stays at 39.86°. The 127% scale fit still leaves up to 2.08 N·m
+of error at maximum height. Horizontal lift needs 14.37 N·m and receives
 at most 11.29 N·m from the spring. Guide travel alone cannot balance
 the empty arm. Revisit spring sizing and eye geometry before fabrication.
 

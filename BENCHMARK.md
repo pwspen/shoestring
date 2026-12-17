@@ -84,9 +84,9 @@ the effects of slide motion on inertia.
 | Rear | 0.600 / 0.300 | 1.413 | 1.590 | 1.632 | 4.114 | Crank |
 | Rear | 1.100 / 0.300 | 1.215 | 1.361 | 1.376 | 3.586 | Wrist pitch |
 | Rear | 1.161 / 0.391 | 1.185 | 1.301 | 1.301 | 3.534 | Wrist pitch |
-| Standard | 0.600 / 0.300 | 1.473 | 1.656 | 1.685 | 4.251 | Wrist pitch |
-| Standard | 1.100 / 0.300 | 0.423 | 0.494 | 0.542 | 3.723 | Lift |
-| Standard | 1.177 / 0.379 | 0.224 | 0.320 | 0.376 | 3.308 | Lift |
+| Standard | 0.600 / 0.300 | 1.496 | 1.679 | 1.685 | 4.274 | Wrist pitch |
+| Standard | 1.100 / 0.300 | 0.904 | 0.975 | 1.023 | 3.718 | Lift |
+| Standard | 1.177 / 0.379 | 0.705 | 0.801 | 0.857 | 3.658 | Lift |
 <!-- end -->
 
 ### Force, acceleration and balance
@@ -178,17 +178,17 @@ range in 1° steps with a neutral wrist, ignoring collisions and cable friction.
 <!-- benchmark springs -->
 | Layout | Post mm | Rates N/m | Cables mm | Crank eye ° | Worst residual N·m |
 |---|---:|---:|---:|---:|---:|
-| Standard | 130 | 1559.000 / 1349.000 | 421.000 / 504.500 | 39.86 | 6.553 / 2.010 |
+| Standard | 130 | 1559.000 / 1349.000 | 421.000 / 504.500 | 39.86 | 4.067 / 1.557 |
 | Rear as drawn | 130 | 1559.000 / 1349.000 | 421.000 / 504.500 | 39.86 | 0.705 / 0.803 |
 | Rear retuned | 130 | 1297.425 / 420.266 | 407.542 / 452.095 | 55.29 | 0.039 / 0.003 |
 <!-- end -->
 
 On Standard the bank adds lift load and counterweights the hand about
 the elbow. With the forearm horizontal, minimum crank assistance exceeds
-empty demand by 1.31 N·m. See [balance](hardware/balance.md#balance-and-adjustment).
+empty demand by 1.14 N·m. See [balance](hardware/balance.md#balance-and-adjustment).
 
 The hypothetical empty-hand retune starts with least-squares spring curves
-fitted to the bare Standard linkage before adding the bank. It scales each force curve by the change
+fitted to the original bare linkage with the solid roll shaft. It scales each force curve by the change
 in gravity amplitude and rotates the crank eye to match the new first moment.
 It requires different springs, cable lengths and anchor geometry. Fit,
 tension limits and clearances remain unverified.
@@ -207,10 +207,10 @@ installed springs and purchase quantities unchanged.
 <!-- benchmark auto-springs -->
 | Axis | Part | Eye mm / ° | Cable mm | Guide mm | Peak N | Screw N·m | Remaining N·m | Margin N·m |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| Lift | LE125JK09M | 74.1 / 0.00 | 432 | 130–135 | 264.1 | 0.166 | 4.566 | +2.934 |
-| Lift | LE093G11M | 57 / 0.00 | 482 | 130–155 | 177.4 | 0.153 | 10.289 | -2.789 |
-| Crank | LE093G11M | 40.25 / 51.82 | 496 | 130–155 | 151.9 | 0.140 | 1.530 | +5.970 |
-| Crank | LE125JK09M | 40.25 / 51.82 | 477 | 130–135 | 158.9 | 0.122 | 1.796 | +5.704 |
+| Lift | LE125JK09M | 74.1 / 0.00 | 432 | 130–135 | 264.1 | 0.166 | 2.537 | +4.963 |
+| Lift | LE093G11M | 57 / 0.00 | 476 | 130–135 | 177.5 | 0.122 | 7.839 | -0.339 |
+| Crank | LE093G11M | 40.25 / 50.59 | 502 | 130–135 | 134.2 | 0.103 | 1.307 | +6.193 |
+| Crank | LE125JK09M | 35 / 39.86 | 482 | 130–135 | 149.2 | 0.117 | 1.523 | +5.977 |
 <!-- end -->
 
 Peak force and screw torque include catalog rate and free-length tolerances
@@ -226,8 +226,8 @@ would require a fresh layout and load check before use.
 <!-- benchmark spring-targets -->
 | Axis | Eye mm / ° | Rate N/mm | Stroke mm | Force N | A rod gap mm |
 |---|---:|---:|---:|---:|---:|
-| Lift | 57 / 0.00 | 2.250 | 92.3 | 167.5–375.2 | — |
-| Crank | 35 / 87.71 | 0.573 | 45.5 | 54.5–80.6 | -8.22 |
+| Lift | 57 / 0.00 | 1.916 | 92.3 | 142.7–319.5 | — |
+| Crank | 35 / 82.78 | 0.484 | 48.2 | 46.0–69.4 | -7.16 |
 <!-- end -->
 
 ## Torque available and required
@@ -373,7 +373,7 @@ outward starts with the moving fork and excludes the rods.
 | B601-DM | 777 | 4.929 | 4.093 | 3.931 | 2.605 |
 | B601-RS | 763 | 6.550 | 5.349 | 4.883 | 2.919 |
 | Rear | 1161 | 8.348 | 7.726 | 2.946 | 1.547 |
-| Standard | 1177 | 9.654 | 9.032 | 4.252 | 2.841 |
+| Standard | 1177 | 9.173 | 8.551 | 3.771 | 2.360 |
 <!-- end -->
 
 Each triple is pan / shoulder / relative elbow inertia in kg·m², with the
@@ -388,7 +388,7 @@ term even when the empty links are lighter.
 | B601-DM | 0.883 / 0.874 / 0.262 | 1.487 / 1.463 / 0.518 | 0.282 / 0.566 / 0.262 |
 | B601-RS | 0.778 / 0.779 / 0.244 | 1.361 / 1.352 / 0.518 | 0.259 / 0.527 / 0.244 |
 | Rear | 0.717 / 0.767 / 0.117 | 2.064 / 2.185 / 0.583 | 0.155 / 0.763 / 0.117 |
-| Standard | 0.998 / 1.139 / 0.144 | 2.384 / 2.588 / 0.605 | 0.174 / 1.311 / 0.144 |
+| Standard | 0.896 / 1.006 / 0.142 | 2.282 / 2.456 / 0.603 | 0.176 / 1.129 / 0.142 |
 <!-- end -->
 
 **How heavy does the empty hand feel in motion?** At the shared point, each
@@ -403,7 +403,7 @@ drive inertia. Add the point payload in kg to each entry.
 | B601-DM | 72.05 / 88.26 | 2.945 / 1.230 / 1.169 |
 | B601-RS | 74.70 / 90.68 | 3.161 / 1.075 / 1.015 |
 | Rear | 89.48 / 128.70 | 1.858 / 0.386 / 1.001 |
-| Standard | 87.74 / 126.83 | 3.008 / 0.414 / 1.942 |
+| Standard | 87.74 / 126.83 | 2.555 / 0.416 / 1.675 |
 <!-- end -->
 
 ## Reproduction and sources

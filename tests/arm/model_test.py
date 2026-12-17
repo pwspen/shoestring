@@ -45,13 +45,13 @@ class ModelTest(unittest.TestCase):
             set(model.shape_body.numpy()[tags]), {model.body_label.index("forearm")}
         )
         vertices = np.vstack([model.shape_source[i].vertices for i in tags])
-        self.assertAlmostEqual(vertices[:, 0].max(), -0.028)
+        self.assertAlmostEqual(vertices[:, 0].max(), -0.073)
         radius = np.linalg.norm(vertices[:, 1:], axis=1).max()
         self.assertLessEqual(radius, ARM.bank_model.layout.envelope_radius / 1000)
         self.assertGreater(radius, 0.078)
         face = vertices[np.isclose(vertices[:, 0], -ARM.bank_model.layout.bank.setback)]
         np.testing.assert_allclose(
-            np.ptp(face[:, 1:], axis=0), [0.130, 0.130], atol=1e-6
+            np.ptp(face[:, 1:], axis=0), [0.130961, 0.1206], atol=1e-6
         )
         with self.assertRaisesRegex(spec.SpecError, "six-station"):
             build(replace(ARM, bank=replace(ARM.bank, enabled=False)))

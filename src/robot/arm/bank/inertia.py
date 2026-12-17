@@ -58,8 +58,6 @@ def components(model):
     if l.parallel:
         density.update(
             Nose=alu,
-            Alignment_ring=plastic,
-            Post_guide=plastic,
             Spring_seat=alu,
             Rail_stop=alu,
             Board_spacer=plastic,
@@ -67,7 +65,7 @@ def components(model):
     result = []
     for station, part, angle in model.instances():
         prefix = f"Bank {station}" if station else "Bank"
-        if part.name in {"Cable_space", "Hall", "Outlet", "Tendon", "Spindle"}:
+        if part.name in {"Hall", "Outlet", "Tendon", "Spindle"}:
             continue
         solid = part.solid.rotate((0, 0, angle)).rotate((0, TILT, 0)).scale(0.001)
         body = mesh(solid)
@@ -112,7 +110,7 @@ def report(model):
     lines = [
         "## Estimated added inertia at mid stroke",
         "",
-        f"Bank with adapter {result.mass:.3f} kg. COM {-1000 * result.center[0]:.1f} mm aft of the elbow.",
+        f"Mounted bank {result.mass:.3f} kg. COM {-1000 * result.center[0]:.1f} mm aft of the elbow.",
         "Locked remaining joints, neutral roll. Below is a hypothetical translation and interferes on the default arm.",
         "",
         "| Lift / fold ° | Position | Pan kg·m² | Lift kg·m² | Elbow kg·m² |",

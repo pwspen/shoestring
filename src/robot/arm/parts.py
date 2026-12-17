@@ -69,6 +69,10 @@ def solids(arm: Arm, link: Link, *, mounted: bool = False) -> list[Solid | BankP
         x0 = start.x + reach.get(start.kind, g.bracket)
         x1 = end.x - reach.get(end.kind, g.bracket)
         length = link.cut or tube.length
+        if name == "forearm" and arm.hollow:
+            setback = arm.bank.parallel_stack[0]
+            length += g.socket + setback
+            x0 -= g.socket + setback
         if abs(x1 - x0 - length) > 1e-6:
             raise SpecError(
                 f"{name}: hubs {x0 * 1000:.1f}..{x1 * 1000:.1f} mm apart leave "

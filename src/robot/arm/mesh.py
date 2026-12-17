@@ -17,7 +17,7 @@ from robot.arm.spec import Arm
 
 Point = tuple[float, float]
 
-SEGMENTS = 24  # straight pieces per full circle: cylinders, arcs and holes
+SEGMENTS = 48  # straight pieces per full circle: cylinders, arcs and holes
 # Euler angles in degrees turning manifold3d's z axis onto a solid's.
 TURN = {"x": (0.0, 90.0, 0.0), "y": (-90.0, 0.0, 0.0), "z": (0.0, 0.0, 0.0)}
 

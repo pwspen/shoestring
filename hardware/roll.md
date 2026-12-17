@@ -8,60 +8,35 @@ The same saddle below the axis would overlap the upper-arm envelope by
 15.18 mm. Check connector access, belt support and the free length of
 this projecting plate before loading.
 
-The fork with drive weighs an estimated 872 g. The saddle reaches 185.1 mm
+The fork with drive weighs an estimated 755 g. The saddle reaches 185.1 mm
 above the pivot. The rotating [bank](bank.md) is bounded at 171 mm.
 The [balance](balance.md) remains essential even for unloaded holds.
 
 ## Metal load path
 
-Wrist ears → 38.1 mm tube → shimmed aluminium plug → front clamping hub →
-12 mm steel shaft → two bought bearing blocks → transverse plates → fork
-ears → elbow pin. No new turned shaft, tapped plate edge or precision
-bearing seat. The separate [elbow pin and rod holds](elbow.md) remain.
+The rotating forearm tube runs from the base of the six-station bank
+at −90 mm to the wrist entrance at +496.6 mm. The tube bears on two
+0.95 mm radial journal sleeves in 6708 bearings (40 × 50 × 6 mm). Finish
+the bearing seats together in the two 6.35 mm tabbed fork plates. The
+centres are 6.675 and 37.325 mm forward of the elbow. The sleeves and
+inner races rotate with the tube. The mass estimate lumps each complete
+bearing on the fork. Prove journal bonding, axial retention, runout and
+the thin seat lands (1 mm minimum) before cutting the plates.
 
-Dimensions below are mm. The goBILDA STEP assemblies give these interfaces.
+A 1 kg payload 150 mm beyond the wrist with a horizontal forearm adds
+6.39 N·m about the bearing midpoint. At 30.65 mm spacing this alone
+adds about 208 N of opposing reaction at each bearing, before direct
+shear, self-weight, belt tension or shock. Verify the plate lands,
+bearings and tube with those loads combined.
 
-| Stock part | Interface checked | Remaining checks |
-|---|---|---|
-| [1622-0032-0012](https://www.gobilda.com/12mm-bore-heavy-duty-flange-mount-bearing-pillow-block/) ×2 | 40 square × 10.5, Ø12 bore, Ø4.3 through on a 32 square, 50 g each | Low head clearance at raised boss, origin of inner race faces, axial retention and load ratings |
-| [1310-0016-0012](https://www.gobilda.com/1310-series-hyper-hub-12mm-bore/) ×2 | Ø26 × 20 plus Ø14 × 2 register, Ø12 round clamp, four M4 on a 16 square, 25 g each | Thread depth, clamp slip in bending and torsion, access and shaft fit |
-| Ground shaft, 12 × 100 | Nominal stack only | Source a finished length, check actual OD, end chamfers and straightness |
-
-1. Cut the two 6.35 aluminium transverse plates and the slotted ears.
-   Have the cutter tap the M4 holes. The blocks bolt to the outside faces,
-   bosses out. Ø18 centre holes only clear the shaft. The installed
-   bearings replace the proposed loose 6901s to avoid precision machining.
-   Trial a tab and slot first. Nominal tabs are 18 high, slots 18.4 × 6.75.
-   Check stock thickness and internal corners. Fixture the plates square
-   on the shaft between the ears. Match the six fork sleeves. Clamp the
-   ears and check for motion or binding under reversal. Clearance tabs
-   need positive seating or fitted metal shims before load.
-2. From rear to front along the shaft allow 20 hub, 1 shim, 10.5 block,
-   37 clear, 10.5 block, 1 shim, 20 hub. The shaft ends flush with the
-   flange faces inside the registers. Bearing centres are nominally 47.5
-   apart. Select shims on actual inner races and set endplay without
-   preloading the bearings. The two clamped hubs provide axial retention.
-   Check that the clamp faces cannot rub the seals. Prove pull-off capacity
-   and mark for slip. No secondary retention is qualified yet.
-3. Stack three Ø35.822 aluminium discs on the front hub with **four stock
-   10 mm M4 spacers between discs one and two**. The M4 × 35 screws have
-   5.95 nominal engagement. The spacer channel traps a 35.4 transverse
-   sleeve between the discs. Install that sleeve before sliding on the tube.
-   Select metal shim strip to fill measured radial play at both ends of
-   the plug (nominally 0.25). Secure against migration. The OD and register
-   gaps accommodate laser tolerances, so check centring and runout.
-4. Use only the first tube jig hole 9 from the cut end for the M3 × 45
-   keeper. This single cross drilling positively captures the tube against
-   pullout and twist without drilling through the discs or the shaft.
-   The screw passes through the sleeve. Check seating on the curved wall,
-   local bearing stress, torque reversal play, tube ovalisation and tear-out.
-   Do not count on the thin tube wall alone to carry the bending moment.
-
-A 1 kg tip mass with the horizontal arm adds about 6.4 N·m about the
-bearing midpoint. With the modelled arm weight the moment is about
-8.3 N·m, roughly 174 N of opposing bearing reaction before direct shear,
-belt tension or shock. Proof-test both clamp hubs and the complete stack
-under combined loads. A nominal fit is not a load rating.
+The two wrist ears pinch the outside of the tube. Their three M3 × 55
+bolt axes alternate 22.2 mm above and below the centre. Use no transverse
+sleeves or holes in this tube. Verify slip, wall buckling and local
+contact stress before selecting preload. The bank fit check passes a
+coaxial Ø34 mm gauge through the outlet, tube and all surrounding hardware
+to the wrist entrance. The gauge is rotationally symmetric, so the same
+result holds throughout ±76°. The tube ID is nominally 36.322 mm. Check
+the physical bore under clamp load and develop the guides beyond it.
 
 ## Drive and sensing
 
@@ -80,10 +55,10 @@ The commanded range is **±76°**. The horn needs at most 176° each way.
 At 24 N·m/rad the simulated torque cap is 5.03 N·m at the mechanical stop.
 The elastic element acts only in torsion. Bending bypasses the belt.
 Target a floating output pulley with opposing preloaded steel springs
-against a rear hub dog, separate metal stops and an MT6701 reading relative
-pulley-to-hub motion. At a 16 mm lever, the linearised pair needs about
-47 N/mm each, 3.35 mm one-way travel and at least 157 N preload each.
-Check coil bind, spring life and preload friction on a bench fixture.
+against a tube-mounted dog with separate stops. The 10 mm annular
+cassette reserves space for compliance and relative sensing. Develop
+the springs, lever arms, stops and off-axis sensor together. Nothing may
+project into the tube.
 
 ### Stock transmission candidates
 
@@ -97,32 +72,26 @@ Check coil bind, spring life and preload friction on a bench fixture.
   depth. Verify the actual hub, shaft retention and set-screw grip.
   Only 6.5 mm separates the servo case from the pinion flange. Check the
   spline projection, coupling and connectors before designing the carrier.
-- The default bank needs an annular 48T output with Ø31 clearance.
+- The default bank needs an annular 48T output with Ø40 clearance.
   Even with the bank hidden, keep that envelope for mass comparisons.
   For a bare-arm study only, set `[bank] enabled = false` and
   `[arm] roll_stub = true` to try the [B&B 48-3M09M6A8](https://www.bbman.com/catalog/product/48-3m09m6a8)
   with Ø8 finished bore and 12.7 face on its own floating stub.
-  It cannot pass the bank spigot or fit directly over the Ø12 roll shaft.
+  That legacy shaft and plug assembly blocks the tendon path.
 
 **Hold fabrication.** Check the carrier-to-fork attachment, coupling,
 axial retention, bearing loads and belt tension adjustment. The 10 mm
 spring cassette, stops and sensor are envelopes. The coupling, carrier
 and output bearing are absent from the mass model. Rerun the sweep with
-these parts before cutting plates. The ground shaft and hubs still carry
-the forearm bending moment.
+these parts before cutting plates. Only 2.92 mm remains radially from
+the driven bore to the pitch circle before tooth depth and support.
 
 ## Close-in work
 
-Keep the 523 mm wrist station. Cut one continuous 422.6 mm tube starting
-74 mm forward of the pivot. The tube carries no wrist or grip servos.
-The rear bank has its own [full-roll clearance check](bank.md#attachment-and-access).
-
-With the 530 mm upper link the full rear cylinder clears the horizontal
-balance return axle by 19.73 mm. The closest balance hardware is 7.26 mm
-away. The [tapered bank screen](bank.md#attachment-and-access)
-leaves 5.93 mm at the rods. The returning tube clears the shoulder by
-23.80 mm, the frame by 3.03 mm and the guided hand clears the pan by
-5.99 mm. These bounds exclude wiring, deflection and fabrication errors.
+Keep the 523 mm wrist station. The through-tube cut is 586.6 mm.
+The [fit report](bank.md#attachment-and-access) screens the rear bank
+through full roll. The wiring loops, fabrication errors and deflection
+need separate clearance checks.
 
 The two-finger claw can reach a vertical closed grasp 143.3 mm from
 the pan axis at ground disc height. The sampled solution uses 92.34°
@@ -161,7 +130,7 @@ tapered upper-arm ears and omit the same stop hardware. The comparison keeps its
 | Fixed height above pivot (mm) | 185.1 | 153.6 | 212.1 |
 | Ear length × height (mm) | 125 × 134 | 93 × 165 | 93 × 165 |
 | Both moving ears (g) | 360 | 358 | 358 |
-| Fork assembly (g) | 872 | 749 | 749 |
+| Fork assembly (g) | 755 | 749 | 749 |
 | Drive to upper arm (mm) | 40.83 | 2.68 | 63.83 |
 | Drive to rod cross-sleeve (mm) | 5.80 | 3.30 | 18.67 |
 
@@ -170,7 +139,7 @@ the extra height above. The 523 mm wrist station stays put. A single
 676.6 mm tube starts 180 mm behind the pivot. The three rotating servos
 sit 150 mm behind it with outward Ø40 × 24 mm drum and support envelopes
 at 30 g each. The [benchmark](../BENCHMARK.md) counts these mockups in Rear and the
-six-station bank in Standard, giving 7.73 and 9.03 kg of moving mass respectively.
+six-station bank in Standard, giving 7.73 and 8.55 kg of moving mass respectively.
 The pack sweeps an 82.6 mm radius, reaching 199.6 mm above the pivot.
 The highest point of the complete sweep barely changes. The gain is in
 the fork and the space along the working side of the tube.

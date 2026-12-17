@@ -19,6 +19,8 @@ FORK_HALF_WIDTH = 6.5
 RING = 4
 BOARD = 1.6
 PAD = 2
+GUIDE_RADIUS = 9.4
+GUIDE = 15
 
 
 def box(x, y, z, dx, dy, dz):
@@ -95,34 +97,21 @@ def limits(l):
                 "arm": box(
                     l.stalk, v - 2.5, base + SLEEVE - 5, u - l.stalk, 5, 5 + span
                 ),
-                "wire": pin(
-                    *l.wire,
-                    base - 5,
-                    l.bank.wire_diameter * 500,
-                    l.along(l.wire[0], l.bank.pcb * 1000) - base + 5,
-                ),
             }
         )
     else:
         bottom = l.magnet(span) - l.bank.magnet[1] * 500
-        lead = l.along(l.wire[0], l.bank.pcb * 1000 - BOARD)
+        corner, size = l.tongue(bottom, l.slider(0))
         shapes.update(
             {
-                "stalk": pin(l.stalk, v, bottom, 5, l.slider(0) - 3 - bottom),
-                **{
-                    name: box(*p, w, h, d + span)
-                    for name, (p, (w, h, d)) in l.post_arm(base).items()
-                },
-                "wire": pin(
-                    *l.wire, lead, l.bank.wire_diameter * 500, l.slider(0) + 6 - lead
-                ),
-                "post guide": pin(l.stalk, v, -l.station, 8, 24),
+                "stalk": box(*corner, *size),
+                "guide": pin(l.stalk, l.tip_v, -l.station, GUIDE_RADIUS, GUIDE),
                 "rail cap": pin(
                     u,
                     v,
                     l.slider(0) + SLEEVE,
-                    7,
-                    l.bank.rear_plate * 1000 - l.station - l.slider(0) - SLEEVE + 3.5,
+                    6,
+                    l.tie_seats[1] + 2 - l.slider(0) - SLEEVE,
                 ),
             }
         )
@@ -174,7 +163,7 @@ def gaps(l: Layout, roll=0, local=None):
     }
     if roll:
         # Necessary conditions only. The magnet arm and routing would change.
-        for key in ("stalk", "arm", "wire", "line"):
+        for key in ("stalk", "arm", "line"):
             del shapes[key]
     # Full-stroke hulls may overlap between parts on the SAME carriage at
     # different times. Only test separate channels or disjoint paths here.
@@ -184,7 +173,6 @@ def gaps(l: Layout, roll=0, local=None):
     )
     b = l.bank
     sr = l.stalk
-    wire = local["wire"]
     mag = local["stalk"]
     ring_z = b.rear_plate * 1000
     axis = l.point(u, v, l.along(u, ring_z + RING))
@@ -196,15 +184,20 @@ def gaps(l: Layout, roll=0, local=None):
         "support above motor": ring_z - shapes["motor"].bounding_box()[5],
     }
     if l.parallel:
+        from robot.arm.bank.frame import SEAT_RADIUS
+
         margins.update(
             {
                 "board below drum": shapes["drum"].bounding_box()[2]
                 - b.pcb * 1000
                 - BOARD / 2,
-                "gauge pilot edge": l.retainer_radius - l.rail_radius - 5.2,
-                "post guide to arm": shapes["post arm"].bounding_box()[2]
-                - shapes["post guide"].bounding_box()[5],
-                "guide to wire": local["post guide"].min_gap(wire, 10),
+                "guide to saddle": shapes["front wall"].bounding_box()[2]
+                - shapes["guide"].bounding_box()[5],
+                "minimum guide engagement": shapes["guide"].bounding_box()[5]
+                - max(0, l.station + l.magnet(0) - b.magnet[1] * 500),
+                "guide to seat": math.dist(l.tip_xy, l.point(l.u, l.v, 0)[:2])
+                - GUIDE_RADIUS
+                - SEAT_RADIUS,
             }
         )
     else:
@@ -226,24 +219,14 @@ def gaps(l: Layout, roll=0, local=None):
     top = max(p.bounding_box()[5] for p in shapes.values())
     return margins | {
         "axial reserve": b.length * 1000 + l.front_limit - top,
-        "wire corridor": min(
-            wire.min_gap(local[key], 10)
-            for key in [
-                "motor",
-                *(l.post_arm(0) if l.parallel else ("arm",)),
-                "stalk",
-                "shoe",
-                *blanks(l, l.slider(0)),
-                "drum",
-                "spring",
-            ]
-        ),
         "line corridor": min(
             local["line"].min_gap(local[key], 10)
-            for key in ["motor", "stalk", "spring", "wire"]
+            for key in ["motor", "stalk", "spring"]
         ),
-        "post to drum": mag.min_gap(local["drum"], 10),
-        "post to sleeve": abs(l.u - sr) - 5 - SLEEVE_R,
+        "magnet carrier to drum": mag.min_gap(local["drum"], 10),
+        "magnet carrier to sleeve": (l.tip_v - l.v if l.parallel else abs(l.u - sr))
+        - 5
+        - SLEEVE_R,
     }
 
 

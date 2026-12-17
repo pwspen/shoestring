@@ -258,10 +258,6 @@ class Layout:
     def stalk(self):
         return self.u - 16
 
-    @property
-    def wire(self):
-        return self.u - 10, self.v + 6.2
-
     def magnet(self, travel):
         return self.along(self.stalk, self.bank.pcb * 1000) + self.stroke / 2 - travel
 

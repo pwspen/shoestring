@@ -185,7 +185,19 @@ def layout(arm: Arm) -> Layout:
     assert ring_y + ring_bearing.width <= lift_face
 
     stock = c.roll
-    if arm.rear.active:
+    if arm.hollow:
+        axle_x = g.roll_bearings
+        core_start, core_end = g.roll_core
+        if (
+            not core_start + g.edge
+            < axle_x[0] - t / 2
+            < axle_x[0] + t / 2
+            < axle_x[1] - t / 2
+            < axle_x[1] + t / 2
+            < core_end - g.edge
+        ):
+            raise SpecError("roll plates need clearance between fork ties")
+    elif arm.rear.active:
         axle_x = arm.rear.bearings
         # Put the cross ties just inside the two bearing plates.
         inset = t / 2 + g.edge
@@ -476,6 +488,24 @@ def yoke_sheet(arm: Arm, L: Layout) -> Sheet:
     holes = (
         Hole((0.0, 0.0), c.seat(sheet, b), "seat", "ream 16 H7, 625"),
     ) + L.end_clamp.holes()
+    if arm.hollow:
+        # Pinch the two ears across the OD. All fasteners miss both walls.
+        z = L.outer + c.bolts["m3"].head[0] / 2 + g.roll_fit
+        holes = holes[:1] + tuple(
+            Hole((u, side * z), c.bolts["m3"].clearance)
+            for u, side in zip(L.end_clamp.stations, (1, -1, 1), strict=True)
+        )
+        outline, corners = wrap(holes, g.edge)
+        return Sheet(
+            "yoke_ear",
+            g.sheet,
+            L.t,
+            arm.materials[sheet.material].density,
+            outline,
+            corners,
+            holes=holes,
+            note="HOLD external pinch, check ovality and slip",
+        )
     return Sheet("yoke_ear", g.sheet, sheet.thickness, arm.materials[sheet.material].density, outline,
                  (0.014, 0.003, 0.003, 0.014), holes=holes, note="wrist pitch bearing, one each side")  # fmt: skip
 
@@ -747,7 +777,7 @@ def jig_sheet(arm: Arm, clamp: TubeClamp, name: str) -> Sheet:
 def tooling(arm: Arm) -> list[Sheet]:
     L = layout(arm)
     return [
-        jig_sheet(arm, L.end_clamp, "tube_jig"),
+        *([] if arm.hollow else [jig_sheet(arm, L.end_clamp, "tube_jig")]),
         jig_sheet(arm, L.shoulder, "shoulder_jig"),
         jig_sheet(arm, L.elbow_clamp, "elbow_jig"),
         turret_flat(arm, L),
@@ -865,7 +895,7 @@ def _slot(x: float, z: float, w: float, h: float) -> Sheet:
 
 
 def _plate_faces(arm: Arm, L: Layout) -> tuple[float, float]:
-    if arm.rear.active:
+    if arm.rear.active or arm.hollow:
         a, b = L.axle_x
         return a - L.t / 2, b - L.t / 2
     depth = cat.load().roll.block[1]
@@ -896,6 +926,11 @@ def _roll_mount(arm: Arm, L: Layout, rear: bool) -> Sheet:
     )
     if arm.rear.active:
         holes = (Hole((0, 0), c.bearings[RING_BEARING].outer, "seat", "6808 envelope"),)
+    if arm.hollow:
+        race = c.bearings["6708"]
+        if race.bore <= 2 * L.outer or race.outer + 0.002 > 2 * min(w, b) + 1e-9:
+            raise SpecError("thin roll bearing needs a journal and plate land")
+        holes = (Hole((0, 0), race.outer, "seat", "finish to 6708 bearing"),)
     # The through-tube drive puts the case between the two bearings.
     supports_servo = not rear if arm.rear.active else rear
     if supports_servo:
@@ -932,7 +967,9 @@ def _roll_mount(arm: Arm, L: Layout, rear: bool) -> Sheet:
             (-w, -a),
         ),
         holes=holes,
-        note="HOLD trial tabs, tap M4, shaft hole clearance only",
+        note="HOLD trial tabs, verify bearing seat and retention"
+        if arm.hollow
+        else "HOLD trial tabs, tap M4, shaft hole clearance only",
     )
 
 
@@ -1055,8 +1092,8 @@ def _roll_fixed(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> 
                 mount.density,
             )
         )
-        if arm.rear.active:
-            race = c.bearings[RING_BEARING]
+        if arm.rear.active or arm.hollow:
+            race = c.bearings["6708" if arm.hollow else RING_BEARING]
             ring = Solid(
                 f"roll_race{i}",
                 "tube",
@@ -1134,7 +1171,7 @@ def _roll_fixed(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> 
     if arm.rear.active:
         x = arm.rear.belt_x
     else:
-        face = g.socket - stock.register[1] - stock.shaft
+        face = g.roll_face if arm.hollow else g.socket - stock.register[1] - stock.shaft
         x = face - g.roll_pack - stock.pinion_face / 2
     if arm.rear.active:
         # The alternate hollow roll study has its own belt plane.
@@ -1188,11 +1225,17 @@ def _roll_fixed(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> 
         items.append(Item("STS3215 C047 12 V", count, "wrist and grip"))
     items.extend(
         [
-            Item("goBILDA 1622-0032-0012 bearing block", 2, "fork roll plates"),
-            Item(
-                "M4 low head screw HOLD",
-                8,
-                "check head against bearing boss and engagement in plates",
+            *(
+                [Item("bearing 6708 HOLD", 2, "fork plates, check axial retention")]
+                if arm.hollow
+                else [
+                    Item("goBILDA 1622-0032-0012 bearing block", 2, "fork roll plates"),
+                    Item(
+                        "M4 low head screw HOLD",
+                        8,
+                        "check head against bearing boss and engagement in plates",
+                    ),
+                ]
             ),
             Item("STS3215 C047 12 V", 1, "fork roll"),
             Item("M4 × 45 screw and contact pad HOLD", 4, "roll servo straps"),
@@ -1267,6 +1310,72 @@ def _rear_rotor(arm: Arm, L: Layout) -> list[Solid]:
         )
         solids.append(with_mass(drum, r.drum_mass))
     return solids
+
+
+def _hollow_rotor(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]):
+    """Bonded thin journals. Reserve a running fit under the input pulley."""
+    c = cat.load()
+    race, stock = c.bearings["6708"], c.roll
+    alu = _density(arm, "aluminium")
+    for i, x in enumerate(L.axle_x):
+        solids.append(
+            Solid(
+                f"journal{i}",
+                "tube",
+                (race.bore / 2, L.outer, race.width),
+                (x, 0, 0),
+                "x",
+                "aluminium",
+                alu,
+            )
+        )
+    face = arm.arm.roll_face
+    width = arm.arm.roll_pack
+    pitch = roll_belt(arm).large
+    if (
+        pitch <= race.bore / 2 + stock.belt_depth
+        or face <= -arm.bank.parallel_stack[0] + width + stock.pinion_face
+    ):
+        raise SpecError("annular drive has no room for teeth or bank")
+    for name, r, inner, d, x, mass in (
+        (
+            "driven",
+            pitch,
+            race.bore / 2,
+            stock.driven_face,
+            face - width - stock.pinion_face / 2,
+            stock.driven_mass,
+        ),
+        (
+            "spring_pack",
+            race.outer / 2,
+            L.outer,
+            width,
+            face - width / 2,
+            stock.pack_mass,
+        ),
+    ):
+        ring = Solid(name, "tube", (r, inner, d), (x, 0, 0), "x", "aluminium", alu)
+        solids.append(with_mass(ring, mass))
+    items.extend(
+        [
+            Item(
+                "bonded thin journal HOLD",
+                2,
+                "tube to 6708, check fit and axial retention",
+            ),
+            Item(
+                f"annular {round(math.tau * pitch / stock.belt[0])}T pulley HOLD",
+                1,
+                "verify tooth root and running support",
+            ),
+            Item(
+                "annular spring cassette and angle sensor HOLD",
+                1,
+                "torque transfer to tube",
+            ),
+        ]
+    )
 
 
 def _roll_rotor(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> None:
@@ -1496,6 +1605,7 @@ def _clamp_hardware(
     *,
     barrel: bool = False,
     bare: bool = False,
+    offsets: tuple[float, ...] = (),
 ) -> list[Solid]:
     """Socket heads on +y. One cut sleeve per bolt."""
     c = cat.load()
@@ -1503,11 +1613,15 @@ def _clamp_hardware(
     solids = []
     for i, x in enumerate(stations):
         prefix = f"hardware{i}_"
-        solids.append(_sleeve(arm, prefix + "support", x, 0.0, clamp.support.length))
+        z = offsets[i] if offsets else 0.0
+        if not offsets:
+            solids.append(
+                _sleeve(arm, prefix + "support", x, 0.0, clamp.support.length)
+            )
         solids.extend(
             _m3_screw(
                 prefix,
-                (x, clamp.head_face, 0.0),
+                (x, clamp.head_face, z),
                 clamp.head_face - clamp.bolt,
                 m3.mass(clamp.bolt),
             )
@@ -1535,7 +1649,7 @@ def _clamp_hardware(
             prefix + "nut",
             "tube",
             (m3.nut[0] / math.sqrt(3), m3.diameter / 2, m3.nyloc),
-            (x, -L.outer - (0 if bare else L.t) - m3.nyloc / 2, 0.0),
+            (x, -L.outer - (0 if bare else L.t) - m3.nyloc / 2, z),
             "y",
             "steel",
             0,
@@ -1668,7 +1782,16 @@ def build(arm: Arm, link_name: str, hub: Hub, *, mounted: bool = False) -> Build
 
     elif hub.kind == "yoke":
         yoke = yoke_sheet(arm, L)
-        clamp_tube(L.end_clamp, yoke, yoke, "yoke")
+        if arm.hollow:
+            for sign, y in (("+", R), ("-", -R - t)):
+                solids.append(_sheet("yoke" + sign, _placed(yoke, x0, inward, y), alu))
+            clamp = L.end_clamp
+            stations = tuple(x0 + inward * h.at[0] for h in yoke.holes[1:])
+            offsets = tuple(h.at[1] for h in yoke.holes[1:])
+            solids.extend(_clamp_hardware(arm, clamp, L, stations, offsets=offsets))
+            items.extend(clamp.items(where + " external pinch HOLD"))
+        else:
+            clamp_tube(L.end_clamp, yoke, yoke, "yoke")
         first = len(items)
         items.append(Item("bearing 625", 2, where))
         s5 = c.shoulder_bolts["s5"]
@@ -1683,6 +1806,8 @@ def build(arm: Arm, link_name: str, hub: Hub, *, mounted: bool = False) -> Build
         items.append(Item("nut m4 nyloc", 1, where))
         solids.append(_hardware("hardware", (x0, 0.0, 0.0), items[first:], arm))
 
+    elif hub.kind == "socket" and arm.hollow:
+        _hollow_rotor(arm, L, solids, items)
     elif hub.kind == "socket" and arm.rear.active:
         solids.extend(_rear_rotor(arm, L))
 

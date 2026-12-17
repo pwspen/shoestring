@@ -446,7 +446,7 @@ def cad(argv: list[str]) -> None:
             f"{generate(arm, path.parent / 'bank')}: rear tendon bank fit prints and calibration"
         )
         print(
-            "Fit reference only. The solid roll shaft blocks the lines. Bank mass excluded from simulation."
+            "Bank included at mid stroke. HOLD fabrication pending tube, drive and routing checks."
         )
     if arm.bank.enabled and arm.bank.count == 6:
         study = path.with_name(

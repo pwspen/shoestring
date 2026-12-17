@@ -20,7 +20,7 @@ core_sleeve = 0.054  # fixes fork spacing
 cut_allowance = 0.0003  # finish square after wheel cutting
 bracket = 0.0264  # tube end to the pivot axis at an ear or yoke hub
 clamp = 0.054  # a hub's reach into the tube: spacers, three bolts 18 mm apart
-socket = 0.074  # elbow axis to the forearm tube's start: front hub register ends here
+socket = 0.074  # legacy stub register and forward cut datum
 lift_anchor = 0.042  # forward tube bolt, datum for the original ideal balance calculation
 anchor = 0.035  # crank spring radius
 anchor_angle = 39.86  # degrees above forearm for the crank balance attachment
@@ -30,6 +30,9 @@ web_sheet = "al6061_4mm"
 bend_sheet = "al5052"  # the turret U, 3/16 in
 edge = 0.0066  # hole centre to a wrapped plate's edge (cranks, lift plates, fork ears, straps): the largest bolt hole, M6 clearance, for now
 series_stiffness = 6.0  # N·m/rad at the servo horn: stall at ≈ 30° deflection
+roll_bearings = [0.006675, 0.037325] # 6708 centres in transverse plates
+roll_core = [-0.007, 0.051] # transverse fork ties flanking plates
+roll_face = -0.028 # forward face of annular spring cassette
 roll_above = true # mount the drive over the axis, clear of the elbow linkage
 roll_tab = 0.018 # plate tenon height
 roll_fit = 0.0004 # total clearance, verify cut coupons
@@ -38,7 +41,7 @@ plug_gap = 0.00025 # radial shim gap, estimate
 roll_shims = [0.001, 0.001] # nominal. Select to actual endplay
 roll_tie = 0.026 # off axis
 roll_pack = 0.010 # spring cassette allocation behind rear flange, provisional
-roll_relief = 0.031 # central clearance through pulley and compliant annulus, fit envelope
+roll_relief = 0.031 # legacy inclined pack spigot clearance
 roll_stub = false # 8 mm stock output option requires bank disabled
 roll_stop = 12 # output deflection degrees
 roll_efficiency = 0.9 # belt and bearings, estimate
@@ -98,9 +101,9 @@ hubs = [{ x = 0.0, kind = "shoulder" }, { x = 0.530, kind = "elbow" }]
 end = [0, 0, 0.090]  # roll axis above the pivot before folding
 hubs = [{ x = 0.0, kind = "fork" }]
 
-[links.forearm]  # retained metal plug on the roll axle; yoke at the wrist
+[links.forearm]  # through-tube in thin-section bearings; yoke at the wrist
 end = [0.523, 0, 0]  # socket + tube + bracket
-cut = 0.4226 # one straight cut for close-in vertical reach
+cut = 0.4226 # nominal forward span, add socket and bank setback for through-tube
 tube = true
 hubs = [{ x = 0.0, kind = "socket" }, { x = 0.523, kind = "yoke" }]
 
@@ -329,7 +332,7 @@ counts = 16384
 seat_fit = 0.00005 # diametral, tune with the coupon
 
 [bank] # One common stack per count. Metres except angles (degrees).
-enabled = true # full mid-stroke bank on rolling forearm, pending hollow roll drive
+enabled = true # full mid-stroke bank on rolling forearm, with hollow roll drive
 pitches = [0.020, 0.025, 0.020, 0.025, 0.020, 0.025] # alternate wrist and single-finger pullers
 pitch_range = [0.020, 0.025] # size all stations for both limits
 stroke = 0.020
@@ -339,13 +342,13 @@ length = 0.138
 radial_reserve = 0.0025 # clearance outside rear ring
 nose_margin = 0.0015 # estimated minimum land beyond seat footprints
 setback = 0.075
-flange = 0.005 # thickness of the proposed aluminium attachment
-spigot = 0.030 # through the roll relief
+flange = 0.005 # inclined layout only
+spigot = 0.030 # legacy inclined layout
 tilt = [8, 22]
 rail_offset = 0.034
 parallel_counts = [6] # straight rails with tangential spindles
 parallel_offset = 0.024 # distance along spindle from drum midplane to rail
-parallel_stack = [0.090, -0.002, 0.118, 0.140] # nose setback, underside PCB, alignment gauge, overall span
+parallel_stack = [0.090, -0.002, 0.118, 0.135] # nose setback, underside PCB, rear limit, overall span
 motor_setback = 0.002 # from moving spring seat, measured along rail
 case_gap = 0.0002 # printed fit allowance per end, trial print
 guide_gap = 0.00025 # anti-rotation free play per side
@@ -363,7 +366,6 @@ bolt_circle = 0.077
 rear_plate = 0.114
 pcb = 0.122
 magnet = [0.008, 0.008]
-wire_diameter = 0.005
 
 [tripod] # Three-line wrist and three independent spring-open fingers, trial geometry
 tilt = 15 # degrees per axis, local screening range

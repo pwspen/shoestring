@@ -20,7 +20,9 @@ class Trial:
 
 def reference(arm: spec.Arm) -> spec.Arm:
     """Historical datum fit, calibrated on the bare linkage before the bank."""
-    return _datum_spring(replace(arm, bank=replace(arm.bank, enabled=False)))
+    return _datum_spring(
+        replace(arm, bank=replace(arm.bank, enabled=False, parallel_counts=()))
+    )
 
 
 def _datum_spring(arm: spec.Arm) -> spec.Arm:

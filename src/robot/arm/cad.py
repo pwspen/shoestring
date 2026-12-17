@@ -382,7 +382,7 @@ def bom(arm: Arm) -> str:
                     f"**HOLD rear tendon bank.** {b.count} STS3215 stations, Ø{b.diameter * MM:g} × {b.length * MM:g} mm. "
                     f"Drum pitches in order (mm) {diameters}. Trial only, {b.count} × Lee Spring {catalog.load().bank_spring.part}."
                 ),
-                "Mid-stroke mass and inertia included in the forearm. See the bank fit report for trial fasteners. Verify the rear hub flange, annular drive and blocked tendon path before ordering. Excluded from purchase quantities. See hardware/bank.md.",
+                "Mid-stroke mass and inertia included in the forearm. See the bank fit report for trial fasteners. Verify the tube clamp, annular drive and tendon routing before ordering. Excluded from purchase quantities. See hardware/bank.md.",
                 "",
             ]
         )
@@ -445,7 +445,7 @@ def bom(arm: Arm) -> str:
     lines += ["## Tube cuts and clamp fit", ""]
     for name, link in arm.links.items():
         if link.tube:
-            length = link.cut or arm.tube.length
+            length = parts.solids(arm, link)[0].size[2]
             lines.append(f"- {name} tube, {length * MM:g} mm finished length")
     layout, stock = hubs.layout(arm), catalog.load()
     support = layout.end_clamp.support
@@ -491,7 +491,7 @@ def bom(arm: Arm) -> str:
         ),
         (
             "**HOLD forearm roll and fork.** See hardware/roll.md before ordering. "
-            "Check tab fit, hub grip, bearing alignment, shim selection, plug shims and keeper, "
+            "Check tab fit, tube grip, bearing alignment, axial retention, "
             "servo mount, belt, spring and sensor interfaces. Transmission envelopes only."
         ),
         "",

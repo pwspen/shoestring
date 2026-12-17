@@ -1,4 +1,4 @@
-"""Provisional bank load path into the rotating rear clamp, in bank mm."""
+"""Legacy inclined bank load path into the rotating rear clamp, in bank mm."""
 
 from itertools import product
 
@@ -21,10 +21,7 @@ def interface(l):
     radius = b.bolt_circle * 500
     depth = m4.head[1] * 1000
     grip = length - depth
-    if (
-        b.spigot >= g.roll_relief
-        or not 0 < (65 if l.parallel else 50) - grip <= stock.hub_tap_depth * 1000
-    ):
+    if b.spigot >= g.roll_relief or not 0 < 50 - grip <= stock.hub_tap_depth * 1000:
         raise SpecError("bank spigot needs roll clearance and M4 hub engagement")
     flange = Body("Roll_flange", METAL).pin((0, 0, -plate), radius + 5.5, plate)
     flange.pin((0, 0, -length), b.spigot * 500, length - plate + 1, "spigot")
@@ -54,11 +51,5 @@ def interface(l):
         flange.pin(
             (x, y, -plate - 1), m4.tap_drill * 500, plate + 2, f"nose tap {i}", cut=True
         )
-        if l.parallel:
-            # The flange covers the rail screw heads. Leave key access while
-            # holding the tapped caps at the free ends of the tubes.
-            tx, ty, _ = spin(l.point(l.u, l.v, 0), i * l.step)
-            flange.pin((tx, ty, -plate - 1), 2.25, plate + 2, f"rail key {i}", cut=True)
-            flange.pin((tx, ty, -2.8), 3.8, 3, f"rail head {i}", cut=True)
         yield screw(f"Nose_bolt_{i}", (x, y, FRONT), 10, "m4", tapped=True)
     yield flange

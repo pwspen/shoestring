@@ -28,7 +28,7 @@ FLANGE_HOLE = 2.25
 def nose_radius(l: Layout):
     """Smallest whole-mm radius supporting all features at the plate face."""
     if l.parallel:
-        return math.ceil(math.hypot(*l.point(l.stalk, l.v, 0)[:2]) + 10)
+        return math.ceil(math.hypot(*l.tip_xy) + 11)
     # Bound the tilted seat's elliptical footprint by its major radius.
     centre = l.point(l.u, l.v, l.along(l.u, FRONT))
     seat = math.hypot(*centre[:2]) + SEAT_RADIUS / l.c
@@ -157,15 +157,6 @@ def frame(l: Layout, *, single=False):
         for k in range(4):
             centre = at((start_x + (end_x - start_x) * k / 3, v, zpcb - 2))
             pcb.pin(centre, 6, 4, f"window {i + 1}.{k + 1}", cut=True)
-        for body in [support, pcb]:
-            drill(
-                body,
-                "lead",
-                *l.wire,
-                l.along(l.wire[0], rear - 13),
-                b.wire_diameter * 500 + 1,
-                35,
-            )
         # Board screws and spacers are attached to the retainer.
         xy = at((70, 14, 0))[:2]
         support.pin(

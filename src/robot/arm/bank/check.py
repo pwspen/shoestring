@@ -1,14 +1,55 @@
 """Clearance screens for the assembled prints and their installation."""
 
+import math
 from itertools import combinations
 
 import numpy as np
 
-from robot.arm import clearance
+from robot.arm import clearance, mesh, parts
 from robot.arm.bank.cartridge import cartridge
-from robot.arm.bank.frame import taper
+from robot.arm.bank.frame import FRONT, taper
 from robot.arm.bank.layout import Layout
 from robot.arm.spec import SpecError
+
+
+def passage(arm, diameter=0.034):
+    """A coaxial plug is invariant under roll, so one test covers every angle."""
+    from manifold3d import Manifold
+
+    if not arm.hollow:
+        raise SpecError("the bank requires the through-tube joint")
+    model = arm.bank_model
+    forearm = parts.primitives(parts.solids(arm, arm.links["forearm"]))
+    tube = forearm[0]
+    first = -model.layout.bank.setback
+    last = arm.links["forearm"].length - arm.arm.bracket
+    if not math.isclose(tube.at[0] - tube.size[2] / 2, first) or not math.isclose(
+        tube.at[0] + tube.size[2] / 2, last
+    ):
+        raise SpecError("tube does not reach both ends of passage")
+    # Circumscribe the true gauge. Include the outlet land through the
+    # base and omit only the tendons that the empty bore is for.
+    n = 96
+    length = last - first
+    plug = Manifold.cylinder(length, diameter / 2 / math.cos(math.pi / n), quality=n)
+    path = plug.rotate((0, 90, 0)).translate((first, 0, 0))
+
+    def check(name, shape, gauge):
+        if (shape ^ gauge).volume() > 1e-12:
+            raise SpecError(f"{name} obstructs Ø{diameter * 1000:g} mm passage")
+
+    for part in forearm:
+        check(part.name, mesh._solid(part), path)
+    fork = arm.links["elbow_hub"]
+    raised = path.translate(fork.end)
+    for part in parts.solids(arm, fork):
+        check(part.name, mesh._solid(part), raised)
+    # A circular check is also independent of the station azimuth.
+    bore = plug.translate((0, 0, -length + FRONT / 1000))
+    for _, part, _ in model.instances():
+        if part.name != "Outlet":
+            check(part.name, part.solid.scale(0.001), bore)
+    return length
 
 
 def installation(l: Layout):
@@ -20,9 +61,6 @@ def installation(l: Layout):
 
     return {
         "fork axial": gaps["bank to fork axial"],
-        "flange axial": gaps["bank to fork axial"]
-        - l.front_limit
-        - l.bank.flange * 1000,
         "rods": gaps["rod to bank"],
         "upper arm": gaps["bank to upper arm"],
         "bridge": gaps["bank to bridge"],
@@ -45,17 +83,20 @@ def check_solids(l, fixed):
                 > np.minimum(l.envelope_radius, intercept + slope * points[:, 2]) + 1e-4
             )
             or points[:, 2].max() > l.front_limit + l.bank.length * 1000 + 1e-5
-            or (
-                l.parallel
-                and body.name != "Roll_flange"
-                and not body.name.startswith("Hub_bolt")
-                and points[:, 2].min() < l.front_limit - 1e-5
-            )
+            or (l.parallel and points[:, 2].min() < l.front_limit - 1e-5)
         ):
             raise SpecError(f"{body.name} exceeds the tapered bank envelope")
 
     for body in fixed:
         check_envelope(body)
+    if l.parallel:
+        from robot.arm.bank.fit import limits
+
+        sweep = l.place(limits(l)["stalk"])
+        hall = next(p for p in cartridge(l, 0, 0) if p.name == "Hall")
+        for obstacle in [*fixed, hall]:
+            if sweep.min_gap(obstacle.solid, 1) < l.bank.guide_gap * 1000 - 1e-5:
+                raise SpecError(f"moving tongue fouls {obstacle.name}")
     for position in (0, 0.5, 1):
         for wrap in (0, 1):
             station = list(cartridge(l, position * l.stroke, wrap * l.turns))
@@ -92,13 +133,15 @@ def removal(l, fixed):
     from robot.arm.bank.fit import BOARD, pin
 
     if l.parallel:
-        # Off the arm, pull the annular board over the flange towards -Z.
-        # Sweep the exposed post through the clearance window even at full load.
+        # Sweep the tip past the board in the service direction. Include
+        # every corner, even when the magnet is completely below the board.
+        from robot.arm.bank.fit import box
+
         bottom = l.magnet(l.stroke) - l.bank.magnet[1] * 500
-        sweep = l.place(pin(l.stalk, l.v, bottom, 5, -l.station - bottom))
+        corner, size = l.tongue(bottom, -l.station)
+        sweep = l.place(box(*corner, *size))
         chip = next(p.solid for p in cartridge(l, 0, 0) if p.name == "Hall")
-        board = fixed[2].solid
-        flange = next((p.solid for p in fixed if p.name == "Roll_flange"), None)
+        board = next(p.solid for p in fixed if p.name == "Board")
         gap = min(
             sweep.min_gap(board, 5),
             *(
@@ -106,8 +149,6 @@ def removal(l, fixed):
                 for i in range(l.bank.count)
             ),
         )
-        if flange is not None:
-            gap = min(gap, flange.min_gap(board, 5), flange.min_gap(chip, 5))
         if gap < 0.1:
             raise SpecError(f"PCB removal blocked at underside ({gap:.2f} mm)")
         return gap

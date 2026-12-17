@@ -10,7 +10,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 import numpy as np
 
 from robot.arm import spec, tripod
-from robot.arm.bank import check, export, frame, inertia
+from robot.arm.bank import base, check, export, frame, inertia
 from robot.arm.bank.pocket import SLEEVE
 
 
@@ -130,14 +130,14 @@ def generate(arm, root, diameters: list[float] | None = None):
         return f"{min(values):.2f}–{max(values):.2f}"
 
     support = (
-        f"optional alignment ring Ø{2 * l.retainer_radius:.1f}"
+        "individually tied rails, external lead loops, no upper ring"
         if l.parallel
-        else f"rear retainer Ø{2 * l.retainer_radius:g}"
+        else f"rear retainer Ø{2 * l.retainer_radius:g} mm"
     )
     lines = [
         f"# {b.count} actuators at {l.step:g}° spacing",
         f"Ø{1000 * b.diameter:g} × {1000 * b.length:g} mm clearance envelope. Base face {b.setback * 1000:g} mm behind the elbow.",
-        f"Front plate Ø{frame.nose_radius(l) * 2:g} mm, {support} mm.",
+        f"{'Sensor board' if l.parallel else 'Front plate'} Ø{frame.nose_radius(l) * 2:g} mm, {support}.",
         f"Output end {'forward' if l.forward else 'rearward'}, rail tilt {l.angle:g}°, nominal rail length {rail:.2f} mm.",
         f"Allow {b.pull * 1000:g} mm pull plus {l.stroke:g} mm spring stroke. Common spool width {l.width:.2f} mm.",
         f"Trial only, {b.count} × Lee Spring {l.spring.part}. Spring at stops {l.spring.rate * b.preload_travel:.1f}–{force:.1f} N.",
@@ -197,12 +197,26 @@ def generate(arm, root, diameters: list[float] | None = None):
         f"- {b.count} M4 × 110 rail ties into individual tapped caps"
         if l.parallel
         else f"- {b.count} M4 rail ties cut to {l.tie_seats[1] - l.tie_seats[0] + 4.6:.2f} mm under head with standard nuts",
-        f"- {b.count} M4 × 10 nose to flange, four M4 × {65 if l.parallel else 50} flange to hub",
+        "- Slotted tube socket and stainless clamp band HOLD"
+        if l.parallel
+        else f"- {b.count} M4 × 10 nose to flange, four M4 × 50 flange to hub",
         "",
         "## Existing arm separation screens in mm",
         "",
         *[f"- {name} {v:.2f}" for name, v in clear.items()],
         "",
+        *(
+            [
+                f"Ø34 mm gauge clear over {check.passage(arm) * 1000:g} mm from outlet to wrist entrance at all roll angles.",
+                "",
+                *base.report(l),
+            ]
+            if l.parallel
+            else [
+                "Inclined study only. Legacy flange and shaft obstruct the tendon path.",
+                "",
+            ]
+        ),
         *inertia.report(arm.bank_model),
         "",
         "See bank.md before printing. Negative margins block installation.",

@@ -399,6 +399,11 @@ class BankMount:
 
 @dataclass(frozen=True)
 class IdlerStudy:
+    board: tuple[float, float]  # OD and ID
+    seat_diameter: float
+    seat_clearance: float
+    hall_offset: float
+    alignment: float
     travel: float
     preload: float
     drum_radius: float

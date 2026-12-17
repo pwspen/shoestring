@@ -35,6 +35,20 @@ flange = 0.052
 mass = 0.03
 static_load = 4500  # N, estimate
 
+[bolts.m2] # candidate ISO 4762 PCB screw. Confirm head dimensions and printed pilot.
+diameter = 0.002
+pitch = 0.0004
+head = [0.0038, 0.002]
+nut = [0.004, 0.0016]
+nyloc = 0.0025
+thin_nut = 0.0012
+washer = [0.005, 0.0003]
+clearance = 0.0024
+tap_drill = 0.0016
+lengths = [0.006]
+mass_per_metre = 0.0247 # estimates
+head_mass = 0.00014
+
 [bolts.m3]  # ISO 4762 socket head, 12.9 or A2
 diameter = 0.003
 pitch = 0.0005

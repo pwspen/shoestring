@@ -10,10 +10,11 @@ from zipfile import ZIP_DEFLATED, ZipFile
 import trimesh
 
 from robot.arm import catalog, spec
-from robot.arm.bank import detail, export, inertia
+from robot.arm.bank import detail, export, hall, inertia, sensor_view
 from robot.arm.bank import idler_check as check
 from robot.arm.bank.cartridge import helix
 from robot.arm.bank.fixed import Fixed
+from robot.arm.sheet import dxf
 
 OFFSET = 95  # mm between the drawing centre and each roll axis
 
@@ -182,6 +183,10 @@ def report(original, m, rows, neighbor, result):
     yield ""
     yield f"Same {baseline.extras * 1000:g} g hardware allowance per assembly. The trial includes connector space. The installed model omits leads. Trial swept radius rounded up to {pack.radius * 1000:g} mm before {l.bank.radial_reserve * 1000:g} mm radial reserve. Axial bounds run from the clamp to the relaxed pulley lip."
     yield ""
+    yield from m.ring.report()
+    yield ""
+    yield from hall.report(m)
+    yield ""
     yield "## Travel and fit"
     yield ""
     yield f"Ø34 mm plug clears {length * 1000:.1f} mm through roll. Independent swept station gap ≥ {neighbor:.2f} mm. Arm clearances in mm"
@@ -216,11 +221,19 @@ def report(original, m, rows, neighbor, result):
 
 def generate(folder):
     original, trial = models()
+    trial.ring.access(trial)
     gap = check.envelopes(trial)
     check.check_tracking(trial)
     result = check.installation(trial)
     rows = check.screen(trial)
     files = [write_cad(folder, original, trial)]
+    section = folder / "sensing.json"
+    section.write_text(json.dumps(sensor_view.script(trial), indent=1) + "\n")
+    outline = folder / "ring.dxf"
+    outline.write_text(dxf(trial.ring.outline))
+    table = folder / "hall.csv"
+    hall.write(trial, table)
+    files.extend((section, outline, table))
     reference = baseline_scene(original)
     for f, name in ((0, "relaxed"), (0.5, "compare"), (1, "loaded")):
         path = folder / (name + ".glb")

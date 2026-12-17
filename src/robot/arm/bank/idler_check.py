@@ -127,6 +127,7 @@ def tracking(m, l, t, walk, solids):
         l, solids["Winder"], m.drum_z - l.station, l.turns / 2 - walk / l.lead, -angle
     )
     clear(path, drum, "line / groove")
+    clear(path, m.ring.board.solid, "line / PCB")
     # The exact arc runs on the root. Check both groove sidewalls outside it.
     for side in (-1, 1):
         cheek = Manifold.cube((32, 2, 32)).translate(
@@ -140,7 +141,8 @@ def tracking(m, l, t, walk, solids):
         "STS3215",
         "Strap_A",
         "Strap_B",
-        "Board",
+        "Hall",
+        "PCB_bolt",
         "Connector",
     ):
         clear(path, solids[name], "line / " + name)
@@ -189,6 +191,14 @@ def check_tracking(m):
 def installation(m):
     l = m.layout
     length = check.passage(l.arm, model=m)
+    # Continue the empty tube gauge through the new sensor ring. The six
+    # identical pin sweeps stay outside it by symmetry at every roll angle.
+    gauge = Manifold.cylinder(m.seat, 17 / math.cos(math.pi / 96), quality=96)
+    clear(gauge, m.ring.board.solid, "gauge / PCB")
+    for t in (0, m.travel):
+        for part in m.station(l, t, 0):
+            if part.name not in {"Tendon", "Outlet", "Wrap"}:
+                clear(gauge, part.solid, "gauge / " + part.name)
     points = np.vstack(
         [
             p.solid.to_mesh().vert_properties[:, :3]

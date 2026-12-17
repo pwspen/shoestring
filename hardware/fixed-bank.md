@@ -10,21 +10,28 @@ the right shows example combinations of compression and payout. The grey
 blocks on the servo ends reserve plug space. Dimensions are mm in CAD and
 metres in GLB.
 
+Run `sensing.json` in another new SolidCraft design for the alignment check.
+The left section cuts the tower, moving plunger, red magnet, spring envelope
+and board through the key centre. The dark Hall package stays whole. On the
+right the board faces sensor-side out. This isolated view duplicates parts
+for inspection. Use `compare.json` for the assembly and `ring.dxf` for the
+mechanical PCB outline.
+
 ## Comparison at the installed pitches
 
 | Bank only | Sliding servos | Fixed servos |
 |---|---:|---:|
 | Clearance diameter × axial allocation, mm | 167 × 135 | 159 × 127 |
-| Estimated mass, g | 1043.1 | 861.6 |
-| Modeled pieces | 137 | 99 |
-| Centre aft of elbow, mm | 139.1 | 124.2 |
-| Shoulder inertia at 90° lift and fold, kg·m² | 0.42376 | 0.34600 |
-| Elbow inertia, kg·m² | 0.03125 | 0.02179 |
-| Roll inertia, kg·m² | 0.002682 | 0.001866 |
+| Estimated mass, g | 1043.1 | 863.3 |
+| Modeled pieces | 137 | 100 |
+| Centre aft of elbow, mm | 139.1 | 124.5 |
+| Shoulder inertia at 90° lift and fold, kg·m² | 0.42376 | 0.34675 |
+| Elbow inertia, kg·m² | 0.03125 | 0.02188 |
+| Roll inertia, kg·m² | 0.002682 | 0.001868 |
 
 At 60 N the new axle carries up to 120 N. The guide sees up to 3.66 N
 sideways, down from 27.82 N at the motor slide. With 1 mm spring offset
-and a friction coefficient of 0.15, the friction estimate reaches 2.25 N
+and a friction coefficient of 0.15, the friction estimate reaches 2.28 N
 of one-way tension error. Prioritize testing the plain key before adding
 a rail. The two straps, printed bridge and magnet calibration still need
 proof on one cartridge. The Ø34 gauge clears the full 586.6 mm bore.
@@ -44,23 +51,79 @@ The spindle sits 51 mm from the bank axis. A 2 mm line runs from the
 inboard drum tangent up to a Ø24 pitch pulley at radius 26.5 and returns
 at radius 14.5 directly through the plate. A 7 mm square plunger between
 the strands carries both fork ears. The spring seats directly under the
-axle. A transverse Ø4 pin travels in two slots. Their ends limit both
-directions, independent of the sensor. Assemble the cross pin under restraint
-before installing the cartridge. Develop positive retention for both pins,
+axle. A radial Ø4 pin travels in two slots. Their ends limit both
+directions, independent of the sensor. Install the stop pin under restraint
+after the board and spring. Develop positive retention for both pins,
 bearing location, and spring centering. Verify overtravel and impact loads.
 
 Use the selector entry **S.310** at [Ashfield Springs](https://www.ashfield-springs.com/shop/compression-springs-11-20mm).
 OD 15.9, wire 2.36, free 31.8, solid 18.8, approximately eight coils,
-19.61 N/mm. The nominal 1 mm preload leaves 30.8 mm installed. At 10 mm
-travel the spring is 20.8 mm long. Check the 11.18 mm ID around the square
+19.61 N/mm. The nominal 0.5 mm preload leaves 31.3 mm installed. At 10 mm
+travel the spring is 21.3 mm long. Check the 11.18 mm ID around the square
 key, spring bow, rate and free-length tolerances. Obtain permissible cyclic
 load and life before loading. Clearance to solid gives no working rating.
+
+## Ring and assembly sequence
+
+1. Fit the six towers to the plate. Check coplanarity and centre distances.
+   Lower the populated Ø72.6 × 1.6 board over the Ø16.3 printed spring seats
+   with the six chips facing the plate. Each Ø17.1 window has 0.40 radial
+   clearance. The Ø34.6 ID leaves only 0.65 of board between each opening
+   and the bore. Keep loads off these narrow sections.
+2. Fasten the board to the printed lugs with six M2 × 6 screws through
+   Ø2.4 holes. The fit screen reserves a straight Ø5 driver and 4.4 mm
+   thread engagement. Check pilot fit and avoid pulling the board into
+   a warped guide. Each spring seat projects 0.5 above FR4 and extends
+   only 0.20 radially beyond the nominal spring. Check coil growth, bow
+   and local print deformation under sustained load.
+3. Side-load the Ø5 × 4 axially magnetized disc into each plunger, align
+   its axis with motion and bond it inside the key. Verify polarity,
+   retention, remaining key section and clearance to the pin hole. Lower
+   each spring and plunger through its window. Restrain the spring, align
+   the pin at half stroke and push the Ø4 × 16 pin radially outward from
+   the empty bore. Prove the fixture, pin retention and removal sequence.
+4. Thread tendons last and repeat the bore check. Unload and restrain the
+   spring before disassembly. Board removal requires withdrawing the
+   plungers. Keep the installed arm and purchase list unchanged.
+
+The board check reserves two 0.18 wide tracks with 0.18 spacing per face
+around the outer rim plus radial corridors toward each sensor. At the
+closest window the copper would have 0.41 clearance and the outer track
+has 0.30 to the board edge. Check the real package and die location, pads,
+vias, return paths, decoupling, power drop, bus addressing, cable exit
+and fabricator limits during electrical design. The DXF has no copper.
+
+## Low-force sensitivity
+
+The six-board reference used an 8.3 transverse distance and 1 mm preload
+with alignment at 5 mm of motion. The shared board moves the Hall centre
+to 9.95 from the key axis. With Z measured from the plate underside,
+the die is at 44.9 and the relaxed magnet centre at 45.9. After 1 mm of
+motion the two centres line up at about 14.7 N. The trial preload moves
+the ideal lower threshold from 9.8 to 4.9 N. Verify each free length
+and shim for preload. A half millimetre of stack error can lose all
+preload. Check slack and return at the lightest intended tension.
+
+`hall.csv` compares the reference, the ring at the original preload and
+the ring at the reduced preload. The calculation integrates both end faces
+of a uniformly magnetized disc at a point sensor, with relative permeability
+one and two parallel tendon runs. Use the angle of the lateral and axial
+field components. Angle sensitivity vanishes against either stop. The last
+two columns normalize field strength and the field change perpendicular
+to the field vector per newton by magnet remanence.
+
+At 10 N, the trial improves angular slope from 1.10 to 1.75°/N. With the
+same field noise the useful perpendicular signal increases more modestly,
+from 179 to 195 ppm of remanence per newton. At 20 N that signal decreases
+from 233 to 195 ppm/N despite the steeper angle. At 60 N angular slope
+falls from 2.11 to 1.12°/N. These are ideal responses. Actual resolution
+depends on noise, hysteresis, temperature, mechanical drag and steel nearby.
 
 ## What the checks cover
 
 `fit.md` reports added inertia at nominal mid travel using the same forearm
-datum and mass allowances. The sensor boards count separately from their
-chips. Part counts exclude line envelopes, connector space and spline
+datum and mass allowances. The annular board and its six Hall packages count
+separately. Part counts exclude line envelopes, connector space and spline
 proxies. Wiring, adapters and missing hardware share the installed 150 g
 allowance. The 1 mm bands omit locks. The plate, board and mount are present.
 SolidCraft spreads the allowance over physical parts. Its exact cylinders
@@ -98,11 +161,11 @@ spacing can be smaller. At the stops, position cannot resolve further load.
   (catalog static rating 670 N), ear bearing stress, tower fasteners and
   the cantilevered shelf. The load table assumes a centred point load,
   excludes shocks and provides no allowable stress for the print.
-- The moving Ø5 × 4 magnet faces a stationary Hall package on a bonded
-  10 × 18 board at a nominal transverse centre distance of 8.3 mm. Try
-  a two-axis Hall reading. With axial magnetization a single transverse
-  component can reverse slope near the ends of travel. Measure monotonicity
-  over ±5 mm with the steel spring, cross pin and powered servo present.
+- Calibrate over the full stroke with the spring and cross pin installed,
+  then repeat with all six magnets present and servos powered. The pin
+  surface is only 2.9 mm from the magnet and the spring surrounds its
+  path. Check distortion, saturation and angle reversals. Measure noise
+  and drift near 5, 10 and 20 N and compare the loading and release curves.
 - On a restrained single station, compare slow pull and release with
   a load cell at multiple drum positions and orientations. Check creep,
   stiction and drag at low preload before increasing the load. No powered

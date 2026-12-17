@@ -7,11 +7,10 @@ from functools import cached_property
 import numpy as np
 
 from robot.arm import catalog
-from robot.arm.bank import base, inertia
+from robot.arm.bank import base, inertia, ring
 from robot.arm.bank.bodies import Body
-from robot.arm.bank.cartridge import DARK, LINE, MAGNET, Y, wheel, winding
-from robot.arm.bank.fit import BOARD
-from robot.arm.bank.frame import ACCENT, BOARD_COLOR, FRAME, METAL
+from robot.arm.bank.cartridge import DARK, LINE, MAGNET, X, Y, wheel, winding
+from robot.arm.bank.frame import ACCENT, FRAME, METAL
 from robot.arm.bank.mount import BankModel
 from robot.arm.bank.pocket import screw
 from robot.arm.spec import SpecError
@@ -43,6 +42,9 @@ class Fixed(BankModel):
         self.height = s.axle_height * 1000
         self.spring = spring = catalog.load().idler_spring
         self.seat = self.height - BRIDGE - (spring.free - s.preload) * 1000
+        if not 0 <= s.alignment <= s.travel:
+            raise SpecError("Hall alignment outside plunger travel")
+        self.ring = ring.Ring(self)
         if not math.isclose(2 * self.travel, l.stroke):
             raise SpecError("moving pulley must take up the original spring allowance")
         if self.reserve <= 0 or s.preload <= 0:
@@ -63,6 +65,7 @@ class Fixed(BankModel):
         return [
             base.blank(base.plate(self.layout), METAL, 0),
             *base.collar(self.layout),
+            self.ring.board,
         ]
 
     @cached_property
@@ -122,7 +125,10 @@ class Fixed(BankModel):
         half = GUIDE / 2
         key = (self.study.key / 2 + self.study.play) * 1000
         top = self.study.stop_height * 1000
-        a = Body("Saddle", FRAME).box((x - half, -9, z), (GUIDE, 18, self.seat - z))
+        a = Body("Saddle", FRAME).box(
+            (x - half, -9, z), (GUIDE, 18, self.ring.base - z)
+        )
+        self.ring.support(a)
         a.box(
             (x - key, -key, z - 1),
             (2 * key, 2 * key, self.seat - z + 2),
@@ -130,8 +136,8 @@ class Fixed(BankModel):
             cut=True,
         )
         a.box(
-            (x - SLOT / 2 - 0.15, -10, top - self.travel - SLOT / 2),
-            (SLOT + 0.3, 20, self.travel + SLOT),
+            (x - 10, -SLOT / 2 - 0.15, top - self.travel - SLOT / 2),
+            (20, SLOT + 0.3, self.travel + SLOT),
             "stop slot",
             cut=True,
         )
@@ -144,11 +150,7 @@ class Fixed(BankModel):
                 axis=(0, 0, -1),
                 tapped=True,
             )
-        # Hall on a small bonded vertical board, opposite the magnet at mid travel.
-        sense = top - 18 - self.travel / 2
-        a.box((x - 2, 7.6, sense - 2), (4, 2, 4), "sensor recess", cut=True)
-        yield Body("Board", BOARD_COLOR).box((x - 5, 9, sense - 9), (10, BOARD, 18))
-        yield Body("Hall", DARK).box((x - 1.5, 7.6, sense - 1.5), (3, 1.4, 3))
+        yield from self.ring.station()
 
         length, width, depth = l.body
         left = self.spindle - width / 2
@@ -215,12 +217,21 @@ class Fixed(BankModel):
             (key, key, bottom - self.tip(travel) + 1),
             "key",
         )
-        p.pin((x, -5, stop), SLOT / 2, 10, "stop", Y, True)
+        p.pin((x - 5, 0, stop), SLOT / 2, 10, "stop", X, True)
         r, h = self.study.magnet[0] * 500, self.study.magnet[1] * 1000
-        p.pin((x, 0, stop - 22), r + 0.1, 4 + h / 2, "magnet pocket", cut=True)
+        # Side-load the axially magnetized disc from +X, bond flush inside the key.
+        center = self.ring.die_z + self.study.alignment * 1000 - travel
+        if center - h / 2 <= stop + SLOT / 2 + 1:
+            raise SpecError("magnet too close to stop pin")
+        p.box(
+            (x - r - 0.1, -r - 0.1, center - h / 2 - 0.1),
+            (key, 2 * r + 0.2, h + 0.2),
+            "magnet pocket",
+            cut=True,
+        )
         yield p
-        yield Body("Magnet", MAGNET).pin((x, 0, stop - 18 - h / 2), r, h)
-        yield Body("Cross_pin", METAL).pin((x, -9, stop), SLOT / 2, 18, axis=Y)
+        yield Body("Magnet", MAGNET).pin((x, 0, center - h / 2), r, h)
+        yield Body("Cross_pin", METAL).pin((x - 8, 0, stop), SLOT / 2, 16, axis=X)
         spring = self.spring
         yield (
             Body("Spring", ACCENT)

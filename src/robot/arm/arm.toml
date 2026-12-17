@@ -368,8 +368,13 @@ pcb = 0.122
 magnet = [0.008, 0.008]
 
 [bank.study] # Fixed-servo comparison only. Estimates, excluded from the installed arm.
+board = [0.0726, 0.0346] # annular FR4 around six spring seats
+seat_diameter = 0.0163
+seat_clearance = 0.0004 # radial gap to the PCB
+hall_offset = 0.00995 # transverse magnet to die centres, trial
+alignment = 0.001 # compression past the relaxed stop at peak sensitivity
 travel = 0.010
-preload = 0.001
+preload = 0.0005 # nominal, measure and shim each spring
 drum_radius = 0.051 # roll axis to spindle
 axle_height = 0.097 # relaxed, from plate underside
 key = 0.007

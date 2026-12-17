@@ -20,6 +20,16 @@ class BankModel:
         self.layout = self.fit[0].layout
 
     @cached_property
+    def pack(self):
+        from robot.arm.clearance import RearPack
+
+        return RearPack.from_layout(self.layout)
+
+    @property
+    def clearance_diameter(self):
+        return 2 * (self.pack.radius + self.layout.bank.radial_reserve)
+
+    @cached_property
     def fixed(self):
         fixed = frame.frame(self.layout)
         if not self.layout.parallel:

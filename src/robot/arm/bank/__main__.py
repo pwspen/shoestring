@@ -60,6 +60,8 @@ def calibration(l):
 
 
 def generate(arm, root, diameters: list[float] | None = None):
+    # This standalone sweep compares sliding cartridges, including non-six counts.
+    arm = replace(arm, bank=replace(arm.bank, fixed_servos=False))
     if diameters is not None:
         arm = replace(
             arm, bank=replace(arm.bank, pitches=tuple(d / 1000 for d in diameters))

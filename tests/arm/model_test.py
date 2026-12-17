@@ -47,8 +47,8 @@ class ModelTest(unittest.TestCase):
         vertices = np.vstack([model.shape_source[i].vertices for i in tags])
         self.assertAlmostEqual(vertices[:, 0].max(), -0.073)
         radius = np.linalg.norm(vertices[:, 1:], axis=1).max()
-        self.assertLessEqual(radius, ARM.bank_model.layout.envelope_radius / 1000)
-        self.assertGreater(radius, 0.078)
+        self.assertLessEqual(radius, ARM.bank_model.pack.radius)
+        self.assertGreater(radius, 0.076)
         face = vertices[np.isclose(vertices[:, 0], -ARM.bank_model.layout.bank.setback)]
         np.testing.assert_allclose(
             np.ptp(face[:, 1:], axis=0), [0.095, 0.095], atol=1e-6

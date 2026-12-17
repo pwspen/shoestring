@@ -36,7 +36,7 @@ class CadTest(unittest.TestCase):
         bodies, hinges = cad.assembly(ARM)
         self.assertEqual(
             out["expect"]["bodies"],
-            sum(map(len, bodies.values())) + 2 + 5 + 25 * ARM.bank.count,
+            sum(map(len, bodies.values())) + 2 + 4 + 21 * ARM.bank.count,
         )
         # The plate and the lime floor cross, 1 m out from the base centre each way.
         floor = [
@@ -120,17 +120,18 @@ class CadTest(unittest.TestCase):
             if p["component"] == "forearm"
         )
         refs = move["bodies"]
-        self.assertEqual(len(set(refs)), 155)
+        self.assertEqual(len(set(refs)), 130)
         self.assertNotIn("Cover", refs)
         self.assertTrue(set(refs) <= set(members))
         for name in (
             "Board",
             "Nose",
-            "Guide_frame",
+            "Saddle",
             "Tube_clamp",
-            "Rail_nut (6)",
+            "Plunger (6)",
             "Clamp_band",
-            "Rail_stop",
+            "Cross_pin",
+            "Hall (6)",
             "STS3215 (6)",
             "Winder_06",
             "Tendon_06",
@@ -155,7 +156,10 @@ class CadTest(unittest.TestCase):
         self.assertAlmostEqual(
             mass, sum(s.mass for s in ARM.bank_model.components), places=7
         )
-        self.assertIn("6 STS3215 stations", cad.bom(ARM))
+        bom = cad.bom(ARM)
+        self.assertIn("6 STS3215 stations, Ø159 × 127 mm", bom)
+        self.assertIn("S.310", bom)
+        self.assertNotIn("LC072H07M", bom)
         bare = replace(ARM, bank=replace(ARM.bank, enabled=False))
         self.assertFalse(params(bare, "solid.pattern.circular"))
         self.assertNotIn("rear tendon bank", cad.bom(bare))

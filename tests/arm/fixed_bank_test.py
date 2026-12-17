@@ -1,4 +1,4 @@
-"""Fixed-servo study regressions, independent of the production arm selection."""
+"""Fixed-servo installation and sliding-servo comparison regressions."""
 
 import math
 import unittest
@@ -11,12 +11,12 @@ from robot.arm.bank import comparison, hall, idler_check, inertia, sensor_view
 from robot.arm.bank.fixed import Fixed
 
 ARM = spec.load()
-TRIAL = Fixed(ARM)
+ORIGINAL, TRIAL = comparison.models(ARM)
 
 
 class FixedBankTest(unittest.TestCase):
-    def test_independent_installed_bank(self):
-        original = ARM.bank_model
+    def test_fixed_bank_on_standard_arm(self):
+        original = ORIGINAL
         a, b = map(inertia.estimate, (original, TRIAL))
         self.assertAlmostEqual(a.mass, 1.04306, places=5)
         self.assertAlmostEqual(b.mass, 0.86333, places=5)
@@ -37,7 +37,9 @@ class FixedBankTest(unittest.TestCase):
             len(names), sum(1 for model in (original, TRIAL) for _ in model.instances())
         )
         self.assertEqual(sum(name.startswith("Fixed Plunger") for name in names), 6)
-        self.assertIs(ARM.bank_model, original)
+        self.assertIs(ARM.bank_model, TRIAL)
+        self.assertIsInstance(TRIAL, Fixed)
+        self.assertAlmostEqual(TRIAL.clearance_diameter, 0.159)
 
     def test_two_leg_force_and_length(self):
         for l in idler_check.channels(TRIAL):

@@ -1,22 +1,21 @@
 # Symmetric rear tendon pack
 
-See the separate [fixed-servo and moving-pulley comparison](fixed-bank.md).
-
-The default arm carries the six-station bank on the rolling forearm.
-`uv run main cad` includes it in the forearm component and writes
-the fit pack beside the arm outputs under `bank/`. The simulator shows the
+The default arm carries [six fixed servos with moving pulleys](fixed-bank.md)
+on the rolling forearm. `uv run main cad` includes them in the forearm component
+and writes the fit pack under `build/fixed/`. The simulator shows the
 same open bank at mid stroke. The nose sits 90 mm behind the elbow along
 forearm −X, with station 1 on +Z. It turns with forearm roll. The full-stroke
 clearance check accounts for the taper where the rods pass the nose.
 
 Set `enabled = false` under `[bank]` in `src/robot/arm/arm.toml` for the
-bare arm. Standalone generation works with either setting.
+bare arm. Set `fixed_servos = false` with the bank enabled to use the sliding
+reference. Standalone generation works with either setting.
 
 A printed split clamp holds the flat aluminium plate on the outside of the continuous
 [roll tube](roll.md). The six outlets feed a Ø34 mm clear passage to the
 wrist entrance. Keep the interfaces on hold. Newton, the
 [benchmark](../BENCHMARK.md), the parts explorer and `fit.md` share
-the same component masses and inertia tensors. The slides stay at mid
+the same component masses and inertia tensors. The moving idlers stay at mid
 stroke for dynamics. SolidCraft distributes the wiring allowance over the physical
 bodies by mass. Routing envelopes carry negligible density because
 SolidCraft requires a positive value.
@@ -52,9 +51,10 @@ benchmark still use the two-finger claw. The old
 three servo boxes are absent from both arms. Only the separate `--rear`
 comparison retains them.
 
-## Generate and inspect
+## Sliding-servo reference
 
-Pass one ordered list of drum diameters to build **one** assembly.
+The remaining sections describe the sliding design. Pass one ordered list of
+drum diameters to build **one** reference assembly.
 
 ```bash
 mise run bank                            # default six in arm.toml
@@ -199,7 +199,7 @@ stock washer and spacer dimensions and the band before ordering.
 
 ## Above or below the elbow
 
-The default six adds an estimated 1.043 kg including its mount. The
+The sliding six adds an estimated 1.043 kg including its mount. The
 mid-stroke centre lies 139.1 mm aft on the roll axis. The estimate uses
 the 55 g servo, 5 g bearing, 10 g spring estimate, modeled metal volumes,
 70% solid PETG, bare FR4 and magnet densities, plus 150 g distributed

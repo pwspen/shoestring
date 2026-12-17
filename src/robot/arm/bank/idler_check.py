@@ -188,17 +188,9 @@ def check_tracking(m):
                 tracking(m, l, t, walk, solids)
 
 
-def installation(m):
+def swept_pack(m):
+    """Bound both stroke limits and all drum sizes for a full roll."""
     l = m.layout
-    length = check.passage(l.arm, model=m)
-    # Continue the empty tube gauge through the new sensor ring. The six
-    # identical pin sweeps stay outside it by symmetry at every roll angle.
-    gauge = Manifold.cylinder(m.seat, 17 / math.cos(math.pi / 96), quality=96)
-    clear(gauge, m.ring.board.solid, "gauge / PCB")
-    for t in (0, m.travel):
-        for part in m.station(l, t, 0):
-            if part.name not in {"Tendon", "Outlet", "Wrap"}:
-                clear(gauge, part.solid, "gauge / " + part.name)
     points = np.vstack(
         [
             p.solid.to_mesh().vert_properties[:, :3]
@@ -215,12 +207,26 @@ def installation(m):
     # of radius minus a linear taper over a triangle occurs at a vertex.
     slope = (radius - l.bank.mount.clamp[1] * 500) / (l.plate_top - low)
     intercept = math.ceil(max(radii - slope * (points[:, 2] - low)))
-    pack = clearance.RearPack(
+    return clearance.RearPack(
         l.bank.setback + float(low) / 1000,
         float(high - low) / 1000,
         radius / 1000,
         taper=(intercept / 1000, float(slope)),
     )
+
+
+def installation(m):
+    l = m.layout
+    length = check.passage(l.arm, model=m)
+    # Continue the empty tube gauge through the new sensor ring. The six
+    # identical pin sweeps stay outside it by symmetry at every roll angle.
+    gauge = Manifold.cylinder(m.seat, 17 / math.cos(math.pi / 96), quality=96)
+    clear(gauge, m.ring.board.solid, "gauge / PCB")
+    for t in (0, m.travel):
+        for part in m.station(l, t, 0):
+            if part.name not in {"Tendon", "Outlet", "Wrap"}:
+                clear(gauge, part.solid, "gauge / " + part.name)
+    pack = m.pack
     gaps = check.installation(l, pack=pack)
     if min(gaps.values()) <= 0:
         raise SpecError(f"bank installation interference {gaps}")

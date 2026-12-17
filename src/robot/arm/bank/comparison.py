@@ -10,10 +10,11 @@ from zipfile import ZIP_DEFLATED, ZipFile
 import trimesh
 
 from robot.arm import catalog, spec
-from robot.arm.bank import detail, export, hall, inertia, sensor_view
+from robot.arm.bank import base, detail, export, hall, inertia, sensor_view
 from robot.arm.bank import idler_check as check
 from robot.arm.bank.cartridge import helix
 from robot.arm.bank.fixed import Fixed
+from robot.arm.bank.mount import BankModel
 from robot.arm.sheet import dxf
 
 OFFSET = 95  # mm between the drawing centre and each roll axis
@@ -70,8 +71,10 @@ def script(original, trial):
     return {"commands": steps}
 
 
-def models():
-    arm = spec.load()
+def models(arm=None):
+    arm = arm or spec.load()
+    if arm.fixed_bank:
+        return BankModel(arm), arm.bank_model
     return arm.bank_model, Fixed(arm)
 
 
@@ -154,11 +157,11 @@ def report(original, m, rows, neighbor, result):
     trial = inertia.estimate(m)
     yield "# Fixed servos with six independent moving pulleys"
     yield ""
-    yield "**Fit study only. Hold fabrication and ordering.** Left is the installed bank at mid stroke. Right is the trial. See fixed-bank.md for assumptions and bench checks."
+    yield "**Fit study only. Hold fabrication and ordering.** Left is the sliding-servo reference at mid stroke. Right is the fixed-servo bank. See fixed-bank.md for assumptions and bench checks."
     yield ""
-    yield "| Mid-stroke properties and full motion bounds | Installed | Trial |"
+    yield "| Mid-stroke properties and full motion bounds | Sliding servos | Fixed servos |"
     yield "|---|---:|---:|"
-    diameter = 2 * (pack.radius + l.bank.radial_reserve)
+    diameter = m.clearance_diameter
     for label, a, b, decimals in (
         ("Clearance diameter mm", baseline.diameter * 1000, diameter * 1000, 0),
         ("Axial allocation mm", baseline.length * 1000, pack.length * 1000, 0),
@@ -181,7 +184,7 @@ def report(original, m, rows, neighbor, result):
     ):
         yield f"| {label} | {a:.{decimals}f} | {b:.{decimals}f} |"
     yield ""
-    yield f"Same {baseline.extras * 1000:g} g hardware allowance per assembly. The trial includes connector space. The installed model omits leads. Trial swept radius rounded up to {pack.radius * 1000:g} mm before {l.bank.radial_reserve * 1000:g} mm radial reserve. Axial bounds run from the clamp to the relaxed pulley lip."
+    yield f"Same {baseline.extras * 1000:g} g hardware allowance per assembly. The fixed bank includes connector space. The sliding model omits leads. Fixed bank swept radius rounded up to {pack.radius * 1000:g} mm before {l.bank.radial_reserve * 1000:g} mm radial reserve. Axial bounds run from the clamp to the relaxed pulley lip."
     yield ""
     yield from m.ring.report()
     yield ""
@@ -219,14 +222,19 @@ def report(original, m, rows, neighbor, result):
         yield f"- Ø{2 * channel.radius:g} mm rated line {limit:.1f} N, stall axle up to {stall:.1f} N, stop reaction {max(0, stall - full):.1f} N."
 
 
-def generate(folder):
-    original, trial = models()
+def generate(folder, arm=None):
+    original, trial = models(arm)
     trial.ring.access(trial)
     gap = check.envelopes(trial)
     check.check_tracking(trial)
     result = check.installation(trial)
     rows = check.screen(trial)
     files = [write_cad(folder, original, trial)]
+    bank = folder / "bank.json"
+    bank.write_text(json.dumps(export.script(trial), indent=1) + "\n")
+    plate = folder / "nose.dxf"
+    plate.write_text(dxf(base.plate(trial.layout)))
+    files.extend((bank, plate))
     section = folder / "sensing.json"
     section.write_text(json.dumps(sensor_view.script(trial), indent=1) + "\n")
     outline = folder / "ring.dxf"

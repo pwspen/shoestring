@@ -391,8 +391,8 @@ and the effect of guide position.
 
 The [adjustable balance frame](balance.md) is included in the CAD, BOM
 and simulation. At neutral wrist the mounted lift moment is approximately
-14.22 cos(lift) N·m with the actuator bank. The crank needs
-0.31 cos(φ) − 2.16 sin(φ) N·m for
+13.28 cos(lift) N·m with the actuator bank. The crank needs
+0.68 cos(φ) − 2.00 sin(φ) N·m for
 forearm elevation φ. See `parts.gravity_moments(arm, mounted=True)`.
 The unaided peak lift moment exceeds the continuous rating.
 

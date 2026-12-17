@@ -1,9 +1,15 @@
 # Fixed servos and sliding return pulleys
 
-**Comparison only. Hold fabrication.** The [installed bank](bank.md), its spring
-search, the simulator and the order list are unchanged. Run `mise run bank-compare`
-to write `build/fixed/compare.zip`. Run its `compare.json` in a new SolidCraft
-design. The installed bank is on the left. Both plate faces are at Z = 0.
+**Standard arm in CAD and simulation. Hold fabrication and ordering.**
+Newton carries all six stations rigidly at mid stroke on the rolling forearm.
+The [three-finger wrist](bank.md#six-line-wrist-and-hand) checks ideal tension
+against half the spring force at each stop. The wrist and fingers still use
+joint drives. Pulley motion, friction and Hall feedback are outside the simulation.
+
+Run `mise run bank-compare` or `uv run main cad` to write `build/fixed/compare.zip`.
+Run `bank.json` in a new SolidCraft design for the installed module alone.
+In `compare.json` the sliding reference is on the left and the installed bank
+on the right. Both plate faces are at Z = 0.
 The file uses simple spring and line envelopes. The three GLBs show detailed
 grooves, lines and schematic coils. The left bank stays at mid stroke while
 the right shows example combinations of compression and payout. The grey
@@ -84,7 +90,7 @@ load and life before loading. Clearance to solid gives no working rating.
    the empty bore. Prove the fixture, pin retention and removal sequence.
 4. Thread tendons last and repeat the bore check. Unload and restrain the
    spring before disassembly. Board removal requires withdrawing the
-   plungers. Keep the installed arm and purchase list unchanged.
+   plungers. Keep unverified parts off the purchase list.
 
 The board check reserves two 0.18 wide tracks with 0.18 spacing per face
 around the outer rim plus radial corridors toward each sensor. At the
@@ -128,7 +134,7 @@ proxies. Wiring, adapters and missing hardware share the installed 150 g
 allowance. The 1 mm bands omit locks. The plate, board and mount are present.
 SolidCraft spreads the allowance over physical parts. Its exact cylinders
 differ slightly from the polygonal mass model. The 167 × 135 baseline is
-the installed clearance allocation. The trial spans clamp to pulley lip
+the sliding bank clearance allocation. The fixed bank spans clamp to pulley lip
 and uses the same 2.5 mm radial allowance per side. Check leads separately.
 
 The swept radius bounds all roll angles. The arm screens sample fold and

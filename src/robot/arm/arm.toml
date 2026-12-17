@@ -333,6 +333,7 @@ seat_fit = 0.00005 # diametral, tune with the coupon
 
 [bank] # One common stack per count. Metres except angles (degrees).
 enabled = true # full mid-stroke bank on rolling forearm, with hollow roll drive
+fixed_servos = true # six-station hollow roll, moving return pulleys
 pitches = [0.020, 0.025, 0.020, 0.025, 0.020, 0.025] # alternate wrist and single-finger pullers
 pitch_range = [0.020, 0.025] # size all stations for both limits
 stroke = 0.020
@@ -367,7 +368,7 @@ rear_plate = 0.114
 pcb = 0.122
 magnet = [0.008, 0.008]
 
-[bank.study] # Fixed-servo comparison only. Estimates, excluded from the installed arm.
+[bank.study] # Fixed-servo bank. Estimated geometry, hold fabrication.
 board = [0.0726, 0.0346] # annular FR4 around six spring seats
 seat_diameter = 0.0163
 seat_clearance = 0.0004 # radial gap to the PCB

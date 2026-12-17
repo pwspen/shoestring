@@ -267,9 +267,8 @@ def _margins(key: Packing):
     return results
 
 
-def solve(arm: Arm):
-    """Size the common ring independently of the installed mix."""
-    b = arm.bank
+def validate(b: Bank):
+    """Check the pitch list shared by both bank designs."""
     if b.nose_margin < 0 or b.radial_reserve < 0:
         raise SpecError("negative plate margin or radial reserve")
     small, large = b.pitch_range
@@ -280,6 +279,13 @@ def solve(arm: Arm):
             raise SpecError(
                 f"station {i}: {1000 * d:g} mm outside {1000 * small:g}–{1000 * large:g} mm pitch range"
             )
+
+
+def solve(arm: Arm):
+    """Size the common ring independently of the installed mix."""
+    b = arm.bank
+    validate(b)
+    _, large = b.pitch_range
     if (
         2
         * (b.exit_radius * 1000 + b.idler * 500 - FORK_HALF_DEPTH)

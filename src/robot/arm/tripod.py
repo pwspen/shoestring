@@ -64,16 +64,18 @@ def pulls(arm: Arm, flex, deviation, openings, torque=(0.0, 0.0)):
     tension = np.linalg.solve(
         np.vstack((-jac.T, np.ones(3))), [*torque, 3 * t.pretension]
     )
-    spring = catalog.load().bank_spring
+    if arm.fixed_bank:
+        # Two near-parallel legs load the moving idler. Nominal static limits.
+        s = arm.bank.study
+        rate = catalog.load().idler_spring.rate / 2
+        preload, travel = s.preload, s.travel
+    else:
+        rate = catalog.load().bank_spring.rate
+        preload, travel = arm.bank.preload_travel, arm.bank.stroke
     capacity = 2 * arm.motors["sts3215"].continuous / np.array(arm.bank.pitches[::2])
     if not np.all(
-        (tension > spring.rate * arm.bank.preload_travel)
-        & (
-            tension
-            < np.minimum(
-                capacity, spring.rate * (arm.bank.preload_travel + arm.bank.stroke)
-            )
-        )
+        (tension > rate * preload)
+        & (tension < np.minimum(capacity, rate * (preload + travel)))
     ):
         raise SpecError("wrist tension outside sensing or continuous torque range")
     line = np.empty(6)

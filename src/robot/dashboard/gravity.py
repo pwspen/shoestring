@@ -18,14 +18,14 @@ FOREARM_CHAIN = [ARM.link_of(j) for j in ARM.joints[2:]]
 
 bank = None
 if ARM.bank.enabled:
-    layout = ARM.bank_model.layout
-    mass, center, _ = parts.mass_properties(ARM.bank_model.components)
+    model = ARM.bank_model
+    mass, center, _ = parts.mass_properties(model.components)
     bank = {
         "mass": mass,
         "x": center[0],
-        "setback": layout.bank.setback,
-        "length": layout.bank.length,
-        "diameter": layout.bank.diameter,
+        "setback": model.pack.setback,
+        "length": model.pack.length,
+        "diameter": model.clearance_diameter,
     }
 
 PARAMS = {

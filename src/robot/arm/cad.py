@@ -373,22 +373,28 @@ def bom(arm: Arm) -> str:
             "**HOLD elbow travel.** Tapered ears have no physical elbow stops. Use elbow_jig at the elbow end.\n"
         )
     if arm.bank.enabled:
-        b = arm.bank_model.layout.bank
+        model = arm.bank_model
+        b = model.layout.bank
         diameters = ", ".join(f"{p * MM:g}" for p in b.pitches)
+        lines.append(
+            f"**HOLD rear tendon bank.** {b.count} STS3215 stations, Ø{model.clearance_diameter * MM:g} × {model.pack.length * MM:g} mm. "
+            f"Drum pitches in order (mm) {diameters}."
+        )
+        if arm.fixed_bank:
+            lines.append(
+                f"Fixed servos, {b.count} moving idlers with {model.spring.part} springs and one annular Hall PCB. See hardware/fixed-bank.md and fixed/fit.md."
+            )
+        else:
+            lines.append(
+                f"Sliding servos, {b.count} × Lee Spring {model.layout.spring.part}. See hardware/bank.md."
+            )
+            if arm.hollow:
+                lines.append(
+                    f"Fit pack only. Laser cut one flat {b.mount.sheet} nose.dxf with through holes. Print guide-frame.stl and tube-clamp.stl. Check the band, stock washers, spacer and locknut against fit.md."
+                )
         lines.extend(
             [
-                (
-                    f"**HOLD rear tendon bank.** {b.count} STS3215 stations, Ø{b.diameter * MM:g} × {b.length * MM:g} mm. "
-                    f"Drum pitches in order (mm) {diameters}. Trial only, {b.count} × Lee Spring {catalog.load().bank_spring.part}."
-                ),
-                *(
-                    [
-                        f"Fit pack only. Laser cut one flat {b.mount.sheet} nose.dxf with through holes. Print guide-frame.stl and tube-clamp.stl. Check the band, stock washers, spacer and locknut against fit.md."
-                    ]
-                    if arm.hollow
-                    else []
-                ),
-                "Mid-stroke mass and inertia included in the forearm. See the bank fit report for trial fasteners. Verify the tube clamp, annular drive and tendon routing before ordering. Excluded from purchase quantities. See hardware/bank.md.",
+                "Mid-stroke mass and inertia included in the forearm. Verify the tube clamp, annular drive and tendon routing before ordering. Excluded from purchase quantities.",
                 "",
             ]
         )

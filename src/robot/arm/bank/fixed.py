@@ -1,4 +1,4 @@
-"""Alternative six-station bank, mm. X radial, Y along the idler, Z aft."""
+"""Fixed-servo six-station bank, mm. X radial, Y along the idler, Z aft."""
 
 import math
 from dataclasses import replace
@@ -7,11 +7,12 @@ from functools import cached_property
 import numpy as np
 
 from robot.arm import catalog
-from robot.arm.bank import base, inertia, ring
+from robot.arm.bank import base, fit, inertia, ring
 from robot.arm.bank.bodies import Body
 from robot.arm.bank.cartridge import DARK, LINE, MAGNET, X, Y, wheel, winding
 from robot.arm.bank.frame import ACCENT, FRAME, METAL
 from robot.arm.bank.mount import BankModel
+from robot.arm.bank.parallel import Parallel
 from robot.arm.bank.pocket import screw
 from robot.arm.spec import SpecError
 
@@ -29,9 +30,13 @@ class Fixed(BankModel):
     """Use the installed plate datum, drum geometry, stroke budget and tube clamp."""
 
     def __init__(self, arm):
-        l = arm.bank_model.layout
-        if not l.parallel or l.bank.count != 6:
-            raise SpecError("fixed comparison requires six parallel stations")
+        b = arm.bank
+        fit.validate(b)
+        if not arm.hollow or b.count != 6:
+            raise SpecError("fixed bank requires six parallel stations")
+        # Share the tube datum and plate holes without sizing sliding motor rails.
+        bank = replace(b, setback=b.parallel_stack[0], rail_offset=b.parallel_offset)
+        l = Parallel(replace(arm, bank=bank), 0, False, b.pitch_range[1], 0)
         self.axle = catalog.load().bearings["625"].bore * 1000
         self.study = s = l.bank.study
         self.travel = s.travel * 1000
@@ -54,6 +59,12 @@ class Fixed(BankModel):
         if s.key <= s.magnet[0] or s.play <= 0:
             raise SpecError("check magnet pocket and guide fit")
 
+    @cached_property
+    def pack(self):
+        from robot.arm.bank.idler_check import swept_pack
+
+        return swept_pack(self)
+
     @property
     def reserve(self):
         return (
@@ -70,7 +81,6 @@ class Fixed(BankModel):
 
     @cached_property
     def components(self):
-        # The moving pulley uses a different spring from the installed motor slide.
         return inertia.components(
             self, printed=PRINTED, omitted=OMITTED, spring=self.spring
         )

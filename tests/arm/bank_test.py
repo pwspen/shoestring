@@ -282,11 +282,14 @@ class BankTest(unittest.TestCase):
 
     def test_arm_clearances_use_the_configured_bank(self):
         gaps = clearance.sweep(ARM)
-        self.assertAlmostEqual(gaps["bank to fork axial"], 1.700, places=3)
+        self.assertAlmostEqual(gaps["bank to fork axial"], 2.200, places=3)
         self.assertGreater(gaps["rod to bank"], 3.8)
         pack = clearance.RearPack.configured(ARM)
         cylinder = replace(pack, taper=None)
-        self.assertLess(clearance.sweep(ARM, pack=cylinder)["rod to bank"], 0)
+        self.assertAlmostEqual(
+            clearance.sweep(ARM, pack=cylinder)["rod to bank"], 1.28, places=2
+        )
+        self.assertAlmostEqual(gaps["rod to bank"], 4.97, places=2)
         bands = list(pack.sections())
         self.assertAlmostEqual(sum(s.length for s in bands), pack.length)
         self.assertLess(bands[0].radius, 0.073)
@@ -402,7 +405,7 @@ class BankTest(unittest.TestCase):
             (tube ^ low.translate(ARM.links["upper_arm"].end)).volume(), 1e-7
         )
         result = inertia.estimate(model)
-        self.assertAlmostEqual(result.mass, 1.043, delta=0.005)
+        self.assertAlmostEqual(result.mass, 0.863, delta=0.005)
         high = result.added(ARM, 90, 90)
         low = result.added(ARM, 90, 90, below=True)
         self.assertAlmostEqual(high[2], low[2], delta=0.0001)
@@ -419,9 +422,9 @@ class BankTest(unittest.TestCase):
         loaded = metrics.Assembly(ARM)
         bare = metrics.Assembly(variant(enabled=False))
         bank = inertia.estimate(ARM.bank_model)
-        np.testing.assert_allclose(bank.center, [-0.139097, 0, 0], atol=1e-6)
+        np.testing.assert_allclose(bank.center, [-0.124467, 0, 0], atol=1e-6)
         np.testing.assert_allclose(
-            bank.tensor, np.diag([0.00268156, 0.00262386, 0.00262390]), atol=1e-7
+            bank.tensor, np.diag([0.00186762, 0.00151503, 0.00151507]), atol=1e-7
         )
         for field in ("moving", "total", "swing", "distal"):
             self.assertAlmostEqual(

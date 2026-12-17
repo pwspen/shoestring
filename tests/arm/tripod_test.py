@@ -2,6 +2,7 @@
 
 import math
 import unittest
+from dataclasses import replace
 from itertools import product
 
 import numpy as np
@@ -35,6 +36,18 @@ class TripodTest(unittest.TestCase):
                 self.assertAlmostEqual(tension.mean(), ARM.tripod.pretension)
         with self.assertRaisesRegex(spec.SpecError, "tension"):
             tripod.pulls(ARM, 0, 0, [0] * 3, (10, 0))
+
+    def test_moving_idler_sensing_range(self):
+        # With two loaded legs the lower stop corresponds to 4.90 N per line.
+        arm = replace(ARM, tripod=replace(ARM.tripod, pretension=5))
+        _, tension = tripod.pulls(arm, 0, 0, [0] * 3)
+        np.testing.assert_allclose(tension, 5)
+        for variant in (
+            replace(arm, tripod=replace(arm.tripod, pretension=4.8)),
+            replace(arm, bank=replace(arm.bank, fixed_servos=False)),
+        ):
+            with self.assertRaisesRegex(spec.SpecError, "tension"):
+                tripod.pulls(variant, 0, 0, [0] * 3)
 
     def test_single_curl(self):
         self.assertEqual(ARM.bank.count, 6)

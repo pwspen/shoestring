@@ -194,7 +194,7 @@ class RearPack:
     def configured(cls, arm: Arm):
         if not arm.bank.enabled:
             return None
-        return cls.from_layout(arm.bank_model.layout)
+        return arm.bank_model.pack
 
     @classmethod
     def from_layout(cls, layout):

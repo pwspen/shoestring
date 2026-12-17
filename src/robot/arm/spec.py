@@ -420,6 +420,7 @@ class IdlerStudy:
 
 @dataclass(frozen=True)
 class Bank:
+    fixed_servos: bool
     study: IdlerStudy
     mount: BankMount
     enabled: bool
@@ -552,9 +553,17 @@ class Arm:
             and self.bank.count in self.bank.parallel_counts
         )
 
+    @property
+    def fixed_bank(self):
+        return self.hollow and self.bank.count == 6 and self.bank.fixed_servos
+
     @functools.cached_property
     def bank_model(self):
         """Resolve the rear module only when a compile target needs it."""
+        if self.fixed_bank:
+            from robot.arm.bank.fixed import Fixed
+
+            return Fixed(self)
         from robot.arm.bank.mount import BankModel
 
         return BankModel(self)

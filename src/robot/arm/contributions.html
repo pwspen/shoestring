@@ -12,7 +12,7 @@ form,header,.row{display:grid;gap:20px;align-items:center}
 form{grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:24px}
 select{display:block;width:100%;margin-top:5px;font:500 15px system-ui;color:inherit;border:1px solid #c9d4df;background:white;padding:9px;border-radius:7px}
 section{border-radius:12px;background:white;overflow:hidden;border:1px solid #dae2eb}
-header,.row{grid-template-columns:32% 1fr 1fr;padding:13px 24px}
+header,.row{grid-template-columns:28% 0.7fr 1fr 1fr;padding:13px 24px}
 header{background:#142f44;color:white;padding-block:20px}
 header small{color:#c5d5e2}
 strong{display:block;font-size:22px;letter-spacing:-.03em}
@@ -27,15 +27,16 @@ details div.row b{padding-left:1.2em;font-weight:500}
 b{overflow-wrap:anywhere}
 i{display:block;height:7px;background:#e5ebf1;margin-top:5px;border-radius:3px;overflow:hidden}
 i:before{display:block;content:"";background:#09857c;height:100%;width:var(--share)}
+span:first-of-type i:before{background:#b5741d}
 span:last-child i:before{background:#6255c4}
 em{float:right;color:#52667a;font-style:normal;font-weight:400}
 p{color:#506579;max-width:80ch}
 @media(max-width:720px){
 body{padding:20px 10px;font-size:13px}
 form{grid-template-columns:1fr 1fr}
-header,.row{padding:12px 8px;gap:8px;grid-template-columns:30% 1fr 1fr}
+header,.row{padding:12px 8px;gap:5px;grid-template-columns:25% 15% 1fr 1fr}
 details div.row{font-size:12px}
-strong{font-size:16px}
+strong{font-size:clamp(11px,3.5vw,16px)}
 em{float:none;display:block}
 small,label{font-size:10px}
 }
@@ -47,14 +48,14 @@ small,label{font-size:10px}
 <label>Design<select id="design"><option>Standard</option><option>Rear</option></select></label>
 <label>Pose<select id="pose"><option>Extended</option><option>Bent</option></select></label>
 <label>Joint<select id="axis"><option>Pan</option><option selected>Shoulder</option><option>Elbow</option></select></label>
-<label>View<select id="view"><option>Assemblies</option><option>All parts</option></select></label>
-<label>Rank by<select id="sort"><option>Inertia share</option><option>Mass</option></select></label>
+<label>View<select id="view"><option>Assemblies</option><option>3D zones</option><option>All parts</option></select></label>
+<label>Rank by<select id="sort"><option>Inertia share</option><option>Mass</option><option>Parts</option></select></label>
 </form>
 <section>
 <header id="totals"></header>
 <div id="rows"></div>
 </section>
-<p>Bars show each share of the whole arm. Expand an assembly to see its parts. Fixed base hardware contributes only to mass.</p>
+<p>The Parts column counts modeled solids. Choose 3D zones for the seven groups used in the viewer. Bars show each share of the whole arm. Expand an assembly to see its parts. Fixed base hardware contributes only to mass.</p>
 <p>Estimated rigid-body inertia with other joints locked. Elbow angles are relative to the upper arm. Extended uses the benchmark stop limit. Bent uses 90° lift and fold. Sheet inertia uses box estimates. Reflected motor inertia is excluded.</p>
 </main>
 <script type="application/json" id="data"><!--DATA--></script>
@@ -65,32 +66,34 @@ const number = (x,digits) => x.toLocaleString("en-US",{maximumFractionDigits:dig
 function render(){
   const joint = get("axis");
   const parts = models[get("design").value].map(r => ({
-    body:r.body, name:r.part, mass:r.grams, inertia:r[get("pose").value][joint.selectedIndex]
+    body:r.body, zone:r.zone, parts:1, name:r.part, mass:r.grams, inertia:r[get("pose").value][joint.selectedIndex]
   }));
-  const sum = list => list.reduce((a,b)=>({mass:a.mass+b.mass,inertia:a.inertia+b.inertia}),{mass:0,inertia:0});
+  const sum = list => list.reduce((a,b)=>({parts:a.parts+b.parts,mass:a.mass+b.mass,inertia:a.inertia+b.inertia}),{parts:0,mass:0,inertia:0});
   const total = sum(parts);
-  const metric = get("sort").selectedIndex ? "mass" : "inertia";
+  const metric = ["inertia","mass","parts"][get("sort").selectedIndex];
   const rank = (a,b)=>b[metric]-a[metric];
   const rows = get("rows");
   const expanded = new Set(Array.from(rows.querySelectorAll("details[open]"),d=>d.dataset.body));
   rows.replaceChildren();
-  const flat = get("view").selectedIndex;
-  const groups = Object.groupBy(parts,r=>r.body);
-  get("totals").innerHTML = `<div><small>Breakdown</small><strong>${parts.length} parts</strong></div>
+  const view = get("view").selectedIndex;
+  const flat = view===2;
+  const groups = Object.groupBy(parts,r=>view===1?r.zone:r.body);
+  get("totals").innerHTML = `<div><small>Group by</small><strong>${["Assembly","Zone","Part"][view]}</strong></div>
+  <div><small>Parts</small><strong>${parts.length}</strong></div>
   <div><small>Total mass</small><strong>${number(total.mass,1)} g</strong></div>
   <div><small>${joint.value} inertia</small><strong>${number(total.inertia,3)} kg·m²</strong></div>`;
   function row(item, tag="div"){
     const el = document.createElement(tag);
     el.className="row";
     const title = document.createElement("b");
-    title.textContent=(flat ? item.body+" / " : "")+item.name;
+    title.textContent=(flat || (view===1 && item.body) ? item.body+" / " : "")+item.name;
     title.textContent=title.textContent.replaceAll("_"," ");
     el.append(title);
-    for(const key of ["mass","inertia"]){
+    for(const key of ["parts","mass","inertia"]){
       const value = item[key];
       const share = 100*value/total[key];
       const cell = document.createElement("span");
-      const digits = key==="mass"?2:6;
+      const digits = key==="parts"?0:key==="mass"?2:6;
       const display = value && value<10**-digits ? "&lt;"+number(10**-digits,digits) : number(value,digits);
       cell.innerHTML=display+` <em>${share && share<0.1?"&lt;0.1":number(share,1)}%</em><i></i>`;
       cell.style.setProperty("--share",share+"%");

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from robot.arm import hubs, metrics, parts, stops
+from robot.arm import hubs, metrics, parts, stops, zones
 
 
 def breakdown(model: metrics.Assembly) -> list[dict]:
@@ -76,6 +76,7 @@ def report(models: dict) -> str:
         groups[name] = [
             dict(
                 row,
+                zone=zones.ZONE[row["body"]],
                 grams=round(row["grams"], 8),
                 **{
                     pose: [round(v, 12) for v in row[pose]]

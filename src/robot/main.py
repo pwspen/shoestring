@@ -249,6 +249,9 @@ def initial_settings(args: argparse.Namespace) -> Settings:
         args.grip_limit,
         args.stall_time,
         leader_arm=leader_arm,
+        zone_metric="materials"
+        if leader_arm is not None and not args.no_rerun
+        else None,
     )
 
 
@@ -301,6 +304,8 @@ def control_loop(
             goal = send(limiter.limit(position, target, telemetry.joints, dt))
             snapshot = telemetry.poll(position, target, goal, limiter.holds)
             snapshot["settings"] = current.to_dict()
+            if legend := getattr(bus, "zone_legend", None):
+                snapshot["zone_legend"] = legend
             if show:
                 show(snapshot)
             if link:

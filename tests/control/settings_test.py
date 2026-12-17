@@ -8,6 +8,17 @@ def live() -> LiveSettings:
 
 
 class UpdateTest(unittest.TestCase):
+    def test_zone_colors_are_optional_and_validate_both_choices(self):
+        self.assertNotIn("zone_pose", live().current.to_dict())
+        with self.assertRaises(ValueError):
+            live().update({"zone_metric": "parts"})
+        arm = LiveSettings(Settings(60, 95, None, zone_metric="materials"))
+        arm.update({"zone_pose": "Bent", "zone_metric": "pan"})
+        with self.assertRaises(ValueError):
+            arm.update({"zone_pose": "Extended", "zone_metric": "speed"})
+        self.assertEqual(arm.current.zone_pose, "Bent")
+        self.assertEqual(arm.current.zone_metric, "pan")
+
     def test_applies_valid_changes(self) -> None:
         settings = live()
         settings.update({"fps": 30.4, "grip_limit": 40})

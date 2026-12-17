@@ -72,6 +72,42 @@ class RateTest(unittest.TestCase):
 
 
 class BodiesTest(unittest.TestCase):
+    def test_arm_colors_survive_resend_and_restore_without_tinting_payload(self):
+        import newton
+
+        with (
+            mock.patch("rerun.connect_grpc"),
+            mock.patch.object(stream.rr, "log") as log,
+            mock.patch.object(stream.rr, "send_blueprint"),
+        ):
+            viewer = newton.viewer.ViewerRerun(address="x", serve_web_viewer=False)
+            resend = stream.pack(viewer)
+            model = arm.ROBOT.model(1.0, True, "cpu")
+            viewer.set_model(model)
+
+            def colors():
+                return {
+                    c.args[0]: c.args[1].albedo_factor.as_arrow_array().to_pylist()
+                    for c in log.call_args_list
+                    if isinstance(c.args[1], stream.rr.Mesh3D)
+                }
+
+            original = colors()
+            log.reset_mock()
+            scale = arm.zones.scale(arm._benchmark_parts(), "mass", "Extended")
+            viewer.recolor(scale.colors)
+            tinted = colors()
+            self.assertEqual(len(original) - len(tinted), 1)
+            self.assertIn("/thumb/", next(iter(original.keys() - tinted.keys())))
+            for path, actual in tinted.items():
+                expected = scale.colors[path.split("/")[3]]
+                self.assertEqual(actual, [int.from_bytes([*expected, 255], "big")])
+            log.reset_mock()
+            resend()
+            self.assertEqual(colors(), original | tinted)
+            viewer.recolor({})
+            self.assertEqual(colors(), original)
+
     def test_weight_caption_follows_the_thumb_and_resends_with_the_meshes(self):
         import newton
 

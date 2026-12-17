@@ -33,10 +33,15 @@ class Settings:
     fade_time: float = 1.0
     leader_arm: bool | None = None  # unavailable outside arm simulation
 
+    zone_metric: str | None = None
+    zone_pose: str = "Extended"
+
     def to_dict(self) -> dict[str, Any]:
         values = asdict(self)
         if self.leader_arm is None:
             del values["leader_arm"]
+        if self.zone_metric is None:
+            del values["zone_metric"], values["zone_pose"]
         return values
 
 
@@ -49,6 +54,18 @@ class LiveSettings:
         """Apply `changes` (JSON from the dashboard), or raise ValueError/TypeError saying why not."""
         values: dict[str, Any] = {}
         for name, value in changes.items():
+            if name in ("zone_metric", "zone_pose"):
+                if self.current.zone_metric is None:
+                    raise ValueError("Zone colors require sim --robot arm")
+                choices = (
+                    ("materials", "parts", "mass", "pan", "shoulder", "elbow")
+                    if name == "zone_metric"
+                    else ("Extended", "Bent")
+                )
+                if value not in choices:
+                    raise ValueError(f"Invalid {name}")
+                values[name] = value
+                continue
             if name in ("reach_line", "tip_trail", "leader_arm"):
                 if name == "leader_arm" and self.current.leader_arm is None:
                     raise ValueError("Leader arm requires sim --robot arm")

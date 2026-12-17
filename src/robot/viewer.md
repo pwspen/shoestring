@@ -59,6 +59,17 @@ In `sim --robot arm`, **Leader arm** shows the [SO-101 twin](play/play.md#the-so
 It starts on with `--play` and off otherwise. Hiding it also hides its
 measurements and playground pedestal. The first download runs in the background.
 
+In the arm simulation, **Arm colors** compares seven zones by modeled part
+count, mass or joint inertia. Red is the minimum, blue the maximum. The scale
+spans the zone totals for the selected metric and reference pose. Choose
+**Original materials** to restore the normal view.
+
+Use **3D zones** in the [parts report](dashboard/parts.html) with **Standard**
+to see the corresponding numbers. The crank belongs to the turret, the rods
+to the upper arm and the fingers to the hand. The colors project the closed,
+two-finger benchmark onto the three-finger simulation. Inertia uses the chosen
+reference pose even while the arm moves. Payload and playground are excluded.
+
 The live view uses reported follower positions and sample timestamps.
 Simulation uses the simulated poses and clock. The speed series keep
 recording with the trail off as `tip/speed` and `tip/fastest`, or

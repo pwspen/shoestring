@@ -41,9 +41,12 @@ class Bodies:
     """The model as meshes under one transform per body."""
 
     def __init__(self, viewer: Any) -> None:
+        from newton import GeoType
+
         model = viewer.model
         names = [label(n) for n in model.body_label]
         self.bodies: dict[int, str] = {}
+        self.materials = {}
         self.parts: list[tuple[str, dict[str, Any]]] = []
         for batch in viewer._shape_instances.values():
             shown = viewer._should_show_shape(batch.flags, batch.static, batch.geo_type)
@@ -57,17 +60,20 @@ class Bodies:
                 if body >= 0:
                     self.bodies[body] = f"/model/bodies/{parent}"
                 xform, scale = rows["xforms"][i], rows["scales"][i]
+                path = f"/model/bodies/{parent}/{label(batch.name)}_{i}"
+                color = rgba(rows["colors"][i], rows["opacities"][i])
+                # Playground primitives and the thumb's payload keep their colors.
+                if batch.geo_type == GeoType.MESH:
+                    self.materials[path] = (parent, color)
                 self.parts.append(
                     (
-                        f"/model/bodies/{parent}/{label(batch.name)}_{i}",
+                        path,
                         {
                             "mesh": rr.Mesh3D(
                                 vertex_positions=mesh["points"],
                                 triangle_indices=mesh["indices"],
                                 vertex_normals=mesh["normals"],
-                                albedo_factor=rgba(
-                                    rows["colors"][i], rows["opacities"][i]
-                                ),
+                                albedo_factor=color,
                             ),
                             "place": rr.Transform3D(
                                 translation=xform[:3],
@@ -91,6 +97,16 @@ class Bodies:
                         colors=[(255, 255, 255)],
                         labels=[name.removeprefix("caption/")],
                     )
+
+    def recolor(self, colors: dict[str, list[int]]) -> None:
+        """Change just the static material, including on future reconnects."""
+        for path, part in self.parts:
+            if path not in self.materials:
+                continue
+            body, original = self.materials[path]
+            rgba_value = [*colors[body], original[3]] if body in colors else original
+            part["mesh"].albedo_factor = rgba_value
+            rr.log(path, part["mesh"], static=True)
 
     def send_meshes(self) -> None:
         for path, part in self.parts:
@@ -205,6 +221,11 @@ def pack(viewer: Any, rate: float = RATE) -> Callable[[], None]:
             scalars.send()
         scalars.frame = {}
 
+    def recolor(colors: dict[str, list[int]]) -> None:
+        for each in bodies:
+            each.recolor(colors)
+
+    viewer.recolor = recolor
     viewer.set_model = model
     viewer.log_state = log_state
     viewer.log_scalar = lambda name, value, **_: scalars.add(name, value)

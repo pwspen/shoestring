@@ -9,12 +9,13 @@ No live driver yet; its motors' CAN and serial buses aren't built.
 # pyright: reportOptionalMemberAccess=false, reportAttributeAccessIssue=false
 
 import math
+from functools import cache
 from typing import Any
 
 import newton
 import numpy as np
 
-from robot.arm import balance, parts, spec, stops, tripod
+from robot.arm import balance, contributions, metrics, parts, spec, stops, tripod, zones
 from robot.arm.model import build, loop_q
 from robot.control.settings import Settings
 from robot.play.twin import TwinView
@@ -31,6 +32,11 @@ from robot.sim import KP, SimBus
 
 ARM = spec.load()
 CUSHIONS = stops.cushions(ARM)
+
+
+@cache
+def _benchmark_parts():
+    return contributions.breakdown(metrics.Assembly(ARM))
 
 
 def joints(arm: spec.Arm) -> tuple[Joint, ...]:
@@ -137,8 +143,12 @@ class ArmSim(SimBus):
         **options: Any,
     ) -> None:
         self.arm = ARM
+        self.zone_legend = None
+        self._zone_selection = ("materials", "Extended")
         options.setdefault("solver", robot.solver)
         super().__init__(robot, **options)
+        if self.viewer:
+            _benchmark_parts()  # Compute before the first control cycle.
         self.leader_view = TwinView(
             robot, TWIN_BASE, self.play.place.floor if self.play else None, self.targets
         )
@@ -206,6 +216,17 @@ class ArmSim(SimBus):
     def configure_overlays(self, settings: Settings) -> None:
         super().configure_overlays(settings)
         self.leader_view.configure(settings)
+        metric = settings.zone_metric or "materials"
+        selection = (metric, settings.zone_pose)
+        if self.viewer and selection != self._zone_selection:
+            scale = (
+                None
+                if metric == "materials"
+                else zones.scale(_benchmark_parts(), *selection)
+            )
+            self.viewer.recolor(scale.colors if scale else {})
+            self.zone_legend = scale.legend if scale else None
+            self._zone_selection = selection
 
     def _draw_extras(self) -> None:
         from robot.robots.balance_view import draw

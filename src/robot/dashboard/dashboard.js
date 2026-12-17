@@ -5,13 +5,14 @@
 
 /**
  * @typedef {{ t: number, hz: number, errors: number,
- *   joints: Record<string, unknown>, settings?: Settings }} Snapshot
+ *   joints: Record<string, unknown>, settings?: Settings,
+ *   zone_legend?: {min:number,max:number,palette:string[]} }} Snapshot
  * @typedef {{ state: "stopped" | "starting" | "running" | "stopping" | "crashed",
  *   pid: number | null, exit_code: number | null, log?: string[] }} Process
  * @typedef {Partial<Snapshot> & { process?: Process | null }} Message
  * @typedef {{ fps: number, load_limit: number,
  *   grip_limit: number | null, stall_time: number, reach_line: boolean,
- *   tip_trail: boolean, leader_arm?: boolean, fade_time: number }} Settings
+ *   tip_trail: boolean, leader_arm?: boolean, zone_metric?:string, zone_pose?:string, fade_time: number }} Settings
  * @typedef {{ grpc_port: number, viewer: string }} Config
  */
 
@@ -44,6 +45,11 @@ document.head.insertAdjacentHTML(
                 border: 1px solid #333; border-radius: 4px; padding: 3px 6px; }
   .overlays label:not([hidden]) { display: inline-block; margin-right: 8px; }
   .overlays input[type=checkbox] { width: auto; margin: 0 6px 0 0; accent-color: #538cff; }
+  .zones select { background:#222; color:inherit; border:1px solid #555;
+    border-radius:5px; padding:5px; margin-left:10px; }
+  .scale { height:10px; border-radius:5px; margin:8px 0 4px; }
+  .ends { display:flex; justify-content:space-between; font-variant-numeric:tabular-nums; }
+  .zones small { display:block; color:#bbb; margin-top:6px; }
   .overlays small { display: block; color: #aaa; }
   .overlays output { color: ${ALARM}; }
   label small { display: block; color: #888; font-size: 12px; margin-top: 3px; }
@@ -73,6 +79,25 @@ document.body.innerHTML = `
     <label>Fade time<input name=fade_time type=number min=0.1 max=10 step=any required>s</label>
     <small>Fade time also sets the window for max speed.</small>
     <output role=status></output>
+  </section>
+  <section class=zones hidden>
+    <h2>Arm colors</h2>
+    <label>Compare<select name=zone_metric>
+      <option value=materials>Original materials</option>
+      <option value=parts>Parts</option>
+      <option value=mass>Mass</option>
+      <option value=pan>Pan inertia</option>
+      <option value=shoulder>Shoulder inertia</option>
+      <option value=elbow>Elbow inertia</option>
+    </select></label>
+    <label hidden>Reference pose<select name=zone_pose>
+      <option>Extended</option><option>Bent</option>
+    </select></label>
+    <div class=legend hidden>
+      <div class=scale></div>
+      <div class=ends><span></span><span></span></div>
+      <small>Hotter means lower. Seven zones from the Standard benchmark with an empty hand. Values stay fixed as the arm moves.</small>
+    </div>
   </section>
   <p><a href="/parts.html" target="_blank" rel="noopener" style="color:inherit">Arm mass and inertia ↗</a></p>
   <h2>Settings</h2>
@@ -164,8 +189,65 @@ const panel = /** @type {HTMLElement} */ (document.querySelector(".overlays"));
 const overlays = panel.querySelectorAll("input");
 const overlayError = /** @type {HTMLElement} */ (panel.querySelector("output"));
 
+const zones = document.querySelector(".zones");
+const metric = zones.querySelector("[name=zone_metric]");
+const pose = zones.querySelector("[name=zone_pose]");
+const legend = zones.querySelector(".legend");
+let lastScale = "";
+
+function fillZones() {
+	const settings = snapshot?.settings;
+	zones.hidden = panel.hidden || !settings?.zone_metric;
+	if (zones.hidden) return;
+	if (!metric.disabled) metric.value = settings.zone_metric;
+	if (!pose.disabled) pose.value = settings.zone_pose;
+	pose.parentElement.hidden = !["pan", "shoulder", "elbow"].includes(
+		settings.zone_metric,
+	);
+	const scale = snapshot.zone_legend;
+	legend.hidden = !scale;
+	if (!scale) return;
+	const key = [
+		settings.zone_metric,
+		settings.zone_pose,
+		scale.min,
+		scale.max,
+	].join("/");
+	if (key === lastScale) return;
+	lastScale = key;
+	legend.querySelector(".scale").style.background =
+		`linear-gradient(to right,${scale.palette.join(",")})`;
+	const unit =
+		settings.zone_metric === "parts"
+			? "parts"
+			: settings.zone_metric === "mass"
+				? "g"
+				: "kg·m²";
+	const format = (value) =>
+		value.toLocaleString("en-US", {
+			maximumFractionDigits: unit === "g" ? 1 : 6,
+		}) +
+		" " +
+		(unit === "parts" && value === 1 ? "part" : unit);
+	legend.querySelector(".ends span:first-child").textContent =
+		`Min ${format(scale.min)}`;
+	legend.querySelector(".ends span:last-child").textContent =
+		`Max ${format(scale.max)}`;
+}
+
+for (const field of [metric, pose]) {
+	field.addEventListener("change", async () => {
+		field.disabled = true;
+		const result = await updateSettings({ [field.name]: field.value });
+		field.disabled = false;
+		overlayError.textContent = result.error ?? "";
+		if (result.error) fillZones();
+	});
+}
+
 function fillOverlays() {
 	panel.hidden = !snapshot?.settings || !process;
+	fillZones();
 	const settings = snapshot?.settings;
 	if (panel.hidden || !settings) return;
 	for (const field of overlays) {

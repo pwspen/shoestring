@@ -22,16 +22,18 @@ class DescribeTest(unittest.TestCase):
             describe("127.0.0.1", 7802, 7803),
             {
                 "address": "rerun+http://127.0.0.1:7803/proxy",
-                "page": "http://127.0.0.1:7802/",
+                "page": "http://127.0.0.1:7802/dashboard",
             },
         )
 
     def test_a_wildcard_bind_is_reached_on_localhost(self) -> None:
-        self.assertEqual(describe("0.0.0.0", 1, 2)["page"], "http://127.0.0.1:1/")
+        self.assertEqual(
+            describe("0.0.0.0", 1, 2)["page"], "http://127.0.0.1:1/dashboard"
+        )
 
     def test_the_page_is_on_the_tailnet_once_published(self) -> None:
         service = describe("127.0.0.1", 7802, 7803, "brain.tail1.ts.net")
-        self.assertEqual(service["page"], "https://brain.tail1.ts.net:7802/")
+        self.assertEqual(service["page"], "https://brain.tail1.ts.net:7802/dashboard")
         self.assertEqual(service["address"], "rerun+http://127.0.0.1:7803/proxy")
 
 

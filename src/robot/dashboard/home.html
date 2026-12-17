@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robot arm tools</title>
+<style>
+  * { box-sizing:border-box }
+  body { margin:0; background:#f5f7fa; color:#152d41; font:16px/1.55 system-ui,sans-serif }
+  main { width:min(1100px,91%); margin:clamp(42px,14vh,160px) auto }
+  h1 { margin:0 0 36px; font-size:clamp(32px,4vw,52px); letter-spacing:-.05em; line-height:1.1 }
+  nav { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:20px }
+  a { color:inherit; text-decoration:none; background:white; border:1px solid #d7e0e9;
+      border-radius:16px; overflow:hidden; box-shadow:0 3px 6px #18324f06 }
+  a:is(:hover,:focus-visible) { border-color:#4274c7; box-shadow:0 6px 22px #19468015 }
+  a:is(:hover,:focus-visible) h2 { color:#215dbd }
+  a svg { width:100%; display:block; background:radial-gradient(#acbdd380 .9px,transparent 1px) center/14px 14px #edf3fb;
+          fill:none; stroke:#1c3852; stroke-width:3; stroke-linecap:round; stroke-linejoin:round }
+  a div { padding:24px 26px 30px }
+  h2 { margin:0; font-size:22px; letter-spacing:-.035em }
+  h2:after { content:'→'; float:right; font-weight:400 }
+  p { margin:8px 0 0; color:#506579 }
+  @media(max-width:910px) {
+    main { margin:40px auto }
+    nav { grid-template-columns:1fr; gap:14px }
+    a { display:flex; align-items:center }
+    a svg { width:32%; flex:none; align-self:stretch }
+    a div { padding:18px; flex:1 }
+    h2 { font-size:18px }
+    p { font-size:14px; margin-top:4px }
+  }
+  @media(max-width:480px) {
+    a div { padding:16px 12px }
+    h2:after { display:none }
+  }
+</style>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="arm">
+      <path d="M46 107a75 75 0 0 1 149-12" stroke="#6993cc" stroke-dasharray="2 6" stroke-width="1.5"/>
+      <path d="M53 124h68m-57 0 6-15h34l6 15" fill="#fff"/>
+      <path d="M78 100 109 37 125 45 96 108Z" fill="#5088ea"/>
+      <path d="M121 34 174 62 167 75 112 49Z" fill="#fff"/>
+      <path d="m170 69 10 14m-16 12-1-9 20-12 8 7m-27 14 8 4m19-18-1 9"/>
+      <g fill="white">
+        <circle cx="87" cy="102" r="14"/><circle cx="117" cy="42" r="12"/><circle cx="170" cy="68" r="8"/>
+      </g>
+      <circle cx="87" cy="102" r="5" fill="#5088ea"/><circle cx="117" cy="42" r="4" fill="#5088ea"/>
+    </g>
+    <g id="bars">
+      <path d="M57 30v92h130"/>
+      <g fill="#9382ec">
+        <rect x="69" y="37" width="113" height="16" rx="3"/>
+        <rect x="69" y="66" width="78" height="16" rx="3"/>
+        <rect x="69" y="95" width="48" height="16" rx="3"/>
+      </g>
+      <path d="M152 38v14m-29 15v14m-24 15v14"/>
+    </g>
+    <g id="spring">
+      <path d="M50 120h61M80 119V31H54"/>
+      <path d="M80 34 106 48l-1 7 12-8-2 15 12-9-2 15 12-9-2 15 12-9-2 15 12-9 1 7 21 12" stroke="#14866e"/>
+      <path d="M78 97 178 83 180 96 81 110Z" fill="#5bceaf"/>
+      <path d="M180 105v17m-6-6 6 6 6-6"/>
+      <g fill="white">
+        <circle cx="80" cy="34" r="6"/><circle cx="80" cy="104" r="11"/><circle cx="180" cy="89" r="9"/>
+      </g>
+    </g>
+  </defs>
+</svg>
+<main>
+  <h1>Robot arm tools</h1>
+  <nav aria-label="Tools"><!--TOOLS--></nav>
+</main>
+</body>
+</html>

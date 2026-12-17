@@ -1,9 +1,9 @@
 # dashboard
 
-The dashboard page, served by the service: `page.py` serves it with rerun's web
-viewer (`web_viewer.py` fetches that) and relays the controls to the run's API,
-`dashboard.py` (snapshots over Server-Sent Events, settings and button
-endpoints), which the supervisor serves. `dashboard.js` draws the page.
+The robot site and dashboard API. Register each tool in `page.py`'s `TOOLS`
+so its URL and homepage link stay together. The service hosts the site
+and rerun's web viewer. It relays dashboard controls to the run's API,
+which the supervisor serves.
 
 - May import from `control/`, never the other way round.
 - The JS file is served straight from this folder and re-read on each request, so

@@ -1,4 +1,4 @@
-"""Serve the dashboard page from the service: the page, rerun's web viewer, and
+"""Serve the robot site, rerun's web viewer, and
 the controls of whichever run is up, relayed to its supervisor's API.
 
 The page asks `/config.json` where the rerun stream is and where to import the
@@ -14,13 +14,14 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
+from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
 import rerun
 
-from robot.dashboard import web_viewer
+from robot.dashboard import DASHBOARD_PATH, web_viewer
 
 HERE = Path(__file__).parent
 SHELL = (
@@ -31,6 +32,54 @@ TYPES = {".js": "text/javascript; charset=utf-8", ".wasm": "application/wasm"}
 ACTIONS = ("/settings", "/control")
 NO_RUN = b'data: {"process": null}\n\n'
 RETRY = 1.0  # s between looks for a run
+
+
+@dataclass(frozen=True)
+class Tool:
+    title: str
+    description: str
+    illustration: str
+    render: Callable[[], bytes]
+
+
+def gravity() -> bytes:
+    # Only load the arm model when someone opens the simulator.
+    from robot.dashboard.gravity import render
+
+    return render()
+
+
+TOOLS = {
+    DASHBOARD_PATH: Tool(
+        "Live dashboard",
+        "Watch the arm in 3D, inspect joint loads and control a live or simulated run.",
+        "arm",
+        lambda: SHELL,
+    ),
+    "/parts.html": Tool(
+        "Mass and inertia",
+        "Compare designs and see how much each part contributes to mass and joint inertia.",
+        "bars",
+        lambda: (HERE / "parts.html").read_bytes(),
+    ),
+    "/gravity": Tool(
+        "Gravity balance",
+        "Adjust joint angles to see how springs change the torque each motor needs.",
+        "spring",
+        gravity,
+    ),
+}
+
+
+def home() -> bytes:
+    links = "".join(
+        f'''<a href="{path}">
+          <svg aria-hidden="true" viewBox="0 0 240 152"><use href="#{tool.illustration}"/></svg>
+          <div><h2>{tool.title}</h2><p>{tool.description}</p></div>
+        </a>'''
+        for path, tool in TOOLS.items()
+    )
+    return (HERE / "home.html").read_text().replace("<!--TOOLS-->", links).encode()
 
 
 class ClientGone(Exception):
@@ -70,11 +119,9 @@ class Page:
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self) -> None:
                 if self.path == "/":
-                    self._send(SHELL, "text/html; charset=utf-8")
-                elif self.path == "/parts.html":
-                    self._send(
-                        (HERE / "parts.html").read_bytes(), "text/html; charset=utf-8"
-                    )
+                    self._send(home(), "text/html; charset=utf-8")
+                elif tool := TOOLS.get(self.path):
+                    self._send(tool.render(), "text/html; charset=utf-8")
                 elif self.path == "/dashboard.js":
                     self._send((HERE / "dashboard.js").read_bytes(), TYPES[".js"])
                 elif self.path == "/config.json":

@@ -23,6 +23,8 @@ from urllib.parse import urlsplit
 
 import rerun_cli
 
+from robot.dashboard import DASHBOARD_PATH
+
 # The page is served on the tailnet, whose browsers rerun's gRPC server
 # refuses unless their origin is allowed; it allows localhost by itself.
 TAILNET_ORIGIN = "https://*.ts.net:*"
@@ -77,11 +79,10 @@ def describe(
     publishes the port under, else here too."""
     if host in ("", "0.0.0.0", "::"):
         host = "127.0.0.1"
+    origin = f"https://{published}:{port}" if published else f"http://{host}:{port}"
     return {
         "address": f"rerun+http://{host}:{grpc_port}/proxy",
-        "page": f"https://{published}:{port}/"
-        if published
-        else f"http://{host}:{port}/",
+        "page": origin + DASHBOARD_PATH,
     }
 
 

@@ -1,9 +1,20 @@
-# Dashboard
+# Robot arm tools
 
-The service (`uv run main rerun`, see [viewer.md](../viewer.md)) serves the
-dashboard on its port: http://127.0.0.1:9090/ by hand, or the address exo
-publishes for the `rerun` service. It shows whichever run is going, `uv run
-main` or `uv run main sim`; with none, it says so and picks the next one up.
+The [rerun service](../viewer.md) hosts the site at the address exo publishes
+or http://127.0.0.1:9090/ when started by hand with `mise run rerun`.
+The homepage links to all three tools, even with no run connected.
+
+- `/parts.html` compares mass and joint inertia. The [report](parts.html)
+  also works offline.
+- `/gravity` shows how joint angles affect motor torque with and without
+  ideal balance springs. The [standalone command](../../../tools/README.md)
+  uses the same model and page.
+- `/dashboard` opens the live controls. Runs print this direct link.
+
+## Live dashboard
+
+The dashboard follows the current `uv run main` or `uv run main sim` session.
+When idle, it picks up the next run automatically.
 
 The left side is rerun's web viewer of the service's stream, the
 `@rerun-io/web-viewer` package at the SDK's version, which `web_viewer.py`

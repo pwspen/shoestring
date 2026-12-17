@@ -9,6 +9,6 @@ and nothing imports them.
   readouts. `PORT=8765 uv run python tools/gravity_balance.py`, then open
   http://127.0.0.1:8765/.
 
-Rules: one file per tool, Python only, standard library plus
-`robot.arm.spec`/`parts` for the design's numbers (never hard-code them), no state
-written anywhere.
+Keep each launcher in one Python file using the standard library and the
+shared [site renderer](../src/robot/dashboard/README.md). Derive design
+numbers from the arm model and write no state.

@@ -90,7 +90,7 @@ While it runs it writes its stream address and its page to
 the file on exit. Runs use it only if its port answers, so a file left by a
 crash is ignored. Run by exo (`$PORT` set), the page it advertises, which
 a run prints as `Dashboard:`, is the tailnet address exo publishes it at,
-`https://<machine>.ts.net:$PORT/` from `tailscale status`; by hand it's
+`https://<machine>.ts.net:$PORT/dashboard` from `tailscale status`; by hand it's
 localhost. A supervised run advertises its control API the same way in
 `run.json`, which is how the page finds it.
 

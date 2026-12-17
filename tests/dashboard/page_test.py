@@ -35,8 +35,19 @@ class PageTest(unittest.TestCase):
         except urllib.error.HTTPError as error:
             return error.code, json.loads(error.read())
 
+    def test_home_links_to_the_tools_without_a_run(self) -> None:
+        home = self.get("")
+        self.assertNotIn(b"dashboard.js", home)
+        for path in ("dashboard", "parts.html", "gravity"):
+            self.assertIn(f'href="/{path}"'.encode(), home)
+        for path in ("dashboard.js", "parts.html", "gravity"):
+            self.assertIn(b'href="/"', self.get(path))
+        gravity = self.get("gravity")
+        self.assertIn(b"Gravity balance", gravity)
+        self.assertNotIn(b"__PARAMS__", gravity)
+
     def test_serves_the_page_and_the_viewer(self) -> None:
-        self.assertIn(b"dashboard.js", self.get(""))
+        self.assertIn(b"dashboard.js", self.get("dashboard"))
         self.assertIn(b"parts.html", self.get("dashboard.js"))
         self.assertIn(b"Mass and joint inertia", self.get("parts.html"))
         self.assertIn(b"EventSource", self.get("dashboard.js"))

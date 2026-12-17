@@ -42,6 +42,7 @@ small,label{font-size:10px}
 }
 </style>
 <main>
+<a href="/" hidden id="home" style="color:inherit;margin-right:16px">← Home</a>
 <small>Arm benchmark &nbsp; / &nbsp; Empty · closed hand</small>
 <h1>Mass and joint inertia</h1>
 <form>
@@ -61,6 +62,7 @@ small,label{font-size:10px}
 <script type="application/json" id="data"><!--DATA--></script>
 <script>
 const get = id => document.getElementById(id);
+if (["http:", "https:"].includes(location.protocol)) get("home").hidden = false;
 const models = JSON.parse(get("data").textContent);
 const number = (x,digits) => x.toLocaleString("en-US",{maximumFractionDigits:digits,minimumFractionDigits:digits});
 function render(){

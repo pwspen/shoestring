@@ -62,6 +62,7 @@ document.head.insertAdjacentHTML(
 document.body.innerHTML = `
 <main></main>
 <aside>
+  <a href="/" style="display:inline-block;color:inherit;margin-bottom:16px">← Home</a>
   <h1>Follower</h1>
   <div class=status></div>
   <div class=controls>

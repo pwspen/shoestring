@@ -13,24 +13,34 @@ def colors(values, limit):
 
 
 class Recorder:
-    def __init__(self, path):
-        self.rec = rr.RecordingStream("fork_fea")
+    def __init__(self, path, application="fork_fea"):
+        self.rec = rr.RecordingStream(application)
         self.rec.save(str(path))
         self.frame = 0
 
     def log(self, design, ear, fixture, case, field):
+        factor = -0.5 if case == "side" and ear.endswith("tapped") else 0.5
+        self.surface(
+            f"{design} / {ear} / {fixture} / {case} / 50% share",
+            field,
+            factor,
+            20,
+            0.2,
+            40,
+        )
+
+    def surface(self, title, field, factor, amplification, travel, limit):
         self.rec.set_time("case", sequence=self.frame)
         self.frame += 1
-        factor = -0.5 if case == "side" and ear.endswith("tapped") else 0.5
         disp = field.displacement * factor
         magnitude = np.linalg.norm(disp, axis=1)
         stress = field.stress * abs(factor)
         self.rec.log(
             "description",
             rr.TextDocument(
-                f"{design} / {ear} / {fixture} / {case} / 50% share\n"
-                f"{field.mass_g:.2f} g per ear. 20x deformation. Blue to red, clipped.\n"
-                "Left displacement 0–0.2 mm. Right averaged von Mises 0–40 MPa."
+                f"{title}\n"
+                f"{field.mass_g:.2f} g per modeled plate. {amplification}x deformation. Blue to red, clipped.\n"
+                f"Left displacement 0–{travel} mm. Right averaged von Mises 0–{limit} MPa."
             ),
         )
         for key, value in (
@@ -41,13 +51,15 @@ class Recorder:
             self.rec.log(key, rr.Scalars(float(value)))
         width = np.ptp(field.points[:, 0]) + 30
         for name, offset, rgb in (
-            ("displacement", 0, colors(magnitude, 0.2)),
-            ("stress", width, colors(stress, 40)),
+            ("displacement", 0, colors(magnitude, travel)),
+            ("stress", width, colors(stress, limit)),
         ):
             self.rec.log(
                 f"plate/{name}",
                 rr.Mesh3D(
-                    vertex_positions=field.points + 20 * disp + [offset, 0, 0],
+                    vertex_positions=field.points
+                    + amplification * disp
+                    + [offset, 0, 0],
                     triangle_indices=field.triangles,
                     vertex_colors=rgb,
                 ),

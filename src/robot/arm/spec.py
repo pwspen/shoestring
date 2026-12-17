@@ -442,7 +442,18 @@ class ForkStudy:
 
 
 @dataclass(frozen=True)
+class FrameStudy:
+    young_5052: float
+    young_6061: float
+    poisson: float
+    side_force: float
+    web: float
+    bend_clearance: float
+
+
+@dataclass(frozen=True)
 class Arm:
+    frame_study: FrameStudy
     fork_study: ForkStudy
     tripod: Tripod
     rear: Rear

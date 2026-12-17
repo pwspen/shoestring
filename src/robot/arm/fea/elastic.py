@@ -108,3 +108,28 @@ class Elastic:
 
         stress = accumulate(vm * self.volume) / accumulate(self.volume)
         return Field(self.xyz, self.faces, disp, stress, mass_g)
+
+
+class Port:
+    """Distributed work-equivalent load and best-fit motion of a bore wall."""
+
+    def __init__(self, mesh, index, hole, t):
+        self.wall = mesh.Boundaries(f"bore{index}")
+        x, y = hole.at
+        a, b, c = ng.x - 1000 * x, ng.y - 1000 * y, ng.z - 500 * t
+        # Rows of [I | -skew(r)] map translations and rotations to wall motion.
+        self.r = ng.CF(
+            (1, 0, 0, 0, c, -b, 0, 1, 0, -c, 0, a, 0, 0, 1, b, -a, 0), dims=(3, 6)
+        )
+        gram = ng.Integrate(self.r.trans * self.r, mesh, definedon=self.wall, order=4)
+        self.inverse = np.linalg.inv(np.asarray(gram).reshape(6, 6))
+
+    def apply(self, solver, load, wrench):
+        coeff = ng.CF(tuple(self.inverse @ wrench))
+        load += ng.InnerProduct(self.r * coeff, solver.v) * ng.ds(definedon=self.wall)
+
+    def motion(self, solver):
+        rhs = ng.Integrate(
+            self.r.trans * solver.u, solver.mesh, definedon=self.wall, order=4
+        )
+        return (self.inverse @ np.asarray(rhs)).tolist()

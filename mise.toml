@@ -86,3 +86,7 @@ run = "git commit"
 [tasks.fea]
 description = "Headless plate FEA and fork cutout study"
 run = "OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run --frozen python -m robot.arm.fea"
+
+[tasks.frame-fea]
+description = "Compare shoulder and balance frame cutouts"
+run = "OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run --frozen python -m robot.arm.fea.frame_study"

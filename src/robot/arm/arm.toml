@@ -382,3 +382,11 @@ heavy_share = 0.70 # unequal loading sensitivity, also test its mirror
 web = 0.008 # min ligament to edges, holes, slots and other windows
 min_radius = 0.006 # trial circular windows
 gauges = ["al6061_3_16", "al6061_1_8"]
+
+[frame_study] # Assumptions for the static shoulder and balance screen
+young_5052 = 70e9 # Pa
+young_6061 = 69e9
+poisson = 0.33
+side_force = 50 # N, sensitivity case at a single motor
+web = 0.008 # new cut clearance, except on thinner bent stock
+bend_clearance = 3.0 # thicknesses from developed bend centre

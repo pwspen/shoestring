@@ -11,6 +11,7 @@ dependencies = [
     "ngsolve==6.2.2608",
     "rerun-sdk>=0.44,<0.45",
     "scipy>=1.16",  # sparse vertex normals for the high-resolution SO-101 meshes
+    "shapely==2.1.2",
     "trimesh>=5.2.2",
 ]
 

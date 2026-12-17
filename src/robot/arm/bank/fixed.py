@@ -1,19 +1,16 @@
 """Fixed-servo six-station bank, mm. X radial, Y along the idler, Z aft."""
 
 import math
-from dataclasses import replace
 from functools import cached_property
 
 import numpy as np
 
 from robot.arm import catalog
-from robot.arm.bank import base, fit, inertia, ring
-from robot.arm.bank.bodies import Body
+from robot.arm.bank import base, inertia, ring
+from robot.arm.bank.bodies import ACCENT, FRAME, METAL, Body, screw
 from robot.arm.bank.cartridge import DARK, LINE, MAGNET, X, Y, wheel, winding
-from robot.arm.bank.frame import ACCENT, FRAME, METAL
+from robot.arm.bank.layout import Layout
 from robot.arm.bank.mount import BankModel
-from robot.arm.bank.parallel import Parallel
-from robot.arm.bank.pocket import screw
 from robot.arm.spec import SpecError
 
 BRIDGE = 18  # axle to spring face
@@ -30,19 +27,12 @@ class Fixed(BankModel):
     """Use the installed plate datum, drum geometry, stroke budget and tube clamp."""
 
     def __init__(self, arm):
-        b = arm.bank
-        fit.validate(b)
-        if not arm.hollow or b.count != 6:
-            raise SpecError("fixed bank requires six parallel stations")
-        # Share the tube datum and plate holes without sizing sliding motor rails.
-        bank = replace(b, setback=b.parallel_stack[0], rail_offset=b.parallel_offset)
-        l = Parallel(replace(arm, bank=bank), 0, False, b.pitch_range[1], 0)
+        self.layout = l = Layout(arm, arm.bank.pitch_range[1])
         self.axle = catalog.load().bearings["625"].bore * 1000
-        self.study = s = l.bank.study
+        self.guide = s = l.bank.guide
         self.travel = s.travel * 1000
         self.x = l.exit + l.idler
-        self.spindle = s.drum_radius * 1000
-        self.layout = replace(l, takeoff=self.spindle - l.axis_v)
+        self.spindle = l.spindle
         self.drum_z = CASE_Z + l.servo.shaft_from_end * 1000
         self.height = s.axle_height * 1000
         self.spring = spring = catalog.load().idler_spring
@@ -50,14 +40,46 @@ class Fixed(BankModel):
         if not 0 <= s.alignment <= s.travel:
             raise SpecError("Hall alignment outside plunger travel")
         self.ring = ring.Ring(self)
-        if not math.isclose(2 * self.travel, l.stroke):
-            raise SpecError("moving pulley must take up the original spring allowance")
-        if self.reserve <= 0 or s.preload <= 0:
+        if self.reserve <= 0 or s.preload <= 0 or s.travel <= 0:
             raise SpecError("spring unseated or solid before stop")
-        if s.key * math.sqrt(2) >= spring.outer - 2 * spring.wire:
-            raise SpecError("key corners hit spring")
-        if s.key <= s.magnet[0] or s.play <= 0:
-            raise SpecError("check magnet pocket and guide fit")
+        a, b = (d / 2 for d in s.key)
+        r = s.corner
+        if not 0 < r < min(a, b) or not 0 < s.play < s.relief:
+            raise SpecError("check key corner and running clearances")
+        if math.hypot(a - r, b - r) + r >= spring.outer / 2 - spring.wire:
+            raise SpecError("rounded key hits spring")
+        if b + s.relief >= (base.FOOT_OFFSET - base.PILOT) / 1000:
+            raise SpecError("entry relief cuts through a foot pilot")
+        if min(a, b) < s.magnet[0] / 2 + 0.0011 or s.magnet[0] + 0.0002 >= 0.006:
+            raise SpecError("magnet bore leaves insufficient wall or fork access")
+        self.lower = s.lower * 1000
+        self.land = s.land * 1000
+        self.span = self.seat - self.land - self.lower
+        if not (
+            self.land > 0
+            and l.plate_top < self.tip(self.travel)
+            and self.tip(0) < self.lower
+            and self.lower + self.land < s.stop_height * 1000 - self.travel - SLOT / 2
+            and s.stop_height * 1000 + SLOT / 2 < self.seat - self.land
+            and s.slot_play > s.play
+        ):
+            raise SpecError(
+                "both lands must engage the key clear of the stop slot and plate"
+            )
+
+    def key(self, body, low, high, name, clearance=None):
+        """Offset the rounded rectangle concentrically for each bore clearance."""
+        gap = 0 if clearance is None else clearance * 1000
+        cut = clearance is not None
+        w, d = (v * 1000 + 2 * gap for v in self.guide.key)
+        r = self.guide.corner * 1000 + gap
+        x, y, h = self.x - w / 2, -d / 2, high - low
+        body.box((x + r, y, low), (w - 2 * r, d, h), name + " sides", cut)
+        body.box((x, y + r, low), (w, d - 2 * r, h), name + " flats", cut)
+        for i, dx in enumerate((r, w - r)):
+            for j, dy in enumerate((r, d - r)):
+                body.pin((x + dx, y + dy, low), r, h, f"{name} corner {i}{j}", cut=cut)
+        return body
 
     @cached_property
     def pack(self):
@@ -68,14 +90,27 @@ class Fixed(BankModel):
     @property
     def reserve(self):
         return (
-            self.spring.free - self.study.preload - self.spring.solid
+            self.spring.free - self.guide.preload - self.spring.solid
         ) * 1000 - self.travel
+
+    @cached_property
+    def plate(self):
+        return base.plate(self.layout)
+
+    @property
+    def prints(self):
+        """One representative per unique fit print. Omit envelope-only parts."""
+        return [
+            p
+            for p in [*self.fixed, *self.stations[0]]
+            if p.name in {"Saddle", "Plunger", "Tube_clamp", "Idler"}
+        ]
 
     @cached_property
     def fixed(self):
         return [
-            base.blank(base.plate(self.layout), METAL, 0),
-            *base.collar(self.layout),
+            base.blank(self.plate, METAL, 0),
+            *base.collar(self.layout, self.plate),
             self.ring.board,
         ]
 
@@ -118,9 +153,7 @@ class Fixed(BankModel):
     def variable(self, l, suffix="", travel=None, walk=0):
         if travel is None:
             travel = self.travel / 2
-        for p in winding(l, self.drum_z - l.station, suffix):
-            if p.name.startswith("Winder"):
-                yield p
+        yield winding(l, self.drum_z, suffix)
         start, touch, _ = self.contacts(l, travel, walk)
         span = touch - start
         distance = np.linalg.norm(span)
@@ -133,26 +166,29 @@ class Fixed(BankModel):
         x = self.x
         z = l.plate_top
         half = GUIDE / 2
-        key = (self.study.key / 2 + self.study.play) * 1000
-        top = self.study.stop_height * 1000
+        slot = SLOT / 2 + self.guide.slot_play * 1000
+        top = self.guide.stop_height * 1000
         a = Body("Saddle", FRAME).box(
             (x - half, -9, z), (GUIDE, 18, self.ring.base - z)
         )
         self.ring.support(a)
-        a.box(
-            (x - key, -key, z - 1),
-            (2 * key, 2 * key, self.seat - z + 2),
-            "square guide",
-            cut=True,
+        self.key(a, z - 1, self.seat + 1, "running fit", self.guide.play)
+        self.key(a, z - 1, self.lower, "entry relief", self.guide.relief)
+        self.key(
+            a,
+            self.lower + self.land,
+            self.seat - self.land,
+            "centre relief",
+            self.guide.relief,
         )
         a.box(
-            (x - 10, -SLOT / 2 - 0.15, top - self.travel - SLOT / 2),
-            (20, SLOT + 0.3, self.travel + SLOT),
+            (x - 10, -slot, top - self.travel - SLOT / 2),
+            (20, 2 * slot, self.travel + SLOT),
             "stop slot",
             cut=True,
         )
         for i, (fx, fy) in enumerate(base.feet(l)):
-            a.pin((fx, fy, z - 1), 1.25, 10, f"pilot {i}", cut=True)
+            a.pin((fx, fy, z - 1), base.PILOT, 10, f"pilot {i}", cut=True)
             yield screw(
                 "Foot_" + str(i),
                 (fx, fy, l.foot_head),
@@ -186,7 +222,7 @@ class Fixed(BankModel):
             )
         yield a
         yield Body("STS3215", DARK).box((left, end, CASE_Z), (width, depth, length))
-        plug = tuple(v * 1000 for v in self.study.connector)
+        plug = tuple(v * 1000 for v in self.guide.connector)
         yield Body("Connector", "#788591").box(
             (self.spindle - plug[0] / 2, end + 8, CASE_Z + length), plug
         )
@@ -210,35 +246,26 @@ class Fixed(BankModel):
         )
 
     def tip(self, travel):
-        return self.study.stop_height * 1000 - travel - 21
+        return self.guide.tip * 1000 - travel
 
     def slider(self, l, travel):
         x = self.x
         z = self.height - travel
         bottom = z - BRIDGE
-        stop = self.study.stop_height * 1000 - travel
-        key = self.study.key * 1000
+        stop = self.guide.stop_height * 1000 - travel
         p = Body("Plunger", "#398981").box((x - 8.5, -8.5, bottom), (17, 17, 4))
         for i, y in enumerate((-3 - EAR, 3)):
             p.box((x - 5, y, bottom), (10, EAR, BRIDGE + 5), f"ear {i}")
         p.pin((x, -8, z), self.axle / 2, 16, "axle", Y, True)
-        p.box(
-            (x - key / 2, -key / 2, self.tip(travel)),
-            (key, key, bottom - self.tip(travel) + 1),
-            "key",
-        )
+        self.key(p, self.tip(travel), bottom + 1, "key")
         p.pin((x - 5, 0, stop), SLOT / 2, 10, "stop", X, True)
-        r, h = self.study.magnet[0] * 500, self.study.magnet[1] * 1000
-        # Side-load the axially magnetized disc from +X, bond flush inside the key.
-        center = self.ring.die_z + self.study.alignment * 1000 - travel
+        r, h = self.guide.magnet[0] * 500, self.guide.magnet[1] * 1000
+        # Insert through the fork before installing the wheel. Leave all flats intact.
+        center = self.ring.die_z + self.guide.alignment * 1000 - travel
         if center - h / 2 <= stop + SLOT / 2 + 1:
             raise SpecError("magnet too close to stop pin")
-        p.box(
-            (x - r - 0.1, -r - 0.1, center - h / 2 - 0.1),
-            (key, 2 * r + 0.2, h + 0.2),
-            "magnet pocket",
-            cut=True,
-        )
+        floor = center - h / 2
+        p.pin((x, 0, floor), r + 0.1, bottom + 5 - floor, "blind magnet bore", cut=True)
         yield p
         yield Body("Magnet", MAGNET).pin((x, 0, center - h / 2), r, h)
         yield Body("Cross_pin", METAL).pin((x - 8, 0, stop), SLOT / 2, 16, axis=X)

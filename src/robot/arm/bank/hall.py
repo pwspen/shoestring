@@ -18,8 +18,8 @@ class Sensor:
 def variants(m):
     # Preserve the previous six-board geometry for the numerical comparison.
     yield Sensor("six boards", 8.3, 5, 1)
-    yield Sensor("ring, original preload", m.ring.hall, m.study.alignment * 1000, 1)
-    yield Sensor("ring", m.ring.hall, m.study.alignment * 1000, m.study.preload * 1000)
+    yield Sensor("ring, original preload", m.ring.hall, m.guide.alignment * 1000, 1)
+    yield Sensor("ring", m.ring.hall, m.guide.alignment * 1000, m.guide.preload * 1000)
 
 
 def field(m, lateral, dz):
@@ -28,7 +28,7 @@ def field(m, lateral, dz):
     Integrate the two oppositely charged end discs. No steel, coil currents,
     nearby magnets, package offset, or field/noise limits in this model.
     """
-    diameter, height = np.multiply(m.study.magnet, 1000)
+    diameter, height = np.multiply(m.guide.magnet, 1000)
     nodes, weights = np.polynomial.legendre.leggauss(8)
     radius = (nodes[:, None] + 1) * diameter / 4
     phi = np.arange(48) * math.tau / 48

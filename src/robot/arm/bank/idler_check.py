@@ -33,7 +33,7 @@ def sample(m, l, travel, walk):
     start, touch, _ = m.contacts(l, travel, walk)
     lead = start - touch
     unit = lead / np.linalg.norm(lead)
-    force = m.study.tension
+    force = m.guide.tension
     ratio = 1 - unit[2]
     axial = force * ratio
     side = force * np.linalg.norm(unit[:2])
@@ -43,12 +43,14 @@ def sample(m, l, travel, walk):
     z = m.height - travel
     arm = touch - [m.x, 0, z]
     torque = np.cross(arm, unit * force) + np.cross([-l.idler, 0, 0], [0, 0, -force])
-    bending = np.linalg.norm(torque[:2]) + axial * m.study.offset * 1000
-    length = m.seat - m.tip(travel)
-    lower = (side * (z - m.seat) + bending) / length
-    normals = side + 2 * lower + 2 * abs(torque[2]) / (1000 * m.study.key)
-    drag = m.study.friction * normals / ratio
-    tension = m.spring.rate * (m.study.preload + travel / 1000) / ratio
+    bending = np.linalg.norm(torque[:2]) + axial * m.guide.offset * 1000
+    # Resolve at the actual land centres, with the shortest opposing flat span.
+    upper = m.seat - m.land / 2
+    lower = (side * (z - upper) + bending) / m.span
+    lever = (min(m.guide.key) - 2 * m.guide.corner) * 1000
+    normals = side + 2 * lower + 2 * abs(torque[2]) / lever
+    drag = m.guide.friction * normals / ratio
+    tension = m.spring.rate * (m.guide.preload + travel / 1000) / ratio
     return Sample(
         l.radius * 2,
         travel,
@@ -72,7 +74,7 @@ def strength(m, load):
         "axle double shear": 2 * load / (math.pi * d**2),
         "ear bearing": load / (2 * EAR * d),
         "stop pin double shear": 2 * load / (math.pi * SLOT**2),
-        "key bearing at stop": load / (SLOT * m.study.key * 1000),
+        "key bearing at stop": load / (SLOT * m.guide.key[0] * 1000),
     }
 
 
@@ -124,7 +126,7 @@ def tracking(m, l, t, walk, solids):
     _, _, angle = m.contacts(l, t, walk)
     path = detail.strand(m.path(l, t, walk), l.line / 2)
     drum = detail.grooved(
-        l, solids["Winder"], m.drum_z - l.station, l.turns / 2 - walk / l.lead, -angle
+        l, solids["Winder"], m.drum_z, l.turns / 2 - walk / l.lead, -angle
     )
     clear(path, drum, "line / groove")
     clear(path, m.ring.board.solid, "line / PCB")
@@ -217,10 +219,12 @@ def swept_pack(m):
 
 def installation(m):
     l = m.layout
-    length = check.passage(l.arm, model=m)
+    length = check.passage(l.arm)
     # Continue the empty tube gauge through the new sensor ring. The six
     # identical pin sweeps stay outside it by symmetry at every roll angle.
-    gauge = Manifold.cylinder(m.seat, 17 / math.cos(math.pi / 96), quality=96)
+    gauge = Manifold.cylinder(
+        m.seat, l.bank.bore * 500 / math.cos(math.pi / 96), quality=96
+    )
     clear(gauge, m.ring.board.solid, "gauge / PCB")
     for t in (0, m.travel):
         for part in m.station(l, t, 0):

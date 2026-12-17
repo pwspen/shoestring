@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from robot.arm import catalog, parts, stops
+from robot.arm import catalog, parts
 from robot.arm.bank.export import instance_name, mesh
 from robot.arm.bank.mount import TILT
 from robot.arm.solid import BankPart
@@ -35,7 +35,7 @@ class Estimate:
         )
 
 
-def components(model, *, printed=(), omitted=(), spring=None):
+def components(model, *, printed, omitted, spring):
     l = model.layout
     b = l.bank
     materials = l.arm.materials
@@ -44,23 +44,16 @@ def components(model, *, printed=(), omitted=(), spring=None):
     known = {
         "STS3215": l.servo.mass,
         "Bearing": catalog.load().bearings["625"].mass,
-        "Spring": (spring or l.spring).mass,
+        "Spring": spring.mass,
     }
     density = {
         "Board": b.pcb_density,
         "Magnet": b.magnet_density,
-        "Rail": alu,
-        "Roll_flange": alu,
-        **dict.fromkeys(
-            ["Slide", "Keeper", "Winder", "Idler", "Nose", "Fork", "Retainer"], plastic
-        ),
+        "Nose": alu,
+        "Tube_clamp": plastic,
+        "Winder": plastic,
+        "Idler": plastic,
     }
-    if l.parallel:
-        density.update(
-            Nose=alu,
-            Guide_frame=plastic,
-            Tube_clamp=plastic,
-        )
     density.update(dict.fromkeys(printed, plastic))
     result = []
     for station, part, angle in model.instances():
@@ -103,24 +96,3 @@ def components(model, *, printed=(), omitted=(), spring=None):
 def estimate(model):
     mass, center, tensor = parts.mass_properties(model.components)
     return Estimate(mass, np.array(center), np.array(tensor))
-
-
-def report(model):
-    result = estimate(model)
-    lines = [
-        "## Estimated added inertia at mid stroke",
-        "",
-        f"Mounted bank {result.mass:.3f} kg. COM {-1000 * result.center[0]:.1f} mm aft of the elbow.",
-        "Locked remaining joints, neutral roll. Below is a hypothetical translation and interferes on the default arm.",
-        "",
-        "| Lift / fold ° | Position | Pan kg·m² | Lift kg·m² | Elbow kg·m² |",
-        "|---|---|---:|---:|---:|",
-    ]
-    minimum = stops.cushions(model.layout.arm)[2].commands[0]
-    for lift, fold in ((minimum, minimum), (90, 90), (90, 150)):
-        for below in (False, True):
-            pan, shoulder, elbow = result.added(model.layout.arm, lift, fold, below)
-            lines.append(
-                f"| {lift} / {fold} | {'Below' if below else 'Above'} | {pan:.4f} | {shoulder:.4f} | {elbow:.4f} |"
-            )
-    return lines

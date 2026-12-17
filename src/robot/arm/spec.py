@@ -221,6 +221,9 @@ class General:
     roll_stop: float
     roll_efficiency: float
     servo_reserve: float
+    datum_shaft: bool = (
+        False  # historical solid roll with relieved pulley for crank sizing
+    )
 
 
 @dataclass(frozen=True)
@@ -380,25 +383,15 @@ class Tendon:
 @dataclass(frozen=True)
 class BankMount:
     sheet: str
-    gauges: tuple[str, ...]
     diameter: float
     outlet: float
-    web: float
-    ring_id: float
-    tongue_block: float
-    guide_top: float
-    socket_od: float
-    socket_gap: float
     clamp: tuple[float, float, float, float]
     slot: float
     tube_fit: float
-    pcb_radius: float
-    strip_width: float
-    nut_tool: float
 
 
 @dataclass(frozen=True)
-class IdlerStudy:
+class IdlerGuide:
     board: tuple[float, float]  # OD and ID
     seat_diameter: float
     seat_clearance: float
@@ -408,9 +401,15 @@ class IdlerStudy:
     preload: float
     drum_radius: float
     axle_height: float
-    key: float
+    key: tuple[float, float]
+    corner: float
     play: float
+    relief: float
+    land: float
+    lower: float
+    tip: float
     stop_height: float
+    slot_play: float
     magnet: tuple[float, float]
     connector: tuple[float, float, float]
     friction: float
@@ -420,43 +419,21 @@ class IdlerStudy:
 
 @dataclass(frozen=True)
 class Bank:
-    fixed_servos: bool
-    study: IdlerStudy
+    guide: IdlerGuide
     mount: BankMount
     enabled: bool
     pitches: tuple[float, ...]
     pitch_range: tuple[float, float]
-    stroke: float
     pull: float
-    diameter: float
-    length: float
     setback: float
-    flange: float
-    spigot: float
-    tilt: tuple[float, float]
     radial_reserve: float
-    nose_margin: float
-    rail_offset: float
-    parallel_counts: tuple[int, ...]
-    parallel_offset: float
-    parallel_stack: tuple[float, float, float, float]
-    motor_setback: float
-    case_gap: float
-    guide_gap: float
     print_fraction: float
     pcb_density: float
     magnet_density: float
     extras: float
-    seat: float
-    preload_travel: float
     idler: float
-    idler_station: float
     exit_radius: float
     bore: float
-    bolt_circle: float
-    rear_plate: float
-    pcb: float
-    magnet: tuple[float, float]
 
     @property
     def count(self) -> int:
@@ -522,6 +499,8 @@ class Arm:
     def __post_init__(self) -> None:
         if self.arm.roll_stub and self.bank.enabled:
             raise SpecError("stock roll stub blocks the bank outlet")
+        if self.arm.datum_shaft and self.bank.enabled:
+            raise SpecError("solid datum shaft blocks the bank outlet")
         names = [joint.name for joint in self.joints]
         if len(set(names)) != len(names):
             raise SpecError("joint names repeat")
@@ -547,26 +526,14 @@ class Arm:
     @property
     def hollow(self):
         """Keep the same roll joint when weighing the arm without the bank."""
-        return (
-            not self.rear.active
-            and not self.arm.roll_stub
-            and self.bank.count in self.bank.parallel_counts
-        )
-
-    @property
-    def fixed_bank(self):
-        return self.hollow and self.bank.count == 6 and self.bank.fixed_servos
+        return not (self.rear.active or self.arm.roll_stub or self.arm.datum_shaft)
 
     @functools.cached_property
     def bank_model(self):
-        """Resolve the rear module only when a compile target needs it."""
-        if self.fixed_bank:
-            from robot.arm.bank.fixed import Fixed
+        """The six stations share the rolling forearm datum."""
+        from robot.arm.bank.fixed import Fixed
 
-            return Fixed(self)
-        from robot.arm.bank.mount import BankModel
-
-        return BankModel(self)
+        return Fixed(self)
 
     @property
     def index(self) -> dict[str, int]:

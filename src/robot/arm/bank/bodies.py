@@ -5,6 +5,12 @@ from dataclasses import dataclass, field
 
 from manifold3d import Manifold as M
 
+from robot.arm import catalog
+
+FRAME = "#325572"
+ACCENT = "#eb8739"
+METAL = "#a4bdca"
+
 
 def spin(p, angle):
     x, y, z = p
@@ -56,22 +62,6 @@ class Body:
             m, "cylinder", label, cut, base=base, radius=r, height=h, axis=axis
         )
 
-    def place(self, l):
-        self.solid = l.place(self.solid)
-        self.steps.append(
-            {
-                "command": "solid.move",
-                "params": {
-                    "name": self.name + " placement",
-                    "bodies": [self.name],
-                    "angle": -90 if l.parallel else l.angle,
-                    "axis": [0, 0, 1] if l.parallel else [0, 1, 0],
-                    "translate": [l.origin, 0, l.station],
-                },
-            }
-        )
-        return self
-
     def index(self, angle):
         self.solid = self.solid.rotate((0, 0, angle))
         self.steps.append(
@@ -85,3 +75,15 @@ class Body:
                 },
             }
         )
+
+
+def screw(name, seat, length, key="m3", axis=(0, 0, 1), tapped=False):
+    """Axis points from the tip to the head. Represent tapped threads at minor OD."""
+    bolt = catalog.load().bolts[key]
+    tip = tuple(p - length * d for p, d in zip(seat, axis, strict=True))
+    radius = (bolt.tap_drill if tapped else bolt.diameter) * 500
+    return (
+        Body(name, METAL)
+        .pin(tip, radius, length, axis=axis)
+        .pin(seat, bolt.head[0] * 500, bolt.head[1] * 1000, "head", axis)
+    )

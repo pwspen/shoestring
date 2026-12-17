@@ -95,6 +95,10 @@ class CadTest(unittest.TestCase):
         self.assertEqual(
             sorted(out["printed"]),
             [
+                "Idler",
+                "Plunger",
+                "Saddle",
+                "Tube_clamp",
                 "jaw.finger",
                 "opposite.finger",
             ],
@@ -315,7 +319,7 @@ class CadTest(unittest.TestCase):
         stls = [
             c["params"]["path"] for c in commands if c["command"] == "file.export_stl"
         ]
-        self.assertEqual(len(stls), 2)
+        self.assertEqual(len(stls), 6)
         self.assertTrue(
             all(s.startswith(str(path.resolve().parent / "prints")) for s in stls)
         )
@@ -352,6 +356,7 @@ class CadTest(unittest.TestCase):
             written = cad.write_sheets(ARM, Path(tmp))
             names = sorted(p.stem for p in written)
             self.assertIn("shoulder_plate", names)
+            self.assertIn("HOLD_forearm_plate", names)
             self.assertNotIn("lift_ear", names)
             self.assertNotIn("ear_disc", names)
             self.assertNotIn("tube_jig", names)

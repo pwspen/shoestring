@@ -196,19 +196,6 @@ class RearPack:
             return None
         return arm.bank_model.pack
 
-    @classmethod
-    def from_layout(cls, layout):
-        from robot.arm.bank.frame import taper
-
-        b = layout.bank
-        intercept, slope = taper(layout)
-        return cls(
-            b.setback + layout.front_limit / 1000,
-            b.length,
-            layout.envelope_radius / 1000,
-            taper=((intercept + slope * layout.front_limit) / 1000, slope),
-        )
-
     def sections(self):
         """Circumscribe the cone with short cylinders for the local rod sweep."""
         if not self.taper:

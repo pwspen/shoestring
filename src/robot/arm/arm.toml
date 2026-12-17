@@ -331,44 +331,22 @@ preload = 5.0 # N at the low stop
 counts = 16384
 seat_fit = 0.00005 # diametral, tune with the coupon
 
-[bank] # One common stack per count. Metres except angles (degrees).
-enabled = true # full mid-stroke bank on rolling forearm, with hollow roll drive
-fixed_servos = true # six-station hollow roll, moving return pulleys
-pitches = [0.020, 0.025, 0.020, 0.025, 0.020, 0.025] # alternate wrist and single-finger pullers
-pitch_range = [0.020, 0.025] # size all stations for both limits
-stroke = 0.020
-pull = 0.150
-diameter = 0.190 # maximum swept envelope, including clearance
-length = 0.138
-radial_reserve = 0.0025 # clearance outside rear ring
-nose_margin = 0.0015 # estimated minimum land beyond seat footprints
-setback = 0.075
-flange = 0.005 # inclined layout only
-spigot = 0.030 # legacy inclined layout
-tilt = [8, 22]
-rail_offset = 0.034
-parallel_counts = [6] # straight rails with tangential spindles
-parallel_offset = 0.024 # distance along spindle from drum midplane to rail
-parallel_stack = [0.090, -0.002, 0.118, 0.135] # nose setback, underside PCB, rear limit, overall span
-motor_setback = 0.002 # from moving spring seat, measured along rail
-case_gap = 0.0002 # printed fit allowance per end, trial print
-guide_gap = 0.00025 # anti-rotation free play per side
-print_fraction = 0.70 # effective solid fraction for fit-study inertia only
+[bank] # Standard arm, six fixed servos and moving return pulleys.
+enabled = true # disable only for bare-arm calculations or another wrist
+pitches = [0.020, 0.025, 0.020, 0.025, 0.020, 0.025] # alternating wrist and finger drums
+pitch_range = [0.020, 0.025]
+pull = 0.150 # useful pull in addition to both spring legs
+setback = 0.090 # elbow axis to plate
+radial_reserve = 0.0025
+print_fraction = 0.70 # estimated effective solid fraction
 pcb_density = 1850 # estimated kg/m³ for FR4
 magnet_density = 7500 # estimated kg/m³ for NdFeB
 extras = 0.150 # kg wiring, electronics, spline adapters and retention allowance
-seat = 0.013
-preload_travel = 0.002
 idler = 0.024
-idler_station = 0.019
 exit_radius = 0.0145
 bore = 0.034
-bolt_circle = 0.077
-rear_plate = 0.114
-pcb = 0.122
-magnet = [0.008, 0.008]
 
-[bank.study] # Fixed-servo bank. Estimated geometry, hold fabrication.
+[bank.guide] # Printed running fits and Hall placement are estimates.
 board = [0.0726, 0.0346] # annular FR4 around six spring seats
 seat_diameter = 0.0163
 seat_clearance = 0.0004 # radial gap to the PCB
@@ -378,32 +356,28 @@ travel = 0.010
 preload = 0.0005 # nominal, measure and shim each spring
 drum_radius = 0.051 # roll axis to spindle
 axle_height = 0.097 # relaxed, from plate underside
-key = 0.007
-play = 0.0002 # per face
-stop_height = 0.039 # relaxed cross pin
+key = [0.0074, 0.0078] # radial and tangential
+corner = 0.001
+play = 0.00015 # per face at the two lands
+relief = 0.0005 # per face elsewhere
+land = 0.004 # axial bearing length
+lower = 0.017 # lower land starts here, from plate underside
+tip = 0.0165 # key end at relaxed stop
+stop_height = 0.035 # relaxed cross pin
+slot_play = 0.00055 # per side, leave the flats to resist rotation
 magnet = [0.005, 0.004] # trial axial disc
 connector = [0.016, 0.014, 0.012] # reserved plug and cable exit
 friction = 0.15 # sensitivity only
 offset = 0.001 # lateral error in spring reaction
-tension = 60 # N, same single-line case as the installed pack
+tension = 60 # N, single-line load screen
 
-[bank.mount] # Six straight rails. Laser stock and printed interfaces, trial only.
+[bank.mount] # Laser-cut through profiles and printed collar
 sheet = "al6061_5mm"
-gauges = ["al6061_1_8", "al6061_4mm", "al6061_3_16", "al6061_5mm"]
 diameter = 0.095
 outlet = 0.0345
-web = 0.0025
-ring_id = 0.069
-tongue_block = 0.015
-guide_top = 0.018
-socket_od = 0.0108
-socket_gap = 0.00008 # diametral, verify on test print
 clamp = [0.044, 0.064, 0.003, 0.017] # split neck OD, foot OD, foot depth, overlap
 slot = 0.0012
-tube_fit = 0.0001 # diametral before clamping
-pcb_radius = 0.052
-strip_width = 0.014 # assumed effective plate width for one loaded sector
-nut_tool = 0.012 # envelope for 7 mm socket, verify tool and reach
+tube_fit = 0.0001 # diametral, verify on test print
 
 [tripod] # Three-line wrist and three independent spring-open fingers, trial geometry
 tilt = 15 # degrees per axis, local screening range

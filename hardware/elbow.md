@@ -211,7 +211,7 @@ through travel.
 | Fork tie sleeve to metal core | 5.80 |
 | Raised roll drive to upper arm | 40.83 |
 | Rod to forearm at full roll | 25.99 |
-| Rod to tapered bank | 3.90 |
+| Rod to tapered bank | 4.97 |
 | Fork tie sleeves to upper arm and clamp hardware | 12.49 |
 | Crank outline to base | 6.10 |
 | Bridge to shoulder mounts | 4.14 |

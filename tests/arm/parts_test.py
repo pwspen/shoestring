@@ -406,4 +406,4 @@ class PartsTest(unittest.TestCase):
         self.assertGreater(shoulder, ARM.motors["gim8108"].continuous)
         self.assertLess(shoulder, ARM.motors["gim8108"].peak)
         self.assertLess(elbow, ARM.motors["gim8108"].continuous)
-        self.assertTrue(math.isclose(shoulder, 13.241, abs_tol=0.01))
+        self.assertTrue(math.isclose(shoulder, 13.225, abs_tol=0.01))

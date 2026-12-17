@@ -262,6 +262,7 @@ def script(arm: Arm, *, three_finger=False) -> dict:
         for body, material, color, density in bank.cad_materials():
             materials[material] = (color, density)
             assigned["forearm"].append((body, material))
+        printed.extend(part.name for part in bank.prints)
         volume += bank.volume_mm3 / MM**3
     name, color, density = FLOOR_MATERIAL
     materials[name] = (color, density)
@@ -354,6 +355,9 @@ def write_sheets(arm: Arm, folder: Path) -> list[Path]:
             continue
         written.append(folder / f"{name}.dxf")
         written[-1].write_text(sheet.dxf(part))
+    if arm.bank.enabled:
+        written.append(folder / "HOLD_forearm_plate.dxf")
+        written[-1].write_text(sheet.dxf(arm.bank_model.plate))
     for part in hubs.tooling(arm):
         written.append(folder / f"{part.name}.dxf")
         written[-1].write_text(sheet.dxf(part))
@@ -380,18 +384,9 @@ def bom(arm: Arm) -> str:
             f"**HOLD rear tendon bank.** {b.count} STS3215 stations, Ø{model.clearance_diameter * MM:g} × {model.pack.length * MM:g} mm. "
             f"Drum pitches in order (mm) {diameters}."
         )
-        if arm.fixed_bank:
-            lines.append(
-                f"Fixed servos, {b.count} moving idlers with {model.spring.part} springs and one annular Hall PCB. See hardware/fixed-bank.md and fixed/fit.md."
-            )
-        else:
-            lines.append(
-                f"Sliding servos, {b.count} × Lee Spring {model.layout.spring.part}. See hardware/bank.md."
-            )
-            if arm.hollow:
-                lines.append(
-                    f"Fit pack only. Laser cut one flat {b.mount.sheet} nose.dxf with through holes. Print guide-frame.stl and tube-clamp.stl. Check the band, stock washers, spacer and locknut against fit.md."
-                )
+        lines.append(
+            f"Fixed servos, {b.count} moving idlers with {model.spring.part} springs and one annular Hall PCB. See hardware/bank.md and forearm/fit.md."
+        )
         lines.extend(
             [
                 "Mid-stroke mass and inertia included in the forearm. Verify the tube clamp, annular drive and tendon routing before ordering. Excluded from purchase quantities.",
@@ -537,4 +532,10 @@ def bom(arm: Arm) -> str:
     lines += (
         ["", "## Printed parts (PETG)", ""] + [f"- {name}" for name in printed] + [""]
     )
+    if arm.bank.enabled:
+        lines.append(
+            "Forearm fit samples only (HOLD) include "
+            + ", ".join(f"`prints/{p.name}.stl`" for p in arm.bank_model.prints)
+            + ". Verify `sheet/HOLD_forearm_plate.dxf` before cutting.\n"
+        )
     return "\n".join(lines)

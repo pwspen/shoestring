@@ -64,14 +64,10 @@ def pulls(arm: Arm, flex, deviation, openings, torque=(0.0, 0.0)):
     tension = np.linalg.solve(
         np.vstack((-jac.T, np.ones(3))), [*torque, 3 * t.pretension]
     )
-    if arm.fixed_bank:
-        # Two near-parallel legs load the moving idler. Nominal static limits.
-        s = arm.bank.study
-        rate = catalog.load().idler_spring.rate / 2
-        preload, travel = s.preload, s.travel
-    else:
-        rate = catalog.load().bank_spring.rate
-        preload, travel = arm.bank.preload_travel, arm.bank.stroke
+    # Two near-parallel legs load the moving idler. Nominal static limits.
+    guide = arm.bank.guide
+    rate = catalog.load().idler_spring.rate / 2
+    preload, travel = guide.preload, guide.travel
     capacity = 2 * arm.motors["sts3215"].continuous / np.array(arm.bank.pitches[::2])
     if not np.all(
         (tension > rate * preload)

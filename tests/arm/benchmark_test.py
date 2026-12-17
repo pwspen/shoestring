@@ -54,6 +54,9 @@ class BenchmarkTest(unittest.TestCase):
     def test_retune_is_separate(self):
         before = balance.slides(self.arm)
         reference = crank_study.reference(self.base)
+        self.assertFalse(reference.hollow)
+        self.assertFalse(reference.bank.enabled)
+        self.assertTrue(self.base.hollow)
         self.assertLess(
             metrics.residuals(reference, balance.slides(reference))[1], 0.007
         )

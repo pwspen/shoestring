@@ -70,7 +70,7 @@ def solids(arm: Arm, link: Link, *, mounted: bool = False) -> list[Solid | BankP
         x1 = end.x - reach.get(end.kind, g.bracket)
         length = link.cut or tube.length
         if name == "forearm" and arm.hollow:
-            setback = arm.bank.parallel_stack[0]
+            setback = arm.bank.setback
             length += g.socket + setback
             x0 -= g.socket + setback
         if abs(x1 - x0 - length) > 1e-6:

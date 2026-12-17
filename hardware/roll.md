@@ -9,7 +9,7 @@ The same saddle below the axis would overlap the upper-arm envelope by
 this projecting plate before loading.
 
 The fork with drive weighs an estimated 754 g. The saddle reaches 185.1 mm
-above the pivot. The rotating [bank](bank.md) is bounded at 171 mm.
+above the pivot. The rotating [bank](bank.md) is bounded at 167 mm before the radial reserve.
 The [balance](balance.md) remains essential even for unloaded holds.
 
 ## Metal load path
@@ -94,7 +94,7 @@ the driven bore to the pitch circle before tooth depth and support.
 ## Close-in work
 
 Keep the 523 mm wrist station. The through-tube cut is 586.6 mm.
-The [fit report](bank.md#attachment-and-access) screens the rear bank
+The [fit report](bank.md#what-the-checks-cover) screens the rear bank
 through full roll. The wiring loops, fabrication errors and deflection
 need separate clearance checks.
 
@@ -144,7 +144,7 @@ the extra height above. The 523 mm wrist station stays put. A single
 676.6 mm tube starts 180 mm behind the pivot. The three rotating servos
 sit 150 mm behind it with outward Ø40 × 24 mm drum and support envelopes
 at 30 g each. The [benchmark](../BENCHMARK.md) counts these mockups in Rear and the
-six-station bank in Standard, giving 7.73 and 8.52 kg of moving mass respectively.
+six-station bank in Standard, giving 7.73 and 8.34 kg of moving mass respectively.
 The pack sweeps an 82.6 mm radius, reaching 199.6 mm above the pivot.
 The highest point of the complete sweep barely changes. The gain is in
 the fork and the space along the working side of the tube.

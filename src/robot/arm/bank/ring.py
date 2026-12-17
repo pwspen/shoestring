@@ -5,21 +5,20 @@ from functools import cached_property
 
 from robot.arm import catalog
 from robot.arm.bank import base
-from robot.arm.bank.bodies import Body, spin
+from robot.arm.bank.bodies import Body, screw, spin
 from robot.arm.bank.cartridge import DARK
-from robot.arm.bank.fit import BOARD
-from robot.arm.bank.frame import BOARD_COLOR
-from robot.arm.bank.pocket import screw
 from robot.arm.sheet import Hole, Sheet
 from robot.arm.spec import SpecError
 
+BOARD_COLOR = "#11776c"
+BOARD = 1.6
 LIFT = 0.5  # seat projection above FR4
 PACKAGE = (3, 2, 1.4)  # trial multi-axis Hall package, die at nominal centre
 
 
 class Ring:
     def __init__(self, m):
-        s = m.study
+        s = m.guide
         self.outer, self.inner = (d * 500 for d in s.board)
         self.x = m.x
         self.hall = s.hall_offset * 1000
@@ -154,7 +153,7 @@ class Ring:
         pin = (
             Manifold.cylinder(self.x + 8, 2, quality=48)
             .rotate((0, 90, 0))
-            .translate((0, 0, m.study.stop_height * 1000 - travel))
+            .translate((0, 0, m.guide.stop_height * 1000 - travel))
         )
         for i in range(6):
             l = self.layout.channel(i)
@@ -177,10 +176,7 @@ class Ring:
                     clear(driver, shape, "driver / " + p.name)
         # The complete key passes through the guide. The spring is dropped on
         # before the plunger. The wider fork always stays above the shelf.
-        key = m.study.key * 1000
-        key_path = Manifold.cube((key, key, height)).translate(
-            (m.x - key / 2, -key / 2, m.tip(m.travel))
-        )
+        key_path = m.key(Body("Gauge", DARK), m.tip(m.travel), height, "entry").solid
         spring_path = Manifold.cylinder(
             height, m.spring.outer * 500, quality=96
         ).translate((self.x, 0, m.seat))

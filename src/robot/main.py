@@ -440,15 +440,9 @@ def cad(argv: list[str]) -> None:
         "Geometry only. Hold fabrication pending hardware/roll.md checks."
     )
     if arm.bank.enabled:
-        if arm.fixed_bank:
-            from robot.arm.bank import comparison
+        from robot.arm.bank import report
 
-            pack = comparison.generate(path.parent / "fixed", arm)
-        else:
-            from robot.arm.bank.__main__ import generate
-
-            pack = generate(arm, path.parent / "bank")
-        print(f"{pack}: rear tendon bank fit study")
+        print(f"{report.generate(path.parent / 'forearm', arm)}: forearm fit checks")
         print(
             "Bank included at mid stroke. HOLD fabrication pending tube, drive and routing checks."
         )

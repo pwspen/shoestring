@@ -1346,7 +1346,7 @@ def _hollow_rotor(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]):
     pitch = roll_belt(arm).large
     if (
         pitch <= race.bore / 2 + stock.belt_depth
-        or face <= -arm.bank.parallel_stack[0] + width + stock.pinion_face
+        or face <= -arm.bank.setback + width + stock.pinion_face
     ):
         raise SpecError("annular drive has no room for teeth or bank")
     for name, r, inner, d, x, mass in (

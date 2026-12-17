@@ -10,7 +10,6 @@ from manifold3d import Manifold as M
 from manifold3d import Mesh
 
 from robot.arm.bank.cartridge import helix
-from robot.arm.bank.fit import pin
 from robot.arm.spec import SpecError
 
 
@@ -47,19 +46,8 @@ def strand(points, radius):
     return M(mesh)
 
 
-def detailed(l, travel, turns, station):
-    """Return replacements by name. Cut the drum at the current takeoff phase."""
-    solids = {p.name: p.solid for p in station}
-    spring = l.spring
-    wire = spring.wire * 1000
-    coil = helix((spring.outer - spring.wire) * 500, (l.relaxed - travel - wire) / 8, 8)
-    solids["Spring"] = l.place(strand(coil + [l.u, l.v, l.seat + wire / 2], wire / 2))
-    path = l.path(travel, turns)
-    solids["Tendon"] = strand(path, l.line / 2)
-    del solids["Outlet"]
-    _, _, beta, _ = l.contacts(travel, turns)
-    solids["Winder"] = grooved(l, solids["Winder"], l.drum(travel), turns, beta)
-    return solids
+def pin(x, y, z, r, h):
+    return M.cylinder(h, r, quality=48).translate((x, y, z))
 
 
 def grooved(l, root, height, turns, beta):
@@ -70,24 +58,24 @@ def grooved(l, root, height, turns, beta):
     blank = pin(0, 0, -half, l.radius + 0.25, l.width) - pin(
         0, 0, -half - 1, horn.diameter * 500 + 0.1, l.width + 2
     )
-    blank = l.place(blank.rotate((0, 90, 0)).translate((0, l.axis_v, height)))
+    blank = blank.rotate((90, 0, 0)).translate((l.spindle, 0, height))
     # Lead out slightly beyond the end positions. In the mandrel frame
     # phi=0 corresponds to the -V tangent of the underwound line.
     extra = 0.1
     spiral = helix(
         l.radius, l.lead, l.turns + 2 * extra, beta - math.tau * (turns + extra)
     )
-    centre = np.array([0, l.axis_v, height])
+    centre = np.array([l.spindle, 0, height])
     groove = (
         np.column_stack(
-            (spiral[:, 2] - l.walk / 2 - l.lead * extra, -spiral[:, 0], spiral[:, 1])
+            (-spiral[:, 0], l.walk / 2 + l.lead * extra - spiral[:, 2], spiral[:, 1])
         )
         + centre
     )
-    cutter = l.place(strand(groove, l.line * 0.54))
+    cutter = strand(groove, l.line * 0.54)
     # Relieve the flanks on both sides for the changing approach angle.
     for offset in (-0.21, 0.21):
-        cutter += l.place(strand(groove + [offset, 0, 0], l.line * 0.54))
+        cutter += strand(groove + [0, offset, 0], l.line * 0.54)
     drum = (root + blank) - cutter
     # Tangential cuts can leave a zero-volume mesh fragment at a groove lip.
     pieces = [part for part in drum.decompose() if abs(part.volume()) > 1e-8]

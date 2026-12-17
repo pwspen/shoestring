@@ -6,7 +6,7 @@ from robot.arm.bank import base
 
 
 def section(m):
-    travel = m.study.alignment * 1000
+    travel = m.guide.alignment * 1000
     parts = {p.name: p for p in m.station(m.layout, travel, 0)}
     # Cropping uses copies. Keep the whole Hall over the exposed land.
     board = m.ring.board

@@ -12,7 +12,7 @@ the SO-100 follower that the code in `src/robot/` currently drives.
 - [cut-jig.md](cut-jig.md) covers printing and calibrating the sleeve length gauges.
 - [wrist.md](wrist.md): the tendon wrist (two forearm servos giving pitch and roll, no gears).
 - [tendon.md](tendon.md) covers the standalone tension sensor bench fixture and its calibration.
-- [bank.md](bank.md) covers the rear actuator pack and its drum diameter study.
+- [bank.md](bank.md) covers the rolling forearm actuators and their fit checks.
 - [datasheets/](datasheets/README.md): vendor PDFs for the motors, servos and drivers.
 - `*.plot.json`: exo plot specs referenced from the documents.
 

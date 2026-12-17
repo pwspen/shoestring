@@ -42,10 +42,8 @@ class TripodTest(unittest.TestCase):
         arm = replace(ARM, tripod=replace(ARM.tripod, pretension=5))
         _, tension = tripod.pulls(arm, 0, 0, [0] * 3)
         np.testing.assert_allclose(tension, 5)
-        for variant in (
-            replace(arm, tripod=replace(arm.tripod, pretension=4.8)),
-            replace(arm, bank=replace(arm.bank, fixed_servos=False)),
-        ):
+        for load in (4.8, 99):
+            variant = replace(arm, tripod=replace(arm.tripod, pretension=load))
             with self.assertRaisesRegex(spec.SpecError, "tension"):
                 tripod.pulls(variant, 0, 0, [0] * 3)
 

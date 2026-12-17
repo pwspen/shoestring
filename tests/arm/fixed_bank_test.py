@@ -1,59 +1,81 @@
-"""Fixed-servo installation and sliding-servo comparison regressions."""
+"""Standard forearm guide, load and Hall sensor regressions."""
 
 import math
 import unittest
 from dataclasses import replace
 
 import numpy as np
+from manifold3d import Manifold
 
 from robot.arm import spec
-from robot.arm.bank import comparison, hall, idler_check, inertia, sensor_view
+from robot.arm.bank import export, hall, idler_check, sensor_view
+from robot.arm.bank.bodies import Body
 from robot.arm.bank.fixed import Fixed
 
 ARM = spec.load()
-ORIGINAL, TRIAL = comparison.models(ARM)
+BANK = ARM.bank_model
 
 
 class FixedBankTest(unittest.TestCase):
-    def test_fixed_bank_on_standard_arm(self):
-        original = ORIGINAL
-        a, b = map(inertia.estimate, (original, TRIAL))
-        self.assertAlmostEqual(a.mass, 1.04306, places=5)
-        self.assertAlmostEqual(b.mass, 0.86333, places=5)
-        self.assertEqual(
-            (comparison.counts(original), comparison.counts(TRIAL)), (137, 100)
-        )
-        self.assertLess(b.tensor[0, 0], a.tensor[0, 0])
-        self.assertAlmostEqual(b.added(ARM, 90, 90)[1], 0.34675, places=5)
-        self.assertEqual(original.layout.stroke, 2 * TRIAL.travel)
-        self.assertAlmostEqual(TRIAL.reserve, 2.5)
-        self.assertNotEqual(original.layout.spring, TRIAL.spring)
-        names = []
-        for step in comparison.script(original, TRIAL)["commands"]:
-            if step["command"] == "material.assign":
-                names.extend(step["params"]["bodies"])
-        self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(
-            len(names), sum(1 for model in (original, TRIAL) for _ in model.instances())
-        )
-        self.assertEqual(sum(name.startswith("Fixed Plunger") for name in names), 6)
-        self.assertIs(ARM.bank_model, TRIAL)
-        self.assertIsInstance(TRIAL, Fixed)
-        self.assertAlmostEqual(TRIAL.clearance_diameter, 0.159)
+    def test_guide_lands_and_relief(self):
+        m = BANK
+        saddle = next(p for p in m.stations[0] if p.name == "Saddle").solid
+        # Sample the tangential flat on both sides of every bearing edge.
+        for z, gap in (
+            (12, 0.5),
+            (16.9, 0.5),
+            (17.1, 0.15),
+            (20.9, 0.15),
+            (21.1, 0.5),
+            (43.6, 0.5),
+            (43.8, 0.15),
+            (47.6, 0.15),
+        ):
+            hit = saddle.ray_cast((m.x, 0, z), (m.x, 9, z))[0]
+            self.assertAlmostEqual(hit.position[1] - 3.9, gap, places=5)
+        self.assertAlmostEqual(m.span, 26.7)
+        for p in m.stations[0]:
+            if p.name in {"Saddle", "Plunger"}:
+                self.assertTrue(export.mesh(p.solid).is_volume)
+                self.assertEqual(len(p.solid.decompose()), 1)
+        self.assertAlmostEqual(m.reserve, 2.5)
+        self.assertAlmostEqual(m.clearance_diameter, 0.159)
+
+    def test_key_slides_and_resists_twist(self):
+        m = BANK
+        tower = next(p for p in m.stations[0] if p.name == "Saddle").solid
+        key = m.key(Body("Gauge", ""), m.tip(m.travel), m.height, "key").solid
+        self.assertAlmostEqual(key.min_gap(tower, 1), 0.15, delta=0.001)
+        turned = key.translate((-m.x, 0, 0)).rotate((0, 0, 5)).translate((m.x, 0, 0))
+        self.assertGreater((tower ^ turned).volume(), 0.1)
+        # Even under twist, a stop pin must not become the guide.
+        pin = next(p.solid for p in m.stations[0] if p.name == "Cross_pin")
+        pin = pin.translate((-m.x, 0, 0)).rotate((0, 0, 3)).translate((m.x, 0, 0))
+        self.assertGreater(pin.min_gap(tower, 1), 0.1)
+
+    def test_magnet_inserts_from_fork_before_pulley(self):
+        m = BANK
+        pieces = {p.name: p.solid for p in m.stations[0]}
+        disc = pieces["Magnet"]
+        bore = Manifold.batch_hull([disc, disc.translate((0, 0, 80))])
+        key = pieces["Plunger"]
+        self.assertLess((key ^ bore).volume(), 1e-6)
+        self.assertGreater((key ^ disc.translate((0, 0, -0.1))).volume(), 1)
+        self.assertGreater((pieces["Axle"] ^ bore).volume(), 1)
 
     def test_two_leg_force_and_length(self):
-        for l in idler_check.channels(TRIAL):
-            for t in (0, TRIAL.travel):
+        for l in idler_check.channels(BANK):
+            for t in (0, BANK.travel):
                 for walk in (-l.walk / 2, 0, l.walk / 2):
-                    start, touch, _ = TRIAL.contacts(l, t, walk)
+                    start, touch, _ = BANK.contacts(l, t, walk)
                     span = touch - start
                     for point, axis, r in (
-                        (start, [TRIAL.spindle, walk, TRIAL.drum_z], l.radius),
-                        (touch, [TRIAL.x, 0, TRIAL.height - t], l.idler),
+                        (start, [BANK.spindle, walk, BANK.drum_z], l.radius),
+                        (touch, [BANK.x, 0, BANK.height - t], l.idler),
                     ):
                         self.assertAlmostEqual(np.linalg.norm(point - axis), r)
                         self.assertAlmostEqual((point - axis) @ span, 0)
-                    result = idler_check.sample(TRIAL, l, t, walk)
+                    result = idler_check.sample(BANK, l, t, walk)
                     self.assertAlmostEqual(
                         result.resultant, math.hypot(result.axial, result.side)
                     )
@@ -62,29 +84,29 @@ class FixedBankTest(unittest.TestCase):
                     )
                     self.assertLess(abs(result.fleet), 2.8)
                     self.assertLess(result.side, 3.7)
-                    self.assertLess(result.drag, 2.3)
+                    self.assertLess(result.drag, 2.76)
         # With a vertical run and centred winding the two pulls add exactly.
-        row = idler_check.sample(TRIAL, TRIAL.layout, 5, 0)
+        row = idler_check.sample(BANK, BANK.layout, 5, 0)
         self.assertAlmostEqual(row.ratio, 2)
         self.assertAlmostEqual(row.resultant, 120)
         self.assertAlmostEqual(row.side, 0)
         self.assertAlmostEqual(
-            idler_check.strength(TRIAL, 120)["axle bending"], 24.45, places=2
+            idler_check.strength(BANK, 120)["axle bending"], 24.45, places=2
         )
 
     def test_guides_stops_and_clearance(self):
-        self.assertGreater(idler_check.envelopes(TRIAL), 2.4)
-        length, pack, gaps = idler_check.installation(TRIAL)
+        self.assertGreater(idler_check.envelopes(BANK), 2.4)
+        length, pack, gaps = idler_check.installation(BANK)
         self.assertAlmostEqual(length, 0.5866)
         self.assertAlmostEqual(pack.radius, 0.077)
         self.assertAlmostEqual(pack.length, 0.127)
         self.assertGreater(min(gaps.values()), 2)
-        l = TRIAL.layout.channel(0)
-        members = {p.name: p.solid for p in TRIAL.station(l, TRIAL.travel, l.walk / 2)}
-        idler_check.tracking(TRIAL, l, TRIAL.travel, l.walk / 2, members)
+        l = BANK.layout.channel(0)
+        members = {p.name: p.solid for p in BANK.station(l, BANK.travel, l.walk / 2)}
+        idler_check.tracking(BANK, l, BANK.travel, l.walk / 2, members)
         self.assertNotIn("Board", members)
         for position in (0, 1, 5, 10):
-            solids = {p.name: p.solid for p in TRIAL.station(l, position, 0)}
+            solids = {p.name: p.solid for p in BANK.station(l, position, 0)}
 
             def center(name, solids=solids):
                 bounds = solids[name].bounding_box()
@@ -93,7 +115,7 @@ class FixedBankTest(unittest.TestCase):
             np.testing.assert_allclose(
                 center("Magnet") - center("Hall"), [0, -9.95, 1 - position], atol=1e-10
             )
-            board = TRIAL.ring.board.solid
+            board = BANK.ring.board.solid
             self.assertGreater(solids["Spring"].min_gap(board, 1), 0.75)
             self.assertGreater(solids["Cross_pin"].min_gap(board, 5), 4.5)
             self.assertGreater(solids["Magnet"].min_gap(solids["Cross_pin"], 4), 2.8)
@@ -103,34 +125,34 @@ class FixedBankTest(unittest.TestCase):
             )
 
     def test_ring_mount_and_section(self):
-        r = TRIAL.ring
-        self.assertEqual(sum(p.name == "Board" for _, p, _ in TRIAL.instances()), 1)
-        self.assertEqual(sum(p.name == "Hall" for _, p, _ in TRIAL.instances()), 6)
+        r = BANK.ring
+        self.assertEqual(sum(p.name == "Board" for _, p, _ in BANK.instances()), 1)
+        self.assertEqual(sum(p.name == "Hall" for _, p, _ in BANK.instances()), 6)
         self.assertEqual(len(r.outline.holes), 13)
         self.assertAlmostEqual(
             r.board.solid.volume(), r.outline.area * r.outline.thickness * 1e9, delta=4
         )
-        r.access(TRIAL)
+        r.access(BANK)
         self.assertGreaterEqual(r.routing()[2], 0.30)
         original = r.board.solid.volume()
-        cut = {p.name: p.solid for p in sensor_view.section(TRIAL)}
+        cut = {p.name: p.solid for p in sensor_view.section(BANK)}
         self.assertLess(cut["Board"].volume(), original)
         self.assertEqual(r.board.solid.volume(), original)
         for name in ("Hall", "Magnet"):
             bounds = cut[name].bounding_box()
             self.assertAlmostEqual((bounds[2] + bounds[5]) / 2, r.die_z)
-        self.assertEqual(len(list(sensor_view.underside(TRIAL))), 7)
-        narrow = replace(ARM.bank.study, board=(0.072, 0.0346))
-        trial = Fixed(replace(ARM, bank=replace(ARM.bank, study=narrow)))
+        self.assertEqual(len(list(sensor_view.underside(BANK))), 7)
+        narrow = replace(ARM.bank.guide, board=(0.072, 0.0346))
+        trial = Fixed(replace(ARM, bank=replace(ARM.bank, guide=narrow)))
         with self.assertRaisesRegex(spec.SpecError, "tracks"):
             trial.ring.routing()
 
     def test_low_force_angle_and_field(self):
-        old, standard, new = hall.variants(TRIAL)
+        old, standard, new = hall.variants(BANK)
         loads = [0, 5, 10, 20, 60, 110]
-        _, _, before, _, old_change = hall.sweep(TRIAL, old, loads)
-        _, _, normal, _, _ = hall.sweep(TRIAL, standard, loads)
-        travel, angle, slope, field, change = hall.sweep(TRIAL, new, loads)
+        _, _, before, _, old_change = hall.sweep(BANK, old, loads)
+        _, _, normal, _, _ = hall.sweep(BANK, standard, loads)
+        travel, angle, slope, field, change = hall.sweep(BANK, new, loads)
         self.assertEqual((before[1], normal[1]), (0, 0))
         self.assertEqual((slope[0], slope[-1]), (0, 0))
         self.assertGreater(slope[1], 1.6)
@@ -142,14 +164,25 @@ class FixedBankTest(unittest.TestCase):
         self.assertTrue(np.all(field > 0))
         self.assertEqual((travel[0], travel[-1]), (0, 10))
         # Independent on-axis expression for a uniformly magnetized cylinder.
-        y, z = hall.field(TRIAL, 0, 10)
+        y, z = hall.field(BANK, 0, 10)
         self.assertAlmostEqual(y, 0)
         self.assertAlmostEqual(
             z, 0.5 * (12 / math.hypot(12, 2.5) - 8 / math.hypot(8, 2.5))
         )
 
     def test_invalid_spring_or_key(self):
-        for edit in ({"preload": 0.0031}, {"key": 0.008}, {"travel": 0.020}):
-            bank = replace(ARM.bank, study=replace(ARM.bank.study, **edit))
+        for edit in (
+            {"preload": 0.0031},
+            {"key": (0.009, 0.009)},
+            {"travel": 0.020},
+            {"tip": 0.015},
+            {"lower": 0.016},
+            {"land": 0.007},
+            {"corner": 0.004},
+            {"relief": 0.0001},
+            {"relief": 0.0012},
+            {"magnet": (0.006, 0.004)},
+        ):
+            bank = replace(ARM.bank, guide=replace(ARM.bank.guide, **edit))
             with self.assertRaises(spec.SpecError):
                 Fixed(replace(ARM, bank=bank))

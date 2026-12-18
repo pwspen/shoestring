@@ -398,7 +398,7 @@ class CadTest(unittest.TestCase):
         self.assertNotIn("blade", bom)
         self.assertIn("| elbow_ear | 2 |", bom)
         self.assertIn("| fork_ear_tapped | 1 |", bom)
-        self.assertIn("McMaster axle and retention unresolved", bom)
+        self.assertIn("Turn two Ø7.6 × 0.9 grooves", bom)
         self.assertIn("70 mm overall", bom)
         self.assertIn("| shoulder_plate | 1 |", bom)
         self.assertIn("counterbore Ø6 × 1.5", bom)

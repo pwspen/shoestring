@@ -85,8 +85,8 @@ the effects of slide motion on inertia.
 | Rear | 1.100 / 0.300 | 1.216 | 1.361 | 1.376 | 3.586 | Wrist pitch |
 | Rear | 1.161 / 0.391 | 1.185 | 1.301 | 1.301 | 3.535 | Wrist pitch |
 | Standard | 0.600 / 0.300 | 1.462 | 1.645 | 1.685 | 4.240 | Wrist pitch |
-| Standard | 1.100 / 0.300 | 1.123 | 1.194 | 1.242 | 3.669 | Lift |
-| Standard | 1.177 / 0.379 | 0.924 | 1.020 | 1.076 | 3.597 | Lift |
+| Standard | 1.100 / 0.300 | 1.124 | 1.195 | 1.242 | 3.669 | Lift |
+| Standard | 1.177 / 0.379 | 0.925 | 1.021 | 1.077 | 3.597 | Lift |
 <!-- end -->
 
 ### Force, acceleration and balance
@@ -178,9 +178,9 @@ range in 1° steps with a neutral wrist, ignoring collisions and cable friction.
 <!-- benchmark springs -->
 | Layout | Post mm | Rates N/m | Cables mm | Crank eye ° | Worst residual N·m |
 |---|---:|---:|---:|---:|---:|
-| Standard | 130 | 1559.000 / 1349.000 | 421.000 / 504.500 | 39.86 | 2.945 / 1.212 |
-| Rear as drawn | 130 | 1559.000 / 1349.000 | 421.000 / 504.500 | 39.86 | 0.741 / 0.808 |
-| Rear retuned | 130 | 1297.247 / 420.067 | 407.544 / 452.113 | 55.28 | 0.051 / 0.005 |
+| Standard | 130 | 1559.000 / 1349.000 | 421.000 / 504.500 | 39.86 | 2.942 / 1.212 |
+| Rear as drawn | 130 | 1559.000 / 1349.000 | 421.000 / 504.500 | 39.86 | 0.744 / 0.808 |
+| Rear retuned | 130 | 1297.249 / 420.067 | 407.544 / 452.113 | 55.28 | 0.052 / 0.005 |
 <!-- end -->
 
 On Standard the bank adds lift load and counterweights the hand about
@@ -207,8 +207,8 @@ installed springs and purchase quantities unchanged.
 <!-- benchmark auto-springs -->
 | Axis | Part | Eye mm / ° | Cable mm | Guide mm | Peak N | Screw N·m | Remaining N·m | Margin N·m |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| Lift | LE125JK09M | 74.1 / 0.00 | 432 | 130–135 | 264.1 | 0.166 | 1.808 | +5.692 |
-| Lift | LE093G11M | 57 / 0.00 | 476 | 130–135 | 177.5 | 0.122 | 6.729 | +0.771 |
+| Lift | LE125JK09M | 74.1 / 0.00 | 432 | 130–135 | 264.1 | 0.166 | 1.806 | +5.694 |
+| Lift | LE093G11M | 57 / 0.00 | 476 | 130–135 | 177.5 | 0.122 | 6.726 | +0.774 |
 | Crank | LE093G11M | 28 / 71.17 | 510 | 130–199.5 | 135.6 | 0.191 | 0.003 | +7.497 |
 | Crank | LE125JK09M | 28 / 71.17 | 489 | 130–155 | 120.8 | 0.113 | 0.275 | +7.225 |
 <!-- end -->
@@ -226,7 +226,7 @@ would require a fresh layout and load check before use.
 <!-- benchmark spring-targets -->
 | Axis | Eye mm / ° | Rate N/mm | Stroke mm | Force N | A rod gap mm |
 |---|---:|---:|---:|---:|---:|
-| Lift | 57 / 0.00 | 1.764 | 92.3 | 131.4–294.2 | — |
+| Lift | 57 / 0.00 | 1.764 | 92.3 | 131.3–294.1 | — |
 | Crank | 35 / 71.17 | 0.462 | 54.1 | 44.1–69.1 | -3.72 |
 <!-- end -->
 
@@ -270,11 +270,11 @@ Values above 100% are overload cases.
 <!-- benchmark hold -->
 | kg | Pan | Lift | Crank | Forearm roll | Wrist pitch | Wrist roll | Highest use |
 |---:|---:|---:|---:|---:|---:|---:|---|
-| 0 | 0.000 | -0.449 | -0.326 | -0.041 | 0.048 | 0.000 | Lift 6% |
-| 0.5 | 0.000 | 1.177 | 1.965 | -0.041 | 0.784 | 0.000 | Wrist pitch 40% |
-| 1 | 0.000 | 3.569 | 5.266 | -0.041 | 1.519 | 0.000 | Wrist pitch 77% |
-| 1.5 | 0.000 | 5.961 | 8.567 | -0.041 | 2.255 | 0.000 | Wrist pitch 115% |
-| 2.5 | 0.000 | 10.746 | 15.169 | -0.041 | 3.727 | 0.000 | Crank 202% |
+| 0 | 0.000 | -0.452 | -0.326 | -0.041 | 0.048 | 0.000 | Lift 6% |
+| 0.5 | 0.000 | 1.174 | 1.965 | -0.041 | 0.784 | 0.000 | Wrist pitch 40% |
+| 1 | 0.000 | 3.566 | 5.266 | -0.041 | 1.519 | 0.000 | Wrist pitch 77% |
+| 1.5 | 0.000 | 5.958 | 8.567 | -0.041 | 2.255 | 0.000 | Wrist pitch 115% |
+| 2.5 | 0.000 | 10.743 | 15.169 | -0.041 | 3.727 | 0.000 | Crank 202% |
 <!-- end -->
 
 Each column below gives the centred payload in **kg** at which that drive alone
@@ -298,11 +298,11 @@ differs across arms. The springs have no direct effect on wrist torque.
 <!-- benchmark comparison -->
 | Pose | kg | Unassisted | Fixed | Active | Wrist pitch |
 |---|---:|---:|---:|---:|---:|
-| Extended | 0 | 9.263 / 1.091 | -0.449 / -0.326 | -0.449 / -0.326 | 0.048 |
-| Extended | 0.5 | 11.656 / 4.392 | 1.943 / 2.975 | 1.177 / 1.965 | 0.784 |
-| Extended | 1 | 14.048 / 7.693 | 4.335 / 6.276 | 3.569 / 5.266 | 1.519 |
-| Extended | 1.5 | 16.440 / 10.994 | 6.727 / 9.577 | 5.961 / 8.567 | 2.255 |
-| Extended | 2.5 | 21.225 / 17.596 | 11.512 / 16.179 | 10.746 / 15.169 | 3.727 |
+| Extended | 0 | 9.260 / 1.091 | -0.452 / -0.326 | -0.452 / -0.326 | 0.048 |
+| Extended | 0.5 | 11.653 / 4.392 | 1.940 / 2.975 | 1.174 / 1.965 | 0.784 |
+| Extended | 1 | 14.045 / 7.693 | 4.332 / 6.276 | 3.566 / 5.266 | 1.519 |
+| Extended | 1.5 | 16.437 / 10.994 | 6.724 / 9.577 | 5.958 / 8.567 | 2.255 |
+| Extended | 2.5 | 21.222 / 17.596 | 11.509 / 16.179 | 10.743 / 15.169 | 3.727 |
 | Shared point | 0 | 0.087 / 1.840 | 0.005 / -0.757 | 0.003 / -0.757 | 0.037 |
 | Shared point | 0.5 | 0.110 / 4.761 | 0.027 / 2.164 | 0.025 / 0.885 | 0.607 |
 | Shared point | 1 | 0.132 / 7.681 | 0.050 / 5.084 | 0.048 / 3.805 | 1.177 |
@@ -372,8 +372,8 @@ outward starts with the moving fork and excludes the rods.
 |---|---:|---:|---:|---:|---:|
 | B601-DM | 777 | 4.929 | 4.093 | 3.931 | 2.605 |
 | B601-RS | 763 | 6.550 | 5.349 | 4.883 | 2.919 |
-| Rear | 1161 | 8.042 | 7.504 | 2.895 | 1.547 |
-| Standard | 1177 | 8.656 | 8.118 | 3.509 | 2.148 |
+| Rear | 1161 | 8.042 | 7.503 | 2.894 | 1.544 |
+| Standard | 1177 | 8.656 | 8.117 | 3.508 | 2.145 |
 <!-- end -->
 
 Each triple is pan / shoulder / relative elbow inertia in kg·m², with the
@@ -388,7 +388,7 @@ term even when the empty links are lighter.
 | B601-DM | 0.883 / 0.874 / 0.262 | 1.487 / 1.463 / 0.518 | 0.282 / 0.566 / 0.262 |
 | B601-RS | 0.778 / 0.779 / 0.244 | 1.361 / 1.352 / 0.518 | 0.259 / 0.527 / 0.244 |
 | Rear | 0.716 / 0.766 / 0.117 | 2.063 / 2.184 / 0.583 | 0.154 / 0.762 / 0.117 |
-| Standard | 0.875 / 0.971 / 0.132 | 2.260 / 2.421 / 0.593 | 0.167 / 1.039 / 0.132 |
+| Standard | 0.875 / 0.971 / 0.132 | 2.260 / 2.421 / 0.593 | 0.167 / 1.038 / 0.132 |
 <!-- end -->
 
 **How heavy does the empty hand feel in motion?** At the shared point, each

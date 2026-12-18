@@ -149,7 +149,7 @@ and frictionless pulleys. Values below include the mid-stroke actuator bank.
 | Modeled pull, N | 90.2–247.9 | 23.7–149.7 |
 | Peak raising thrust, N | 88 | 83 |
 | Peak motor torque at 50% efficiency, N·m | 0.224 | 0.211 |
-| Peak unloaded error at datum, N·m | 2.945 | 1.212 |
+| Peak unloaded error at datum, N·m | 2.942 | 1.212 |
 | Best fit at maximum height relative to gravity | 83% | 152% |
 
 The lift spring would apply too much initial force at the crank's short

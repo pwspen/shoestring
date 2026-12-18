@@ -36,6 +36,21 @@ width = 0.005
 flange = 0.018
 mass = 0.004
 static_load = 600  # N, estimate
+inner_land = 0.0105  # HOLD: measure inner race, shield and corner relief on actual 688
+shield_bore = 0.0107  # assumed non-contact shield, verify on selected bearing
+
+[elbow_clip]  # SEEGER A 8, DIN 471 data chart pp. 10–11
+shaft = 0.008
+thickness = 0.0008
+thickness_minus = 0.00005
+groove = 0.0076
+width = 0.0009
+min_land = 0.0006
+lug = 0.0032  # a max, used as a radial allowance
+lug_angles = [4, 32]  # estimated lug sector in degrees from the split
+band = 0.0015  # b approx
+eye = 0.0012  # d5 min
+mass = 0.000158
 
 [bearings.6708] # HOLD thin section, provisional mass and rating
 bore = 0.040
@@ -197,7 +212,12 @@ bore = 0.006
 outer = 0.012
 thickness = 0.0005
 
-[shims.s8]  # 8x12x0.5 steel; 12 mm outer so it touches a 688 inner race only
+[shims.elbow]  # narrow steel shim, sourcing and 688 face contact on hold
+bore = 0.008
+outer = 0.010
+thickness = 0.0005
+
+[shims.s8]  # 8x12x0.5 steel, too wide for the proposed elbow
 bore = 0.008
 outer = 0.012
 thickness = 0.0005

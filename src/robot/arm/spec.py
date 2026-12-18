@@ -189,7 +189,10 @@ class General:
     sink: float  # counterbore depth on the elbow crank
     head_clearance: float  # diameter in the lift strap
     elbow_span: float
-    retainer_od: float
+    elbow_groove: float
+    elbow_tool: float
+    elbow_tip: float
+    elbow_reach: float
     clamp_sleeve: float
     core_sleeve: float
     cut_allowance: float

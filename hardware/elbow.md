@@ -40,16 +40,62 @@ shoulder stack tolerances and jam nut clearance.
 
 ## Axle and core
 
-**Hold fabrication and ordering.** The fixed upper-arm ears support an
-8 mm axle alongside the two moving fork bearings. No McMaster-Carr axle
-or retention set has been verified. The model reserves 70 mm overall
-centred on the joint with Ø13 mm maximum ends. The fork spans 66.7 mm,
-leaving only 1.65 mm at each end for retention. The 5.5 mm shoulder bolt
-head plus shim would enter the inner rod path. Both ends pass the rods
-at dead centre, so include clips, washers, axial float and tolerance in
-the envelope. Confirm shaft fit, anti-rotation, race location, endplay
-and removal access before finishing the Ø7.8 mm pilots together. CAD uses
-pilot diameters and estimates the envelope mass as steel.
+**Hold fabrication and ordering.** The candidate uses a centred Ø8 g6 × 70 mm
+ground steel shaft with two turned grooves. Check machinability, strength
+at the grooves and measured sliding fit through both 688 bores. A hardened
+m6 dowel can jam. The installed model uses finished holes. The REAM layer
+keeps Ø7.8 mm pilots in the fixed ears and Ø15.8 mm pilots in the fork.
+
+| Feature on either side | Distance from midplane (mm) |
+|---|---:|
+| Fixed ear, match ream Ø8 H7 | 19.050–25.400 |
+| Moving fork ear, finish Ø16 H7 | 27.000–33.350 |
+| Centred unflanged 688, Ø8 × Ø16 × 5 | 27.675–32.675 |
+| Steel shim, Ø8 × Ø10 × 0.5 | 32.675–33.175 |
+| Ø7.6 groove, 0.9 wide | 33.200–34.100 |
+| DIN 471 A8, pushed outward | 33.300–34.100 |
+| Full diameter end land | 34.100–35.000 |
+
+[SEEGER A8 data](https://www.seeger-orbis.com/fileadmin/assets/pdf_datenblaetter/datenblatt_seeger-ringe_471.pdf)
+give 0.80 mm ring thickness (−0.05), Ø7.60 mm groove (−0.06), minimum
+0.6 mm land and 0.158 g per clip. Check groove width tolerance and corner
+radius with the chosen supplier. CAD approximates lug shape and eye position.
+The sweep allows the lugs to turn anywhere inside Ø14 mm. Opening the ring
+over Ø8 gives an estimated Ø14.4 mm envelope. Verify on the actual ring.
+
+Only **0.025 mm per side** remains to expose each full groove with the
+fork centred. The two 0.10 mm ring clearances bring total axial travel to
+0.25 mm, or 0.35 mm with two 0.75 mm rings and other sizes nominal.
+These figures exclude bearing play, machining variation and deflection.
+Measure the actual shoulder span minus both ring thicknesses, the outside
+inner-race span and both shims. Select shim thickness to keep both grooves
+accessible without preload. Reject binding or excess motion. Verify
+allowable play and axial loads before release.
+
+1. Dry-fit the shaft in the aligned fixed ears. Check equal projection and
+   the 2 mm gap to the tube end. Trial 641 retaining compound in **one**
+   fixed ear to prevent drift and rotation. Prove retention and supported
+   removal on a coupon first. Keep compound off the sliding fits.
+2. Fixture each bearing centrally in its fork plate with 641 on the outer
+   race. Let it cure. Fit the fork plates over the clean shaft ends and
+   assemble the core before attaching rods. Verify parallelism and free
+   motion. The model assigns the inner annulus to the shaft and the rest
+   of the catalogue bearing mass to the fork.
+3. Fit shims against inner races. The assumed Ø10.5 mm usable face leaves
+   0.25 mm radial margin. The shield bore is estimated at Ø10.7 mm,
+   leaving a 0.10 mm radial gap to the inner race. Check corner relief,
+   shim eccentricity and shield height. A Ø12 shim exceeds that assumed
+   land. Verify no drag under sideways load through full travel.
+4. With rods off, approach axially from each side. Trial straight external
+   pliers (SEEGER lists ZGA-0). The assumed Ø1 mm tips fit Ø1.2 mm eyes.
+   Allow 2 mm free tip length to reach 1.8 mm past the shaft end.
+   The assumed Ø15 mm working envelope leaves 0.5 mm radial clearance in
+   the recessed seat. Verify tool travel, full seating and extraction on
+   both sides before fitting the rods.
+5. For removal, unload and support the fork, remove rods and ties blocking
+   access, then the clips and shims. Release the core and slide each fork
+   plate off sideways. Support the bonded fixed ear directly for shaft
+   removal. Never drive removal loads through the balls.
 
 Use one [54 mm sleeve](cut-jig.md) per core bolt. Match all four lengths
 and check end squareness. These tie the slotted ears around the two
@@ -146,9 +192,9 @@ overtravel before use.
 catalogue shoulder bolt has 9.5 mm of M5 thread in 6.35 mm plate.
 Source a suitable short thread or finish it flush and check engagement.
 The nominal 3.15 mm protrusion can foul the A rod at the B crank pin.
-CAD shows the pin shanks as cylinders with flush ends. The elbow axle
-and journal bearing envelopes fit the as-cut pilot diameters. Finish the
-seats before assembly as described in [arm.md](arm.md).
+CAD shows the pin shanks as cylinders with flush ends. The crank
+journal still shows the as-cut pilot diameter. Finish the seats before
+assembly as described in [arm.md](arm.md).
 
 ## Load and cost estimates
 
@@ -205,7 +251,9 @@ through travel.
 | B eye to turret side | 1.80 |
 | Fork to fixed ear | 1.60 |
 | Fork to elbow clamp hardware | 2.30 |
-| Rod to elbow axle ends | 2.38 |
+| A / B rods to elbow axle assembly | 2.38 / 23.88 |
+| A / B rods allowing ±0.175 mm fork travel | 2.21 / 23.70 |
+| Fork to fixed ear allowing ±0.175 mm fork travel | 1.43 |
 | B rod to turret side | 3.14 |
 | Rod to opposite pins | 1.23 |
 | Fork tie sleeve to metal core | 5.80 |

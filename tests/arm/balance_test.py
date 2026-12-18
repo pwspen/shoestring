@@ -88,7 +88,7 @@ class BalanceTest(unittest.TestCase):
                 )
                 errors.append(abs(slide.pull(q).torque - expected))
             self.assertAlmostEqual(
-                max(errors), 2.945 if low == -29 else 1.212, delta=0.001
+                max(errors), 2.942 if low == -29 else 1.212, delta=0.001
             )
             for height in slide.limits:
                 slide.height = height

@@ -191,7 +191,7 @@ pin or a bolt preload lives.
 Most flat parts are laser-cut 1/4 in 6061-T6 (SendCutSend, ≈ $3–15 each).
 `uv run main cad` writes their DXFs, the drill jig and the bill of materials
 under `build/`. Cut the small bearing seats 0.2 mm under and finish to
-16 H7. The elbow axle pilots await a fit decision. Tapped holes are cut at
+16 H7. The elbow axle pilots target 8 H7, pending fit checks. Tapped holes are cut at
 the tap drill and tapped by the cutter.
 
 Most hub plates share a perimeter rule. Pull a rope tight around the hole pads, with each small hole centre
@@ -282,7 +282,7 @@ The 625 and 688 share a seat. Two thin bearings support the rolling tube. Verify
 
 | Part | Where |
 |---|---|
-| **688 / F688** (8×16×5) on 8 mm shafts | elbow axle pending (one per fork ear) |
+| **688** (8×16×5) on 8 mm shafts | one unflanged bearing per fork ear, fit on hold |
 | **6708** (40×50×6) | two on external journals, see [roll](roll.md) |
 | **625 / F625** (5×16×5) on 5 mm shoulder bolts (M4 thread) | wrist pitch, pinions, roll idlers, gripper jaws and pulley, tensioners |
 | **6808** (40×52×7), the one exception | the +y crank ring on the lift hub's disc journal |
@@ -312,7 +312,7 @@ Assembly rules:
 - **Locate the shaft and inner races on one part.** The other part
   rides the outer races. For shoulder bolts, keep spacers and shims on
   the inner races and check that tightening leaves the bearing free.
-  The elbow has a [provisional shaft envelope](elbow.md#axle-and-core).
+  See the [elbow shaft, clips and fit checks](elbow.md#axle-and-core).
 - **One bearing per pivot inside a clevis.** The clamped pin cannot tilt,
   so the moving part only rocks by the bearing's play (≈ 0.2–0.5°,
   estimate); thin PTFE washers against the ears tighten that if needed.

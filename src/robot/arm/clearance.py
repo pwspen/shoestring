@@ -301,10 +301,19 @@ def sweep(
             )
     # Rod paths are mirrored. Project each end and every asymmetric
     # fastener separately so a longer head on either side counts.
-    ends = [
-        replace(upper["elbow_retainer" + sign], y=abs(upper["elbow_retainer" + sign].y))
-        for sign in ("+", "-")
-    ]
+    ends = []
+    for name, end in upper.items():
+        if name.startswith("elbow_retainer"):
+            # The clip can turn in its groove. Sweep the full lug circle.
+            radius = c.elbow_clip.groove / 2 + c.elbow_clip.lug
+            end = replace(
+                end, x=span + still, z=still, hx=radius, hz=radius, round=True
+            )
+        elif not name.startswith(
+            ("elbow_axle", "elbow_groove", "elbow_land", "elbow_shim", "elbow_inner")
+        ):
+            continue
+        ends.append(replace(end, y=abs(end.y)))
     core_hardware = [
         _solid_envelope(s, -q, span)
         for s in bodies["elbow_hub"]
@@ -542,7 +551,7 @@ def sweep(
                 rod = replace(rod, y=rod.y + dy / 2, hy=rod.hy + abs(dy) / 2)
             chain.append(rod)
             for end in ends:
-                check("rod to elbow pin", rod, end)
+                check(f"rod {'AB'[len(rods)]} to elbow pin", rod, end)
             for head in core_hardware:
                 check("rod to core screw", rod, head)
             check(f"rod to turret base at {lift:g}° lift", rod, floor)
@@ -603,6 +612,14 @@ def sweep(
                         )
                         check("rod to opposite pins", rod, obstacle)
         rods.append(chain)
+    # Bound lateral motion of the entire rod by that of its fork end.
+    # This assumes the shaft stays centred and ignores bearing internal play.
+    travel = hubs.elbow_stack(arm).thin_play / 2 * 1000
+    gaps["rod to elbow pin"] = min(
+        gaps["rod A to elbow pin"], gaps["rod B to elbow pin"]
+    )
+    for label in ("rod A to elbow pin", "rod B to elbow pin", "fork to fixed ear"):
+        gaps[label + " with float"] = gaps[label] - travel
     # The two stock disc stacks put the sides at slightly different
     # distances. A closer side helps the outboard heads but hurts the rods.
     for s in bodies["turret"]:

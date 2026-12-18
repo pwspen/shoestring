@@ -62,8 +62,11 @@ class LinkageTest(unittest.TestCase):
         gaps = clearance.sweep(ARM)
         self.assertAlmostEqual(gaps["fork to fixed ear"], 1.6)
         self.assertAlmostEqual(gaps["rod to elbow pin"], 2.38125)
+        self.assertAlmostEqual(gaps["rod A to elbow pin with float"], 2.20625)
+        self.assertGreater(gaps["rod B to elbow pin with float"], 23.6)
+        self.assertAlmostEqual(gaps["fork to fixed ear with float"], 1.425)
         self.assertGreater(gaps["fork to elbow clamp"], 1.9)
-        long = replace(ARM, arm=replace(ARM.arm, elbow_span=0.0787))
+        long = replace(ARM, arm=replace(ARM.arm, elbow_span=0.0787, elbow_reach=0.007))
         self.assertLess(clearance.sweep(original_limits(long))["rod to elbow pin"], 0)
         short = replace(ARM, arm=replace(ARM.arm, elbow_span=0.066))
         with self.assertRaisesRegex(spec.SpecError, "retainers"):

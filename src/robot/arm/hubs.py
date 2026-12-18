@@ -166,8 +166,7 @@ def layout(arm: Arm) -> Layout:
     fork_inner = g.core_sleeve / 2
     if fork_inner <= outer + t or b688.width > t:
         raise SpecError("fork cannot clear fixed ears or house bearings")
-    if g.elbow_span <= 2 * (fork_inner + t) or g.retainer_od < b688.bore:
-        raise SpecError("elbow axle envelope must include both retainers")
+    elbow_stack(arm)
     grip = 2 * fork_inner + t
     core_bolt = cat.pick(m3.lengths, grip + 1.5 * m3.diameter)
     if core_bolt > grip + t:
@@ -318,13 +317,201 @@ def radial(r: float, degrees: float, offset: float = 0) -> Point:
     )
 
 
+@dataclass(frozen=True)
+class ElbowStack:
+    bearing_face: float
+    groove_start: float
+    land: float
+    insertion: float
+    play: float
+    thin_play: float
+    tool_gap: float
+    shim_margin: float
+
+
+def elbow_stack(arm: Arm) -> ElbowStack:
+    """Check the centred shaft stack, from the joint midplane out to either end."""
+    c, g = cat.load(), arm.arm
+    b, clip, shim = c.bearings["688"], c.elbow_clip, c.shims["elbow"]
+    t = c.sheets[g.sheet].thickness
+    face = (g.core_sleeve + t + b.width) / 2
+    start = g.elbow_groove - clip.width
+    land = g.elbow_span / 2 - g.elbow_groove
+    insertion = start - face - shim.thickness
+    # Both clips against the outboard thrust walls. No bearing internal play.
+    play = 2 * (insertion + clip.width - clip.thickness)
+    thin = play + 2 * clip.thickness_minus
+    margin = (b.inner_land - shim.outer) / 2
+    tool_gap = (b.outer - g.elbow_tool) / 2
+    if land < clip.min_land or not 0 < clip.groove < clip.shaft == b.bore:
+        raise SpecError("elbow axle must support both retainers and match 688 bores")
+    if insertion <= 0 or not 0 < clip.thickness <= clip.width:
+        raise SpecError("elbow groove obstructed or too narrow to seat clip")
+    if thin / 2 >= g.core_sleeve / 2 - arm.tube.outer / 2 - t:
+        raise SpecError("elbow axial play can bring fork against fixed ear")
+    if (
+        margin <= 0
+        or not b.inner_land < b.shield_bore < b.outer
+        or shim.bore != b.bore
+        or not b.bore < shim.outer < clip.groove + 2 * clip.band
+    ):
+        raise SpecError("elbow shim must bear on the inner race and clear the shield")
+    # Bound a ring opened over the full shaft, with straight tips from outboard.
+    reach = max(g.elbow_span / 2, g.core_sleeve / 2 + t + thin / 2) - start
+    if (
+        tool_gap <= 0
+        or g.elbow_tool <= b.bore + 2 * clip.lug
+        or not 0 < g.elbow_tip < clip.eye
+        or g.elbow_reach < reach
+        or (clip.groove + clip.lug - g.elbow_tip) / 2 <= b.bore / 2
+    ):
+        raise SpecError("elbow clip or plier access obstructed")
+    return ElbowStack(face, start, land, insertion, play, thin, tool_gap, margin)
+
+
+def _finish_ear(ear: Sheet, diameter: float) -> Sheet:
+    """Keep the cut diameter with the finished pivot for the REAM layer."""
+    pilot, *rest = ear.holes
+    return replace(
+        ear, holes=(replace(pilot, diameter=diameter, pilot=pilot.diameter), *rest)
+    )
+
+
+def _elbow_ring(clip: cat.Circlip, steel: float) -> Sheet:
+    """Installed C profile. Lug sectors and eye angles approximate the vendor outline."""
+    r = clip.groove / 2
+    band, lug = r + clip.band, r + clip.lug
+
+    def polar(radius, degrees):
+        a = math.radians(degrees)
+        return radius * math.cos(a), radius * math.sin(a)
+
+    # Short arcs on the outside, then clockwise around the groove root.
+    gap, shoulder = clip.lug_angles
+    eye = (gap + shoulder) / 2
+    edges = (
+        (lug, gap),
+        (lug, shoulder),
+        (band, shoulder),
+        (band, 90),
+        (band, 180),
+        (band, -90),
+        (band, -shoulder),
+        (lug, -shoulder),
+        (lug, -gap),
+        (r, -gap),
+        (r, -90),
+        (r, 180),
+        (r, 90),
+        (r, gap),
+    )
+    return Sheet(
+        "A8",
+        "",
+        clip.thickness,
+        steel,
+        outline=tuple(polar(*p) for p in edges),
+        arc_centres=tuple(
+            (0, 0) if a[0] == b[0] else None
+            for a, b in zip(edges, edges[1:] + edges[:1])
+        ),
+        holes=tuple(Hole(polar((r + lug) / 2, a), clip.eye) for a in (-eye, eye)),
+    )
+
+
+def _inner_race(arm: Arm, x: float, y: float, sign: str) -> Solid:
+    b = cat.load().bearings["688"]
+    return Solid(
+        "inner" + sign,
+        "tube",
+        (b.inner_land / 2, b.bore / 2, b.width),
+        (x, y, 0),
+        "y",
+        "steel",
+        arm.materials["steel"].density,
+    )
+
+
+def _elbow_fixed(arm: Arm, x: float) -> list[Solid]:
+    """Turn one shaft in five contiguous sections. Clip positions show maximum play."""
+    c, g, s = cat.load(), arm.arm, elbow_stack(arm)
+    clip, shim = c.elbow_clip, c.shims["elbow"]
+    steel = arm.materials["steel"].density
+    profile = _elbow_ring(clip, steel)
+
+    def shaft(name, radius, length, centre):
+        return Solid(
+            name, "cylinder", (radius, length, 0), (x, centre, 0), "y", "steel", steel
+        )
+
+    out = [shaft("axle", clip.shaft / 2, 2 * s.groove_start, 0)]
+    for side, sign in ((1, "+"), (-1, "-")):
+        out.extend(
+            [
+                shaft(
+                    "groove" + sign,
+                    clip.groove / 2,
+                    clip.width,
+                    side * (s.groove_start + clip.width / 2),
+                ),
+                shaft(
+                    "land" + sign,
+                    clip.shaft / 2,
+                    s.land,
+                    side * (g.elbow_groove + s.land / 2),
+                ),
+                _inner_race(
+                    arm, x, side * (s.bearing_face - c.bearings["688"].width / 2), sign
+                ),
+                Solid(
+                    "shim" + sign,
+                    "tube",
+                    (shim.outer / 2, shim.bore / 2, shim.thickness),
+                    (x, side * (s.bearing_face + shim.thickness / 2), 0),
+                    "y",
+                    "steel",
+                    steel,
+                ),
+            ]
+        )
+        offset = g.elbow_groove - clip.thickness if side > 0 else -g.elbow_groove
+        placed = Placed(profile, "XZ", offset, (x, 0))
+        body = Solid(
+            "retainer" + sign,
+            "box",
+            placed.size,
+            placed.centre,
+            "y",
+            "steel",
+            steel,
+            placed,
+        )
+        out.append(with_mass(body, clip.mass))
+    return out
+
+
+def _elbow_items(arm: Arm) -> list[Fastener]:
+    clip = cat.load().elbow_clip
+    hold = "elbow (HOLD)"
+    return [
+        Fastener(
+            f"Ø{clip.shaft * 1000:g} g6 × {arm.arm.elbow_span * 1000:g} ground steel shaft",
+            1,
+            hold + ", machine two grooves",
+        ),
+        Fastener("DIN 471 A8 external circlip", 2, hold),
+        Fastener("shim elbow", 2, hold + ", inner races"),
+        Fastener("641 retaining compound", 1, hold + ", outer races and one fixed ear"),
+    ]
+
+
 def elbow_sheet(arm: Arm, L: Layout) -> Sheet:
     """Identical tangent ears, match-reamed together on the pivot axis."""
     c, g = cat.load(), arm.arm
     sheet = c.sheets[g.sheet]
     pilot = c.bearings["688"].bore - sheet.seat_undersize
     holes = (
-        Hole((0.0, 0.0), pilot, "seat", "elbow axle pilot, fit pending"),
+        Hole((0.0, 0.0), pilot, "seat", "match ream 8 H7, HOLD"),
         *L.elbow_clamp.holes(),
     )
     return Sheet(
@@ -1673,35 +1860,10 @@ def build(arm: Arm, link_name: str, hub: Hub, *, mounted: bool = False) -> Build
             )
 
     elif hub.kind == "elbow":
-        ear = elbow_sheet(arm, L)
+        ear = _finish_ear(elbow_sheet(arm, L), c.elbow_clip.shaft)
         clamp_tube(L.elbow_clamp, ear, ear, "ear")
-        # Placeholder only. Show the pilot fit and both retention limits.
-        face = L.fork_inner + t
-        end = arm.arm.elbow_span / 2
-        steel = _density(arm, "steel")
-        solids.append(
-            Solid(
-                "axle",
-                "cylinder",
-                (ear.holes[0].diameter / 2, 2 * face, 0.0),
-                (x0, 0.0, 0.0),
-                "y",
-                "steel",
-                steel,
-            )
-        )
-        for side, sign in ((1, "+"), (-1, "-")):
-            solids.append(
-                Solid(
-                    "retainer" + sign,
-                    "cylinder",
-                    (arm.arm.retainer_od / 2, end - face, 0.0),
-                    (x0, side * (face + end) / 2, 0.0),
-                    "y",
-                    "steel",
-                    steel,
-                )
-            )
+        solids.extend(_elbow_fixed(arm, x0))
+        items.extend(_elbow_items(arm))
 
     elif hub.kind == "yoke":
         yoke = yoke_sheet(arm, L)
@@ -1748,21 +1910,23 @@ def build(arm: Arm, link_name: str, hub: Hub, *, mounted: bool = False) -> Build
 
     elif hub.kind == "fork":
         for side, name in ((1, "fork+"), (-1, "fork-")):
-            fork = fork_sheet(arm, L, tapped=side < 0)
+            bearing = c.bearings["688"]
+            fork = _finish_ear(fork_sheet(arm, L, tapped=side < 0), bearing.outer)
             y_lo = L.fork_inner if side > 0 else -L.fork_inner - t
             solids.append(_sheet(name, _placed(fork, x0, 1.0, y_lo), alu))
-            bearing = c.bearings["688"]
+            # Keep the catalogue mass across the stationary race and the rotating pack.
+            race = _inner_race(arm, x0, y_lo + t / 2, name[-1])
             seat = Solid(
                 name + "_bearing",
                 "tube",
-                (fork.holes[0].diameter / 2, bearing.bore / 2, bearing.width),
+                (bearing.outer / 2, bearing.shield_bore / 2, bearing.width),
                 (x0, y_lo + t / 2, 0.0),
                 "y",
                 "steel",
                 0.0,
             )
-            solids.append(with_mass(seat, bearing.mass))
-        items.append(Item("bearing 688", 2, where + ": elbow pin"))
+            solids.append(with_mass(seat, bearing.mass - race.mass))
+        items.append(Fastener("bearing 688", 2, where + ": elbow pin (HOLD)"))
         _roll_fixed(arm, L, solids, items)
         pins = _rod_pins(arm, L, fork=True)
         solids.extend(pins.solids)

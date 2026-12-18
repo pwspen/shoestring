@@ -24,6 +24,23 @@ class Bearing:
     flange: float
     mass: float
     static_load: float
+    inner_land: float = 0.0  # estimated usable outside diameter at the face
+    shield_bore: float = 0.0  # inside edge of the rotating shield
+
+
+@dataclass(frozen=True)
+class Circlip:
+    shaft: float
+    thickness: float
+    thickness_minus: float
+    groove: float
+    width: float
+    min_land: float
+    lug: float
+    lug_angles: tuple[float, float]
+    band: float
+    eye: float
+    mass: float
 
 
 @dataclass(frozen=True)
@@ -255,6 +272,7 @@ class Catalog:
     roll: RollStock
     adjuster: Adjuster
     bearings: dict[str, Bearing]
+    elbow_clip: Circlip
     bolts: dict[str, Bolt]
     shoulder_bolts: dict[str, ShoulderBolt]
     spacers: dict[str, Spacer]

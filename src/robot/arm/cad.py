@@ -381,6 +381,24 @@ def write_sheets(arm: Arm, folder: Path) -> list[Path]:
     return written
 
 
+def _elbow_notes(arm: Arm) -> str:
+    s, c = hubs.elbow_stack(arm), catalog.load()
+    clip, b = c.elbow_clip, c.bearings["688"]
+    shim = c.shims["elbow"]
+    return (
+        "**HOLD elbow fabrication and ordering.** In mm, "
+        f"match ream Ø{b.bore * MM:g} H7 fixed ears and finish Ø{b.outer * MM:g} H7 fork seats. "
+        f"Centre the shaft ({arm.arm.elbow_span * MM:g} mm overall). "
+        f"Turn two Ø{clip.groove * MM:g} × {clip.width * MM:g} grooves, "
+        f"outer walls ±{arm.arm.elbow_groove * MM:g} from centre, {s.land * MM:g} end lands. "
+        f"Fit Ø{shim.bore * MM:g} × Ø{shim.outer * MM:g} × {shim.thickness * MM:g} shims. "
+        f"Nominal total endplay {s.play * MM:g} ({s.thin_play * MM:g} with thin clips), "
+        f"groove exposure margin {s.insertion * MM:g} per side. "
+        f"Assumed radial margins {s.shim_margin * MM:g} to inner race edge and {s.tool_gap * MM:g} to plier envelope. "
+        "Verify fits, shield clearance, ring seating, retention and removal per hardware/elbow.md."
+    )
+
+
 def bom(arm: Arm) -> str:
     """The bill of materials as Markdown: sheet parts to cut, parts to buy."""
     lines = [
@@ -548,12 +566,7 @@ def bom(arm: Arm) -> str:
             "core sleeves. Check sleeve seating, ear strength and bolt bending before loading."
         ),
         "",
-        (
-            "**HOLD elbow fabrication and ordering. McMaster axle and retention unresolved.** "
-            f"Allow Ø{stock.bearings['688'].bore * MM:g} mm through the bearings and "
-            f"Ø{arm.arm.retainer_od * MM:g} mm maximum ends within {arm.arm.elbow_span * MM:g} mm overall, centred. "
-            "Confirm fits, axial location, retention and travel before finishing either ear."
-        ),
+        _elbow_notes(arm),
     ]
     lines += ["", "## Bought parts", "", "| Part | Qty | Where |", "|---|---|---|"]
     totals: Counter = Counter()

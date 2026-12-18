@@ -190,11 +190,13 @@ def report(arm: Arm) -> str:
         [
             "Prefer socket heads on open mounts. Keep low heads where the swept clearance needs checking. Verify the final locknut height on each stack.",
             "",
+            "HOLD elbow parts until the groove, shim contact, play, shaft retention and removal checks in hardware/elbow.md pass.",
+            "",
             "Still open beyond those counts",
             "",
             "- Pan, lift, elbow and crank have virtual limits only. Hold powered testing until overtravel protection is designed and verified.",
             "- Ground and pan motor mounting, slide attachment and locking, cable ends and slide travel limits.",
-            "- Elbow axle and retention, roll bearing capture, jackshaft carrier, pulley and spring attachment.",
+            "- Roll bearing capture, jackshaft carrier, pulley and spring attachment.",
             "- Drum attachment, strap locks, idler and pin retention, wrist and finger shaft retention, sensor mounts and tendon ends.",
             "",
             (

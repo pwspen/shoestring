@@ -17,9 +17,10 @@ Point = tuple[float, float]
 @dataclass(frozen=True)
 class Hole:
     at: Point
-    diameter: float  # as cut
+    diameter: float
     kind: str = "clearance"
     note: str = ""
+    pilot: float | None = None  # DXF only, when the assembled bore is finished
 
 
 @dataclass(frozen=True)
@@ -299,7 +300,7 @@ def dxf(sheet: Sheet) -> str:
     for hole in sheet.holes:
         add((0, "CIRCLE"), (8, LAYERS[hole.kind]))
         add((10, hole.at[0] * mm), (20, hole.at[1] * mm), (30, 0.0))
-        add((40, hole.diameter / 2 * mm))
+        add((40, (hole.pilot or hole.diameter) / 2 * mm))
     for p0, p1 in sheet.bends:
         add((0, "LINE"), (8, LAYERS["bend"]))
         add((10, p0[0] * mm), (20, p0[1] * mm), (30, 0.0))

@@ -1,4 +1,4 @@
-"""Checks on both sides of the useful cone and all five shaft readers."""
+"""Checks on both sides of the useful cone and the three finger readers."""
 
 import unittest
 from dataclasses import replace
@@ -38,20 +38,36 @@ class WristTest(unittest.TestCase):
                 tripod.pulls(self.arm, p, d, [0] * 3, torque)
         with self.assertRaisesRegex(spec.SpecError, "outside"):
             tripod.pulls(self.arm, *np.radians([self.t.tilt] * 2), [0] * 3)
-        self.assertEqual(self.screen.gaps(*wrist_study.pose(60, 90))["rigid_mm"], 0)
+        self.assertLess(
+            self.screen.gaps(*wrist_study.pose(60, 90))["wrist_margin_deg"], 0
+        )
 
     def test_housings_hold_length_as_the_hand_moves(self):
         for az in range(0, 360, 45):
             p, d = wrist_study.pose(self.t.tilt, az)
-            paths, radii = bowden.routes(self.arm, p, d, samples=401)
+            paths, radii = bowden.routes(self.arm, p, d, samples=801)
             chords = np.linalg.norm(np.diff(paths, axis=1), axis=2)
             np.testing.assert_allclose(chords.sum(axis=1), self.t.housing, atol=5e-6)
-            end = self.t.plate + self.t.socket / 2
             rot = bowden.rotation(p, d)
             np.testing.assert_allclose(
                 paths[:, 0, 0], -self.t.guide - self.t.fan + self.t.flange
             )
-            np.testing.assert_allclose((paths[:, -1] @ rot)[:, 0], self.t.anchor + end)
+            np.testing.assert_allclose(
+                paths[:, -1] @ rot, bowden.seats(self.arm), atol=1e-10
+            )
+            loop = bowden.loop(self.arm, p, d)
+            np.testing.assert_allclose(
+                loop.outlet @ rot, bowden.tangents(self.arm)[2], atol=1e-10
+            )
+            np.testing.assert_allclose(loop.arcs[0].tangent, np.tile([1, 0, 0], (3, 1)))
+            for u, v in zip(loop.arcs[::2], loop.arcs[1::2], strict=True):
+
+                def terminal(arc):
+                    return (
+                        np.cos(arc.turn) * arc.tangent + np.sin(arc.turn) * arc.normal
+                    )
+
+                np.testing.assert_allclose(terminal(u), -terminal(v), atol=1e-9)
             self.assertGreaterEqual(min(radii), self.t.bend)
             self.assertGreater(
                 min(routing.closing(self.arm, routing.angles(self.arm, p, d))),
@@ -68,11 +84,11 @@ class WristTest(unittest.TestCase):
         def find(link, name):
             return next(s for s in bodies[link] if s.name == name)
 
-        x = self.arm.links["forearm"].length
-        locations = [
-            ("wrist_pitch", "carrier", "forearm", (x, 0, 0), 1),
-            ("wrist_yaw", "carrier", "hand", (0, 0, 0), 2),
-        ]
+        for link in ("forearm", "hand"):
+            self.assertAlmostEqual(
+                find(link, "wrist_reader_reserve").mass, self.t.reader_mass
+            )
+        locations = []
         locations.extend((k, k, "hand", j.at, 2) for k, j in self.screen.digits.items())
         for name, rotor, mount, origin, axis in locations:
             magnet = find(rotor, name + "_magnet")
@@ -101,7 +117,7 @@ class WristTest(unittest.TestCase):
             )
             for height in (0.010, 0.060):
                 rod = Manifold.cylinder(height, r, quality=192, center=True).translate(
-                    (arm.links["hand"].length + station, 0, 0)
+                    (arm.tripod.rotor_station + station, 0, 0)
                 )
                 for k in hand.DIGITS:
                     finger = self.screen.finger(k, np.degrees(angle))
@@ -122,13 +138,14 @@ class WristTest(unittest.TestCase):
             self.assertEqual(
                 {p.stem for p in Path(path).glob("*.dxf")},
                 {
-                    "wrist_rib",
+                    "thrust_disk",
+                    "end_cap",
+                    "idler_cheek",
                     "finger_rib",
                     "shoe",
                     "lower",
                     "anchor",
-                    "guide",
-                    "fan_ear",
+                    "ferrule_seat",
                 },
             )
 
@@ -138,9 +155,8 @@ class WristTest(unittest.TestCase):
             actual = wrist_inertia.measure(self.screen, pose)
             relative = actual / wrist_inertia.REFERENCE[name]
             self.assertTrue(np.all(wrist_inertia.measure(bare, pose) < actual))
-            self.assertTrue(np.all(relative[:2] < 1.03), relative)
-            self.assertLess(relative[2], 1.02)
-            self.assertLess(max(relative[3:]), 1.07)
+            # Same tool, whole rolling tube through tips, relative to 4254133.
+            np.testing.assert_array_less(relative, [1.04, 1.04, 1.10, 1.02, 1.02])
 
     def test_fan_and_tangents(self):
         self.assertGreater(self.screen.fixed_gap(), 1000 * self.t.clearance)
@@ -149,7 +165,7 @@ class WristTest(unittest.TestCase):
             station = tripod.CHANNELS.index((*tripod.CHANNELS[::2], *hand.DIGITS)[i])
             self.assertAlmostEqual(np.cos(a - station * np.pi / 3), 1)
             self.assertAlmostEqual(np.hypot(y, z), self.arm.bank.exit_radius)
-        for name, (_, guide, end) in zip(
+        for name, (guide, end) in zip(
             hand.DIGITS, routing.tails(self.arm), strict=True
         ):
             centre = self.screen.digits[name].at
@@ -159,18 +175,36 @@ class WristTest(unittest.TestCase):
             self.assertLess(
                 np.cross(radius, guide - end) @ self.screen.digits[name].axis, 0
             )
-        with self.assertRaises(spec.SpecError):
-            routing.rounded(next(routing.tails(self.arm)), 1)
+        self.assertFalse(
+            any(k.startswith(("redirect", "saddle")) for k in self.screen.palm)
+        )
+        for i, (start, end) in enumerate(routing.tails(self.arm)):
+            np.testing.assert_allclose(
+                routing.unit(end - start),
+                bowden.loop(self.arm, 0, 0).outlet[i],
+                atol=1e-10,
+            )
 
-    def test_inspection_has_three_housings_and_five_encoders(self):
-        steps = wrist_cad.script(self.screen)["commands"]
+    def test_inspection_has_three_housings_and_three_encoders(self):
+        script = wrist_cad.script(self.screen)
+        steps = script["commands"]
+        self.assertFalse(any(s["command"] == "material.create" for s in steps))
+        self.assertEqual(
+            sum(
+                len(s["params"]["bodies"])
+                for s in steps
+                if s["command"] == "appearance.assign"
+            ),
+            script["expect"]["bodies"],
+        )
         pipes = [
             s["params"]["body_name"] for s in steps if s["command"] == "solid.pipe"
         ]
         self.assertEqual(
             pipes,
-            [name + " housing" for name in hand.DIGITS] + list(tripod.CHANNELS[::2]),
+            [f"{name} housing {j}" for j in range(1, 5) for name in hand.DIGITS]
+            + list(tripod.CHANNELS[::2]),
         )
         self.assertEqual(
-            sum(s["params"].get("body_name", "").endswith("_encoder") for s in steps), 5
+            sum(s["params"].get("body_name", "").endswith("_encoder") for s in steps), 3
         )

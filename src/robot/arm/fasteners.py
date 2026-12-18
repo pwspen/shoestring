@@ -56,23 +56,12 @@ def study_items(arm: Arm) -> list[Fastener]:
         ),
     ]
     bodies, _ = tripod.assembly(arm)
-    for solid in bodies["carrier"]:
-        if solid.name == "pitch_pin" or solid.name.startswith("trunnion"):
-            radius, length, _ = solid.size
-            pin = "pitch pin" if solid.name == "pitch_pin" else "yaw trunnion"
-            items.append(
-                Fastener(
-                    f"Ø{2 * radius * MM:g} × {length * MM:g} steel {pin}", 1, "wrist"
-                )
-            )
     # Count each through screw once at its shank. The matching plain nuts
     # are distinct from the locknuts in the frame kits.
     for body in ("forearm", "hand"):
         for solid in bodies[body]:
             name = solid.name
-            if name.startswith("pitch_race"):
-                items.append(Fastener("bearing 625", 1, "wrist pitch"))
-            elif name.startswith("wrist_axle"):
+            if name.startswith("wrist_axle"):
                 diameter = arm.tripod.pulley_pin * MM
                 items.append(
                     Fastener(
@@ -91,17 +80,25 @@ def study_items(arm: Arm) -> list[Fastener]:
                     )
                 )
             elif name.endswith("_shank") and (
-                body == "hand" or name.startswith("wrist_guide")
+                body == "hand" or name.startswith("wrist_")
             ):
                 radius, length, _ = solid.size
                 key = f"m{2 * radius * MM:g}"
-                where = (
-                    "tool mount"
-                    if name.startswith(("register", "mount"))
-                    else "rib and guide clamps"
-                )
+                if name.startswith(("register", "mount")):
+                    where = "tool mount"
+                elif name.startswith("ferrule"):
+                    where = "Bowden stops"
+                elif name.startswith("wrist_hub"):
+                    where = "D-shaft hubs"
+                elif name.startswith("wrist_station"):
+                    where = "wrist idler cheeks"
+                elif name.startswith("wrist_pinch"):
+                    where = "wrist collar"
+                else:
+                    where = "rib clamps"
                 items.append(hubs.bolt_item(key, length, 1, where))
-                items.append(Fastener(f"{key.upper()} plain hex nut", 1, where))
+                if not name.startswith("wrist_hub"):
+                    items.append(Fastener(f"{key.upper()} plain hex nut", 1, where))
     for body in DIGITS:
         for solid in bodies[body]:
             if solid.name == "shaft":
@@ -161,7 +158,11 @@ def label(part: str, stock: catalog.Catalog) -> str:
 def report(arm: Arm) -> str:
     stock = catalog.load()
     kits = kit_index(stock)
-    shared = [i for i in parts.items(arm) if isinstance(i, Fastener)]
+    shared = [
+        i
+        for i in parts.items(arm)
+        if isinstance(i, Fastener) and not i.where.startswith("forearm yoke")
+    ]
     study = study_items(arm)
     lines = [
         "# Fastener shopping list · one three-finger arm",
@@ -172,8 +173,8 @@ def report(arm: Arm) -> str:
         ),
         "",
         (
-            "Shared counts cover the frame and arm through the yoke. The study column adds the six-servo bank and three-finger wrist on HOLD. "
-            "The old claw pitch bolt, nut and shims belong only to bom.md. Do not add the two lists."
+            "Shared counts cover the frame and arm through the roll drive. The study column adds the six-servo bank and three-finger wrist on HOLD. "
+            "The old yoke and claw hardware belong only to bom.md. Do not add the two lists."
         ),
         "",
     ]
@@ -238,6 +239,7 @@ def report(arm: Arm) -> str:
                 if arm.inner_drive
                 else "- Roll bearing capture, jackshaft carrier, pulley and spring attachment."
             ),
+            "- The stock universal joint, shafts and hubs are trial envelopes. Omit them from orders pending the checks in hardware/tripod.md.",
             "- Drum attachment, strap locks, idler and pin retention, wrist and finger shaft retention, sensor mounts and tendon ends.",
             "",
             (

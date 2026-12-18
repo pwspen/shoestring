@@ -20,7 +20,7 @@ Its estimated 860 g includes 150 g for wiring and unfinished interfaces.
 The centre is 124.3 mm aft of the elbow. At 90° lift and fold it adds
 0.34548 kg·m² of shoulder inertia. The printed split clamp sits outside
 the [roll tube](roll.md), leaving a Ø34 mm passage up to the
-[retained wrist cartridge](tripod.md#line-path-and-checks).
+[forkless wrist cap](tripod.md#line-path-and-checks).
 
 ## Inspect the guides
 
@@ -42,7 +42,7 @@ separate belt drive still provides forearm roll. Three lines tilt the
 wrist about two axes and keep it taut. Three more close the fingers
 independently against assumed opening springs. The thumb and index oppose directly, with a third
 finger 28 mm below the index. The [tool interface](tool.md) keeps the
-Bowden seats and wrist readers on the arm during a change.
+Bowden seats and reserved wrist sensor space on the arm during a change.
 
 | Station | Line | Default pitch Ø |
 |---|---|---:|

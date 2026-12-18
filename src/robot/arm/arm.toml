@@ -55,6 +55,8 @@ pcb = { density = 1850, color = "#157866" }
 magnet = { density = 7500, color = "#ae3475" }
 belt = { density = 1200, color = "#252535" }
 aluminium = { density = 2700, color = "#b8bcc0" }  # 6061-T6
+acetal = { density = 1410, color = "#434551" }
+alumina = { density = 3900, color = "#faf6e6" }
 petg = { density = 1270, color = "#e07a20" }
 carbon = { density = 1600, color = "#303030" }
 steel = { density = 7850, color = "#60666c" }  # bolts, bearings, pins
@@ -380,68 +382,70 @@ tube_fit = 0.0001 # diametral, verify on test print
 
 [tripod] # Three-line wrist and three independent spring-open fingers, trial geometry
 tilt = 45 # command cone half-angle, degrees
-guide = 0.029 # fixed line exit behind the universal joint
-anchor = 0.031 # moving attachment ahead of the joint
-radius = 0.049 # wrist tendon moment arm at neutral
-eye = 0.008 # replaceable insert seat
-rim = 0.005
-cross = 0.014 # central block width
-embed = 0.003 # press fit depth of each stub, verify push-out and bore separation
-# Cartridge at the forearm tube end. Printed on edge, check all fits.
-pilot = 0.002
-flange = 0.003
-lug = [0.003, 0.005, 0.005] # length, engagement, height
+guide = 0.0285 # outlet plane behind the pivot
+anchor = 0.0245 # moving plate rear face ahead of pivot
+radius = 0.046 # moving knot circle radius
+eye = 0.008 # spoke relief
+rim = 0.006
+drum_width = 0.014 # clear finger drum width
+# Split collar, three pairs of formed cheeks and laser-cut cap stack.
+brace_radius = 0.025
+collar_length = 0.016
+collar_wall = 0.0026
+collar_split = 0.002
+collar_ear = 0.006
+backing = 0.0015
+reader_reserve = [0.005, 0.011, 0.010]
+reader_mass = 0.003 # per side including mount and harness
+
+flange = 0.0045 # end cap and rear seat combined
 pulley_offset = 0.012 # from the tube end
 pulley_width = 0.0036
 pulley_lip = 0.001
-pulley_wall = 0.0016
+pulley_wall = 0.0015
+foot_bend = 0.0015
+neutral_factor = 0.4 # estimate for vendor bend deduction
 pulley_pin = 0.002
 pin_land = 0.003
 ferrule_depth = 0.003
-launch_bend = 0.027
+guide_radius = 0.036
+brace_pad = 0.004
+brace_pitch = 0.018
+rotor_station = 0.0502 # finger axes ahead of pivot
+outlet_angles = [67, -67, 36] # clockwise from +X in the tool XY plane
+outlet_depth = [0.0069, 0.0069, 0.0102] # from moving plate front
+stop_foot = 0.0028
+stop_pitch = 0.012
+loop_clock = [42, -42, 164] # loop bulge clockwise from +Z
+loop_bias = [0.57, 0.57, 0.575]
+loop_lead = [0.036, 0.036, 0.065]
+loop_ratio = [0.75, 0.75, 0.95]
 # Wear parts, verify with actual cord and wet knots
-flare = 10 # degrees outward from the tube axis
+flare = 25 # inclined guide axis, degrees
 bell_radius = 0.0055
-bell_depth = 0.0037
-bell_inlet = 0.0027 # shorter rear barrel for fixed fan angle
-cup_entry = 0.0037 # rounded rear pilot depth
-bell_od = 0.010
+bell_depth = 0.004
+bell_inlet = 0.004
 line_bore = 0.0026
-key_seat = 0.007
-key_load = 0.0092
-key_offset = 0.0105
-spoke_root = 0.030 # between moving anchor spokes
-port_rim = 0.0038 # beyond housing outlet centre
-cup_od = 0.0085
-cup_bore = 0.0064
-cup_depth = 0.003
-cup_lip = 0.001
-keeper = 0.001
+key_seat = 0.0075 # round end of the relief, smaller than the captive ball
+key_offset = 0.008
+spoke_root = 0.030
 knot = [0.0056, 0.0048] # tied envelope, verify slip and pull-through
 clearance = 0.0005
 pretension = 24 # N mean wrist line tension
 finger_range = [0, 50] # degrees, closed to open
 finger_radius = 0.008 # effective tendon moment arm
 # Estimated sheet stock, fairlead envelopes and hardware allowances. HOLD.
-plate = 0.0008
+plate = 0.0015
 web = 0.0015
-fan = 0.08
-guide_od = 0.008
-guide_id = 0.004
-guide_depth = 0.005
+fan = 0.032
 cord_bend = 0.006 # tentative minimum centreline bend for bare cord
-socket_limit = 115 # degrees, provisional fairlead deflection budget
 nut_land = 0.0025 # material in front of M2 nut in open T slot
 nut_depth = 0.006 # T slot depth including screw tip clearance
-guide_lip = 0.005 # guide screw centre to outer edge of ear
 web_eye = 0.008 # relief hole, leave material beside nut slots
 palm_eye = 0.020 # lightening hole at tool centre
-guide_lug = 0.0145 # vertical distance to guide screws
 lower_gap = 0.010
 
 neck = 0.007
-hub_radius = 0.0112
-clamp_edge = 0.0066
 waist = 0.005
 # Detachable tool face and first compliant rotor. Trial dimensions and TPU modulus.
 pattern = 0.032
@@ -452,10 +456,9 @@ tab = 0.0025 # locating tongues, short of full plate thickness
 tab_y = 0.0115
 link_od = 0.004
 link_length = 0.006
-link_open = [0.024, 0.024, 0.022]
-lower_turn = 0.0485
+link_open = [0.013, 0.013, 0.013]
 link_mass = 0.00035 # estimated complete inline coupling
-pigtail = 0.025 # parked length from socket face to end
+pigtail = 0.005 # parked length from socket face to end
 nipple = [0.003, 0.003] # terminal OD and length, verify retention and pullout
 cheek = 0.001
 flex_width = 0.004
@@ -465,24 +468,21 @@ flex_young = 45000000.0
 root_end = 0.024
 shaft = 0.004
 dog = 0.003 # two polymer drive dowels in each rotor, trial diameter and XY offsets
-turn = 0.044
-turn_width = 0.029
 wire_density = 0.0024
 liner = 0.0005
 running = 0.0001 # radial bearing clearance
 board = [0.012, 0.012, 0.0016] # bonded MT6701 board envelope
-pitch_board = 0.019 # bridge over pitch bearing
 board_mass = 0.00055 # populated, including short flex tail
 magnet = [0.006, 0.002] # diametrically magnetized, OD × length
 gap = 0.0015 # provisional end face to sensor
 mcu = [0.002, 0.022, 0.014] # populated hand CAN board
 mcu_mass = 0.0025 # includes wiring allowance
-housing = 0.201 # continuous free housing from cartridge face to moving swivel
+housing = 0.230
 housing_od = 0.003
 housing_density = 0.012 # kg/m incl. cord
 bend = 0.022 # minimum centreline bend radius, verify
-socket = 0.006 # ferrule projection from plate
-socket_od = 0.012
+socket = 0.006 # stop length along tangent
+socket_od = 0.006
 fittings_mass = 0.001 # per digit, opening spring and terminations allowance
 test_torque = 0.25 # Nm in any joint-space direction
 friction = 0.08 # assumed sliding coefficient, capstan sensitivity only

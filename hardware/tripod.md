@@ -1,146 +1,162 @@
-# Aluminum wrist and removable opposing hand
+# Forkless wrist and removable opposing hand
 
-**Fit study. Hold fabrication.** The six-line arm keeps the 523 mm wrist
-station and 90 mm fingers. Its roll tube, clamp position, yoke and hand differ
-from the two-finger reference. Never combine the two cut lists.
+**Fit study. Hold fabrication and ordering.** The six-line arm keeps its
+523 mm pitch station, forearm roll drive, three coupled wrist tendons and
+three independently sensed finger angles. The bank provides all tension
+readings. The two-finger benchmark, its fork, cut list and BOM stay separate.
 
-Run `mise run wrist` to regenerate the sweep and inspection files under
-`build/wrist/`. Open `neutral.json` in a fresh SolidCraft document. The
-[tool interface](tool.md) includes the standalone blank and bare receiver.
-Compare `neutral.glb` and `tilted.glb` at 45° diagonal tilt. The inspection
-models cut away the top of the last 80 mm of tube. Follow the gold runs
-and purple housings in the GLBs. Use the study for inertia and mass.
+Run `mise run wrist` for the screen and inspection files under `build/wrist/`.
+Run `neutral.json` or `receiver.json` in a fresh SolidCraft document.
+These cutaways assign appearances only. Use the study for mass and inertia.
+The GLBs show the receiver, neutral hand and 45° diagonal tilt. Follow
+the gold cords and purple housings. The last 32 mm of tube is cut away
+above the axis for inspection. The two dark green `wrist_reader_reserve`
+boxes are clearance and mass allowances only, 5 × 11 × 10 mm and 3 g each.
+Their mounts, wiring and angle measurement remain open.
 
-`uv run main cad` generates the articulated `build/tripod.json` including the
-tube and bank. Newton uses the same rigid parts, with flexible spans drawn
-in [Rerun](../src/robot/robots/leader.md). The order BOM, deep fold check and
-benchmark still describe the two-finger reference.
+`uv run main cad` writes the complete six-line arm to `build/tripod.json`.
+Newton uses the same solids and ideal intersecting hinges. Flexible lines
+are drawn in Rerun. The model omits joint play, shaft and housing elasticity,
+pin friction and idler spin. Use `uv run main sim --no-leader` for the sweep.
 
-## Inertia first
+## Shaft stack
 
-Locked-axis contributions in kg m², no payload. Include the **entire changed
-assembly** from the rolling tube through the tips, including clamp screws,
-yoke and lines. Omit the unchanged bank, roll drive and upstream structure.
-Take fold and roll at zero. Pitch and deviation act in sequence. Pinch is
-zero opening, open is 50° on all three rotors, tilt is 30° pitch and 30°
-deviation at zero opening.
+Use ready-made parts, vendor-cut and formed profiles and finished prints. No shop
+operations on shafts, bores or tube. The following parts are fit references
+only. Confirm revision, stock, tolerances and the trial joint on a sample.
 
-| Pose and tool | Lift | Elbow | Roll | Pitch | Deviation |
+- goBILDA stainless 6 mm D-shafts [2101-0006-0050](https://www.gobilda.com/6mm-d-shaft-stainless-steel-50mm-length/)
+  and [2101-0006-0020](https://www.gobilda.com/6mm-d-shaft-stainless-steel-20mm-length/).
+  Allow 11 and 4.2 g respectively. The factory flat is 0.5 mm deep.
+- Two [Pololu #1999 aluminum hubs](https://www.pololu.com/product/1999),
+  each 6.8 g plus its two M3 set screws. The [drawing and STEP](https://www.pololu.com/product/1999/resources)
+  give Ø25.4 × 9.2, a 5 mm flange and Ø12 boss. Use the STEP pitch radius
+  9.525 mm, rounded to 9.5 on the drawing. Use alternate tapped holes.
+  The CAD represents threads with smooth clearance envelopes.
+- Yeebyee trial single joint from the proposed listing, Ø11 × 23 mm, two
+  6 mm bores and two M4 set screws. Everything inside that envelope is a
+  hypothesis, including the 11 g mass, blind shoulders, yoke relief, pin
+  diameters, screw phase and the 5.5 mm usable depth in each end. The CAD
+  separates the moving components of this purchased part for simulation.
+
+All X stations are mm from the joint centre, positive toward the hand.
+The 50 mm shaft runs from −56 to −6. The 20 mm shaft runs from +6 to +26,
+through the moving plate into contact with the thrust disk. Each shaft
+engages the full 9.2 mm of its hub. Hub-to-coupling gaps are 35.3 and
+3.8 mm. The trial M4 centres are 2.75 mm from the joint ends, leaving
+0.75 mm from the screw envelope to each end of the engagement.
+
+Under compression the solid cap and disk bear directly on shaft ends.
+This assumes both coupling sockets have solid internal stops clear of
+the moving cross. The flats take reversing torque through set screws.
+Reverse pullout relies on screw preload and friction. There is no positive
+pullout lock. Check the actual stop depths, flat alignment at neutral,
+screw reach, pullout, joint play and articulation before using the design.
+If the bores run through or a screw misses a flat, change the coupling or
+the supplied stack and repeat the screen. Never shorten a shaft to fit.
+
+## Inertia and reach
+
+The new stations preserve the 552.5 mm tube, −60.5 lip, +24.5 plate,
++32 tool face and +50.2 finger axes. Lip to tip stays 200.7 mm.
+Relative to the forkless printed stations at 4254133, tube through tips
+rises from **368.68 to 376.78 g**. The receiver alone with tube rises
+from 310.44 to 318.54 g. Both totals exclude the roll drive and bank.
+
+Whole-arm locked-axis inertia in kg m², including the bank and compact
+roll drive in both versions, zero fold and roll, no payload. Pinch uses zero opening, open
+uses 50° on all rotors and tilted pinch uses 30° on both wrist axes.
+
+| Pose | Lift | Elbow | Roll | Pitch | Deviation |
 |---|---:|---:|---:|---:|---:|
-| Neutral receiver | .282441 | .054725 | .000231 | .000048 | .000045 |
-| Pinch | .359170 | .076049 | .000263 | .000305 | .000298 |
-| Open | .359063 | .075990 | .000280 | .000293 | .000303 |
-| Tilted receiver | .282042 | .054557 | .000234 | .000046 | .000045 |
-| Tilted pinch | .357802 | .075527 | .000332 | .000257 | .000298 |
+| Previous pinch | .782552 | .098611 | .002088 | .0002471 | .0002486 |
+| Pinch | .791394 | .100797 | .002103 | .0002501 | .0002519 |
+| Open | .791288 | .100739 | .002120 | .0002393 | .0002580 |
+| Tilted pinch | .790183 | .100358 | .002151 | .0002161 | .0002519 |
 
-Compared with the bolted hand at 247ca34, this routing adds about 0.7%
-to lift, 0.5% to elbow and deviation, and 0.3–0.5% to pitch. Roll falls 1.5–1.9%.
-Compared with the integrated aluminum finger design at b0bf7a4, lift rises
-1.3–1.4% and elbow 1.7–1.8%. Roll falls 2.9–4.4%, pitch rises 1.8–6.9%
-and deviation rises 0.7–2.4%. The largest relative cost is pitch with
-the hand open. Compare new tools against the receiver at each axis.
-The 61.8 g hand with loose hardware accounts for about 85% of neutral
-pitch inertia and 22% of lift inertia in this grouping.
+Across these poses lift rises 1.1%, elbow 2.2%, roll 0.7%, pitch
+1.2–1.5% and deviation 1.3%. With the hand removed neutral pitch rises
+from .0000495 to .0000525 and deviation from .0000571 to .0000604.
+The study also prints the tube-through-tip contributions separately.
+Allow for box inertia approximations, estimated hardware and half the
+housing mass at each seat. Newton lumps the beads and knots at their
+neutral orientations on the plate. The clearance study moves them with
+the cord. Weigh samples before drawing conclusions from small changes.
 
-Use the Newton mass model, rotating each body's tensor and applying the
-parallel-axis theorem about each axis it follows. Sheet centroids include
-holes and windows. Their local tensors use bounding boxes. Small differences
-are within uncertainty. Excluding tube, clamp and yoke, the package is
-89.17 g bare or 150.95 g assembled. Allow 1 g per digit for springs and
-terminations, 0.35 g per release and 2.5 g for electronics and wiring.
-Split flexible housing mass between ends and lump releases at the guides.
-Use fixed masses for the idlers and box inertias for small printed parts.
-Newton uses ideal joint drives. It omits idler spin and housing elasticity.
-Check hardware, print density and cable mass distribution on the bench.
+Each station previously had five pieces excluding knots and mounting
+screws (printed bracket, wheel, pin, cup, keeper). The new six are two
+formed cheeks, wheel, pin, eyelet and ball. Across three lines this adds
+three pieces and replaces nine prints and three keepers. The same six
+M3 screws and nuts clamp the feet, using shorter screws. Pin alignment
+and fitting the eyelet take more care. The hand release stays independent.
 
-## Joint choice
+## Assembly sequence
 
-Keep two 5 × 16 × 5 mm 625s at pitch. The catalog estimates 5 g per bearing
-and 670 N static capacity. Their contribution to lift is about .0112 kg m²
-and to elbow .00282. They sit on the fixed side of pitch. Another pair
-at deviation would add roughly .0112 to lift before subtracting displaced
-material and would require wider bearing seats and a new sensor stack.
-Six more at the fingers would add roughly .0375 to lift alone. Use plain
-liners there. Check the thin aluminum deviation bores for fretting.
+The trial assumes square finished tube ends and the following deburred
+aluminum profiles from `profiles/`. All dimensions are mm. Check vendor
+limits on cut holes, webs, slot widths, edge quality and flatness first.
 
-| Decision | Custom cross | Stock single Cardan coupling |
-|---|---|---|
-| Articulation | Sampled to 45° | Require clearance in every direction to at least 45° under load |
-| Loads | Pitch bearings and double-sided rib support | Verify end thrust, pin retention and pullout on both shaft adapters |
-| Sensing | Both rotating pin ends accessible | Need accessible cross pins or separate two-axis sensing |
-| Play | Check reamed fits, preload and reversal | Measure lash and stiction with load reversed at full angle |
-| Assembly | Two blind bores and one through bore in a 14 mm block | Replace cross and fork interfaces with two axial shaft mounts |
-
-The two 625s, pitch pin, cross and stubs together are 25.72 g, roughly
-.0287 kg m² at lift or .00724 at elbow. A stock unit including adapters
-and any extra sensing hardware must beat those contributions for a saving
-if the surrounding structure stays equal. For scale, a hypothetical
-10 mm OD × 23 mm solid steel cylinder weighs 14.2 g, leaving about 11.5 g
-for adapters at the joint centre. This is a packaging comparison only.
-No specific vendor joint, load rating or price is verified. Nominal neutral
-compression from three 24 N lines alone is 72 N. A shaft torque rating
-doesn't establish end thrust capacity. Measure play with a 150 mm pointer.
-One degree at the joint is already about 2.6 mm at the tip.
-
-## Trial parts and assembly
-
-The seven DXFs in `profiles/` are millimetre trial profiles. Check slot and
-dowel coupons, minimum webs, edge finish and available gauges before cutting.
-
-| File stem | Quantity | Aluminum thickness (mm) |
+| Profile | Count | Thickness |
 |---|---:|---:|
-| fan_ear | 2 | 6.35 |
-| guide, anchor | 1 each | 0.8 |
-| wrist_rib, finger_rib, lower | 2 each | 1.5 |
+| ferrule_seat | 1 | 1.5 |
+| end_cap | 1 | 3 |
+| idler_cheek | 3 per bend direction | 1.5 |
+| anchor, thrust_disk | 1 each | 1.5 |
+| finger_rib, lower | 2 each | 1.5 |
 | shoe | 1 | 1 |
 
-The same M2 × 6 socket screw and ordinary 4 mm across-flats hex nut
-clamp all twelve rib and ear joints. Drop the nut sideways into a laser-cut
-T slot with flats parallel to the walls. Hold it centred while starting
-the screw through the face. The nut bears on two shoulders 2.5 mm from
-the end. The screw draws the sheet against the rib end. Short tabs locate
-the ribs and stop short of the far face so the sheets can seat fully.
+Use one collar and one each of stop0, stop1 and stop2 in `prints/`
+(thumb, index, lower). They remain the tube clamp and finger housing
+stops. The wrist pulleys and their load-bearing supports have no prints.
 
-**Cut coupons first.** The 2.4 mm throat and 4.2 mm pocket are trial
-dimensions, especially through 6.35 mm stock. Check kerf, taper, nut corner
-clearance and the small ledges under the nut. Each ledge is only 0.8 mm
-wide under a nominal 4 mm flat. Test for crushing and breakout, plate bow,
-vibration loosening and reversal before specifying torque. The lengthened
-ear windows leave 3 mm rails. Check ear stiffness and bearing alignment
-under tendon load. The fit sweep assumes rigid plates.
+For `idler_cheek.dxf` specify bendable 5052-H32 aluminum and a vendor
+90° return at the BEND line. Three feet turn each way. The flat assumes
+1.5 mm inside radius and K = 0.4. Confirm bend allowance, minimum flange,
+hole position and press fit with the vendor before cutting. Require
+finished axle holes and deburred edges. All purchased wear parts below
+are **stock fit targets with unverified availability and tolerances**.
+Match supplier drawings and samples, then regenerate the profiles if
+needed. No bench reaming, cutting, filing or tapping.
 
-The four STLs under `prints/` use millimetres. Try one cartridge
-and three each of the sheave, fairlead and cup. Finish the contact surfaces
-and gauge the small bores before putting cord through them.
-
-1. Cut the through-tube to 504 mm. Check the bore against the cartridge
-   pilot. Finish ream the ear seats from Ø15.8 to Ø16 for the 625s.
-   Fit the sheaves and pins. Insert the cartridge and bring the ears in
-   from the sides to trap its two tabs. Slide the guide over the bare
-   bearing ends against the four shoulders. Fit two M2 screws per ear from
-   the wrist side and three M3 tube clamp bolts. Check slip, ovality and
-   cartridge rocking. Thread the six runs before closing the wrist.
-2. Drill and ream the central block for the Ø5 through pin and two opposed
-   Ø5 × 3 mm deep sockets. Confirm wall stock, engagement and press fits.
-3. Seat both wrist ribs on the rear of the slotted anchor and tighten one
-   M2 per rib from the front. Fit the M3 indexing screw and nut before
-   adding the board. The metal ribs stay on the wrist for a tool change.
-4. Fit cross and stubs between the ribs, then fit the pitch pin through
-   the bearings and cross. Fit both wrist readers. Check magnet retention,
-   steel interference with the field, runout and CAN flex clearance.
-5. Fit the [inserts and terminations](#line-path-and-checks) with the
-   hand off. Seat the hand ribs against the shoe. Tighten the six M2
-   screws from behind, two per wide rib and one per lower rib. Insert the
-   four M3 tool screws from the front before fitting rotors and guides.
-6. Sandwich each drum between 1 mm PETG cheeks on a Ø4 × 18 steel pivot
+1. Fit the rear hub on the front of the end cap, with its radial screws
+   pointing +Y. Pass three M3 × 8 from behind through ferrule seat and
+   cap into the hub, giving 3.5 mm nominal thread engagement. Seat the
+   long D-shaft on the cap. Face the flat toward both screws. Tighten
+   the longer screw in the flange and shorter one in the boss now.
+2. On the moving plate fit the hub from behind with its radial screws
+   toward +Z. Sandwich the plate with the thrust disk from the front
+   using three M3 × 6, giving 3 mm thread engagement. Seat the short
+   shaft against the disk through the Ø6.2 clearance hole. Lock both hub
+   screws before adding the beads. Check thread strength in both hubs.
+3. Bring opposite cheeks together around the grooved eyelet and wheel,
+   feet outward. Engage both pairs of tips in the waist. Support the
+   holes while fitting a stock Ø2 × 8 pin through both cheeks. Specify
+   retention in the cheek bores and check free wheel spin in the 4 mm gap.
+   The model uses line-to-line pin fits. Reject loose pins or bowed cheeks.
+   Place the split collar on the tube with its gap downward. Pass all six
+   lines through the cap stack and seat it against the rim. Clock A to +Z.
+   Fit one M3 × 12 through each foot, cap and collar tab into a rear nut,
+   on 18 mm centres per pair. Snug the transverse M3 × 20 and nut, then
+   tighten the six feet evenly. Check collar grip and creep on the 0.889 mm
+   tube wall. Allow 0.1 mm radial fit gap and 2 mm split before clamping.
+4. Slide each shaft fully into the trial joint at neutral. Check the
+   first pin lies on Y and second on Z. Tighten the two coupling screws
+   onto the flats before threading the moving runs. Mark the interfaces
+   for slip checks. The study screens straight driver access in this
+   order. Check real key lengths, nut access and torque on a mock-up.
+5. Fit the M3 indexing screw, optional board and three housing stops.
+   Thread the beads and housings as below. The [tool interface](tool.md)
+   defines the mounting pattern, cable release and removal order.
+6. Fit each hand rib to the shoe with its tabs seated. Use six M2 × 6
+   screws from the rear with ordinary 4 mm across-flats nuts in the
+   T slots. Check the 0.8 mm ledges at each 2.4 mm throat for crushing.
+   Insert four M3 tool screws before fitting rotors.
+7. Sandwich each drum between 1 mm PETG cheeks on a Ø4 × 18 pivot
    with two Ø3 polymer drive dowels. Pin each TPU finger between the
-   cheeks using spacers and two Ø3 polymer pins 15 and 21 mm from the axis.
-   Fit liners, spring returns, retainers and the three finger readers.
-   All five readers use Ø6 × 2 diametric magnets and a trial 1.5 mm face
-   gap to MT6701 boards. Check indexing, pin tear-out and spring retention.
-7. Check the three housing seats and wrist keepers. Mount the
-   [tool and connect the leads](tool.md#change-tools). Pull by hand first.
-   Check for cuts, rubbing, slack, reversal and housing lift-out.
+   cheeks with spacers and Ø3 polymer pins at 15 and 21 mm radii. Use
+   finished length pins. Fit liners, returns, retainers and the three
+   finger readers. Verify indexing, the Ø6 × 2 magnets and 1.5 mm face
+   gaps. Check finger return and cable release by hand before loading.
 
 ## Pinch and bending
 
@@ -161,80 +177,124 @@ the unloaded shape and has no distributed flexure model.
 
 ## Line path and checks
 
-The six [bank](bank.md) outlets run axially at radius 14.5 mm. The tube
-ends 109 mm behind pitch. A printed cartridge registers in its Ø36.322 bore
-on a 2 mm pilot with 0.1 mm radial clearance. The 3 mm flange bears against
-the end. Two 3 × 5 mm tabs engage 5 mm into closed 3.2 × 5.2 mm windows
-in the aluminum ears. Check tab shear, creep and pullout under reversal.
+The [bank](bank.md) runs axially at radius 14.5. The rear disk has six
+Ø2.6 cord passages. The 3 mm cap has six Ø3.2 holes. The alternating
+housing ends seat against the rear disk. Their nominal clearance to the
+Ø25.4 hub flange is just 0.30 mm. Check tube centring, cap registration,
+housing tolerance and rubbing at the flange before applying tension.
+The study measures this fixed seat fit separately from free cable clearance.
 
 ### Wrist lines 1, 3 and 5
 
-Each cord rides a grooved Ø14 × 3.6 PETG sheave at R6 pitch. Its centre
-is 12 mm ahead of the lip at radius 20.5 mm. The wheel turns the line
-27.63° in a fixed plane, about 11.5 N axle reaction at equal 24 N tension.
-Try a Ø2 × 7.2 steel pin, Ø2.2 running bore and two 1.6 mm cheeks. The
-pin seats are nominal Ø2. Establish interference and axial retention on
-coupons. Check starting friction, side rub and derailment when slack.
+Run the cord from its cap hole around an acetal Ø14 × 3.6 grooved
+sheave on a Ø2 pin, with a Ø2.2 running bore and R6 pitch. Centre it
+12 mm ahead of the lip at R20.5. The 53.15° in-plane turn gives 21.5 N
+axle reaction for equal 24 N pulls. Two formed metal cheeks take that
+reaction into the cap. Feed the cord through the polished ceramic eye
+at X −28.5, R36, inclined 25° outward. Its flanges retain it between
+cheeks. The trial envelope is Ø10 × 8 with Ø7.5 × 3.4 waist, Ø2.6 throat
+and R5.5 flares. The route uses R6 centreline bends. Actual contact
+depends on cord compression and the supplied lip profile. Check rocking,
+ceramic edge chips, axle walk, cheek spreading and slack derailment.
+A keeper could restrain slack only. Any rubbing under tension fails.
 
-At radius 49 mm, fit a D-keyed fairlead from the wrist side with its Ø10
-flange against the fixed plate. Fit a 1 mm section elastomer keeper behind
-it. The Ø2.6 throat points 10° outwards. R5.5 rounded surfaces accommodate
-the remaining inlet turn and changing departure in any plane. The rear
-barrel is shorter to preserve wall thickness around the inclined bore.
-Never run cord on a cut rim or an unfinished print.
+From behind, feed bare cord through the closed 2.6 mm radial relief and
+into its Ø7.5 round end at R46. Thread a polished Ø8 aluminum through-ball
+with smooth Ø3 bore onto the tool side. Tie a stopper beyond it and draw
+the ball back onto the seat. The slot runs inward 8 mm centre to centre
+for threading. Its narrow tail prevents the ball sliding along the spoke.
+The stopper and cord keep the ball captive when slack. Check reseating
+after unloading. The assumed Ø5.6 × 4.8 knot must resist pull-through.
+Leave the tool clearance shown in [tool.md](tool.md).
 
-On each moving spoke, thread the rear keeper and cup onto the cord before
-tying a stopper. Pass cup and knot toward the tool through the Ø9.2 hole
-at radius 38.5 mm. Pull enough slack to slide **only bare cord** along the
-2.6 mm slot. Seat the Ø6.8 pilot in the outer Ø7 hole at radius 49 mm.
-The Ø8.5 flange takes tension. Roll the keeper into the rear groove to
-retain the cup when slack. The Ø6.4 × 3 pocket and Ø5.6 × 4.8 stopper
-envelope are assumptions. Proof-test the actual cord and knot for creep,
-slip, pull-through and cyclic chafe. Check the lip, keeper and slot edges.
+The load passes through the ball to the plate rim. The ball must rock
+freely so the bare cord clears the cut edge throughout tilt. Only **0.25 mm
+radial overlap** remains before tolerances, deburring or wear. Proof-load
+a sample seat and check hole growth, indentation, knot creep and cyclic
+chafe. A jammed ball could force the cord around the bore lip. Confirm
+clearance and free alignment with actual knots, tails and moisture.
 
 Isolate the drives and unload the springs before threading. Leave tails
 for adjustment. Start near mid travel, support the wrist at neutral and
-take up slack slowly using the existing bank readings and wrist angles.
+take up slack slowly using the existing bank readings and a physical angle fixture.
 Set drum references and repeat after bedding in. Coarse lengths still
 need enough travel both ways. The study assumes 24 N mean tension and
 does not implement automatic take-up.
 
 ### Finger lines 2, 6 and 4
 
-Seat each Ø3 housing 3 mm into its Ø3.2 cartridge stop. Allow 201 mm
-**free** length plus insertion at each end. Each housing bypasses the
-fixed plate and runs continuously to its moving swivel. Two tangent arcs
-model the loop, launching axially at R27. The upper two feed the opposing
-drums and the bottom one feeds the lower digit. Each tool lead turns on
-its saddle to reach the R8 drum tangentially.
+Allow 230 mm of free Ø3 housing plus 3 mm insertion at each end,
+236 mm overall. Verify actual ferrules before ordering finished lengths.
+The upper pair and lower stop feed the three drum tangents directly.
+The bottom housing approaches through the open notch. See the
+[stop coordinates](tool.md#terminate-the-lines) and stroke checks.
 
-At 45° tilt the loop centrelines reach 110 mm from the forearm axis.
-Check snagging, table clearance, folded reach and wiring. The arcs give
-one feasible shape. Check housing lift-out, buckling, spring-back and the
-22 mm trial minimum bend with actual sheath. The outlet swivel is a
-mounting envelope. Check its internal bend and retention at up to 86.5°
-turn. Use the [tool instructions](tool.md) for release and force estimates.
+The model uses two pairs of tangent arcs per constant-length service
+loop. Changing the lower loop shape reduced the worst cumulative bend
+from 478° to 450°. At the assumed sliding coefficient 0.08 this still
+allows as little as 53% of bank tension to reach the drum in closure.
+Test compression, friction, hysteresis and lift-out under the 13.5 N
+equivalent return load. The housing centreline reaches about 113 mm
+off axis. Check snagging and table contact, including at deep fold.
 
-### Sweep results
+### Direct swivel comparison
 
-| Tilt | Rigid gap (mm) | Moving line gap (mm) | Housing bend (mm) | Torque disk (N·m) |
+`swivels.csv` compares 64 combinations of rear shaft (20 or 50), moving
+radius (42–56 by 2) and axle advance from the cap station (0–6 by 2).
+Keep the 20 mm front shaft. Sample tilt by 1° and azimuth by 2°. Assume
+ideal frictionless steering about each axial inlet, no support obstacles
+and the same bank limits, ball seats and 24 N mean pull. A negative
+torque margin means even a zero-torque hold violates the tension limits.
+
+The `flip` column checks continuous pitch toward alignment. At R46 the
+projected radius reaches (46 − 27.39) cos 45° = 13.16 mm, crossing the
+14.5 mm inlet. With no wrap there is no steering reaction. The best
+non-flipping candidate, R56 on two 20 mm shafts at zero advance, gives
+0.253 N·m with only 4.24° minimum wrap. Bearing drag, slack recovery and
+the extra 20 mm of plate diameter make that a poor trade. The best
+long-shaft direct candidate gives 0.028 N·m. Keep the fixed exits.
+
+## Sweep and bench gates
+
+| Tilt | Rigid gap (mm) | Moving cable gap (mm) | Housing bend (mm) | Torque disk (N·m) |
 |---|---:|---:|---:|---:|
-| 40° | 3.311 | 1.569 | 27.00 | .600 |
-| 45° | 1.810 | 1.374 | 27.00 | .497 |
-| 46° | 1.510 | 1.333 | 27.00 | .476 |
+| 40° | 1.036 | .966 | 23.40 | .429 |
+| 45° | .833 | .696 | 23.07 | .337 |
+| 46° | .797 | .630 | 22.99 | .320 |
+| 50° | .168 | .331 | 22.57 | .252 |
 
-Sample tilt and azimuth every 5°, with 1° azimuth steps at the 45° command
-cone and a further ring at 46°. Fixed clearance including the inline release
-stroke is 0.655 mm against a 0.5 mm target. Check matched contact regions
-separately. At 45° the fixed exit and moving cup have nominal angular
-margins of 6.03° and 3.91° using the rounded depth. At 46° the cup has
-only 0.96° left. At 50° and azimuth 115° the solver fails to find a common
-tangent and stops. Start bench sweeps at 40° or less. Check overshoot.
+Sample tilt and azimuth every 5°, every degree around the 45° command
+cone and another ring at 46°. Check the purchased joint independently.
+Fixed cable clearance is 0.80 mm. At 45° the inlet has 18.50° margin,
+the outlet 3.85° and the ball 37.09° to the support cone at the interrupted
+seat. The 50° ring fails both 0.5 mm clearance targets. At 55° parts
+intersect and the guide angle fails. Wider human-like travel remains open.
 
-For a 0.25 N·m test disk, use the length Jacobian at the moving tangency,
-a fixed tension sum and bank idler compliance of 4/k. Bound sliding losses
-by exp(±μθ) with μ = .08 across the inlet and exit, neglecting wheel
-friction. Use both housing arcs, swivel and saddle for each finger.
-At 45° a trial 13.5 N return leaves 1.845 N bank tension margin and the
-six channels retain at least 34.46 mm travel from the assumed setup.
-Measure losses and hysteresis under load before trusting force estimates.
+Use the tangent to the ball centre for the length Jacobian, bank
+compliance 4/k and capstan factors exp(±μθ) on the two eyelet bends.
+Ignore pulley and ball friction. For 0.25 N·m in any direction at 45°,
+the static screen gives 6.89 N minimum wrist tension, 41.68 mm travel
+reserve and 2.30 N finger bank margin. Available torque at the boundary
+falls from .400 to .337 N·m. The model excludes dynamic payload.
+
+Before powered use, support the hand, start well below 40° and check the
+following with a restrained fixture. Keep the command cone at 45° or less.
+
+- Check both senses and diagonals for binding with preload, then measure
+  overtravel clearance before setting physical stops. Measure roll play
+  under reversing load at neutral and tilt. A 150 mm pointer travels
+  2.62 mm per degree. Compression cannot guarantee removal of roll lash.
+- Neutral line compression is about 71 N. Sampling torque directions every
+  5° gives peaks of 31.45 N transverse load and 0.52 N·m roll moment on
+  the fixed side. These exclude impacts, payload reactions, gravity and
+  the housings. Check pin thrust, wear, pullout and both shaft flats under
+  reversing torque. Cycle and inspect witness marks before trusting grip.
+- For a Ø6 shaft with a 0.5 mm flat the weak-axis second moment is about
+  55 mm⁴. Treating the whole 56 mm from cap face to pivot as a cantilever
+  at 190 GPa and 31.45 N gives 0.18 mm deflection and 96 MPa bending
+  stress. This simple transverse load case omits local screw stress and
+  joint compliance. Measure shaft flex, plate bow at the outer anchors,
+  hub thread damage, collar creep and tube rotation before assigning loads.
+- Confirm sensor access and wiring through tilt. Wrist sensing is deferred.
+  Use only the existing bank sensors for tension. Calibrate finger force
+  on real objects across wrist angles and both directions of travel.

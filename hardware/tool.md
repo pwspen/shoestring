@@ -1,7 +1,7 @@
 # Designing a wrist tool
 
 The robot ends at the moving plate. It carries the universal joint, two
-wrist angle readers, structural ribs, three Bowden seats and three pull-only
+reader keep-outs, a 6 mm D-shaft hub, three Bowden seats and three pull-only
 lines. A tool supplies its own return mechanism, guides beyond the outlets,
 and any tool angle readers. The [opposing hand](tripod.md) is one example.
 This is a trial interface. Keep the mounting and release hardware off orders.
@@ -18,37 +18,56 @@ The drawing, CAD and Newton bodies share the same parameters.
 
 Looking at the robot from the tool, +Y points right, +Z up and +X toward
 you. DXF coordinates are (Y, Z). Set X = 0 at the tool face of the spacers,
-37.8 mm forward of the joint centre. The 1 mm blank extends toward +X.
+32 mm forward of the joint centre. The 1 mm blank extends toward +X.
 
 - Four Ø3.4 through holes at (±16, ±16) take ordinary M3 × 12 socket
   screws. From the head inward the stack is a 1 mm tool, a **loose plain
-  spacer** (6 mm long, Ø6 outside, Ø3.2 bore), the 0.8 mm wrist plate and
-  a standard 2.4 mm hex nut. This leaves 1.8 mm of thread beyond the nut.
+  spacer** (6 mm long, Ø6 outside, Ø3.2 bore), the 1.5 mm wrist plate and
+  a standard 2.4 mm hex nut. This leaves 1.1 mm of thread beyond the nut.
   Use four equal-length stock spacers. No threaded inserts, swaging or
   tapping sheet edges. Recheck screw length if you change the stack.
 - Install one M3 × 10 from the rear at (0, −16), with the nut tight
   against the front of the wrist plate. The exposed screw end keys the
-  Ø3.2 hole in the tool. Clear its full 3.2 mm projection from the mating
+  Ø3.2 hole in the tool. Clear its full 2.5 mm projection from the mating
   plane. The threads give coarse orientation only. Rely on clamp friction
   for shear and verify alignment, slip and hole wear over repeated swaps.
+- Keep the area behind the mating face clear. The central Ø25.4 thrust disk
+  and three M3 screw heads end 1.5 mm behind the tool face.
+- Reserve R9.5 mm around each of the three wrist stopper centres at
+  (0, 46) and (±39.84, −23) through X +4.9 mm. This allows the balls
+  and knots to follow the wrist tendons. Check the actual tails too.
 - Leave the upper edge accessible from +Z for optional power and CAN.
-  The board allowance spans X −6 to −4, Y ±11 and Z 10.65 to 24.65 mm.
+  The board allowance spans X −6 to −4, Y ±11 and Z 13.2 to 27.2 mm.
   Connector, harness bend, voltage, pinout and protocol remain open.
 
 ## Terminate the lines
 
-| Bank | Seat centre (Y, Z) mm | First tool | Open coupling centre along lead (mm) |
-|---|---|---|---:|
-| 2 | +42.435, +24.5 | Thumb | 24 |
-| 6 | −42.435, +24.5 | Index | 24 |
-| 4 | 0, −49 | Lower finger | 22 |
+The three printed stops stay on the receiver when removing this hand.
+Each stop is independently replaceable. The following outlet coordinates
+are relative to the tool face. Angles run clockwise from +X toward −Y,
+in the plane at the specified Z. The last column is exposed straight cord
+between the printed face and the R8 drum tangent.
 
-Each Ø12 socket ends flush at X = 0. For routing, take the virtual swivel
-point at X = −3 on its outer rim (radius 55). Measure the coupling centre
-from that point along the straight run to the tool guide. The hand pulls
-6.98 mm toward the socket to close. Keep the entire Ø4 × 6 release clear
-of guide bends throughout the stroke. Recheck all departure angles and
-the full tilt sweep for a new tool.
+| Bank | Digit | X, Y, Z (mm) | Angle | Span (mm) |
+|---|---|---|---:|---:|
+| 2 | Thumb | +0.9, +36.282, 0 | +67° | 25.43 |
+| 6 | Index | +0.9, −36.282, 0 | −67° | 25.43 |
+| 4 | Lower | +4.2, +4.060, −28 | +36° | 23.12 |
+
+For a different pull direction, design a stop matching the two Ø2.4
+through holes per foot in `profiles/anchor.dxf`. The pair centres (Y, Z)
+are (+39.043, 0), (−39.043, 0) and (+5.823, −28) mm, with each hole
+6 mm above or below its centre. The base seats at X = −6. Two M2 × 8
+screws pass through the 2.8 mm base and the wrist plate into rear nuts.
+The Ø3.4 socket is 3 mm deep with a Ø2.6 through bore. The shoulder
+takes housing compression. Check seating during release and reversal.
+Changing a closed stop requires unthreading the cord or removing the
+terminal. Check the housing path and full tilt cone again for any new stop.
+
+The Ø4 × 6 coupling centre is 13 mm along the tangent from the outlet
+at full opening. The hand takes up 6.98 mm to close. The swept envelope
+extends from 3.02 to 16 mm along each lead. Allow room for the collar
+to be removed with the fingers restrained closed.
 
 The proposed release traps a Ø3 × 3 terminal on the Ø2 cord in a removable
 split collar on the tool lead. CAD reserves the outer envelope. Latch,
@@ -61,20 +80,22 @@ outputs clear of motion and disable their drives.
 1. Unload and support the hand at neutral wrist tilt. Isolate power, restrain
    the bank and return springs, hold the fingers closed and slacken all three
    tool lines. Leave the wrist lines connected.
-2. Disconnect the tool harness and three collars. Secure each free end
-   straight ahead, 25 mm from the socket face to the end of the terminal.
-   This is a temporary setup position. There is no automatic retractor.
-3. Hold each rear nut with a thin 5.5 mm open-end wrench from above or
-   below. Turn the corresponding screw from the tool side. Remove the four
-   nuts, leaving the lower indexing screw and all rib screws in place.
+2. Disconnect the harness. Lift the upper two collars toward +Z and
+   withdraw the third toward −Z. Park each terminal 5 mm along the tangent
+   from the outlet to its tip. There is no automatic retractor.
+3. Hold the nuts with a thin 5.5 mm open-end wrench from above or below.
+   On the lower +Y nut, approach from below at 45° outward to clear the
+   housing. Turn the screws from the tool side. Leave the indexing screw,
+   stop screws, central hub screws and all hand rib screws in place.
 4. Hold the screws in the shoe and pull straight along +X. Catch the four
    loose spacers as the screws clear the plate. Work over a tray.
 5. To mount, slip a spacer onto each screw and align the key. Start all
    four nuts before tightening diagonally. Check face seating, cable order,
    free return, reader zero and line travel before introducing preload.
 
-The fit study checks a Ø3 straight driver, an 11 mm wide rear wrench path
-and 25 withdrawal positions through 49 mm with screws, spacers and parked
+The fit study checks the closed-hand collar paths with 0.5 mm extra radial
+clearance, a Ø3 straight driver, an 11 mm wide rear wrench path and
+25 withdrawal positions through 46 mm with screws, spacers and parked
 leads. Check the actual tools, connector access, spacer handling and
 tightening preload on a sample assembly.
 

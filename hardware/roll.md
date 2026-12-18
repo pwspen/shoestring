@@ -52,16 +52,16 @@ The belt can add about 266 N at the rear bearing before direct shear,
 self-weight and impact. Check static rating, plate flex and local tube
 stress. Bending goes through the tube and seats.
 
-The wrist ears pinch the tube with three alternating M3 × 55 axes at
-±22.2. Keep fasteners outside the tube. Check slip, local contact stress,
+The two-finger wrist ears pinch the tube with three alternating
+M3 × 55 axes at ±22.2. Keep fasteners outside the tube. Check slip, local contact stress,
 buckling and ovalisation under clamp load before selecting preload.
 
 For the two-finger reference, a coaxial Ø34 gauge passes from the bank
 through the nominal Ø36.322 bore to the wrist entrance throughout ±76°
 by symmetry. Verify the bore under load. The [six-line wrist](tripod.md)
-uses a 504 mm tube ending 109 mm behind pitch. Its removable cartridge
-sits inside the bore between the ears, so the full-length gauge applies
-only to the two-finger reference.
+uses a 552.5 mm tube ending 60.5 mm behind pitch. A split collar clamps
+the end cap to the tube. Check the six line passages separately with
+the cap installed.
 
 ## Drive and sensing
 

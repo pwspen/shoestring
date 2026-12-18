@@ -10,7 +10,7 @@ from robot.arm.spec import Arm, SpecError
 DIGITS = ("thumb", "index", "middle")
 
 
-def reader(arm, name, base, shaft, rotor, mount, face, axis, sign=1):
+def reader(arm, name, base, shaft, rotor, mount, face, sign=1):
     """Place a magnet on the rotating face and a board on a stationary annular spacer.
 
     base and shaft locate the same shaft end in the mount and rotor frames.
@@ -18,16 +18,9 @@ def reader(arm, name, base, shaft, rotor, mount, face, axis, sign=1):
     t = arm.tripod
     diameter, depth = t.magnet
     w, h, thick = t.board
-    if axis == "y":
-        w = h = t.pitch_board
-
-    def orient(x, y, z):
-        return (x, z, y) if axis == "y" else (x, y, z)
 
     def at(origin, distance):
-        return tuple(
-            a + b for a, b in zip(origin, orient(0, 0, sign * distance), strict=True)
-        )
+        return (origin[0], origin[1], origin[2] + sign * distance)
 
     rotor.append(
         Solid(
@@ -35,7 +28,7 @@ def reader(arm, name, base, shaft, rotor, mount, face, axis, sign=1):
             "cylinder",
             (diameter / 2, depth, 0),
             at(shaft, depth / 2),
-            axis,
+            "z",
             "magnet",
             arm.materials["magnet"].density,
         )
@@ -47,7 +40,7 @@ def reader(arm, name, base, shaft, rotor, mount, face, axis, sign=1):
             "tube",
             (min(w, h) / 2, face + t.clearance, standoff),
             at(base, standoff / 2),
-            axis,
+            "z",
             "petg",
             arm.materials["petg"].density,
         )
@@ -55,20 +48,18 @@ def reader(arm, name, base, shaft, rotor, mount, face, axis, sign=1):
     board = Solid(
         name + "_encoder",
         "box",
-        orient(w, h, thick),
+        t.board,
         at(base, standoff + thick / 2),
-        axis,
+        "z",
         "pcb",
         0,
     )
-    if axis == "y":
-        board = replace(board, shape="cylinder", size=(w / 2, thick, 0))
-    mount.append(with_mass(board, t.board_mass * w * h / (t.board[0] * t.board[1])))
+    mount.append(with_mass(board, t.board_mass))
 
 
 def spacing(arm):
     t = arm.tripod
-    return t.cross + 2 * t.clearance + t.web
+    return t.drum_width + 2 * t.clearance + t.web
 
 
 def lower_axis(arm):
@@ -79,7 +70,7 @@ def lower_axis(arm):
 def ribs(arm):
     """Two paired rotor cheeks and the lower pair plug into a removable shoe."""
     t, c = arm.tripod, arm.claw
-    x = arm.links["hand"].length
+    x = t.rotor_station
     rear = tool.face(t)
     front = rear + t.adapter
     alu = arm.materials["aluminium"].density
@@ -96,7 +87,14 @@ def ribs(arm):
         holes = [Hole((x, u), 2 * bush) for u in centres]
         if not lower:
             holes.append(Hole((x, 0), 2 * (c.pivot - t.clearance - t.web)))
-        holes.extend(Hole(((front + x + t.web) / 2, u), t.web_eye) for u in centres)
+        # Leave a full sheet thickness between the nut slots and the liner.
+        left = front + t.nut_depth + t.web
+        right = x - bush - t.web
+        if right > left + t.web:
+            holes.extend(
+                Hole(((left + right) / 2, u), min(t.web_eye, right - left))
+                for u in centres
+            )
         for j, y in enumerate(reversed(tabs)):
             tab = y + (t.waist if y > 0 else -t.waist)
             end = wrist_joint.tongue(t, front, tab, 1, t.adapter)
@@ -156,7 +154,7 @@ def ribs(arm):
 def rotor(arm, side):
     """A TPU cantilever pinned to a short rigid printed clevis."""
     t, c = arm.tripod, arm.claw
-    width = t.cross
+    width = t.drum_width
     start = c.shoulder[0]
     length = arm.claw_tip[0]
     end = t.root_end
@@ -285,44 +283,8 @@ def digits(arm: Arm, bodies, hinges):
     c, t = arm.claw, arm.tripod
     palm = bodies["hand"]
     palm.extend(ribs(arm))
-    for i, y in enumerate((t.turn_width, -t.turn_width, 0)):
-        z = 0 if i < 2 else lower_axis(arm)
-        # Bridge to the adjacent cheek on the side away from cable entry.
-        sign = -1 if i < 2 else 1
-        side = -1 if i == 1 else 1
-        edge = c.offset + c.pivot
-        land = abs(y) - edge if i < 2 else c.offset - c.pivot
-        length = land + (t.waist if i < 2 else t.tab)
-        height = t.cross / 2 + t.clearance - t.guide_depth / 2
-        centre = (
-            t.turn if i < 2 else t.lower_turn - t.guide_od / 2,
-            y - side * length / 2,
-            z + sign * (height + t.guide_depth) / 2,
-        )
-        palm.append(
-            Solid(
-                f"saddle{i}",
-                "box",
-                (t.guide_od, length, height),
-                centre,
-                "z",
-                "petg",
-                arm.materials["petg"].density,
-                printed=True,
-            )
-        )
-        guide = Solid(
-            f"redirect{i}",
-            "tube",
-            (t.guide_od / 2, t.guide_id / 2, t.guide_depth),
-            (t.turn if i < 2 else t.lower_turn, y, z),
-            "z",
-            "petg",
-            arm.materials["petg"].density,
-        )
-        palm.append(with_mass(guide, guide.mass + t.link_mass + t.fittings_mass))
     for name, side, z in zip(DIGITS, (1, -1, -1), (0, 0, lower_axis(arm)), strict=True):
-        x, y = arm.links["hand"].length, side * c.offset
+        x, y = t.rotor_station, side * c.offset
         hinges.append(
             Hinge(
                 name,
@@ -335,6 +297,11 @@ def digits(arm: Arm, bodies, hinges):
             )
         )
         solids = list(rotor(arm, side))
+        # Return spring and release allowance at the rotating hub.
+        hub = next(i for i, s in enumerate(solids) if s.name == "drum")
+        solids[hub] = with_mass(
+            solids[hub], solids[hub].mass + t.fittings_mass + t.link_mass
+        )
         sign = -1 if z < 0 else 1
         end = sign * (spacing(arm) + t.web) / 2
         reader(
@@ -345,7 +312,6 @@ def digits(arm: Arm, bodies, hinges):
             solids,
             palm,
             t.magnet[0] / 2,
-            "z",
             sign,
         )
         bodies[name] = solids

@@ -2,7 +2,6 @@
 
 import json
 import math
-from dataclasses import replace
 from itertools import combinations
 from pathlib import Path
 
@@ -13,13 +12,15 @@ from manifold3d import Manifold, OpType
 from robot.arm import (
     bowden,
     catalog,
+    fairlead,
     hand,
-    hubs,
+    idler_support,
     mesh,
     parts,
     routing,
     sheet,
     spec,
+    swivel,
     tool,
     tool_drawing,
     tripod,
@@ -72,10 +73,26 @@ def workload(arm, p, d, turns=None):
     finger = t.finger_radius * math.radians(np.ptp(t.finger_range)) + compliance * max(
         closing - opening
     )
+    # Evaluate reaction on the fixed stub for a full turn of load directions.
+    # These are cable loads only. Exclude contact, gravity and housing reactions.
+    path = tripod.route(arm, p, d)
+    angles = np.radians(np.arange(0, 360, 5))
+    loads = (
+        tension
+        + t.test_torque
+        * np.stack((np.cos(angles), np.sin(angles)), axis=1)
+        @ inv[:, :2].T
+    )
+    force = loads @ path.v
+    moment = loads @ np.cross(path.end, path.v)
     return {
+        "peak_side_N": np.linalg.norm(force[:, 1:], axis=1).max(),
+        "peak_roll_Nm": abs(moment[:, 0]).max(),
         "torque": margin,
+        "min_tension_N": min(tension - gain * t.test_torque),
         "travel_mm": 1000 * (arm.bank.pull / 2 - max(stroke, finger)),
         "bend_mm": min(r) * 1000,
+        "max_wrap_deg": math.degrees(max(turns["wrap"])),
         "finger_N": min(
             np.minimum(opening - low, high[1::2][tripod.FINGER_ORDER] - closing)
         ),
@@ -83,11 +100,11 @@ def workload(arm, p, d, turns=None):
 
 
 def distal(s):
-    return s.name.startswith(("pitch_race", "line_guide", "wrist_"))
+    return s.name.startswith("wrist_")
 
 
 class Screen:
-    """Include the entire yoke, sensor packages and the ends of the tube."""
+    """Include the entire cap, sensor packages and the ends of the tube."""
 
     def __init__(self, arm, *, attached=True):
         self.arm = arm
@@ -96,7 +113,7 @@ class Screen:
         self.fork = {
             s.name: mesh._solid(s).translate((-x, 0, 0))
             for s in self.bodies["forearm"]
-            if distal(s) or s.name.startswith("yoke_") or s.name == "tube"
+            if distal(s) or s.name == "tube"
         }
         self.cross = {s.name: mesh._solid(s) for s in self.bodies["carrier"]}
         self.palm = {s.name: mesh._solid(s) for s in self.bodies["hand"]}
@@ -114,10 +131,7 @@ class Screen:
         if not attached:
             self.sweep = Manifold()
             return
-        self.tails = [
-            strand(routing.rounded(path, arm.tripod.cord_bend), radius)
-            for path in routing.tails(arm)
-        ]
+        self.tails = [strand(path, radius) for path in routing.tails(arm)]
         self.links = [
             strand(path, arm.tripod.link_od / 2) for path in routing.couplers(arm)
         ]
@@ -145,6 +159,7 @@ class Screen:
                 if i < 3
                 else {f"wrist_cord{i}", "wrist_cartridge"}
             )
+            contacts.add("wrist_seat")
             for name, n in self.fork.items():
                 if name in contacts and (m ^ n).volume() > 1e-12:
                     raise spec.SpecError(f"feed {i} intersects {name}")
@@ -152,7 +167,7 @@ class Screen:
                     minimum = min(minimum, m.min_gap(n, cap))
         for i, m in enumerate(self.tails):
             for name, n in self.palm.items():
-                if name not in (f"redirect{i}", f"wrist_socket{i}"):
+                if name != f"wrist_socket{i}":
                     minimum = min(minimum, m.min_gap(n, cap))
             for j, k in enumerate(self.digits):
                 for s in self.bodies[k]:
@@ -191,6 +206,14 @@ class Screen:
             ("palm_" + k if k.startswith("wrist_socket") else k): tilt(m)
             for k, m in self.palm.items()
         }
+        # The bead centres stay seated. Only the small bead and knot rock
+        # relative to the plate, so inspect them along the actual free tangent.
+        path = tripod.route(self.arm, p, d)
+        for i, point in enumerate(tripod.eyes(self.arm)):
+            for part in fairlead.anchor(
+                self.arm, i, point, path.v[i] @ bowden.rotation(p, d)
+            ):
+                palm[part.name] = tilt(mesh._solid(part))
         cables = [
             strand(path, self.arm.tendon.line / 2)
             for path in routing.wrist_lines(self.arm, p, d)
@@ -213,16 +236,27 @@ class Screen:
         # A smaller search radius avoids testing every triangle inside a
         # close-fitting guide once the wire is known to clear the plate.
         cap = self.arm.tendon.line
-        fixed = {**self.fork, **cross, **palm, "fingers": fingers}
+        # Both hubs, screws and reader envelopes have matching names.
+        fixed = {
+            **self.fork,
+            **cross,
+            **{"moving_" + k: v for k, v in palm.items()},
+            "fingers": fingers,
+        }
         wire = min(
             gap(m, n)
             for i, m in enumerate(cables)
             for key, n in fixed.items()
             if key
             not in (
-                (f"wrist_exit{i}", f"terminal{i}", f"knot{i}")
+                (f"wrist_exit{i}", f"moving_terminal{i}", f"moving_knot{i}")
                 if i < 3
-                else ("wrist_cartridge", f"palm_wrist_socket{i - 3}")
+                else (
+                    "wrist_seat",
+                    "wrist_cartridge",
+                    "wrist_hub",
+                    f"moving_palm_wrist_socket{i - 3}",
+                )
             )
         )
         # The running fits are intentionally tighter than inter-part clearance.
@@ -231,9 +265,14 @@ class Screen:
             for seat in (self.fork[f"wrist_exit{i}"], palm[f"terminal{i}"]):
                 if cable.min_gap(seat, self.arm.tripod.running) == 0:
                     wire = 0
-        for housing in cables[3:]:
-            if (housing ^ self.fork["wrist_cartridge"]).volume() > 1e-12:
-                wire = 0
+        for i, housing in enumerate(cables[3:]):
+            for seat in (
+                self.fork["wrist_seat"],
+                self.fork["wrist_cartridge"],
+                palm[f"palm_wrist_socket{i}"],
+            ):
+                if (housing ^ seat).volume() > 1e-12:
+                    wire = 0
         for group, others in (
             (self.feed, (*cross.values(), *palm.values(), fingers, *tails)),
             (tails, (*cross.values(), *self.fork.values())),
@@ -255,15 +294,28 @@ class Screen:
                     for n in (*self.fork.values(), *cross.values(), *cables, *self.feed)
                 ),
             )
+        # The ball and stopper follow the tangent instead of being locked to
+        # the tool. Check their travel against other moving hardware too.
+        for i in range(3):
+            for name in (f"terminal{i}", f"knot{i}"):
+                for key, n in palm.items():
+                    if key not in (f"terminal{i}", f"knot{i}", "anchor"):
+                        wrist = min(wrist, gap(palm[name], n))
+                wrist = min(wrist, gap(palm[name], fingers))
+            wrist = min(wrist, gap(palm[f"knot{i}"], palm["anchor"]))
         if not tripod.route(self.arm, p, d).converged:
             wire = 0
         if angles is None:
-            angles = routing.angles(self.arm, p, d) if self.digits else {}
+            angles = routing.angles(self.arm, p, d)
         t = self.arm.tripod
         limits = {
             "wrist": math.degrees(math.asin(t.bell_depth / t.bell_radius)),
-            "cup": math.degrees(math.asin(t.cup_entry / t.bell_radius)),
-            "outlet": t.socket_limit,
+            # Support cone at the interrupted rim, projected across the slot.
+            "ball": math.degrees(
+                math.atan2(
+                    math.sqrt(t.key_seat**2 - t.line_bore**2) / 2, fairlead.rise(t)
+                )
+            ),
         }
         return {
             **{
@@ -271,8 +323,13 @@ class Screen:
                 for key, values in angles.items()
                 if key != "wrap"
             },
+            "inlet_margin_deg": math.degrees(
+                math.asin(t.bell_inlet / t.bell_radius) - routing.idler_turn(self.arm)
+            )
+            + t.flare,
             "rigid_mm": wrist,
             "cable_mm": wire,
+            "ferrule_hub_mm": min(gap(m, self.fork["wrist_hub"]) for m in cables[3:]),
             "between_mm": min(gap(m, n) for m, n in combinations(cables, 2)),
         }
 
@@ -304,32 +361,45 @@ def profiles(screen, folder):
     """Only trial aluminum, separate from the reference order."""
     folder.mkdir(parents=True, exist_ok=True)
     # Retire obsolete generated profiles from earlier runs in the same folder.
-    for old in ("blade.dxf", "fork_rib.dxf"):
+    for old in (
+        "blade.dxf",
+        "fork_rib.dxf",
+        "guide.dxf",
+        "wrist_rib.dxf",
+        "fan_ear.dxf",
+    ):
         (folder / old).unlink(missing_ok=True)
+    cheek = idler_support.flat(screen.arm)
+    (folder / (cheek.name + ".dxf")).write_text(sheet.dxf(cheek))
     for key in ("forearm", "hand", *hand.DIGITS):
         for s in screen.bodies[key]:
             if key == "forearm" and s.name not in screen.fork:
                 continue
             if s.material == "aluminium" and s.sheet:
                 part = s.sheet.sheet
-                if part.name == "fan_ear":
-                    # Cut undersize for finish reaming. Screen assembled size.
-                    seat = hubs.yoke_sheet(screen.arm, hubs.layout(screen.arm)).holes[0]
-                    part = replace(part, holes=(seat, *part.holes[1:]))
                 (folder / (part.name + ".dxf")).write_text(sheet.dxf(part))
 
 
 def print_samples(screen, folder):
     """One of each new print, in millimetres. Reuse around the tube axis."""
     folder.mkdir(parents=True, exist_ok=True)
-    for name, part in (
-        ("cartridge", screen.fork["wrist_cartridge"]),
-        ("sheave", screen.fork["wrist_wheel0"]),
-        ("fairlead", screen.fork["wrist_exit0"]),
-        ("cup", screen.palm["terminal0"]),
+    for old in (
+        "fairlead.stl",
+        "sheave.stl",
+        "guide.stl",
+        "cup.stl",
+        "cheek.stl",
+        "cartridge.stl",
+        "bridge.stl",
+        "cheek_positive.stl",
+        "cheek_negative.stl",
     ):
-        # The first wheel runs on Y, the other sections are axial.
-        geom = part.rotate((90, 0, 0) if name == "sheave" else (0, -90, 0))
+        (folder / old).unlink(missing_ok=True)
+    for name, part in (
+        ("collar", screen.fork["wrist_collar"]),
+        *((f"stop{i}", screen.palm[f"wrist_socket{i}"]) for i in range(3)),
+    ):
+        geom = part.rotate((0, -90, 0))
         surf = geom.to_mesh()
         obj = trimesh.Trimesh(surf.vert_properties[:, :3] * 1000, surf.tri_verts)
         if not obj.is_volume or obj.body_count != 1:
@@ -400,6 +470,53 @@ def view(screen, path, tilt, azimuth):
     scene.export(path)
 
 
+def check_mount(bare):
+    """Straight driver access in assembly order, before threading cables."""
+    t = bare.arm.tripod
+    for moving, group in enumerate((bare.fork, bare.palm)):
+        for name, m in group.items():
+            radial = name.startswith(("wrist_hub_set", "wrist_joint_set"))
+            pinch = name == "wrist_pinch_head"
+            station = name.startswith("wrist_station")
+            flange = name.startswith("wrist_hub")
+            if not radial and not (
+                name.endswith("_head") and (pinch or station or flange)
+            ):
+                continue
+            bounds = np.reshape(m.bounding_box(), (2, 3))
+            axis = 1 + moving if radial else int(pinch)
+            negative = flange and not moving and not radial
+            direction = np.eye(3)[axis] * (-1 if negative else 1)
+            start = bounds.mean(axis=0)
+            start[axis] = bounds[0 if negative else 1, axis]
+            # Allow a shank up to screw diameter on socket heads, or 2/3
+            # of the set screw diameter inside its recessed radial bore.
+            size = np.ptp(bounds, axis=0)[(axis + 1) % 3]
+            radius = size / 3 if radial else catalog.load().bolts["m3"].diameter / 2
+            driver = strand(np.array([start, start + 2 * t.radius * direction]), radius)
+            for other, n in group.items():
+                if other == name or other.startswith(
+                    ("wrist_cord", "terminal", "knot", "port")
+                ):
+                    continue
+                # Fit the rear flange bolts before sliding on the tube.
+                # Secure both hub set screws on the subassembly before adding guides.
+                if name.startswith("wrist_hub_set") and other.startswith(
+                    (
+                        "wrist_exit",
+                        "wrist_cheek",
+                        "wrist_station",
+                        "wrist_wheel",
+                        "wrist_axle",
+                    )
+                ):
+                    continue
+                if negative and other in ("tube", "wrist_collar"):
+                    continue
+                if (driver ^ n).volume() > 1e-12:
+                    raise spec.SpecError(f"{name} driver blocked by {other}")
+
+
 def check_change(screen, bare):
     """Check neutral, closed-hand withdrawal with power and lines unplugged."""
     t = screen.arm.tripod
@@ -409,9 +526,24 @@ def check_change(screen, bare):
         if k not in bare.palm and not (k.startswith("mount") and k.endswith("_nut"))
     }
     loose.update({k: screen.finger(k, 0) for k in screen.digits})
-    fixed = {**bare.fork, **bare.cross, **bare.palm}
+    fixed = {
+        **{"fixed_" + k: v for k, v in bare.fork.items()},
+        **bare.cross,
+        **bare.palm,
+    }
     _, _, _, cables, _ = bare.geometry(0, 0)
     fixed.update({f"path{i}": m for i, m in enumerate(cables)})
+    # With the fingers restrained closed, withdraw the two upper collars
+    # upwards and the third downwards. Include radial handling clearance.
+    for i, line in enumerate(routing.couplers(screen.arm, np.zeros(3))):
+        envelope = strand(line, t.link_od / 2 + t.clearance)
+        dz = t.radius if i < 2 else -t.radius
+        access = Manifold.batch_hull([envelope, envelope.translate((0, 0, dz))])
+        for key, n in (loose | fixed).items():
+            if key.startswith("port") and key.endswith(("_stop", "_cord")):
+                continue
+            if (n ^ access).volume() > 1e-12:
+                raise spec.SpecError(f"release {i} blocked by {key}")
     for offset in np.linspace(0, t.radius, 25):
         for name, m in loose.items():
             moved = m.translate((offset, 0, 0))
@@ -419,7 +551,7 @@ def check_change(screen, bare):
                 if (moved ^ n).volume() > 1e-12:
                     raise spec.SpecError(f"{name} blocked by {key} during removal")
     # The nuts back off first. The screws and slip spacers leave with the shoe.
-    # Allow a flat spanner to approach from ±Z with its jaws on the Y flats.
+    # Approach from above or below. Clock the lower right nut for an angled wrench.
     bolt = catalog.load().bolts["m3"]
     reach = tool.mount_length(t) - t.adapter - t.stand - t.plate
     width = 2 * bolt.nut[0]
@@ -430,6 +562,11 @@ def check_change(screen, bare):
         wrench = Manifold.cube((depth, width, t.radius)).translate(
             (t.anchor - depth, y - width / 2, z + offset)
         )
+        if y > 0 and z < 0:
+            # Swing the handle outboard past the third sheath.
+            wrench = (
+                wrench.translate((0, -y, -z)).rotate((45, 0, 0)).translate((0, y, z))
+            )
         for key, n in fixed.items():
             if (wrench ^ n).volume() > 1e-12:
                 raise spec.SpecError(f"spanner blocked by {key}")
@@ -465,12 +602,37 @@ def run(folder):
     profiles(screen, folder / "profiles")
     print_samples(screen, folder / "prints")
     wrist_cad.template(screen.arm, folder)
+    poses = [
+        pose(angle, az) for angle in range(int(t.tilt) + 1) for az in range(0, 360, 2)
+    ]
+    trials = swivel.sweep(
+        screen.arm, poses, np.arange(42, 57, 2) * 0.001, np.arange(0, 7, 2) * 0.001
+    )
+    with (folder / "swivels.csv").open("w") as report:
+        print(
+            "rear_mm,radius_mm,advance_mm,flip,min_wrap_deg,ideal_disk_Nm", file=report
+        )
+        for rear, radius, advance, flip, wrap, disk in trials:
+            print(
+                f"{rear * 1000:g},{radius * 1000:g},{advance * 1000:g},{flip},{wrap:.4f},{disk:.5f}",
+                file=report,
+            )
+    check_mount(bare)
     check_change(screen, bare)
     print(f"TPU tip compliance {hand.flexibility(screen.arm) * 1000:.2f} mm/N")
-    print(f"Receiver package {properties(bare, True)[0]:.2f} g")
+    for label, model in (("receiver", bare), ("loaded", screen)):
+        package = properties(model, True)[0]
+        tube = next(s for s in model.bodies["forearm"] if s.name == "tube")
+        print(
+            f"{label} {package:.2f} g, with {tube.size[2] * 1000:g} mm tube {package + 1000 * tube.mass:.2f} g"
+        )
+    print(
+        f"Tube lip to tip {(t.guide + t.fan + t.rotor_station + screen.arm.claw_tip[0]) * 1000:.1f} mm"
+    )
     fixed = screen.fixed_gap()
     print(f"Fixed cable clearance {fixed:.3f} mm")
     verify(t, {"cable_mm": fixed})
+    upstream = wrist_inertia.upstream(screen)
     for name, angles in wrist_inertia.POSES.items():
         receiver = wrist_inertia.measure(bare, angles)
         print(
@@ -495,6 +657,19 @@ def run(folder):
                 )
             ),
         )
+        print(
+            name,
+            "whole arm kg m²",
+            " ".join(
+                f"{axis}={v:.9f} ({v / ref - 1:+.1%})"
+                for axis, v, ref in zip(
+                    wrist_inertia.AXES,
+                    values + upstream,
+                    wrist_inertia.REFERENCE[name] + upstream,
+                    strict=True,
+                )
+            ),
+        )
     for include in (False, True):
         mass, lift, fold = properties(screen, include)
         print(
@@ -513,6 +688,8 @@ def run(folder):
             turns = routing.angles(screen.arm, p, d)
             rows.append(workload(screen.arm, p, d, turns) | screen.gaps(p, d, turns))
         minima = {k: min(row[k] for row in rows) for k in rows[0]}
+        for key in ("max_wrap_deg", "peak_side_N", "peak_roll_Nm"):
+            minima[key] = max(row[key] for row in rows)
         print(
             f"{angle:g}°",
             " ".join(f"{k}={v:.3f}" for k, v in minima.items()),
@@ -520,6 +697,9 @@ def run(folder):
         )
         if angle <= t.tilt:
             verify(t, minima)
+        elif minima["rigid_mm"] <= 0 or minima["cable_mm"] <= 0:
+            print("Interference. Ending overtravel study.")
+            break
 
 
 def verify(t, row):
@@ -528,6 +708,8 @@ def verify(t, row):
             "torque": t.test_torque,
             "bend_mm": 1000 * t.bend,
             "cable_mm": 1000 * t.clearance,
+            # Fixed socket fit beside flange, independently of the moving spans.
+            "ferrule_hub_mm": 2000 * t.running,
             "rigid_mm": 1000 * t.clearance,
             "between_mm": 1000 * t.clearance,
         }.get(k, 0.0)

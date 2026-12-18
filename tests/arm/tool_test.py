@@ -9,7 +9,16 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
-from robot.arm import hand, routing, spec, tool, tool_drawing, wrist_cad, wrist_study
+from robot.arm import (
+    catalog,
+    hand,
+    routing,
+    spec,
+    tool,
+    tool_drawing,
+    wrist_cad,
+    wrist_study,
+)
 
 
 class ToolTest(unittest.TestCase):
@@ -24,13 +33,13 @@ class ToolTest(unittest.TestCase):
         self.assertEqual(set(self.bare.digits), set())
         self.assertLessEqual(
             {
-                "wrist_yaw_encoder",
+                "wrist_reader_reserve",
                 "wrist_socket0",
                 "wrist_socket1",
                 "wrist_socket2",
                 "power_can",
                 "register_shank",
-                "wrist_rib1",
+                "wrist_hub",
             },
             self.bare.palm.keys(),
         )
@@ -61,16 +70,23 @@ class ToolTest(unittest.TestCase):
                 self.assert_bears(parts[name + "_nut"], parts[rib], -direction)
                 self.assert_bears(parts[rib], parts[plate], -direction)
 
-        for i in range(4):
-            joint(
-                f,
-                f"wrist_guide{i}",
-                "line_guide",
-                "yoke_yoke-" if i < 2 else "yoke_yoke+",
-                -1,
-            )
-        for sign in (-1, 1):
-            joint(p, f"rib{sign}", "anchor", f"wrist_rib{sign}", -1)
+        self.assertNotIn("line_guide", f)
+        for i in range(3):
+            for side in (-1, 1):
+                guide = f[f"wrist_cheek{i}_{side}"]
+                self.assert_bears(guide, f["wrist_cartridge"], -1)
+                name = f"wrist_station{i}_{side}"
+                self.assert_bears(f[name + "_head"], guide, -1)
+                self.assert_bears(f[name + "_nut"], f["wrist_collar"], 1)
+            self.assert_bears(p[f"wrist_hub{i}_head"], p["thrust_disk"], -1)
+            self.assert_bears(f[f"wrist_hub{i}_head"], f["wrist_seat"], 1)
+        self.assert_bears(p["wrist_hub"], p["anchor"], 1)
+        self.assert_bears(p["thrust_disk"], p["anchor"], -1)
+        for i in range(3):
+            for j in range(2):
+                self.assert_bears(p[f"ferrule{i}_{j}_head"], p[f"wrist_socket{i}"], -1)
+                self.assert_bears(p[f"ferrule{i}_{j}_nut"], p["anchor"], 1)
+            self.assert_bears(p[f"wrist_socket{i}"], p["anchor"], -1)
         for i in range(4):
             for j in range(2 if i < 2 else 1):
                 joint(p, f"web{i}_{j}", "shoe", f"web{i}", 1)
@@ -83,6 +99,16 @@ class ToolTest(unittest.TestCase):
             self.assert_bears(p[prefix + "spacer"], p["shoe"], 1)
             self.assert_bears(p[prefix + "spacer"], p["anchor"], -1)
             self.assert_bears(p[prefix + "nut"], p["anchor"], 1)
+            # The reliefs must leave a complete land around the mounting hole.
+            nut = p[prefix + "nut"]
+            step = 1e-5
+            patch = (nut.translate((step, 0, 0)) ^ p["anchor"]).volume() / step
+            flats = catalog.load().bolts["m3"].nut[0]
+            expected = (
+                math.sqrt(3) / 2 * flats**2
+                - math.pi * (tool.pattern(self.t)[i].diameter / 2) ** 2
+            )
+            self.assertAlmostEqual(patch, expected, delta=0.1e-6)
             self.assertLess(
                 p[prefix + "shank"].bounding_box()[0],
                 p[prefix + "nut"].bounding_box()[0],

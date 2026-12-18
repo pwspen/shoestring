@@ -446,7 +446,7 @@ class Tripod:
     radius: float
     eye: float
     rim: float
-    cross: float
+    drum_width: float
     clearance: float
     pretension: float
     finger_range: tuple[float, float]
@@ -454,51 +454,52 @@ class Tripod:
     plate: float
     web: float
     fan: float
-    guide_od: float
-    guide_id: float
-    guide_depth: float
     cord_bend: float
-    socket_limit: float
-    embed: float
-    pilot: float
     flange: float
-    lug: Vec
     pulley_offset: float
     pulley_width: float
     pulley_lip: float
     pulley_wall: float
+    foot_bend: float
+    neutral_factor: float
     pulley_pin: float
     pin_land: float
     ferrule_depth: float
-    launch_bend: float
+    guide_radius: float
+    brace_pad: float
+    brace_radius: float
+    collar_length: float
+    collar_wall: float
+    collar_split: float
+    collar_ear: float
+    backing: float
+    reader_reserve: Vec
+    reader_mass: float
+    brace_pitch: float
+    rotor_station: float
+    outlet_angles: Vec
+    outlet_depth: Vec
+    stop_foot: float
+    stop_pitch: float
+    loop_clock: Vec
+    loop_bias: Vec
+    loop_lead: Vec
+    loop_ratio: Vec
     flare: float
     bell_radius: float
     bell_depth: float
     bell_inlet: float
-    cup_entry: float
-    bell_od: float
     line_bore: float
     key_seat: float
-    key_load: float
     key_offset: float
     spoke_root: float
-    port_rim: float
-    cup_od: float
-    cup_bore: float
-    cup_depth: float
-    cup_lip: float
-    keeper: float
     knot: tuple[float, float]
     nut_land: float
     nut_depth: float
-    guide_lip: float
     web_eye: float
     palm_eye: float
-    guide_lug: float
     lower_gap: float
     neck: float
-    hub_radius: float
-    clamp_edge: float
     waist: float
     pattern: float
     stand: float
@@ -509,7 +510,6 @@ class Tripod:
     link_od: float
     link_length: float
     link_open: Vec
-    lower_turn: float
     link_mass: float
     pigtail: float
     nipple: tuple[float, float]
@@ -521,13 +521,10 @@ class Tripod:
     root_end: float
     shaft: float
     dog: float
-    turn: float
-    turn_width: float
     wire_density: float
     liner: float
     running: float
     board: Vec
-    pitch_board: float
     board_mass: float
     magnet: tuple[float, float]
     gap: float

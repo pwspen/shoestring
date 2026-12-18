@@ -51,7 +51,7 @@ class BuildTest(unittest.TestCase):
         bodies = model.shape_body.numpy()
         poses = state.body_q.numpy()
         centre = poses[model.body_label.index("hand"), :3] + [
-            arm.ARM.links["hand"].length,
+            arm.ARM.tripod.rotor_station,
             0,
             0,
         ]

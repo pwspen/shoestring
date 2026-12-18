@@ -283,7 +283,45 @@ class Kit:
 
 
 @dataclass(frozen=True)
+class Cardan:
+    hub_od: float
+    hub_height: float
+    boss_od: float
+    flange: float
+    pitch: float
+    hub_mass: float
+    hub_screws: tuple[float, float]
+    diameter: float
+    flat_depth: float
+    lengths: tuple[float, float]
+    masses: tuple[float, float]
+    outer: float
+    length: float
+    socket_depth: float
+    setback: float
+    set_length: float
+    knuckle: float
+    lug_inner: float
+    lug_outer: float
+    lug_radius: float
+    pin: float
+    mass: float
+
+
+@dataclass(frozen=True)
+class WristHardware:
+    ball_od: float
+    ball_bore: float
+    eye_od: float
+    groove_od: float
+    groove_width: float
+    pin_length: float
+
+
+@dataclass(frozen=True)
 class Catalog:
+    wrist: WristHardware
+    cardan: Cardan
     kits: dict[str, Kit]
     extensions: dict[str, Extension]
     idler_spring: SensorSpring

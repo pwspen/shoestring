@@ -2,8 +2,8 @@
 
 from itertools import product
 
-from robot.arm import bowden, catalog, claw, wrist_joint
-from robot.arm.sheet import Hole, Placed, Sheet
+from robot.arm import bowden, catalog, wrist_joint
+from robot.arm.sheet import Hole, Sheet
 from robot.arm.solid import Solid, with_mass
 from robot.arm.spec import SpecError
 
@@ -12,34 +12,15 @@ PORTS = (2, 6, 4)
 
 
 def parked(arm):
-    """Output leads straight ahead for an unloaded change, one metal stop each."""
+    """Output leads on their tangents for an unloaded change, one metal stop each."""
     t = arm.tripod
     d, length = t.nipple
     if not arm.tendon.line < d < t.link_od or not 0 < length < min(
         t.pigtail, t.link_length
     ):
         raise SpecError("cable stop does not fit release")
-    for station, (y, z) in zip(PORTS, bowden.ports(t), strict=True):
-        x = t.anchor + t.plate + t.socket
-        lead = Solid(
-            f"port{station}_cord",
-            "cylinder",
-            (arm.tendon.line / 2, t.pigtail, 0),
-            (x + t.pigtail / 2, y, z),
-            "x",
-            "urethane",
-            0,
-        )
-        yield with_mass(lead, t.wire_density * t.pigtail)
-        yield Solid(
-            f"port{station}_stop",
-            "tube",
-            (d / 2, arm.tendon.line / 2, length),
-            (x + t.pigtail - length / 2, y, z),
-            "x",
-            "steel",
-            arm.materials["steel"].density,
-        )
+    for i, station in enumerate(PORTS):
+        yield from bowden.parked(arm, i, station)
 
 
 def face(t):
@@ -71,41 +52,7 @@ def blank(arm):
 
 def receiver(arm):
     t = arm.tripod
-    b = catalog.load().bearings["625"]
-    alu = arm.materials["aluminium"].density
-    r = t.cross / 2
     x = t.anchor + t.plate
-    w = r + t.web
-    fork = Sheet(
-        "wrist_rib",
-        "",
-        t.web,
-        alu,
-        outline=(
-            (-r, -r),
-            (r, -r),
-            (t.anchor - t.neck, -t.waist),
-            (t.anchor, -w),
-            *wrist_joint.tongue(t, t.anchor, -t.waist, -1, t.plate),
-            *wrist_joint.slot(t, t.anchor, 0, -1),
-            *wrist_joint.tongue(t, t.anchor, t.waist, -1, t.plate),
-            (t.anchor, w),
-            (t.anchor - t.neck, t.waist),
-            (r, r),
-            (-r, r),
-        ),
-        corners=(r, *([0] * 22), r),
-        holes=(
-            Hole((0, 0), b.bore + 2 * t.running),
-            Hole((t.cross, 0), t.web_eye),
-        ),
-    )
-    for sign in (-1, 1):
-        z = sign * (r + t.clearance + t.web / 2)
-        yield claw._profile(
-            f"wrist_rib{sign}", Placed(fork, "XY", z - t.web / 2), "aluminium"
-        )
-        yield from wrist_joint.clamp(arm, f"rib{sign}", (x, 0, z), -1, t.plate)
     bolt = catalog.load().bolts["m3"]
     y, z = pattern(t)[-1].at
     yield from wrist_joint.screw(bolt, "register", (t.anchor, y, z), key_length(t), 1)
@@ -117,9 +64,7 @@ def receiver(arm):
 
 
 def board_height(t):
-    return (
-        t.cross + t.web + t.mcu[2] + catalog.load().bolts["m2"].head[0]
-    ) / 2 + 2 * t.clearance
+    return (catalog.load().cardan.hub_od + t.mcu[2]) / 2 + t.clearance
 
 
 def key_length(t):

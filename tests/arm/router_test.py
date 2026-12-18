@@ -9,7 +9,17 @@ from tempfile import TemporaryDirectory
 import numpy as np
 from manifold3d import Manifold
 
-from robot.arm import bowden, fairlead, routing, spec, tripod, wrist_study
+from robot.arm import (
+    bowden,
+    catalog,
+    fairlead,
+    idler_support,
+    routing,
+    spec,
+    swivel,
+    tripod,
+    wrist_study,
+)
 
 
 class RouterTest(unittest.TestCase):
@@ -24,24 +34,39 @@ class RouterTest(unittest.TestCase):
             wrist_study.print_samples(self.screen, Path(folder))
             self.assertEqual(
                 {p.stem for p in Path(folder).glob("*.stl")},
-                {"cartridge", "sheave", "fairlead", "cup"},
+                {
+                    "collar",
+                    "stop0",
+                    "stop1",
+                    "stop2",
+                },
             )
 
-    def test_plug_is_trapped_by_tube_and_both_ears(self):
-        fork = self.screen.fork
-        cartridge = fork["wrist_cartridge"]
-        self.assertEqual(len(cartridge.decompose()), 1)
-        shift = 2 * self.t.running
-        for key, dx in (("tube", -shift), ("yoke_yoke+", shift), ("yoke_yoke-", shift)):
-            self.assertLess((cartridge ^ fork[key]).volume(), 1e-12, key)
+    def test_metal_cap_stack(self):
+        fixed = self.screen.fork
+        self.assertFalse(any(k.startswith(("yoke_", "pitch_race")) for k in fixed))
+        for key, seat in (
+            ("wrist_seat", "tube"),
+            ("wrist_cartridge", "wrist_seat"),
+            ("wrist_hub", "wrist_cartridge"),
+        ):
+            m, n = fixed[key], fixed[seat]
+            self.assertLess((m ^ n).volume(), 1e-12)
             self.assertGreater(
-                (cartridge.translate((dx, 0, 0)) ^ fork[key]).volume(), 1e-10, key
+                (m.translate((-self.t.running, 0, 0)) ^ n).volume(), 1e-10
             )
+        collar = fixed["wrist_collar"]
+        self.assertEqual(len(collar.decompose()), 1)
+        self.assertAlmostEqual(
+            collar.min_gap(fixed["tube"], self.t.clearance),
+            self.t.running,
+            delta=0.000025,
+        )
 
-    def test_tilted_bore_needs_shorter_rear_barrel(self):
-        bad = replace(self.arm, tripod=replace(self.t, bell_inlet=self.t.bell_depth))
+    def test_tilted_bore_needs_wall_stock(self):
+        bad = replace(self.arm, tripod=replace(self.t, bell_inlet=self.t.bell_radius))
         with self.assertRaisesRegex(spec.SpecError, "rim"):
-            list(fairlead.trumpet(bad, 0, tripod.eyes(bad)[0]))
+            fairlead.bell(bad, tripod.eyes(bad)[0])
 
     def test_pulley_contact_and_clocking(self):
         fork = self.screen.fork
@@ -64,39 +89,65 @@ class RouterTest(unittest.TestCase):
             self.assertLess(feed.min_gap(wheel, self.t.clearance), self.t.running)
             self.assertLess((feed ^ wheel).volume(), 1e-12)
             self.assertGreater(wheel.min_gap(pin, self.t.clearance), self.t.running / 2)
-            # A wrongly clocked trumpet cannot pass the D-shaped sheet opening.
-            centre = np.array([-self.t.guide, *tripod.eyes(self.arm)[i]])
-            exit = fork[f"wrist_exit{i}"]
-            wrong = exit.translate(-centre).rotate((180, 0, 0)).translate(centre)
-            self.assertGreater((wrong ^ fork["line_guide"]).volume(), 1e-11)
+            self.assertEqual(len(fork[f"wrist_exit{i}"].decompose()), 1)
+            np.testing.assert_allclose(path[-1], tripod.route(self.arm, 0, 0).start[i])
+            self.assertLess((feed ^ fork[f"wrist_exit{i}"]).volume(), 1e-12)
 
-    def test_stopper_loads_through_inner_lobe_and_seats_at_outer_lobe(self):
+    def test_cheeks_share_bend_pattern_and_capture_eye(self):
+        t = self.t
+        blank = idler_support.flat(self.arm)
+        self.assertEqual(len(blank.bends), 1)
+        self.assertEqual(len(blank.holes), 2)
+        self.assertGreater(blank.area, 0)
+        fork = self.screen.fork
+        for i, point in enumerate(tripod.eyes(self.arm)):
+            eye = fork[f"wrist_exit{i}"]
+            direction = fairlead.direction(t, point)
+            radial = np.array([0, *point]) / t.radius
+            pin = fork[f"wrist_axle{i}"]
+            for sign in (-1, 1):
+                cheek = fork[f"wrist_cheek{i}_{sign}"]
+                self.assertEqual(len(cheek.decompose()), 1)
+                self.assertLess(
+                    abs(cheek.volume() / blank.area / t.pulley_wall - 1), 0.02
+                )
+                self.assertGreater(
+                    (pin.translate(t.running * radial) ^ cheek).volume(), 1e-12
+                )
+                for v in (
+                    direction,
+                    -direction,
+                    radial,
+                    -radial,
+                    sign * np.cross([1, 0, 0], radial),
+                ):
+                    self.assertGreater(
+                        (eye.translate(t.clearance * v) ^ cheek).volume(), 1e-12
+                    )
+        for s in self.screen.bodies["forearm"]:
+            if s.name.startswith(("wrist_cheek", "wrist_wheel", "wrist_exit")):
+                self.assertFalse(s.printed)
+                self.assertIn(s.material, ("aluminium", "alumina", "acetal"))
+
+    def test_bead_seats_and_slot_clears_tilted_cord(self):
         palm = self.screen.palm
         t = self.t
+        stock = catalog.load().wrist
+        plate = palm["anchor"]
+        self.assertGreater(stock.ball_od, t.key_seat)
         for i, point in enumerate(tripod.eyes(self.arm)):
-            cup = palm[f"terminal{i}"]
+            ball = palm[f"terminal{i}"]
             knot = palm[f"knot{i}"]
-            plate = palm["anchor"]
             self.assertGreater(
-                (cup.translate((-t.running, 0, 0)) ^ plate).volume(), 1e-11
+                (ball.translate((-t.running, 0, 0)) ^ plate).volume(), 1e-12
             )
             self.assertGreater(
-                (knot.translate((-t.running, 0, 0)) ^ cup).volume(), 1e-11
+                (knot.translate((-t.running, 0, 0)) ^ ball).volume(), 1e-12
             )
-            self.assertGreater(
-                (palm[f"keeper{i}"].translate((t.running, 0, 0)) ^ plate).volume(),
-                1e-11,
-            )
-            # The keeper is fitted after passing the cup and sliding bare cord.
-            offset = -t.key_offset * np.array(point) / t.radius
-            for x in np.linspace(-t.key_load, t.key_load, 9):
-                for part in (cup, knot):
-                    self.assertLess(
-                        (part.translate((x, *offset)) ^ plate).volume(), 1e-12
-                    )
             wire = Manifold.cylinder(t.plate, self.arm.tendon.line / 2).rotate(
                 (0, 90, 0)
             )
+            offset = -t.key_offset * np.array(point) / t.radius
             for f in np.linspace(0, 1, 21):
                 self.assertLess(
                     (
@@ -104,9 +155,32 @@ class RouterTest(unittest.TestCase):
                     ).volume(),
                     1e-12,
                 )
-        bad = replace(self.arm, tripod=replace(t, knot=(t.cup_od, t.knot[1])))
+        for az in range(0, 360, 15):
+            p, d = wrist_study.pose(t.tilt, az)
+            _, moved, _, lines, _ = self.screen.geometry(p, d)
+            for i, line in enumerate(lines[:3]):
+                self.assertGreater(line.min_gap(moved["anchor"], t.rim), t.clearance)
+                self.assertLess(
+                    (moved[f"terminal{i}"] ^ moved["anchor"]).volume(), 1e-12
+                )
+                self.assertLess((moved[f"knot{i}"] ^ moved["anchor"]).volume(), 1e-12)
+        bad = replace(self.arm, tripod=replace(t, knot=(stock.ball_bore, t.knot[1])))
         with self.assertRaisesRegex(spec.SpecError, "stopper"):
             tripod.assembly(bad)
+        with self.assertRaisesRegex(spec.SpecError, "bridge"):
+            fairlead.rise(replace(t, key_seat=stock.ball_od))
+
+    def test_swivel_can_lose_steering_or_torque(self):
+        poses = [wrist_study.pose(self.t.tilt, az) for az in range(360)]
+        rows = list(swivel.sweep(self.arm, poses, [self.t.radius, 0.056], [0]))
+        self.assertEqual(len(rows), 4)
+        for rear, radius, _, flip, wrap, disk in rows:
+            self.assertEqual(flip, radius == self.t.radius)
+            if rear == max(catalog.load().cardan.lengths):
+                self.assertLess(disk, self.t.test_torque)
+            elif not flip:
+                self.assertLess(wrap, 5)
+                self.assertAlmostEqual(disk, 0.255, delta=0.002)
 
     def test_diagonal_tangency_and_housing_stops(self):
         # Diagonals where one return bend approaches the limit.
@@ -125,13 +199,13 @@ class RouterTest(unittest.TestCase):
             loop = bowden.loop(self.arm, p, d)
             np.testing.assert_allclose(loop.start[:, 1:], routing.outlets(self.arm)[3:])
             np.testing.assert_allclose(
-                loop.first * loop.launch + loop.second * loop.radius,
+                loop.length,
                 self.t.housing,
                 atol=1e-7,
             )
             np.testing.assert_allclose(
                 loop.paths()[:, -1] @ bowden.rotation(p, d),
-                bowden.seats(self.t),
+                bowden.seats(self.arm),
                 atol=1e-8,
             )
             self.assertGreater(routing.idler_turn(self.arm), math.radians(self.t.flare))

@@ -78,7 +78,7 @@ thin_nut = 0.0012
 washer = [0.005, 0.0003]
 clearance = 0.0024
 tap_drill = 0.0016
-lengths = [0.006]
+lengths = [0.006, 0.008, 0.014]
 mass_per_metre = 0.0247 # estimates
 head_mass = 0.00014
 
@@ -459,3 +459,40 @@ sensor = 8 # board and magnet
 liner = 2
 adhesive = 2 # allocated per assembly
 print_kg = 24 # filament only
+
+# Trial only. Pololu #1999 drawing and STEP (pitch radius 9.525 in STEP).
+# goBILDA stainless D shafts 2101-0006-0050 and -0020, supplied flat.
+# Trial stock envelopes only. Confirm actual parts before releasing profiles.
+[wrist]
+ball_od = 0.008
+ball_bore = 0.003
+eye_od = 0.010
+groove_od = 0.0075
+groove_width = 0.0034
+pin_length = 0.008
+
+[cardan]
+hub_od = 0.0254
+hub_height = 0.0092
+boss_od = 0.012
+flange = 0.005
+pitch = 0.009525
+hub_mass = 0.0068
+hub_screws = [0.010, 0.003] # effective envelopes, verify included screws
+diameter = 0.006
+flat_depth = 0.0005
+lengths = [0.050, 0.020]
+masses = [0.011, 0.0042]
+# Yeebyee listing only specifies D11 L23, 6 mm bores and M4 screws.
+# Internal geometry, thread positions, insertion stops and mass are estimates.
+outer = 0.011
+length = 0.023
+socket_depth = 0.0055
+setback = 0.00275
+set_length = 0.003
+knuckle = 0.0054
+lug_inner = 0.0031
+lug_outer = 0.0048
+lug_radius = 0.0018
+pin = 0.0024
+mass = 0.011

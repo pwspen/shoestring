@@ -137,7 +137,7 @@ class ModelTest(unittest.TestCase):
                 )
                 self.assertAlmostEqual(
                     face.max(),
-                    ARM.links["hand"].length + ARM.links["jaw"].length,
+                    ARM.tripod.rotor_station + ARM.links["jaw"].length,
                     places=6,
                 )
             tip = point(poses[jaw], np.array(ARM.claw_tip)) - poses[hand, :3]
@@ -187,7 +187,14 @@ class ModelTest(unittest.TestCase):
         state = model.state()
         newton.eval_fk(model, model.joint_q, model.joint_qd, state)
         jaw = state.body_q.numpy()[model.body_label.index("thumb")][:3]
-        self.assertAlmostEqual(jaw[0], ARM.reach - ARM.claw_tip[0], places=3)
+        self.assertAlmostEqual(
+            jaw[0],
+            ARM.reach
+            - ARM.links["hand"].length
+            - ARM.claw_tip[0]
+            + ARM.tripod.rotor_station,
+            places=3,
+        )
         self.assertAlmostEqual(
             jaw[2],
             ARM.arm.shoulder_height

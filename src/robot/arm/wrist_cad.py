@@ -11,7 +11,7 @@ from dataclasses import replace
 
 import numpy as np
 
-from robot.arm import bowden, cad, claw, routing, sheet, tool, tripod
+from robot.arm import bowden, cad, claw, fairlead, routing, sheet, tool, tripod
 
 
 def inspection(arm, solid):
@@ -44,8 +44,8 @@ def inspection(arm, solid):
     if solid.name.startswith("wrist_cord"):
         return replace(
             solid,
-            at=(end - (length + t.pilot) / 2, *solid.at[1:]),
-            size=(solid.size[0], length - t.pilot, 0),
+            at=(end - (length) / 2, *solid.at[1:]),
+            size=(solid.size[0], length, 0),
         )
     return solid
 
@@ -78,15 +78,23 @@ def script(screen):
             steps.extend(cad._solid_steps(name, s, origin))
             volume += s.volume
 
-    def pipe(name, material, diameter, normal, segments, length):
+    def pipe(
+        name, material, diameter, normal, segments, length, origin=None, tangent=None
+    ):
         nonlocal volume
         add(name, material)
         sketch = name + " path"
+        origin = np.zeros(3) if origin is None else origin
+        tangent = np.array([1.0, 0, 0]) if tangent is None else tangent
         steps.append(
             {
                 "command": "sketch.create",
                 "params": {
-                    "plane": {"x_dir": [1, 0, 0], "y_dir": normal.tolist()},
+                    "plane": {
+                        "origin": cad._mm(origin),
+                        "x_dir": tangent.tolist(),
+                        "y_dir": normal.tolist(),
+                    },
                     "name": sketch,
                 },
             }
@@ -94,7 +102,10 @@ def script(screen):
 
         def point(v):
             # Keep tangent continuity at the two arc junctions.
-            return [round(q * cad.MM, 8) for q in (v[0], v @ normal)]
+            return [
+                round(q * cad.MM, 8)
+                for q in ((v - origin) @ tangent, (v - origin) @ normal)
+            ]
 
         ids = []
         arcs = lines = 0
@@ -131,23 +142,38 @@ def script(screen):
 
     loops = bowden.loop(arm, 0, 0)
     labels = tripod.DIGITS if screen.digits else tuple(f"Port {k}" for k in tool.PORTS)
-    for digit, normal, path in zip(labels, loops.radial, loops.paths(5), strict=True):
-        pipe(
-            digit + " housing",
-            "belt",
-            t.housing_od,
-            normal,
-            [[path[0] - [t.ferrule_depth, 0, 0], path[0]], path[:3], path[2:]],
-            t.housing + t.ferrule_depth,
-        )
+    # Each circular segment has its own plane. Sweep from both ferrules
+    # towards the tangent joins so the straight insertion can share a sketch.
+    for j, arc in enumerate(loops.arcs):
+        for i, (digit, path) in enumerate(zip(labels, arc.points(2), strict=True)):
+            segments = [path]
+            length = arc.radius[i, 0] * arc.turn[i, 0]
+            if j in (0, 3):
+                segments.insert(
+                    0, [path[0] - arc.tangent[i] * t.ferrule_depth, path[0]]
+                )
+                length += t.ferrule_depth
+            pipe(
+                f"{digit} housing {j + 1}",
+                "belt",
+                t.housing_od,
+                arc.normal[i],
+                segments,
+                length,
+                path[0],
+                arc.tangent[i],
+            )
     leads = routing.fan(arm)
-    paths = tripod.route(arm, 0, 0).paths(t.cord_bend)
-    for name, lead, path in zip(tripod.CHANNELS[::2], leads[:3], paths, strict=True):
+    route = tripod.route(arm, 0, 0)
+    paths = route.paths(t.cord_bend)
+    for name, lead, path, direction in zip(
+        tripod.CHANNELS[::2], leads[:3], paths, route.v, strict=True
+    ):
         radial = lead[0].copy()
         radial[0] = 0
         radial /= np.linalg.norm(radial)
-        # The last cup turn is under 0.1 degree at neutral.
-        end = path[-1] + [t.plate + t.cup_lip, 0, 0]
+        # The neutral eye and bead lie in the same radial plane.
+        end = path[-1] + fairlead.land() * direction
         length = np.linalg.norm(
             np.diff(np.vstack((lead, path[1:], end)), axis=0), axis=1
         ).sum()
@@ -158,15 +184,17 @@ def script(screen):
             radial,
             [
                 lead[:2],
-                lead[[1, 7, 13]],
-                lead[13:15],
-                lead[[14, 20, 26]],
+                lead[[1, 13, 25]],
+                lead[25:27],
+                lead[[26, 32, 38]],
                 path[[0, 6, 12]],
                 [path[12], end],
             ],
             length,
         )
     leads = leads[3:]
+    for mouth, axis in zip(loops.end, loops.outlet, strict=True):
+        leads.append([mouth + t.ferrule_depth * axis, mouth + t.socket * axis])
     if screen.digits:
         leads.extend(routing.tails(arm))
     for i, path in enumerate(leads):
@@ -212,22 +240,15 @@ def script(screen):
         volume += math.pi * (t.link_od / 2) ** 2 * t.link_length
     for key, names in bodies.items():
         material = arm.materials[key]
-        label = ("Routed tool " if screen.digits else "Routed wrist ") + key
-        steps.extend(
-            [
-                {
-                    "command": "material.create",
-                    "params": {
-                        "name": label,
-                        "color": material.color,
-                        "density_g_cm3": material.density / 1000,
-                    },
-                },
-                {
-                    "command": "material.assign",
-                    "params": {"material": label, "bodies": names},
-                },
-            ]
+        label = ("Forkless tool " if screen.digits else "Forkless wrist ") + key
+        # A standalone inspection can run even with a full desktop material
+        # library. Flexible pipes duplicate mass already assigned at the seats,
+        # so physical properties belong to the articulated arm export.
+        steps.append(
+            {
+                "command": "appearance.assign",
+                "params": {"name": label, "color": material.color, "bodies": names},
+            }
         )
     return {
         "commands": steps,

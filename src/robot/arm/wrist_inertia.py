@@ -48,9 +48,25 @@ def measure(screen, angles):
     return out
 
 
-# Last integrated hand, b0bf7a4, same axes and poses.
+# Printed exits and cups, 4254133. Same axes, poses and scope.
 REFERENCE = {
-    "pinch": (0.354292599, 0.074735452, 0.000271119, 0.000296482, 0.000296037),
-    "open": (0.354073814, 0.074615784, 0.000293043, 0.000274623, 0.000296101),
-    "tilt": (0.353050034, 0.074265697, 0.000342227, 0.000252353, 0.000296037),
+    "pinch": (0.318708027, 0.069221657, 0.000166582, 0.000247110, 0.000248635),
+    "open": (0.318602366, 0.069163751, 0.000183452, 0.000236329, 0.000254724),
+    "tilt": (0.317515598, 0.068789745, 0.000214512, 0.000212973, 0.000248635),
 }
+
+
+def upstream(screen):
+    """Unchanged structure, roll drive and bank at the same zero fold and roll."""
+    from robot.arm import metrics
+
+    frames = metrics.Assembly(screen.arm).motions(0, 0)
+    other = np.zeros(len(AXES))
+    for name, solids in screen.bodies.items():
+        if name in ("hand", "carrier", *screen.digits):
+            continue
+        if name == "forearm":
+            solids = [s for s in solids if s.name not in screen.fork]
+        tensor, _ = metrics.contribution(frames[name], parts.mass_properties(solids))
+        other[:3] += np.diag(tensor)[1:4]
+    return other

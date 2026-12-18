@@ -60,8 +60,8 @@ class SizingTest(unittest.TestCase):
         self.assertAlmostEqual(
             rate / sizing.requirement(bare, old_lift)[0], lift.x / old_lift.x
         )
-        self.assertAlmostEqual(old_crank.ideal_phase, 30.78, delta=0.01)
-        self.assertAlmostEqual(crank.ideal_phase, 69.50, delta=0.01)
+        self.assertAlmostEqual(old_crank.ideal_phase, 30.74, delta=0.01)
+        self.assertAlmostEqual(crank.ideal_phase, 69.44, delta=0.01)
         self.assertLess(sizing.requirement(ARM, crank)[-1], 0)
 
     def test_no_fit_for_impossible_clearance_or_stalled_screw(self):

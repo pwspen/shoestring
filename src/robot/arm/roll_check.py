@@ -143,7 +143,13 @@ def comparison(arm: Arm):
     p, d = c.roll_budget, c.inner_drive
     common = (
         p["servo"]
-        + 2 * (p["plate"] + p["bearing626"] + p["bearing6708"] + p["wrap"])
+        + 2
+        * (
+            p["plate"]
+            + p["bearing" + c.roll.shaft_bearing]
+            + p["bearing" + c.roll.journal_bearing]
+            + p["wrap"]
+        )
         + p["shaft"]
         + p["coupling"]
         + p["sensor"]
@@ -186,7 +192,7 @@ def report(arm: Arm):
     k = arm.arm.series_stiffness * j.ratio**2
     torque = k * math.radians(arm.arm.roll_stop)
     pull = 2 * g.pretension
-    width = c.bearings["626"].width
+    width = c.bearings[c.roll.shaft_bearing].width
     over = g.belt_x - m.shaft_start - 1.5 * width
     reaction = pull * (1 + over / width)
     bending = 32 * pull * over / (math.pi * c.roll.pinion_bore**3)
@@ -238,8 +244,8 @@ def report(arm: Arm):
             f"At rated torque the span difference is {m.span_force:.1f} N. At {g.pretension:g} N initial tension the slack side retains {g.pretension - m.span_force / 2:.1f} N. Stall needs {m.overload:.1f} N difference and exceeds the taut-belt model. Verify tension and limit current.",
             f"The spring limit needs {peak_force:.0f} N span difference. Keeping both spans taut would require over {peak_force / 2:.0f} N initial tension per side, with at least {reaction * peak_force / pull:.0f} N near bearing reaction in the parallel-span estimate. Do not raise preload on this basis.",
             f"Shaft coupling engagement {hub_length * 1000:.2f} mm. A full cylindrical bond alone would need {shaft_bond / 1e6:.1f} MPa average shear at servo stall. Qualify a torque-only coupling before use.",
-            f"Two 626s at {width * 1000:g} mm spacing, {over * 1000:.1f} mm overhang. At {pull:g} N radial load, near reaction ≤{reaction:.0f} N and shaft bending ≤{bending / 1e6:.0f} MPa. Four clamp screws need ≥{pull / (4 * g.friction):.0f} N each for sliding alone at μ={g.friction:g}. Check creep, moments and thread pullout.",
-            f"A 1 kg tip load {g.load_reach * 1000:g} mm beyond wrist adds {payload:.2f} N·m. Including belt load gives about {rear:.0f} N at the rear 6708 before self-weight and impact.",
+            f"Two {c.roll.shaft_bearing}s at {width * 1000:g} mm spacing, {over * 1000:.1f} mm overhang. At {pull:g} N radial load, near reaction ≤{reaction:.0f} N and shaft bending ≤{bending / 1e6:.0f} MPa. Four clamp screws need ≥{pull / (4 * g.friction):.0f} N each for sliding alone at μ={g.friction:g}. Check creep, moments and thread pullout.",
+            f"A 1 kg tip load {g.load_reach * 1000:g} mm beyond wrist adds {payload:.2f} N·m. Including belt load gives about {rear:.0f} N at the rear {c.roll.journal_bearing} before self-weight and impact.",
             "",
             "## Spring and reader",
             "",

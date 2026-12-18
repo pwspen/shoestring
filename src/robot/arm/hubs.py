@@ -1073,8 +1073,9 @@ def _roll_mount(arm: Arm, L: Layout, rear: bool) -> Sheet:
     )
     if arm.rear.active:
         holes = (Hole((0, 0), c.bearings[RING_BEARING].outer, "seat", "6808 envelope"),)
+    journal = c.roll.journal_bearing
+    race = c.bearings[journal]
     if arm.hollow:
-        race = c.bearings["6708"]
         if race.bore <= 2 * L.outer or race.outer + 0.002 > 2 * min(w, b) + 1e-9:
             raise SpecError("thin roll bearing needs a journal and plate land")
         holes = (
@@ -1082,7 +1083,7 @@ def _roll_mount(arm: Arm, L: Layout, rear: bool) -> Sheet:
                 (0, 0),
                 race.outer,
                 "clearance",
-                "6708 laser opening HOLD fit and retention",
+                f"{journal} laser opening HOLD fit and retention",
             ),
         )
     # The through-tube drive puts the case between the two bearings.
@@ -1094,7 +1095,7 @@ def _roll_mount(arm: Arm, L: Layout, rear: bool) -> Sheet:
                 (0, 0),
                 race.outer,
                 "seat",
-                "finish 6708 housing HOLD",
+                f"finish {journal} housing HOLD",
                 race.outer - arm.compact.pilot,
             ),
         )
@@ -1132,7 +1133,7 @@ def _roll_mount(arm: Arm, L: Layout, rear: bool) -> Sheet:
             (-w, -a),
         ),
         holes=holes,
-        note="HOLD match finish Ø50 H7, check lands and bond"
+        note=f"HOLD match finish Ø{race.outer * 1000:g} H7, check lands and bond"
         if arm.inner_drive
         else "HOLD through-cuts only, verify bearing fit and retention"
         if arm.hollow
@@ -1145,7 +1146,8 @@ def _roll_jackshaft(
 ) -> None:
     """Belt plane through the tooth face. Both hubs point away from the servo."""
     c = cat.load()
-    r, bearing = c.roll, c.bearings["626"]
+    r = c.roll
+    bearing = c.bearings[r.shaft_bearing]
     bore = r.pinion_bore / 2
     face = x - r.pinion_face / 2
     end = face - r.hub_depth
@@ -1212,7 +1214,7 @@ def _roll_jackshaft(
         solids.append(
             with_mass(
                 Solid(
-                    f"roll_626_{i}",
+                    f"roll_bearing{i}",
                     "tube",
                     (bearing.outer / 2, bore, bearing.width),
                     (start + (i + 0.5) * bearing.width, 0, z),
@@ -1231,11 +1233,15 @@ def _roll_jackshaft(
                 f"Ø{2 * bore * 1000:g} mm finished bore",
             ),
             Fastener(
-                f"Ground steel jackshaft Ø{2 * bore * 1000:g} × {r.jackshaft * 1000:g} mm HOLD",
+                f"Ø{2 * bore * 1000:g} g6 × {r.jackshaft * 1000:g} ground steel shaft",
                 1,
-                "cut to coupling fit",
+                "roll HOLD, cut to coupling fit from the elbow shaft's bar",
             ),
-            Item("bearing 626 HOLD", 2, "outboard carrier and retention pending"),
+            Item(
+                f"bearing {r.shaft_bearing}",
+                2,
+                "roll HOLD, outboard carrier and retention pending",
+            ),
             Fastener(
                 f"C047 matching horn and Ø{2 * bore * 1000:g} mm shaft coupling HOLD",
                 1,
@@ -1397,7 +1403,7 @@ def _roll_fixed(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> 
             )
         )
         if arm.rear.active or arm.hollow:
-            race = c.bearings["6708" if arm.hollow else RING_BEARING]
+            race = c.bearings[c.roll.journal_bearing if arm.hollow else RING_BEARING]
             ring = Solid(
                 f"roll_race{i}",
                 "tube",
@@ -1532,7 +1538,8 @@ def _rear_rotor(arm: Arm, L: Layout) -> list[Solid]:
 def _hollow_rotor(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]):
     """Wrapped shim stock at the bearings, provisionally printed drive carrier."""
     c = cat.load()
-    race, stock = c.bearings["6708"], c.roll
+    stock = c.roll
+    race = c.bearings[stock.journal_bearing]
     for i, x in enumerate(L.axle_x):
         solids.append(
             Solid(
@@ -1590,7 +1597,7 @@ def _hollow_rotor(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]):
             Fastener(
                 f"wrapped steel shim {(race.bore / 2 - L.outer) * 1000:g} × {race.width * 1000:g} mm HOLD",
                 2,
-                "tube to 6708, verify shim stock, seam, bonding and retention",
+                f"tube to {stock.journal_bearing}, verify shim stock, seam, bonding and retention",
             ),
             Item(
                 f"annular {round(math.tau * pitch / stock.belt[0])}T pulley HOLD",
@@ -2643,8 +2650,16 @@ def stationary(arm: Arm) -> list[Solid]:
 
 
 def balance_items(arm: Arm) -> list[Item]:
-    b = arm.balance
-    d = cat.load().adjuster
+    """Frame hardware. Socket heads from the kit, sized on the modelled
+    stacks, so that the rows merge with the arm's. Only the guide ties and
+    the shared return axle wait for the guide brackets."""
+    b, c, L = arm.balance, cat.load(), layout(arm)
+    d, m3, m4 = c.adjuster, c.bolts["m3"], c.bolts["m4"]
+    angle = c.sheets[arm.frame.angle_sheet].thickness
+    web = c.sheets[arm.arm.web_sheet].thickness
+    foot = cat.pick(m3.lengths, L.t + 0.6 * d.flange_depth)
+    if foot >= L.t + d.flange_depth:
+        raise SpecError("stepper foot screws bottom out in the flange")
     out = [
         Item(
             f"TR8×8 × {b.screw_length * 1000:g} mm with stepper, thrust bearing, nut and positive lock",
@@ -2657,8 +2672,7 @@ def balance_items(arm: Arm) -> list[Item]:
             "slides",
         ),
         Item(f"Ø{b.pulley * 2000:g} pitch pulley", 4, "return and slides"),
-        Fastener("M4 moving sheave axle TBD", 2, "slides", pending=True),
-        Fastener("M3 socket head TBD", 8, "deck stepper feet", pending=True),
+        bolt_item("m3", foot, 8, "deck stepper feet, verify flange thread depth"),
         Fastener(
             "M3 low head TBD", 8, "moving cheeks, verify rear clearance", pending=True
         ),
@@ -2669,21 +2683,27 @@ def balance_items(arm: Arm) -> list[Item]:
             "allow measured spring trim and extra line for terminations",
         ),
         Fastener(
-            "M4 axle, nuts and spacing sleeves TBD",
+            "M4 axle, nuts and spacing sleeves HOLD",
             3,
-            "web guide ties and shared return",
+            "web guide ties and shared return, await the guide brackets",
             pending=True,
         ),
-        Fastener(
-            "M3 washer", round(6 * b.washer / cat.load().bolts["m3"].washer[1]), "deck"
-        ),
+        Fastener("M3 washer", round(6 * b.washer / m3.washer[1]), "deck"),
     ]
-    for style, qty, where in (
-        ("low head", 4, "web angle bases, verify underside sweep"),
-        ("socket head", 2, "web ties"),
+    # Through-bolts with a nyloc and at least one pitch proud of it. The
+    # rear angle feet hang under the deck, so their tips sweep over the
+    # ground plate with the pan.
+    for stack, qty, where in (
+        (angle + L.t, 2, "rear angle feet"),
+        (angle + L.tb + L.t, 2, "brace angle feet through the U floor"),
+        (2 * (angle + web), 2, "web ties between the angle rises"),
+        (angle + d.guide_width, 2, "moving sheave axles HOLD, check the cantilever"),
     ):
-        out.append(Fastener(f"M4 {style} TBD", qty, where, pending=True))
-        out.append(Fastener("nut m4 nyloc", qty, where + " HOLD"))
+        length = cat.pick(m4.lengths, stack + m4.nyloc + m4.pitch)
+        if length - stack >= L.base_z - L.t:
+            raise SpecError("balance frame bolt reaches the ground plate")
+        out.append(bolt_item("m4", length, qty, where))
+        out.append(Fastener("nut m4 nyloc", qty, where))
     for name, p in (("lift", b.lift), ("crank", b.crank)):
         out.extend(
             [

@@ -49,7 +49,11 @@ class RollTest(unittest.TestCase):
             shaft = fork["fork_roll_jackshaft"]
             self.assertEqual(shaft.size[0], fork["fork_roll_pinion"].size[1])
             for i in range(2):
-                self.assertEqual(shaft.size[0], fork[f"fork_roll_626_{i}"].size[1])
+                self.assertEqual(shaft.size[0], fork[f"fork_roll_bearing{i}"].size[1])
+            self.assertEqual(
+                fork["fork_roll_bearing0"].size[0],
+                catalog.load().bearings["688"].outer / 2,
+            )
             driven = next(s for s in bodies["forearm"] if s.name == "socket_driven")
             self.assertAlmostEqual(driven.at[0], fork["fork_roll_pinion"].at[0])
             self.assertAlmostEqual(
@@ -58,7 +62,7 @@ class RollTest(unittest.TestCase):
                 else 2 * driven.size[1],
                 stock.driven_bore
                 if design.arm.roll_stub
-                else catalog.load().bearings["6708"].bore,
+                else catalog.load().bearings[stock.journal_bearing].bore,
             )
 
     def test_cartridge_is_inside_the_ears(self):

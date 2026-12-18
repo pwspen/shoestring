@@ -110,7 +110,13 @@ pan bearing is assumed. Verify the added overturning load on the pan drive.
   Motors have provisional 42×42×48 mm envelopes and a 31 mm rear pattern.
   Verify actual guide shoe, nut and stepper interfaces before cutting.
   The cheek assumes 18 mm horizontal M3 pairs, a 12 mm wide sliding assembly
-  and Ø20 pitch sheaves with M4 axles. Those are targets, not sourced parts.
+  and Ø20 pitch sheaves on M4 × 20 socket head axles with nylocs. A Ø20
+  sheave cannot house a 625 (16 mm OD), so the sheaves stay on plain bolts.
+  The deck, angle and web bolts are kit socket heads sized on the modelled
+  stacks: M3 × 10 stepper feet (estimated 4.5 mm flange thread), M4 × 16
+  rear angle feet, M4 × 20 brace feet, web ties and sheave axles. Only the
+  two guide ties and the shared return axle wait for the guide brackets.
+  Those are targets, not sourced parts.
   Check the cantilever axle and guide moment at peak pull and the fastener
   heads behind the moving cheeks. The adjusters need thrust bearings,
   positive locking against backdrive, end switches and travel stops.

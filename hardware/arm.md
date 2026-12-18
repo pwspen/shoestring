@@ -178,7 +178,7 @@ files, the bill of materials, the simulator and the tools' figures.
 
 Standard stock: 1.5 × 0.035 in 6061 tube, 5/16 × 0.065 in 6061-T6 tube for
 the elbow rods, 2 mm UHMWPE, 625 and 688 bearings (one 16 mm seat) plus one
-6808, two 626s and two 6708s, M3 and M4 socket screws, shoulder bolts
+6808 and two 6708s, M3 and M4 socket screws, shoulder bolts
 with 5 and 6 mm shoulders, aluminium spacers and M6 hex standoffs
 with countersunk M6 screws, M6 fork through-bolts pending verification,
 POS6 steel male ends in both hands, 1/4 in 6061-T6 sheet for flat parts,
@@ -283,7 +283,7 @@ The 625 and 688 share a seat. Two thin bearings support the rolling tube. Verify
 
 | Part | Where |
 |---|---|
-| **688** (8×16×5) on 8 mm shafts | one unflanged bearing per fork ear, fit on hold |
+| **688** (8×16×5) on 8 mm shafts | one unflanged bearing per fork ear, fit on hold, and two on the roll jackshaft, cut from the same Ø8 g6 bar |
 | **6708** (40×50×6) | two on external journals, see [roll](roll.md) |
 | **625 / F625** (5×16×5) on 5 mm shoulder bolts (M4 thread) | wrist pitch, pinions, roll idlers, gripper jaws and pulley, tensioners |
 | **6808** (40×52×7), the one exception | the +y crank ring on the lift hub's disc journal |

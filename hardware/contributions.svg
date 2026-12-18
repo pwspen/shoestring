@@ -16,15 +16,15 @@
 <text x="20" y="370" fill="#5356bd" font-weight="700">Shoulder · 0.950 kg·m²</text>
 <text x="20" y="393">forearm / Actuator bank</text><rect x="282" y="383" width="138" height="10" fill="#e2e8ef"/><rect x="282" y="383" width="26.29" height="10" fill="#5356bd"/><text x="474" y="393" text-anchor="end">19.0%</text>
 <text x="20" y="416">forearm / tube</text><rect x="282" y="406" width="138" height="10" fill="#e2e8ef"/><rect x="282" y="406" width="14.19" height="10" fill="#5356bd"/><text x="474" y="416" text-anchor="end">10.3%</text>
-<text x="20" y="439">hand / housing</text><rect x="282" y="429" width="138" height="10" fill="#e2e8ef"/><rect x="282" y="429" width="10.06" height="10" fill="#5356bd"/><text x="474" y="439" text-anchor="end">7.3%</text>
+<text x="20" y="439">hand / housing</text><rect x="282" y="429" width="138" height="10" fill="#e2e8ef"/><rect x="282" y="429" width="10.07" height="10" fill="#5356bd"/><text x="474" y="439" text-anchor="end">7.3%</text>
 <text x="20" y="462">forearm / yoke yoke+</text><rect x="282" y="452" width="138" height="10" fill="#e2e8ef"/><rect x="282" y="452" width="8.40" height="10" fill="#5356bd"/><text x="474" y="462" text-anchor="end">6.1%</text>
 <text x="20" y="485">forearm / yoke yoke-</text><rect x="282" y="475" width="138" height="10" fill="#e2e8ef"/><rect x="282" y="475" width="8.40" height="10" fill="#5356bd"/><text x="474" y="485" text-anchor="end">6.1%</text>
 <text x="20" y="524" fill="#5356bd" font-weight="700">Elbow · 0.128 kg·m²</text>
-<text x="20" y="547">forearm / Actuator bank</text><rect x="282" y="537" width="138" height="10" fill="#e2e8ef"/><rect x="282" y="537" width="23.47" height="10" fill="#5356bd"/><text x="474" y="547" text-anchor="end">17.0%</text>
+<text x="20" y="547">forearm / Actuator bank</text><rect x="282" y="537" width="138" height="10" fill="#e2e8ef"/><rect x="282" y="537" width="23.48" height="10" fill="#5356bd"/><text x="474" y="547" text-anchor="end">17.0%</text>
 <text x="20" y="570">hand / housing</text><rect x="282" y="560" width="138" height="10" fill="#e2e8ef"/><rect x="282" y="560" width="19.82" height="10" fill="#5356bd"/><text x="474" y="570" text-anchor="end">14.4%</text>
-<text x="20" y="593">carrier / part0</text><rect x="282" y="583" width="138" height="10" fill="#e2e8ef"/><rect x="282" y="583" width="15.19" height="10" fill="#5356bd"/><text x="474" y="593" text-anchor="end">11.0%</text>
-<text x="20" y="616">forearm / yoke yoke+</text><rect x="282" y="606" width="138" height="10" fill="#e2e8ef"/><rect x="282" y="606" width="14.58" height="10" fill="#5356bd"/><text x="474" y="616" text-anchor="end">10.6%</text>
-<text x="20" y="639">forearm / yoke yoke-</text><rect x="282" y="629" width="138" height="10" fill="#e2e8ef"/><rect x="282" y="629" width="14.58" height="10" fill="#5356bd"/><text x="474" y="639" text-anchor="end">10.6%</text>
+<text x="20" y="593">carrier / part0</text><rect x="282" y="583" width="138" height="10" fill="#e2e8ef"/><rect x="282" y="583" width="15.20" height="10" fill="#5356bd"/><text x="474" y="593" text-anchor="end">11.0%</text>
+<text x="20" y="616">forearm / yoke yoke+</text><rect x="282" y="606" width="138" height="10" fill="#e2e8ef"/><rect x="282" y="606" width="14.59" height="10" fill="#5356bd"/><text x="474" y="616" text-anchor="end">10.6%</text>
+<text x="20" y="639">forearm / yoke yoke-</text><rect x="282" y="629" width="138" height="10" fill="#e2e8ef"/><rect x="282" y="629" width="14.59" height="10" fill="#5356bd"/><text x="474" y="639" text-anchor="end">10.6%</text>
 <text x="510" y="32" font-size="21" font-weight="700">Rear</text>
 <text x="510" y="62" fill="#087c76" font-weight="700">Mass · 8,042 g</text>
 <text x="510" y="85">base / plate</text><rect x="772" y="75" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="75" width="9.24" height="10" fill="#087c76"/><text x="964" y="85" text-anchor="end">6.7%</text>

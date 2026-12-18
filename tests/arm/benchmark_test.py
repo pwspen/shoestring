@@ -57,10 +57,11 @@ class BenchmarkTest(unittest.TestCase):
         self.assertFalse(reference.hollow)
         self.assertFalse(reference.bank.enabled)
         self.assertTrue(self.base.hollow)
-        # The historical spring was fitted with a heavier crank.
+        # The historical spring was fitted with a heavier crank. The
+        # reference drive's jackshaft now rides on 688s like the elbow pin.
         self.assertAlmostEqual(
             metrics.residuals(reference, balance.slides(reference))[1],
-            0.00741,
+            0.01088,
             delta=0.0001,
         )
         tuned = metrics.retune(self.arm, reference)

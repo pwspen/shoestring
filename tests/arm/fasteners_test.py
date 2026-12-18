@@ -15,19 +15,22 @@ class FastenersTest(unittest.TestCase):
         for row in (
             "M2 × 6 socket head | 0 | 12 | 12",
             "M2 × 8 socket head | 0 | 6 | 6",
-            "M3 × 10 socket head | 16 | 1 | 17",
+            "M3 × 10 socket head | 24 | 1 | 25",
+            "M4 × 16 socket head | 2 | 0 | 2",
+            "M4 × 20 socket head | 6 | 0 | 6",
+            "M4 nyloc | 8 | 0 | 8",
             "M3 × 16 socket head | 16 | 12 | 28",
             "M3 × 40 socket head | 6 | 0 | 6",
             "M3 × 55 socket head | 6 | 0 | 6",
             "M3 × 65 socket head | 4 | 0 | 4",
             "M3 nyloc | 3 | 0 | 3",
-            "M4 nyloc | 6 | 0 | 6",
             "M6 nyloc | 2 | 0 | 2",
             "Ø6 × Ø12 × 0.5 shim | 12 | 0 | 12",
             "DIN 471 A8 external circlip | 2 | 0 | 2",
             "Ø8 × Ø10 × 0.5 shim | 2 | 0 | 2",
             "Ø8 g6 × 70 ground steel shaft | 1 | 0 | 1",
-            "bearing 688 | 2 | 0 | 2",
+            "bearing 688 | 4 | 0 | 4",
+            "Ø8 g6 × 38 ground steel shaft | 1 | 0 | 1",
             "M3 × 8 socket head | 0 | 3 | 3",
             "M3 × 6 socket head | 0 | 3 | 3",
             "M3 × 20 socket head | 0 | 1 | 1",
@@ -49,13 +52,15 @@ class FastenersTest(unittest.TestCase):
         self.assertNotIn("Ø5 × 40 shoulder", report)
         self.assertNotIn("M4 × 55 socket head", separate)
         self.assertIn("216-3M-09 HOLD | 1", separate)
-        self.assertIn("25-3M09M6FA6 pulley HOLD | 1", separate)
+        self.assertIn("25-3M09M8FA6 pulley HOLD | 1", separate)
+        self.assertNotIn("626", report)
         self.assertIn("9.6 N/mm | 4", separate)
         self.assertIn("M6 × 12 countersunk | 6", separate)
         self.assertNotIn("M4 flush head", separate)
         self.assertNotRegex(report, "chock|pan dog|Split aluminium collar")
-        self.assertIn("M4 low head TBD | 4", separate)
-        self.assertIn("M3 socket head TBD | 8", separate)
+        self.assertNotIn("low head TBD | 4", separate)
+        self.assertNotIn("M3 socket head TBD", separate)
+        self.assertIn("M4 axle, nuts and spacing sleeves HOLD | 3", separate)
         bom = cad.bom(ARM)
         self.assertIn("shoulder s5 x 0.040 | 1", bom)
         self.assertIn("bolt m3 x 0.016 | 16", bom)

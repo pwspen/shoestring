@@ -162,6 +162,7 @@ class Adjuster:
     nut_length: float
     end_allowance: float
     efficiency: float
+    flange_depth: float
     torque_curve: tuple[tuple[float, float], ...]
 
     def __post_init__(self) -> None:
@@ -205,6 +206,8 @@ class RollStock:
     pinion_part: str
     driven_part: str
     pinion_bore: float
+    shaft_bearing: str
+    journal_bearing: str
     driven_bore: float
     pinion_face: float
     driven_face: float

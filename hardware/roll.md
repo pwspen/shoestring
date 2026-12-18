@@ -16,7 +16,7 @@ Walls assume 1.63 from pitch to root. The old saddle would overlap the
 upper arm by 15.18 if simply flipped. The new web shares one printed cradle
 with the case and tension mount. Fixed height drops from 185.1 to 122.6
 above the elbow. The rotating [bank](bank.md) still reaches 167 before
-reserve. The fork weighs 714 g. Fork and forearm together save 29.4 g
+reserve. The fork weighs 713 g. Fork and forearm together save 27.8 g
 despite adding the coupling and carrier omitted from the raised model.
 
 The mount goes from 16 pieces to 11, dropping the straps, pads, M4 × 55
@@ -74,17 +74,24 @@ The motor needs ±176°. Verify current and temperature under sustained load.
 
 ### Stock transmission candidates
 
-- [B&B 25-3M09M6FA6](https://www.bbman.com/catalog/product/25-3m09m6fa6)
-  flanged Ø6 pinion with [216-3M-09](https://www.bbman.com/catalog/product/216-3m-09)
+- B&B 25-3M09M8FA6, the 8 mm bore of the
+  [25-3M09M6FA6](https://www.bbman.com/catalog/product/25-3m09m6fa6)
+  flanged pinion (**HOLD** verify B&B's bore code and price), with
+  [216-3M-09](https://www.bbman.com/catalog/product/216-3m-09)
   72-tooth, 9 wide belt. Check the assumed hub length, flange spacing,
   tooth form and retention against samples. Qualify torque transfer on the
   round shaft independently of any supplied set screws.
-- A ground Ø6 × 38 jackshaft runs in two adjacent 626s in the rear web.
-  The 25T spline to Ø6 flexible coupling should transmit torque while
+- A ground Ø8 × 38 jackshaft runs in two adjacent 688s in the rear web,
+  cut from the same Ø8 g6 bar as the elbow shaft, so the arm has one
+  small-shaft bearing beside the 625 (same 16 mm housing) and no 626.
+  The 25T spline to Ø8 flexible coupling should transmit torque while
   the two bearings take radial load. Its halves and spider are envelopes.
-  Only 4.5 shaft engagement is available. A cylindrical bond would need
-  11.6 MPa mean shear at stall. Qualify the hub, shaft retention, coupling
-  misalignment, spline screw and extraction method on the bench.
+  6.5 shaft engagement is available. A cylindrical bond would need
+  4.5 MPa mean shear at stall. The narrower pair raises the near bearing
+  reaction to 445 N at 100 N belt pull against the 688's estimated 600 N
+  static rating, while shaft bending falls to 34 MPa. Qualify the hub,
+  shaft retention, coupling misalignment, spline screw and extraction
+  method on the bench.
 - The 50T output has a trial rounded tooth profile. Check mesh with a
   belt coupon, print shrinkage, tooth shear and the thin root before loading.
   A split Ø38.3 × Ø40 × 12.7 liner bonded in the wheel runs on the tube
@@ -95,8 +102,8 @@ The motor needs ±176°. Verify current and temperature under sustained load.
 
 **Belt limit.** At 50 N initial tension per span, rated torque leaves
 8.9 N slack-side tension. Stall and the 5.03 N·m spring target exceed
-this model. Keeping both spans taut at the target could put over 926 N
-on the nearer 626. Do not increase pretension based on this estimate.
+this model. Keeping both spans taut at the target could put over 1041 N
+on the nearer 688. Do not increase pretension based on this estimate.
 Measure tension and slip, confirm belt and bearing ratings, web stiffness
 and shaft bending, then establish a safe current limit. At 100 N radial
 load even sliding alone needs 125 N per mounting screw at friction 0.2.

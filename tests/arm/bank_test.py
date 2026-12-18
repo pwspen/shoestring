@@ -66,7 +66,8 @@ class BankTest(unittest.TestCase):
 
     def test_arm_clearances_use_the_configured_bank(self):
         gaps = clearance.sweep(ARM)
-        self.assertAlmostEqual(gaps["bank to fork axial"], 2.200, places=3)
+        # The cradle web is two 688s thick, 2 mm less than the old 626 pair.
+        self.assertAlmostEqual(gaps["bank to fork axial"], 4.200, places=3)
         self.assertGreater(gaps["rod to bank"], 3.8)
         pack = clearance.RearPack.configured(ARM)
         cylinder = replace(pack, taper=None)

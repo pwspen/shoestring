@@ -306,6 +306,7 @@ guide_mass = 0.18
 nut_length = 0.016
 end_allowance = 0.012 # thrust support and end clearance, each end
 efficiency = 0.5 # estimated raising efficiency
+flange_depth = 0.0045 # usable M3 thread in the stepper flange, estimate
 # Estimated stepper envelope [rpm, N·m]. Replace with the motor/driver curve.
 torque_curve = [[0, 0.45], [300, 0.25], [600, 0]]
 
@@ -328,9 +329,11 @@ hub_tap_depth = 0.008 # STEP thread representation, verify usable depth
 register = [0.014, 0.002]
 belt = [0.003, 0.009, 0.222] # HTD pitch, width, pitch length. B&B 222-3M-09
 pinion = 24
-pinion_part = "24-3M09M6FA6"
+pinion_part = "24-3M09M8FA6" # HOLD verify B&B's code for the 8 mm bore
 driven_part = "48-3M09M6A8"
-pinion_bore = 0.006
+pinion_bore = 0.008 # one small shaft size: the jackshaft shares the elbow pin's 688s and g6 bar
+shaft_bearing = "688" # both jackshaft designs
+journal_bearing = "6708" # the thin sections in the roll plates
 driven_bore = 0.008
 pinion_face = 0.0128
 driven_face = 0.0127
@@ -394,14 +397,6 @@ max_length = 0.2728
 max_load = 177.929
 mass = 0.095 # estimate
 
-[bearings."626"]
-bore = 0.006
-outer = 0.019
-width = 0.006
-mass = 0.008 # estimate
-flange = 0
-static_load = 0 # pending selection
-
 # Thinner US gauges for the isolated fork study. Check actual tolerances.
 [sheets.al6061_3_16]
 thickness = 0.0047625
@@ -417,9 +412,9 @@ bend = false
 seat_undersize = 0.0002
 min_edge = 0.004
 
-[inner_drive] # B&B 25-3M09M6FA6 and 216-3M-09. Prices USD single-unit, exclude freight
+[inner_drive] # B&B 25-3M09M8FA6 and 216-3M-09. Prices USD single-unit, exclude freight
 pinion = 25
-part = "25-3M09M6FA6"
+part = "25-3M09M8FA6" # HOLD verify B&B's code for the 8 mm bore; the 6 mm unit was 25-3M09M6FA6
 length = 0.216
 flange = 0.0269
 pulley_mass = 0.0186 # 0.041 lb, complete pulley
@@ -448,7 +443,7 @@ plate = 8
 strap = 4
 shaft = 3
 coupling = 8
-bearing626 = 2
+bearing688 = 2
 bearing6708 = 6
 wrap = 1
 screw = 0.08

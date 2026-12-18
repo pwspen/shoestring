@@ -42,7 +42,7 @@ def layout(arm: Arm, belt: "Belt") -> Drive:
         - r.pinion_face / 2
         - r.hub_depth
         - g.lash
-        - 2 * c.bearings["626"].width
+        - 2 * c.bearings[r.shaft_bearing].width
     )
     if not g.belt_x + r.pinion_face / 2 < start + d.shaft < g.servo_face - d.spline:
         raise SpecError("roll shaft cannot engage coupling")
@@ -78,19 +78,14 @@ def layout(arm: Arm, belt: "Belt") -> Drive:
     minimum = math.hypot(g.offset, arm.links["elbow_hub"].end[2] - z - g.travel)
     if minimum <= max(g.rim + g.tower, g.flange_radius + d.flange / 2):
         raise SpecError("roll tension slots allow a rotary interference")
-    if not 0 < g.travel or not 0 < g.pilot < c.bearings["6708"].outer:
+    journal = c.bearings[r.journal_bearing]
+    if not 0 < g.travel or not 0 < g.pilot < journal.outer:
         raise SpecError("roll slot travel or bearing allowance invalid")
-    if g.tower <= c.bearings["626"].outer / 2 or d.bush[2] < r.belt[1]:
+    if g.tower <= c.bearings[r.shaft_bearing].outer / 2 or d.bush[2] < r.belt[1]:
         raise SpecError("roll bearing wall or tooth face missing")
-    if (
-        not c.bearings["6708"].bore
-        < g.collar[0]
-        < 2 * (arm.arm.roll_tie - arm.drive.rod[0] / 2)
-    ):
+    if not journal.bore < g.collar[0] < 2 * (arm.arm.roll_tie - arm.drive.rod[0] / 2):
         raise SpecError("roll collar cannot retain inner race or clear ties")
-    seat_gap = (
-        arm.arm.roll_bearings[1] - arm.arm.roll_bearings[0] - c.bearings["6708"].width
-    )
+    seat_gap = arm.arm.roll_bearings[1] - arm.arm.roll_bearings[0] - journal.width
     if g.capture <= 0 or 2 * (g.capture + g.collar[1]) >= seat_gap:
         raise SpecError("roll bearing capture collars do not fit")
     if g.lash <= 0 or motor.continuous / belt.small >= 2 * g.pretension:
@@ -124,7 +119,8 @@ def profile(name, placed, material, density):
 
 def fixed(arm: Arm, belt: "Belt", solids, items):
     c, g = catalog.load(), arm.compact
-    d, r, b = c.inner_drive, c.roll, c.bearings["626"]
+    d, r = c.inner_drive, c.roll
+    b = c.bearings[r.shaft_bearing]
     motor = c.motors["sts3215"]
     length, width, depth = motor.body
     m = layout(arm, belt)
@@ -269,7 +265,7 @@ def fixed(arm: Arm, belt: "Belt", solids, items):
         solids.append(
             with_mass(
                 Solid(
-                    f"roll_626_{i}",
+                    f"roll_bearing{i}",
                     "tube",
                     (b.outer / 2, bore, b.width),
                     (m.shaft_start + (i + 0.5) * b.width, y, z),
@@ -353,14 +349,18 @@ def fixed(arm: Arm, belt: "Belt", solids, items):
         [
             Fastener(f"B&B {d.part} pulley HOLD", 1, hold),
             Fastener(
-                f"Ground steel jackshaft Ø{2 * bore * 1000:g} × {d.shaft * 1000:g} mm HOLD",
+                f"Ø{2 * bore * 1000:g} g6 × {d.shaft * 1000:g} ground steel shaft",
+                1,
+                hold + ", cut from the elbow shaft's bar",
+            ),
+            Fastener(f"bearing {r.shaft_bearing}", 2, hold),
+            Fastener(
+                f"{d.pinion}T spline to Ø{2 * bore * 1000:g} flexible coupling HOLD",
                 1,
                 hold,
             ),
-            Fastener("bearing 626 HOLD", 2, hold),
-            Fastener("25T spline to Ø6 flexible coupling HOLD", 1, hold),
             Fastener("PA2 cover screws, length TBD", 4, hold, pending=True),
-            Fastener("bearing 6708 HOLD", 2, "roll plates HOLD"),
+            Fastener(f"bearing {r.journal_bearing}", 2, "roll plates HOLD"),
         ]
     )
 
@@ -420,7 +420,9 @@ def rotor(arm: Arm, belt: "Belt", solids, items):
     for i, x in enumerate(arm.arm.roll_bearings):
         ring(
             f"capture{i}",
-            x + (1 - 2 * i) * (c.bearings["6708"].width / 2 + g.capture + t / 2),
+            x
+            + (1 - 2 * i)
+            * (c.bearings[c.roll.journal_bearing].width / 2 + g.capture + t / 2),
             od / 2,
             tube,
             t,

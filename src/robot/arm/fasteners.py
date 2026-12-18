@@ -226,7 +226,7 @@ def report(arm: Arm) -> str:
         lines.append("")
     lines.extend(
         [
-            "Prefer socket heads on open mounts. Keep low heads where the swept clearance needs checking. Verify the final locknut height on each stack.",
+            "Socket heads throughout, sized on the modelled stacks. Check the swept clearance under the deck and behind the moving cheeks before trading any for low heads. Verify the final locknut height on each stack.",
             "",
             "HOLD elbow parts until the groove, shim contact, play, shaft retention and removal checks in hardware/elbow.md pass.",
             "",

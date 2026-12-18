@@ -441,7 +441,10 @@ class CadTest(unittest.TestCase):
             self.assertIn(f"| M6 × 1 thin jam nut {hand} | 4 |", bom)
         self.assertNotIn("Hyper Hub", bom)
         self.assertNotIn("roll_plug", bom)
-        self.assertIn("bearing 6708 HOLD | 2", bom)
+        self.assertIn("| bearing 6708 | 2 | 2 roll plates HOLD |", bom)
+        self.assertIn("| bearing 688 | 4 |", bom)
+        self.assertNotIn("626", bom)
+        self.assertNotIn("TBD", bom.split("| M3 low head TBD")[0])
         self.assertIn("annular 50T pulley", bom)
 
     def test_joints_sit_at_the_zero_pose(self):

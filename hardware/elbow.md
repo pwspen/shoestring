@@ -159,7 +159,7 @@ overtravel before use.
    trimming. Tie the plates together at 220°, 265° and 310°
    from forward in side view, with 12 mm countersunk screws flush in the
    plates' outer faces: proud heads would hit the motor screw heads as the
-   crank turns. The 6808 must run freely on the Ø40 journal.
+   crank turns. The 6708 must run freely on the Ø40 journal.
    Only the six crank screws use 1.5 mm counterbores. The lift screw
    heads clear the tube through the [strap geometry](arm.md#brackets-and-assembly).
    The 16 mm crank and 40 mm lift screws engage 4.0 and 3.45 mm respectively.
@@ -239,7 +239,7 @@ horizontal. B points `lift − flexion + 72°`. The simulator limits crank
 elevation to −98° (B at −26°), and the sweep checks this boundary.
 The bridge screws are countersunk
 so the crank's flush outer faces pass at least 4.1 mm under the motor screw heads;
-proud heads would collide. On the lift side the 6808 stops 6.45 mm short
+proud heads would collide. On the lift side the 6708 stops 7.45 mm short
 of the motor boss. This leaves room for bend error, disc thickness
 variation, runout or flexure, but check the actual gaps on both sides
 through travel.

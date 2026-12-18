@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 680" font-family="system-ui,sans-serif" font-size="14" fill="#182d40">
 <rect width="980" height="680" fill="#f8fafc"/>
 <text x="20" y="32" font-size="21" font-weight="700">Standard</text>
-<text x="20" y="62" fill="#087c76" font-weight="700">Mass · 8,626 g</text>
-<text x="20" y="85">forearm / Actuator bank</text><rect x="282" y="75" width="138" height="10" fill="#e2e8ef"/><rect x="282" y="75" width="13.76" height="10" fill="#087c76"/><text x="474" y="85" text-anchor="end">10.0%</text>
+<text x="20" y="62" fill="#087c76" font-weight="700">Mass · 8,618 g</text>
+<text x="20" y="85">forearm / Actuator bank</text><rect x="282" y="75" width="138" height="10" fill="#e2e8ef"/><rect x="282" y="75" width="13.77" height="10" fill="#087c76"/><text x="474" y="85" text-anchor="end">10.0%</text>
 <text x="20" y="108">base / plate</text><rect x="282" y="98" width="138" height="10" fill="#e2e8ef"/><rect x="282" y="98" width="8.62" height="10" fill="#087c76"/><text x="474" y="108" text-anchor="end">6.2%</text>
-<text x="20" y="131">turret / gim81080</text><rect x="282" y="121" width="138" height="10" fill="#e2e8ef"/><rect x="282" y="121" width="7.41" height="10" fill="#087c76"/><text x="474" y="131" text-anchor="end">5.4%</text>
-<text x="20" y="154">turret / lift motor</text><rect x="282" y="144" width="138" height="10" fill="#e2e8ef"/><rect x="282" y="144" width="7.41" height="10" fill="#087c76"/><text x="474" y="154" text-anchor="end">5.4%</text>
-<text x="20" y="177">turret / elbow motor</text><rect x="282" y="167" width="138" height="10" fill="#e2e8ef"/><rect x="282" y="167" width="7.41" height="10" fill="#087c76"/><text x="474" y="177" text-anchor="end">5.4%</text>
+<text x="20" y="131">turret / gim81080</text><rect x="282" y="121" width="138" height="10" fill="#e2e8ef"/><rect x="282" y="121" width="7.42" height="10" fill="#087c76"/><text x="474" y="131" text-anchor="end">5.4%</text>
+<text x="20" y="154">turret / lift motor</text><rect x="282" y="144" width="138" height="10" fill="#e2e8ef"/><rect x="282" y="144" width="7.42" height="10" fill="#087c76"/><text x="474" y="154" text-anchor="end">5.4%</text>
+<text x="20" y="177">turret / elbow motor</text><rect x="282" y="167" width="138" height="10" fill="#e2e8ef"/><rect x="282" y="167" width="7.42" height="10" fill="#087c76"/><text x="474" y="177" text-anchor="end">5.4%</text>
 <text x="20" y="216" fill="#5356bd" font-weight="700">Pan · 0.866 kg·m²</text>
 <text x="20" y="239">forearm / Actuator bank</text><rect x="282" y="229" width="138" height="10" fill="#e2e8ef"/><rect x="282" y="229" width="20.01" height="10" fill="#5356bd"/><text x="474" y="239" text-anchor="end">14.5%</text>
 <text x="20" y="262">forearm / tube</text><rect x="282" y="252" width="138" height="10" fill="#e2e8ef"/><rect x="282" y="252" width="13.88" height="10" fill="#5356bd"/><text x="474" y="262" text-anchor="end">10.1%</text>
@@ -26,28 +26,28 @@
 <text x="20" y="616">forearm / yoke yoke+</text><rect x="282" y="606" width="138" height="10" fill="#e2e8ef"/><rect x="282" y="606" width="14.59" height="10" fill="#5356bd"/><text x="474" y="616" text-anchor="end">10.6%</text>
 <text x="20" y="639">forearm / yoke yoke-</text><rect x="282" y="629" width="138" height="10" fill="#e2e8ef"/><rect x="282" y="629" width="14.59" height="10" fill="#5356bd"/><text x="474" y="639" text-anchor="end">10.6%</text>
 <text x="510" y="32" font-size="21" font-weight="700">Rear</text>
-<text x="510" y="62" fill="#087c76" font-weight="700">Mass · 8,042 g</text>
-<text x="510" y="85">base / plate</text><rect x="772" y="75" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="75" width="9.24" height="10" fill="#087c76"/><text x="964" y="85" text-anchor="end">6.7%</text>
-<text x="510" y="108">turret / gim81080</text><rect x="772" y="98" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="98" width="7.95" height="10" fill="#087c76"/><text x="964" y="108" text-anchor="end">5.8%</text>
-<text x="510" y="131">turret / lift motor</text><rect x="772" y="121" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="121" width="7.95" height="10" fill="#087c76"/><text x="964" y="131" text-anchor="end">5.8%</text>
-<text x="510" y="154">turret / elbow motor</text><rect x="772" y="144" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="144" width="7.95" height="10" fill="#087c76"/><text x="964" y="154" text-anchor="end">5.8%</text>
-<text x="510" y="177">turret / balance plate</text><rect x="772" y="167" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="167" width="6.11" height="10" fill="#087c76"/><text x="964" y="177" text-anchor="end">4.4%</text>
-<text x="510" y="216" fill="#5356bd" font-weight="700">Pan · 0.716 kg·m²</text>
-<text x="510" y="239">forearm / tube</text><rect x="772" y="229" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="229" width="16.67" height="10" fill="#5356bd"/><text x="964" y="239" text-anchor="end">12.1%</text>
-<text x="510" y="262">hand / housing</text><rect x="772" y="252" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="252" width="12.25" height="10" fill="#5356bd"/><text x="964" y="262" text-anchor="end">8.9%</text>
-<text x="510" y="285">carrier / part0</text><rect x="772" y="275" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="275" width="9.85" height="10" fill="#5356bd"/><text x="964" y="285" text-anchor="end">7.1%</text>
-<text x="510" y="308">elbow hub / fork fork-</text><rect x="772" y="298" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="298" width="7.70" height="10" fill="#5356bd"/><text x="964" y="308" text-anchor="end">5.6%</text>
-<text x="510" y="331">elbow hub / fork fork+</text><rect x="772" y="321" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="321" width="7.68" height="10" fill="#5356bd"/><text x="964" y="331" text-anchor="end">5.6%</text>
-<text x="510" y="370" fill="#5356bd" font-weight="700">Shoulder · 0.766 kg·m²</text>
-<text x="510" y="393">forearm / tube</text><rect x="772" y="383" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="383" width="17.99" height="10" fill="#5356bd"/><text x="964" y="393" text-anchor="end">13.0%</text>
-<text x="510" y="416">hand / housing</text><rect x="772" y="406" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="406" width="12.19" height="10" fill="#5356bd"/><text x="964" y="416" text-anchor="end">8.8%</text>
-<text x="510" y="439">carrier / part0</text><rect x="772" y="429" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="429" width="9.84" height="10" fill="#5356bd"/><text x="964" y="439" text-anchor="end">7.1%</text>
-<text x="510" y="462">elbow hub / fork fork-</text><rect x="772" y="452" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="452" width="8.77" height="10" fill="#5356bd"/><text x="964" y="462" text-anchor="end">6.4%</text>
-<text x="510" y="485">elbow hub / fork fork+</text><rect x="772" y="475" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="475" width="8.75" height="10" fill="#5356bd"/><text x="964" y="485" text-anchor="end">6.3%</text>
-<text x="510" y="524" fill="#5356bd" font-weight="700">Elbow · 0.117 kg·m²</text>
-<text x="510" y="547">hand / housing</text><rect x="772" y="537" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="537" width="22.16" height="10" fill="#5356bd"/><text x="964" y="547" text-anchor="end">16.1%</text>
-<text x="510" y="570">forearm / tube</text><rect x="772" y="560" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="560" width="17.32" height="10" fill="#5356bd"/><text x="964" y="570" text-anchor="end">12.5%</text>
-<text x="510" y="593">carrier / part0</text><rect x="772" y="583" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="583" width="17.02" height="10" fill="#5356bd"/><text x="964" y="593" text-anchor="end">12.3%</text>
-<text x="510" y="616">forearm / yoke yoke+</text><rect x="772" y="606" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="606" width="11.81" height="10" fill="#5356bd"/><text x="964" y="616" text-anchor="end">8.6%</text>
-<text x="510" y="639">forearm / yoke yoke-</text><rect x="772" y="629" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="629" width="11.81" height="10" fill="#5356bd"/><text x="964" y="639" text-anchor="end">8.6%</text>
+<text x="510" y="62" fill="#087c76" font-weight="700">Mass · 8,019 g</text>
+<text x="510" y="85">base / plate</text><rect x="772" y="75" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="75" width="9.27" height="10" fill="#087c76"/><text x="964" y="85" text-anchor="end">6.7%</text>
+<text x="510" y="108">turret / gim81080</text><rect x="772" y="98" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="98" width="7.97" height="10" fill="#087c76"/><text x="964" y="108" text-anchor="end">5.8%</text>
+<text x="510" y="131">turret / lift motor</text><rect x="772" y="121" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="121" width="7.97" height="10" fill="#087c76"/><text x="964" y="131" text-anchor="end">5.8%</text>
+<text x="510" y="154">turret / elbow motor</text><rect x="772" y="144" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="144" width="7.97" height="10" fill="#087c76"/><text x="964" y="154" text-anchor="end">5.8%</text>
+<text x="510" y="177">turret / balance plate</text><rect x="772" y="167" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="167" width="6.12" height="10" fill="#087c76"/><text x="964" y="177" text-anchor="end">4.4%</text>
+<text x="510" y="216" fill="#5356bd" font-weight="700">Pan · 0.712 kg·m²</text>
+<text x="510" y="239">forearm / tube</text><rect x="772" y="229" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="229" width="16.75" height="10" fill="#5356bd"/><text x="964" y="239" text-anchor="end">12.1%</text>
+<text x="510" y="262">hand / housing</text><rect x="772" y="252" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="252" width="12.31" height="10" fill="#5356bd"/><text x="964" y="262" text-anchor="end">8.9%</text>
+<text x="510" y="285">carrier / part0</text><rect x="772" y="275" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="275" width="9.90" height="10" fill="#5356bd"/><text x="964" y="285" text-anchor="end">7.2%</text>
+<text x="510" y="308">elbow hub / fork fork-</text><rect x="772" y="298" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="298" width="7.73" height="10" fill="#5356bd"/><text x="964" y="308" text-anchor="end">5.6%</text>
+<text x="510" y="331">elbow hub / fork fork+</text><rect x="772" y="321" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="321" width="7.72" height="10" fill="#5356bd"/><text x="964" y="331" text-anchor="end">5.6%</text>
+<text x="510" y="370" fill="#5356bd" font-weight="700">Shoulder · 0.762 kg·m²</text>
+<text x="510" y="393">forearm / tube</text><rect x="772" y="383" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="383" width="18.10" height="10" fill="#5356bd"/><text x="964" y="393" text-anchor="end">13.1%</text>
+<text x="510" y="416">hand / housing</text><rect x="772" y="406" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="406" width="12.26" height="10" fill="#5356bd"/><text x="964" y="416" text-anchor="end">8.9%</text>
+<text x="510" y="439">carrier / part0</text><rect x="772" y="429" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="429" width="9.90" height="10" fill="#5356bd"/><text x="964" y="439" text-anchor="end">7.2%</text>
+<text x="510" y="462">elbow hub / fork fork-</text><rect x="772" y="452" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="452" width="8.82" height="10" fill="#5356bd"/><text x="964" y="462" text-anchor="end">6.4%</text>
+<text x="510" y="485">elbow hub / fork fork+</text><rect x="772" y="475" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="475" width="8.80" height="10" fill="#5356bd"/><text x="964" y="485" text-anchor="end">6.4%</text>
+<text x="510" y="524" fill="#5356bd" font-weight="700">Elbow · 0.116 kg·m²</text>
+<text x="510" y="547">hand / housing</text><rect x="772" y="537" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="537" width="22.20" height="10" fill="#5356bd"/><text x="964" y="547" text-anchor="end">16.1%</text>
+<text x="510" y="570">forearm / tube</text><rect x="772" y="560" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="560" width="17.35" height="10" fill="#5356bd"/><text x="964" y="570" text-anchor="end">12.6%</text>
+<text x="510" y="593">carrier / part0</text><rect x="772" y="583" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="583" width="17.05" height="10" fill="#5356bd"/><text x="964" y="593" text-anchor="end">12.4%</text>
+<text x="510" y="616">forearm / yoke yoke+</text><rect x="772" y="606" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="606" width="11.84" height="10" fill="#5356bd"/><text x="964" y="616" text-anchor="end">8.6%</text>
+<text x="510" y="639">forearm / yoke yoke-</text><rect x="772" y="629" width="138" height="10" fill="#e2e8ef"/><rect x="772" y="629" width="11.84" height="10" fill="#5356bd"/><text x="964" y="639" text-anchor="end">8.6%</text>
 </svg>

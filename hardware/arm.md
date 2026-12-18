@@ -177,8 +177,8 @@ which [src/robot/arm/](../src/robot/arm/README.md) compiles the CAD, the cut
 files, the bill of materials, the simulator and the tools' figures.
 
 Standard stock: 1.5 × 0.035 in 6061 tube, 5/16 × 0.065 in 6061-T6 tube for
-the elbow rods, 2 mm UHMWPE, 625 and 688 bearings (one 16 mm seat) plus one
-6808 and two 6708s, M3 and M4 socket screws, shoulder bolts
+the elbow rods, 2 mm UHMWPE, 625 and 688 bearings (one 16 mm seat) plus three
+6708s, M3 and M4 socket screws, shoulder bolts
 with 5 and 6 mm shoulders, aluminium spacers and M6 hex standoffs
 with countersunk M6 screws, M6 fork through-bolts pending verification,
 POS6 steel male ends in both hands, 1/4 in 6061-T6 sheet for flat parts,
@@ -218,7 +218,7 @@ crank. The negative crank follows the same perimeter rule around its spring eye.
   one 0.8 mm disc. Six M3 × 40 screws seat flat on the plate. Two heads
   fit through Ø6.6 mm openings in the lift strap and the other four clear
   its edges. This keeps the lift plate free of counterbores. Slide the
-  6808 ring onto the journal before closing the assembly.
+  6708 ring onto the journal before closing the assembly.
   The lift and elbow motor faces sit 61.95 and 62 mm from the midplane.
   The U flat accounts for the difference. From the opposite crank
   plate toward the elbow motor, stack one Ø48 × 6.35 mm disc and a 0.8 mm
@@ -284,9 +284,8 @@ The 625 and 688 share a seat. Two thin bearings support the rolling tube. Verify
 | Part | Where |
 |---|---|
 | **688** (8×16×5) on 8 mm shafts | one unflanged bearing per fork ear, fit on hold, and two on the roll jackshaft, cut from the same Ø8 g6 bar |
-| **6708** (40×50×6) | two on external journals, see [roll](roll.md) |
+| **6708** (40×50×6), the one thin section | two on the forearm's external journals, see [roll](roll.md), and the +y crank ring on the lift hub's disc journal |
 | **625 / F625** (5×16×5) on 5 mm shoulder bolts (M4 thread) | wrist pitch, pinions, roll idlers, gripper jaws and pulley, tensioners |
-| **6808** (40×52×7), the one exception | the +y crank ring on the lift hub's disc journal |
 | POS6 male rod ends, four per thread direction | elbow rods, 6 mm shoulder bolts (M5 thread) tapped into the crank plates and M6 through-bolts at the fork |
 
 - **Why 5 and 8 mm:** both are hobby standards (printer rod and bearings),

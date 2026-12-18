@@ -245,7 +245,7 @@ for braking and compliance, and verify the guide before hardware use.
 
 **Unresolved interfaces**
 
-- The 40 × 52 × 7 mm 6808s sit 45.175 mm apart in tabbed plates.
+- The 40 × 50 × 6 mm 6708s sit 45.175 mm apart in tabbed plates.
   The 0.95 mm radial sleeves represent the fit to the 38.1 mm tube.
   Prove the seats, retention, concentricity and tube resistance to crushing.
   The thin stock and narrow lands around the bearings need review.

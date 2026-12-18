@@ -52,21 +52,13 @@ band = 0.0015  # b approx
 eye = 0.0012  # d5 min
 mass = 0.000158
 
-[bearings.6708] # HOLD thin section, provisional mass and rating
+[bearings.6708] # HOLD the arm's one thin section, provisional mass and rating
 bore = 0.040
 outer = 0.050
 width = 0.006
 flange = 0.050
 mass = 0.020
 static_load = 2000
-
-[bearings.6808]  # 40x52x7 thin section: the +y elbow crank ring on the lift hub's journal
-bore = 0.04
-outer = 0.052
-width = 0.007
-flange = 0.052
-mass = 0.03
-static_load = 4500  # N, estimate
 
 [bolts.m2] # candidate ISO 4762 PCB screw. Confirm head dimensions and printed pilot.
 diameter = 0.002
@@ -333,7 +325,7 @@ pinion_part = "24-3M09M8FA6" # HOLD verify B&B's code for the 8 mm bore
 driven_part = "48-3M09M6A8"
 pinion_bore = 0.008 # one small shaft size: the jackshaft shares the elbow pin's 688s and g6 bar
 shaft_bearing = "688" # both jackshaft designs
-journal_bearing = "6708" # the thin sections in the roll plates
+journal_bearing = "6708" # the roll plates and the crank ring share one thin section
 driven_bore = 0.008
 pinion_face = 0.0128
 driven_face = 0.0127

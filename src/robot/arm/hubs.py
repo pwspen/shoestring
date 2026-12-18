@@ -19,7 +19,9 @@ from robot.arm.spec import Arm, Hub, Part, SpecError, Vec
 
 DISC = 0.048  # a hub disc on a GIM boss: inside the Ø52 boss hole, over the Ø25 bolts
 BOSS_HOLE = 0.052
-RING_BEARING = "6808"  # the +y crank ring turns on the lift hub's journal in this
+# The +y crank ring turns on the lift hub's journal in the arm's one thin section,
+# the same bearing as the roll plates.
+RING_BEARING = cat.load().roll.journal_bearing
 
 
 def mm(*v: float) -> tuple[float, ...]:
@@ -786,7 +788,7 @@ def ring_sheet(arm: Arm, L: Layout) -> Sheet:
             (0.0, 0.0),
             c.seat(sheet, bearing),
             "seat",
-            f"{RING_BEARING} seat: open to 52 H8 or bond",
+            f"{RING_BEARING} seat: open to {bearing.outer * 1000:g} H8 or bond",
         ),
     )
     return Sheet("crank_ring", g.sheet, sheet.thickness, arm.materials[sheet.material].density, *wrap(holes, g.edge),
@@ -1072,7 +1074,14 @@ def _roll_mount(arm: Arm, L: Layout, rear: bool) -> Sheet:
         *_square(c.roll.block[2], c.bolts["m4"].tap_drill, "tap", "M4 x 0.7 block"),
     )
     if arm.rear.active:
-        holes = (Hole((0, 0), c.bearings[RING_BEARING].outer, "seat", "6808 envelope"),)
+        holes = (
+            Hole(
+                (0, 0),
+                c.bearings[RING_BEARING].outer,
+                "seat",
+                f"{RING_BEARING} envelope",
+            ),
+        )
     journal = c.roll.journal_bearing
     race = c.bearings[journal]
     if arm.hollow:

@@ -397,7 +397,6 @@ class PartsTest(unittest.TestCase):
                 "s6",
                 "625",
                 "688",
-                "6808",
             },
         )
 

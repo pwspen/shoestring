@@ -29,7 +29,14 @@ class BalanceTest(unittest.TestCase):
         self.assertAlmostEqual(boss.at[2] + boss.size[1] / 2 + plate.thickness, base)
         upper = {s.name: s for s in bodies["upper_arm"]}
         self.assertNotIn("shoulder_hardware0_nut", upper)
-        self.assertAlmostEqual(upper["shoulder_hardware0_bolt"].size[1], 0.055)
+        shoulder = hubs.layout(ARM).shoulder
+        self.assertAlmostEqual(shoulder.bolt, 0.055)
+        self.assertAlmostEqual(
+            upper["shoulder_hardware0_bolt"].size[1],
+            shoulder.head_face + ARM.tube.outer / 2,
+        )
+        self.assertAlmostEqual(shoulder.engagement(ARM.tube.outer / 2), 0.0042)
+        self.assertNotIn("shoulder_hardware0_flange", upper)
         self.assertIn(
             (ARM.balance.lift_eye, 0),
             [h.at for h in upper["shoulder_strap+"].sheet.sheet.holes],
@@ -282,10 +289,11 @@ class BalanceTest(unittest.TestCase):
         self.assertGreater(clearance.lift_tab_gap(ARM, -29), 15)
 
     def test_cable_lanes_and_rear_supports(self):
-        for pair, gap in clearance.balance_gaps(ARM).items():
-            self.assertGreater(
-                gap, 1.2 if "barrel" in pair or "cheek" in pair else 2, pair
-            )
+        gaps = clearance.balance_gaps(ARM)
+        self.assertAlmostEqual(gaps["crank line to strap"], 2.3)
+        self.assertAlmostEqual(gaps["crank line to shoulder screw tip"], 4.45)
+        for pair, gap in gaps.items():
+            self.assertGreater(gap, 1.2 if "cheek" in pair else 2, pair)
         original = replace(
             ARM, balance=replace(ARM.balance, lift_eye=ARM.arm.lift_anchor)
         )

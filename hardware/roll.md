@@ -20,7 +20,9 @@ at −90 mm to the wrist entrance at +496.6 mm. The tube bears on two
 (40 × 50 × 6 mm). Use laser through-cuts only in the two 6.35 mm tabbed
 fork plates. The Ø50 openings are centred 6.675 and 37.325 mm forward
 of the elbow. Use clearance holes with through-bolts and locknuts for the
-servo straps. Check bolt length, nut space and tool access on a mockup.
+servo straps. The M4 × 55 target leaves 0.9 mm total for pads after
+35 mm of case, two 6.35 mm plates, a 5 mm nyloc and two projecting threads.
+Check the actual stack, nut space and socket head access on a mockup.
 The wraps and inner races rotate with the tube. The mass estimate lumps
 each complete bearing on the fork. Verify shim stock, seam, bonding,
 laser tolerance, axial retention, runout and the thin lands (1 mm minimum).

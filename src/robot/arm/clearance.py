@@ -651,8 +651,8 @@ def balance_gaps(arm: Arm, step: float = 1.0) -> dict[str, float]:
         gaps[name + " line to A head"] = head - lane - cable
         gaps[name + " line to strap"] = lane - L.outer - L.t - cable
         if name == "crank":
-            gaps["line to barrel flange (axial)"] = (
-                gaps[name + " line to strap"] - drive.barrel[3]
+            gaps["crank line to shoulder screw tip"] = (
+                lane - L.outer - L.shoulder.engagement(L.outer) - cable
             )
         # Place the narrow towers in the same transverse gap as the lines.
         # Only the motor boxes at the foot extend into the rod planes.

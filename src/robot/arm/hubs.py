@@ -13,7 +13,7 @@ from dataclasses import dataclass, replace
 
 from robot.arm import catalog as cat
 from robot.arm.sheet import Hole, Placed, Point, Sheet, circle_holes, wrap
-from robot.arm.solid import Item, Solid, lump, with_mass
+from robot.arm.solid import Fastener, Item, Solid, lump, with_mass
 from robot.arm.spec import Arm, Hub, Part, SpecError, Vec
 
 DISC = 0.048  # a hub disc on a GIM boss: inside the Ø52 boss hole, over the Ø25 bolts
@@ -57,6 +57,11 @@ class TubeClamp:
     head_face: float  # +y face under the head
     bolt: float
     support: CrushSleeve
+    tapped: bool = False
+
+    def engagement(self, radius: float) -> float:
+        """Nominal penetration into the far strap, before thread runout."""
+        return self.bolt - self.head_face - radius
 
     def holes(self) -> tuple[Hole, ...]:
         diameter = cat.load().bolts["m3"].clearance
@@ -67,10 +72,10 @@ class TubeClamp:
 
     def items(self, where: str) -> list[Item]:
         n = len(self.stations)
-        return [
-            bolt_item("m3", self.bolt, n, where),
-            Item("nut m3 nyloc", n, where),
-        ]
+        items = [bolt_item("m3", self.bolt, n, where)]
+        if not self.tapped:
+            items.append(Fastener("nut m3 nyloc", n, where))
+        return items
 
 
 @dataclass(frozen=True)
@@ -125,6 +130,16 @@ def layout(arm: Arm) -> Layout:
     ) -> TubeClamp:
         head_face = outer + (2 * t if lift else t)
         grip = head_face + outer + t
+        if lift:
+            # Keep the rear face clear for the crank cable. One diameter is
+            # a geometric screen only. Verify usable threads before preload.
+            bolt = cat.pick(m3.lengths, grip, at_least=False)
+            tapped = TubeClamp(start, stations, head_face, bolt, full, tapped=True)
+            if tapped.engagement(outer) < m3.diameter:
+                raise SpecError("insufficient shoulder strap engagement")
+            if outer + t + arm.balance.cable_radius >= abs(arm.balance.crank.lane):
+                raise SpecError("shoulder strap fouls crank cable")
+            return tapped
         return TubeClamp(
             start, stations, head_face, cat.pick(m3.lengths, grip + m3.nyloc), full
         )
@@ -293,8 +308,8 @@ def _item_mass(c: cat.Catalog, part: str) -> float:
     raise ValueError(f"unknown catalog item {part}")
 
 
-def bolt_item(key: str, length: float, qty: int, where: str) -> Item:
-    return Item(f"bolt {key} x {length:.3f}", qty, where)
+def bolt_item(key: str, length: float, qty: int, where: str) -> Fastener:
+    return Fastener(f"bolt {key} x {length:.3f}", qty, where)
 
 
 def radial(r: float, degrees: float, offset: float = 0) -> Point:
@@ -467,6 +482,12 @@ def strap_sheet(arm: Arm, clamp: TubeClamp, name: str, *, lift: bool = False) ->
                 raise SpecError("lift screw opening breaks through the strap")
             holes += (Hole(h.at, g.head_clearance, "plain", "lift screw head relief"),)
         note += ", +y side, clear the lift screw heads"
+    elif clamp.tapped:
+        holes = tuple(
+            Hole(h.at, c.bolts["m3"].tap_drill, "tap", "M3 shoulder clamp")
+            for h in holes
+        )
+        note += ", −y side, tap M3 through, HOLD preload pending thread strength"
     return Sheet(
         name,
         g.sheet,
@@ -1070,13 +1091,13 @@ def _roll_jackshaft(
                 1,
                 f"Ø{2 * bore * 1000:g} mm finished bore",
             ),
-            Item(
+            Fastener(
                 f"Ground steel jackshaft Ø{2 * bore * 1000:g} × {r.jackshaft * 1000:g} mm HOLD",
                 1,
                 "cut to coupling fit",
             ),
             Item("bearing 626 HOLD", 2, "outboard carrier and retention pending"),
-            Item(
+            Fastener(
                 f"C047 matching horn and Ø{2 * bore * 1000:g} mm shaft coupling HOLD",
                 1,
                 "check horn pattern and axial room",
@@ -1227,31 +1248,42 @@ def _roll_fixed(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> 
         )
         run = replace(_sheet(f"roll_belt{sign:+}", placed, 1), material="belt")
         solids.append(with_mass(run, stock.belt_mass / 2))
+    if arm.hollow:
+        m4 = c.bolts["m4"]
+        # Two plates around the case. Verify the remaining pad allowance
+        # with two thread pitches still projecting beyond the locknut.
+        grip = depth + 2 * L.t + m4.nyloc + 2 * m4.pitch
+        strap_length = cat.pick(m4.lengths, grip)
+        items.extend(
+            [
+                Item("bearing 6708 HOLD", 2, "fork plates, check axial retention"),
+                bolt_item("m4", strap_length, 4, "roll servo straps HOLD"),
+                Fastener("nut m4 nyloc", 4, "roll servo straps HOLD"),
+                Fastener(
+                    "contact pad HOLD",
+                    4,
+                    f"roll servo straps, verify {(strap_length - grip) * 1000:g} mm total pad allowance",
+                ),
+            ]
+        )
+    else:
+        items.extend(
+            [
+                Item("goBILDA 1622-0032-0012 bearing block", 2, "fork roll plates"),
+                Item(
+                    "M4 low head screw HOLD",
+                    8,
+                    "check head against bearing boss and engagement in plates",
+                ),
+                Item("M4 × 45 screw and contact pad HOLD", 4, "roll servo straps"),
+            ]
+        )
     count = sum(p.motor == "sts3215" for p in arm.links["forearm"].parts)
     if count:
         items.append(Item("STS3215 C047 12 V", count, "wrist and grip"))
     items.extend(
         [
-            *(
-                [Item("bearing 6708 HOLD", 2, "fork plates, check axial retention")]
-                if arm.hollow
-                else [
-                    Item("goBILDA 1622-0032-0012 bearing block", 2, "fork roll plates"),
-                    Item(
-                        "M4 low head screw HOLD",
-                        8,
-                        "check head against bearing boss and engagement in plates",
-                    ),
-                ]
-            ),
             Item("STS3215 C047 12 V", 1, "fork roll"),
-            Item(
-                "M4 × 55 through-bolt, locknut and pad HOLD"
-                if arm.hollow
-                else "M4 × 45 screw and contact pad HOLD",
-                4,
-                "roll servo straps",
-            ),
             Item(
                 f"B&B HTD {stock.belt[2] * 1000:g}-{stock.belt[0] * 1000:g}M-{belt_width * 1000:02g} HOLD",
                 1,
@@ -1373,7 +1405,7 @@ def _hollow_rotor(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]):
         solids.append(with_mass(ring, mass))
     items.extend(
         [
-            Item(
+            Fastener(
                 f"wrapped steel shim {(race.bore / 2 - L.outer) * 1000:g} × {race.width * 1000:g} mm HOLD",
                 2,
                 "tube to 6708, verify shim stock, seam, bonding and retention",
@@ -1617,7 +1649,6 @@ def _clamp_hardware(
     L: Layout,
     stations: tuple[float, ...],
     *,
-    barrel: bool = False,
     bare: bool = False,
     offsets: tuple[float, ...] = (),
 ) -> list[Solid]:
@@ -1636,28 +1667,11 @@ def _clamp_hardware(
             _m3_screw(
                 prefix,
                 (x, clamp.head_face, z),
-                clamp.head_face - clamp.bolt,
+                -L.outer if clamp.tapped else clamp.head_face - clamp.bolt,
                 m3.mass(clamp.bolt),
             )
         )
-        if barrel:
-            od, grip, head, height = c.adjuster.barrel
-            y = -L.outer - L.t
-            for label, r, h, centre in (
-                ("sleeve", od / 2, grip, y + grip / 2),
-                ("flange", head / 2, height, y - height / 2),
-            ):
-                solids.append(
-                    Solid(
-                        prefix + label,
-                        "tube",
-                        (r, m3.diameter / 2, h),
-                        (x, centre, 0),
-                        "y",
-                        "steel",
-                        _density(arm, "steel"),
-                    )
-                )
+        if clamp.tapped:
             continue
         nut = Solid(
             prefix + "nut",
@@ -1695,50 +1709,22 @@ def build(arm: Arm, link_name: str, hub: Hub, *, mounted: bool = False) -> Build
         nonlocal cross_holes
         for suffix, part, y in (("+", positive, R), ("-", negative, -R - t)):
             solids.append(_sheet(prefix + suffix, _placed(part, x0, inward, y), alu))
-        barrel = mounted and hub.kind == "shoulder"
-        if barrel:
-            items.append(
-                Item(
-                    "M3 low flange barrel nut, verify grip", len(clamp.stations), where
-                )
-            )
-            items.append(bolt_item("m3", clamp.bolt, len(clamp.stations), where))
-        else:
-            items.extend(clamp.items(where))
+        items.extend(clamp.items(where))
         stations = tuple(x0 + inward * u for u in clamp.stations)
         cross_holes = tuple((x, 0.0, c.bolts["m3"].clearance / 2) for x in stations)
-        solids.extend(_clamp_hardware(arm, clamp, L, stations, barrel=barrel))
+        solids.extend(_clamp_hardware(arm, clamp, L, stations))
 
     if hub.kind == "shoulder":
         lift = strap_sheet(arm, L.shoulder, "lift_strap", lift=True)
         back = strap_sheet(arm, L.shoulder, "shoulder_strap")
         clamp = L.shoulder
         if mounted:
-            # Extend the +y strap past the journal. On -y the crank cable
-            # needs the nuts and protruding bolt ends out of its lane.
-            m3 = c.bolts["m3"]
-            eye = Hole((arm.balance.lift_eye, 0), m3.clearance)
+            # Extend the +y strap past the journal.
+            eye = Hole((arm.balance.lift_eye, 0), c.bolts["m3"].clearance)
             outline, corners = wrap(clamp.holes() + (eye,), arm.arm.edge)
             lift = replace(
                 lift, outline=outline, corners=corners, holes=lift.holes + (eye,)
             )
-            od, sleeve, _, height = c.adjuster.barrel
-            if sleeve > t or R + t + height + arm.balance.cable_radius >= abs(
-                arm.balance.crank.lane
-            ):
-                raise SpecError("barrel nut fouls tube or crank cable")
-            clearance = od + m3.clearance - m3.diameter
-            back = replace(
-                back,
-                holes=tuple(
-                    Hole(h.at, clearance, note="M3 barrel nut") for h in back.holes
-                ),
-            )
-            grip = clamp.head_face + R + t
-            length = max(v for v in m3.lengths if v <= grip)
-            if length < grip - sleeve + m3.diameter:
-                raise SpecError("insufficient shoulder strap engagement")
-            clamp = replace(clamp, bolt=length)
         clamp_tube(clamp, lift, back, "strap")
         land = R + t
         solids.append(
@@ -1808,6 +1794,8 @@ def build(arm: Arm, link_name: str, hub: Hub, *, mounted: bool = False) -> Build
             clamp_tube(L.end_clamp, yoke, yoke, "yoke")
         first = len(items)
         items.append(Item("bearing 625", 2, where))
+        # Claw-only pivot. Keep these plain BOM items out of the six-line
+        # Fastener list, where tripod.assembly replaces this stack.
         s5 = c.shoulder_bolts["s5"]
         carrier = arm.links["carrier"].parts[0].box
         assert carrier
@@ -1868,7 +1856,7 @@ def _cut_stock(
     stock = cat.pick(lengths, length)
     if stock > length + 1e-9:
         where += f", trim to {length * 1000:g} mm"
-    return Item(f"{kind} m6 x {stock:.3f}", qty, where)
+    return Fastener(f"{kind} m6 x {stock:.3f}", qty, where)
 
 
 def _fork_tie(arm: Arm, i: int, grip: float) -> Build:
@@ -1929,8 +1917,14 @@ def _fork_tie(arm: Arm, i: int, grip: float) -> Build:
         f"full thread by {grip * 1000:g} mm from under head"
     )
     return Build(
-        solids, [bolt_item("m6", length, 1, note), Item("nut m6 nyloc", 1, location)]
+        solids,
+        [bolt_item("m6", length, 1, note), Fastener("nut m6 nyloc", 1, location)],
     )
+
+
+def spacer_length(stack: float) -> float:
+    """Whole millimetres are tube. A shim takes the remainder."""
+    return math.floor(stack * 1000) / 1000
 
 
 def _rod_pins(arm: Arm, L: Layout, fork: bool) -> Build:
@@ -1953,7 +1947,7 @@ def _rod_pins(arm: Arm, L: Layout, fork: bool) -> Build:
         else:
             pin = cat.nearest(bolt.lengths, pin, 1e-8)
             items.append(
-                Item(f"shoulder s6 x {pin:.3f}", 2, location + ", M5 tip flush")
+                Fastener(f"shoulder s6 x {pin:.3f}", 2, location + ", M5 tip flush")
             )
         # Start at either end of the stack and finish against the ball.
         # The larger shim OD matters where the pin sweeps around the turret.
@@ -1961,7 +1955,7 @@ def _rod_pins(arm: Arm, L: Layout, fork: bool) -> Build:
         outer = " outer" if fork else " head"
         spacer, shim = c.spacers["m6"], c.shims["s6"]
         for j, length in enumerate(stack):
-            whole = math.floor(length * 1000) / 1000
+            whole = spacer_length(length)
             if whole:
                 rings.append(
                     (
@@ -1969,15 +1963,6 @@ def _rod_pins(arm: Arm, L: Layout, fork: bool) -> Build:
                         pin - whole if j else 0.0,
                         (spacer.outer / 2, spacer.bore / 2, whole),
                         spacer.material,
-                    )
-                )
-                items.append(
-                    _cut_stock(
-                        "spacer",
-                        spacer.lengths,
-                        whole,
-                        2,
-                        location + (outer if j else " plate"),
                     )
                 )
             if length > whole:
@@ -1990,7 +1975,9 @@ def _rod_pins(arm: Arm, L: Layout, fork: bool) -> Build:
                         "steel",
                     )
                 )
-                items.append(Item("shim s6", 2, location + (outer if j else " plate")))
+                items.append(
+                    Fastener("shim s6", 2, location + (outer if j else " plate"))
+                )
         for side in (-1, 1):
             sign = side if fork or i == 1 else -side
             y = side * face
@@ -2787,25 +2774,25 @@ def balance_items(arm: Arm) -> list[Item]:
             2,
             "slides",
         ),
-        Item(f"Ø{b.pulley * 2000:g} pitch pulley with M4 axle", 4, "return and slides"),
-        Item("M3 motor foot fixing", 8, "deck"),
-        Item("M3 low head fixing", 8, "moving cheeks"),
-        Item("M3 clevis with cable end", 4, "spring anchors"),
-        Item(
+        Item(f"Ø{b.pulley * 2000:g} pitch pulley", 4, "return and slides"),
+        Fastener("M4 moving sheave axle TBD", 2, "slides", pending=True),
+        Fastener("M3 socket head TBD", 8, "deck stepper feet", pending=True),
+        Fastener(
+            "M3 low head TBD", 8, "moving cheeks, verify rear clearance", pending=True
+        ),
+        Fastener("M3 clevis with cable end", 4, "spring anchors"),
+        Fastener(
             "Adjustable line termination HOLD",
             2,
             "allow measured spring trim and extra line for terminations",
         ),
-        Item(
-            "M4 low head through fixing and locknut",
-            7,
-            "angle bases, verify underside sweep",
+        Fastener(
+            "M4 axle, nuts and spacing sleeves TBD",
+            3,
+            "web guide ties and shared return",
+            pending=True,
         ),
-        Item("M4 through bolt and locknut", 3, "two web ties and lift chock"),
-        Item("M3 through bolt and locknut", 2, "crank chock"),
-        Item("M4 axle, nuts and spacing sleeves", 3, "web guide ties and return"),
-        Item("M4 flush through bolt with locknut", 6, "pan dog and ground block"),
-        Item(
+        Fastener(
             f"Split aluminium collar ID {arm.tube.outer * 1000:g} OD {s.collar_radius * 2000:g} width {(s.lift[1] - s.lift[0]) * 1000:g} mm",
             1,
             "lift stop",
@@ -2815,14 +2802,27 @@ def balance_items(arm: Arm) -> list[Item]:
             5,
             "pan, lift and crank",
         ),
-        Item(
+        Fastener(
             "M3 washer", round(6 * b.washer / cat.load().bolts["m3"].washer[1]), "deck"
         ),
     ]
+    for key, style, qty, where in (
+        ("m4", "low head", 7, "angle bases, verify underside sweep"),
+        ("m4", "socket head", 3, "web ties and lift chock"),
+        ("m3", "socket head", 2, "crank chock"),
+        ("m4", "flush head", 6, "pan dog and ground block"),
+    ):
+        out.append(Fastener(f"{key.upper()} {style} TBD", qty, where, pending=True))
+        out.append(Fastener(f"nut {key} nyloc", qty, where + " HOLD"))
     if arm.arm.elbow_stops:
         out.extend(
             [
-                Item("M3 low profile through tie with spacers", 2, "fork stops"),
+                Fastener(
+                    "M3 low profile through tie with spacers TBD",
+                    2,
+                    "fork stops",
+                    pending=True,
+                ),
                 Item(
                     f"{s.elbow_pad * 1000:g} mm microcellular urethane strips with adhesive",
                     4,

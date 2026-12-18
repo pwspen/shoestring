@@ -122,9 +122,11 @@ The alternate stopped design requires both `elbow_stops = true` and a
    Check actual lengths and usable thread depth before tightening. The
    nominal 5 mm blind hole leaves 1.0 mm on the crank and 1.55 mm on the lift.
 4. Fit the fork and offset core. Use the stacks below on **each** side.
-   Fork A uses the crank B stack. For fork B trim the plate-side
-   sleeve from 30 to 25 mm and the outer sleeve from 9 to 6 mm.
-   Keep both faces square and match each pair.
+   Fork A uses the crank B stack. Cut all 14 rod-end spacers from one
+   Ø10 OD × Ø6.2 ID aluminium tube using the cut list in `build/bom.md`.
+   Allow 94.2 mm plus kerf and end trim for 90 mm of finished parts.
+   Verify the bore and use a fixture for the short pieces. Keep both
+   faces square and match each pair.
    Stack lengths are in millimetres. Put the half-millimetre
    shims against the ball. The 9 mm inner ball is clamped between the two
    stacks. Check that tightening clamps the ball without binding the housing.

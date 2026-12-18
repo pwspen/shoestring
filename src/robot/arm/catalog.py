@@ -7,7 +7,7 @@ file knows nothing about the arm.
 import functools
 import math
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import pairwise
 from pathlib import Path
 
@@ -134,7 +134,6 @@ class Motor:
 @dataclass(frozen=True)
 class Adjuster:
     mount_spacing: float
-    barrel: tuple[float, float, float, float]
     lead: float
     length: float
     diameter: float
@@ -238,7 +237,18 @@ class Extension:
 
 
 @dataclass(frozen=True)
+class Kit:
+    """Candidate sizes only. No assumption about pack counts or ownership."""
+
+    sockets: dict[str, tuple[float, ...]] = field(default_factory=dict)
+    washers: tuple[str, ...] = ()
+    nylocs: tuple[str, ...] = ()
+    shims: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Catalog:
+    kits: dict[str, Kit]
     extensions: dict[str, Extension]
     idler_spring: SensorSpring
     sensor_spring: SensorSpring
@@ -256,6 +266,19 @@ class Catalog:
     motors: dict[str, Motor]
 
     def __post_init__(self) -> None:
+        for name, kit in self.kits.items():
+            for key in (*kit.sockets, *kit.washers, *kit.nylocs):
+                if key not in self.bolts or self.bolts[key].sunk:
+                    raise SpecError(f"{name}: invalid socket hardware {key}")
+            for key in kit.shims:
+                if key not in self.shims:
+                    raise SpecError(f"{name}: unknown shim {key}")
+            for lengths in kit.sockets.values():
+                if any(
+                    x <= 0 or not math.isclose(round(x * 1000), x * 1000)
+                    for x in lengths
+                ):
+                    raise SpecError(f"{name}: use positive whole mm socket lengths")
         for name, bolt in self.shoulder_bolts.items():
             if bolt.thread not in self.bolts:
                 raise SpecError(f"shoulder bolt {name}: unknown thread {bolt.thread}")

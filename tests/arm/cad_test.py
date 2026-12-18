@@ -363,6 +363,9 @@ class CadTest(unittest.TestCase):
             self.assertIn("shoulder_jig", names)
             self.assertIn("elbow_jig", names)
             self.assertIn("turret_u", names)
+            strap = (Path(tmp) / "shoulder_strap.dxf").read_text()
+            self.assertEqual(strap.count("\nCIRCLE\n8\nTAP\n"), 3)
+            self.assertEqual(strap.count("\n40\n1.2500\n"), 3)
             text = (Path(tmp) / "fork_ear.dxf").read_text()
             tapped = (Path(tmp) / "fork_ear_tapped.dxf").read_text()
             for ear, count in ((text, 0), (tapped, 4)):
@@ -418,8 +421,11 @@ class CadTest(unittest.TestCase):
         self.assertIn("| bolt m3 x 0.055 | 9 | 3 upper_arm shoulder", bom)
         self.assertIn("| bolt m3 x 0.065 | 4 | 4 fork core", bom)
         self.assertIn("standoff m6 x 0.100 | 3 | 3 crank bridge, trim to 97 mm", bom)
-        self.assertIn("fork B outer, trim to 6 mm", bom)
-        self.assertIn("fork B plate, trim to 25 mm", bom)
+        self.assertIn("| 6 | 6.3 | 2 | 2 fork B outer", bom)
+        self.assertIn("| 25 | 25.3 | 2 | 2 fork B plate", bom)
+        self.assertNotIn("spacer m6 x", bom)
+        self.assertNotIn("barrel", bom)
+        self.assertIn("4.2 mm nominal penetration and 2.15 mm tip recess", bom)
         self.assertIn("| bearing 688 |", bom)
         for hand in ("RH", "LH"):
             self.assertIn(f"| POS6 male steel M6 × 1 {hand} | 4 |", bom)

@@ -3,6 +3,24 @@
 # a maker's table; the rest are catalogue values or estimates close enough for
 # fit, mass and the bill of materials. Lengths are the stock sizes we buy.
 
+# Shopping targets, not inventory. Edit to match a listing (lengths in metres).
+# This changes grouping only. Never substitute a different length in the CAD.
+[kits."General M2–M5"]
+sockets.m2 = [0.006, 0.008, 0.010]
+sockets.m3 = [0.006, 0.008, 0.010, 0.012, 0.016, 0.020]
+sockets.m4 = [0.010, 0.012, 0.016, 0.020, 0.025]
+sockets.m5 = [0.012, 0.016, 0.020, 0.025]
+washers = ["m3"]
+
+[kits."Long M3"]
+sockets.m3 = [0.030, 0.035, 0.040, 0.045, 0.050, 0.055, 0.060, 0.065, 0.070]
+
+[kits."Nylon locknuts"]
+nylocs = ["m3", "m4", "m5", "m6"]
+
+[kits."Precision shims"]
+shims = ["s6"]
+
 [bearings.625]  # 5x16x5 deep groove, ZZ; F625 is the flanged twin
 bore = 0.005
 outer = 0.016
@@ -73,7 +91,7 @@ thin_nut = 0.0022  # DIN 439 jam nut
 washer = [0.009, 0.0008]
 clearance = 0.0045
 tap_drill = 0.0033
-lengths = [0.008, 0.01, 0.012, 0.016, 0.02, 0.025, 0.03, 0.035, 0.04, 0.045, 0.110]
+lengths = [0.008, 0.01, 0.012, 0.016, 0.02, 0.025, 0.03, 0.035, 0.04, 0.045, 0.055, 0.110]
 mass_per_metre = 0.0987
 head_mass = 0.001
 
@@ -146,10 +164,10 @@ head = [0.013, 0.0055]
 lengths = [0.012, 0.016, 0.02, 0.025, 0.03, 0.035, 0.04, 0.045, 0.05, 0.06, 0.07, 0.08]
 mass_per_metre = 0.395
 
-[spacers.m6]  # pin sleeves
+[spacers.m6]  # one continuous tube for all rod-end spacers
 bore = 0.0062
 outer = 0.010
-lengths = [0.002, 0.003, 0.004, 0.009, 0.030]
+lengths = []  # cut to length
 material = "aluminium"
 
 [spacers.m8]  # round aluminium, 12 mm outer: sits on a 688 inner race only (outer race bore is 13.5)
@@ -251,7 +269,6 @@ horn = { teeth = 25, diameter = 0.0059, screw = "m3" }
 
 [adjuster] # Owner's TR8×8. Motor, nut, guide and bearing dimensions are provisional.
 mount_spacing = 0.018 # horizontal M3 pair on slim guide shoe and nut carrier, estimate
-barrel = [0.0045,0.006,0.008,0.001] # M3 sleeve nut OD, grip, head OD and height, target envelope
 lead = 0.008
 length = 0.300
 diameter = 0.008

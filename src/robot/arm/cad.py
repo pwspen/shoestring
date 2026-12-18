@@ -15,7 +15,7 @@ from collections import Counter
 from itertools import chain
 from pathlib import Path
 
-from robot.arm import balance, catalog, cut_jig, hubs, parts, sheet
+from robot.arm import balance, catalog, cut_jig, fasteners, hubs, parts, sheet
 from robot.arm.spec import Arm, Vec
 
 BASE = parts.WORLD  # the grounded plate the turret pans on
@@ -372,6 +372,13 @@ def bom(arm: Arm) -> str:
         "Generated from arm.toml by `uv run main cad`.",
         "",
     ]
+    if arm.bank.enabled and arm.bank.count == 6:
+        lines.extend(
+            [
+                "This purchase BOM uses the two-finger claw. See [fastener targets](fasteners.md) for the three-finger study and kit comparison.",
+                "",
+            ]
+        )
     if not arm.arm.elbow_stops:
         lines.append(
             "**HOLD elbow travel.** Tapered ears have no physical elbow stops. Use elbow_jig at the elbow end.\n"
@@ -455,6 +462,22 @@ def bom(arm: Arm) -> str:
             length = parts.solids(arm, link)[0].size[2]
             lines.append(f"- {name} tube, {length * MM:g} mm finished length")
     layout, stock = hubs.layout(arm), catalog.load()
+    shoulder = layout.shoulder
+    reach = shoulder.engagement(layout.outer)
+    lines.extend(
+        [
+            "",
+            (
+                f"**HOLD shoulder preload.** Tap the rear strap M3 through. M3 × {shoulder.bolt * MM:g} gives "
+                f"{reach * MM:g} mm nominal penetration and {(layout.t - reach) * MM:g} mm tip recess. "
+                "Check usable engagement, aluminium thread stripping, retention and tube crush before tightening."
+            ),
+            "",
+            *fasteners.cut_list(arm),
+            "",
+            "## Clamp sleeves",
+        ]
+    )
     support = layout.end_clamp.support
     bodies, _ = parts.assembly(arm, closed=True, mounted=True)
     sleeves = Counter(

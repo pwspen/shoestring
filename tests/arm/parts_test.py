@@ -97,13 +97,22 @@ class PartsTest(unittest.TestCase):
                 part = next(s for s in bodies[link] if s.name == prefix + sign)
                 assert part.sheet
                 self.assertAlmostEqual(abs(part.at[1]) - part.size[1] / 2, L.outer)
+                if clamp.tapped and sign == "-":
+                    holes = part.sheet.sheet.holes
+                    self.assertEqual(tuple(h.at[0] for h in holes), clamp.stations)
+                    for h in holes:
+                        self.assertEqual(h.kind, "tap")
+                        self.assertAlmostEqual(
+                            h.diameter, catalog.load().bolts["m3"].tap_drill
+                        )
+                    continue
                 self.assertEqual(
                     tuple(h for h in part.sheet.sheet.holes if h.kind == "clearance"),
                     clamp.holes(),
                 )
         self.assertEqual([round(1000 * u) for u in L.shoulder.stations], [-24, 24, 42])
         self.assertAlmostEqual(L.shoulder.stations[-1], ARM.arm.lift_anchor)
-        self.assertAlmostEqual(L.shoulder.bolt, 0.065)
+        self.assertAlmostEqual(L.shoulder.bolt, 0.055)
         self.assertAlmostEqual(L.end_clamp.bolt, 0.055)
 
     def test_clamp_hardware_tracks_both_tube_walls(self):
@@ -120,14 +129,22 @@ class PartsTest(unittest.TestCase):
                 row = [s for s in solids if s.at[0] == x and "hardware" in s.name]
                 (shank,) = [s for s in row if s.name.endswith("_bolt")]
                 (head,) = [s for s in row if s.name.endswith("_head")]
-                (nut,) = [s for s in row if s.name.endswith("_nut")]
+                nuts = [s for s in row if s.name.endswith("_nut")]
                 self.assertLess(shank.size[0], r)
                 self.assertAlmostEqual(
                     shank.at[1] + shank.size[1] / 2, head.at[1] - head.size[1] / 2
                 )
-                self.assertLessEqual(
-                    shank.at[1] - shank.size[1] / 2, nut.at[1] - nut.size[2] / 2
-                )
+                end = shank.at[1] - shank.size[1] / 2
+                if shank.name.startswith("shoulder_"):
+                    self.assertFalse(nuts)
+                    self.assertAlmostEqual(end, -L.outer)
+                    self.assertAlmostEqual(
+                        shank.mass + head.mass,
+                        catalog.load().bolts["m3"].mass(L.shoulder.bolt),
+                    )
+                else:
+                    (nut,) = nuts
+                    self.assertLessEqual(end, nut.at[1] - nut.size[2] / 2)
                 (support,) = [s for s in row if s.name.endswith("_support")]
                 self.assertEqual(support.at[1], 0)
                 self.assertLessEqual(
@@ -370,7 +387,19 @@ class PartsTest(unittest.TestCase):
         }
         self.assertEqual(
             sizes,
-            {"m3", "6708", "m6", "m6_csk", "s5", "s6", "625", "626", "688", "6808"},
+            {
+                "m3",
+                "m4",
+                "6708",
+                "m6",
+                "m6_csk",
+                "s5",
+                "s6",
+                "625",
+                "626",
+                "688",
+                "6808",
+            },
         )
 
     def test_fork_through_bolts_and_cross_sleeves(self):

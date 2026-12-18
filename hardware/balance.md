@@ -120,9 +120,13 @@ pan bearing is assumed. Verify the added overturning load on the pan drive.
 - Extend the lift strap to 57 mm and put the crank eye at 35 mm and 39.86°.
   The phase was set on the bare linkage. The shorter radius keeps the eye
   clear of the A rod by an estimated 10.85 mm.
-  Use M3×55 clamp screws with thin flange barrel nuts in the negative strap.
-  Confirm 6 mm sleeves, flange height ≤1 mm, thread engagement, retention
-  and tube crush. The 2 mm lines run at ±28.7 mm. Verify cable guards,
+  Finish the three negative strap pilots to Ø2.5 mm and tap
+  M3 × 0.5 through. M3 × 55 screws reach 4.2 mm into the 6.35 mm strap,
+  leaving 2.15 mm to its rear face. CAD ends the visible shank at the
+  tapped face and includes the hidden thread mass, as for the fork core.
+  **Hold preload** until usable engagement after chamfer and runout,
+  aluminium stripping strength, retention and tube crush are verified.
+  One diameter of nominal engagement is only a geometry check. The 2 mm lines run at ±28.7 mm. Verify cable guards,
   bend life, terminations and the crank clevis. Contain broken springs.
 - New custom parts are cut or bent sheet. The inherited linkage still has
   supplier finishing, bearing fits and tapped rod ends. See [elbow.md](elbow.md).
@@ -265,7 +269,8 @@ encloses all hand orientations through the guide transition. At 154° and
 beyond, the hand and yoke checks against the base assume the [guided
 pose](roll.md#close-in-work). Pan rotates the linkage and frame together.
 Sampled gaps include 6.12 mm from the rods to the deck,
-3.17 mm from cheek to spring and just 1.3 mm axially at a barrel flange.
+3.17 mm from cheek to spring and 2.30 mm axially from crank line to strap
+(4.45 mm to the recessed screw tips).
 The tests intersect cut meshes on either side of each metal stop.
 These checks omit tolerances, cable sag, fastener detail, deflection,
 environment contact and general self-collision. Recheck with purchased parts.

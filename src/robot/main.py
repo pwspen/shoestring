@@ -411,7 +411,7 @@ def sim(args: argparse.Namespace) -> None:
 
 def cad(argv: list[str]) -> None:
     """Compile the arm spec to a SolidCraft command script."""
-    from robot.arm import cad, clearance, cut_jig, spec
+    from robot.arm import cad, clearance, cut_jig, fasteners, spec
 
     if argv == ["--rear"]:
         from robot.arm import rear
@@ -451,6 +451,11 @@ def cad(argv: list[str]) -> None:
             "tripod.json" if path.name != "tripod.json" else "tripod-study.json"
         )
         cad.write(arm, study, three_finger=True)
+        shopping = path.parent / "fasteners.md"
+        shopping.write_text(fasteners.report(arm))
+        print(
+            f"{shopping}: kit targets and unresolved hardware for the three-finger arm"
+        )
         print(
             f"{study}: six-line wrist and three independent fingers. Fit study only, separate from claw clearances and purchase quantities."
         )

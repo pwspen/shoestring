@@ -15,6 +15,7 @@ from robot.arm.spec import SpecError
 
 BRIDGE = 18  # axle to spring face
 EAR = 4
+PIN_LENGTH = 16  # common axle and cross pin span
 SLOT = 4  # transverse stop pin diameter
 CASE_Z = 10
 GUIDE = 17  # width across square tower
@@ -268,7 +269,9 @@ class Fixed(BankModel):
         p.pin((x, 0, floor), r + 0.1, bottom + 5 - floor, "blind magnet bore", cut=True)
         yield p
         yield Body("Magnet", MAGNET).pin((x, 0, center - h / 2), r, h)
-        yield Body("Cross_pin", METAL).pin((x - 8, 0, stop), SLOT / 2, 16, axis=X)
+        yield Body("Cross_pin", METAL).pin(
+            (x - PIN_LENGTH / 2, 0, stop), SLOT / 2, PIN_LENGTH, axis=X
+        )
         spring = self.spring
         yield (
             Body("Spring", ACCENT)
@@ -281,7 +284,7 @@ class Fixed(BankModel):
                 cut=True,
             )
         )
-        yield from wheel(l, x, z, 16)
+        yield from wheel(l, x, z, PIN_LENGTH)
         yield Body("Outlet", LINE).pin((l.exit, 0, 0), l.line / 2, z)
         # Half-wrap envelope for SolidCraft. The mesh check uses the exact contact angle.
         yield (

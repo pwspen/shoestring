@@ -124,6 +124,13 @@ class Item:
     where: str
 
 
+@dataclass(frozen=True)
+class Fastener(Item):
+    """Hardware for the kit report. A pending connection has no selected size."""
+
+    pending: bool = False
+
+
 def lump(name: str, mass: float, at: Vec, material: str, size: float = 0.01) -> Solid:
     """A small cube standing in for parts that only matter by their mass."""
     return Solid(name, "box", (size, size, size), at, "x", material, mass / size**3)

@@ -210,8 +210,9 @@ crank. The negative crank plate also has
 - **Shoulder clamp.** Use the shoulder jig at the rear cut face. Drill
   9, 57 and 75 mm from the end (−24, +24 and +42 mm from the axis).
   The +y strap extends to the 57 mm lift eye. Three M3 × 55 bolts
-  engage low flange barrel nuts in the −y strap to clear the crank cable.
-  Verify the nut dimensions against [balance.md](balance.md).
+  enter tapped holes in the −y strap to clear the crank cable.
+  See the [preload hold](balance.md#assembly-and-sourcing).
+  Use the [kit comparison](#fastener-shopping) for the six-line arm.
 - **Shoulder hub.** Bolt the plate to the lift motor first. From plate
   to motor the Ø40 journal uses four 6.35 mm discs, one 4 mm disc and
   one 0.8 mm disc. Six M3 × 40 screws seat flat on the plate. Two heads
@@ -421,3 +422,18 @@ this arm is roughly 10× in payload × distance with 2.5× the reach.
 - Faster STS3215 gear ratios (1:191, 1:147) for the wrist if wrist-snap
   speed matters more than torque; same bus, $20 swap.
 - Collision detection: unexplained rod or spring force → go limp.
+
+## Fastener shopping
+
+Run `uv run main cad` and compare `build/fasteners.md` with the counts in
+each kit. This is one three-finger arm without spares. Shared hardware
+appears once. The study column isolates parts still on hold. The separate
+`build/bom.md` retains the two-finger pitch bolt, nut and shims.
+
+Edit the `kits` tables in [catalog.toml](../src/robot/arm/catalog.toml)
+to match the listing. Socket lengths use metres. Kits can include washers,
+nylocs and shims by catalog key. The first matching kit takes the whole
+quantity. Missing sizes move to separate purchases. Verify pack counts,
+head envelopes and material grades independently. Changing kit contents
+never changes installed hardware. Use ordinary socket heads first on open
+mounts. Keep flush and low heads where clearance is tight.

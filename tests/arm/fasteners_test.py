@@ -1,0 +1,89 @@
+import unittest
+from collections import Counter
+from dataclasses import replace
+from unittest.mock import patch
+
+from robot.arm import cad, catalog, fasteners, hubs, parts, spec
+
+ARM = spec.load()
+STOCK = catalog.load()
+
+
+class FastenersTest(unittest.TestCase):
+    def test_kit_counts_and_study_are_separate_from_claw(self):
+        report = fasteners.report(ARM)
+        for row in (
+            "M2 × 6 socket head | 0 | 6 | 6",
+            "M3 × 10 socket head | 16 | 0 | 16",
+            "M3 × 16 socket head | 12 | 12 | 24",
+            "M3 × 40 socket head | 6 | 0 | 6",
+            "M3 × 55 socket head | 9 | 0 | 9",
+            "M3 × 65 socket head | 4 | 0 | 4",
+            "M3 nyloc | 8 | 0 | 8",
+            "M4 nyloc | 20 | 0 | 20",
+            "M6 nyloc | 2 | 0 | 2",
+            "Ø6 × Ø12 × 0.5 shim | 12 | 0 | 12",
+            "Ø5 × 50.8 steel pitch pin | 0 | 1 | 1",
+            "Ø5 × 4.5 steel yaw trunnion | 0 | 2 | 2",
+            "carbon shaft | 0 | 3 | 3",
+            "Ø4 × 16 cross pin | 0 | 6 | 6",
+            "Ø5 × 16 axle | 0 | 6 | 6",
+        ):
+            self.assertIn(row, report)
+        kits, separate = report.split("## Separate purchases")
+        self.assertNotIn("TBD", kits)
+        self.assertNotIn("Ø5 × 40 shoulder", report)
+        self.assertIn("M4 × 55 socket head | 4", separate)
+        self.assertIn("M6 × 12 countersunk | 6", separate)
+        self.assertIn("M4 flush head TBD | 6", separate)
+        self.assertIn("M3 socket head TBD | 10", separate)
+        bom = cad.bom(ARM)
+        self.assertIn("shoulder s5 x 0.040 | 1", bom)
+        self.assertIn("bolt m3 x 0.016 | 12", bom)
+        self.assertNotIn("bolt m2 x", bom)
+
+    def test_editing_kits_regroups_exact_sizes_only(self):
+        kit = catalog.Kit(sockets={"m3": (0.016,), "m6": (0.012,)})
+        stock = replace(STOCK, kits={"Trial": kit, "Overlap": kit})
+        with patch.object(catalog, "load", return_value=stock):
+            report = fasteners.report(ARM)
+        targets, extra = report.split("## Separate purchases")
+        self.assertIn("## Trial", targets)
+        self.assertNotIn("## Overlap", targets)
+        self.assertEqual(report.count("M3 × 16 socket head"), 1)
+        self.assertIn("M3 × 16 socket head | 12 | 12 | 24", targets)
+        self.assertIn("M3 × 10 socket head", extra)
+        self.assertIn("M6 × 12 countersunk", extra)
+        self.assertIn("M3 nyloc", extra)
+        with self.assertRaises(spec.SpecError):
+            replace(STOCK, kits={"Bad": catalog.Kit(sockets={"m3": (0.0155,)})})
+
+    def test_spacer_stock_matches_installed_sleeves(self):
+        bodies, _ = parts.assembly(ARM, closed=True, mounted=True)
+        installed = Counter(
+            s.size[2]
+            for name in ("elbow_hub", "elbow_flex_crank")
+            for s in bodies[name]
+            if s.name.endswith(("_sleeve0", "_sleeve1"))
+        )
+        cuts = {w: len(uses) for w, uses in parts.spacer_cuts(ARM).items()}
+        self.assertEqual(installed, cuts)
+        self.assertEqual(cuts, {0.002: 2, 0.003: 8, 0.006: 2, 0.025: 2})
+        stock = parts.spacer_stock(ARM)
+        self.assertIn("90 mm finished, allow 94.2 mm plus kerf", stock.where)
+        self.assertEqual(parts.items(ARM).count(stock), 1)
+
+    def test_tapped_strap_rejects_short_threads_and_cable_overlap(self):
+        m3 = replace(STOCK.bolts["m3"], lengths=(0.050, 0.060, 0.065))
+        with (
+            patch.object(
+                catalog,
+                "load",
+                return_value=replace(STOCK, bolts=STOCK.bolts | {"m3": m3}),
+            ),
+            self.assertRaisesRegex(spec.SpecError, "shoulder strap engagement"),
+        ):
+            hubs.layout(ARM)
+        crank = replace(ARM.balance.crank, lane=-0.026)
+        with self.assertRaisesRegex(spec.SpecError, "fouls crank cable"):
+            hubs.layout(replace(ARM, balance=replace(ARM.balance, crank=crank)))

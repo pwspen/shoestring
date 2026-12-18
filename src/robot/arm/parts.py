@@ -7,6 +7,7 @@ closing a loop; a tree-only solver gets them lumped onto the links instead.
 """
 
 import math
+from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import replace
 from fractions import Fraction
@@ -16,6 +17,7 @@ from robot.arm.solid import (
     AXES,
     WORLD,
     BankPart,
+    Fastener,
     Hinge,
     Item,
     Solid,
@@ -112,6 +114,34 @@ def solids(arm: Arm, link: Link, *, mounted: bool = False) -> list[Solid | BankP
     return out
 
 
+def spacer_cuts(arm: Arm) -> dict[float, list[str]]:
+    """Each rod-end stack occurs on both sides of the arm."""
+    cuts = defaultdict(list)
+    d = arm.drive
+    for end, stacks, outside in (
+        ("crank", d.crank_stacks, "head"),
+        ("fork", d.fork_stacks, "outer"),
+    ):
+        for pin, stack in zip("AB", stacks, strict=True):
+            for side, length in zip(("plate", outside), stack, strict=True):
+                if width := hubs.spacer_length(length):
+                    cuts[width].extend([f"{end} {pin} {side}"] * 2)
+    return dict(sorted(cuts.items()))
+
+
+def spacer_stock(arm: Arm) -> Fastener:
+    tube = catalog.load().spacers["m6"]
+    cuts = spacer_cuts(arm)
+    total = sum(w * len(places) for w, places in cuts.items())
+    qty = sum(map(len, cuts.values()))
+    rough = total + qty * arm.arm.cut_allowance
+    return Fastener(
+        f"Ø{tube.outer * 1000:g} OD × Ø{tube.bore * 1000:g} ID {tube.material} tube",
+        1,
+        f"{qty} rod-end spacers, {total * 1000:g} mm finished, allow {rough * 1000:g} mm plus kerf and end trim",
+    )
+
+
 def items(arm: Arm) -> list[Item]:
     """Every bought part the arm needs, one line per part and place."""
     out: list[Item] = []
@@ -123,10 +153,13 @@ def items(arm: Arm) -> list[Item]:
     for joint in arm.joints:
         if (d := joint.drive) is not None:
             out += hubs.crank(arm).items
+            out.append(spacer_stock(arm))
             count = 2 * len(d.pins)
             for hand in ("RH", "LH"):
-                out.append(Item(f"POS6 male steel M6 × 1 {hand}", count, joint.name))
-                out.append(Item(f"M6 × 1 thin jam nut {hand}", count, joint.name))
+                out.append(
+                    Fastener(f"POS6 male steel M6 × 1 {hand}", count, joint.name)
+                )
+                out.append(Fastener(f"M6 × 1 thin jam nut {hand}", count, joint.name))
             span = arm.link_of(arm.joints[arm.index[joint.name] - 1]).length
             outer, inner = d.rod
             od_inches = Fraction(outer / 0.0254).limit_denominator()

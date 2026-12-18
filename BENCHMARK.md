@@ -180,7 +180,7 @@ range in 1° steps with a neutral wrist, ignoring collisions and cable friction.
 |---|---:|---:|---:|---:|---:|
 | Standard | 130 | 1559.000 / 1349.000 | 421.000 / 504.500 | 39.86 | 2.983 / 1.214 |
 | Rear as drawn | 130 | 1559.000 / 1349.000 | 421.000 / 504.500 | 39.86 | 0.705 / 0.803 |
-| Rear retuned | 130 | 1297.425 / 420.266 | 407.542 / 452.095 | 55.29 | 0.039 / 0.003 |
+| Rear retuned | 130 | 1297.424 / 420.266 | 407.542 / 452.095 | 55.29 | 0.039 / 0.003 |
 <!-- end -->
 
 On Standard the bank adds lift load and counterweights the hand about
@@ -271,10 +271,10 @@ Values above 100% are overload cases.
 | kg | Pan | Lift | Crank | Forearm roll | Wrist pitch | Wrist roll | Highest use |
 |---:|---:|---:|---:|---:|---:|---:|---|
 | 0 | 0.000 | -0.413 | -0.324 | -0.041 | 0.048 | 0.000 | Lift 6% |
-| 0.5 | 0.000 | 1.214 | 1.967 | -0.041 | 0.784 | 0.000 | Wrist pitch 40% |
+| 0.5 | 0.000 | 1.213 | 1.967 | -0.041 | 0.784 | 0.000 | Wrist pitch 40% |
 | 1 | 0.000 | 3.606 | 5.268 | -0.041 | 1.519 | 0.000 | Wrist pitch 77% |
 | 1.5 | 0.000 | 5.998 | 8.569 | -0.041 | 2.255 | 0.000 | Wrist pitch 115% |
-| 2.5 | 0.000 | 10.783 | 15.171 | -0.041 | 3.727 | 0.000 | Crank 202% |
+| 2.5 | 0.000 | 10.782 | 15.171 | -0.041 | 3.727 | 0.000 | Crank 202% |
 <!-- end -->
 
 Each column below gives the centred payload in **kg** at which that drive alone
@@ -299,10 +299,10 @@ differs across arms. The springs have no direct effect on wrist torque.
 | Pose | kg | Unassisted | Fixed | Active | Wrist pitch |
 |---|---:|---:|---:|---:|---:|
 | Extended | 0 | 9.300 / 1.093 | -0.413 / -0.324 | -0.413 / -0.324 | 0.048 |
-| Extended | 0.5 | 11.693 / 4.394 | 1.980 / 2.977 | 1.214 / 1.967 | 0.784 |
+| Extended | 0.5 | 11.692 / 4.394 | 1.980 / 2.977 | 1.213 / 1.967 | 0.784 |
 | Extended | 1 | 14.085 / 7.695 | 4.372 / 6.278 | 3.606 / 5.268 | 1.519 |
 | Extended | 1.5 | 16.477 / 10.996 | 6.764 / 9.579 | 5.998 / 8.569 | 2.255 |
-| Extended | 2.5 | 21.262 / 17.598 | 11.549 / 16.181 | 10.783 / 15.171 | 3.727 |
+| Extended | 2.5 | 21.261 / 17.598 | 11.549 / 16.181 | 10.782 / 15.171 | 3.727 |
 | Shared point | 0 | 0.088 / 1.844 | 0.005 / -0.752 | 0.003 / -0.752 | 0.037 |
 | Shared point | 0.5 | 0.110 / 4.765 | 0.028 / 2.168 | 0.026 / 0.889 | 0.607 |
 | Shared point | 1 | 0.133 / 7.685 | 0.050 / 5.088 | 0.048 / 3.809 | 1.177 |
@@ -372,8 +372,8 @@ outward starts with the moving fork and excludes the rods.
 |---|---:|---:|---:|---:|---:|
 | B601-DM | 777 | 4.929 | 4.093 | 3.931 | 2.605 |
 | B601-RS | 763 | 6.550 | 5.349 | 4.883 | 2.919 |
-| Rear | 1161 | 8.348 | 7.726 | 2.946 | 1.547 |
-| Standard | 1177 | 8.961 | 8.340 | 3.560 | 2.148 |
+| Rear | 1161 | 8.346 | 7.724 | 2.944 | 1.547 |
+| Standard | 1177 | 8.960 | 8.338 | 3.558 | 2.148 |
 <!-- end -->
 
 Each triple is pan / shoulder / relative elbow inertia in kg·m², with the

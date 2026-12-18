@@ -439,6 +439,29 @@ class Bank:
 
 
 @dataclass(frozen=True)
+class WideWrist:
+    pitch: float
+    side: float
+    exponent: float
+    radius: float
+    seat: float
+    rim: float
+    top: Vec
+    lower: Vec
+    bar_span: Vec
+    relief: Vec
+    reader_offset: Vec
+    spanner: float
+    flare: float
+    shell: float
+    housing: float
+    loop_clock: float
+    loop_bias: float
+    loop_lead: float
+    loop_ratio: float
+
+
+@dataclass(frozen=True)
 class Tripod:
     tilt: float
     guide: float
@@ -540,6 +563,7 @@ class Tripod:
     test_torque: float
     friction: float
     return_force: float
+    wide: WideWrist | None = None
 
 
 @dataclass(frozen=True)
@@ -604,6 +628,7 @@ class Arm:
     frame_study: FrameStudy
     fork_study: ForkStudy
     tripod: Tripod
+    wide_wrist: WideWrist
     rear: Rear
     bank: Bank
     tendon: Tendon

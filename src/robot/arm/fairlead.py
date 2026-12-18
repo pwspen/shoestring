@@ -104,17 +104,21 @@ def bell(arm, point):
     return outside, bore
 
 
+def diameter(t):
+    stock = catalog.load().wrist
+    return stock.wide_ball_od if t.wide else stock.ball_od
+
+
 def rise(t):
     """Ball centre above the face of a sharp circular seat."""
-    stock = catalog.load().wrist
-    if not t.line_bore < t.key_seat < stock.ball_od:
+    if not t.line_bore < t.key_seat < diameter(t):
         raise SpecError("ball must bridge the anchor slot")
-    return math.sqrt(stock.ball_od**2 - t.key_seat**2) / 2
+    return math.sqrt(diameter(t) ** 2 - t.key_seat**2) / 2
 
 
-def land():
+def land(t):
     stock = catalog.load().wrist
-    return math.sqrt(stock.ball_od**2 - stock.ball_bore**2) / 2
+    return math.sqrt(diameter(t) ** 2 - stock.ball_bore**2) / 2
 
 
 def anchor(arm, i, point, axis):
@@ -122,12 +126,12 @@ def anchor(arm, i, point, axis):
     t = arm.tripod
     stock = catalog.load().wrist
     d, h = t.knot
-    if not arm.tendon.line < stock.ball_bore < d < stock.ball_od:
+    if not arm.tendon.line < stock.ball_bore < d < diameter(t):
         raise SpecError("stopper must bear on the drilled ball")
     centre = np.array([t.anchor + t.plate + rise(t), *point])
     radial = np.cross(axis, Y)
     radial /= np.linalg.norm(radial)
-    a, b = land(), stock.ball_bore / 2
+    a, b = land(t), stock.ball_bore / 2
     ball = Section(
         "new",
         centre,
@@ -139,7 +143,7 @@ def anchor(arm, i, point, axis):
     yield Form(
         f"terminal{i}",
         "box",
-        (stock.ball_od,) * 3,
+        (diameter(t),) * 3,
         tuple(centre),
         "x",
         "aluminium",

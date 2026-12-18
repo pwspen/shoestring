@@ -155,6 +155,8 @@ def shaft(arm, moving, origin):
         + sign * X * (c.length / 2 + size[0] / 2)
         - Y * (c.hub_od / 2 + size[1] / 2 + t.clearance)
     )
+    if moving and t.wide:
+        centre += t.wide.reader_offset
     yield with_mass(
         Solid("wrist_reader_reserve", "box", size, tuple(centre), "x", "pcb", 0),
         t.reader_mass,

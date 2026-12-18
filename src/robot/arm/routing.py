@@ -42,6 +42,10 @@ def fan(arm):
         if i >= 3:
             paths.append(np.array([start, [x + t.flange - t.ferrule_depth, y, z]]))
             continue
+        if t.wide:
+            throat = t.wide.top if i == 0 else t.wide.lower
+            paths.append(np.array([start, [throat[0], y, z]]))
+            continue
         radial = np.array([0, y, z]) / arm.bank.exit_radius
         axis = np.array([1.0, 0, 0])
         wheel = start + (t.pulley_offset) * axis + radius * radial
@@ -73,6 +77,12 @@ def tails(arm):
 def angles(arm, p, d):
     loop = bowden.loop(arm, p, d)
     path = tripod.route(arm, p, d)
+    if arm.tripod.wide:
+        return {
+            "wrist": path.turn + path.wrap,
+            "ball": np.arccos(np.clip(path.v @ bowden.rotation(p, d)[:, 0], -1, 1)),
+            "wrap": loop.wrap,
+        }
     return {"wrist": path.first[:, 0], "ball": path.last[:, 0], "wrap": loop.wrap}
 
 
@@ -85,7 +95,7 @@ def wrist_lines(arm, p, d):
     """Continue through each ball to the bearing face of its stopper."""
     t = arm.tripod
     path = tripod.route(arm, p, d)
-    seats = path.end + fairlead.land() * path.v
+    seats = path.end + fairlead.land(arm.tripod) * path.v
     return [
         np.vstack((points, seat))
         for points, seat in zip(path.paths(t.cord_bend), seats, strict=True)

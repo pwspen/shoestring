@@ -174,16 +174,10 @@ def collar(arm, x, eyes):
     yield claw._profile(nut.name, replace(nut.sheet, plane="XZ"), "steel")
 
 
-def guide(arm, base, eye, i, r, n, pair):
-    """The two formed cheeks share the cap screws and trap the guide waist."""
-    from robot.arm import fairlead
-
+def station_bolts(arm, base, i, pair):
     t = arm.tripod
-    feed = arm.bank.exit_radius
-    centre = base + t.pulley_offset * X + (feed + t.cord_bend) * r
     bolt = catalog.load().bolts["m3"]
     for side, hole in zip((-1, 1), pair, strict=True):
-        yield idler_support.cheek(arm, base, i, side, r, n, hole)
         at = base + [0, *hole.at]
         name = f"wrist_station{i}_{side}"
         length = catalog.pick(
@@ -200,6 +194,18 @@ def guide(arm, base, eye, i, r, n, pair):
             tuple(at + (t.flange - t.ferrule_depth - t.brace_pad) * X),
             -1,
         )
+
+
+def guide(arm, base, eye, i, r, n, pair):
+    """The two formed cheeks share the cap screws and trap the guide waist."""
+    from robot.arm import fairlead
+
+    t = arm.tripod
+    feed = arm.bank.exit_radius
+    centre = base + t.pulley_offset * X + (feed + t.cord_bend) * r
+    for side, hole in zip((-1, 1), pair, strict=True):
+        yield idler_support.cheek(arm, base, i, side, r, n, hole)
+    yield from station_bolts(arm, base, i, pair)
     boss, bore = fairlead.bell(arm, eye)
     part = Form(
         f"wrist_exit{i}",
@@ -258,5 +264,10 @@ def cartridge(arm, eyes, ports):
         cover, cover.mass + 3 * (t.housing / 2 + t.ferrule_depth) * t.housing_density
     )
     yield from collar(arm, x, eyes)
+    if t.wide:
+        from robot.arm import wide_hardware
+
+        yield from wide_hardware.supports(arm, frames)
+        return
     for i, (r, n, pair) in enumerate(frames):
         yield from guide(arm, base, eyes[i], i, r, n, pair)

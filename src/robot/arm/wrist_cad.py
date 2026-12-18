@@ -169,11 +169,18 @@ def script(screen):
     for name, lead, path, direction in zip(
         tripod.CHANNELS[::2], leads[:3], paths, route.v, strict=True
     ):
+        if t.wide:
+            # The sliding contact is a helix. Use the 3D chord representation
+            # below, as a planar pipe would flatten it into the bar.
+            leads.append(
+                np.vstack((lead, path[1:-1], path[-1] + fairlead.land(t) * direction))
+            )
+            continue
         radial = lead[0].copy()
         radial[0] = 0
         radial /= np.linalg.norm(radial)
         # The neutral eye and bead lie in the same radial plane.
-        end = path[-1] + fairlead.land() * direction
+        end = path[-1] + fairlead.land(t) * direction
         length = np.linalg.norm(
             np.diff(np.vstack((lead, path[1:], end)), axis=0), axis=1
         ).sum()

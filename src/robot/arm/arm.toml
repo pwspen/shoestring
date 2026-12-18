@@ -537,3 +537,25 @@ collar = [0.042, 0.003] # bonded inner race backup rings
 friction = 0.2 # dry slip screen only
 load_reach = 0.150 # 1 kg bearing load case beyond wrist
 pretension = 50 # N per span, check against supplier limits
+
+[wide_wrist] # Independent travel study, dimensions estimated
+pitch = 80
+side = 30
+exponent = 1.3
+radius = 0.040
+seat = 0.00965
+rim = 0.007
+# Axial throat X, transverse bar X and Z, from the pitch centre
+top = [-0.046, -0.0103, 0.0154]
+lower = [-0.032, -0.005, -0.007]
+bar_span = [0.0145, 0.012, 0.039] # top half width, lower inner and outer Y
+relief = [-0.033,-0.019,-0.007]
+reader_offset = [0, -0.009, 0.022]
+spanner = 0.0088
+flare = 72
+shell = 0.0008
+housing = 0.250
+loop_clock = 144
+loop_bias = 0.69
+loop_lead = 0.089
+loop_ratio = 0.515

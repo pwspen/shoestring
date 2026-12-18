@@ -452,6 +452,7 @@ print_kg = 24 # filament only
 # Trial stock envelopes only. Confirm actual parts before releasing profiles.
 [wrist]
 ball_od = 0.008
+wide_ball_od = 0.010 # trial through-drilled bead, same bore, unverified
 ball_bore = 0.003
 eye_od = 0.010
 groove_od = 0.0075

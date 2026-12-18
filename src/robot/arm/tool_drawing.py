@@ -26,7 +26,7 @@ def drawing(arm):
     # A bounding sphere about each seated bead includes a tilted knot and
     # running clearance, independent of the direction of the free span.
     diameter, height = t.knot
-    envelope = math.hypot(fairlead.land() + height, diameter / 2) + t.clearance
+    envelope = math.hypot(fairlead.land(t) + height, diameter / 2) + t.clearance
     keepout = math.ceil(mm(envelope) * 10) / 10
     overhang = mm(t.anchor + t.plate + fairlead.rise(t) - tool.face(t)) + keepout
     holes = []

@@ -47,9 +47,17 @@ def workload(arm, p, d, turns=None):
     gain = np.linalg.norm(inv[:, :2], axis=1)
     low, high = tripod.limits(arm)
     turns = turns or routing.angles(arm, p, d)
-    factor = np.exp(
-        t.friction * (turns["wrist"] + routing.idler_turn(arm) - math.radians(t.flare))
-    )
+    path = tripod.route(arm, p, d)
+    if t.wide:
+        from robot.arm import wide_wrist
+
+        _, _, tension = wide_wrist.capacity(arm, path)
+        factor = np.exp(t.friction * turns["wrist"])
+    else:
+        factor = np.exp(
+            t.friction
+            * (turns["wrist"] + routing.idler_turn(arm) - math.radians(t.flare))
+        )
     margin = min(
         np.minimum(tension - low * factor, high[::2] / factor - tension) / gain
     )
@@ -75,7 +83,6 @@ def workload(arm, p, d, turns=None):
     )
     # Evaluate reaction on the fixed stub for a full turn of load directions.
     # These are cable loads only. Exclude contact, gravity and housing reactions.
-    path = tripod.route(arm, p, d)
     angles = np.radians(np.arange(0, 360, 5))
     loads = (
         tension
@@ -231,7 +238,10 @@ class Screen:
 
         # Exclude only intended joints and the individual cable seats.
         wrist = min(
-            gap(m, n) for m in (*palm.values(), fingers) for n in self.fork.values()
+            gap(m, n)
+            for a, m in [*palm.items(), ("fingers", fingers)]
+            for b, n in self.fork.items()
+            if not (self.arm.tripod.wide and a == b == "wrist_yoke")
         )
         # A smaller search radius avoids testing every triangle inside a
         # close-fitting guide once the wire is known to clear the plate.
@@ -249,7 +259,13 @@ class Screen:
             for key, n in fixed.items()
             if key
             not in (
-                (f"wrist_exit{i}", f"moving_terminal{i}", f"moving_knot{i}")
+                (
+                    f"wrist_exit{i}",
+                    f"wrist_flare{i}",
+                    f"wrist_bar{i}",
+                    f"moving_terminal{i}",
+                    f"moving_knot{i}",
+                )
                 if i < 3
                 else (
                     "wrist_seat",
@@ -262,7 +278,8 @@ class Screen:
         # The running fits are intentionally tighter than inter-part clearance.
         # Reject interference inside the matched bores separately.
         for i, cable in enumerate(cables[:3]):
-            for seat in (self.fork[f"wrist_exit{i}"], palm[f"terminal{i}"]):
+            outlet = "wrist_flare" if self.arm.tripod.wide else "wrist_exit"
+            for seat in (self.fork[f"{outlet}{i}"], palm[f"terminal{i}"]):
                 if cable.min_gap(seat, self.arm.tripod.running) == 0:
                     wire = 0
         for i, housing in enumerate(cables[3:]):
@@ -308,6 +325,13 @@ class Screen:
         if angles is None:
             angles = routing.angles(self.arm, p, d)
         t = self.arm.tripod
+        if t.wide:
+            return {
+                "rigid_mm": wrist,
+                "cable_mm": wire,
+                "between_mm": min(gap(m, n) for m, n in combinations(cables, 2)),
+                "yokes_mm": gap(self.fork["wrist_yoke"], palm["wrist_yoke"]),
+            }
         limits = {
             "wrist": math.degrees(math.asin(t.bell_depth / t.bell_radius)),
             # Support cone at the interrupted rim, projected across the slot.
@@ -554,7 +578,7 @@ def check_change(screen, bare):
     # Approach from above or below. Clock the lower right nut for an angled wrench.
     bolt = catalog.load().bolts["m3"]
     reach = tool.mount_length(t) - t.adapter - t.stand - t.plate
-    width = 2 * bolt.nut[0]
+    width = t.wide.spanner if t.wide else 2 * bolt.nut[0]
     depth = reach + bolt.nut[1] + t.clearance
     for hole in tool.pattern(t)[:-1]:
         y, z = hole.at

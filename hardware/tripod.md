@@ -268,7 +268,7 @@ cone and another ring at 46°. Check the purchased joint independently.
 Fixed cable clearance is 0.80 mm. At 45° the inlet has 18.50° margin,
 the outlet 3.85° and the ball 37.09° to the support cone at the interrupted
 seat. The 50° ring fails both 0.5 mm clearance targets. At 55° parts
-intersect and the guide angle fails. Wider human-like travel remains open.
+intersect and the guide angle fails. See the separate [wide travel study](wide-wrist.md) for the alternate routing.
 
 Use the tangent to the ball centre for the length Jacobian, bank
 compliance 4/k and capstan factors exp(±μθ) on the two eyelet bends.

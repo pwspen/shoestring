@@ -94,3 +94,7 @@ run = "uv run --frozen python -m robot.arm.wrist_study"
 [tasks.bench]
 description = "Build the GIM8108 bench fixture and print pack"
 run = "uv run --frozen python -m robot.arm.bench"
+
+[tasks.wide-wrist]
+description = "Screen the experimental long-travel wrist and export inspection meshes"
+run = "uv run --frozen python -m robot.arm.wide_study"

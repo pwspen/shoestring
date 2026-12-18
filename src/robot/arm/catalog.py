@@ -314,6 +314,7 @@ class Cardan:
 @dataclass(frozen=True)
 class WristHardware:
     ball_od: float
+    wide_ball_od: float
     ball_bore: float
     eye_od: float
     groove_od: float

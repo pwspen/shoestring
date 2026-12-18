@@ -41,7 +41,14 @@ def _eyes(t):
 
 
 def project(t, pitch, side):
-    """Closest pointing direction on the command cone, preserving azimuth (radians)."""
+    """Clamp to the cone or scale both hinge angles into the trial envelope."""
+    if t.wide:
+        w = t.wide
+        norm = (
+            abs(math.degrees(pitch) / w.pitch) ** w.exponent
+            + abs(math.degrees(side) / w.side) ** w.exponent
+        ) ** (1 / w.exponent)
+        return pitch / max(1, norm), side / max(1, norm)
     angle = math.radians(t.tilt)
     forward = math.cos(pitch) * math.cos(side)
     if forward >= math.cos(angle) - 1e-12:
@@ -80,6 +87,10 @@ class Route:
 
 
 def route(arm, pitch, side):
+    if arm.tripod.wide:
+        from robot.arm import wide_wrist
+
+        return wide_wrist.route(arm, pitch, side)
     return _route(arm.tripod, pitch, side)
 
 
@@ -108,7 +119,7 @@ def _route(t, pitch, side):
     last = np.arccos(np.clip(v @ rot[:, 0], -1, 1))[:, None]
     free = np.sqrt(np.maximum(0, hyp**2 - r**2))
     length = (free + r * first)[:, 0]
-    valid = np.all(free > fairlead.land()) and np.all(first < math.pi)
+    valid = np.all(free > fairlead.land(t)) and np.all(first < math.pi)
     return Route(valid, start, end, first, last, v, length, inlet)
 
 
@@ -146,19 +157,25 @@ def pulls(arm: Arm, flex, deviation, openings, torque=(0.0, 0.0)):
     if arm.bank.count != len(CHANNELS) or len(openings) != len(DIGITS):
         raise SpecError("tripod requires six pullers and three finger angles")
     t = arm.tripod
-    angle = math.radians(t.tilt)
     lo, hi = map(math.radians, t.finger_range)
     if not (
-        abs(flex) <= angle + 1e-7
-        and abs(deviation) <= angle + 1e-7
-        and math.cos(flex) * math.cos(deviation) >= math.cos(angle) - 1e-7
+        max(abs(flex), abs(deviation)) <= math.pi / 2
+        and math.dist(project(t, flex, deviation), (flex, deviation)) <= 1e-7
         and all(lo - 1e-7 <= a <= hi + 1e-7 for a in openings)
     ):
         raise SpecError("outside tripod joint limits")
     length, jac = wrist(arm, flex, deviation)
-    tension = np.linalg.solve(
-        np.vstack((-jac.T, np.ones(3))), [*torque, 3 * t.pretension]
-    )
+    total = 3 * t.pretension
+    if t.wide:
+        from robot.arm import wide_wrist
+
+        _, limit, bias = wide_wrist.capacity(
+            arm, route(arm, flex, deviation), math.hypot(*torque)
+        )
+        if limit < max(t.test_torque, math.hypot(*torque)):
+            raise SpecError("insufficient torque with wide wrist friction allowance")
+        total = sum(bias)
+    tension = np.linalg.solve(np.vstack((-jac.T, np.ones(3))), [*torque, total])
     lower, upper = limits(arm)
     if not np.all((tension > lower) & (tension < upper[::2])):
         raise SpecError("wrist tension outside sensing or continuous torque range")
@@ -187,15 +204,16 @@ def assembly(arm: Arm, closed=True, *, attached=True):
     palm.extend(tool.receiver(arm))
     bodies["hand"] = palm
     wrist = arm.index["wrist_flex"]
+    pitch, side = (t.wide.pitch, t.wide.side) if t.wide else (t.tilt, t.tilt)
     distal = [
-        replace(hinges[wrist], range=(-t.tilt, t.tilt)),
+        replace(hinges[wrist], range=(-pitch, pitch)),
         Hinge(
             "wrist_deviation",
             "carrier",
             "hand",
             (0, 0, 1),
             (0, 0, 0),
-            range=(-t.tilt, t.tilt),
+            range=(-side, side),
             driven=True,
         ),
     ]

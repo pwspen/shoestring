@@ -61,6 +61,7 @@ def plate(arm, fore, palm, eyes, mount_holes):
         )
     left, right = corners
     root = t.spoke_root
+    ledge = -tip / 2 - (t.plate * 2 if t.wide else 0)
     # The third housing approaches through an open notch.
     notch = bottom_y + t.stop_foot / 2
     h = t.socket_od / 2 + 2 * t.clearance
@@ -73,7 +74,7 @@ def plate(arm, fore, palm, eyes, mount_holes):
         (-y, -edge),
         (-right[0], right[1]),
         (-left[0], left[1]),
-        (-root, -tip / 2),
+        (-root, ledge),
         (-root + n, -tip / 2),
         (bottom_y - t.neck, -tip / 2),
         (bottom_y - t.neck, lower),
@@ -81,7 +82,7 @@ def plate(arm, fore, palm, eyes, mount_holes):
         (bottom_y + t.neck, bottom_z - h),
         (notch, bottom_z - h),
         (notch, bottom_z + h),
-        (root, -tip / 2),
+        (root, ledge),
         left,
         right,
         (y, -edge),

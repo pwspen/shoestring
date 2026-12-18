@@ -123,6 +123,7 @@ class Motor:
     housing: tuple[float, float] | None = None  # round: diameter, length
     boss: tuple[float, float] | None = None  # output boss diameter, height
     output_holes: HolePattern | None = None
+    output_pins: tuple[float, float] | None = None  # pin circle and diameter
     housing_holes: HolePattern | None = None
     hollow: bool = False
     body: tuple[float, float, float] | None = None  # a box servo: length, width, height

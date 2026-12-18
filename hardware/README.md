@@ -13,6 +13,7 @@ the SO-100 follower that the code in `src/robot/` currently drives.
 - [tripod.md](tripod.md) covers the three-line wrist, sensed fingers and Bowden study.
 - [wrist.md](wrist.md) keeps the two-loop pitch and roll reference.
 - [tendon.md](tendon.md) covers the standalone tension sensor bench fixture and its calibration.
+- [bench.md](bench.md) covers the standalone GIM8108 torque fixture and initial checks.
 - [bank.md](bank.md) covers the rolling forearm actuators and their fit checks.
 - [datasheets/](datasheets/README.md): vendor PDFs for the motors, servos and drivers.
 - `*.plot.json`: exo plot specs referenced from the documents.

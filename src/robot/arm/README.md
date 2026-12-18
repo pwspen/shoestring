@@ -35,8 +35,8 @@ catalog.toml ► catalog.py ─┘  (sheet.py)       └─► model.py  Newton 
   and the Markdown bill of materials.
 - [Structural studies](fea/README.md) compare trial sheets independently of the manufacturing BOM.
 - [bank/](bank/README.md) shares the rolling forearm's actuator geometry and inertia.
-- The [tendon sensor rig](../../../hardware/tendon.md) is standalone bench tooling.
-  Keep its dimensions out of the simulated wrist and arm BOM.
+- Keep the [motor bench](../../../hardware/bench.md) and [tendon rig](../../../hardware/tendon.md)
+  separate from the simulated arm and its BOM.
 - The [cutting jig](../../../hardware/cut-jig.md) is separate tooling. Keep it out
   of the moving bodies and generate its print mesh from the same CAD operations.
 - `mesh.py`: each body's solids fused into one mesh per material, the sheets

@@ -239,6 +239,7 @@ mass = 0.48
 housing = [0.097, 0.0352]  # diameter, length behind the boss
 boss = [0.05, 0.0048]  # output boss diameter and height; the hub bolts to its face
 output_holes = { count = 6, circle = 0.025, thread = "m3", depth = 0.005 }
+output_pins = [0.0204, 0.004]  # three, mounting drawing 2025-07
 housing_holes = { count = 8, circle = 0.092, thread = "m3", depth = 0.006 }
 hollow = false
 

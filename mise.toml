@@ -90,3 +90,7 @@ run = "OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run --frozen python -m robot.
 [tasks.wrist]
 description = "Compare finger pivots, screen wrist tilt and export two inspection views"
 run = "uv run --frozen python -m robot.arm.wrist_study"
+
+[tasks.bench]
+description = "Build the GIM8108 bench fixture and print pack"
+run = "uv run --frozen python -m robot.arm.bench"

@@ -384,6 +384,11 @@ def write_sheets(arm: Arm, folder: Path) -> list[Path]:
         written[-1].write_text(sheet.dxf(part))
     # A repeat export to an existing cut folder must retire the old stop blanks.
     for name in (
+        *(
+            ("roll_strap", "roll_back", "roll_front")
+            if arm.inner_drive
+            else ("roll_plate",)
+        ),
         "pan_dog",
         "pan_block",
         "lift_chock",
@@ -578,7 +583,12 @@ def bom(arm: Arm) -> str:
         (
             "**HOLD forearm roll and fork.** See hardware/roll.md before ordering. "
             "Check tab fit, tube grip, bearing alignment, axial retention, "
-            "servo mount, belt, spring and sensor interfaces. Transmission envelopes only."
+            "servo mount, belt, spring and sensor interfaces."
+            + (
+                " See roll.md for the load checks. Fit samples only."
+                if arm.inner_drive
+                else " Transmission envelopes only."
+            )
         ),
         "",
         (
@@ -606,6 +616,10 @@ def bom(arm: Arm) -> str:
     lines += (
         ["", "## Printed parts (PETG)", ""] + [f"- {name}" for name in printed] + [""]
     )
+    if arm.inner_drive:
+        lines.append(
+            "Roll HOLD samples in prints/HOLD_roll_*.stl — 1 cradle, 1 annular 50T pulley, 1 cage, 1 lid and 3 identical collars. Fit coupons only."
+        )
     if arm.bank.enabled:
         lines.append(
             "Forearm fit samples only (HOLD) include "

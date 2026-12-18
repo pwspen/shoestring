@@ -84,9 +84,9 @@ the effects of slide motion on inertia.
 | Rear | 0.600 / 0.300 | 1.414 | 1.591 | 1.633 | 4.115 | Crank |
 | Rear | 1.100 / 0.300 | 1.216 | 1.361 | 1.376 | 3.586 | Wrist pitch |
 | Rear | 1.161 / 0.391 | 1.185 | 1.301 | 1.301 | 3.535 | Wrist pitch |
-| Standard | 0.600 / 0.300 | 1.462 | 1.645 | 1.685 | 4.240 | Wrist pitch |
-| Standard | 1.100 / 0.300 | 1.124 | 1.195 | 1.242 | 3.669 | Lift |
-| Standard | 1.177 / 0.379 | 0.925 | 1.021 | 1.077 | 3.597 | Lift |
+| Standard | 0.600 / 0.300 | 1.488 | 1.671 | 1.685 | 4.266 | Wrist pitch |
+| Standard | 1.100 / 0.300 | 1.153 | 1.224 | 1.272 | 3.682 | Lift |
+| Standard | 1.177 / 0.379 | 0.954 | 1.050 | 1.106 | 3.599 | Lift |
 <!-- end -->
 
 ### Force, acceleration and balance
@@ -178,7 +178,7 @@ range in 1° steps with a neutral wrist, ignoring collisions and cable friction.
 <!-- benchmark springs -->
 | Layout | Post mm | Rates N/m | Cables mm | Crank eye ° | Worst residual N·m |
 |---|---:|---:|---:|---:|---:|
-| Standard | 130 | 1559.000 / 1349.000 | 421.000 / 504.500 | 39.86 | 2.942 / 1.212 |
+| Standard | 130 | 1559.000 / 1349.000 | 421.000 / 504.500 | 39.86 | 2.793 / 1.021 |
 | Rear as drawn | 130 | 1559.000 / 1349.000 | 421.000 / 504.500 | 39.86 | 0.744 / 0.808 |
 | Rear retuned | 130 | 1297.249 / 420.067 | 407.544 / 452.113 | 55.28 | 0.052 / 0.005 |
 <!-- end -->
@@ -207,10 +207,10 @@ installed springs and purchase quantities unchanged.
 <!-- benchmark auto-springs -->
 | Axis | Part | Eye mm / ° | Cable mm | Guide mm | Peak N | Screw N·m | Remaining N·m | Margin N·m |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| Lift | LE125JK09M | 74.1 / 0.00 | 432 | 130–135 | 264.1 | 0.166 | 1.806 | +5.694 |
-| Lift | LE093G11M | 57 / 0.00 | 476 | 130–135 | 177.5 | 0.122 | 6.726 | +0.774 |
-| Crank | LE093G11M | 28 / 71.17 | 510 | 130–199.5 | 135.6 | 0.191 | 0.003 | +7.497 |
-| Crank | LE125JK09M | 28 / 71.17 | 489 | 130–155 | 120.8 | 0.113 | 0.275 | +7.225 |
+| Lift | LE125JK09M | 74.1 / 0.00 | 432 | 130–135 | 264.1 | 0.166 | 1.718 | +5.782 |
+| Lift | LE093G11M | 57 / 0.00 | 476 | 130–135 | 177.5 | 0.122 | 6.578 | +0.922 |
+| Crank | LE093G11M | 28 / 69.50 | 514 | 130–190 | 123.4 | 0.160 | 0.066 | +7.434 |
+| Crank | LE125JK09M | 28 / 62.09 | 489 | 130–155 | 126.7 | 0.119 | 0.364 | +7.136 |
 <!-- end -->
 
 Peak force and screw torque include catalog rate and free-length tolerances
@@ -226,8 +226,8 @@ would require a fresh layout and load check before use.
 <!-- benchmark spring-targets -->
 | Axis | Eye mm / ° | Rate N/mm | Stroke mm | Force N | A rod gap mm |
 |---|---:|---:|---:|---:|---:|
-| Lift | 57 / 0.00 | 1.764 | 92.3 | 131.3–294.1 | — |
-| Crank | 35 / 71.17 | 0.462 | 54.1 | 44.1–69.1 | -3.72 |
+| Lift | 57 / 0.00 | 1.744 | 92.3 | 129.8–290.7 | — |
+| Crank | 35 / 69.50 | 0.417 | 54.9 | 39.7–62.6 | -3.13 |
 <!-- end -->
 
 ## Torque available and required
@@ -373,7 +373,7 @@ outward starts with the moving fork and excludes the rods.
 | B601-DM | 777 | 4.929 | 4.093 | 3.931 | 2.605 |
 | B601-RS | 763 | 6.550 | 5.349 | 4.883 | 2.919 |
 | Rear | 1161 | 8.042 | 7.503 | 2.894 | 1.544 |
-| Standard | 1177 | 8.656 | 8.117 | 3.508 | 2.145 |
+| Standard | 1177 | 8.626 | 8.088 | 3.479 | 2.116 |
 <!-- end -->
 
 Each triple is pan / shoulder / relative elbow inertia in kg·m², with the
@@ -388,7 +388,7 @@ term even when the empty links are lighter.
 | B601-DM | 0.883 / 0.874 / 0.262 | 1.487 / 1.463 / 0.518 | 0.282 / 0.566 / 0.262 |
 | B601-RS | 0.778 / 0.779 / 0.244 | 1.361 / 1.352 / 0.518 | 0.259 / 0.527 / 0.244 |
 | Rear | 0.716 / 0.766 / 0.117 | 2.063 / 2.184 / 0.583 | 0.154 / 0.762 / 0.117 |
-| Standard | 0.875 / 0.971 / 0.132 | 2.260 / 2.421 / 0.593 | 0.167 / 1.038 / 0.132 |
+| Standard | 0.866 / 0.950 / 0.128 | 2.251 / 2.400 / 0.589 | 0.167 / 1.003 / 0.128 |
 <!-- end -->
 
 **How heavy does the empty hand feel in motion?** At the shared point, each
@@ -403,7 +403,7 @@ drive inertia. Add the point payload in kg to each entry.
 | B601-DM | 72.05 / 88.26 | 2.945 / 1.230 / 1.169 |
 | B601-RS | 74.70 / 90.68 | 3.161 / 1.075 / 1.015 |
 | Rear | 89.48 / 128.70 | 1.856 / 0.384 / 1.000 |
-| Standard | 87.74 / 126.83 | 2.356 / 0.409 / 1.489 |
+| Standard | 87.74 / 126.83 | 2.330 / 0.404 / 1.434 |
 <!-- end -->
 
 ## Reproduction and sources

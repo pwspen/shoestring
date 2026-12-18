@@ -459,6 +459,11 @@ def cad(argv: list[str]) -> None:
         print(
             f"{study}: six-line wrist and three independent fingers. Fit study only, separate from claw clearances and purchase quantities."
         )
+    if arm.inner_drive:
+        from robot.arm import roll_check
+
+        roll_check.write(arm, path.parent)
+        print(f"{path.parent / 'roll.md'} and HOLD_roll prints — cartridge fit checks")
     expect = cad.write(arm, path)
     print(f"{path}: {expect['bodies']} bodies, {expect['volume_mm3']:.0f} mm³ expected")
     print(

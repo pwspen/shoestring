@@ -5,7 +5,7 @@ import unittest
 from dataclasses import replace
 from itertools import combinations
 
-from robot.arm import catalog, clearance, hubs, mesh, parts, spec
+from robot.arm import catalog, clearance, hubs, mesh, parts, roll, roll_check, spec
 
 ARM = spec.load()
 
@@ -13,10 +13,10 @@ ARM = spec.load()
 class RollTest(unittest.TestCase):
     def test_belt_wrap_and_spring_reserve(self):
         belt = hubs.roll_belt(ARM)
-        self.assertAlmostEqual(belt.length, catalog.load().roll.belt[2])
-        self.assertAlmostEqual(belt.centres * 1000, 55.82, places=2)
+        self.assertAlmostEqual(belt.length, catalog.load().inner_drive.length)
+        self.assertAlmostEqual(belt.centres * 1000, 50.33, places=2)
         self.assertAlmostEqual(belt.large / belt.small, 2)
-        self.assertGreater(belt.wrap * catalog.load().roll.pinion / math.tau, 10)
+        self.assertGreater(belt.wrap * catalog.load().inner_drive.pinion / math.tau, 10)
         full = tuple(
             replace(j, range=(-90, 90)) if j.name == "forearm_roll" else j
             for j in ARM.joints
@@ -35,7 +35,12 @@ class RollTest(unittest.TestCase):
         )
         for design in (ARM, bare):
             items = [i.part for i in parts.items(design)]
-            self.assertTrue(any(stock.pinion_part in item for item in items))
+            pinion = (
+                catalog.load().inner_drive.part
+                if design.inner_drive
+                else stock.pinion_part
+            )
+            self.assertTrue(any(pinion in item for item in items))
             self.assertEqual(
                 any(stock.driven_part in item for item in items), design.arm.roll_stub
             )
@@ -48,28 +53,32 @@ class RollTest(unittest.TestCase):
             driven = next(s for s in bodies["forearm"] if s.name == "socket_driven")
             self.assertAlmostEqual(driven.at[0], fork["fork_roll_pinion"].at[0])
             self.assertAlmostEqual(
-                2 * driven.size[1],
+                driven.sheet.sheet.holes[0].diameter
+                if driven.sheet
+                else 2 * driven.size[1],
                 stock.driven_bore
                 if design.arm.roll_stub
                 else catalog.load().bearings["6708"].bore,
             )
 
-    def test_drive_fits_above_axis(self):
-        bodies, _ = parts.assembly(ARM, closed=True, mounted=True)
+    def test_cartridge_is_inside_the_ears(self):
+        bodies, _ = parts.assembly(ARM, closed=True)
         fork = {s.name: s for s in bodies["elbow_hub"]}
+        self.assertEqual(len(fork), len(bodies["elbow_hub"]))
         height = ARM.links["elbow_hub"].end[2]
         pinion = fork["fork_roll_pinion"]
-        self.assertAlmostEqual(pinion.at[2] - height, hubs.roll_belt(ARM).centres)
         servo = fork["fork_roll_servo"]
         self.assertAlmostEqual(
-            pinion.at[2] - servo.at[2] + servo.size[2] / 2,
-            catalog.load().roll.servo_offset,
+            math.hypot(pinion.at[1], pinion.at[2] - height), hubs.roll_belt(ARM).centres
         )
-        for name, s in fork.items():
-            if name.startswith(
-                ("fork_roll_belt", "fork_roll_strap", "fork_roll_servo")
-            ):
-                self.assertGreater(s.at[2] - s.size[2] / 2, height, name)
+        self.assertLess(servo.at[2] + servo.size[2] / 2, height - ARM.tube.outer / 2)
+        self.assertLess(abs(servo.at[1]) + servo.size[1] / 2, ARM.arm.core_sleeve / 2)
+        self.assertAlmostEqual(
+            pinion.at[1] - servo.at[1],
+            servo.size[1] / 2 - catalog.load().roll.servo_offset,
+        )
+        self.assertEqual(parts.sheets(ARM)["roll_plate"][0], 2)
+        self.assertFalse(any("strap" in k for k in fork))
         ears = [fork["fork_fork" + sign] for sign in "+-"]
         self.assertLess(sum(s.mass for s in ears), 0.362)
         self.assertLess(ears[0].size[2], 0.135)
@@ -85,14 +94,14 @@ class RollTest(unittest.TestCase):
         for group in (fixed, rotor):
             for (n, x), (k, y) in combinations(group.items(), 2):
                 self.assertLess((x ^ y).volume(), 1e-12, (n, k))
-        for roll in (*ARM.joints[ARM.index["forearm_roll"]].range, 0):
+        for rotation in (*ARM.joints[ARM.index["forearm_roll"]].range, 0):
             for n, x in rotor.items():
                 # Round journal in an equal round bore. Rotating the mesh
                 # alone would test two out-of-phase inscribed polygons.
-                angle = 0 if n.startswith("socket_journal") else roll
+                angle = 0 if n.startswith("socket_journal") else rotation
                 moved = x.rotate((angle, 0, 0)).translate(ARM.links["elbow_hub"].end)
                 for k, y in fixed.items():
-                    self.assertLess((moved ^ y).volume(), 1e-12, (n, k, roll))
+                    self.assertLess((moved ^ y).volume(), 1e-12, (n, k, rotation))
 
     def test_roll_journals_and_yoke_fit_the_tube(self):
         bodies, _ = parts.assembly(ARM, closed=True, mounted=True)
@@ -100,13 +109,17 @@ class RollTest(unittest.TestCase):
         fixed = {s.name: s for s in bodies["elbow_hub"]}
         tube = rotor["tube"]
         self.assertEqual(rotor["socket_driven"].material, "petg")
-        self.assertEqual(rotor["socket_spring_pack"].material, "steel")
+        springs = [p for n, p in rotor.items() if n.startswith("socket_spring")]
+        self.assertEqual(len(springs), 4)
+        self.assertTrue(all(p.material == "steel" for p in springs))
         for i, plate in enumerate(("back", "front")):
             journal = rotor[f"socket_journal{i}"]
             bearing = fixed[f"fork_roll_race{i}"]
             mount = fixed["fork_roll_" + plate]
             self.assertEqual(journal.material, "steel")
-            self.assertTrue(all(h.kind == "clearance" for h in mount.sheet.sheet.holes))
+            (seat,) = mount.sheet.sheet.holes
+            self.assertEqual(seat.kind, "seat")
+            self.assertAlmostEqual(seat.pilot, 0.0498)
             self.assertAlmostEqual(journal.at[0], bearing.at[0])
             self.assertAlmostEqual(bearing.at[0], mount.at[0])
             self.assertAlmostEqual(journal.size[1], tube.size[0])
@@ -124,6 +137,39 @@ class RollTest(unittest.TestCase):
                 )
                 self.assertAlmostEqual(bolt.at[2], hole.at[1])
                 self.assertLess((mesh._solid(bolt) ^ mesh._solid(ear)).volume(), 1e-12)
+
+    def test_installation_stroke_and_removal(self):
+        gaps = roll_check.access(ARM)
+        self.assertGreater(gaps["driver to cradle"], 0.4)
+        self.assertGreater(gaps["input to output"], 1)
+        self.assertGreater(gaps["paddle to pocket"], 0.5)
+        self.assertGreater(gaps["magnet carrier to aperture"], 0.7)
+        self.assertGreater(gaps["belt to ear"], 1.5)
+        self.assertGreater(gaps["shaft extraction to ear"], 1)
+        self.assertEqual(len(list(roll_check.prints(ARM))), 5)
+        old, new, grams = roll_check.comparison(ARM)
+        self.assertLess(new, old)
+        self.assertGreater(grams, 25)
+
+    def test_tension_and_spring_failures(self):
+        belt = hubs.roll_belt(ARM)
+        m = roll.layout(ARM, belt)
+        self.assertGreater(m.wall, 0.002)
+        self.assertGreater(m.solid_margin, 0.0015)
+        self.assertGreater(m.overload, 2 * ARM.compact.pretension)
+        self.assertLess(m.span_force, 2 * ARM.compact.pretension)
+        for changes in (
+            {"installed": 0.019},
+            {"installed": 0.015},
+            {"pretension": 35},
+            {"travel": 0.003},
+            {"capture": 0.010},
+            {"lash": 0.0},
+            {"arm": 0.022},
+            {"reader": (0.001, 0.01, 0.01)},
+        ):
+            with self.subTest(changes=changes), self.assertRaises(spec.SpecError):
+                roll.layout(replace(ARM, compact=replace(ARM.compact, **changes)), belt)
 
     def test_near_base_at_table_height(self):
         pose = clearance.vertical_grasp(ARM)

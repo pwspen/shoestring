@@ -325,11 +325,20 @@ def sweep(
         if s.name.startswith("elbow_hardware")
         and s.name.endswith(("_head", "_nut", "_bolt"))
     ]
-    core = [
-        _solid_envelope(s, -q, span)
-        for s in bodies["elbow_hub"]
-        if s.name.startswith("fork_roll_") or s.name.endswith("_support")
-    ]
+    core = []
+    for s in bodies["elbow_hub"]:
+        if not (s.name.startswith("fork_roll_") or s.name.endswith("_support")):
+            continue
+        env = _solid_envelope(s, -q, span)
+        if (
+            arm.inner_drive
+            and s.name.startswith("fork_roll_")
+            and not s.name.startswith(
+                ("fork_roll_race", "fork_roll_front", "fork_roll_back")
+            )
+        ):
+            env = replace(env, hz=env.hz + arm.compact.travel, round=False)
+        core.append(env)
     ear = next(s.sheet for s in bodies["upper_arm"] if s.name == "elbow_ear+")
     assert ear
     polygon = [ear.to_plane(p) for p in ear.sheet.outline]
@@ -425,6 +434,27 @@ def sweep(
                 shape="cylinder",
                 axis="x",
                 size=(radius, 2 * s.size[0], 0),
+                at=(s.at[0], 0, 0),
+            )
+        # Include eccentric spring and reader parts in the swept cage.
+        if (
+            arm.inner_drive
+            and s.name.startswith("socket_")
+            and (s.shape == "box" or s.axis != "x" or s.at[1:] != (0, 0))
+        ):
+            radius = (
+                hubs.roll_belt(arm).large
+                if s.name == "socket_driven"
+                else arm.compact.rim
+            )
+            length = s.size[0] if s.shape == "box" else 2 * s.size[0]
+            if s.axis == "x" and s.shape != "box":
+                length = s._round[2]
+            s = replace(
+                s,
+                shape="cylinder",
+                axis="x",
+                size=(radius, length, 0),
                 at=(s.at[0], 0, 0),
             )
         env = _solid_envelope(s, -q, span, height, True)
@@ -535,6 +565,9 @@ def sweep(
                 check("A pin to lift", _solid_envelope(s, -q), member)
     plate = _solid_envelope(next(s for s in crank if s.name == "ring"), -q)
 
+    # Work in the fork frame for the drive. Only the crank ball moves
+    # laterally in this frame. Allow the full float at either end fitting.
+    float_y = hubs.elbow_stack(arm).thin_play / 2
     for h in hinges:
         if h.parent != "elbow_flex_crank" or h.at[1] < 0:
             continue
@@ -546,8 +579,15 @@ def sweep(
             rod = Envelope(x + b.x, z, still, y + b.y, b.hx, b.hy, b.hz, b.round)
             # CAD draws the tube parallel to the arm. Bound its full lateral
             # drift between the actual ball planes, including at dead centre.
+            relative = replace(rod, hy=rod.hy + float_y)
             if s.name == "rod":
-                dy = L.fork_planes[len(rods)] - y
+                fork_y = L.fork_planes[len(rods)]
+                # A straight rod lies between its ball centres. Bound the
+                # union for both float limits without translating the fork
+                # end a second time relative to the mount.
+                lo, hi = min(fork_y, y - float_y), max(fork_y, y + float_y)
+                relative = replace(rod, y=(lo + hi) / 2, hy=rod.hy + (hi - lo) / 2)
+                dy = fork_y - y
                 rod = replace(rod, y=rod.y + dy / 2, hy=rod.hy + abs(dy) / 2)
             chain.append(rod)
             for end in ends:
@@ -557,6 +597,7 @@ def sweep(
             check(f"rod to turret base at {lift:g}° lift", rod, floor)
             for element in core:
                 check("rod to roll mount", rod, element)
+                check("rod to roll mount with float", relative, element)
             for kind, target in forearm:
                 # Closest point of the rod box to the forearm axis in
                 # the normal plane. The full-roll envelope is circular,
@@ -614,7 +655,7 @@ def sweep(
         rods.append(chain)
     # Bound lateral motion of the entire rod by that of its fork end.
     # This assumes the shaft stays centred and ignores bearing internal play.
-    travel = hubs.elbow_stack(arm).thin_play / 2 * 1000
+    travel = float_y * 1000
     gaps["rod to elbow pin"] = min(
         gaps["rod A to elbow pin"], gaps["rod B to elbow pin"]
     )
@@ -900,6 +941,24 @@ def _roll_envelopes(arm: Arm) -> list[tuple[str, complex, float, float]]:
     envelopes.append(
         ("tube", complex(tube.at[0], height), tube.size[2] / 2, tube.size[0])
     )
+    if arm.inner_drive:
+        g = arm.compact
+        # Include the rotating cassette behind the belt in fold and cable checks.
+        bounds = []
+        for s in forearm:
+            if s.name.startswith("socket_"):
+                width = (
+                    s.size[0]
+                    if s.shape == "box"
+                    else s._round[2]
+                    if s.axis == "x"
+                    else 2 * s.size[0]
+                )
+                bounds.extend((s.at[0] - width / 2, s.at[0] + width / 2))
+        left, right = min(bounds), max(bounds)
+        envelopes.append(
+            ("cassette", complex((left + right) / 2, height), (right - left) / 2, g.rim)
+        )
     # Include the fork-mounted drive as a single non-rotating box.
     bounds = []
     for body in parts.solids(arm, arm.links["elbow_hub"]):
@@ -909,6 +968,8 @@ def _roll_envelopes(arm: Arm) -> list[tuple[str, complex, float, float]]:
                 dx, _, dz = body.size
             else:
                 dx, dz = body._round[2], 2 * body.size[0]
+            if arm.inner_drive:
+                dz += 2 * arm.compact.travel
             bounds.extend(
                 (complex(x - dx / 2, z - dz / 2), complex(x + dx / 2, z + dz / 2))
             )

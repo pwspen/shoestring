@@ -567,7 +567,43 @@ class FrameStudy:
 
 
 @dataclass(frozen=True)
+class Compact:
+    enabled: bool
+    belt_x: float
+    offset: float
+    servo_face: float
+    pad: float
+    wall: float
+    tower: float
+    bolts: tuple[float, float]
+    travel: float
+    lead: Vec
+    nose: float
+    plate: float
+    rim: float
+    flange_radius: float
+    driver: float
+    lash: float
+    arm: float
+    vane: float
+    installed: float
+    window: float
+    flex: tuple[float, float]
+    land: float
+    sensor_radius: float
+    reader: Vec
+    read_gap: float
+    pilot: float
+    capture: float
+    collar: tuple[float, float]
+    friction: float
+    load_reach: float
+    pretension: float
+
+
+@dataclass(frozen=True)
 class Arm:
+    compact: Compact
     frame_study: FrameStudy
     fork_study: ForkStudy
     tripod: Tripod
@@ -611,6 +647,10 @@ class Arm:
                     raise SpecError(f"{name}: unknown hub kind {hub.kind}")
             if link.tube and len(link.hubs) != 2:
                 raise SpecError(f"{name}: a tube link needs a hub at each end")
+
+    @property
+    def inner_drive(self):
+        return self.hollow and self.compact.enabled
 
     @property
     def hollow(self):

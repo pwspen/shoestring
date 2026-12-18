@@ -1,103 +1,164 @@
 # Metal elbow and forearm roll
 
-**Hold ordering and fabrication.** The roll axis is 90 mm above the
-elbow pivot. Keep the 63.5 mm crank radius and 54 mm fork spacing.
-Mount the rear transverse plate with its long end up. The pinion runs
-55.82 mm above the shaft, with the servo case above the fork ears.
-The same saddle below the axis would overlap the upper-arm envelope by
-15.18 mm. Check connector access, belt support and the free length of
-this projecting plate before loading.
+**Hold orders, cutting and powered use.** The compact CAD trial moves the
+C047 sideways between the 54 mm fork ears. It keeps the 90 mm axis offset,
+63.5 mm crank and the through-tube. Run `uv run main cad` for the fit and
+load report in `build/roll.md`, shopping targets in `build/fasteners.md`,
+plate DXFs and five **HOLD** fit samples in `build/prints`. Dimensions below
+are in mm. Set `[compact] enabled = false` to reproduce the raised reference.
 
-The fork with drive weighs an estimated 754 g. The saddle reaches 185.1 mm
-above the pivot. The rotating [bank](bank.md) is bounded at 167 mm before the radial reserve.
-The [balance](balance.md) remains essential even for unloaded holds.
+| Drive | Centres | Root wall outside Ø40 | Consequence |
+|---|---:|---:|---|
+| Raised 24/48, 222 belt | 55.82 | 1.29 | High straps and an unresolved bearing carrier |
+| Inner 25/50, 216 belt | 50.33 | 2.24 | Same 2:1 ratio, 10.59 teeth engaged and room for the web |
+
+Walls assume 1.63 from pitch to root. The old saddle would overlap the
+upper arm by 15.18 if simply flipped. The new web shares one printed cradle
+with the case and tension mount. Fixed height drops from 185.1 to 122.6
+above the elbow. The rotating [bank](bank.md) still reaches 167 before
+reserve. The fork weighs 714 g. Fork and forearm together save 29.4 g
+despite adding the coupling and carrier omitted from the raised model.
+
+The mount goes from 16 pieces to 11, dropping the straps, pads, M4 × 55
+bolts and nuts. Count 40 vs 35 pieces for the drive with common functions
+included and the coupling as one assembly. Budget $113.49 vs $104.72,
+using the same print allowance, belt allowance and output hardware. The
+raised carrier has no separate price or count. Only pulley and belt have
+supplier price references. Edit the estimates in `catalog.toml`. These
+exclude finishing, tools, labour, shipping and tax. A special coupling or
+spring order could erase the savings.
 
 ## Metal load path
 
-The rotating forearm tube runs from the base of the six-station bank
-at −90 mm to the wrist entrance at +496.6 mm. The tube bears on two
-0.95 mm thick, 6 mm wide wraps of steel shim stock in 6708 bearings
-(40 × 50 × 6 mm). Use laser through-cuts only in the two 6.35 mm tabbed
-fork plates. The Ø50 openings are centred 6.675 and 37.325 mm forward
-of the elbow. Use clearance holes with through-bolts and locknuts for the
-servo straps. The M4 × 55 target leaves 0.9 mm total for pads after
-35 mm of case, two 6.35 mm plates, a 5 mm nyloc and two projecting threads.
-Check the actual stack, nut space and socket head access on a mockup.
-The wraps and inner races rotate with the tube. The mass estimate lumps
-each complete bearing on the fork. Verify shim stock, seam, bonding,
-laser tolerance, axial retention, runout and the thin lands (1 mm minimum).
-If the laser fit fails, develop a separate stock or printed carrier.
+The two-finger reference tube runs from −90 at the bank to +496.6 at the wrist entrance.
+Two 6708s (40 × 50 × 6) sit at +6.675 and +37.325 in identical tabbed
+6.35 transverse plates. Cut Ø49.8 pilots, fixture together and finish
+to the proposed Ø50 H7 seats. Check the 1 mm minimum lands, tab fit,
+coaxiality and race distortion. Each centred bearing is recessed 0.175.
+Trial a removable retaining compound on the outer rings. Verify bond gaps,
+strength and release method before selecting a compound.
 
-A 1 kg payload 150 mm beyond the wrist with a horizontal forearm adds
-6.39 N·m about the bearing midpoint. At 30.65 mm spacing this alone
-adds about 208 N of opposing reaction at each bearing, before direct
-shear, self-weight, belt tension or shock. Verify the plate lands,
-bearings and tube with those loads combined.
+Wrap two 0.95 × 6 steel strips around the Ø38.1 tube to reach nominal Ø40.
+Fit to the measured tube and races. Allow for seams, bondline, roundness
+and thermal growth. Bond the wraps and inner races. Two bonded Ø42 × 3
+collars between the plates back up the inner races with 0.25 clearance
+each. Check that they bear only on the inner rings and miss the shields.
+There is no positive mechanical backup for a failed outer bond. Test axial
+pullout and drift in both directions. CAD assigns bearing mass to the fork.
 
-The two wrist ears pinch the outside of the tube. Their three M3 × 55
-bolt axes alternate 22.2 mm above and below the centre. Use no transverse
-sleeves or holes in this tube. Verify slip, wall buckling and local
-contact stress before selecting preload. The bank fit check passes a
-coaxial Ø34 mm gauge through the outlet, tube and all surrounding hardware
-to the wrist entrance. The gauge is rotationally symmetric, so the same
-result holds throughout ±76°. The tube ID is nominally 36.322 mm. Check
-the physical bore under clamp load. The 586.6 mm tube and full-length gauge
-below describe the two-finger reference. The [six-line wrist](tripod.md)
-shortens the tube to 504 mm and traps a removable cartridge between the ears.
+A horizontal 1 kg load 150 beyond the wrist adds 6.39 N·m about the
+bearing midpoint. At 30.65 spacing that is a 208 N reaction couple.
+The belt can add about 266 N at the rear bearing before direct shear,
+self-weight and impact. Check static rating, plate flex and local tube
+stress. Bending goes through the tube and seats.
+
+The wrist ears pinch the tube with three alternating M3 × 55 axes at
+±22.2. Keep fasteners outside the tube. Check slip, local contact stress,
+buckling and ovalisation under clamp load before selecting preload.
+
+For the two-finger reference, a coaxial Ø34 gauge passes from the bank
+through the nominal Ø36.322 bore to the wrist entrance throughout ±76°
+by symmetry. Verify the bore under load. The [six-line wrist](tripod.md)
+uses a 504 mm tube ending 109 mm behind pitch. Its removable cartridge
+sits inside the bore between the ears, so the full-length gauge applies
+only to the two-finger reference.
 
 ## Drive and sensing
 
-The C047 [12 V datasheet](datasheets/sts3215-c047-12v-feetech.pdf) pp. 3–4
-gives 0.981 N·m rated, 2.94 stall, 45 rpm unloaded and 360° command span.
-Page 6 puts the 25T spline 12.5 from the end. Verify the case and connector
-against the two saddle straps. The model uses the nominal case box.
-The nominal 24/48 tooth 3M pair and 222 × 9 belt need 55.82 centre spacing
-and wrap 10.4 teeth on the pinion. This gives 135°/s unloaded and about
-1.77 N·m rated at an assumed 90% efficiency. At 82° wrist bend, a kilogram
-150 mm from the wrist costs up to 1.46 N·m plus hand weight and friction.
-Verify thermals and holding current. Stall torque is brief.
-
-Reserve ±12° output spring deflection and 2° additional margin per end.
-The commanded range is **±76°**. The horn needs at most 176° each way.
-At 24 N·m/rad the simulated torque cap is 5.03 N·m at full deflection.
-The elastic element acts only in torsion. Bending bypasses the belt.
-Target a floating output pulley with opposing preloaded steel springs
-with travel limited by the pulley and tube interface. The 10 mm annular
-cassette reserves space for compliance and relative sensing. Develop
-the springs, lever arms, stops and off-axis sensor together. Nothing may
-project into the tube.
+The [C047 data](datasheets/sts3215-c047-12v-feetech.pdf) give 0.981 N·m
+rated, 2.94 stall, 45 rpm unloaded and 360° command span. At 90% efficiency
+the drive gives 1.77 N·m rated and 135°/s unloaded. A kilogram 150 beyond
+an 82° bent wrist can demand 1.46 N·m before hand weight and friction.
+Allow ±76° commanded roll, ±12° spring travel and 2° output reserve.
+The motor needs ±176°. Verify current and temperature under sustained load.
 
 ### Stock transmission candidates
 
-- One [B&B 24-3M09M6FA6](https://www.bbman.com/catalog/product/24-3m09m6fa6)
-  flanged pinion, Ø6 finished bore, 12.8 face and Ø26 flange.
-- One [B&B 222-3M-09](https://www.bbman.com/catalog/product/222-3m-09)
-  HTD belt, 74 teeth, 9 wide. Keep the pitch family matched.
-- The C047's matching horn drives a Ø6 round shaft via a coupling.
-  Two 626 bearings (6 × 19 × 6) carry belt load in an outboard carrier.
-  CAD reserves a 36 mm shaft, both bearings and an estimated 8 mm hub
-  depth. Verify the actual hub, shaft retention and set-screw grip.
-  Only 6.5 mm separates the servo case from the pinion flange. Check the
-  spline projection, coupling and connectors before designing the carrier.
-- The default bank needs an annular 48T output with Ø40 clearance.
-  The printed pulley and spring carrier are provisional. Check tooth
-  strength, bearing support and torque transfer before selecting parts.
-  Even with the bank hidden, keep that envelope for mass comparisons.
-  For a bare-arm study only, set `[bank] enabled = false` and
-  `[arm] roll_stub = true` to try the [B&B 48-3M09M6A8](https://www.bbman.com/catalog/product/48-3m09m6a8)
-  with Ø8 finished bore and 12.7 face on its own floating stub.
-  That legacy shaft and plug assembly blocks the tendon path.
+- [B&B 25-3M09M6FA6](https://www.bbman.com/catalog/product/25-3m09m6fa6)
+  flanged Ø6 pinion with [216-3M-09](https://www.bbman.com/catalog/product/216-3m-09)
+  72-tooth, 9 wide belt. Check the assumed hub length, flange spacing,
+  tooth form and retention against samples. Qualify torque transfer on the
+  round shaft independently of any supplied set screws.
+- A ground Ø6 × 38 jackshaft runs in two adjacent 626s in the rear web.
+  The 25T spline to Ø6 flexible coupling should transmit torque while
+  the two bearings take radial load. Its halves and spider are envelopes.
+  Only 4.5 shaft engagement is available. A cylindrical bond would need
+  11.6 MPa mean shear at stall. Qualify the hub, shaft retention, coupling
+  misalignment, spline screw and extraction method on the bench.
+- The 50T output has a trial rounded tooth profile. Check mesh with a
+  belt coupon, print shrinkage, tooth shear and the thin root before loading.
+  A split Ø38.3 × Ø40 × 12.7 liner bonded in the wheel runs on the tube
+  with 0.10 radial clearance. Select a low-friction grade and check wear
+  and bearing pressure. Mass uses a urethane proxy. A third identical
+  collar and the cage bound the wheel with 0.35 end play each side.
+  Check rubbing, runout and bond slip under combined belt and spring load.
 
-**Hold fabrication.** Check the carrier-to-fork attachment, coupling,
-axial retention, bearing loads and belt tension adjustment. The 10 mm
-spring cassette and sensor are envelopes. The coupling, carrier
-and output bearing are absent from the mass model. Rerun the sweep with
-these parts before cutting plates. Only 2.92 mm remains radially from
-the driven bore to the pitch circle before tooth depth and support.
+**Belt limit.** At 50 N initial tension per span, rated torque leaves
+8.9 N slack-side tension. Stall and the 5.03 N·m spring target exceed
+this model. Keeping both spans taut at the target could put over 926 N
+on the nearer 626. Do not increase pretension based on this estimate.
+Measure tension and slip, confirm belt and bearing ratings, web stiffness
+and shaft bending, then establish a safe current limit. At 100 N radial
+load even sliding alone needs 125 N per mounting screw at friction 0.2.
+Verify moments, creep and tapped thread pullout separately.
+
+### Spring pack and sensor
+
+On the bank side of the belt, two integral paddles load opposing pairs
+of steel compression springs at radius 25. The Ø73.4 × 10 cage and lid
+are fixed to the tube. Target four Ø8.5 springs with 1.25 wire, 24 free
+length, 18 installed, 10.9 maximum solid height and 9.6 N/mm each.
+This gives 24 N·m/rad near zero. At ±12° the centreline moves 5.31,
+leaving 0.69 compression and 1.79 to solid. The paddles clear the pockets
+by 0.69 in the sampled sweep. These are guided spring envelopes. Check
+tilted end contact, rubbing, buckling, the thin pocket corners, preload
+fixture and lid retention. Peak force is 109 N per loaded spring and
+estimated corrected shear is 1.30 GPa. Require supplier fatigue and set
+data. The cage bond needs 0.22 MPa average torsional shear at target.
+Prove peel and slip resistance on coupons. No overload stop is qualified.
+
+The wheel flag carries a Ø5 × 4 axial magnet at radius 27.5. The lid
+carries a 10 × 20 × 1.6 differential Hall board. Check a monotonic
+11.44 sweep at 1.50 ± 0.35 face gap, including radial play, field range,
+temperature, bank interference and calibration under known torque.
+CAD reserves the servo plug and a short reader tail. Mock up strain relief,
+the flex route to the rotating bank and the stationary lead across full
+elbow motion before freezing either board.
+
+### Bench assembly and removal
+
+1. Dry-fit the seats, wraps and collars on a gauge tube. Stage the collars
+   between plates before closing the ears. Check axial float and hand
+   rotation before bonding. Keep both tube ends accessible.
+2. Load the servo into the cradle. Verify the estimated 40 × 20 cover
+   pattern and PA2 screw lengths on a sample. A Ø4 bit reaches through
+   the web before the shaft is installed. Finish the two transverse
+   pilots for M3. Fit the bearings, coupling and pinion with belt slack.
+3. From the bank end stage the thrust collar, lined wheel with belt,
+   cage over paddles, preloaded springs in a guarded fixture, then lid
+   and reader. Clock the magnet at zero. Keep adhesive off running faces.
+   Prove the stack and lead route dry before fixing the bonds.
+4. Install four kit M3 × 16 screws from the sides before fitting the rods.
+   Nominal engagement is 9.65 each end. Move the cradle in the ±1 slots
+   to tension without an idler. Check both slot extremes and tracking.
+   The belt clears the ear by 1.93. The swept drive clears the upper arm
+   by 1.80 and the mount clears the rod by 1.03, or 1.006 including
+   elbow float before tolerances and flex. In the fork frame the A rod
+   runs from 41.500 ± 0.175 at the crank to a fixed 41.350 at the fork.
+   The Ø7.9375 tube stays outside 37.356 and the screw heads reach 36.350.
+   This barely meets the 1 mm design screen. Measure it on the loaded
+   assembly and trial low heads if needed. Verify tool access, lock and
+   witness-mark before fitting rods.
+5. For service isolate power, support the arm, remove the bank and
+   obstructing rods, unload the belt and restrain the springs. Release
+   retention and coupling before pulling the shaft toward the bank.
+   The straight shaft path clears the ears. Check actual puller space
+   and release temperatures. Belt replacement needs an open tube end
+   and may sacrifice bonded collars or the lid. Prove removal on a mockup.
 
 ## Close-in work
 
-Keep the 523 mm wrist station. The through-tube cut is 586.6 mm.
+Keep the 523 mm wrist station. The two-finger reference tube is 586.6 mm.
 The [fit report](bank.md#what-the-checks-cover) screens the rear bank
 through full roll. The wiring loops, fabrication errors and deflection
 need separate clearance checks.
@@ -131,7 +192,7 @@ generate `build/rear.json` for SolidCraft. Dimensions are in the
 upper-arm ears and all four drive rods. The comparison keeps its original
 510 mm upper link and 15–180° study limits.
 
-| Nominal model | Standard | Rear, motor inside | Rear, motor above |
+| Nominal model | Raised reference | Rear, motor inside | Rear, motor above |
 |---|---:|---:|---:|
 | Axis separation (mm) | 90 | 117 | 117 |
 | Fixed height above pivot (mm) | 185.1 | 153.6 | 212.1 |

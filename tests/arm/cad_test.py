@@ -381,10 +381,10 @@ class CadTest(unittest.TestCase):
                 self.assertEqual(ear.count("\nCIRCLE\n8\nTAP\n"), count)
                 self.assertEqual(ear.count("\n40\n3.3000\n"), 2)
                 self.assertEqual(ear.count("\n40\n1.7000\n"), 4 - count)
-                # Two four-sided tab slots in addition to the perimeter.
+                # Two tab slots and two adjustment slots in addition to the perimeter.
                 profile = parts.sheets(ARM)["fork_ear"][1]
                 edges = sum(seg[0] == "line" for seg in profile.segments())
-                self.assertEqual(ear.count("\nLINE\n8\nOUTLINE\n"), edges + 8)
+                self.assertEqual(ear.count("\nLINE\n8\nOUTLINE\n"), edges + 16)
             self.assertIn("\nREAM\n", text)  # the 688 seat
         bom = cad.bom(ARM)
         self.assertIn(
@@ -442,7 +442,7 @@ class CadTest(unittest.TestCase):
         self.assertNotIn("Hyper Hub", bom)
         self.assertNotIn("roll_plug", bom)
         self.assertIn("bearing 6708 HOLD | 2", bom)
-        self.assertIn("annular 48T pulley HOLD", bom)
+        self.assertIn("annular 50T pulley", bom)
 
     def test_joints_sit_at_the_zero_pose(self):
         joints = [

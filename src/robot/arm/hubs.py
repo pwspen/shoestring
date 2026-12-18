@@ -12,6 +12,7 @@ import math
 from dataclasses import dataclass, replace
 
 from robot.arm import catalog as cat
+from robot.arm import roll
 from robot.arm.sheet import Hole, Placed, Point, Sheet, circle_holes, wrap
 from robot.arm.solid import Fastener, Item, Solid, lump, with_mass
 from robot.arm.spec import Arm, Hub, Part, SpecError, Vec
@@ -713,6 +714,17 @@ def fork_sheet(arm: Arm, L: Layout, *, tapped: bool = False) -> Sheet:
         )
         for x in _plate_faces(arm, L)
     )
+    if arm.inner_drive:
+        m = roll.layout(arm, roll_belt(arm))
+        slots += tuple(
+            _slot(
+                x,
+                m.floor - arm.compact.pad / 2,
+                m3.clearance,
+                m3.clearance + 2 * arm.compact.travel,
+            )
+            for x in arm.compact.bolts
+        )
     return Sheet("fork_ear_tapped" if tapped else "fork_ear", g.sheet, sheet.thickness, arm.materials[sheet.material].density, *outline,
                  holes=holes, windows=slots,note="-y, tap four M3 core holes" if tapped else "+y, four M3 clearance holes")  # fmt: skip
 
@@ -991,9 +1003,13 @@ def roll_belt(arm: Arm) -> Belt:
     stock = cat.load().roll
     pitch, _, length = stock.belt
     joint = arm.joints[arm.index["forearm_roll"]]
-    small = stock.pinion * pitch / math.tau
+    teeth = stock.pinion
+    if arm.inner_drive:
+        d = cat.load().inner_drive
+        length, teeth = d.length, d.pinion
+    small = teeth * pitch / math.tau
     large = small * joint.ratio
-    if stock.pinion * joint.ratio % 1 or large < small:
+    if teeth * joint.ratio % 1 or large < small:
         raise SpecError("invalid roll pulley teeth")
     if (max(map(abs, joint.range)) + arm.arm.roll_stop) * joint.ratio >= 180:
         raise SpecError("roll plus spring exceeds single-turn servo travel")
@@ -1071,6 +1087,17 @@ def _roll_mount(arm: Arm, L: Layout, rear: bool) -> Sheet:
         )
     # The through-tube drive puts the case between the two bearings.
     supports_servo = not rear if arm.rear.active else rear
+    if arm.inner_drive:
+        supports_servo = False
+        holes = (
+            Hole(
+                (0, 0),
+                race.outer,
+                "seat",
+                "finish 6708 housing HOLD",
+                race.outer - arm.compact.pilot,
+            ),
+        )
     if supports_servo:
         length, width, _ = c.motors["sts3215"].body
         base = roll_belt(arm).centres - c.roll.servo_offset
@@ -1086,7 +1113,7 @@ def _roll_mount(arm: Arm, L: Layout, rear: bool) -> Sheet:
             for dz in (length - 3 * g.edge, length - g.edge)
         )
     return Sheet(
-        "roll_back" if rear else "roll_front",
+        "roll_plate" if arm.inner_drive else ("roll_back" if rear else "roll_front"),
         g.sheet,
         L.t,
         _density(arm, "aluminium"),
@@ -1105,7 +1132,9 @@ def _roll_mount(arm: Arm, L: Layout, rear: bool) -> Sheet:
             (-w, -a),
         ),
         holes=holes,
-        note="HOLD through-cuts only, verify bearing fit and retention"
+        note="HOLD match finish Ø50 H7, check lands and bond"
+        if arm.inner_drive
+        else "HOLD through-cuts only, verify bearing fit and retention"
         if arm.hollow
         else "HOLD trial tabs, tap M4, shaft hole clearance only",
     )
@@ -1216,51 +1245,12 @@ def _roll_jackshaft(
     )
 
 
-def _roll_fixed(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> None:
+def _raised_drive(
+    arm: Arm, L: Layout, belt: Belt, solids: list[Solid], items: list[Item]
+):
     c, g = cat.load(), arm.arm
     stock = c.roll
     height = arm.links["elbow_hub"].end[2]
-    width, depth, pitch = stock.block
-    for i, x in enumerate(_plate_faces(arm, L)):
-        mount = _roll_mount(arm, L, i == 0)
-        solids.append(
-            _sheet(
-                mount.name,
-                Placed(mount, "YZ", x, (0, height), mirror_v=g.roll_above),
-                mount.density,
-            )
-        )
-        if arm.rear.active or arm.hollow:
-            race = c.bearings["6708" if arm.hollow else RING_BEARING]
-            ring = Solid(
-                f"roll_race{i}",
-                "tube",
-                (race.outer / 2, race.bore / 2, race.width),
-                (L.axle_x[i], 0, height),
-                "x",
-                "steel",
-                1,
-            )
-            solids.append(with_mass(ring, race.mass))
-            continue
-        block = Sheet(
-            "bearing_unit",
-            "",
-            depth,
-            1,
-            outline=_slot(0, 0, width, width).outline,
-            holes=(
-                Hole((0, 0), stock.bore),
-                *_square(pitch, cat.load().bolts["m4"].clearance),
-            ),
-        )
-        unit = _sheet(
-            f"roll_block{i}",
-            Placed(block, "YZ", L.axle_x[i] - depth / 2, (0, height)),
-            1,
-        )
-        solids.append(with_mass(unit, stock.block_mass))
-    belt = roll_belt(arm)
     servo = c.motors["sts3215"]
     length, width, depth = servo.body
     direction = -1 if g.roll_above else 1
@@ -1388,16 +1378,88 @@ def _roll_fixed(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> 
                 Item("M4 × 45 screw and contact pad HOLD", 4, "roll servo straps"),
             ]
         )
+
+
+def _roll_fixed(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> None:
+    c, g = cat.load(), arm.arm
+    stock = c.roll
+    height = arm.links["elbow_hub"].end[2]
+    width, depth, pitch = stock.block
+    for i, x in enumerate(_plate_faces(arm, L)):
+        mount = _roll_mount(arm, L, i == 0)
+        solids.append(
+            _sheet(
+                ("roll_back" if i == 0 else "roll_front")
+                if arm.inner_drive
+                else mount.name,
+                Placed(mount, "YZ", x, (0, height), mirror_v=g.roll_above),
+                mount.density,
+            )
+        )
+        if arm.rear.active or arm.hollow:
+            race = c.bearings["6708" if arm.hollow else RING_BEARING]
+            ring = Solid(
+                f"roll_race{i}",
+                "tube",
+                (race.outer / 2, race.bore / 2, race.width),
+                (L.axle_x[i], 0, height),
+                "x",
+                "steel",
+                1,
+            )
+            solids.append(with_mass(ring, race.mass))
+            continue
+        block = Sheet(
+            "bearing_unit",
+            "",
+            depth,
+            1,
+            outline=_slot(0, 0, width, width).outline,
+            holes=(
+                Hole((0, 0), stock.bore),
+                *_square(pitch, cat.load().bolts["m4"].clearance),
+            ),
+        )
+        unit = _sheet(
+            f"roll_block{i}",
+            Placed(block, "YZ", L.axle_x[i] - depth / 2, (0, height)),
+            1,
+        )
+        solids.append(with_mass(unit, stock.block_mass))
+    belt = roll_belt(arm)
+    _, belt_width, belt_length = stock.belt
+    if arm.inner_drive:
+        roll.fixed(arm, belt, solids, items)
+        m = roll.layout(arm, belt)
+        belt_length = c.inner_drive.length
+        m3 = c.bolts["m3"]
+        length = cat.pick(m3.lengths, L.t + 3 * m3.diameter)
+        if length >= L.t + L.fork_inner:
+            raise SpecError("opposed roll cradle screws overlap")
+        items.append(bolt_item("m3", length, 4, "roll cradle HOLD"))
+        for side in (1, -1):
+            for i, bx in enumerate(arm.compact.bolts):
+                face = side * (L.fork_inner + L.t)
+                solids.extend(
+                    _m3_screw(
+                        f"roll_mount{side}_{i}_",
+                        (bx, face, m.floor - arm.compact.pad / 2),
+                        face - side * length,
+                        m3.mass(length),
+                    )
+                )
+    else:
+        _raised_drive(arm, L, belt, solids, items)
     count = sum(p.motor == "sts3215" for p in arm.links["forearm"].parts)
     if count:
         items.append(Item("STS3215 C047 12 V", count, "wrist and grip"))
     items.extend(
         [
             Item("STS3215 C047 12 V", 1, "fork roll"),
-            Item(
-                f"B&B HTD {stock.belt[2] * 1000:g}-{stock.belt[0] * 1000:g}M-{belt_width * 1000:02g} HOLD",
+            Fastener(
+                f"B&B HTD {belt_length * 1000:g}-{stock.belt[0] * 1000:g}M-{belt_width * 1000:02g} HOLD",
                 1,
-                "roll drive",
+                "roll drive HOLD",
             ),
         ]
     )
@@ -1483,6 +1545,16 @@ def _hollow_rotor(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]):
                 _density(arm, "steel"),
             )
         )
+    if arm.inner_drive:
+        roll.rotor(arm, roll_belt(arm), solids, items)
+        items.append(
+            Fastener(
+                f"wrapped steel shim {(race.bore / 2 - L.outer) * 1000:g} × {race.width * 1000:g} mm HOLD",
+                2,
+                "bond and check runout",
+            )
+        )
+        return
     face = arm.arm.roll_face
     width = arm.arm.roll_pack
     pitch = roll_belt(arm).large

@@ -50,8 +50,8 @@ Rules:
 - A number that describes the arm goes in `arm.toml`, one that describes a
   part you can buy in `catalog.toml`; code never hard-codes one. Mark
   estimates in a comment there.
-- Geometry rules (how a hub is built from the tube, sheet and bolt sizes) live
-  in `hubs.py` only, so CAD, cut files and sim can never disagree on a mass.
+- Build hubs in `hubs.py` and its cartridge builder `roll.py` so CAD, cut
+  files and simulation share one geometry and mass model.
 - Outputs under `build/` are regenerated, never edited: change the TOML and
   recompile with `uv run main cad`.
 - Keep mechanical geometry and force calculations independent of Newton.

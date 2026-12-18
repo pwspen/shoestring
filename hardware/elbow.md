@@ -256,8 +256,10 @@ through travel.
 | Fork to fixed ear allowing ±0.175 mm fork travel | 1.43 |
 | B rod to turret side | 3.14 |
 | Rod to opposite pins | 1.23 |
-| Fork tie sleeve to metal core | 5.80 |
-| Raised roll drive to upper arm | 40.83 |
+| Fork tie sleeve to metal core | 4.15 |
+| Inner roll drive to upper arm | 1.80 |
+| Rod to roll mount through slot travel | 1.03 |
+| Rod to roll mount including elbow float | 1.006 |
 | Rod to forearm at full roll | 25.99 |
 | Rod to tapered bank | 4.97 |
 | Fork tie sleeves to upper arm and clamp hardware | 12.49 |

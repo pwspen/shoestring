@@ -416,3 +416,46 @@ material = "aluminium"
 bend = false
 seat_undersize = 0.0002
 min_edge = 0.004
+
+[inner_drive] # B&B 25-3M09M6FA6 and 216-3M-09. Prices USD single-unit, exclude freight
+pinion = 25
+part = "25-3M09M6FA6"
+length = 0.216
+flange = 0.0269
+pulley_mass = 0.0186 # 0.041 lb, complete pulley
+shaft = 0.038 # finished ground steel, cut and deburr
+cover = [0.040,0.020] # estimated C047 cover screw centres, verify on sample
+spline = 0.0034 # C047 p6
+plug_offset = 0.014 # from spline, verify
+tooth = [0.00038,0.00125,0.00195] # trial pitch to tip, groove depth and opening
+bush = [0.0383,0.040,0.0127] # split low-friction liner target
+magnet = [0.005,0.004] # reuse bank magnet
+price_pulley = 15.74
+price_old = 15.43
+price_belt = 8.35
+
+[roll_spring] # steel compression target, no selected vendor. Verify fatigue and set.
+free = 0.024
+solid = 0.0109
+outer = 0.0085
+wire = 0.00125
+rate = 9600
+mass = 0.00195
+
+[roll_budget] # USD per piece except where noted. Planning allowances only.
+servo = 15
+plate = 8
+strap = 4
+shaft = 3
+coupling = 8
+bearing626 = 2
+bearing6708 = 6
+wrap = 1
+screw = 0.08
+nut = 0.10
+pad = 0.25
+spring = 1.5
+sensor = 8 # board and magnet
+liner = 2
+adhesive = 2 # allocated per assembly
+print_kg = 24 # filament only

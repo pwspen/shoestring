@@ -54,10 +54,11 @@ up impacts faster than any loop can react, and protects the gearbox. A sensor
 across the spring measures joint torque, which gives collision detection and
 gravity compensation on all distal joints for free.
 
-- Two-way joints (forearm roll, the wrist cables): a pair of opposing
-  preloaded compression springs on a tab, zero in the middle, with a magnetic
-  angle sensor across the deflection. Each spring preloaded by at least the
-  full travel so neither goes slack; hard stops separate from the springs.
+- Two-way joints use opposed preloaded compression springs, one pair
+  per wrist cable drive and two pairs for [forearm roll](roll.md).
+  Sense deflection magnetically around the unloaded centre. Keep both
+  sides in compression throughout travel and verify overload protection
+  before powering the joint.
 - Gripper (one-way is acceptable): a caged compression spring in the tendon.
 - Sensor: AS5600 for a one-joint test rig only (fixed I2C address 0x36, 12-bit).
   For the arm use a SPI 14-bit part such as AS5047P or MT6701, about 1365

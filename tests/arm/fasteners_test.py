@@ -15,12 +15,12 @@ class FastenersTest(unittest.TestCase):
         for row in (
             "M2 × 6 socket head | 0 | 18 | 18",
             "M3 × 10 socket head | 16 | 1 | 17",
-            "M3 × 16 socket head | 12 | 12 | 24",
+            "M3 × 16 socket head | 16 | 12 | 28",
             "M3 × 40 socket head | 6 | 0 | 6",
             "M3 × 55 socket head | 9 | 0 | 9",
             "M3 × 65 socket head | 4 | 0 | 4",
             "M3 nyloc | 6 | 0 | 6",
-            "M4 nyloc | 10 | 0 | 10",
+            "M4 nyloc | 6 | 0 | 6",
             "M6 nyloc | 2 | 0 | 2",
             "Ø6 × Ø12 × 0.5 shim | 12 | 0 | 12",
             "DIN 471 A8 external circlip | 2 | 0 | 2",
@@ -45,7 +45,10 @@ class FastenersTest(unittest.TestCase):
         self.assertNotIn("carbon shaft", report)
         self.assertNotIn("TBD", kits)
         self.assertNotIn("Ø5 × 40 shoulder", report)
-        self.assertIn("M4 × 55 socket head | 4", separate)
+        self.assertNotIn("M4 × 55 socket head", separate)
+        self.assertIn("216-3M-09 HOLD | 1", separate)
+        self.assertIn("25-3M09M6FA6 pulley HOLD | 1", separate)
+        self.assertIn("9.6 N/mm | 4", separate)
         self.assertIn("M6 × 12 countersunk | 6", separate)
         self.assertNotIn("M4 flush head", separate)
         self.assertNotRegex(report, "chock|pan dog|Split aluminium collar")
@@ -53,7 +56,7 @@ class FastenersTest(unittest.TestCase):
         self.assertIn("M3 socket head TBD | 8", separate)
         bom = cad.bom(ARM)
         self.assertIn("shoulder s5 x 0.040 | 1", bom)
-        self.assertIn("bolt m3 x 0.016 | 12", bom)
+        self.assertIn("bolt m3 x 0.016 | 16", bom)
         self.assertNotIn("bolt m2 x", bom)
 
     def test_editing_kits_regroups_exact_sizes_only(self):
@@ -65,7 +68,7 @@ class FastenersTest(unittest.TestCase):
         self.assertIn("## Trial", targets)
         self.assertNotIn("## Overlap", targets)
         self.assertEqual(report.count("M3 × 16 socket head"), 1)
-        self.assertIn("M3 × 16 socket head | 12 | 12 | 24", targets)
+        self.assertIn("M3 × 16 socket head | 16 | 12 | 28", targets)
         self.assertIn("M3 × 10 socket head", extra)
         self.assertIn("M6 × 12 countersunk", extra)
         self.assertIn("M3 nyloc", extra)

@@ -224,6 +224,25 @@ class RollStock:
 
 
 @dataclass(frozen=True)
+class InnerDrive:
+    pulley_mass: float
+    pinion: int
+    part: str
+    length: float
+    flange: float
+    shaft: float
+    cover: tuple[float, float]
+    spline: float
+    plug_offset: float
+    tooth: tuple[float, float, float]
+    bush: tuple[float, float, float]
+    magnet: tuple[float, float]
+    price_pulley: float
+    price_old: float
+    price_belt: float
+
+
+@dataclass(frozen=True)
 class SensorSpring:
     free: float
     solid: float
@@ -270,6 +289,9 @@ class Catalog:
     idler_spring: SensorSpring
     sensor_spring: SensorSpring
     roll: RollStock
+    inner_drive: InnerDrive
+    roll_spring: SensorSpring
+    roll_budget: dict[str, float]
     adjuster: Adjuster
     bearings: dict[str, Bearing]
     elbow_clip: Circlip

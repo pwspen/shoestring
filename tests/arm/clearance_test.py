@@ -38,10 +38,15 @@ class LinkageTest(unittest.TestCase):
 
     def test_fork_ties_clear_core_and_passing_rod(self):
         gaps = clearance.sweep(ARM)
-        self.assertGreater(gaps["fork sleeve to core"], 5)
-        self.assertGreater(gaps["core to upper arm"], 4)
+        self.assertGreater(gaps["fork sleeve to core"], 4)
+        self.assertGreater(gaps["core to upper arm"], 1.75)
+        self.assertAlmostEqual(gaps["rod to roll mount with float"], 1.00625)
         # The lower saddle would pass through the upper-arm envelope.
-        lower = replace(ARM, arm=replace(ARM.arm, roll_above=False))
+        lower = replace(
+            ARM,
+            compact=replace(ARM.compact, enabled=False),
+            arm=replace(ARM.arm, roll_above=False),
+        )
         self.assertLess(clearance.sweep(lower)["core to upper arm"], -15)
         self.assertGreater(gaps["fork sleeve to upper arm"], 11.5)
         self.assertAlmostEqual(gaps["rod to opposite pins"], 1.23125)
@@ -211,8 +216,8 @@ class LinkageTest(unittest.TestCase):
         # The crank eye was phased before the bank shifted the first moment.
         bare = replace(ARM, bank=replace(ARM.bank, enabled=False))
         _, x0, z0 = parts.gravity_moments(bare, mounted=True)
-        self.assertAlmostEqual(math.degrees(math.atan2(z0, x0)), 35.56, delta=0.01)
-        self.assertAlmostEqual(math.degrees(math.atan2(z, x)), 71.17, delta=0.01)
+        self.assertAlmostEqual(math.degrees(math.atan2(z0, x0)), 30.78, delta=0.01)
+        self.assertAlmostEqual(math.degrees(math.atan2(z, x)), 69.50, delta=0.01)
 
         # Independent check via the potential energy of all moving bodies.
         def height(angle, point):

@@ -233,7 +233,11 @@ def report(arm: Arm) -> str:
             "",
             "- Pan, lift, elbow and crank have virtual limits only. Hold powered testing until overtravel protection is designed and verified.",
             "- Ground and pan motor mounting, slide attachment and locking, cable ends and slide travel limits.",
-            "- Roll bearing capture, jackshaft carrier, pulley and spring attachment.",
+            (
+                "- Roll HOLD. Check coupling, bearing bonds, spring life and reader. Print one cradle, pulley, lid and cage plus three collars. See roll.md."
+                if arm.inner_drive
+                else "- Roll bearing capture, jackshaft carrier, pulley and spring attachment."
+            ),
             "- Drum attachment, strap locks, idler and pin retention, wrist and finger shaft retention, sensor mounts and tendon ends.",
             "",
             (

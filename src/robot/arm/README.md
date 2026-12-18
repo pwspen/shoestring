@@ -41,8 +41,8 @@ catalog.toml ► catalog.py ─┘  (sheet.py)       └─► model.py  Newton 
   of the moving bodies and generate its print mesh from the same CAD operations.
 - `mesh.py`: each body's solids fused into one mesh per material, the sheets
   with their real outlines and holes; what the simulator draws.
-- CAD and Newton share the [balance frame and travel stops](../../../hardware/balance.md).
-  Keep the cushion response independent of Newton and the hard limits independent of the pads.
+- CAD and Newton share the [balance frame](../../../hardware/balance.md).
+  Keep virtual joint limits and cushions independent of the physical geometry.
 - [Elbow drive](../../../hardware/elbow.md) covers linkage, clearances and manufacturing limits.
 
 Rules:

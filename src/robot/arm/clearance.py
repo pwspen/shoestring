@@ -355,8 +355,8 @@ def sweep(
                         tie.x < x + (tie.z - z) * dx / dz
                     )
             signed = np.where(inside, -1, 1) * np.minimum.reduce(distances)
-            gaps["tie to stop ear"] = min(
-                gaps.get("tie to stop ear", math.inf),
+            gaps["tie to fixed ear"] = min(
+                gaps.get("tie to fixed ear", math.inf),
                 1000 * (float(signed.min()) - tie.hx),
             )
             for obstacle in fixed[:-1] + elbow_clamps:
@@ -472,8 +472,7 @@ def sweep(
                 check("bank to bridge", bank, post)
             forearm.append(("bank", bank))
     # The cranks turn with the forearm's elevation, lift minus flexion.
-    # Bound every arc by its full circle and include the straight-sided
-    # stop tab. Linear edges reach their minimum at an endpoint.
+    # Bound every arc by its full circle and check both ends of each line.
     lo_e = arm.drive.crank_min
     hi_e = arm.joints[arm.index["shoulder_lift"]].range[1] - lo
 
@@ -912,7 +911,7 @@ def folded_gaps(
     guided: bool = True,
     pack: RearPack | None = None,
 ) -> dict[str, float]:
-    """Sample lift × fold × independent slides through metal contact.
+    """Sample lift × fold × independent slides to the simulated limits.
 
     Pan rotates both obstacles and arm together. The wrist centre is swept
     with a box enclosing all orientations through the transition, then
@@ -1033,9 +1032,7 @@ def folded_gaps(
         (xmax - xmin) / 2,
         layout.t / 2,
     )
-    # The crank stop only sweeps a sector in one rod plane. Keep each
-    # component in its own transverse lane and rotate its bounds with
-    # the body it belongs to. Include the collar and the actual chocks.
+    # Rotate each component within its own transverse lane.
     bodies, _ = parts.assembly(arm, closed=True, mounted=True)
     for body, angle, dz in (
         ("turret", still, -arm.arm.shoulder_height),
@@ -1043,9 +1040,7 @@ def folded_gaps(
         ("elbow_flex_crank", crank, 0),
     ):
         for solid in bodies[body]:
-            if body == "upper_arm" and not solid.name.startswith(
-                ("shoulder_", "lift_")
-            ):
+            if body == "upper_arm" and not solid.name.startswith("shoulder_"):
                 continue
             obstacle = _solid_envelope(solid, angle, offset=dz)
             for name, member in moving:
@@ -1054,17 +1049,17 @@ def folded_gaps(
     check(
         "pan",
         complex(0, -arm.arm.shoulder_height / 2),
-        max(arm.stops.pan[1], xmax),
+        max(catalog.load().motors["gim8108"].housing[0] / 2, xmax),
         arm.arm.shoulder_height / 2 + 2 * layout.t,
     )
     check(
         "ground",
         complex(0, -arm.arm.shoulder_height - 1.5 * layout.t),
-        arm.stops.base_half,
+        arm.frame.base_half,
         layout.t / 2,
     )
     # Project both rod tubes onto the entire deck width, including the
-    # new forward corners. The end fittings are wider than the tubes.
+    # forward corners. The end fittings are wider than the tubes.
     span = arm.links["upper_arm"].length
     deck = Envelope(
         np.full_like(still, (xmin + xmax) / 2),
@@ -1090,7 +1085,7 @@ def folded_gaps(
         0,
         span / 2,
         layout.outer,
-        arm.stops.collar_radius,
+        layout.outer,
     )
     gaps["hand to upper arm"] = 1000 * min(upper.gap(hand), upper.gap(fingers))
     low, high = zip(*(s.limits for s in slides(arm)), strict=True)
@@ -1266,7 +1261,7 @@ def vertical_grasp(arm: Arm, tip_height: float = 0.0, step: float = 0.1) -> Appr
     )
     gap = (
         radius
-        - max(nose, arm.stops.base_half)
+        - max(nose, arm.frame.base_half)
         - max(arm.claw.offset + arm.claw.pivot, arm.claw.housing[1] / 2)
     )
     ok = (

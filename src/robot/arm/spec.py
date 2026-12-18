@@ -179,7 +179,6 @@ class Joint:
 
 @dataclass(frozen=True)
 class General:
-    elbow_stops: bool
     axle_gap: float
     first_bolt: float
     web_sheet: str
@@ -315,31 +314,27 @@ class Balance:
 
 
 @dataclass(frozen=True)
-class Stops:
-    pan_phase: float
-    crank_width: float
+class Frame:
     base_half: float
     brace_x: float
     foot_y: float
     foot_height: float
-    chock_x: float
     angle_sheet: str
     angle_width: float
     angle_height: float
     angle_length: float
-    crank_holes: tuple[float, float]
     web_front: float
     web_knee: float
     windows: tuple[tuple[tuple[float, float], ...], ...]
+
+
+@dataclass(frozen=True)
+class Stops:
     pan: tuple[float, float]
-    pan_half: float
     lift: tuple[float, float]
-    collar_radius: float
     elbow: tuple[float, float]
-    elbow_half: float
     hand_guide: tuple[float, float]
     crank: tuple[float, float]
-    crank_phase: float
     elbow_pad: float
     pad: float
     compression: float
@@ -511,6 +506,7 @@ class Arm:
     rear: Rear
     bank: Bank
     tendon: Tendon
+    frame: Frame
     stops: Stops
     balance: Balance
     arm: General

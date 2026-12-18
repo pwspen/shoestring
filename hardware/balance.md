@@ -1,7 +1,7 @@
 # Compact shoulder, counterbalance and stops
 
-**Prototype. Hold fabrication and powered testing.** The geometry establishes
-nominal travel. No impact capacity, spring rating or safe speed has been verified.
+**Prototype. Hold fabrication and powered testing.** Joint travel limits are virtual.
+No impact capacity, spring rating or safe speed has been verified.
 
 `uv run main cad` generates the shared assembly script, DXFs and BOM.
 
@@ -48,7 +48,7 @@ first moments, including the bank. The crank eye's ideal angle follows
 the direction of that moment. The search tries five angles from the
 installed phase toward the ideal and scales each eye radius using
 `balance.trial_scales`. It accounts for changes to the strap and crank
-masses. A crank must still have a tangent for the stop face.
+masses.
 
 Each axis keeps its lower stop and searches upper stops through the
 mount travel, including the installed limit. Guide and cable increments
@@ -85,8 +85,7 @@ the high setting. The motor interference drove the decision.
 
 Keep the guides upright and incline the forward edge of the frame along
 the raised arm. Two cut 4 mm aluminium webs fit in the 15.4 mm gap between
-the motors. They support the returns, tie the guides together and take
-the upper lift stop into the U. Four triangular cutouts per web save weight.
+the motors. They support the returns and tie the guides together. Four triangular cutouts per web save weight.
 The 6.35 mm deck reaches 176.6 mm aft. The fixed return sits 270 mm
 above the shoulder, 160 mm back to the spring centreline. Keep the
 guide hardware narrow where it passes between tube and rods. Only the
@@ -95,18 +94,16 @@ pan bearing is assumed. Verify the added overturning load on the pan drive.
 
 ## Assembly and sourcing
 
-- The ground disc carries four stacked pan stop plates. Confirm the actual
-  motor rear mounting face, driver clearance and bench pattern before adding
-  the mounting holes. Fit the three moving plates under the deck at 27° to
-  clear the lower lift stop feet. Keep the fasteners out of the swept volume.
+- The ground disc is a blank. Confirm the motor rear mounting face,
+  driver clearance and bench pattern before adding the mounting holes.
+  The deck ends at the forward edge of the U.
 - Sandwich the deck between the boss and the U with six M3×16 screws and
   1 mm of washers each. Nominal engagement is 3.887 mm. Verify thread depth,
   pan bearing moment capacity and clamp slip. The shoulder axis is 124.85 mm up.
-- Bend the six identical web angles and one wider crank angle at the marked
+- Bend the four identical web angles at the marked
   lines. Pair the web plates and fasten the toe through both the U floor
   and the deck. Fasten the heel through the deck beside the spring feet.
-  The remaining pair of small angles flank the lower lift chock. The wide
-  angle mounts the crank chock inboard. Verify small-flange bend feasibility,
+  Verify small-flange bend feasibility,
   bolt access, tear-out, twist and out-of-plane stiffness with the cutter.
 - Use 250 mm TR8×8 screws with stock ends. The 300 mm screws on hand are
   too long for the diagonal cables. Keep them intact if buying short units.
@@ -152,7 +149,7 @@ and frictionless pulleys. Values below include the mid-stroke actuator bank.
 | Modeled pull, N | 90.2–247.9 | 23.7–149.7 |
 | Peak raising thrust, N | 88 | 83 |
 | Peak motor torque at 50% efficiency, N·m | 0.224 | 0.211 |
-| Peak unloaded error at datum, N·m | 2.983 | 1.214 |
+| Peak unloaded error at datum, N·m | 2.945 | 1.212 |
 | Best fit at maximum height relative to gravity | 83% | 152% |
 
 The lift spring would apply too much initial force at the crank's short
@@ -163,10 +160,10 @@ and need a spreader for two Ø22 bodies. Separate single springs keep the
 anchors in their existing lanes. See the [crank study](../BENCHMARK.md#crank-spring-sizing)
 for adjustment under load. The nominal crank offers 1.42–2.43 N·m with
 the forearm horizontal. Empty demand there is 0.68 N·m with the
-bank counterweight. The crank gravity phase has shifted to 71.15° while
+bank counterweight. The crank gravity phase has shifted to 71.17° while
 the eye stays at 39.86°. At maximum height, crank assistance differs from
 the 152% scale fit by up to 1.67 N·m and from gravity by up to 2.09 N·m.
-Horizontal lift needs 13.27 N·m and receives at most 11.29 N·m from the
+Horizontal lift needs 13.23 N·m and receives at most 11.29 N·m from the
 spring. Guide travel alone cannot balance
 the empty arm. Revisit spring sizing and eye geometry before fabrication.
 
@@ -208,31 +205,23 @@ Moving lines are visual and do not collide in Newton.
 
 ## Independent stops
 
-| Coordinate | Command limits | Metal limits | Contact radii |
-|---|---:|---:|---:|
-| Pan | ±144° | ±148° | 52–78 mm |
-| Lift | −26° to 105° | −29° to 108° | 82–100 mm |
-| Elbow flexion | 18° to 174° | 16° to 176° (virtual only) | no physical stop |
-| Crank (lift minus flexion) | ≥−95° | ≥−98° | 73–86 mm |
+**The arm has no physical pan, lift, elbow or crank end stops.** The
+simulator retains the existing command margins, virtual cushions and
+solver limits. Design overtravel protection into the load-bearing geometry
+and verify it before powered operation. Keep pan wiring inside the allowed
+travel. The lower crank limit protects the outer rod eye from the turret neck.
 
-The lower crank stop prevents the outer rod eye reaching the turret neck.
-The moving split collar bears against the centre webs or lower chocks.
-Verify collar availability, slip and local tube ovalisation. Only on the alternate stopped fork, two
-dogs land against the flared fixed ears. Both must seat together. Fit the
-through ties with spacing sleeves and verify nut and head clearance to rods.
-Keep the pan wiring inside its travel allowance.
+| Coordinate | Command limits | Simulated limits |
+|---|---:|---:|
+| Pan | ±144° | ±148° |
+| Lift | −26° to 105° | −29° to 108° |
+| Elbow flexion | 18° to 174° | 16° to 176° |
+| Crank (lift minus flexion) | ≥−95° | ≥−98° |
 
-Bond microcellular urethane to the inner half of each stop face. Leave
-the other half bare. Use a 3 mm cut recess with a 6 mm strip at pan,
-lift and crank. The alternate elbow uses a 0.6 mm recess and a 1.2 mm strip. At
-18 mm radius the first corner contacts about 1.91° before metal. That
-leaves only 0.09° nominal margin at the command limit. Confirm the strip, adhesive
-and shallow laser-cut step on a coupon. Calibrate each stop and reduce the
-command if tolerances eat that margin. The metal limits
-remain with the pads missing. The simulator uses a lumped spring of
-100 N/mm and compression damping of 500 N·s/m per stop. These estimates
-need measurements. Limit commands before first corner contact. The solver's
-separate joint limits can still overshoot during impacts.
+The virtual cushions use a lumped spring of 100 N/mm and compression
+damping of 500 N·s/m. The independent solver limits can still overshoot
+during impacts. Slide travel and the tendon bank's captive plungers have
+separate limits.
 
 ### Impact sizing
 
@@ -250,11 +239,10 @@ inertia as flexion under that assumption.
 
 Use half the inertia times speed squared, plus applied torque times
 stopping angle. These examples omit motor work, gravity and coupled motion.
-Peak loads can be higher. The estimated spring term stores only 0.45 J at
+Peak loads can be higher. The simulated spring term stores only 0.45 J at
 3 mm and 0.018 J at the elbow's 0.6 mm. At an illustrative 300 N mean
 resisting force the loaded lift would need 37 mm at 3 rad/s.
-**These are low-speed cushions. A runaway impact
-could break the assembly.** Before powered operation, establish independent
+**A runaway impact could break the assembly.** Before powered operation, establish independent
 overspeed and end switches, braking and power-loss support. Verify stopping
 distance at maximum payload and simultaneous motion. Provide longer rated
 absorbers if the residual energy exceeds the tested capacity. Guard the
@@ -271,6 +259,5 @@ pose](roll.md#close-in-work). Pan rotates the linkage and frame together.
 Sampled gaps include 6.12 mm from the rods to the deck,
 3.17 mm from cheek to spring and 2.30 mm axially from crank line to strap
 (4.45 mm to the recessed screw tips).
-The tests intersect cut meshes on either side of each metal stop.
 These checks omit tolerances, cable sag, fastener detail, deflection,
 environment contact and general self-collision. Recheck with purchased parts.

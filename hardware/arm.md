@@ -198,8 +198,7 @@ Most hub plates share a perimeter rule. Pull a rope tight around the hole pads, 
 6.6 mm from the edge (`edge` in arm.toml, the M6 clearance hole for now), and
 a hole wider than that, a bearing seat, keeps 3.3 mm of wall. Holes inside the
 rope add nothing, so the +y ring, with no spring anchor, is smaller than the
-crank. The negative crank plate also has
-[stop faces](balance.md) outside this rule.
+crank. The negative crank follows the same perimeter rule around its spring eye.
 
 - **Tube clamps.** Flat 1/4 in sheet bears directly on opposite tangents
   of the upper tube at the shoulder and elbow. Three Ø3.4 mm
@@ -241,8 +240,8 @@ crank. The negative crank plate also has
   The flat pattern marks the centre of each 90° bend. Verify bend allowance
   with the shop. Lowered, the upper-arm tube itself reaches the pan motor
   housing near −48.4° lift and the base plate near −49.5°.
-  The new lift collar meets its lower chocks at −29°. See the
-  [deck, brace and impact checks](balance.md).
+  Lift travel is limited to −29° in simulation. The hardware has no
+  [independent mechanical travel protection](balance.md#independent-stops).
 - **Elbow.** Two identical 6.35 mm ears run from the tube tangents to
   the pivot. Use elbow_jig for three M3 × 55 bolts at 21, 39 and 57 mm
   from the cut end. The fixed ears span 50.8 mm. The moving fork has
@@ -392,7 +391,7 @@ and the effect of guide position.
 
 The [adjustable balance frame](balance.md) is included in the CAD, BOM
 and simulation. At neutral wrist the mounted lift moment is approximately
-13.27 cos(lift) N·m with the actuator bank. The crank needs
+13.23 cos(lift) N·m with the actuator bank. The crank needs
 0.68 cos(φ) − 2.00 sin(φ) N·m for
 forearm elevation φ. See `parts.gravity_moments(arm, mounted=True)`.
 The unaided peak lift moment exceeds the continuous rating.

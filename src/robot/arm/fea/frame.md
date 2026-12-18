@@ -17,7 +17,11 @@ rejected finalists and are **for review only**. They preserve the production
 stock, original holes, bend lines and mounting lands. The production BOM
 and cut files remain separate.
 
-## First comparison
+## First comparison (historical)
+
+These results predate removal of the stop hardware. The deck and web
+outlines, mounting holes and load cases have changed. Rerun the study
+before using a trial profile on the current frame.
 
 25 trial layouts, plus four existing profiles. Values are from the refined
 mesh. Compliance is force dotted with displacement, including moments and
@@ -76,9 +80,7 @@ U saves very little for the added cutting and loss of stiffness.
   and guide weight. The deck model omits transfer of web twisting moments,
   reinforcement by the U, whole-arm gravity and acceleration. Deck and
   web deflections cannot simply be added.
-* Apply the nominal static force at working pad compression to the upper
-  lift recess on the raised web. Screen the pan dog, lower lift chocks and
-  crank chock separately on the deck. These loads omit impact and damping.
+* The deck and webs carry no physical joint stops. The study excludes stop loads and impacts.
 
 ## Optimizer and limits
 

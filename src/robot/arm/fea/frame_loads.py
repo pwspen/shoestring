@@ -13,7 +13,6 @@ from robot.arm.fea.relief import web_sheet
 class Case:
     name: str
     loads: dict[int, tuple[float, ...]]
-    pad: tuple[float, float] | None = None
 
 
 def peak(arm, name):
@@ -109,12 +108,6 @@ def poses(arm):
             yield "folded", routes((lift.high, lift.high - fold.high))
 
 
-def pad(arm):
-    stop = stops.cushions(arm)[1]
-    force = stop.stiffness * stop.stroke
-    return hubs.radial(force, math.degrees(stop.high) + 90)
-
-
 def webs(arm, joined):
     share = 1 if joined else 0.5
     for name, routes in poses(arm):
@@ -133,8 +126,6 @@ def webs(arm, joined):
             yield Case(
                 "centred", {i: (*v[:3], 0.0, 0.0, 0.0) for i, v in loads.items()}
             )
-        if name == "raised":
-            yield Case("upper_stop", loads, tuple(v * share for v in pad(arm)))
 
 
 def deck(arm, p):
@@ -167,44 +158,6 @@ def deck(arm, p):
                 )
                 loads[i] = (0.0, 0.0, load, 0.0, 0.0, 0.0)
         yield Case(name, loads)
-    ids = [i for i, h in enumerate(p.holes) if h.note == "pan dog"]
-    for i, stop in enumerate(stops.cushions(arm)):
-        if i == 2:
-            continue
-        if i == 0:
-            force = hubs.radial(stop.stiffness * stop.stroke, arm.stops.pan_phase + 90)
-            yield Case(
-                "pan_dog",
-                {
-                    j: (force[0] / len(ids), force[1] / len(ids), 0.0, 0.0, 0.0, 0.0)
-                    for j in ids
-                },
-            )
-        else:
-            # Static lower stop force at the pad, resolved at the angle feet.
-            crank = i == 3
-            angle = math.degrees(stop.low) + (arm.stops.crank_phase if crank else 0)
-            x, z = hubs.radial(
-                stop.radius, angle, 0 if crank else -arm.stops.collar_radius
-            )
-            fx, fz = hubs.radial(stop.stiffness * stop.stroke, angle - 90)
-            target = hubs.layout(arm).crank_y + arm.stops.foot_y
-            feet = [
-                j
-                for j, h in enumerate(p.holes)
-                if h.note == "angle foot"
-                and h.at[0] == arm.stops.chock_x
-                and math.isclose(h.at[1], target) == crank
-            ]
-            dz = z + arm.arm.shoulder_height - hubs.layout(arm).base_z + p.thickness / 2
-            my = 1000 * (dz * fx - (x - arm.stops.chock_x) * fz)
-            yield Case(
-                "crank_stop" if crank else "lift_stop",
-                {
-                    j: (fx / len(feet), 0.0, fz / len(feet), 0.0, my / len(feet), 0.0)
-                    for j in feet
-                },
-            )
 
 
 def cases(arm, p, *, joined=False):

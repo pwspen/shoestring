@@ -75,7 +75,7 @@ def zone(arm, p):
     elif p.name == "balance_plate":
         b = arm.balance
         area -= Point(0, 0).buffer(motor.boss[0] / 2, quad_segs=128)
-        for part in hubs.angle_feet(arm, hubs.layout(arm)) + hubs.pan_stop(arm, False):
+        for part in hubs.angle_feet(arm, hubs.layout(arm)):
             placed = part.sheet
             if placed.plane == "XY":
                 area -= Polygon([placed.to_plane(x) for x in placed.sheet.outline])
@@ -90,18 +90,11 @@ def zone(arm, p):
             area -= Point(-b.spring_back, lane).buffer(
                 (b.lift if lane == b.lift.lane else b.crank).stock.outer / 2
             )
-        # Preserve the base footprint and chock soles at the front.
+        # Preserve the base footprint at the front.
         area -= Polygon(hubs.base_sheet(arm, hubs.layout(arm)).outline)
-        for part in hubs.frame(arm, hubs.layout(arm)):
-            placed = part.sheet
-            if placed.sheet.name.endswith("_chock"):
-                (xmin, _), (xmax, _) = placed.sheet.bounds
-                area -= box(
-                    xmin, placed.offset, xmax, placed.offset + placed.sheet.thickness
-                )
         # Land below the twin web plates.
         t = c.sheets[arm.arm.web_sheet].thickness
-        area -= box(p.bounds[0][0], -t, arm.stops.brace_x, t)
+        area -= box(p.bounds[0][0], -t, arm.frame.brace_x, t)
     return area
 
 

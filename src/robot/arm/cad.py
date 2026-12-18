@@ -361,6 +361,23 @@ def write_sheets(arm: Arm, folder: Path) -> list[Path]:
     for part in hubs.tooling(arm):
         written.append(folder / f"{part.name}.dxf")
         written[-1].write_text(sheet.dxf(part))
+    # A repeat export to an existing cut folder must retire the old stop blanks.
+    for name in (
+        "pan_dog",
+        "pan_block",
+        "lift_chock",
+        "crank_chock",
+        "crank_angle",
+        "elbow_dog",
+    ):
+        old = folder / f"{name}.dxf"
+        if old.is_file():
+            retired = old.with_suffix(".dxf.retired")
+            if retired.exists():
+                raise FileExistsError(
+                    f"Cannot retire {old} without overwriting {retired}"
+                )
+            old.rename(retired)
     return written
 
 
@@ -379,10 +396,10 @@ def bom(arm: Arm) -> str:
                 "",
             ]
         )
-    if not arm.arm.elbow_stops:
-        lines.append(
-            "**HOLD elbow travel.** Tapered ears have no physical elbow stops. Use elbow_jig at the elbow end.\n"
-        )
+    lines.append(
+        "**HOLD powered testing.** Pan, lift, elbow and crank limits are virtual only. "
+        "Design and verify mechanical overtravel protection before use. Use elbow_jig at the elbow end.\n"
+    )
     if arm.bank.enabled:
         model = arm.bank_model
         b = model.layout.bank
@@ -401,7 +418,7 @@ def bom(arm: Arm) -> str:
             ]
         )
     lines += [
-        "**HOLD frame and stop fabrication.** Verify interfaces, spring ratings, clearances and impact loads in hardware/balance.md before ordering.",
+        "**HOLD frame fabrication.** Verify interfaces, spring ratings and clearances in hardware/balance.md before ordering.",
         "",
         "## Balance spring screen",
         "",

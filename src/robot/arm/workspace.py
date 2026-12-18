@@ -145,7 +145,7 @@ def samples(
         & (lift - fold >= arm.drive.crank_min)
     )
 
-    # The rear study has no physical elbow stops. Retain the command margins
+    # Both layouts use virtual limits. Retain the command margins
     # and the same progressively shrinking pitch interval as the simulator.
     _, shoulder, pivot, crank = stops.cushions(arm)
     start, end = arm.stops.hand_guide

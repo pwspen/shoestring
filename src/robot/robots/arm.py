@@ -395,7 +395,7 @@ class ArmSim(SimBus):
         q = self.state.joint_q.numpy()
         lift, crank = self._angles(q)
 
-        # Physical stops can overshoot slightly. Estimate take-up within travel.
+        # Solver limits can overshoot slightly. Estimate take-up within travel.
         def travel_angle(name: str) -> float:
             lo, hi = ROBOT.joints[ROBOT.index[name]].range
             return min(

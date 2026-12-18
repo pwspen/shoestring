@@ -406,10 +406,6 @@ def assembly(
         mount = hubs.balance_mount(arm)
         hinges[0] = replace(hinges[0], at=(0, 0, mount.plate.thickness))
         bodies["turret"].extend(hubs.balance_solids(arm, mount))
-        bodies["turret"].extend(hubs.pan_stop(arm, False))
-        upper, fork = hubs.arm_stops(arm)
-        bodies["upper_arm"] += upper
-        bodies["elbow_hub"] += fork
     return bodies, hinges
 
 

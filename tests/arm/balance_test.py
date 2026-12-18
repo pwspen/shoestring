@@ -88,7 +88,7 @@ class BalanceTest(unittest.TestCase):
                 )
                 errors.append(abs(slide.pull(q).torque - expected))
             self.assertAlmostEqual(
-                max(errors), 2.983 if low == -29 else 1.214, delta=0.001
+                max(errors), 2.945 if low == -29 else 1.212, delta=0.001
             )
             for height in slide.limits:
                 slide.height = height
@@ -114,13 +114,13 @@ class BalanceTest(unittest.TestCase):
         self.assertGreater(shortest.tension, 23.6)
         _, demand, _ = parts.gravity_moments(ARM, mounted=True)
         # The bank counterweights the hand. Even minimum assist is excessive.
-        self.assertAlmostEqual(demand, 0.683, delta=0.001)
+        self.assertAlmostEqual(demand, 0.681, delta=0.001)
         crank.height = crank.limits[1]
         for _ in range(200):
             crank.trim(0.01, 0, 0, demand - crank.pull(0).torque)
             crank.advance(0.01, 0)
         self.assertEqual(crank.height, crank.limits[0])
-        self.assertAlmostEqual(crank.pull(0).torque - demand, 0.734, delta=0.001)
+        self.assertAlmostEqual(crank.pull(0).torque - demand, 0.736, delta=0.001)
 
     def test_stock_tolerances_and_cable_adjustment(self):
         for s, low, high in balance.stock_ranges(ARM):
@@ -245,7 +245,7 @@ class BalanceTest(unittest.TestCase):
             balance.slides(ARM),
             (-29, -98),
             (int(lift_max), int(lift_max - fold_min)),
-            (0.828, 1.520),
+            (0.830, 1.523),
             (0.599, 1.674),
             strict=True,
         ):

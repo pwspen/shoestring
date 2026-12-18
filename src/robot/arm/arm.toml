@@ -4,7 +4,6 @@
 # with the roll axis above the elbow. How a hub is built from these numbers is hubs.py's rule.
 
 [arm]
-elbow_stops = false # tapered ears, virtual elbow limits only
 axle_gap = 0.002 # radial clearance from square tube cut to finished shaft
 first_bolt = 0.027 # from pivot, keep projecting nuts clear of the fork
 payload_radius = 0.025  # optional simulated fingertip weight, m
@@ -56,7 +55,7 @@ petg = { density = 1270, color = "#e07a20" }
 carbon = { density = 1600, color = "#303030" }
 steel = { density = 7850, color = "#60666c" }  # bolts, bearings, pins
 motor = { density = 3000, color = "#404850" }  # nominal; motors set their mass
-urethane = { density = 1100, color = "#f4a42b" } # provisional bumper strip
+urethane = { density = 1100, color = "#f4a42b" } # wrist line visualization
 finger = { density = 1270, color = "#139de0" } # prototype fingers
 
 [tube]  # 1.5 in x 0.035 in wall, 1.5 ft, stock length
@@ -267,30 +266,24 @@ maximum = 0.199
 part = "LE093G11M"
 cable = 0.5045
 
-[stops] # radii and phases of the metal contact faces, estimates
+[stops] # virtual cushions only, independent of the frame geometry
 pan = [0.052, 0.078]
-pan_half = 9
-pan_phase = 27 # leave lower lift chock foot clear
 lift = [0.082, 0.100]
-collar_radius = 0.0254
 elbow = [0.018, 0.038]
-elbow_half = 20
 hand_guide = [139, 154] # fold angles to progressively align hand downward near the base
 crank = [0.073, 0.086]
-crank_phase = 59
-crank_width = 10
 elbow_pad = 0.0012 # virtual 2° cushion at each end
 pad = 0.006 # free thickness
 compression = 0.5 # assumed working fraction, verify against force/deflection data
 stiffness = 100000 # N/m combined per stop, provisional
 damping = 500 # N s/m combined, compression only
+
+[frame]
 brace_x = -0.029
 foot_y = 0.011 # distance from outside of bend to base hole
 foot_height = 0.008
-chock_x = 0.062
-crank_holes = [0.056,0.068]
 web_front = -0.068
-web_knee = 0.046
+web_knee = 0.100 # keep the diagonal clear of the web windows
 windows = [
   [[-0.145,-0.043],[-0.083,-0.043],[-0.083,0.033]],
   [[-0.145,-0.015],[-0.085,0.056],[-0.145,0.103]],

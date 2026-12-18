@@ -58,8 +58,11 @@ class BankTest(unittest.TestCase):
                 replace(j, range=(16, 180)) if j.drive else j for j in ARM.joints
             ),
         )
-        self.assertLess(clearance.folded_gaps(parallel)["hand to pan"], 0)
-        self.assertGreater(clearance.folded_gaps(ARM)["hand to pan"], 5)
+        # With the pan dog gone, the ground disc still blocks a full fold.
+        full = clearance.folded_gaps(parallel)
+        self.assertGreater(full["hand to pan"], 0)
+        self.assertLess(full["hand to ground"], 0)
+        self.assertGreater(clearance.folded_gaps(ARM)["hand to ground"], 5)
 
     def test_arm_clearances_use_the_configured_bank(self):
         gaps = clearance.sweep(ARM)

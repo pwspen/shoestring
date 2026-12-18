@@ -19,8 +19,6 @@ class RearTest(unittest.TestCase):
         self.assertEqual(ARM.joints[ARM.index["elbow_flex"]].range, (15, 180))
         self.assertEqual(BASE.joints[BASE.index["elbow_flex"]].range, (16, 176))
         self.assertEqual(BASE.links["forearm"].end, ARM.links["forearm"].end)
-        self.assertFalse(hubs.arm_stops(ARM)[1])
-        self.assertFalse(hubs.arm_stops(BASE)[1])
         self.assertEqual(
             hubs.elbow_sheet(BASE, hubs.layout(BASE)),
             hubs.elbow_sheet(ARM, hubs.layout(ARM)),

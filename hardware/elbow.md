@@ -90,10 +90,8 @@ assembled stack for at least two exposed pitches and sweep both ends.
 The nominal lengths leave only 0.3 mm beyond that engagement allowance.
 
 The [tapered upper ears](roll.md#rear-servo-study) have no physical elbow
-stops. The default moving fork omits the dog holes and ties. The simulator
-retains virtual travel limits. Resolve mechanical overtravel before use.
-The alternate stopped design requires both `elbow_stops = true` and a
-516.6 mm upper tube.
+stops. The simulator retains virtual travel limits. Resolve mechanical
+overtravel before use.
 
 ## Buying and assembly
 
@@ -191,9 +189,9 @@ eye's ball spans 58.35 to 67.35 mm from the midplane, the −y plate 62.04 to
 to the circular motor pad, so the 63.5 mm crank radius is what keeps the
 stack short. Below the motor the pad narrows to the 76 mm leg, and the
 eye runs into that neck when B points more than about 42° below
-horizontal. B points `lift − flexion + 72°`, so the spec stops the crank
-at a forearm elevation of −98° (B at −26°); the
-simulator enforces it as a stop and the sweep checks it. The metal limit is 8° past straight down. The bridge screws are countersunk
+horizontal. B points `lift − flexion + 72°`. The simulator limits crank
+elevation to −98° (B at −26°), and the sweep checks this boundary.
+The bridge screws are countersunk
 so the crank's flush outer faces pass at least 4.1 mm under the motor screw heads;
 proud heads would collide. On the lift side the 6808 stops 6.45 mm short
 of the motor boss. This leaves room for bend error, disc thickness

@@ -53,7 +53,7 @@ class PartsTest(unittest.TestCase):
     def test_sheets_weigh_what_their_outlines_say(self):
         for name, (qty, part) in parts.sheets(ARM).items():
             self.assertGreater(qty, 0, name)
-            if part.part_of and part.stock == ARM.stops.angle_sheet:
+            if part.part_of and part.stock == ARM.frame.angle_sheet:
                 self.assertGreater(part.mass, 0)
             elif part.stock == "al6061_0p8mm":
                 self.assertAlmostEqual(

@@ -57,10 +57,10 @@ Verify thermals and holding current. Stall torque is brief.
 
 Reserve ±12° output spring deflection and 2° additional margin per end.
 The commanded range is **±76°**. The horn needs at most 176° each way.
-At 24 N·m/rad the simulated torque cap is 5.03 N·m at the mechanical stop.
+At 24 N·m/rad the simulated torque cap is 5.03 N·m at full deflection.
 The elastic element acts only in torsion. Bending bypasses the belt.
 Target a floating output pulley with opposing preloaded steel springs
-against a tube-mounted dog with separate stops. The 10 mm annular
+with travel limited by the pulley and tube interface. The 10 mm annular
 cassette reserves space for compliance and relative sensing. Develop
 the springs, lever arms, stops and off-axis sensor together. Nothing may
 project into the tube.
@@ -88,7 +88,7 @@ project into the tube.
 
 **Hold fabrication.** Check the carrier-to-fork attachment, coupling,
 axial retention, bearing loads and belt tension adjustment. The 10 mm
-spring cassette, stops and sensor are envelopes. The coupling, carrier
+spring cassette and sensor are envelopes. The coupling, carrier
 and output bearing are absent from the mass model. Rerun the sweep with
 these parts before cutting plates. Only 2.92 mm remains radially from
 the driven bore to the pitch circle before tooth depth and support.
@@ -105,7 +105,7 @@ the pan axis at ground disc height. The sampled solution uses 92.34°
 lift, 174° fold and −8.34° wrist pitch. At 25 mm higher the closest
 radius is 136.5 mm. The tripod wrist has a separate, shorter sweep.
 
-**Deep fold is a guided pose.** The [crank stop](balance.md#independent-stops)
+**Deep fold is a guided pose.** The [virtual crank limit](balance.md#independent-stops)
 requires at least 79° lift for a 174° command. From 139° to 154° of fold
 the simulator progressively narrows both roll ranges to zero and the wrist
 pitch range to the downward angle (fold − lift − 90°). The gripper stays
@@ -114,7 +114,7 @@ folds. The [clearance checks](elbow.md#verification-and-limits) assume
 tracking, with no allowance for lag, spring deflection or a held object.
 Folding at lower lift can put fingertips below bench level. Establish
 table clearance, verify actual wrist alignment before entering the fold
-and brake before the cushions. A command limit alone cannot enforce these
+and brake before reaching the limits. A command limit alone cannot enforce these
 conditions on hardware.
 
 The housing starts 18 mm past the pitch centre and has 22 mm available.
@@ -125,11 +125,9 @@ Verify its attachment, the pitch carrier and jaw travel before fabrication.
 
 Run `uv run main cad --rear` to compare the two roll motor locations and
 generate `build/rear.json` for SolidCraft. Dimensions are in the
-`[rear]` table of arm.toml. **Packaging only.** The study has a 180° CAD
-limit and omits the two small stop ties, dogs, pads and flared stop faces.
-All four drive rods remain. The standard CAD and simulator use the same
-tapered upper-arm ears and omit the same stop hardware. The comparison keeps its original 510 mm upper link and
-15–180° study limits.
+`[rear]` table of arm.toml. **Packaging only.** Both assemblies use tapered
+upper-arm ears and all four drive rods. The comparison keeps its original
+510 mm upper link and 15–180° study limits.
 
 | Nominal model | Standard | Rear, motor inside | Rear, motor above |
 |---|---:|---:|---:|
@@ -146,7 +144,7 @@ the extra height above. The 523 mm wrist station stays put. A single
 676.6 mm tube starts 180 mm behind the pivot. The three rotating servos
 sit 150 mm behind it with outward Ø40 × 24 mm drum and support envelopes
 at 30 g each. The [benchmark](../BENCHMARK.md) counts these mockups in Rear and the
-six-station bank in Standard, giving 7.73 and 8.34 kg of moving mass respectively.
+six-station bank in Standard, giving 7.50 and 8.12 kg of moving mass respectively.
 The pack sweeps an 82.6 mm radius, reaching 199.6 mm above the pivot.
 The highest point of the complete sweep barely changes. The gain is in
 the fork and the space along the working side of the tube.
@@ -165,17 +163,14 @@ Keep the same three through-bolts and crush sleeves. The wrist jig's
 tolerances, fastener projection and flex under load.
 
 **What limits the fold.** Centre the rolls and guide the hand down over
-140–155° of fold in the study, with its historical guide. At 180° the guided hand to deck bound is −0.50 mm at
-112 mm offset, +0.49 at 113, +2.47 at 115 and +4.45 at 117. Choose 117
-to keep about 4 mm nominal. A 0.25° lift/fold sweep with the servo pack
+140–155° of fold in the study, with its historical guide. The original 117 mm separation allowed about 4 mm to the forward deck extension before it was removed. A 0.25° lift/fold sweep with the servo pack
 bounded at all rolls leaves 31.56 mm to the return axle, including high
 reach. The local rod to forearm bound is 9.0 mm.
 
-Both motor placements give the same hand path. At 180.5° the guided
-deck bound drops to 0.04 mm. With the crank at −98° and the fingers
+Both motor placements give the same hand path. With the crank at −98° and the fingers
 closed, the jaw mesh clears the ground disc at 180.57° and intersects
 it at 180.58°. This is a contact example, not allowable overtravel.
-A wider work surface can meet the fingers sooner. Restore stops, allow
+A wider work surface can meet the fingers sooner. Integrate travel protection, allow
 for braking and compliance, and verify the guide before hardware use.
 
 **Unresolved interfaces**

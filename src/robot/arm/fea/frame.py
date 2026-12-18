@@ -1,28 +1,18 @@
 """Compare the shoulder and counterbalance as isolated plates."""
 
-import math
 from dataclasses import asdict, replace
 
-import ngsolve as ng
-from netgen.occ import Pnt, Y
+from netgen.occ import Y
 
-from robot.arm import hubs, stops
 from robot.arm.fea import frame_loads, geometry, relief, search
 from robot.arm.fea.elastic import Elastic, Port
 
 
-def fixed(arm, p, body):
+def fixed(p, body):
     if p.name == "turret_side":
         body.faces.Min(Y).name = "root"
         return "root"
     if p.name == "balance_web":
-        stop = stops.cushions(arm)[1]
-        x, y = hubs.radial(
-            stop.radius,
-            math.degrees(stop.high),
-            arm.stops.collar_radius + arm.stops.pad - stop.stroke,
-        )
-        body.faces.Nearest(Pnt(x * 1000, y * 1000, p.thickness * 500)).name = "pad"
         return "bore0|bore1"
     note = "M3 tube clamp" if p.name == "shoulder_plate" else "pan GIM boss"
     return "|".join(f"bore{i}" for i, h in enumerate(p.holes) if h.note == note)
@@ -32,7 +22,7 @@ def solve(arm, p, h, design, record=None, *, joined=False):
     print(f"{p.name} {design} at {h} mm", flush=True)
     cfg = arm.frame_study
     body = geometry.solid(p)
-    support = fixed(arm, p, body)
+    support = fixed(p, body)
     mesh = geometry.mesh(body, h)
     young = cfg.young_5052 if p.stock == arm.arm.bend_sheet else cfg.young_6061
     solver = Elastic(mesh, young / 1e6, cfg.poisson, support)
@@ -49,11 +39,6 @@ def solve(arm, p, h, design, record=None, *, joined=False):
         load = solver.load()
         for i, wrench in case.loads.items():
             ports[i].apply(solver, load, wrench)
-        if case.pad:
-            area = ng.Integrate(1, mesh, definedon=mesh.Boundaries("pad"))
-            load += (
-                ng.InnerProduct(ng.CF((*case.pad, 0.0)), solver.v) / area * ng.ds("pad")
-            )
         row, disp = solver.solve(load)
         stress, vm = solver.stress()
         row.update(stress, applied=asdict(case))

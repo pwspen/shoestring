@@ -200,7 +200,7 @@ def search(arm, axis):
                     index
                 ]
             except SpecError:
-                continue  # e.g. no tangent left for the crank stop
+                continue
             target = replace(
                 axis,
                 x=axis.x + updated.x - original.x,

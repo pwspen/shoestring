@@ -56,8 +56,7 @@ class LinkageTest(unittest.TestCase):
     def test_fork_stop_pattern(self):
         for tapped in (False, True):
             ear = hubs.fork_sheet(ARM, hubs.layout(ARM), tapped=tapped)
-            for h in hubs.dog_holes(ARM):
-                self.assertNotIn(h, ear.holes)
+            self.assertEqual(len(ear.holes), 7)  # bearing, two pins, four ties
 
     def test_axle_envelope_includes_retention(self):
         gaps = clearance.sweep(ARM)
@@ -209,8 +208,8 @@ class LinkageTest(unittest.TestCase):
         # The crank eye was phased before the bank shifted the first moment.
         bare = replace(ARM, bank=replace(ARM.bank, enabled=False))
         _, x0, z0 = parts.gravity_moments(bare, mounted=True)
-        self.assertAlmostEqual(math.degrees(math.atan2(z0, x0)), 35.61, delta=0.01)
-        self.assertAlmostEqual(math.degrees(math.atan2(z, x)), 71.15, delta=0.01)
+        self.assertAlmostEqual(math.degrees(math.atan2(z0, x0)), 35.56, delta=0.01)
+        self.assertAlmostEqual(math.degrees(math.atan2(z, x)), 71.17, delta=0.01)
 
         # Independent check via the potential energy of all moving bodies.
         def height(angle, point):

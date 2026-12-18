@@ -1,7 +1,7 @@
-"""Unilateral end cushions. Joint angles here are radians, geometry is SI.
+"""Virtual end cushions for simulation only. Joint angles here are radians, geometry is SI.
 
 Each pair has one combined stiffness and damping. No tensile force on
-release and no extra damping in the free travel. Metal limits are separate.
+release and no extra damping in the free travel. Solver limits are separate.
 """
 
 import math

@@ -7,7 +7,7 @@ from itertools import combinations
 import numpy as np
 from shapely import Point, Polygon
 
-from robot.arm import balance, hubs, spec, stops
+from robot.arm import balance, hubs, spec
 from robot.arm.fea import frame, frame_loads, frame_study, geometry, relief
 from robot.arm.sheet import dxf
 
@@ -115,6 +115,7 @@ class FrameTest(unittest.TestCase):
                 -pull.tension * math.cos(pull.tangent) - s.frame.carriage_mass * 9.81,
             )
         deck = {c.name: c for c in frame_loads.cases(self.arm, self.deck)}
+        self.assertEqual(set(deck), {name for name, _ in frame_loads.poses(self.arm)})
         for name, routes in frame_loads.poses(self.arm):
             force = np.sum(list(deck[name].loads.values()), axis=0)
             self.assertAlmostEqual(force[0], sum(x[:, 0].sum() for x, _ in routes))
@@ -127,7 +128,7 @@ class FrameTest(unittest.TestCase):
                 -weight - sum(p.tension * math.cos(p.tangent) for _, p in routes),
             )
 
-    def test_web_support_and_stop(self):
+    def test_web_support_and_pose_loads(self):
         half = frame_loads.cases(self.arm, self.web)
         joined = frame_loads.cases(self.arm, self.web, joined=True)
         for a, b in zip(half, joined, strict=True):
@@ -135,10 +136,8 @@ class FrameTest(unittest.TestCase):
                 np.array(list(a.loads.values())) * 2, list(b.loads.values())
             )
         rows = frame.solve(self.arm, self.web, 11, "reference")["cases"]
-        pad = stops.cushions(self.arm)[1]
-        self.assertAlmostEqual(
-            rows["upper_stop"]["moment_Nmm"][2] - rows["raised"]["moment_Nmm"][2],
-            pad.radius * pad.stiffness * pad.stroke * 500,
+        self.assertEqual(
+            set(rows), {name for name, _ in frame_loads.poses(self.arm)} | {"centred"}
         )
         self.assertGreater(
             rows["high"]["max_vertex_mm"], rows["centred"]["max_vertex_mm"]

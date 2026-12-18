@@ -353,7 +353,16 @@ class CadTest(unittest.TestCase):
 
     def test_sheets_and_bom(self):
         with tempfile.TemporaryDirectory() as tmp:
+            old = Path(tmp) / "pan_dog.dxf"
+            other = Path(tmp) / "custom.dxf"
+            old.write_text("previous cut")
+            other.write_text("other cut")
             written = cad.write_sheets(ARM, Path(tmp))
+            self.assertFalse(old.exists())
+            self.assertEqual(
+                old.with_suffix(".dxf.retired").read_text(), "previous cut"
+            )
+            self.assertTrue(other.exists())
             names = sorted(p.stem for p in written)
             self.assertIn("shoulder_plate", names)
             self.assertIn("HOLD_forearm_plate", names)

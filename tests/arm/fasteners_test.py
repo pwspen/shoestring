@@ -19,8 +19,8 @@ class FastenersTest(unittest.TestCase):
             "M3 × 40 socket head | 6 | 0 | 6",
             "M3 × 55 socket head | 9 | 0 | 9",
             "M3 × 65 socket head | 4 | 0 | 4",
-            "M3 nyloc | 8 | 0 | 8",
-            "M4 nyloc | 20 | 0 | 20",
+            "M3 nyloc | 6 | 0 | 6",
+            "M4 nyloc | 10 | 0 | 10",
             "M6 nyloc | 2 | 0 | 2",
             "Ø6 × Ø12 × 0.5 shim | 12 | 0 | 12",
             "Ø5 × 50.8 steel pitch pin | 0 | 1 | 1",
@@ -35,8 +35,10 @@ class FastenersTest(unittest.TestCase):
         self.assertNotIn("Ø5 × 40 shoulder", report)
         self.assertIn("M4 × 55 socket head | 4", separate)
         self.assertIn("M6 × 12 countersunk | 6", separate)
-        self.assertIn("M4 flush head TBD | 6", separate)
-        self.assertIn("M3 socket head TBD | 10", separate)
+        self.assertNotIn("M4 flush head", separate)
+        self.assertNotRegex(report, "chock|pan dog|Split aluminium collar")
+        self.assertIn("M4 low head TBD | 4", separate)
+        self.assertIn("M3 socket head TBD | 8", separate)
         bom = cad.bom(ARM)
         self.assertIn("shoulder s5 x 0.040 | 1", bom)
         self.assertIn("bolt m3 x 0.016 | 12", bom)

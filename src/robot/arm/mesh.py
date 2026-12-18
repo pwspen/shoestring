@@ -14,6 +14,7 @@ import numpy as np
 from robot.arm import sheet
 from robot.arm.solid import BankPart, Solid, primitives
 from robot.arm.spec import Arm
+from robot.arm.turned import Form
 
 Point = tuple[float, float]
 
@@ -94,11 +95,19 @@ def _sheet(placed: sheet.Placed) -> mf.Manifold:
 
 
 def _solid(s: Solid) -> mf.Manifold:
+    if isinstance(s, Form):
+        return s.geometry
     if s.sheet:
         return _sheet(s.sheet)
     if s.shape == "box":
         shape = mf.Manifold.cube(s.size, center=True).translate(s.at)
         depth = s.size[1]
+        if s.end_bores:
+            r, h = s.end_bores
+            x, y, z = s.at
+            for sign in (-1, 1):
+                cutter = mf.Manifold.cylinder(h, r, r, SEGMENTS, center=True)
+                shape -= cutter.translate((x, y, z + sign * (s.size[2] - h) / 2))
     else:
         outer, inner, length = s._round
         shape = mf.Manifold.cylinder(length, outer, outer, SEGMENTS, center=True)

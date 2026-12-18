@@ -1,7 +1,7 @@
 """The spec as a Newton rigid-body model: the assembly's bodies with mass,
 centre and inertia summed from their solids and drawn as those solids fused
-per material (mesh.py), except the hand and digits whose meshes
-supply their own inertia and contact surfaces. `closed` keeps rod drives as real
+per material (mesh.py). The TPU fingers use their unloaded shapes.
+Set attached=False to end the chain at the receiver. `closed` keeps rod drives as real
 loops, which only SolverKamino can step; the tree form lumps them for
 SolverFeatherstone.
 """
@@ -48,11 +48,15 @@ def build(
     closed: bool = False,
     device: str = "cpu",
     extra: Callable[[newton.ModelBuilder], None] | None = None,
+    *,
+    attached: bool = True,
 ) -> newton.Model:
     """The arm at its range centres, with `payload` kg at the fingertips;
     `extra` adds to the builder last, e.g. the sim's playground."""
     arm = arm or spec.load()
-    bodies, hinges = tripod.assembly(arm, closed)
+    if payload and not attached:
+        raise ValueError("tip payload needs the hand")
+    bodies, hinges = tripod.assembly(arm, closed, attached=attached)
     builder = newton.ModelBuilder(up_axis=newton.Axis.Z)
     if closed:
         newton.solvers.SolverKamino.register_custom_attributes(builder)

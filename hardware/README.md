@@ -11,6 +11,7 @@ the SO-100 follower that the code in `src/robot/` currently drives.
 - [roll.md](roll.md) covers the metal fork, roll drive and folded reach.
 - [cut-jig.md](cut-jig.md) covers printing and calibrating the sleeve length gauges.
 - [tripod.md](tripod.md) covers the three-line wrist, sensed fingers and Bowden study.
+- [tool.md](tool.md) defines the moving plate, cable handoff and tool change.
 - [wrist.md](wrist.md) keeps the two-loop pitch and roll reference.
 - [tendon.md](tendon.md) covers the standalone tension sensor bench fixture and its calibration.
 - [bench.md](bench.md) covers the standalone GIM8108 torque fixture and initial checks.

@@ -24,7 +24,9 @@ the solver projects poses into the command cone and clips finger travel.
 - `unloaded_N` gives wrist tension at zero external torque.
   `closing_upstream_N` estimates finger tension at the bank during closure
   against the opening spring alone. `bend_mm` gives the housing bend radius.
-- Rerun draws three wrist spans in yellow and three Bowden loops in purple.
+- Rerun draws bare runs in yellow, Bowden loops in purple and releases in orange.
+  Newton treats the [removable hand](../../../hardware/tool.md) as rigid
+  at the unloaded TPU shape. The bank is the only tension sensing location.
   The [routing model](../../../hardware/tripod.md) omits cable dynamics,
   friction reversal and contact loads. These signals do not measure grip force.
 
@@ -133,9 +135,9 @@ all axes independently.
 | Wrist flex | −2.21° − θ, limited to ±45° |
 | Wrist deviation | 0° |
 
-Each finger opens linearly from −10° at the closed trigger. The thumb,
-index and middle move in an 8:3:1 ratio, travelling 60°, 22.5° and 7.5°
-respectively. All three return to −10° together.
+The trigger opens all three fingers linearly from 0° to 50°. The thumb
+and index stay symmetric for a centred pinch. The three drives still
+accept independent goals. The pads meet at zero so negative curl is disabled.
 
 ## Checking alignment
 

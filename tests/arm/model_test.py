@@ -57,7 +57,11 @@ class ModelTest(unittest.TestCase):
             build(replace(ARM, bank=replace(ARM.bank, enabled=False)))
 
     def test_one_claw_edit_reaches_cad_and_newton(self):
-        arm = replace(ARM, claw=replace(ARM.claw, width=0.019, offset=0.017))
+        arm = replace(
+            ARM,
+            claw=replace(ARM.claw, offset=0.017),
+            tripod=replace(ARM.tripod, flex_width=0.005),
+        )
         model = build(arm)
         steps = cad.script(arm, three_finger=True)["commands"]
 
@@ -73,26 +77,33 @@ class ModelTest(unittest.TestCase):
             self.assertAlmostEqual(model.joint_X_p.numpy()[i, 1] * 1000, y, places=5)
             np.testing.assert_allclose(model.joint_axis.numpy()[i], pin["at"]["z"])
             extrusion = next(
-                p for p in params("solid.extrude") if p["body_name"] == f"{body}.finger"
+                p
+                for p in params("solid.extrude")
+                if p.get("body_name") == f"{body}.flexure"
             )
-            self.assertEqual(extrusion["distance"], 19)
+            self.assertEqual(extrusion["distance"], 5)
             shape = (
                 model.shape_body.numpy().tolist().index(model.body_label.index(body))
             )
             width = np.ptp(model.shape_source[shape].vertices[:, 2])
-            self.assertAlmostEqual(width * 1000, extrusion["distance"], places=5)
+            self.assertAlmostEqual(width, arm.tripod.flex_width, places=5)
         self.assertNotIn("finger", parts.sheets(arm))
         self.assertNotIn("cheek", parts.sheets(arm))
 
-    def test_finger_has_open_windows_and_grooves(self):
-        c = ARM.claw
-        finger = mesh._solid(BODIES["thumb"][0])
-        self.assertEqual(finger.genus(), c.windows + 1)  # plus the pin bore
-        vertices = finger.to_mesh().vert_properties
-        valleys = vertices[np.isclose(vertices[:, 1], c.groove - c.offset), 0]
-        self.assertEqual(len(np.unique(valleys)), c.teeth)
+    def test_bare_wrist_and_flexible_rotors(self):
+        bare = build(ARM, attached=False)
+        self.assertIn("wrist_deviation", bare.joint_label)
+        for k in tripod.DIGITS:
+            self.assertNotIn(k, bare.body_label)
+            rotor = BODIES[k]
+            self.assertFalse(any(s.material == "aluminium" for s in rotor))
+            self.assertEqual(rotor[0].material, "tpu")
+            self.assertTrue(rotor[0].printed)
+            self.assertEqual(mesh._solid(rotor[0]).genus(), 2)
+        with self.assertRaises(ValueError):
+            build(ARM, attached=False, payload=0.2)
 
-    def test_thumb_and_index_have_mirrored_profiles_in_separate_lanes(self):
+    def test_thumb_and_index_have_mirrored_profiles_in_one_lane(self):
         model = build(ARM)
         state = model.state()
         hand, jaw, opposite = (
@@ -101,9 +112,8 @@ class ModelTest(unittest.TestCase):
         fingers = {
             model.shape_body.numpy()[i]: model.shape_source[i].vertices
             for i, material in enumerate(model.shape_label)
-            if material == "finger"
+            if material == "tpu"
         }
-        spacing = ARM.claw.width + ARM.tripod.web + 2 * ARM.tripod.clearance
         q = model.joint_q.numpy()
         q[:] = 0
         for fraction in (0, 0.25, 0.5, 0.75, 1):
@@ -116,7 +126,6 @@ class ModelTest(unittest.TestCase):
             left, right = [
                 point(poses[i], fingers[i]) - poses[hand, :3] for i in (jaw, opposite)
             ]
-            right[:, 2] -= spacing
             # Compare the whole surfaces, independent of tessellation order.
             distances, _ = KDTree(left).query(right * [1, -1, 1])
             self.assertLess(distances.max(), 1e-6)

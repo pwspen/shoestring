@@ -52,13 +52,13 @@ class TripodTest(unittest.TestCase):
         self.assertEqual(ARM.bank.count, 6)
         for i, name in enumerate(tripod.DIGITS):
             openings = [math.radians(50)] * 3
-            openings[i] = math.radians(-10)
+            openings[i] = 0
             line, _ = tripod.pulls(ARM, 0, 0, openings)
             self.assertEqual(
                 np.flatnonzero(line > 1e-9).tolist(), [tripod.CHANNELS.index(name)]
             )
             self.assertAlmostEqual(
-                max(line), ARM.tripod.finger_radius * math.radians(60)
+                max(line), ARM.tripod.finger_radius * math.radians(50)
             )
 
     def test_tripod_cad(self):
@@ -106,7 +106,7 @@ class TripodTest(unittest.TestCase):
                 continue
             for solid in b[j.child]:
                 finger = mesh._solid(solid)
-                for angle in (-10, 0, 15, 30, 50):
+                for angle in (0, 15, 30, 50):
                     moving = finger.rotate((0, 0, angle * j.axis[2])).translate(j.at)
                     for fixed in hand:
                         self.assertLess((moving ^ fixed).volume(), 1e-12)

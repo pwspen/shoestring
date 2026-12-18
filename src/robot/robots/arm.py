@@ -21,6 +21,7 @@ from robot.arm import (
     contributions,
     metrics,
     parts,
+    routing,
     spec,
     stops,
     tripod,
@@ -250,12 +251,27 @@ class ArmSim(SimBus):
 
         pitch, side = (float(q[self.dof[k]]) for k in ("wrist_flex", "wrist_deviation"))
         origin = [self.arm.links["forearm"].length, 0, 0]
-        paths, _ = bowden.routes(self.arm.tripod, pitch, side)
+        paths = routing.housings(self.arm, pitch, side)
+        for label, curves in routing.ends(self.arm, pitch, side).items():
+            rr.log(
+                "/model/bodies/forearm/" + label,
+                rr.LineStrips3D(
+                    [curve + origin for curve in curves],
+                    colors=[(253, 211, 70)],
+                    radii=self.arm.tendon.line / 2,
+                ),
+            )
+        opening = [q[self.dof[k]] for k in tripod.DIGITS]
+        links = (
+            np.array(list(routing.couplers(self.arm, opening)))
+            @ bowden.rotation(pitch, side).T
+        )
         for label, paths_local, diameter, color in (
+            ("couplers", links, self.arm.tripod.link_od, (255, 110, 60)),
             ("bowden", paths, self.arm.tripod.housing_od, (205, 112, 245)),
             (
                 "tendons",
-                tripod.spans(self.arm, pitch, side),
+                routing.wrist_lines(self.arm, pitch, side),
                 self.arm.tendon.line,
                 (253, 211, 70),
             ),
@@ -263,7 +279,9 @@ class ArmSim(SimBus):
             rr.log(
                 "/model/bodies/forearm/" + label,
                 rr.LineStrips3D(
-                    paths_local + origin, colors=[color], radii=diameter / 2
+                    [np.asarray(line) + origin for line in paths_local],
+                    colors=[color],
+                    radii=diameter / 2,
                 ),
             )
         self.leader_view.frame(self.time, q)
@@ -406,7 +424,7 @@ class ArmSim(SimBus):
         pitch, side = tripod.project(
             t, travel_angle("wrist_flex"), travel_angle("wrist_deviation")
         )
-        _, radii = bowden.routes(t, pitch, side)
+        radii = bowden.loop(self.arm, pitch, side).bends
         line, forces = tripod.pulls(
             self.arm,
             pitch,
@@ -423,12 +441,14 @@ class ArmSim(SimBus):
         # Actual joint angles remain independent of estimated payout and friction.
         for name in ("wrist_flex", "wrist_deviation", *tripod.DIGITS):
             values[f"encoder_deg/{name}"] = math.degrees(float(q[self.dof[name]]))
-        closing = bowden.closing_force(t, radii)
+        closing = routing.closing(self.arm, routing.angles(self.arm, pitch, side))
         # Spool estimate relative to the open, neutral hand at nominal
         # pretension, including idler travel. No payload or cord stretch.
         drum = line.copy()
         drum[::2] += tripod.compliance() * (forces - t.pretension)
-        drum[1::2] += tripod.compliance() * (closing - t.return_force)
+        drum[1::2] += tripod.compliance() * (
+            closing[tripod.FINGER_ORDER] - t.return_force
+        )
         for name, value in zip(tripod.CHANNELS, drum, strict=True):
             values[f"drum_mm/{name}"] = float(value * 1000)
         for name, radius, pull in zip(tripod.DIGITS, radii, closing, strict=True):

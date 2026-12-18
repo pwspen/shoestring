@@ -14,7 +14,7 @@ class TripodSimTest(unittest.TestCase):
         positions = bus.positions()
         self.assertNotIn("gripper.pos", positions)
         goal = positions | {
-            "index.pos": -10,
+            "index.pos": 0,
             "middle.pos": 50,
             "wrist_deviation.pos": 10,
         }

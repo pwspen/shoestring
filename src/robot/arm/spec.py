@@ -451,14 +451,79 @@ class Tripod:
     pretension: float
     finger_range: tuple[float, float]
     finger_radius: float
-    window_radius: float
-    window: float
     plate: float
     web: float
-    shaft_bore: float
-    ring: Vec
-    web_relief: float
-    lug: float
+    fan: float
+    guide_od: float
+    guide_id: float
+    guide_depth: float
+    cord_bend: float
+    socket_limit: float
+    embed: float
+    pilot: float
+    flange: float
+    lug: Vec
+    pulley_offset: float
+    pulley_width: float
+    pulley_lip: float
+    pulley_wall: float
+    pulley_pin: float
+    pin_land: float
+    ferrule_depth: float
+    launch_bend: float
+    flare: float
+    bell_radius: float
+    bell_depth: float
+    bell_inlet: float
+    cup_entry: float
+    bell_od: float
+    line_bore: float
+    key_seat: float
+    key_load: float
+    key_offset: float
+    spoke_root: float
+    port_rim: float
+    cup_od: float
+    cup_bore: float
+    cup_depth: float
+    cup_lip: float
+    keeper: float
+    knot: tuple[float, float]
+    nut_land: float
+    nut_depth: float
+    guide_lip: float
+    web_eye: float
+    palm_eye: float
+    guide_lug: float
+    lower_gap: float
+    neck: float
+    hub_radius: float
+    clamp_edge: float
+    waist: float
+    pattern: float
+    stand: float
+    adapter: float
+    key_projection: float
+    tab: float
+    tab_y: float
+    link_od: float
+    link_length: float
+    link_open: Vec
+    lower_turn: float
+    link_mass: float
+    pigtail: float
+    nipple: tuple[float, float]
+    cheek: float
+    flex_width: float
+    flex_depth: float
+    toe_depth: float
+    flex_young: float
+    root_end: float
+    shaft: float
+    dog: float
+    turn: float
+    turn_width: float
+    wire_density: float
     liner: float
     running: float
     board: Vec

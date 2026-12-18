@@ -17,6 +17,7 @@ from pathlib import Path
 
 from robot.arm import balance, catalog, cut_jig, fasteners, hubs, parts, sheet
 from robot.arm.spec import Arm, Vec
+from robot.arm.turned import Form
 
 BASE = parts.WORLD  # the grounded plate the turret pans on
 # A lime cross on the floor under the plate, 1 m out from the base centre each
@@ -136,6 +137,8 @@ def _sheet_steps(body: str, placed: sheet.Placed, origin: Vec) -> list[dict]:
 
 def _solid_steps(body: str, solid: parts.Solid, origin: Vec) -> list[dict]:
     """Primitive steps making `solid` as `body`, in world mm."""
+    if isinstance(solid, Form):
+        return list(solid.commands(body, origin, _mm))
     if solid.sheet:
         return _sheet_steps(body, solid.sheet, origin)
     centre = parts.add(origin, solid.at)
@@ -157,6 +160,24 @@ def _solid_steps(body: str, solid: parts.Solid, origin: Vec) -> list[dict]:
         params = {"length": x, "width": y, "height": z, "center": _mm(centre)}
         steps = [{"command": "solid.box", "params": params | common}]
         depth = solid.size[1]
+        if solid.end_bores:
+            radius, h = solid.end_bores
+            for sign in (-1, 1):
+                base = parts.add(centre, (0, 0, sign * solid.size[2] / 2))
+                steps.append(
+                    {
+                        "command": "solid.cylinder",
+                        "params": {
+                            "name": f"{body} socket {sign}",
+                            "base": _mm(base),
+                            "axis": [0, 0, -sign],
+                            "height": round(h * MM, 3),
+                            "radius": round(radius * MM, 5),
+                            "operation": "cut",
+                            "targets": [body],
+                        },
+                    }
+                )
     else:
         outer, inner, length = solid._round
         steps = [

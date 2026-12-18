@@ -5,23 +5,28 @@ lengths exclude constant routing and spring compression. Radians and metres.
 """
 
 import math
-from dataclasses import replace
+from dataclasses import dataclass, replace
+from functools import lru_cache
 
 import numpy as np
 
-from robot.arm import bowden, catalog, claw, hand, hubs, parts
-from robot.arm.sheet import Hole, Placed, Sheet
-from robot.arm.solid import Hinge, Solid
+from robot.arm import bowden, catalog, distribution, fairlead, hand, hubs, parts, tool
+from robot.arm.solid import Hinge, Solid, with_mass
 from robot.arm.spec import Arm, SpecError
 
 DIGITS = hand.DIGITS
-CHANNELS = ("wrist_A", "thumb", "wrist_B", "index", "wrist_C", "middle")
+CHANNELS = ("wrist_A", "thumb", "wrist_B", "middle", "wrist_C", "index")
+FINGER_ORDER = [DIGITS.index(name) for name in CHANNELS[1::2]]
 
 
 def eyes(arm: Arm):
+    return _eyes(arm.tripod)
+
+
+def _eyes(t):
     # Station one points up, with positive bank angle towards forearm +Y.
     return [
-        (arm.tripod.radius * math.sin(a), arm.tripod.radius * math.cos(a))
+        (t.radius * math.sin(a), t.radius * math.cos(a))
         for a in (0, math.tau / 3, 2 * math.tau / 3)
     ]
 
@@ -37,26 +42,87 @@ def project(t, pitch, side):
     return math.atan2(z * scale, math.cos(angle)), math.asin(y * scale)
 
 
-def spans(arm, pitch, side):
-    t = arm.tripod
-    radial = np.asarray(eyes(arm))
-    start = np.column_stack((np.full(3, -t.guide), radial))
-    end = (
-        np.column_stack((np.full(3, t.anchor), radial)) @ bowden.rotation(pitch, side).T
-    )
-    return np.stack((start, end), axis=1)
+@dataclass(frozen=True)
+class Route:
+    """Two circular contacts separated by a straight span with unit tangent v."""
+
+    converged: bool
+    start: np.ndarray
+    end: np.ndarray
+    first: np.ndarray
+    last: np.ndarray
+    v: np.ndarray
+    length: np.ndarray
+    reach: np.ndarray
+    inlet: np.ndarray
+    outlet: np.ndarray
+
+    def paths(self, radius):
+        if not self.converged:
+            # Overshoot can leave too little space for the two bends. Show
+            # the chord in diagnostics and reject it for loads and clearance.
+            return np.stack((self.start, self.end), axis=1)
+
+        def arc(start, u, v, angle):
+            # tan(theta/2) * (u + v) is the displacement divided by R.
+            out = []
+            for a, b, c, theta in zip(start, u, v, angle[:, 0], strict=True):
+                if theta < 1e-6:
+                    out.append(a[None, :])
+                else:
+                    n = (c - b * math.cos(theta)) / math.sin(theta)
+                    phi = np.linspace(0, theta, 13)[:, None]
+                    out.append(a + radius * (np.sin(phi) * b + (1 - np.cos(phi)) * n))
+            return out
+
+        front = arc(self.start, self.inlet, self.v, self.first)
+        rear = arc(self.end, -self.outlet, -self.v, self.last)
+        return [np.vstack((a, b[::-1])) for a, b in zip(front, rear, strict=True)]
+
+
+def route(arm, pitch, side):
+    return _route(arm.tripod, pitch, side)
+
+
+@lru_cache(maxsize=32)
+def _route(t, pitch, side):
+    # Matching R bends at the exit and knot cup. Solve their shared free
+    # tangent, then take moments about its contact on the moving guide.
+    points = _eyes(t)
+    start = np.column_stack((np.full(3, -t.guide), points))
+    rot = bowden.rotation(pitch, side)
+    end = np.column_stack((np.full(3, t.anchor), points)) @ rot.T
+    inlet = np.array([fairlead.direction(t, p) for p in points])
+    outlet = np.tile(rot[:, 0], (3, 1))
+    delta = end - start
+
+    def norm(v):
+        return np.linalg.norm(v, axis=1, keepdims=True)
+
+    v = delta / norm(delta)
+    for _ in range(40):
+        a = norm(v - inlet) / norm(v + inlet)
+        b = norm(v - outlet) / norm(v + outlet)
+        free = delta - t.cord_bend * (a * (v + inlet) + b * (v + outlet))
+        direction = free / norm(free)
+        error = np.max(abs(direction - v))
+        if error < 1e-12:
+            break
+        v = direction
+    first, last = 2 * np.arctan(a), 2 * np.arctan(b)
+    length = (norm(free) + t.cord_bend * (first + last))[:, 0]
+    reach = end - t.cord_bend * b * (outlet + v)
+    return Route(error < 1e-8, start, end, first, last, v, length, reach, inlet, outlet)
 
 
 def wrist(arm: Arm, flex, deviation):
-    """Line lengths and their derivatives for pitch followed by local deviation."""
+    path = route(arm, flex, deviation)
+    if not path.converged:
+        raise SpecError("no free tangent between wrist guides")
     s, c = math.sin(flex), math.cos(flex)
-    start, end = spans(arm, flex, deviation).transpose(1, 0, 2)
-    span = end - start
-    length = np.linalg.norm(span, axis=1)
-    unit = span / length[:, None]
-    df = np.cross((0, -1, 0), end)
-    dd = np.cross((-s, 0, c), end)
-    return length, np.column_stack([(unit * d).sum(axis=1) for d in (df, dd)])
+    df = np.cross((0, -1, 0), path.reach)
+    dd = np.cross((-s, 0, c), path.reach)
+    return path.length, np.column_stack([(path.v * d).sum(axis=1) for d in (df, dd)])
 
 
 def compliance():
@@ -100,12 +166,12 @@ def pulls(arm: Arm, flex, deviation, openings, torque=(0.0, 0.0)):
     if not np.all((tension > lower) & (tension < upper[::2])):
         raise SpecError("wrist tension outside sensing or continuous torque range")
     line = np.empty(6)
-    line[::2] = t.guide + t.anchor - length
-    line[1::2] = t.finger_radius * (hi - np.asarray(openings))
+    line[::2] = route(arm, 0, 0).length - length
+    line[1::2] = t.finger_radius * (hi - np.asarray(openings)[FINGER_ORDER])
     return line, tension
 
 
-def assembly(arm: Arm, closed=True):
+def assembly(arm: Arm, closed=True, *, attached=True):
     """Replace the old pitch/roll and mirrored claw downstream of the yoke."""
     if not arm.bank.enabled or arm.bank.count != 6:
         raise SpecError("tripod needs an enabled six-station bank")
@@ -115,7 +181,7 @@ def assembly(arm: Arm, closed=True):
     fore = bodies["forearm"]
     fore[:] = [s for s in fore if s.name != "yoke_hardware"]
     x = arm.links["forearm"].length
-    density = arm.materials["petg"].density
+    distribution.adapt(arm, fore)
     metal = arm.materials["steel"].density
     bearing = catalog.load().bearings["625"]
     half = t.cross / 2
@@ -123,17 +189,21 @@ def assembly(arm: Arm, closed=True):
     outer = arm.tube.outer / 2 + hubs.layout(arm).t
     for sign in (-1, 1):
         fore.append(
-            Solid(
-                f"pitch_race{sign}",
-                "tube",
-                (bearing.outer / 2, pin, bearing.width),
-                (x, sign * (outer - bearing.width / 2), 0),
-                "y",
-                "steel",
-                metal,
+            with_mass(
+                Solid(
+                    f"pitch_race{sign}",
+                    "tube",
+                    (bearing.outer / 2, pin, bearing.width),
+                    (x, sign * (outer - bearing.width / 2), 0),
+                    "y",
+                    "steel",
+                    metal,
+                ),
+                bearing.mass,
             )
         )
-    # Split trunnions stop at the block, leaving room for the through pitch pin.
+    if t.embed <= 0 or half - t.embed <= pin:
+        raise SpecError("trunnion sockets meet pitch pin")
     cross = Solid(
         "cross",
         "box",
@@ -143,6 +213,7 @@ def assembly(arm: Arm, closed=True):
         "aluminium",
         arm.materials["aluminium"].density,
         cross_holes=((0, 0, pin),),
+        end_bores=(pin, t.embed),
     )
     bodies["carrier"] = [
         cross,
@@ -162,86 +233,26 @@ def assembly(arm: Arm, closed=True):
         bearing.outer / 2,
         "y",
     )
-    lug = Sheet(
-        "lug",
-        "",
-        t.lug,
-        density,
-        outline=((-half, -half), (t.anchor, -half), (t.anchor, half), (-half, half)),
-        corners=(half, 0, 0, half),
-        holes=(Hole((0, 0), 2 * (pin + t.running)),),
-    )
+    end = half + t.clearance + t.web
     for sign in (-1, 1):
-        z = sign * (half + t.clearance + t.lug / 2)
-        palm.append(
-            claw._profile(
-                f"lug{sign}", Placed(lug, "XY", z - t.lug / 2), "petg", printed=True
-            )
-        )
-        h = t.lug + t.clearance
-        bodies["carrier"].append(
+        h = end - half + t.embed
+        carrier.append(
             Solid(
                 f"trunnion{sign}",
                 "cylinder",
                 (pin, h, 0),
-                (0, 0, sign * (half + h / 2)),
+                (0, 0, sign * (end - h / 2)),
                 "z",
                 "steel",
                 metal,
             )
         )
-    end = half + t.clearance + t.lug
     hand.reader(
         arm, "wrist_yaw", (0, 0, end), (0, 0, end), carrier, palm, t.magnet[0] / 2, "z"
     )
-    # A window slips over the yoke ears just beyond the tube end.
-    w = outer + t.running
-    height = hubs.yoke_sheet(arm, hubs.layout(arm)).bounds[1][1] + t.clearance
-    window = Sheet(
-        "slot",
-        "",
-        t.lug,
-        density,
-        outline=((-w, -height), (w, -height), (w, height), (-w, height)),
-    )
-    plate = Sheet(
-        "guide",
-        "",
-        t.plate,
-        arm.materials["carbon"].density,
-        disc=2 * (t.radius + t.rim),
-        holes=tuple(Hole(pt, t.eye) for pt in eyes(arm) + bowden.ports(t)),
-        windows=(window,),
-    )
-    fore.append(
-        claw._profile(
-            "line_guide", Placed(plate, "YZ", x - t.guide - t.plate), "carbon"
-        )
-    )
-    fore.extend(bowden.sockets(arm, x - t.guide, True))
-    palm.extend(bowden.sockets(arm, t.anchor, False))
-    windows = tuple(
-        Hole((t.window_radius * math.cos(a), t.window_radius * math.sin(a)), t.window)
-        for a in np.arange(6) * math.pi / 3
-    )
-    palm_plate = replace(
-        plate,
-        name="anchor",
-        windows=(),
-        holes=(*plate.holes, *windows, Hole((0, 0), t.cross - 2 * t.clearance)),
-        thickness=t.plate,
-    )
-    palm.append(claw._profile("anchor", Placed(palm_plate, "YZ", t.anchor), "carbon"))
-    board = Solid(
-        "hand_can",
-        "box",
-        t.mcu,
-        (t.anchor + t.plate + t.mcu[0] / 2, 0, 0),
-        "x",
-        "pcb",
-        0,
-    )
-    palm.append(replace(board, density=t.mcu_mass / board.volume))
+    distribution.plates(arm, fore, palm, eyes(arm), tool.pattern(arm.tripod))
+    palm.extend(bowden.sockets(arm))
+    palm.extend(tool.receiver(arm))
     bodies["hand"] = palm
     wrist = arm.index["wrist_flex"]
     distal = [
@@ -256,6 +267,10 @@ def assembly(arm: Arm, closed=True):
             driven=True,
         ),
     ]
-    hand.digits(arm, bodies, distal)
+    if attached:
+        palm.extend(tool.fasteners(arm))
+        hand.digits(arm, bodies, distal)
+    else:
+        palm.extend(tool.parked(arm))
     hinges[wrist : arm.index["gripper"] + 2] = distal
     return bodies, hinges

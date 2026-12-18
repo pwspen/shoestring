@@ -19,7 +19,8 @@ The installed hardware occupies Ø159 × 127 mm including radial reserve.
 Its estimated 860 g includes 150 g for wiring and unfinished interfaces.
 The centre is 124.3 mm aft of the elbow. At 90° lift and fold it adds
 0.34548 kg·m² of shoulder inertia. The printed split clamp sits outside
-the [roll tube](roll.md), leaving a Ø34 mm passage to the wrist.
+the [roll tube](roll.md), leaving a Ø34 mm passage up to the
+[retained wrist cartridge](tripod.md#line-path-and-checks).
 
 ## Inspect the guides
 
@@ -39,20 +40,21 @@ Run `uv run main sim` with an [SO-101 leader](../src/robot/robots/leader.md).
 Add `--no-leader` for an automatic sweep. The arm's
 separate belt drive still provides forearm roll. Three lines tilt the
 wrist about two axes and keep it taut. Three more close the fingers
-independently against assumed opening springs. The thumb opposes the
-index and middle fingers. There is no splay drive.
+independently against assumed opening springs. The thumb and index oppose directly, with a third
+finger 28 mm below the index. The [tool interface](tool.md) keeps the
+Bowden seats and wrist readers on the arm during a change.
 
 | Station | Line | Default pitch Ø |
 |---|---|---:|
 | 1, 3, 5 | Wrist A, B, C at 120° intervals | 20 mm |
-| 2, 4, 6 | Thumb, index, middle respectively | 25 mm |
+| 2, 4, 6 | Thumb, middle, index respectively | 25 mm |
 
-The [wrist study](tripod.md) compares three axle layouts, explains the
-five magnetic readers and checks the three short Bowden loops. Run
+The [wrist study](tripod.md) compares inertia across poses and checks
+the routes from the bank outlets to the wrist and finger drums. Run
 `mise run wrist` for the SolidCraft inspection script and GLB views.
 The 45° command cone limits the total tilt. The three wrist lines take
 up the tilt while the finger housings maintain their nominal length.
-Each finger closes 60° (50° to −10°) with 8.38 mm of geometric pull at
+Each finger closes 50° (50° to 0°) with 6.98 mm of geometric pull at
 an assumed 8 mm radius. Newton uses independent joint drives. Read
 [the simulator signals](../src/robot/robots/leader.md) as estimates.
 

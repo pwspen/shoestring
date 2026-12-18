@@ -79,7 +79,7 @@ class LeaderTest(unittest.TestCase):
             "forearm_roll": 76,
             "wrist_flex": -2.21,
             "wrist_deviation": 0,
-            "thumb": 5,
+            "thumb": 12.5,
         }.items():
             self.assertAlmostEqual(goals[f"{name}.pos"], expected, delta=0.02)
         for sign in (-1, 1):
@@ -90,7 +90,7 @@ class LeaderTest(unittest.TestCase):
             self.assertEqual(got["shoulder_lift.pos"], -26 if sign > 0 else 105)
             self.assertEqual(got["elbow_flex.pos"], 18 if sign < 0 else 69)
             self.assertEqual(got["wrist_flex.pos"], -sign * arm.ARM.tripod.tilt)
-            self.assertEqual(got["thumb.pos"], 50 if sign > 0 else -10)
+            self.assertEqual(got["thumb.pos"], 50 if sign > 0 else 0)
 
     def test_tripod_trigger_drives_three_linear_openings(self):
         robot = arm.ROBOT
@@ -105,10 +105,8 @@ class LeaderTest(unittest.TestCase):
             bus.send(goal)
             bus.step()
             actual = bus.positions()
-            for digit, angle in (("thumb", 60), ("index", 22.5), ("middle", 7.5)):
-                self.assertAlmostEqual(
-                    actual[f"{digit}.pos"], -10 + fraction * angle, places=4
-                )
+            for digit in ("thumb", "index", "middle"):
+                self.assertAlmostEqual(actual[f"{digit}.pos"], fraction * 50, places=4)
 
     def test_tripod_roll_and_wrist_limits(self):
         pose = leader.leader_pose(sample(), calibration())

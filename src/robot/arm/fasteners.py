@@ -56,27 +56,64 @@ def study_items(arm: Arm) -> list[Fastener]:
         ),
     ]
     bodies, _ = tripod.assembly(arm)
-    for body in ("carrier", *DIGITS):
+    for solid in bodies["carrier"]:
+        if solid.name == "pitch_pin" or solid.name.startswith("trunnion"):
+            radius, length, _ = solid.size
+            pin = "pitch pin" if solid.name == "pitch_pin" else "yaw trunnion"
+            items.append(
+                Fastener(
+                    f"Ø{2 * radius * MM:g} × {length * MM:g} steel {pin}", 1, "wrist"
+                )
+            )
+    # Count each through screw once at its shank. The matching plain nuts
+    # are distinct from the locknuts in the frame kits.
+    for body in ("forearm", "hand"):
         for solid in bodies[body]:
-            if solid.name == "pitch_pin" or solid.name.startswith("trunnion"):
+            name = solid.name
+            if name.startswith("pitch_race"):
+                items.append(Fastener("bearing 625", 1, "wrist pitch"))
+            elif name.startswith("wrist_axle"):
+                diameter = arm.tripod.pulley_pin * MM
+                items.append(
+                    Fastener(
+                        f"Ø{diameter:g} × {solid.size[0] * MM:g} steel pin",
+                        1,
+                        "wrist idlers",
+                    )
+                )
+            elif name.startswith("mount") and name.endswith("_spacer"):
+                outer, inner, length = solid.size
+                items.append(
+                    Fastener(
+                        f"Ø{2 * inner * MM:g} × Ø{2 * outer * MM:g} × {length * MM:g} plain spacer",
+                        1,
+                        "tool mount",
+                    )
+                )
+            elif name.endswith("_shank") and (
+                body == "hand" or name.startswith("wrist_guide")
+            ):
                 radius, length, _ = solid.size
-                pin = "pitch pin" if solid.name == "pitch_pin" else "yaw trunnion"
-                items.append(
-                    Fastener(
-                        f"Ø{2 * radius * MM:g} × {length * MM:g} steel {pin}",
-                        1,
-                        "wrist",
-                    )
+                key = f"m{2 * radius * MM:g}"
+                where = (
+                    "tool mount"
+                    if name.startswith(("register", "mount"))
+                    else "rib and guide clamps"
                 )
-            elif solid.name == body + "_shaft":
-                radius, bore, length = solid.size
-                items.append(
-                    Fastener(
-                        f"Ø{2 * radius * MM:g} OD × Ø{2 * bore * MM:g} ID × {length * MM:g} carbon shaft",
-                        1,
-                        body,
-                    )
-                )
+                items.append(hubs.bolt_item(key, length, 1, where))
+                items.append(Fastener(f"{key.upper()} plain hex nut", 1, where))
+    for body in DIGITS:
+        for solid in bodies[body]:
+            if solid.name == "shaft":
+                part = "steel finger shaft"
+            elif solid.name.startswith(("cross_pin", "dog")):
+                part = "polymer pin"
+            else:
+                continue
+            radius, length, _ = solid.size
+            items.append(
+                Fastener(f"Ø{2 * radius * MM:g} × {length * MM:g} {part}", 1, body)
+            )
     return items
 
 

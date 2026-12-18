@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="755" viewBox="0 0 1100 755">
+<title>Tool blank and wrist outlet centres in millimetres</title>
+<style>
+text {font:16px system-ui,sans-serif;fill:#183347}
+.heading {font-size:22px;font-weight:650}
+.label {font-size:14px;fill:#43697a;letter-spacing:1px}
+.mid {text-anchor:middle;font-weight:650}
+.number {font:16px monospace;white-space:pre}
+.dim {stroke:#326678;stroke-width:1.3;fill:none}
+</style>
+<rect width="1100" height="755" fill="#fff"/>
+<rect width="1100" height="85" fill="#15334a"/>
+<text x="42" y="52" style="font-size:28px;font-weight:bold;fill:white">Wrist tool interface</text>
+<text x="1058" y="49" text-anchor="end" style="fill:white">TRIAL   /   mm   /   VIEW FROM TOOL</text>
+<path d="M656 116V700" stroke="#cbd9dd"/>
+<text x="42" y="128" class="label">LOOKING ALONG −X</text>
+<circle cx="340" cy="400" r="245.0" class="dim" stroke-dasharray="5 6" opacity=".45"/>
+<rect x="235.0" y="295.0" width="210.0" height="210.0" rx="25.0" fill="#dfeff5" stroke="#126380" stroke-width="2.5"/>
+<path d="M90 400H590 M340 165V605" class="dim" stroke-dasharray="10 4 2 4"/>
+<text x="599" y="405">+Y</text><text x="352" y="174">+Z</text>
+<path d="M260.0 320.0V244 M420.0 320.0V244 M260.0 254H420.0 M260.0 320.0H188 M260.0 480.0H188 M198 320.0V480.0" class="dim"/>
+<text x="340" y="242" class="mid">32</text><text x="180" y="400" class="mid" transform="rotate(-90 180 400)">32</text>
+<path d="M340 480.0L413 551H520" fill="none" stroke="#966211" stroke-width="1.5"/>
+<text x="422" y="544" style="fill:#855300">Ø3.2 key</text>
+<text x="354" y="390" class="label">0, 0</text>
+<circle cx="260.0" cy="480.0" r="8.5" fill="white" stroke="#126380" stroke-width="2.5"/><circle cx="260.0" cy="320.0" r="8.5" fill="white" stroke="#126380" stroke-width="2.5"/><circle cx="420.0" cy="480.0" r="8.5" fill="white" stroke="#126380" stroke-width="2.5"/><circle cx="420.0" cy="320.0" r="8.5" fill="white" stroke="#126380" stroke-width="2.5"/><circle cx="340" cy="480.0" r="8.0" fill="white" stroke="#966211" stroke-width="2.5"/><circle cx="552.175" cy="277.5" r="30.0" fill="#fce1cd" stroke="#c14a19" stroke-width="2"/><text x="552.175" y="283.5" class="mid">2</text><circle cx="127.82499999999999" cy="277.5" r="30.0" fill="#fce1cd" stroke="#c14a19" stroke-width="2"/><text x="127.82499999999999" y="283.5" class="mid">6</text><circle cx="340.0" cy="645.0" r="30.0" fill="#fce1cd" stroke="#c14a19" stroke-width="2"/><text x="340.0" y="651.0" class="mid">4</text>
+<text x="698" y="140" class="heading">Mating plate</text>
+<text x="698" y="179">42 square  ·  R5 corners  ·  1 thick</text>
+<text x="698" y="209">4 × Ø3.4 through  ·  M3 × 12 screws</text>
+<text x="698" y="239">M3 locating screw at (0, −16)</text>
+<text x="698" y="269">Tip projects 3.2 beyond the face.</text>
+<text x="698" y="299">Face at X = +37.8 from wrist centre</text>
+<text x="698" y="329">4 × plain spacers, 6 long  ·  rear nuts</text>
+<text x="698" y="364" class="heading">Bowden seats  ·  Ø12</text>
+<text x="702" y="414" class="number">BANK         Y            Z</text>
+<path d="M698 427H1052" stroke="#a6bbca"/>
+<text x="702" y="457" class="number">2       +42.435      +24.500</text><text x="702" y="488" class="number">6       -42.435      +24.500</text><text x="702" y="519" class="number">4        +0.000      -49.000</text>
+<text x="698" y="560">Centres on R49  ·  X = −3 from face</text>
+<text x="698" y="614" class="heading">Optional power and CAN</text>
+<text x="698" y="650">Reserve 22 × 14 behind the upper edge.</text>
+<text x="698" y="679">Keep access from +Z clear.</text>
+<text x="42" y="731" class="label">REFERENCE ONLY   /   USE THE 1:1 DXF FOR THE DRILL PATTERN</text>
+</svg>

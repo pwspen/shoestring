@@ -81,8 +81,7 @@ def leader_pose(
     return pose
 
 
-# Fraction of each finger's travel at full trigger opening.
-TRIPOD_OPEN = {"thumb": 1.0, "index": 3 / 8, "middle": 1 / 8}
+TRIPOD_DIGITS = ("thumb", "index", "middle")
 
 
 def arm_targets(robot: Robot, pose: dict[str, float]) -> dict[str, float]:
@@ -96,8 +95,8 @@ def arm_targets(robot: Robot, pose: dict[str, float]) -> dict[str, float]:
             value = joint.to_units(so101.aligned("wrist_roll", pose["wrist_roll"]))
         elif name == "wrist_deviation":
             value = 0.0
-        elif name in TRIPOD_OPEN:
-            value = lo + (hi - lo) * TRIPOD_OPEN[name] * opening
+        elif name in TRIPOD_DIGITS:
+            value = lo + (hi - lo) * opening
         else:
             value = joint.to_units(so101.aligned(name, pose[name]))
         goals[f"{name}.pos"] = min(hi, max(lo, value))

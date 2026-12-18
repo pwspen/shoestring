@@ -32,13 +32,19 @@ class Solid:
         tuple[float, float, float], ...
     ] = ()  # body-frame x, z, radius through the solid along y
 
+    # Opposed blind bores in the Z faces of a box (radius, depth).
+    end_bores: tuple[float, float] | None = None
+
     @property
     def volume(self) -> float:
         if self.sheet:
             return self.sheet.sheet.area * self.sheet.sheet.thickness
         if self.shape == "box":
-            return math.prod(self.size) - self.size[1] * sum(
-                math.pi * r**2 for _, _, r in self.cross_holes
+            radius, depth = self.end_bores or (0, 0)
+            return (
+                math.prod(self.size)
+                - 2 * math.pi * radius**2 * depth
+                - self.size[1] * sum(math.pi * r**2 for _, _, r in self.cross_holes)
             )
         outer, inner, length = self._round
         volume = math.pi * (outer**2 - inner**2) * length

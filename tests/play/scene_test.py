@@ -75,7 +75,7 @@ class BuildTest(unittest.TestCase):
                     hits.add(b if bodies[a] == block else a)
             self.assertEqual({model.body_label[bodies[i]] for i in hits}, expected)
             if expected:
-                self.assertIn("finger", {model.shape_label[i] for i in hits})
+                self.assertEqual({"tpu"}, {model.shape_label[i] for i in hits})
 
     def test_the_robots_own_joints_come_first(self) -> None:
         _, model, _ = built()

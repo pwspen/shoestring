@@ -13,8 +13,8 @@ class FastenersTest(unittest.TestCase):
     def test_kit_counts_and_study_are_separate_from_claw(self):
         report = fasteners.report(ARM)
         for row in (
-            "M2 × 6 socket head | 0 | 6 | 6",
-            "M3 × 10 socket head | 16 | 0 | 16",
+            "M2 × 6 socket head | 0 | 18 | 18",
+            "M3 × 10 socket head | 16 | 1 | 17",
             "M3 × 16 socket head | 12 | 12 | 24",
             "M3 × 40 socket head | 6 | 0 | 6",
             "M3 × 55 socket head | 9 | 0 | 9",
@@ -28,13 +28,21 @@ class FastenersTest(unittest.TestCase):
             "Ø8 g6 × 70 ground steel shaft | 1 | 0 | 1",
             "bearing 688 | 2 | 0 | 2",
             "Ø5 × 50.8 steel pitch pin | 0 | 1 | 1",
-            "Ø5 × 4.5 steel yaw trunnion | 0 | 2 | 2",
-            "carbon shaft | 0 | 3 | 3",
+            "Ø5 × 5 steel yaw trunnion | 0 | 2 | 2",
+            "bearing 625 | 0 | 2 | 2",
+            "Ø4 × 18 steel finger shaft | 0 | 3 | 3",
+            "Ø3 × 14 polymer pin | 0 | 12 | 12",
+            "Ø2 × 7.2 steel pin | 0 | 3 | 3",
+            "M2 plain hex nut | 0 | 12 | 12",
+            "M3 × 12 socket head | 0 | 4 | 4",
+            "M3 plain hex nut | 0 | 5 | 5",
+            "Ø3.2 × Ø6 × 6 plain spacer | 0 | 4 | 4",
             "Ø4 × 16 cross pin | 0 | 6 | 6",
             "Ø5 × 16 axle | 0 | 6 | 6",
         ):
             self.assertIn(row, report)
         kits, separate = report.split("## Separate purchases")
+        self.assertNotIn("carbon shaft", report)
         self.assertNotIn("TBD", kits)
         self.assertNotIn("Ø5 × 40 shoulder", report)
         self.assertIn("M4 × 55 socket head | 4", separate)

@@ -41,7 +41,9 @@ contact stress before selecting preload. The bank fit check passes a
 coaxial Ø34 mm gauge through the outlet, tube and all surrounding hardware
 to the wrist entrance. The gauge is rotationally symmetric, so the same
 result holds throughout ±76°. The tube ID is nominally 36.322 mm. Check
-the physical bore under clamp load and develop the guides beyond it.
+the physical bore under clamp load. The 586.6 mm tube and full-length gauge
+below describe the two-finger reference. The [six-line wrist](tripod.md)
+shortens the tube to 504 mm and traps a removable cartridge between the ears.
 
 ## Drive and sensing
 

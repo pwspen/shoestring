@@ -183,26 +183,37 @@ def due(drawn: float, now: float, rate: float = RATE) -> bool:
 
 def pack(viewer: Any, rate: float = RATE) -> Callable[[], None]:
     """Take over `viewer`'s per-frame logging once it has a model; returns
-    what sends everything logged once again, for a new server."""
+    what sends everything logged once again, for a new server.
+
+    After set_model, add_overlay registers a draw(frame, refresh) callback
+    for that model. Refresh requests static data and the current pose even
+    if unchanged, on the first drawn frame and after each resend.
+    """
     bodies: list[Bodies] = []
+    overlays: list[Callable[[Any, bool], None]] = []
+    refresh = True
     scalars = Scalars()
     state = {"drawn": -math.inf, "static": time.perf_counter(), "drawing": False}
     drawn = Rate()
     set_model = viewer.set_model
 
     def resend() -> None:
+        nonlocal refresh
+        refresh = True
         for each in bodies:
             each.send_meshes()
         scalars.style()
         rr.send_blueprint(viewer._get_blueprint(), make_active=False)
 
     def model(model: Any) -> None:
+        overlays.clear()
         set_model(model)  # Newton builds its batches and meshes, logs nothing
         bodies[:] = [Bodies(viewer)] if model is not None else []
         resend()
 
     def log_state(frame: Any) -> None:
         """Draws every 1/`rate` s; the frames between are skipped whole."""
+        nonlocal refresh
         now = time.perf_counter()
         state["drawing"] = due(state["drawn"], now, rate)
         if not state["drawing"]:
@@ -215,6 +226,9 @@ def pack(viewer: Any, rate: float = RATE) -> Callable[[], None]:
         if now - state["static"] >= STATIC_EVERY:
             state["static"] = now
             resend()
+        for draw in overlays:
+            draw(frame, refresh)
+        refresh = False
 
     def end_frame() -> None:
         if state["drawing"]:
@@ -225,6 +239,7 @@ def pack(viewer: Any, rate: float = RATE) -> Callable[[], None]:
         for each in bodies:
             each.recolor(colors)
 
+    viewer.add_overlay = overlays.append
     viewer.recolor = recolor
     viewer.set_model = model
     viewer.log_state = log_state

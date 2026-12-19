@@ -31,6 +31,8 @@ class PackTest(unittest.TestCase):
         viewer = mock.Mock()
         with mock.patch.object(stream, "rr") as rr:
             stream.pack(viewer, rate=1000)
+            draw = mock.Mock()
+            viewer.add_overlay(draw)
             clock = iter([0.0, 0.0005, 0.002])
             with mock.patch.object(stream.time, "perf_counter", lambda: next(clock)):
                 for _ in range(3):
@@ -38,6 +40,9 @@ class PackTest(unittest.TestCase):
                     viewer.log_state(None)
                     viewer.end_frame()
             sent = [c for c in rr.log.call_args_list if c.args[0] == "torque"]
+            self.assertEqual(
+                draw.call_args_list, [mock.call(None, True), mock.call(None, False)]
+            )
             # Styled once, then values on the first and third frames only.
             self.assertEqual(len(sent), 3)
 

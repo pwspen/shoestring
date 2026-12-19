@@ -72,6 +72,12 @@ are drawn see-through, at the forearm's `opacity` in `arm.toml`, so the
 tendon strands running inside them show; everything else is solid. Zone
 colours keep that opacity.
 
+Six gold tendons run from the bank through the tube. Three cross the wrist
+to the anchor balls and three continue through purple Bowden housings to the
+hand. The viewer samples the neutral routes once and bends the housings with
+the wrist. At extreme angles these illustrative curves can stretch or pass
+through parts. They do not affect physics or estimate cable loads.
+
 In the arm simulation, **Arm colors** compares seven zones by modeled part
 count, mass or joint inertia. Red is the minimum, blue the maximum. The scale
 spans the zone totals for the selected metric and reference pose. Choose

@@ -70,7 +70,7 @@ class JointsTest(unittest.TestCase):
 
 
 class ArmSimTest(unittest.TestCase):
-    def test_live_loads_do_not_solve_or_draw_cables(self):
+    def test_live_loads_do_not_solve_cables(self):
         bus = ArmSim(ROBOT, solver="lox")
         bus.viewer = Mock()
         bus.send(CENTRE | {"pair.pos": 0, "wrist_flex.pos": 20})

@@ -177,6 +177,9 @@ class ArmSim(SimBus):
         options.setdefault("solver", robot.solver)
         super().__init__(robot, **options)
         if self.viewer:
+            from robot.robots.cable_view import CableView
+
+            self.viewer.add_overlay(CableView(self.arm, self.dof).draw)
             _benchmark_parts()  # Compute before the first control cycle.
         self.leader_view = TwinView(
             robot, TWIN_BASE, self.play.place.floor if self.play else None, self.targets

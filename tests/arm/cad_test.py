@@ -1,13 +1,106 @@
 import json
 import math
+import subprocess
 import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from unittest import mock
 
 from robot.arm import cad, catalog, hubs, parts, sheet, spec
 
 ARM = spec.load()
+EXPECT = {"bodies": 3, "volume_mm3": 1000.0}
+
+
+def cli_report(bodies: int, volume: float, *, totals=True) -> str:
+    """What `solidcraft-cli run` prints: the `measure` JSON, with the
+    totals the kernel gives, or per body only."""
+    each = volume / bodies
+    report: dict = {
+        "bodies": [{"name": f"Body{i}", "volume_mm3": each} for i in range(bodies)]
+    }
+    if totals:
+        report["body_count"] = bodies
+        report["total"] = {"volume_mm3": volume}
+    return json.dumps(report, indent=1) + "\n"
+
+
+class BuildTest(unittest.TestCase):
+    def test_reads_the_measurements_the_cli_prints(self):
+        for totals in (True, False):
+            found = cad.measured(
+                "Built 3 bodies\n" + cli_report(3, 1000.0, totals=totals)
+            )
+            self.assertEqual(found, EXPECT)
+        with self.assertRaises(cad.BuildError):
+            cad.measured("nothing measured\n")
+        with self.assertRaises(cad.BuildError):
+            cad.measured("{not json")
+
+    def test_verify_wants_the_bodies_and_the_volume_within_tolerance(self):
+        self.assertEqual(
+            cad.verify(EXPECT, {"bodies": 3, "volume_mm3": 1004.0}, 0.005), []
+        )
+        problems = cad.verify(EXPECT, {"bodies": 2, "volume_mm3": 1006.0}, 0.005)
+        self.assertEqual(len(problems), 2)
+        self.assertIn("2 bodies, expected 3", problems[0])
+        self.assertIn("0.60% off", problems[1])
+
+    def test_build_skips_without_the_cli(self):
+        with (
+            mock.patch.object(cad.shutil, "which", return_value=None),
+            mock.patch.object(cad.subprocess, "run") as run,
+        ):
+            self.assertIsNone(cad.build(Path("build/arm.json"), EXPECT, 0.005))
+        run.assert_not_called()
+
+    def test_build_runs_the_script_and_checks_it(self):
+        path = Path("build/arm.json")
+
+        def completed(
+            code: int, out: str, err: str = ""
+        ) -> subprocess.CompletedProcess:
+            return subprocess.CompletedProcess([], code, stdout=out, stderr=err)
+
+        with mock.patch.object(
+            cad.shutil, "which", return_value="/usr/bin/solidcraft-cli"
+        ):
+            with mock.patch.object(
+                cad.subprocess, "run", return_value=completed(0, cli_report(3, 1000.2))
+            ) as run:
+                self.assertEqual(
+                    cad.build(path, EXPECT, 0.005), {"bodies": 3, "volume_mm3": 1000.2}
+                )
+            run.assert_called_once_with(
+                ["solidcraft-cli", "run", "build/arm.json"],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            with (
+                mock.patch.object(
+                    cad.subprocess,
+                    "run",
+                    return_value=completed(1, "", "step 9 (solid.fillet): no edge"),
+                ),
+                self.assertRaises(cad.BuildError) as failed,
+            ):
+                cad.build(path, EXPECT, 0.005)
+            self.assertIn("step 9 (solid.fillet)", str(failed.exception))
+            with (
+                mock.patch.object(
+                    cad.subprocess,
+                    "run",
+                    return_value=completed(0, cli_report(3, 900.0)),
+                ),
+                self.assertRaises(cad.BuildError) as wrong,
+            ):
+                cad.build(path, EXPECT, 0.005)
+            self.assertIn(
+                "build/arm.sc doesn't match build/arm.json", str(wrong.exception)
+            )
+            self.assertIn("900 mm³, expected 1000", str(wrong.exception))
 
 
 class CadTest(unittest.TestCase):

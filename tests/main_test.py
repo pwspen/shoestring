@@ -57,6 +57,33 @@ class SimTest(unittest.TestCase):
 
 
 class TeleopTest(unittest.TestCase):
+    def test_cad_builds_the_script_unless_told_not_to(self) -> None:
+        from pathlib import Path
+
+        from robot.arm import cad
+
+        path, expect = Path("build/arm.json"), {"bodies": 3, "volume_mm3": 1000.0}
+        with (
+            mock.patch.object(cad, "build", return_value=None) as build,
+            contextlib.redirect_stdout(io.StringIO()) as out,
+        ):
+            main.build_design(path, expect, 0.005, skip=True)
+        build.assert_not_called()
+        self.assertIn("solidcraft-cli run build/arm.json", out.getvalue())
+        with (
+            mock.patch.object(cad, "build", return_value=expect) as build,
+            contextlib.redirect_stdout(io.StringIO()) as out,
+        ):
+            main.build_design(path, expect, 0.005, skip=False)
+        build.assert_called_once_with(path, expect, 0.005)
+        self.assertIn("build/arm.sc: built, 3 bodies", out.getvalue())
+        with (
+            mock.patch.object(cad, "build", side_effect=cad.BuildError("2 bodies")),
+            self.assertRaises(SystemExit) as caught,
+        ):
+            main.build_design(path, expect, 0.005, skip=False)
+        self.assertEqual(str(caught.exception), "2 bodies")
+
     def test_refuses_a_robot_without_a_live_driver(self) -> None:
         args = main.loop_args("teleop", ["--robot", "arm", "--no-rerun"])
         with (

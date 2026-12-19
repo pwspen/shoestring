@@ -48,6 +48,7 @@ roll_stub = false # 8 mm stock output option requires bank disabled
 roll_stop = 12 # output deflection degrees
 roll_efficiency = 0.9 # belt and bearings, estimate
 servo_reserve = 0.009 # radial and proximal extra over rolled boxes, provisional drums and wiring
+cad_tolerance = 0.005 # the SolidCraft build's volume against the solids' sum; the kernel measures to 0.01 %, the rest is outline rounding
 
 [materials]  # density kg/m³ and the colour the CAD shows
 tpu = { density = 1200, color = "#1aa99e" } # trial printed elastomer

@@ -12,6 +12,7 @@ Usage:
     uv run main sim --robot arm --no-leader  # automatic sweep without USB
     uv run main demo       # alias of sim
     uv run main cad [FILE] # compile the next arm's spec to a SolidCraft script (build/arm.json)
+                           # and build it when solidcraft-cli is installed (--no-build: don't)
     uv run main cad --rear # rear servo packaging study, no cut order (build/rear.json)
     uv run main rerun      # the service: the rerun server runs stream to, and the dashboard
 With the dashboard, the loop runs in a child process it can stop and restart.
@@ -409,8 +410,31 @@ def sim(args: argparse.Namespace) -> None:
                 viewer.close()
 
 
+def build_design(path: Path, expect: dict, tolerance: float, *, skip: bool) -> None:
+    """Build the script with solidcraft-cli where it is installed and the
+    person hasn't said `--no-build`, and compare the result with `expect`;
+    otherwise say how to run it by hand."""
+    from robot.arm import cad
+
+    design = path.with_suffix(".sc")
+    try:
+        found = None if skip else cad.build(path, expect, tolerance)
+    except cad.BuildError as error:
+        sys.exit(str(error))
+    if found is None:
+        print(
+            f"run it with `{cad.CLI} run {path}`, then open {design};"
+            " it also exports the printed parts under prints/"
+        )
+        return
+    print(
+        f"{design}: built, {found['bodies']} bodies and {found['volume_mm3']:.0f} mm³"
+        f" as expected (within {tolerance:.1%}); printed parts under prints/"
+    )
+
+
 def cad(argv: list[str]) -> None:
-    """Compile the arm spec to a SolidCraft command script."""
+    """Compile the arm spec to a SolidCraft command script, and build it."""
     from robot.arm import cad, clearance, cut_jig, fasteners, spec
 
     if argv == ["--rear"]:
@@ -418,8 +442,11 @@ def cad(argv: list[str]) -> None:
 
         rear.write(spec.load(), Path("build/rear.json"))
         return
+    skip = "--no-build" in argv
+    argv = [a for a in argv if a != "--no-build"]
     path = Path(argv[0]) if argv else Path("build/arm.json")
     arm = spec.load()
+    tolerance = arm.arm.cad_tolerance
     gaps = (
         clearance.sweep(arm)
         | clearance.balance_gaps(arm)
@@ -450,7 +477,7 @@ def cad(argv: list[str]) -> None:
         study = path.with_name(
             "tripod.json" if path.name != "tripod.json" else "tripod-study.json"
         )
-        cad.write(arm, study, three_finger=True)
+        expect = cad.write(arm, study, three_finger=True)
         shopping = path.parent / "fasteners.md"
         shopping.write_text(fasteners.report(arm))
         print(
@@ -459,6 +486,7 @@ def cad(argv: list[str]) -> None:
         print(
             f"{study}: six-line wrist and three independent fingers. Fit study only, separate from claw clearances and purchase quantities."
         )
+        build_design(study, expect, tolerance, skip=skip)
     if arm.inner_drive:
         from robot.arm import roll_check
 
@@ -466,10 +494,7 @@ def cad(argv: list[str]) -> None:
         print(f"{path.parent / 'roll.md'} and HOLD_roll prints — cartridge fit checks")
     expect = cad.write(arm, path)
     print(f"{path}: {expect['bodies']} bodies, {expect['volume_mm3']:.0f} mm³ expected")
-    print(
-        f"run it with `solidcraft-cli run {path}`, then open {path.with_suffix('.sc')};"
-        " it also exports the printed parts under prints/"
-    )
+    build_design(path, expect, tolerance, skip=skip)
     print(f"{cut_jig.write(arm, path.parent)}: tube length gauges, ready to slice")
     dxfs = cad.write_sheets(arm, path.parent / "sheet")
     print(f"{path.parent / 'sheet'}: {len(dxfs)} DXFs for SendCutSend")

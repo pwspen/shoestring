@@ -30,9 +30,9 @@ catalog.toml ► catalog.py ─┘  (sheet.py)       └─► model.py  Newton 
 - `parts.py`: each body's solids (`solid.py`) and the hinges between them
   (`assembly`); mass, centre and inertia summed from the solids, the sheet
   parts used, the items to buy, and the gravity-balance torques.
-- `cad.py`: the closed assembly as a SolidCraft command script (sheets as
-  sketches extruded, printed bodies exported as STL), one DXF per sheet part,
-  and the Markdown bill of materials.
+- `cad.py`: the closed assembly as a SolidCraft command script (sheets as sketches
+  extruded, printed bodies exported as STL), one DXF per sheet part, and the Markdown
+  BOM. `build` runs the script with `solidcraft-cli` and checks body count and volume (`cad_tolerance`).
 - [Structural studies](fea/README.md) compare trial sheets independently of the manufacturing BOM.
 - [bank/](bank/README.md) shares the rolling forearm's actuator geometry and inertia.
 - Keep the [motor bench](../../../hardware/bench.md) and [tendon rig](../../../hardware/tendon.md)

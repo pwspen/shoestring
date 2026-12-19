@@ -223,6 +223,7 @@ class General:
     roll_stop: float
     roll_efficiency: float
     servo_reserve: float
+    cad_tolerance: float  # fraction the built volume may differ from the solids' sum
     datum_shaft: bool = (
         False  # historical solid roll with relieved pulley for crank sizing
     )

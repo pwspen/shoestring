@@ -13,9 +13,9 @@ uv run main sim --robot arm --play  # … in a playground: blocks to knock off a
                        # targets to touch (`--play hold`: hold still at each), and
                        # an SO-101 twin for scale and a reach line under each arm
                        # (--solver lox|kamino|kinematic: real-time, exact or no physics)
-uv run main cad        # compile the next arm's spec: build/arm.json, a SolidCraft script
-                       # (`solidcraft-cli run` it to save build/arm.sc and the printed parts' STLs),
-                       # build/sheet/*.dxf for SendCutSend and build/bom.md, what to buy
+uv run main cad        # compile the next arm's spec: build/arm.json, a SolidCraft script, built where
+                       # solidcraft-cli is installed (build/arm.sc, printed parts' STLs, body count and
+                       # volume checked; --no-build skips it), build/sheet/*.dxf for SendCutSend, build/bom.md
 ```
 
 Live or simulated, every run is drawn in [rerun](https://rerun.io): the robot's

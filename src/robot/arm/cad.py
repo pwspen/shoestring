@@ -5,12 +5,17 @@ at the zero pose in millimetres. Sheet parts are sketched and extruded with
 their real outlines and holes; printed bodies are exported as STL.
 
 The script is a batch for SolidCraft's MCP `batch` tool or `solidcraft-cli
-run`. It is regenerated from arm.toml, never edited: the TOML is the
-parametric layer. The cut files for the sheet parts (`write_sheets`) and the
-bill of materials (`bom`) come straight from the same solids, no CAD needed.
+run`, which `build` runs when the CLI is installed and checks against the
+body count and volume the script expects (a cut that misses or a join that
+doesn't touch leaves the volume wrong with no error). It is regenerated from
+arm.toml, never edited: the TOML is the parametric layer. The cut files for
+the sheet parts (`write_sheets`) and the bill of materials (`bom`) come
+straight from the same solids, no CAD needed.
 """
 
 import json
+import shutil
+import subprocess
 from collections import Counter
 from itertools import chain
 from pathlib import Path
@@ -365,6 +370,74 @@ def write(arm: Arm, path: Path, *, three_finger=False) -> dict:
     out["commands"].append({"command": "file.save_as", "params": save})
     path.write_text(json.dumps(out, indent=1) + "\n")
     return out["expect"]
+
+
+CLI = "solidcraft-cli"
+
+
+class BuildError(Exception):
+    """The CLI failed, or what it built differs from what the script expects."""
+
+
+def measured(output: str) -> dict:
+    """The body count and total volume in what `solidcraft-cli run` prints,
+    the `measure` JSON (`body_count` and `total.volume_mm3`, or the bodies
+    summed), in `expect`'s shape."""
+    start = output.find("{")
+    if start < 0:
+        raise BuildError(f"{CLI} printed no measurements:\n{output.strip()}")
+    try:
+        report, _ = json.JSONDecoder().raw_decode(output[start:])
+    except json.JSONDecodeError as error:
+        raise BuildError(f"{CLI} printed unreadable measurements: {error}") from None
+    bodies = report.get("bodies") or []
+    total = report.get("total") or {}
+    volume = total.get("volume_mm3")
+    if volume is None:
+        volume = sum(body.get("volume_mm3") or 0.0 for body in bodies)
+    return {
+        "bodies": report.get("body_count", len(bodies)),
+        "volume_mm3": float(volume),
+    }
+
+
+def verify(expect: dict, found: dict, tolerance: float) -> list[str]:
+    """How the build differs from the script's expectations; empty when it
+    matches: the same body count, and the volume within `tolerance` of it."""
+    problems = []
+    if found["bodies"] != expect["bodies"]:
+        problems.append(f"{found['bodies']} bodies, expected {expect['bodies']}")
+    drift = abs(found["volume_mm3"] - expect["volume_mm3"]) / expect["volume_mm3"]
+    if drift > tolerance:
+        problems.append(
+            f"{found['volume_mm3']:.0f} mm³, expected {expect['volume_mm3']:.0f}"
+            f" ({drift:.2%} off, {tolerance:.2%} allowed)"
+        )
+    return problems
+
+
+def build(path: Path, expect: dict, tolerance: float) -> dict | None:
+    """Run the script at `path` with the CLI, which saves the design and the
+    STLs the script names, and check the result against `expect`. None when
+    the CLI isn't installed; BuildError when the run fails or doesn't match."""
+    if shutil.which(CLI) is None:
+        return None
+    run = subprocess.run(
+        [CLI, "run", str(path)], check=False, capture_output=True, text=True
+    )
+    if run.returncode:
+        raise BuildError(
+            f"{CLI} run {path} failed ({run.returncode}):\n"
+            + (run.stderr.strip() or run.stdout.strip())
+        )
+    found = measured(run.stdout)
+    if problems := verify(expect, found, tolerance):
+        raise BuildError(
+            f"{path.with_suffix('.sc')} doesn't match {path}: "
+            + "; ".join(problems)
+            + ". Look for a cut that missed or a join that didn't touch."
+        )
+    return found
 
 
 def write_sheets(arm: Arm, folder: Path) -> list[Path]:

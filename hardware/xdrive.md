@@ -56,12 +56,14 @@ active, stop. Removing protection can erase flash. To restore that raw backup
 on the same board in DFU, use
 `dfu-util -d 0483:df11 -a 0 -s 0x08000000:leave -D original.bin`.
 
-1. Leave the motor phases disconnected and insulated. With only the intended
-   board connected, hold BOOT, press and release RESET, then release BOOT.
-   Verify the STM32 DFU identity. Use the board's required logic power supply.
+1. Leave the motor phases disconnected and insulated. PB2 also serves as
+   BOOT1. For this harness, switch off board power and unplug USB before
+   unplugging J4. Connect USB, hold BOOT while restoring board power, then
+   release BOOT after a second. Verify the STM32 DFU identity. After verifying
+   flash, remove both supplies again before reconnecting J4 for normal boot.
 2. Run `pio run -e encoder -t upload` and reset into normal boot. Open the
    board's USB CDC port at 115200. The default image holds PB12 low and has
-   no PWM, arming or alignment code. It samples near 1 kHz and prints at 10 Hz.
+   no PWM, arming or alignment code. It reports live angles at 10 Hz.
 3. Slowly turn the unpowered motor. Check that angle advances smoothly and
    reverses, with eight rotor revolutions per output revolution. A fixed
    plausible value is insufficient. Inspect the cumulative error counts.
@@ -70,11 +72,44 @@ on the same board in DFU, use
    and retest. WEAK, STRONG and TRACK_LOST require checking the magnet, gap
    and centring. Do not proceed with unexplained errors.
 
-The reader uses SPI mode 2 with the SimpleFOC timing convention of skipping
+The original SPI reader uses mode 2 with the SimpleFOC timing convention of skipping
 the first sampled bit. It checks the full 14-bit angle, 4 status bits and
 6-bit CRC per [MT6701 rev 1.8, p. 26](https://www.magntek.com.cn/upload/pdf/202407/MT6701_Rev.1.8.pdf).
 Confirm framing and clock edges on the real board. Host tests check decoding,
 not electrical timing.
+
+## SSI timing diagnostic
+
+Use the separate SSI-only diagnostic with the existing J4 wiring and pull-ups.
+The bench unit measured 0.06 V and 3.27 V at chip pin 8 during five-second
+holds. These levels meet the DC limits. A meter cannot verify the edges during
+a transfer. For a scope check, observe CSN, CLK and DO at chip pins 8, 7 and 6
+relative to sensor ground. Attach probes with both supplies disconnected.
+
+The board holds the gate low, leaves PC11 as an input and clocks the encoder
+without any I²C transactions. Each profile runs for 100 reads at a nominal
+100 Hz. Timing values are requested microseconds before GPIO overhead, bus
+rise time and interrupts. All profiles release CLK between frames.
+
+| Profile | First sample | Clock half-period | CSN setup |
+|---|---|---:|---:|
+| 0 | Falling edge after first rise, CLK low at select | 5 | 12 |
+| 1 | Same as 0 | 2 | 12 |
+| 2 | Same as 0 | 10 | 100 |
+| 3 | Falling edge after first rise, CLK high at select | 5 | 12 |
+| 4 | Same as 3 | 2 | 12 |
+| 5 | Same as 3 | 10 | 100 |
+| 6 | First falling edge, CLK high at select | 5 | 12 |
+| 7 | Same as 6 | 10 | 100 |
+
+Use one USB reader at a time. The angle page plots only live `GATE_OFF`
+reports. A raw serial capture also includes `SSI_STAT` totals by profile and
+`SSI_FIRST` records replaying the first 30 usable frames since boot. Deduplicate
+these by sample number. RAM clears on reset. Save the capture before cycling
+power. Keep the shaft still for two complete sweeps, then slowly turn it by
+hand. Check repeatability, magnetic status and angle tracking in both
+directions before choosing a timing. An isolated CRC match can occur with
+incorrect framing. Keep the phases disconnected throughout this test.
 
 ## Optional unloaded test
 

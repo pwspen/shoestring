@@ -173,6 +173,59 @@ A bus or SPI hardware fault halts transfers until reset. Keep the gate
 off and investigate before power cycling. Clean angle reads alone cannot
 establish that the encoder releases MISO for the other devices.
 
+## PWM-synchronised ADC bench images
+
+Use the standalone PlatformIO current-sense project. Leave all three motor
+phases disconnected and insulated for **both** images. Use the backup and
+J4 power-down procedure above. Neither image has phase switching, motor
+commands or DRV register writes. Keep the independent power cutoff available.
+
+In the 20 kHz hand test the SPI-only firmware rejected 15 all-zero words
+in 600,000 reads. All 15 fell in 20 ms telemetry intervals containing a
+zero crossing. The ADC images decode zero as 0° with the same CRC and field
+checks as other angles. The raw zero count is informational. A grounded
+data line can now appear to be a stationary rotor at zero. Verify motion
+in both directions. Do not rely on this reading to enable torque.
+
+### Timing image (default)
+
+Build with `pio run -e timing`. PB12 stays low. TIM1 runs a 20 kHz
+centre-aligned carrier at 168 MHz with ARR 4200. Its internal channel 4
+triggers both ADCs on the upward crossing of 3600. All timer outputs are
+disabled. PA8–10 and PB13–15 stay low as GPIO. Per the [V1.0
+schematic](datasheets/makerbase-xdrive-mini-schematic-v1.0.pdf), PC0
+is SO1 (B, R17) and PC1 is SO2 (C, R16). Both shunts are 0.5 mΩ.
+ADC1 also reads PA6 (19:1 bus divider). The ADC1 completion interrupt
+checks for a fresh ADC2 result and reads the MT6701 via SPI3 at 5.25 MHz.
+
+Capture USB CDC at 115200 for 30 s at rest and again while turning by hand.
+Expect 600,000 samples per run, 50,000 µs per 1,000 intervals and no
+overruns. Inspect `ADC_RUN` and `ADC_WINDOW` on serial. The angle page
+accepts the existing `GATE_OFF` reports. Check latency from trigger to
+interrupt and total through SPI processing against the **50 µs** period.
+These measurements exclude final accounting and interrupt return. A halt
+requires investigation and reset. Gate-off shunt readings cannot establish
+zero-current offsets because the amplifiers are asleep.
+
+### Offset image (separate, disconnected phases only)
+
+`pio run -e offsets` builds the second image. It boots with EN_GATE low.
+Check the phase inputs are low and the driver is in its reset state. Confirm
+each SH_X is below 8.5 V at enable per the [DRV8301 power-up erratum,
+§8.1.1](https://www.ti.com/lit/ds/symlink/drv8301.pdf). Check supply,
+MISO release and timing first. Use the serial procedure in the package.
+The explicit one-shot request raises **EN_GATE**, waking both the gate
+driver and current amplifiers. The six static low inputs rely on the
+device's reset-default 6-PWM mode (Table 1). No phase pin receives PWM.
+
+After 20 ms for startup the firmware measures 4,096 pairs over 204.8 ms
+and lowers EN_GATE. Only use `ADC_OFFSET state=COMPLETE`. Each channel
+reports mean/min/max in 12-bit ADC counts. Expect unloaded B and C near
+half scale and compare bus counts against a meter. This checks the reset
+gain (10 V/V nominal). Repeat calibration at the final verified gain before
+using amperes. Neither image establishes current polarity or closed-loop
+operation.
+
 ## Optional unloaded test (separate bench firmware)
 
 Only after clean feedback, a shared-bus check and independent confirmation of

@@ -6,8 +6,16 @@ few entities, see [stream.md](stream.md).
 Teleop poses the model from the angles the arm reports (`Pose` in
 `viewer.py`) and logs each joint's load; the sim logs each joint's torque, the
 deflection of servo and series-spring joints, its own extras, the physics time
-per step (`sim`, series `step_ms`) and how many times faster than the clock the physics
-runs (`sim/realtime`; under 1 it falls behind and the arm slows).
+per step including motor control (`sim/step_ms`) and simulated seconds per
+wall second (`sim/realtime`, smoothed). Below 1 the simulated arm moves
+in slow motion even if the input loop keeps up.
+
+At 50 Hz the bus gives physics 15 ms before reading the leader again.
+The budget scales with the selected loop period. A step already running
+finishes. The bus discards excess whole steps and carries fractional time
+forward. `sim/dropped_s` totals the discarded wall time since launch.
+The fixed step size and contact solver stay the same under load.
+
 For the arm, `rod` (series `torque`) is the elbow torque the four rods carry together in
 N·m: Kamino's summed constraint reactions, or the crank torque the Featherstone
 tree applies in their place. Its series `{A-,A+,B-,B+}/force` split it over the rods

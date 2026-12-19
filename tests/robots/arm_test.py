@@ -3,7 +3,7 @@ import json
 import math
 import unittest
 from dataclasses import replace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 
@@ -70,6 +70,34 @@ class JointsTest(unittest.TestCase):
 
 
 class ArmSimTest(unittest.TestCase):
+    def test_live_loads_do_not_solve_or_draw_cables(self):
+        bus = ArmSim(ROBOT, solver="lox")
+        bus.viewer = Mock()
+        bus.send(CENTRE | {"index.pos": 0, "wrist_flex.pos": 20})
+        with (
+            patch.object(bus, "_joint_state", wraps=bus._joint_state) as state,
+            patch.object(arm.bowden, "loop", side_effect=AssertionError),
+            patch.object(arm.tripod, "route", side_effect=AssertionError),
+            patch("rerun.log"),
+        ):
+            bus.step()
+            state.assert_called_once_with()
+            bus._render()
+        values = dict(call.args for call in bus.viewer.log_scalar.call_args_list)
+        for joint in ("index", "wrist_flex"):
+            torque = values["torque/" + joint]
+            actuator = ROBOT.joints[ROBOT.index[joint]].actuator
+            self.assertNotEqual(torque, 0)
+            self.assertAlmostEqual(
+                torque,
+                math.radians(values["deflection/" + joint]) * actuator.stiffness,
+            )
+            self.assertEqual(
+                bus.sync_read("Present_Load")[joint], int(1000 * torque / actuator.peak)
+            )
+            self.assertIn("encoder_deg/" + joint, values)
+            self.assertNotIn("takeup_mm/" + joint, values)
+
     def test_wide_wrist_commands_match_newton(self):
         bus = ArmSim(ROBOT, solver="kinematic")
         for name, limit in (("wrist_flex", 80), ("wrist_deviation", 30)):
@@ -82,7 +110,7 @@ class ArmSimTest(unittest.TestCase):
                 self.assertAlmostEqual(math.degrees(bound.numpy()[j]), target, places=4)
                 bus.send(CENTRE | {name + ".pos": target})
                 bus.pose()
-                signals = bus.scalars()
+                signals = bus.scalars() | bus.tendon_estimates()
                 self.assertAlmostEqual(signals["encoder_deg/" + name], target, places=4)
                 for line in arm.tripod.CHANNELS[::2]:
                     self.assertLess(
@@ -103,9 +131,8 @@ class ArmSimTest(unittest.TestCase):
                 actual = run(bus, 0.25)
                 for key, goal in targets.items():
                     self.assertAlmostEqual(actual[key], goal, delta=1.5, msg=key)
-                self.assertGreater(
-                    bus.scalars()["takeup_mm/index"], bus.scalars()["takeup_mm/thumb"]
-                )
+                lines = bus.tendon_estimates()
+                self.assertGreater(lines["takeup_mm/index"], lines["takeup_mm/thumb"])
 
     def test_guides_move_independently_and_stop(self):
         bus = ArmSim(ROBOT, solver="kinematic", balance_mm=(300, 150))

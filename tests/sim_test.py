@@ -36,7 +36,32 @@ class SimBusTest(unittest.TestCase):
         self.assertIn("deflection/wrist_flex", logged)
         self.assertIn("sim/step_ms", logged)
         self.assertIn("sim/realtime", logged)
+        self.assertIn("sim/dropped_s", logged)
         self.assertNotIn("rod/force", logged)  # the plain SimBus knows no rod
+
+    def test_slow_steps_cannot_build_up_a_backlog_between_samples(self):
+        bus = SimBus(arm.ROBOT, solver="lox")
+        bus.configure_overlays(Settings(50, 95, None))
+        # Pause for 101 ms. Three slow steps use the 15 ms budget.
+        # Carry only 1 ms into the next 21.5 ms interval, enough for 11 steps.
+        times = [0, 0.101, 0.107, 0.113, 0.119, 0.1225] + [0.123] * 11
+        with (
+            mock.patch("robot.sim.time") as clock,
+            mock.patch.object(bus, "graph", None),
+            mock.patch.object(bus, "step") as step,
+            mock.patch.object(bus, "targets", wraps=bus.targets) as samples,
+        ):
+            clock.perf_counter.side_effect = times
+            bus.read()
+            bus.read()
+            self.assertEqual(step.call_count, 3)
+            self.assertAlmostEqual(bus.dropped, 0.094)
+            self.assertAlmostEqual(bus.step_ms, 6)
+            self.assertAlmostEqual(bus.realtime, 0.006 / 0.101)
+            bus.read()
+            self.assertEqual(step.call_count, 14)
+            self.assertEqual(samples.call_count, 3)
+            self.assertAlmostEqual(bus.dropped, 0.094)
 
     def test_arm_plots_only_the_three_motor_torque_magnitudes(self) -> None:
         viewer = mock.Mock()

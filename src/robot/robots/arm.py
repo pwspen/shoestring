@@ -243,47 +243,9 @@ class ArmSim(SimBus):
             self._zone_selection = selection
 
     def _draw_extras(self) -> None:
-        import rerun as rr
-
         from robot.robots.balance_view import draw
 
         q = self.state.joint_q.numpy()
-
-        pitch, side = (float(q[self.dof[k]]) for k in ("wrist_flex", "wrist_deviation"))
-        origin = [self.arm.links["forearm"].length, 0, 0]
-        paths = routing.housings(self.arm, pitch, side)
-        for label, curves in routing.ends(self.arm, pitch, side).items():
-            rr.log(
-                "/model/bodies/forearm/" + label,
-                rr.LineStrips3D(
-                    [curve + origin for curve in curves],
-                    colors=[(253, 211, 70)],
-                    radii=self.arm.tendon.line / 2,
-                ),
-            )
-        opening = [q[self.dof[k]] for k in tripod.DIGITS]
-        links = (
-            np.array(list(routing.couplers(self.arm, opening)))
-            @ bowden.rotation(pitch, side).T
-        )
-        for label, paths_local, diameter, color in (
-            ("couplers", links, self.arm.tripod.link_od, (255, 110, 60)),
-            ("bowden", paths, self.arm.tripod.housing_od, (205, 112, 245)),
-            (
-                "tendons",
-                routing.wrist_lines(self.arm, pitch, side),
-                self.arm.tendon.line,
-                (253, 211, 70),
-            ),
-        ):
-            rr.log(
-                "/model/bodies/forearm/" + label,
-                rr.LineStrips3D(
-                    [np.asarray(line) + origin for line in paths_local],
-                    colors=[color],
-                    radii=diameter / 2,
-                ),
-            )
         self.leader_view.frame(self.time, q)
         if self.workspace_view:
             error = self.workspace_view.frame(
@@ -338,13 +300,17 @@ class ArmSim(SimBus):
         speeds[:3] = JOINT_TO_MOTOR @ qd[:3]
         return speeds
 
-    def _joint_forces(self, motors: np.ndarray, dt: float = 0.0) -> np.ndarray:
+    def _joint_forces(
+        self,
+        motors: np.ndarray,
+        dt: float = 0.0,
+        state: tuple[np.ndarray, np.ndarray] | None = None,
+    ) -> np.ndarray:
         """Every hinge's torque: the motors, the gravity springs, the rod drive."""
-        q = self.state.joint_q.numpy()
-        tau = super()._joint_forces(motors, dt)
+        q, qd = state or self._joint_state()
+        tau = super()._joint_forces(motors, dt, state)
         lift, elbow = self.dof["shoulder_lift"], self.dof["elbow_flex"]
         elevation, angle = self._angles(q)
-        qd = self.state.joint_qd.numpy()
         lift_speed, crank_speed = self._angles(qd)
         if dt:
             if self.auto_balance:
@@ -409,9 +375,9 @@ class ArmSim(SimBus):
         q = self.state.joint_q.numpy()
         return self.arm.drive.arms(float(q[self.dof["elbow_flex"]]))
 
-    def scalars(self) -> dict[str, float]:
+    def tendon_estimates(self) -> dict[str, float]:
+        """On-demand cable routing and unloaded tensions, outside the live loop."""
         q = self.state.joint_q.numpy()
-        lift, crank = self._angles(q)
 
         # Solver limits can overshoot slightly. Estimate take-up within travel.
         def travel_angle(name: str) -> float:
@@ -438,9 +404,6 @@ class ArmSim(SimBus):
             f"unloaded_N/{name}": float(v)
             for name, v in zip(tripod.CHANNELS[::2], forces, strict=True)
         }
-        # Actual joint angles remain independent of estimated payout and friction.
-        for name in ("wrist_flex", "wrist_deviation", *tripod.DIGITS):
-            values[f"encoder_deg/{name}"] = math.degrees(float(q[self.dof[name]]))
         closing = routing.closing(self.arm, routing.angles(self.arm, pitch, side))
         # Spool estimate relative to the open, neutral hand at nominal
         # pretension, including idler travel. No payload or cord stretch.
@@ -454,6 +417,15 @@ class ArmSim(SimBus):
         for name, radius, pull in zip(tripod.DIGITS, radii, closing, strict=True):
             values[f"bend_mm/{name}"] = float(radius * 1000)
             values[f"closing_upstream_N/{name}"] = float(pull)
+        return values
+
+    def scalars(self) -> dict[str, float]:
+        q = self.state.joint_q.numpy()
+        lift, crank = self._angles(q)
+        values = {
+            f"encoder_deg/{name}": math.degrees(float(q[self.dof[name]]))
+            for name in ("wrist_flex", "wrist_deviation", *tripod.DIGITS)
+        }
         _, hold = self.inertia.dynamics(self.state.body_q.numpy())
         for name, slide, angle, ideal in (
             ("lift", self.lift_slide, lift, hold[1]),

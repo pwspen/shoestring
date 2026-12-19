@@ -15,9 +15,13 @@ rerun. Below 1 the physics falls behind the clock.
 The [six-line wrist and hand](../../../hardware/bank.md#six-line-wrist-and-hand)
 use five independent joint drives with estimated STS3215 speed, torque
 and series stiffness. The five `encoder_deg` readings
-use actual simulated angles, including overshoot. For the estimates below,
-the solver projects poses into the tapered ±80° pitch and ±30° deviation
-envelope and clips finger travel.
+use actual simulated angles, including overshoot. The live view shows joint
+torque and deflection. Newton treats the [removable hand](../../../hardware/tool.md)
+as rigid at the unloaded TPU shape.
+
+For cable analysis, call `ArmSim.tendon_estimates()` on a posed simulator.
+This runs only on request, outside control and drawing. It projects poses
+into the tapered ±80° pitch and ±30° deviation envelope and clips finger travel.
 
 - `takeup_mm` is geometric shortening from neutral with fingers open.
   `drum_mm` adds estimated spring motion relative to nominal pretension
@@ -26,11 +30,10 @@ envelope and clips finger travel.
   pose-dependent preload needed to retain tilt authority.
   `closing_upstream_N` estimates finger tension at the bank during closure
   against the opening spring alone. `bend_mm` gives the housing bend radius.
-- Rerun draws bare runs in yellow, Bowden loops in purple and releases in orange.
-  Newton treats the [removable hand](../../../hardware/tool.md) as rigid
-  at the unloaded TPU shape. The bank is the only tension sensing location.
-  The [routing model](../../../hardware/wide-wrist.md) omits cable dynamics,
-  friction reversal and contact loads. These signals do not measure grip force.
+
+The bank is the only tension sensing location.
+The [routing model](../../../hardware/wide-wrist.md) omits cable dynamics,
+friction reversal and contact loads. These signals do not measure grip force.
 
 ## Connecting one arm
 

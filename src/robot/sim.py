@@ -11,7 +11,7 @@ if given, gets the bodies and each joint's torque and deflection every frame.
 
 Solvers: `featherstone` steps a tree; `kamino` keeps closed loops and solves
 them with Kamino's PADMM backend, exact but far slower than real time; `lox`
-is Kamino's LOX backend at 2 ms steps, which keeps real time on a GPU; and
+is Kamino's LOX backend at 2 ms steps; and
 `kinematic` skips the dynamics and poses the joints at their goals.
 
 With a playground (robot.play), its props are built into the model and
@@ -48,7 +48,7 @@ DT = 1e-3  # physics step
 # Ten LOX steps fit one 50 Hz control cycle.
 # Featherstone's penalty limit springs need the shorter step.
 STEPS = {"lox": 2e-3}
-MAX_LAG = 0.1  # seconds of wall clock caught up per read, so a pause doesn't spiral
+PHYSICS_SHARE = 0.75  # reserve a quarter of each cycle for input and rendering
 KP, KD = 60.0, 3.0  # a torque motor's driver position loop, N·m/rad and N·m·s/rad (est)
 # Raw register values the dashboard reads slowly, as the STS3215 reports them.
 CONSTANT = {
@@ -163,6 +163,11 @@ class SimBus:
         self.step_ms = 0.0  # physics time per step, smoothed
         self.time = 0.0
         self._clock: float | None = None
+        self._period = 1 / 50
+        self._remainder = 0.0
+        self.dropped = 0.0
+        self.realtime = 1.0
+        self._wall_window = 0.0
         # Reads and physics steps per second of wall clock.
         self.reads, self.steps = Rate(), Rate()
         self.viewer, self.targets = viewer, targets or sweep(robot)
@@ -174,9 +179,14 @@ class SimBus:
         n = len(self.goal)
         return KP * (self.goal - q[:n]) - KD * spin[:n]
 
-    def _motors(self, dt: float) -> np.ndarray:
+    def _joint_state(self) -> tuple[np.ndarray, np.ndarray]:
+        return self.state.joint_q.numpy(), self.state.joint_qd.numpy()
+
+    def _motors(
+        self, dt: float, state: tuple[np.ndarray, np.ndarray] | None = None
+    ) -> np.ndarray:
         """Each actuator's torque at its joint, in joint space."""
-        q, qd = self.state.joint_q.numpy(), self.state.joint_qd.numpy()
+        q, qd = state or self._joint_state()
         spin = self._motor_speeds(qd)
         request = self._torque_request(q, spin)
         tau = np.zeros_like(self.goal)
@@ -205,7 +215,12 @@ class SimBus:
         """How fast each motor turns, in its joint's radians per second."""
         return qd[: len(self.goal)]
 
-    def _joint_forces(self, motors: np.ndarray, dt: float = 0.0) -> np.ndarray:
+    def _joint_forces(
+        self,
+        motors: np.ndarray,
+        dt: float = 0.0,
+        state: tuple[np.ndarray, np.ndarray] | None = None,
+    ) -> np.ndarray:
         """Every hinge's torque; a subclass adds what isn't a motor."""
         tau = np.zeros(self.model.joint_dof_count)
         tau[: len(motors)] = motors
@@ -239,8 +254,10 @@ class SimBus:
             self.pose()
             self.time += dt
             return
-        self.torque = self._motors(dt)
-        forces = self._joint_forces(self.torque, dt)
+        # One pair of device reads for the motor controller and linkage together.
+        state = self._joint_state()
+        self.torque = self._motors(dt, state)
+        forces = self._joint_forces(self.torque, dt, state)
         self.control.joint_f.assign(forces.astype(np.float32))
         if self.graph:
             assert dt == self.dt, "the captured step has a fixed dt"
@@ -258,23 +275,39 @@ class SimBus:
         """Catch the physics up with the wall clock, then report like a bus."""
         now = time.perf_counter()
         self.reads.tick(now)
-        if self.kinematic:  # one pose per read, however long since the last
-            self.step(now - (self._clock or now))
-            self._clock = now
+        elapsed = now - self._clock if self._clock is not None else 0.0
+        self._clock = now
+        if self.kinematic:
+            self.step(elapsed)
             self.step_ms = (time.perf_counter() - now) * 1000
             return self._report()
-        self._clock = max(self._clock or now, now - MAX_LAG)
+
+        # Never spend the next several reads catching up on an old command.
+        # Keep fractional steps, but discard whole steps that miss the budget.
+        due = self._remainder + elapsed
+        count = int(due / self.dt)
+        self._remainder = due - count * self.dt
+        deadline = now + PHYSICS_SHARE * self._period
         steps = 0
-        while self._clock + self.dt <= now:
+        while steps < count:
             self.step()
-            self._clock += self.dt
             steps += 1
-        self.steps.tick(now, steps)
-        if steps:
             if self.graph:
                 wp.synchronize_device(self.device)
-            ms = (time.perf_counter() - now) * 1000 / steps
+            end = time.perf_counter()
+            if end >= deadline:
+                break
+        self.steps.tick(now, steps)
+        self.dropped += (count - steps) * self.dt
+        if steps:
+            ms = (end - now) * 1000 / steps
             self.step_ms = 0.9 * self.step_ms + 0.1 * ms if self.step_ms else ms
+        if elapsed:
+            # Weight by wall time so a short read cannot hide a long stall.
+            self._wall_window = 0.9 * self._wall_window + elapsed
+            self.realtime += (
+                steps * self.dt - self.realtime * elapsed
+            ) / self._wall_window
         return self._report()
 
     def _report(self) -> tuple[dict[str, float], dict[str, float]]:
@@ -293,7 +326,7 @@ class SimBus:
 
     def sync_read(self, data_name: str, *, normalize: bool = True) -> dict[str, Any]:
         """STS3215-style raw registers; load is ‰ of peak, the limit continuous."""
-        qd = self.state.joint_qd.numpy()
+        qd = self.state.joint_qd.numpy() if data_name == "Present_Velocity" else None
         values: dict[str, Any] = {}
         for i, joint in enumerate(self.joints):
             a = joint.actuator
@@ -303,7 +336,7 @@ class SimBus:
                 "Present_Load": load,
                 "Present_Current": abs(load) // 2,
                 "Present_Temperature": 35,
-                "Present_Velocity": int(qd[i] * a.counts),
+                "Present_Velocity": int(qd[i] * a.counts) if qd is not None else 0,
                 "Torque_Limit": limit,
                 "Max_Torque_Limit": limit,
                 "Status": 32 if abs(load) >= limit else 0,  # saturated
@@ -311,6 +344,7 @@ class SimBus:
         return values
 
     def configure_overlays(self, settings: Settings) -> None:
+        self._period = 1 / settings.fps
         self.overlays.configure(settings)
 
     def _play(self) -> None:
@@ -348,8 +382,8 @@ class SimBus:
             self.viewer.log_scalar(name, value)
         self.viewer.log_scalar("sim/step_ms", self.step_ms)
         self.viewer.log_scalar("rate/control", self.reads.hz)
-        if not self.kinematic:  # how many times faster than the clock physics runs
+        if not self.kinematic:
             self.viewer.log_scalar("rate/physics", self.steps.hz)
-            realtime = self.dt * 1000 / self.step_ms if self.step_ms else 0.0
-            self.viewer.log_scalar("sim/realtime", realtime)
+            self.viewer.log_scalar("sim/realtime", self.realtime)
+            self.viewer.log_scalar("sim/dropped_s", self.dropped)
         self.viewer.end_frame()

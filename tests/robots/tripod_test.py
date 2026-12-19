@@ -29,6 +29,7 @@ class TripodSimTest(unittest.TestCase):
             self.assertAlmostEqual(
                 lines["encoder_deg/" + joint], values[joint + ".pos"], places=4
             )
+        lines = bus.tendon_estimates()
         self.assertGreater(lines["closing_upstream_N/index"], 0)
         self.assertGreater(lines["drum_mm/index"], lines["takeup_mm/index"])
         self.assertEqual(sum(k.startswith("drum_mm/") for k in lines), 6)

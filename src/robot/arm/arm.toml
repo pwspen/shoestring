@@ -368,10 +368,24 @@ tip = 0.0165 # key end at relaxed stop
 stop_height = 0.035 # relaxed cross pin
 slot_play = 0.00055 # per side, leave the flats to resist rotation
 magnet = [0.005, 0.004] # trial axial disc
-connector = [0.016, 0.014, 0.012] # reserved plug and cable exit
+connector = [0.016, 0.014, 0.012] # back plug width, height and projection
 friction = 0.15 # sensitivity only
 offset = 0.001 # lateral error in spring reaction
 tension = 60 # N, single-line load screen
+
+[bank.cradle] # Trial PETG fits and tool envelopes, verify on one station
+floor = 0.005
+wall = 0.002
+fit = 0.0002 # per face
+rim = 0.0085 # socket depth
+drum_gap = 0.0011 # lip to socket
+anchor = [0.034, -0.016, 0.032] # plate bolt X, Y and head seat Z
+boss = 0.0086 # square clamp bolt pillars
+cap = 0.005
+roof = 0.0035 # printed material above captive nut
+slot_fit = 0.00015 # per face
+driver = 0.006 # diameter
+socket = 0.009 # plate nut driver OD
 
 [bank.mount] # Laser-cut through profiles and printed collar
 sheet = "al6061_5mm"

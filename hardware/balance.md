@@ -155,8 +155,8 @@ and frictionless pulleys. Values below include the mid-stroke actuator bank.
 | Modeled pull, N | 90.2–247.9 | 23.7–149.7 |
 | Peak raising thrust, N | 88 | 83 |
 | Peak motor torque at 50% efficiency, N·m | 0.224 | 0.211 |
-| Peak unloaded error at datum, N·m | 2.793 | 1.021 |
-| Best fit at maximum height relative to gravity | 84% | 172% |
+| Peak unloaded error at datum, N·m | 3.314 | 1.152 |
+| Best fit at maximum height relative to gravity | 81% | 161% |
 
 The lift spring would apply too much initial force at the crank's short
 setting. The crank spring cannot supply the lift load. Two parallel
@@ -165,11 +165,11 @@ the earlier 1.005 N/mm target but give only 214 N combined catalog capacity
 and need a spreader for two Ø22 bodies. Separate single springs keep the
 anchors in their existing lanes. See the [crank study](../BENCHMARK.md#crank-spring-sizing)
 for adjustment under load. The nominal crank offers 1.42–2.43 N·m with
-the forearm horizontal. Empty demand there is 0.67 N·m with the
-bank counterweight. The crank gravity phase has shifted to 69.50° while
+the forearm horizontal. Empty demand there is 0.55 N·m with the
+bank counterweight. The crank gravity phase has shifted to 73.60° while
 the eye stays at 39.86°. At maximum height, crank assistance differs from
-the 172% scale fit by up to 1.63 N·m and from gravity by up to 2.23 N·m.
-Horizontal lift needs 13.07 N·m and receives at most 11.29 N·m from the
+the 161% scale fit by up to 1.74 N·m and from gravity by up to 2.27 N·m.
+Horizontal lift needs 13.60 N·m and receives at most 11.29 N·m from the
 spring. Guide travel alone cannot balance
 the empty arm. Revisit spring sizing and eye geometry before fabrication.
 

@@ -2,7 +2,7 @@
 
 **Hold fabrication and ordering.** The six fixed servos, moving return
 pulleys and common sensor board are part of the rolling forearm. Edit
-`[bank]`, `[bank.guide]` and `[bank.mount]` in `src/robot/arm/arm.toml`.
+`[bank]`, `[bank.guide]`, `[bank.cradle]` and `[bank.mount]` in `src/robot/arm/arm.toml`.
 Run `uv run main cad` to generate the arm and check the installed guides.
 Station 1 is on +Z. The plate underside is 90 mm behind the elbow and
 defines Z = 0 in the local dimensions below. Positive local Z is aft.
@@ -15,22 +15,26 @@ friction. The plungers stay at mid travel for dynamics. Hall feedback
 and guide friction are outside the joint controller. Disable the bank only
 for a bare-arm calculation or a different wrist.
 
-The installed hardware occupies Ø159 × 127 mm including radial reserve.
-Its estimated 860 g includes 150 g for wiring and unfinished interfaces.
-The centre is 124.3 mm aft of the elbow. At 90° lift and fold it adds
-0.34548 kg·m² of shoulder inertia. The printed split clamp sits outside
+The installed hardware occupies Ø167 × 127 mm including radial reserve.
+Its estimated 963 g includes 150 g for wiring and unfinished interfaces.
+The centre is 123.4 mm aft of the elbow. At 90° lift and fold it adds
+0.38672 kg·m² of shoulder inertia. The printed split clamp sits outside
 the [roll tube](roll.md), leaving a Ø34 mm passage up to the
 [forkless wrist cap](wide-wrist.md#assembly-concept).
 
 ## Inspect the guides
 
 `build/arm.json` is the complete Standard arm. The grey blocks at the
-servo ends reserve connector space. Under `build/forearm/`, use
+centres of the rear faces reserve connector space. Under `build/forearm/`,
+open `cartridge.json` to inspect a single station on the plate. Purple
+cylinders show the tool approaches. Use
 `sensing.json` in a fresh SolidCraft tab for a section through the
 magnet at alignment and a view of the PCB underside. `build/sheet/HOLD_forearm_plate.dxf` and
 `build/forearm/ring.dxf` show the flat plate and PCB outline. The STL files are
-millimetre fit samples. Use `Plunger.stl` and `Saddle.stl` together to
-test play, print shrinkage, stiction and wear. Check `fit.md` for the
+millimetre fit samples. The three structural prints per station are
+`Saddle.stl` (socket and guide), `Servo_clamp.stl` (cap) and `Plunger.stl`
+(moving rail with fork). The rotating idler and winder are separate.
+Test case fit, guide play, print shrinkage, stiction and wear. Check `fit.md` for the
 load estimates and installation gaps.
 
 ## Six-line wrist and hand
@@ -65,11 +69,21 @@ Only the separate `--rear` comparison retains them.
 
 ## Mechanical arrangement
 
-The Ø95 × 5 aluminium plate has a centre opening and twelve M3 through
-holes. Laser cut all custom metal profiles. Each pair of M3 screws through
-the collar and plate secures a printed tower with an integral servo shelf.
-Two trial polymer straps retain each case. Check actual case and connector
-dimensions, cable bends, strap locks, pilot walls and shelf stiffness.
+The Ø95 × 5 aluminium plate has a centre opening and eighteen M3 through
+holes. Laser cut all custom metal profiles. Two M3 × 16 screws through
+the collar and plate engage each guide. A third M3 × 35 bolt passes
+down through the printed gusset and plate to a plain nut below. The
+8.6 mm wide web rises 27 mm from the plate into the guide and slopes
+down to the inner clamp boss. The socket floor bears directly on the
+plate where they overlap.
+
+The rectangular pocket measures 25.1 × 35.4 mm, 8.5 deep with 2 mm
+walls and a 5 mm floor. Allow 0.20 per face for a close sliding fit.
+The cap supplies the clamping force. The shaft-side wall clears the
+drum lip by 1.1 mm with the assumed 3.3 mm horn spacing. The plug
+reservation is 16 wide × 14 high, projecting 12 from the centre of the
+face opposite the shaft. Measure the case, ears, horn stack and plugged
+lead before printing a set. The servo model is a rectangular envelope.
 
 The spindle sits 51 mm from the bank axis. A 2 mm line runs from the
 inboard drum tangent up to a Ø24 pitch pulley at radius 26.5 and returns
@@ -103,7 +117,15 @@ load and life before loading. Clearance to solid gives no working rating.
 
 ## Ring and assembly sequence
 
-1. Fit the six towers to the plate. Check coplanarity and centre distances.
+1. Slide plain M3 nuts into the two opposing slots in each holder
+   before mounting. Each slot is 5.8 wide by 2.7 high. Hold the nuts
+   in place until the screws engage. Fit each holder to the plate,
+   tightening the through-bolt with a Ø6 driver and Ø9 nut socket.
+   Check coplanarity and centre distances. Seat the servo from above
+   before attaching the drum. Secure the 5 mm cap with two M3 × 50
+   screws, tightening evenly. Check for case distortion, clamp flex,
+   captive nut breakout, thread engagement and guide drag under preload.
+   Install the plug from behind and check the wire bend through roll.
    Lower the populated Ø72.6 × 1.6 board over the Ø16.3 printed spring seats
    with the six chips facing the plate. Each Ø17.1 window has 0.40 radial
    clearance. The Ø34.6 ID leaves only 0.65 of board between each opening
@@ -167,6 +189,10 @@ allowance over physical parts by mass. Its cylinders differ slightly
 from the polygonal mass model. The 2.5 mm radial allowance on each side
 excludes unmodeled lead loops. Check leads separately.
 
+For rod clearance, each body contributes its full swept radius from
+its nearest axial position aft. The plug sets the largest radius,
+starting 25.6 mm behind the plate underside. The sampled rod gap is
+2.73 mm before tolerances, flex and wiring. Verify on the assembly.
 The swept radius bounds all roll angles. The arm screens sample fold and
 balance positions. Independent stations use swept solids at every relative
 azimuth. Check same-station interference at both stops and halfway. At both
@@ -199,7 +225,7 @@ Real contact spacing can be smaller. At the stops, position cannot resolve furth
   directions, particularly as the line climbs off the drum.
 - Check the nominal Ø5 axle in double shear and bending, the 625 bearing
   (catalog static rating 670 N), ear bearing stress, tower fasteners and
-  the cantilevered shelf. The load table assumes a centred point load,
+  the socket and gusset under servo torque. The load table assumes a centred point load,
   excludes shocks and provides no allowable stress for the print.
 - Calibrate over the full stroke with the spring and cross pin installed,
   then repeat with all six magnets present and servos powered. The pin

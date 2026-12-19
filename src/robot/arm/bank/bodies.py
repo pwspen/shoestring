@@ -3,6 +3,7 @@
 import math
 from dataclasses import dataclass, field
 
+from manifold3d import CrossSection
 from manifold3d import Manifold as M
 
 from robot.arm import catalog
@@ -61,6 +62,32 @@ class Body:
         return self.add(
             m, "cylinder", label, cut, base=base, radius=r, height=h, axis=axis
         )
+
+    def prism(self, points, start, depth, label, *, yz=False, cut=False):
+        """Extrude an XY profile or a YZ gusset along its positive normal."""
+        shape = CrossSection(points).extrude(depth)
+        if yz:
+            shape = shape.transform(((0, 0, 1, start), (1, 0, 0, 0), (0, 1, 0, 0)))
+        else:
+            shape = shape.translate((0, 0, start))
+        sketch = f"{self.name} {label} outline"
+        self.add(shape, "extrude", label, cut, sketch=sketch, distance=depth)
+        feature = self.steps.pop()
+        self.steps.append(
+            {
+                "command": "sketch.create",
+                "params": {
+                    "name": sketch,
+                    "plane": "YZ" if yz else "XY",
+                    "offset": start,
+                },
+            }
+        )
+        for a, b in zip(points, points[1:] + points[:1]):
+            self.steps.append({"command": "sketch.line", "params": {"points": [a, b]}})
+        self.steps.append({"command": "sketch.finish", "params": {}})
+        self.steps.append(feature)
+        return self
 
     def index(self, angle):
         self.solid = self.solid.rotate((0, 0, angle))

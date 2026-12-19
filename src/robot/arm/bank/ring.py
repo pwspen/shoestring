@@ -155,6 +155,8 @@ class Ring:
             .rotate((0, 90, 0))
             .translate((0, 0, m.guide.stop_height * 1000 - travel))
         )
+        installed = {p.name for p in m.saddle(self.layout)} - {"PCB_bolt", "Hall"}
+        installed.add("Winder")
         for i in range(6):
             l = self.layout.channel(i)
             for p in m.station(l, travel, 0):
@@ -162,15 +164,7 @@ class Ring:
                     continue
                 shape = p.solid.rotate((0, 0, i * l.step))
                 clear(pin, shape, "stop pin entry / " + p.name)
-                if p.name in {
-                    "Saddle",
-                    "Connector",
-                    "STS3215",
-                    "Spindle",
-                    "Winder",
-                    "Strap_A",
-                    "Strap_B",
-                }:
+                if p.name in installed:
                     clear(board, shape, "board entry / " + p.name)
                     clear(chip, shape, "Hall entry / " + p.name)
                     clear(driver, shape, "driver / " + p.name)

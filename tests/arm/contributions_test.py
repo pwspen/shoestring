@@ -21,10 +21,10 @@ class ContributionsTest(unittest.TestCase):
                     sum("STS3215" in r["part"] for r in bank), arm.bank.count
                 )
                 self.assertAlmostEqual(
-                    sum(r["grams"] for r in bank), 860.24, delta=0.01
+                    sum(r["grams"] for r in bank), 963.39, delta=0.01
                 )
                 self.assertAlmostEqual(
-                    sum(r["Bent"][1] for r in bank), 0.345480, delta=1e-6
+                    sum(r["Bent"][1] for r in bank), 0.386720, delta=1e-6
                 )
             else:
                 self.assertFalse(bank)

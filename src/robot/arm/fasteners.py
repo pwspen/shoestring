@@ -48,7 +48,20 @@ def study_items(arm: Arm) -> list[Fastener]:
         Fastener(
             f"Ø{bank.axle:g} × {PIN_LENGTH} axle", counts["Axle"], "idler pulleys"
         ),
-        Fastener("Polymer strap", counts["Strap_A"] + counts["Strap_B"], "servo cases"),
+        hubs.bolt_item(
+            "m3", bank.cradle.anchor_length / MM, counts["Anchor_bolt"], "servo anchors"
+        ),
+        hubs.bolt_item(
+            "m3",
+            bank.cradle.length / MM,
+            counts["Clamp_bolt_0"] + counts["Clamp_bolt_1"],
+            "servo clamps",
+        ),
+        Fastener(
+            "M3 plain hex nut",
+            counts["Anchor_nut"] + counts["Clamp_nut_0"] + counts["Clamp_nut_1"],
+            "servo anchors and clamps",
+        ),
         Fastener(
             f"Ø{band.bore * MM:g} ID × {band.thickness * MM:g} wide swage band",
             counts["Clamp_band"],
@@ -240,7 +253,7 @@ def report(arm: Arm) -> str:
                 else "- Roll bearing capture, jackshaft carrier, pulley and spring attachment."
             ),
             "- The stock universal joint, shafts and hubs are trial envelopes. Omit them from orders pending the checks in hardware/wide-wrist.md.",
-            "- Drum attachment, strap locks, idler and pin retention, wrist and finger shaft retention, sensor mounts and tendon ends.",
+            "- Drum attachment, servo fit and nut retention, idler and pin retention, wrist and finger shaft retention, sensor mounts and tendon ends.",
             "",
             (
                 "HOLD shoulder preload until thread strength and tube crush are verified. "

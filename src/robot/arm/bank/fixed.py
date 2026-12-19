@@ -8,7 +8,8 @@ import numpy as np
 from robot.arm import catalog
 from robot.arm.bank import base, inertia, ring
 from robot.arm.bank.bodies import ACCENT, FRAME, METAL, Body, screw
-from robot.arm.bank.cartridge import DARK, LINE, MAGNET, X, Y, wheel, winding
+from robot.arm.bank.cartridge import LINE, MAGNET, X, Y, wheel, winding
+from robot.arm.bank.cradle import Cradle
 from robot.arm.bank.layout import Layout
 from robot.arm.bank.mount import BankModel
 from robot.arm.spec import SpecError
@@ -17,11 +18,10 @@ BRIDGE = 18  # axle to spring face
 EAR = 4
 PIN_LENGTH = 16  # common axle and cross pin span
 SLOT = 4  # transverse stop pin diameter
-CASE_Z = 10
 GUIDE = 17  # width across square tower
 PIN_SPAN = 6 + EAR  # centre distance of axle supports
 OMITTED = {"Connector", "Wrap"}
-PRINTED = {"Saddle", "Plunger", "Strap_A", "Strap_B"}
+PRINTED = {"Saddle", "Plunger", "Servo_clamp"}
 
 
 class Fixed(BankModel):
@@ -34,7 +34,8 @@ class Fixed(BankModel):
         self.travel = s.travel * 1000
         self.x = l.exit + l.idler
         self.spindle = l.spindle
-        self.drum_z = CASE_Z + l.servo.shaft_from_end * 1000
+        self.cradle = Cradle(l)
+        self.drum_z = self.cradle.floor + l.servo.shaft_from_end * 1000
         self.height = s.axle_height * 1000
         self.spring = spring = catalog.load().idler_spring
         self.seat = self.height - BRIDGE - (spring.free - s.preload) * 1000
@@ -104,7 +105,7 @@ class Fixed(BankModel):
         return [
             p
             for p in [*self.fixed, *self.stations[0]]
-            if p.name in {"Saddle", "Plunger", "Tube_clamp", "Idler"}
+            if p.name in PRINTED | {"Tube_clamp", "Idler"}
         ]
 
     @cached_property
@@ -163,7 +164,7 @@ class Fixed(BankModel):
         )
 
     def saddle(self, l):
-        """Each printed saddle uses two existing clamp screws. Strap loops clear the plate."""
+        """Shared guide and socket, with two collar screws and one plate anchor."""
         x = self.x
         z = l.plate_top
         half = GUIDE / 2
@@ -199,52 +200,7 @@ class Fixed(BankModel):
             )
         yield from self.ring.station()
 
-        length, width, depth = l.body
-        left = self.spindle - width / 2
-        end = -l.face - depth
-        floor = CASE_Z - 3.5
-        # Extend the ledge into the tower at the spindle end.
-        a.box(
-            (x + half - 1, -14.5, floor),
-            (left + width - x - half + 1, 8, CASE_Z - floor),
-            "bridge",
-        )
-        a.box(
-            (x + 3, -14.5, z),
-            (left - x - 3, 14.5 - l.face, self.drum_z - z),
-            "inboard rib",
-        )
-        a.box((left, end, floor), (width, depth, CASE_Z - floor), "bed")
-        for i, y in enumerate((end - 1.8, -l.face)):
-            a.box(
-                (left + 2, y, floor),
-                (width - 4, 1.8 if i == 0 else 1, 10),
-                f"end lip {i}",
-            )
-        yield a
-        yield Body("STS3215", DARK).box((left, end, CASE_Z), (width, depth, length))
-        plug = tuple(v * 1000 for v in self.guide.connector)
-        yield Body("Connector", "#788591").box(
-            (self.spindle - plug[0] / 2, end + 8, CASE_Z + length), plug
-        )
-        for name, y in (("A", end + 3), ("B", -l.face - 12)):
-            yield (
-                Body("Strap_" + name, "#398981")
-                .box(
-                    (left - 1, y, floor - 1),
-                    (width + 2, 4, length + CASE_Z - floor + 2),
-                )
-                .box(
-                    (left, y - 1, floor),
-                    (width, 6, length + CASE_Z - floor),
-                    "case",
-                    cut=True,
-                )
-            )
-        horn = l.servo.horn
-        yield Body("Spindle", METAL).pin(
-            (self.spindle, -l.face, self.drum_z), horn.diameter * 500, l.face, axis=Y
-        )
+        yield from self.cradle.build(a)
 
     def tip(self, travel):
         return self.guide.tip * 1000 - travel

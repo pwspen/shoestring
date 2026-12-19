@@ -16,10 +16,12 @@ def variant(**kwargs):
 
 
 class BankTest(unittest.TestCase):
-    def test_two_through_screws_per_station(self):
+    def test_three_plate_holes_per_station(self):
         model = ARM.bank_model
         plate = base.plate(model.layout)
-        self.assertEqual([h.note for h in plate.holes], ["outlet"] + ["m3"] * 12)
+        self.assertEqual(
+            [h.note for h in plate.holes], ["outlet"] + ["m3", "m3", "anchor"] * 6
+        )
         self.assertAlmostEqual(
             model.fixed[0].solid.volume(), plate.area * plate.thickness * 1e9, delta=110
         )
@@ -68,18 +70,18 @@ class BankTest(unittest.TestCase):
         gaps = clearance.sweep(ARM)
         # The cradle web is two 688s thick, 2 mm less than the old 626 pair.
         self.assertAlmostEqual(gaps["bank to fork axial"], 4.200, places=3)
-        self.assertGreater(gaps["rod to bank"], 3.8)
+        self.assertGreater(gaps["rod to bank"], 2.5)
         pack = clearance.RearPack.configured(ARM)
-        cylinder = replace(pack, taper=None)
+        cylinder = replace(pack, steps=())
         self.assertAlmostEqual(
-            clearance.sweep(ARM, pack=cylinder)["rod to bank"], 1.28, places=2
+            clearance.sweep(ARM, pack=cylinder)["rod to bank"], -16.18, places=2
         )
-        self.assertAlmostEqual(gaps["rod to bank"], 4.97, places=2)
+        self.assertAlmostEqual(gaps["rod to bank"], 2.73, places=2)
         bands = list(pack.sections())
         self.assertAlmostEqual(sum(s.length for s in bands), pack.length)
         self.assertLess(bands[0].radius, 0.073)
         self.assertEqual(bands[-1].radius, pack.radius)
-        oversized = replace(pack, radius=0.115, taper=None)
+        oversized = replace(pack, radius=0.115, steps=())
         self.assertLess(clearance.sweep(ARM, pack=oversized)["rod to bank"], 0)
         self.assertNotIn("rod to bank", clearance.sweep(variant(enabled=False)))
         self.assertLess(
@@ -131,7 +133,7 @@ class BankTest(unittest.TestCase):
             (tube ^ low.translate(ARM.links["upper_arm"].end)).volume(), 1e-7
         )
         result = inertia.estimate(model)
-        self.assertAlmostEqual(result.mass, 0.86024, delta=0.00001)
+        self.assertAlmostEqual(result.mass, 0.96339, delta=0.00001)
         high = result.added(ARM, 90, 90)
         low = result.added(ARM, 90, 90, below=True)
         self.assertAlmostEqual(high[2], low[2], delta=0.0001)
@@ -148,9 +150,9 @@ class BankTest(unittest.TestCase):
         loaded = metrics.Assembly(ARM)
         bare = metrics.Assembly(variant(enabled=False))
         bank = inertia.estimate(ARM.bank_model)
-        np.testing.assert_allclose(bank.center, [-0.124297, 0, 0], atol=1e-6)
+        np.testing.assert_allclose(bank.center, [-0.123382, 0, 0], atol=1e-6)
         np.testing.assert_allclose(
-            bank.tensor, np.diag([0.00186744, 0.00151391, 0.00151395]), atol=1e-7
+            bank.tensor, np.diag([0.00221878, 0.00172750, 0.00172754]), atol=1e-7
         )
         for field in ("moving", "total", "swing", "distal"):
             self.assertAlmostEqual(

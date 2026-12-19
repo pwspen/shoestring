@@ -22,10 +22,17 @@ def plate(l):
     c = catalog.load()
     stock = c.sheets[m.sheet]
     holes = [Hole((0, 0), m.outlet, note="outlet")]
+    anchor = tuple(v * 1000 for v in l.bank.cradle.anchor[:2])
     for i in range(l.bank.count):
-        for point in feet(l):
+        for point in (*feet(l), anchor):
             x, y, _ = spin((*point, 0), l.step * i)
-            holes.append(Hole((x / 1000, y / 1000), c.bolts["m3"].clearance, note="m3"))
+            holes.append(
+                Hole(
+                    (x / 1000, y / 1000),
+                    c.bolts["m3"].clearance,
+                    note="anchor" if point == anchor else "m3",
+                )
+            )
     if (
         min(m.diameter / 2 - math.hypot(*h.at) - h.diameter / 2 for h in holes)
         < stock.min_edge

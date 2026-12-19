@@ -45,6 +45,7 @@ class BankModel:
             label = {
                 "Nose": "laser-cut aluminium",
                 "Saddle": "printed PETG",
+                "Servo_clamp": "printed PETG",
                 "Plunger": "printed PETG",
                 "Tube_clamp": "printed PETG",
             }.get(part.name, part.color)

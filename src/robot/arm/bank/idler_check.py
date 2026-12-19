@@ -136,18 +136,9 @@ def tracking(m, l, t, walk, solids):
             (m.x - 16, 1.4 if side > 0 else -3.4, m.height - t - 16)
         )
         clear(path, solids["Idler"] ^ cheek, "line / rim")
-    for name in (
-        "Saddle",
-        "Plunger",
-        "Spring",
-        "STS3215",
-        "Strap_A",
-        "Strap_B",
-        "Hall",
-        "PCB_bolt",
-        "Connector",
-    ):
-        clear(path, solids[name], "line / " + name)
+    for name, solid in solids.items():
+        if name not in {"Winder", "Idler", "Tendon", "Outlet", "Wrap"}:
+            clear(path, solid, "line / " + name)
     return path, drum
 
 
@@ -193,27 +184,30 @@ def check_tracking(m):
 def swept_pack(m):
     """Bound both stroke limits and all drum sizes for a full roll."""
     l = m.layout
-    points = np.vstack(
-        [
-            p.solid.to_mesh().vert_properties[:, :3]
-            for t in (0, m.travel)
-            for channel in channels(m)
-            for p in [*m.fixed, *m.station(channel, t, 0)]
-        ]
-    )
-    # Rotation preserves radii. Circumscribe all hardware, including plugs.
-    low, high = points[:, 2].min(), points[:, 2].max()
-    radii = np.linalg.norm(points[:, :2], axis=1)
-    radius = math.ceil(radii.max())
-    # Bound the smaller clamp end separately for the rod sweep. The maximum
-    # of radius minus a linear taper over a triangle occurs at a vertex.
-    slope = (radius - l.bank.mount.clamp[1] * 500) / (l.plate_top - low)
-    intercept = math.ceil(max(radii - slope * (points[:, 2] - low)))
+    # Each body contributes its full swept radius from its earliest axial
+    # position onward. The rear plug cannot reach the rods at the plate.
+    starts = {}
+    high = -math.inf
+    for t in (0, m.travel):
+        for channel in channels(m):
+            for part in [*m.fixed, *m.station(channel, t, 0)]:
+                points = part.solid.to_mesh().vert_properties[:, :3]
+                z = float(points[:, 2].min())
+                high = max(high, float(points[:, 2].max()))
+                radius = math.ceil(np.linalg.norm(points[:, :2], axis=1).max())
+                starts[z] = max(starts.get(z, 0), radius)
+    low = min(starts)
+    steps = []
+    radius = 0
+    for z, r in sorted(starts.items()):
+        if r > radius:
+            steps.append(((z - low) / 1000, r / 1000))
+            radius = r
     return clearance.RearPack(
-        l.bank.setback + float(low) / 1000,
-        float(high - low) / 1000,
+        l.bank.setback + low / 1000,
+        (high - low) / 1000,
         radius / 1000,
-        taper=(intercept / 1000, float(slope)),
+        steps=tuple(steps),
     )
 
 

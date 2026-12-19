@@ -261,7 +261,7 @@ through travel.
 | Rod to roll mount through slot travel | 1.03 |
 | Rod to roll mount including elbow float | 1.006 |
 | Rod to forearm at full roll | 25.99 |
-| Rod to tapered bank | 4.97 |
+| Rod to stepped bank envelope | 2.73 |
 | Fork tie sleeves to upper arm and clamp hardware | 12.49 |
 | Crank outline to base | 6.10 |
 | Bridge to shoulder mounts | 4.14 |

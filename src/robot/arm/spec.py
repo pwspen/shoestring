@@ -380,6 +380,22 @@ class Tendon:
 
 
 @dataclass(frozen=True)
+class Cradle:
+    floor: float
+    wall: float
+    fit: float
+    rim: float
+    drum_gap: float
+    anchor: tuple[float, float, float]
+    boss: float
+    cap: float
+    roof: float
+    slot_fit: float
+    driver: float
+    socket: float
+
+
+@dataclass(frozen=True)
 class BankMount:
     sheet: str
     diameter: float
@@ -418,6 +434,7 @@ class IdlerGuide:
 
 @dataclass(frozen=True)
 class Bank:
+    cradle: Cradle
     guide: IdlerGuide
     mount: BankMount
     enabled: bool

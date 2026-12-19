@@ -35,11 +35,11 @@ class FixedBankTest(unittest.TestCase):
             self.assertAlmostEqual(hit.position[1] - 3.9, gap, places=5)
         self.assertAlmostEqual(m.span, 26.7)
         for p in m.stations[0]:
-            if p.name in {"Saddle", "Plunger"}:
+            if p.name in {"Saddle", "Plunger", "Servo_clamp"}:
                 self.assertTrue(export.mesh(p.solid).is_volume)
                 self.assertEqual(len(p.solid.decompose()), 1)
         self.assertAlmostEqual(m.reserve, 2.5)
-        self.assertAlmostEqual(m.clearance_diameter, 0.159)
+        self.assertAlmostEqual(m.clearance_diameter, 0.167)
 
     def test_key_slides_and_resists_twist(self):
         m = BANK
@@ -98,7 +98,7 @@ class FixedBankTest(unittest.TestCase):
         self.assertGreater(idler_check.envelopes(BANK), 2.4)
         length, pack, gaps = idler_check.installation(BANK)
         self.assertAlmostEqual(length, 0.5866)
-        self.assertAlmostEqual(pack.radius, 0.077)
+        self.assertAlmostEqual(pack.radius, 0.081)
         self.assertAlmostEqual(pack.length, 0.127)
         self.assertGreater(min(gaps.values()), 2)
         l = BANK.layout.channel(0)

@@ -92,7 +92,8 @@ class Layout:
 
     @property
     def face(self):
-        return self.width / 2 + 2  # horn adapter allowance
+        c = self.bank.cradle
+        return self.width / 2 + 1000 * (c.fit + c.wall + c.drum_gap)
 
     @property
     def idler(self):

@@ -158,7 +158,7 @@ class ArmSimTest(unittest.TestCase):
             load = bus.scalars()
             lift = load["balance_Nm/lift"]
             crank = load["balance_Nm/crank"]
-            self.assertAlmostEqual(load["residual_Nm/lift"], 1.705, delta=0.02)
+            self.assertAlmostEqual(load["residual_Nm/lift"], 2.122, delta=0.02)
             self.assertGreater(load["mast_Nm/lift"], 0)
             if bus.closed:
                 self.assertAlmostEqual(tau[1], lift, places=5)
@@ -177,8 +177,8 @@ class ArmSimTest(unittest.TestCase):
         self.assertEqual(bus.lift_slide.height, bus.lift_slide.limits[1])
         readings = bus.scalars()
         lift, crank = readings["residual_Nm/lift"], readings["residual_Nm/crank"]
-        self.assertAlmostEqual(lift, 1.705, delta=0.02)
-        self.assertAlmostEqual(crank, -1.218, delta=0.02)
+        self.assertAlmostEqual(lift, 2.122, delta=0.02)
+        self.assertAlmostEqual(crank, -1.198, delta=0.02)
         np.testing.assert_allclose(bus.torque[1:3], [lift, -crank], atol=0.01)
         for key, goal in CENTRE.items():
             self.assertAlmostEqual(
@@ -193,7 +193,7 @@ class ArmSimTest(unittest.TestCase):
         readings = bus.scalars()
         for joint in ("shoulder_lift.pos", "elbow_flex.pos"):
             self.assertAlmostEqual(positions[joint], CENTRE[joint], delta=0.05)
-        self.assertAlmostEqual(bus.torque[1], 5.717, delta=0.02)
+        self.assertAlmostEqual(bus.torque[1], 6.134, delta=0.02)
         self.assertLess(bus.torque[1], bus.continuous[1])
         self.assertAlmostEqual(bus.torque[1], readings["residual_Nm/lift"], delta=0.02)
         # Lift reaches its shorter stock-spring limit before crank stops.
@@ -346,7 +346,7 @@ class ArmSimTest(unittest.TestCase):
             self.assertAlmostEqual(loads[active], loads[active + 1], places=6)
             torque = (loads[active] + loads[active + 1]) * arms[active]
             # Compact roll drive and forkless wrist at 72° and 162° fold.
-            expected = 0.205 if inactive == 2 else 1.570
+            expected = 0.333 if inactive == 2 else 1.626
             self.assertAlmostEqual(abs(torque), expected, delta=0.03)
             self.assertAlmostEqual(torque, bus._crank_torque, delta=0.2)
 

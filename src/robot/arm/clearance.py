@@ -188,7 +188,7 @@ class RearPack:
     length: float
     radius: float
     below: bool = False
-    taper: tuple[float, float] | None = None
+    steps: tuple[tuple[float, float], ...] = ()  # axial offset and radius
 
     @classmethod
     def configured(cls, arm: Arm):
@@ -197,24 +197,13 @@ class RearPack:
         return arm.bank_model.pack
 
     def sections(self):
-        """Circumscribe the cone with short cylinders for the local rod sweep."""
-        if not self.taper:
+        """Bound the rod sweep with the coaxial cylinders of successive parts."""
+        if not self.steps:
             yield self
             return
-        intercept, slope = self.taper
-        n = math.ceil(self.length / 0.010)
-        length = self.length / n
-        for i in range(n):
-            radius = intercept + (i + 1) * length * slope
-            if radius >= self.radius:
-                yield RearPack(
-                    self.setback + i * length,
-                    self.length - i * length,
-                    self.radius,
-                    self.below,
-                )
-                break
-            yield RearPack(self.setback + i * length, length, radius, self.below)
+        for i, (start, radius) in enumerate(self.steps):
+            end = self.steps[i + 1][0] if i + 1 < len(self.steps) else self.length
+            yield RearPack(self.setback + start, end - start, radius, self.below)
 
     def fork_gap(self, arm: Arm):
         """Axial separation from the rearmost fork hardware, mm."""

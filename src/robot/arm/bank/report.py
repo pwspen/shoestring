@@ -5,7 +5,7 @@ import json
 from dataclasses import astuple, fields
 
 from robot.arm import catalog
-from robot.arm.bank import export, hall, inertia, sensor_view
+from robot.arm.bank import cradle_check, export, hall, inertia, sensor_view
 from robot.arm.bank import idler_check as check
 from robot.arm.sheet import dxf
 from robot.arm.spec import SpecError
@@ -23,6 +23,9 @@ def report(m, rows, neighbor, result):
     yield f"Six stations, Ø{m.clearance_diameter * 1000:g} × {pack.length * 1000:g} mm including radial reserve. Mid-stroke mass {mass.mass * 1000:.2f} g includes {l.bank.extras * 1000:g} g hardware allowance. Centre {-mass.center[0] * 1000:.2f} mm aft of elbow."
     yield ""
     yield f"Added inertia at 90° lift and fold, kg·m². Shoulder {lift:.5f}, elbow {elbow:.5f}, roll {mass.tensor[0, 0]:.6f}."
+    yield ""
+    c = m.cradle
+    yield f"Per station, seat the servo in Saddle.stl with {c.fit:g} mm per face. Through-bolt the gusset to the plate with M3 × {c.anchor_length:g}. Servo_clamp.stl takes two M3 × {c.length:g} into side-loaded nuts. Plunger.stl slides in the integral guide. See cartridge.json for driver access."
     yield ""
     g = m.guide
     yield f"Printed key {g.key[0] * 1000:g} × {g.key[1] * 1000:g} mm R{g.corner * 1000:g}. Two {m.land:g} mm lands spaced {m.span:g} mm centre to centre. Clearance per face {g.play * 1000:g} mm on the lands, {g.relief * 1000:g} mm elsewhere."
@@ -66,6 +69,7 @@ def report(m, rows, neighbor, result):
 def generate(folder, arm):
     m = arm.bank_model
     m.ring.access(m)
+    cradle_check.access(m)
     gap = check.envelopes(m)
     check.check_tracking(m)
     result = check.installation(m)
@@ -74,6 +78,9 @@ def generate(folder, arm):
     (folder / "ring.dxf").write_text(dxf(m.ring.outline))
     (folder / "sensing.json").write_text(
         json.dumps(sensor_view.script(m), indent=1) + "\n"
+    )
+    (folder / "cartridge.json").write_text(
+        json.dumps(cradle_check.script(m), indent=1) + "\n"
     )
     hall.write(m, folder / "hall.csv")
     with (folder / "stroke.csv").open("w", newline="") as out:

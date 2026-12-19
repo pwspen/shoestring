@@ -129,7 +129,7 @@ class CadTest(unittest.TestCase):
         bodies, hinges = cad.assembly(ARM)
         self.assertEqual(
             out["expect"]["bodies"],
-            sum(map(len, bodies.values())) + 2 + 4 + 21 * ARM.bank.count,
+            sum(map(len, bodies.values())) + 2 + 4 + 26 * ARM.bank.count,
         )
         # The plate and the lime floor cross, 1 m out from the base centre each way.
         floor = [
@@ -166,11 +166,11 @@ class CadTest(unittest.TestCase):
         ):
             self.assertEqual(rods[f"{body}.rod"], 3.96875)
             self.assertEqual(rods[f"{body}.rod bore"], 2.31775)
-        # Every sheet part is a sketch extruded once.
+        # One sketch per sheet, one guide gusset and three M3 nuts.
         sheets = sum(1 for ss in bodies.values() for s in ss if s.sheet)
-        self.assertEqual(commands.count("sketch.create"), sheets)
-        self.assertEqual(commands.count("solid.extrude"), sheets)
-        self.assertEqual(commands.count("sketch.finish"), sheets)
+        self.assertEqual(commands.count("sketch.create"), sheets + 4)
+        self.assertEqual(commands.count("solid.extrude"), sheets + 4)
+        self.assertEqual(commands.count("sketch.finish"), sheets + 4)
         self.assertEqual(commands.count("joint.as_built"), len(hinges))
         self.assertEqual(commands.count("joint.limits"), len(ARM.joints) + 2)
         crank = next(
@@ -191,6 +191,7 @@ class CadTest(unittest.TestCase):
                 "Idler",
                 "Plunger",
                 "Saddle",
+                "Servo_clamp",
                 "Tube_clamp",
                 "jaw.finger",
                 "opposite.finger",
@@ -217,13 +218,14 @@ class CadTest(unittest.TestCase):
             if p["component"] == "forearm"
         )
         refs = move["bodies"]
-        self.assertEqual(len(set(refs)), 130)
+        self.assertEqual(len(set(refs)), 160)
         self.assertNotIn("Cover", refs)
         self.assertTrue(set(refs) <= set(members))
         for name in (
             "Board",
             "Nose",
             "Saddle",
+            "Servo_clamp",
             "Tube_clamp",
             "Plunger (6)",
             "Clamp_band",
@@ -254,7 +256,7 @@ class CadTest(unittest.TestCase):
             mass, sum(s.mass for s in ARM.bank_model.components), places=7
         )
         bom = cad.bom(ARM)
-        self.assertIn("6 STS3215 stations, Ø159 × 127 mm", bom)
+        self.assertIn("6 STS3215 stations, Ø167 × 127 mm", bom)
         self.assertIn("S.310", bom)
         self.assertNotIn("LC072H07M", bom)
         bare = replace(ARM, bank=replace(ARM.bank, enabled=False))
@@ -412,7 +414,7 @@ class CadTest(unittest.TestCase):
         stls = [
             c["params"]["path"] for c in commands if c["command"] == "file.export_stl"
         ]
-        self.assertEqual(len(stls), 6)
+        self.assertEqual(len(stls), 7)
         self.assertTrue(
             all(s.startswith(str(path.resolve().parent / "prints")) for s in stls)
         )

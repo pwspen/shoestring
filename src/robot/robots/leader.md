@@ -12,18 +12,20 @@ Lox runs the closed rod linkage at 2 ms per step by default. Use
 immediate positioning without dynamic loads. Watch `sim/realtime` in
 rerun. Below 1 the physics falls behind the clock.
 
-The [six-line wrist and hand](../../../hardware/bank.md#six-line-wrist-and-hand)
-use five independent joint drives with estimated STS3215 speed, torque
-and series stiffness. The five `encoder_deg` readings
-use actual simulated angles, including overshoot. The live view shows joint
-torque and deflection. Newton treats the [removable hand](../../../hardware/tool.md)
-as rigid at the unloaded TPU shape.
+The [split-pad hand](../../../hardware/fingers.md) uses three simulated
+pullers. The wrist still uses two equivalent servo axes. The five
+`encoder_deg` channels report the two wrist angles and three representative
+hinges (thumb root, index root and index splay). The other five hinges
+appear under `pose_deg`. These are Newton angles. No finger angle boards
+are specified. Dynamic runs show `line_N` for each tool line at the
+simulated idler, before friction losses. Hand `torque` and `deflection`
+refer to the winch, including preload. TPU geometry stays rigid.
 
 For cable analysis, call `ArmSim.tendon_estimates()` on a posed simulator.
 This runs only on request, outside control and drawing. It projects poses
-into the tapered ±80° pitch and ±30° deviation envelope and clips finger travel.
+into the tapered ±80° pitch and ±30° deviation envelope and uses all eight actual finger angles for geometric travel.
 
-- `takeup_mm` is geometric shortening from neutral with fingers open.
+- `takeup_mm` is geometric shortening from neutral with fingers open and unsplayed.
   `drum_mm` adds estimated spring motion relative to nominal pretension
   and spring return force. Positive means winding in.
 - `unloaded_N` gives wrist tension at zero external torque, including the
@@ -96,7 +98,7 @@ fit. Desk calibration never writes servo settings.
 
 The mapper measures horizontal displacement from the pan axis to the fixed
 handle frame and scales it by 2.6 to position the midpoint between the
-thumb and index tips. Height comes from the rigid handle assembly's signed
+thumb tip and the centre of the opposing pair. Height comes from the rigid handle assembly's signed
 clearance above the fitted plane. Squeezing the trigger moves all three fingers while both
 leader references stay fixed. The simulated wrist can move to compensate
 for the changing grasp. Negative readings target zero.
@@ -140,9 +142,12 @@ all axes independently.
 | Wrist flex | −2.21° − θ, limited to ±80° |
 | Wrist deviation | 0° |
 
-The trigger opens all three fingers linearly from 0° to 50°. The thumb
-and index stay symmetric for a centred pinch. The three drives still
-accept independent goals. The pads meet at zero so negative curl is disabled.
+The trigger linearly opens `thumb.pos` and `pair.pos` from 0° to 50°
+and spreads the pair from 0° to 18° per side via `splay.pos`. Squeeze
+fully to bring the two pads together for a pinch. A program can command
+the three channels separately. The two curl channels share the grip
+limiter setting. At a given opening, load and passive bending can change
+where each tip lands. Kinematic mode uses the unloaded shape.
 
 ## Checking alignment
 

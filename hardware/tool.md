@@ -3,7 +3,7 @@
 The robot ends at the moving plate. It carries the universal joint, two
 reader keep-outs, a 6 mm D-shaft hub, three Bowden seats and three pull-only
 lines. A tool supplies its own return mechanism, guides beyond the outlets,
-and any tool angle readers. The [opposing hand](tripod.md) is one example.
+and any tool angle readers. The [jointed hand](fingers.md) and [rotor reference](tripod.md) use this face.
 This is a trial interface. Keep the mounting and release hardware off orders.
 
 ![Mounting pattern and three cable outlets in mm](tool.svg)
@@ -42,6 +42,8 @@ you. DXF coordinates are (Y, Z). Set X = 0 at the tool face of the spacers,
 
 ## Terminate the lines
 
+The table and 6.98 mm stroke here describe the rotor reference. The
+jointed hand retains the same outlets and changes the travel downstream.
 The three printed stops stay on the receiver when removing this hand.
 Each stop is independently replaceable. The following outlet coordinates
 are relative to the tool face. Angles run clockwise from +X toward −Y,

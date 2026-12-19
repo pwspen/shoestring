@@ -5,6 +5,8 @@ powered motion.** Run `uv run main sim --no-leader` for an automatic
 sweep or `uv run main cad` for the full arm in `build/tripod.json`.
 The separate two-finger reference remains in `build/arm.json`.
 
+Wrist-only comparisons and their clearance figures retain the reference
+rotor hand. For the current tool see [split-pad hand](fingers.md).
 Run `mise run wrist` and open `build/wrist/straight.glb`, `up.glb`,
 `down.glb` and `side.glb` to inspect the gold cords and purple finger
 housings. The neutral SolidCraft script uses chords for nonplanar wrist

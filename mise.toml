@@ -106,3 +106,7 @@ run = "uv run --frozen python -m robot.arm.wide_study"
 [tasks.encoder-mount]
 description = "Build both MT6701 bracket heights for the GIM8108 bench"
 run = "uv run --frozen python -m robot.arm.encoder_mount"
+
+[tasks.hand]
+description = "Inspect the split-pad hand, pinch, open and fixed dowel wrap"
+run = "uv run --frozen python -m robot.arm.hand_study"

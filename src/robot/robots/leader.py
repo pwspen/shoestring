@@ -81,7 +81,7 @@ def leader_pose(
     return pose
 
 
-TRIPOD_DIGITS = ("thumb", "index", "middle")
+TRIPOD_DIGITS = ("thumb", "pair")
 
 
 def arm_targets(robot: Robot, pose: dict[str, float]) -> dict[str, float]:
@@ -95,6 +95,8 @@ def arm_targets(robot: Robot, pose: dict[str, float]) -> dict[str, float]:
             value = joint.to_units(so101.aligned("wrist_roll", pose["wrist_roll"]))
         elif name == "wrist_deviation":
             value = 0.0
+        elif name == "splay":
+            value = hi * opening
         elif name in TRIPOD_DIGITS:
             value = lo + (hi - lo) * opening
         else:

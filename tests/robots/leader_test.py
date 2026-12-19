@@ -92,7 +92,7 @@ class LeaderTest(unittest.TestCase):
             self.assertEqual(got["wrist_flex.pos"], -sign * arm.ARM.tripod.tilt)
             self.assertEqual(got["thumb.pos"], 50 if sign > 0 else 0)
 
-    def test_tripod_trigger_drives_three_linear_openings(self):
+    def test_tripod_trigger_drives_curl_and_splay(self):
         robot = arm.ROBOT
         targets = leader.LeaderTargets(robot, mock.Mock())
         bus = robot.sim(robot, targets=targets, solver="kinematic")
@@ -105,7 +105,8 @@ class LeaderTest(unittest.TestCase):
             bus.send(goal)
             bus.step()
             actual = bus.positions()
-            for digit in ("thumb", "index", "middle"):
+            self.assertAlmostEqual(actual["splay.pos"], fraction * 18, places=4)
+            for digit in ("thumb", "pair"):
                 self.assertAlmostEqual(actual[f"{digit}.pos"], fraction * 50, places=4)
 
     def test_tripod_roll_and_wrist_limits(self):

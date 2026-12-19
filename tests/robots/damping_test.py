@@ -29,7 +29,7 @@ class InertiaTest(unittest.TestCase):
                 names = [label.split("/")[-1] for label in m.joint_label]
 
                 def set_chain(array, values, names=names):
-                    chain = dict.fromkeys(ROBOT.index, 0.0)
+                    chain = dict.fromkeys(names, 0.0)
                     chain.update(zip(ROBOT.index, values))
                     chain.update(loop_q(ARM, chain))
                     array.assign(

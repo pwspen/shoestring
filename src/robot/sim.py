@@ -186,11 +186,17 @@ class SimBus:
         self, dt: float, state: tuple[np.ndarray, np.ndarray] | None = None
     ) -> np.ndarray:
         """Each actuator's torque at its joint, in joint space."""
-        q, qd = state or self._joint_state()
+        return self._direct_motors(
+            dt, state or self._joint_state(), len(self.actuators)
+        )
+
+    def _direct_motors(self, dt, state, count):
+        """Run the direct drives, leaving any coupled transmission to its subclass."""
+        q, qd = state
         spin = self._motor_speeds(qd)
         request = self._torque_request(q, spin)
         tau = np.zeros_like(self.goal)
-        for i, a in enumerate(self.actuators):
+        for i, a in enumerate(self.actuators[:count]):
             if a.stiffness is None:
                 tau[i] = request[i]
                 if tau[i] * spin[i] > 0:  # back-EMF: none left at no-load speed

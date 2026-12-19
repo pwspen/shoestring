@@ -19,9 +19,10 @@ from robot.arm import (
     balance,
     bowden,
     contributions,
+    fingers,
+    grasp,
     metrics,
     parts,
-    routing,
     spec,
     stops,
     tripod,
@@ -98,7 +99,18 @@ def joints(arm: spec.Arm) -> tuple[Joint, ...]:
         ("wrist_flex", "wrist_deviation"), arm.tripod.axis_limits, strict=True
     ):
         out.append(Joint(name, drive, (-limit, limit)))
-    out.extend(Joint(name, drive, arm.tripod.finger_range) for name in tripod.DIGITS)
+    for name in grasp.AXES[:3]:
+        port = grasp.PORTS.index(name)
+        radius = arm.bank.pitches[2 * tripod.FINGER_ORDER[port] + 1] / 2
+        actuator = Actuator(
+            servo.peak,
+            servo.continuous,
+            servo.speed,
+            stiffness=radius**2 / tripod.compliance(),
+            plot_load=False,
+        )
+        bounds = (0, arm.fingers.splay) if name == "splay" else arm.tripod.finger_range
+        out.append(Joint(name, actuator, bounds))
     return tuple(out)
 
 
@@ -136,7 +148,7 @@ def limit_targets(goal: dict[str, float]) -> dict[str, float]:
 # On a bench-height pedestal, so the forearm can fold below the base, with
 # the table under the hand's reach at the range centres.
 PLAY = Play(
-    collide=("forearm", "carrier", "hand", *tripod.DIGITS),
+    collide=("forearm", "carrier", "hand", *fingers.BODIES),
     floor=-0.75,
     table=(0.8, 0.0, -0.35),
 )
@@ -179,6 +191,12 @@ class ArmSim(SimBus):
                 self.workspace_view = WorkspaceView(
                     leader.cartesian, self.model.body_label, self.overlays
                 )
+        self.drive = grasp.Drive(ARM)
+        self.hand_axes = [self.dof[k] for k in grasp.AXES]
+        self.ports = [self.dof[k] for k in grasp.PORTS]
+        self.radii = np.array(ARM.bank.pitches[1::2])[tripod.FINGER_ORDER] / 2
+        self.drum = self._drum_command()
+        self.pulls = np.zeros(3)
         self.inertia = Inertia(self.arm, self.model, closed=self.closed)
         self.lift_slide, self.crank_slide = balance.slides(self.arm)
         self.auto_balance = not self.kinematic
@@ -259,6 +277,7 @@ class ArmSim(SimBus):
         )
 
     def _close_loops(self, q: np.ndarray) -> None:
+        q[self.hand_axes] = self.drive.pose(*q[self.ports])
         chain = {name: float(q[i]) for name, i in self.dof.items()}
         for name, angle in loop_q(self.arm, chain).items():
             q[self.dof[name]] = angle
@@ -293,6 +312,26 @@ class ArmSim(SimBus):
             + np.clip(accel, -self.continuous, self.continuous)
         )
 
+    def _drum_command(self):
+        return self.drive.command(*self.goal[self.ports], tripod.compliance())
+
+    def _motors(self, dt, state=None):
+        """Hand servos wind cable against the idler. A slack line cannot push."""
+        state = state or self._joint_state()
+        motors = self._direct_motors(dt, state, min(self.ports))
+        travel = self.drive.travel(state[0][self.hand_axes])
+        servo = self.arm.motors["sts3215"]
+        step = servo.speed * self.radii * dt
+        self.drum += np.clip(self._drum_command() - self.drum, -step, step)
+        self.pulls = np.clip(
+            (self.drum - travel) / tripod.compliance(), 0, servo.continuous / self.radii
+        )
+        self.drum = np.minimum(self.drum, travel + self.pulls * tripod.compliance())
+        self.horn[self.ports] = self.drum / self.radii
+        motors[self.ports] = self.pulls * self.radii
+        self.deflection[self.ports] = self.pulls * tripod.compliance() / self.radii
+        return motors
+
     def _motor_speeds(self, qd: np.ndarray) -> np.ndarray:
         """The elbow motor sits on the turret and turns the crank, which keeps
         parallel to the forearm: its speed is the fold less the lift."""
@@ -309,6 +348,9 @@ class ArmSim(SimBus):
         """Every hinge's torque: the motors, the gravity springs, the rod drive."""
         q, qd = state or self._joint_state()
         tau = super()._joint_forces(motors, dt, state)
+        tau[self.hand_axes] = self.drive.forces(
+            q[self.hand_axes], qd[self.hand_axes], motors[self.ports] / self.radii
+        )
         lift, elbow = self.dof["shoulder_lift"], self.dof["elbow_flex"]
         elevation, angle = self._angles(q)
         lift_speed, crank_speed = self._angles(qd)
@@ -390,13 +432,16 @@ class ArmSim(SimBus):
         pitch, side = tripod.project(
             t, travel_angle("wrist_flex"), travel_angle("wrist_deviation")
         )
-        radii = bowden.loop(self.arm, pitch, side).bends
+        housing = bowden.loop(self.arm, pitch, side)
+        radii = housing.bends
         line, forces = tripod.pulls(
             self.arm,
             pitch,
             side,
-            [travel_angle(name) for name in tripod.DIGITS],
+            [travel_angle(name) for name in grasp.PORTS],
         )
+        travel = self.drive.travel(q[self.hand_axes])
+        line[1::2] = travel[tripod.FINGER_ORDER]
         values = {
             f"takeup_mm/{name}": float(v * 1000)
             for name, v in zip(tripod.CHANNELS, line, strict=True)
@@ -404,17 +449,18 @@ class ArmSim(SimBus):
             f"unloaded_N/{name}": float(v)
             for name, v in zip(tripod.CHANNELS[::2], forces, strict=True)
         }
-        closing = routing.closing(self.arm, routing.angles(self.arm, pitch, side))
+        closing = self.drive.bias(travel) * np.exp(t.friction * housing.wrap)
         # Spool estimate relative to the open, neutral hand at nominal
         # pretension, including idler travel. No payload or cord stretch.
         drum = line.copy()
         drum[::2] += tripod.compliance() * (forces - t.pretension)
-        drum[1::2] += tripod.compliance() * (
-            closing[tripod.FINGER_ORDER] - t.return_force
+        drum[1::2] += (
+            tripod.compliance()
+            * ((closing - self.drive.bias(np.zeros(3)))[tripod.FINGER_ORDER])
         )
         for name, value in zip(tripod.CHANNELS, drum, strict=True):
             values[f"drum_mm/{name}"] = float(value * 1000)
-        for name, radius, pull in zip(tripod.DIGITS, radii, closing, strict=True):
+        for name, radius, pull in zip(grasp.PORTS, radii, closing, strict=True):
             values[f"bend_mm/{name}"] = float(radius * 1000)
             values[f"closing_upstream_N/{name}"] = float(pull)
         return values
@@ -424,8 +470,13 @@ class ArmSim(SimBus):
         lift, crank = self._angles(q)
         values = {
             f"encoder_deg/{name}": math.degrees(float(q[self.dof[name]]))
-            for name in ("wrist_flex", "wrist_deviation", *tripod.DIGITS)
+            for name in ("wrist_flex", "wrist_deviation", *grasp.AXES[:3])
         }
+        for key in grasp.AXES[3:]:
+            values["pose_deg/" + key] = math.degrees(float(q[self.dof[key]]))
+        if not self.kinematic:
+            for key, pull in zip(grasp.PORTS, self.pulls, strict=True):
+                values["line_N/" + key] = float(pull)
         _, hold = self.inertia.dynamics(self.state.body_q.numpy())
         for name, slide, angle, ideal in (
             ("lift", self.lift_slide, lift, hold[1]),
@@ -461,13 +512,13 @@ ROBOT = Robot(
     model,
     fingertips=Fingertips(
         tip="thumb",
-        tip_at=ARM.claw_tip,
+        tip_at=grasp.tip(ARM.fingers),
         other_tips=tuple(
-            (name, (ARM.claw_tip[0], ARM.claw.offset, 0.0))
-            for name in tripod.DIGITS[1:]
+            (name, grasp.tip(ARM.fingers, -1, lane))
+            for name, lane in zip(tripod.DIGITS[1:], (1, -1), strict=True)
         ),
     ),
-    grip_joints=tripod.DIGITS,
+    grip_joints=grasp.PORTS[:2],
     sim=ArmSim,
     solver="lox",
     play=PLAY,

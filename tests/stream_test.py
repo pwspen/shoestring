@@ -129,7 +129,7 @@ class BodiesTest(unittest.TestCase):
                 self.assertEqual(tag.labels.as_arrow_array().to_pylist(), ["1.2kg"])
                 self.assertAlmostEqual(
                     tag.positions.as_arrow_array().to_pylist()[0][0],
-                    arm.ARM.claw_tip[0],
+                    arm.ROBOT.fingertips.tip_at[0],
                 )
 
     def test_the_arm_is_meshes_under_one_transform_per_body(self) -> None:

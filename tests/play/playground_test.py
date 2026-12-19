@@ -211,7 +211,7 @@ class PlaygroundTest(unittest.TestCase):
         )
 
         def draw(opening: float):
-            sim.send(out | {"thumb.pos": opening, "index.pos": 50, "middle.pos": 50})
+            sim.send(out | {"thumb.pos": opening, "pair.pos": 50, "splay.pos": 0})
             sim.read()
             with (
                 mock.patch("robot.play.playground.due", return_value=True),
@@ -235,7 +235,7 @@ class PlaygroundTest(unittest.TestCase):
         heading = np.degrees(np.arctan2(line[1, 1], line[1, 0]))
         self.assertAlmostEqual(heading, 30.0, delta=1.0)
         # The tips swing off the centreline and retract slightly.
-        logged = draw(35.0)
+        logged = draw(50.0)
         opened, _ = shown()
         self.assertLess(np.linalg.norm(opened[1]), np.linalg.norm(line[1]))
         self.assertAlmostEqual(

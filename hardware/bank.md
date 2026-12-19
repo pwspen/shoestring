@@ -43,15 +43,14 @@ load estimates and installation gaps.
 Run `uv run main sim` with an [SO-101 leader](../src/robot/robots/leader.md).
 Add `--no-leader` for an automatic sweep. The arm's
 separate belt drive still provides forearm roll. Three lines tilt the
-wrist about two axes and keep it taut. Three more close the fingers
-independently against assumed opening springs. The thumb and index oppose directly, with a third
-finger 28 mm below the index. The [tool interface](tool.md) keeps the
+wrist about two axes and keep it taut. The three tool lines drive
+[thumb curl, paired curl and splay](fingers.md). The [tool interface](tool.md) keeps the
 Bowden seats and reserved wrist sensor space on the arm during a change.
 
 | Station | Line | Default pitch Ø |
 |---|---|---:|
 | 1, 3, 5 | Wrist A, B, C at 120° intervals | 20 mm |
-| 2, 4, 6 | Thumb, middle, index respectively | 25 mm |
+| 2, 4, 6 | Thumb, splay, pair respectively | 25 mm |
 
 The [wrist study](wide-wrist.md) compares inertia across poses and checks
 the routes from the bank outlets to the wrist and finger drums. Run
@@ -59,8 +58,8 @@ the routes from the bank outlets to the wrist and finger drums. Run
 The command envelope allows ±80° pitch or ±30° deviation, with less
 travel when both axes move together. The three wrist lines take
 up the tilt while the finger housings maintain their nominal length.
-Each finger closes 50° (50° to 0°) with 6.98 mm of geometric pull at
-an assumed 8 mm radius. Newton uses independent joint drives. Read
+The wrist study retains the old rotor tool for comparison. Use
+`mise run hand` for the jointed tool. Read
 [the simulator signals](../src/robot/robots/leader.md) as estimates.
 
 Deep fold checks, manufacturing BOM and benchmark still use the

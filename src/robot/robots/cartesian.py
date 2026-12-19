@@ -5,9 +5,8 @@ from math import cos, sin
 import numpy as np
 from scipy.optimize import minimize
 from scipy.spatial import ConvexHull
-from scipy.spatial.transform import Rotation
 
-from robot.arm import hubs, tripod
+from robot.arm import fingers, grasp, hubs, tripod
 from robot.arm.mesh import meshes
 from robot.robots.arm import ARM, CUSHIONS, PLAY, ROBOT
 from robot.robots.desk import Plane, kinematics
@@ -49,13 +48,14 @@ def contact_geometry():
     """Convex hulls and hinge locations from the same bodies Newton uses."""
     bodies, hinges = tripod.assembly(ARM, closed=False)
     hulls = {}
-    for name in ("hand", *tripod.DIGITS):
+    for name in ("hand", *fingers.BODIES):
         vertices = np.concatenate([m.vertices for m in meshes(ARM, bodies[name])])
         hulls[name] = vertices[ConvexHull(vertices).vertices]
-    return hulls, [h for h in hinges if h.name in tripod.DIGITS]
+    return hulls, [h for h in hinges if h.name in grasp.AXES]
 
 
 HULLS, FINGERS = contact_geometry()
+DRIVE = grasp.Drive(ARM)
 
 
 def lowest(poses: np.ndarray) -> float:
@@ -69,29 +69,29 @@ def lowest(poses: np.ndarray) -> float:
 
 
 class Grip:
-    """Thumb/index midpoint and contact hulls with the three finger angles fixed."""
+    """Thumb/pair midpoint and contact hulls with the three finger angles fixed."""
 
     def __init__(self, roll: float, openings):
         self.roll = roll
-        tips = []
-        surface = [HULLS["hand"]]
-        for h, angle in zip(FINGERS, openings, strict=True):
-            turn = Rotation.from_rotvec(np.array(h.axis) * angle)
-            surface.append(h.at + turn.apply(HULLS[h.name]))
-            tip = (
-                ARM.claw_tip
-                if h.name == "thumb"
-                else (ARM.claw_tip[0], ARM.claw.offset, 0)
-            )
-            tips.append(h.at + turn.apply(tip))
-        self.mid = (tips[0] + tips[1]) / 2
+        transforms = grasp.transforms(FINGERS, DRIVE.pose(*openings))
+        surface = [
+            origin + turn.apply(HULLS[k]) for k, (origin, turn) in transforms.items()
+        ]
+
+        def tip(name, offset):
+            origin, turn = transforms[name]
+            return origin + turn.apply(offset)
+
+        tips = ROBOT.fingertips
+        other = np.mean([tip(*point) for point in tips.other_tips], axis=0)
+        self.mid = (tip(tips.tip, tips.tip_at) + other) / 2
         self.surface = np.vstack(surface)
 
     @classmethod
     def from_goal(cls, goal):
         return cls(
             np.radians(goal["forearm_roll.pos"]),
-            np.radians([goal[name + ".pos"] for name in tripod.DIGITS]),
+            np.radians([goal[name + ".pos"] for name in grasp.PORTS]),
         )
 
     def forward(self, q: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

@@ -16,7 +16,7 @@ from collections.abc import Callable
 import newton
 import warp as wp
 
-from robot.arm import hubs, parts, spec, tripod
+from robot.arm import grasp, hubs, parts, spec, tripod
 from robot.arm.mesh import meshes
 
 
@@ -38,6 +38,14 @@ def loop_q(arm: spec.Arm, q: dict[str, float]) -> dict[str, float]:
 def initial_q(arm: spec.Arm, hinges: list[parts.Hinge]) -> list[float]:
     """Range centres for the chain; a rod drive's loop posed to match."""
     q = {h.name: math.radians(sum(h.range) / 2) if h.range else 0.0 for h in hinges}
+    if "splay" in q:
+        q.update(
+            zip(
+                grasp.AXES,
+                grasp.Drive(arm).pose(q["thumb"], q["pair"], q["splay"]),
+                strict=True,
+            )
+        )
     q |= loop_q(arm, q)
     return [q[h.name] for h in hinges]
 
@@ -106,7 +114,7 @@ def build(
         radius = arm.arm.payload_radius
         builder.add_shape_sphere(
             ids["thumb"],
-            xform=wp.transform(arm.claw_tip, wp.quat_identity()),
+            xform=wp.transform(grasp.tip(arm.fingers), wp.quat_identity()),
             radius=radius,
             cfg=newton.ModelBuilder.ShapeConfig(
                 density=payload / (4 / 3 * math.pi * radius**3),
@@ -137,14 +145,14 @@ def build(
         if not closed and hinge.name in (
             "wrist_flex",
             "wrist_deviation",
-            *tripod.DIGITS,
+            *grasp.AXES,
         ):
             limits.update(limit_ke=500.0, limit_kd=0.8)
         dof = newton.ModelBuilder.JointDofConfig(
             axis=hinge.axis,
             # A driven hinge carries its motor's rotor; 1e-3 keeps the rest stable.
             armature=max(hinge.armature, 1e-3),
-            damping=0.05,
+            damping=0 if hinge.name in grasp.AXES else 0.05,
             actuator_mode=mode,
             effort_limit=math.inf,
             **limits,

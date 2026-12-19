@@ -162,7 +162,9 @@ class WristTest(unittest.TestCase):
         self.assertGreater(self.screen.fixed_gap(), 1000 * self.t.clearance)
         for i, (y, z) in enumerate(routing.outlets(self.arm)):
             a = np.arctan2(y, z)
-            station = tripod.CHANNELS.index((*tripod.CHANNELS[::2], *hand.DIGITS)[i])
+            station = tripod.CHANNELS.index(
+                (*tripod.CHANNELS[::2], "thumb", "pair", "splay")[i]
+            )
             self.assertAlmostEqual(np.cos(a - station * np.pi / 3), 1)
             self.assertAlmostEqual(np.hypot(y, z), self.arm.bank.exit_radius)
         for name, (guide, end) in zip(

@@ -40,8 +40,12 @@ class BuildTest(unittest.TestCase):
         play, model, state = built()
         q = state.joint_q.numpy()
         q[: len(arm.ROBOT.joints)] = 0
-        for name in arm.tripod.DIGITS:
-            q[model.joint_label.index(name)] = np.pi / 6
+        for name, value in zip(
+            arm.grasp.AXES,
+            arm.grasp.Drive(arm.ARM).pose(*np.radians([20, 20, 0])),
+            strict=True,
+        ):
+            q[model.joint_label.index(name)] = value
         state.joint_q.assign(q)
         newton.eval_fk(model, state.joint_q, state.joint_qd, state)
         # Count actual intersections only, without the solver's contact margin.
@@ -51,17 +55,17 @@ class BuildTest(unittest.TestCase):
         bodies = model.shape_body.numpy()
         poses = state.body_q.numpy()
         centre = poses[model.body_label.index("hand"), :3] + [
-            arm.ARM.tripod.rotor_station,
+            arm.ARM.fingers.station,
             0,
             0,
         ]
         block = play.blocks[0]
         for shift, expected in [
             (0, set()),
-            (-0.012, {"index", "middle"}),
-            (0.012, {"thumb"}),
+            (-0.004, {"index", "middle"}),
+            (0.004, {"thumb"}),
         ]:
-            poses[block, :3] = centre + [0.090, shift, 0]
+            poses[block, :3] = centre + [0.085, shift, 0]
             state.body_q.assign(poses)
             pipeline.collide(state, contacts)
             n = contacts.rigid_contact_count.numpy()[0]

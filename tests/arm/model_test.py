@@ -4,9 +4,8 @@ from dataclasses import replace
 
 import newton
 import numpy as np
-from scipy.spatial import KDTree
 
-from robot.arm import cad, mesh, parts, spec, tripod
+from robot.arm import cad, grasp, mesh, parts, spec, tripod
 from robot.arm.model import build
 from robot.robots.robot import point
 
@@ -56,37 +55,20 @@ class ModelTest(unittest.TestCase):
         with self.assertRaisesRegex(spec.SpecError, "six-station"):
             build(replace(ARM, bank=replace(ARM.bank, enabled=False)))
 
-    def test_one_claw_edit_reaches_cad_and_newton(self):
-        arm = replace(
-            ARM,
-            claw=replace(ARM.claw, offset=0.017),
-            tripod=replace(ARM.tripod, flex_width=0.005),
-        )
+    def test_one_palm_edit_reaches_cad_and_newton(self):
+        arm = replace(ARM, fingers=replace(ARM.fingers, lane=0.011))
         model = build(arm)
         steps = cad.script(arm, three_finger=True)["commands"]
-
-        def params(command):
-            return [s["params"] for s in steps if s["command"] == command]
-
-        self.assertEqual(params("joint.motion_link"), [])
-        for joint, y in (("thumb", 17), ("index", -17), ("middle", -17)):
-            body = joint
-            pin = next(p for p in params("joint.as_built") if p["name"] == joint)
-            self.assertEqual(pin["at"]["point"][1], y)
-            i = model.joint_label.index(joint)
-            self.assertAlmostEqual(model.joint_X_p.numpy()[i, 1] * 1000, y, places=5)
-            np.testing.assert_allclose(model.joint_axis.numpy()[i], pin["at"]["z"])
-            extrusion = next(
-                p
-                for p in params("solid.extrude")
-                if p.get("body_name") == f"{body}.flexure"
-            )
-            self.assertEqual(extrusion["distance"], 5)
-            shape = (
-                model.shape_body.numpy().tolist().index(model.body_label.index(body))
-            )
-            width = np.ptp(model.shape_source[shape].vertices[:, 2])
-            self.assertAlmostEqual(width, arm.tripod.flex_width, places=5)
+        pins = {
+            s["params"]["name"]: s["params"]["at"]
+            for s in steps
+            if s["command"] == "joint.as_built"
+        }
+        for name, z in (("thumb", 0), ("splay", 11), ("middle_splay", -11)):
+            self.assertEqual(pins[name]["point"][2] - pins["thumb"]["point"][2], z)
+            i = model.joint_label.index(name)
+            self.assertAlmostEqual(model.joint_X_p.numpy()[i, 2] * 1000, z, places=5)
+            np.testing.assert_allclose(model.joint_axis.numpy()[i], pins[name]["z"])
         self.assertNotIn("finger", parts.sheets(arm))
         self.assertNotIn("cheek", parts.sheets(arm))
 
@@ -99,53 +81,43 @@ class ModelTest(unittest.TestCase):
             self.assertFalse(any(s.material == "aluminium" for s in rotor))
             self.assertEqual(rotor[0].material, "tpu")
             self.assertTrue(rotor[0].printed)
-            self.assertEqual(mesh._solid(rotor[0]).genus(), 2)
+            self.assertEqual(len(mesh._solid(rotor[0]).decompose()), 1)
         with self.assertRaises(ValueError):
             build(ARM, attached=False, payload=0.2)
 
-    def test_thumb_and_index_have_mirrored_profiles_in_one_lane(self):
+    def test_pads_share_a_pinch_point_and_splay_symmetrically(self):
         model = build(ARM)
         state = model.state()
-        hand, jaw, opposite = (
-            model.body_label.index(name) for name in ("hand", "thumb", "index")
-        )
-        fingers = {
-            model.shape_body.numpy()[i]: model.shape_source[i].vertices
-            for i, material in enumerate(model.shape_label)
-            if material == "tpu"
-        }
+        drive = grasp.Drive(ARM)
         q = model.joint_q.numpy()
         q[:] = 0
-        for fraction in (0, 0.25, 0.5, 0.75, 1):
-            angle = np.pi / 6 * fraction
-            for name in ("thumb", "index"):
-                q[model.joint_label.index(name)] = angle
+        for opening, splay in ((0, 0), (25, 0), (25, 18), (50, 18)):
+            for k, v in zip(
+                grasp.AXES,
+                drive.pose(*np.radians([opening, opening, splay])),
+                strict=True,
+            ):
+                q[model.joint_label.index(k)] = v
             model.joint_q.assign(q)
             newton.eval_fk(model, model.joint_q, model.joint_qd, state)
             poses = state.body_q.numpy()
-            left, right = [
-                point(poses[i], fingers[i]) - poses[hand, :3] for i in (jaw, opposite)
+            thumb, index, middle = [
+                point(
+                    poses[model.body_label.index(k)],
+                    np.array(grasp.tip(ARM.fingers, side, lane)),
+                )
+                for k, side, lane in zip(
+                    tripod.DIGITS, (1, -1, -1), (0, 1, -1), strict=True
+                )
             ]
-            # Compare the whole surfaces, independent of tessellation order.
-            distances, _ = KDTree(left).query(right * [1, -1, 1])
-            self.assertLess(distances.max(), 1e-6)
-            self.assertGreaterEqual(left[:, 1].min(), -1e-7)
-            if fraction == 0:
-                face = left[np.abs(left[:, 1]) < 1e-7, 0]
-                self.assertAlmostEqual(
-                    np.ptp(face), ARM.claw_tip[0] - ARM.claw.shoulder[0], places=6
-                )
-                self.assertAlmostEqual(
-                    face.max(),
-                    ARM.tripod.rotor_station + ARM.links["jaw"].length,
-                    places=6,
-                )
-            tip = point(poses[jaw], np.array(ARM.claw_tip)) - poses[hand, :3]
-            self.assertAlmostEqual(
-                tip[1],
-                ARM.claw_tip[0] * np.sin(angle) + ARM.claw.offset * (1 - np.cos(angle)),
-                places=6,
-            )
+            np.testing.assert_allclose(index[:2], middle[:2], atol=1e-6)
+            self.assertAlmostEqual((index[2] + middle[2]) / 2, thumb[2], places=6)
+            if not opening:
+                np.testing.assert_allclose(thumb, index, atol=1e-6)
+            else:
+                self.assertGreater(thumb[1] - index[1], 0.06)
+            if splay:
+                self.assertGreater(index[2] - middle[2], 0.04)
 
     def test_payload_is_a_solid_ball_at_the_moving_tip(self):
         model = build(ARM, payload=1.0)
@@ -155,7 +127,7 @@ class ModelTest(unittest.TestCase):
         self.assertEqual(model.shape_type.numpy()[shape], newton.GeoType.SPHERE)
         radius = model.shape_scale.numpy()[shape, 0]
         self.assertAlmostEqual(radius, 0.025)
-        tip = ARM.claw_tip
+        tip = grasp.tip(ARM.fingers)
         np.testing.assert_allclose(model.shape_transform.numpy()[shape, :3], tip)
         bare = build(ARM)
         mass = float(bare.body_mass.numpy()[jaw])
@@ -171,7 +143,9 @@ class ModelTest(unittest.TestCase):
         )
         # Sphere about its centre plus both masses shifted to the combined centre.
         expected = (
-            inertia[1][1] + 0.4 * radius**2 + mass / (mass + 1) * (tip[0] - com[0]) ** 2
+            inertia[1][1]
+            + 0.4 * radius**2
+            + mass / (mass + 1) * ((tip[0] - com[0]) ** 2 + (tip[2] - com[2]) ** 2)
         )
         self.assertAlmostEqual(
             model.body_inertia.numpy()[jaw, 1, 1], expected, places=8
@@ -192,7 +166,8 @@ class ModelTest(unittest.TestCase):
             ARM.reach
             - ARM.links["hand"].length
             - ARM.claw_tip[0]
-            + ARM.tripod.rotor_station,
+            + ARM.fingers.station
+            + ARM.fingers.proximal,
             places=3,
         )
         self.assertAlmostEqual(

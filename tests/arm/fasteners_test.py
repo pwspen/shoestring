@@ -13,7 +13,7 @@ class FastenersTest(unittest.TestCase):
     def test_kit_counts_and_study_are_separate_from_claw(self):
         report = fasteners.report(ARM)
         for row in (
-            "M2 × 6 socket head | 0 | 12 | 12",
+            "M2 × 6 socket head | 0 | 6 | 6",
             "M2 × 8 socket head | 0 | 6 | 6",
             "M3 × 10 socket head | 24 | 1 | 25",
             "M4 × 16 socket head | 2 | 0 | 2",
@@ -34,9 +34,9 @@ class FastenersTest(unittest.TestCase):
             "M3 × 8 socket head | 0 | 3 | 3",
             "M3 × 6 socket head | 0 | 3 | 3",
             "M3 × 20 socket head | 0 | 1 | 1",
-            "Ø4 × 18 steel finger shaft | 0 | 3 | 3",
-            "Ø3 × 14 polymer pin | 0 | 12 | 12",
-            "M2 plain hex nut | 0 | 12 | 12",
+            "Ø2.5 × 16.5 steel finger pin | 0 | 6 | 6",
+            "Ø2.5 × 8 steel finger pin | 0 | 2 | 2",
+            "M2 plain hex nut | 0 | 6 | 6",
             "M3 × 12 socket head | 0 | 10 | 10",
             "M3 plain hex nut | 0 | 30 | 30",
             "M3 × 35 socket head | 0 | 6 | 6",

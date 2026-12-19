@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+from robot.arm.fingers import BODIES
+
 # The crank sits on the turret and the four parallel rods span the upper arm.
 # Keep the three simulated digits together with the two benchmark fingers.
 ZONES = {
@@ -17,7 +19,7 @@ ZONES = {
     "Elbow": ("elbow_hub",),
     "Forearm": ("forearm",),
     "Wrist": ("carrier",),
-    "Hand": ("hand", "jaw", "opposite", "thumb", "index", "middle"),
+    "Hand": ("hand", "jaw", "opposite", *BODIES),
 }
 ZONE = {body: name for name, bodies in ZONES.items() for body in bodies}
 # Uniformly spaced stops from the hot minimum to the cool maximum.

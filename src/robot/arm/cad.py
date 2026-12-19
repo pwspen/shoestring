@@ -255,8 +255,21 @@ def script(arm: Arm, *, three_finger=False) -> dict:
         )
     ]
 
+    return _components(arm, bodies, hinges, BASE, floor)
+
+
+def hand_script(arm):
+    """Standalone tool for inspection, without the receiver or the forearm bank."""
+    from robot.arm import fingers
+
+    bodies, hinges = {"hand": []}, []
+    fingers.install(arm, bodies, hinges)
+    return _components(arm, bodies, hinges, "hand", [], appearances=True)
+
+
+def _components(arm, bodies, hinges, root, floor, *, appearances=False):
     # Where each body's frame sits at the zero pose: along the tree's hinges.
-    origins: dict[str, Vec] = {BASE: (0.0, 0.0, 0.0)}
+    origins: dict[str, Vec] = {root: (0.0, 0.0, 0.0)}
     for h in hinges:
         if not h.closes:
             at, child_at = origins[h.parent], h.child_at
@@ -281,7 +294,7 @@ def script(arm: Arm, *, three_finger=False) -> dict:
             volume += solid.volume
             if solid.printed:
                 printed.append(body)
-    if arm.bank.enabled:
+    if arm.bank.enabled and "forearm" in bodies:
         bank = arm.bank_model
         commands, _ = bank.cad(_mm(origins["forearm"]))
         steps.extend(commands)
@@ -290,16 +303,18 @@ def script(arm: Arm, *, three_finger=False) -> dict:
             assigned["forearm"].append((body, material))
         printed.extend(part.name for part in bank.prints)
         volume += bank.volume_mm3 / MM**3
-    name, color, density = FLOOR_MATERIAL
-    materials[name] = (color, density)
+    if floor:
+        name, color, density = FLOOR_MATERIAL
+        materials[name] = (color, density)
     for solid in floor:
         body = f"{BASE}.{solid.name}"
         steps += _solid_steps(body, solid, origins[BASE])
         assigned[BASE].append((body, name))
         volume += solid.volume
-    for name, (color, density) in sorted(materials.items()):
-        params = {"name": name, "density_g_cm3": density, "color": color}
-        steps.insert(0, {"command": "material.create", "params": params})
+    if not appearances:
+        for name, (color, density) in sorted(materials.items()):
+            params = {"name": name, "density_g_cm3": density, "color": color}
+            steps.insert(0, {"command": "material.create", "params": params})
 
     for component, named in assigned.items():
         steps.append(
@@ -310,6 +325,17 @@ def script(arm: Arm, *, three_finger=False) -> dict:
         )
         for material in sorted({m for _, m in named}):
             bodies_of = [b for b, m in named if m == material]
+            if appearances:
+                steps.append(
+                    {
+                        "command": "appearance.assign",
+                        "params": {
+                            "bodies": bodies_of,
+                            "color": materials[material][0],
+                        },
+                    }
+                )
+                continue
             steps.append(
                 {
                     "command": "material.assign",

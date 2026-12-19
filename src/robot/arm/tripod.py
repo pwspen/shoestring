@@ -1,4 +1,4 @@
-"""Six pullers. Three wrist tendons with diverging guides, one curl per digit.
+"""Six pullers. Three wrist tendons with diverging guides, thumb, pair curl and splay.
 
 The attachment holes and inverse kinematics use the same end points. Free
 lengths exclude constant routing and spring compression. Radians and metres.
@@ -16,6 +16,8 @@ from robot.arm import (
     catalog,
     distribution,
     fairlead,
+    fingers,
+    grasp,
     hand,
     parts,
     tool,
@@ -23,9 +25,9 @@ from robot.arm import (
 from robot.arm.solid import Hinge
 from robot.arm.spec import Arm, SpecError
 
-DIGITS = hand.DIGITS
-CHANNELS = ("wrist_A", "thumb", "wrist_B", "middle", "wrist_C", "index")
-FINGER_ORDER = [DIGITS.index(name) for name in CHANNELS[1::2]]
+DIGITS = fingers.DIGITS
+CHANNELS = ("wrist_A", "thumb", "wrist_B", "splay", "wrist_C", "pair")
+FINGER_ORDER = [grasp.PORTS.index(name) for name in CHANNELS[1::2]]
 
 
 def eyes(arm: Arm):
@@ -152,16 +154,18 @@ def pulls(arm: Arm, flex, deviation, openings, torque=(0.0, 0.0)):
     """Signed take-up from wrist neutral and fingers open, and wrist tensions.
 
     A pull shortens a line. Solve -Jᵀ T = torque with prescribed mean tension.
+    openings gives thumb opening, pair opening and one-sided splay.
     Finger lines run in constant-length housings between fixed seats.
     """
     if arm.bank.count != len(CHANNELS) or len(openings) != len(DIGITS):
-        raise SpecError("tripod requires six pullers and three finger angles")
+        raise SpecError("tripod requires six pullers and three hand commands")
     t = arm.tripod
     lo, hi = map(math.radians, t.finger_range)
     if not (
         max(abs(flex), abs(deviation)) <= math.pi / 2
         and math.dist(project(t, flex, deviation), (flex, deviation)) <= 1e-7
-        and all(lo - 1e-7 <= a <= hi + 1e-7 for a in openings)
+        and all(lo - 1e-7 <= a <= hi + 1e-7 for a in openings[:2])
+        and 0 <= openings[2] <= math.radians(arm.fingers.splay) + 1e-7
     ):
         raise SpecError("outside tripod joint limits")
     length, jac = wrist(arm, flex, deviation)
@@ -181,11 +185,12 @@ def pulls(arm: Arm, flex, deviation, openings, torque=(0.0, 0.0)):
         raise SpecError("wrist tension outside sensing or continuous torque range")
     line = np.empty(6)
     line[::2] = route(arm, 0, 0).length - length
-    line[1::2] = t.finger_radius * (hi - np.asarray(openings)[FINGER_ORDER])
+    drive = grasp.Drive(arm)
+    line[1::2] = drive.travel(drive.pose(*openings))[FINGER_ORDER]
     return line, tension
 
 
-def assembly(arm: Arm, closed=True, *, attached=True):
+def assembly(arm: Arm, closed=True, *, attached=True, reference=False):
     """Replace the old pitch/roll and mirrored claw downstream of the yoke."""
     if not arm.bank.enabled or arm.bank.count != 6:
         raise SpecError("tripod needs an enabled six-station bank")
@@ -219,7 +224,10 @@ def assembly(arm: Arm, closed=True, *, attached=True):
     ]
     if attached:
         palm.extend(tool.fasteners(arm))
-        hand.digits(arm, bodies, distal)
+        if reference:
+            hand.digits(arm, bodies, distal)
+        else:
+            fingers.install(arm, bodies, distal)
     else:
         palm.extend(tool.parked(arm))
     hinges[wrist : arm.index["gripper"] + 2] = distal

@@ -129,9 +129,9 @@ class CartesianTest(unittest.TestCase):
                 if approach <= i < contact_end:
                     self.assertLess(abs(values["play/leader_mm"]), 1.0)
                 actual = (
-                    point(
-                        play.body_q[play.overlays.others[0][0]],
-                        np.array(play.robot.fingertips.other_tips[0][1]),
+                    np.mean(
+                        [point(play.body_q[i], at) for i, at in play.overlays.others],
+                        axis=0,
                     )
                     + play.tip_at(play.body_q)
                 ) / 2
@@ -144,7 +144,7 @@ class CartesianTest(unittest.TestCase):
                     self.assertLess(np.linalg.norm(actual[:2] - closed), 0.0003)
                     self.assertAlmostEqual(goal["thumb.pos"], 5 * (i - trigger_start))
                 direct = leader.arm_targets(arm.ROBOT, play.leader.pose)
-                for name in ("forearm_roll", "wrist_deviation", *arm.tripod.DIGITS):
+                for name in ("forearm_roll", "wrist_deviation", *arm.grasp.PORTS):
                     self.assertEqual(goal[name + ".pos"], direct[name + ".pos"])
                 # Either the wrist or the crank can run out of travel first.
                 if abs(pitch(goal) - pitch(direct)) > 0.5:

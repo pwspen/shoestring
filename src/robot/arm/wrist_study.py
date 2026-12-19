@@ -115,7 +115,9 @@ class Screen:
 
     def __init__(self, arm, *, attached=True):
         self.arm = arm
-        self.bodies, self.hinges = tripod.assembly(arm, attached=attached)
+        self.bodies, self.hinges = tripod.assembly(
+            arm, attached=attached, reference=True
+        )
         x = arm.links["forearm"].length
         self.fork = {
             s.name: mesh._solid(s).translate((-x, 0, 0))

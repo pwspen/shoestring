@@ -47,8 +47,7 @@ class WorkspaceView:
     def achieved(self, bodies: np.ndarray) -> np.ndarray:
         """Same XY midpoint and lowest Z as the IK objective, including deflection."""
         arm = self.arm
-        index, offset = arm.others[0]
-        other = point(bodies[index], offset)
+        other = np.mean([point(bodies[i], offset) for i, offset in arm.others], axis=0)
         pos = (arm.tip_at(bodies) + other) / 2
         pos[2] = lowest(bodies[self.hand])
         return pos

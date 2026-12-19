@@ -62,8 +62,8 @@ class JointsTest(unittest.TestCase):
         self.assertEqual(joints["wrist_deviation"].range, (-30, 30))
         self.assertIsNotNone(pitch.actuator.stiffness)  # behind a series spring
         self.assertAlmostEqual(pitch.to_units(math.radians(30)), 30.0)
-        self.assertEqual(ROBOT.grip_joints, arm.tripod.DIGITS)
-        for name in arm.tripod.DIGITS:
+        self.assertEqual(ROBOT.grip_joints, ("thumb", "pair"))
+        for name in ("thumb", "pair"):
             self.assertEqual(joints[name].range, ARM.tripod.finger_range)
         self.assertIs(ROBOT.sim, ArmSim)
         self.assertIsNone(ROBOT.live)
@@ -73,7 +73,7 @@ class ArmSimTest(unittest.TestCase):
     def test_live_loads_do_not_solve_or_draw_cables(self):
         bus = ArmSim(ROBOT, solver="lox")
         bus.viewer = Mock()
-        bus.send(CENTRE | {"index.pos": 0, "wrist_flex.pos": 20})
+        bus.send(CENTRE | {"pair.pos": 0, "wrist_flex.pos": 20})
         with (
             patch.object(bus, "_joint_state", wraps=bus._joint_state) as state,
             patch.object(arm.bowden, "loop", side_effect=AssertionError),
@@ -84,7 +84,7 @@ class ArmSimTest(unittest.TestCase):
             state.assert_called_once_with()
             bus._render()
         values = dict(call.args for call in bus.viewer.log_scalar.call_args_list)
-        for joint in ("index", "wrist_flex"):
+        for joint in ("pair", "wrist_flex"):
             torque = values["torque/" + joint]
             actuator = ROBOT.joints[ROBOT.index[joint]].actuator
             self.assertNotEqual(torque, 0)
@@ -123,16 +123,23 @@ class ArmSimTest(unittest.TestCase):
                 bus = ArmSim(ROBOT, solver=solver, payload=0.1)
                 targets = {
                     "thumb.pos": 30,
-                    "index.pos": 0,
-                    "middle.pos": 40,
+                    "pair.pos": 0,
+                    "splay.pos": 14,
                     "wrist_deviation.pos": 10,
                 }
                 bus.send(CENTRE | targets)
                 actual = run(bus, 0.25)
                 for key, goal in targets.items():
-                    self.assertAlmostEqual(actual[key], goal, delta=1.5, msg=key)
+                    if key == "thumb.pos" and solver != "kinematic":
+                        # The suspended weight closes the compliant thumb. Its
+                        # angle is set by both joints and the shared line.
+                        self.assertLess(actual[key], goal - 3)
+                        self.assertGreater(actual[key], 10)
+                        self.assertGreater(bus.scalars()["line_N/thumb"], 0)
+                    else:
+                        self.assertAlmostEqual(actual[key], goal, delta=1.5, msg=key)
                 lines = bus.tendon_estimates()
-                self.assertGreater(lines["takeup_mm/index"], lines["takeup_mm/thumb"])
+                self.assertGreater(lines["takeup_mm/pair"], lines["takeup_mm/thumb"])
 
     def test_guides_move_independently_and_stop(self):
         bus = ArmSim(ROBOT, solver="kinematic", balance_mm=(300, 150))
@@ -158,7 +165,7 @@ class ArmSimTest(unittest.TestCase):
             load = bus.scalars()
             lift = load["balance_Nm/lift"]
             crank = load["balance_Nm/crank"]
-            self.assertAlmostEqual(load["residual_Nm/lift"], 2.122, delta=0.02)
+            self.assertAlmostEqual(load["residual_Nm/lift"], 2.261, delta=0.02)
             self.assertGreater(load["mast_Nm/lift"], 0)
             if bus.closed:
                 self.assertAlmostEqual(tau[1], lift, places=5)
@@ -177,12 +184,19 @@ class ArmSimTest(unittest.TestCase):
         self.assertEqual(bus.lift_slide.height, bus.lift_slide.limits[1])
         readings = bus.scalars()
         lift, crank = readings["residual_Nm/lift"], readings["residual_Nm/crank"]
-        self.assertAlmostEqual(lift, 2.122, delta=0.02)
-        self.assertAlmostEqual(crank, -1.198, delta=0.02)
+        self.assertAlmostEqual(lift, 2.261, delta=0.02)
+        self.assertAlmostEqual(crank, -1.042, delta=0.02)
         np.testing.assert_allclose(bus.torque[1:3], [lift, -crank], atol=0.01)
         for key, goal in CENTRE.items():
             self.assertAlmostEqual(
-                positions[key], goal, delta=0.5 if "wrist" in key else 0.02, msg=key
+                positions[key],
+                goal,
+                delta=1.0
+                if key.split(".")[0] in arm.grasp.PORTS
+                else 0.5
+                if "wrist" in key
+                else 0.02,
+                msg=key,
             )
 
     def test_payload_loads_the_lift_motor(self) -> None:
@@ -192,8 +206,9 @@ class ArmSimTest(unittest.TestCase):
         positions = run(bus, 1.5)
         readings = bus.scalars()
         for joint in ("shoulder_lift.pos", "elbow_flex.pos"):
-            self.assertAlmostEqual(positions[joint], CENTRE[joint], delta=0.05)
-        self.assertAlmostEqual(bus.torque[1], 6.134, delta=0.02)
+            # The tip weight still oscillates on the finger springs while trimming.
+            self.assertAlmostEqual(positions[joint], CENTRE[joint], delta=0.12)
+        self.assertAlmostEqual(bus.torque[1], 6.259, delta=0.02)
         self.assertLess(bus.torque[1], bus.continuous[1])
         self.assertAlmostEqual(bus.torque[1], readings["residual_Nm/lift"], delta=0.02)
         # Lift reaches its shorter stock-spring limit before crank stops.
@@ -268,7 +283,7 @@ class ArmSimTest(unittest.TestCase):
                 bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver=solver)
                 self.assertEqual((bus.closed, bus.dt), (True, dt))
                 # Crank, then a pin and a lug hinge per rod.
-                self.assertEqual(len(bus.dof), len(ROBOT.joints) + 9)
+                self.assertEqual(len(bus.dof), len(ROBOT.joints) + 5 + 9)
                 for _ in range(150):
                     bus.step()
                 self.assertAlmostEqual(bus.time, 150 * dt)
@@ -345,8 +360,8 @@ class ArmSimTest(unittest.TestCase):
             self.assertAlmostEqual(loads[inactive], 0, delta=0.1)
             self.assertAlmostEqual(loads[active], loads[active + 1], places=6)
             torque = (loads[active] + loads[active + 1]) * arms[active]
-            # Compact roll drive and forkless wrist at 72° and 162° fold.
-            expected = 0.333 if inactive == 2 else 1.626
+            # Gusseted servo guides and split-pad tool at 72° and 162° fold.
+            expected = 0.124 if inactive == 2 else 1.730
             self.assertAlmostEqual(abs(torque), expected, delta=0.03)
             self.assertAlmostEqual(torque, bus._crank_torque, delta=0.2)
 

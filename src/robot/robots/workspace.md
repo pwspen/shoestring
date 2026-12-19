@@ -46,8 +46,7 @@ for table work. Test straight sweeps and small lifts from the desk. Remove
 Rerun shows the calibrated sweep and reach projected onto each base plane.
 Enable the leader twin to see its outline. These are reference outlines.
 Useful reach depends on height, finger angles and hand orientation. Orange
-marks the request and teal shows the simulated result. Each uses the thumb/index
-midpoint in XY and the lowest point on any finger or the palm for Z.
+marks the request and teal shows the simulated result. Each uses the midpoint between the thumb and the centre of the pair in XY and the lowest point on any finger or the palm for Z.
 The label shows active limits and distance between the two points in mm,
 also logged as the `error_mm` series in `workspace`. The actual pose is sampled
 before sending this cycle's new goal, so motion can register a tracking

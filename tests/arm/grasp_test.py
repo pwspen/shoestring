@@ -1,0 +1,104 @@
+import unittest
+from dataclasses import replace
+from itertools import combinations
+
+import numpy as np
+from manifold3d import Manifold, OpType
+
+from robot.arm import fingers, grasp, hand_study, mesh, spec, tripod
+
+ARM = spec.load()
+DRIVE = grasp.Drive(ARM)
+
+
+class DriveTest(unittest.TestCase):
+    def test_work_conservation_and_free_equilibrium(self):
+        q = DRIVE.pose(*np.radians([40, 20, 12]))
+        v = np.zeros_like(q)
+        equilibrium = DRIVE.bias(DRIVE.travel(q))
+        np.testing.assert_allclose(DRIVE.forces(q, v, equilibrium), 0, atol=1e-12)
+        q[3] += 0.01
+        q[4] += 0.2
+        loads = np.array([14, 28, 9])
+        delta = DRIVE.forces(q, v, loads) - DRIVE.forces(q, v, np.zeros(3))
+        for actual, step in zip(delta, np.eye(len(q)) * 1e-6, strict=True):
+            diff = DRIVE.travel(q + step) - DRIVE.travel(q - step)
+            self.assertAlmostEqual(actual, loads @ diff / 2e-6)
+
+    def test_blocked_branch_shares_tension_and_can_wrap(self):
+        q = DRIVE.pose(*np.radians([20, 20, 15]))
+        target = DRIVE.command(0, 0, 0, tripod.compliance())
+        # Hold the index root, leave the other joints free to reach equilibrium.
+        initial = DRIVE.travel(q)
+        for _ in range(400):
+            pulls = np.maximum(0, (target - DRIVE.travel(q)) / tripod.compliance())
+            forces = DRIVE.forces(q, np.zeros_like(q), pulls)
+            q[[4, 6, 7]] += 0.1 * forces[[4, 6, 7]]
+        self.assertLess(q[4], q[2])
+        self.assertGreater(q[6], DRIVE.bend)
+        self.assertGreater(DRIVE.travel(q)[1], initial[1])
+        self.assertAlmostEqual(q[6], q[7])
+        # Release completely. Both torsion springs open and compression closes splay.
+        tau = DRIVE.forces(q, np.zeros_like(q), np.zeros(3))
+        self.assertTrue(np.all(tau[list(grasp.ROOTS)] > 0))
+        self.assertTrue(np.all(tau[list(grasp.BENDS) + list(grasp.YAW)] < 0))
+
+    def test_stroke_limit_and_dowel(self):
+        with self.assertRaisesRegex(spec.SpecError, "disconnect"):
+            grasp.Drive(replace(ARM, tripod=replace(ARM.tripod, link_open=(0.01,) * 3)))
+        q, pulls = hand_study.wrap(ARM)
+        self.assertTrue(np.all(q[list(grasp.BENDS)] > DRIVE.bend))
+        self.assertTrue(np.all(q[list(grasp.ROOTS)] > 0))
+        self.assertGreater(min(hand_study.sensing(ARM, pulls)["margin_N"]), 0)
+        self.assertGreater(pulls[1], pulls[0])
+        np.testing.assert_allclose(
+            DRIVE.command(0, 0, 0, tripod.compliance()),
+            DRIVE.travel(q) + tripod.compliance() * pulls,
+        )
+
+    def test_key_braces_longitudinal_slip_and_has_no_undercut(self):
+        f = ARM.fingers
+        top = mesh._solid(next(fingers.pad(ARM, -1, 1))).translate((0, 0, f.lane))
+        bottom = mesh._solid(next(fingers.pad(ARM, -1, -1))).translate((0, 0, -f.lane))
+        for shift in (-0.001, 0.001):
+            slip = top.translate((shift, 0, 0))
+            self.assertGreater((slip ^ bottom).volume(), 1e-9)
+            self.assertLess((slip.translate((0, 0, f.key)) ^ bottom).volume(), 1e-12)
+
+    def test_no_rigid_interference_on_release(self):
+        bodies, hinges = {"hand": []}, []
+        fingers.install(ARM, bodies, hinges)
+        shapes = {
+            k: Manifold.batch_boolean([mesh._solid(s) for s in group], OpType.Add)
+            for k, group in bodies.items()
+        }
+        for opening, splay in ((0, 0), (0, 18), (25, 9), (50, 18), (50, 0)):
+            q = DRIVE.pose(*np.radians([opening, opening, splay]))
+            frames = grasp.transforms(hinges, q)
+            posed = {
+                k: shapes[k].transform(np.column_stack([r.as_matrix(), p]))
+                for k, (p, r) in frames.items()
+            }
+            for part in hand_study.guides(ARM, q):
+                posed[part.name] = mesh._solid(part)
+            for a, b in combinations(posed, 2):
+                self.assertLess(
+                    (posed[a] ^ posed[b]).volume(), 1e-12, (a, b, opening, splay)
+                )
+
+    def test_soft_pinch_dissipates_impact_and_cannot_pull_pads_together(self):
+        q = DRIVE.pose(0, 0, 0)
+        q[5] += np.radians(1)
+        v = np.zeros_like(q)
+
+        def reaction(velocity):
+            tau = np.zeros_like(q)
+            DRIVE._pads(q, velocity, tau)
+            return tau
+
+        static = reaction(v)
+        self.assertGreater(static[0], 0)
+        self.assertLess(static[5], 0)
+        v[0] = -1
+        self.assertLess(v @ (reaction(v) - static), 0)
+        np.testing.assert_allclose(reaction(-100 * v), 0)

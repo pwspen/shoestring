@@ -646,7 +646,56 @@ class Compact:
 
 
 @dataclass(frozen=True)
+class Fingers:
+    station: float
+    lane: float
+    proximal: float
+    distal: float
+    radius: float
+    core: float
+    wall: float
+    relief: float
+    pin: float
+    knuckle: float
+    ear: float
+    barrel: float
+    bend: float
+    limit: float
+    splay: float
+    setback: float
+    tail: float
+    rib: float
+    key: float
+    nail: float
+    preload: float
+    pair_preload: float
+    gradient: float
+    compression: float
+    rate: float
+    synchronizer: float
+    damping: float
+    contact: float
+    extras: float
+    seat: float
+    pocket: float
+    coil: float
+    wire: float
+    modulus: float
+    sample: tuple[float, float]
+    return_od: float
+    return_wire: float
+    return_turns: float
+    pad_loss: float
+
+    @property
+    def offset(self):
+        """Pin separation for tangent caps at the nominal pinch."""
+        return self.radius + self.distal * math.sin(math.radians(self.bend))
+
+
+@dataclass(frozen=True)
 class Arm:
+    fingers: Fingers
     compact: Compact
     frame_study: FrameStudy
     fork_study: ForkStudy

@@ -10,6 +10,7 @@ the SO-100 follower that the code in `src/robot/` currently drives.
 - [elbow.md](elbow.md) covers the four-rod drive, assembly and clearance checks.
 - [roll.md](roll.md) covers the metal fork, roll drive and folded reach.
 - [cut-jig.md](cut-jig.md) covers printing and calibrating the sleeve length gauges.
+- [fingers.md](fingers.md) covers the jointed split-pad tool and force estimates.
 - [tripod.md](tripod.md) covers the 45° reference, shared shaft stack and sensed fingers.
 - [wide-wrist.md](wide-wrist.md) covers the default six-line wrist and its hardware checks.
 - [tool.md](tool.md) defines the moving plate, cable handoff and tool change.

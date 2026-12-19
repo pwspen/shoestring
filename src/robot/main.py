@@ -484,7 +484,7 @@ def cad(argv: list[str]) -> None:
             f"{shopping}: kit targets and unresolved hardware for the three-finger arm"
         )
         print(
-            f"{study}: six-line wrist and three independent fingers. Fit study only, separate from claw clearances and purchase quantities."
+            f"{study}: six-line wrist and split-pad jointed hand. Fit study only, separate from claw clearances and purchase quantities."
         )
         build_design(study, expect, tolerance, skip=skip)
     if arm.inner_drive:

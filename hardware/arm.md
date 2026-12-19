@@ -19,7 +19,7 @@ datasheet figures; the point is to show which constraint drove each choice.
 ## Kinematics
 
 The [six-line hand](bank.md#six-line-wrist-and-hand) uses forearm roll,
-two wrist axes and independent curls. The following control reference
+two wrist axes, thumb curl, paired curl and splay. The following control reference
 describes the SO-101-compatible six joints plus gripper.
 
 | # | Joint | Actuator | Drive |

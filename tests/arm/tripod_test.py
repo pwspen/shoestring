@@ -7,7 +7,7 @@ from itertools import product
 
 import numpy as np
 
-from robot.arm import cad, mesh, spec, tripod
+from robot.arm import cad, grasp, mesh, spec, tripod
 
 ARM = spec.load()
 
@@ -52,16 +52,15 @@ class TripodTest(unittest.TestCase):
 
     def test_single_curl(self):
         self.assertEqual(ARM.bank.count, 6)
-        for i, name in enumerate(tripod.DIGITS):
-            openings = [math.radians(50)] * 3
-            openings[i] = 0
+        drive = grasp.Drive(ARM)
+        for i, name in enumerate(grasp.PORTS):
+            openings = [drive.open, drive.open, 0]
+            openings[i] = drive.spread if i == 2 else 0
             line, _ = tripod.pulls(ARM, 0, 0, openings)
             self.assertEqual(
                 np.flatnonzero(line > 1e-9).tolist(), [tripod.CHANNELS.index(name)]
             )
-            self.assertAlmostEqual(
-                max(line), ARM.tripod.finger_radius * math.radians(50)
-            )
+            self.assertAlmostEqual(max(line), drive.stroke[i])
 
     def test_tripod_cad(self):
         data = cad.script(ARM, three_finger=True)
@@ -71,11 +70,17 @@ class TripodTest(unittest.TestCase):
             if step["command"] == "joint.as_built"
         ]
         self.assertEqual(
-            [j["name"] for j in joints if j["a"] == "hand"], list(tripod.DIGITS)
+            [j["name"] for j in joints if j["a"] == "hand"],
+            ["thumb", "splay", "middle_splay"],
         )
         self.assertFalse(any(j["name"] == "wrist_roll" for j in joints))
-        self.assertFalse(
-            any(s["command"] == "joint.motion_link" for s in data["commands"])
+        self.assertEqual(
+            [
+                s["params"]
+                for s in data["commands"]
+                if s["command"] == "joint.motion_link"
+            ],
+            [{"a": "splay", "b": "middle_splay", "ratio": 1}],
         )
 
     def test_wrist_and_finger_clearance(self):
@@ -104,11 +109,13 @@ class TripodTest(unittest.TestCase):
                         (turned.rotate((0, -pitch, 0)) ^ fixed).volume(), 1e-12
                     )
         for j in h:
-            if j.name not in tripod.DIGITS:
+            if j.parent != "hand" or j.name not in grasp.AXES:
                 continue
             for solid in b[j.child]:
                 finger = mesh._solid(solid)
-                for angle in (0, 15, 30, 50):
-                    moving = finger.rotate((0, 0, angle * j.axis[2])).translate(j.at)
+                for angle in np.linspace(*j.range, 5):
+                    moving = finger.rotate(tuple(angle * np.array(j.axis))).translate(
+                        j.at
+                    )
                     for fixed in hand:
                         self.assertLess((moving ^ fixed).volume(), 1e-12)

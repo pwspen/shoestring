@@ -2,9 +2,8 @@
 
 from collections import Counter, defaultdict
 
-from robot.arm import catalog, hubs, parts, tripod
+from robot.arm import catalog, fingers, hubs, parts, tripod
 from robot.arm.bank.fixed import PIN_LENGTH, SLOT
-from robot.arm.hand import DIGITS
 from robot.arm.solid import Fastener
 from robot.arm.spec import Arm
 
@@ -112,18 +111,18 @@ def study_items(arm: Arm) -> list[Fastener]:
                 items.append(hubs.bolt_item(key, length, 1, where))
                 if not name.startswith("wrist_hub"):
                     items.append(Fastener(f"{key.upper()} plain hex nut", 1, where))
-    for body in DIGITS:
+    pins = {k + end for k in fingers.DIGITS for end in ("_pin", "_bend_pin")}
+    for body in ("hand", *fingers.BODIES):
         for solid in bodies[body]:
-            if solid.name == "shaft":
-                part = "steel finger shaft"
-            elif solid.name.startswith(("cross_pin", "dog")):
-                part = "polymer pin"
-            else:
-                continue
-            radius, length, _ = solid.size
-            items.append(
-                Fastener(f"Ø{2 * radius * MM:g} × {length * MM:g} {part}", 1, body)
-            )
+            if solid.name.startswith("yaw_pin") or solid.name in pins:
+                radius, length, _ = solid.size
+                items.append(
+                    Fastener(
+                        f"Ø{2 * radius * MM:g} × {length * MM:g} steel finger pin",
+                        1,
+                        body,
+                    )
+                )
     return items
 
 

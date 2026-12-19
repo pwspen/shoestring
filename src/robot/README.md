@@ -13,6 +13,7 @@ stream to plus the robot site, see [viewer.md](viewer.md);
 `stream.py` packs what a run sends each frame, see [stream.md](stream.md). The rest is split into [robots/](robots/README.md), one
 description per robot for both modes, [control/](control/README.md), the arm
 side of the loop, [dashboard/](dashboard/README.md), the web interface,
+[depth/](depth/README.md), the depth cameras it shows,
 [arm/](arm/README.md), the next arm's spec and its CAD and Newton models, and
 [play/](play/README.md), the sim's playground.
 

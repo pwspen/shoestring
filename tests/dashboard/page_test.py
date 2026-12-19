@@ -9,6 +9,8 @@ from robot.control.settings import LiveSettings, Settings
 from robot.dashboard import web_viewer
 from robot.dashboard.dashboard import Dashboard
 from robot.dashboard.page import Page
+from robot.depth import a010
+from tests.depth.a010_test import FakeSerial, frame
 
 
 class PageTest(unittest.TestCase):
@@ -19,7 +21,17 @@ class PageTest(unittest.TestCase):
         for name in web_viewer.FILES:
             (self.viewer / name).write_text(f"// {name}")
         self.api: str | None = None
-        self.page = Page("127.0.0.1", 0, 9876, lambda: self.api, lambda: self.viewer)
+        self.serial = FakeSerial()
+        self.addCleanup(setattr, a010, "COMMAND_PAUSE", a010.COMMAND_PAUSE)
+        a010.COMMAND_PAUSE = 0
+        self.page = Page(
+            "127.0.0.1",
+            0,
+            9876,
+            lambda: self.api,
+            lambda: self.viewer,
+            depth=a010.Feed(lambda port: self.serial),
+        )
         self.addCleanup(self.page.close)
         self.url = f"http://127.0.0.1:{self.page.server.server_port}/"
 
@@ -38,12 +50,13 @@ class PageTest(unittest.TestCase):
     def test_home_links_to_the_tools_without_a_run(self) -> None:
         home = self.get("")
         self.assertNotIn(b"dashboard.js", home)
-        for path in ("dashboard", "parts.html", "bom"):
+        for path in ("dashboard", "parts.html", "bom", "depth"):
             self.assertIn(f'href="/{path}"'.encode(), home)
         self.assertNotIn(b"gravity", home)
-        for path in ("dashboard.js", "parts.html", "bom"):
+        for path in ("dashboard.js", "parts.html", "bom", "depth.js"):
             self.assertIn(b'href="/"', self.get(path))
         self.assertIn(b"<h1>Bill of materials</h1>", self.get("bom"))
+        self.assertIn(b"depth.js", self.get("depth"))
         with self.assertRaises(urllib.error.HTTPError):
             self.get("gravity")
 
@@ -83,6 +96,28 @@ class PageTest(unittest.TestCase):
     def test_events_without_a_run(self) -> None:
         with urllib.request.urlopen(self.url + "events", timeout=5) as events:
             self.assertEqual(events.readline(), b'data: {"process": null}\n')
+
+    def test_depth_camera(self) -> None:
+        self.assertIsInstance(json.loads(self.get("depth/ports")), list)
+        with self.assertRaises(urllib.error.HTTPError) as missing:
+            self.get("depth/events")
+        self.assertEqual(missing.exception.code, 400)
+        url = self.url + "depth/events?port=/dev/ttyUSB3&unit=4"
+        with urllib.request.urlopen(url, timeout=5) as events:
+            self.serial.send(a010.encode(frame(7)))
+            while True:
+                message = json.loads(events.readline().removeprefix(b"data: "))
+                self.assertEqual(message["status"]["port"], "/dev/ttyUSB3")
+                self.assertEqual(message["status"]["unit"], 4)
+                if "frame" in message:
+                    break
+            self.assertEqual(message["frame"], frame(7).to_dict())
+            status, body = self.post("depth/settings", b'{"unit": 2}')
+            self.assertEqual((status, body["unit"]), (200, 2))
+            self.assertEqual(self.serial.writes[-1], b"AT+UNIT=2\r")
+            self.assertEqual(self.post("depth/settings", b'{"unit": 12}')[0], 400)
+        self.page.close()
+        self.assertTrue(self.serial.closed)
 
 
 if __name__ == "__main__":

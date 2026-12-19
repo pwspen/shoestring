@@ -10,6 +10,8 @@ The homepage links to every tool, even with no run connected.
   and `build/fasteners.md`, built from the arm model on first request and
   rendered by `bom.py`.
 - `/dashboard` opens the live controls. Runs print this direct link.
+- `/depth` shows the depth camera plugged into the service's machine, see
+  [Depth camera](#depth-camera).
 
 ## Live dashboard
 
@@ -46,3 +48,24 @@ apply independently of the Settings form. Arm simulations also offer
 
 The **Settings** form changes the loop rate, load limit and grip
 limit while teleop runs, see [settings.md](../control/settings.md).
+
+## Depth camera
+
+`/depth` draws the live depth map of a [MaixSense A010](../depth/a010.md)
+on the machine the service runs on, at the module's top rate of 19 frames a
+second. The service opens the camera's serial port while a browser has the
+page open and closes it when the last one leaves, giving the module's own
+screen back. `depth.js` builds the page like `dashboard.js` does, with no build
+step.
+
+The **port** list is `/depth/ports`: USB serial devices with the arms from
+`ports.json` left out and FTDI bridges, which the A010 has, first. The first
+one is opened; with none the page looks again every two seconds. Frames come
+over Server-Sent Events from `/depth/events?port=…&unit=…`, each with the
+feed's status (measured rate, errors), as 8-bit pixels the page colours from
+red near to blue at 2.5 m, black for no return. Hovering a pixel reads its
+distance in millimetres.
+
+The **unit** menu posts `/depth/settings`: `auto` is the module's square-root
+scale, finest close up; `1`…`9 mm per step` are linear scales that reach as far
+as 255 steps go.

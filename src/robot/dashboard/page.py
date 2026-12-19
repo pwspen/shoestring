@@ -5,6 +5,10 @@ The page asks `/config.json` where the rerun stream is and where to import the
 viewer from. `/events`, `/settings` and `/control` are passed through to the
 run's API (`dashboard.py`); with no run, `/events` says so every second and
 picks the run up when one starts, and the actions answer 503.
+
+`/depth` shows the A010 depth camera plugged into this machine: `/depth/ports`
+lists the serial ports it may be on, `/depth/events?port=…&unit=…` streams its
+frames while the page is open and `/depth/settings` changes the depth unit.
 """
 
 import json
@@ -18,20 +22,28 @@ from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 import rerun
 
 from robot.dashboard import DASHBOARD_PATH, bom, web_viewer
+from robot.depth import a010
 
 HERE = Path(__file__).parent
 SHELL = (
     b"<!doctype html><meta charset=utf-8><title>Follower dashboard</title>"
     b"<body><script type=module src=/dashboard.js></script>"
 )
+DEPTH_SHELL = (
+    b"<!doctype html><meta charset=utf-8><title>Depth camera</title>"
+    b'<meta name=viewport content="width=device-width, initial-scale=1">'
+    b"<body><script type=module src=/depth.js></script>"
+)
 TYPES = {".js": "text/javascript; charset=utf-8", ".wasm": "application/wasm"}
 ACTIONS = ("/settings", "/control")
 NO_RUN = b'data: {"process": null}\n\n'
 RETRY = 1.0  # s between looks for a run
+HEARTBEAT = 1.0  # s between depth status messages without a frame
 
 
 @dataclass(frozen=True)
@@ -61,6 +73,12 @@ TOOLS = {
         "list",
         bom.render,
     ),
+    "/depth": Tool(
+        "Depth camera",
+        "Watch the MaixSense A010's live depth map and read distances off it.",
+        "depth",
+        lambda: DEPTH_SHELL,
+    ),
 }
 
 
@@ -87,9 +105,12 @@ class Page:
         grpc_port: int,
         api: Callable[[], str | None],
         viewer: Callable[[], Path] = web_viewer.fetch,
+        depth: a010.Feed | None = None,
     ) -> None:
-        """`api` gives the run's API URL, or None while there's no run."""
+        """`api` gives the run's API URL, or None while there's no run.
+        `depth` is the camera feed, opened while someone watches `/depth`."""
         self.api = api
+        self.depth = depth or a010.Feed()
         self.viewer = viewer()
         self.config = json.dumps(
             {
@@ -104,6 +125,7 @@ class Page:
     def close(self) -> None:
         self.server.shutdown()
         self.server.server_close()
+        self.depth.stop()
 
     def _handler(self) -> type[BaseHTTPRequestHandler]:
         page = self
@@ -111,22 +133,30 @@ class Page:
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self) -> None:
-                if self.path == "/":
+                url = urlsplit(self.path)
+                if url.path == "/":
                     self._send(home(), "text/html; charset=utf-8")
-                elif tool := TOOLS.get(self.path):
+                elif tool := TOOLS.get(url.path):
                     self._send(tool.render(), "text/html; charset=utf-8")
-                elif self.path == "/dashboard.js":
-                    self._send((HERE / "dashboard.js").read_bytes(), TYPES[".js"])
-                elif self.path == "/config.json":
+                elif url.path in ("/dashboard.js", "/depth.js"):
+                    self._send((HERE / url.path[1:]).read_bytes(), TYPES[".js"])
+                elif url.path == "/config.json":
                     self._send(page.config, "application/json")
-                elif self.path == "/events":
+                elif url.path == "/events":
                     self._events()
-                elif self.path.startswith(viewer_prefix):
-                    self._viewer(self.path.removeprefix(viewer_prefix))
+                elif url.path == "/depth/ports":
+                    self._json(a010.candidates())
+                elif url.path == "/depth/events":
+                    self._depth(parse_qs(url.query))
+                elif url.path.startswith(viewer_prefix):
+                    self._viewer(url.path.removeprefix(viewer_prefix))
                 else:
                     self.send_error(404)
 
             def do_POST(self) -> None:
+                if self.path == "/depth/settings":
+                    self._depth_settings()
+                    return
                 if self.path not in ACTIONS:
                     self.send_error(404)
                     return
@@ -160,6 +190,51 @@ class Page:
                 self.end_headers()
                 with path.open("rb") as file:
                     shutil.copyfileobj(file, self.wfile)
+
+            def _json(self, data: Any, code: int = 200) -> None:
+                self._send(json.dumps(data).encode(), "application/json", code)
+
+            def _depth_settings(self) -> None:
+                body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                try:
+                    changes = json.loads(body)
+                    if "unit" in changes:
+                        page.depth.set_unit(int(changes["unit"]))
+                except (ValueError, TypeError) as error:
+                    self._json({"error": str(error)}, 400)
+                    return
+                self._json(page.depth.status())
+
+            def _depth(self, query: dict[str, list[str]]) -> None:
+                """The camera's frames, each with the feed's status, and the
+                status alone every `HEARTBEAT` while there is none."""
+                port = query.get("port", [""])[0]
+                if not port:
+                    self._json({"error": "which port? see /depth/ports"}, 400)
+                    return
+                try:
+                    unit = int(query["unit"][0]) if "unit" in query else None
+                except ValueError as error:
+                    self._json({"error": str(error)}, 400)
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                feed = page.depth
+                try:
+                    with feed.watch(port, unit):
+                        seen = 0
+                        while True:
+                            seen, frame = feed.wait(seen, HEARTBEAT)
+                            message: dict[str, Any] = {"status": feed.status()}
+                            if frame:
+                                message["frame"] = frame.to_dict()
+                            self._write(f"data: {json.dumps(message)}\n\n".encode())
+                except ValueError as error:
+                    self._write(f'data: {{"error": "{error}"}}\n\n'.encode())
+                except ClientGone:
+                    pass
 
             def _send(self, body: bytes, content_type: str, code: int = 200) -> None:
                 self.send_response(code)

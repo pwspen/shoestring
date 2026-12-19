@@ -21,7 +21,7 @@ uv run main cad        # compile the next arm's spec: build/arm.json, a SolidCra
 Live or simulated, every run is drawn in [rerun](https://rerun.io): the robot's
 bodies and each joint's load, torque or deflection, see [viewer.md](src/robot/viewer.md).
 The service homepage (`mise run rerun`, http://127.0.0.1:9090/ by hand) links
-to gravity balance, mass and inertia, and the [live dashboard](src/robot/dashboard/dashboard.md)
+to mass and inertia and the [live dashboard](src/robot/dashboard/dashboard.md)
 at `/dashboard`, which shows that view beside the run's controls.
 Its buttons stop, start and restart the control loop, which runs as a child
 process so a restart loads the latest code (see [supervisor.md](src/robot/supervisor.md)).

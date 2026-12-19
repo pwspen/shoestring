@@ -38,13 +38,13 @@ class PageTest(unittest.TestCase):
     def test_home_links_to_the_tools_without_a_run(self) -> None:
         home = self.get("")
         self.assertNotIn(b"dashboard.js", home)
-        for path in ("dashboard", "parts.html", "gravity"):
+        for path in ("dashboard", "parts.html"):
             self.assertIn(f'href="/{path}"'.encode(), home)
-        for path in ("dashboard.js", "parts.html", "gravity"):
+        self.assertNotIn(b"gravity", home)
+        for path in ("dashboard.js", "parts.html"):
             self.assertIn(b'href="/"', self.get(path))
-        gravity = self.get("gravity")
-        self.assertIn(b"Gravity balance", gravity)
-        self.assertNotIn(b"__PARAMS__", gravity)
+        with self.assertRaises(urllib.error.HTTPError):
+            self.get("gravity")
 
     def test_serves_the_page_and_the_viewer(self) -> None:
         self.assertIn(b"dashboard.js", self.get("dashboard"))

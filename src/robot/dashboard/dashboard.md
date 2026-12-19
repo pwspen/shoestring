@@ -2,13 +2,10 @@
 
 The [rerun service](../viewer.md) hosts the site at the address exo publishes
 or http://127.0.0.1:9090/ when started by hand with `mise run rerun`.
-The homepage links to all three tools, even with no run connected.
+The homepage links to every tool, even with no run connected.
 
 - `/parts.html` compares mass and joint inertia. The [report](parts.html)
   also works offline.
-- `/gravity` shows how joint angles affect motor torque with and without
-  ideal balance springs. The [standalone command](../../../tools/README.md)
-  uses the same model and page.
 - `/dashboard` opens the live controls. Runs print this direct link.
 
 ## Live dashboard

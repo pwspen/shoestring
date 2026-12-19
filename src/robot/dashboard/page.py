@@ -42,13 +42,6 @@ class Tool:
     render: Callable[[], bytes]
 
 
-def gravity() -> bytes:
-    # Only load the arm model when someone opens the simulator.
-    from robot.dashboard.gravity import render
-
-    return render()
-
-
 TOOLS = {
     DASHBOARD_PATH: Tool(
         "Live dashboard",
@@ -61,12 +54,6 @@ TOOLS = {
         "Compare designs and see how much each part contributes to mass and joint inertia.",
         "bars",
         lambda: (HERE / "parts.html").read_bytes(),
-    ),
-    "/gravity": Tool(
-        "Gravity balance",
-        "Adjust joint angles to see how springs change the torque each motor needs.",
-        "spring",
-        gravity,
     ),
 }
 

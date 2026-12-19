@@ -147,7 +147,7 @@ end = [0.090, 0, 0] # pin to tip along the closed hand
 
 # Base to fingertips: each joint and the link it moves. Lift and pitch are
 # positive upward; the elbow positive folds the forearm toward the ground
-# when the upper arm is horizontal (as tools/gravity_balance.py draws it).
+# when the upper arm is horizontal.
 [[joints]]
 name = "shoulder_pan"
 link = "turret"

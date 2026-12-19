@@ -396,8 +396,8 @@ and simulation. At neutral wrist the mounted lift moment is approximately
 forearm elevation φ. See `parts.gravity_moments(arm, mounted=True)`.
 The unaided peak lift moment exceeds the continuous rating.
 
-The [original lift calculation](gravity-balance.plot.json) and
-`tools/gravity_balance.py` illustrate the ideal zero-free-length spring.
+The [original lift calculation](gravity-balance.plot.json) illustrates
+the ideal zero-free-length spring.
 The physical routing instead uses initial tension, cable tangents and
 two independently adjustable slide heights.
 

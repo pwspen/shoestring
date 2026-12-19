@@ -16,6 +16,8 @@ notes can cite page numbers that do not rot. Downloaded 2026-12-06.
 | `steadywin-gim8108-8-brake-mounting-drawing.pdf` | Brake variant dimensions | same |
 | `steadywin-gim-driver-protocol-specification.pdf` | GIM motor driver CAN protocol | steadywin.cn |
 | `makerbase-xdrive-mini-schematic-v1.0.pdf` | MKS XDrive (ODrive) Mini V1.0 schematic | github.com/makerbase-motor/MKS-ODrive |
+| `sipeed-maixsense-a010-datasheet-rev1.0.pdf` | Sipeed MaixSense A010 ToF depth module datasheet rev 1.0 (2022-08-05): specs, dimensions, pinout. Downloaded 2026-12-19 | ws.dfrobot.com.cn (DFRobot SEN0581 mirror) |
+| `sipeed-maixsense-a010-seeed.pdf` | Seeed product sheet for the same module (SKU 114993027): overview and features only. Downloaded 2026-12-19 | files.seeedstudio.com/Bazaar |
 
 Not found: an official Makerbase XDrive Mini user manual. Makerbase publishes
 only the schematic and firmware (ODrive v0.5.1 fork); third-party mirrors on

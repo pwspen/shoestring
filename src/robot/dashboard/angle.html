@@ -76,7 +76,7 @@
     <div class="row">
       <div class="stats">
         <div>Valid samples<b id="good">—</b></div>
-        <div>SSI errors<b id="invalid">—</b></div>
+        <div>Read errors<b id="invalid">—</b></div>
         <div>Field faults<b id="magnetic">—</b></div>
       </div>
       <select id="span" aria-label="Chart duration">
@@ -120,6 +120,10 @@ function statusText(label, detail, tone = "") {
 }
 
 const faults = {
+  NO_ACK: "No I²C reply. Check power, SDA, SCL and that CSN is high.",
+  BUS_LOW: "SDA or SCL is held low. Power down and check wiring.",
+  BUS_CONFLICT: "Unexpected pin levels. Power down and check the shared bus.",
+  READ_FAILED: "The encoder did not acknowledge the angle register read.",
   CHECK_SSI: "Check CS, clock, data and sensor power. Try turning the shaft slightly.",
   WEAK: "Weak field. Power down and check centring and magnet distance.",
   STRONG: "Strong field. Power down and check the magnet gap.",
@@ -127,14 +131,15 @@ const faults = {
   RESERVED: "Unexpected magnetic field status. Check the sensor and wiring."
 };
 function report(line) {
-  const match = /^(?:BENCH )?GATE_OFF frame=0x[\da-fA-F]{1,6} status=([A-Z_]+)(?: deg=(\d+(?:\.\d+)?))? good=(\d+) invalid=(\d+) magnetic=(\d+)\r?$/.exec(line);
+  const match = /^(?:(?:BENCH )?GATE_OFF frame=0x[\da-fA-F]{1,6}|GATE_OFF i2c=(0x[04]6)) status=([A-Z_]+)(?: deg=(\d+(?:\.\d+)?))? good=(\d+) invalid=(\d+)(?: magnetic=(\d+))?\r?$/.exec(line);
   if (!match) return;
-  const [, state, degrees, good, invalid, magnetic] = match;
+  const [, address, state, degrees, good, invalid, magnetic] = match;
+  if (address ? magnetic !== undefined : magnetic === undefined) return;
   const angle = Number(degrees);
   if (state === "OK" && !(angle >= 0 && angle < 360)) return;
   lastReport = performance.now();
   for (const [id, value] of Object.entries({good, invalid, magnetic})) {
-    $(id).textContent = Number(value).toLocaleString();
+    $(id).textContent = value === undefined ? "N/A" : Number(value).toLocaleString();
     $(id).classList.toggle("fault", id !== "good" && Number(value) > 0);
   }
   if (state !== "OK") {
@@ -146,7 +151,8 @@ function report(line) {
   $("angle").textContent = angle.toFixed(2) + "°";
   $("needle").style.transform = "rotate(" + angle + "deg)";
   $("needle").setAttribute("visibility", "visible");
-  statusText("Live", "Gate off · External encoder · Counts since board reset", "ok");
+  const bus = address ? "I²C " + address : "SSI";
+  statusText("Live", "Gate off · " + bus + " · Counts since board reset", "ok");
 }
 
 function draw() {

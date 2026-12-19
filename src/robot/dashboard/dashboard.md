@@ -17,6 +17,8 @@ The homepage links to every tool, even with no run connected.
   no commands and expects the encoder firmware's 115200 baud gate-off reports.
   The graph shows one rotor turn, with breaks at wraparound, faults and
   timeouts. The error counters include samples between USB reports.
+  The I²C diagnostic reads the two angle registers only. Field faults show
+  as N/A because these registers omit the SSI frame's magnetic status.
 - `/depth` shows the depth camera plugged into the service's machine, see
   [Depth camera](#depth-camera).
 

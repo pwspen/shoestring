@@ -6,6 +6,15 @@ from robot.dashboard import angle
 
 
 class AngleTest(unittest.TestCase):
+    def test_i2c_reports(self):
+        for line in (
+            b"GATE_OFF i2c=0x06 status=OK deg=172.01 good=22 invalid=0\r\n",
+            b"GATE_OFF i2c=0x46 status=NO_ACK good=0 invalid=4\n",
+        ):
+            self.assertIsNotNone(angle.REPORT.fullmatch(line))
+            self.assertIsNone(angle.REPORT.fullmatch(line.replace(b"GATE_OFF ", b"")))
+            self.assertIsNone(angle.REPORT.fullmatch(line.replace(b"6 ", b"7 ")))
+
     def test_only_open_single_stm32_port(self):
         def usb(ids, device="test"):
             return SimpleNamespace(vid=ids[0], pid=ids[1], device=device)

@@ -12,6 +12,8 @@ DFU = (0x0483, 0xDF11)
 REPORT = re.compile(
     rb"(?:BENCH )?GATE_OFF frame=0x[\da-fA-F]{1,6} status=[A-Z_]+"
     rb"(?: deg=\d+(?:\.\d+)?)? good=\d+ invalid=\d+ magnetic=\d+\r?\n"
+    rb"|GATE_OFF i2c=0x[04]6 status=[A-Z_]+"
+    rb"(?: deg=\d+(?:\.\d+)?)? good=\d+ invalid=\d+\r?\n"
 )
 
 

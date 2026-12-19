@@ -21,7 +21,7 @@ from typing import Any
 
 import rerun
 
-from robot.dashboard import DASHBOARD_PATH, web_viewer
+from robot.dashboard import DASHBOARD_PATH, bom, web_viewer
 
 HERE = Path(__file__).parent
 SHELL = (
@@ -54,6 +54,12 @@ TOOLS = {
         "Compare designs and see how much each part contributes to mass and joint inertia.",
         "bars",
         lambda: (HERE / "parts.html").read_bytes(),
+    ),
+    "/bom": Tool(
+        "Bill of materials",
+        "Every sheet part to cut and every part to buy, with the fastener kit counts.",
+        "list",
+        bom.render,
     ),
 }
 

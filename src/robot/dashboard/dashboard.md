@@ -6,6 +6,9 @@ The homepage links to every tool, even with no run connected.
 
 - `/parts.html` compares mass and joint inertia. The [report](parts.html)
   also works offline.
+- `/bom` is the bill of materials `uv run main cad` writes to `build/bom.md`
+  and `build/fasteners.md`, built from the arm model on first request and
+  rendered by `bom.py`.
 - `/dashboard` opens the live controls. Runs print this direct link.
 
 ## Live dashboard

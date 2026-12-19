@@ -58,7 +58,7 @@ buckling and ovalisation under clamp load before selecting preload.
 
 For the two-finger reference, a coaxial Ø34 gauge passes from the bank
 through the nominal Ø36.322 bore to the wrist entrance throughout ±76°
-by symmetry. Verify the bore under load. The [six-line wrist](tripod.md)
+by symmetry. Verify the bore under load. The [six-line wrist](wide-wrist.md)
 uses a 552.5 mm tube ending 60.5 mm behind pitch. A split collar clamps
 the end cap to the tube. Check the six line passages separately with
 the cap installed.

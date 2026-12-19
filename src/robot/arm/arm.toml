@@ -381,7 +381,7 @@ slot = 0.0012
 tube_fit = 0.0001 # diametral, verify on test print
 
 [tripod] # Three-line wrist and three independent spring-open fingers, trial geometry
-tilt = 45 # command cone half-angle, degrees
+tilt = 45 # reference cone only. Default limits come from wide_wrist.
 guide = 0.0285 # outlet plane behind the pivot
 anchor = 0.0245 # moving plate rear face ahead of pivot
 radius = 0.046 # moving knot circle radius
@@ -538,7 +538,7 @@ friction = 0.2 # dry slip screen only
 load_reach = 0.150 # 1 kg bearing load case beyond wrist
 pretension = 50 # N per span, check against supplier limits
 
-[wide_wrist] # Independent travel study, dimensions estimated
+[wide_wrist] # Default six-line wrist overrides, dimensions estimated
 pitch = 80
 side = 30
 exponent = 1.3

@@ -34,11 +34,10 @@ class JointsTest(unittest.TestCase):
         limited = arm.limit_targets(goal)
         self.assertEqual(arm.limit_targets(limited), limited)
         self.assertEqual(limited["elbow_flex.pos"], 139)
-        p, d = np.radians(
-            [limited[k + ".pos"] for k in ("wrist_flex", "wrist_deviation")]
-        )
+        p, d = limited["wrist_flex.pos"], limited["wrist_deviation.pos"]
+        w = ARM.wide_wrist
         self.assertAlmostEqual(
-            math.cos(p) * math.cos(d), math.cos(math.radians(ARM.tripod.tilt))
+            (abs(p) / w.pitch) ** w.exponent + (abs(d) / w.side) ** w.exponent, 1
         )
         self.assertLess(d, 0)
         self.assertGreater(p, 0)
@@ -59,6 +58,8 @@ class JointsTest(unittest.TestCase):
             roll.peak, roll.stiffness * math.radians(ARM.arm.roll_stop)
         )
         pitch = joints["wrist_flex"]
+        self.assertEqual(pitch.range, (-80, 80))
+        self.assertEqual(joints["wrist_deviation"].range, (-30, 30))
         self.assertIsNotNone(pitch.actuator.stiffness)  # behind a series spring
         self.assertAlmostEqual(pitch.to_units(math.radians(30)), 30.0)
         self.assertEqual(ROBOT.grip_joints, arm.tripod.DIGITS)
@@ -69,6 +70,25 @@ class JointsTest(unittest.TestCase):
 
 
 class ArmSimTest(unittest.TestCase):
+    def test_wide_wrist_commands_match_newton(self):
+        bus = ArmSim(ROBOT, solver="kinematic")
+        for name, limit in (("wrist_flex", 80), ("wrist_deviation", 30)):
+            j = bus.dof[name]
+            for sign, bound in [
+                (-1, bus.model.joint_limit_lower),
+                (1, bus.model.joint_limit_upper),
+            ]:
+                target = sign * limit
+                self.assertAlmostEqual(math.degrees(bound.numpy()[j]), target, places=4)
+                bus.send(CENTRE | {name + ".pos": target})
+                bus.pose()
+                signals = bus.scalars()
+                self.assertAlmostEqual(signals["encoder_deg/" + name], target, places=4)
+                for line in arm.tripod.CHANNELS[::2]:
+                    self.assertLess(
+                        abs(signals["drum_mm/" + line]), 1000 * ARM.bank.pull / 2
+                    )
+
     def test_independent_travel_under_asymmetric_load(self):
         for solver in ("featherstone", "lox", "kamino", "kinematic"):
             with self.subTest(solver=solver):

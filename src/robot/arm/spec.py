@@ -9,7 +9,7 @@ from it lives in parts.py, the compile targets in cad.py and model.py.
 import functools
 import math
 import tomllib
-from dataclasses import dataclass, is_dataclass
+from dataclasses import dataclass, is_dataclass, replace
 from itertools import pairwise
 from pathlib import Path
 from types import UnionType
@@ -565,6 +565,11 @@ class Tripod:
     return_force: float
     wide: WideWrist | None = None
 
+    @property
+    def axis_limits(self) -> tuple[float, float]:
+        """Maximum pitch and deviation in degrees at zero cross-axis travel."""
+        return self.tilt, self.wide.side if self.wide else self.tilt
+
 
 @dataclass(frozen=True)
 class ForkStudy:
@@ -762,6 +767,27 @@ def _build(hint: Any, value: Any, where: str) -> Any:
 
 
 @functools.cache
-def load(path: Path = DEFAULT) -> Arm:
+def load(path: Path = DEFAULT, *, wide: bool = True) -> Arm:
+    """Use the wide wrist for the six-line arm. Keep the 45° study reproducible."""
     with path.open("rb") as file:
-        return _build(Arm, tomllib.load(file), path.name)
+        arm = _build(Arm, tomllib.load(file), path.name)
+    if not wide:
+        return arm
+    w = arm.wide_wrist
+    t = arm.tripod
+    return replace(
+        arm,
+        tripod=replace(
+            t,
+            tilt=w.pitch,
+            radius=w.radius,
+            rim=w.rim,
+            key_seat=w.seat,
+            wide=w,
+            housing=w.housing,
+            loop_clock=(*t.loop_clock[:2], w.loop_clock),
+            loop_bias=(*t.loop_bias[:2], w.loop_bias),
+            loop_ratio=(*t.loop_ratio[:2], w.loop_ratio),
+            loop_lead=(*t.loop_lead[:2], w.loop_lead),
+        ),
+    )

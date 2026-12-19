@@ -393,8 +393,11 @@ def profiles(screen, folder):
         "fan_ear.dxf",
     ):
         (folder / old).unlink(missing_ok=True)
-    cheek = idler_support.flat(screen.arm)
-    (folder / (cheek.name + ".dxf")).write_text(sheet.dxf(cheek))
+    if screen.arm.tripod.wide:
+        (folder / "idler_cheek.dxf").unlink(missing_ok=True)
+    else:
+        cheek = idler_support.flat(screen.arm)
+        (folder / (cheek.name + ".dxf")).write_text(sheet.dxf(cheek))
     for key in ("forearm", "hand", *hand.DIGITS):
         for s in screen.bodies[key]:
             if key == "forearm" and s.name not in screen.fork:
@@ -535,6 +538,15 @@ def check_mount(bare):
                     )
                 ):
                     continue
+                # On the wide wrist, clamp the shafts before installing the
+                # brackets. Fit the transverse straps and sleeves last.
+                if t.wide and not moving:
+                    if radial and other.startswith("wrist_bracket"):
+                        continue
+                    if (radial or station) and other.startswith(
+                        ("wrist_bridge", "wrist_bar", "wrist_flare")
+                    ):
+                        continue
                 if negative and other in ("tube", "wrist_collar"):
                     continue
                 if (driver ^ n).volume() > 1e-12:
@@ -608,15 +620,14 @@ def check_change(screen, bare):
                 raise spec.SpecError(f"driver blocked by {key}")
 
 
-def run(folder):
-    screen = Screen(spec.load())
+def export(screen, folder):
     t = screen.arm.tripod
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "neutral.json").write_text(
         json.dumps(wrist_cad.script(screen), indent=2) + "\n"
     )
     view(screen, folder / "neutral.glb", 0, 0)
-    view(screen, folder / "tilted.glb", t.tilt, 45)
+    view(screen, folder / "tilted.glb", t.tilt, 0 if t.wide else 45)
     bare = Screen(screen.arm, attached=False)
     view(bare, folder / "receiver.glb", 0, 0)
     (folder / "receiver.json").write_text(
@@ -626,6 +637,14 @@ def run(folder):
     profiles(screen, folder / "profiles")
     print_samples(screen, folder / "prints")
     wrist_cad.template(screen.arm, folder)
+    return bare
+
+
+def reference(folder):
+    """Reproduce the 45° cone and swivel comparison."""
+    screen = Screen(spec.load(wide=False))
+    t = screen.arm.tripod
+    bare = export(screen, folder)
     poses = [
         pose(angle, az) for angle in range(int(t.tilt) + 1) for az in range(0, 360, 2)
     ]
@@ -741,5 +760,18 @@ def verify(t, row):
             raise spec.SpecError(f"{k} below wrist study minimum {required}")
 
 
+def run(folder):
+    from robot.arm import wide_study
+
+    wide_study.run(folder)
+
+
 if __name__ == "__main__":
-    run(Path("build/wrist"))
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--reference", action="store_true", help="screen the 45° wrist")
+    if parser.parse_args().reference:
+        reference(Path("build/wrist-reference"))
+    else:
+        run(Path("build/wrist"))

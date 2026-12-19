@@ -59,16 +59,20 @@ class CardanTest(unittest.TestCase):
             self.assertAlmostEqual(solids["wrist_hub"].mass, stock.hub_mass)
             total += solids["wrist_yoke"].mass + solids["wrist_joint_set"].mass
         self.assertAlmostEqual(total, stock.mass)
-        for deg in range(-45, 46, 5):
+        for deg in range(-80, 81, 5):
             yoke = screen.fork["wrist_yoke"]
             for part in screen.cross.values():
                 self.assertLess((yoke ^ part.rotate((0, -deg, 0))).volume(), 1e-12)
 
     def test_load_screen_and_overtravel(self):
-        p, d = wrist_study.pose(self.t.tilt, 235)
-        reaction = wrist_study.workload(self.arm, p, d)
+        reference = spec.load(wide=False)
+        p, d = wrist_study.pose(reference.tripod.tilt, 235)
+        reaction = wrist_study.workload(reference, p, d)
         self.assertGreater(reaction["peak_roll_Nm"], 0.5)
         self.assertGreater(reaction["peak_side_N"], 20)
         self.assertLess(
-            self.screen.gaps(*wrist_study.pose(55, 180))["wrist_margin_deg"], 0
+            wrist_study.Screen(reference, attached=False).gaps(
+                *wrist_study.pose(55, 180)
+            )["wrist_margin_deg"],
+            0,
         )

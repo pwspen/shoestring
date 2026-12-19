@@ -36,7 +36,6 @@ class FastenersTest(unittest.TestCase):
             "M3 × 20 socket head | 0 | 1 | 1",
             "Ø4 × 18 steel finger shaft | 0 | 3 | 3",
             "Ø3 × 14 polymer pin | 0 | 12 | 12",
-            "Ø2 × 8 steel pin | 0 | 3 | 3",
             "M2 plain hex nut | 0 | 12 | 12",
             "M3 × 12 socket head | 0 | 10 | 10",
             "M3 plain hex nut | 0 | 12 | 12",
@@ -45,6 +44,7 @@ class FastenersTest(unittest.TestCase):
             "Ø5 × 16 axle | 0 | 6 | 6",
         ):
             self.assertIn(row, report)
+        self.assertNotIn("Ø2 × 8 steel pin", report)
         kits, separate = report.split("## Separate purchases")
         self.assertNotRegex(report, "pitch pin|yaw trunnion|forearm yoke|bearing 625")
         self.assertNotIn("carbon shaft", report)

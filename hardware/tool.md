@@ -33,8 +33,8 @@ you. DXF coordinates are (Y, Z). Set X = 0 at the tool face of the spacers,
   for shear and verify alignment, slip and hole wear over repeated swaps.
 - Keep the area behind the mating face clear. The central Ø25.4 thrust disk
   and three M3 screw heads end 1.5 mm behind the tool face.
-- Reserve R9.5 mm around each of the three wrist stopper centres at
-  (0, 46) and (±39.84, −23) through X +4.9 mm. This allows the balls
+- Reserve R10.5 mm around each of the three wrist stopper centres at
+  (0, 40) and (±34.64, −20) through X +5.8 mm. This allows the balls
   and knots to follow the wrist tendons. Check the actual tails too.
 - Leave the upper edge accessible from +Z for optional power and CAN.
   The board allowance spans X −6 to −4, Y ±11 and Z 13.2 to 27.2 mm.
@@ -62,7 +62,7 @@ screws pass through the 2.8 mm base and the wrist plate into rear nuts.
 The Ø3.4 socket is 3 mm deep with a Ø2.6 through bore. The shoulder
 takes housing compression. Check seating during release and reversal.
 Changing a closed stop requires unthreading the cord or removing the
-terminal. Check the housing path and full tilt cone again for any new stop.
+terminal. Check the housing path and full [wrist envelope](wide-wrist.md) again for any new stop.
 
 The Ø4 × 6 coupling centre is 13 mm along the tangent from the outlet
 at full opening. The hand takes up 6.98 mm to close. The swept envelope
@@ -94,8 +94,8 @@ outputs clear of motion and disable their drives.
    free return, reader zero and line travel before introducing preload.
 
 The fit study checks the closed-hand collar paths with 0.5 mm extra radial
-clearance, a Ø3 straight driver, an 11 mm wide rear wrench path and
-25 withdrawal positions through 46 mm with screws, spacers and parked
+clearance, a Ø3 straight driver, an 8.8 mm wide rear wrench path and
+25 withdrawal positions through 40 mm with screws, spacers and parked
 leads. Check the actual tools, connector access, spacer handling and
 tightening preload on a sample assembly.
 

@@ -1,32 +1,12 @@
 """Trial wide travel wrist. Free tangents, rounded cap exits and transverse pins."""
 
 import math
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 import numpy as np
 
 from robot.arm import bowden, fairlead, routing, tripod
 from robot.arm.spec import SpecError
-
-
-def candidate(arm):
-    w = arm.wide_wrist
-    t = arm.tripod
-    return replace(
-        arm,
-        tripod=replace(
-            t,
-            radius=w.radius,
-            rim=w.rim,
-            key_seat=w.seat,
-            wide=w,
-            housing=w.housing,
-            loop_clock=(*t.loop_clock[:2], w.loop_clock),
-            loop_bias=(*t.loop_bias[:2], w.loop_bias),
-            loop_ratio=(*t.loop_ratio[:2], w.loop_ratio),
-            loop_lead=(*t.loop_lead[:2], w.loop_lead),
-        ),
-    )
 
 
 def poses(w, steps):

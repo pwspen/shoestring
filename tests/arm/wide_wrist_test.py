@@ -1,6 +1,8 @@
 """Trial sliding contacts, torque authority and hand clearance."""
 
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 
@@ -10,7 +12,7 @@ from robot.arm import spec, tripod, wide_study, wide_wrist, wrist_cad, wrist_stu
 class WideWristTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.arm = wide_wrist.candidate(spec.load())
+        cls.arm = spec.load()
         cls.screen = wrist_study.Screen(cls.arm)
 
     def test_route_derivatives_and_contact(self):
@@ -52,7 +54,7 @@ class WideWristTest(unittest.TestCase):
             np.testing.assert_allclose(-path.jac.T @ loads, torque, atol=1e-10)
         with self.assertRaisesRegex(spec.SpecError, "outside"):
             tripod.pulls(arm, *np.radians([w.pitch, w.side]), [0] * 3)
-        self.assertIsNone(spec.load().tripod.wide)
+        self.assertIsNone(spec.load(wide=False).tripod.wide)
 
     def test_physical_endpoints(self):
         for angles in [(-80, 0), (80, 0), (-60, -12), (0, 30)]:
@@ -66,7 +68,16 @@ class WideWristTest(unittest.TestCase):
             self.assertGreater(row["lip_deg"], 0)
             self.assertGreaterEqual(row["bend_mm"], 1000 * self.arm.tripod.bend)
 
-    def test_trial_assembly(self):
+    def test_default_profiles_replace_reference_cheeks(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder)
+            stale = path / "idler_cheek.dxf"
+            stale.touch()
+            wrist_study.profiles(self.screen, path)
+            self.assertFalse(stale.exists())
+            self.assertTrue((path / "anchor.dxf").exists())
+
+    def test_default_assembly(self):
         self.assertNotIn("wrist_wheel0", self.screen.fork)
         for i in range(3):
             self.assertGreater(self.screen.fork[f"wrist_bar{i}"].volume(), 0)

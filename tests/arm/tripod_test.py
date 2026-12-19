@@ -34,13 +34,15 @@ class TripodTest(unittest.TestCase):
                 line, tension = tripod.pulls(ARM, pitch, side, [0] * 3, torque)
                 self.assertLess(max(abs(line)), ARM.bank.pull / 2)
                 np.testing.assert_allclose(-jac.T @ tension, torque, atol=1e-9)
-                self.assertAlmostEqual(tension.mean(), ARM.tripod.pretension)
-        with self.assertRaisesRegex(spec.SpecError, "tension"):
+                low, high = tripod.limits(ARM)
+                self.assertTrue(np.all((tension > low) & (tension < high[::2])))
+        with self.assertRaisesRegex(spec.SpecError, "torque"):
             tripod.pulls(ARM, 0, 0, [0] * 3, (10, 0))
 
     def test_moving_idler_sensing_range(self):
         # With two loaded legs the lower stop corresponds to 4.90 N per line.
-        arm = replace(ARM, tripod=replace(ARM.tripod, pretension=5))
+        reference = spec.load(wide=False)
+        arm = replace(reference, tripod=replace(reference.tripod, pretension=5))
         _, tension = tripod.pulls(arm, 0, 0, [0] * 3)
         np.testing.assert_allclose(tension, 5)
         for load in (4.8, 99):

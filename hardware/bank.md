@@ -10,7 +10,7 @@ defines Z = 0 in the local dimensions below. Positive local Z is aft.
 Newton, the [benchmark](../BENCHMARK.md), the parts explorer and the
 fit checks use the same mid-stroke components and inertia tensors.
 Newton checks ideal wrist tension against half the spring load at each
-stop. The [wrist study](tripod.md) estimates spring travel and housing
+stop. The [wrist study](wide-wrist.md) estimates spring travel and housing
 friction. The plungers stay at mid travel for dynamics. Hall feedback
 and guide friction are outside the joint controller. Disable the bank only
 for a bare-arm calculation or a different wrist.
@@ -20,7 +20,7 @@ Its estimated 860 g includes 150 g for wiring and unfinished interfaces.
 The centre is 124.3 mm aft of the elbow. At 90° lift and fold it adds
 0.34548 kg·m² of shoulder inertia. The printed split clamp sits outside
 the [roll tube](roll.md), leaving a Ø34 mm passage up to the
-[forkless wrist cap](tripod.md#line-path-and-checks).
+[forkless wrist cap](wide-wrist.md#assembly-concept).
 
 ## Inspect the guides
 
@@ -49,10 +49,11 @@ Bowden seats and reserved wrist sensor space on the arm during a change.
 | 1, 3, 5 | Wrist A, B, C at 120° intervals | 20 mm |
 | 2, 4, 6 | Thumb, middle, index respectively | 25 mm |
 
-The [wrist study](tripod.md) compares inertia across poses and checks
+The [wrist study](wide-wrist.md) compares inertia across poses and checks
 the routes from the bank outlets to the wrist and finger drums. Run
 `mise run wrist` for the SolidCraft inspection script and GLB views.
-The 45° command cone limits the total tilt. The three wrist lines take
+The command envelope allows ±80° pitch or ±30° deviation, with less
+travel when both axes move together. The three wrist lines take
 up the tilt while the finger housings maintain their nominal length.
 Each finger closes 50° (50° to 0°) with 6.98 mm of geometric pull at
 an assumed 8 mm radius. Newton uses independent joint drives. Read

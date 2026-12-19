@@ -14,7 +14,7 @@ text {font:16px system-ui,sans-serif;fill:#183347}
 <text x="1058" y="49" text-anchor="end" style="fill:white">TRIAL   /   mm   /   VIEW FROM TOOL</text>
 <path d="M656 116V700" stroke="#cbd9dd"/>
 <text x="42" y="128" class="label">LOOKING ALONG −X</text>
-<circle cx="340" cy="400" r="230.0" class="dim" stroke-dasharray="5 6" opacity=".45"/>
+<circle cx="340" cy="400" r="200.0" class="dim" stroke-dasharray="5 6" opacity=".45"/>
 <rect x="235.0" y="295.0" width="210.0" height="210.0" rx="25.0" fill="#dfeff5" stroke="#126380" stroke-width="2.5"/>
 <path d="M90 400H590 M340 165V605" class="dim" stroke-dasharray="10 4 2 4"/>
 <text x="599" y="405">+Y</text><text x="399" y="174">+Z</text>
@@ -23,7 +23,7 @@ text {font:16px system-ui,sans-serif;fill:#183347}
 <path d="M340 480.0L413 575H520" fill="none" stroke="#966211" stroke-width="1.5"/>
 <text x="422" y="569" style="fill:#855300">Ø3.2 key</text>
 <text x="354" y="390" class="label">0, 0</text>
-<circle cx="340.0" cy="170.0" r="47.5" fill="#f5efdd" stroke="#966211" stroke-width="1.5" stroke-dasharray="4 3"/><circle cx="539.185" cy="515.0" r="47.5" fill="#f5efdd" stroke="#966211" stroke-width="1.5" stroke-dasharray="4 3"/><circle cx="140.815" cy="515.0" r="47.5" fill="#f5efdd" stroke="#966211" stroke-width="1.5" stroke-dasharray="4 3"/><circle cx="260.0" cy="480.0" r="8.5" fill="white" stroke="#126380" stroke-width="2.5"/><circle cx="260.0" cy="320.0" r="8.5" fill="white" stroke="#126380" stroke-width="2.5"/><circle cx="420.0" cy="480.0" r="8.5" fill="white" stroke="#126380" stroke-width="2.5"/><circle cx="420.0" cy="320.0" r="8.5" fill="white" stroke="#126380" stroke-width="2.5"/><circle cx="340" cy="480.0" r="8.0" fill="white" stroke="#966211" stroke-width="2.5"/><circle cx="535.215" cy="430.0" r="6.0" fill="white" stroke="#c14a19" stroke-width="2"/><circle cx="535.215" cy="370.0" r="6.0" fill="white" stroke="#c14a19" stroke-width="2"/><circle cx="144.785" cy="430.0" r="6.0" fill="white" stroke="#c14a19" stroke-width="2"/><circle cx="144.785" cy="370.0" r="6.0" fill="white" stroke="#c14a19" stroke-width="2"/><circle cx="369.115" cy="570.0" r="6.0" fill="white" stroke="#c14a19" stroke-width="2"/><circle cx="369.115" cy="510.0" r="6.0" fill="white" stroke="#c14a19" stroke-width="2"/><circle cx="521.41" cy="400.0" r="15.0" fill="#fce1cd" stroke="#c14a19" stroke-width="2"/><text x="521.41" y="406.0" class="mid">2</text><circle cx="158.59000000000003" cy="400.0" r="15.0" fill="#fce1cd" stroke="#c14a19" stroke-width="2"/><text x="158.59000000000003" y="406.0" class="mid">6</text><circle cx="360.3" cy="540.0" r="15.0" fill="#fce1cd" stroke="#c14a19" stroke-width="2"/><text x="360.3" y="546.0" class="mid">4</text>
+<circle cx="340.0" cy="200.0" r="52.5" fill="#f5efdd" stroke="#966211" stroke-width="1.5" stroke-dasharray="4 3"/><circle cx="513.2049999999999" cy="500.0" r="52.5" fill="#f5efdd" stroke="#966211" stroke-width="1.5" stroke-dasharray="4 3"/><circle cx="166.79500000000002" cy="500.0" r="52.5" fill="#f5efdd" stroke="#966211" stroke-width="1.5" stroke-dasharray="4 3"/><circle cx="260.0" cy="480.0" r="8.5" fill="white" stroke="#126380" stroke-width="2.5"/><circle cx="260.0" cy="320.0" r="8.5" fill="white" stroke="#126380" stroke-width="2.5"/><circle cx="420.0" cy="480.0" r="8.5" fill="white" stroke="#126380" stroke-width="2.5"/><circle cx="420.0" cy="320.0" r="8.5" fill="white" stroke="#126380" stroke-width="2.5"/><circle cx="340" cy="480.0" r="8.0" fill="white" stroke="#966211" stroke-width="2.5"/><circle cx="535.215" cy="430.0" r="6.0" fill="white" stroke="#c14a19" stroke-width="2"/><circle cx="535.215" cy="370.0" r="6.0" fill="white" stroke="#c14a19" stroke-width="2"/><circle cx="144.785" cy="430.0" r="6.0" fill="white" stroke="#c14a19" stroke-width="2"/><circle cx="144.785" cy="370.0" r="6.0" fill="white" stroke="#c14a19" stroke-width="2"/><circle cx="369.115" cy="570.0" r="6.0" fill="white" stroke="#c14a19" stroke-width="2"/><circle cx="369.115" cy="510.0" r="6.0" fill="white" stroke="#c14a19" stroke-width="2"/><circle cx="521.41" cy="400.0" r="15.0" fill="#fce1cd" stroke="#c14a19" stroke-width="2"/><text x="521.41" y="406.0" class="mid">2</text><circle cx="158.59000000000003" cy="400.0" r="15.0" fill="#fce1cd" stroke="#c14a19" stroke-width="2"/><text x="158.59000000000003" y="406.0" class="mid">6</text><circle cx="360.3" cy="540.0" r="15.0" fill="#fce1cd" stroke="#c14a19" stroke-width="2"/><text x="360.3" y="546.0" class="mid">4</text>
 <text x="698" y="140" class="heading">Mating plate</text>
 <text x="698" y="179">42 square  ·  R5 corners  ·  1 thick</text>
 <text x="698" y="209">4 × Ø3.4 through  ·  M3 × 12 screws</text>
@@ -40,7 +40,7 @@ text {font:16px system-ui,sans-serif;fill:#183347}
 <text x="698" y="614" class="heading">Optional power and CAN</text>
 <text x="698" y="650">Reserve 22 × 14 behind the upper edge.</text>
 <text x="698" y="679">Keep access from +Z clear.</text>
-<text x="42" y="652">3 × wrist stopper keep-outs on R46 at 120° intervals</text>
-<text x="42" y="681">Reserve R9.5 around each station to X +4.9 from the tool face.</text>
+<text x="42" y="652">3 × wrist stopper keep-outs on R40 at 120° intervals</text>
+<text x="42" y="681">Reserve R10.5 around each station to X +5.8 from the tool face.</text>
 <text x="42" y="731" class="label">REFERENCE ONLY   /   USE THE 1:1 DXF FOR THE DRILL PATTERN</text>
 </svg>

@@ -91,7 +91,7 @@ def study_items(arm: Arm) -> list[Fastener]:
                 elif name.startswith("wrist_hub"):
                     where = "D-shaft hubs"
                 elif name.startswith("wrist_station"):
-                    where = "wrist idler cheeks"
+                    where = "wrist supports"
                 elif name.startswith("wrist_pinch"):
                     where = "wrist collar"
                 else:
@@ -239,7 +239,7 @@ def report(arm: Arm) -> str:
                 if arm.inner_drive
                 else "- Roll bearing capture, jackshaft carrier, pulley and spring attachment."
             ),
-            "- The stock universal joint, shafts and hubs are trial envelopes. Omit them from orders pending the checks in hardware/tripod.md.",
+            "- The stock universal joint, shafts and hubs are trial envelopes. Omit them from orders pending the checks in hardware/wide-wrist.md.",
             "- Drum attachment, strap locks, idler and pin retention, wrist and finger shaft retention, sensor mounts and tendon ends.",
             "",
             (

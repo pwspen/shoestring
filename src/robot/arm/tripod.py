@@ -204,7 +204,7 @@ def assembly(arm: Arm, closed=True, *, attached=True):
     palm.extend(tool.receiver(arm))
     bodies["hand"] = palm
     wrist = arm.index["wrist_flex"]
-    pitch, side = (t.wide.pitch, t.wide.side) if t.wide else (t.tilt, t.tilt)
+    pitch, side = t.axis_limits
     distal = [
         replace(hinges[wrist], range=(-pitch, pitch)),
         Hinge(

@@ -16,18 +16,20 @@ The [six-line wrist and hand](../../../hardware/bank.md#six-line-wrist-and-hand)
 use five independent joint drives with estimated STS3215 speed, torque
 and series stiffness. The five `encoder_deg` readings
 use actual simulated angles, including overshoot. For the estimates below,
-the solver projects poses into the command cone and clips finger travel.
+the solver projects poses into the tapered ±80° pitch and ±30° deviation
+envelope and clips finger travel.
 
 - `takeup_mm` is geometric shortening from neutral with fingers open.
   `drum_mm` adds estimated spring motion relative to nominal pretension
   and spring return force. Positive means winding in.
-- `unloaded_N` gives wrist tension at zero external torque.
+- `unloaded_N` gives wrist tension at zero external torque, including the
+  pose-dependent preload needed to retain tilt authority.
   `closing_upstream_N` estimates finger tension at the bank during closure
   against the opening spring alone. `bend_mm` gives the housing bend radius.
 - Rerun draws bare runs in yellow, Bowden loops in purple and releases in orange.
   Newton treats the [removable hand](../../../hardware/tool.md) as rigid
   at the unloaded TPU shape. The bank is the only tension sensing location.
-  The [routing model](../../../hardware/tripod.md) omits cable dynamics,
+  The [routing model](../../../hardware/wide-wrist.md) omits cable dynamics,
   friction reversal and contact loads. These signals do not measure grip force.
 
 ## Connecting one arm
@@ -104,7 +106,7 @@ Inverse kinematics adjusts pan, lift, elbow and wrist flex, starting at
 the previous solution. It prioritizes clearance, then horizontal position
 and hand pitch, with a small preference for the direct posture. Forearm
 roll and all three fingers keep their direct mappings. Wrist deviation
-stays neutral. The ±45° flex limit or crank stop can leave a large pitch error even
+stays neutral. The ±80° flex limit or crank stop can leave a large pitch error even
 when the tips reach the desired point. Clearance uses the lowest vertex
 of the palm or any of the three fingers.
 The clearance excludes any attached payload.
@@ -132,7 +134,7 @@ all axes independently.
 | Forearm roll | 92.79° − θ from wrist roll, limited to ±76° |
 | Shoulder lift | 76.03° − θ |
 | Elbow flex | 73.83° + θ |
-| Wrist flex | −2.21° − θ, limited to ±45° |
+| Wrist flex | −2.21° − θ, limited to ±80° |
 | Wrist deviation | 0° |
 
 The trigger opens all three fingers linearly from 0° to 50°. The thumb

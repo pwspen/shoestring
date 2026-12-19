@@ -107,7 +107,7 @@ def solve(
         method="SLSQP",
         bounds=bounds,
         constraints={"type": "ineq", "fun": margins},
-        options={"ftol": 1e-10, "maxiter": 24},
+        options={"ftol": 1e-10, "maxiter": 48},
     )
     if np.isfinite(result.x).all():
         candidate = project(result.x)
@@ -200,8 +200,9 @@ class Mapping:
             * ramp(target[2] / TOP)
         )
         # When approaching the base near the tuck, give up hand tilt
-        # gradually as the elbow approaches its fold limit.
-        down = ramp((self.middle - r) / (self.middle - self.inner) * 1.65)
+        # gradually as the elbow approaches its fold limit. Spread the
+        # 80° flex transition over most of the inward reach.
+        down = ramp((self.middle - r) / (self.middle - self.inner) * 1.25)
         down *= ramp(bent * 2.6)
         down = max(down, tuck)
         preferred[2] += down * (self.tuck[2] - preferred[2])

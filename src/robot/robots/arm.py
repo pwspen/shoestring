@@ -94,10 +94,10 @@ def joints(arm: spec.Arm) -> tuple[Joint, ...]:
         stiffness=arm.arm.series_stiffness,
         plot_load=False,
     )
-    tilt = arm.tripod.tilt
-    out.extend(
-        Joint(name, drive, (-tilt, tilt)) for name in ("wrist_flex", "wrist_deviation")
-    )
+    for name, limit in zip(
+        ("wrist_flex", "wrist_deviation"), arm.tripod.axis_limits, strict=True
+    ):
+        out.append(Joint(name, drive, (-limit, limit)))
     out.extend(Joint(name, drive, arm.tripod.finger_range) for name in tripod.DIGITS)
     return tuple(out)
 

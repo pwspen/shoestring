@@ -91,10 +91,14 @@ run = "OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run --frozen python -m robot.
 description = "Export tool template, check removal and screen tendon routes and inertia"
 run = "uv run --frozen python -m robot.arm.wrist_study"
 
+[tasks.wrist-reference]
+description = "Reproduce the earlier 45-degree wrist and swivel comparison"
+run = "uv run --frozen python -m robot.arm.wrist_study --reference"
+
 [tasks.bench]
 description = "Build the GIM8108 bench fixture and print pack"
 run = "uv run --frozen python -m robot.arm.bench"
 
 [tasks.wide-wrist]
-description = "Screen the experimental long-travel wrist and export inspection meshes"
+description = "Export the default wrist study under build/wide-wrist"
 run = "uv run --frozen python -m robot.arm.wide_study"

@@ -1,11 +1,15 @@
-# Forkless wrist and removable opposing hand
+# 45° wrist reference and removable opposing hand
+
+The [wide wrist](wide-wrist.md) is the six-line default. This document
+describes the earlier 45° routing and the shared shaft stack and hand.
 
 **Fit study. Hold fabrication and ordering.** The six-line arm keeps its
 523 mm pitch station, forearm roll drive, three coupled wrist tendons and
 three independently sensed finger angles. The bank provides all tension
 readings. The two-finger benchmark, its fork, cut list and BOM stay separate.
 
-Run `mise run wrist` for the screen and inspection files under `build/wrist/`.
+Run `mise run wrist-reference` for the 45° comparison under
+`build/wrist-reference/`. In Python use `spec.load(wide=False)`.
 Run `neutral.json` or `receiver.json` in a fresh SolidCraft document.
 These cutaways assign appearances only. Use the study for mass and inertia.
 The GLBs show the receiver, neutral hand and 45° diagonal tilt. Follow
@@ -14,10 +18,8 @@ above the axis for inspection. The two dark green `wrist_reader_reserve`
 boxes are clearance and mass allowances only, 5 × 11 × 10 mm and 3 g each.
 Their mounts, wiring and angle measurement remain open.
 
-`uv run main cad` writes the complete six-line arm to `build/tripod.json`.
-Newton uses the same solids and ideal intersecting hinges. Flexible lines
-are drawn in Rerun. The model omits joint play, shaft and housing elasticity,
-pin friction and idler spin. Use `uv run main sim --no-leader` for the sweep.
+The reference model uses ideal intersecting hinges. It omits joint
+play, shaft and housing elasticity, pin friction and idler spin.
 
 ## Shaft stack
 
@@ -268,7 +270,7 @@ cone and another ring at 46°. Check the purchased joint independently.
 Fixed cable clearance is 0.80 mm. At 45° the inlet has 18.50° margin,
 the outlet 3.85° and the ball 37.09° to the support cone at the interrupted
 seat. The 50° ring fails both 0.5 mm clearance targets. At 55° parts
-intersect and the guide angle fails. See the separate [wide travel study](wide-wrist.md) for the alternate routing.
+intersect and the guide angle fails. See the separate [wide travel study](wide-wrist.md) for the default routing.
 
 Use the tangent to the ball centre for the length Jacobian, bank
 compliance 4/k and capstan factors exp(±μθ) on the two eyelet bends.

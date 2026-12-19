@@ -45,10 +45,9 @@ class ToolTest(unittest.TestCase):
         )
         self.assertNotIn("shoe", self.bare.palm)
         wrist_study.check_change(self.loaded, self.bare)
-        for angle in (0, 90, 180, 270):
-            wrist_study.verify(
-                self.t, self.bare.gaps(*wrist_study.pose(self.t.tilt, angle))
-            )
+        pitch, side = self.t.axis_limits
+        for p, d in [(pitch, 0), (-pitch, 0), (0, side), (0, -side)]:
+            wrist_study.verify(self.t, self.bare.gaps(*np.radians([p, d])))
 
     def assert_bears(self, part, seat, direction):
         # Move 10 µm into the seating face. A line contact, loose stop or
@@ -73,7 +72,14 @@ class ToolTest(unittest.TestCase):
         self.assertNotIn("line_guide", f)
         for i in range(3):
             for side in (-1, 1):
-                guide = f[f"wrist_cheek{i}_{side}"]
+                # Both ends of the upper bar have a bracket. Only the
+                # outboard land carries one on each lower bar.
+                if i == 0:
+                    guide = f[f"wrist_bracket0_{-side}"]
+                elif (i, side) in ((1, 1), (2, -1)):
+                    guide = f[f"wrist_bracket{i}_{side}"]
+                else:
+                    guide = f[f"wrist_washer{i}"]
                 self.assert_bears(guide, f["wrist_cartridge"], -1)
                 name = f"wrist_station{i}_{side}"
                 self.assert_bears(f[name + "_head"], guide, -1)

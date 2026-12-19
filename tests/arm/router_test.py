@@ -25,7 +25,7 @@ from robot.arm import (
 class RouterTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.arm = spec.load()
+        cls.arm = spec.load(wide=False)
         cls.t = cls.arm.tripod
         cls.screen = wrist_study.Screen(cls.arm)
 

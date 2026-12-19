@@ -1,18 +1,21 @@
-# Wide travel wrist trial
+# Wide travel wrist
 
-**Inspection only. Hold ordering, cutting and powered motion.** The
-[command wrist](tripod.md) still uses the 45° cone. Run
-`mise run wide-wrist` to generate the alternate assembly under
-`build/wide-wrist/`. Open `straight.glb`, `up.glb`, `down.glb` and
-`side.glb` for the gold cords and purple finger housings. The neutral
-SolidCraft script uses chords for the nonplanar wrist cords. The DXF
-covers only the trial moving plate. The support shapes are fit envelopes.
+**Default for six-line CAD and simulation. Hold ordering, cutting and
+powered motion.** Run `uv run main sim --no-leader` for an automatic
+sweep or `uv run main cad` for the full arm in `build/tripod.json`.
+The separate two-finger reference remains in `build/arm.json`.
 
-The trial keeps the 50 and 20 mm factory-flat shafts, Pololu hubs, single
+Run `mise run wrist` and open `build/wrist/straight.glb`, `up.glb`,
+`down.glb` and `side.glb` to inspect the gold cords and purple finger
+housings. The neutral SolidCraft script uses chords for nonplanar wrist
+cords. The receiver and [tool templates](tool.md) use the same geometry.
+The support shapes are fit envelopes and have no cut files.
+`mise run wide-wrist` produces the same study in `build/wide-wrist/`.
+
+The design keeps the 50 and 20 mm factory-flat shafts, Pololu hubs, single
 universal, three wrist pullers, bank tension sensors and removable hand.
-For Newton, pass `wide_wrist.candidate(spec.load())` to `model.build`.
-The two hinges have independent hard limits. Call `tripod.project` on
-targets first. The study uses a tapered envelope in degrees,
+Newton uses independent hinge stops. The simulator projects commands
+with `tripod.project` into a tapered envelope in degrees,
 `(|pitch|/80)^1.3 + (|side|/30)^1.3 <= 1`. At 60° pitch about 12° of
 side travel remains. The relocated reader box is a space reservation only.
 
@@ -41,10 +44,13 @@ coefficient, stock fit or working life has been established.
 
 ## Assembly concept
 
-1. Fit the shaft stack as in the command wrist. Fit the four metal
+1. Fit the [shaft stack](tripod.md#shaft-stack) and tighten both hubs
+   and joint set screws before adding the brackets. Fit the four metal
    cheeks to the cap lands and spacers under the remaining two screws.
    The lower cheeks have a relief for the third housing. The cross
-   straps carry the entry flares. Fit the upper sleeve between cheeks
+   straps carry the entry flares. Tighten the cap screws before installing
+   these straps and sleeves to keep the driver path open. Fit the upper
+   sleeve between cheeks
    and each lower sleeve from its outboard cheek. Resolve the strap
    joints, anti-rotation, sleeve and liner capture before fabrication.
    The current shapes omit bend details, retainers and their mass.
@@ -92,13 +98,13 @@ and a tolerance study. Sampled geometry cannot establish continuous
 clearance, loaded tracking, gravity or payload capacity.
 
 At neutral pinch the modeled distal hardware excluding the unchanged
-tube rises from 221.74 to 223.47 g. Locked-axis inertia contributions
+tube rises from 221.74 g on the [45° reference](tripod.md) to 223.47 g. Locked-axis inertia contributions
 including the tube, in kg m², use the same zero fold and roll.
 
 | Design | Lift | Elbow | Roll | Pitch | Deviation |
 |---|---:|---:|---:|---:|---:|
-| Current | .327550 | .071408 | .0001811 | .0002501 | .0002519 |
-| Trial | .329852 | .072084 | .0001755 | .0002511 | .0002519 |
+| 45° reference | .327550 | .071408 | .0001811 | .0002501 | .0002519 |
+| Wide | .329852 | .072084 | .0001755 | .0002511 | .0002519 |
 
 This removes three wheels and their axles. Four cheeks, three transverse
 straps, three flares and three sleeves remain. The single-sided lower

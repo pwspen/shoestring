@@ -15,6 +15,7 @@ REPORT = re.compile(
     rb"|GATE_OFF i2c=0x[04]6 status=[A-Z_]+"
     rb"(?: deg=\d+(?:\.\d+)?)? good=\d+ invalid=\d+\r?\n"
     rb"|GATE_OFF csn=(?:HIGH|LOW) remaining=(?:[1-9]\d{0,2}|[1-4]\d{3}|5000) pin=[01]\r?\n"
+    rb"|GATE_OFF intervals=1000 us=[1-9]\d{0,9} gap=[1-9]\d{0,9} read=[1-9]\d{0,9}\r?\n"
 )
 
 

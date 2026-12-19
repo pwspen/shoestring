@@ -17,6 +17,10 @@ The homepage links to every tool, even with no run connected.
   no commands and expects the encoder firmware's 115200 baud gate-off reports.
   The graph shows one rotor turn, with breaks at wraparound, faults and
   timeouts. The error counters include samples between USB reports.
+  The fixed 1 kHz SSI diagnostic reports a live sample up to 50 times a
+  second. Sample rate includes failed attempts. The board measures elapsed
+  time, longest gap and longest read over each 1,000 sampling intervals.
+  Timing reports cannot refresh an old angle or keep a lost signal live.
   The I²C diagnostic reads the two angle registers only. Field faults show
   as N/A because these registers omit the SSI frame's magnetic status.
   The CSN diagnostic holds HIGH and LOW for five seconds each, then tests

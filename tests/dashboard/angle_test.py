@@ -6,6 +6,18 @@ from robot.dashboard import angle
 
 
 class AngleTest(unittest.TestCase):
+    def test_sampling_window(self):
+        line = b"GATE_OFF intervals=1000 us=1000002 gap=1008 read=315\r\n"
+        self.assertIsNotNone(angle.REPORT.fullmatch(line))
+        for old, new in (
+            (b"GATE_OFF ", b""),
+            (b"intervals=1000", b"intervals=999"),
+            (b"us=1000002", b"us=0"),
+            (b"gap=1008", b"gap=-1"),
+            (b"read=315", b"read=1e9"),
+        ):
+            self.assertIsNone(angle.REPORT.fullmatch(line.replace(old, new)))
+
     def test_csn_holds(self):
         for row in (
             b"GATE_OFF csn=HIGH remaining=5000 pin=1\r\n",

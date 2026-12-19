@@ -85,11 +85,13 @@
         <div>Valid samples<b id="good">—</b></div>
         <div>Read errors<b id="invalid">—</b></div>
         <div>Field faults<b id="magnetic">—</b></div>
+        <div id="timing" hidden>Sample rate<b id="rate"></b></div>
       </div>
       <select id="span" aria-label="Chart duration">
         <option value="5">Last 5 s</option><option selected value="15">Last 15 s</option><option value="60">Last 60 s</option>
       </select>
     </div>
+    <p id="latency" hidden></p>
   </section>
   <footer><strong>Read only.</strong> Use the MT6701 encoder firmware. Keep motor phases disconnected and insulated.
     Turn the shaft slowly by hand. Each rotor turn spans 360°.</footer>
@@ -138,7 +140,23 @@ const faults = {
   TRACK_LOST: "Tracking lost. Check the magnet alignment and turn more slowly.",
   RESERVED: "Unexpected magnetic field status. Check the sensor and wiring."
 };
+let timingTimeout;
+function clearTiming() {
+  clearTimeout(timingTimeout);
+  $("timing").hidden = $("latency").hidden = true;
+}
 function report(line) {
+  const timing = /^GATE_OFF intervals=1000 us=([1-9]\d{0,9}) gap=([1-9]\d{0,9}) read=([1-9]\d{0,9})\r?$/.exec(line);
+  if (timing) {
+    if (!lastReport || performance.now() - lastReport > 1000) return;
+    clearTiming();
+    $("rate").textContent = (1e9 / Number(timing[1])).toFixed(1) + " Hz";
+    $("latency").textContent = "Last 1,000 intervals · Longest gap " + timing[2] +
+      " µs · Longest read " + timing[3] + " µs";
+    $("timing").hidden = $("latency").hidden = false;
+    timingTimeout = setTimeout(clearTiming, 2500);
+    return;
+  }
   const hold = /^GATE_OFF csn=(HIGH|LOW) remaining=([1-9]\d{0,3}) pin=([01])\r?$/.exec(line);
   if (hold && Number(hold[2]) <= 5000) {
     const [, level, ms, pin] = hold;
@@ -184,6 +202,7 @@ function draw() {
   const now = performance.now();
   if (lastReport && now - lastReport > 1000) {
     lastReport = 0;
+    clearTiming();
     statusText("Signal lost", "No fresh encoder reports. Check power and USB.", "warn");
   }
   while (points.length && now - points[0].time > 60000) points.shift();
@@ -304,6 +323,7 @@ async function connect() {
       statusText("Disconnected", error.message, "warn");
   } finally {
     clearTimeout(timer);
+    clearTiming();
     lastReport = 0;
     if (signal.aborted || $("state").textContent === "Connecting") {
       statusText("Disconnected", "");

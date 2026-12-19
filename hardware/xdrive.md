@@ -6,7 +6,8 @@ This brings up USB and rotor feedback first. It omits CAN, web control and the
 general motor commander. No Nucleo is involved. The 24 V bench build has one
 unloaded test, with no persistent torque commands.
 
-These builds are experimental and untested on hardware. The motor must be
+These builds are experimental. Sensor tests do not validate motor control.
+The motor must be
 secured, with no tube, saddle, weights or other load attached. Disconnect power
 before handling connectors. Provide an independent motor power cutoff.
 
@@ -63,7 +64,7 @@ on the same board in DFU, use
    flash, remove both supplies again before reconnecting J4 for normal boot.
 2. Run `pio run -e encoder -t upload` and reset into normal boot. Open the
    board's USB CDC port at 115200. The default image holds PB12 low and has
-   no PWM, arming or alignment code. It reports live angles at 10 Hz.
+   no PWM, arming or alignment code. The sweep reports live angles at 10 Hz.
 3. Slowly turn the unpowered motor. Check that angle advances smoothly and
    reverses, with eight rotor revolutions per output revolution. A fixed
    plausible value is insufficient. Inspect the cumulative error counts.
@@ -110,6 +111,27 @@ power. Keep the shaft still for two complete sweeps, then slowly turn it by
 hand. Check repeatability, magnetic status and angle tracking in both
 directions before choosing a timing. An isolated CRC match can occur with
 incorrect framing. Keep the phases disconnected throughout this test.
+
+## Fixed 1 kHz SSI check
+
+The sweep saved 30 matching frames of 0x21141D at rest (46.52°, normal
+field), close to 46.47° over I²C. It counted 321 accepted frames but
+eventually returned only ones. The capture began after the failure, so
+it cannot identify the cause. Hold profile 0 constant to test sustained
+operation without switching framing or using I²C.
+
+The fixed reader uses TIM6 for 1,000 attempts per second. USB reporting
+runs separately. Keep the phases disconnected and insulated. Use the
+angle page or a serial capture, one at a time. The page reports the rate
+of attempts alongside cumulative error counts. The raw stream includes
+`SSI_EVENT` records for the first sample, first failure and first recovery,
+retained in RAM until reset. Check their sample numbers before interpreting
+repeated records. All zeros and all ones count as errors.
+
+Run for several minutes at rest and then turn the shaft slowly both ways.
+Verify continuous sampling, direction, wraparound and error counts. A
+steady 1 kHz attempt rate alone says nothing about the validity of the
+angles. Investigate any failures before considering motor power.
 
 ## Optional unloaded test
 

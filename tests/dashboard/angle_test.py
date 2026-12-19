@@ -6,6 +6,22 @@ from robot.dashboard import angle
 
 
 class AngleTest(unittest.TestCase):
+    def test_csn_holds(self):
+        for row in (
+            b"GATE_OFF csn=HIGH remaining=5000 pin=1\r\n",
+            b"GATE_OFF csn=LOW remaining=42 pin=0\n",
+            b"GATE_OFF csn=LOW remaining=2600 pin=1\n",
+        ):
+            self.assertIsNotNone(angle.REPORT.fullmatch(row))
+        for field in (
+            b"remaining=0 pin=0",
+            b"remaining=5001 pin=1",
+            b"remaining=1 pin=2",
+        ):
+            self.assertIsNone(
+                angle.REPORT.fullmatch(b"GATE_OFF csn=LOW " + field + b"\n")
+            )
+
     def test_i2c_reports(self):
         for line in (
             b"GATE_OFF i2c=0x06 status=OK deg=172.01 good=22 invalid=0\r\n",

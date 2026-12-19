@@ -31,6 +31,9 @@
   #state::before { content:""; width:8px; height:8px; border-radius:100%; background:currentColor }
   #state[data-tone=ok] { color:#08735f; background:#def7ed }
   #state[data-tone=warn] { color:#9e480b; background:#fff0dc }
+  #state[data-tone=meter] { color:#265994; background:#e6f0ff }
+  #meter { margin:14px 0 0; color:#265994; font-weight:600 }
+  progress { width:100%; height:9px; display:block; margin-top:6px; accent-color:#265994 }
   #message { margin:18px 0 0; min-height:24px; font-size:14px }
   canvas { display:block; width:100%; height:clamp(220px,37vh,405px); margin:12px 0 }
   .stats { gap:clamp(14px,3.4vw,42px); color:#506579; font-size:14px }
@@ -72,6 +75,10 @@
       <span id="state" role="status">Disconnected</span>
     </div>
     <p id="message" aria-live="polite"></p>
+    <div id="meter" hidden>
+      <div class="row"><span id="pin"></span><span id="remaining"></span></div>
+      <progress id="hold" max="5000" aria-label="Time left to measure pin 8"></progress>
+    </div>
     <canvas aria-label="Rotor angle from 0 to 360 degrees over time"></canvas>
     <div class="row">
       <div class="stats">
@@ -110,6 +117,7 @@ hint();
 const points = [];
 let lastReport = 0;
 function statusText(label, detail, tone = "") {
+  $("meter").hidden = tone !== "meter";
   $("state").textContent = label;
   $("state").dataset.tone = tone;
   $("message").textContent = detail;
@@ -131,6 +139,23 @@ const faults = {
   RESERVED: "Unexpected magnetic field status. Check the sensor and wiring."
 };
 function report(line) {
+  const hold = /^GATE_OFF csn=(HIGH|LOW) remaining=([1-9]\d{0,3}) pin=([01])\r?$/.exec(line);
+  if (hold && Number(hold[2]) <= 5000) {
+    const [, level, ms, pin] = hold;
+    lastReport = performance.now();
+    points.push({time:lastReport, angle:null});
+    for (const id of ["good","invalid","magnetic"]) $(id).textContent = "—";
+    const high = level === "HIGH";
+    if (high !== (pin === "1")) {
+      statusText("Pin fault", "PB2 disagrees with the CSN command. Power down and check the wiring.", "warn");
+      return;
+    }
+    statusText("CSN " + level, "Measure MT6701 pin 8 to GND in DC volts. The board reads PB2 only.", "meter");
+    $("pin").textContent = high ? "Expected near 3.27 V · HIGH ≥ 2.29 V" : "Expected near 0 V · LOW ≤ 0.98 V";
+    $("remaining").textContent = (Number(ms)/1000).toFixed(1) + " s left";
+    $("hold").value = Number(ms);
+    return;
+  }
   const match = /^(?:(?:BENCH )?GATE_OFF frame=0x[\da-fA-F]{1,6}|GATE_OFF i2c=(0x[04]6)) status=([A-Z_]+)(?: deg=(\d+(?:\.\d+)?))? good=(\d+) invalid=(\d+)(?: magnetic=(\d+))?\r?$/.exec(line);
   if (!match) return;
   const [, address, state, degrees, good, invalid, magnetic] = match;
@@ -142,16 +167,16 @@ function report(line) {
     $(id).textContent = value === undefined ? "N/A" : Number(value).toLocaleString();
     $(id).classList.toggle("fault", id !== "good" && Number(value) > 0);
   }
+  const bus = address ? "I²C " + address : "SSI";
   if (state !== "OK") {
     points.push({time:lastReport, angle:null});
-    statusText(state, faults[state] || "Invalid sensor report.", "warn");
+    statusText(bus + " · " + state, faults[state] || "Invalid sensor report.", "warn");
     return;
   }
   points.push({time:lastReport, angle});
   $("angle").textContent = angle.toFixed(2) + "°";
   $("needle").style.transform = "rotate(" + angle + "deg)";
   $("needle").setAttribute("visibility", "visible");
-  const bus = address ? "I²C " + address : "SSI";
   statusText("Live", "Gate off · " + bus + " · Counts since board reset", "ok");
 }
 

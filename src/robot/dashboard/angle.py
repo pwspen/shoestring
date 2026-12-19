@@ -14,6 +14,7 @@ REPORT = re.compile(
     rb"(?: deg=\d+(?:\.\d+)?)? good=\d+ invalid=\d+ magnetic=\d+\r?\n"
     rb"|GATE_OFF i2c=0x[04]6 status=[A-Z_]+"
     rb"(?: deg=\d+(?:\.\d+)?)? good=\d+ invalid=\d+\r?\n"
+    rb"|GATE_OFF csn=(?:HIGH|LOW) remaining=(?:[1-9]\d{0,2}|[1-4]\d{3}|5000) pin=[01]\r?\n"
 )
 
 

@@ -19,6 +19,10 @@ The homepage links to every tool, even with no run connected.
   timeouts. The error counters include samples between USB reports.
   The I²C diagnostic reads the two angle registers only. Field faults show
   as N/A because these registers omit the SSI frame's magnetic status.
+  The CSN diagnostic holds HIGH and LOW for five seconds each, then tests
+  SSI and I²C. The countdown comes from the board. PB2 readback is on the
+  controller side of R35. Use a DC meter at the sensor to check pin 8.
+  Each interface has its own counters, hidden during the two meter holds.
 - `/depth` shows the depth camera plugged into the service's machine, see
   [Depth camera](#depth-camera).
 

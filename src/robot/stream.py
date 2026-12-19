@@ -106,7 +106,7 @@ class Bodies:
             body, original = self.materials[path]
             rgba_value = [*colors[body], original[3]] if body in colors else original
             part["mesh"].albedo_factor = rgba_value
-            rr.log(path, part["mesh"], static=True)
+            rr.log(path, part["mesh"], part["place"], static=True)
 
     def send_meshes(self) -> None:
         for path, part in self.parts:

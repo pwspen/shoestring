@@ -8,6 +8,7 @@ dependencies = [
     "lerobot[feetech]>=0.7.0",
     "manifold3d>=4.0.0",
     "newton>=1.8.0",
+    "pyarrow>=26",  # index live Rerun Arrow messages
     "ngsolve==6.2.2608",
     "rerun-sdk>=0.44,<0.45",
     "scipy>=1.16",  # sparse vertex normals for the high-resolution SO-101 meshes

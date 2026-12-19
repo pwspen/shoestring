@@ -102,18 +102,18 @@ a run prints as `Dashboard:`, is the tailnet address exo publishes it at,
 localhost. A supervised run advertises its control API the same way in
 `run.json`, which is how the page finds it.
 
-The page's viewer connects to the gRPC port on the host the page came from,
-so there's no `?url=` to pass; this relies on exo publishing each port under
-its own number. rerun's gRPC server only answers browsers on localhost and
-rerun.io, so the service also allows `https://*.ts.net:*`, the tailnet's
-pages. A chat's `preview` task runs the same service on the chat's own ports;
-the preview tool reports them.
+The page reads the live model and updates on the same port from `/live`.
+The service subscribes locally to the gRPC server and keeps the latest state
+for each entity, see [stream.md](stream.md). A chat's preview runs the same
+service on the ports reported by the preview tool.
 
-A run survives restarts of the service, e.g. after a merge: rerun's SDK never
+A run without `--rrd` survives restarts of the service. Rerun's SDK never
 reconnects by itself and a new server has none of what was logged once, so a
 run streaming to the service checks `rerun.json` every 2 s (`follow_service`),
 and when the service has advertised itself anew it reconnects in a thread and
 logs the model again. The page reopens its stream on its own side.
+With `--rrd` the run keeps its file sink through a service restart. Start a
+new run to stream to the restarted service.
 
 Rules:
 

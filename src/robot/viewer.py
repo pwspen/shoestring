@@ -75,10 +75,14 @@ def open_viewer(args: argparse.Namespace) -> "newton.viewer.ViewerRerun | None":
         viewer = newton.viewer.ViewerRerun(
             address=address,
             serve_web_viewer=False,
-            record_to_rrd=str(args.rrd) if args.rrd else None,
+            record_to_rrd=str(args.rrd) if args.rrd and not address else None,
         )
     finally:
         rr.spawn = spawn
+    if args.rrd and address:
+        # Newton sets its file and gRPC sinks in succession. Rerun replaces
+        # the first sink, so explicitly fan out before logging the first frame.
+        rr.set_sinks(rr.FileSink(str(args.rrd)), rr.GrpcSink(address))
     viewer._get_blueprint = blueprint  # what a resend and a reconnect send
     resend = pack(viewer)
     rr.send_blueprint(blueprint())

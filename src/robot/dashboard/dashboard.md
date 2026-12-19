@@ -29,8 +29,9 @@ The right side holds the controls. `page.py` relays them to the run's API
 (`dashboard.py`, `--port`, default 8000, localhost only), which it finds in
 the run's `run.json`.
 
-The service's rerun server keeps only the last 20 MB, under a minute, so a page
-opens at the live run (see [stream.md](../stream.md)). To keep the history, pass `--log loads.csv`: every loop
+A tab opens at the current model and pose, then requests updates as it draws.
+A slow tab skips stale poses independently of other tabs. For full history
+use `--rrd FILE` (see [stream.md](../stream.md)). For joint telemetry, pass `--log loads.csv`: every loop
 cycle is written as one row (`t`, `hz`, then `<joint>.<key>` for position, leader
 target, goal, limited, load, current, temperature, voltage, velocity, status). Slow
 registers are blank until first read.

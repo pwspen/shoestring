@@ -1,8 +1,8 @@
 """Serve the robot site, rerun's web viewer, and
 the controls of whichever run is up, relayed to its supervisor's API.
 
-The page asks `/config.json` where the rerun stream is and where to import the
-viewer from. `/events`, `/settings` and `/control` are passed through to the
+The page asks `/config.json` where to import the viewer from. `/live` supplies
+the latest Rerun updates. `/events`, `/settings` and `/control` are passed through to the
 run's API (`dashboard.py`); with no run, `/events` says so every second and
 picks the run up when one starts, and the actions answer 503.
 
@@ -11,6 +11,7 @@ lists the serial ports it may be on, `/depth/events?port=…&unit=…` streams i
 frames while the page is open and `/depth/settings` changes the depth unit.
 """
 
+import gzip
 import json
 import shutil
 import threading
@@ -27,6 +28,7 @@ from urllib.parse import parse_qs, urlsplit
 import rerun
 
 from robot.dashboard import DASHBOARD_PATH, bom, web_viewer
+from robot.dashboard.live import Live
 from robot.depth import a010
 
 HERE = Path(__file__).parent
@@ -106,12 +108,18 @@ class Page:
         api: Callable[[], str | None],
         viewer: Callable[[], Path] = web_viewer.fetch,
         depth: a010.Feed | None = None,
+        live: Live | None = None,
     ) -> None:
         """`api` gives the run's API URL, or None while there's no run.
         `depth` is the camera feed, opened while someone watches `/depth`."""
+        self.live = live
         self.api = api
         self.depth = depth or a010.Feed()
         self.viewer = viewer()
+        self.compressed = {
+            name: gzip.compress((self.viewer / name).read_bytes(), compresslevel=6)
+            for name in web_viewer.FILES
+        }
         self.config = json.dumps(
             {
                 "grpc_port": grpc_port,
@@ -142,6 +150,24 @@ class Page:
                     self._send((HERE / url.path[1:]).read_bytes(), TYPES[".js"])
                 elif url.path == "/config.json":
                     self._send(page.config, "application/json")
+                elif url.path == "/live" and page.live:
+                    cursor = parse_qs(url.query).get("after", [""])[0]
+                    next_cursor, data = page.live.read(cursor)
+                    encoded = len(data) > 1024 and self._gzip()
+                    if encoded:
+                        data = gzip.compress(data, compresslevel=1)
+                    self.send_response(200)
+                    self.send_header("X-Cursor", next_cursor)
+                    self.send_header("Content-Type", "application/octet-stream")
+                    self.send_header("Cache-Control", "no-store")
+                    if encoded:
+                        self.send_header("Content-Encoding", "gzip")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    try:
+                        self._write(data)
+                    except ClientGone:
+                        pass
                 elif url.path == "/events":
                     self._events()
                 elif url.path == "/depth/ports":
@@ -177,6 +203,10 @@ class Page:
                     data = json.dumps({"error": f"run unreachable: {error}"}).encode()
                 self._send(data, "application/json", code)
 
+            def _gzip(self) -> bool:
+                encodings = self.headers.get("Accept-Encoding", "").lower()
+                return any(token.strip() == "gzip" for token in encodings.split(","))
+
             def _viewer(self, name: str) -> None:
                 if name not in web_viewer.FILES:
                     self.send_error(404)
@@ -184,10 +214,18 @@ class Page:
                 path = page.viewer / name
                 self.send_response(200)
                 self.send_header("Content-Type", TYPES[path.suffix])
-                self.send_header("Content-Length", str(path.stat().st_size))
+                self.send_header("Vary", "Accept-Encoding")
+                compressed = page.compressed[name] if self._gzip() else None
+                if compressed:
+                    self.send_header("Content-Encoding", "gzip")
+                size = len(compressed) if compressed else path.stat().st_size
+                self.send_header("Content-Length", str(size))
                 # The path carries the version, so it never changes.
                 self.send_header("Cache-Control", "max-age=31536000, immutable")
                 self.end_headers()
+                if compressed:
+                    self.wfile.write(compressed)
+                    return
                 with path.open("rb") as file:
                     shutil.copyfileobj(file, self.wfile)
 

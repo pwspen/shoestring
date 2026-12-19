@@ -14,6 +14,7 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
@@ -134,6 +135,7 @@ def wait_for(
 def serve(env: Mapping[str, str] = os.environ) -> None:
     """Run rerun's gRPC server and the dashboard page, on exo's $HOST, $PORT
     and $GRPC_PORT or rerun's and the dashboard's own defaults."""
+    from robot.dashboard.live import Live
     from robot.dashboard.page import Page  # imports the viewer download
 
     host = env.get("HOST", "127.0.0.1")
@@ -149,21 +151,24 @@ def serve(env: Mapping[str, str] = os.environ) -> None:
         f"--bind={host}",
         f"--port={grpc_port}",
         f"--cors-allow-origin={TAILNET_ORIGIN}",
-        # The server replays what it holds to every page that opens. A run
-        # streams about 0.5 MB/s and resends what it logs once every 10 s
-        # (stream.py), so this is under a minute: a page starts at the live
-        # run instead of downloading a gigabyte of the past.
+        # Bound native client replay. The dashboard has one local reader
+        # and sends its own snapshots to late arrivals.
         "--server-memory-limit=20MB",
     ]
     service = describe(host, port, grpc_port, published)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     server = subprocess.Popen(command)
     page = None
+    live = Live()
     try:
         # A page that reconnects after a restart reopens the stream at once,
         # so it only comes up once the stream is there.
         wait_for(service["address"], server)
-        page = Page(host, port, grpc_port, run_api)
+        local = urlsplit(service["address"]).hostname
+        threading.Thread(
+            target=live.follow, args=(local, grpc_port), daemon=True
+        ).start()
+        page = Page(host, port, grpc_port, run_api, live=live)
         with advertise(state_file("rerun", env), service):
             print(
                 f"Runs stream to {service['address']}; dashboard at {service['page']}",
@@ -171,6 +176,7 @@ def serve(env: Mapping[str, str] = os.environ) -> None:
             )
             server.wait()
     finally:
+        live.stopped.set()
         if page:
             page.close()
         server.terminate()

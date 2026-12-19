@@ -343,43 +343,69 @@ for (const button of buttons)
 		renderStatus(); // the stream brings the new state
 	});
 
-// rerun's viewer, pointed at the service's gRPC port on whatever host this
-// page came from, so the same page works on localhost and on the tailnet.
-const scheme = location.protocol === "https:" ? "rerun+https" : "rerun+http";
-/** @type {string | null} */
-let stream = null;
-/** @type {any} the package ships no types the page can see */
-let viewer = null;
+// Request the next snapshot only after handing the last one to the viewer.
+// A suspended tab has at most one request outstanding. A new service or run
+// starts a fresh RRD stream, even if the old cursor still looks valid.
+/** @param {any} viewer */
+async function follow(viewer) {
+	let cursor = "";
+	let channel;
+	while (true) {
+		await new Promise((resolve) => requestAnimationFrame(resolve));
+		const start = performance.now();
+		try {
+			const response = await fetch(
+				`/live?after=${encodeURIComponent(cursor)}`,
+				{
+					signal: AbortSignal.timeout(cursor ? 10000 : 60000),
+				},
+			);
+			if (!response.ok) throw new Error(response.statusText);
+			const next = response.headers.get("X-Cursor") ?? "";
+			const data = new Uint8Array(await response.arrayBuffer());
+			if (data.length) {
+				if (!channel || next.split(".")[0] !== cursor.split(".")[0]) {
+					if (channel) {
+						channel.close();
+						await viewer.close("all");
+					}
+					channel = viewer.openChannel("Robot");
+				}
+				channel.sendRrd(data);
+				cursor = next;
+			}
+		} catch (error) {
+			console.warn("Retrying the live view", error);
+			await new Promise((resolve) => setTimeout(resolve, 1000));
+		}
+		// Limit display traffic independently of physics and recording.
+		const delay = 30 - (performance.now() - start);
+		if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
+	}
+}
 
 async function startViewer() {
 	try {
 		const config = /** @type {Config} */ (
 			await (await fetch("/config.json")).json()
 		);
-		stream = `${scheme}://${location.hostname}:${config.grpc_port}/proxy`;
 		const { WebViewer } = await import(config.viewer);
 		const starting = new WebViewer();
-		await starting.start(stream, main, {
+		await starting.start(null, main, {
 			hideWelcomeScreen: true,
 			analytics: "off",
 			checkForUpdatesOnStartup: false,
 			width: "100%",
 			height: "100%",
 		});
-		viewer = starting;
+		await follow(starting);
 	} catch (error) {
 		main.innerHTML = `<p>rerun's viewer didn't load: ${error}</p>`;
 	}
 }
 
-// rerun doesn't report a dropped stream, but this one drops with it: when the
-// service comes back, open the stream again.
 const events = new EventSource("/events");
-events.onopen = async () => {
-	if (!connected && viewer) {
-		await viewer.close("all");
-		await viewer.open(stream);
-	}
+events.onopen = () => {
 	connected = true;
 	renderStatus();
 };

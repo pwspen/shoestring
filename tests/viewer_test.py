@@ -1,4 +1,5 @@
 # pyright: reportOptionalMemberAccess=false
+import argparse
 import json
 import math
 import os
@@ -13,10 +14,31 @@ import numpy as np
 
 from robot.robots import arm, so100
 from robot.service import describe
-from robot.viewer import Pose, follow_service, rerun_address
+from robot.viewer import Pose, follow_service, open_viewer, rerun_address
 
 
 class RerunAddressTest(unittest.TestCase):
+    def test_live_recording_uses_both_sinks(self):
+        args = argparse.Namespace(
+            no_rerun=False,
+            rrd=Path("full.rrd"),
+            rerun="rerun+http://localhost:9876/proxy",
+        )
+        with (
+            mock.patch("newton.viewer.ViewerRerun") as create,
+            mock.patch("robot.viewer.running", return_value=None),
+            mock.patch("rerun.set_sinks") as sinks,
+            mock.patch("rerun.FileSink") as file,
+            mock.patch("rerun.GrpcSink") as grpc,
+            mock.patch("rerun.send_blueprint"),
+            mock.patch.dict(os.environ),
+        ):
+            open_viewer(args)
+        self.assertIsNone(create.call_args.kwargs["record_to_rrd"])
+        file.assert_called_once_with("full.rrd")
+        grpc.assert_called_once_with(args.rerun)
+        sinks.assert_called_once_with(file.return_value, grpc.return_value)
+
     def test_flag_wins(self) -> None:
         env = {"RERUN_ADDRESS": "rerun+http://a:1/proxy", "GRPC_PORT": "2"}
         self.assertEqual(

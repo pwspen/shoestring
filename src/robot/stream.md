@@ -26,6 +26,20 @@ per-frame logging of the Newton viewer (`pack`, called by `open_viewer`):
   (`STATIC_EVERY`), so a server that only keeps the last few seconds, or one
   that restarted, still has them.
 
-Together with the readouts that was about 0.5 MB/s for the arm at 25 Hz,
-measured with the same stream reader on the service, so about 1 MB/s at 50 Hz, and a page that opens downloads the
-service's last 20 MB (`service.py`) instead of the whole run.
+## Live updates
+
+The dashboard service keeps one local gRPC-Web subscription open. The reader
+in `dashboard/rrd.py` uses the Rerun 0.44 message types and Arrow schema. Check
+these against the SDK and the web viewer together when upgrading. Every
+`sendRrd` call needs an RRF2 header, including incremental updates.
+
+`dashboard/live.py` keeps one current recording. Each tab asks `/live` for
+changes since its last successful read. The cursor identifies the run and
+revision. A new tab or a changed service or run gets the current layout,
+static geometry and latest poses. Static resends with identical component
+values are ignored. When updating a static mesh, log its placement too.
+
+A tab can have one request outstanding. Each read skips superseded poses,
+batches up to five recent chunks per chart and retains up to 32 event chunks.
+The responses and viewer assets support gzip. Slower tabs can miss samples.
+Use `--rrd FILE` for the full recording, captured before display filtering.

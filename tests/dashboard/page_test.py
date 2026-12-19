@@ -1,3 +1,4 @@
+import gzip
 import json
 import tempfile
 import unittest
@@ -6,8 +7,9 @@ import urllib.request
 from pathlib import Path
 
 from robot.control.settings import LiveSettings, Settings
-from robot.dashboard import web_viewer
+from robot.dashboard import rrd, web_viewer
 from robot.dashboard.dashboard import Dashboard
+from robot.dashboard.live import Live
 from robot.dashboard.page import Page
 from robot.depth import a010
 from tests.depth.a010_test import FakeSerial, frame
@@ -70,6 +72,30 @@ class PageTest(unittest.TestCase):
         self.assertEqual(self.get(config["viewer"].lstrip("/")), b"// index.js")
         with self.assertRaises(urllib.error.HTTPError):
             self.get(config["viewer"].replace("index.js", "secrets").lstrip("/"))
+
+    def test_compressed_viewer_and_live_update(self):
+        request = urllib.request.Request(
+            self.url + json.loads(self.get("config.json"))["viewer"].lstrip("/"),
+            headers={"Accept-Encoding": "br,gzip"},
+        )
+        with urllib.request.urlopen(request) as reply:
+            self.assertEqual(reply.headers["Content-Encoding"], "gzip")
+            self.assertEqual(reply.headers["Vary"], "Accept-Encoding")
+            self.assertEqual(gzip.decompress(reply.read()), b"// index.js")
+
+        self.page.live = live = Live()
+        live.put(rrd.Record(rrd.STORE, b"run", False, b"info"))
+        live.put(rrd.Record(rrd.ARROW, b"run", False, b"x" * 2048, "/body"))
+        request = urllib.request.Request(
+            self.url + "live", headers={"Accept-Encoding": "gzip"}
+        )
+        with urllib.request.urlopen(request) as reply:
+            cursor = reply.headers["X-Cursor"]
+            self.assertEqual(
+                gzip.decompress(reply.read()), rrd.HEADER + b"info" + b"x" * 2048
+            )
+        live.put(rrd.Record(rrd.ARROW, b"run", False, b"new", "/body"))
+        self.assertEqual(self.get("live?after=" + cursor), rrd.HEADER + b"new")
 
     def test_actions_without_a_run(self) -> None:
         status, body = self.post("settings", b"{}")

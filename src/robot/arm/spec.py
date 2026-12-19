@@ -672,7 +672,9 @@ class Fingers:
     setback: float
     tail: float
     rib: float
-    key: float
+    strut: float
+    flare: float
+    cheek: float
     fillet: float
     preload: float
     pair_preload: float

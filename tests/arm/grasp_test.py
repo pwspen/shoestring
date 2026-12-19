@@ -66,14 +66,46 @@ class DriveTest(unittest.TestCase):
             DRIVE.travel(q) + tripod.compliance() * pulls,
         )
 
-    def test_key_braces_longitudinal_slip_and_has_no_undercut(self):
+    def test_flat_cheeks_slide_in_contact(self):
         f = ARM.fingers
         top = mesh._solid(next(fingers.pad(ARM, -1, 1))).translate((0, 0, f.lane))
         bottom = mesh._solid(next(fingers.pad(ARM, -1, -1))).translate((0, 0, -f.lane))
-        for shift in (-0.001, 0.001):
+        for shift in np.linspace(-f.cheek, f.cheek, 9):
             slip = top.translate((shift, 0, 0))
-            self.assertGreater((slip ^ bottom).volume(), 1e-9)
-            self.assertLess((slip.translate((0, 0, f.key)) ^ bottom).volume(), 1e-12)
+            self.assertLess((slip ^ bottom).volume(), 1e-12)
+            # A small normal squeeze must still find broad, overlapping flats.
+            squeeze = ARM.tripod.running
+            overlap = (slip.translate((0, 0, -squeeze)) ^ bottom).volume()
+            self.assertGreater(overlap / squeeze, f.radius**2 / 2)
+
+    def test_sleeves_install_without_stretching_over_the_joints(self):
+        bodies = {"hand": []}
+        fingers.install(ARM, bodies, [])
+        f = ARM.fingers
+        for digit in fingers.DIGITS:
+            for name in (digit, digit + "_root"):
+                fixed = Manifold.batch_boolean(
+                    [mesh._solid(s) for s in bodies[name] if s.material != "tpu"],
+                    OpType.Add,
+                )
+                pads = [s for s in bodies[name] if s.material == "tpu"]
+                self.assertEqual(len(pads), 1 if name == digit else 2)
+                for part in pads:
+                    skin = mesh._solid(part)
+                    self.assertEqual(len(skin.decompose()), 1)
+                    self.assertAlmostEqual(
+                        skin.bounding_box()[0], f.knuckle + ARM.tripod.clearance
+                    )
+                    direction = np.array(
+                        (1, 0, 0) if name == digit else (0, np.sign(part.at[1]), 0)
+                    )
+                    for distance in np.linspace(0, f.distal, 17):
+                        self.assertLess(
+                            (skin.translate(distance * direction) ^ fixed).volume(),
+                            1e-12,
+                            (name, part.name, distance),
+                        )
+                    fixed += skin
 
     def test_plate_variants_and_return_clearance(self):
         for material, thickness, length in (
@@ -150,6 +182,8 @@ class DriveTest(unittest.TestCase):
             ({"bend": 5}, "thrust disk"),
             ({"outlet_mid": (0.014, 0.0105, 0.008)}, "straight lead"),
             ({"fillet": 0.04}, "fillet"),
+            ({"flare": 0.011}, "support"),
+            ({"cheek": 0.012}, "sleeve"),
         ]:
             arm = replace(ARM, fingers=replace(ARM.fingers, **changes))
             with (
@@ -158,13 +192,13 @@ class DriveTest(unittest.TestCase):
             ):
                 fingers.install(arm, {"hand": []}, [])
 
-    def test_fillets_clear_independent_joint_travel(self):
+    def test_supports_and_pads_clear_independent_joint_travel(self):
         bodies, hinges = {"hand": []}, []
         fingers.install(ARM, bodies, hinges)
         # Opposite curl directions and both kinds of root support. Include
         # the webs, sleeves and pins as well as the blended profiles.
         for joint in hinges:
-            if joint.name not in ("thumb", "pair", "thumb_bend", "index_bend"):
+            if joint.name not in ("thumb", "pair", "thumb_bend", "index_bend", "splay"):
                 continue
             fixed = Manifold.batch_boolean(
                 [mesh._solid(s) for s in bodies[joint.parent]], OpType.Add
@@ -172,11 +206,23 @@ class DriveTest(unittest.TestCase):
             moving = Manifold.batch_boolean(
                 [mesh._solid(s) for s in bodies[joint.child]], OpType.Add
             )
+            pads = Manifold.batch_boolean(
+                [mesh._solid(s) for s in bodies[joint.child] if s.material == "tpu"],
+                OpType.Add,
+            )
             for angle in range(int(joint.range[1]) + 1):
                 posed = moving.rotate(tuple(angle * np.array(joint.axis))).translate(
                     joint.at
                 )
                 self.assertLess((posed ^ fixed).volume(), 1e-12, (joint.name, angle))
+                if not pads.is_empty():
+                    skin = pads.rotate(tuple(angle * np.array(joint.axis))).translate(
+                        joint.at
+                    )
+                    gap = ARM.tripod.clearance
+                    self.assertGreaterEqual(
+                        skin.min_gap(fixed, 2 * gap), gap - 1e-7, (joint.name, angle)
+                    )
 
     def test_no_rigid_interference_on_release(self):
         bodies, hinges = {"hand": []}, []

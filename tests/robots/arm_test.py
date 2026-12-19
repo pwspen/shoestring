@@ -165,7 +165,7 @@ class ArmSimTest(unittest.TestCase):
             load = bus.scalars()
             lift = load["balance_Nm/lift"]
             crank = load["balance_Nm/crank"]
-            self.assertAlmostEqual(load["residual_Nm/lift"], 2.304, delta=0.02)
+            self.assertAlmostEqual(load["residual_Nm/lift"], 2.350, delta=0.02)
             self.assertGreater(load["mast_Nm/lift"], 0)
             if bus.closed:
                 self.assertAlmostEqual(tau[1], lift, places=5)
@@ -184,8 +184,8 @@ class ArmSimTest(unittest.TestCase):
         self.assertEqual(bus.lift_slide.height, bus.lift_slide.limits[1])
         readings = bus.scalars()
         lift, crank = readings["residual_Nm/lift"], readings["residual_Nm/crank"]
-        self.assertAlmostEqual(lift, 2.304, delta=0.02)
-        self.assertAlmostEqual(crank, -1.009, delta=0.02)
+        self.assertAlmostEqual(lift, 2.350, delta=0.02)
+        self.assertAlmostEqual(crank, -0.964, delta=0.02)
         np.testing.assert_allclose(bus.torque[1:3], [lift, -crank], atol=0.01)
         for key, goal in CENTRE.items():
             self.assertAlmostEqual(
@@ -208,7 +208,7 @@ class ArmSimTest(unittest.TestCase):
         for joint in ("shoulder_lift.pos", "elbow_flex.pos"):
             # The tip weight still oscillates on the finger springs while trimming.
             self.assertAlmostEqual(positions[joint], CENTRE[joint], delta=0.12)
-        self.assertAlmostEqual(bus.torque[1], 6.304, delta=0.02)
+        self.assertAlmostEqual(bus.torque[1], 6.350, delta=0.02)
         self.assertLess(bus.torque[1], bus.continuous[1])
         self.assertAlmostEqual(bus.torque[1], readings["residual_Nm/lift"], delta=0.02)
         # Lift reaches its shorter stock-spring limit before crank stops.
@@ -360,8 +360,8 @@ class ArmSimTest(unittest.TestCase):
             self.assertAlmostEqual(loads[inactive], 0, delta=0.1)
             self.assertAlmostEqual(loads[active], loads[active + 1], places=6)
             torque = (loads[active] + loads[active + 1]) * arms[active]
-            # Single-plate split-pad tool at 72° and 162° fold.
-            expected = 0.090 if inactive == 2 else 1.752
+            # 124 g split-pad tool at 72° and 162° fold.
+            expected = 0.030 if inactive == 2 else 1.782
             self.assertAlmostEqual(abs(torque), expected, delta=0.03)
             self.assertAlmostEqual(torque, bus._crank_torque, delta=0.2)
 

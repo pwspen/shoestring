@@ -16,10 +16,15 @@ loop of cord. Their mass is in the palm allowance.
 ## Mount
 
 The keyed plate is the palm. All three curl pins start 58 mm ahead of
-the wrist centre, 26 mm ahead of the spacer faces. The thumb fork rises
-from the plate. Two 3.2 mm walls support each Ø2.5 × 11.6 mm yaw pin in
-double shear. The moving forks join their pivot bosses directly. The
-central channel between them passes the pair disconnect.
+the wrist centre, 26 mm ahead of the spacer faces. Each root fork
+widens from the Ø12 mm drum to 14 mm at its support. The thumb support
+meets the plate with a channel for the sliding disconnect. The other
+forks flare into moving yokes. Their 4 mm necks clear the two 3.2 mm
+bearing walls, with the pair disconnect passing between the forks.
+
+The model uses six Ø2.5 × 16.5 mm steel curl pins and two Ø2.5 × 11.6 mm
+steel yaw pins in double shear. These are flush stack lengths. Stock
+lengths, fits and retention still need selection.
 
 In `[fingers]` choose `material = "petg"` and `plate = 0.0075` for the
 integral print with four M3 × 20 mounts. For a sheet trial use
@@ -53,18 +58,33 @@ A hemisphere on each end rounds the approach. On the
 opposing pair the inside of each cap extends to the seam. This keeps the
 thumb from dropping into the valley between two round tips.
 
-A soft 0.8 mm trapezoidal rib seats in a flared recess. It braces slip
-along the finger while both pads line up. The mesh check finds interference
-after 1 mm of slip in either direction and free withdrawal once separated
-by the rib height. There is no hook or release actuator. Expect some
-compliance and lost motion. The rigid simulation omits the rib contact force.
-Measure peel and shear before relying on this feature to hold load.
+The two medial faces are flat and meet without a key. Each continues
+4.5 mm behind the cap centre so the fingers can slide past each other
+as the differential takes up uneven travel. The rigid meshes slide in
+both directions. Test real TPU for sticking under squeeze.
 
-The sleeve stays soft around the whole circumference. Each fork ear
-and each side of the stepped drum blends into its straight rib with
-tangent arcs (`fillet = 0.003`, metres). The mesh test sweeps the
-two joint ranges independently in one-degree increments. This checks
-clearance only. Measure crack initiation and creep at the transitions.
+## Link assembly
+
+The PETG struts are 7 mm wide (0.58 drum diameters) with 3 mm tangent
+fillets. The TPU begins 6.5 mm from each axis, leaving 0.5 mm beyond
+the drum. Local rounded covers over the fork ears bring the width along
+the pin to 19.9 mm, leaving 1.7 mm between parallel fingers. The inside
+corners are bevelled for the full 75° bend.
+
+1. Fuse the rigid features of each link separately. Dry-fit the spring,
+   cord and pins before bonding. Keep the pin bores and spring seats free.
+2. Bring the two proximal TPU halves in from opposite sides in the curl
+   plane. Bond them to the core and to each other along the split.
+3. Slide the distal sleeve over the free end of the core, aligning the
+   pocket with the strut and the flat cheek toward its mate. Bond in place.
+4. Seat the springs and fit the curl pins from the outside of each fork.
+   Check free return and sliding before applying load.
+
+The sockets allow 0.1 mm per side. Check print tolerances and adhesive on
+coupons. Mesh tests sample the installation paths and sweep curl and yaw
+in one-degree steps. The pads clear the adjacent parent by at least
+0.5 mm in the curl sweeps. Test bond peel, tendon rub, fatigue and creep
+at the transitions on a fixture.
 
 ## Three pulls
 
@@ -130,7 +150,7 @@ estimate is 5.68 N, only 0.77 N above the idler's lower stop. Extra bends,
 stiction and spring tolerances could consume that margin. Live `line_N`
 uses ideal transmission. The separate study screens friction.
 
-The PETG study totals about 113 g including mounting hardware, stops,
+The PETG study totals about 124 g including mounting hardware, stops,
 the moving share of the housings and a 9 g allowance for guides, the
 compression return, differential and cord. Overlapping features count
 separately and inertias use envelopes.

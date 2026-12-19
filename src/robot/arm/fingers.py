@@ -1,7 +1,7 @@
 """Split-pad tool geometry. Link-local X points towards the cap, Z along curl pins."""
 
 from dataclasses import replace
-from math import asin, cos, pi, sin
+from math import asin, cos, pi, radians, sin, tan
 
 from robot.arm import bowden, catalog, grasp, router, tool, wrist_joint
 from robot.arm.sheet import Hole, Placed, Sheet
@@ -29,10 +29,119 @@ def tube(arm, name, outer, inner, length, at, material="petg", axis="x"):
     )
 
 
+def fork_span(arm):
+    f = arm.fingers
+    return f.barrel / 2 + arm.tripod.clearance + f.ear
+
+
+def covers(arm):
+    """Round the wrap over the two fork ears where a circular wall gets too thin."""
+    f, t = arm.fingers, arm.tripod
+    y = f.strut / 2 + t.running
+    z = fork_span(arm) + t.running
+    w = f.wall
+    end = f.proximal - f.knuckle - t.clearance
+    start = f.proximal - f.relief - w
+    for sign in (-1, 1):
+        yield Section(
+            "join",
+            (start, 0, 0),
+            (0, sign, 0),
+            (0, 0, sign),
+            (
+                (-y - w, f.knuckle),
+                (y + w, f.knuckle),
+                (y + w, z),
+                (y, z + w),
+                (-y, z + w),
+                (-y - w, z),
+            ),
+            end - start,
+            ((2, (y, z), pi / 2), (4, (-y, z), pi / 2)),
+        )
+
+
+def pocket(arm, fork=False):
+    """Clear the rectangular strut and its axial stack inside the TPU."""
+    f, t = arm.fingers, arm.tripod
+    w = f.strut / 2 + t.running
+    z = (fork_span(arm) if fork else f.barrel / 2) + t.running
+    start, end = 0, f.relief + t.running
+    if fork:
+        start, end = f.proximal - end, f.proximal
+    return Section(
+        "cut",
+        (0, 0, -z),
+        bowden.X,
+        bowden.Y,
+        ((start, -w), (end, -w), (end, w), (start, w)),
+        2 * z,
+    )
+
+
+def bevel(arm, side, fork=False):
+    """Trim both inside corners to the half-angle plane at maximum curl."""
+    f = arm.fingers
+    x = f.proximal if fork else 0
+    direction = -1 if fork else 1
+    over = 2 * f.radius
+    angle = radians(f.limit / 2)
+    # Set each face back half the running gap normal to the cut.
+    x += direction * arm.tripod.clearance / (2 * cos(angle))
+    slope = tan(angle)
+    return Section(
+        "cut",
+        (x, 0, -over),
+        bowden.X,
+        bowden.Y,
+        ((0, 0), (0, -side * over), (direction * over * slope, -side * over)),
+        2 * over,
+    )
+
+
+def wraps(arm, side):
+    """Fit two shells radially around the rigid link between the pins."""
+    f, t = arm.fingers, arm.tripod
+    h, r = f.knuckle + t.clearance, f.radius
+    mid = f.proximal / 2
+    core = f.core + t.running
+    sleeve = Section(
+        "new",
+        (0, 0, 0),
+        bowden.Z,
+        bowden.X,
+        ((core, h), (r, h), (r, f.proximal - h), (core, f.proximal - h)),
+    )
+    for sign in (-1, 1):
+        split = Section(
+            "cut",
+            (0, 0, -2 * r),
+            bowden.X,
+            bowden.Y,
+            ((0, 0), (f.proximal, 0), (f.proximal, -sign * 2 * r), (0, -sign * 2 * r)),
+            4 * r,
+        )
+        sections = [sleeve, *covers(arm), split, pocket(arm), pocket(arm, True)]
+        if sign == -side:
+            sections.append(bevel(arm, side, True))
+        yield Form(
+            f"sleeve{sign}",
+            "box",
+            (2 * (mid - h), r, 2 * (fork_span(arm) + t.running + f.wall)),
+            (mid, sign * r / 2, 0),
+            "x",
+            "tpu",
+            arm.materials["tpu"].density,
+            printed=True,
+            sections=tuple(sections),
+        )
+
+
 def pad(arm, side, lane):
     """Hollow revolved sleeve ending in a hemisphere. Fill only the medial cheek."""
     f = arm.fingers
-    r, x, h = f.radius, f.distal, f.relief
+    r, x, h = f.radius, f.distal, f.knuckle + arm.tripod.clearance
+    core = f.core + arm.tripod.running
     depth = f.lane
     # Close the axial socket before the cap. The medial extension is a
     # semicircular extrusion with a flat seam face, tangent to the nose.
@@ -42,13 +151,13 @@ def pad(arm, side, lane):
             (0, 0, 0),
             (0, 0, lane or 1),
             (1, 0, 0),
-            ((f.core, h), (r, h), (r, x), (0, x + r), (0, x - r), (f.core, x - r)),
+            ((core, h), (r, h), (r, x), (0, x + r), (0, x - r), (core, x - r)),
             arcs=((2, (0, x), pi / 2),),
         )
     ]
     if lane:
         z = -depth if lane > 0 else 0
-        back = x - (3 * f.key + arm.tripod.clearance + f.wall)
+        back = x - f.cheek
         sections.append(
             Section(
                 "join",
@@ -60,25 +169,7 @@ def pad(arm, side, lane):
                 ((0, (x, 0), pi),),
             )
         )
-        # A tapered tongue on the upper finger registers in a slightly
-        # deeper groove below. No undercut to catch on release.
-        k = f.key
-        gap = 0 if lane > 0 else arm.tripod.clearance
-        sections.append(
-            Section(
-                "join" if lane > 0 else "cut",
-                (x, r, -lane * depth),
-                (1, 0, 0),
-                (0, 0, 1),
-                (
-                    (-3 * k - gap, k),
-                    (3 * k + gap, k),
-                    (k + gap, -k - gap),
-                    (-k - gap, -k - gap),
-                ),
-                2 * r,
-            )
-        )
+    sections.extend((pocket(arm), bevel(arm, side)))
     length = x + r - h
     yield Form(
         "skin",
@@ -102,33 +193,46 @@ def turns(arm, distal):
     return f.modulus * f.wire**4 / (64 * f.coil * rate)
 
 
-def lug(arm, name, at, radius, bore, depth, reach, direction):
-    """Extrude a circular end blended tangentially into both sides of the rib."""
+def lug(arm, name, at, radius, bore, depth, reach, direction, flared=False):
+    """Round the free end and blend into a strut or widen toward a root support."""
     f = arm.fingers
-    h = f.rib / 2
+    h = f.strut / 2
     r = f.fillet
     if not (0 < h < radius and r > 0 and 0 < bore < radius):
         raise SpecError("invalid finger fillet or bore")
-    a = asin((h + r) / (radius + r))
-    d = (radius + r) * cos(a)
-    if d >= reach:
-        raise SpecError("finger fillet runs past rib")
-    x, y = radius * cos(a), radius * sin(a)
     origin = (at[0], at[1], at[2] - depth / 2)
-    outline = Section(
-        "new",
-        origin,
-        (direction, 0, 0),
-        (0, direction, 0),
-        ((reach, h), (d, h), (x, y), (-radius, 0), (x, -y), (d, -h), (reach, -h)),
-        depth,
-        (
-            (1, (d, h + r), a - pi / 2),
-            (2, (0, 0), pi - a),
-            (3, (0, 0), pi - a),
-            (4, (d, -h - r), a - pi / 2),
-        ),
-    )
+    width = 2 * radius
+    if flared:
+        width = f.flare
+        outline = Section(
+            "new",
+            origin,
+            (-1, 0, 0),
+            (0, -1, 0),
+            ((reach, width / 2), (0, radius), (0, -radius), (reach, -width / 2)),
+            depth,
+            ((1, (0, 0), pi),),
+        )
+    else:
+        a = asin((h + r) / (radius + r))
+        d = (radius + r) * cos(a)
+        if d >= reach:
+            raise SpecError("finger fillet runs past rib")
+        x, y = radius * cos(a), radius * sin(a)
+        outline = Section(
+            "new",
+            origin,
+            (direction, 0, 0),
+            (0, direction, 0),
+            ((reach, h), (d, h), (x, y), (-radius, 0), (x, -y), (d, -h), (reach, -h)),
+            depth,
+            (
+                (1, (d, h + r), a - pi / 2),
+                (2, (0, 0), pi - a),
+                (3, (0, 0), pi - a),
+                (4, (d, -h - r), a - pi / 2),
+            ),
+        )
     hole = router.cylinder(
         "cut",
         origin,
@@ -141,7 +245,7 @@ def lug(arm, name, at, radius, bore, depth, reach, direction):
     return Form(
         name,
         "box",
-        (reach + radius, 2 * radius, depth),
+        (reach + radius, width, depth),
         (at[0] + direction * (reach - radius) / 2, *at[1:]),
         "x",
         "petg",
@@ -151,13 +255,18 @@ def lug(arm, name, at, radius, bore, depth, reach, direction):
     )
 
 
+def root_reach(arm):
+    """Distance from the pair's curl axis to the front of its yoke web."""
+    return arm.fingers.knuckle + arm.fingers.ear
+
+
 def joint(arm, base, moving, at, name):
     """Double-shear fork on parent, single drum on child. Annular spring envelopes."""
     f = arm.fingers
     x, y, z = at
     bore = f.pin / 2 + arm.tripod.running
     gap = f.barrel / 2 + arm.tripod.clearance
-    length = 2 * (gap + f.ear)
+    length = 2 * fork_span(arm)
     base.append(
         Solid(
             name + "_pin",
@@ -169,11 +278,14 @@ def joint(arm, base, moving, at, name):
             arm.materials["steel"].density,
         )
     )
+    distal = name.endswith("_bend")
     for sign in (-1, 1):
         level = z + sign * (gap + f.ear / 2)
         reach = f.relief
         if name == "thumb":
             reach = x - tool.face(arm.tripod) - f.plate - f.rib
+        elif not distal:
+            reach = root_reach(arm)
         base.append(
             lug(
                 arm,
@@ -184,15 +296,15 @@ def joint(arm, base, moving, at, name):
                 f.ear,
                 reach,
                 -1,
+                flared=not distal,
             )
         )
-    distal = name.endswith("_bend")
     if distal:
         base.append(
             box(
                 arm,
                 "fork_web",
-                (f.ear, f.rib, 2 * gap),
+                (f.ear, f.strut, 2 * gap),
                 (x - f.relief + f.ear / 2, y, z),
             )
         )
@@ -246,18 +358,18 @@ def palm(arm):
     outline = (
         (-b, -low),
         (b, -low),
-        (width, -f.lane),
-        (width, b),
+        (f.offset + f.flare / 2, -f.lane),
+        (f.offset + f.flare / 2, b),
         (-width, b),
         (-width, -height),
     )
     holes = list(tool.pattern(t))
     bolt = catalog.load().bolts["m2"]
-    span = f.barrel / 2 + t.clearance + f.ear
+    span = fork_span(arm)
     for i in (-1, 0, 1):
         yaw = i != 0
         y = -f.offset + i * (gap + f.bearing / 2) if yaw else f.offset
-        half = f.bearing / 2 if yaw else f.rib - t.clearance
+        half = f.bearing / 2 if yaw else f.flare / 2
         high = f.lane + f.rib if yaw else span
         end = pivot + f.rib if yaw else front + f.rib
         start = (front, y, 0)
@@ -286,6 +398,26 @@ def palm(arm):
                     operation="cut",
                 )
             )
+        else:
+            # Keep the full width at both ears. Relieve the base along
+            # the thumb disconnect's approach to the drum.
+            faces, _, axes = bowden.hand_tangents(arm)
+            face, axis = faces[0], axes[0]
+            radius = t.link_od / 2 + t.clearance
+            # The shorter sheet mount can already clear the lead.
+            corner = (face[1] - y - half) * axis[0] + (end - face[0]) * axis[1]
+            if corner < radius:
+                sections.append(
+                    router.cylinder(
+                        "cut",
+                        tuple(face),
+                        bowden.Z,
+                        axis,
+                        radius,
+                        0,
+                        (f.station - face[0]) / axis[0],
+                    )
+                )
         for sign in (-1, 1):
             if yaw:
                 sections.append(
@@ -369,9 +501,67 @@ def palm(arm):
     yield from bowden.sockets(arm, jointed=True)
 
 
+def yoke(arm):
+    """Flare the moving support into both root ears beyond the yaw bearing."""
+    f = arm.fingers
+    w = f.rib
+    end = f.setback - root_reach(arm)
+    shoulder = end - f.ear
+    back = f.tail + f.return_od / 2
+    height = 2 * fork_span(arm)
+    # The neck must clear the fixed bearing walls through the full splay arc.
+    return [
+        tube(
+            arm,
+            "boss",
+            w,
+            f.pin / 2 + arm.tripod.running,
+            w,
+            (0, 0, 0),
+            axis="y",
+        ),
+        Form(
+            "fork_web",
+            "box",
+            (end - w / 2, f.flare, height),
+            ((end + w / 2) / 2, 0, 0),
+            "x",
+            "petg",
+            arm.materials["petg"].density,
+            printed=True,
+            sections=(
+                Section(
+                    "new",
+                    (0, 0, -height / 2),
+                    bowden.X,
+                    bowden.Y,
+                    (
+                        (w / 2, -w / 2),
+                        (shoulder, -w / 2),
+                        (end, -f.flare / 2),
+                        (end, f.flare / 2),
+                        (shoulder, w / 2),
+                        (w / 2, w / 2),
+                    ),
+                    height,
+                ),
+            ),
+        ),
+        box(arm, "tail", (back - w / 2, w, w), (-(back + w / 2) / 2, 0, 0)),
+    ]
+
+
 def install(arm, bodies, hinges):
     f = arm.fingers
     grasp.check_mount(arm, grasp.Drive(arm))
+    if not (
+        0 < f.cheek <= f.radius
+        and 0 < f.strut < 2 * f.knuckle < f.flare
+        and f.knuckle + arm.tripod.clearance < f.relief < f.distal - f.radius
+        and f.setback > root_reach(arm) + f.ear + f.rib
+        and fork_span(arm) + arm.tripod.running + f.wall < f.lane
+    ):
+        raise SpecError("invalid finger strut, support or sleeve")
     base = bodies["hand"]
     base.extend(palm(arm))
     joints = {}
@@ -399,26 +589,7 @@ def install(arm, bodies, hinges):
                 follows="splay" if lane < 0 else None,
             )
             at = (f.setback, 0, 0)
-            w = f.rib
-            end = f.setback - f.relief
-            back = f.tail + f.return_od / 2
-            height = f.barrel + 2 * (arm.tripod.clearance + f.ear)
-            # The fork web itself carries the pivot in double shear.
-            bodies[parent] = [
-                tube(
-                    arm,
-                    "boss",
-                    w,
-                    f.pin / 2 + arm.tripod.running,
-                    w,
-                    (0, 0, 0),
-                    axis="y",
-                ),
-                box(
-                    arm, "fork_web", (end - w / 2, w, height), ((end + w / 2) / 2, 0, 0)
-                ),
-                box(arm, "tail", (back - w / 2, w, w), (-(back + w / 2) / 2, 0, 0)),
-            ]
+            bodies[parent] = yoke(arm)
         link = name + "_root"
         axis = (0, 0, side)
         joints[root] = Hinge(
@@ -432,9 +603,7 @@ def install(arm, bodies, hinges):
         mid = (f.proximal / 2, 0, 0)
         length = f.proximal - 2 * f.relief
         bodies[link] = [
-            replace(
-                tube(arm, "sleeve", f.radius, f.core, length, mid, "tpu"), printed=True
-            ),
+            *wraps(arm, side),
             tube(arm, "bone", f.core, f.core - f.wall, length, mid),
         ]
         bodies[name] = list(pad(arm, side, lane))

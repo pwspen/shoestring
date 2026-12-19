@@ -3,6 +3,8 @@
 # a maker's table; the rest are catalogue values or estimates close enough for
 # fit, mass and the bill of materials. Lengths are the stock sizes we buy.
 
+mt6701_pitch = 0.017 # measured bench breakout mounting square
+
 # Shopping targets, not inventory. Edit to match a listing (lengths in metres).
 # This changes grouping only. Never substitute a different length in the CAD.
 [kits."General M2–M5"]
@@ -276,6 +278,7 @@ housing = [0.097, 0.0352]  # diameter, length behind the boss
 boss = [0.05, 0.0048]  # output boss diameter and height; the hub bolts to its face
 output_holes = { count = 6, circle = 0.025, thread = "m3", depth = 0.005 }
 output_pins = [0.0204, 0.004]  # three, mounting drawing 2025-07
+encoder_posts = 0.031 # measured brass post square on driverless motor
 housing_holes = { count = 8, circle = 0.092, thread = "m3", depth = 0.006 }
 hollow = false
 

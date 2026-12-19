@@ -104,3 +104,34 @@ power immediately on unexpected motion or noise.
   total attempt timeout. This is not a verified loop rate or a hardware trip.
   The final print gives the outcome and loop statistics for the pulse window.
   Inspect failures before resetting. Do not increase limits to force a pass.
+
+## Printed sensor bracket
+
+Run `mise run encoder-mount` for the MT6701 plate in `build/encoder`.
+Use the combined STL on a 180 mm bed, flat faces down. It places two
+alternatives side by side, with the shorter feet on the left. The separate
+STLs and SolidCraft script use the same geometry. PETG, 0.2 mm layers,
+six walls, six top and bottom layers and 45% gyroid need no supports.
+
+With power disconnected, leave the four stationary brass posts installed.
+The outer mounting square is 31 mm and the inner PCB square is 17 mm.
+The design assumes the chip is centred on that square, the board fits
+within 25 × 25 mm and the hardware accepts M2. All bores are Ø2.4 mm.
+Check threads and available depth before fitting screws. Do not force them.
+
+1. Start with the taller right-hand part (6.2 mm total). Put the **back**
+   of the PCB against the four small pads, chip facing the magnet. Use four
+   low-profile M2 screws from the chip side into nuts on the flat back.
+   M2 × 8 is a starting point for a 1.6 mm PCB. Insulate exposed pads and
+   secure the new CSN wire to the board. Route wires out a scallop, away
+   from the rotor, without tension on pin 8.
+2. Seat the four taller feet on the brass posts. Check that the feet seat
+   evenly and the chip is concentric. If the threads are M2, M2 × 8 projects
+   1.8 mm from this carrier or 2.6 mm from the shorter one before washers.
+3. Check that the board, chip, screw heads and wires clear moving parts
+   through a full hand rotation before power. Measure the actual gap.
+   With the reported 2.2 mm from post tops to magnet, an assumed 1.6 mm
+   PCB and 1.75 mm chip height, estimated face gaps are 2.05 mm on the
+   taller part and 1.25 mm on the shorter part (5.4 mm total).
+   If the encoder reports weak field after centring, power down and try
+   the shorter part only if it still clears. Never stack the brackets.

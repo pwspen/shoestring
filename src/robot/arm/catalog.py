@@ -141,6 +141,7 @@ class Motor:
     boss: tuple[float, float] | None = None  # output boss diameter, height
     output_holes: HolePattern | None = None
     output_pins: tuple[float, float] | None = None  # pin circle and diameter
+    encoder_posts: float | None = None  # square pitch, rear face
     housing_holes: HolePattern | None = None
     hollow: bool = False
     body: tuple[float, float, float] | None = None  # a box servo: length, width, height
@@ -324,6 +325,7 @@ class WristHardware:
 
 @dataclass(frozen=True)
 class Catalog:
+    mt6701_pitch: float  # bench breakout mounting square
     wrist: WristHardware
     cardan: Cardan
     kits: dict[str, Kit]

@@ -5,6 +5,7 @@ import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 from robot.control.settings import LiveSettings, Settings
 from robot.dashboard import rrd, web_viewer
@@ -52,10 +53,10 @@ class PageTest(unittest.TestCase):
     def test_home_links_to_the_tools_without_a_run(self) -> None:
         home = self.get("")
         self.assertNotIn(b"dashboard.js", home)
-        for path in ("dashboard", "parts.html", "bom", "depth"):
+        for path in ("dashboard", "parts.html", "bom", "depth", "angle"):
             self.assertIn(f'href="/{path}"'.encode(), home)
         self.assertNotIn(b"gravity", home)
-        for path in ("dashboard.js", "parts.html", "bom", "depth.js"):
+        for path in ("dashboard.js", "parts.html", "bom", "depth.js", "angle"):
             self.assertIn(b'href="/"', self.get(path))
         self.assertIn(b"<h1>Bill of materials</h1>", self.get("bom"))
         self.assertIn(b"depth.js", self.get("depth"))
@@ -72,6 +73,25 @@ class PageTest(unittest.TestCase):
         self.assertEqual(self.get(config["viewer"].lstrip("/")), b"// index.js")
         with self.assertRaises(urllib.error.HTTPError):
             self.get(config["viewer"].replace("index.js", "secrets").lstrip("/"))
+
+    def test_angle_stream_is_read_only(self):
+        frame = (
+            b"GATE_OFF frame=0x12F2 status=OK deg=0.09 good=44 invalid=1 magnetic=0\r\n"
+        )
+        reader = MagicMock()
+        reader.read_until.side_effect = [
+            b"unrelated\n",
+            frame[:8],
+            b"",
+            frame[8:],
+            OSError(),
+        ]
+        with patch("robot.dashboard.angle.connect", return_value=reader):
+            request = urllib.request.Request(self.url + "angle/stream", method="POST")
+            with urllib.request.urlopen(request, timeout=3) as response:
+                self.assertEqual(response.read().lstrip(b"\n"), frame)
+        reader.write.assert_not_called()
+        reader.__exit__.assert_called_once()
 
     def test_compressed_viewer_and_live_update(self):
         request = urllib.request.Request(

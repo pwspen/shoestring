@@ -27,7 +27,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import rerun
 
-from robot.dashboard import DASHBOARD_PATH, bom, web_viewer
+from robot.dashboard import DASHBOARD_PATH, angle, bom, web_viewer
 from robot.dashboard.live import Live
 from robot.depth import a010
 
@@ -80,6 +80,12 @@ TOOLS = {
         "Watch the MaixSense A010's live depth map and read distances off it.",
         "depth",
         lambda: DEPTH_SHELL,
+    ),
+    "/angle": Tool(
+        "Motor angle",
+        "Track the GIM8108 rotor by hand and check the external MT6701 encoder.",
+        "angle",
+        lambda: (HERE / "angle.html").read_bytes(),
     ),
 }
 
@@ -180,6 +186,9 @@ class Page:
                     self.send_error(404)
 
             def do_POST(self) -> None:
+                if self.path == "/angle/stream":
+                    self._angle()
+                    return
                 if self.path == "/depth/settings":
                     self._depth_settings()
                     return
@@ -202,6 +211,31 @@ class Page:
                     code = 502
                     data = json.dumps({"error": f"run unreachable: {error}"}).encode()
                 self._send(data, "application/json", code)
+
+            def _angle(self) -> None:
+                try:
+                    source = angle.connect()
+                except ValueError as error:
+                    self._json({"error": str(error)}, 409)
+                    return
+                except OSError:
+                    self._json(
+                        {
+                            "error": "Cannot open server USB. Check access and other serial monitors."
+                        },
+                        503,
+                    )
+                    return
+                with source:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/plain")
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    try:
+                        for line in angle.lines(source):
+                            self._write(line)
+                    except (OSError, ClientGone):
+                        pass
 
             def _gzip(self) -> bool:
                 encodings = self.headers.get("Accept-Encoding", "").lower()

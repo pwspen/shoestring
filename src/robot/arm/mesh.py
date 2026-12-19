@@ -33,6 +33,7 @@ class Mesh:
     indices: np.ndarray  # (m, 3), counter-clockwise seen from outside
     normals: np.ndarray  # (n, 3), split at sharp edges
     volume: float
+    opacity: float = 1.0  # 1 solid; less lets what's inside show through
 
 
 def _arc(c: Point, r: float, a0: float, a1: float) -> list[Point]:
@@ -127,25 +128,30 @@ def _solid(s: Solid) -> mf.Manifold:
 
 
 def meshes(arm: Arm, solids: list[Solid | BankPart]) -> list[Mesh]:
-    """`solids` fused per material, in the order the materials first appear."""
-    groups: dict[str, list[mf.Manifold]] = {}
+    """`solids` fused per material and opacity, in the order they first appear:
+    a see-through part stays its own mesh, else its neighbours would fade too."""
+    groups: dict[tuple[str, float], list[mf.Manifold]] = {}
     for s in primitives(solids):
-        groups.setdefault(s.material, []).append(_solid(s))
+        groups.setdefault((s.material, s.opacity), []).append(_solid(s))
     result = [
-        surface(arm, material, mf.Manifold.batch_boolean(shapes, mf.OpType.Add))
-        for material, shapes in groups.items()
+        surface(
+            arm, material, mf.Manifold.batch_boolean(shapes, mf.OpType.Add), opacity
+        )
+        for (material, opacity), shapes in groups.items()
     ]
     if any(isinstance(s, BankPart) for s in solids):
         result.extend(arm.bank_model.visuals)
     return result
 
 
-def surface(arm: Arm, material: str, shape: mf.Manifold) -> Mesh:
+def surface(arm: Arm, material: str, shape: mf.Manifold, opacity: float = 1.0) -> Mesh:
     """Colour a solid and split its normals at sharp edges."""
-    return colored_surface(material, arm.materials[material].color, shape)
+    return colored_surface(material, arm.materials[material].color, shape, opacity)
 
 
-def colored_surface(material: str, color_hex: str, shape: mf.Manifold) -> Mesh:
+def colored_surface(
+    material: str, color_hex: str, shape: mf.Manifold, opacity: float = 1.0
+) -> Mesh:
     mesh = shape.calculate_normals().to_mesh()
     hex_ = color_hex.lstrip("#")
     color = tuple(int(hex_[i : i + 2], 16) / 255 for i in (0, 2, 4))
@@ -156,4 +162,5 @@ def colored_surface(material: str, color_hex: str, shape: mf.Manifold) -> Mesh:
         np.ascontiguousarray(mesh.tri_verts, dtype=np.int32),
         np.ascontiguousarray(mesh.vert_properties[:, 3:6], dtype=np.float32),
         shape.volume(),
+        opacity,
     )

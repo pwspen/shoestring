@@ -114,6 +114,7 @@ end = [0.523, 0, 0]  # socket + tube + bracket
 cut = 0.4226 # nominal forward span, add socket and bank setback for through-tube
 tube = true
 hubs = [{ x = 0.0, kind = "socket" }, { x = 0.523, kind = "yoke" }]
+opacity = 0.3 # the simulator draws the tube and the bank's guides see-through, showing the tendons
 
 [links.carrier]  # wrist pitch carrier with the roll drum, between the yoke ears on a 5 mm pin
 end = [0, 0, 0]

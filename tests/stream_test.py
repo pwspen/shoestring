@@ -99,9 +99,13 @@ class BodiesTest(unittest.TestCase):
             tinted = colors()
             self.assertEqual(len(original) - len(tinted), 1)
             self.assertIn("/thumb/", next(iter(original.keys() - tinted.keys())))
+            faded = 0
             for path, actual in tinted.items():
                 expected = scale.colors[path.split("/")[3]]
-                self.assertEqual(actual, [int.from_bytes([*expected, 255], "big")])
+                alpha = original[path][0] & 0xFF  # a see-through part stays so
+                faded += alpha < 255
+                self.assertEqual(actual, [int.from_bytes([*expected, alpha], "big")])
+            self.assertGreater(faded, 0)
             log.reset_mock()
             resend()
             self.assertEqual(colors(), original | tinted)

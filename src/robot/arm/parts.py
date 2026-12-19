@@ -92,6 +92,7 @@ def solids(arm: Arm, link: Link, *, mounted: bool = False) -> list[Solid | BankP
                 "x",
                 tube.material,
                 density,
+                opacity=link.opacity,
             )
         )
     for hub in link.hubs:

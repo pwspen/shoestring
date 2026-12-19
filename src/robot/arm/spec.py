@@ -114,6 +114,8 @@ class Link:
     )
     hubs: tuple[Hub, ...] = ()
     parts: tuple[Part, ...] = ()
+    # How the simulator draws the tube, 1 solid; less shows what runs inside it.
+    opacity: float = 1.0
 
     @property
     def length(self) -> float:

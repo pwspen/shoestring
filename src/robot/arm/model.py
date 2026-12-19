@@ -92,6 +92,7 @@ def build(
                 ),
                 cfg=visual,
                 color=part.color,
+                opacity=part.opacity,
                 label=part.material,
             )
     for part in meshes(arm, hubs.stationary(arm)):
@@ -105,6 +106,7 @@ def build(
             ),
             cfg=visual,
             color=part.color,
+            opacity=part.opacity,
             label=part.material,
         )
     if payload:

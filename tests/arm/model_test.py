@@ -27,8 +27,27 @@ class ModelTest(unittest.TestCase):
                     model.shape_body.numpy(), model.shape_label, strict=True
                 )
             )
-            self.assertEqual(count, len({s.material for s in parts.primitives(solids)}))
+            groups = {(s.material, s.opacity) for s in parts.primitives(solids)}
+            self.assertEqual(count, len(groups))
             self.assertAlmostEqual(model.body_mass.numpy()[i], expected, places=5)
+
+    def test_the_forearm_tube_and_bank_guides_fade_in_newton(self):
+        model = build(ARM)
+        forearm = model.body_label.index("forearm")
+        faded = ARM.links["forearm"].opacity
+        opacities = model.shape_opacity.numpy()
+        bodies = model.shape_body.numpy()
+        clear = [i for i, o in enumerate(opacities) if o < 1]
+        self.assertTrue(clear)
+        self.assertEqual(set(bodies[clear]), {forearm})
+        np.testing.assert_allclose(opacities[clear], faded)
+        labels = [model.shape_label[i] for i in clear]
+        self.assertIn("aluminium", labels)
+        self.assertTrue(any(l.startswith("bank/") for l in labels))
+        # The yoke's aluminium and the rest of the bank stay solid.
+        solid = [i for i, o in enumerate(opacities) if o == 1 and bodies[i] == forearm]
+        self.assertIn("aluminium", [model.shape_label[i] for i in solid])
+        self.assertTrue(any(model.shape_label[i].startswith("bank/") for i in solid))
 
     def test_bank_rolls_with_forearm_mass_and_geometry(self):
         model = build(ARM)

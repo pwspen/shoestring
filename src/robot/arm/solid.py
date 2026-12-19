@@ -35,6 +35,8 @@ class Solid:
     # Opposed blind bores in the Z faces of a box (radius, depth).
     end_bores: tuple[float, float] | None = None
 
+    opacity: float = 1.0  # how the simulator draws it; less than 1 is see-through
+
     @property
     def volume(self) -> float:
         if self.sheet:

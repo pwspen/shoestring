@@ -67,6 +67,11 @@ In `sim --robot arm`, **Leader arm** shows the [SO-101 twin](play/play.md#the-so
 It starts on with `--play` and off otherwise. Hiding it also hides its
 measurements and playground pedestal. The first download runs in the background.
 
+The forearm tube and the tendon bank's guides (saddles, tube clamp and nose)
+are drawn see-through, at the forearm's `opacity` in `arm.toml`, so the
+tendon strands running inside them show; everything else is solid. Zone
+colours keep that opacity.
+
 In the arm simulation, **Arm colors** compares seven zones by modeled part
 count, mass or joint inertia. Red is the minimum, blue the maximum. The scale
 spans the zone totals for the selected metric and reference pose. Choose

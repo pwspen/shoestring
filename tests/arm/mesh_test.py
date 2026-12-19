@@ -105,8 +105,8 @@ class BodyTest(unittest.TestCase):
             with self.subTest(body=name):
                 solids = parts.primitives(solids)
                 meshes = mesh.meshes(ARM, solids)
-                materials = list(dict.fromkeys(s.material for s in solids))
-                self.assertEqual([m.material for m in meshes], materials)
+                groups = list(dict.fromkeys((s.material, s.opacity) for s in solids))
+                self.assertEqual([(m.material, m.opacity) for m in meshes], groups)
                 total = sum(
                     s.sheet.sheet.area * s.sheet.sheet.thickness
                     if s.sheet
@@ -125,3 +125,27 @@ class BodyTest(unittest.TestCase):
                     self.assertLess(m.indices.max(), len(m.vertices))
                     lengths = np.linalg.norm(m.normals, axis=1)
                     np.testing.assert_allclose(lengths, 1.0, atol=1e-3)
+
+    def test_the_forearm_tube_is_its_own_see_through_mesh(self):
+        """The tendons run inside the tube, so it fades while the yoke's
+        aluminium and every other link stay solid."""
+        bodies, _ = parts.assembly(ARM, closed=True)
+        faded = ARM.links["forearm"].opacity
+        self.assertLess(faded, 1)
+        for name, solids in bodies.items():
+            with self.subTest(body=name):
+                meshes = mesh.meshes(ARM, parts.primitives(solids))
+                clear = [m for m in meshes if m.opacity < 1]
+                if name != "forearm":
+                    self.assertEqual(clear, [])
+                    continue
+                [tube] = clear
+                self.assertEqual((tube.material, tube.opacity), ("aluminium", faded))
+                expected = next(s for s in solids if s.name == "tube").volume
+                self.assertAlmostEqual(tube.volume, expected, delta=POLYGON * expected)
+                solid = [m.material for m in meshes if m.opacity == 1]
+                self.assertIn("aluminium", solid)
+        guides = [m for m in ARM.bank_model.visuals if m.opacity < 1]
+        self.assertTrue(guides)
+        self.assertTrue(all(m.opacity == faded for m in guides))
+        self.assertTrue(any(m.opacity == 1 for m in ARM.bank_model.visuals))

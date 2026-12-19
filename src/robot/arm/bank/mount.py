@@ -8,6 +8,8 @@ from robot.arm import mesh
 
 # The nose is at local Z=0. Positive bank Z goes back along forearm -X.
 TILT = -90
+# The parts around each station's tendon strand, drawn see-through like the tube.
+GUIDES = frozenset({"Saddle", "Tube_clamp", "Nose"})
 
 
 class BankModel:
@@ -73,18 +75,25 @@ class BankModel:
 
     @cached_property
     def visuals(self):
-        """Open view, one Newton visual per colour, in forearm metres."""
+        """Open view, one Newton visual per colour, in forearm metres. The
+        guides boxing in the tendon strands share the forearm tube's opacity."""
         l = self.layout
+        faded = l.arm.links["forearm"].opacity
         groups = {}
         for _, part, angle in self.instances():
-            groups.setdefault(part.color, []).append(part.solid.rotate((0, 0, angle)))
+            opacity = faded if part.name in GUIDES else 1.0
+            groups.setdefault((part.color, opacity), []).append(
+                part.solid.rotate((0, 0, angle))
+            )
         surfaces = []
-        for color, shapes in groups.items():
+        for (color, opacity), shapes in groups.items():
             shape = Manifold.batch_boolean(shapes, OpType.Add)
             mounted = (
                 shape.rotate((0, TILT, 0))
                 .scale(0.001)
                 .translate((-l.bank.setback, 0, 0))
             )
-            surfaces.append(mesh.colored_surface("bank/" + color[1:], color, mounted))
+            surfaces.append(
+                mesh.colored_surface("bank/" + color[1:], color, mounted, opacity)
+            )
         return surfaces

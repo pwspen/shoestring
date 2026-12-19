@@ -205,7 +205,8 @@ def assembly(arm: Arm, closed=True, *, attached=True, reference=False):
     distribution.plate(arm, fore, palm, eyes(arm), tool.pattern(arm.tripod))
     for i, point in enumerate(eyes(arm)):
         palm.extend(fairlead.anchor(arm, i, point, route(arm, 0, 0).v[i]))
-    palm.extend(bowden.sockets(arm))
+    if reference or not attached:
+        palm.extend(bowden.sockets(arm))
     palm.extend(tool.receiver(arm))
     bodies["hand"] = palm
     wrist = arm.index["wrist_flex"]
@@ -223,8 +224,8 @@ def assembly(arm: Arm, closed=True, *, attached=True, reference=False):
         ),
     ]
     if attached:
-        palm.extend(tool.fasteners(arm))
         if reference:
+            palm.extend(tool.fasteners(arm))
             hand.digits(arm, bodies, distal)
         else:
             fingers.install(arm, bodies, distal)

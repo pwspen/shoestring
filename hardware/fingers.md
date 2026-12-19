@@ -1,26 +1,51 @@
 # Jointed split-pad hand
 
 **Fit and force study. Hold fabrication and powered motion.** This tool uses the
-[keyed face](tool.md), existing Bowden seats and three spare bank channels.
+[keyed face](tool.md), its own Bowden stops and three spare bank channels.
 It is the default simulated hand. The [wrist comparison](wide-wrist.md)
 retains the rotor tool and the manufacturing BOM retains the two-finger claw.
 
 Run `mise run hand` to print the estimates and generate `build/hand/`.
 Inspect `pinch.glb`, `open.glb` and `wrap.glb` in metres. Run `hand.json`
-in an empty SolidCraft document for the 91 solids and eight hinge axes.
+in an empty SolidCraft document for the solids and eight hinge axes.
 The zero pose has straight fingers. Drive each of the three bend joints to
 30° for pinch. The standalone script assigns appearances. The GLBs also
 show the moving compression spring and the floating sheave with its short
 loop of cord. Their mass is in the palm allowance.
 
+## Mount
+
+The keyed plate is the palm. All three curl pins start 58 mm ahead of
+the wrist centre, 26 mm ahead of the spacer faces. The thumb fork rises
+from the plate. Two 3.2 mm walls support each Ø2.5 × 11.6 mm yaw pin in
+double shear. The moving forks join their pivot bosses directly. The
+central channel between them passes the pair disconnect.
+
+In `[fingers]` choose `material = "petg"` and `plate = 0.0075` for the
+integral print with four M3 × 20 mounts. For a sheet trial use
+`material = "aluminium"` and `plate = 0.003` with four M3 × 16 mounts.
+The two bearing blocks and thumb fork then take two M2 × 6 screws each
+from behind. The model reserves nominal thread envelopes. Check thread
+pullout and head access before printing. Fuse touching PETG features on
+each rigid part before slicing. Check layer direction, pin retention,
+bearing wear and bending under load on a fixture.
+
+The 5.2 × 31 mm window at Y −25 mm lets both tails enter the 6 mm
+spacer gap. The Ø4.45 mm return spring runs across the gap between
+tails, with its axis 29.0 to 29.6 mm ahead of the wrist centre. Check
+the spring ends and the clearance to the wrist plate under deflection.
+The lower corner enters the generic wrist stopper allowance. A sampled
+sweep of the moving knots gave over 4 mm to the plate. Recheck with
+real knots and loose ends.
+
 ## Grasp
 
-Two opposing fingers sit 10 mm either side of the thumb plane. All three
+Two opposing fingers sit 10.8 mm either side of the thumb plane. All three
 use the same 42 mm root link, 32 mm from second pin to cap centre and
 Ø18 mm cylindrical TPU sleeves. The root axes are 50 mm apart across
 the grasp. In pinch, 32 sin(30°) + 9 = 25 mm puts both pad surfaces on
 the centre plane. At full opening those same points are 160 mm apart across the grasp.
-Full splay separates the opposing seam points by 44.5 mm in Z at that
+Full splay separates the opposing seam points by 41.0 mm in Z at that
 opening. These spans measure points on the pads. The object must also
 clear the rest of the fingers and palm.
 
@@ -35,10 +60,11 @@ by the rib height. There is no hook or release actuator. Expect some
 compliance and lost motion. The rigid simulation omits the rib contact force.
 Measure peel and shear before relying on this feature to hold load.
 
-Try 0.9 mm hard PETG strips bonded to the dorsal flats for picking up an
-edge. Round and deburr them. Check buckling of the unsupported ends and
-delamination. Leave the inside soft. Start trials without the strips on
-scratch-sensitive surfaces.
+The sleeve stays soft around the whole circumference. Each fork ear
+and each side of the stepped drum blends into its straight rib with
+tangent arcs (`fillet = 0.003`, metres). The mesh test sweeps the
+two joint ranges independently in one-degree increments. This checks
+clearance only. Measure crack initiation and creep at the transitions.
 
 ## Three pulls
 
@@ -73,10 +99,10 @@ and each opposing finger to 33 N·mm initially. Check leg geometry, winding
 hand, stress, fatigue, coil growth and pin retention with a spring supplier.
 The annuli reserve coil space only.
 
-Splay is ±18° about mirrored pivots 14 mm behind the roots. A 12 mm
+Splay is ±18° about mirrored pivots 17 mm behind the roots. A 12 mm
 rear lever on each yoke compresses one spring between the tails. Target
 0.55 N/mm with 5.25 N installed preload. At full spread the angled tails
-leave about 6.9 mm for a square-ended spring, close to the 6.1 mm estimated
+leave about 8.5 mm for a square-ended spring, close to the 6.1 mm estimated
 solid height. Prototype swivelling seats and a sliding guide against buckling.
 Try mirrored printed gear sectors to keep the two sides in step. CAD links
 the axes equally and Newton uses a compliant coupling. The synchronizer,
@@ -99,17 +125,15 @@ line tension. It cannot distinguish the two contact forces, the moment
 arm of a contact or friction from grip. Use the [tendon bench](tendon.md)
 to sweep each line both ways with known loads before inferring grip.
 With the assumed housing friction and sampled wrist angles, winding the
-pair could require 69.3 N against 78.5 N continuous. At release the lowest
-estimate is 5.79 N, only 0.89 N above the idler's lower stop. Extra bends,
+pair could require 71.5 N against 78.5 N continuous. At release the lowest
+estimate is 5.68 N, only 0.77 N above the idler's lower stop. Extra bends,
 stiction and spring tolerances could consume that margin. Live `line_N`
 uses ideal transmission. The separate study screens friction.
 
-Tool mass is roughly 86 g including the blank and a 9 g allowance for
-guides, the compression return, differential and cord. Overlapping print
-features count separately and inertias use envelopes. The earlier rotor tool
-was about 51 g on the same basis. The 35 g increase buys five more hinges
-and fuller pads. The TPU alone accounts for 33 g. Try hollowing the pulp
-behind the contact face before thinning the pin supports.
+The PETG study totals about 113 g including mounting hardware, stops,
+the moving share of the housings and a 9 g allowance for guides, the
+compression return, differential and cord. Overlapping features count
+separately and inertias use envelopes.
 
 A planning estimate
 in USD is $3–5 for plastic and the blank, $7–14 for seven springs and

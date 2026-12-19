@@ -5,7 +5,17 @@ from itertools import combinations
 import numpy as np
 from manifold3d import Manifold, OpType
 
-from robot.arm import fingers, grasp, hand_study, mesh, spec, tripod
+from robot.arm import (
+    bowden,
+    fingers,
+    grasp,
+    hand_study,
+    mesh,
+    router,
+    spec,
+    tool,
+    tripod,
+)
 
 ARM = spec.load()
 DRIVE = grasp.Drive(ARM)
@@ -64,6 +74,109 @@ class DriveTest(unittest.TestCase):
             slip = top.translate((shift, 0, 0))
             self.assertGreater((slip ^ bottom).volume(), 1e-9)
             self.assertLess((slip.translate((0, 0, f.key)) ^ bottom).volume(), 1e-12)
+
+    def test_plate_variants_and_return_clearance(self):
+        for material, thickness, length in (
+            ("petg", 0.0075, 0.020),
+            ("aluminium", 0.003, 0.016),
+        ):
+            arm = replace(
+                ARM, fingers=replace(ARM.fingers, material=material, plate=thickness)
+            )
+            bodies, hinges = {"hand": []}, []
+            fingers.install(arm, bodies, hinges)
+            fixed = {s.name: s for s in bodies["hand"]}
+            plate = fixed["palm"]
+            self.assertEqual(plate.material, material)
+            self.assertEqual(plate.sheet.sheet.holes[:5], tool.pattern(arm.tripod))
+            self.assertEqual(
+                len(plate.sheet.sheet.holes), 11 if material == "aluminium" else 5
+            )
+            self.assertEqual(fixed["mount0_shank"].size[1], length)
+            self.assertAlmostEqual(
+                fixed["mount0_head"].at[0] - fixed["mount0_head"].size[1] / 2,
+                tool.face(arm.tripod) + thickness,
+            )
+            frames = grasp.transforms(hinges, np.zeros(len(hinges)))
+            for name in fingers.DIGITS:
+                self.assertAlmostEqual(
+                    frames[name + "_root"][0][0], arm.fingers.station
+                )
+            # Include actual wrist hardware and the complete swept coupling cylinders.
+            wrist = tripod.assembly(arm)[0]["hand"]
+            obstacles = [mesh._solid(s) for s in wrist]
+            faces, contacts, axes = bowden.hand_tangents(arm)
+            for face, contact, axis, far in zip(
+                faces,
+                contacts,
+                axes,
+                arm.tripod.link_open,
+                strict=True,
+            ):
+                for radius, length in (
+                    (arm.tripod.link_od / 2, far + arm.tripod.link_length / 2),
+                    (arm.tendon.line / 2, np.linalg.norm(contact - face)),
+                ):
+                    path = router.cylinder(
+                        "new", face, bowden.Z, axis, radius, 0, length
+                    ).mesh()
+                    for obstacle in obstacles[: len(wrist)]:
+                        self.assertLess((path ^ obstacle).volume(), 1e-12)
+                    obstacles.append(path)
+            for a in np.linspace(0, DRIVE.spread, 7):
+                q = DRIVE.pose(0, 0, a)
+                frames = grasp.transforms(hinges, q)
+                moving = [mesh._solid(s) for s in hand_study.guides(arm, q)]
+                for name in ("index_yoke", "middle_yoke"):
+                    p, r = frames[name]
+                    moving.extend(
+                        mesh._solid(s).transform(np.column_stack([r.as_matrix(), p]))
+                        for s in bodies[name]
+                    )
+                for part in moving:
+                    for obstacle in obstacles:
+                        self.assertLess(
+                            (part ^ obstacle).volume(), 1e-12, (material, a)
+                        )
+
+    def test_mount_rejects_impossible_stacks_and_routes(self):
+        for changes, message in [
+            ({"window": (0.004, 0.031)}, "window"),
+            ({"window": (0.0052, 0.027)}, "window"),
+            ({"return_turns": 20}, "spring"),
+            ({"setback": 0.016}, "spacer gap"),
+            ({"plate": 0.002}, "register screw"),
+            ({"bearing": 0.004}, "screw heads"),
+            ({"bend": 5}, "thrust disk"),
+            ({"outlet_mid": (0.014, 0.0105, 0.008)}, "straight lead"),
+            ({"fillet": 0.04}, "fillet"),
+        ]:
+            arm = replace(ARM, fingers=replace(ARM.fingers, **changes))
+            with (
+                self.subTest(changes=changes),
+                self.assertRaisesRegex(spec.SpecError, message),
+            ):
+                fingers.install(arm, {"hand": []}, [])
+
+    def test_fillets_clear_independent_joint_travel(self):
+        bodies, hinges = {"hand": []}, []
+        fingers.install(ARM, bodies, hinges)
+        # Opposite curl directions and both kinds of root support. Include
+        # the webs, sleeves and pins as well as the blended profiles.
+        for joint in hinges:
+            if joint.name not in ("thumb", "pair", "thumb_bend", "index_bend"):
+                continue
+            fixed = Manifold.batch_boolean(
+                [mesh._solid(s) for s in bodies[joint.parent]], OpType.Add
+            )
+            moving = Manifold.batch_boolean(
+                [mesh._solid(s) for s in bodies[joint.child]], OpType.Add
+            )
+            for angle in range(int(joint.range[1]) + 1):
+                posed = moving.rotate(tuple(angle * np.array(joint.axis))).translate(
+                    joint.at
+                )
+                self.assertLess((posed ^ fixed).volume(), 1e-12, (joint.name, angle))
 
     def test_no_rigid_interference_on_release(self):
         bodies, hinges = {"hand": []}, []

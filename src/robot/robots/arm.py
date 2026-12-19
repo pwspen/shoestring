@@ -432,7 +432,7 @@ class ArmSim(SimBus):
         pitch, side = tripod.project(
             t, travel_angle("wrist_flex"), travel_angle("wrist_deviation")
         )
-        housing = bowden.loop(self.arm, pitch, side)
+        housing = bowden.loop(self.arm, pitch, side, jointed=True)
         radii = housing.bends
         line, forces = tripod.pulls(
             self.arm,

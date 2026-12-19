@@ -68,19 +68,20 @@ def wrap(arm):
 
 def sensing(arm, pulls):
     """Worst capstan estimate for return, free closure and loaded wrap."""
-    factor = np.max(
-        [
-            np.exp(arm.tripod.friction * bowden.loop(arm, *p).wrap)
-            for p in wide_wrist.poses(arm.wide_wrist, 16)
-        ],
-        axis=0,
-    )
+    loops = [
+        bowden.loop(arm, *p, jointed=True) for p in wide_wrist.poses(arm.wide_wrist, 16)
+    ]
+    radii = np.min([loop.bends for loop in loops], axis=0)
+    if np.any(radii < arm.tripod.bend):
+        raise spec.SpecError("hand outlet exceeds housing bend limit")
+    factor = np.exp(arm.tripod.friction * np.max([loop.wrap for loop in loops], axis=0))
     drive = grasp.Drive(arm)
     lo, hi = tripod.limits(arm)
     high = hi[1::2][tripod.FINGER_ORDER]
     low_load = drive.bias(np.zeros(3)) / factor
     high_load = np.maximum(drive.bias(drive.stroke), pulls) * factor
     return {
+        "min_bend_mm": (1000 * radii).tolist(),
         "return_N": low_load.tolist(),
         "winding_N": high_load.tolist(),
         "margin_N": np.minimum(low_load - lo, high - high_load).tolist(),
@@ -105,7 +106,7 @@ def guides(arm, q):
         "steel",
         "z",
     )
-    at = (pivot - pull, -f.lane, 0)
+    at = (f.station - f.knuckle / 2 - pull, -f.lane, 0)
     r = arm.tripod.cord_bend
     yield fingers.tube(
         arm, "equalizer", r - arm.tendon.line / 2, f.pin / 2, f.rib, at, "acetal", "y"
@@ -149,7 +150,7 @@ def view(arm, bodies, hinges, q, path, dowel=False):
             arc = part.at + np.column_stack(
                 (-r * np.sin(theta), np.zeros_like(theta), r * np.cos(theta))
             )
-            end = f.station - f.setback / 2
+            end = f.station
             cord = strand(
                 np.vstack(([end, *arc[0, 1:]], arc, [end, *arc[-1, 1:]])),
                 arm.tendon.line / 2,

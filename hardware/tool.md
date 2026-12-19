@@ -42,10 +42,8 @@ you. DXF coordinates are (Y, Z). Set X = 0 at the tool face of the spacers,
 
 ## Terminate the lines
 
-The table and 6.98 mm stroke here describe the rotor reference. The
-jointed hand retains the same outlets and changes the travel downstream.
-The three printed stops stay on the receiver when removing this hand.
-Each stop is independently replaceable. The following outlet coordinates
+The drawing, table below and 6.98 mm stroke describe the rotor reference.
+Each printed stop is independently replaceable. Outlet coordinates
 are relative to the tool face. Angles run clockwise from +X toward −Y,
 in the plane at the specified Z. The last column is exposed straight cord
 between the printed face and the R8 drum tangent.
@@ -55,6 +53,23 @@ between the printed face and the R8 drum tangent.
 | 2 | Thumb | +0.9, +36.282, 0 | +67° | 25.43 |
 | 6 | Index | +0.9, −36.282, 0 | −67° | 25.43 |
 | 4 | Lower | +4.2, +4.060, −28 | +36° | 23.12 |
+
+The [jointed hand](fingers.md) supplies its own three printed stops,
+included in `hand.json`. They bolt to the same wrist holes. Change them
+when switching tool families. Its R6 tangents run to the thumb groove
+and nominal pair and splay transfer guides. The latter two are routing
+targets. The downstream turns to the floating sheave and return tails
+still need physical guides.
+
+| Bank | Pull | X, Y, Z (mm) | Angle | Span (mm) |
+|---|---|---|---:|---:|
+| 2 | Thumb | +6.559, +36.861, −4.25 | +46.66° | 21.97 |
+| 6 | Pair | +6.559, −36.861, 0 | −46.66° | 21.97 |
+| 4 | Splay | +4.428, +4.062, −28 | +35.96° | 31.00 |
+
+The curl leads allow 13 + 8.38 mm before the tangents. The lower
+housing reaches a sampled minimum radius of 22.01 mm against a trial
+22 mm limit. Measure bend and friction at the wrist extremes before use.
 
 For a different pull direction, design a stop matching the two Ø2.4
 through holes per foot in `profiles/anchor.dxf`. The pair centres (Y, Z)
@@ -67,7 +82,7 @@ Changing a closed stop requires unthreading the cord or removing the
 terminal. Check the housing path and full [wrist envelope](wide-wrist.md) again for any new stop.
 
 The Ø4 × 6 coupling centre is 13 mm along the tangent from the outlet
-at full opening. The hand takes up 6.98 mm to close. The swept envelope
+at full opening. The rotor tool takes up 6.98 mm to close. The swept envelope
 extends from 3.02 to 16 mm along each lead. Allow room for the collar
 to be removed with the fingers restrained closed.
 
@@ -77,7 +92,7 @@ crimp, service slack and access for fingers or pliers still need a prototype.
 Prove retention under repeated pulls before powering the drives. Park unused
 outputs clear of motion and disable their drives.
 
-## Change tools
+## Change tools with the rotor reference
 
 1. Unload and support the hand at neutral wrist tilt. Isolate power, restrain
    the bank and return springs, hold the fingers closed and slacken all three

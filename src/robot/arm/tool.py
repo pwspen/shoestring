@@ -1,5 +1,6 @@
 """Mechanical contract at the moving plate. All tools approach along -X."""
 
+from dataclasses import replace
 from itertools import product
 
 from robot.arm import bowden, catalog, wrist_joint
@@ -80,8 +81,10 @@ def mount_length(t):
     )
 
 
-def fasteners(arm):
+def fasteners(arm, thickness=None):
     t = arm.tripod
+    if thickness is not None:
+        t = replace(t, adapter=thickness)
     bolt = catalog.load().bolts["m3"]
     spacer = catalog.load().spacers["m3"]
     if t.stand not in spacer.lengths or spacer.bore <= bolt.diameter:

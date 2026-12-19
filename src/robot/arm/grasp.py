@@ -5,11 +5,12 @@ tool ports (+Y, -Y, bottom). A floating pulley takes up the mean branch
 travel and transmits half its input force to each branch.
 """
 
-from math import cos, radians, sin
+from math import cos, hypot, radians, sin
 
 import numpy as np
 from scipy.spatial.transform import Rotation
 
+from robot.arm import bowden, cardan, catalog, tool
 from robot.arm.spec import SpecError
 
 PORTS = ("thumb", "pair", "splay")
@@ -50,6 +51,64 @@ def spring_span(f, a):
     return 2 * (f.lane - f.tail * sin(a)) - (f.rib + f.return_od * sin(a)) / cos(a)
 
 
+def check_mount(arm, drive):
+    """Bound the whole return sweep in the spacer gap and the plate window."""
+    f, t = arm.fingers, arm.tripod
+    pivot = f.station - f.setback
+    rear = tool.face(t)
+    half, height = (v / 2 for v in f.window)
+    radius = f.return_od / 2
+    stock = catalog.load()
+    bolt = stock.bolts["m3"]
+    if not (
+        f.material in ("petg", "aluminium")
+        and 0 < f.plate <= pivot - rear - f.pin / 2 - t.running
+        and f.bearing > 0
+        and f.rib > f.pin / 2 + t.running
+        and f.tail > f.rib
+    ):
+        raise SpecError("invalid hand plate or yaw bearing")
+    # The rear corner sweeps a circle. The spring moves forward monotonically.
+    if (
+        pivot - hypot(f.tail + radius, f.rib / 2) < rear - t.stand + t.running
+        or pivot - f.tail * cos(drive.spread) + radius > rear - t.running
+        or half < max(f.rib / 2, radius) + t.running
+        or height < f.lane + f.rib + t.running
+        or height >= t.pattern / 2 + t.waist
+    ):
+        raise SpecError("splay spring or tails exceed window or spacer gap")
+    # Project the swept return onto Y. Reserve both bearing walls at the mounts.
+    inside = f.offset - half
+    if inside <= stock.cardan.hub_od / 2 + t.running:
+        raise SpecError("splay return reaches thrust disk")
+    if (
+        inside
+        <= max(abs(h.at[0]) for h in cardan.holes(True)) + bolt.head[0] / 2 + t.running
+    ):
+        raise SpecError("splay return reaches hub screw heads")
+    *mounts, key = tool.pattern(t)
+    if (
+        inside <= abs(key.at[0]) + bolt.nut[0] / 2 + t.running
+        or tool.key_length(t) > t.plate + t.stand + f.plate
+    ):
+        raise SpecError("hand plate does not clear register screw")
+    if (
+        inside - f.bearing
+        <= max(abs(h.at[0]) for h in mounts)
+        + max(stock.spacers["m3"].outer, bolt.head[0]) / 2
+        + t.running
+    ):
+        raise SpecError("yaw bearing reaches mount spacers or screw heads")
+    faces, contacts, _ = bowden.hand_tangents(arm)
+    spans = np.linalg.norm(contacts - faces, axis=1)
+    if np.any(
+        spans < np.asarray(t.link_open) + np.maximum(drive.stroke, t.link_length / 2)
+    ):
+        raise SpecError("insufficient straight lead ahead of finger outlet")
+    if f.lane - f.barrel / 2 - f.ear - t.clearance < t.link_od / 2 + t.clearance:
+        raise SpecError("pair disconnect cannot pass between forks")
+
+
 class Drive:
     def __init__(self, arm):
         self.f = f = arm.fingers
@@ -65,12 +124,13 @@ class Drive:
             and f.lane > f.radius > f.core > f.wall > 0
             and min(f.proximal / 2, f.distal) > f.relief > f.radius
             and f.lane - f.tail * sin(self.spread) > f.rib
-            and f.return_wire * f.return_turns < spring_span(f, self.spread)
             and f.barrel + 2 * (f.ear + arm.tripod.clearance) < 2 * f.lane
             and f.setback > f.relief + f.rib / 2
             and min(f.gradient, f.rate, f.preload, f.pair_preload, f.compression) > 0
         ):
             raise SpecError("incompatible finger geometry or travel")
+        if spring_span(f, self.spread) <= f.return_wire * f.return_turns:
+            raise SpecError("splay spring reaches solid height")
         self.ratio = self.bend / self.open
         self.stroke = self.travel(self.pose(0, 0, self.spread))
         for far, stroke in zip(arm.tripod.link_open, self.stroke, strict=True):

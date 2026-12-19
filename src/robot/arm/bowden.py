@@ -68,7 +68,31 @@ def holes(arm):
     )
 
 
-def sockets(arm):
+def hand_tangents(arm):
+    """Aim from the existing foot centres at R6 pitch circles in the transfer planes."""
+    t, f = arm.tripod, arm.fingers
+    mid = np.column_stack((t.anchor + t.plate + np.asarray(f.outlet_mid), feet(arm)))
+    mid[0, 2] = -f.pocket / 2  # thumb cord runs on the ledge beside the torsion cup
+    # Pair and splay use virtual guide circles. The pair enters between
+    # the two roots and the lower lead turns toward the inboard tail guide.
+    centres = mid.copy()
+    centres[:, 0] = f.station
+    centres[:, 1] = (f.offset, -f.offset, f.knuckle - f.offset)
+    delta = centres - mid
+    radius = np.array([f.knuckle, -f.knuckle, -t.cord_bend])
+    length = np.linalg.norm(delta, axis=1)
+    if np.any(length <= abs(radius)):
+        raise SpecError("outlet inside drum")
+    reach = np.sqrt(length**2 - radius**2)
+    axis = (delta * reach[:, None] - np.cross(Z, delta) * radius[:, None]) / length[
+        :, None
+    ] ** 2
+    if np.any(axis[:, 0] <= 0):
+        raise SpecError("outlet must precede the drum")
+    return mid + t.socket / 2 * axis, mid + reach[:, None] * axis, axis
+
+
+def sockets(arm, *, jointed=False):
     """Removable ferrule blocks. Shoulder takes housing compression."""
     t = arm.tripod
     bolt = catalog.load().bolts["m2"]
@@ -81,7 +105,7 @@ def sockets(arm):
     r = t.socket_od / 2
     w = t.stop_foot
     h = t.stop_pitch / 2 + bolt.nut[0] / 2 + t.clearance
-    faces, _, axes = tangents(arm)
+    faces, _, axes = hand_tangents(arm) if jointed else tangents(arm)
     for i, (face, d, (y, z)) in enumerate(zip(faces, axes, feet(arm), strict=True)):
         base = np.array([x, y, z])
         # Flanged foot, narrow pedestal and bored inclined barrel.
@@ -89,20 +113,41 @@ def sockets(arm):
         sections = [
             Section("new", base, Y, Z, ((-r, -h), (r, -h), (r, h), (-r, h)), w),
             router.rectangle(base, Y, Z, -r / 2, r / 2, -r / 2, r / 2, mid[0] - x),
-            router.cylinder("join", face, Z, d, r, -t.socket, 0),
-            router.cylinder(
-                "cut", face, Z, d, t.line_bore / 2, -2 * t.socket, t.socket
-            ),
-            router.cylinder(
-                "cut",
-                face,
-                Z,
-                d,
-                t.housing_od / 2 + 2 * t.running,
-                -2 * t.socket,
-                -t.socket + t.ferrule_depth,
-            ),
         ]
+        if jointed and i == 0:
+            # Drop to the thumb groove only after clearing the lower screw head.
+            step = w + bolt.head[1] + t.clearance
+            if mid[0] <= x + step:
+                raise SpecError("thumb outlet pedestal hits screw head")
+            sections.append(
+                router.rectangle(
+                    base + step * X,
+                    Y,
+                    Z,
+                    -r / 2,
+                    r / 2,
+                    mid[2] - z,
+                    r / 2,
+                    mid[0] - x - step,
+                )
+            )
+        sections.extend(
+            [
+                router.cylinder("join", face, Z, d, r, -t.socket, 0),
+                router.cylinder(
+                    "cut", face, Z, d, t.line_bore / 2, -2 * t.socket, t.socket
+                ),
+                router.cylinder(
+                    "cut",
+                    face,
+                    Z,
+                    d,
+                    t.housing_od / 2 + 2 * t.running,
+                    -2 * t.socket,
+                    -t.socket + t.ferrule_depth,
+                ),
+            ]
+        )
         for j, hole in enumerate(holes(arm)[2 * i : 2 * i + 2]):
             at = (x + w, *hole.at)
             sections.append(
@@ -240,8 +285,8 @@ class Loop:
         return np.concatenate(parts, axis=1)
 
 
-def loop(arm, pitch, side):
-    face, _, axis = tangents(arm)
+def loop(arm, pitch, side, *, jointed=False):
+    face, _, axis = hand_tangents(arm) if jointed else tangents(arm)
     end = face - arm.tripod.socket * axis
     return _loop(
         arm.tripod,

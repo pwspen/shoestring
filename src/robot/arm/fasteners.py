@@ -98,6 +98,8 @@ def study_items(arm: Arm) -> list[Fastener]:
                 key = f"m{2 * radius * MM:g}"
                 if name.startswith(("register", "mount")):
                     where = "tool mount"
+                elif name.startswith("block"):
+                    where = "finger blocks"
                 elif name.startswith("ferrule"):
                     where = "Bowden stops"
                 elif name.startswith("wrist_hub"):
@@ -109,7 +111,7 @@ def study_items(arm: Arm) -> list[Fastener]:
                 else:
                     where = "rib clamps"
                 items.append(hubs.bolt_item(key, length, 1, where))
-                if not name.startswith("wrist_hub"):
+                if not name.startswith(("wrist_hub", "block")):
                     items.append(Fastener(f"{key.upper()} plain hex nut", 1, where))
     pins = {k + end for k in fingers.DIGITS for end in ("_pin", "_bend_pin")}
     for body in ("hand", *fingers.BODIES):

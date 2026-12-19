@@ -649,6 +649,11 @@ class Compact:
 
 @dataclass(frozen=True)
 class Fingers:
+    plate: float
+    material: str
+    bearing: float
+    window: tuple[float, float]
+    outlet_mid: Vec
     station: float
     lane: float
     proximal: float
@@ -668,7 +673,7 @@ class Fingers:
     tail: float
     rib: float
     key: float
-    nail: float
+    fillet: float
     preload: float
     pair_preload: float
     gradient: float

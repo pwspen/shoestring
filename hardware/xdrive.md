@@ -1,0 +1,106 @@
+# XDrive Mini V1.0 with an external MT6701
+
+The standalone PlatformIO project targets the XDrive's STM32F405RG directly.
+It adapts the board setup from [SimpleFOC's example at 338394e](https://github.com/simplefoc/mks_xdrive_mini_firmware/tree/338394eb8016f0fbc6b1b8ff90de2995ad1eaad9).
+This brings up USB and rotor feedback first. It omits CAN, web control and the
+general motor commander. No Nucleo is involved. The 24 V bench build has one
+unloaded test, with no persistent torque commands.
+
+These builds are experimental and untested on hardware. The motor must be
+secured, with no tube, saddle, weights or other load attached. Disconnect power
+before handling connectors. Provide an independent motor power cutoff.
+
+## Wiring and mechanical fit
+
+Check the board revision and connector orientation against the
+[MKS schematic](https://github.com/makerbase-motor/MKS-ODrive/tree/master/Hardware/MKS%20ODrive%20MINI).
+Use an SSI-capable MT6701 breakout with 3.3 V supply and logic. Confirm its
+interface strapping and pin labels. Use short wires away from the phase leads.
+
+| J4 pin | XDrive | MT6701 |
+|---|---|---|
+| 1 | 3V3 | VDD |
+| 2 | GPIO6 / PB2 | CSN |
+| 3 | PC10 | CLK |
+| 4 | PC11 | DO |
+| 5 | PC12 | Leave disconnected |
+| 6 | GND | GND |
+
+J4 shares SPI3 with the onboard AS5047 (PA15 select) and DRV8301 (PC13 select).
+The firmware deselects both before polling the MT6701. The
+[SimpleFOC driver notes](https://github.com/simplefoc/Arduino-FOC-drivers/tree/v1.0.9/src/encoders/mt6701)
+report shared-bus trouble. Check that DO releases MISO with CSN high before
+enabling the driver. If it stays driven, stop and isolate DO electrically or
+change interfaces. A valid angle alone cannot establish this.
+
+Centre the sensor on the input rotor magnet. Measured from the rear housing
+plane, the Ø17.98 mm boss rises 1.50 mm and the magnet face is recessed
+0.44 mm into it, at +1.06 mm. Check clearance to the entire rotating boss
+through a full turn. Keep the driver and its heatsink separate from this sensor.
+
+## Build, recovery and encoder check
+
+Use PlatformIO Core 6.1.18 in the extracted firmware project. The platform
+and SimpleFOC versions are pinned. The clock uses the V1.0 8 MHz crystal
+for a 168 MHz core and 48 MHz USB. Build without uploading with `pio run`.
+For a host decoder check, run
+`g++ -std=c++17 -O2 check/frame_test.cpp -o /tmp/xdrive-frame && /tmp/xdrive-frame`.
+
+Flashing replaces the installed firmware. First save the existing configuration
+and obtain a matching recovery image. If using STM32 DFU for backup, confirm
+the target and memory map with `dfu-util -l`. For an unprotected 1 MiB F405RG
+in system DFU with internal flash on alt 0, read it before writing with
+`dfu-util -d 0483:df11 -a 0 -s 0x08000000:1048576 -U original.bin`. Check the
+file is 1,048,576 bytes and preserve it off the device. If readout protection is
+active, stop. Removing protection can erase flash. To restore that raw backup
+on the same board in DFU, use
+`dfu-util -d 0483:df11 -a 0 -s 0x08000000:leave -D original.bin`.
+
+1. Leave the motor phases disconnected and insulated. With only the intended
+   board connected, hold BOOT, press and release RESET, then release BOOT.
+   Verify the STM32 DFU identity. Use the board's required logic power supply.
+2. Run `pio run -e encoder -t upload` and reset into normal boot. Open the
+   board's USB CDC port at 115200. The default image holds PB12 low and has
+   no PWM, arming or alignment code. It samples near 1 kHz and prints at 10 Hz.
+3. Slowly turn the unpowered motor. Check that angle advances smoothly and
+   reverses, with eight rotor revolutions per output revolution. A fixed
+   plausible value is insufficient. Inspect the cumulative error counts.
+4. CHECK_SSI means a CRC failure or a constant all-zero/all-one frame. An
+   exact zero angle with zero status also produces all zeroes. Move slightly
+   and retest. WEAK, STRONG and TRACK_LOST require checking the magnet, gap
+   and centring. Do not proceed with unexplained errors.
+
+The reader uses SPI mode 2 with the SimpleFOC timing convention of skipping
+the first sampled bit. It checks the full 14-bit angle, 4 status bits and
+6-bit CRC per [MT6701 rev 1.8, p. 26](https://www.magntek.com.cn/upload/pdf/202407/MT6701_Rev.1.8.pdf).
+Confirm framing and clock edges on the real board. Host tests check decoding,
+not electrical timing.
+
+## Optional unloaded test
+
+Only after clean feedback, a shared-bus check and independent confirmation of
+the V1.0 phase mapping, shunts and supply, build explicitly with
+`pio run -e bench`. Upload in DFU with `pio run -e bench -t upload`. Disconnect
+power to connect the phases. Secure the motor and keep clear of the output.
+Use a fused, current-limited 24 V supply with a regeneration plan. A 350 W
+rating supplies no phase-current protection.
+
+Check for `BENCH GATE_OFF`. A single line `UNLOADED TEST` terminated by LF
+starts one attempt per reset. **Alignment moves the shaft** and uses voltage
+control before the current loop starts. The 0.25 A command limit does not
+limit alignment current. Software checks cannot replace the hardware cutoff.
+SimpleFOC's blocking alignment delays can delay a cancellation. Cut motor
+power immediately on unexpected motion or noise.
+
+- The input check accepts 21–26 V and requires a second of valid feedback.
+  The DRV8301 gain is written and read back before shunt calibration.
+  [TI sections 7.5 and 7.6](https://www.ti.com/lit/ds/symlink/drv8301.pdf)
+  specify address 3 at bits 14–11 and gain 3 at bits 3–2, giving 0x180C.
+- The GIM8108-8 manual rev 1.4 p. 6 gives 21 rotor pole pairs. Initial PI
+  gains estimate per-phase resistance and inductance at half the line-to-line
+  values of 0.439 Ω and 403 µH. These are provisional. Alignment uses 0.30 V.
+- After alignment and phase checks, the foreground loop requests zero for
+  100 ms, 0.15 A for 100 ms and zero for 50 ms. TIM8 supervises a 14 s
+  total attempt timeout. This is not a verified loop rate or a hardware trip.
+  The final print gives the outcome and loop statistics for the pulse window.
+  Inspect failures before resetting. Do not increase limits to force a pass.

@@ -35,6 +35,8 @@
   #meter { margin:14px 0 0; color:#265994; font-weight:600 }
   progress { width:100%; height:9px; display:block; margin-top:6px; accent-color:#265994 }
   #message { margin:18px 0 0; min-height:24px; font-size:14px }
+  #spi { margin-top:12px; font-size:14px; font-weight:600 }
+  #spi.fault { color:#ad4b00 }
   canvas { display:block; width:100%; height:clamp(220px,37vh,405px); margin:12px 0 }
   .stats { gap:clamp(14px,3.4vw,42px); color:#506579; font-size:14px }
   b { display:block; font-size:19px; color:#182f44 }
@@ -91,6 +93,7 @@
         <option value="5">Last 5 s</option><option selected value="15">Last 15 s</option><option value="60">Last 60 s</option>
       </select>
     </div>
+    <p id="spi" hidden></p>
     <p id="latency" hidden></p>
   </section>
   <footer><strong>Read only.</strong> Use the MT6701 encoder firmware. Keep motor phases disconnected and insulated.
@@ -130,6 +133,9 @@ function statusText(label, detail, tone = "") {
 }
 
 const faults = {
+  SPI_TIMEOUT: "SPI3 exceeded the transfer deadline. The reader stopped. Power down and check wiring.",
+  SPI_ERROR: "SPI3 reported a peripheral fault. The reader stopped. Power down and check the bus.",
+  CLOCK_ERROR: "The board clock check failed. Sampling is disabled.",
   NO_ACK: "No I²C reply. Check power, SDA, SCL and that CSN is high.",
   BUS_LOW: "SDA or SCL is held low. Power down and check wiring.",
   BUS_CONFLICT: "Unexpected pin levels. Power down and check the shared bus.",
@@ -143,16 +149,24 @@ const faults = {
 let timingTimeout;
 function clearTiming() {
   clearTimeout(timingTimeout);
-  $("timing").hidden = $("latency").hidden = true;
+  $("timing").hidden = $("latency").hidden = $("spi").hidden = true;
 }
 function report(line) {
-  const timing = /^GATE_OFF intervals=1000 us=([1-9]\d{0,9}) gap=([1-9]\d{0,9}) read=([1-9]\d{0,9})\r?$/.exec(line);
+  const timing = /^GATE_OFF intervals=1000 us=([1-9]\d{0,9}) gap=([1-9]\d{0,9}) read=([1-9]\d{0,9})(?: spi=(2625000|5250000) target=(1000|5000|20000) work=([1-9]\d{0,9}) overruns=(\d{1,10}))?\r?$/.exec(line);
   if (timing) {
     if (!lastReport || performance.now() - lastReport > 1000) return;
+    const [, elapsed, gap, read, clock, target, work, overruns] = timing;
     clearTiming();
-    $("rate").textContent = (1e9 / Number(timing[1])).toFixed(1) + " Hz";
-    $("latency").textContent = "Last 1,000 intervals · Longest gap " + timing[2] +
-      " µs · Longest read " + timing[3] + " µs";
+    $("rate").textContent = (1e9 / Number(elapsed)).toFixed(1) + " Hz";
+    $("latency").textContent = "Last 1,000 intervals · Longest gap " + gap +
+      " µs · Longest read " + read + " µs";
+    if (clock) {
+      $("spi").textContent = "SPI3 · " + Number(clock)/1e6 + " MHz · " +
+        Number(target)/1000 + " kHz target · Peak work " + work + " of 50 µs · " +
+        Number(overruns).toLocaleString() + " overruns";
+      $("spi").classList.toggle("fault", Number(overruns) > 0 || Number(work) >= 50);
+      $("spi").hidden = false;
+    }
     $("timing").hidden = $("latency").hidden = false;
     timingTimeout = setTimeout(clearTiming, 2500);
     return;
@@ -195,7 +209,7 @@ function report(line) {
   $("angle").textContent = angle.toFixed(2) + "°";
   $("needle").style.transform = "rotate(" + angle + "deg)";
   $("needle").setAttribute("visibility", "visible");
-  statusText("Live", "Gate off · " + bus + " · Counts since board reset", "ok");
+  statusText("Live", "Gate off · " + bus + " · Cumulative counts", "ok");
 }
 
 function draw() {

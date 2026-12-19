@@ -6,6 +6,24 @@ from robot.dashboard import angle
 
 
 class AngleTest(unittest.TestCase):
+    def test_spi_sampling_window(self):
+        window = b"GATE_OFF intervals=1000 us=50000 gap=51 read=11"
+        for clock in (b"2625000", b"5250000"):
+            for rate in (b"1000", b"5000", b"20000"):
+                line = window + b" spi=" + clock + b" target=" + rate
+                self.assertIsNotNone(
+                    angle.REPORT.fullmatch(line + b" work=15 overruns=0\r\n")
+                )
+                self.assertIsNone(angle.REPORT.fullmatch(line + b"\n"))
+        for suffix in (
+            b"spi=4000000 target=20000 work=12 overruns=0",
+            b"spi=5250000 target=0 work=9 overruns=0",
+            b"spi=5250000 target=20000 work=0 overruns=0",
+            b"spi=5250000 target=20000 work=9 overruns=-1",
+        ):
+            self.assertIsNone(angle.REPORT.fullmatch(window + b" " + suffix + b"\n"))
+        self.assertIsNone(angle.REPORT.fullmatch(b"SPI 20000 5250\n"))
+
     def test_sampling_window(self):
         line = b"GATE_OFF intervals=1000 us=1000002 gap=1008 read=315\r\n"
         self.assertIsNotNone(angle.REPORT.fullmatch(line))

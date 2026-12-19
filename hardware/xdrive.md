@@ -7,8 +7,7 @@ general motor commander. No Nucleo is involved. The 24 V bench build has one
 unloaded test, with no persistent torque commands.
 
 These builds are experimental. Sensor tests do not validate motor control.
-The motor must be
-secured, with no tube, saddle, weights or other load attached. Disconnect power
+Secure the motor with no tube, saddle, weights or other load attached. Disconnect power
 before handling connectors. Provide an independent motor power cutoff.
 
 ## Wiring and mechanical fit
@@ -133,7 +132,48 @@ Verify continuous sampling, direction, wraparound and error counts. A
 steady 1 kHz attempt rate alone says nothing about the validity of the
 angles. Investigate any failures before considering motor power.
 
-## Optional unloaded test
+## SPI3 test
+
+The replacement MT6701 with software SSI produced 30,000 valid reads
+in a 30 s hand rotation test. Keep that firmware as a reference. The
+standalone SPI3 build is an encoder test only. PB12 stays low, PA15 and
+PC13 stay high, and PC12 stays disconnected from the encoder. Leave all
+three motor phases disconnected and insulated. Use the same J4 wiring.
+
+SPI3 uses PC10 as a push-pull clock and PC11 as input. Mode 1 reproduces
+the successful framing with CLK low at selection and 24 bits sampled on
+falling edges, MSB first. PB2 stays low for all three bytes. The 42 MHz
+peripheral clock gives 2.625 MHz at /16 or 5.25 MHz at /8. The raw wire
+times are about 9.14 and 4.57 µs respectively, before select delays and
+software overhead. Confirm framing and signal integrity on the bench.
+
+TIM6 requests a tick every 50 µs. The test schedules a fresh SPI read
+every 20, 4 or 1 ticks and measures rotor motion every 20 ticks. USB
+runs outside the interrupt. A bad sample breaks the motion estimate.
+No PWM, current sensing, alignment or torque loop runs in this build.
+A future current controller needs a PWM-synchronised sampling trigger.
+
+Boot starts at the first setting. To change settings, close the angle
+page's connection and send one exact line over USB CDC at 115200 with LF
+or CRLF. These settings are volatile. Each selection starts new counters.
+
+| Serial line | Read rate | SPI clock | Check |
+|---|---:|---:|---|
+| `SPI 1000 2625` | 1 kHz | 2.625 MHz | Compare with the software reader |
+| `SPI 1000 5250` | 1 kHz | 5.25 MHz | Change the clock alone |
+| `SPI 5000 5250` | 5 kHz | 5.25 MHz | Check interrupt and USB timing |
+| `SPI 20000 5250` | 20 kHz | 5.25 MHz | Check all 600,000 attempts in 30 s |
+
+The slower clock also accepts 5,000 and 20,000 reads/s. At each stage
+compare 30 s of counters, then turn slowly in both directions. Check
+field and CRC errors, wraparound, timing, and sustained good reads. The
+dashboard shows the latest 1,000 intervals and the cumulative overruns.
+Inspect the raw event records for intermittent faults. Stop on errors.
+A bus or SPI hardware fault halts transfers until reset. Keep the gate
+off and investigate before power cycling. Clean angle reads alone cannot
+establish that the encoder releases MISO for the other devices.
+
+## Optional unloaded test (separate bench firmware)
 
 Only after clean feedback, a shared-bus check and independent confirmation of
 the V1.0 phase mapping, shunts and supply, build explicitly with

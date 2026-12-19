@@ -21,6 +21,11 @@ The homepage links to every tool, even with no run connected.
   second. Sample rate includes failed attempts. The board measures elapsed
   time, longest gap and longest read over each 1,000 sampling intervals.
   Timing reports cannot refresh an old angle or keep a lost signal live.
+  The SPI3 diagnostic adds the bus clock, target sample rate, maximum
+  callback work within the 50 µs tick and cumulative timing overruns.
+  Counters restart when the operator changes the firmware test profile.
+  The dashboard stays read-only. Close it before selecting a profile
+  over serial as described in the [SPI3 test](../../../hardware/xdrive.md#spi3-test).
   The I²C diagnostic reads the two angle registers only. Field faults show
   as N/A because these registers omit the SSI frame's magnetic status.
   The CSN diagnostic holds HIGH and LOW for five seconds each, then tests

@@ -242,6 +242,31 @@ scale for B and C and compare bus voltage with a meter. The nominal scale
 at 80 V/V is 20.1 mA/count with a 3.3 V reference. Zero-current data
 alone cannot establish actual gain, polarity or closed-loop performance.
 
+### SimpleFOC current calculation with phase outputs disabled
+
+The separate shadow package uses the offset updater path and a different
+one-shot command. Keep all three motor leads disconnected and insulated.
+Its only SimpleFOC driver stores three computed voltages in RAM. TIM1
+outputs stay disabled and all six phase inputs stay low. No alignment,
+shaft motion or web control is available. Keep the same supply, cutoff,
+shared-bus and SH_X checks as for the offset measurement.
+
+At boot, `FOC_DRY` uses 2,048 synthetic current pairs and four electrical
+angles with EN_GATE low. Check timing and the expected d/q components
+before requesting live measurements. During the single 224.8 ms wake,
+20 ms covers startup and verified 80× gain. The first 2,048 ADC pairs
+establish fresh offsets. The next 2,048 run SimpleFOC 2.4.0 `loopFOC()`
+at 20 kHz with zero d/q targets. The estimator assumes positive B and C
+polarity, reconstructs A as −B−C and assumes 21 pole pairs with positive
+direction and arbitrary electrical zero. These conventions are unverified.
+
+`FOC_STAT` reports mean, RMS and absolute peak in A or V. Use phase values
+to assess zero-current noise. The unaligned d/q frame cannot establish
+torque. The PI gains use a provisional 300 Hz bandwidth and half the
+line-to-line R and L. Check both `FOC_SHADOW` and `ADC_RUN` against
+50 µs and require a completed run with repeated gate-off confirmation.
+This tests computation time and noise with no switching or current load.
+
 ## Optional unloaded test (separate bench firmware)
 
 Only after clean feedback, a shared-bus check and independent confirmation of

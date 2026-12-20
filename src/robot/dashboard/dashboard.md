@@ -40,8 +40,9 @@ the run's `run.json`.
 
 During SO-101 simulation or replay, the dashboard shows [keyboard
 trims](../robots/leader.md#keyboard-trims) from the snapshot's `manual`
-field. It posts held keys to `/axes`, including releases. Shortcuts are
-active over the viewer and pause in form fields.
+field. It posts held keys and a shared `speed` fraction (0–1) to `/axes`,
+including releases. Shortcuts stay active on the speed slider and over
+the viewer and pause in other form fields.
 
 A tab opens at the current model and pose, then requests updates as it draws.
 A slow tab skips stale poses independently of other tabs. For full history

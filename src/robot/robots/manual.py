@@ -18,8 +18,8 @@ KEYS = {
     "pair": "tg",
 }
 ALLOWED = "0" + "".join(KEYS.values())
-RATE = 30.0
-TIMEOUT = 0.8  # longer gaps count as a fresh press after a disconnect
+PULSE = 0.06  # seconds, renewed by terminal key repeat
+TIMEOUT = 0.36  # three missed browser heartbeats
 
 
 def validate_keys(keys: object) -> str:
@@ -32,45 +32,73 @@ def validate_keys(keys: object) -> str:
     return keys
 
 
+def validate_speed(value: object) -> float:
+    if type(value) not in (int, float) or not 0 <= value <= 1:
+        raise ValueError("Keyboard speed must be between 0 and 1")
+    return float(value)
+
+
 class Manual:
     def __init__(self, robot: Robot):
         self._lock = threading.Lock()
-        self._span = {
-            j.name: j.range[1] - j.range[0] for j in robot.joints if j.name in KEYS
-        }
+        self._ranges = {j.name: j.range for j in robot.joints if j.name in KEYS}
+        self.goal = {j.name + ".pos": j.centre for j in robot.joints}
         self._values = dict.fromkeys(KEYS, 0.0)
+        self._seconds = dict.fromkeys(KEYS, 0.0)
         self._held = ""
-        self._last = 0.0
+        self._until = {}
+        self._speed = 1.0
+        self._last = time.monotonic()
 
-    def _move(self, keys: str, step: float) -> None:
+    def _accrue(self, now: float) -> None:
+        """Split elapsed time at input changes, including taps between ticks."""
         for name, (minus, plus) in KEYS.items():
-            delta = step * ((plus in keys) - (minus in keys))
-            span = self._span[name]
-            self._values[name] = min(span, max(-span, self._values[name] + delta))
+            for key, sign in ((minus, -1), (plus, 1)):
+                end = min(now, self._until.get(key, self._last))
+                self._seconds[name] += sign * self._speed * max(0, end - self._last)
+        self._last = now
 
-    def update(self, keys: str, *, pulse: bool = False) -> None:
-        """Browser sends held keys. A terminal only reports individual presses."""
+    def update(
+        self, keys: str, *, pulse: bool = False, speed: float | None = None
+    ) -> None:
         validate_keys(keys)
         with self._lock:
             now = time.monotonic()
+            self._accrue(now)
+            if speed is not None:
+                self._speed = validate_speed(speed)
             if "0" in keys:
+                self._until.clear()
                 self._held = ""
                 self._values = dict.fromkeys(KEYS, 0.0)
+                self._seconds = dict.fromkeys(KEYS, 0.0)
             elif pulse:
-                self._move(keys, 1.0)
+                for key in keys:
+                    if key not in self._held or self._until[key] <= now:
+                        self._until[key] = now + PULSE
             else:
-                # Only sweep for intervals confirmed by two held-key reports.
-                # A late keyup or lost connection can never extend a tap.
-                elapsed = now - self._last
-                if elapsed > TIMEOUT:
-                    self._held = ""
-                self._move("".join(k for k in keys if k not in self._held), 1.0)
-                self._move("".join(k for k in keys if k in self._held), RATE * elapsed)
+                for key in self._held:
+                    self._until.pop(key, None)
                 self._held = keys
-                self._last = now
+                self._until.update(dict.fromkeys(keys, now + TIMEOUT))
 
     def values(self) -> dict[str, float]:
+        from robot.robots.arm import trim_rates
+
         with self._lock:
+            self._accrue(time.monotonic())
+            if any(self._seconds.values()):
+                for name, rate in trim_rates(self.goal).items():
+                    # Avoid winding up an invisible offset against a stop.
+                    lo, hi = self._ranges[name]
+                    current = self.goal[name + ".pos"]
+                    delta = rate * self._seconds[name]
+                    step = min(max(0, hi - current), max(min(0, lo - current), delta))
+                    span = hi - lo
+                    self._values[name] = min(
+                        span, max(-span, self._values[name] + step)
+                    )
+                    self._seconds[name] = 0.0
             return self._values.copy()
 
 

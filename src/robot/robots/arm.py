@@ -9,7 +9,7 @@ No live driver yet; its motors' CAN and serial buses aren't built.
 # pyright: reportOptionalMemberAccess=false, reportAttributeAccessIssue=false
 
 import math
-from functools import cache
+from functools import cache, lru_cache
 from typing import Any
 
 import newton
@@ -27,6 +27,7 @@ from robot.arm import (
     spec,
     stops,
     tripod,
+    wide_wrist,
     zones,
 )
 from robot.arm.model import build, loop_q
@@ -50,6 +51,44 @@ CUSHIONS = stops.cushions(ARM)
 @cache
 def _benchmark_parts():
     return contributions.breakdown(metrics.Assembly(ARM))
+
+
+WRIST = ("wrist_flex", "wrist_deviation")
+HAND_RADII = np.array(ARM.bank.pitches[1::2])[tripod.FINGER_ORDER] / 2
+HAND = grasp.Drive(ARM)
+
+
+@lru_cache(maxsize=4096)
+def _wrist_map(pitch_deg: int, side_deg: int) -> np.ndarray:
+    """Servo radians per joint radian, sampled on a one-degree grid."""
+    pose = tripod.project(ARM.tripod, math.radians(pitch_deg), math.radians(side_deg))
+    radii = np.array(ARM.bank.pitches[::2]) / 2
+    return wide_wrist.route(ARM, *pose).jac / radii[:, None]
+
+
+def wrist_map(pitch: float, side: float) -> np.ndarray:
+    return _wrist_map(round(math.degrees(pitch)), round(math.degrees(side)))
+
+
+def trim_rates(goal: dict[str, float]) -> dict[str, float]:
+    """No-load degrees/s at the current command, including spring take-up."""
+    speed = ARM.motors["sts3215"].speed
+    pitch, side = (math.radians(goal[name + ".pos"]) for name in WRIST)
+    roll = ROBOT.joints[ROBOT.index["forearm_roll"]]
+    rates = {
+        "forearm_roll": math.degrees(roll.actuator.speed),
+        "wrist_deviation": math.degrees(speed / max(abs(wrist_map(pitch, side)[:, 1]))),
+    }
+    q = np.radians([goal[name + ".pos"] for name in grasp.PORTS])
+    compliance = tripod.compliance()
+    # Differentiate the same drum command the hand servos follow.
+    for name, delta in zip(grasp.PORTS, np.eye(3) * 1e-5, strict=True):
+        travel = HAND.command(*(q + delta), compliance) - HAND.command(
+            *(q - delta), compliance
+        )
+        ratio = max(abs(travel / HAND_RADII)) / 2e-5
+        rates[name] = math.degrees(speed / ratio)
+    return rates
 
 
 def joints(arm: spec.Arm) -> tuple[Joint, ...]:
@@ -87,18 +126,21 @@ def joints(arm: spec.Arm) -> tuple[Joint, ...]:
                 travel[j.name].commands if j.name in travel else j.range,
             )
         )
-    # Approximate each distal axis with a direct series-elastic servo.
     servo = arm.motors["sts3215"]
-    drive = Actuator(
-        servo.peak,
-        servo.continuous,
-        servo.speed,
-        stiffness=arm.arm.series_stiffness,
-        plot_load=False,
+    # Nominal single-axis speeds. Physics resolves shared lines at each pose.
+    neutral = wide_wrist.route(arm, 0, 0).jac / (
+        np.array(arm.bank.pitches[::2])[:, None] / 2
     )
-    for name, limit in zip(
-        ("wrist_flex", "wrist_deviation"), arm.tripod.axis_limits, strict=True
+    for name, limit, ratio in zip(
+        WRIST, arm.tripod.axis_limits, np.max(abs(neutral), axis=0), strict=True
     ):
+        drive = Actuator(
+            servo.peak,
+            servo.continuous,
+            servo.speed / ratio,
+            stiffness=arm.arm.series_stiffness,
+            plot_load=False,
+        )
         out.append(Joint(name, drive, (-limit, limit)))
     for name in grasp.AXES[:3]:
         port = grasp.PORTS.index(name)
@@ -197,10 +239,11 @@ class ArmSim(SimBus):
                 self.workspace_view = WorkspaceView(
                     leader.cartesian, self.model.body_label, self.overlays
                 )
-        self.drive = grasp.Drive(ARM)
+        self.drive = HAND
+        self.wrist = [self.dof[name] for name in WRIST]
         self.hand_axes = [self.dof[k] for k in grasp.AXES]
         self.ports = [self.dof[k] for k in grasp.PORTS]
-        self.radii = np.array(ARM.bank.pitches[1::2])[tripod.FINGER_ORDER] / 2
+        self.radii = HAND_RADII
         self.inward = False
         self.drum = self._drum_command()
         self.pulls = np.zeros(3)
@@ -326,7 +369,14 @@ class ArmSim(SimBus):
     def _motors(self, dt, state=None):
         """Hand servos wind cable against the idler. A slack line cannot push."""
         state = state or self._joint_state()
-        motors = self._direct_motors(dt, state, min(self.ports))
+        # Preserve direction while limiting the fastest of the three lines.
+        delta = self.goal[self.wrist] - self.horn[self.wrist]
+        winding = wrist_map(*state[0][self.wrist]) @ delta
+        step = self.arm.motors["sts3215"].speed * dt
+        if (required := max(abs(winding))) > step:
+            delta *= step / required
+        limits = dict(zip(self.wrist, abs(delta), strict=True))
+        motors = self._direct_motors(dt, state, min(self.ports), limits)
         hand = state[0][self.hand_axes]
         travel = self.drive.travel(hand)
         servo = self.arm.motors["sts3215"]

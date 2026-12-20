@@ -190,7 +190,7 @@ class SimBus:
             dt, state or self._joint_state(), len(self.actuators)
         )
 
-    def _direct_motors(self, dt, state, count):
+    def _direct_motors(self, dt, state, count, step_limits=None):
         """Run the direct drives, leaving any coupled transmission to its subclass."""
         q, qd = state
         spin = self._motor_speeds(qd)
@@ -207,7 +207,9 @@ class SimBus:
                 # the joint it wraps.
                 wrap = q[self.dof[a.coupled]] if a.coupled else 0.0
                 cable, target = q[i] + wrap, self.goal[i] + wrap
-                step = a.speed * dt
+                step = (
+                    step_limits[i] if step_limits and i in step_limits else a.speed * dt
+                )
                 self.horn[i] += min(max(target - self.horn[i], -step), step)
                 tau[i] = a.stiffness * (self.horn[i] - cable)
                 if abs(tau[i]) > a.peak:  # stalled: the load winds the horn back

@@ -165,11 +165,15 @@ class WorkspaceTest(unittest.TestCase):
                     arm.ROBOT, None, "bench", replay=recording, **flags
                 ) as source:
                     first = source(0.0)
-                    source.manual.update("ed", pulse=True)
-                    trimmed = source(0.0)
+                    with mock.patch(
+                        "robot.robots.manual.time.monotonic", return_value=1.0
+                    ) as now:
+                        source.manual.update("ed", pulse=True)
+                        now.return_value = 1.01
+                        trimmed = source(0.0)
                     self.assertAlmostEqual(
                         trimmed["forearm_roll.pos"],
-                        first["forearm_roll.pos"] + 1,
+                        first["forearm_roll.pos"] + 1.35,
                         places=3,
                     )
                     self.assertGreater(

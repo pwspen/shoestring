@@ -23,7 +23,7 @@ from typing import IO, Any
 from robot.control.settings import LiveSettings
 from robot.control.telemetry import status_line
 from robot.dashboard.dashboard import STREAM_INTERVAL, Dashboard
-from robot.robots.manual import Manual, validate_keys
+from robot.robots.manual import Manual, validate_keys, validate_speed
 from robot.service import advertise, running, state_file
 
 STOP_TIMEOUT = 5.0  # s a child gets to stop cleanly before it's killed
@@ -84,7 +84,9 @@ class Link:
             if isinstance(message, dict) and "axes" in message:
                 if self._manual:
                     self._manual.update(
-                        message["axes"], pulse=message.get("pulse", False)
+                        message["axes"],
+                        pulse=message.get("pulse", False),
+                        speed=message.get("speed"),
                     )
             else:
                 self._settings.update(message)
@@ -229,7 +231,12 @@ class Supervisor:
         self._send({"axes": validate_keys(key), "pulse": True})
 
     def _axes(self, request: dict[str, Any]) -> dict[str, Any]:
-        self._send({"axes": validate_keys(request.get("keys"))})
+        self._send(
+            {
+                "axes": validate_keys(request.get("keys")),
+                "speed": validate_speed(request.get("speed", 1)),
+            }
+        )
         return {}
 
     def _send(self, message: dict[str, Any]) -> None:

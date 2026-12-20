@@ -40,6 +40,8 @@ document.head.insertAdjacentHTML(
          white-space: pre-wrap; }
   .trims div { display:grid; grid-template-columns:65px 1fr auto; margin:6px 0;
                font-variant-numeric:tabular-nums; }
+  .manual input { width:100%; margin:6px 0; padding:0; accent-color:#538cff; }
+  .manual output { float:right; font-variant-numeric:tabular-nums; }
   .trims b { color:#9ebfff; }
   .log:empty { display: none; }
   .explain { color: #999; font-size: 13px; line-height: 1.4; margin-bottom: 6px; }
@@ -78,6 +80,9 @@ document.body.innerHTML = `
     <h2>Hand and wrist trims</h2>
     <div class=explain>Hold left key to decrease, right to increase. Press 0 to reset all trims.</div>
     <div class=trims></div>
+    <label>Keyboard speed <output for=trimSpeed>1.00 × max</output>
+      <input id=trimSpeed type=range min=0 max=1 step=0.01 value=1>
+    </label>
   </section>
   <div class=explain>The view on the left is rerun's: each servo's load, its
     limits and readings are entities you can show, hide and rearrange there.</div>
@@ -172,6 +177,14 @@ const rows = bindings.map(([name, label, keys]) => {
 	manual.querySelector(".trims")?.append(row);
 	return { name, value };
 });
+const trimSpeed = /** @type {HTMLInputElement} */ (
+	manual.querySelector("#trimSpeed")
+);
+const speedLabel = manual.querySelector("output");
+trimSpeed.addEventListener("input", () => {
+	speedLabel.textContent = `${trimSpeed.valueAsNumber.toFixed(2)} × max`;
+	if (!pending) sendKeys();
+});
 const held = new Set();
 let sending = Promise.resolve();
 let pending = 0;
@@ -180,11 +193,12 @@ let pending = 0;
 function sendKeys(keys = [...held].join("")) {
 	pending++;
 	sending = sending.then(async () => {
+		const speed = trimSpeed.valueAsNumber;
 		try {
 			const response = await fetch("/axes", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ keys }),
+				body: JSON.stringify({ keys, speed }),
 				signal: AbortSignal.timeout(1000),
 			});
 			if (!response.ok) throw new Error(response.statusText);
@@ -193,6 +207,7 @@ function sendKeys(keys = [...held].join("")) {
 			console.warn("Arm keyboard disconnected", error);
 		} finally {
 			pending--;
+			if (!pending && speed !== trimSpeed.valueAsNumber) sendKeys();
 		}
 	});
 }
@@ -211,7 +226,8 @@ window.addEventListener(
 			event.ctrlKey ||
 			event.altKey ||
 			event.metaKey ||
-			(event.target instanceof HTMLElement &&
+			(event.target !== trimSpeed &&
+				event.target instanceof HTMLElement &&
 				event.target.closest("input, textarea, select, [contenteditable]"))
 		)
 			return;

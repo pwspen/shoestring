@@ -91,6 +91,27 @@ class ArmSimTest(unittest.TestCase):
         self.assertAlmostEqual(bus._drum_command(fist)[2], winding[2])
         self.assertLess(bus._drum_command(spread)[2], winding[2])
 
+    def test_combined_wrist_step_respects_every_drum(self):
+        bus = ArmSim(ROBOT, solver="lox")
+        q, qd = bus._joint_state()
+        for pitch, side in ((0, 0), (60, 10), (-50, -12)):
+            pose = np.radians([pitch, side])
+            q[bus.wrist] = bus.horn[bus.wrist] = pose
+            bus.goal[bus.wrist] = pose + np.array([0.1, -0.2])
+            bus._motors(bus.dt, (q, qd))
+            delta = bus.horn[bus.wrist] - pose
+            self.assertAlmostEqual(delta[1], -2 * delta[0], places=6)
+            jac = arm.wide_wrist.route(ARM, *pose).jac
+            winding = jac @ delta / (np.array(ARM.bank.pitches[::2]) / 2)
+            self.assertAlmostEqual(
+                max(abs(winding)) / bus.dt, ARM.motors["sts3215"].speed, places=4
+            )
+            goal = CENTRE | {"wrist_flex.pos": pitch, "wrist_deviation.pos": side}
+            speed = math.radians(arm.trim_rates(goal)["wrist_deviation"])
+            self.assertAlmostEqual(
+                max(abs(jac[:, 1])) * speed, ARM.motors["sts3215"].speed * 0.010
+            )
+
     def test_live_loads_do_not_solve_cables(self):
         bus = ArmSim(ROBOT, solver="lox")
         bus.viewer = Mock()

@@ -186,8 +186,9 @@ class LeaderTargets:
             goal = self.cartesian.targets(self.pose, direct)
             if roll:
                 goal["forearm_roll.pos"] += roll
-                return self.robot.limit_targets(goal)
-            return goal
+                goal = self.robot.limit_targets(goal)
+            direct = goal
+        self.manual.goal = direct
         return direct
 
 

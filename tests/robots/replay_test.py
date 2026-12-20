@@ -51,8 +51,13 @@ class ReplayTest(unittest.TestCase):
                 goal = direct(0.0)
                 self.assertEqual(goal["wrist_deviation.pos"], 0)
                 self.assertNotEqual(first["wrist_deviation.pos"], 0)
-                direct.manual.update("d", pulse=True)
-                self.assertEqual(direct(0.0)["wrist_deviation.pos"], 1)
+                with mock.patch(
+                    "robot.robots.manual.time.monotonic", return_value=1.0
+                ) as now:
+                    direct.manual.update("d", pulse=True)
+                    now.return_value = 1.01
+                    trimmed = direct(0.0)
+                self.assertGreater(trimmed["wrist_deviation.pos"], 0)
             servo.write_text("changed")
             with self.assertRaisesRegex(SystemExit, "mismatch"):
                 replay.Replay(path, servo)

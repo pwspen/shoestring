@@ -61,6 +61,23 @@ Voltage percentages follow the bus while idle. Direct entries in volts
 stay fixed. Holding Run sends the resulting mV and mA once, and SERVO3
 continues to enforce the combined budget as the bus changes.
 
+## Inspecting telemetry
+
+Hover over the plot to read position, speed, measured q current and
+requested q current at the same sample. Times are relative to the newest
+sample in view. Click, drag or choose **Freeze plot** to keep that history
+in place. With the plot focused, step through samples with the arrow keys.
+Press Escape or choose **Resume plot** to catch up.
+
+Freezing affects only the chart. The top readings, hold controls and
+telemetry collection continue. A new run or fault returns the plot to
+the latest history. Gaps separate runs and missing telemetry. The plot
+uses 50 Hz reports and cannot show every 20 kHz current peak.
+
+The page serves uPlot 1.6.32 locally from the npm release. The script
+is the gzip-compressed distribution file. The stylesheet includes the
+MIT license. Update both together.
+
 ## Diagnosing a stop
 
 Expand **Protections** for the controller thresholds, warnings and start

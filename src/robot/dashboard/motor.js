@@ -1,3 +1,5 @@
+import { motorChart } from "./motor-chart.js";
+
 const el = (id) => document.getElementById(id);
 const hold = el("hold");
 const modes = [...document.querySelectorAll("[data-mode]")];
@@ -314,97 +316,7 @@ function config() {
 	return values;
 }
 const chart = el("chart");
-function draw() {
-	const width = chart.clientWidth,
-		height = chart.clientHeight,
-		ratio = window.devicePixelRatio || 1;
-	chart.width = width * ratio;
-	chart.height = height * ratio;
-	const c = chart.getContext("2d");
-	c.scale(ratio, ratio);
-	c.font = "12px system-ui";
-	c.fillStyle = "#536e86";
-	const seconds = +el("window").value,
-		now = historyRows.at(-1)?.time || 0;
-	const points = historyRows.filter((p) => now - p.time <= seconds);
-	const w = width - 52,
-		h = (height - 26) / 3;
-	const line = (x, y, a, b) => {
-		c.beginPath();
-		c.moveTo(x, y);
-		c.lineTo(a, b);
-		c.stroke();
-	};
-	c.strokeStyle = "#e1e9ef";
-	for (let i = 0; i <= 4; i++) {
-		const x = 44 + (w * i) / 4;
-		line(x, 2, x, h * 3);
-		c.textAlign = i === 4 ? "right" : "center";
-		c.fillText(
-			i === 4
-				? last?.state === "fault"
-					? "Last"
-					: "Now"
-				: `${(i / 4 - 1) * seconds}s`,
-			x,
-			height - 4,
-		);
-	}
-	const curves = [
-		["position", 0.1, 1000, "#11776a"],
-		["speed", 0.25, 1000, "#376ac6"],
-		["q", 250, 1, "#bd5e12"],
-	];
-	for (const [i, [key, base, scale, color]] of curves.entries()) {
-		const mid = h * (i + 0.5),
-			span = h / 2 - 11;
-		const max = Math.max(
-			base,
-			...points.map((p) => Math.abs(p[key] / scale)),
-			...(i === 2 ? points.map((p) => Math.abs(p.target)) : []),
-		);
-		c.strokeStyle = "#e1e9ef";
-		line(44, mid, width - 8, mid);
-		c.fillStyle = color;
-		c.textAlign = "right";
-		const num = Number(max.toFixed(i === 2 ? 0 : 2));
-		c.fillText(num, 38, mid - span + 4);
-		c.fillText(`−${num}`, 38, mid + span + 4);
-		if (!points.length) {
-			c.fillText("0", 38, mid + 4);
-			continue;
-		}
-		for (const series of i === 2 ? ["target", key] : [key]) {
-			c.beginPath();
-			c.lineWidth = 1.9;
-			c.strokeStyle = series === key ? color : "#94a3b3";
-			c.setLineDash(series === key ? [] : [4, 3]);
-			let prev;
-			for (const p of points) {
-				if (p[series] == null) {
-					prev = undefined;
-					continue;
-				}
-				const x = 44 + w * (1 - (now - p.time) / seconds),
-					y = mid - (span * p[series]) / (scale * max);
-				if (!prev || p.time - prev.time > 0.08 || prev.run !== p.run)
-					c.moveTo(x, y);
-				else c.lineTo(x, y);
-				prev = p;
-			}
-			c.stroke();
-			c.lineWidth = 1;
-			c.setLineDash([]);
-		}
-	}
-	if (!points.length) {
-		c.textAlign = "center";
-		c.fillStyle = "#526c81";
-		c.fillText("Waiting for server USB", width / 2, height / 2 - 30);
-	}
-}
-new ResizeObserver(draw).observe(chart);
-el("window").onchange = draw;
+const plot = motorChart(chart);
 function post(action, more = {}) {
 	return fetch("/motor/session", {
 		method: "POST",
@@ -531,7 +443,7 @@ function consume(samples, notice) {
 		send("keep", { run: last.run });
 	}
 	update();
-	requestAnimationFrame(draw);
+	plot.update(historyRows, last.state === "fault");
 }
 async function send(action, more) {
 	const owner = connection;
@@ -588,7 +500,7 @@ el("connect").onclick = async () => {
 					el("connect").disabled = false;
 					message("Waiting for paired XDrive…");
 					update();
-					draw();
+					plot.reset();
 				} else {
 					samples.push(...data.samples);
 					notice ||= data.notice;
@@ -630,6 +542,7 @@ function run(source) {
 			return;
 		}
 	}
+	plot.resume();
 	heldBy = source;
 	begin("start", { settings: config() });
 }

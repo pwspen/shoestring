@@ -91,6 +91,24 @@ class PageTest(unittest.TestCase):
         self.assertIn(b"100% = 7 A", html)
         self.assertIn(b"350 W", html)
 
+    def test_motor_serves_local_uplot_and_scrubber(self):
+        html = self.get("motor")
+        self.assertIn(b'src="/uPlot.iife.min.js"', html)
+        self.assertIn(b'href="/uPlot.min.css"', html)
+        self.assertIn(b"Freeze plot", html)
+        self.assertIn(b".u-cursor-x", self.get("uPlot.min.css"))
+        self.assertIn(b"motor-chart.js", self.get("motor.js"))
+        self.assertIn(b"window.uPlot", self.get("motor-chart.js"))
+        script = self.get("uPlot.iife.min.js")
+        self.assertIn(b"var uPlot=", script)
+        request = urllib.request.Request(
+            self.url + "uPlot.iife.min.js", headers={"Accept-Encoding": "gzip"}
+        )
+        with urllib.request.urlopen(request, timeout=5) as response:
+            self.assertEqual(response.headers["Content-Encoding"], "gzip")
+            self.assertEqual(response.headers.get_content_type(), "text/javascript")
+            self.assertEqual(gzip.decompress(response.read()), script)
+
     def test_motor_can_read_latched_tracking_fault_without_starting(self):
         html = self.get("motor")
         for text in (b"TRACK_Q", b"TRACK_DQ", b"160 mA", b"180 mA", b"Warnings"):

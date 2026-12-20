@@ -160,8 +160,21 @@ class Page:
                     self._send(home(), "text/html; charset=utf-8")
                 elif tool := TOOLS.get(url.path):
                     self._send(tool.render(), "text/html; charset=utf-8")
-                elif url.path in ("/dashboard.js", "/depth.js", "/motor.js"):
+                elif url.path in (
+                    "/dashboard.js",
+                    "/depth.js",
+                    "/motor.js",
+                    "/motor-chart.js",
+                ):
                     self._send((HERE / url.path[1:]).read_bytes(), TYPES[".js"])
+                elif url.path == "/uPlot.min.css":
+                    self._send((HERE / "uPlot.min.css").read_bytes(), "text/css")
+                elif url.path == "/uPlot.iife.min.js":
+                    body = (HERE / "uPlot.iife.min.js.gz").read_bytes()
+                    if self._gzip():
+                        self._send(body, TYPES[".js"], compressed=True)
+                    else:
+                        self._send(gzip.decompress(body), TYPES[".js"])
                 elif url.path == "/config.json":
                     self._send(page.config, "application/json")
                 elif url.path == "/live" and page.live:
@@ -370,9 +383,18 @@ class Page:
                 except ClientGone:
                     pass
 
-            def _send(self, body: bytes, content_type: str, code: int = 200) -> None:
+            def _send(
+                self,
+                body: bytes,
+                content_type: str,
+                code: int = 200,
+                *,
+                compressed: bool = False,
+            ) -> None:
                 self.send_response(code)
                 self.send_header("Content-Type", content_type)
+                if compressed:
+                    self.send_header("Content-Encoding", "gzip")
                 if urlsplit(self.path).path == "/motor":
                     self.send_header(
                         "Content-Security-Policy",

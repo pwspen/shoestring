@@ -20,6 +20,7 @@ def firmware(
     align=False,
     polarity=False,
     foc=False,
+    servo=False,
 ):
     mode = (
         b"pwm" if pwm else b"pulse" if pulse else b"offsets" if offsets else b"timing"
@@ -30,6 +31,8 @@ def firmware(
         mode = b"polarity"
     if foc:
         mode = b"foc"
+    if servo:
+        mode = b"servo"
     raw = (
         struct.pack("<II", 0x20020000, 0x08000081)
         + x.MARKER
@@ -50,6 +53,8 @@ def firmware(
     if foc:
         raw += b"CHECK FOC GATE OFF\0ONE FOC POSITIVE UNLOADED SECURED\0"
         raw += b"ONE FOC NEGATIVE UNLOADED SECURED\0FOC next=\0FOC_ZERO\0FOC_MOTION\0"
+    if servo:
+        raw += b"TEST SERVO \0RUN SERVO \0KEEP \0STOP\0SERVO1 "
     raw += extra
     data = raw.ljust(35000, b"\xff") + bytes.fromhex("ffff11df8304000155464410")
     return data + struct.pack("<I", zlib.crc32(data) ^ 0xFFFFFFFF)
@@ -217,6 +222,20 @@ class XDriveTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Bootstrap"):
             x.update(self.board, self.image, True, False, self.expected, polarity=True)
 
+    def test_servo_requires_explicit_selection_and_all_capabilities(self):
+        blob = firmware(servo=True)
+        self.assertEqual(x.validate(blob, servo=True), b"servo")
+        for opts in ({}, {"foc": True}, {"foc": True, "servo": True}):
+            with self.assertRaises(ValueError):
+                x.validate(blob, **opts)
+        for token in x.CAPABILITIES[b"servo"]:
+            with self.assertRaises(ValueError):
+                x.validate(firmware(extra=token))
+        with self.assertRaises(ValueError):
+            x.validate(firmware(foc=True), servo=True)
+        with self.assertRaises(ValueError):
+            x.update(self.board, self.image, True, False, self.expected, servo=True)
+
     def test_foc_image_requires_both_signs_and_explicit_selection(self):
         blob = firmware(foc=True)
         self.assertEqual(x.validate(blob, foc=True), b"foc")
@@ -248,7 +267,7 @@ class XDriveTest(unittest.TestCase):
         self.enterContext(patch.object(x, "serial_port"))
         self.enterContext(patch.object(x.select, "select", return_value=([91], [], [])))
         write = self.enterContext(patch.object(os, "write"))
-        for kind in (b"pulse", b"pwm", b"align", b"polarity", b"foc"):
+        for kind in (b"pulse", b"pwm", b"align", b"polarity", b"foc", b"servo"):
             lines = [
                 x.MARKER + kind + b"\n",
                 b"GATE_OFF frame=0xAC7018 status=OK deg=242.49\n",

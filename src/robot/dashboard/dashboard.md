@@ -10,10 +10,9 @@ The homepage links to every tool, even with no run connected.
   and `build/fasteners.md`, built from the arm model on first request and
   rendered by `bom.py`.
 - `/dashboard` opens the live controls. Runs print this direct link.
+- `/motor` runs [supervised motor tests](motor.md) locally on the server.
 - `/angle` graphs the external MT6701 on the [XDrive Mini](../../../hardware/xdrive.md).
-  Choose server USB for the board on Home or browser USB in desktop Chrome or
-  Edge on the connected computer. [The standalone page](angle.html) also
-  works locally from disk. Close other serial monitors first. The reader sends
+  Use the USB port on the server. Close other serial monitors first. The reader sends
   no commands and expects the encoder firmware's 115200 baud gate-off reports.
   The graph shows one rotor turn, with breaks at wraparound, faults and
   timeouts. The error counters include samples between USB reports.

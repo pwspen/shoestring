@@ -124,3 +124,12 @@ this particular motor, encoder mounting and phase order. This image uses
 the hand-turn estimate in RAM during the test. The [bench procedure](../../hardware/xdrive.md#bounded-three-phase-current-check)
 requires a gate-off rehearsal before any powered check and separate
 authorization for each direction. The updater only requests software DFU.
+
+## Supervised servo image
+
+Select `servo.bin` with `--servo` for the [server-local motor page](dashboard/motor.md).
+Use the matching bench source package. Verify the checksums and paired
+board before updating. This is a separate drive-capable application,
+never a manual bootstrap. The updater does not request a check or arm
+the motor. Commission the new timer configuration with gates disabled
+before considering a powered run. Review faults before resetting.

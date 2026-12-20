@@ -49,6 +49,7 @@ CAPABILITIES = {
         b"ONE PULSE A TO B",
         b"ONE PULSE A TO C",
     ),
+    b"servo": (b"TEST SERVO ", b"RUN SERVO ", b"KEEP ", b"STOP", b"SERVO1 "),
     b"foc": (
         b"CHECK FOC GATE OFF",
         b"ONE FOC POSITIVE UNLOADED SECURED",
@@ -89,6 +90,7 @@ def validate(
     align=False,
     polarity=False,
     foc=False,
+    servo=False,
 ):
     """Match the requested bench image. Checksum detects damage, not origin."""
     raw, suffix = blob[:-16], blob[-16:]
@@ -117,6 +119,7 @@ def validate(
             (b"align", align),
             (b"polarity", polarity),
             (b"foc", foc),
+            (b"servo", servo),
         )
         if enabled
     ]
@@ -415,10 +418,18 @@ def update(
     align=False,
     polarity=False,
     foc=False,
+    servo=False,
 ):
     blob = path.read_bytes()
     kind = validate(
-        blob, offsets, pulse=pulse, pwm=pwm, align=align, polarity=polarity, foc=foc
+        blob,
+        offsets,
+        pulse=pulse,
+        pwm=pwm,
+        align=align,
+        polarity=polarity,
+        foc=foc,
+        servo=servo,
     )
     require(not manual or kind == b"timing", "Bootstrap with the timing image")
     tool = tool_path()
@@ -482,6 +493,11 @@ def main():
         action="store_true",
         help="select the bounded three-phase current test image",
     )
+    capability.add_argument(
+        "--servo",
+        action="store_true",
+        help="select the supervised SimpleFOC bench image",
+    )
     install.add_argument(
         "--from-sha256", help="known SHA256 of the full installed 1 MiB"
     )
@@ -505,6 +521,7 @@ def main():
                 align=args.align,
                 polarity=args.polarity,
                 foc=args.foc,
+                servo=args.servo,
             )
     except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
         parser.exit(1, f"XDrive update stopped. {exc}\n")

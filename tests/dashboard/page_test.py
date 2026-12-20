@@ -53,10 +53,10 @@ class PageTest(unittest.TestCase):
     def test_home_links_to_the_tools_without_a_run(self) -> None:
         home = self.get("")
         self.assertNotIn(b"dashboard.js", home)
-        for path in ("dashboard", "parts.html", "bom", "depth", "angle"):
+        for path in ("dashboard", "parts.html", "bom", "depth", "angle", "motor"):
             self.assertIn(f'href="/{path}"'.encode(), home)
         self.assertNotIn(b"gravity", home)
-        for path in ("dashboard.js", "parts.html", "bom", "depth.js", "angle"):
+        for path in ("dashboard.js", "parts.html", "bom", "depth.js", "angle", "motor"):
             self.assertIn(b'href="/"', self.get(path))
         self.assertIn(b"<h1>Bill of materials</h1>", self.get("bom"))
         self.assertIn(b"depth.js", self.get("depth"))
@@ -73,6 +73,39 @@ class PageTest(unittest.TestCase):
         self.assertEqual(self.get(config["viewer"].lstrip("/")), b"// index.js")
         with self.assertRaises(urllib.error.HTTPError):
             self.get(config["viewer"].replace("index.js", "secrets").lstrip("/"))
+
+    def test_motor_rejects_cross_origin_and_plain_posts(self):
+        self.assertIn(b"Hold to run", self.get("motor"))
+        self.assertIn(b"/motor/session", self.get("motor.js"))
+        self.assertEqual(self.post("motor/session", b"{}")[0], 403)
+        for origin, status in [("https://example.org", 403), (self.url[:-1], 400)]:
+            req = urllib.request.Request(
+                self.url + "motor/session",
+                b"{}",
+                {"Origin": origin, "Content-Type": "application/json"},
+            )
+            with self.assertRaises(urllib.error.HTTPError) as error:
+                urllib.request.urlopen(req, timeout=3)
+            self.assertEqual(error.exception.code, status)
+
+    def test_motor_control_requires_server_local_access(self):
+        for headers in ({"Host": "the-brain"}, {"X-Forwarded-For": "192.0.2.1"}):
+            for path in ("motor", "motor/session"):
+                request = urllib.request.Request(
+                    self.url + path,
+                    None if path == "motor" else b"{}",
+                    {
+                        "Origin": self.url[:-1],
+                        "Content-Type": "application/json",
+                        **headers,
+                    },
+                )
+                with self.assertRaises(urllib.error.HTTPError) as error:
+                    urllib.request.urlopen(request, timeout=3)
+                self.assertEqual(error.exception.code, 403)
+        angle = self.get("angle")
+        self.assertIn(b"Connect server USB", angle)
+        self.assertNotIn(b"navigator.serial", angle)
 
     def test_angle_stream_is_read_only(self):
         frame = (

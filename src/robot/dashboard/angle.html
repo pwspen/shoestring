@@ -48,7 +48,6 @@
     .readout { gap:10px }
     .stats { width:100%; justify-content:space-between }
     .controls { flex:1 }
-    #source { flex:1 }
   }
 </style>
 <main>
@@ -56,10 +55,7 @@
   <header>
     <div><h1>Motor angle</h1><p>GIM8108-8 &nbsp; / &nbsp; XDrive Mini &nbsp; / &nbsp; MT6701</p></div>
     <div class="controls">
-      <select id="source" aria-label="Where is the XDrive connected?">
-        <option value="browser">Browser USB</option><option value="server">Server USB</option>
-      </select>
-      <button id="connect">Connect</button>
+      <button id="connect">Connect server USB</button>
     </div>
   </header>
   <section>
@@ -101,22 +97,11 @@
 </main>
 <script>
 const $ = id => document.getElementById(id);
-const button = $("connect"), source = $("source"), chart = document.querySelector("canvas");
-const localFile = location.protocol === "file:";
-if (localFile) {
-  document.querySelector("a").hidden = true;
-  source.options[1].disabled = true;
-} else if (!navigator.serial) {
-  source.value = "server";
+const button = $("connect"), chart = document.querySelector("canvas");
+function hint() {
+  $("message").textContent = "Connect to the XDrive plugged into the robot server.";
 }
 
-function hint() {
-  $("message").textContent = source.value === "server"
-    ? "Connect to the XDrive plugged into the robot server."
-    : navigator.serial ? "Click Connect and select the XDrive on this computer."
-    : "Browser USB needs desktop Chrome or Edge on HTTPS, localhost or a local file.";
-}
-source.onchange = hint;
 hint();
 
 const points = [];
@@ -286,8 +271,7 @@ async function connect() {
   }
   const controller = session = new AbortController();
   const signal = controller.signal;
-  let port, reader, timer;
-  source.disabled = true;
+  let reader, timer;
   button.textContent = "Disconnect";
   points.length = 0;
   draw();
@@ -297,26 +281,10 @@ async function connect() {
   }
   statusText("Connecting", "Waiting for USB access…");
   try {
-    let stream;
-    if (source.value === "server") {
-      const response = await fetch("/angle/stream", {method:"POST", signal});
-      if (!response.ok) throw new Error((await response.json()).error);
-      stream = response.body;
-    } else {
-      if (!navigator.serial) throw new Error("Open in desktop Chrome or Edge over HTTPS, localhost or from disk.");
-      button.disabled = true;
-      port = await navigator.serial.requestPort({filters:[
-        {usbVendorId:0x0483, usbProductId:0x5740},
-        {usbVendorId:0x1209, usbProductId:0x0d32}
-      ]});
-      if (port.getInfo().usbVendorId === 0x1209)
-        throw new Error("ODrive USB detected. The external MT6701 needs the encoder firmware.");
-      await port.open({baudRate:115200});
-      stream = port.readable;
-    }
-    reader = stream.getReader();
+    const response = await fetch("/angle/stream", {method:"POST", signal});
+    if (!response.ok) throw new Error((await response.json()).error);
+    reader = response.body.getReader();
     signal.addEventListener("abort", () => reader.cancel().catch(() => {}));
-    button.disabled = false;
     statusText("Waiting", "USB open. Waiting for MT6701 reports…");
     timer = setTimeout(() => {
       if (!points.length) statusText("No reports", "Check that the XDrive is running the MT6701 encoder firmware.", "warn");
@@ -333,7 +301,7 @@ async function connect() {
     }
     if (!signal.aborted) throw new Error("USB stream ended. Reconnect to resume.");
   } catch (error) {
-    if (!signal.aborted && error.name !== "NotFoundError")
+    if (!signal.aborted)
       statusText("Disconnected", error.message, "warn");
   } finally {
     clearTimeout(timer);
@@ -344,10 +312,8 @@ async function connect() {
       hint();
     }
     reader?.releaseLock();
-    if (port?.readable) await port.close().catch(() => {});
     session = null;
-    source.disabled = button.disabled = false;
-    button.textContent = "Connect";
+    button.textContent = "Connect server USB";
   }
 }
 button.onclick = connect;

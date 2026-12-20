@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Motor control · XDrive Mini</title>
+<style>
+*{box-sizing:border-box}
+:root{font:14px/1.5 system-ui,sans-serif;color:#162f43;background:#f4f7fa;--green:#096e63;--muted:#526c81;--edge:#d7e1e9}
+body{margin:0}main{width:min(1180px,94%);margin:32px auto}a{color:#37628b;text-decoration:none;font-weight:600}
+header,.row,nav,section,form,.modes,.actions,.pair,.options{display:flex;align-items:center;gap:12px}
+header,.row,nav{justify-content:space-between}header{margin:20px 0 26px;flex-wrap:wrap}
+h1,h2,p{margin:0}h1{font-size:clamp(32px,4vw,44px);letter-spacing:-.052em;line-height:1.18}
+h2{font-size:19px;letter-spacing:-.035em}p,small,summary{color:var(--muted)}small{font-size:13px}
+header p{margin-top:7px;font-size:15px}
+button,input,select{font:inherit;font-weight:550;color:inherit;border:1px solid #c9d8e4;background:white;border-radius:8px;min-width:0;height:41px;padding:0 12px}
+button,select,summary{cursor:pointer}
+button:disabled{opacity:.48;cursor:default}button:not(:disabled):hover{filter:brightness(.94)}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #62afa6;outline-offset:2px}
+button.primary{background:var(--green);color:white;border-color:transparent}
+form{flex-wrap:wrap;gap:8px}form input{width:170px}
+#state{font-weight:650;padding:5px 13px;border-radius:24px;background:#e4ebf1;color:#52687d;display:flex;align-items:center;gap:7px}
+#state:before{content:"";background:currentColor;border-radius:50%;width:8px;height:8px}
+#state[data-tone=good]{background:#d7f3e9;color:#086858}#state[data-tone=hot]{color:#9a5200;background:#ffeed4}
+#state[data-tone=bad],#stop{color:#b32832;background:#fff0f0;border-color:#edb9bc}
+section{align-items:start;gap:20px}.card{background:white;border:1px solid var(--edge);border-radius:17px;padding:24px;box-shadow:0 5px 15px #20334605}
+article{flex:1;min-width:0}aside{width:360px}
+.numbers{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:22px 0 18px}
+.numbers span,.label{font-size:11px;text-transform:uppercase;letter-spacing:.09em;font-weight:720;color:var(--muted)}
+.numbers strong{display:block;font-size:clamp(24px,3vw,36px);letter-spacing:-.05em;line-height:1.3}
+.numbers div+div{border-left:1px solid var(--edge);padding-left:22px}
+strong,input{font-variant-numeric:tabular-nums}
+select{height:34px;font-size:13px}
+canvas{display:block;width:100%;height:315px}
+.options{gap:18px;flex-wrap:wrap;margin:0 0 12px}
+.options span{display:flex;align-items:center;gap:6px;font-size:13px}
+.options span:before{content:"";width:16px;border-top:3px solid var(--line);border-radius:2px}
+.info{padding-top:16px;border-top:1px solid var(--edge);margin-top:16px;flex-wrap:wrap;color:var(--muted);font-size:13px}
+.modes{background:#edf2f6;border-radius:10px;padding:4px;gap:0;margin:16px 0}
+.modes button{background:transparent;height:34px;border:none;flex:1;padding:0 5px;color:#476278}
+.modes button[aria-pressed=true]{background:white;color:var(--green);box-shadow:0 1px 4px #132f4920}
+fieldset{border:none;padding:0;margin:0;min-width:0}
+.pair{margin-top:12px;align-items:end}.pair label{flex:1;min-width:0}
+label,summary{font-size:13px;font-weight:600}label input{display:block;margin-top:5px;width:100%;font-size:15px}
+#target{width:125px;text-align:right;font-size:18px}
+input[type=range]{width:100%;height:24px;padding:0;margin:10px 0 0;accent-color:var(--green)}
+details{margin:18px 0;border-block:1px solid var(--edge);padding:13px 0}summary{font-size:14px}
+.check{display:flex;align-items:start;gap:8px;font-weight:450;line-height:1.45}
+.check input{flex:none;margin:3px 0;width:16px;height:16px;accent-color:var(--green)}
+.actions{gap:8px;margin-top:16px}.actions button{flex:1;height:46px;padding:0 9px}
+#hold{flex:2;touch-action:none;user-select:none}#test{width:100%;margin-bottom:12px}
+#notice{margin-top:14px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+#notice.error{color:#b32832}
+footer{margin:18px 2px;color:var(--muted)}code{font-size:13px;background:#e7edf3;padding:2px 5px;border-radius:3px}
+[hidden]{display:none!important}
+@media(max-width:900px){section{flex-direction:column}.card{width:100%;padding:20px}main{margin-top:18px}canvas{height:235px}}
+@media(max-width:520px){main{width:94%}.card{padding:14px}.numbers div+div{padding-left:8px}.numbers span{font-size:10px}.numbers strong{font-size:21px}.options{gap:10px}.options span{font-size:12px}form input{width:154px}canvas{height:200px}}
+</style>
+<main>
+<nav><a href="/">← Robot arm tools</a><span id="state" role="status">Disconnected</span></nav>
+<header>
+<div><h1>Motor control</h1><p>GIM8108-8 &nbsp; / &nbsp; XDrive Mini &nbsp; / &nbsp; SimpleFOC</p></div>
+<form id="link"><input type="password" id="code" autocomplete="off" aria-label="Operator code" placeholder="Operator code" required><button class="primary" id="connect">Connect server USB</button></form>
+</header>
+<section>
+<article class="card">
+<div class="row"><h2>Live telemetry</h2><select id="window" aria-label="Time window"><option value="3">Last 3 s</option><option value="10" selected>Last 10 s</option><option value="30">Last 30 s</option></select></div>
+<div class="numbers">
+<div><span>Output · °</span><strong id="pos">—</strong></div>
+<div><span>Speed · rpm</span><strong id="speed">—</strong></div>
+<div><span>Torque · mA q</span><strong id="amps">—</strong></div>
+</div>
+<div class="options"><span style="--line:#11776a">Position · °</span><span style="--line:#376ac6">Speed · rpm</span><span style="--line:#bd5e12">q current · mA</span><span style="--line:#94a3b3">q target</span></div>
+<canvas id="chart" aria-label="Synchronized output angle, velocity and current graphs"></canvas>
+<div class="row info"><span>Bus <strong id="volts">—</strong></span><span>Rotor <strong id="rotor">—</strong></span><span>d current <strong id="direct">—</strong></span><span>Peak loop <strong id="work">—</strong></span></div>
+<div id="notice" role="status">On the server, run <code>mise run motor-key</code> and enter the one-time code above.</div>
+</article>
+<aside class="card">
+<h2>Motion command</h2>
+<fieldset id="config">
+<div class="modes"><button data-mode="0" aria-pressed="false">Torque</button><button data-mode="1" aria-pressed="true">Velocity</button><button data-mode="2" aria-pressed="false">Position</button></div>
+<div class="row"><label for="target" id="unit">Target · rpm</label><input type="number" id="target" value="0.25" step="0.01" min="-1" max="1" required></div>
+<input type="range" id="slider" aria-label="Signed target" min="-1" max="1" step="0.01" value="0.25">
+<div class="row"><small id="min">−1</small><small>0</small><small id="max">+1</small></div>
+<div class="pair"><label>Duration · ms<input id="ms" type="number" required min="100" max="5000" step="10" value="1000"></label><label>Current limit · mA<input id="ma" type="number" required min="50" max="300" step="1" value="200"></label></div>
+<details><summary>PID gains and limits</summary>
+<div class="pair"><label>Speed · rpm<input id="mrpm" type="number" required min=".1" max="1" step=".01" value="1"></label><label>Axis voltage · V<input id="mv" type="number" required min=".1" max=".48" step=".01" value=".48"></label></div>
+<div class="pair"><label>Current P<input id="cp" type="number" required min=".1" max=".8" step=".01" value=".55"></label><label>Current I<input id="ci" type="number" required min="0" max="1500" value="1150"></label></div>
+<div class="pair"><label>Velocity P<input id="vp" type="number" required min=".01" max=".5" step=".001" value=".16"></label><label>Velocity I<input id="vi" type="number" required min="0" max="2" step=".001" value=".5"></label></div>
+<div class="pair"><label>Velocity D<input id="vd" type="number" required min="0" max=".0002" step=".000001" value="0"></label><label>Position P<input id="pp" type="number" required min="1" max="15" value="8"></label></div>
+</details>
+</fieldset>
+<button id="test" disabled>Check with gates off</button>
+<label class="check"><input id="safe" type="checkbox" disabled>Secured bare motor, phases below 8.5 V to DC negative, probes removed, cutoff in reach.</label>
+<div class="actions"><button id="hold" class="primary" disabled>Hold to run</button><button id="stop" disabled>Stop</button></div>
+</aside>
+</section>
+<footer>Use only the paired bench setup and fused, current-limited 24 V supply. Keep clear. Release to stop. Use the physical cutoff for emergencies. Output angle is relative to each run and estimated from the 8:1 gearing. Torque mode commands q current.</footer>
+</main>
+<script src="/motor.js"></script>
+</html>

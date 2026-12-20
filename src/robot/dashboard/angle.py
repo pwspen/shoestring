@@ -29,7 +29,7 @@ def port() -> str:
         return candidates[0]
     if candidates:
         raise ValueError(
-            "Several STM32 boards detected. Use browser USB to select one."
+            "Several STM32 boards detected. Leave only the XDrive connected."
         )
     if any(ids == ODRIVE for _, ids in devices):
         raise ValueError(

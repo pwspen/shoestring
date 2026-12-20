@@ -13,6 +13,7 @@ frames while the page is open and `/depth/settings` changes the depth unit.
 
 import gzip
 import json
+import re
 import shutil
 import threading
 import time
@@ -27,7 +28,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import rerun
 
-from robot.dashboard import DASHBOARD_PATH, angle, bom, web_viewer
+from robot.dashboard import DASHBOARD_PATH, angle, bom, motor, web_viewer
 from robot.dashboard.live import Live
 from robot.depth import a010
 
@@ -81,6 +82,12 @@ TOOLS = {
         "depth",
         lambda: DEPTH_SHELL,
     ),
+    "/motor": Tool(
+        "Motor control",
+        "Tune SimpleFOC and run supervised current, velocity and position tests.",
+        "angle",
+        lambda: (HERE / "motor.html").read_bytes(),
+    ),
     "/angle": Tool(
         "Motor angle",
         "Track the GIM8108 rotor by hand and check the external MT6701 encoder.",
@@ -120,6 +127,7 @@ class Page:
         `depth` is the camera feed, opened while someone watches `/depth`."""
         self.live = live
         self.api = api
+        self.motor = motor.Motor()
         self.depth = depth or a010.Feed()
         self.viewer = viewer()
         self.compressed = {
@@ -139,6 +147,7 @@ class Page:
     def close(self) -> None:
         self.server.shutdown()
         self.server.server_close()
+        self.motor.close()
         self.depth.stop()
 
     def _handler(self) -> type[BaseHTTPRequestHandler]:
@@ -146,13 +155,33 @@ class Page:
         viewer_prefix = f"/web-viewer/{rerun.__version__}/"
 
         class Handler(BaseHTTPRequestHandler):
+            def _local_motor(self) -> bool:
+                return (
+                    self.client_address[0] in ("127.0.0.1", "::1")
+                    and re.fullmatch(
+                        r"(?:127[.]0[.]0[.]1|localhost|\[::1\])(?::[0-9]+)?",
+                        self.headers.get("Host", ""),
+                    )
+                    is not None
+                    and not any(
+                        name.lower().startswith(
+                            ("forwarded", "x-forwarded-", "x-real-ip")
+                        )
+                        for name in self.headers
+                    )
+                )
+
             def do_GET(self) -> None:
                 url = urlsplit(self.path)
                 if url.path == "/":
                     self._send(home(), "text/html; charset=utf-8")
+                elif url.path == "/motor" and not self._local_motor():
+                    self.send_error(
+                        403, "Motor control is available only on the server"
+                    )
                 elif tool := TOOLS.get(url.path):
                     self._send(tool.render(), "text/html; charset=utf-8")
-                elif url.path in ("/dashboard.js", "/depth.js"):
+                elif url.path in ("/dashboard.js", "/depth.js", "/motor.js"):
                     self._send((HERE / url.path[1:]).read_bytes(), TYPES[".js"])
                 elif url.path == "/config.json":
                     self._send(page.config, "application/json")
@@ -186,6 +215,9 @@ class Page:
                     self.send_error(404)
 
             def do_POST(self) -> None:
+                if self.path == "/motor/session":
+                    self._motor()
+                    return
                 if self.path == "/angle/stream":
                     self._angle()
                     return
@@ -211,6 +243,26 @@ class Page:
                     code = 502
                     data = json.dumps({"error": f"run unreachable: {error}"}).encode()
                 self._send(data, "application/json", code)
+
+            def _motor(self) -> None:
+                origin = self.headers.get("Origin")
+                host = self.headers.get("Host")
+                if (
+                    not self._local_motor()
+                    or origin not in (f"http://{host}", f"https://{host}")
+                    or self.headers.get_content_type() != "application/json"
+                ):
+                    self._json({"error": "Use the motor page on this server."}, 403)
+                    return
+                try:
+                    size = int(self.headers.get("Content-Length", "0"))
+                    if not 0 < size <= 1024:
+                        raise ValueError("Invalid request size")
+                    response = page.motor.request(json.loads(self.rfile.read(size)))
+                except (ValueError, OSError) as exc:
+                    self._json({"error": str(exc)}, 400)
+                    return
+                self._json(response)
 
             def _angle(self) -> None:
                 try:
@@ -311,6 +363,11 @@ class Page:
             def _send(self, body: bytes, content_type: str, code: int = 200) -> None:
                 self.send_response(code)
                 self.send_header("Content-Type", content_type)
+                if urlsplit(self.path).path == "/motor":
+                    self.send_header(
+                        "Content-Security-Policy",
+                        "frame-ancestors 'none'; script-src 'self'; connect-src 'self'",
+                    )
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()

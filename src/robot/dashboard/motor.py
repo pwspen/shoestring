@@ -1,0 +1,297 @@
+"""Exclusive, supervised USB session for the XDrive Mini bench controller."""
+
+import os
+import secrets
+import tempfile
+import threading
+import time
+from collections import deque
+from dataclasses import asdict, dataclass
+
+import serial
+
+from robot import xdrive
+from robot.xdrive import require
+
+KEY = xdrive.CONFIG / "motor-key"
+STATES = ("idle", "test", "offsets", "drive", "stopping", "fault")
+# Wire units are integers. The MCU enforces these bounds independently.
+BOUNDS = {
+    "mode": (0, 2),
+    "goal": (-6000, 6000),
+    "ma": (50, 300),
+    "mrpm": (100, 1000),
+    "mv": (100, 480),
+    "ms": (100, 5000),
+    "cp": (100, 800),
+    "ci": (0, 1500),
+    "vp": (10, 500),
+    "vi": (0, 2000),
+    "vd": (0, 200),
+    "pp": (1, 15),
+}
+
+
+def issue():
+    xdrive.paired().node(xdrive.CDC)
+    code = secrets.token_urlsafe(16)
+    with tempfile.NamedTemporaryFile(dir=KEY.parent, mode="w", delete=False) as f:
+        f.write(code)
+    os.replace(f.name, KEY)
+    print("Motor operator code, valid for five minutes and one connection")
+    print(code)
+
+
+def claim(code):
+    try:
+        with KEY.open() as f:
+            info = os.fstat(f.fileno())
+            require(
+                isinstance(code, str)
+                and code.isascii()
+                and 0 <= time.time() - info.st_mtime < 300
+                and secrets.compare_digest(code, f.read()),
+                "Incorrect or expired code",
+            )
+            require(os.path.samestat(info, KEY.stat()), "Code replaced")
+            KEY.unlink()
+    except FileNotFoundError as exc:
+        raise ValueError(
+            "Run mise run motor-key on the server for a new code."
+        ) from exc
+
+
+@dataclass(frozen=True)
+class Sample:
+    tick: int
+    state: str
+    ready: int
+    checked: int
+    rotor: int
+    position: int
+    speed: int
+    q: int
+    d: int
+    target: int
+    bus: int
+    work: int
+    run: int
+    fault: str
+
+    @classmethod
+    def parse(cls, line):
+        tag, tick, state, *values, reason = line.decode("ascii").split()
+        require(
+            tag == "SERVO1" and len(values) == 11 and 0 <= int(state) < len(STATES),
+            "Invalid servo report",
+        )
+        s = cls(int(tick), STATES[int(state)], *map(int, values), reason)
+        require(
+            0 <= s.tick < 2**32
+            and 0 <= s.run < 2**32
+            and 0 <= s.rotor < 16384
+            and s.ready in (0, 1)
+            and s.checked in (0, 1)
+            and (
+                s.state == "fault"
+                or (s.fault == "OK" and 1372 <= s.bus <= 1698 and 0 < s.work < 7728)
+            ),
+            "Invalid servo feedback",
+        )
+        return s
+
+
+def settings(values):
+    require(
+        isinstance(values, dict) and values.keys() == BOUNDS.keys(),
+        "Missing motor settings",
+    )
+    for name, (low, high) in BOUNDS.items():
+        v = values[name]
+        require(
+            type(v) is int and low <= v <= high, f"Outside allowed range for {name}"
+        )
+    limit = (values["ma"], values["mrpm"], 6000)[values["mode"]]
+    require(abs(values["goal"]) <= limit, "Target exceeds the selected limit")
+    return " ".join(str(values[k]) for k in BOUNDS)
+
+
+def connect():
+    board = xdrive.paired()
+    port = serial.Serial(
+        str(board.node(xdrive.CDC)),
+        115200,
+        timeout=0.08,
+        write_timeout=0.03,
+        exclusive=True,
+    )
+    try:
+        require(
+            os.path.samestat(os.fstat(port.fileno()), board.node(xdrive.CDC).stat()),
+            "USB changed",
+        )
+        port.reset_input_buffer()
+        return port
+    except Exception:
+        port.close()
+        raise
+
+
+class Motor:
+    """A browser must echo a recent device tick. Polling never feeds the watchdog."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.port = None
+        self.token = None
+        self.error = "Connect to the paired controller."
+        self.samples = deque(maxlen=20)
+        self.run = None
+
+    def _close(self, reason):
+        port, self.port = self.port, None
+        self.error = reason
+        self.run = None
+        if port:
+            try:
+                if self.samples and self.samples[-1].state in (
+                    "drive",
+                    "offsets",
+                    "test",
+                ):
+                    port.write(b"STOP\n")
+            finally:
+                port.close()
+
+    def close(self):
+        with self.lock:
+            self._close("Disconnected")
+
+    def _reader(self, port):
+        marker = False
+        try:
+            while True:
+                line = port.read_until(size=200)
+                now = time.monotonic()
+                with self.lock:
+                    if self.port is not port:
+                        return
+                    require(now - self.last_request < 2, "Browser disconnected")
+                    require(
+                        now - self.received < (0.25 if self.samples else 1.2),
+                        "Missing servo telemetry. Check firmware and USB.",
+                    )
+                    if line.startswith(xdrive.MARKER):
+                        require(
+                            line.strip() == xdrive.MARKER + b"servo",
+                            "Install the servo image before connecting.",
+                        )
+                        marker = True
+                    if not line.startswith(b"SERVO1 "):
+                        continue
+                    sample = Sample.parse(line)
+                    if not self.samples:
+                        if not marker:
+                            continue
+                        require(sample.state in ("idle", "fault"), "Controller is busy")
+                    elif sample.state != "fault":
+                        require(
+                            0 < (sample.tick - self.samples[-1].tick) % 2**32 <= 4000,
+                            "Controller reset or stalled",
+                        )
+                    if (
+                        sample.state in ("idle", "fault", "stopping")
+                        and sample.run == self.run
+                    ):
+                        self.run = None
+                    self.samples.append(sample)
+                    self.received = now
+        except (OSError, ValueError, TypeError) as exc:
+            with self.lock:
+                if self.port is port:
+                    self._close(str(exc))
+
+    def request(self, data):
+        require(isinstance(data, dict), "Expected motor request")
+        with self.lock:
+            action = data.get("action")
+            if action == "connect":
+                require(self.port is None, "Motor already in use")
+                claim(data.get("code"))
+                self.port = connect()
+                self.token = secrets.token_urlsafe(24)
+                self.samples.clear()
+                self.seq = 0
+                self.run = None
+                self.last_request = self.received = time.monotonic()
+                threading.Thread(
+                    target=self._reader, args=(self.port,), daemon=True
+                ).start()
+                return {"token": self.token}
+            require(
+                self.token and data.get("token") == self.token, "Invalid motor session"
+            )
+            require(self.port is not None, self.error)
+            seq = data.get("seq")
+            require(type(seq) is int and seq > self.seq, "Superseded request")
+            self.seq = seq
+            self.last_request = time.monotonic()
+            if action == "disconnect":
+                self._close("Disconnected")
+                return {}
+            try:
+                if action != "poll":
+                    command = self._command(action, data)
+                    if command:
+                        packet = (command + "\n").encode("ascii")
+                        require(
+                            self.port.write(packet) == len(packet),
+                            "Incomplete USB command",
+                        )
+            except (OSError, ValueError):
+                self._close("Motor session stopped")
+                raise
+            return {"samples": [asdict(s) for s in self.samples]}
+
+    def _command(self, action, data):
+        if action == "stop":
+            self.run = None
+            return "STOP"
+        require(
+            self.samples and time.monotonic() - self.received < 0.09,
+            "No fresh telemetry",
+        )
+        s = self.samples[-1]
+        stamp = data.get("tick")
+        require(
+            type(stamp) is int
+            and any(v.tick == stamp for v in self.samples)
+            and (s.tick - stamp) % 2**32 <= 1600,
+            "Stale browser command",
+        )
+        if action == "keep":
+            if self.run is None:
+                return None
+            require(
+                s.run == self.run and s.state in ("drive", "offsets"),
+                "Run was not acknowledged",
+            )
+            return f"KEEP {stamp} {self.run}"
+        require(
+            s.ready and s.state == "idle" and self.run is None,
+            "Wait for a stationary shaft",
+        )
+        if action == "test":
+            return f"TEST SERVO {stamp}"
+        require(
+            action == "start" and s.checked and data.get("secured") is True,
+            "Complete the setup and gate-off check",
+        )
+        require(23 <= s.bus * 3.3 * 19 / 4095 <= 25, "Expected 24 V supply")
+        config = settings(data.get("settings"))
+        self.run = stamp
+        return f"RUN SERVO {stamp} {config}"
+
+
+if __name__ == "__main__":
+    issue()

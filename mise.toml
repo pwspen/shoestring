@@ -137,3 +137,7 @@ env = { PYTHONPATH = "src" }
 description = "Estimate electrical zero from a saved XDrive hand-turn trace"
 run = "python -m robot.xdrive_alignment"
 env = { PYTHONPATH = "src" }
+
+[tasks.motor-key]
+description = "Issue a single-use operator code for the paired bench motor"
+run = "uv run --frozen python -m robot.dashboard.motor"

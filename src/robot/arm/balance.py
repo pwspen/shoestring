@@ -1,4 +1,4 @@
-"""Two independently adjustable spring routes in the turret's XZ plane.
+"""Two fixed or independently adjustable spring routes in the turret's XZ plane.
 
 Coordinates are relative to the shoulder. The slide carries the front
 pulley. A fixed rear pulley turns the cable down to a plate-mounted spring.
@@ -44,6 +44,10 @@ class Slide:
     _previous_effort: float = 0.0
 
     @property
+    def fixed(self) -> bool:
+        return self.limits[0] == self.limits[1]
+
+    @property
     def speed(self) -> float:
         return (
             self.drive.lead * min(self.frame.rpm, self.drive.torque_curve[-1][0]) / 60
@@ -56,6 +60,8 @@ class Slide:
 
     def trim(self, dt: float, angle: float, speed: float, effort: float) -> None:
         """Replace sustained motor effort in the positive elevation convention."""
+        if self.fixed:
+            return
         b = self.frame
         reversed_load = effort * self._previous_effort < 0
         self._previous_effort = effort
@@ -150,8 +156,16 @@ class Slide:
         fx, fz = -tension * math.sin(beta), tension * math.cos(beta)
         # Only the two strands at the front sheave pull on the carriage.
         # The rising strand to the fixed return helps support the load.
-        thrust = fz - tension * math.cos(alpha) + b.carriage_mass * 9.81
-        torque = thrust * self.drive.lead / (math.tau * self.drive.efficiency)
+        thrust = (
+            fz
+            - tension * math.cos(alpha)
+            + (0 if self.fixed else b.carriage_mass * 9.81)
+        )
+        torque = (
+            0.0
+            if self.fixed
+            else thrust * self.drive.lead / (math.tau * self.drive.efficiency)
+        )
         return Pull(
             x,
             z,
@@ -171,9 +185,13 @@ def slides(arm: Arm) -> tuple[Slide, Slide]:
     b, g = arm.balance, arm.arm
 
     def make(s: Spring, radius: float, phase: float) -> Slide:
-        low = max(mount.travel[0], s.minimum)
-        high = min(mount.travel[1], s.maximum)
-        if not radius + b.pulley < low <= g.post <= high or low == high:
+        fixed = arm.split.enabled
+        low, high = s.minimum, s.maximum
+        if not fixed:
+            low = max(mount.travel[0], low)
+            high = min(mount.travel[1], high)
+        post = s.minimum if fixed else g.post
+        if not radius + b.pulley < low <= post <= high or (low == high) != fixed:
             raise SpecError("balance datum or pulley outside usable travel")
         if (
             min(
@@ -193,7 +211,7 @@ def slides(arm: Arm) -> tuple[Slide, Slide]:
         ):
             raise SpecError("invalid balance drive or spring")
         slide = Slide(
-            s, b, drive, radius, phase, mount.spring_bottom, (low, high), g.post, g.post
+            s, b, drive, radius, phase, mount.spring_bottom, (low, high), post, post
         )
         # The incoming tangent is steepest at the common tangent to the
         # orbit and front pulley. Check that the line still wraps there.

@@ -761,7 +761,25 @@ class Capstan:
 
 
 @dataclass(frozen=True)
+class Counterweight:
+    lane: float
+    width: float
+    radius: float
+    rim: float
+    journal: float
+    bore: float
+    eye_lane: float
+    flange: str
+    lift_eye: float
+    elbow_eye: float
+    phase: float
+    posts: tuple[float, float]
+    cables: tuple[float, float]
+
+
+@dataclass(frozen=True)
 class Split:
+    counterweight: Counterweight
     height: float
     range: tuple[float, float]
     command: tuple[float, float]

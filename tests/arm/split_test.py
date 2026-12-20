@@ -4,8 +4,10 @@ import math
 import unittest
 from dataclasses import replace
 
-from robot.arm import cad, parts, spec, stops, tripod
-from robot.arm.split import bank, check, drive, layout, payload, wrist
+import numpy as np
+
+from robot.arm import balance, cad, parts, spec, stops, tripod
+from robot.arm.split import bank, check, drive, holding, layout, payload, wrist
 
 
 class SplitTest(unittest.TestCase):
@@ -17,7 +19,13 @@ class SplitTest(unittest.TestCase):
         b, _ = tripod.assembly(self.arm)
         names = {part.name for group in b.values() for part in group}
         self.assertNotIn("elbow_axle", names)
-        self.assertFalse(any("belt" in n or "idler" in n.lower() for n in names))
+        self.assertEqual(
+            {n for n in names if "belt" in n or "idler" in n.lower()},
+            {"reference_belt1", "reference_belt-1"},
+        )
+        self.assertFalse(
+            any(n.endswith(("_stepper", "_tr8", "_slider")) for n in names)
+        )
         for part in (
             "trunnion1",
             "trunnion-1",
@@ -93,6 +101,50 @@ class SplitTest(unittest.TestCase):
                 profile.windows, stations + base.compact.bolts, strict=True
             ):
                 self.assertAlmostEqual(slot.centroid[0], x + shift)
+
+    def test_fixed_spring_ranges(self):
+        for spring, low, high in balance.stock_ranges(self.arm):
+            self.assertEqual(spring.minimum, spring.maximum)
+            stock = spring.stock
+            self.assertGreater(low.length, stock.free + stock.free_tolerance)
+            self.assertLess(high.length, stock.max_length)
+            self.assertLess(stock.high_pull(high.length), stock.max_load)
+        items = parts.items(self.arm)
+        for spring in (self.arm.balance.lift, self.arm.balance.crank):
+            self.assertIn(spring.part, str(items))
+        self.assertNotIn("stepper", str(items))
+
+    def test_drive_grid_against_independent_body_sums(self):
+        lift, fold, valid = holding.grid(self.arm)
+        self.assertEqual((fold.min(), fold.max()), self.arm.split.range)
+        self.assertFalse(valid[-1, 0])
+        self.assertTrue(valid[-1, -1])
+        samples = {
+            (a, b): check.measures(self.arm, a, b)
+            for a, b in ((-20, 70), (104, 161), (48, 32))
+        }
+        for kg, peak in ((0, 2.42), (0.25, 5.82)):
+            effort, reach = holding.loads(self.arm, lift, fold, kg)
+            self.assertAlmostEqual(abs(effort[valid]).sum(axis=1).max(), peak, places=2)
+            for (a, b), measured in samples.items():
+                i = (lift == a) & (fold == b)
+                self.assertAlmostEqual(
+                    reach[i].item(), np.linalg.norm(measured["pinch"][0])
+                )
+                for j, name in enumerate(("lift_hold", "elbow_hold")):
+                    # Sum the signed joint moments before taking drive magnitudes.
+                    u, v, _ = (1 - kg) * measured["joint_hold"][0] + kg * measured[
+                        "joint_hold"
+                    ][1]
+                    x, y = balance.slides(self.arm)
+                    spring = y.pull(math.radians(a - b)).torque
+                    expected = (
+                        u + v / 2 - x.pull(math.radians(a)).torque - spring / 2,
+                        -v - spring,
+                    )
+                    self.assertAlmostEqual(effort[i, j].item(), expected[j])
+                    if not kg:
+                        self.assertAlmostEqual(abs(expected[j]), measured[name][0])
 
     def test_captive_bank(self):
         a = self.arm

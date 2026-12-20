@@ -162,10 +162,12 @@ def assistance(slides: tuple[balance.Slide, balance.Slide], lift, fold) -> np.nd
     for i, (slide, angle) in enumerate(
         zip(slides, (angles[0], angles[0] - angles[1]), strict=True), 1
     ):
-        if i == 2:
-            continue  # The crank spring lost its attachment.
-        values = (slide.pull(q).torque for q in np.ravel(angle))
-        result[..., i] = np.fromiter(values, float).reshape(angle.shape)
+        if i == 2 and not slide.fixed:
+            continue  # Standard has no forearm takeoff.
+        samples, indices = np.unique(angle, return_inverse=True)
+        values = np.array([slide.pull(q).torque for q in samples])
+        result[..., i] = values[indices].reshape(angle.shape)
+    result[..., 1] += 0.5 * result[..., 2]
     return result
 
 

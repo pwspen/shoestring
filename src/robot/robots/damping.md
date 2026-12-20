@@ -35,7 +35,10 @@ For measured motor angles q and limited targets r, the torque request is
 The same center-of-mass Jacobians used for inertia give the gravity hold
 torque by summing −Jᵀmg in motor coordinates every 10 ms. This follows
 the three-finger pose, actuator bank and configured payload. Spring
-assistance uses the lift guide only. The old crank guide is parked.
+assistance on the [split arm](../../../hardware/split.md#fixed-gravity-springs)
+subtracts lift plus half the forearm assistance from lift demand and adds
+forearm assistance to the positive-fold motor request. Standard parks the
+crank guide and uses lift alone.
 Gravity compensation stays active when motion samples expire.
 See [balance](../../../hardware/balance.md#automatic-adjustment-in-the-simulator).
 

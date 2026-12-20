@@ -236,7 +236,11 @@ def assembly(arm: Arm, *, three_finger=False):
     # Replace the simulator's inertia proxies with the zero-pose envelopes.
     bodies["turret"] = [
         s for s in bodies["turret"] if not s.name.endswith(("_slider", "_eye"))
-    ] + hubs.datum_hardware(arm)
+    ] + [
+        s
+        for s in hubs.datum_hardware(arm)
+        if not arm.split.enabled or s.name.endswith("_spring")
+    ]
     return {BASE: hubs.stationary(arm)} | bodies, hinges
 
 
@@ -633,7 +637,10 @@ def bom(arm: Arm) -> str:
         "|---|---|---|---|---|---|---|",
     ]
     for spring, low, high in balance.stock_ranges(arm):
-        if not arm.linkage_reference and spring == arm.balance.crank:
+        if (
+            not (arm.linkage_reference or arm.split.enabled)
+            and spring == arm.balance.crank
+        ):
             continue
         stock = spring.stock
         corner = stock.high_pull(high.length)

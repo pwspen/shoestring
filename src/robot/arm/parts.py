@@ -122,9 +122,10 @@ def solids(arm: Arm, link: Link, *, mounted: bool = False) -> list[Solid | BankP
         elif name == "elbow_hub":
             out.extend(hubs.capstan_drum(arm, -1))
     if arm.split.enabled:
-        from robot.arm.split import elbow
+        from robot.arm.split import elbow, takeoff
 
         out = elbow.install(arm, name, out)
+        out.extend(takeoff.solids(arm, name))
     elif name == "forearm" and arm.bank.enabled:
         out.extend(arm.bank_model.components)
     return out
@@ -443,7 +444,8 @@ def sheets(arm: Arm) -> dict[str, tuple[int, "hubs.Sheet"]]:
     """Every sheet part the assembly uses, by name, with how many."""
     bodies, _ = assembly(arm, closed=True, mounted=True)
     bodies[WORLD] = hubs.stationary(arm)
-    bodies["turret"].extend(hubs.datum_hardware(arm))
+    if not arm.split.enabled:
+        bodies["turret"].extend(hubs.datum_hardware(arm))
     out: dict[str, tuple[int, hubs.Sheet]] = {}
     for solids_ in bodies.values():
         for s in solids_:

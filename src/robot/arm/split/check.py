@@ -82,6 +82,8 @@ def measures(arm, lift=18, fold=18, pitch=0):
     # Include a zero pan moment for the shared drive transform.
     drives = metrics.drives(np.column_stack((np.zeros(2), hold)))[:, 1:3]
     return {
+        "joint_hold": hold,
+        "pinch": lever,
         "mass": total,
         "lift_hold": np.abs(drives[:, 0] - assist[1]),
         "elbow_hold": np.abs(drives[:, 1] - assist[2]),
@@ -214,6 +216,57 @@ def clearance(arm):
 
     plates = [p for p in slides if p[0].endswith("_bulkhead")]
     tube = [p for p in fore if p[0] == "tube"]
+    belt = [p for p in fixed if p[0].startswith("reference_")]
+    posts = [
+        p
+        for p in turret
+        if p[0].endswith(("_fixed_post", "_axle", "_pulley", "_return"))
+    ]
+    lift, elbow = balance.slides(arm)
+    for angle in np.arange(arm.joints[1].range[0], arm.joints[1].range[1] + 1):
+        origin, rotation = frames(arm, hinges, angle)["upper_arm"]
+        upper = transform(solids["upper_arm"], (origin, rotation))
+        update("Upper arm to fixed balance hardware", gap(upper, posts))
+        update(
+            "Reference drive to turret",
+            gap([p for p in upper if p[0].startswith("reference_")], turret),
+        )
+        p = lift.pull(math.radians(angle))
+        b = arm.balance
+        line = strand(
+            [
+                [p.x, b.lift.lane, p.z],
+                [
+                    b.pulley * (math.cos(p.tangent) - 1),
+                    b.lift.lane,
+                    lift.height + b.pulley * math.sin(p.tangent),
+                ],
+            ],
+            b.cable_radius,
+        )
+        update(
+            "Lift line to upper arm outside eye",
+            gap(upper, [("lift cable", line.translate(origin))]),
+        )
+    # At the spacer lane the incoming elbow cable is closest to the axis
+    # at the low stop. Bound all spacer clockings by their swept radius.
+    spacer = next(p for p in bodies["upper_arm"] if p.name == "drive_spacer0")
+    radius = math.hypot(spacer.at[0], spacer.at[2]) + spacer.size[0]
+    for angle in np.arange(
+        arm.drive.crank_min, arm.joints[1].range[1] - s.range[0] + 1
+    ):
+        p = elbow.pull(math.radians(angle))
+        point = np.array([p.x, p.z])
+        direction = np.array([-math.sin(p.tangent), math.cos(p.tangent)])
+        closest = point + max(0, -point @ direction) * direction
+        update(
+            "Elbow line to lift spacer sweep",
+            (
+                np.linalg.norm(closest) - radius - arm.balance.cable_radius,
+                "elbow cable",
+                "spacers",
+            ),
+        )
     # Combining both limits tests mixed strokes as well as equal strokes.
     stations = []
     for i in range(arm.bank.count):
@@ -287,6 +340,17 @@ def clearance(arm):
             "Fork plates to upper clamp", gap(transform(ears, pose["elbow_hub"]), clamp)
         )
         update("Forearm to upper arm", gap(moving, upper_clear))
+        update("Reference belt to forearm", gap(moving, belt))
+        update(
+            "Reference belt to fork",
+            gap(
+                transform(
+                    [p for p in fork if not p[0].startswith("reference_")],
+                    pose["elbow_hub"],
+                ),
+                belt,
+            ),
+        )
         update(
             "Roll drive and strike to upper arm",
             gap(transform(new_fork, pose["elbow_hub"]), upper_clear),

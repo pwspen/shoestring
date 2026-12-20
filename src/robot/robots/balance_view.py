@@ -5,7 +5,7 @@ import math
 import numpy as np
 import rerun as rr
 
-from robot.arm import hubs
+from robot.arm import catalog, hubs
 from robot.arm.balance import Slide
 from robot.arm.spec import Arm
 
@@ -38,8 +38,9 @@ def draw(arm: Arm, slides: tuple[Slide, Slide], angles: tuple[float, float]) -> 
         guide = slide.drive.guide_width
         nut = -b.rear
         beam = hubs.carriage(arm, y, h)
-        boxes.extend([beam.centre, (nut, y, h)])
-        sizes.extend([beam.size, (guide, guide, slide.drive.nut_length)])
+        if not arm.split.enabled:
+            boxes.extend([beam.centre, (nut, y, h)])
+            sizes.extend([beam.size, (guide, guide, slide.drive.nut_length)])
 
         eye = (p.x, y, pivot + p.z)
         foot = pivot + slide.bottom
@@ -53,6 +54,9 @@ def draw(arm: Arm, slides: tuple[Slide, Slide], angles: tuple[float, float]) -> 
             )
         )
         seat = arm.tube.outer / 2 if slide is slides[0] else -arm.drive.bridge / 2
+        if arm.split.enabled and slide is slides[1]:
+            c = arm.split.counterweight
+            seat = c.lane + c.width / 2 + catalog.load().sheets[c.flange].thickness
         # Offset the fork cheeks to clear the vertical strand at the return.
         cheek = beam.centre[1]
         strips.extend(
@@ -77,8 +81,9 @@ def draw(arm: Arm, slides: tuple[Slide, Slide], angles: tuple[float, float]) -> 
         )
         colors.extend([tendon, color] + [(122, 138, 155)] * 4)
         radii.extend([b.cable_radius] * 2 + [b.cable_radius * 2] * 4)
-    rr.log(
-        root + "/guides",
-        rr.Boxes3D(centers=boxes, sizes=sizes, colors=[(135, 148, 166)]),
-    )
+    if boxes:
+        rr.log(
+            root + "/guides",
+            rr.Boxes3D(centers=boxes, sizes=sizes, colors=[(135, 148, 166)]),
+        )
     rr.log(root + "/springs", rr.LineStrips3D(strips, colors=colors, radii=radii))

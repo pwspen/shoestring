@@ -2571,7 +2571,7 @@ def balance_mount(arm: Arm) -> BalanceMount:
         outline,
         holes=(base.holes if arm.linkage_reference else base.holes[:-4])
         + deck_holes(arm)
-        + feet
+        + (() if arm.split.enabled else feet)
         + tuple(
             Hole((-b.spring_back, lane), m3.clearance, note="fixed spring eye")
             for lane in lanes
@@ -2579,7 +2579,7 @@ def balance_mount(arm: Arm) -> BalanceMount:
     )
     bottom = L.base_z + h - arm.arm.shoulder_height
     reserve = drive.nut_length / 2 + drive.end_allowance
-    if not 2 * reserve < b.screw_length <= drive.length:
+    if not arm.split.enabled and not 2 * reserve < b.screw_length <= drive.length:
         raise SpecError("balance screw outside usable stock")
     travel = bottom + reserve, bottom + b.screw_length - reserve
     return BalanceMount(
@@ -2601,6 +2601,23 @@ def balance_solids(arm: Arm, mount: BalanceMount) -> list[Solid]:
         h = d.motor[2]
         centre = z + h + d.length / 2
         guide = d.guide_width
+        out.append(
+            # Lump the spring at its fixed foot for the pan inertia.
+            with_mass(
+                Solid(
+                    name + "_eye",
+                    "cylinder",
+                    (cat.load().bolts["m3"].diameter / 2, b.eye_height, 0),
+                    (-b.spring_back, y, z + b.eye_height / 2),
+                    "z",
+                    "steel",
+                    1,
+                ),
+                spring.stock.mass,
+            )
+        )
+        if arm.split.enabled:
+            continue
         out.extend(
             [
                 with_mass(
@@ -2636,19 +2653,6 @@ def balance_solids(arm: Arm, mount: BalanceMount) -> list[Solid]:
                     ),
                     d.guide_mass,
                 ),
-                # Lump the spring at its fixed foot for the pan inertia.
-                with_mass(
-                    Solid(
-                        name + "_eye",
-                        "cylinder",
-                        (cat.load().bolts["m3"].diameter / 2, b.eye_height, 0),
-                        (-b.spring_back, y, z + b.eye_height / 2),
-                        "z",
-                        "steel",
-                        1,
-                    ),
-                    spring.stock.mass,
-                ),
                 # At the guide, inside the rail. Only the mass matters here.
                 lump(
                     name + "_slider",
@@ -2658,6 +2662,10 @@ def balance_solids(arm: Arm, mount: BalanceMount) -> list[Solid]:
                     guide,
                 ),
             ]
+        )
+    if arm.split.enabled:
+        out.extend(
+            part for part in datum_hardware(arm) if not part.name.endswith("_spring")
         )
     # Common transverse support through the two cheeks, with independent
     # sheaves on either side. Guide brackets land on the other two ties.
@@ -2672,12 +2680,17 @@ def balance_solids(arm: Arm, mount: BalanceMount) -> list[Solid]:
             - b.crank.lane
             + (b.beam_width if name == "return" else -d.guide_width)
         )
+        middle = (b.lift.lane + b.crank.lane) / 2
+        if arm.split.enabled:
+            start = -cat.load().sheets[arm.arm.web_sheet].thickness
+            span = b.crank.lane + b.beam_width / 2 - start
+            middle = start + span / 2
         out.append(
             Solid(
                 name + "_axle",
                 "cylinder",
                 (bolt.diameter / 2, span, 0),
-                (x, (b.lift.lane + b.crank.lane) / 2, arm.arm.shoulder_height + height),
+                (x, middle, arm.arm.shoulder_height + height),
                 "y",
                 "steel",
                 _density(arm, "steel"),
@@ -2899,55 +2912,80 @@ def balance_items(arm: Arm) -> list[Item]:
     d, m3, m4 = c.adjuster, c.bolts["m3"], c.bolts["m4"]
     angle = c.sheets[arm.frame.angle_sheet].thickness
     web = c.sheets[arm.arm.web_sheet].thickness
-    foot = cat.pick(m3.lengths, L.t + 0.6 * d.flange_depth)
-    if foot >= L.t + d.flange_depth:
-        raise SpecError("stepper foot screws bottom out in the flange")
-    out = [
-        Item(
-            f"TR8×8 × {b.screw_length * 1000:g} mm with stepper, thrust bearing, nut and positive lock",
-            2,
-            "slides",
-        ),
-        Item(
-            f"{d.guide_width * 1000:g} mm guide × {(b.screw_length + d.motor[2]) * 1000:g} mm with carriage",
-            2,
-            "slides",
-        ),
-        Item(f"Ø{b.pulley * 2000:g} pitch pulley", 4, "return and slides"),
-        bolt_item("m3", foot, 8, "deck stepper feet, verify flange thread depth"),
-        Fastener(
-            "M3 low head TBD", 8, "moving cheeks, verify rear clearance", pending=True
-        ),
-        Fastener("M3 clevis with cable end", 4, "spring anchors"),
-        Fastener(
-            "Adjustable line termination HOLD",
-            2,
-            "allow measured spring trim and extra line for terminations",
-        ),
-        Fastener(
-            "M4 axle, nuts and spacing sleeves HOLD",
-            3,
-            "web guide ties and shared return, await the guide brackets",
-            pending=True,
-        ),
-        Fastener("M3 washer", round(6 * b.washer / m3.washer[1]), "deck"),
-    ]
+    if arm.split.enabled:
+        out = [
+            Item(f"Ø{b.pulley * 2000:g} pitch pulley", 4, "fixed guides and returns"),
+            Item(
+                "Equal timing pulleys and open belt HOLD",
+                1,
+                "elbow hub to shoulder follower, verify journal and tension",
+            ),
+            Fastener(
+                "M4 fixed axles and sleeves HOLD",
+                5,
+                "two posts, two web ties and return",
+            ),
+            Fastener("M3 clevis with cable end", 4, "spring anchors"),
+            Fastener("Adjustable line termination HOLD", 2, "trim to measured spring"),
+            Fastener("M3 washer", round(6 * b.washer / m3.washer[1]), "deck"),
+        ]
+    else:
+        foot = cat.pick(m3.lengths, L.t + 0.6 * d.flange_depth)
+        if foot >= L.t + d.flange_depth:
+            raise SpecError("stepper foot screws bottom out in the flange")
+        out = [
+            Item(
+                f"TR8×8 × {b.screw_length * 1000:g} mm with stepper, thrust bearing, nut and positive lock",
+                2,
+                "slides",
+            ),
+            Item(
+                f"{d.guide_width * 1000:g} mm guide × {(b.screw_length + d.motor[2]) * 1000:g} mm with carriage",
+                2,
+                "slides",
+            ),
+            Item(f"Ø{b.pulley * 2000:g} pitch pulley", 4, "return and slides"),
+            bolt_item("m3", foot, 8, "deck stepper feet, verify flange thread depth"),
+            Fastener(
+                "M3 low head TBD",
+                8,
+                "moving cheeks, verify rear clearance",
+                pending=True,
+            ),
+            Fastener("M3 clevis with cable end", 4, "spring anchors"),
+            Fastener(
+                "Adjustable line termination HOLD",
+                2,
+                "allow measured spring trim and extra line for terminations",
+            ),
+            Fastener(
+                "M4 axle, nuts and spacing sleeves HOLD",
+                3,
+                "web guide ties and shared return, await the guide brackets",
+                pending=True,
+            ),
+            Fastener("M3 washer", round(6 * b.washer / m3.washer[1]), "deck"),
+        ]
     # Through-bolts with a nyloc and at least one pitch proud of it. The
     # rear angle feet hang under the deck, so their tips sweep over the
     # ground plate with the pan.
-    for stack, qty, where in (
+    stacks = [
         (angle + L.t, 2, "rear angle feet"),
         (angle + L.tb + L.t, 2, "brace angle feet through the U floor"),
         (2 * (angle + web), 2, "web ties between the angle rises"),
-        (angle + d.guide_width, 2, "moving sheave axles HOLD, check the cantilever"),
-    ):
+    ]
+    if not arm.split.enabled:
+        stacks.append(
+            (angle + d.guide_width, 2, "moving sheave axles HOLD, check the cantilever")
+        )
+    for stack, qty, where in stacks:
         length = cat.pick(m4.lengths, stack + m4.nyloc + m4.pitch)
         if length - stack >= L.base_z - L.t:
             raise SpecError("balance frame bolt reaches the ground plate")
         out.append(bolt_item("m4", length, qty, where))
         out.append(Fastener("nut m4 nyloc", qty, where))
     for name, p in (("lift", b.lift), ("crank", b.crank)):
-        if name == "crank" and not arm.linkage_reference:
+        if name == "crank" and not (arm.linkage_reference or arm.split.enabled):
             continue
         out.extend(
             [
@@ -2972,6 +3010,26 @@ def carriage(arm: Arm, lane: float, height: float) -> Placed:
     guide = -b.rear - b.guide_offset
     stock = arm.frame.angle_sheet
     thickness = c.sheets[stock].thickness
+    if arm.split.enabled:
+        lift = lane == b.lift.lane
+        holes = tuple(
+            Hole((guide, h + arm.arm.shoulder_height - height), c.bolts["m4"].clearance)
+            for h in b.rail_ties
+        )
+        holes += (Hole((-b.pulley, 0), c.bolts["m4"].clearance),)
+        outline, corners = wrap(holes, arm.arm.edge)
+        plate = Sheet(
+            "fixed_lift" if lift else "fixed_elbow",
+            stock,
+            thickness,
+            _density(arm, "aluminium"),
+            outline,
+            holes=holes,
+            corners=corners,
+        )
+        return Placed(
+            plate, "XZ", lane - c.adjuster.guide_width / 2 - thickness, (0, height)
+        )
     pitch = c.adjuster.mount_spacing
     holes = tuple(
         Hole((x + dx, 0), c.bolts["m3"].clearance, note="carrier")
@@ -3030,27 +3088,32 @@ def datum_hardware(arm: Arm) -> list[Solid]:
             "aluminium",
             _density(arm, "aluminium"),
         )
-        nut = Solid(
-            name + "_nut",
-            "tube",
-            (
-                slide.drive.guide_width / 2,
-                slide.drive.diameter / 2,
-                slide.drive.nut_length,
-            ),
-            (-b.rear, y, h),
-            "z",
-            "steel",
-            1,
-        )
-        out.extend(
-            [
-                beam,
-                pulley,
-                axle,
-                with_mass(nut, b.carriage_mass - pulley.mass - axle.mass - beam.mass),
-            ]
-        )
+        if arm.split.enabled:
+            out.extend([replace(beam, name=name + "_fixed_post"), pulley, axle])
+        else:
+            nut = Solid(
+                name + "_nut",
+                "tube",
+                (
+                    slide.drive.guide_width / 2,
+                    slide.drive.diameter / 2,
+                    slide.drive.nut_length,
+                ),
+                (-b.rear, y, h),
+                "z",
+                "steel",
+                1,
+            )
+            out.extend(
+                [
+                    beam,
+                    pulley,
+                    axle,
+                    with_mass(
+                        nut, b.carriage_mass - pulley.mass - axle.mass - beam.mass
+                    ),
+                ]
+            )
         length = slide.pull(0).length
         spring = Solid(
             name + "_spring",

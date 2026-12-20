@@ -120,10 +120,10 @@ class MotionTest(unittest.TestCase):
             (bus.lift_slide, bus.crank_slide), bus._angles(q), strict=True
         ):
             slide.advance(0.25, angle)
-            self.assertLess(slide.height, slide.target)
+            self.assertEqual(slide.height < slide.target, not bus.arm.split.enabled)
         moved = bus.scalars()
         expected = [0, moved["residual_Nm/lift"], -moved["residual_Nm/crank"]]
-        self.assertFalse(np.allclose(residual, expected))
+        self.assertEqual(np.allclose(residual, expected), bus.arm.split.enabled)
         np.testing.assert_allclose(
             bus._torque_request(q, np.zeros(3)), expected, atol=1e-5
         )

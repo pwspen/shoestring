@@ -1,8 +1,9 @@
 # Compact shoulder, counterbalance and stops
 
-> The [shared capstan design](elbow.md) supersedes the bent U, crank and
-> second spring in this study. Only lift receives spring assistance.
-> The original frame calculations do not qualify the new carriers.
+The default [split arm](split.md#fixed-gravity-springs) uses fixed
+pulleys and a 1:1 belt for forearm assistance. The adjustable frame
+below is the Standard study. Its historical two-guide calculations
+predate the [shared capstans](elbow.md). Only lift is active on Standard.
 
 **Prototype. Hold fabrication and powered testing.** Joint travel limits are virtual.
 No impact capacity, spring rating or safe speed has been verified.
@@ -11,8 +12,8 @@ No impact capacity, spring rating or safe speed has been verified.
 
 ## Automatic adjustment in the simulator
 
-With physics, `uv run main sim --robot arm` starts both guides at 130 mm
-and trims them independently. Use `--payload 1` for a 1 kg fingertip load.
+With physics, `ROBOT_SPLIT=0 uv run main sim --robot arm` starts both guides
+at 130 mm and trims lift. Use `--payload 1` for a 1 kg fingertip load.
 For fixed targets use `--balance-mm 155 150` (lift and crank, mm above the
 shoulder) or call `ArmSim.set_balance(lift_mm, crank_mm)` during a run.
 Both disable automatic adjustment and respect the same travel and drive

@@ -1,7 +1,7 @@
 # Split elbow and external tendons
 
 **HOLD fabrication, purchasing and powered use.** This prototype
-retains the Standard frame, 530 mm upper tube, 523 mm elbow-to-wrist station,
+retains the Standard capstans, 530 mm upper tube, 523 mm elbow-to-wrist station,
 three-finger hand and shared lift and elbow drives. Set the trial dimensions in
 `[split]` in `src/robot/arm/arm.toml`. Standard remains the comparison arm.
 
@@ -127,6 +127,66 @@ couplings with the hand installed. The external runs need snag protection.
 Newton carries the slides at mid travel and reports ideal spring displacement
 from estimated line force. The wrist still uses equivalent joint drives.
 
+## Fixed gravity springs
+
+![Holding torque over lift and fold](split-holding.svg)
+
+Regenerate with `uv run python -m robot.arm.split.holding`. The grid includes
+whole degrees and both padded travel limits. Grey excludes
+lift minus fold below −98°. This is a gravity study with a straight wrist,
+closed pinch and other joints locked. The deep fold guide, contact, friction,
+stops and collision checks are excluded. Dashed lines give distance from
+the shoulder axis to the pinch. The 250 g load is a point at that pinch.
+
+The shoulder plate carries a free follower concentric with lift. An open
+belt connects it to an equal pulley on the positive-Y elbow fork, independent
+of forearm roll. Both pulleys turn by −fold relative to the upper arm, so
+the follower eye tracks lift minus fold with a 46° advance. This restores
+the absolute-angle spring without adding a powered guide. Both front
+sheaves sit on fixed cheeks spanning the web ties. The lift cable pulls
+the extended strap and the elbow cable pulls the follower flange.
+
+For lift assistance A and forearm assistance B, the joint torques applied
+are (A+B, −B). Expressed in positive-elevation drive coordinates the
+assistance is (A+B/2, B). The total is the sum of absolute residual drive
+torques at the outputs. It measures holding effort, not electrical power.
+At 2:1 reduction ideal motor shaft torques are half these output values.
+
+| Axis | Lee spring | Rate N/m | Post mm | Eye radius mm | Working line mm | Pull N |
+|---|---|---:|---:|---:|---:|---:|
+| Lift | LE125JK09M | 1559 | 115 | 75 | 428 | 44.7–239.4 |
+| Forearm | LE093G11M | 1349 | 130 | 36 | 500 | 28.4–117.3 |
+
+The fit uses the mounted three-finger assembly’s first moments. The lift
+and forearm gravity curves separate in absolute coordinates. Screen each
+for peak empty error with stock rates, 5 mm post steps and 1 mm cable and
+radius steps. Keep wrap, preload at the long free-length corner, stroke,
+clearance to the return and the short, stiff pull limit. The smaller
+spring lacks lift capacity and two large springs overlap at these lanes.
+The assembly report checks the final installed masses and the coupled drives.
+
+| Peak output N·m | Lift | Elbow | Total at one pose |
+|---|---:|---:|---:|
+| Previous split, empty, 130 mm fixed lift only | 4.25 | 2.40 | 6.65 |
+| Fixed pair, empty | 1.80 | 0.97 | 2.42 |
+| Fixed pair, 250 g | 3.66 | 2.16 | 5.82 |
+
+At up to 0.60 m reach with 250 g the median total is 1.43 N·m and the
+maximum is 3.01 N·m, weighting angle pairs equally. This is why the
+stepper drives and their adjustment hardware are deferred.
+
+**HOLD.** The lift spring reaches 264.93 N against 265.11 N allowed at
+the short, stiff corner, assuming nominal initial tension. Measure both
+springs and trim the cables before testing. The smallest screened gap to
+the lift spacer sweep is 1.54 mm. The tube clears the lift cheek by
+1.65 mm and the belt clears the elbow cheek by 2.00 mm. These are nominal
+samples. The 40-tooth, 5 mm pitch pulley envelopes imply a 1260 mm belt
+and a 94 N tension difference at the 3.00 N·m nominal peak. Verify tooth capacity, wrap,
+pretension, tracking, axial retention, bearing fit, clevis access, pulley
+attachment and web loading. The concentric follower inertia rides on
+the upper arm in Newton. Belt wrap mass is assigned to its straight runs.
+The CAD eye is at zero fold. The live cable follows the ideal belt angle.
+
 ## Limits of the checks
 
 The comparison uses the same closed pinch, locked axes and point payload
@@ -137,19 +197,19 @@ zero lift and fold to make both links easy to inspect.
 
 Compared with the previous split prototype (`c2343e4`) at that same
 18° pose, the bank drops from 676.5 to 666.4 g including the allowance.
-Mass beyond the turret falls from 3.274 to 3.234 kg. Estimated locked-axis
+With the passive transmission, mass beyond the turret is 3.395 kg. Estimated locked-axis
 inertias in kg m² change as follows. Carriages are at mid stroke. The model
 uses approximate bounding boxes for the slides and annuli for the plates.
 
-| Axis | Previous split | Tube-guided split |
+| Axis | Previous split | Fixed-spring split |
 |---|---:|---:|
-| Roll | 0.001730 | 0.001594 |
-| Elbow | 0.119793 | 0.114026 |
-| Elbow with 1 kg | 0.565014 | 0.557989 |
-| Lift | 1.131101 | 1.045103 |
+| Roll | 0.001730 | 0.001627 |
+| Elbow | 0.119793 | 0.118903 |
+| Elbow with 1 kg | 0.565014 | 0.562866 |
+| Lift | 1.131101 | 1.076680 |
 
-Empty elbow gravity torque drops from 2.464 to 1.797 Nm. The lift drive
-hold estimate including assistance drops from 4.308 to 3.823 Nm.
+Empty elbow gravity torque drops from 2.464 to 1.892 Nm. The lift drive
+hold estimate including assistance drops from 4.308 to 1.594 Nm.
 
 The wrist load check combines every sampled tilt with every sampled roll
 at horizontal extension. It solves for a common line preload that keeps
@@ -157,7 +217,7 @@ all three lines within the sensor and continuous motor limits after friction.
 A 1 kg point load exceeds this envelope at some extreme wrist and roll
 combinations. Neither the straight-arm hold nor the impact case establishes
 a payload rating. The lift drive calculation includes half the signed elbow
-joint torque and subtracts the fixed-post lift spring assistance.
+joint torque and subtracts lift plus half the forearm assistance.
 
 The report samples the indexed approach at 1° intervals, roll separately
 at 4° intervals, adjacent slides at equal and opposite stroke limits,

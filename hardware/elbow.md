@@ -97,6 +97,7 @@ The simulator retains the conservative −98° absolute forearm boundary.
 All software stops need physical overtravel protection.
 
 For lift angle L and elbow fold F the two motor output angles are 2L
-and 2F − L. An elbow drum effort E adds −E/2 to lift. Only the lift
-spring is credited. See the [benchmark](../BENCHMARK.md) for mass and
-gravity loads and [control](../src/robot/robots/damping.md) for the map.
+and 2F − L. An elbow drum effort E adds −E/2 to lift. The
+[split design](split.md#fixed-gravity-springs) adds passive assistance
+at both axes. The [benchmark](../BENCHMARK.md) still compares the
+lift-only designs. See [control](../src/robot/robots/damping.md) for the map.

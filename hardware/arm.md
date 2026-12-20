@@ -238,9 +238,10 @@ check both drives at the same pose, with the selected hand and payload.
 
 ### Gravity balance
 
-Only the lift spring is credited. The old crank spring path no longer
-follows the forearm. Keep that guide parked and its spring disconnected.
-Recheck guide travel and bracket loads on the assembled arm before use.
+The [split arm](split.md#fixed-gravity-springs) uses fixed lift and
+forearm springs. A separate open belt carries forearm rotation to the
+shoulder. Standard retains the adjustable lift study with the old crank
+spring disconnected. Verify mount loads and clearance before use.
 
 ## Open directions
 

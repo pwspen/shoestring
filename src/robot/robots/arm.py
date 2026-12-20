@@ -1,6 +1,6 @@
 """The next arm (robot.arm, hardware/arm.md) as a robot: its joints and
 actuators from arm.toml, its Newton model, and the simulator additions no other
-robot has: the lift spring and coupled shoulder and elbow capstans.
+robot has, including the balance springs and coupled shoulder and elbow capstans.
 No live driver yet; its motors' CAN and serial buses aren't built.
 """
 
@@ -276,8 +276,8 @@ class ArmSim(SimBus):
         self.pulls = np.zeros(3)
         self.inertia = Inertia(self.arm, self.model, closed=self.closed)
         self.lift_slide, self.crank_slide = balance.slides(self.arm)
-        self.crank_slide.engaged = False
-        self.auto_balance = not self.kinematic
+        self.crank_slide.engaged = self.arm.split.enabled
+        self.auto_balance = not (self.kinematic or self.arm.split.enabled)
         if balance_mm is not None:
             self.set_balance(*balance_mm)
         self.capstan_effort = np.zeros(2)
@@ -288,7 +288,7 @@ class ArmSim(SimBus):
             self._update_at = 0.0
 
     def set_balance(self, lift_mm: float, crank_mm: float) -> None:
-        """Command both nut centres in mm above the shoulder, clipped to travel."""
+        """Clip to installed travel, which is zero for fixed posts."""
         self.auto_balance = False
         self.lift_slide.command(lift_mm / 1000)
         self.crank_slide.command(crank_mm / 1000)
@@ -356,9 +356,11 @@ class ArmSim(SimBus):
             self._update_at = self.time + MODEL_PERIOD
 
         error = JOINT_TO_MOTOR @ (self.goal[:3] - q[:3])
-        lift, _ = self._angles(q)
+        lift, fore = self._angles(q)
         request = self._hold + KP * error - self._damping @ spin[:3]
-        request[1] -= self.lift_slide.pull(lift).torque
+        fore_assist = self.crank_slide.pull(fore).torque
+        request[1] -= self.lift_slide.pull(lift).torque + 0.5 * fore_assist
+        request[2] += fore_assist
         if self.time - self.motion.time >= STALE:
             return request
         # Leave peak effort available for feedback when differentiating a
@@ -449,7 +451,7 @@ class ArmSim(SimBus):
         tau[lift] += self.lift_slide.pull(elevation).torque
         self.capstan_effort[:] = motors[[lift, elbow]]
         tau[lift] += JOINT_TO_MOTOR[2, 1] * motors[elbow]
-        on_crank = 0.0
+        on_crank = self.crank_slide.pull(angle).torque
         pan = self.dof["shoulder_pan"]
         tau[pan] += CUSHIONS[0].torque(q[pan], qd[pan])
         tau[lift] += CUSHIONS[1].torque(elevation, lift_speed)
@@ -553,6 +555,7 @@ class ArmSim(SimBus):
             values[f"balance_Nm/{name}"] = pull.torque
             values[f"ideal_Nm/{name}"] = ideal
             values[f"residual_Nm/{name}"] = ideal - pull.torque
+        values["residual_Nm/lift"] -= 0.5 * values["balance_Nm/crank"]
         if self.kinematic:
             return values
         for name, effort in zip(("lift", "elbow"), self.capstan_effort, strict=True):

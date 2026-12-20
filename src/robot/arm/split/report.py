@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from robot.arm import cad, lift_study, parts, spec, stops
+from robot.arm import balance, cad, lift_study, parts, spec, stops
 from robot.arm.split import check, export, payload
 
 
@@ -12,7 +12,7 @@ def report(arm, rows):
     before, after = (check.measures(a, angle, angle) for a in (base, arm))
     yield "# Split elbow study · HOLD"
     yield ""
-    yield f"Closed pinch at {angle}° lift and fold, straight wrist. Empty, other axes locked. Gravity before assistance. Drive hold includes capstan coupling and the lift spring at its default post. Loaded uses a 1 kg point at pinch."
+    yield f"Closed pinch at {angle}° lift and fold, straight wrist. Empty, other axes locked. Gravity before assistance. Drive hold includes capstan coupling and the installed springs at their default posts. Loaded uses a 1 kg point at pinch."
     yield ""
     yield "| Measure | Standard | Split | Change |"
     yield "|---|---:|---:|---:|"
@@ -38,6 +38,16 @@ def report(arm, rows):
     yield "## Shoulder packaging"
     yield ""
     yield from lift_study.installed_report(arm)
+    yield ""
+    yield "## Fixed spring screen · HOLD"
+    yield ""
+    yield "| Spring | Post mm | Cable mm | Rate N/m | Eye spacing mm | Tension N | Stiff corner / limit N |"
+    yield "|---|---:|---:|---:|---:|---:|---:|"
+    for spring, low, high in balance.stock_ranges(arm):
+        k = spring.stock
+        yield f"| {spring.part} | {spring.minimum * 1000:g} | {spring.cable * 1000:g} | {spring.rate:g} | {low.length * 1000:.1f}–{high.length * 1000:.1f} | {low.tension:.1f}–{high.tension:.1f} | {k.high_pull(high.length):.2f} / {k.max_load:.2f} |"
+    yield ""
+    yield "Measure load and trim both lines before use. Stiff corner assumes nominal initial tension. Verify belt tension, terminations, flange, journal and post strength."
     yield ""
     yield "## Wrist load limits"
     yield ""

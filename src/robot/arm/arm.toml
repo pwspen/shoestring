@@ -682,6 +682,21 @@ return_discs = 6
 journal_length = 0.007
 adapter = "al6061_1_8"
 
+[split.counterweight] # Passive forearm reference, 40T 5 mm pitch. Provisional envelopes.
+lane = 0.043
+width = 0.008
+radius = 0.031830989
+rim = 0.003
+journal = 0.020
+bore = 0.017
+eye_lane = 0.057
+flange = "al6061_1_8"
+lift_eye = 0.075
+elbow_eye = 0.036
+phase = 46
+posts = [0.115,0.130]
+cables = [0.428,0.500]
+
 [split] # External-line prototype. All dimensions provisional, HOLD.
 height = 0.0935
 # Reference stations before registering the fork edge at the pivot. The

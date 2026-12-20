@@ -81,6 +81,15 @@ def configure(arm):
     s = replace(s, enabled=True, spindle=s.spindle + shift, rear=s.rear - shift)
     drive = arm.compact
     link = arm.links["elbow_hub"]
+    c = s.counterweight
+    b = arm.balance
+    if (
+        not 0 < c.bore < c.journal < c.radius - c.rim / 2
+        or c.elbow_eye <= c.journal + arm.arm.edge
+    ):
+        raise SpecError("invalid forearm reference journal or eye")
+    if c.eye_lane - b.lift.lane < (b.lift.outer + b.crank.outer) / 2 + b.trial_gap:
+        raise SpecError("balance springs interfere")
     return replace(
         arm,
         split=s,
@@ -90,8 +99,25 @@ def configure(arm):
             servo_face=drive.servo_face + shift,
             bolts=tuple(x + shift for x in drive.bolts),
         ),
+        balance=replace(
+            b,
+            lift_eye=c.lift_eye,
+            lift=replace(
+                b.lift, cable=c.cables[0], minimum=c.posts[0], maximum=c.posts[0]
+            ),
+            crank=replace(
+                b.crank,
+                cable=c.cables[1],
+                lane=c.eye_lane,
+                minimum=c.posts[1],
+                maximum=c.posts[1],
+            ),
+        ),
         arm=replace(
             arm.arm,
+            anchor=c.elbow_eye,
+            anchor_angle=c.phase,
+            post=c.posts[0],
             roll_bearings=tuple(x + bearing_shift for x in arm.arm.roll_bearings),
             roll_core=tuple(x + bearing_shift for x in arm.arm.roll_core),
         ),

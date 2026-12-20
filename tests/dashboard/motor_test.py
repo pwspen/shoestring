@@ -14,7 +14,7 @@ CONFIG = {
     "ma": 200,
     "mrpm": 1000,
     "mv": 480,
-    "ms": 1000,
+    "ms": 0,
     "cp": 550,
     "ci": 1150,
     "vp": 160,
@@ -64,7 +64,7 @@ class MotorTest(unittest.TestCase):
     def test_stream_is_passive_and_stops_before_lease_expires(self):
         events = self.m.stream("owner")
         self.assertEqual(next(events)["samples"][0]["tick"], 30000)
-        self.request("start", settings=CONFIG, secured=True, stream=True)
+        self.request("start", settings=CONFIG, stream=True)
         for tick in range(30400, 33201, 400):
             sample = replace(self.s, tick=tick, run=30000, state="offsets", ready=0)
             self.m._supervise(sample)
@@ -85,7 +85,7 @@ class MotorTest(unittest.TestCase):
     def test_keeps_are_bound_to_run_and_advance_once_across_wrap(self):
         run = 2**32 - 400
         self.m.samples.append(replace(self.s, tick=run))
-        self.request("start", settings=CONFIG, secured=True, stream=True)
+        self.request("start", settings=CONFIG, stream=True)
         self.m.samples.append(replace(self.s, tick=0, run=run, state="offsets"))
         self.request("keep", run=30000, stream=True)
         self.assertEqual(self.m.port.write.call_count, 1)
@@ -100,7 +100,7 @@ class MotorTest(unittest.TestCase):
         self.assertIsNone(self.m.run)
 
     def test_late_echo_requests_stop_instead_of_sending_expired_keep(self):
-        self.request("start", settings=CONFIG, secured=True, stream=True)
+        self.request("start", settings=CONFIG, stream=True)
         for tick in (30400, 32400):
             self.m.samples.append(replace(self.s, state="drive", run=30000, tick=tick))
         self.m.request(
@@ -182,14 +182,14 @@ class MotorTest(unittest.TestCase):
         self.m.port.write.assert_called_once_with(b"!\nTEST SERVO2 30000\n")
         self.m.samples.append(replace(self.s, checked=0))
         with self.assertRaises(ValueError):
-            self.request("start", settings=CONFIG, secured=True)
+            self.request("start", settings=CONFIG)
         self.assertIsNone(self.m.port)
 
     def test_hold_and_release(self):
         port = self.m.port
-        self.request("start", settings=CONFIG, secured=True)
+        self.request("start", settings=CONFIG)
         port.write.assert_called_once_with(
-            b"!\nRUN SERVO2 30000 1 250 200 1000 480 1000 550 1150 160 500 0 8\n"
+            b"!\nRUN SERVO2 30000 1 250 200 1000 480 0 550 1150 160 500 0 8\n"
         )
         self.m.samples.append(
             replace(self.s, tick=30800, run=30000, state="offsets", ready=0)
@@ -225,7 +225,7 @@ class MotorTest(unittest.TestCase):
         reader = threading.Thread(target=self.m._reader, args=(port,))
         reader.start()
         try:
-            reply = self.request("start", settings=CONFIG, secured=True)
+            reply = self.request("start", settings=CONFIG)
             ack = reply["samples"][-1]
             self.assertEqual((ack["state"], ack["run"]), ("offsets", 30000))
             self.request("poll")
@@ -237,9 +237,19 @@ class MotorTest(unittest.TestCase):
             done.set()
             reader.join()
 
+    def test_release_before_ack_ignores_late_hold_signals(self):
+        port = self.m.port
+        self.request("start", settings=CONFIG, stream=True)
+        self.request("stop", stream=True)
+        self.m.samples.append(replace(self.s, tick=30400, state="offsets", run=30000))
+        self.request("keep", stream=True, run=30000)
+        port.write.assert_called_with(b"STOP\n")
+        self.assertEqual(port.write.call_count, 2)
+        self.assertIsNone(self.m.run)
+
     def test_disconnect_before_ack_still_stops(self):
         port = self.m.port
-        self.request("start", settings=CONFIG, secured=True)
+        self.request("start", settings=CONFIG)
         self.request("disconnect")
         port.write.assert_called_with(b"STOP\n")
         port.close.assert_called_once()
@@ -253,7 +263,6 @@ class MotorTest(unittest.TestCase):
                         "token": token,
                         "action": "start",
                         "seq": seq,
-                        "secured": True,
                         "settings": CONFIG,
                         "tick": self.s.tick,
                     }
@@ -261,7 +270,7 @@ class MotorTest(unittest.TestCase):
         self.m.port.write.assert_called_once_with(b"STOP\n")
         self.m.received -= 0.1
         with self.assertRaises(ValueError):
-            self.request("start", settings=CONFIG, secured=True)
+            self.request("start", settings=CONFIG)
         self.assertIsNone(self.m.port)
 
     def test_requires_servo_image_and_fresh_info(self):

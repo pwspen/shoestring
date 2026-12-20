@@ -343,8 +343,8 @@ class Motor:
         if action == "test":
             return f"!\nTEST SERVO2 {s.tick}"
         require(
-            action == "start" and s.checked and data.get("secured") is True,
-            "Complete the setup and gate-off check",
+            action == "start" and s.checked,
+            "Complete the gate-off check",
         )
         require(23 <= s.bus * 3.3 * 19 / 4095 <= 25, "Expected 24 V supply")
         config = settings(data.get("settings"))

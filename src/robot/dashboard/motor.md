@@ -28,11 +28,13 @@ for unexpected movement, heating, sound or loss of supervision.
    Torque uses q current in mA. Velocity uses output rpm. Position uses
    output degrees relative to the start of this run. The rotor encoder
    and nominal 8:1 ratio give an estimate, subject to gearbox backlash.
-   Auto-stop accepts 100–3,600,000 ms. Enter 0 to run until release.
-   All commands require an active hold. Start with low settings, verify
-   tracking and stopping, and check the motor temperature independently.
+   The page uses a zero duration so there is no fixed run timer.
+   Start with low settings, verify tracking and stopping, and check the
+   motor temperature independently.
 3. Before each run, verify all three phase voltages below 8.5 V relative
-   to DC negative at rest. Remove probes, confirm the setup and hold Run.
+   to DC negative at rest. Remove probes and keep clear.
+   Hold the Run button or hold Space with the page or Run button focused.
+   Space leaves other controls alone. Click a blank area after editing.
    A new enable measures offsets for about 122 ms before applying PWM.
    Release to request zero current and gate-off. Wait for confirmation.
    The Stop button is a software request. It cannot replace the cutoff.
@@ -72,7 +74,8 @@ never starts motion or clears a controller fault.
 ## One servo command set
 
 The browser and USB clients use the same SERVO2 rehearsal, command,
-limits, warnings and stop logic. The timer only requests an earlier stop.
+limits, warnings and stop logic. Direct USB clients can optionally set
+a duration for an earlier stop. The dashboard always runs while held.
 Settings apply to one run and never write calibration. Speed and travel
 refer to the estimated gearbox output. Current PI gains are shared by d
 and q. Velocity PID and position P use rotor radians, seconds and amps.

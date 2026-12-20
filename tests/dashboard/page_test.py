@@ -76,8 +76,14 @@ class PageTest(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError):
             self.get(config["viewer"].replace("index.js", "secrets").lstrip("/"))
 
+    def test_motor_page_uses_a_momentary_control(self):
+        html = self.get("motor")
+        self.assertIn(b"Hold to run", html)
+        self.assertIn(b'aria-keyshortcuts="Space"', html)
+        self.assertNotIn(b'type="checkbox"', html)
+        self.assertNotIn(b'id="ms"', html)
+
     def test_motor_rejects_cross_origin_and_plain_posts(self):
-        self.assertIn(b"Hold to run", self.get("motor"))
         self.assertIn(b"/motor/session", self.get("motor.js"))
         self.assertEqual(self.post("motor/session", b"{}")[0], 403)
         for origin, extra, status in [
@@ -171,7 +177,6 @@ class PageTest(unittest.TestCase):
                 token=token,
                 tick=idle["tick"],
                 settings=CONFIG,
-                secured=True,
             ) as reply:
                 self.assertEqual(json.load(reply), {})
             self.assertTrue(

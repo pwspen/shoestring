@@ -40,17 +40,17 @@ canvas{display:block;width:100%;height:315px}
 fieldset{border:none;padding:0;margin:0;min-width:0}
 .pair{margin-top:12px;align-items:end}.pair label{flex:1;min-width:0}
 label,summary{font-size:13px;font-weight:600}label input{display:block;margin-top:5px;width:100%;font-size:15px}
-#target{width:125px;text-align:right;font-size:18px}
+#target,#ma{width:125px;text-align:right;font-size:18px}
+#current{margin-top:14px}
 input[type=range]{width:100%;height:24px;padding:0;margin:10px 0 0;accent-color:var(--green)}
 details{margin:18px 0;border-block:1px solid var(--edge);padding:13px 0}summary{font-size:14px}
-.check{display:flex;align-items:start;gap:8px;font-weight:450;line-height:1.45}
-.check input{flex:none;margin:3px 0;width:16px;height:16px;accent-color:var(--green)}
 .actions{gap:8px;margin-top:16px}.actions button{flex:1;height:46px;padding:0 9px}
-#hold{flex:2;touch-action:none;user-select:none}#test{width:100%;margin-bottom:12px}
+#hold{flex:2;touch-action:none;user-select:none}#test{width:100%}
+#hold[data-held]{background:#06473e;box-shadow:inset 0 2px 4px #0004}
+kbd{font:600 12px system-ui;border:1px solid #fffa;border-bottom-width:2px;padding:1px 5px;border-radius:5px;margin-left:6px}
 #notice{margin-top:14px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
 #notice.error{color:#b32832}
 #warning{margin-top:12px;padding:9px 12px;border-radius:8px;color:#834406;background:#fff2d9;font-size:13px}
-.hint{display:block;font-size:12px;margin-top:6px}
 
 footer{margin:18px 2px;color:var(--muted)}
 [hidden]{display:none!important}
@@ -88,8 +88,7 @@ main{margin:14px auto}header{margin:8px 0 16px}.card{padding:18px}
 <div class="row"><label for="target" id="unit">Target · rpm</label><input type="number" id="target" value="0.25" step="0.01" min="-60" max="60" required></div>
 <input type="range" id="slider" aria-label="Signed target" min="-60" max="60" step="0.01" value="0.25">
 <div class="row"><small id="min">−60</small><small>0</small><small id="max">+60</small></div>
-<div class="pair"><label>Auto-stop · ms<input id="ms" type="number" required min="0" max="3600000" step="1" value="1000"></label><label>Current limit · mA<input id="ma" type="number" required min="50" max="7000" step="1" value="200"></label></div>
-<small class="hint">Set 0 to run while held. Release always requests Stop.</small>
+<div class="row" id="current"><label for="ma">Current limit · mA</label><input id="ma" type="number" required min="50" max="7000" step="1" value="200"></div>
 <details><summary>PID gains and limits</summary>
 <div class="pair"><label id="speed-limit" hidden>Speed limit · rpm<input id="mrpm" type="number" required min=".1" max="60" step=".01" value="1"></label><label>Axis voltage · V<input id="mv" type="number" required min=".1" max="3" step=".01" value=".48"></label></div>
 <div class="pair"><label>Current P<input id="cp" type="number" required min=".1" max=".8" step=".01" value=".55"></label><label>Current I<input id="ci" type="number" required min="0" max="1500" value="1150"></label></div>
@@ -98,11 +97,10 @@ main{margin:14px auto}header{margin:8px 0 16px}.card{padding:18px}
 </details>
 </fieldset>
 <button id="test" disabled>Check with gates off</button>
-<label class="check"><input id="safe" type="checkbox" disabled>Secured bare motor, phases below 8.5 V to DC negative, probes removed, cutoff in reach.</label>
-<div class="actions"><button id="hold" class="primary" disabled>Hold to run</button><button id="stop" disabled>Stop</button></div>
+<div class="actions"><button id="hold" class="primary" aria-keyshortcuts="Space" disabled><span id="hold-label">Hold to run</span><kbd aria-hidden="true">Space</kbd></button><button id="stop" disabled>Stop</button></div>
 </aside>
 </section>
-<footer>Use only the paired bench setup and fused, current-limited 24 V supply. Keep clear. Release to stop. Use the physical cutoff for emergencies. Output angle is relative to each run and estimated from the 8:1 gearing. Torque mode commands q current.</footer>
+<footer>Use the secured, unloaded motor and fused, current-limited 24 V supply. Check each phase is below 8.5 V to DC negative, remove probes and keep the cutoff in reach. Keep clear. Output angle is relative to each run and estimated from the 8:1 gearing. Torque mode commands q current.</footer>
 </main>
 <script src="/motor.js"></script>
 </html>

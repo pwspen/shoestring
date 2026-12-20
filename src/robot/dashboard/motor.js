@@ -1,4 +1,5 @@
 const el = (id) => document.getElementById(id);
+const hold = el("hold");
 const modes = [...document.querySelectorAll("[data-mode]")];
 const goals = [100, 0.25, 1];
 let mode = 1,
@@ -10,7 +11,7 @@ let mode = 1,
 	historyRows = [];
 let holdWarning = "",
 	previousRun,
-	held = false,
+	heldBy = null,
 	pending = "",
 	ackTimer,
 	lastKeep,
@@ -29,6 +30,7 @@ function message(text, error = false) {
 }
 function update() {
 	const state = last?.state;
+	const held = heldBy !== null;
 	const idle = state === "idle" && !pending && !held;
 	el("state").textContent = token
 		? labels[state] || "Waiting for USB"
@@ -46,9 +48,9 @@ function update() {
 	el("test").textContent = last?.checked
 		? "Recheck with gates off"
 		: "Check with gates off";
-	el("safe").disabled = !(idle && last.checked && last.ready);
-	el("hold").disabled = !held && (el("safe").disabled || !el("safe").checked);
-	el("hold").textContent = held ? "Release to stop" : "Hold to run";
+	hold.disabled = !held && !(idle && last.checked && last.ready);
+	hold.toggleAttribute("data-held", held);
+	el("hold-label").textContent = held ? "Release to stop" : "Hold to run";
 	el("stop").disabled = !token || state === "fault";
 	const physical = state === "drive" || state === "stopping";
 	for (const [id, value] of Object.entries({
@@ -105,31 +107,19 @@ for (const b of modes)
 			btn.setAttribute("aria-pressed", btn === b ? "true" : "false");
 		el("target").value = goals[mode];
 		limits();
-		el("safe").checked = false;
 		update();
 	};
 el("slider").oninput = () => (el("target").value = el("slider").value);
 el("target").oninput = () => (el("slider").value = el("target").value);
 el("ma").oninput = el("mrpm").oninput = limits;
-el("config").oninput = () => {
-	el("safe").checked = false;
-	update();
-};
-el("safe").onchange = update;
-el("ms").oninput = () => {
-	const value = el("ms").valueAsNumber;
-	el("ms").setCustomValidity(
-		value > 0 && value < 100 ? "Set 0 or at least 100 ms." : "",
-	);
-};
 limits();
 function config() {
 	const values = {
 		mode,
+		ms: 0, // SERVO2 runs only while fresh hold signals arrive.
 		goal: Math.round(+el("target").value * (mode ? 1000 : 1)),
 	};
 	for (const [key, scale] of Object.entries({
-		ms: 1,
 		ma: 1,
 		mrpm: 1000,
 		mv: 1000,
@@ -253,9 +243,8 @@ function closeLink(note) {
 	token = "";
 	pending = "";
 	last = null;
-	held = false;
+	heldBy = null;
 	confirmed = false;
-	el("safe").checked = false;
 	warnings(0);
 	el("connect").disabled = false;
 	message(note || "Disconnected. Connect server USB to resume.", !!note);
@@ -333,10 +322,9 @@ function consume(samples, notice) {
 		notice ||
 		(confirmed && last.state === "idle")
 	) {
-		held = false;
+		heldBy = null;
 		pending = "";
 		confirmed = false;
-		el("safe").checked = false;
 	}
 	if (last.state === "fault") {
 		message(
@@ -349,7 +337,7 @@ function consume(samples, notice) {
 		message(
 			last.state === "test"
 				? "Checking loop timing with gates off."
-				: held
+				: heldBy !== null
 					? `${labels[last.state]} · release to stop.`
 					: "Stop requested. Check for gates off.",
 		);
@@ -358,14 +346,14 @@ function consume(samples, notice) {
 			!last.ready
 				? "Keep the shaft still until the controller is ready."
 				: last.checked
-					? "Check passed. Verify the setup, then hold Run."
+					? "Hold the Run button or Space to move. Release to stop."
 					: "Keep the shaft still, then run the gate-off check.",
 		);
 	}
 	// Send from fresh device reports, independent of rendering and POST
 	// replies. Never renew from a timer, a cached frame or an idle poll.
 	if (
-		held &&
+		heldBy !== null &&
 		confirmed &&
 		["offsets", "drive"].includes(last.state) &&
 		(lastKeep == null || (last.tick - lastKeep) >>> 0 >= 800)
@@ -427,6 +415,7 @@ el("connect").onclick = async () => {
 					holdWarning = "";
 					token = data.token;
 					historyRows = [];
+					el("connect").blur();
 					el("connect").disabled = false;
 					message("Waiting for paired XDrive…");
 					update();
@@ -453,7 +442,6 @@ function begin(action, more) {
 	pending = action;
 	confirmed = false;
 	lastKeep = null;
-	el("safe").checked = false;
 	message("Waiting for controller acknowledgement…");
 	ackTimer = setTimeout(
 		() => lost(`Controller did not acknowledge ${action}`),
@@ -463,8 +451,8 @@ function begin(action, more) {
 	send(action, more);
 }
 el("test").onclick = () => begin("test");
-function run() {
-	if (held || el("hold").disabled || !el("safe").checked) return;
+function run(source) {
+	if (heldBy !== null || hold.disabled || document.hidden) return;
 	for (const input of el("config").querySelectorAll("input")) {
 		if (!input.checkValidity()) {
 			document.querySelector("details").open = true;
@@ -472,44 +460,64 @@ function run() {
 			return;
 		}
 	}
-	held = true;
-	begin("start", { secured: true, settings: config() });
+	heldBy = source;
+	begin("start", { settings: config() });
 }
 function stop() {
 	if (!token) return;
 	clearTimeout(ackTimer);
-	held = false;
+	heldBy = null;
 	pending = "";
 	confirmed = false;
-	el("safe").checked = false;
 	message("Stop requested. Check for gates off.");
 	update();
 	send("stop");
 }
 el("stop").onclick = stop;
-const hold = el("hold");
+// Only the input that started a hold can sustain it. Switching inputs
+// requires a fresh press after release, even if the other is still down.
+function release() {
+	if (heldBy !== null) stop();
+}
 hold.onpointerdown = (e) => {
-	if (e.button === 0 && e.isPrimary) {
-		hold.setPointerCapture(e.pointerId);
-		run();
-	}
+	if (e.button !== 0 || !e.isPrimary || heldBy !== null) return;
+	hold.setPointerCapture(e.pointerId);
+	run(e.pointerId);
 };
-hold.onkeydown = (e) => {
-	if ([" ", "Enter"].includes(e.key)) {
-		e.preventDefault();
-		if (!e.repeat) run();
-	}
-};
-const release = () => {
-	if (held) stop();
-};
+function releasePointer(e) {
+	if (heldBy === e.pointerId) release();
+}
 hold.onpointerup =
 	hold.onpointercancel =
 	hold.onlostpointercapture =
-	hold.onblur =
-		release;
+		releasePointer;
+hold.onpointermove = (e) => {
+	if (!(e.buttons & 1)) releasePointer(e);
+};
+hold.onblur = release;
+window.addEventListener("keydown", (e) => {
+	if (
+		e.defaultPrevented ||
+		e.isComposing ||
+		e.altKey ||
+		e.ctrlKey ||
+		e.metaKey ||
+		e.shiftKey
+	)
+		return;
+	const space = e.code === "Space" || e.key === " ";
+	if (e.target === hold) {
+		if (!space && e.key !== "Enter") return;
+	} else if (!space || e.target !== document.body) return;
+	if (hold.disabled) return;
+	e.preventDefault();
+	if (e.repeat || heldBy !== null) return;
+	hold.focus({ preventScroll: true });
+	run(space ? "Space" : "Enter");
+});
 window.addEventListener("keyup", (e) => {
-	if ([" ", "Enter"].includes(e.key)) release();
+	const key = e.code === "Space" || e.key === " " ? "Space" : e.key;
+	if (heldBy === key) release();
 });
 window.addEventListener("blur", release);
 document.addEventListener("visibilitychange", () => {

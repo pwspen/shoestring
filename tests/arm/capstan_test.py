@@ -22,23 +22,13 @@ class CapstanTest(unittest.TestCase):
             self.assertEqual(parts.torque_limits(ARM, j), (15, 44))
             self.assertAlmostEqual(parts.rotor(ARM, j), 4 * ARM.motors[j.motor].rotor)
 
-        def drum(link):
-            return {
-                s.name: (s.size, s.mass, s.sheet.sheet if s.sheet else None)
-                for s in bodies[link]
-                if s.name.startswith(
-                    (
-                        "drum_fixed",
-                        "drum_adjustable",
-                        "drum_hub",
-                        "drum_guide",
-                        "tension",
-                        "termination",
-                    )
-                )
-            }
-
-        self.assertEqual(drum("upper_arm"), drum("elbow_hub"))
+        lift = {s.name: s for s in bodies["upper_arm"]}
+        elbow = {s.name: s for s in bodies["elbow_hub"]}
+        for name in ("fixed_0", "adjustable_1"):
+            a, b = lift["lift_" + name], elbow["drum_" + name]
+            self.assertAlmostEqual(a.mass, b.mass)
+            self.assertAlmostEqual(abs(a.at[1] - C.plane), capstan.lift_track(C))
+            self.assertAlmostEqual(abs(b.at[1] + C.plane), C.track)
         sleeves = [s for s in bodies["turret"] if s.name.endswith("_capstan_pinion")]
         self.assertEqual(len(sleeves), 2)
         self.assertEqual(sleeves[0].sheet.sheet, sleeves[1].sheet.sheet)
@@ -54,7 +44,7 @@ class CapstanTest(unittest.TestCase):
         self.assertEqual(capstan.tensions(C, -44), (b, a))
         self.assertLess(a, catalog.load().capstan.cell_rating)
         for r in capstan.routes(ARM):
-            self.assertTrue(5.46 < r.contact / math.tau < 5.49)
+            self.assertTrue(5.42 < r.contact / math.tau < 5.49)
             self.assertAlmostEqual(r.contact + r.sector, (C.wraps + 1) * math.tau)
             self.assertGreater(r.sector, math.pi)
             self.assertGreater(capstan.traction(C, r), 22)
@@ -84,13 +74,13 @@ class CapstanTest(unittest.TestCase):
         for name in (
             "drum_fixed",
             "drum_adjustable",
+            "lift_fixed",
+            "lift_adjustable",
             "pinion_adapter",
             "lift_side",
             "turret_base",
         ):
-            self.assertEqual(
-                sheets[name][0], 1 if name in ("lift_side", "turret_base") else 2
-            )
+            self.assertEqual(sheets[name][0], 2 if name == "pinion_adapter" else 1)
         self.assertEqual(len(sheets["drum_adjustable"][1].windows), 6)
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp) / "new"

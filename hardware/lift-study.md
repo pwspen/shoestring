@@ -1,59 +1,58 @@
 # Lift motor below the drum
 
-**HOLD.** Try 150 mm vertically between axes and a 90 mm pan pedestal
-for packaging. The installed [capstans](elbow.md) retain the 320 mm rear
-span. Run `mise run lift-study` for the sweep in mm and degrees. Change
-`[lift_study]` in arm.toml to try other spans or pedestal heights.
+**HOLD fabrication and powered motion.** Both [capstan arms](elbow.md)
+carry the lift GIM8108 directly below the drum with 150 mm between axes.
+The archived linkage keeps its original base. Run `mise run lift-study`
+for the installed clearances and spacing sweep. Dimensions are in mm.
 
-## Height and interference
+## Turret and pedestal
 
-Leave the Ø200 mm ground disc on the table. Raise the pan motor and
-everything above it together on a centred pedestal within the Ø97 mm
-pan housing footprint. Keep the parallel shafts and the +80 mm cable
-plane. Reserve the existing 52.7 mm motor mounting radius around the
-pinion, including its two bearing carriers. The innermost carrier face
-is 62.325 mm from the pan axis, leaving 13.825 mm to the pedestal.
-That carrier passes over the disc even though the motor housing
-starts outside it. Both obstacles are circular, so these bounds apply
-throughout the ±148° pan sweep.
+A continuous 4.763 mm cheek carries both shafts. Three posts support
+the drum bearing plate around the upper journal. The lower four housing
+holes take M3 × 50 ties through both pinion carriers and the cheek.
+Use 2 mm head spacers for 4.35 mm nominal engagement. Check the threads,
+carrier spacers, plate bending, bracket slip and bearing alignment under
+the roughly 800 N cable pull. The positive side of the deck ends at
+the cheek. Its angles face inward under the deck, clear of the two
+straight runs. The elbow side keeps its angles above the deck.
 
-The axis starts 124.85 mm above the disc. At 150 mm spacing and 90 mm
-rise the reserved envelope clears the disc by 12.15 mm and the table
-by 18.5 mm. The report gives the rise for 10 mm vertical clearance
-and the signed gaps above the disc for each trial height. A negative
-gap means the reserved space overlaps the disc.
+The fixed Ø200 ground disc stays on the table. Clamp a square-ended
+Ø76 × Ø66 aluminium sleeve, 83.65 long, between it and a 6.35 flange.
+Four M6 countersunk ties on Ø50 PCD enter from underneath. Trim to
+95.35 overall, leaving one pitch below the pan motor. Countersink flush
+after cutting. CAD represents the exposed shanks. Verify thread strength
+in the tapped flange, preload, bench anchors and pan bearing moment load.
+The Ø92 housing pattern on the flange assumes the same pattern at the rear.
+Confirm that face, driver space, screw access and wiring on the actual motor.
 
-The rope column measures perpendicular clearance from the two straight
-runs to the bottom corners of the turret floor. The mount column checks
-the top of the reserved circle against the floor underside. Wheel is
-the gap from that circle to the drum guide. At 150 mm these are 13.7,
-18.8 and 26.4 mm respectively. The existing angle brackets sit above
-the floor and outboard of the rope. A floor cutout is not required by
-these bounds. A new load path around the floor is still needed.
+The shoulder is 214.85 above the disc. The reserved 52.7 radius around
+the pinion clears the disc by 12.15 and the table by 18.5. The nearest
+tie head projects inward to 57.325 from the pan axis. This leaves at least
+3.625 to the Ø107.4 flange throughout pan. The straight runs clear the
+deck by 13.73. The rotating guide has just 2.025 axial clearance to the
+drum support. Verify tolerances, sag, lock travel and leads in a mockup.
+See [close-in work](roll.md#close-in-work) for the effect on table reach.
 
 ## Cable tracking
 
-The groove advances by its pitch per turn. Setting the drum lane
-separation equal to the total advance over the contact arc centres both
-runs at mid travel. At each extreme, half the axial travel remains.
-The allowable error in full lane separation is twice the remaining
-lateral budget at the fleet angle limit. Stay strictly inside that
-interval. It assumes perfect alignment, with no allowance for flex,
-groove errors or rope wear.
+From midplane outward on each side use a 4 mm hub, 0.8 shim, 4 mm
+sector, 3.175 outer hub and two 4 mm journal discs. This places the lanes
+13.6 apart and the journal end 19.975 from midplane. Keep the elbow
+stack at 12 mm lane spacing. The lift outlets face up at mid travel.
 
-| Axes apart | Stock 12 mm lanes | Best angle | Ideal separation | Allowed error |
+The groove advance over the contact arc gives the ideal lane separation.
+At the travel extremes half the axial travel remains. Twice the remaining
+lateral budget at 0.4° gives the allowable error in full separation,
+assuming perfect alignment. At 150 mm the installed angle is 0.381°.
+Only about 0.096 mm of further widening is available before the limit.
+Measure groove lead, stack thickness, deflection and tracking under load.
+
+| Axes apart | 12 mm lanes | Best angle | Ideal separation | Allowed error |
 |---:|---:|---:|---:|---:|
-| 130 mm | 0.786° | 0.435° | 13.533 mm | none |
-| 141 mm | 0.724° | 0.399° | 13.550 mm | ±0.004 mm |
-| 150 mm | 0.681° | 0.374° | 13.563 mm | ±0.134 mm |
-| 160 mm | 0.638° | 0.349° | 13.575 mm | ±0.277 mm |
+| 130 | 0.786° | 0.435° | 13.533 | none |
+| 141 | 0.724° | 0.399° | 13.550 | ±0.004 |
+| 150 | 0.681° | 0.374° | 13.563 | ±0.134 |
+| 160 | 0.638° | 0.349° | 13.575 | ±0.277 |
 
-The stack fixes separation at three 4 mm sheet thicknesses. Widening
-it requires revisiting the hub laminations, guides, journals and bearing
-clearances. At 160 mm a 100 mm pedestal buys more tracking tolerance.
-With stock lanes the first passing whole-mm spacing is 257 mm.
-
-Before adopting either compact layout, design the carrier and pedestal,
-check the ties, fasteners, leads, rotating outlets and spring hardware
-in CAD, and verify stiffness and pan overturning loads. The envelope
-does not establish structural capacity or a collision-free assembly.
+The sweep reports the minimum rise for 10 mm vertical clearance. Its
+last columns show signed disc gaps at the trial pedestal heights.

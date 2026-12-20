@@ -1,7 +1,7 @@
 # Shared lift and elbow capstans
 
 **Prototype only. Hold fabrication and powered motion.** The two drives use
-the same removable pinion, split drum, guides, two tension cells and screw
+the same removable pinion, split drum concept, guides, two tension cells and screw
 adjuster. Each drive has one uninterrupted 2 mm rope. The motor mounts,
 bearing carriers and cut lengths differ. This replaces the direct lift and
 four-rod elbow. The old linkage remains available for comparison studies.
@@ -14,12 +14,13 @@ adjustable sector and second termination. Keep both runs uncrossed. Set the
 wrap stack at mid travel and check both directions before fitting a lock.
 The cable grips the pinion by friction. No pinion clamp is modeled.
 
-**Index before splicing.** The CAD shows both loose split drums with
-outlets down at the common part datum. At mid travel aim the outlets
-away from the pinion. In the local x–z plane measured from +x toward +z
-that requires −39.5° on lift and +96° on elbow at joint zero. The nearest
-six-hole positions are −30° and +90°. Check the remaining wrap on each
-sector at both travel limits. The elbow then has only about 7.8° on the
+**Index before splicing.** The lift sectors have dedicated outlets at
++50.5° from +x toward +z at joint zero. They face up at 39.5° lift,
+away from the pinion. The lift sector has about 35° of wrap left at
+either limit before the fillet and screw travel. The Standard elbow
+uses the loose part datum with outlets down. Aim for +96° from this
+datum at joint zero. The nearest six-hole position is +90°. Check
+both travel limits. The elbow then has only about 7.8° on the
 short side before allowing for the outlet fillet and screw travel. Restrict
 the adjuster range or revise the mounting index if the line runs onto the
 fillet. This detail remains on hold. The neutral cut estimate includes
@@ -28,12 +29,12 @@ outlets. Measure the final payout and tails before making either splice.
 
 | Drive | Axes apart | Contact | Max fleet angle | Pinion edge reserve |
 |---|---:|---:|---:|---:|
-| Lift | 320 mm | 5.47 turns | 0.32° | 2.22 mm |
+| Lift | 150 mm | 5.43 turns | 0.38° | 2.27 mm |
 | Elbow | 530 mm | 5.48 turns | 0.21° | 2.04 mm |
 
 With pitch radii R = 70 mm and r = 35 mm and spacing L, small-wheel
 contact is five complete turns plus π − 2 asin((R − r)/L) radians.
-On lift that extra arc is 167.4°. Adding two turns gives 7.47 turns and
+On lift that extra arc is 153.0°. Adding two turns gives 7.43 turns and
 uses another 5 mm of face. Both drives then run out of edge clearance.
 Extra turns raise the available friction ratio exp(μθ). The local normal
 load per unit length remains approximately T/r, about 20 N/mm at peak.
@@ -54,10 +55,10 @@ the exported groove, journal tolerances and bolt pattern before quoting.
   The Ø18 through bore and six clearance holes on Ø25 PCD let the pinion
   separate from the laser-cut motor adapter.
 - Laser-cut the fixed and slotted 4 mm sectors and hub laminations.
-  Printed cheeks guide the rope in lanes 12 mm apart. Keep the metal
+  Printed cheeks guide the rope in lanes 13.6 mm apart on lift and 12 mm on elbow. Keep the metal
   under the loaded rope. Round and polish the outlet edges. Check the
   splice bury, pin bend radius and full sector payout on real braid.
-- Lift uses the positive 80 mm lane with its motor behind the pivot.
+- Lift uses the positive 80 mm lane with its [motor directly below the pivot](lift-study.md).
   The elbow motor stays on the lift axis in the opposite lane. Bracket
   each contact band with bearings. Check the fork core and outboard
   supports together for coaxiality, clearance, retention and load sharing.

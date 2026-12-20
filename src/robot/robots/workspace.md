@@ -36,7 +36,7 @@ calibration and leader model. No servo settings are written.
 
 First try tucking, reaching out and returning slowly. The tuck uses
 139° of elbow flexion and −80° of wrist flex. With the trigger halfway at pinch,
-the lowest finger sits at base height, 35 cm above the playground
+the lowest finger sits at the pan mounting face, 44 cm above the playground
 table. Horizontal extension reaches about 10.8° of elbow flexion on the split
 arm, where the wrist and elbow align with the shoulder. Standard reaches
 its 18° command limit. **Deep elbow
@@ -79,7 +79,7 @@ measures rigid clearance against the fitted desk, and supplies aligned
 angles. Pan and radius use monotone cubic interpolation through the taught
 references. The first 20 mm of ordinary desk lift map 1:1. The horizontal
 span narrows on descent using the folded and vertical forearm references
-at base and table height. Trigger travel controls all three fingers.
+at pedestal and table height. Trigger travel controls all three fingers.
 
 The solver tracks forward reach, clearance, pitch and forearm roll with
 deviation from the [wrist mapping](leader.md#wrist-mapping) and a preference

@@ -25,7 +25,7 @@ describes the SO-101-compatible six joints plus gripper.
 | # | Joint | Actuator | Drive |
 |---|---|---|---|
 | 1 | shoulder pan | GIM8108 | direct |
-| 2 | shoulder lift | GIM8108 behind the lift axis | 2:1 capstan |
+| 2 | shoulder lift | GIM8108 below the lift axis | 2:1 capstan |
 | 3 | elbow | GIM8108 on the shoulder turret | same 2:1 capstan beside the upper arm |
 | 4 | forearm roll | STS3215 on the elbow fork | [2:1 belt, through-tube and two 6708 bearings](roll.md) |
 | 5 | wrist pitch | STS3215 on the forearm turret | 2:1 tendon loop to the carrier, see [wrist.md](wrist.md) |
@@ -117,7 +117,7 @@ The upper tube ends 6 mm short of the elbow axis. With its 33 mm
 rear overhang this gives **0.53 m axis to axis**. The forearm tube
 starts 90 mm behind the elbow axis, making it **0.523 m** to the wrist.
 With a 0.15 m hand the sum of nominal link lengths is 1.203 m from
-the shoulder. The shoulder lift axis sits 124.85 mm above the ground disc with the deck installed.
+the shoulder. The shoulder lift axis sits 214.85 mm above the ground disc with the [90 mm pedestal](lift-study.md) and deck installed.
 These numbers, the masses and the motor limits live in
 `src/robot/arm/arm.toml`, the bought parts in `catalog.toml` beside it, from
 which [src/robot/arm/](../src/robot/arm/README.md) compiles the CAD, the cut
@@ -146,7 +146,7 @@ See [drive stack and fabrication holds](elbow.md#axle-and-core).
   enter tapped holes in the −y strap to keep the back face flush.
   See the [preload hold](balance.md#assembly-and-sourcing).
   Use the [kit comparison](#fastener-shopping) for the six-line arm.
-- **Drive mounts.** Support the lift pinion behind the turret and the
+- **Drive mounts.** Support the lift pinion below the drum and the
   elbow pinion on the lift axis. Keep each rope in its own lateral lane.
   The outboard elbow supports add a third three-sleeve clamp.
 - **Core.** Four M3 × 65 screws enter the +y fork ear and engage 4.65 mm

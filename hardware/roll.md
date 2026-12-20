@@ -170,10 +170,11 @@ The [fit report](bank.md#what-the-checks-cover) screens the rear bank
 through full roll. The wiring loops, fabrication errors and deflection
 need separate clearance checks.
 
-The two-finger claw can reach a vertical closed grasp 143.3 mm from
-the pan axis at ground disc height. The sampled solution uses 92.34°
-lift, 174° fold and −8.34° wrist pitch. At 25 mm higher the closest
-radius is 136.5 mm. The tripod wrist has a separate, shorter sweep.
+With the [pan pedestal](lift-study.md), the nearest sampled vertical
+closed grasp at ground disc height is 300.2 mm from the pan axis.
+At 61.10° lift, 156.1° fold and +5° wrist pitch the −95° forearm
+command limit binds. Raising the work by 25 mm gives 248.6 mm radius.
+Raising it by 90 mm restores 143.3 mm at 174° fold. The tripod wrist has a separate, shorter sweep.
 
 **Deep fold is a guided pose.** The [virtual crank limit](balance.md#independent-stops)
 requires at least 79° lift for a 174° command. From 139° to 154° of fold
@@ -237,9 +238,9 @@ tolerances, fastener projection and flex under load.
 bounded at all rolls leaves 31.56 mm to the return axle, including high
 reach. The local rod to forearm bound is 9.0 mm.
 
-Both motor placements give the same hand path. With the crank at −98° and the fingers
-closed, the jaw mesh clears the ground disc at 180.57° and intersects
-it at 180.58°. This is a contact example, not allowable overtravel.
+Both motor placements give the same hand path. With the pedestal the
+guided through-tube study clears the disc at 180°. Its tube envelope
+reaches the frame between 182° and 183°. Keep the existing limits.
 A wider work surface can meet the fingers sooner. Integrate travel protection, allow
 for braking and compliance, and verify the guide before hardware use.
 

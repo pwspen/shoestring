@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from robot.arm import cad, parts, spec, stops
+from robot.arm import cad, lift_study, parts, spec, stops
 from robot.arm.split import check, export, payload
 
 
@@ -34,6 +34,10 @@ def report(arm, rows):
     yield ""
     lift, elbow = (parts.torque_limits(arm, j)[0] for j in arm.joints[1:3])
     yield f"Rated drive outputs are {lift:g} Nm lift and {elbow:g} Nm elbow."
+    yield ""
+    yield "## Shoulder packaging"
+    yield ""
+    yield from lift_study.installed_report(arm)
     yield ""
     yield "## Wrist load limits"
     yield ""

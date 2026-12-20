@@ -20,7 +20,11 @@ LINKS = ARM.links
 UPPER = LINKS["upper_arm"].end[0]
 LOWER = LINKS["forearm"].end[0]
 HUB = LINKS["elbow_hub"].end[2]
-SHOULDER = LINKS["turret"].end[2] + hubs.balance_mount(ARM).plate.thickness
+SHOULDER = (
+    LINKS["turret"].end[2]
+    + ARM.frame.pan_rise
+    + hubs.balance_mount(ARM).plate.thickness
+)
 NAMES = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex")
 BOUNDS = np.radians([ROBOT.joints[ROBOT.index[name]].range for name in NAMES])
 # Stay on the elbow-up branch. With an offset hub the wrist reaches
@@ -173,7 +177,7 @@ def solve(
             "fun": lambda q: FOLD @ q - STOP,
             "jac": lambda q: FOLD,
         },
-        options={"ftol": 1e-10, "maxiter": 80},
+        options={"ftol": 1e-12, "maxiter": 80},
     )
     # On a difficult target keep the best feasible improvement, never send
     # a nonfinite iterate or ask for motion through the crank stop.

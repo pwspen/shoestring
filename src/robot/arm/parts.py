@@ -432,7 +432,9 @@ def assembly(
     if mounted:
         # Raise the U and everything it carries, leaving the pan motor on the base.
         mount = hubs.balance_mount(arm)
-        hinges[0] = replace(hinges[0], at=(0, 0, mount.plate.thickness))
+        hinges[0] = replace(
+            hinges[0], at=(0, 0, arm.frame.pan_rise + mount.plate.thickness)
+        )
         bodies["turret"].extend(hubs.balance_solids(arm, mount))
     return bodies, hinges
 

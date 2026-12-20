@@ -176,12 +176,18 @@ class RollTest(unittest.TestCase):
                 roll.layout(replace(ARM, compact=replace(ARM.compact, **changes)), belt)
 
     def test_near_base_at_table_height(self):
-        pose = clearance.vertical_grasp(ARM)
+        ground = clearance.vertical_grasp(ARM)
+        self.assertAlmostEqual(ground.radius * 1000, 300.22, places=2)
+        self.assertAlmostEqual(ground.lift - ground.fold, -95, delta=0.01)
+        height = ARM.frame.pan_rise
+        pose = clearance.vertical_grasp(ARM, height)
         self.assertAlmostEqual(pose.fold, 174)
         self.assertAlmostEqual(pose.radius * 1000, 143.27, places=2)
         self.assertGreater(pose.base_gap, 0.012)
         self.assertAlmostEqual(pose.lift - pose.fold + pose.pitch, -90)
-        self.assertLess(clearance.vertical_grasp(ARM, 0.025).radius, pose.radius)
+        self.assertLess(
+            clearance.vertical_grasp(ARM, height + 0.025).radius, pose.radius
+        )
         limited = replace(
             ARM,
             joints=tuple(
@@ -189,7 +195,7 @@ class RollTest(unittest.TestCase):
             ),
         )
         self.assertGreater(
-            clearance.vertical_grasp(limited).radius, pose.radius + 0.039
+            clearance.vertical_grasp(limited, height).radius, pose.radius + 0.039
         )
 
     def test_closed_vertical_hand_clears_yoke_on_final_approach(self):

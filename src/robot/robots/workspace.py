@@ -8,7 +8,7 @@ import numpy as np
 from scipy.interpolate import PchipInterpolator
 from scipy.optimize import brentq, minimize
 
-from robot.robots.arm import ROBOT
+from robot.robots.arm import ARM, ROBOT
 from robot.robots.cartesian import (
     BOUNDS,
     HUB,
@@ -33,11 +33,11 @@ WEIGHTS = np.array([1.0, 0.0, 100.0])  # radial reach and lowest vertex height
 
 @cache
 def endpoints() -> tuple[np.ndarray, np.ndarray]:
-    """Tuck at base height with maximum permitted fold, and full extension."""
+    """Tuck at the pan mounting face with maximum permitted fold, and full extension."""
     grip = Grip(0.0, CLOSED)
     fold, bend = LIMITS[1, 1], LIMITS[2, 0]
     lift = brentq(
-        lambda a: grip.forward(np.array([0, a, fold, bend]))[0][2],
+        lambda a: grip.forward(np.array([0, a, fold, bend]))[0][2] - ARM.frame.pan_rise,
         fold + STOP,
         LIMITS[0, 1],
     )
@@ -198,7 +198,7 @@ class Mapping:
             (1 - anchor)
             * (1 - fraction)
             * (self.table_inner - self.inner)
-            * ramp(target[2] / TOP)
+            * ramp((target[2] - ARM.frame.pan_rise) / (TOP - ARM.frame.pan_rise))
         )
         # When approaching the base near the tuck, give up hand tilt
         # gradually as the elbow approaches its fold limit. Spread the

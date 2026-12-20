@@ -91,7 +91,10 @@ class StopsTest(unittest.TestCase):
             dxf(web).count("\nLINE\n"),
             len(web.outline) + sum(len(w.outline) for w in web.windows),
         )
-        self.assertFalse(sheets["ground"][1].holes)
+        # Only the pedestal clamp passes through ground. No pan stop.
+        holes = sheets["ground"][1].holes
+        self.assertEqual(len(holes), ARM.frame.pan_ties)
+        self.assertTrue(all("Countersink" in h.note for h in holes))
         notes = [h.note for h in sheets["balance_plate"][1].holes]
         self.assertEqual(notes.count("angle foot"), 2)
         self.assertEqual(notes.count("web to U angle"), 2)

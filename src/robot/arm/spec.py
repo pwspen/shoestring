@@ -323,6 +323,10 @@ class Balance:
 @dataclass(frozen=True)
 class Frame:
     base_half: float
+    pan_rise: float
+    pan_tube: tuple[float, float]
+    pan_tie_circle: float
+    pan_ties: int
     brace_x: float
     foot_y: float
     foot_height: float
@@ -722,6 +726,10 @@ class Capstan:
     drum: float
     plane: float
     lift_span: float
+    lift_index: float
+    lift_washer: float
+    lift_shim: str
+    lift_outer: str
     width: float
     pitch: float
     groove_radius: float
@@ -976,6 +984,7 @@ def linkage(arm: Arm) -> Arm:
     return replace(
         arm,
         linkage_reference=True,
+        frame=replace(arm.frame, pan_rise=0.0),
         joints=tuple(
             replace(j, ratio=1) if j.name in ("shoulder_lift", "elbow_flex") else j
             for j in arm.joints

@@ -78,7 +78,7 @@ class WorkspaceTest(unittest.TestCase):
             self.assertAlmostEqual(q["forearm_roll.pos"], 0)
             self.assertIn("fold limit", self.mapper.limits)
             self.assertAlmostEqual(q["wrist_flex.pos"], -arm.ARM.tripod.tilt)
-            self.assertAlmostEqual(self.mapper.requested[2], 0)
+            self.assertAlmostEqual(self.mapper.requested[2], arm.ARM.frame.pan_rise)
         q = self.command(pose(*EXTENDED))
         if arm.ARM.split.enabled:
             self.assertAlmostEqual(q["shoulder_lift.pos"], 0)

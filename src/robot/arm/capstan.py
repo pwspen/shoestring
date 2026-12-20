@@ -21,7 +21,12 @@ class Route:
     edge_margin: float
 
 
-def routes(arm: Arm):
+def lift_track(c: Capstan):
+    """Half the lane separation, set by two inner hubs and a shim per side."""
+    return c.track + catalog.load().sheets[c.lift_shim].thickness
+
+
+def routes(arm: Arm, *, trial_track: float | None = None):
     c = arm.capstan
     for name, span, joint in zip(
         ("lift", "elbow"),
@@ -39,7 +44,10 @@ def routes(arm: Arm):
         walk = c.pitch * contact / math.tau
         travel = c.drum * math.radians(joint.range[1] - joint.range[0])
         shift = c.pitch * travel / (math.tau * c.pinion)
-        fleet = math.atan2(abs(walk / 2 - c.track) + shift / 2, tangent)
+        track = c.track
+        if name == "lift":
+            track = lift_track(c) if trial_track is None else trial_track
+        fleet = math.atan2(abs(walk / 2 - track) + shift / 2, tangent)
         # The two strands together cover the large wheel's contact arc
         # when their outlets coincide at neutral tensioner adjustment.
         sector = math.pi + 2 * alpha
@@ -84,9 +92,13 @@ def report(arm: Arm):
     peak = arm.motors[arm.joints[1].motor].peak
     high, low = tensions(c, peak * c.drum / c.pinion)
     screw = c.preload * c.drum / c.screw_radius * c.lead / (math.tau * c.efficiency)
+    from robot.arm.lift_study import installed_report
+
     yield "## Shared capstan modules (HOLD)"
     yield ""
-    yield f"Two identical sets. Only custom turned part: removable 6061 pinion, quantity 2. Cable pitch Ø{2000 * c.pinion:g} mm, blank Ø{2000 * (c.pinion - c.cord / 2 + c.depth):g} × {c.width * 1000:g} mm, RH lead {c.pitch * 1000:g} mm, round groove R{c.groove_radius * 1000:g} × {c.depth * 1000:g} deep. See pinion profile and hardware/elbow.md before quoting."
+    yield from installed_report(arm)
+    yield ""
+    yield f"Two drives with shared pinions and different drum stacks. Only custom turned part: removable 6061 pinion, quantity 2. Cable pitch Ø{2000 * c.pinion:g} mm, blank Ø{2000 * (c.pinion - c.cord / 2 + c.depth):g} × {c.width * 1000:g} mm, RH lead {c.pitch * 1000:g} mm, round groove R{c.groove_radius * 1000:g} × {c.depth * 1000:g} deep. See pinion profile and hardware/elbow.md before quoting."
     yield ""
     yield f"At {peak:g} N·m motor peak: {high:.0f}/{low:.0f} N, {high / stock.break_load:.1%} of bare break, {high / stock.cell_rating:.1%} of cell range. Estimated screw torque at rest {screw:.3f} N·m before thrust friction."
     yield ""
@@ -97,7 +109,7 @@ def report(arm: Arm):
         yield f"| {r.name} | {r.cut * 1000:.0f} | {r.contact / math.tau:.2f} | {mu:.3f} | {traction(c, r):.1f} | {math.degrees(r.fleet):.2f} | {r.edge_margin * 1000:.2f} | {r.takeup * 1000:.1f} | {r.stiffness:.0f} |"
 
     yield ""
-    yield "Neutral cut estimate only. Index both sectors for payout and measure the adjusted path before splicing. CAD shows loose sectors at the common machining datum."
+    yield "Neutral cut estimate only. Index both sectors for payout and measure the adjusted path before splicing. Lift outlets face up at mid travel. Standard elbow sectors use the machining datum."
     yield ""
     loads = bearing_loads(arm)
     yield (
@@ -174,7 +186,9 @@ def strand(arm: Arm, route: Route, sign: int, fraction: float = 0.5):
     nz = sign * route.tangent / route.span
     lift = route.name == "lift"
     joint = arm.joints[1 if lift else 2]
-    x, z = (-route.span, arm.arm.shoulder_height) if lift else (0, 0)
+    x, z = (0, arm.arm.shoulder_height - route.span) if lift else (0, 0)
+    if lift:
+        nx, nz = -nz, nx
     # A positive lift turns about -Y. The RH pinion traverses
     # the whole output travel relative to its own carrier.
     move = (
@@ -192,7 +206,9 @@ def strand(arm: Arm, route: Route, sign: int, fraction: float = 0.5):
         + (move if lift else -move),
         z + c.pinion * nz,
     )
-    end = (x + route.span + c.drum * nx, lane + sign * c.track, z + c.drum * nz)
+    dx, dz = (0, route.span) if lift else (route.span, 0)
+    track = lift_track(c) if lift else c.track
+    end = (x + dx + c.drum * nx, lane + sign * track, z + dz + c.drum * nz)
     return start, end
 
 
@@ -208,7 +224,9 @@ def sweep(arm: Arm, pack=None):
     c = arm.capstan
     lift, elbow = routes(arm)
     pack = pack or RearPack.configured(arm)
-    gaps = {}
+    from robot.arm.lift_study import installed_gaps
+
+    gaps = installed_gaps(arm)
     for route in (lift, elbow):
         gaps[route.name + " ties"] = pillar_gap(arm, route) / 1000
     # Project the stepper and guide clearance onto Y. The drum lip
@@ -229,7 +247,7 @@ def sweep(arm: Arm, pack=None):
     gaps["drum guide to support"] = (
         c.bearing_pitch / 2
         - L.t / 2
-        - c.track
+        - lift_track(c)
         - stock.sheets[c.rim].thickness / 2
         - c.cheek
     )
@@ -288,9 +306,10 @@ def bearing_loads(arm: Arm, payload: float = 1):
         return max(left, right)
 
     def lines(centre, sign):
+        track = lift_track(c) if centre > 0 else c.track
         return list(
             zip(
-                (centre - c.track, centre + c.track),
+                (centre - track, centre + track),
                 tensions(c, sign * peak),
                 strict=True,
             )
@@ -355,7 +374,7 @@ def pillar_gap(arm: Arm, route: Route):
     for sign in (-1, 1):
         (x, _, z), (u, _, w) = strand(arm, route, sign)
         p = complex(x, z) + (
-            complex(route.span, -arm.arm.shoulder_height) if lift else 0
+            complex(0, route.span - arm.arm.shoulder_height) if lift else 0
         )
         tangent = complex(u - x, w - z) / route.tangent
         for post in posts:

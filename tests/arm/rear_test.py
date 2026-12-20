@@ -97,10 +97,10 @@ class RearTest(unittest.TestCase):
                         self.assertLess((moved ^ y).volume(), 1e-12, (n, m, angle))
             self.assertGreater(min(clearance.sweep(a).values()), 0)
 
-    def test_limit_is_at_the_base(self):
-        self.assertGreater(rear.fold_gap(ARM, 180), 4)
-        self.assertGreater(rear.fold_gap(ARM, 180.5), 0)
-        self.assertLess(rear.fold_gap(ARM, 180.6), 0)
+    def test_pedestal_moves_the_limit_to_the_frame(self):
+        self.assertGreater(rear.fold_gap(ARM, 180), 10)
+        self.assertGreater(rear.fold_gap(ARM, 182), 0)
+        self.assertLess(rear.fold_gap(ARM, 183), 0)
         self.assertGreater(min(clearance.roll_balance_gaps(ARM).values()), 0)
         # Actual closed jaw against the ground disc at the crank limit.
         bodies, _ = parts.assembly(ARM, closed=True, mounted=True)
@@ -111,7 +111,7 @@ class RearTest(unittest.TestCase):
         )
         disc = mesh._solid(hubs.stationary(ARM)[0])
         elevation = math.radians(ARM.drive.crank_min)
-        shoulder = ARM.arm.shoulder_height + hubs.layout(ARM).t
+        shoulder = ARM.arm.shoulder_height + hubs.layout(ARM).t + ARM.frame.pan_rise
         for fold in (180.57, 180.58):
             lift = elevation + math.radians(fold)
             x = (
@@ -125,6 +125,7 @@ class RearTest(unittest.TestCase):
                 + ARM.links["forearm"].length * math.sin(elevation)
                 + ARM.rear.offset * math.cos(elevation)
             )
-            self.assertEqual(
-                (disc ^ jaw.translate((x, 0, z))).volume() > 1e-12, fold == 180.58
-            )
+            self.assertLess((disc ^ jaw.translate((x, 0, z))).volume(), 1e-12)
+            # Retain the original mesh contact regression without the rise.
+            flat = jaw.translate((x, 0, z - ARM.frame.pan_rise))
+            self.assertEqual((disc ^ flat).volume() > 1e-12, fold == 180.58)

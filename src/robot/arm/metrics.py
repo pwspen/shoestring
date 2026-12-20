@@ -127,9 +127,7 @@ class Assembly:
     def angles(self, x, z, *, downward=False):
         """Elbow-up planar inverse kinematics. NaN outside the two-link annulus."""
         upper = self.arm.links["upper_arm"].length
-        shoulder = (
-            self.arm.arm.shoulder_height + hubs.balance_mount(self.arm).plate.thickness
-        )
+        shoulder = self.arm.arm.shoulder_height + self.hinges[0].at[2]
         hand = self.arm.links["hand"].length + self.arm.claw_tip[0]
         fore = complex(
             self.arm.links["forearm"].length, self.arm.links["elbow_hub"].end[2]

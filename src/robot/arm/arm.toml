@@ -302,6 +302,10 @@ windows = [
   [[-0.146,0.144],[-0.128,0.144],[-0.146,0.226]],
 ]
 base_half = 0.1
+pan_rise = 0.090 # pedestal including motor flange
+pan_tube = [0.076, 0.066] # OD, ID, aluminium compression sleeve estimate
+pan_tie_circle = 0.050 # M6 countersunk from below into tapped flange
+pan_ties = 4
 angle_sheet = "angle5052"
 angle_width = 0.012
 angle_height = 0.012
@@ -643,7 +647,11 @@ pad_loss = 8 # N s/m normal pad damping per contact, simulation estimate
 pinion = 0.035
 drum = 0.070
 plane = 0.080 # clear bank at extension and stepper housings
-lift_span = 0.320
+lift_span = 0.150 # directly below shoulder
+lift_washer = 0.002 # spacer under long M3 head, confirm stock
+lift_index = 50.5 # outlet from +X toward +Z at joint zero, up at mid-travel
+lift_shim = "al6061_0p8mm" # one per sector
+lift_outer = "al6061_1_8" # between sector and journal pack
 width = 0.022
 pitch = 0.0025
 groove_radius = 0.0011

@@ -1129,9 +1129,16 @@ def folded_gaps(
         max(catalog.load().motors["gim8108"].housing[0] / 2, xmax),
         arm.arm.shoulder_height / 2 + 2 * layout.t,
     )
+    if arm.frame.pan_rise:
+        check(
+            "pedestal",
+            complex(0, -arm.arm.shoulder_height - layout.t - arm.frame.pan_rise / 2),
+            hubs.pan_flange_radius(arm),
+            arm.frame.pan_rise / 2,
+        )
     check(
         "ground",
-        complex(0, -arm.arm.shoulder_height - 1.5 * layout.t),
+        complex(0, -arm.arm.shoulder_height - arm.frame.pan_rise - 1.5 * layout.t),
         arm.frame.base_half,
         layout.t / 2,
     )
@@ -1324,7 +1331,11 @@ def vertical_grasp(arm: Arm, tip_height: float = 0.0, step: float = 0.1) -> Appr
     wrist = upper + complex(arm.links["forearm"].length, height) * np.exp(
         -1j * np.radians(q)
     )
-    shoulder = arm.arm.shoulder_height + hubs.balance_mount(arm).plate.thickness
+    shoulder = (
+        arm.arm.shoulder_height
+        + arm.frame.pan_rise
+        + hubs.balance_mount(arm).plate.thickness
+    )
     hand = arm.links["hand"].length + arm.claw_tip[0]
     dz = tip_height + hand - shoulder
     radius = np.sqrt(np.maximum(0, abs(wrist) ** 2 - dz**2))

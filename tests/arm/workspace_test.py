@@ -38,7 +38,8 @@ class WorkspaceTest(unittest.TestCase):
         self.assertTrue(neutral.reachable[3, 15])
         self.assertFalse(neutral.valid[3, 15])
         self.assertTrue(self.studies["Downward"].mask.valid[3, 15])
-        self.assertFalse(neutral.reachable[15, 20])  # too much lift
+        self.assertTrue(neutral.reachable[15, 20])
+        self.assertFalse(neutral.reachable[16, 20])  # too much lift
         self.assertFalse(neutral.reachable[-1, -1])  # beyond the annulus
 
     def test_scalar_drive_limits(self):

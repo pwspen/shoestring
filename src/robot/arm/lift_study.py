@@ -1,4 +1,4 @@
-"""Vertical lift drive packaging bounds. No changes to installed solids."""
+"""Vertical lift drive packaging bounds for the installed arm and trial spans."""
 
 import math
 from dataclasses import dataclass, replace
@@ -32,10 +32,9 @@ def check(arm: spec.Arm, span: float, rise: float = 0.0) -> Fit:
     """
     c = replace(arm.capstan, lift_span=span)
     trial = replace(arm, capstan=c)
-    route = next(capstan.routes(trial))
+    route = next(capstan.routes(trial, trial_track=c.track))
     lanes = c.pitch * route.contact / math.tau
-    centred = replace(trial, capstan=replace(c, track=lanes / 2))
-    best = next(capstan.routes(centred))
+    best = next(capstan.routes(trial, trial_track=lanes / 2))
     limit = math.radians(arm.lift_study.fleet_limit)
     tolerance = 2 * route.tangent * (math.tan(limit) - math.tan(best.fleet))
 
@@ -48,10 +47,11 @@ def check(arm: spec.Arm, span: float, rise: float = 0.0) -> Fit:
     shoulder = arm.links["turret"].end[2] + hubs.balance_mount(arm).plate.thickness
     # Reserve a round motor mounting land also around both bearing plates.
     # With the ties pointing down, this bounds the existing hole pads.
-    inner = c.plane - (c.width + c.journal_length + layout.t) / 2
+    _, carrier = hubs.lift_fastener(arm)
+    inner = carrier - c.lift_washer - stock.bolts["m3"].head[1]
     radius = max(layout.side_half, pan_radius, c.pinion + c.cord / 2)
     bottom = rise + shoulder - span - radius
-    # At x=0 the lowest reserved point sweeps a circle of radius inner.
+    # Bound all projections including the inward screw heads at x=0.
     # The fixed disc and table are concentric and flat throughout pan.
     plate_gap = bottom if inner <= plate.size[0] / 2 else math.inf
 
@@ -71,15 +71,39 @@ def check(arm: spec.Arm, span: float, rise: float = 0.0) -> Fit:
         math.degrees(best.fleet),
         bottom + plate.size[2],
         plate_gap,
-        inner - pan_radius,
+        inner - max(hubs.pan_flange_radius(arm), pan_radius, arm.frame.pan_tube[0] / 2),
         floor,
         span - drop - radius,
         span - c.drum - c.guide_lip - radius,
     )
 
 
+def installed_gaps(arm: spec.Arm):
+    """Full-pan envelope clearances in metres, including the pinion ties."""
+    fit = check(arm, arm.capstan.lift_span, arm.frame.pan_rise)
+    return {
+        "lift mount to table": fit.table,
+        "lift mount to ground disc": fit.plate,
+        "lift mount to pedestal": fit.riser,
+        "lift strands to deck": fit.floor,
+        "lift mount to deck": fit.mount_gap,
+        "lift mount to drum": fit.wheel_gap,
+    }
+
+
+def installed_report(arm: spec.Arm):
+    c = arm.capstan
+    lift = next(capstan.routes(arm))
+    yield f"Lift motor {1000 * c.lift_span:g} mm below drum, pan rise {1000 * arm.frame.pan_rise:g} mm. HOLD mounting loads, wiring, tolerances and bearing retention."
+    yield f"Lane separation {2000 * capstan.lift_track(c):g} mm. Peak fleet angle {math.degrees(lift.fleet):.3f}° (limit {arm.lift_study.fleet_limit:g}°)."
+    for name, gap in installed_gaps(arm).items():
+        yield f"- {name} = {1000 * gap:.3f} mm"
+
+
 def report(arm: spec.Arm):
     study = arm.lift_study
+    yield from installed_report(arm)
+    yield ""
     yield "HOLD | mm, degrees | plate gaps by pan rise (negative = overlap)"
     headings = " ".join(f"{r * 1000:6.0f}" for r in study.rises)
     yield (

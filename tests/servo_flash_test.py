@@ -1,6 +1,7 @@
 """Check the single-rehearsal updater without hardware."""
 
 import io
+import subprocess
 import tempfile
 import unittest
 from contextlib import nullcontext
@@ -8,8 +9,8 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+from robot import servo_build, xdrive
 from robot import servo_flash as updater
-from robot import xdrive
 from robot.servo_report import Sample
 from tests.xdrive_test import Memory, firmware
 
@@ -77,9 +78,17 @@ class FlashTest(unittest.TestCase):
                     "reports",
                     side_effect=feedback,
                 ),
+                patch.object(
+                    servo_build, "build", return_value=image.read_bytes()
+                ) as build,
             ):
-                for data in (image, None):
-                    updater.install(data)
+                sources = (
+                    [{}, {"last": True}]
+                    if version == 5
+                    else [{"image": image}, {"last": True}]
+                )
+                for source in sources:
+                    updater.install(**source)
                     self.assertTrue(loader.left)
                     self.assertEqual(
                         [c.args[1] for c in send.call_args_list],
@@ -89,6 +98,65 @@ class FlashTest(unittest.TestCase):
                     saved = Path((root / "last-servo").read_text())
                     self.assertEqual(saved.read_bytes(), image.read_bytes())
                     self.assertTrue((saved.parent / "retained.log").exists())
+
+                self.assertEqual(build.call_count, int(version == 5))
+
+    def test_failed_build_never_falls_back_or_opens_usb(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "last-verified").write_text("0" * 64)
+            (root / "last-servo").write_text("previous")
+            with (
+                patch.object(xdrive, "BACKUPS", root),
+                patch.object(xdrive, "paired") as paired,
+                patch.object(
+                    servo_build,
+                    "build",
+                    side_effect=subprocess.CalledProcessError(1, "pio"),
+                ),
+                self.assertRaises(subprocess.CalledProcessError),
+            ):
+                updater.install()
+            paired.assert_not_called()
+            self.assertEqual((root / "last-servo").read_text(), "previous")
+
+    def test_only_publish_a_fresh_valid_servo5_image(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / "servo.bin"
+            output.write_bytes(b"previous")
+
+            def compile_image(command, *, cwd, env, check):
+                self.assertEqual(
+                    (cwd / "platformio.ini").read_bytes(),
+                    (servo_build.PROJECT / "platformio.ini").read_bytes(),
+                )
+                self.assertTrue((cwd / "src/main.cpp").is_file())
+                self.assertTrue((cwd / "src/supervision.h").is_file())
+                self.assertFalse((cwd / "servo.bin").exists())
+                self.assertTrue(check)
+                self.assertNotIn("upload", command)
+                image = cwd / ".pio/build/servo/firmware.bin"
+                self.assertFalse(image.exists())
+                if result is not None:
+                    image.parent.mkdir(parents=True)
+                    image.write_bytes(result)
+
+            with (
+                patch.object(servo_build, "OUTPUT", output),
+                patch.object(servo_build.subprocess, "run", side_effect=compile_image),
+            ):
+                for result in (
+                    None,
+                    b"broken",
+                    firmware(servo=4),
+                    firmware(servo=5, extra=b"TRACE4 READY"),
+                ):
+                    with self.assertRaises((FileNotFoundError, ValueError)):
+                        servo_build.build()
+                    self.assertEqual(output.read_bytes(), b"previous")
+                result = firmware(servo=5)
+                self.assertEqual(servo_build.build(), result)
+                self.assertEqual(output.read_bytes(), result)
 
     def test_require_stationary_off_and_complete_check(self):
         with self.assertRaises(ValueError):

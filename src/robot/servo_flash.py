@@ -1,4 +1,4 @@
-"""Install a trusted SERVO4 recorder or SERVO5 image on the paired, stationary XDrive."""
+"""Build and install SERVO5 on the paired, stationary XDrive."""
 
 import argparse
 import fcntl
@@ -11,7 +11,7 @@ import time
 from dataclasses import replace
 from pathlib import Path
 
-from robot import xdrive
+from robot import servo_build, xdrive
 from robot.servo_report import Sample
 from robot.xdrive import require
 
@@ -160,23 +160,21 @@ def send_once(fd, command):
     require(os.write(fd, command) == len(command), "Incomplete USB command")
 
 
-def install(image=None):
+def install(image=None, *, last=False):
+    require(not last or image is None, "Choose an image or --last")
     root = xdrive.BACKUPS
-    board = xdrive.paired()
-    tool = xdrive.tool_path()
     latest = root / "last-servo"
     with (root / "update.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         prior = (root / "last-verified").read_text().strip()
         require(re.fullmatch("[0-9a-f]{64}", prior), "Invalid prior flash digest")
-        reuse = image is None
-        if reuse:
+        if last:
             require(
                 latest.is_file(),
-                "Supply the servo image with mise run flash -- path/to/servo.bin",
+                "No previously verified servo image",
             )
             image = Path(latest.read_text().strip())
-        blob = image.read_bytes()
+        blob = servo_build.build() if image is None else image.read_bytes()
         xdrive.validate(blob, servo=True)
         version = 5 if b"TEST SERVO5 " in blob else 4
         require(
@@ -184,7 +182,7 @@ def install(image=None):
             and (b"TRACE4 READY" in blob) == (version == 4),
             "Expected SERVO4 recorder or SERVO5",
         )
-        if reuse:
+        if last:
             require(
                 image.parent.parent == root and image.name == "image.bin",
                 "Invalid saved image path",
@@ -194,6 +192,8 @@ def install(image=None):
                 in (image.parent / "SHA256SUMS").read_text().splitlines(),
                 "Backup image mismatch",
             )
+        board = xdrive.paired()
+        tool = xdrive.tool_path()
         folder = Path(
             tempfile.mkdtemp(prefix=time.strftime("%Y%m%d-%H%M%S-"), dir=root)
         )
@@ -228,21 +228,27 @@ def install(image=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument(
+        "--last",
+        action="store_true",
+        help="reinstall the last verified servo image without building",
+    )
+    source.add_argument(
         "image",
         nargs="?",
         type=Path,
-        help="trusted servo.bin, defaults to last successful image",
+        help="trusted servo.bin to install instead of building from the checkout",
     )
     args = parser.parse_args()
     os.umask(0o077)
     try:
-        install(args.image)
+        install(args.image, last=args.last)
     except BlockingIOError:
         parser.exit(
             1, "XDrive busy. Close motor and angle tabs and other serial clients.\n"
         )
-    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
         parser.exit(1, f"Flash stopped. No retry. {exc}\n")
 
 

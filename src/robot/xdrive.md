@@ -39,30 +39,42 @@ With J4 absent a startup bus halt is possible. Manual bootstrap checks
 serial return only. After it finishes, remove USB and 24 V, reconnect J4
 while unpowered and restart normally with BOOT released.
 
-## SERVO4 recorder and SERVO5 shortcut
+## Build and flash SERVO5
 
-On the paired server, close the motor and angle pages. Inspect the bench
-after any fault. Keep the bare motor secured, unloaded and stationary,
-the cutoff in reach and USB and 24 V stable. Use only a trusted SERVO4 recorder or SERVO5
-build with the same gate-off boot and software DFU behavior.
+Run `mise run flash` from a trusted checkout on the paired Linux server.
+Close the motor and angle pages first. Inspect the bench after any fault.
+Keep the bare motor secured, unloaded and stationary, the cutoff in reach,
+and USB and 24 V stable. This shortcut requires an existing SERVO4 or
+SERVO5 installation and the previous verified full readback hash.
 
-```sh
-mise run flash -- /path/to/servo.bin
-mise run flash
-```
+| Command | Effect |
+| --- | --- |
+| `mise run firmware` | Compile and validate the checkout without touching USB. |
+| `mise run flash` | Compile the checkout, validate, install and rehearse. |
+| `mise run flash -- --last` | Explicitly reinstall the last image that passed this shortcut. |
+| `mise run flash -- /path/to/servo.bin` | Install a trusted SERVO4 recorder or SERVO5 image without building. |
 
-The first form selects a new image. The second reinstalls the last image
-that passed this shortcut's check. Supply an explicit SERVO5 path
-on the first upgrade. The shortcut checks the new firmware version and
-sends its matching disabled check command. They are alternatives. Both save raw
-pre-update reports in `retained.log` under the new `~/xdrive-backups`
-directory. A latched DECAY, TRACK, Q_RESPONSE or Q_EXCESS fault reports frozen measurements.
-Other faults stop the update. After full backup and readback verification
-the tool requests one disabled rehearsal and verifies all 25 reports and
-return to idle. No powered commands or automatic retries. Keep power
-stable and inspect any failure before deciding how to recover.
+The [firmware project](../../firmware/xdrive/README.md) includes the
+versioned SERVO5 source archive and pinned PlatformIO configuration.
+Each invocation compiles the archive in the current checkout.
+The first build needs network access for the pinned PlatformIO Core via
+uv, the ARM toolchain, framework and SimpleFOC. No global PlatformIO install
+is needed. Each build uses a fresh output directory, validates the DFU
+image and publishes `build/xdrive/servo.bin` with its SHA256 printed on
+the terminal. A failed build leaves USB alone. There is no automatic
+fallback to a saved image.
 
-## Subsequent updates
+The updater takes the bench lock and verifies the paired USB device.
+It saves raw pre-update reports in `retained.log` under the new
+`~/xdrive-backups` directory. A latched DECAY, TRACK, Q_RESPONSE or
+Q_EXCESS fault reports frozen measurements. Other faults stop the update.
+After full backup and readback verification the updater requests one
+disabled rehearsal and verifies all 25 reports and return to idle. Only
+then does it update `~/xdrive-backups/last-servo`. No powered commands or
+automatic retries. Keep power stable and inspect any failure before
+deciding how to recover.
+
+## Lower-level updates with `mise run xdrive`
 
 Keep J4 connected and the controller powered. Test with timing.bin again
 before any other image. Check the package checksums and trust the source.
@@ -148,7 +160,7 @@ the hand-turn estimate in RAM during the test. The [bench procedure](../../hardw
 requires a gate-off rehearsal before any powered check and separate
 authorization for each direction. The updater only requests software DFU.
 
-## Supervised servo image
+## Supervised servo image with the lower-level updater
 
 Select `servo.bin` with `--servo` for the [motor page](dashboard/motor.md).
 Use the SERVO4 or SERVO5 bench package for the expanded velocity P range and

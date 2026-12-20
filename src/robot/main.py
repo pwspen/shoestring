@@ -319,6 +319,7 @@ def control_loop(
             if leader:
                 snapshot["manual"] = leader.trims
                 snapshot["bouncing"] = leader.manual.bouncing
+                snapshot["hand_demo"] = leader.manual.demo_phase
                 snapshot["ranges"] = leader.manual.ranges
             snapshot["settings"] = current.to_dict()
             if legend := getattr(bus, "zone_legend", None):

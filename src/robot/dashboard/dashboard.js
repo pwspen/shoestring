@@ -6,7 +6,7 @@
 /**
  * @typedef {{ t: number, hz: number, errors: number,
  *   joints: Record<string, {position:number,target:number}>, ranges?: Record<string,[number,number]>, settings?: Settings,
- *   manual?: Record<string, number>, bouncing?: string[],
+ *   manual?: Record<string, number>, bouncing?: string[], hand_demo?: string | null,
  *   zone_legend?: {min:number,max:number,palette:string[]} }} Snapshot
  * @typedef {{ state: "stopped" | "starting" | "running" | "stopping" | "crashed",
  *   pid: number | null, exit_code: number | null, log?: string[] }} Process
@@ -40,10 +40,12 @@ document.head.insertAdjacentHTML(
          white-space: pre-wrap; }
   .trims { font-variant-numeric:tabular-nums; margin:10px 0; }
   .trims > div { margin:8px 0; }
-  .trims button { padding:3px 7px; font-size:12px; background:#262a31; color:#c6cedb;
+  .manual button { padding:3px 7px; font-size:12px; background:#262a31; color:#c6cedb;
                   border:1px solid #444c59; }
-  .trims button:hover { border-color:#9ebfff; }
-  .trims button[aria-pressed=true] { background:#2a5bd7; color:white; border-color:#538cff; }
+  .manual button:hover { border-color:#9ebfff; }
+  .manual button[aria-pressed=true] { background:#2a5bd7; color:white; border-color:#538cff; }
+  .manual #handDemo { padding:5px 10px; margin-right:8px; }
+  #handPhase { color:#9ebfff; font-size:12px; }
   .trims small { display:inline; margin-left:8px; color:#999; }
   .trims b { float:right; color:#9ebfff; }
   .track { display:grid; grid-template-columns:36px 1fr 36px auto; align-items:center;
@@ -99,6 +101,8 @@ document.body.innerHTML = `
     <h2>Motor status</h2>
     <div class=explain><span style="color:#9ebfff">● Position</span> · <span style="color:#ffc26b">┃ Target</span> · Drag to set angle.<br>
     Bounce sweeps at ¼ speed. Drag or use the keys to take over. Press 0 to reset all.</div>
+    <button type="button" id="handDemo" aria-pressed="false">Hand demo</button>
+    <span id="handPhase">5 s loop</span>
     <div class=trims></div>
     <label>Keyboard speed <output for=trimSpeed>1.00 × max</output>
       <input id=trimSpeed type=range min=0 max=1 step=0.01 value=1>
@@ -181,6 +185,13 @@ function fmt(value, unit = "", digits = 1) {
 }
 
 const manual = /** @type {HTMLElement} */ (document.querySelector(".manual"));
+const handDemo = manual.querySelector("#handDemo");
+const handPhase = manual.querySelector("#handPhase");
+handDemo.addEventListener("click", () => {
+	sendKeys(undefined, {
+		hand_demo: handDemo.getAttribute("aria-pressed") !== "true",
+	});
+});
 const bindings = [
 	["shoulder_pan", "Shoulder pan", "jl"],
 	["shoulder_lift", "Shoulder lift", "ki"],
@@ -202,7 +213,7 @@ const rows = bindings.map(([name, label, keys]) => {
 	const bounce = row.querySelector("button");
 	bounce.addEventListener("click", () => {
 		sendKeys(undefined, {
-			[name]: bounce.getAttribute("aria-pressed") !== "true",
+			bounce: { [name]: bounce.getAttribute("aria-pressed") !== "true" },
 		});
 	});
 	const slider = row.querySelector("input");
@@ -229,7 +240,7 @@ let sending = Promise.resolve();
 let pending = 0;
 
 // Keep releases behind presses even when a request takes several frames.
-function sendKeys(keys = [...held].join(""), bounce = {}) {
+function sendKeys(keys = [...held].join(""), changes = {}) {
 	const requested = angles;
 	angles = {};
 	pending++;
@@ -239,7 +250,7 @@ function sendKeys(keys = [...held].join(""), bounce = {}) {
 			const response = await fetch("/axes", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ keys, speed, angles: requested, bounce }),
+				body: JSON.stringify({ keys, speed, angles: requested, ...changes }),
 				signal: AbortSignal.timeout(1000),
 			});
 			if (!response.ok) throw new Error(response.statusText);
@@ -316,6 +327,8 @@ function renderStatus() {
 	const state = process?.state;
 	const live = state === "running" && Date.now() - lastMessage < 1500;
 	manual.hidden = !live || !snapshot?.manual || !snapshot.ranges;
+	handDemo.setAttribute("aria-pressed", String(Boolean(snapshot?.hand_demo)));
+	handPhase.textContent = snapshot?.hand_demo ?? "5 s loop";
 	if (manual.hidden) releaseKeys();
 	else
 		for (const { name, slider, dot, value, min, max, bounce } of rows) {

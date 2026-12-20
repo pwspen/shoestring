@@ -27,6 +27,7 @@ from robot.robots.manual import (
     Manual,
     validate_angles,
     validate_bounce,
+    validate_demo,
     validate_keys,
     validate_speed,
 )
@@ -95,6 +96,7 @@ class Link:
                         speed=message.get("speed"),
                         angles=message.get("angles"),
                         bounce=message.get("bounce"),
+                        hand_demo_enabled=message.get("hand_demo"),
                     )
             else:
                 self._settings.update(message)
@@ -244,6 +246,7 @@ class Supervisor:
                 "axes": validate_keys(request.get("keys")),
                 "angles": validate_angles(request.get("angles", {})),
                 "bounce": validate_bounce(request.get("bounce", {})),
+                "hand_demo": validate_demo(request.get("hand_demo")),
                 "speed": validate_speed(request.get("speed", 1)),
             }
         )

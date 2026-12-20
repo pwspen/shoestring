@@ -8,6 +8,7 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
+from robot.robots import hand_demo
 from robot.robots.robot import Robot
 
 KEYS = {
@@ -64,12 +65,20 @@ def validate_bounce(bounce: object) -> dict[str, bool]:
     return bounce
 
 
+def validate_demo(value: object) -> bool | None:
+    if value is not None and not isinstance(value, bool):
+        raise ValueError("Invalid hand demo setting")
+    return value
+
+
 class Manual:
     def __init__(self, robot: Robot):
         self._lock = threading.Lock()
         # Direction and last step time for each independently toggled joint.
         self._bounce: dict[str, tuple[int, float]] = {}
         self.bouncing: list[str] = []
+        self._demo: hand_demo.HandDemo | None = None
+        self.demo_phase: str | None = None
         self.ranges = {j.name: j.range for j in robot.joints if j.name in KEYS}
         self.goal = {j.name + ".pos": j.centre for j in robot.joints}
         self._command = self.goal
@@ -97,8 +106,10 @@ class Manual:
         speed: float | None = None,
         angles: dict[str, float] | None = None,
         bounce: dict[str, bool] | None = None,
+        hand_demo_enabled: bool | None = None,
     ) -> None:
         validate_keys(keys)
+        validate_demo(hand_demo_enabled)
         toggles = validate_bounce(bounce if bounce is not None else {})
         requested = validate_angles(angles if angles is not None else {})
         with self._lock:
@@ -106,18 +117,28 @@ class Manual:
             self._accrue(now)
             if speed is not None:
                 self._speed = validate_speed(speed)
+            if hand_demo_enabled and self._demo is None:
+                self._demo = hand_demo.HandDemo(now, self._command, self.ranges)
+                for name in hand_demo.JOINTS:
+                    self._bounce.pop(name, None)
+            elif hand_demo_enabled is False:
+                self._demo = None
             for name, enabled in toggles.items():
                 if enabled:
                     self._bounce.setdefault(name, (1, now))
                 else:
                     self._bounce.pop(name, None)
             for name, pair in KEYS.items():
-                if name in requested or any(key in keys for key in pair):
+                manual = name in requested or any(key in keys for key in pair)
+                if name in hand_demo.JOINTS and (manual or toggles.get(name)):
+                    self._demo = None
+                if manual:
                     self._bounce.pop(name, None)
             self._angles.update(requested)
             if "0" in keys:
                 self._angles.clear()
                 self._bounce.clear()
+                self._demo = None
                 self._until.clear()
                 self._held = ""
                 self._values = dict.fromkeys(KEYS, 0.0)
@@ -175,7 +196,12 @@ class Manual:
             step = rates[name] * (now - last) / 4
             target[key] = self._command[key] + direction * step
 
+        self.demo_phase = self._demo.apply(target, now) if self._demo else None
         self._command, self.goal = trim_targets(target)
+        if self._demo:
+            for name in hand_demo.JOINTS:
+                key = name + ".pos"
+                self._values[name] = self._command[key] - base[key]
         self.bouncing = list(self._bounce)
         for name, (direction, _) in self._bounce.items():
             key = name + ".pos"

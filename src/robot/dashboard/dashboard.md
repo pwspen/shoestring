@@ -72,10 +72,19 @@ using the joint's keys also stops its sweep. Press **0** to stop all sweeps
 and clear trims. Sweeps run in the simulation and continue if you close
 the dashboard. Restarting the control loop clears them.
 
+**Hand demo** loops every five seconds. It makes a fist, opens, draws
+the fingers together, splays them, then wiggles the thumb twice and the
+opposing pair twice. The pair shares one curl drive. The demo replaces
+hand bounces while the arm and wrist keep their existing controls.
+Toggle it off to keep the current trims. Using any hand slider, key or
+Bounce button also ends the demo. **0** stops it and clears all trims.
+
 Snapshots carry joint readings, degree ranges in `ranges` and offsets in
 `manual`, plus active joint names in `bouncing`. The page posts held keys,
 a keyboard speed fraction (0–1), optional absolute `angles` and optional
-`bounce` changes (joint name to boolean) to `/axes`.
+`bounce` changes (joint name to boolean) to `/axes`. A `hand_demo` boolean
+starts or stops the loop. Snapshots report its phase as `hand_demo`
+or null when off.
 
 A tab opens at the current model and pose, then requests updates as it draws.
 A slow tab skips stale poses independently of other tabs. For full history

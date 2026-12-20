@@ -224,6 +224,11 @@ def install(image=None, *, last=False):
             check(stream, ready.tick, version)
         xdrive.save(folder / "latest", str(folder / "image.bin").encode())
         (folder / "latest").replace(latest)
+        print(
+            f"\nFLASH SUCCESSFUL — SERVO{version} installed and verified. "
+            "Controller idle, gates off.",
+            flush=True,
+        )
 
 
 def main():

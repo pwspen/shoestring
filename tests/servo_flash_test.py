@@ -4,7 +4,7 @@ import io
 import subprocess
 import tempfile
 import unittest
-from contextlib import nullcontext
+from contextlib import nullcontext, redirect_stdout
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -88,7 +88,13 @@ class FlashTest(unittest.TestCase):
                     else [{"image": image}, {"last": True}]
                 )
                 for source in sources:
-                    updater.install(**source)
+                    with redirect_stdout(io.StringIO()) as output:
+                        updater.install(**source)
+                    self.assertEqual(
+                        output.getvalue().splitlines()[-1],
+                        f"FLASH SUCCESSFUL — SERVO{version} installed and verified. "
+                        "Controller idle, gates off.",
+                    )
                     self.assertTrue(loader.left)
                     self.assertEqual(
                         [c.args[1] for c in send.call_args_list],
@@ -100,6 +106,13 @@ class FlashTest(unittest.TestCase):
                     self.assertTrue((saved.parent / "retained.log").exists())
 
                 self.assertEqual(build.call_count, int(version == 5))
+                with (
+                    redirect_stdout(io.StringIO()) as output,
+                    patch.object(updater, "check", side_effect=ValueError("No idle")),
+                    self.assertRaisesRegex(ValueError, "No idle"),
+                ):
+                    updater.install(last=True)
+                self.assertNotIn("FLASH SUCCESSFUL", output.getvalue())
 
     def test_failed_build_never_falls_back_or_opens_usb(self):
         with tempfile.TemporaryDirectory() as folder:

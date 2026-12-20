@@ -77,9 +77,12 @@ class JointsTest(unittest.TestCase):
         roll = joints["forearm_roll"].actuator
         self.assertAlmostEqual(roll.continuous, 1.7658)
         self.assertAlmostEqual(roll.speed, math.pi * 0.75, places=5)
-        self.assertAlmostEqual(
-            roll.peak, roll.stiffness * math.radians(ARM.arm.roll_stop)
-        )
+        spring_limit = roll.stiffness * math.radians(ARM.arm.roll_stop)
+        if ARM.split.enabled:
+            self.assertLess(ARM.split.roll_limit, spring_limit)
+            self.assertEqual(roll.peak, ARM.split.roll_limit)
+        else:
+            self.assertAlmostEqual(roll.peak, spring_limit)
         pitch = joints["wrist_flex"]
         self.assertEqual(pitch.range, (-80, 80))
         self.assertEqual(joints["wrist_deviation"].range, (-30, 30))
@@ -246,12 +249,16 @@ class ArmSimTest(unittest.TestCase):
         self.assertLess(abs(crank), bus.continuous[2])
         np.testing.assert_allclose(bus.torque[1:3], [lift, -crank], atol=0.01)
         for key, goal in CENTRE.items():
+            if key == "wrist_flex.pos" and ARM.split.enabled:
+                # Static sag of the extended hand on the pitch spring.
+                self.assertAlmostEqual(positions[key], goal - 0.61, delta=0.02)
+                continue
             self.assertAlmostEqual(
                 positions[key],
                 goal,
                 delta=1.0
                 if key.split(".")[0] in arm.grasp.PORTS
-                else 0.55  # longer forks give about 0.53° static wrist sag
+                else 0.55
                 if "wrist" in key
                 else 0.02,
                 msg=key,
@@ -387,7 +394,8 @@ class ArmSimTest(unittest.TestCase):
         for lift, fold, permitted in (
             (0, 160, 95),  # B pin would hit the lower leg
             (60, 130, 130),
-            (90, 173, 139),
+            (90, 173, 173 if ARM.split.enabled else 139),
+            (90, 182, 180 if ARM.split.enabled else 139),
             (85, 182, 139),  # three-finger hand fold cap
             (-26, 175, 69),
         ):

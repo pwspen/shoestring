@@ -8,6 +8,7 @@ from it lives in parts.py, the compile targets in cad.py and model.py.
 
 import functools
 import math
+import os
 import tomllib
 from dataclasses import dataclass, is_dataclass, replace
 from itertools import pairwise
@@ -990,3 +991,8 @@ def load(path: Path = DEFAULT, *, wide: bool = True, split: bool = False) -> Arm
             loop_lead=(*t.loop_lead[:2], w.loop_lead),
         ),
     )
+
+
+def active() -> Arm:
+    """Shared sim and CAD selection. Standalone studies keep their own baseline."""
+    return load(split=os.getenv("ROBOT_SPLIT", "1") == "1")

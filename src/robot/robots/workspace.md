@@ -37,7 +37,9 @@ calibration and leader model. No servo settings are written.
 First try tucking, reaching out and returning slowly. The tuck uses
 139° of elbow flexion and −80° of wrist flex. With the trigger halfway at pinch,
 the lowest finger sits at base height, 35 cm above the playground
-table. Horizontal extension reaches 18° of elbow flexion. **Deep elbow
+table. Horizontal extension reaches about 10.8° of elbow flexion on the split
+arm, where the wrist and elbow align with the shoulder. Standard reaches
+its 18° command limit. **Deep elbow
 flexion deliberately takes priority over desk contact.** Unfold the elbow
 for table work. Test straight sweeps and small lifts from the desk. Remove
 `--solver kinematic` to compare with physics, including lag and prop contact.

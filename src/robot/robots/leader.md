@@ -173,11 +173,11 @@ shows this fraction over the leader model's provisional 0–45° travel.
 The trigger angle estimate does not enter the desk fit.
 
 The [SO-101 leader model](https://github.com/TheRobotStudio/SO-ARM100/blob/141aea7bcac2744d92998e30268c413202a56f96/Simulation/SO101/so101_leader_new_calib.urdf)
-defines the calibration pose. The simulator limits the elbow to 139°
-before the two-finger design's deep fold. When lift minus flexion would
-fall below the [crank stop](../../../hardware/elbow.md), it keeps the
-requested lift and reduces elbow flexion. The automatic sweep moves
-all axes independently.
+defines the calibration pose. The [split elbow](../../../hardware/split.md)
+allows guided folding from 139° to 180° at 90° lift. Its automatic sweep
+demonstrates the fold and return. Standard stops at 139°. Both designs
+preserve lift and reduce flexion to respect the
+[crank stop](../../../hardware/elbow.md).
 
 | Joint | Big arm target for leader angle θ |
 |---|---|

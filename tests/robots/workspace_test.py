@@ -80,7 +80,16 @@ class WorkspaceTest(unittest.TestCase):
             self.assertAlmostEqual(q["wrist_flex.pos"], -arm.ARM.tripod.tilt)
             self.assertAlmostEqual(self.mapper.requested[2], 0)
         q = self.command(pose(*EXTENDED))
-        self.assertAlmostEqual(q["elbow_flex.pos"], 18)
+        if arm.ARM.split.enabled:
+            self.assertAlmostEqual(q["shoulder_lift.pos"], 0)
+            self.assertAlmostEqual(
+                self.mapper.mapping.outer,
+                cartesian.UPPER
+                + np.hypot(cartesian.LOWER, cartesian.HUB)
+                + cartesian.Grip(0, workspace.CLOSED).mid[0],
+            )
+        else:
+            self.assertAlmostEqual(q["elbow_flex.pos"], 18)
         self.assertAlmostEqual(self.mapper.requested[0], self.mapper.mapping.outer)
 
     def test_horizontal_sweep_preserves_radius_and_hits_both_limits(self):

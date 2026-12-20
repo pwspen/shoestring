@@ -19,11 +19,11 @@ class CableView:
         self.previous = None
         origin = np.array([arm.links["forearm"].length, 0, 0])
         radius = arm.tendon.line / 2
-        self.arm = arm
         if arm.split.enabled:
             from robot.arm.split.wrist import feeds as external
 
-            feeds = [path + origin for path in external(arm)]
+            fan = external(arm)
+            feeds = [path + origin for path in fan]
         else:
             fan = routing.fan(arm)
             feeds = [
@@ -38,9 +38,6 @@ class CableView:
             colors=[GOLD] * 3 + [PURPLE] * 3,
             radii=[radius] * 3 + [arm.tripod.housing_od / 2] * 3,
         )
-
-        if arm.split.enabled:
-            return
 
         # Sample the resting housing loops once. Extend through the ferrules
         # to meet the fixed strands on both sides.
@@ -71,12 +68,5 @@ class CableView:
         if not refresh and angles == self.previous:
             return
         self.previous = angles
-        if self.arm.split.enabled:
-            origin = np.array([self.arm.links["forearm"].length, 0, 0])
-            lines = routing.wrist_lines(self.arm, *angles)
-            housing = bowden.loop(self.arm, *angles, jointed=True).paths(SAMPLES)
-            points = [(origin + p).astype(np.float32) for p in (*lines, *housing)]
-            rr.log(WRIST, rr.LineStrips3D.from_fields(strips=points))
-            return
         points = self.fixed + self.moving @ bowden.rotation(*angles).T
         rr.log(WRIST, rr.LineStrips3D.from_fields(strips=points.astype(np.float32)))

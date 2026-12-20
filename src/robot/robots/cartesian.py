@@ -1,6 +1,6 @@
 """Table-relative SO-101 control for the large arm. Metres and radians."""
 
-from math import cos, sin
+from math import atan2, cos, sin
 
 import numpy as np
 from scipy.optimize import minimize
@@ -23,6 +23,9 @@ HUB = LINKS["elbow_hub"].end[2]
 SHOULDER = LINKS["turret"].end[2] + hubs.balance_mount(ARM).plate.thickness
 NAMES = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex")
 BOUNDS = np.radians([ROBOT.joints[ROBOT.index[name]].range for name in NAMES])
+# Stay on the elbow-up branch. With an offset hub the wrist reaches
+# maximum extension before the elbow reaches its open stop.
+BOUNDS[2, 0] = max(BOUNDS[2, 0], atan2(HUB, LOWER))
 BOUNDS[2, 1] = np.radians(ARM.stops.hand_guide[0])
 TOP = PLAY.table[2]
 STOP = np.radians(CUSHIONS[3].commands[0])

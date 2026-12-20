@@ -1,11 +1,17 @@
 # Split elbow and external tendons
 
-**HOLD fabrication, purchasing and powered use.** This selectable prototype
+**HOLD fabrication, purchasing and powered use.** This prototype
 retains the Standard frame, 530 mm upper tube, 523 mm elbow-to-wrist station,
 three-finger hand and shared lift and elbow drives. Set the trial dimensions in
 `[split]` in `src/robot/arm/arm.toml`. Standard remains the comparison arm.
 
-Run `mise run split` for the following outputs in `build/split/`.
+The split elbow is the default for `uv run main sim` and `uv run main cad`.
+Use `ROBOT_SPLIT=0 uv run main sim` or `ROBOT_SPLIT=0 uv run main cad` for
+Standard. The benchmark and standalone studies keep their reference designs.
+
+CAD writes the following files under `build/` or beside a custom script path.
+Use `--no-build` to skip SolidCraft. The dedicated `mise run split` task writes
+the same inspection files under `build/split/` without invoking SolidCraft.
 
 - Open `extended.glb` and `folded.glb` in a glTF viewer. The meshes use metres.
   Gold lines are bare cord. Violet arcs are the constant-length finger housings.
@@ -17,9 +23,10 @@ Run `mise run split` for the following outputs in `build/split/`.
   `bom.md` lists individual CAD bodies and allowances. `sheet/` and `prints/`
   are millimetre fit samples. Retain HOLD labels. Some printed envelopes are
   separate pieces of one part. These files cannot be sent directly to a shop.
-- Run `mise run split-sim` for a hands-free Newton fold and return. Use
-  `mise run split-sim -- --solver kinematic` for exact commanded positions.
-  The task selects `ROBOT_SPLIT=1` for the simulator process only.
+- Run `uv run main sim --no-leader` or `mise run split-sim` for a hands-free
+  Newton fold and return. Add `--solver kinematic` for exact commanded
+  positions. Live wrist lines approximate the moving spans from their
+  resting shapes. The inspection models use the solved routing.
 
 ## Pivot and stops
 

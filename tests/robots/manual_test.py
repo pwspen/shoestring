@@ -92,7 +92,7 @@ class ManualTest(unittest.TestCase):
         goal = self.axes.goal
         rates = arm.trim_rates(goal)
         q = [math.radians(goal[k + ".pos"]) for k in arm.grasp.PORTS]
-        compliance = arm.tripod.compliance()
+        compliance = arm.tripod.compliance(arm.ARM)
         initial = arm.HAND.command(*q, compliance)
         for i, name in enumerate(arm.grasp.PORTS):
             moved = q.copy()

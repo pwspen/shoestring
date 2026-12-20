@@ -9,7 +9,6 @@ No live driver yet; its motors' CAN and serial buses aren't built.
 # pyright: reportOptionalMemberAccess=false, reportAttributeAccessIssue=false
 
 import math
-import os
 from functools import cache, lru_cache
 from typing import Any
 
@@ -45,7 +44,7 @@ from robot.robots.damping import (
 from robot.robots.robot import Actuator, Extra, Fingertips, Joint, Play, Robot
 from robot.sim import KP, SimBus
 
-ARM = spec.load(split=os.getenv("ROBOT_SPLIT") == "1")
+ARM = spec.active()
 CUSHIONS = stops.cushions(ARM)
 
 
@@ -181,12 +180,14 @@ def limit_targets(goal: dict[str, float]) -> dict[str, float]:
         clipped = tripod.project(ARM.tripod, *angles)
         if angles != clipped:
             limited.update(zip(keys, map(math.degrees, clipped), strict=True))
+    fold = min(
+        limited["elbow_flex.pos"],
+        limited["shoulder_lift.pos"] - CUSHIONS[3].commands[0],
+    )
     if ARM.split.enabled:
         from robot.arm.split.layout import guide
 
-        fold, weight = guide(
-            ARM, limited["shoulder_lift.pos"], limited["elbow_flex.pos"]
-        )
+        fold, weight = guide(ARM, limited["shoulder_lift.pos"], fold)
         limited["elbow_flex.pos"] = fold
         if weight:
             for key, target in (
@@ -200,11 +201,7 @@ def limit_targets(goal: dict[str, float]) -> dict[str, float]:
                 name = key + ".pos"
                 limited[name] = (1 - weight) * limited.get(name, 0) + weight * target
     else:
-        limited["elbow_flex.pos"] = min(
-            limited["elbow_flex.pos"],
-            ARM.stops.hand_guide[0],
-            limited["shoulder_lift.pos"] - CUSHIONS[3].commands[0],
-        )
+        limited["elbow_flex.pos"] = min(fold, ARM.stops.hand_guide[0])
     if limited.get("splay.pos", 0) < ARM.fingers.splay:
         for key in ("thumb.pos", "pair.pos"):
             if key in limited:

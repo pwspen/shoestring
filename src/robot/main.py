@@ -465,8 +465,15 @@ def cad(argv: list[str]) -> None:
     skip = "--no-build" in argv
     argv = [a for a in argv if a != "--no-build"]
     path = Path(argv[0]) if argv else Path("build/arm.json")
-    arm = spec.load()
+    arm = spec.active()
     tolerance = arm.arm.cad_tolerance
+    if arm.split.enabled:
+        from robot.arm.split import report
+
+        expect = report.generate(arm, path)
+        build_design(path, expect, tolerance, skip=skip)
+        return
+
     gaps = (
         clearance.sweep(arm)
         | clearance.balance_gaps(arm)

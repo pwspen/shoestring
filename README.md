@@ -6,16 +6,16 @@ Teleoperate an SO-100 follower arm from an SO-100 leader arm with [LeRobot](http
 uv run main setup      # once: unplug the leader when asked, ports are saved to ports.json
 uv run main calibrate  # once per arm
 uv run main            # teleoperate (Ctrl+C to stop), --fps N to change the loop rate
-uv run main sim        # three-finger arm in Newton with Lox and an SO-101 leader (alias: demo)
+uv run main sim        # split-elbow, three-finger arm in Newton with Lox and an SO-101 leader (alias: demo)
 uv run main sim --no-leader  # automatic sweep without USB
 uv run main sim --robot so100  # simulate the SO-100 follower
 uv run main sim --robot arm --play  # … in a playground: blocks to knock off a table,
                        # targets to touch (`--play hold`: hold still at each), and
                        # an SO-101 twin for scale and a reach line under each arm
                        # (--solver lox|kamino|kinematic: real-time, exact or no physics)
-uv run main cad        # compile the next arm's spec: build/arm.json, a SolidCraft script, built where
-                       # solidcraft-cli is installed (build/arm.sc, printed parts' STLs, body count and
-                       # volume checked; --no-build skips it), build/sheet/*.dxf for SendCutSend, build/bom.md
+uv run main cad        # split elbow, build/arm.json and build/arm.sc where solidcraft-cli is installed
+                       # --no-build skips the SolidCraft build. HOLD all fabrication, see build/report.md
+                       # Use ROBOT_SPLIT=0 with sim or cad for the previous arm
 ```
 
 Live or simulated, every run is drawn in [rerun](https://rerun.io): the robot's

@@ -38,6 +38,9 @@ def loop_q(arm: spec.Arm, q: dict[str, float]) -> dict[str, float]:
 def initial_q(arm: spec.Arm, hinges: list[parts.Hinge]) -> list[float]:
     """Range centres for the chain; a rod drive's loop posed to match."""
     q = {h.name: math.radians(sum(h.range) / 2) if h.range else 0.0 for h in hinges}
+    if arm.split.enabled:
+        # The two padded landings allow different amounts of overtravel.
+        q["elbow_flex"] = math.radians(sum(arm.split.command) / 2)
     if "splay" in q:
         q.update(
             zip(
@@ -61,7 +64,7 @@ def build(
 ) -> newton.Model:
     """The arm at its range centres, with `payload` kg at the fingertips;
     `extra` adds to the builder last, e.g. the sim's playground."""
-    arm = arm or spec.load()
+    arm = arm or spec.active()
     if payload and not attached:
         raise ValueError("tip payload needs the hand")
     bodies, hinges = tripod.assembly(arm, closed, attached=attached)

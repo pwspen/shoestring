@@ -1,5 +1,6 @@
 import contextlib
 import io
+import os
 import unittest
 from unittest import mock
 
@@ -54,6 +55,40 @@ class SimTest(unittest.TestCase):
             main.sim(args)
         self.assertIn("no playground", str(caught.exception))
         viewer.assert_not_called()
+
+
+class ArmSelectionTest(unittest.TestCase):
+    def test_sim_and_cad_default_to_split(self):
+        from pathlib import Path
+
+        from robot.arm import spec
+        from robot.arm.split import report
+        from robot.robots import arm
+
+        self.assertEqual(arm.ARM, spec.active())
+        with mock.patch.dict(os.environ):
+            os.environ.pop("ROBOT_SPLIT", None)
+            design = spec.active()
+            self.assertTrue(design.split.enabled)
+            with (
+                mock.patch.object(report, "generate") as generate,
+                mock.patch.object(main, "build_design") as build,
+            ):
+                for args, path, skip in (
+                    ([], Path("build/arm.json"), False),
+                    (
+                        ["custom/test.json", "--no-build"],
+                        Path("custom/test.json"),
+                        True,
+                    ),
+                ):
+                    main.cad(args)
+                    generate.assert_called_with(design, path)
+                    build.assert_called_with(
+                        path, generate.return_value, design.arm.cad_tolerance, skip=skip
+                    )
+            os.environ["ROBOT_SPLIT"] = "0"
+            self.assertFalse(spec.active().split.enabled)
 
 
 class TeleopTest(unittest.TestCase):

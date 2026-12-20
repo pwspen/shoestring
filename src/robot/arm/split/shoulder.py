@@ -172,66 +172,72 @@ def hardware(arm, layout):
         yield from through_tie(
             arm, key + "_", x, pivot + z, left - layout.tb, right + layout.tb, end
         )
+    # A removable collar with a transverse clevis pin above the shaft.
+    collar = (
+        Hole((0, 0), box.shaft),
+        Hole((0, box.eye), stock.bolts["m3"].clearance),
+    )
+    outline, corners = wrap(collar, arm.arm.edge)
+    lug = Sheet(
+        "anchor_lug", arm.arm.sheet, layout.t, alu, outline, corners, holes=collar
+    )
+    pin = stock.bolts["m4"].diameter / 2
+    # Every coil lane carries a complete line: rib, front sheave, return and
+    # anchor. Twin lanes on the -y side mirror the rib inboard of their line.
     for name, s in (("lift", b.lift), ("crank", b.crank)):
-        y = s.lane
-        plate = rib(arm, name, s.minimum)
-        face = y - b.beam_width / 2 - box.running
-        yield hubs._xz(plate, face - plate.thickness, (0, pivot))
-        pin = stock.bolts["m4"].diameter / 2
-        span = plate.thickness + box.running + b.beam_width
-        point = (-b.pulley, y, pivot + s.minimum)
-        yield Solid(
-            name + "_sheave_axle",
-            "cylinder",
-            (pin, span, 0),
-            (point[0], y + (b.beam_width - span) / 2, point[2]),
-            "y",
-            "steel",
-            steel,
-        )
-        yield Solid(
-            name + "_pulley",
-            "tube",
-            (b.pulley, pin, b.beam_width),
-            point,
-            "y",
-            "aluminium",
-            alu,
-        )
-        yield Solid(
-            name + "_return",
-            "tube",
-            (b.pulley, shaft, b.beam_width),
-            (upper[0], y, pivot + upper[1]),
-            "y",
-            "aluminium",
-            alu,
-        )
-        # A removable collar with a transverse clevis pin above the shaft.
-        collar = (
-            Hole((0, 0), box.shaft),
-            Hole((0, box.eye), stock.bolts["m3"].clearance),
-        )
-        outline, corners = wrap(collar, arm.arm.edge)
-        part = Sheet(
-            "anchor_lug", arm.arm.sheet, layout.t, alu, outline, corners, holes=collar
-        )
-        yield hubs._sheet(
-            name + "_lug",
-            Placed(part, "XZ", y - layout.t / 2, (lower[0], pivot + lower[1])),
-            alu,
-        )
-        # Simulated spring mass at its line of action. CAD substitutes the
-        # extended envelope, while Rerun draws a live coil.
-        yield with_mass(
-            Solid(
-                name + "_eye",
+        for i, y in enumerate(s.lanes):
+            tag = f"{name}{i}" if s.count > 1 else name
+            side = 1 if y >= 0 else -1
+            plate = rib(arm, tag, s.minimum)
+            face = y - side * (b.beam_width / 2 + box.running)
+            yield hubs._xz(
+                plate, face - plate.thickness if side > 0 else face, (0, pivot)
+            )
+            span = plate.thickness + box.running + b.beam_width
+            point = (-b.pulley, y, pivot + s.minimum)
+            yield Solid(
+                tag + "_sheave_axle",
                 "cylinder",
-                (stock.bolts["m3"].diameter / 2, b.beam_width, 0),
-                (lower[0], y, pivot + lower[1] + box.eye),
+                (pin, span, 0),
+                (point[0], y + side * (b.beam_width - span) / 2, point[2]),
                 "y",
                 "steel",
                 steel,
-            ),
-            s.stock.mass,
-        )
+            )
+            yield Solid(
+                tag + "_pulley",
+                "tube",
+                (b.pulley, pin, b.beam_width),
+                point,
+                "y",
+                "aluminium",
+                alu,
+            )
+            yield Solid(
+                tag + "_return",
+                "tube",
+                (b.pulley, shaft, b.beam_width),
+                (upper[0], y, pivot + upper[1]),
+                "y",
+                "aluminium",
+                alu,
+            )
+            yield hubs._sheet(
+                tag + "_lug",
+                Placed(lug, "XZ", y - layout.t / 2, (lower[0], pivot + lower[1])),
+                alu,
+            )
+            # Simulated spring mass at its line of action. CAD substitutes the
+            # extended envelope, while Rerun draws a live coil.
+            yield with_mass(
+                Solid(
+                    tag + "_eye",
+                    "cylinder",
+                    (stock.bolts["m3"].diameter / 2, b.beam_width, 0),
+                    (lower[0], y, pivot + lower[1] + box.eye),
+                    "y",
+                    "steel",
+                    steel,
+                ),
+                s.stock.mass,
+            )

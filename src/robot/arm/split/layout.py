@@ -1,5 +1,6 @@
 """Installed dimensions shared by the prototype geometry and its screens."""
 
+import itertools
 import math
 from dataclasses import replace
 
@@ -94,8 +95,29 @@ def configure(arm):
         or c.elbow_eye <= c.journal + arm.arm.edge
     ):
         raise SpecError("invalid forearm reference journal or eye")
-    if c.eye_lane - b.lift.lane < (b.lift.outer + b.crank.outer) / 2 + b.trial_gap:
-        raise SpecError("balance springs interfere")
+    lift = replace(
+        b.lift,
+        part=c.parts[0],
+        twins=c.twins[0],
+        cable=c.cables[0],
+        minimum=c.posts[0],
+        maximum=c.posts[0],
+    )
+    crank = replace(
+        b.crank,
+        part=c.parts[1],
+        twins=c.twins[1],
+        cable=c.cables[1],
+        lane=c.eye_lane,
+        minimum=c.posts[1],
+        maximum=c.posts[1],
+    )
+    coils = sorted((lane, s.outer) for s in (lift, crank) for lane in s.lanes)
+    for (y0, d0), (y1, d1) in itertools.pairwise(coils):
+        if y1 - y0 < (d0 + d1) / 2 + b.trial_gap:
+            raise SpecError("balance springs interfere")
+    if min(c.bias) < 0:
+        raise SpecError("negative spring bias load")
     result = replace(
         arm,
         split=s,
@@ -114,16 +136,8 @@ def configure(arm):
             spring_back=s.shoulder.back,
             return_height=s.shoulder.top,
             eye_height=s.shoulder.eye,
-            lift=replace(
-                b.lift, cable=c.cables[0], minimum=c.posts[0], maximum=c.posts[0]
-            ),
-            crank=replace(
-                b.crank,
-                cable=c.cables[1],
-                lane=c.eye_lane,
-                minimum=c.posts[1],
-                maximum=c.posts[1],
-            ),
+            lift=lift,
+            crank=crank,
         ),
         arm=replace(
             arm.arm,

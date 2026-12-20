@@ -327,18 +327,17 @@ def bearing_loads(arm: Arm, payload: float = 1):
             mass, com, _ = parts.mass_properties(solids)
             distal.append((com[1], mass * 9.81))
     mass, com, _ = parts.mass_properties(bodies["upper_arm"])
-    spring = balance.slides(arm)[0]
-    gravity = distal + [
-        (com[1], mass * 9.81),
-        (spring.spring.lane, spring.spring.stock.max_load),
-    ]
+    spring = balance.slides(arm)[0].spring
+    gravity = distal + [(com[1], mass * 9.81)]
+    gravity.extend((lane, spring.stock.max_load) for lane in spring.lanes)
     # No credit for the two small fork bearings. Bound the extra radial pull
     # from both opposed spring cords by their sum at nominal preload.
     passive = []
     if arm.split.enabled:
         ref = arm.split.counterweight
         passive = [(ref.lane + ref.channel, 2 * ref.preload)]
-        gravity.append((ref.eye_lane, arm.balance.crank.stock.max_load))
+        crank = arm.balance.crank
+        gravity.extend((lane, crank.stock.max_load) for lane in crank.lanes)
     pinion = elbow = lift = 0
     span = c.width + c.journal_length
     for s in (-1, 1):

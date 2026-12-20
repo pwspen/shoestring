@@ -258,12 +258,19 @@ class Claw:
 
 @dataclass(frozen=True)
 class Spring:
+    """Identical coils on parallel lines: one at `lane`, one more at each twin lane.
+
+    Every lane has its own eye, sheaves and line, so the group acts as one
+    spring of `count` times the stock rate and initial tension.
+    """
+
     lane: float
     minimum: float
     maximum: float
     part: str
     cable: float
     study_rate: float | None = None
+    twins: tuple[float, ...] = ()
 
     @functools.cached_property
     def stock(self):
@@ -272,12 +279,30 @@ class Spring:
         return catalog.load().extensions[self.part]
 
     @property
+    def count(self) -> int:
+        return 1 + len(self.twins)
+
+    @property
+    def lanes(self) -> tuple[float, ...]:
+        return (self.lane, *self.twins)
+
+    @property
     def rate(self):
-        return self.stock.rate if self.study_rate is None else self.study_rate
+        if self.study_rate is not None:
+            return self.study_rate
+        return self.stock.rate * self.count
 
     @property
     def initial(self):
-        return self.stock.initial
+        return self.stock.initial * self.count
+
+    @property
+    def max_load(self):
+        return self.stock.max_load * self.count
+
+    @property
+    def mass(self):
+        return self.stock.mass * self.count
 
     @property
     def free(self):
@@ -286,6 +311,10 @@ class Spring:
     @property
     def outer(self):
         return self.stock.outer
+
+    def high_pull(self, length: float) -> float:
+        """Short, stiff catalog corner for the whole group at nominal initial tension."""
+        return self.count * self.stock.high_pull(length)
 
 
 @dataclass(frozen=True)
@@ -794,6 +823,9 @@ class Counterweight:
     phase: float
     posts: tuple[float, float]
     cables: tuple[float, float]
+    parts: tuple[str, str]  # catalog extension springs, lift then forearm
+    twins: tuple[tuple[float, ...], tuple[float, ...]]  # extra coil lanes per group
+    bias: tuple[float, float]  # kg at the pinch each group's line is fitted to
 
 
 @dataclass(frozen=True)

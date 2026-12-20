@@ -75,7 +75,8 @@ def chart(arm):
         "#bc402d",
         "#841d37",
     )
-    cases = [loads(arm, lift, fold, kg) for kg in (0, 0.25)]
+    payloads = (0, arm.split.counterweight.bias[0])
+    cases = [loads(arm, lift, fold, kg) for kg in payloads]
     for col, title in enumerate(
         ("Total  |lift| + |elbow|", "Lift drive", "Elbow drive")
     ):
@@ -95,7 +96,8 @@ def chart(arm):
         for row, (effort, reach) in enumerate(cases):
             top = 205 + row * 416
             if not col:
-                text(36, top + 178, "250 g" if row else "Empty", 16, weight=700)
+                label = f"{payloads[row] * 1000:.0f} g" if row else "Empty"
+                text(36, top + 178, label, 16, weight=700)
             values = effort[..., col - 1] if col else abs(effort).sum(axis=-1)
             peak = np.max(abs(values[valid]))
             text(

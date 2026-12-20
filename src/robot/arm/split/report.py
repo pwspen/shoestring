@@ -14,7 +14,7 @@ from robot.arm import (
     spec,
     stops,
 )
-from robot.arm.split import check, export, payload
+from robot.arm.split import check, export, payload, springs
 from robot.arm.split import layout as split_layout
 
 
@@ -84,10 +84,17 @@ def report(arm, rows):
     yield "| Spring | Post mm | Cable mm | Rate N/m | Eye spacing mm | Tension N | Peak return N | Stiff corner / limit N |"
     yield "|---|---:|---:|---:|---:|---:|---:|---:|"
     for spring, low, high in balance.stock_ranges(arm):
-        k = spring.stock
-        yield f"| {spring.part} | {spring.minimum * 1000:g} | {spring.cable * 1000:g} | {spring.rate:g} | {low.length * 1000:.1f}–{high.length * 1000:.1f} | {low.tension:.1f}–{high.tension:.1f} | {high.return_load:.1f} | {k.high_pull(high.length):.2f} / {k.max_load:.2f} |"
+        part = f"{spring.count} × {spring.part}" if spring.count > 1 else spring.part
+        yield f"| {part} | {spring.minimum * 1000:g} | {spring.cable * 1000:g} | {spring.rate:g} | {low.length * 1000:.1f}–{high.length * 1000:.1f} | {low.tension:.1f}–{high.tension:.1f} | {high.return_load:.1f} | {spring.high_pull(high.length):.2f} / {spring.max_load:.2f} |"
     yield ""
-    yield "Measure load and trim both lines before use. Stiff corner assumes nominal initial tension. Verify cord tension, terminations, flange, journal and post strength."
+    bias = arm.split.counterweight.bias
+    yield f"Lines are fitted to {bias[0] * 1000:.0f} g (lift) and {bias[1] * 1000:.0f} g (forearm) at the pinch, so the empty arm and twice that load share the residual. Twin lift coils hang on their own lines from both straps. The forearm line keeps clear of the lift spacer sweep, which limits how closely it can follow its load."
+    yield ""
+    yield from springs.lines(arm)
+    for label, value in check.tie_loads(arm).items():
+        yield f"- {label} = {value:.3f}"
+    yield ""
+    yield "Measure load and trim both lines before use. Stiff corner assumes nominal initial tension. Verify cord tension, terminations, yoke, flange, journal, cross tube and post strength."
     yield ""
     bare = replace(arm, split=replace(arm.split, cable_gap=0))
     yield f"Absolute forearm floor {arm.drive.crank_min:g}° lift minus fold. The forearm spring cable keeps {arm.split.cable_gap * 1000:g} mm to the lift spacer sweep down to {split_layout.crank_floor(arm):.1f}° and would touch at {split_layout.crank_floor(bare):.1f}°."

@@ -110,6 +110,46 @@ def measures(arm, lift=18, fold=18, pitch=0):
     }
 
 
+def tie_loads(arm):
+    """Upper cross tube between the cheeks under both peak return loads.
+
+    Simply supported aluminium tube over the stud, no credit for the steel
+    rod. Static estimate only, HOLD.
+    """
+    box = arm.split.shoulder
+    stock = catalog.load()
+    layout = hubs.layout(arm)
+    boss = stock.motors["gim8108"].boss
+    assert boss
+    left = layout.elbow_face - boss[1] + layout.tb
+    right = layout.lift_face + boss[1] - layout.tb
+    span = right - left
+    inertia = math.pi / 64 * (box.shaft**4 - stock.bolts["m6"].clearance ** 4)
+    young = arm.frame_study.young_6061
+    x = np.linspace(0, span, 401)
+    deflection = np.zeros_like(x)
+    moment = np.zeros_like(x)
+    total = 0.0
+    for spring, _, high in balance.stock_ranges(arm):
+        a = spring.lane - left
+        b = span - a
+        load = high.return_load
+        total += load
+        near = x <= a
+        deflection += np.where(
+            near,
+            load * b * x * (span**2 - b**2 - x**2),
+            load * a * (span - x) * (2 * span * b - b**2 - (span - x) ** 2),
+        ) / (6 * young * inertia * span)
+        moment += np.where(near, load * b * x, load * a * (span - x)) / span
+    return {
+        "Upper tie span between cheeks (mm)": span * 1000,
+        "Upper tie total return load (N)": total,
+        "Upper tie deflection (mm)": deflection.max() * 1000,
+        "Upper tie bending stress (MPa)": moment.max() * box.shaft / 2 / inertia / 1e6,
+    }
+
+
 def loads(arm):
     s = arm.split
     c = arm.capstan
@@ -230,29 +270,40 @@ def shoulder_gaps(arm, bodies, hinges, upper_mesh, turret_pose, turret):
     # Screen the largest possible hook-to-hook coil envelopes at every
     # lift pose. The current Newton model carries their mass at the lugs.
     s = arm.split
-    coils = []
+    groups = []
     box = arm.split.shoulder
     for spring, _, high in balance.stock_ranges(arm):
-        envelope = parts.Solid(
-            spring.part,
-            "cylinder",
-            (spring.outer / 2, high.length, 0),
-            (
-                -box.back,
-                spring.lane,
-                arm.arm.shoulder_height + box.bottom + box.eye + high.length / 2,
-            ),
-            "z",
-            "steel",
-            1,
-        )
-        coils.extend(transform(shapes([envelope]), turret_pose))
-    update("Spring to spring", gap(coils[:1], coils[1:]))
+        envelopes = [
+            parts.Solid(
+                f"{spring.part}{i}",
+                "cylinder",
+                (spring.outer / 2, high.length, 0),
+                (
+                    -box.back,
+                    lane,
+                    arm.arm.shoulder_height + box.bottom + box.eye + high.length / 2,
+                ),
+                "z",
+                "steel",
+                1,
+            )
+            for i, lane in enumerate(spring.lanes)
+        ]
+        groups.append(transform(shapes(envelopes), turret_pose))
+    coils = [c for group in groups for c in group]
+    update("Spring to spring", gap(groups[0], groups[1]))
+    for group in groups:
+        for first, second in combinations(group, 2):
+            update("Paired coils", gap([first], [second]))
     update(
         "Spring envelopes to ribs and pulleys",
         gap(
             coils, [p for p in turret if p[0].endswith(("_rib", "_return", "_pulley"))]
         ),
+    )
+    update(
+        "Spring envelopes to cheeks",
+        gap(coils, [p for p in turret if p[0] in ("side+", "side-")]),
     )
     posts = [
         p
@@ -278,21 +329,22 @@ def shoulder_gaps(arm, bodies, hinges, upper_mesh, turret_pose, turret):
         )
         p = lift.pull(math.radians(angle))
         b = arm.balance
-        line = strand(
-            [
-                [p.x, b.lift.lane, p.z],
+        for lane in b.lift.lanes:
+            line = strand(
                 [
-                    b.pulley * (math.cos(p.tangent) - 1),
-                    b.lift.lane,
-                    lift.height + b.pulley * math.sin(p.tangent),
+                    [p.x, lane, p.z],
+                    [
+                        b.pulley * (math.cos(p.tangent) - 1),
+                        lane,
+                        lift.height + b.pulley * math.sin(p.tangent),
+                    ],
                 ],
-            ],
-            b.cable_radius,
-        )
-        update(
-            "Lift line to upper arm outside eye",
-            gap(upper, [("lift cable", line.translate(origin))]),
-        )
+                b.cable_radius,
+            )
+            update(
+                "Lift line to upper arm outside eye",
+                gap(upper, [("lift cable", line.translate(origin))]),
+            )
     # At the spacer lane the incoming elbow cable is closest to the axis
     # at the low stop. Bound all spacer clockings by their swept radius.
     spacer = next(p for p in bodies["upper_arm"] if p.name == "drive_spacer0")

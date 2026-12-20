@@ -644,20 +644,21 @@ def bom(arm: Arm) -> str:
         ):
             continue
         stock = spring.stock
-        corner = stock.high_pull(high.length)
+        corner = spring.high_pull(high.length)
         extra = balance.cable_allowance(
             spring,
             low,
             high,
             free=stock.free - stock.free_tolerance,
-            initial=stock.initial,
-            rate=stock.rate + stock.rate_tolerance,
+            initial=spring.initial,
+            rate=spring.count * (stock.rate + stock.rate_tolerance),
         )
-        warning = " **OVER LIMIT**" if corner > stock.max_load else ""
+        warning = " **OVER LIMIT**" if corner > spring.max_load else ""
+        part = f"{spring.count} × {spring.part}" if spring.count > 1 else spring.part
         lines.append(
-            f"| {spring.part} | {spring.minimum * MM:g}–{spring.maximum * MM:g} | "
+            f"| {part} | {spring.minimum * MM:g}–{spring.maximum * MM:g} | "
             f"{low.length * MM:.1f}–{high.length * MM:.1f} | {low.tension:.1f}–{high.tension:.1f} | "
-            f"{corner:.1f}{warning} | {extra * MM:.2f} | {stock.max_length * MM:g} / {stock.max_load:g} |"
+            f"{corner:.1f}{warning} | {extra * MM:.2f} | {stock.max_length * MM:g} / {spring.max_load:g} |"
         )
     lines += [
         "",

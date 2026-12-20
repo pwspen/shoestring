@@ -191,6 +191,8 @@ def slides(arm: Arm) -> tuple[Slide, Slide]:
 
     def make(s: Spring, radius: float, phase: float) -> Slide:
         fixed = arm.split.enabled
+        if len(set(s.lanes)) < s.count:
+            raise SpecError("twin coil lanes coincide")
         low, high = s.minimum, s.maximum
         if not fixed:
             low = max(mount.travel[0], low)
@@ -240,13 +242,14 @@ def cable_allowance(
 
     If a catalog maximum would be exceeded, trim back to nominal peak
     force. Otherwise preserve line length and available preload.
+    `initial` and `rate` describe the whole group of parallel coils.
     """
     stock = spring.stock
-    limit = min(stock.max_load, high.tension)
+    limit = min(spring.max_load, high.tension)
     if rate <= 0 or not 0 <= initial < limit or free <= 0:
         raise SpecError("invalid measured spring curve")
     peak = initial + rate * (high.length - free)
-    if high.length <= stock.max_length and peak <= stock.max_load:
+    if high.length <= stock.max_length and peak <= spring.max_load:
         longest = high.length
     else:
         longest = min(stock.max_length, free + (limit - initial) / rate)

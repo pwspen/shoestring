@@ -2083,12 +2083,20 @@ def build(arm: Arm, link_name: str, hub: Hub, *, mounted: bool = False) -> Build
         back = strap_sheet(arm, L.shoulder, "shoulder_strap", lift=arm.split.enabled)
         clamp = L.shoulder
         if mounted:
-            # Extend the +y strap past the journal.
+            # Extend the strap past the journal on each side that carries a line.
             eye = Hole((arm.balance.lift_eye, 0), c.bolts["m3"].clearance)
             outline, corners = wrap(clamp.holes() + (eye,), arm.arm.edge)
-            lift = replace(
-                lift, outline=outline, corners=corners, holes=lift.holes + (eye,)
-            )
+
+            def with_eye(strap: Sheet) -> Sheet:
+                return replace(
+                    strap, outline=outline, corners=corners, holes=strap.holes + (eye,)
+                )
+
+            lanes = arm.balance.lift.lanes
+            if any(y >= 0 for y in lanes):
+                lift = with_eye(lift)
+            if any(y < 0 for y in lanes):
+                back = with_eye(back)
         clamp_tube(clamp, lift, back, "strap")
         land = R + t
         solids.append(
@@ -3002,8 +3010,9 @@ def balance_items(arm: Arm) -> list[Item]:
     angle = c.sheets[arm.frame.angle_sheet].thickness
     web = c.sheets[arm.arm.web_sheet].thickness
     if arm.split.enabled:
+        lanes = b.lift.count + b.crank.count
         out = [
-            Item(f"Ø{b.pulley * 2000:g} pitch pulley", 2, "fixed guides"),
+            Item(f"Ø{b.pulley * 2000:g} pitch pulley", lanes, "fixed guides"),
             Item(
                 "Equal printed capstans and two opposed anchored cords HOLD",
                 1,
@@ -3011,7 +3020,7 @@ def balance_items(arm: Arm) -> list[Item]:
             ),
             Item(
                 f"Ø{b.pulley * 2000:g} return bore Ø{arm.split.shoulder.shaft * 1000:g} HOLD",
-                2,
+                lanes,
                 "shared upper tie",
             ),
             Fastener(
@@ -3020,9 +3029,11 @@ def balance_items(arm: Arm) -> list[Item]:
                 "retain ribs and pulleys axially",
             ),
             Fastener("M6 locknuts HOLD", 4, "box cheeks"),
-            Fastener("M4 shoulder axle HOLD", 2, "front sheaves on through ribs"),
-            Fastener("M3 clevis with cable end", 4, "spring anchors"),
-            Fastener("Adjustable line termination HOLD", 2, "trim to measured spring"),
+            Fastener("M4 shoulder axle HOLD", lanes, "front sheaves on through ribs"),
+            Fastener("M3 clevis with cable end", 2 * lanes, "spring anchors"),
+            Fastener(
+                "Adjustable line termination HOLD", lanes, "trim to measured spring"
+            ),
             Fastener("M3 washer", round(6 * b.washer / m3.washer[1]), "deck"),
         ]
     else:
@@ -3087,16 +3098,17 @@ def balance_items(arm: Arm) -> list[Item]:
     for name, p in (("lift", b.lift), ("crank", b.crank)):
         if name == "crank" and not (arm.linkage_reference or arm.split.enabled):
             continue
+        k = p.stock
         out.extend(
             [
                 Item(
-                    f"Lee Spring {p.part} extension HOLD {p.rate / 1000:g} N/mm, initial {p.initial:g} N, free {p.free * 1000:g} mm, OD {p.outer * 1000:g} mm, max {p.stock.max_length * 1000:g} mm / {p.stock.max_load:g} N",
-                    1,
+                    f"Lee Spring {p.part} extension HOLD {k.rate / 1000:g} N/mm, initial {k.initial:g} N, free {k.free * 1000:g} mm, OD {k.outer * 1000:g} mm, max {k.max_length * 1000:g} mm / {k.max_load:g} N",
+                    p.count,
                     name,
                 ),
                 Item(
                     f"Ø{b.cable_radius * 2000:g} mm line, nominal working length {p.cable * 1000:g} mm",
-                    1,
+                    p.count,
                     name,
                 ),
             ]
@@ -3196,20 +3208,18 @@ def datum_hardware(arm: Arm) -> list[Solid]:
         # lower clevis tab inside the hook instead of filling it with coil.
         hook = arm.arm.edge + arm.split.shoulder.running if arm.split.enabled else 0
         length = slide.pull(0).length - 2 * hook
-        spring = Solid(
-            name + "_spring",
-            "cylinder",
-            (s.outer / 2, length, 0),
-            (
-                -b.spring_back,
-                y,
-                arm.arm.shoulder_height + slide.bottom + hook + length / 2,
-            ),
-            "z",
-            "steel",
-            1,
-        )
-        out.append(with_mass(spring, s.stock.mass))
+        foot = arm.arm.shoulder_height + slide.bottom + hook
+        for i, lane in enumerate(s.lanes):
+            spring = Solid(
+                (f"{name}{i}" if s.count > 1 else name) + "_spring",
+                "cylinder",
+                (s.outer / 2, length, 0),
+                (-b.spring_back, lane, foot + length / 2),
+                "z",
+                "steel",
+                1,
+            )
+            out.append(with_mass(spring, s.stock.mass))
     return out
 
 

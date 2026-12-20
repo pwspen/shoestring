@@ -110,11 +110,30 @@ class SplitTest(unittest.TestCase):
             stock = spring.stock
             self.assertGreater(low.length, stock.free + stock.free_tolerance)
             self.assertLess(high.length, stock.max_length)
-            self.assertLess(stock.high_pull(high.length), stock.max_load)
+            self.assertLess(spring.high_pull(high.length), spring.max_load)
+            self.assertEqual(spring.max_load, spring.count * stock.max_load)
         items = parts.items(self.arm)
         for spring in (self.arm.balance.lift, self.arm.balance.crank):
             self.assertIn(spring.part, str(items))
+            item = next(i for i in items if spring.part in i.part)
+            self.assertEqual(item.qty, spring.count)
         self.assertNotIn("stepper", str(items))
+        # The twin lift coil has its own line, sheaves and strap eye on -y.
+        lift = self.arm.balance.lift
+        self.assertEqual(lift.count, 2)
+        self.assertEqual(lift.lanes, (lift.lane, -lift.lane))
+        self.assertAlmostEqual(lift.rate, 2 * lift.stock.rate)
+        bodies, _ = tripod.assembly(self.arm)
+        names = {p.name for p in bodies["turret"]}
+        for tag in ("lift0", "lift1", "crank"):
+            for part in ("_rib", "_pulley", "_return", "_lug", "_eye", "_sheave_axle"):
+                self.assertIn(tag + part, names)
+        straps = {p.name: p for p in bodies["upper_arm"] if "strap" in p.name}
+        for name in ("shoulder_strap+", "shoulder_strap-"):
+            self.assertIn(
+                (self.arm.balance.lift_eye, 0),
+                [h.at for h in straps[name].sheet.sheet.holes],
+            )
 
     def test_drive_grid_against_independent_body_sums(self):
         lift, fold, valid = holding.grid(self.arm)
@@ -125,7 +144,7 @@ class SplitTest(unittest.TestCase):
             (a, b): check.measures(self.arm, a, b)
             for a, b in ((-20, 70), (104, 161), (48, 32))
         }
-        for kg, peak in ((0, 3.26), (0.25, 6.77)):
+        for kg, peak in ((0, 4.22), (0.25, 2.46)):
             effort, reach = holding.loads(self.arm, lift, fold, kg)
             self.assertAlmostEqual(abs(effort[valid]).sum(axis=1).max(), peak, places=2)
             for (a, b), measured in samples.items():

@@ -40,32 +40,39 @@ def draw(arm: Arm, slides: tuple[Slide, Slide], angles: tuple[float, float]) -> 
         end = foot + p.length
         hook = arm.arm.edge + arm.split.shoulder.running if arm.split.enabled else 0
         coil_radius = s.outer / 2 - b.cable_radius
-        coil = np.column_stack(
-            (
-                -b.spring_back + coil_radius * np.cos(TURN),
-                y + coil_radius * np.sin(TURN),
-                np.linspace(end - hook, foot + hook, len(TURN)),
-            )
-        )
-        seat = arm.tube.outer / 2 if slide is slides[0] else -arm.drive.bridge / 2
-        if arm.split.enabled and slide is slides[1]:
-            c = arm.split.counterweight
-            seat = c.lane + c.width / 2 + catalog.load().sheets[c.flange].thickness
-        # Offset the fork cheeks to clear the vertical strand at the return.
-        strips.extend(
-            [
+        for lane in s.lanes:
+            # Lift lines leave their strap; the forearm line leaves the follower flange.
+            seat = math.copysign(arm.tube.outer / 2, lane)
+            if slide is slides[1]:
+                seat = -arm.drive.bridge / 2
+                if arm.split.enabled:
+                    c = arm.split.counterweight
+                    thick = catalog.load().sheets[c.flange].thickness
+                    seat = c.lane + c.width / 2 + thick
+            # Offset the fork cheeks to clear the vertical strand at the return.
+            strips.append(
                 [
                     (p.x, seat, eye[2]),
-                    eye,
-                    *_arc(-r, y, h, r, np.linspace(p.tangent, p.transfer, 12)),
-                    *_arc(rear, y, fixed, r, np.linspace(p.transfer, math.pi, 16)),
-                    (-b.spring_back, y, end),
-                ],
-                [(-b.spring_back, y, end), *coil, (-b.spring_back, y, foot)],
-            ]
-        )
-        colors.extend([tendon, color])
-        radii.extend([b.cable_radius] * 2)
+                    (p.x, lane, eye[2]),
+                    *_arc(-r, lane, h, r, np.linspace(p.tangent, p.transfer, 12)),
+                    *_arc(rear, lane, fixed, r, np.linspace(p.transfer, math.pi, 16)),
+                    (-b.spring_back, lane, end),
+                ]
+            )
+            colors.append(tendon)
+            radii.append(b.cable_radius)
+            coil = np.column_stack(
+                (
+                    -b.spring_back + coil_radius * np.cos(TURN),
+                    lane + coil_radius * np.sin(TURN),
+                    np.linspace(end - hook, foot + hook, len(TURN)),
+                )
+            )
+            strips.append(
+                [(-b.spring_back, lane, end), *coil, (-b.spring_back, lane, foot)]
+            )
+            colors.append(color)
+            radii.append(b.cable_radius)
         if arm.split.enabled:
             # The box mesh already includes both sheaves and their axles.
             continue

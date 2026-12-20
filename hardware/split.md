@@ -163,7 +163,7 @@ one-piece RH grooved print for **fit only**. Do not tension printed
 journals or rely on their creep strength. The metal pinion in the Standard
 study is excluded.
 
-| Measure | Previous Split | Direct drums |
+| Measure | Previous Split | Direct drums, twin lift springs |
 |---|---:|---:|
 | Overall width at motors (mm) | 282.35 | 263.70 |
 | Motor face separation (mm) | 202.35 | 183.70 |
@@ -171,10 +171,10 @@ study is excluded.
 | Shoulder return discs | 6 | 2 |
 | Independent tube clamp rails | 2 | 0 |
 | Elbow drive spacers | 6 × 26.65 mm | 0 |
-| Turret solids | 88 | 90 |
-| Turret mass (kg) | 4.077 | 3.849 |
-| Pan inertia (kg m²) | 0.04562 | 0.04048 |
-| Moving mass beyond turret (kg) | 3.395 | 3.454 |
+| Turret solids | 88 | 96 |
+| Turret mass (kg) | 4.077 | 4.172 |
+| Pan inertia (kg m²) | 0.04562 | 0.04490 |
+| Moving mass beyond turret (kg) | 3.395 | 3.479 |
 
 Counts include new fastener envelopes. Much of the turret saving comes
 from using polymer for fit checks. Both side plates extend to two Ø14 mm
@@ -188,12 +188,15 @@ the springs before removing pins. Return pulley service requires freeing
 a shaft end. Verify tool access and the spring hook fit on a mock-up.
 
 Moving the spring axes forward 36 mm and lowering the anchors to 174 mm
-below lift shortens the required lines. The new lengths preserve preload
-to within 0.1 mm of travel. Nominal eye spacing runs from 190.7 to 315.6 mm
-on lift and 161.9 to 227.8 mm on the forearm. At full stretch the lift eye
-has 8.4 mm to the return pitch circle. The upper shaft sees individual
-peak return loads of 400 N and 187 N. Verify tube deflection, end nuts,
-axial spacers, pin retention, lug and plate fatigue before fabrication.
+below lift shortens the required lines. Nominal eye spacing runs from
+189.2 to 286.1 mm on each lift coil and 163.3 to 249.6 mm on the forearm.
+At full stretch the lift hooks have 38 mm to the return pitch circle. The
+upper tube carries peak return loads of 344 N at each lift lane and 263 N
+at the forearm lane, 952 N in all. Treated as a simply supported Ø14 mm
+aluminium tube over its M6 stud, with no credit for the stud, it deflects
+an estimated 0.86 mm at 145 MPa. Verify tube deflection, end nuts,
+axial spacers, pin retention, lug and plate fatigue before fabrication,
+and consider a steel tube or a third support.
 
 ## Fixed gravity springs
 
@@ -212,9 +215,11 @@ channel and stopper pocket at each end. Set half a turn of wrap at
 mid-fold. The shortest wrap at either padded limit is 88.625°.
 The driver turns with the +Y fork. The free shoulder follower turns by
 the same −fold relative to the upper tube. The spring eye tracks lift
-minus fold with a 46° advance. Both front
-sheaves sit on the ribs between the motor plates. The lift cable pulls
-the extended strap and the elbow cable pulls the follower flange.
+minus fold with a 44° advance. The front sheaves sit on ribs between the
+motor plates, one rib per line. Two lift lines pull extended tabs on both
+straps, so the pair of LE125 coils acts as one spring of twice the rate
+with every line, sheave and eye inside its single-coil rating. The elbow
+cable pulls the follower flange.
 
 For lift assistance A and forearm assistance B, the joint torques applied
 are (A+B, −B). Expressed in positive-elevation drive coordinates the
@@ -224,15 +229,23 @@ At 2:1 reduction ideal motor shaft torques are half these output values.
 
 | Axis | Lee spring | Rate N/m | Post mm | Eye radius mm | Working line mm | Pull N |
 |---|---|---:|---:|---:|---:|---:|
-| Lift | LE125JK09M | 1559 | 115 | 75 | 328 | 44.7–239.3 |
-| Forearm | LE093G11M | 1349 | 130 | 36 | 405.8 | 28.3–117.2 |
+| Lift | 2 × LE125JK09M, one per strap | 3118 | 85 | 58 | 331.4 | 84.7–386.7 |
+| Forearm | LE093G11M | 1349 | 80 | 46 | 367.3 | 30.3–146.7 |
 
 The fit uses the mounted three-finger assembly’s first moments. The lift
-and forearm gravity curves separate in absolute coordinates. Screen each
-for peak empty error with stock rates, 5 mm post steps and 1 mm cable and
-radius steps. Keep wrap, preload at the long free-length corner, stroke,
-clearance to the return and the short, stiff pull limit. The smaller
-spring lacks lift capacity and two large springs overlap at these lanes.
+and forearm gravity curves separate in absolute coordinates, and a pinch
+payload adds a term of the same shape to each, so each line is fitted to
+the `bias` load in `[split.counterweight]`, 250 g at the pinch. The empty
+arm and 500 g then share the residual. `mise run split-springs` reports
+the best working line for the installed geometry and screens nearby eye
+radii, guide heights and phases; the tests reject installed lines that
+drift from that fit. One LE125 ran out of load at a 75 mm eye, so a second
+coil on the −y strap doubles the lift group. A 55 mm eye grazes the
+journal plate; 58 mm clears it by 2.1 mm. The forearm line must stay
+1.5 mm off the lift spacer sweep, which forces the eye phase to 44° and
+limits that group to about 1.5 N·m at its bias load whichever stock
+spring is fitted. Keep wrap, preload at the long free-length corner,
+stroke, clearance to the return and the short, stiff pull limit.
 The assembly report checks the final installed masses and the coupled drives.
 
 | Peak output N·m | Lift | Elbow | Total at one pose |
@@ -242,25 +255,31 @@ The assembly report checks the final installed masses and the coupled drives.
 | Deck pair, 250 g | 3.66 | 2.16 | 5.82 |
 | Shoulder frame, empty | 1.81 | 0.97 | 2.43 |
 | Shoulder frame, 250 g | 3.67 | 2.16 | 5.83 |
-| Direct drums, empty | 2.39 | 0.96 | 3.26 |
-| Direct drums, 250 g | 4.35 | 2.41 | 6.77 |
+| Direct drums, single LE125 fitted empty, empty | 2.39 | 0.96 | 3.26 |
+| Direct drums, single LE125 fitted empty, 250 g | 4.35 | 2.41 | 6.77 |
+| Twin lift springs fitted at 250 g, empty | 2.31 | 1.91 | 4.22 |
+| Twin lift springs fitted at 250 g, 250 g | 0.98 | 1.48 | 2.46 |
+| Twin lift springs fitted at 250 g, 500 g | 2.66 | 2.84 | 5.49 |
 
-At up to 0.60 m reach with 250 g the median total is 1.62 N·m and the
-maximum is 3.53 N·m, weighting angle pairs equally. The bank shift
-and explicit attachment hardware increase the holding effort.
+At up to 0.60 m reach with 250 g the median total is 1.61 N·m and the
+maximum is 2.17 N·m, weighting angle pairs equally; empty they are 2.78
+and 3.34 N·m. The bias trades about 1 N·m of empty holding effort for
+4 to 5 N·m less at every load from 250 g to 1 kg.
 
-**HOLD.** The lift spring reaches 264.85 N against 265.11 N allowed at
-the short, stiff corner, assuming nominal initial tension. Measure both
-springs and trim the cables before testing. The spring cable from the
-follower eye to the front sheave sets the **absolute forearm floor**
-(`crank_min`, lift minus fold): it keeps 1.5 mm (`cable_gap`) to the sweep of
-the lift journal spacers down to −98° and would touch them at −101.4°.
-The retired rod eyes played no part. The floor follows the eye phase one
-degree per degree, so folding deeper at low lift means relocating the eye
-or the sheave and refitting the spring. The tube clears the lift rib by
-1.65 mm and the upper reference cord clears the elbow rib by 3 mm.
-At 85 N preload the nominal peak spring torque gives 38–132 N in the
-two runs. Check line stretch, adjustability, pocket retention and creep.
+**HOLD.** At the short, stiff corner with nominal initial tension the lift
+pair reaches 428.5 N of 530.2 N allowed and the forearm spring 164.3 N of
+177.9 N. Measure all three springs and trim the lines before testing. The
+spring cable from the follower eye to the front sheave sets the **absolute
+forearm floor** (`crank_min`, lift minus fold): it keeps 1.5 mm (`cable_gap`)
+to the sweep of the lift journal spacers down to −98° and would touch them
+at −101.2°. The retired rod eyes played no part. The floor follows the eye
+phase one degree per degree, so folding deeper at low lift means relocating
+the eye or the sheave and refitting the spring. The tube clears the lift rib
+by 1.65 mm, the lift lines clear the journal plate by 2.1 mm and the upper
+reference cord clears the elbow rib by 3 mm. At 85 N preload the stronger
+forearm assistance gives 17–153 N in the two reference runs, so the slack
+side needs watching. Check line stretch, adjustability, pocket retention
+and creep.
 The shoulder follower inertia rides on the upper arm in Newton. Wrap
 mass is distributed along the straight runs. The CAD eye is at zero fold.
 The inspection poses and live spring line use the ideal 1:1 angle.

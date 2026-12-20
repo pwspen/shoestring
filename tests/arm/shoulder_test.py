@@ -32,7 +32,7 @@ class ShoulderTest(unittest.TestCase):
             shaft = self.group[key + "_axle"]
             self.assertAlmostEqual(shaft.at[0], x)
             self.assertAlmostEqual(shaft.at[2], z + self.arm.arm.shoulder_height)
-            for name in ("side+", "side-", "lift_rib", "crank_rib"):
+            for name in ("side+", "side-", "lift0_rib", "lift1_rib", "crank_rib"):
                 plate = self.group[name].sheet
                 holes = [h for h in plate.sheet.holes if h.at == (x, z)]
                 self.assertEqual(len(holes), 1)
@@ -43,15 +43,21 @@ class ShoulderTest(unittest.TestCase):
                     )
                 else:
                     self.assertAlmostEqual(holes[0].diameter, 2 * shaft.size[0])
-            for axis in ("lift", "crank"):
+            lanes = {"lift0": 0.0287, "lift1": -0.0287, "crank": 0.057}
+            for axis, lane in lanes.items():
                 component = self.group[
                     axis + ("_return" if key == "return" else "_lug")
                 ]
+                self.assertAlmostEqual(component.at[1], lane)
                 if key == "return":
                     self.assertAlmostEqual(component.size[1], shaft.size[0])
                     self.assertEqual(component.at[::2], shaft.at[::2])
                 else:
                     self.assertEqual(component.sheet.origin, shaft.at[::2])
+            # The -y rib sits inboard of its line, mirroring the +y one.
+            for tag, sign in (("lift0", 1), ("lift1", -1)):
+                rib = self.group[tag + "_rib"]
+                self.assertLess(sign * rib.at[1], sign * lanes[tag])
         reference = parts.assembly(spec.load(), mounted=True)[0]["turret"]
         self.assertIn("balance_plate", {p.name for p in reference})
 

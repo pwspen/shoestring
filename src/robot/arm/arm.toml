@@ -704,11 +704,14 @@ journal = 0.020
 bore = 0.017
 eye_lane = 0.057
 flange = "al6061_1_8"
-lift_eye = 0.075
-elbow_eye = 0.036
-phase = 46
-posts = [0.115,0.130]
-cables = [0.328,0.4058] # datum-equivalent working lines rounded up to 0.1 mm
+lift_eye = 0.058 # twin eyes on both straps; 55 mm grazes the journal plate
+elbow_eye = 0.046 # with the phase, keeps the line 1.6 mm off the lift spacer sweep
+phase = 44
+posts = [0.085,0.080]
+cables = [0.3314,0.3673] # working lines from the bias fit, see split/springs.py
+parts = ["LE125JK09M","LE093G11M"] # a second LE125 on the -y strap doubles the lift group
+twins = [[-0.0287],[]] # extra coil lanes, each with its own eye, sheaves and line
+bias = [0.25,0.25] # kg at the pinch each group cancels exactly; empty and 0.5 kg share the residual
 
 [split] # External-line prototype. All dimensions provisional, HOLD.
 journal_layers = 5 # 4 mm layers from the inner sector face to the fork

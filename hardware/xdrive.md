@@ -479,8 +479,12 @@ calibration or safe operation with a lever attached.
 
 ## Supervised servo control
 
-The dashboard and direct USB clients use the same [SERVO2 commands](../src/robot/dashboard/motor.md#one-servo-command-set).
-The optional auto-stop timer leaves every other limit unchanged.
+The dashboard and direct USB clients use the same [servo commands](../src/robot/dashboard/motor.md#one-servo-command-set).
+SERVO3 makes voltage budgets, tracking tolerances, velocity ramp and
+relative position travel per-run settings. It keeps the existing shunt
+sampling window and derives the combined voltage budget from the bus.
+Validate actual PWM timing, tracking and decay before increasing settings.
+The optional USB auto-stop timer leaves every other limit unchanged.
 Every start requires the same gate-off rehearsal result, stationary
 shaft, offset calibration and fresh hold signals. Reset never starts motion.
 

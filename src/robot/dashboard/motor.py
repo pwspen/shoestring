@@ -28,6 +28,16 @@ BOUNDS = {
     "vd": (0, 200),
     "pp": (1, 15),
 }
+RUN_BOUNDS = {
+    **BOUNDS,
+    "goal": (-359999, 359999),
+    "mv": (100, 5560),
+    "md": (100, 5560),
+    "qe": (1, 250),
+    "de": (1, 250),
+    "travel": (100, 360000),
+    "accel": (100, 60000),
+}
 
 
 @dataclass(frozen=True)
@@ -47,20 +57,35 @@ class Sample:
     run: int
     warnings: int
     fault: str
+    version: int = 2
+    vd_mv: int | None = None
+    vq_mv: int | None = None
+    qe: int = 160
+    de: int = 180
 
     @classmethod
     def parse(cls, line):
         tag, tick, state, *values, reason = line.decode("ascii").split()
         require(
-            tag == "SERVO2" and len(values) == 12 and 0 <= int(state) < len(STATES),
+            (tag, len(values)) in (("SERVO2", 12), ("SERVO3", 16))
+            and 0 <= int(state) < len(STATES),
             "Invalid servo report",
         )
-        s = cls(int(tick), STATES[int(state)], *map(int, values), reason)
+        s = cls(
+            int(tick),
+            STATES[int(state)],
+            *map(int, values[:12]),
+            reason,
+            int(tag[-1]),
+            *map(int, values[12:]),
+        )
         require(
             0 <= s.tick < 2**32
             and 0 <= s.run < 2**32
             and 0 <= s.rotor < 16384
-            and 0 <= s.warnings < 64
+            and 0 <= s.warnings < (128 if s.version == 3 else 64)
+            and 1 <= s.qe <= 250
+            and 1 <= s.de <= 250
             and s.ready in (0, 1)
             and s.checked in (0, 1)
             and (
@@ -72,20 +97,23 @@ class Sample:
         return s
 
 
-def settings(values):
+def settings(values, version=2):
+    require(version in (2, 3), "Unsupported servo version")
+    bounds = RUN_BOUNDS if version == 3 else BOUNDS
     require(
-        isinstance(values, dict) and values.keys() == BOUNDS.keys(),
+        isinstance(values, dict) and values.keys() == bounds.keys(),
         "Missing motor settings",
     )
-    for name, (low, high) in BOUNDS.items():
+    for name, (low, high) in bounds.items():
         v = values[name]
         require(
             type(v) is int and low <= v <= high, f"Outside allowed range for {name}"
         )
     require(values["ms"] == 0 or values["ms"] >= 100, "Use 0 or at least 100 ms")
-    limit = (values["ma"], values["mrpm"], 6000)[values["mode"]]
+    travel = values["travel"] - 1 if version == 3 else 6000
+    limit = (values["ma"], values["mrpm"], travel)[values["mode"]]
     require(abs(values["goal"]) <= limit, "Target exceeds the selected limit")
-    return " ".join(str(values[k]) for k in BOUNDS)
+    return " ".join(str(values[k]) for k in bounds)
 
 
 def connect():
@@ -218,11 +246,15 @@ class Motor:
                         marker = True
                     if line.startswith(b"SERVO1 "):
                         raise ValueError(
-                            "Older servo firmware. Install SERVO2 before connecting."
+                            "Older servo firmware. Install SERVO3 before connecting."
                         )
-                    if not line.startswith(b"SERVO2 "):
+                    if not line.startswith((b"SERVO2 ", b"SERVO3 ")):
                         continue
                     sample = Sample.parse(line)
+                    require(
+                        not self.samples or self.samples[-1].version == sample.version,
+                        "Servo version changed during session",
+                    )
                     if not self.samples:
                         if not marker:
                             continue
@@ -341,12 +373,12 @@ class Motor:
         # Discard a partial line only while idle. A delayed delimiter in
         # an active run would itself be a firmware command fault.
         if action == "test":
-            return f"!\nTEST SERVO2 {s.tick}"
+            return f"!\nTEST SERVO{s.version} {s.tick}"
         require(
             action == "start" and s.checked,
             "Complete the gate-off check",
         )
         require(23 <= s.bus * 3.3 * 19 / 4095 <= 25, "Expected 24 V supply")
-        config = settings(data.get("settings"))
+        config = settings(data.get("settings"), s.version)
         self.run = self.echo = s.tick
-        return f"!\nRUN SERVO2 {s.tick} {config}"
+        return f"!\nRUN SERVO{s.version} {s.tick} {config}"

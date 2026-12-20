@@ -4,7 +4,9 @@ Open `/motor` from the same robot site as the other tools, using a browser
 at the bench. The server owns the paired USB port. The browser sends
 commands to the same site and needs no USB access. Close the angle page
 and other serial tools first. The [local updater](../xdrive.md) handles
-installation separately. The page requires SERVO2 firmware. It cannot send motion commands to older images.
+installation separately. The page reads the controller version before sending commands. SERVO3 adds
+adjustable run limits. An installed SERVO2 still uses its original ranges
+and packet format. Older controllers are rejected.
 
 Choose **Connect server USB**. Anyone who can access the robot site can
 claim an available controller. Restrict site access to trusted operators.
@@ -45,8 +47,8 @@ for unexpected movement, heating, sound or loss of supervision.
 
 ## Diagnosing a stop
 
-Expand **Protections** for the SERVO2 thresholds, warnings and start
-conditions. The panel is read only. A fault opens the matching group
+Expand **Protections** for the controller thresholds, warnings and start
+conditions. Edit **Run limits** while idle. The protection list is read only. A fault opens the matching group
 and highlights the check. Limits based on a setting refer to the run
 that tripped, even if the form now shows different values.
 
@@ -85,7 +87,7 @@ never starts motion or clears a controller fault.
 
 ## One servo command set
 
-The browser and USB clients use the same SERVO2 rehearsal, command,
+The browser and USB clients use the same rehearsal, command,
 limits, warnings and stop logic. Direct USB clients can optionally set
 a duration for an earlier stop. The dashboard always runs while held.
 Settings apply to one run and never write calibration. Speed and travel
@@ -94,15 +96,30 @@ and q. Velocity PID and position P use rotor radians, seconds and amps.
 
 | Check | Command or trip |
 | --- | --- |
-| Velocity | ±60 output rpm, with 5 rotor rad/s² target slew (about 10 s to full speed) |
-| Position | ±6° target, POSITION_TRAVEL beyond about 10° from start |
+| Velocity | ±60 output rpm, with 0.1–60 rpm/s target ramp on SERVO3 (default 5.968 rpm/s) |
+| Position | SERVO3 targets must be inside the selected travel stop (0.1–360° from start, default 10°) |
 | Speed | RAW_SPEED at 142 counts/ms, FILTERED_SPEED above 63 rpm, TORQUE_SPEED above the selected torque-mode limit |
 | q current setting | 0.05–7 A |
 | Phase current | PHASE_A, PHASE_B or PHASE_C at setting + 0.45 A, capped at 7 A |
 | Filtered d or q | CURRENT_D or CURRENT_Q at setting + 0.25 A, capped at 7 A |
 | Current magnitude | RAW_VECTOR or FILTERED_VECTOR at 7 A |
-| Voltage per axis | 0.10–3 V, VOLTAGE_D or VOLTAGE_Q |
-| PWM | SWING_A/B/C at 3.75 V from midpoint, PWM_A/B/C outside 2100 ±780 timer counts |
+| Voltage per axis | SERVO3 accepts separate q and d settings of 0.10–5.56 V before scaling |
+| PWM | SERVO3 SWING_A/B/C at 780/4200 of measured bus from midpoint, PWM_A/B/C outside 2100 ±780 timer counts |
+
+SERVO3 replaces the fixed 3 V and 3.75 V checks with limits derived
+from the centered PWM sampling window. The worst terminal deviation is
+√3/2 times the d/q vector length. Reserve one compare count for rounding.
+The available vector is `bus × 779/4200 × 2/√3`, about 5.14 V at 24 V.
+If the pair of voltage settings exceeds that length, the controller scales
+both PI limits proportionally every cycle, including their integrators.
+The page previews this from the latest bus report. The drive and tracking
+fault reports show PI voltages. A saturation warning means at least one
+limit was reached during the run. It does not establish why a fault occurred.
+
+SERVO2 keeps a shared 0.10–3 V setting, 3.75 V phase deviation trip,
+±6° position command, about 10° travel stop, fixed 5 rotor rad/s² ramp
+and fixed 160/180 mA tracking thresholds. The server rejects a packet
+with settings that do not match the connected version.
 
 60 rpm is a request ceiling. Available voltage, back EMF and load can
 limit actual speed. The software tests use simulated feedback.
@@ -115,9 +132,13 @@ angle may span 24 counts. Offset calibration verifies
 ADC counts 1372–1698 (about 21–26 V). The page requires 23–25 V to start.
 
 Current control runs at 20 kHz, motion control at 1 kHz. Tracking trips
-after 200 consecutive cycles (10 ms) with absolute q error above 160 mA
-or absolute d current above 180 mA. Both axes share the timer. The code
-identifies which axes were outside tolerance on the final cycle only.
+after 200 consecutive cycles (10 ms) with absolute q error or d current
+above its tolerance. The SERVO3 range is 1–250 mA per axis. Defaults
+are 160 mA q and 180 mA d, also the maximum tolerances during stopping.
+Increasing a tolerance can hide a tracking failure below that threshold.
+A tolerance above a small q target can allow zero response without a trip.
+Both axes share the timer. The code identifies the axes outside
+tolerance on the final cycle only.
 A normal stop ramps q to zero and requires 2 ms
 with absolute d plus absolute q below 150 mA within 30 ms. The firmware
 checks ADC phase, PWM timing and gate state. It trips on calculations

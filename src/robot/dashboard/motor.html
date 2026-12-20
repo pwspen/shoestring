@@ -48,6 +48,10 @@ details{margin:18px 0;border-block:1px solid var(--edge);padding:13px 0}summary{
 #hold{flex:2;touch-action:none;user-select:none}#test{width:100%}
 #hold[data-held]{background:#06473e;box-shadow:inset 0 2px 4px #0004}
 kbd{font:600 12px system-ui;border:1px solid #fffa;border-bottom-width:2px;padding:1px 5px;border-radius:5px;margin-left:6px}
+#limits small,#firmware{display:block;margin-top:9px}
+#firmware{color:var(--green);font-weight:600}
+#budget{background:#eef6f6;border-radius:8px;padding:8px 10px}
+#axis-report{margin-top:10px;font-variant-numeric:tabular-nums;font-size:13px}
 #notice{margin-top:14px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
 #notice.error{color:#b32832}
 #warning{margin-top:12px;padding:9px 12px;border-radius:8px;color:#834406;background:#fff2d9;font-size:13px}
@@ -115,19 +119,30 @@ main{margin:14px auto}header{margin:8px 0 16px}.card{padding:18px}
 <div class="options"><span style="--line:#11776a">Position · °</span><span style="--line:#376ac6">Speed · rpm</span><span style="--line:#bd5e12">q current · mA</span><span style="--line:#94a3b3">q target</span></div>
 <canvas id="chart" aria-label="Synchronized output angle, velocity and current graphs"></canvas>
 <div class="row info"><span class="duplicate">Bus <strong id="volts">—</strong></span><span>Rotor <strong id="rotor">—</strong></span><span class="duplicate">d current <strong id="direct">—</strong></span><span>Peak loop <strong id="work">—</strong></span></div>
+<p id="axis-report" hidden></p>
 <div id="notice" role="status">Connect server USB to read the controller. Connecting sends no motion command.</div>
 <div id="warning" hidden role="status"></div>
 </article>
 <aside class="card">
 <h2>Motion command</h2>
+<small id="firmware">Connect to check available limits</small>
 <fieldset id="config">
 <div class="modes"><button data-mode="0" aria-pressed="false">Torque</button><button data-mode="1" aria-pressed="true">Velocity</button><button data-mode="2" aria-pressed="false">Position</button></div>
 <div class="row"><label for="target" id="unit">Target · rpm</label><input type="number" id="target" value="0.25" step="0.01" min="-60" max="60" required></div>
 <input type="range" id="slider" aria-label="Signed target" min="-60" max="60" step="0.01" value="0.25">
 <div class="row"><small id="min">−60</small><small>0</small><small id="max">+60</small></div>
 <div class="row" id="current"><label for="ma">Current limit · mA</label><input id="ma" type="number" required min="50" max="7000" step="1" value="200"></div>
-<details><summary>PID gains and limits</summary>
-<div class="pair"><label id="speed-limit" hidden>Speed limit · rpm<input id="mrpm" type="number" required min=".1" max="60" step=".01" value="1"></label><label>Axis voltage · V<input id="mv" type="number" required min=".1" max="3" step=".01" value=".48"></label></div>
+<details id="limits"><summary>Run limits</summary>
+<div class="pair"><label><span id="q-label">q voltage · V</span><input id="mv" type="number" required min=".1" max="5.56" step=".01" value=".48"></label><label data-v3>d voltage · V<input id="md" type="number" required min=".1" max="5.56" step=".01" value=".48"></label></div>
+<small id="budget" data-v3></small>
+<div class="pair"><label id="speed-limit" hidden>Speed limit · rpm<input id="mrpm" type="number" required min=".1" max="60" step=".01" value="1"></label>
+<label id="ramp-limit">Ramp · rpm/s<input id="accel" type="number" required min=".1" max="60" step=".001" value="5.968"></label>
+<label id="travel-limit" hidden>Travel stop · °<input id="travel" type="number" required min=".1" max="360" step=".01" value="10"></label></div>
+<small id="motion-help"></small>
+<div class="pair" data-v3><label>q tolerance · mA<input id="qe" type="number" required min="1" max="250" value="160"></label><label>d tolerance · mA<input id="de" type="number" required min="1" max="250" value="180"></label></div>
+<small data-v3>Tracking trips after 10 ms outside either tolerance. Range 1–250 mA. During stop, q and d tolerances are capped at 160 and 180 mA. A q tolerance at or above the requested current can hide a missing response.</small>
+</details>
+<details><summary>PID gains</summary>
 <div class="pair"><label>Current P<input id="cp" type="number" required min=".1" max=".8" step=".01" value=".55"></label><label>Current I<input id="ci" type="number" required min="0" max="1500" value="1150"></label></div>
 <div class="pair"><label>Velocity P<input id="vp" type="number" required min=".01" max=".5" step=".001" value=".16"></label><label>Velocity I<input id="vi" type="number" required min="0" max="2" step=".001" value=".5"></label></div>
 <div class="pair"><label>Velocity D<input id="vd" type="number" required min="0" max=".0002" step=".000001" value="0"></label><label>Position P<input id="pp" type="number" required min="1" max="15" value="8"></label></div>
@@ -139,15 +154,15 @@ main{margin:14px auto}header{margin:8px 0 16px}.card{padding:18px}
 </section>
 <div class="card" id="protections">
 <h2>Protections</h2>
-<p>SERVO2 · Read only. Limits that depend on a setting use the value sent at the start of that run. The controller does not measure winding temperature.</p>
+<p>Edit run limits above while idle. The controller enforces them for each run. The controller does not measure winding temperature.</p>
 <details><summary><span>Stops</span>Current and voltage</summary>
 <dl>
-<div><dt>TRACK_Q · TRACK_D · TRACK_DQ</dt><dd>Absolute q error above 160 mA or absolute d current above 180 mA for 200 consecutive cycles (10 ms), including during stopping. Both must be within tolerance to reset the timer.</dd></div>
+<div><dt>TRACK_Q · TRACK_D · TRACK_DQ</dt><dd><span id="tracking-rule">Absolute q error above 160 mA or absolute d current above 180 mA</span> for 200 consecutive cycles (10 ms), including during stopping. Both must be within tolerance to reset the timer.</dd></div>
 <div><dt>SETPOINT · Q_REQUEST</dt><dd>The motion loop or current loop requests more than the selected current limit (50–7,000 mA).</dd></div>
 <div><dt>PHASE_A · PHASE_B · PHASE_C</dt><dd>Any phase reaches the current setting plus 450 mA, capped at 7 A.</dd></div>
 <div><dt>CURRENT_D · CURRENT_Q</dt><dd>Either filtered axis reaches the current setting plus 250 mA, capped at 7 A.</dd></div>
 <div><dt>RAW_VECTOR · FILTERED_VECTOR</dt><dd>Raw or filtered current magnitude reaches 7 A.</dd></div>
-<div><dt>VOLTAGE_D · VOLTAGE_Q</dt><dd>Either axis exceeds the selected voltage limit (0.10–3 V).</dd></div>
+<div><dt>VOLTAGE_D · VOLTAGE_Q</dt><dd><span id="voltage-rule">Either axis exceeds its effective voltage limit.</span></dd></div>
 <div><dt>BUS_LOW · BUS_HIGH</dt><dd>Bus reading outside 1,372–1,698 ADC counts (about 21–26 V).</dd></div>
 <div><dt>DECAY</dt><dd>Within 30 ms of Stop, the q request must reach zero and |d| + |q| must stay below 150 mA for 2 ms.</dd></div>
 </dl></details>
@@ -156,7 +171,7 @@ main{margin:14px auto}header{margin:8px 0 16px}.card{padding:18px}
 <div><dt>RAW_SPEED</dt><dd>Rotor travel reaches 142 counts in 1 ms (about 65 output rpm).</dd></div>
 <div><dt>FILTERED_SPEED</dt><dd>Filtered output speed exceeds 63 rpm in either direction.</dd></div>
 <div><dt>TORQUE_SPEED</dt><dd>In torque mode, speed exceeds the selected limit (0.1–60 rpm).</dd></div>
-<div><dt>POSITION_TRAVEL</dt><dd>In position mode, displacement from the start exceeds 3,640 rotor counts (about 10° at the output).</dd></div>
+<div><dt>POSITION_TRAVEL</dt><dd>In position mode, displacement from the start <span id="position-rule">reaches the selected travel stop.</span></dd></div>
 <div><dt>FEEDBACK_LOST</dt><dd>Two consecutive unusable encoder samples while driving or stopping. One bad sample holds the last valid angle.</dd></div>
 <div><dt>ANGLE_RANGE</dt><dd>Encoder angle outside 0–16,383 counts.</dd></div>
 <div><dt>SPI_TIMEOUT · SPI_ERROR · CLOCK_ERROR</dt><dd>Encoder transfer reaches its 24 µs deadline, or the SPI peripheral or clock fails.</dd></div>
@@ -170,12 +185,13 @@ main{margin:14px auto}header{margin:8px 0 16px}.card{padding:18px}
 <div><dt>Movement during setup</dt><dd>Start or check refused if the shaft is not ready. Movement above 16 counts during the check warns, and during offset calibration cancels the start.</dd></div>
 <div><dt>Reverse motion</dt><dd>In velocity mode, net travel opposite the requested direction exceeds 91 rotor counts.</dd></div>
 <div><dt>No forward progress</dt><dd>Fewer than 4 net rotor counts toward a nonzero velocity command in 500 ms.</dd></div>
+<div data-v3><dt>Voltage saturated</dt><dd>A current controller reached its effective voltage limit at least once in this run. Inspect voltage and current tracking together.</dd></div>
 </dl></details>
 <details id="preflight"><summary><span>Start checks</span>Before motion</summary>
 <dl>
 <div><dt>Bench setup</dt><dd>Manually verify each phase below 8.5 V relative to DC negative. The page checks for a 23–25 V bus.</dd></div>
 <div><dt>Readiness</dt><dd>Valid encoder within 16 counts of its starting angle for 1 s. Offset calibration needs a usable final sample.</dd></div>
-<div><dt>Command range</dt><dd>Torque within the q limit, velocity within ±60 output rpm, position within ±6°. The server and firmware validate all settings, including the PID ranges.</dd></div>
+<div><dt>Command range</dt><dd>Torque within the q limit, velocity within ±60 output rpm, position <span id="position-command">inside the travel stop.</span> The server and firmware validate all settings, including the PID ranges.</dd></div>
 <div><dt>Gate-off check</dt><dd>10,000 control cycles (0.5 s) with synthetic feedback and the driver disabled. A passing check is required to run.</dd></div>
 </dl></details>
 <details><summary><span>Stops</span>Driver and calibration</summary>
@@ -201,7 +217,7 @@ main{margin:14px auto}header{margin:8px 0 16px}.card{padding:18px}
 <dl>
 <div><dt>CLOCK · PINS · START</dt><dd>Boot checks failed for the 168 MHz system clock, pin setup or carrier timer startup.</dd></div>
 <div><dt>TIMER_OUTPUTS · TIMER_DEADTIME · TIMER_PERIOD · TIMER_MODE</dt><dd>Timer output configuration, 0.5 µs dead time, 20 kHz period or PWM mode changed.</dd></div>
-<div><dt>PWM_MISSING · SWING_A · SWING_B · SWING_C</dt><dd>Missing PWM update or a phase command reaches 3.75 V from the 12 V midpoint.</dd></div>
+<div><dt>PWM_MISSING · SWING_A · SWING_B · SWING_C</dt><dd>Missing PWM update or a phase command reaches <span id="swing-rule">the sampling window boundary.</span></dd></div>
 <div><dt>PWM_A · PWM_B · PWM_C</dt><dd>Phase compare value outside 1,320–2,880 timer counts.</dd></div>
 <div><dt>ADC_PHASE · ADC_PERIOD · APERTURE</dt><dd>Sampling interrupt outside the down-slope window (up to 12 µs after trigger), period outside 47–53 µs or incorrect phase pin levels during sampling.</dd></div>
 <div><dt>ADC_INCOMPLETE · ADC_OVERRUN · ADC_OVERLAP</dt><dd>Missing conversion, ADC overrun or a new conversion finishing during the current interrupt.</dd></div>

@@ -49,7 +49,7 @@ CAPABILITIES = {
         b"ONE PULSE A TO B",
         b"ONE PULSE A TO C",
     ),
-    b"servo": (b"TEST SERVO2 ", b"RUN SERVO2 ", b"KEEP ", b"STOP", b"FEEDBACK_LOST"),
+    b"servo": (b"KEEP ", b"STOP", b"FEEDBACK_LOST"),
     b"foc": (
         b"CHECK FOC GATE OFF",
         b"ONE FOC POSITIVE UNLOADED SECURED",
@@ -128,6 +128,22 @@ def validate(
     require(
         not any(old in raw for old in (b"RUN CONTINUOUS ", b"RUN SERVO ", b"SERVO1 ")),
         "Unexpected legacy servo command set",
+    )
+    servo_commands = {
+        prefix + tag
+        for prefix in (b"TEST ", b"RUN ")
+        for tag in (b"SERVO2 ", b"SERVO3 ")
+        if prefix + tag in raw
+    }
+    require(
+        servo_commands
+        in (
+            {b"TEST SERVO2 ", b"RUN SERVO2 "},
+            {b"TEST SERVO3 ", b"RUN SERVO3 "},
+        )
+        if servo
+        else not servo_commands,
+        "Unexpected servo command set",
     )
     for candidate, tokens in CAPABILITIES.items():
         require(

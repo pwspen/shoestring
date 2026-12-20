@@ -54,7 +54,16 @@ def firmware(
         raw += b"CHECK FOC GATE OFF\0ONE FOC POSITIVE UNLOADED SECURED\0"
         raw += b"ONE FOC NEGATIVE UNLOADED SECURED\0FOC next=\0FOC_ZERO\0FOC_MOTION\0"
     if servo:
-        raw += b"TEST SERVO2 \0RUN SERVO2 \0KEEP \0STOP\0SERVO2 \0FEEDBACK_LOST"
+        tag = b"SERVO3 " if servo == 3 else b"SERVO2 "
+        raw += (
+            b"TEST "
+            + tag
+            + b"\0RUN "
+            + tag
+            + b"\0KEEP \0STOP\0"
+            + tag
+            + b"\0FEEDBACK_LOST"
+        )
     raw += extra
     data = raw.ljust(35000, b"\xff") + bytes.fromhex("ffff11df8304000155464410")
     return data + struct.pack("<I", zlib.crc32(data) ^ 0xFFFFFFFF)
@@ -225,6 +234,10 @@ class XDriveTest(unittest.TestCase):
     def test_servo_requires_explicit_selection_and_all_capabilities(self):
         blob = firmware(servo=True)
         self.assertEqual(x.validate(blob, servo=True), b"servo")
+        self.assertEqual(x.validate(firmware(servo=3), servo=True), b"servo")
+        for extra in (b"TEST SERVO2 ", b"RUN SERVO2 "):
+            with self.assertRaises(ValueError):
+                x.validate(firmware(servo=3, extra=extra), servo=True)
         for opts in ({}, {"foc": True}, {"foc": True, "servo": True}):
             with self.assertRaises(ValueError):
                 x.validate(blob, **opts)

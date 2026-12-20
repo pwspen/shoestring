@@ -23,6 +23,8 @@ CONFIG = {
     "pp": 8,
 }
 REPORT = b"SERVO2 30000 0 1 1 1616 0 0 0 0 0 1564 7100 0 0 OK\r\n"
+ADJUSTABLE = dict(CONFIG, mv=5100, md=480, qe=210, de=180, travel=90000, accel=7500)
+SERVO3 = b"SERVO3 30000 0 1 1 1616 0 0 0 0 0 1564 7100 0 0 0 0 160 180 OK\r\n"
 
 
 class MotorTest(unittest.TestCase):
@@ -166,12 +168,53 @@ class MotorTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             motor.Sample.parse(REPORT.replace(b"0 OK", b"64 OK"))
 
+    def test_servo3_uses_one_validated_packet_for_all_run_limits(self):
+        self.m.samples.clear()
+        self.m.samples.append(motor.Sample.parse(SERVO3))
+        self.request("test")
+        self.m.port.write.assert_called_with(b"!\nTEST SERVO3 30000\n")
+        self.request("start", settings=ADJUSTABLE, stream=True)
+        self.m.port.write.assert_called_with(
+            b"!\nRUN SERVO3 30000 1 250 200 1000 5100 0 550 1150 160 500 0 8 480 210 180 90000 7500\n"
+        )
+
+    def test_servo3_limits_and_version_boundaries(self):
+        for key, (low, high) in motor.RUN_BOUNDS.items():
+            for value in (True, low - 1, high + 1, "1"):
+                with self.assertRaises(ValueError):
+                    motor.settings({**ADJUSTABLE, key: value}, 3)
+        for sign in (-1, 1):
+            values = dict(ADJUSTABLE, mode=2, goal=sign * 359999, travel=360000)
+            self.assertIn(str(sign * 359999), motor.settings(values, 3))
+            with self.assertRaises(ValueError):
+                motor.settings(dict(values, travel=359999), 3)
+        with self.assertRaises(ValueError):
+            motor.settings(CONFIG, 3)
+        with self.assertRaises(ValueError):
+            motor.settings(ADJUSTABLE, 2)
+        for bad in (
+            REPORT.replace(b"SERVO2", b"SERVO3"),
+            SERVO3.replace(b"SERVO3", b"SERVO2"),
+            SERVO3.replace(b"160 180", b"160 251"),
+        ):
+            with self.assertRaises(ValueError):
+                motor.Sample.parse(bad)
+
+    def test_servo3_latched_voltage_and_tolerances(self):
+        s = motor.Sample.parse(
+            b"SERVO3 31000 5 0 0 1616 0 4577 104 82 267 1564 6552 30000 64 -321 480 160 180 TRACK_Q"
+        )
+        self.assertEqual(
+            (s.version, s.vd_mv, s.vq_mv, s.qe, s.de, s.warnings, s.fault),
+            (3, -321, 480, 160, 180, 64, "TRACK_Q"),
+        )
+
     def test_older_firmware_does_not_receive_commands(self):
         port = self.m.port
         self.m.last_request = time.monotonic()
         port.read_until.side_effect = [REPORT.replace(b"SERVO2", b"SERVO1")]
         self.m._reader(port)
-        self.assertIn("Install SERVO2", self.m.error)
+        self.assertIn("Install SERVO3", self.m.error)
         port.write.assert_not_called()
 
     def test_poll_is_passive_and_no_unacknowledged_drive(self):

@@ -53,6 +53,13 @@ function update() {
 	el("hold-label").textContent = held ? "Release to stop" : "Hold to run";
 	el("stop").disabled = !token || state === "fault";
 	const physical = state === "drive" || state === "stopping";
+	el("axis-report").hidden =
+		last?.version !== 3 || !(physical || !el("snapshot").hidden);
+	if (!el("axis-report").hidden) {
+		el("axis-report").textContent =
+			`PI output · q ${(last.vq_mv / 1000).toFixed(3)} V · d ${(last.vd_mv / 1000).toFixed(3)} V · tracking limits q ${last.qe} / d ${last.de} mA`;
+	}
+	if (el("limits").open) voltageBudget();
 	for (const [id, value] of Object.entries({
 		pos: last && (last.position / 1000).toFixed(2),
 		speed: last && (last.speed / 1000).toFixed(2),
@@ -64,7 +71,7 @@ function update() {
 	}))
 		el(id).textContent = value === false || value == null ? "—" : value;
 }
-// The order of these six rows matches the SERVO2 warning bits.
+// The first six bits are shared. SERVO3 adds voltage saturation.
 const warningRows = [...document.querySelectorAll("#advisories dl div")];
 const trips = new Map();
 for (const term of document.querySelectorAll("#protections dt")) {
@@ -105,6 +112,9 @@ function showFault(sample) {
 	// Only a tracking trip guarantees the d/q result belongs to the
 	// failing cycle. Other faults can precede the current calculation.
 	if (!["TRACK_Q", "TRACK_D", "TRACK_DQ"].includes(sample.fault)) return;
+	if (sample.version === 3)
+		el("tracking-rule").textContent =
+			`Absolute q error above ${sample.qe} mA or absolute d current above ${sample.de} mA`;
 	const error = sample.target - sample.q;
 	el("live").hidden = true;
 	el("trip-name").textContent = `${sample.fault} · Frozen at trip`;
@@ -116,10 +126,64 @@ function showFault(sample) {
 	el("trip-bus").textContent = busVoltage(sample.bus);
 	el("snapshot").hidden = false;
 }
+let adjustable = true;
+function selectFirmware(version) {
+	adjustable = version === 3;
+	el("firmware").textContent = adjustable
+		? "SERVO3 · Limits apply to the next run"
+		: "SERVO2 · Install SERVO3 for adjustable limits";
+	for (const group of document.querySelectorAll("[data-v3]")) {
+		group.hidden = !adjustable;
+		for (const input of group.querySelectorAll("input"))
+			input.disabled = !adjustable;
+	}
+	el("q-label").textContent = adjustable ? "q voltage · V" : "Axis voltage · V";
+	el("mv").max = adjustable ? "5.56" : "3";
+	el("tracking-rule").textContent = adjustable
+		? "Absolute q error or d current above the selected tolerance"
+		: "Absolute q error above 160 mA or absolute d current above 180 mA";
+	el("voltage-rule").textContent = adjustable
+		? "Either axis exceeds its effective limit. The controller scales the selected voltages together to keep the shunt sampling window clear."
+		: "Either axis exceeds the selected limit (0.10–3 V).";
+	el("swing-rule").textContent = adjustable
+		? "780/4,200 of the measured bus voltage from midpoint."
+		: "3.75 V from midpoint.";
+	el("position-rule").textContent = adjustable
+		? "reaches the selected travel stop (0.1–360°)."
+		: "exceeds 3,640 rotor counts (about 10° at the output).";
+	el("position-command").textContent = adjustable
+		? "inside the travel stop."
+		: "within ±6°.";
+	limits();
+}
+function voltageBudget() {
+	if (!adjustable) return;
+	const q = +el("mv").value,
+		d = +el("md").value;
+	// Match the centered SVPWM bound in the controller, including one
+	// timer count of rounding reserve. This preview never authorizes PWM.
+	const volts = last ? (last.bus * 3.3 * 19) / 4095 : 24;
+	const radius = (((volts * 779) / 4200) * 2) / Math.sqrt(3);
+	const scale = Math.min(1, radius / Math.hypot(q, d));
+	el("budget").textContent =
+		`Form preview at ${volts.toFixed(2)} V · ${radius.toFixed(2)} V combined. Effective q ${(q * scale).toFixed(2)} V / d ${(d * scale).toFixed(2)} V${scale < 1 ? " (scaled)" : ""}. Each input accepts 0.1–5.56 V.`;
+}
 function limits() {
 	el("speed-limit").hidden = mode === 1;
 	el("mrpm").disabled = mode === 1;
-	const range = [+el("ma").value, +el("mrpm").max, 6][mode];
+	el("ramp-limit").hidden = !adjustable || mode !== 1;
+	el("travel-limit").hidden = !adjustable || mode !== 2;
+	el("accel").disabled = el("ramp-limit").hidden;
+	el("travel").disabled = el("travel-limit").hidden;
+	el("motion-help").hidden = !adjustable || mode === 0;
+	el("motion-help").textContent =
+		mode === 1
+			? "Velocity ramp · 0.1–60 output rpm/s."
+			: "Travel stop · 0.1–360° from start. Leave room for overshoot beyond the target.";
+	const position = adjustable
+		? Math.max(0, Math.round(+el("travel").value * 100) - 1) / 100
+		: 6;
+	const range = [+el("ma").value, +el("mrpm").max, position][mode];
 	const step = mode === 0 ? 1 : 0.01;
 	for (const name of ["slider", "target"]) {
 		const x = el(name);
@@ -148,12 +212,13 @@ for (const b of modes)
 	};
 el("slider").oninput = () => (el("target").value = el("slider").value);
 el("target").oninput = () => (el("slider").value = el("target").value);
-el("ma").oninput = el("mrpm").oninput = limits;
+el("ma").oninput = el("mrpm").oninput = el("travel").oninput = limits;
+el("mv").oninput = el("md").oninput = el("limits").ontoggle = voltageBudget;
 limits();
 function config() {
 	const values = {
 		mode,
-		ms: 0, // SERVO2 runs only while fresh hold signals arrive.
+		ms: 0, // Run only while fresh hold signals arrive.
 		goal: Math.round(+el("target").value * (mode ? 1000 : 1)),
 	};
 	for (const [key, scale] of Object.entries({
@@ -169,6 +234,13 @@ function config() {
 	}))
 		values[key] = Math.round(+el(key).value * scale);
 	if (mode === 1) values.mrpm = Math.round(+el("mrpm").max * 1000);
+	if (adjustable) {
+		values.md = Math.round(+el("md").value * 1000);
+		values.qe = +el("qe").value;
+		values.de = +el("de").value;
+		values.travel = mode === 2 ? Math.round(+el("travel").value * 1000) : 10000;
+		values.accel = mode === 1 ? Math.round(+el("accel").value * 1000) : 5968;
+	}
 	return values;
 }
 const chart = el("chart");
@@ -305,7 +377,10 @@ function lost(reason) {
 function consume(samples, notice) {
 	// A latched controller repeats the fault until reset. Freeze its first report.
 	if (last?.state === "fault") return;
-	if (!last) clearFault();
+	if (!last) {
+		clearFault();
+		selectFirmware(samples[0].version);
+	}
 	for (const s of samples) {
 		const dt = last ? ((s.tick - last.tick) >>> 0) / 20000 : 0;
 		if (last && (!dt || dt > 10) && s.state !== "fault") continue;
@@ -473,7 +548,8 @@ function run(source) {
 	if (heldBy !== null || hold.disabled || document.hidden) return;
 	for (const input of el("config").querySelectorAll("input")) {
 		if (!input.checkValidity()) {
-			document.querySelector("#config details").open = true;
+			const group = input.closest("details");
+			if (group) group.open = true;
 			input.reportValidity();
 			return;
 		}

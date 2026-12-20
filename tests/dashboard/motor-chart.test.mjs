@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { historyPoint } from "../../src/robot/dashboard/motor-chart.js";
+import {
+	historyPoint,
+	plotValues,
+} from "../../src/robot/dashboard/motor-chart.js";
 
 function sample(i, speed, state = "drive") {
 	return {
@@ -45,6 +48,65 @@ test("missing reports and new runs cannot produce acceleration spikes", () => {
 	const prev = sample(0, 2000);
 	for (const next of [sample(0, 0), sample(2, 0), { ...sample(1, 0), run: 8 }])
 		assert.equal(historyPoint(next, prev).accel, null);
+});
+
+test("one second averages the last 50 signed reports without changing raw history", () => {
+	const rows = Array.from({ length: 51 }, (_, i) => ({
+		...sample(i, 0),
+		q: i === 0 ? 900 : i % 2 ? -40 : 80,
+		target: 2 * i,
+		accel: i,
+		accelError: -i,
+		velocity: i,
+		high: i,
+	}));
+	for (const row of rows) row.error = row.target - row.q;
+	const last = (key) => plotValues(rows, key, 1000).at(-1);
+	assert.equal(last("q"), 20);
+	assert.equal(last("target"), 51);
+	assert.equal(last("error"), 31);
+	assert.equal(last("accel"), 25.5);
+	assert.equal(last("accelError"), -25.5);
+	assert.equal(last("velocity"), 50);
+	assert.equal(last("high"), 50);
+	assert.equal(plotValues(rows, "q", 0).at(-1), 80);
+	assert.equal(plotValues(rows, "q", 1000)[1], 430);
+});
+
+test("averages use device time across tick wrap and restart at gaps and state changes", () => {
+	const point = (i, q, state) => ({ ...sample(i, 0, state), q });
+	const rows = [
+		point(0, 10),
+		point(1, 20),
+		point(2, 30),
+		point(3, 40),
+		point(4, 50),
+		point(5, 60),
+		point(7, 70),
+		null,
+		point(8, 80),
+		point(9, null),
+		point(10, 90),
+		{ ...point(11, 100), run: 8 },
+		{ ...point(12, 0, "stopping"), run: 8 },
+		{ ...point(13, 300, "fault"), run: 8 },
+	];
+	assert.deepEqual(plotValues(rows, "q", 100), [
+		10,
+		15,
+		20,
+		25,
+		30,
+		40,
+		70,
+		null,
+		80,
+		null,
+		90,
+		100,
+		0,
+		300,
+	]);
 });
 
 test("tracking and decay retain the final current error", () => {

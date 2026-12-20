@@ -78,14 +78,49 @@ export function historyPoint(sample, previous, command) {
 	return p;
 }
 
+const averaged = new Set(["accel", "accelError", "q", "target", "error"]);
+
+// Keep the history intact for Raw, power estimates and the frozen trip.
+// Use device time so batching reports in the browser doesn't change the mean.
+export function plotValues(rows, key, averageMs) {
+	if (!averageMs || !averaged.has(key))
+		return rows.map((p) => p?.[key] ?? null);
+	const ticks = averageMs * 20;
+	let first = 0,
+		sum = 0;
+	return rows.map((p, i) => {
+		const prev = rows[i - 1];
+		if (p?.[key] == null || p.state === "fault") {
+			first = i + 1;
+			sum = 0;
+			return p?.[key] ?? null;
+		}
+		if (
+			prev &&
+			(prev.run !== p.run ||
+				prev.state !== p.state ||
+				p.time - prev.time > maxInterval)
+		) {
+			first = i;
+			sum = 0;
+		}
+		while (first < i && (p.tick - rows[first].tick) >>> 0 >= ticks)
+			sum -= rows[first++][key];
+		sum += p[key];
+		return sum / (i - first + 1);
+	});
+}
+
 // One time scale and cursor for independently scaled plots.
 // Only the view freezes. The USB reader and hold signals keep running.
 export function motorChart(chart) {
 	const el = (id) => document.getElementById(id);
 	const windowSize = el("window");
+	const average = el("average");
 	const freeze = el("freeze");
 	const plots = [];
 	let displayed = [];
+	let series = {};
 	let history = [],
 		frozen = null,
 		fault = false,
@@ -211,18 +246,19 @@ export function motorChart(chart) {
 				top: 1,
 			});
 		const sample = found ? displayed[index] : null;
-		function show(id, value, digits = 0) {
+		function show(id, key, digits = 0) {
+			const value = found ? series[key][index] : null;
 			el(`plot-${id}`).textContent =
 				value == null ? "—" : Number(value.toFixed(digits)).toString();
 		}
-		show("position", sample?.angle, 3);
-		show("speed", sample?.velocity, 3);
-		show("accel", sample?.accel, 1);
-		show("accel-error", sample?.accelError, 1);
-		show("q", sample?.q);
-		show("target", sample?.target);
-		show("error", sample?.error);
-		show("limit", sample?.high);
+		show("position", "angle", 3);
+		show("speed", "velocity", 3);
+		show("accel", "accel", 1);
+		show("accel-error", "accelError", 1);
+		show("q", "q");
+		show("target", "target");
+		show("error", "error");
+		show("limit", "high");
 		const input = el("idle-ma");
 		const idle =
 			input.validity.valid && input.value !== "" ? input.valueAsNumber : null;
@@ -254,23 +290,29 @@ export function motorChart(chart) {
 		const width = panels[0].clientWidth;
 		if (!width || !rows.length) return;
 		const end = rows.at(-1).time;
-		displayed = [];
+		// Include the lead-in so changing the time scale doesn't change
+		// the average at the left edge of the plot.
+		const averageMs = Number(average.value);
+		const points = [];
 		const time = [];
 		let prev;
 		for (const p of rows) {
-			if (end - p.time > seconds) continue;
+			if (end - p.time > seconds + averageMs / 1000) continue;
 			if (prev && (p.time - prev.time > maxInterval || prev.run !== p.run)) {
-				displayed.push(null);
+				points.push(null);
 				time.push((prev.time + p.time) / 2 - end);
 			}
 			time.push(p.time - end);
-			displayed.push(p);
+			points.push(p);
 			prev = p;
 		}
-		const series = {};
+		const start = time.findIndex((t) => t >= -seconds);
+		time.splice(0, start);
+		displayed = points.slice(start);
+		series = {};
 		for (const { keys } of traces) {
 			for (const key of keys)
-				series[key] = displayed.map((p) => p?.[key] ?? null);
+				series[key] = plotValues(points, key, averageMs).slice(start);
 		}
 		traces.forEach(({ keys }, i) => {
 			const data = [time, ...keys.map((k) => series[k])];
@@ -296,6 +338,16 @@ export function motorChart(chart) {
 		schedule();
 	}
 	freeze.onclick = () => pin(!frozen);
+	function labelAverage() {
+		const mode = average.selectedOptions[0].text;
+		el("motion-average").textContent = `A & A err · ${mode}`;
+		el("current-average").textContent = mode;
+	}
+	labelAverage();
+	average.onchange = () => {
+		labelAverage();
+		schedule();
+	};
 	el("idle-ma").oninput = inspect;
 	windowSize.onchange = () => {
 		seconds = +windowSize.value;
@@ -349,6 +401,7 @@ export function motorChart(chart) {
 		reset() {
 			history = [];
 			displayed = [];
+			series = {};
 			fault = false;
 			pin(false);
 			freeze.disabled = true;

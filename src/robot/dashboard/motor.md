@@ -116,6 +116,14 @@ DC meter. Do not use the estimate to set protection thresholds.
 ## Inspecting telemetry
 
 Hover over any trace to read all six plots at the same sample.
+The average selector defaults to a trailing **1 s avg** of the 50 Hz
+reports for A, A err, Iq, q target and q err. Shorter windows show faster
+changes. Choose **Raw** to inspect peaks, even on a frozen plot. Cursor
+readings follow the selected view. The signed mean can cancel opposite
+errors. It uses available samples since the last gap, run or state change.
+Position, speed, tolerance lines, live numbers, power estimates and the
+final trip sample stay unaveraged. This affects display only.
+
 Output motion uses degrees. One output rpm is 6°/s. A estimates the
 change in velocity over successive 50 Hz reports using the controller
 clock. It is noisy at low speed and unavailable across gaps, run changes

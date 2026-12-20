@@ -49,7 +49,7 @@ CAPABILITIES = {
         b"ONE PULSE A TO B",
         b"ONE PULSE A TO C",
     ),
-    b"servo": (b"TEST SERVO ", b"RUN SERVO ", b"KEEP ", b"STOP", b"SERVO1 "),
+    b"servo": (b"TEST SERVO2 ", b"RUN SERVO2 ", b"KEEP ", b"STOP", b"FEEDBACK_LOST"),
     b"foc": (
         b"CHECK FOC GATE OFF",
         b"ONE FOC POSITIVE UNLOADED SECURED",
@@ -125,6 +125,10 @@ def validate(
     ]
     require(len(selected) <= 1, "Conflicting image capabilities")
     kind = selected[0] if selected else b"timing"
+    require(
+        not any(old in raw for old in (b"RUN CONTINUOUS ", b"RUN SERVO ", b"SERVO1 ")),
+        "Unexpected legacy servo command set",
+    )
     for candidate, tokens in CAPABILITIES.items():
         require(
             (MARKER + candidate + b"\0" in raw) == (candidate == kind),

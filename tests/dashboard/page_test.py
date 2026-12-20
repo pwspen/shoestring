@@ -175,9 +175,9 @@ class PageTest(unittest.TestCase):
             ) as reply:
                 self.assertEqual(json.load(reply), {})
             self.assertTrue(
-                port.write.call_args.args[0].startswith(b"!\nRUN SERVO 30000 ")
+                port.write.call_args.args[0].startswith(b"!\nRUN SERVO2 30000 ")
             )
-            reports.put(b"SERVO1 30400 2 0 1 1616 0 0 0 0 0 1564 3300 30000 OK\r\n")
+            reports.put(b"SERVO2 30400 2 0 1 1616 0 0 0 0 0 1564 3300 30000 0 OK\r\n")
             ack = event()["samples"][-1]
             with send("keep", seq=2, token=token, tick=ack["tick"], run=ack["run"]):
                 port.write.assert_called_with(b"KEEP 30400 30000\n")

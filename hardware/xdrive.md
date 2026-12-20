@@ -477,21 +477,20 @@ it. Compare measured current, motion, timing and shutdown independently
 for each sign. These tests cannot certify sustained operation, torque
 calibration or safe operation with a lever attached.
 
-## Supervised continuous velocity
+## Supervised servo control
 
-The continuous velocity firmware adds a separate USB command to the
-[servo image](../src/robot/xdrive.md#supervised-servo-image). The dashboard
-still uses the timed commands. A zero duration on a timed packet is invalid.
-Only the continuous velocity command omits the duration and total travel
-limits. It requires a matching gate-off rehearsal, stationary start,
-offset check and continuing supervision. STOP, the 200 ms command watchdog,
-USB disconnect and fault shutdown remain active. Reset never starts motion.
+The dashboard and direct USB clients use the same [SERVO2 commands](../src/robot/dashboard/motor.md#one-servo-command-set).
+The optional auto-stop timer leaves every other limit unchanged.
+Every start requires the same gate-off rehearsal result, stationary
+shaft, offset calibration and fresh hold signals. Reset never starts motion.
 
-The 9 rpm command ceiling leaves margin for the 9.5 rpm filtered trip.
-The raw check trips at 21 rotor counts per millisecond, approximately
-9.61 output rpm with 16,384 counts and nominal 8:1 reduction. Both use
-the rotor encoder. Output travel is an estimate that wraps each turn.
-The controller checks for reverse movement and stalled progress.
+At 60 output rpm, 8:1 gearing gives 480 rotor rpm, 131.072 encoder counts
+per millisecond and 6.55 counts per current loop. The feedback check allows
+12 counts per loop and tolerates one lost sample. Loss of two consecutive
+samples while driving trips FEEDBACK_LOST. The 142-count raw speed trip
+is about 65 rpm. The filtered trip is 63 rpm. Both use the rotor encoder.
+Relative output position wraps after each estimated turn. These limits
+do not establish achievable speed or stability at 24 V.
 
 The 7 A ceiling applies to the q current request and sampled current
 protection. The two 0.5 mΩ shunts at 80× give about 40 mV/A. At 7 A

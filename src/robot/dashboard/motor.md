@@ -4,7 +4,7 @@ Open `/motor` from the same robot site as the other tools, using a browser
 at the bench. The server owns the paired USB port. The browser sends
 commands to the same site and needs no USB access. Close the angle page
 and other serial tools first. The [local updater](../xdrive.md) handles
-installation separately. Older images cannot accept motor commands here.
+installation separately. The page requires SERVO2 firmware. It cannot send motion commands to older images.
 
 Choose **Connect server USB**. Anyone who can access the robot site can
 claim an available controller. Restrict site access to trusted operators.
@@ -24,10 +24,13 @@ for unexpected movement, heating, sound or loss of supervision.
 1. Connect and keep the shaft still. Run the gate-off check. It exercises
    the PWM logic and SimpleFOC with synthetic feedback for half a second.
    Check the timing margin. The check cannot verify the power MOSFETs.
-2. Set mode, signed target, duration, limits and gains while stopped.
+2. Select torque, velocity or position and set the signed target while stopped.
    Torque uses q current in mA. Velocity uses output rpm. Position uses
    output degrees relative to the start of this run. The rotor encoder
    and nominal 8:1 ratio give an estimate, subject to gearbox backlash.
+   Auto-stop accepts 100–3,600,000 ms. Enter 0 to run until release.
+   All commands require an active hold. Start with low settings, verify
+   tracking and stopping, and check the motor temperature independently.
 3. Before each run, verify all three phase voltages below 8.5 V relative
    to DC negative at rest. Remove probes, confirm the setup and hold Run.
    A new enable measures offsets for about 122 ms before applying PWM.
@@ -52,43 +55,51 @@ never starts motion or clears a controller fault.
   serial delay. It also requests Stop when telemetry shows 160 ms
   without a renewed hold. Check for confirmation of gate-off.
 - **TIMEOUT** is the controller's 200 ms command deadline, including
-  offset measurement. **STALE** means a renewal had the wrong run,
-  an old timestamp or a timestamp that failed to advance. The firmware
-  accepts commands up to 120 ms old. USB DTR loss during operation trips
-  **USB**. A telemetry gap or a controller clock reset is reported separately.
-- **LIMIT** combines motion, current, voltage and PWM checks. Only
-  continuous velocity has a progress check. The report doesn't reveal
-  which check failed. The graph shows filtered, sampled current and can
-  miss brief peaks. **TRACK** and **DECAY** are separate faults.
+  offset measurement. **KEEP_STALE**, **KEEP_RUN** and **KEEP_ORDER**
+  distinguish expired timestamps, the wrong run and repeated or older
+  timestamps. The firmware accepts commands up to 120 ms old. Loss of
+  USB DTR trips **USB**. A telemetry gap or clock reset is separate.
+- Warnings persist until the next check or start and may coexist with a
+  fault. One bad frame, magnetic warning or implausible encoder jump
+  holds the last good angle for one 50 µs cycle. Two consecutive unusable
+  samples while driving or stopping trip **FEEDBACK_LOST**. SPI hardware
+  faults stop immediately. Motion during offset calibration cancels that
+  start with a warning. The motor never restarts automatically.
+- Reverse movement above 91 encoder counts and fewer than four forward
+  counts in 500 ms are velocity warnings. A warning alone cannot establish
+  that the output is moving correctly. Release Run and check the fixture.
 
-## Servo firmware limits
+## One servo command set
 
-The page uses timed commands. The continuous velocity build also accepts
-a separate USB command with its own gate-off rehearsal. Settings apply
-to one run and never write calibration. Speed and travel refer to the
-estimated gearbox output. Current PI gains are shared by d and q.
-Velocity PID and position P use rotor radians, seconds and amps internally.
+The browser and USB clients use the same SERVO2 rehearsal, command,
+limits, warnings and stop logic. The timer only requests an earlier stop.
+Settings apply to one run and never write calibration. Speed and travel
+refer to the estimated gearbox output. Current PI gains are shared by d
+and q. Velocity PID and position P use rotor radians, seconds and amps.
 
-| Check | Timed commands on the page | Continuous velocity over USB |
-| --- | --- | --- |
-| Duration and travel | 100–5000 ms, position target ±6°, trip beyond about 10° | No fixed duration or travel cap |
-| Speed | Up to 1 rpm commanded, trips above 2.5 rpm or the selected torque-mode speed limit | 0.1–9 rpm magnitude, trips above 9.5 rpm filtered |
-| Encoder change in 1 ms | Trips above 9 counts | Trips at 21 counts or more |
-| Progress | No progress check | Trips above 91 counts of reverse travel or below 4 net forward counts per 500 ms |
-| q current setting | 0.05–0.30 A | 0.05–7 A |
-| Sampled phase trip | 0.75 A | Setting + 0.45 A, capped at 7 A |
-| Filtered d or q trip | 0.55 A | Setting + 0.25 A, capped at 7 A |
-| Current vector magnitude | Individual checks above | 7 A before and after filtering |
-| Voltage per axis | 0.10–0.48 V | 0.10–3 V |
-| PWM bounds | Under 0.6 V from midpoint, timer 2100 ±120 counts | Under 3.75 V from midpoint, timer 2100 ±780 counts |
+| Check | Command or trip |
+| --- | --- |
+| Velocity | ±60 output rpm, with 5 rotor rad/s² target slew (about 10 s to full speed) |
+| Position | ±6° target, POSITION_TRAVEL beyond about 10° from start |
+| Speed | RAW_SPEED at 142 counts/ms, FILTERED_SPEED above 63 rpm, TORQUE_SPEED above the selected torque-mode limit |
+| q current setting | 0.05–7 A |
+| Phase current | PHASE_A, PHASE_B or PHASE_C at setting + 0.45 A, capped at 7 A |
+| Filtered d or q | CURRENT_D or CURRENT_Q at setting + 0.25 A, capped at 7 A |
+| Current magnitude | RAW_VECTOR or FILTERED_VECTOR at 7 A |
+| Voltage per axis | 0.10–3 V, VOLTAGE_D or VOLTAGE_Q |
+| PWM | SWING_A/B/C at 3.75 V from midpoint, PWM_A/B/C outside 2100 ±780 timer counts |
 
-Both modes require a stationary shaft within 16 encoder counts for one
-second, valid encoder feedback and a successful rehearsal. A step above
-four counts per 50 µs trips the motion check. Offset calibration verifies
+60 rpm is a request ceiling. Available voltage, back EMF and load can
+limit actual speed. The software tests use simulated feedback.
+
+The controller requires a stationary shaft within 16 encoder counts for one
+second, valid encoder feedback and a successful rehearsal. A jump above
+12 counts per 50 µs is discarded. After one discarded sample the next
+angle may span 24 counts. Offset calibration verifies
 80× gain and 2048 samples for mean and spread. The firmware checks bus
 ADC counts 1372–1698 (about 21–26 V). The page requires 23–25 V to start.
 
-Current control runs at 20 kHz, motion control at 1 kHz. Tracking trips
+Current control runs at 20 kHz, motion control at 1 kHz. TRACK_Q, TRACK_D or TRACK_DQ trips
 after 10 ms continuously outside either tolerance (160 mA q error,
 180 mA absolute d). A normal stop ramps q to zero and requires 2 ms
 with absolute d plus absolute q below 150 mA within 30 ms. The firmware

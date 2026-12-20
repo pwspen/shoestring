@@ -128,8 +128,9 @@ authorization for each direction. The updater only requests software DFU.
 ## Supervised servo image
 
 Select `servo.bin` with `--servo` for the [motor page](dashboard/motor.md).
-Use the matching bench source package. Verify the checksums and paired
-board before updating. This is a separate drive-capable application,
+Use the matching SERVO2 bench source package. The updater rejects old
+servo command sets. The dashboard also checks the telemetry version.
+Verify the checksums and paired board before updating. This is a separate drive-capable application,
 never a manual bootstrap. The updater does not request a check or arm
 the motor. Commission the new timer configuration with gates disabled
 before considering a powered run. Review faults before resetting.

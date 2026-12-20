@@ -9,6 +9,7 @@ let mode = 1,
 	last,
 	historyRows = [];
 let holdWarning = "",
+	previousRun,
 	held = false,
 	pending = "",
 	ackTimer,
@@ -61,8 +62,25 @@ function update() {
 	}))
 		el(id).textContent = value === false || value == null ? "—" : value;
 }
+const warningLabels = [
+	"Bad encoder frame",
+	"Magnetic field or tracking error",
+	"Encoder jump",
+	"Movement during setup",
+	"Reverse motion",
+	"No forward progress",
+];
+function warnings(bits) {
+	const box = el("warning");
+	box.hidden = !bits;
+	box.textContent = bits
+		? `Warning · ${warningLabels.filter((_, i) => bits & (1 << i)).join(" · ")}`
+		: "";
+}
 function limits() {
-	const range = [+el("ma").value, +el("mrpm").value, 6][mode];
+	el("speed-limit").hidden = mode === 1;
+	el("mrpm").disabled = mode === 1;
+	const range = [+el("ma").value, +el("mrpm").max, 6][mode];
 	const step = mode === 0 ? 1 : 0.01;
 	for (const name of ["slider", "target"]) {
 		const x = el(name);
@@ -98,6 +116,13 @@ el("config").oninput = () => {
 	update();
 };
 el("safe").onchange = update;
+el("ms").oninput = () => {
+	const value = el("ms").valueAsNumber;
+	el("ms").setCustomValidity(
+		value > 0 && value < 100 ? "Set 0 or at least 100 ms." : "",
+	);
+};
+limits();
 function config() {
 	const values = {
 		mode,
@@ -116,6 +141,7 @@ function config() {
 		pp: 1,
 	}))
 		values[key] = Math.round(+el(key).value * scale);
+	if (mode === 1) values.mrpm = Math.round(+el("mrpm").max * 1000);
 	return values;
 }
 const chart = el("chart");
@@ -230,16 +256,39 @@ function closeLink(note) {
 	held = false;
 	confirmed = false;
 	el("safe").checked = false;
+	warnings(0);
 	el("connect").disabled = false;
 	message(note || "Disconnected. Connect server USB to resume.", !!note);
 	update();
 }
 const faults = {
 	TIMEOUT: "The controller received no fresh hold signal within 200 ms.",
-	LIMIT:
-		"The controller stopped on a motion, current or PWM limit. The firmware doesn't identify which one.",
-	STALE: "The controller rejected a late or mismatched hold signal.",
-	TRACK: "Measured current did not follow the target.",
+	RAW_SPEED: "Encoder travel exceeded the 1 ms speed limit.",
+	FILTERED_SPEED: "Filtered output speed exceeded 63 rpm.",
+	TORQUE_SPEED: "Torque control exceeded the selected speed limit.",
+	POSITION_TRAVEL: "Position control exceeded 10° of relative travel.",
+	PHASE_A: "Phase A current reached its limit.",
+	PHASE_B: "Phase B current reached its limit.",
+	PHASE_C: "Phase C current reached its limit.",
+	RAW_VECTOR: "Unfiltered current magnitude reached 7 A.",
+	FILTERED_VECTOR: "Filtered current magnitude reached 7 A.",
+	CURRENT_D: "Filtered d current reached its limit.",
+	CURRENT_Q: "Filtered q current reached its limit.",
+	FEEDBACK_LOST: "Two consecutive rotor samples were unusable.",
+	DECAY: "Current did not settle within 30 ms.",
+	BUS_LOW: "DC bus voltage dropped below about 21 V.",
+	BUS_HIGH: "DC bus voltage exceeded about 26 V.",
+	KEEP_STALE: "The hold signal arrived more than 120 ms late.",
+	KEEP_RUN: "The hold signal belonged to a different run.",
+	KEEP_ORDER: "The hold timestamp did not advance.",
+	START_STALE: "The start or check timestamp expired.",
+	SETPOINT: "The outer loop exceeded the selected current.",
+	Q_REQUEST: "The current loop received an out-of-bounds q request.",
+	VOLTAGE_D: "The d voltage exceeded the selected limit.",
+	VOLTAGE_Q: "The q voltage exceeded the selected limit.",
+	TRACK_Q: "q current missed the requested torque current.",
+	TRACK_D: "d current exceeded the tracking tolerance.",
+	TRACK_DQ: "Both current axes exceeded their tracking tolerances.",
 	USB: "The controller lost the server USB connection.",
 	DEADLINE: "The control loop missed its timing budget.",
 };
@@ -268,6 +317,7 @@ function consume(samples, notice) {
 		});
 		last = s;
 		if (
+			(pending && s.state === "idle" && s.run !== previousRun) ||
 			(pending === "test" && s.state === "test") ||
 			(pending === "start" && ["offsets", "drive"].includes(s.state))
 		)
@@ -275,6 +325,7 @@ function consume(samples, notice) {
 	}
 	historyRows = historyRows.slice(-1550);
 	if (!last) return;
+	warnings(last.warnings);
 	if (notice) holdWarning = notice;
 	if (confirmed || last.state === "fault" || notice) clearTimeout(ackTimer);
 	if (
@@ -398,6 +449,7 @@ el("connect").onclick = async () => {
 };
 function begin(action, more) {
 	holdWarning = "";
+	previousRun = last.run;
 	pending = action;
 	confirmed = false;
 	lastKeep = null;

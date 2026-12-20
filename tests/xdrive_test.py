@@ -54,7 +54,7 @@ def firmware(
         raw += b"CHECK FOC GATE OFF\0ONE FOC POSITIVE UNLOADED SECURED\0"
         raw += b"ONE FOC NEGATIVE UNLOADED SECURED\0FOC next=\0FOC_ZERO\0FOC_MOTION\0"
     if servo:
-        raw += b"TEST SERVO \0RUN SERVO \0KEEP \0STOP\0SERVO1 "
+        raw += b"TEST SERVO2 \0RUN SERVO2 \0KEEP \0STOP\0SERVO2 \0FEEDBACK_LOST"
     raw += extra
     data = raw.ljust(35000, b"\xff") + bytes.fromhex("ffff11df8304000155464410")
     return data + struct.pack("<I", zlib.crc32(data) ^ 0xFFFFFFFF)
@@ -228,6 +228,9 @@ class XDriveTest(unittest.TestCase):
         for opts in ({}, {"foc": True}, {"foc": True, "servo": True}):
             with self.assertRaises(ValueError):
                 x.validate(blob, **opts)
+        for old in (b"RUN SERVO ", b"RUN CONTINUOUS ", b"SERVO1 "):
+            with self.assertRaisesRegex(ValueError, "legacy"):
+                x.validate(firmware(servo=True, extra=old), servo=True)
         for token in x.CAPABILITIES[b"servo"]:
             with self.assertRaises(ValueError):
                 x.validate(firmware(extra=token))

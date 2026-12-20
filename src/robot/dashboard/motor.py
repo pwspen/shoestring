@@ -16,11 +16,11 @@ STATES = ("idle", "test", "offsets", "drive", "stopping", "fault")
 # Wire units are integers. The MCU enforces these bounds independently.
 BOUNDS = {
     "mode": (0, 2),
-    "goal": (-6000, 6000),
-    "ma": (50, 300),
-    "mrpm": (100, 1000),
-    "mv": (100, 480),
-    "ms": (100, 5000),
+    "goal": (-60000, 60000),
+    "ma": (50, 7000),
+    "mrpm": (100, 60000),
+    "mv": (100, 3000),
+    "ms": (0, 3600000),
     "cp": (100, 800),
     "ci": (0, 1500),
     "vp": (10, 500),
@@ -45,13 +45,14 @@ class Sample:
     bus: int
     work: int
     run: int
+    warnings: int
     fault: str
 
     @classmethod
     def parse(cls, line):
         tag, tick, state, *values, reason = line.decode("ascii").split()
         require(
-            tag == "SERVO1" and len(values) == 11 and 0 <= int(state) < len(STATES),
+            tag == "SERVO2" and len(values) == 12 and 0 <= int(state) < len(STATES),
             "Invalid servo report",
         )
         s = cls(int(tick), STATES[int(state)], *map(int, values), reason)
@@ -59,6 +60,7 @@ class Sample:
             0 <= s.tick < 2**32
             and 0 <= s.run < 2**32
             and 0 <= s.rotor < 16384
+            and 0 <= s.warnings < 64
             and s.ready in (0, 1)
             and s.checked in (0, 1)
             and (
@@ -80,6 +82,7 @@ def settings(values):
         require(
             type(v) is int and low <= v <= high, f"Outside allowed range for {name}"
         )
+    require(values["ms"] == 0 or values["ms"] >= 100, "Use 0 or at least 100 ms")
     limit = (values["ma"], values["mrpm"], 6000)[values["mode"]]
     require(abs(values["goal"]) <= limit, "Target exceeds the selected limit")
     return " ".join(str(values[k]) for k in BOUNDS)
@@ -213,7 +216,11 @@ class Motor:
                             "Install the servo image before connecting.",
                         )
                         marker = True
-                    if not line.startswith(b"SERVO1 "):
+                    if line.startswith(b"SERVO1 "):
+                        raise ValueError(
+                            "Older servo firmware. Install SERVO2 before connecting."
+                        )
+                    if not line.startswith(b"SERVO2 "):
                         continue
                     sample = Sample.parse(line)
                     if not self.samples:
@@ -334,7 +341,7 @@ class Motor:
         # Discard a partial line only while idle. A delayed delimiter in
         # an active run would itself be a firmware command fault.
         if action == "test":
-            return f"!\nTEST SERVO {s.tick}"
+            return f"!\nTEST SERVO2 {s.tick}"
         require(
             action == "start" and s.checked and data.get("secured") is True,
             "Complete the setup and gate-off check",
@@ -342,4 +349,4 @@ class Motor:
         require(23 <= s.bus * 3.3 * 19 / 4095 <= 25, "Expected 24 V supply")
         config = settings(data.get("settings"))
         self.run = self.echo = s.tick
-        return f"!\nRUN SERVO {s.tick} {config}"
+        return f"!\nRUN SERVO2 {s.tick} {config}"

@@ -22,7 +22,7 @@ CONFIG = {
     "vd": 0,
     "pp": 8,
 }
-REPORT = b"SERVO1 30000 0 1 1 1616 0 0 0 0 0 1564 7100 0 OK\r\n"
+REPORT = b"SERVO2 30000 0 1 1 1616 0 0 0 0 0 1564 7100 0 0 OK\r\n"
 
 
 class MotorTest(unittest.TestCase):
@@ -127,12 +127,59 @@ class MotorTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 motor.settings(v)
 
+    def test_shared_limits_and_optional_auto_stop(self):
+        for sign in (-1, 1):
+            for mode, cap in enumerate([7000, 60000, 6000]):
+                for ms in (0, 100, 20000, 3600000):
+                    values = dict(
+                        CONFIG,
+                        mode=mode,
+                        goal=sign * cap,
+                        ma=7000,
+                        mrpm=60000,
+                        mv=3000,
+                        ms=ms,
+                    )
+                    self.assertEqual(
+                        motor.settings(values),
+                        f"{mode} {sign * cap} 7000 60000 3000 {ms} 550 1150 160 500 0 8",
+                    )
+                    with self.assertRaises(ValueError):
+                        motor.settings(dict(values, goal=sign * (cap + 1)))
+        for ms in (1, 99, 3600001):
+            with self.assertRaises(ValueError):
+                motor.settings(dict(CONFIG, ms=ms))
+
+    def test_diagnostics_preserve_warning_bits_and_exact_stop(self):
+        for warning in (1, 2, 4, 8, 16, 32, 63):
+            sample = motor.Sample.parse(
+                REPORT.replace(b"0 OK", f"{warning} OK".encode())
+            )
+            self.assertEqual((sample.warnings, sample.fault), (warning, "OK"))
+        fault = REPORT.replace(b"30000 0 1 1", b"30000 5 0 0").replace(
+            b"0 OK", b"4 FEEDBACK_LOST"
+        )
+        sample = motor.Sample.parse(fault)
+        self.assertEqual(
+            (sample.state, sample.warnings, sample.fault), ("fault", 4, "FEEDBACK_LOST")
+        )
+        with self.assertRaises(ValueError):
+            motor.Sample.parse(REPORT.replace(b"0 OK", b"64 OK"))
+
+    def test_older_firmware_does_not_receive_commands(self):
+        port = self.m.port
+        self.m.last_request = time.monotonic()
+        port.read_until.side_effect = [REPORT.replace(b"SERVO2", b"SERVO1")]
+        self.m._reader(port)
+        self.assertIn("Install SERVO2", self.m.error)
+        port.write.assert_not_called()
+
     def test_poll_is_passive_and_no_unacknowledged_drive(self):
         self.assertEqual(self.request("poll")["samples"][-1]["state"], "idle")
         self.request("keep")
         self.m.port.write.assert_not_called()
         self.request("test")
-        self.m.port.write.assert_called_once_with(b"!\nTEST SERVO 30000\n")
+        self.m.port.write.assert_called_once_with(b"!\nTEST SERVO2 30000\n")
         self.m.samples.append(replace(self.s, checked=0))
         with self.assertRaises(ValueError):
             self.request("start", settings=CONFIG, secured=True)
@@ -142,7 +189,7 @@ class MotorTest(unittest.TestCase):
         port = self.m.port
         self.request("start", settings=CONFIG, secured=True)
         port.write.assert_called_once_with(
-            b"!\nRUN SERVO 30000 1 250 200 1000 480 1000 550 1150 160 500 0 8\n"
+            b"!\nRUN SERVO2 30000 1 250 200 1000 480 1000 550 1150 160 500 0 8\n"
         )
         self.m.samples.append(
             replace(self.s, tick=30800, run=30000, state="offsets", ready=0)
@@ -165,7 +212,7 @@ class MotorTest(unittest.TestCase):
             if not sent.wait(1):
                 raise OSError("Missing start")
             if port.read_until.call_count == 1:
-                return b"SERVO1 30400 2 0 1 1616 0 0 0 0 0 1564 3300 30000 OK\r\n"
+                return b"SERVO2 30400 2 0 1 1616 0 0 0 0 0 1564 3300 30000 0 OK\r\n"
             done.wait(1)
             return b""
 

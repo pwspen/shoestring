@@ -49,8 +49,15 @@ details{margin:18px 0;border-block:1px solid var(--edge);padding:13px 0}summary{
 #hold{flex:2;touch-action:none;user-select:none}#test{width:100%;margin-bottom:12px}
 #notice{margin-top:14px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
 #notice.error{color:#b32832}
+#warning{margin-top:12px;padding:9px 12px;border-radius:8px;color:#834406;background:#fff2d9;font-size:13px}
+.hint{display:block;font-size:12px;margin-top:6px}
+
 footer{margin:18px 2px;color:var(--muted)}
 [hidden]{display:none!important}
+@media(min-width:901px) and (max-height:800px){
+main{margin:14px auto}header{margin:8px 0 16px}.card{padding:18px}
+.numbers{margin:12px 0}canvas{height:260px}.modes,details{margin:12px 0}
+}
 @media(max-width:900px){section{flex-direction:column}.card{width:100%;padding:20px}main{margin-top:18px}canvas{height:235px}}
 @media(max-width:520px){main{width:94%}.card{padding:14px}.numbers div+div{padding-left:8px}.numbers span{font-size:10px}.numbers strong{font-size:21px}.options{gap:10px}.options span{font-size:12px}canvas{height:200px}}
 </style>
@@ -72,17 +79,19 @@ footer{margin:18px 2px;color:var(--muted)}
 <canvas id="chart" aria-label="Synchronized output angle, velocity and current graphs"></canvas>
 <div class="row info"><span>Bus <strong id="volts">—</strong></span><span>Rotor <strong id="rotor">—</strong></span><span>d current <strong id="direct">—</strong></span><span>Peak loop <strong id="work">—</strong></span></div>
 <div id="notice" role="status">Connect server USB to read the controller. Connecting sends no motion command.</div>
+<div id="warning" hidden role="status"></div>
 </article>
 <aside class="card">
 <h2>Motion command</h2>
 <fieldset id="config">
 <div class="modes"><button data-mode="0" aria-pressed="false">Torque</button><button data-mode="1" aria-pressed="true">Velocity</button><button data-mode="2" aria-pressed="false">Position</button></div>
-<div class="row"><label for="target" id="unit">Target · rpm</label><input type="number" id="target" value="0.25" step="0.01" min="-1" max="1" required></div>
-<input type="range" id="slider" aria-label="Signed target" min="-1" max="1" step="0.01" value="0.25">
-<div class="row"><small id="min">−1</small><small>0</small><small id="max">+1</small></div>
-<div class="pair"><label>Duration · ms<input id="ms" type="number" required min="100" max="5000" step="10" value="1000"></label><label>Current limit · mA<input id="ma" type="number" required min="50" max="300" step="1" value="200"></label></div>
+<div class="row"><label for="target" id="unit">Target · rpm</label><input type="number" id="target" value="0.25" step="0.01" min="-60" max="60" required></div>
+<input type="range" id="slider" aria-label="Signed target" min="-60" max="60" step="0.01" value="0.25">
+<div class="row"><small id="min">−60</small><small>0</small><small id="max">+60</small></div>
+<div class="pair"><label>Auto-stop · ms<input id="ms" type="number" required min="0" max="3600000" step="1" value="1000"></label><label>Current limit · mA<input id="ma" type="number" required min="50" max="7000" step="1" value="200"></label></div>
+<small class="hint">Set 0 to run while held. Release always requests Stop.</small>
 <details><summary>PID gains and limits</summary>
-<div class="pair"><label>Speed · rpm<input id="mrpm" type="number" required min=".1" max="1" step=".01" value="1"></label><label>Axis voltage · V<input id="mv" type="number" required min=".1" max=".48" step=".01" value=".48"></label></div>
+<div class="pair"><label id="speed-limit" hidden>Speed limit · rpm<input id="mrpm" type="number" required min=".1" max="60" step=".01" value="1"></label><label>Axis voltage · V<input id="mv" type="number" required min=".1" max="3" step=".01" value=".48"></label></div>
 <div class="pair"><label>Current P<input id="cp" type="number" required min=".1" max=".8" step=".01" value=".55"></label><label>Current I<input id="ci" type="number" required min="0" max="1500" value="1150"></label></div>
 <div class="pair"><label>Velocity P<input id="vp" type="number" required min=".01" max=".5" step=".001" value=".16"></label><label>Velocity I<input id="vi" type="number" required min="0" max="2" step=".001" value=".5"></label></div>
 <div class="pair"><label>Velocity D<input id="vd" type="number" required min="0" max=".0002" step=".000001" value="0"></label><label>Position P<input id="pp" type="number" required min="1" max="15" value="8"></label></div>

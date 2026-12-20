@@ -13,10 +13,11 @@ from robot.robots import arm
 from robot.robots.arm import ArmSim
 
 CENTRE = {f"{j.name}.pos": j.centre for j in arm.ROBOT.joints}
-# The forearm low over the table, sweeping through a tower as it pans.
+# With the raised pan base, sweep the wrist through the upper two blocks.
+# Lift minus fold keeps the forearm pitched down at 56°.
 LOW = dict(
     CENTRE,
-    **{"shoulder_lift.pos": 4.0, "elbow_flex.pos": 60.0, "wrist_flex.pos": 30.0},
+    **{"shoulder_lift.pos": -5.0, "elbow_flex.pos": 51.0, "wrist_flex.pos": 30.0},
 )
 
 

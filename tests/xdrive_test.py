@@ -1,0 +1,182 @@
+"""No hardware access. Exercise CDC and DFU transitions with a file-backed STM32."""
+
+import os
+import struct
+import tempfile
+import unittest
+import zlib
+from pathlib import Path
+from unittest.mock import patch
+
+from robot import xdrive as x
+
+
+def firmware(offsets=False):
+    mode = b"offsets" if offsets else b"timing"
+    raw = (
+        struct.pack("<II", 0x20020000, 0x08000081)
+        + x.MARKER
+        + mode
+        + b"\0ENTER DFU\0ADC_RUN n="
+    )
+    if offsets:
+        raw += b"PHASES DISCONNECTED MEASURE OFFSETS\0ADC_OFFSET state="
+    data = raw.ljust(35000, b"\xff") + bytes.fromhex("ffff11df8304000155464410")
+    return data + struct.pack("<I", zlib.crc32(data) ^ 0xFFFFFFFF)
+
+
+class Memory:
+    def __init__(self):
+        self.flash = b"F" * x.FLASH
+        self.programmed = False
+        self.left = False
+        self.damage = False
+
+    def read(self, path, leave=False):
+        self.left = leave
+        data = self.flash[:2048] if leave else self.flash
+        path.write_bytes(data)
+        return data
+
+    def program(self, path):
+        assert (path.parent / "before.bin").read_bytes() == self.flash
+        self.programmed = True
+        raw = path.read_bytes()[:-16]
+        self.flash = raw.ljust(x.SECTORS, b"\xff") + self.flash[x.SECTORS :]
+        if self.damage:
+            self.flash = self.flash[:-1] + b"?"
+
+
+class XDriveTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        for name in ("USB", "TTY", "BACKUPS", "CONFIG"):
+            self.enterContext(patch.object(x, name, self.root / name))
+        self.board = x.Board("1-3", "123456789ABC")
+        self.loader = Memory()
+        self.expected = x.digest(self.loader.flash)
+        self.image = self.root / "timing.bin"
+        self.image.write_bytes(firmware())
+
+    def test_binding_and_rules(self):
+        usb = x.USB / self.board.port
+        usb.mkdir(parents=True)
+        x.TTY.mkdir()
+        (x.TTY / "ttyACM7").symlink_to(usb / "ttyACM7")
+        for k, v in {
+            "serial": self.board.serial,
+            "idVendor": "0483",
+            "idProduct": x.CDC,
+            "product": "GENERIC_F405RGTX CDC in FS Mode",
+            "busnum": "1",
+            "devnum": "123",
+        }.items():
+            (usb / k).write_text(v + "\n")
+        x.pair("1-3")
+        self.assertEqual(x.paired(), self.board)
+        self.assertEqual(self.board.node(x.CDC), Path("/dev/ttyACM7"))
+        rules = (x.CONFIG / x.RULE).read_text().splitlines()
+        self.assertEqual(len(rules), 2)
+        for line in rules:
+            for value in (
+                self.board.port,
+                self.board.serial,
+                'MODE:="0600"',
+                f'OWNER:="{os.getuid()}"',
+            ):
+                self.assertIn(value, line)
+        self.assertIn('ATTRS{idProduct}=="5740"', rules[0])
+        self.assertIn('ATTR{idProduct}=="df11"', rules[1])
+        (usb / "idProduct").write_text(x.DFU)
+        interface = x.USB / "1-3:1.0"
+        interface.mkdir()
+        (interface / "interface").write_text("wrong layout")
+        with self.assertRaises(ValueError):
+            self.board.node(x.DFU)
+        (interface / "interface").write_text(x.MAP)
+        self.assertEqual(self.board.node(x.DFU), Path("/dev/bus/usb/001/123"))
+        (usb / "serial").write_text("123456789ABD")
+        with self.assertRaises(ValueError):
+            self.board.node(x.DFU)
+        with self.assertRaises(ValueError):
+            x.pair("../usb")
+
+    def test_image_checks(self):
+        good = firmware()
+        self.assertEqual(x.validate(good), b"timing")
+        self.assertEqual(x.validate(firmware(True), True), b"offsets")
+        for bad in (b"", good[:-16], good[:-1] + bytes([good[-1] ^ 1]), firmware(True)):
+            with self.assertRaises(ValueError):
+                x.validate(bad)
+        with self.assertRaises(ValueError):
+            x.validate(good, True)
+        with self.assertRaises(ValueError):
+            x.validate(good[:9] + b"\x00" + good[10:])
+
+    def test_flash_and_return(self):
+        # Feed fragmented CDC data before and after the emulated flash.
+        self.enterContext(patch.object(x, "tool_path", return_value="dfu-util"))
+        self.enterContext(patch.object(x, "Loader", return_value=self.loader))
+        self.enterContext(
+            patch.object(x, "serial_port")
+        ).return_value.__enter__.return_value = 91
+        self.enterContext(patch.object(x.select, "select", return_value=([91], [], [])))
+        self.enterContext(patch.object(x.time, "sleep"))
+        self.enterContext(
+            patch.object(
+                os,
+                "read",
+                side_effect=[
+                    b"GATE_OFF frame=0x0 status=OK deg=0.00\n",
+                    x.MARKER,
+                    b"timing\r\n",
+                    x.MARKER + b"timing\r\n",
+                    b"GATE_OFF frame=0x0 status=OK deg=0.00\n",
+                ],
+            )
+        )
+        command = b"!\nENTER DFU\n"
+        write = self.enterContext(patch.object(os, "write", return_value=len(command)))
+        x.update(self.board, self.image, False, False, self.expected)
+        write.assert_called_once_with(91, command)
+        self.assertTrue(self.loader.left)
+        self.assertEqual(
+            (x.BACKUPS / "last-verified").read_text(), x.digest(self.loader.flash)
+        )
+        self.assertEqual(self.loader.flash[x.SECTORS :], b"F" * (x.FLASH - x.SECTORS))
+
+    def test_no_marker_no_reset(self):
+        self.enterContext(patch.object(x, "serial_port"))
+        self.enterContext(patch.object(x.select, "select", return_value=([91], [], [])))
+        self.enterContext(
+            patch.object(
+                os, "read", side_effect=[b"XDRIVE DFU1 GATE_OFF timing junk\n", b""]
+            )
+        )
+        write = self.enterContext(patch.object(os, "write"))
+        with self.assertRaises(ValueError):
+            x.handshake(self.board)
+        write.assert_not_called()
+
+    def test_wrong_or_short_backup_never_writes(self):
+        for i, data in enumerate((b"T" * x.FLASH, b"F" * 2048)):
+            self.loader.flash = data
+            folder = self.root / str(i)
+            folder.mkdir()
+            with self.assertRaises(ValueError):
+                x.flash(self.loader, folder, self.expected, firmware())
+            self.assertFalse(self.loader.programmed)
+
+    def test_corrupted_tail_stays_in_dfu(self):
+        self.loader.damage = True
+        with self.assertRaisesRegex(ValueError, "verification failed"):
+            x.flash(self.loader, self.root, self.expected, firmware())
+        self.assertFalse(self.loader.left)
+        self.assertFalse((x.BACKUPS / "last-verified").exists())
+
+    def test_manual_bootstrap_requires_timing(self):
+        self.image.write_bytes(firmware(True))
+        with self.assertRaisesRegex(ValueError, "Bootstrap"):
+            x.update(self.board, self.image, True, True, self.expected)

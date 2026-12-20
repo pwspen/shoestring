@@ -127,3 +127,8 @@ run = "uv run --frozen python -m robot.arm.split.wrist_study"
 description = "Simulate the split arm with the guided folding sweep"
 env.ROBOT_SPLIT = "1"
 run = "uv run --frozen main sim --robot arm --no-leader"
+
+[tasks.xdrive]
+description = "Pair or update the isolated XDrive Mini bench controller on Linux"
+run = "python -m robot.xdrive"
+env = { PYTHONPATH = "src" }

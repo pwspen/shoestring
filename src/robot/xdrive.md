@@ -1,0 +1,67 @@
+# XDrive Mini USB firmware updates
+
+Linux bench tool for one STM32F405RG running the DFU1 variants of the
+[ADC bench firmware](../../hardware/xdrive.md). All three motor phases
+must remain disconnected and insulated. Close the angle dashboard and other
+serial readers. Leave the server USB port and power stable throughout a write.
+
+## One-time setup
+
+Use a trusted firmware package and dfu-util 0.11. The bench also supports the
+hash-checked static dfu-util from the earlier SPI test in build/xdrive-spi/dfu.
+Run from the project root as the server user. Identify the running controller
+in sysfs first. In this example the physical USB topology path is 1-3.
+
+```sh
+mise run xdrive -- pair 1-3
+cat ~/.config/robot/xdrive/70-robot-xdrive.rules
+sudo install -m 0644 ~/.config/robot/xdrive/70-robot-xdrive.rules /etc/udev/rules.d/
+sudo udevadm control --reload-rules
+```
+
+Review the two rules before installing. They require udev 247 or later and
+match the serial, port and VID/PID for CDC and DFU. They apply on the next
+enumeration. Pairing persists in ~/.config/robot/xdrive. Verify the board
+before replacing this binding. Remove the installed rule and reload udev
+to revoke access on future connections.
+
+The original image ignores USB commands. Use the documented manual DFU
+procedure once, with J4 **unplugged while unpowered**. Supply the known
+SHA256 of the full previously verified 1 MiB device readback. Use the
+timing image first. From the unpacked release, copy the files under
+build/xdrive-dfu or adjust the paths.
+
+```sh
+mise run xdrive -- update build/xdrive-dfu/timing.bin --manual --from-sha256 "$KNOWN_FULL_FLASH_SHA256"
+```
+
+With J4 absent a startup bus halt is possible. Manual bootstrap checks
+serial return only. After it finishes, remove USB and 24 V, reconnect J4
+while unpowered and restart normally with BOOT released.
+
+## Subsequent updates
+
+Keep J4 connected and the controller powered. Test with timing.bin again
+before any other image. Check the package checksums and trust the source.
+Image format and capability checks do not authenticate the firmware.
+
+```sh
+mise run xdrive -- status
+mise run xdrive -- update build/xdrive-dfu/timing.bin
+```
+
+The updater locks the serial port and waits for a fresh DFU1 gate-off
+marker before sending ENTER DFU. Firmware quiesces sampling and uses a
+one-shot software reset to enter the STM32 ROM. It keeps the application
+at 0x08000000. Hardware boot remains available for recovery.
+
+The tool verifies the previous full-flash hash, saves the backup and selected
+image under ~/xdrive-backups, writes only the first three 16 KiB sectors,
+checks the full readback including the untouched tail and waits for the
+matching USB application and a new encoder report. Inspect any failure
+before retrying. If USB remains in DFU, keep power stable and inspect
+the backup and actual flash before manually recovering. Never erase or
+remove read protection to force a match.
+
+Selecting offsets.bin requires the additional --offsets flag. That image
+boots gate-off. The updater never sends the separate offset request.

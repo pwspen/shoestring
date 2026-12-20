@@ -17,6 +17,8 @@ side of the loop, [dashboard/](dashboard/README.md), the web interface,
 [arm/](arm/README.md), the next arm's spec and its CAD and Newton models, and
 [play/](play/README.md), the sim's playground.
 
+The [XDrive updater](xdrive.md) runs locally on the Linux bench server. Keep firmware writes out of the web dashboard.
+
 - Import with absolute `robot.` paths.
 - No tests here; they mirror this tree under `tests/`.
 - Machine files such as `ports.json` live at the repo root, not in the package.

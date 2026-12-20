@@ -30,6 +30,7 @@ class Sample:
     qe: int = 160
     de: int = 180
     bridge_ma: int | None = None
+    disturbance_mrad_s2: int | None = None
     gate_off: bool = False
     recorder: bool = False
 
@@ -38,7 +39,13 @@ class Sample:
         tag, tick, state, *values, reason = line.decode("ascii").split()
         require(
             (tag, len(values))
-            in (("SERVO2", 12), ("SERVO3", 16), ("SERVO4", 17), ("SERVO5", 17))
+            in (
+                ("SERVO2", 12),
+                ("SERVO3", 16),
+                ("SERVO4", 17),
+                ("SERVO5", 17),
+                ("SERVO6", 18),
+            )
             and 0 <= int(state) < len(STATES),
             "Invalid servo report",
         )
@@ -56,8 +63,12 @@ class Sample:
             and 0 <= s.rotor < 16384
             and 0
             <= s.warnings
-            < (1024 if s.version == 5 else 128 if s.version >= 3 else 64)
+            < (1024 if s.version >= 5 else 128 if s.version >= 3 else 64)
             and (s.bridge_ma is None or abs(s.bridge_ma) <= 7000)
+            and (
+                s.disturbance_mrad_s2 is None
+                or -(2**31) <= s.disturbance_mrad_s2 < 2**31
+            )
             and 1 <= s.qe <= 250
             and 1 <= s.de <= 250
             and s.ready in (0, 1)

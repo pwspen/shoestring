@@ -23,6 +23,8 @@ if (viewport) {
 const hold = el("hold");
 const recorder = stopRecorder();
 const modes = [...document.querySelectorAll("[data-mode]")];
+const motionPid = ["vp", "vi", "vd", "pp"];
+let ladrc = true;
 const goals = [100, 0.25, 1];
 let loading = true;
 let mode = 1,
@@ -72,15 +74,20 @@ function update() {
 	el("test").textContent = last?.checked ? "Recheck" : "Check";
 	el("test").title = `${el("test").textContent} with gates off`;
 	el("test").setAttribute("aria-label", el("test").title);
-	hold.disabled = !held && !(idle && last.checked && last.ready);
+	hold.disabled =
+		!held && !(idle && last.checked && last.ready && motionReady());
 	hold.toggleAttribute("data-held", held);
 	el("hold-label").textContent = held ? "Release to stop" : "Hold to run";
 	el("stop").disabled = !token || state === "fault";
 	const physical = state === "drive" || state === "stopping";
+	el("disturbance").hidden = !ladrc || state !== "drive" || !mode;
+	if (!el("disturbance").hidden)
+		el("disturbance").textContent =
+			`Estimated disturbance · ${(last.disturbance_mrad_s2 / 1000).toFixed(3)} rad/s² at output`;
 	el("axis-report").hidden = !(last?.version >= 3) || !physical;
 	if (!el("axis-report").hidden) {
 		el("axis-report").textContent =
-			`PI output · q ${(last.vq_mv / 1000).toFixed(3)} V · d ${(last.vd_mv / 1000).toFixed(3)} V · ${last.version === 5 ? "warning thresholds" : "tracking limits"} q ${last.qe} / d ${last.de} mA`;
+			`PI output · q ${(last.vq_mv / 1000).toFixed(3)} V · d ${(last.vd_mv / 1000).toFixed(3)} V · ${last.version >= 5 ? "warning thresholds" : "tracking limits"} q ${last.qe} / d ${last.de} mA`;
 	}
 	voltageBudget(idle);
 	for (const [id, value] of Object.entries({
@@ -160,12 +167,12 @@ function showFault(sample) {
 				: "None reported";
 	el("trip-axis").textContent =
 		sample.version >= 3
-			? `PI output · q ${sample.vq_mv} mV / d ${sample.vd_mv} mV · ${sample.version === 5 ? "Warning thresholds" : "Tracking limits"} q ${sample.qe} / d ${sample.de} mA`
+			? `PI output · q ${sample.vq_mv} mV / d ${sample.vd_mv} mV · ${sample.version >= 5 ? "Warning thresholds" : "Tracking limits"} q ${sample.qe} / d ${sample.de} mA`
 			: "";
 	el("trip-rule").textContent = decay
 		? "Stop needed zero demand and |d| + |q| below 150 mA for 40 consecutive cycles within 30 ms. The final reading alone cannot show the streak."
 		: "q error = requested − measured. Both axes share a 200-cycle timer. The code identifies the axes outside tolerance on the final sample.";
-	if (sample.version === 5) {
+	if (sample.version >= 5) {
 		el("trip-rule").textContent =
 			`The readings are from the final cycle. ${row?.lastElementChild.textContent ?? ""}`;
 		el("trip-name").textContent = `${sample.fault} · Final cycle`;
@@ -183,9 +190,10 @@ function showFault(sample) {
 let adjustable = true;
 const percentVoltages = new Set();
 function selectFirmware({ version, recorder: recording }) {
+	ladrc = version === 6;
 	adjustable = version >= 3;
 	el("threshold-label").textContent =
-		version === 5 ? "Warnings · mA" : "Tolerance · mA";
+		version >= 5 ? "Warnings · mA" : "Tolerance · mA";
 	el("firmware").textContent = `SERVO${version}`;
 	el("firmware").title = adjustable
 		? `SERVO${version} · ${recording ? "20 kHz recorder" : "50 Hz reports only"}`
@@ -207,10 +215,10 @@ function selectFirmware({ version, recorder: recording }) {
 			input.disabled = !adjustable;
 	}
 	for (const group of document.querySelectorAll("[data-v5]"))
-		group.hidden = version !== 5;
+		group.hidden = version < 5;
 	for (const group of document.querySelectorAll("[data-legacy]"))
-		group.hidden = version === 5;
-	el("legacy-tracking").hidden = !adjustable || version === 5;
+		group.hidden = version >= 5;
+	el("legacy-tracking").hidden = !adjustable || version >= 5;
 	indexTrips();
 	el("q-label").textContent = adjustable ? "q voltage · V" : "Axis voltage · V";
 	el("mv").max = adjustable ? "5.56" : "3";
@@ -331,7 +339,7 @@ function voltageBudget(idle) {
 }
 function previewP() {
 	const box = el("p-preview");
-	box.hidden = mode !== 1;
+	box.hidden = ladrc || mode !== 1;
 	const gain = el("vp").valueAsNumber;
 	const rpm = el("target").valueAsNumber;
 	const limit = el("ma").valueAsNumber;
@@ -353,7 +361,38 @@ function previewP() {
 		? `P alone reaches the ${limit} mA limit at ${Number((limit / maPerRpm).toPrecision(3))} rpm error.`
 		: `At rest with the full target, P alone requests ${Math.round(demand)} mA in magnitude.`;
 }
+function motionReady() {
+	return (
+		!ladrc ||
+		!mode ||
+		(el("b0").value !== "" &&
+			["b0", "response", "observer"].every((id) => el(id).validity.valid))
+	);
+}
+function motionFields() {
+	const active = ladrc && mode !== 0;
+	el("gain-title").textContent = active
+		? "Mechanical LADRC · current PI"
+		: ladrc
+			? "Current PI"
+			: "PID gains";
+	el("p-range").hidden = ladrc;
+	for (const id of [...motionPid, "response", "observer", "b0"]) {
+		const field = el(id);
+		field.disabled = motionPid.includes(id) ? ladrc : !active;
+		field.labels[0].hidden = field.disabled;
+	}
+	const help = el("ladrc-help");
+	help.hidden = !active;
+	if (!active) return;
+	const min = Math.ceil(
+		(mode === 2 ? 1858 : 1246) / (+el("response").value || 2000),
+	);
+	el("observer").min = Math.max(2, min);
+	help.textContent = `Response is the ideal 2% settling time. Use at least ${el("observer").min} Hz. Enter output acceleration per amp for this connection only.`;
+}
 function limits() {
+	motionFields();
 	el("speed-limit").hidden = mode === 1;
 	el("mrpm").disabled = mode === 1;
 	el("ramp-limit").hidden = !adjustable || mode !== 1;
@@ -379,11 +418,25 @@ function limits() {
 	][mode];
 	physicalSlider("target", el("slider"));
 	for (const id of motionSliders) physicalSlider(id, el(`${id}-slider`));
-	for (const id of ["qe", "de", "cp", "ci", "vp", "vi", "vd", "pp"])
+	for (const id of [
+		"qe",
+		"de",
+		"cp",
+		"ci",
+		...motionPid,
+		"response",
+		"observer",
+		"b0",
+	])
 		showBounds(id);
 	previewP();
 }
 el("vp").oninput = previewP;
+for (const id of ["response", "observer", "b0"])
+	el(id).oninput = () => {
+		limits();
+		update();
+	};
 function setMode(value) {
 	mode = value;
 	for (const btn of modes)
@@ -436,6 +489,8 @@ const scales = {
 	vi: 1000,
 	vd: 1000000,
 	pp: 1,
+	observer: 1,
+	response: 1,
 	md: 1000,
 	qe: 1,
 	de: 1,
@@ -460,6 +515,17 @@ function config() {
 	if (mode === 1) values.mrpm = Math.round(+el("mrpm").max * 1000);
 	if (mode !== 2) values.travel = 10000;
 	if (mode !== 1) values.accel = 5968;
+	if (ladrc) {
+		for (const key of motionPid) delete values[key];
+		values.b0 = mode ? Math.round(el("b0").valueAsNumber * 100) : 0;
+		if (!mode) {
+			values.response = 500;
+			values.observer = 10;
+		}
+	} else {
+		delete values.response;
+		delete values.observer;
+	}
 	if (!adjustable)
 		for (const key of ["md", "qe", "de", "travel", "accel"]) delete values[key];
 	return values;
@@ -485,7 +551,7 @@ function preferencesSnapshot() {
 }
 function restorePreferences(data) {
 	for (const [name, scale] of Object.entries(scales))
-		el(name).value = data[name] / scale;
+		if (name in data) el(name).value = data[name] / scale;
 	for (const [i, value] of data.goals.entries())
 		goals[i] = value / (i ? 1000 : 1);
 	el("idle-ma").value = data.idle_ma ?? "";
@@ -500,7 +566,9 @@ const preferences = sharedSettings(
 		el("save-error").textContent = error ? text : "";
 	},
 );
-el("config").addEventListener("input", preferences.edit);
+el("config").addEventListener("input", (event) => {
+	if (event.target.id !== "b0") preferences.edit();
+});
 el("idle-ma").addEventListener("input", preferences.edit);
 window.addEventListener("pagehide", preferences.flush);
 const chart = el("chart");
@@ -530,6 +598,7 @@ function closeLink(note) {
 	token = "";
 	pending = "";
 	last = null;
+	el("b0").value = "";
 	percentVoltages.clear();
 	el("firmware").textContent = "";
 	for (const id of ["mv-pct", "md-pct"]) el(id).disabled = true;
@@ -610,7 +679,9 @@ function consume(samples, notice) {
 			!last.ready
 				? "Keep the shaft still until the controller is ready."
 				: last.checked
-					? "Hold the Run button or Space to move. Release to stop."
+					? motionReady()
+						? "Hold the Run button or Space to move. Release to stop."
+						: "Enter a valid output acceleration per amp and check LADRC settings."
 					: "Keep the shaft still, then run the gate-off check.",
 		);
 	}
@@ -725,7 +796,8 @@ function begin(action, more) {
 }
 el("test").onclick = () => begin("test");
 function run(source) {
-	if (heldBy !== null || hold.disabled || document.hidden) return;
+	if (heldBy !== null || hold.disabled || document.hidden || !motionReady())
+		return;
 	for (const input of el("config").querySelectorAll("input")) {
 		if (!input.checkValidity()) {
 			input.reportValidity();

@@ -6,7 +6,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from robot.dashboard.motor import settings
+from robot.dashboard.motor import LADRC_BOUNDS, settings
 from robot.xdrive import require
 
 CONFIG = Path("motor-control/config.json")
@@ -15,6 +15,11 @@ CONFIG = Path("motor-control/config.json")
 def validate(data):
     require(isinstance(data, dict), "Expected a settings object")
     fields = data.copy()
+    # Older shared files omit both. The motor gain is session-only.
+    if LADRC_BOUNDS.keys() & fields.keys():
+        for name, (low, high) in LADRC_BOUNDS.items():
+            value = fields.pop(name, None)
+            require(type(value) is int and low <= value <= high, f"Invalid {name}")
     idle = fields.pop("idle_ma", None)
     require(
         idle is None

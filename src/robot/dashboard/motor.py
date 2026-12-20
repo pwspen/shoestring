@@ -40,7 +40,20 @@ RUN_BOUNDS = {
     "accel": (100, 60000),
 }
 SERVO4_BOUNDS = {**RUN_BOUNDS, "vp": (10, 10000)}
-VERSIONS = {2: BOUNDS, 3: RUN_BOUNDS, 4: SERVO4_BOUNDS, 5: SERVO4_BOUNDS}
+MOTION_PID = ("vp", "vi", "vd", "pp")
+LADRC_BOUNDS = {"response": (100, 2000), "observer": (2, 50)}
+SERVO6_BOUNDS = {
+    **{k: v for k, v in RUN_BOUNDS.items() if k not in MOTION_PID},
+    **LADRC_BOUNDS,
+    "b0": (0, 100000),
+}
+VERSIONS = {
+    2: BOUNDS,
+    3: RUN_BOUNDS,
+    4: SERVO4_BOUNDS,
+    5: SERVO4_BOUNDS,
+    6: SERVO6_BOUNDS,
+}
 
 
 def settings(values, version=2):
@@ -55,6 +68,16 @@ def settings(values, version=2):
         require(
             type(v) is int and low <= v <= high, f"Outside allowed range for {name}"
         )
+    if version == 6:
+        if values["mode"]:
+            require(values["b0"] >= 10, "Enter acceleration per amp for LADRC")
+            minimum = 1858 if values["mode"] == 2 else 1246
+            require(
+                values["response"] * values["observer"] >= minimum,
+                "Increase observer bandwidth or response time",
+            )
+        else:
+            require(values["b0"] == 0, "Torque mode bypasses LADRC")
     require(values["ms"] == 0 or values["ms"] >= 100, "Use 0 or at least 100 ms")
     travel = values["travel"] - 1 if version >= 3 else 6000
     limit = (values["ma"], values["mrpm"], travel)[values["mode"]]
@@ -221,7 +244,7 @@ class Motor:
                             "Older servo firmware. Install SERVO3 before connecting."
                         )
                     if not line.startswith(
-                        (b"SERVO2 ", b"SERVO3 ", b"SERVO4 ", b"SERVO5 ")
+                        (b"SERVO2 ", b"SERVO3 ", b"SERVO4 ", b"SERVO5 ", b"SERVO6 ")
                     ):
                         continue
                     sample = Sample.parse(line)

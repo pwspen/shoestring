@@ -39,23 +39,24 @@ With J4 absent a startup bus halt is possible. Manual bootstrap checks
 serial return only. After it finishes, remove USB and 24 V, reconnect J4
 while unpowered and restart normally with BOOT released.
 
-## Build and flash SERVO5
+## Build and flash SERVO6
 
 Run `mise run flash` from a trusted checkout on the paired Linux server.
 Close the motor and angle pages first. Inspect the bench after any fault.
 Keep the bare motor secured, unloaded and stationary, the cutoff in reach,
-and USB and 24 V stable. This shortcut requires an existing SERVO4 or
-SERVO5 installation and the previous verified full readback hash.
+and USB and 24 V stable. This shortcut requires an existing SERVO4, SERVO5 or
+SERVO6 installation and the previous verified full readback hash.
 
 | Command | Effect |
 | --- | --- |
 | `mise run firmware` | Compile and validate the checkout without touching USB. |
+| `mise run firmware-check` | Also run the host checks and simulated motor trials with g++. |
 | `mise run flash` | Compile the checkout, validate, install and rehearse. |
 | `mise run flash -- --last` | Explicitly reinstall the last image that passed this shortcut. |
-| `mise run flash -- /path/to/servo.bin` | Install a trusted SERVO4 recorder or SERVO5 image without building. |
+| `mise run flash -- /path/to/servo.bin` | Install a trusted SERVO4 recorder, SERVO5 or SERVO6 image without building. |
 
 The [firmware project](../../firmware/xdrive/README.md) includes the
-versioned SERVO5 source archive and pinned PlatformIO configuration.
+versioned SERVO6 source archive and pinned PlatformIO configuration.
 Each invocation compiles the archive in the current checkout.
 The first build needs network access for the pinned PlatformIO Core via
 uv, the ARM toolchain, framework and SimpleFOC. No global PlatformIO install
@@ -163,9 +164,9 @@ authorization for each direction. The updater only requests software DFU.
 ## Supervised servo image with the lower-level updater
 
 Select `servo.bin` with `--servo` for the [motor page](dashboard/motor.md).
-Use the SERVO4 or SERVO5 bench package for the expanded velocity P range and
-PWM-based supply current estimates. The updater also accepts SERVO2
-and SERVO3 images and rejects mixed command versions.
+Use SERVO6 for mechanical LADRC. SERVO4 and SERVO5 retain the expanded
+velocity P range. All three provide PWM-based supply current estimates.
+The updater also accepts SERVO2 and SERVO3 images and rejects mixed commands.
 The dashboard selects the wire format from the controller reports.
 Verify the checksums and paired board before updating. This is a separate drive-capable application,
 never a manual bootstrap. The updater does not request a check or arm

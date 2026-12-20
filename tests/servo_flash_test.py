@@ -42,7 +42,7 @@ def check():
 
 class FlashTest(unittest.TestCase):
     def test_install_and_reuse(self):
-        for version in (4, 5):
+        for version in (4, 5, 6):
             with self.subTest(version=version):
                 self.install_and_reuse(version)
 
@@ -84,7 +84,7 @@ class FlashTest(unittest.TestCase):
             ):
                 sources = (
                     [{}, {"last": True}]
-                    if version == 5
+                    if version == 6
                     else [{"image": image}, {"last": True}]
                 )
                 for source in sources:
@@ -105,7 +105,7 @@ class FlashTest(unittest.TestCase):
                     self.assertEqual(saved.read_bytes(), image.read_bytes())
                     self.assertTrue((saved.parent / "retained.log").exists())
 
-                self.assertEqual(build.call_count, int(version == 5))
+                self.assertEqual(build.call_count, int(version == 6))
                 with (
                     redirect_stdout(io.StringIO()) as output,
                     patch.object(updater, "check", side_effect=ValueError("No idle")),
@@ -133,7 +133,7 @@ class FlashTest(unittest.TestCase):
             paired.assert_not_called()
             self.assertEqual((root / "last-servo").read_text(), "previous")
 
-    def test_only_publish_a_fresh_valid_servo5_image(self):
+    def test_only_publish_a_fresh_valid_servo6_image(self):
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder) / "servo.bin"
             output.write_bytes(b"previous")
@@ -162,12 +162,13 @@ class FlashTest(unittest.TestCase):
                     None,
                     b"broken",
                     firmware(servo=4),
-                    firmware(servo=5, extra=b"TRACE4 READY"),
+                    firmware(servo=5),
+                    firmware(servo=6, extra=b"TRACE4 READY"),
                 ):
                     with self.assertRaises((FileNotFoundError, ValueError)):
                         servo_build.build()
                     self.assertEqual(output.read_bytes(), b"previous")
-                result = firmware(servo=5)
+                result = firmware(servo=6)
                 self.assertEqual(servo_build.build(), result)
                 self.assertEqual(output.read_bytes(), result)
 

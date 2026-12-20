@@ -101,7 +101,12 @@ class PageTest(unittest.TestCase):
             self.assertEqual(self.post("motor/settings", b"{}")[0], 403)
             self.assertEqual(save(values), {"saved": True})
             self.assertEqual(json.loads(path.read_text()), values)
+            values.update(response=500, observer=10)
+            self.assertEqual(save(values), {"saved": True})
             for bad in (
+                {"b0": 1000},
+                {"response": 99},
+                {"observer": 51},
                 {"goals": [201, 0, 0]},
                 {"goals": [0, 0, 90000]},
                 {"vp": 10001},

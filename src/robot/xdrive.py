@@ -132,7 +132,7 @@ def validate(
     servo_commands = {
         prefix + tag
         for prefix in (b"TEST ", b"RUN ")
-        for tag in (b"SERVO2 ", b"SERVO3 ", b"SERVO4 ", b"SERVO5 ")
+        for tag in (b"SERVO2 ", b"SERVO3 ", b"SERVO4 ", b"SERVO5 ", b"SERVO6 ")
         if prefix + tag in raw
     }
     require(
@@ -142,6 +142,7 @@ def validate(
             {b"TEST SERVO3 ", b"RUN SERVO3 "},
             {b"TEST SERVO4 ", b"RUN SERVO4 "},
             {b"TEST SERVO5 ", b"RUN SERVO5 "},
+            {b"TEST SERVO6 ", b"RUN SERVO6 "},
         )
         if servo
         else not servo_commands,

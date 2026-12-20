@@ -6,7 +6,9 @@ commands to the same site and needs no USB access. Close the angle page
 and other serial tools first. The [local updater](../xdrive.md) handles
 installation separately. The page reads the controller version before sending commands. SERVO3 adds
 adjustable run limits. SERVO4 adds a higher velocity P ceiling and an
-estimate of bridge input current. SERVO5 changes current supervision and omits the recorder. SERVO2 still uses its original ranges
+estimate of bridge input current. SERVO5 changes current supervision and omits
+the recorder. SERVO6 adds mechanical LADRC and keeps SERVO5 supervision.
+SERVO2 still uses its original ranges
 and packet format. Older controllers are rejected.
 
 Choose **Connect server USB**. Anyone who can access the robot site can
@@ -30,6 +32,29 @@ draw in mA. It cannot start, resume or change a running command.
 Space on Run or the page holds motion until release. While waiting for
 readiness another press is consumed without scrolling or queuing motion.
 Use a fresh press once ready. Other controls keep their keyboard behavior.
+
+## SERVO6 motion settings
+
+The [firmware protocol](../../../firmware/xdrive/protocol.md) defines the
+observer and command units. Torque mode still commands q current directly.
+Velocity and position require the following three inputs.
+
+- **Response** is ideal 2% settling time in ms. Velocity ramp, speed,
+  current and voltage limits can all lengthen the actual move.
+- **Observer** is the frequency in Hz of the three observer poles.
+  Faster estimation increases sensitivity to encoder noise. The page shows
+  the minimum for the selected mode and response. The two shared defaults
+  (500 ms and 10 Hz) are engineering choices awaiting hardware validation.
+- **Acceleration per amp** is estimated output rad/s² per measured q amp.
+  Use a gain identified for this motor and load. Rotor acceleration per amp
+  must be divided by eight. This field is cleared on disconnect, excluded
+  from shared settings and required again before motion. No gain has been
+  established on this bench. An incorrect estimate can cause oscillation.
+
+The signed disturbance reading includes friction, load, model error and
+noise. It cannot distinguish external force. The gate-off rehearsal uses
+a synthetic plant input and cannot calibrate b0. Validate loop timing,
+current tracking and shutdown independently before powered motion tests.
 
 ## Running the unloaded fixture
 
@@ -91,7 +116,7 @@ continues to enforce the combined budget as the bus changes.
 
 ## Velocity gain and DC input
 
-Velocity P accepts 0.01–10 on SERVO4 and later and 0.01–0.5 on older firmware.
+Velocity P accepts 0.01–10 on SERVO4 and SERVO5 and 0.01–0.5 on older firmware.
 The default stays at 0.16. This gain also affects the inner velocity
 loop in position mode. The preview uses the magnitude of the final
 target in output rpm times 8 × 2π/60 times P. It assumes a stationary
@@ -161,8 +186,8 @@ MIT license. Update both together.
 
 ## SERVO5 current supervision
 
-The 20 kHz control loop uses counters and running sums. It stores no
-sample history. The following thresholds are bench engineering choices.
+SERVO6 retains these checks. The 20 kHz control loop uses counters and
+running sums. It stores no sample history. The following thresholds are bench engineering choices.
 Neither simulation nor the disabled check verifies response under load.
 
 - The q and d fields select **warnings** from 1 to 250 mA. Each has its
@@ -311,12 +336,13 @@ limits, warnings and stop logic. Direct USB clients can optionally set
 a duration for an earlier stop. The dashboard always runs while held.
 Settings apply to one run and never write calibration. Speed and travel
 refer to the estimated gearbox output. Current PI gains are shared by d
-and q. Velocity PID and position P use rotor radians, seconds and amps.
+and q. On SERVO2–5 velocity PID and position P use rotor radians, seconds
+and amps. SERVO6 uses output radians for mechanical control.
 
 | Check | Command or trip |
 | --- | --- |
 | Velocity | ±60 output rpm, with 0.1–60 rpm/s target ramp from SERVO3 (default 5.968 rpm/s) |
-| Position | SERVO3 targets must be inside the selected travel stop (0.1–360° from start, default 10°) |
+| Position | SERVO3 and later targets must be inside the selected travel stop (0.1–360° from start, default 10°) |
 | Speed | RAW_SPEED at 142 counts/ms, FILTERED_SPEED above 63 rpm, TORQUE_SPEED above the selected torque-mode limit |
 | q current setting | 0.05–7 A |
 | Phase current | PHASE_A, PHASE_B or PHASE_C at setting + 0.45 A, capped at 7 A |

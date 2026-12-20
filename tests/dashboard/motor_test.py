@@ -206,6 +206,45 @@ class MotorTest(unittest.TestCase):
         self.assertNotIn("trace", next(events))
         port.write.assert_not_called()
 
+    def test_servo6_motion_requires_gain_and_separate_wire_format(self):
+        report = SERVO4.replace(b"SERVO4", b"SERVO6").replace(b"0 OK", b"0 -324 OK")
+        sample = motor.Sample.parse(report)
+        self.assertEqual(sample.disturbance_mrad_s2, -324)
+        self.m.samples.append(sample)
+        command = {
+            k: v for k, v in ADJUSTABLE.items() if k not in ("vp", "vi", "vd", "pp")
+        }
+        command.update(response=500, observer=10, b0=1234)
+        self.request("test")
+        self.m.port.write.assert_called_with(b"!\nTEST SERVO6 30000\n")
+        self.request("start", settings=command, stream=True)
+        self.m.port.write.assert_called_with(
+            b"!\nRUN SERVO6 30000 1 250 200 1000 5100 0 550 1150 480 210 180 90000 7500 500 10 1234\n"
+        )
+        for bad in (
+            ADJUSTABLE,
+            command | {"b0": 0},
+            command | {"mode": 0, "goal": 100},
+            command | {"b0": 9},
+            command | {"b0": 100001},
+            command | {"observer": 51},
+            command | {"response": 99},
+            command | {"mode": 2, "response": 100, "observer": 18},
+        ):
+            with self.assertRaises(ValueError):
+                motor.settings(bad, 6)
+        motor.settings(command | {"mode": 0, "goal": 100, "b0": 0}, 6)
+        motor.settings(command | {"mode": 2, "response": 100, "observer": 19}, 6)
+        with self.assertRaises(ValueError):
+            motor.settings(command, 5)
+        for bad in (
+            report.replace(b"-324 ", b""),
+            report.replace(b"-324", b"2147483648"),
+            report.replace(b"SERVO6", b"SERVO5"),
+        ):
+            with self.assertRaises(ValueError):
+                motor.Sample.parse(bad)
+
     def test_servo5_warning_and_command_version(self):
         report = SERVO4.replace(b"SERVO4", b"SERVO5")
         self.m.samples.clear()

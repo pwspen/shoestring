@@ -237,7 +237,15 @@ class XDriveTest(unittest.TestCase):
         self.assertEqual(x.validate(firmware(servo=3), servo=True), b"servo")
         self.assertEqual(x.validate(firmware(servo=4), servo=True), b"servo")
         self.assertEqual(x.validate(firmware(servo=5), servo=True), b"servo")
-        for extra in (b"TEST SERVO3 ", b"RUN SERVO3 ", b"RUN SERVO5 ", b"TEST SERVO5 "):
+        self.assertEqual(x.validate(firmware(servo=6), servo=True), b"servo")
+        for extra in (
+            b"TEST SERVO6 ",
+            b"RUN SERVO6 ",
+            b"TEST SERVO3 ",
+            b"RUN SERVO3 ",
+            b"RUN SERVO5 ",
+            b"TEST SERVO5 ",
+        ):
             with self.assertRaises(ValueError):
                 x.validate(firmware(servo=4, extra=extra), servo=True)
         for extra in (b"TEST SERVO2 ", b"RUN SERVO2 "):

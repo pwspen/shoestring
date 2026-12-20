@@ -257,6 +257,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 </details>
 <!-- plots -->
 <div class="row info"><span class="duplicate">Bus <strong id="volts">—</strong></span><span>Rotor <strong id="rotor">—</strong></span><span class="duplicate">d current <strong id="direct">—</strong></span><span>Peak loop <strong id="work">—</strong></span></div>
+<p id="disturbance" hidden></p>
 <p id="axis-report" hidden></p>
 </article>
 <div class="card" id="protections">
@@ -269,7 +270,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <small>24 V, 350 W supply · about 14.6 A DC at rated power. Motor current can exceed supply current. 100% denotes the command ceiling. Continuous operation depends on load and cooling.</small>
 <small data-v3 id="legacy-tracking">Tracking trips after 10 ms outside either tolerance. During stop, q and d tolerances are capped at 160 and 180 mA. A q tolerance at or above the requested current can hide a missing response.</small>
 <small data-v5 hidden>Warning thresholds only. Each axis warns after 10 ms continuously outside tolerance. Separate stops for low response, excess q, high d and residual current are listed under Protections.</small>
-<small>Velocity PID output changes by up to 4 A/s in velocity and position modes. Torque target uses the same rate. Stop ramps q toward zero at 400 A/s.</small>
+<small>The q current command changes by up to 4 A/s during motion. Stop ramps q toward zero at 400 A/s.</small>
 <small id="p-range">Connect to check the velocity P range.</small>
 </details>
 
@@ -316,7 +317,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <dl>
 <div><dt>Bench setup</dt><dd>Manually verify each phase below 8.5 V relative to DC negative. The page checks for a 23–25 V bus.</dd></div>
 <div><dt>Readiness</dt><dd>Valid encoder within 16 counts of its starting angle for 1 s. Offset calibration needs a usable final sample.</dd></div>
-<div><dt>Command range</dt><dd>Torque within the q limit, velocity within ±60 output rpm, position <span id="position-command">inside the travel stop.</span> The server and firmware validate all settings, including the PID ranges.</dd></div>
+<div><dt>Command range</dt><dd>Torque within the q limit, velocity within ±60 output rpm, position <span id="position-command">inside the travel stop.</span> The server and firmware validate all settings, including controller settings.</dd></div>
 <div><dt>Gate-off check</dt><dd>10,000 control cycles (0.5 s) with synthetic feedback and the driver disabled. A passing check is required to run.</dd></div>
 </dl></details>
 <details><summary><span>Stops</span>Driver and calibration</summary>
@@ -391,15 +392,19 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <label>d<input aria-label="d tolerance in mA" id="de" type="number" required min="1" max="250" value="180"></label>
 </div>
 <div id="gains">
-<h3>PID gains</h3>
+<h3 id="gain-title">Mechanical LADRC · current PI</h3>
 <div class="gain-grid">
 <label>Current P<input id="cp" type="number" required min=".1" max=".8" step=".01" value="0.55"></label>
 <label>Current I<input id="ci" type="number" required min="0" max="1500" value="1150"></label>
-<label>Position P<input id="pp" type="number" required min="1" max="15" value="8"></label>
-<label>Velocity P<input id="vp" type="number" required min=".01" max="10" step=".001" value="0.16"></label>
-<label>Velocity I<input id="vi" type="number" required min="0" max="2" step=".001" value="0.5"></label>
-<label>Velocity D<input id="vd" type="number" required min="0" max=".0002" step=".000001" value="0"></label>
+<label hidden>Position P<input id="pp" type="number" required min="1" max="15" value="8"></label>
+<label hidden>Velocity P<input id="vp" type="number" required min=".01" max="10" step=".001" value="0.16"></label>
+<label hidden>Velocity I<input id="vi" type="number" required min="0" max="2" step=".001" value="0.5"></label>
+<label hidden>Velocity D<input id="vd" type="number" required min="0" max=".0002" step=".000001" value="0"></label>
+<label>Observer · Hz<input id="observer" type="number" required min="2" max="50" value="10"></label>
+<label>Response · ms<input id="response" type="number" required min="100" max="2000" value="500"></label>
+<label style="grid-column:span 2">Accel. per amp · rad/s²/A<input id="b0" type="number" min="0.1" max="1000" step="0.01" placeholder="Enter estimate" autocomplete="off"></label>
 </div>
+<small id="ladrc-help"></small>
 </div>
 </fieldset>
 <div id="save-error" role="status"></div>

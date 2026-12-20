@@ -138,12 +138,17 @@ run = "python -m robot.xdrive"
 env = { PYTHONPATH = "src" }
 
 [tasks.firmware]
-description = "Build and validate SERVO5 without accessing USB"
+description = "Build and validate SERVO6 without accessing USB"
 run = "python -m robot.servo_build"
 env = { PYTHONPATH = "src" }
 
+[tasks.firmware-check]
+description = "Build SERVO6 and run host simulations without USB"
+run = "python -m robot.servo_build --check"
+env = { PYTHONPATH = "src" }
+
 [tasks.flash]
-description = "Build SERVO5, back up the paired controller, flash and check with gates off"
+description = "Build SERVO6, back up the paired controller, flash and check with gates off"
 run = "python -m robot.servo_flash"
 env = { PYTHONPATH = "src" }
 

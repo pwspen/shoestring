@@ -48,7 +48,9 @@ def report(arm, rows):
     yield ""
     yield "## Travel, tracking and sensing"
     yield ""
-    metrics = check.loads(arm) | check.tracking(arm) | check.routes(arm)
+    metrics = (
+        check.packing(arm) | check.loads(arm) | check.tracking(arm) | check.routes(arm)
+    )
     metrics["Cable to cable gap, capped at 5 mm (mm)"] = check.cable_gaps(arm)[0] * 1000
     for label, value in metrics.items():
         yield f"- {label} = {value:.4f}"

@@ -3,6 +3,7 @@
 import math
 from dataclasses import replace
 
+from robot.arm import catalog
 from robot.arm.spec import SpecError
 
 
@@ -18,6 +19,44 @@ def winding(arm):
     return 180 - wind * roll.ratio, half
 
 
+def case_limit(arm, width):
+    """Minimum case apothem to clear adjacent corners in one regular ring."""
+    half_angle = math.pi / arm.bank.count
+    return (width * math.cos(half_angle) + arm.tripod.clearance) / (
+        2 * math.sin(half_angle)
+    )
+
+
+def check_bank(arm):
+    s = arm.split
+    c = catalog.load()
+    motor = c.motors["sts3215"]
+    length, width, _ = motor.body
+    fit = arm.bank.cradle.fit
+    play = arm.bank.guide.play
+    if arm.bank.count != 6 or s.case_inner < max(
+        case_limit(arm, width), arm.tube.outer / 2 + play + fit + s.wall
+    ):
+        raise SpecError("no room for six cases and sliding shoes")
+    bolt = c.bolts["m2"]
+    a, b = s.keepers
+    flange = length - motor.shaft_from_end - max(arm.bank.pitches) / 2 - s.lip
+    ear = bolt.clearance + 2 * s.wall
+    if (
+        s.keeper_od <= bolt.clearance
+        or a < ear / 2
+        or b - a < ear
+        or b + max(ear, s.keeper_od) / 2 + arm.tripod.clearance > flange
+    ):
+        raise SpecError("case keeper loses support or fouls the drum")
+    if not 2 * play < s.rail_seat < s.collar or not arm.tube.outer < s.pin_span:
+        raise SpecError("guide or cross pin is not captured")
+    _, inner, free = s.spring_size
+    compressed = free - s.preload - s.travel
+    if compressed <= max(2 * inner, s.travel + arm.bank.guide.magnet[0]):
+        raise SpecError("spring pilots or magnet reach the front plate")
+
+
 def configure(arm):
     s = arm.split
     lo, hi = s.command
@@ -29,13 +68,21 @@ def configure(arm):
         raise SpecError("invalid carriage travel")
     if s.centres <= 3 * s.pinion or s.lane * 2 <= arm.tendon.line:
         raise SpecError("roll wheels or line lanes overlap")
+    check_bank(arm)
     reserve, half = winding(arm)
     if not 0 < s.reserve <= reserve or half >= arm.compact.pretension:
         raise SpecError("insufficient roll wrap or strand pretension at torque limit")
+    if s.enabled:
+        return arm
     link = arm.links["elbow_hub"]
     return replace(
         arm,
         split=replace(s, enabled=True),
+        arm=replace(
+            arm.arm,
+            roll_bearings=tuple(x + s.bearing_shift for x in arm.arm.roll_bearings),
+            roll_core=tuple(x + s.bearing_shift for x in arm.arm.roll_core),
+        ),
         links=arm.links | {"elbow_hub": replace(link, end=(0, 0, s.height))},
         joints=tuple(
             replace(j, range=s.range) if j.name == "elbow_flex" else j

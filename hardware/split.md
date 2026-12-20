@@ -15,6 +15,8 @@ the same inspection files under `build/split/` without invoking SolidCraft.
 
 - Open `extended.glb` and `folded.glb` in a glTF viewer. The meshes use metres.
   Gold lines are bare cord. Violet arcs are the constant-length finger housings.
+- Inspect `bank.glb` on a cropped tube and `carriage.glb` with the plates
+  and tube hidden. Orange marks the keepers and cyan marks the square rails.
 - Run `assembly.json` as a SolidCraft batch in a fresh design for editable joints
   and colours. The cables show the neutral pose. `arm.json` adds materials,
   floor references and local print and save paths. Use the latter in a fresh
@@ -31,8 +33,10 @@ the same inspection files under `build/split/` without invoking SolidCraft.
 ## Pivot and stops
 
 Two 18 mm trunnions replace the continuous axle in the opposed ears. The
-bearing plates hold the roll axis 100 mm above the pivot. The rotating bank
-starts on the wrist side, leaving the roll drive aft. The two drum outlets
+bearing plates hold the roll axis 93.5 mm above the pivot. Both plates and
+fork ties move 20 mm aft together, preserving bearing spacing. Roll drive
+centres are 53.5 mm apart. The six hand spindles sit 85 mm toward the wrist
+at mid stroke, 17 mm closer to the pivot. The two elbow drum outlets
 are staggered ±28° about 88.5° in the local XZ plane with the service windows
 below. Check loaded payout, sector phasing, termination clearances, guide
 lips and the tensioner lock through both extremes before fitting any line.
@@ -65,17 +69,44 @@ allowed winding range. A stalled servo or external overload can unload
 or overrun a channel. Check stopper strength, shaft keying, coupling,
 bearing reactions, friction, printed groove wear and creep under preload.
 
-Six radial-shaft servos travel on paired axial rails. One spring carries
-the line force directly. At the estimated 10 N/mm rate the 0.5 mm preload
-gives 5 N at the first stop and 105 N after 10 mm. Calibrate each Hall
-strip and magnet on loading and unloading. Check spring solid height,
-guide binding, retention, rail sockets, servo restraints and harness travel.
-These interfaces still include unfastened envelopes. The winders show
-the root and flanges. Validate single-layer tracking and multi-turn position
-control with the chosen servo firmware. The roll drive stays single-turn.
+## Tube-guided hand servos
 
-The lines leave the tube bore free. Three go to flared wrist inlets and
-transverse sleeves. Three enter short housings across the wrist. The
+The six C047 cases share one axial station at 60° intervals. Allowing
+0.5 mm between corners, the 24.7 mm wide cases need an inner radius of
+21.9 mm. They would overlap if seated directly on the 19.05 mm radius tube.
+Turning the shafts tangentially puts 35 mm around the circumference and
+requires a 30.8 mm inner radius, or 43.2 mm to the case centre. Keeping
+radial shafts gives a 40.5 mm centre radius with 3.95 mm under each case
+for the sliding shoe and clearances.
+
+Fit each servo radially between the end fences and side beams before
+assembling the ring. Two M2×35 cross screws with locking nuts hold Ø4 mm
+aluminium sleeves above each case. Each sleeve has a 2.4 mm bore and
+25.1 mm length. The screws clamp against the sleeves. Allow 0.2 mm per
+face at the case. Verify the actual ears, plug, moving lead, horn and
+fastener access on a C047 sample. Test screw bending, printed ear strength
+and retention under shock before relying on the restraints.
+
+The two curved lands ride on the tube. A 4 mm square aluminium rail
+through each carriage sets its angle. Allow 0.15 mm per face for sliding.
+Seat the rails in the 3 mm deep blind sockets in the rear webbed plate,
+slide on the captured servos, then fit the springs and front plate.
+Each plate has a provisional Ø2 mm pin through the tube. Check pin
+retention, tube weakening, socket wear, print tolerances and binding.
+
+At the estimated 10 N/mm rate the 0.5 mm preload gives 5 N at the rear
+stop and 105 N when the guide nose bottoms after 10 mm. Check solid
+height. At 98.1 N the offset line pull can load **each** end of the
+65.3 mm guide by about 46 N. With an assumed friction coefficient of
+0.15 that could add 13.8 N of drag, enough to mask low tensions. This
+estimate assumes axial pull and full guide span. Calibrate Hall output
+against a load cell in both directions under side load. The ideal spring
+model and wrist tension limits exclude slide drag.
+
+The winders show the root and flanges. Validate single-layer tracking
+and multi-turn position control with the chosen servo firmware. The roll
+drive stays single-turn. All six lines run outside the tube. Three go to
+flared wrist inlets and transverse sleeves. Three enter short housings across the wrist. The
 splay barrel and its virtual transfer guide move forward together to clear
 the adjacent wrist line. Resolve the actual tail guides and removable
 couplings with the hand installed. The external runs need snag protection.
@@ -90,6 +121,22 @@ assistance. The actuator allowance is 100 g here and 150 g on Standard.
 The extended comparison uses 18° lift and fold. The GLB instead shows
 zero lift and fold to make both links easy to inspect.
 
+Compared with the previous split prototype (`c2343e4`) at that same
+18° pose, the bank drops from 676.5 to 666.4 g including the allowance.
+Mass beyond the turret falls from 3.274 to 3.211 kg. Estimated locked-axis
+inertias in kg m² change as follows. Carriages are at mid stroke. The model
+uses approximate bounding boxes for the slides and annuli for the plates.
+
+| Axis | Previous split | Tube-guided split |
+|---|---:|---:|
+| Roll | 0.001730 | 0.001590 |
+| Elbow | 0.119793 | 0.115304 |
+| Elbow with 1 kg | 0.565014 | 0.559267 |
+| Lift | 1.131101 | 1.089714 |
+
+Empty elbow gravity torque drops from 2.464 to 2.280 Nm. The lift drive
+hold estimate including assistance drops from 4.308 to 3.957 Nm.
+
 The wrist load check combines every sampled tilt with every sampled roll
 at horizontal extension. It solves for a common line preload that keeps
 all three lines within the sensor and continuous motor limits after friction.
@@ -99,8 +146,8 @@ a payload rating. The lift drive calculation includes half the signed elbow
 joint torque and subtracts the fixed-post lift spring assistance.
 
 The report samples the indexed approach at 1° intervals, roll separately
-at 4° intervals, adjacent slides at both ends, and 197 pitch/deviation
-combinations. It checks selected mesh pairs at nominal dimensions.
+at 4° intervals, adjacent slides at equal and opposite stroke limits,
+and 197 pitch/deviation combinations. It checks selected mesh pairs at nominal dimensions.
 Mating seats, intended wraps, flexing leads and the full Cartesian product
 of joint angles and independent carriage states are outside that check.
 The housing curves are kinematic estimates. Measure friction, sag, wear,

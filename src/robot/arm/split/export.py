@@ -8,7 +8,7 @@ import trimesh
 
 from robot.arm import bowden, cad, mesh, routing, sheet
 from robot.arm.bank.detail import strand
-from robot.arm.split import check, wrist
+from robot.arm.split import bank, check, wrist
 
 
 def surface(obj, hexcolor):
@@ -20,11 +20,40 @@ def surface(obj, hexcolor):
     return tri
 
 
+def bank_views(arm, forearm, folder):
+    """Crop the installed tube for inspection. Keep the slide at mid stroke."""
+    rear, front = bank.ends(arm)
+    margin = 2 * arm.split.collar
+    ring, single = trimesh.Scene(), trimesh.Scene()
+    for part in forearm:
+        if part.name == "tube":
+            obj = mesh._solid(part).trim_by_plane(bank.X, rear - margin)
+            obj = obj.trim_by_plane(-bank.X, -front - margin)
+        elif part.name.startswith("slide"):
+            obj = mesh._solid(part)
+        else:
+            continue
+        color = arm.materials[part.material].color
+        if "_keeper" in part.name:
+            color = "#ed9c30"
+        elif part.name.endswith("_guide"):
+            color = "#38bace"
+        ring.add_geometry(surface(obj, color), node_name=part.name)
+        if part.name.startswith("slide1_"):
+            single.add_geometry(surface(obj, color), node_name=part.name)
+    for scene, name in ((ring, "bank"), (single, "carriage")):
+        scene.apply_transform(
+            trimesh.transformations.rotation_matrix(-np.pi / 2, bank.X)
+        )
+        scene.export(folder / f"{name}.glb")
+
+
 def write(arm, folder: Path):
     folder.mkdir(parents=True, exist_ok=True)
     for sub in ("prints", "sheet"):
         (folder / sub).mkdir(exist_ok=True)
     bodies, hinges = cad.assembly(arm, three_finger=True)
+    bank_views(arm, bodies["forearm"], folder)
     # Portable in-app script without machine paths or material library writes.
     preview = cad._components(arm, bodies, hinges, cad.BASE, [], appearances=True)
     (folder / "assembly.json").write_text(

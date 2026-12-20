@@ -72,7 +72,7 @@ thin_nut = 0.0012
 washer = [0.005, 0.0003]
 clearance = 0.0024
 tap_drill = 0.0016
-lengths = [0.006, 0.008, 0.014]
+lengths = [0.006, 0.008, 0.014, 0.035] # verify long socket screw for split carriage
 mass_per_metre = 0.0247 # estimates
 head_mass = 0.00014
 

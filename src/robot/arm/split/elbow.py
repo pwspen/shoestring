@@ -1,6 +1,7 @@
 """Paired trunnions and load-spreading stops. Faces parallel at bottom-out."""
 
 import math
+from dataclasses import replace
 
 import numpy as np
 
@@ -151,6 +152,10 @@ def install(arm, name, solids):
     if name == "elbow_hub":
         solids.extend(strike(arm, False))
     if name == "forearm":
+        tube = next(i for i, p in enumerate(solids) if p.name == "tube")
+        solids[tube] = replace(
+            solids[tube], cross_holes=solids[tube].cross_holes + bank.pin_holes(arm)
+        )
         solids.extend(bank.components(arm))
         solids.extend(strike(arm, True))
     return solids

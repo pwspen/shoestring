@@ -38,6 +38,50 @@ class SplitTest(unittest.TestCase):
         self.assertTrue(any(p.name.startswith("external_") for p in solids["forearm"]))
         self.assertGreater(parts.mass_properties(b["elbow_hub"])[0], 0)
 
+    def test_captive_bank(self):
+        a = self.arm
+        s = a.split
+        n, t = bank.axes(a, 0)
+        pieces = {p.name: p for p in bank.components(a)}
+        self.assertEqual(sum(k.endswith("_guide") for k in pieces), 6)
+        self.assertEqual(sum(k.endswith("_nyloc") for k in pieces), 12)
+        self.assertEqual(len(bank.pin_holes(a)), 2)
+        for p in pieces.values():
+            if p.printed:
+                self.assertEqual(len(p.geometry.decompose()), 1, p.name)
+        case = pieces["slide1_STS3215"].geometry
+        tray = pieces["slide1_carriage"].geometry
+        # The servo can be inserted radially until the two sleeves are fitted.
+        self.assertGreater(case.min_gap(tray, s.wall), 0)
+        self.assertAlmostEqual((case.translate(n * s.wall) ^ tray).volume(), 0)
+        for direction in (bank.X, -bank.X, t, -t, -n):
+            self.assertGreater((case.translate(direction * s.wall) ^ tray).volume(), 0)
+        for j in range(2):
+            keeper = pieces[f"slide1_keeper{j}_sleeve"].geometry
+            self.assertGreater(case.min_gap(keeper, s.wall), 0)
+            self.assertGreater((case.translate(n * s.wall) ^ keeper).volume(), 0)
+        for sign, side in ((-1, "rear"), (1, "front")):
+            plate = pieces[f"slide_{side}_bulkhead"].geometry
+            at_stop = tray.translate(sign * bank.X * s.travel / 2)
+            self.assertAlmostEqual((at_stop ^ plate).volume(), 0, places=12)
+            self.assertGreater(
+                (at_stop.translate(sign * bank.X * s.wall / 2) ^ plate).volume(), 0
+            )
+            self.assertGreater(
+                case.translate(sign * bank.X * s.travel / 2).min_gap(plate, s.wall), 0
+            )
+
+    def test_packing_constraints(self):
+        a = self.arm
+        for change in (
+            {"case_inner": a.tube.outer / 2},
+            {"keepers": (0.004, 0.025)},
+            {"rail_seat": a.split.collar},
+        ):
+            with self.subTest(change=change), self.assertRaises(spec.SpecError):
+                layout.check_bank(replace(a, split=replace(a.split, **change)))
+        self.assertLess(check.measures(a)["inertia"][2], 0.00173)  # prior split arm
+
     def test_landing_levers(self):
         stop = stops.cushions(self.arm)[2]
         self.assertEqual(stop.commands, (0, 180))

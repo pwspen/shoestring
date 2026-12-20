@@ -10,6 +10,7 @@ from robot.arm import (
     balance,
     bowden,
     capstan,
+    catalog,
     grasp,
     hubs,
     mesh,
@@ -223,19 +224,53 @@ def clearance(arm):
     def update(name, result):
         gaps[name] = min(gaps.get(name, result), result)
 
-    for travel in (0, s.travel):
-        stations = [shapes(bank.station(arm, i, travel)) for i in range(arm.bank.count)]
-        for first, second in combinations(stations, 2):
-            update("Adjacent slides", gap(first, second))
+    plates = [p for p in slides if p[0].endswith("_bulkhead")]
+    tube = [p for p in fore if p[0] == "tube"]
+    # Combining both limits tests mixed strokes as well as equal strokes.
+    stations = []
+    for i in range(arm.bank.count):
+        station = []
+        for travel in (0, s.travel):
+            group = shapes(bank.station(arm, i, travel))
+            station.extend(group)
+            carriage = [p for p in group if p[0].endswith("_carriage")]
+            update("Shoe to tube", gap(carriage, tube))
+            update(
+                "Carriage to square rail",
+                gap(carriage, [p for p in group if p[0].endswith("_guide")]),
+            )
+            update(
+                "Case to plates and reader mounts",
+                gap([p for p in group if p[0].endswith("_STS3215")], plates),
+            )
+        stations.append(station)
+    for first, second in combinations(stations, 2):
+        update("Adjacent slides", gap(first, second))
+    envelope = slides + [p for group in stations for p in group]
+    drum = [
+        p for p in fork if p[0].startswith(("split_drum", "drum_guide", "termination"))
+    ]
+    drive = [
+        p
+        for p in fore
+        if p[0].startswith(("socket_flange", "socket_cage", "socket_lid"))
+    ]
     for roll in np.linspace(*arm.joints[3].range, 39):
-        rotating = transform(
-            slides, (s.height * bank.Z, Rotation.from_euler("x", roll, degrees=True))
-        )
+        frame = (s.height * bank.Z, Rotation.from_euler("x", roll, degrees=True))
+        rotating = transform(envelope, frame)
         update("Bank to fork over roll", gap(rotating, fork))
+        update("Bank to elbow drum over roll", gap(rotating, drum, 0.010))
+        update(
+            "Roll spring pack to fork and pinion", gap(transform(drive, frame), fork)
+        )
     upper_clear = [
         item for item in fixed if not item[0].startswith(("open_", "closed_"))
     ]
-    new_fork = [item for item in fork if item[0].startswith(("open_", "fork_roll_"))]
+    new_fork = [
+        item
+        for item in fork
+        if item[0].startswith(("open_", "fork_roll_", "fork_core"))
+    ]
     pads = {
         side: [item for item in fixed if item[0].startswith(side + "_")]
         for side in ("open", "closed")
@@ -298,6 +333,7 @@ def clearance(arm):
                 ),
             )
     leads = shapes(list(wrist.cords(arm)))
+    update("Neutral tendon to end plates", gap(leads, plates, 0.010))
     for name, m in leads:
         if name.endswith("_0") and name not in (
             "external_0_0",
@@ -322,6 +358,35 @@ def clearance(arm):
         gap(transform(leads, (s.height * bank.Z, Rotation.identity())), fork),
     )
     return gaps
+
+
+def packing(arm):
+    """Case bounds, excluding ears and plugs, and axial force sensitivity."""
+    s = arm.split
+    length, width, depth = catalog.load().motors["sts3215"].body
+    # The axial force couple is reacted at the ends of the square guide.
+    # A shorter effective bearing span will raise both reactions and drag.
+    back, end = bank.ends(arm)
+    span = end - back - s.travel
+    _, limits = tripod.limits(arm)
+    reaction = max(
+        force * math.hypot(bank.drum_height(arm) - s.spring_radius, pitch / 2) / span
+        for force, pitch in zip(limits, arm.bank.pitches, strict=True)
+    )
+    return {
+        "Minimum case inner radius, radial shaft (mm)": 1000
+        * layout.case_limit(arm, width),
+        "Minimum case inner radius, tangential shaft (mm)": 1000
+        * layout.case_limit(arm, depth),
+        "Minimum case inner radius, length across tube (mm)": 1000
+        * layout.case_limit(arm, length),
+        "Servo centre radius (mm)": 1000 * (s.case_inner + depth / 2),
+        "Case to tube (mm)": 1000 * (s.case_inner - arm.tube.outer / 2),
+        "Peak guide reaction per end, axial load only (N)": reaction,
+        "Two-end drag estimate at assumed friction (N)": 2
+        * arm.bank.guide.friction
+        * reaction,
+    }
 
 
 def tracking(arm):

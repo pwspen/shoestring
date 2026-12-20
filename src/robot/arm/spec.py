@@ -778,7 +778,16 @@ class Split:
     spring_mass: float
     rail: float
     rail_radius: float
-    rail_spacing: float
+    rail_offset: float
+    bearing_shift: float
+    rail_seat: float
+    cross_pin: float
+    pin_span: float
+    shoe_width: float
+    plate_relief: Vec
+    keeper_od: float
+    keepers: tuple[float, float]
+    spring_radius: float
     wall: float
     collar: float
     allowance: float

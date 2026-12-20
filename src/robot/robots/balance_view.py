@@ -23,6 +23,7 @@ def _arc(x: float, y: float, z: float, r: float, angles: np.ndarray) -> np.ndarr
 def draw(arm: Arm, slides: tuple[Slide, Slide], angles: tuple[float, float]) -> None:
     root = "/model/bodies/turret/balance"
     b = arm.balance
+    tendon = tuple(bytes.fromhex(arm.materials["tendon"].color.lstrip("#")))
     pivot = arm.arm.shoulder_height
     r = b.pulley
     boxes, sizes, strips, colors, radii = [], [], [], [], []
@@ -74,7 +75,7 @@ def draw(arm: Arm, slides: tuple[Slide, Slide], angles: tuple[float, float]) -> 
                 ],
             ]
         )
-        colors.extend([color, color] + [(122, 138, 155)] * 4)
+        colors.extend([tendon, color] + [(122, 138, 155)] * 4)
         radii.extend([b.cable_radius] * 2 + [b.cable_radius * 2] * 4)
     rr.log(
         root + "/guides",

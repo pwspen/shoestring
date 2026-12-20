@@ -33,6 +33,13 @@ class CableViewTest(unittest.TestCase):
             starts = np.array([path[-1] for path in feeds.to_pylist()])
             sockets = np.array([path[0] for path in tails.to_pylist()])
             self.assertEqual(len(static[WRIST].colors.as_arrow_array()), 6)
+            lime = int(ARM.materials["tendon"].color[1:] + "ff", 16)
+            colors = static[WRIST].colors.as_arrow_array().to_pylist()
+            self.assertEqual(colors[:3], [lime] * 3)
+            self.assertNotIn(lime, colors[3:])
+            for body in ("forearm", "hand"):
+                runs = static[f"/model/bodies/{body}/tendons"]
+                self.assertEqual(runs.colors.as_arrow_array().to_pylist(), [lime])
             for pitch, side in [(-80, 0), (80, 0), (0, -30), (0, 30), (40, 15)]:
                 bus.send(
                     centre | {"wrist_flex.pos": pitch, "wrist_deviation.pos": side}

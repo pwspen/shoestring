@@ -169,7 +169,7 @@ def view(arm, bodies, hinges, q, path, dowel=False):
                 cord.vert_properties[:, :3], cord.tri_verts, process=False
             )
             line.visual.face_colors = trimesh.visual.color.hex_to_rgba(
-                arm.materials["urethane"].color
+                arm.materials["tendon"].color
             )
             scene.add_geometry(line, node_name="bight")
         m = shape.to_mesh()

@@ -3686,5 +3686,5 @@ def capstan_runs(arm, route):
         profile = Sheet("strand", "", c.cord, density, outline)
         place = Placed(profile, "XZ", (y + v - c.cord) / 2)
         yield replace(
-            _sheet(f"{route.name}_strand{sign}", place, density), material="belt"
+            _sheet(f"{route.name}_strand{sign}", place, density), material="tendon"
         )

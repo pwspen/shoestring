@@ -9,7 +9,6 @@ from robot.arm.bank.bodies import ACCENT, METAL, Body
 
 PAD = 2
 DARK = "#202e43"
-LINE = "#ffbe4b"
 MAGNET = "#ca4854"
 X = (1, 0, 0)
 Y = (0, 1, 0)

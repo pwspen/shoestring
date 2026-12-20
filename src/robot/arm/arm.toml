@@ -62,7 +62,8 @@ petg = { density = 1270, color = "#e07a20" }
 carbon = { density = 1600, color = "#303030" }
 steel = { density = 7850, color = "#60666c" }  # bolts, bearings, pins
 motor = { density = 3000, color = "#404850" }  # nominal; motors set their mass
-urethane = { density = 1100, color = "#f4a42b" } # wrist line visualization
+urethane = { density = 1100, color = "#f4a42b" }
+tendon = { density = 1100, color = "#99ff00" } # bare lines, nominal density retained from wrist model
 finger = { density = 1270, color = "#139de0" } # prototype fingers
 
 [tube]  # 1.5 in x 0.035 in wall, 1.5 ft, stock length

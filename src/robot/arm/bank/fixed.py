@@ -8,7 +8,7 @@ import numpy as np
 from robot.arm import catalog
 from robot.arm.bank import base, inertia, ring
 from robot.arm.bank.bodies import ACCENT, FRAME, METAL, Body, screw
-from robot.arm.bank.cartridge import LINE, MAGNET, X, Y, wheel, winding
+from robot.arm.bank.cartridge import MAGNET, X, Y, wheel, winding
 from robot.arm.bank.cradle import Cradle
 from robot.arm.bank.layout import Layout
 from robot.arm.bank.mount import BankModel
@@ -159,7 +159,7 @@ class Fixed(BankModel):
         start, touch, _ = self.contacts(l, travel, walk)
         span = touch - start
         distance = np.linalg.norm(span)
-        yield Body("Tendon" + suffix, LINE).pin(
+        yield Body("Tendon" + suffix, l.arm.materials["tendon"].color).pin(
             tuple(start), l.line / 2, distance, axis=tuple(span / distance)
         )
 
@@ -241,10 +241,12 @@ class Fixed(BankModel):
             )
         )
         yield from wheel(l, x, z, PIN_LENGTH)
-        yield Body("Outlet", LINE).pin((l.exit, 0, 0), l.line / 2, z)
+        yield Body("Outlet", l.arm.materials["tendon"].color).pin(
+            (l.exit, 0, 0), l.line / 2, z
+        )
         # Half-wrap envelope for SolidCraft. The mesh check uses the exact contact angle.
         yield (
-            Body("Wrap", LINE)
+            Body("Wrap", l.arm.materials["tendon"].color)
             .pin((x, -1, z), l.idler + 1, 2, axis=Y)
             .pin((x, -2, z), l.idler - 1, 4, "inside", Y, True)
             .box((x - 16, -2, z - 16), (32, 4, 16), "lower", cut=True)

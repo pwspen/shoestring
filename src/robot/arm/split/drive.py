@@ -82,7 +82,7 @@ def fixed(arm, belt):
             at + belt.large * n,
             at + offset + belt.small * n,
             arm.tendon.line / 2,
-            "urethane",
+            "tendon",
         )
 
 

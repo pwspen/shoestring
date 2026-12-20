@@ -36,6 +36,14 @@ class SplitTest(unittest.TestCase):
         self.assertTrue(all(s.volume > 0 for group in b.values() for s in group))
         solids, _ = cad.assembly(self.arm, three_finger=True)
         self.assertTrue(any(p.name.startswith("external_") for p in solids["forearm"]))
+        for link, prefix in (
+            ("turret", "lift_strand"),
+            ("upper_arm", "elbow_strand"),
+            ("elbow_hub", "fork_roll_strand"),
+            ("forearm", "external_"),
+        ):
+            materials = {s.material for s in solids[link] if s.name.startswith(prefix)}
+            self.assertEqual(materials, {"tendon"}, link)
         self.assertGreater(parts.mass_properties(b["elbow_hub"])[0], 0)
 
     def test_captive_bank(self):

@@ -108,6 +108,6 @@ def cords(arm):
                     origin + a,
                     origin + b,
                     arm.tendon.line / 2,
-                    "urethane",
+                    "tendon",
                     arm.tripod.wire_density * length,
                 )

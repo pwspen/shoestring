@@ -190,7 +190,7 @@ def parked(arm, i, station):
     p, _, d = tangents(arm)
     diameter, length = t.nipple
     for label, material, r, start, end in (
-        ("cord", "urethane", arm.tendon.line / 2, 0, t.pigtail),
+        ("cord", "tendon", arm.tendon.line / 2, 0, t.pigtail),
         ("stop", "steel", diameter / 2, t.pigtail - length, t.pigtail),
     ):
         bore = arm.tendon.line / 2 if label == "stop" else 0

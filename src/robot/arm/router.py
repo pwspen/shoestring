@@ -253,7 +253,7 @@ def cartridge(arm, eyes, ports):
             (arm.tendon.line / 2, length, 0),
             (x - length / 2, *port),
             "x",
-            "urethane",
+            "tendon",
             0,
         )
         yield with_mass(cord, t.wire_density * length)

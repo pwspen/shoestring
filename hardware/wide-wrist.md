@@ -8,7 +8,7 @@ The separate two-finger reference remains in `build/arm.json`.
 Wrist-only comparisons and their clearance figures retain the reference
 rotor hand. For the current tool see [split-pad hand](fingers.md).
 Run `mise run wrist` and open `build/wrist/straight.glb`, `up.glb`,
-`down.glb` and `side.glb` to inspect the gold cords and purple finger
+`down.glb` and `side.glb` to inspect the lime green cords and purple finger
 housings. The neutral SolidCraft script uses chords for nonplanar wrist
 cords. The receiver and [tool templates](tool.md) use the same geometry.
 The support shapes are fit envelopes and have no cut files.

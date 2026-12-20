@@ -489,12 +489,12 @@ def view(screen, path, tilt, azimuth):
         ("tail.", screen.digits, tails),
     ):
         for label, m in zip(labels, paths, strict=True):
-            add(prefix + label, m, "#f5be44")
+            add(prefix + label, m, arm.materials["tendon"].color)
     for k, m in enumerate(cables):
         add(
             names[k],
             m,
-            "#f5be44" if k < 3 else "#be6af0",
+            arm.materials["tendon"].color if k < 3 else "#be6af0",
         )
     scene.export(path)
 

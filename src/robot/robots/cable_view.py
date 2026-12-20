@@ -6,7 +6,6 @@ import rerun as rr
 from robot.arm import bowden, routing
 from robot.arm.spec import Arm
 
-GOLD = (255, 190, 75)  # Match the bank's exposed strands.
 PURPLE = (205, 112, 245)
 WRIST = "/model/bodies/forearm/cables"
 SAMPLES = 13
@@ -19,6 +18,7 @@ class CableView:
         self.previous = None
         origin = np.array([arm.links["forearm"].length, 0, 0])
         radius = arm.tendon.line / 2
+        lime = tuple(bytes.fromhex(arm.materials["tendon"].color.lstrip("#")))
         if arm.split.enabled:
             from robot.arm.split.wrist import feeds as external
 
@@ -32,10 +32,10 @@ class CableView:
             ]
         faces, contacts, axes = bowden.hand_tangents(arm)
         tails = np.stack((faces - arm.tripod.socket * axes, contacts), axis=1)
-        self.feeds = rr.LineStrips3D(feeds, colors=[GOLD], radii=radius)
-        self.tails = rr.LineStrips3D(tails, colors=[GOLD], radii=radius)
+        self.feeds = rr.LineStrips3D(feeds, colors=[lime], radii=radius)
+        self.tails = rr.LineStrips3D(tails, colors=[lime], radii=radius)
         self.style = rr.LineStrips3D.from_fields(
-            colors=[GOLD] * 3 + [PURPLE] * 3,
+            colors=[lime] * 3 + [PURPLE] * 3,
             radii=[radius] * 3 + [arm.tripod.housing_od / 2] * 3,
         )
 

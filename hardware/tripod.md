@@ -13,7 +13,7 @@ Run `mise run wrist-reference` for the 45° comparison under
 Run `neutral.json` or `receiver.json` in a fresh SolidCraft document.
 These cutaways assign appearances only. Use the study for mass and inertia.
 The GLBs show the receiver, neutral hand and 45° diagonal tilt. Follow
-the gold cords and purple housings. The last 32 mm of tube is cut away
+the lime green cords and purple housings. The last 32 mm of tube is cut away
 above the axis for inspection. The two dark green `wrist_reader_reserve`
 boxes are clearance and mass allowances only, 5 × 11 × 10 mm and 3 g each.
 Their mounts, wiring and angle measurement remain open.

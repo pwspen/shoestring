@@ -159,7 +159,7 @@ def anchor(arm, i, point, axis):
         (h, d, d),
         tuple(centre + axis * (a + h / 2)),
         "x",
-        "urethane",
-        arm.materials["urethane"].density,
+        "tendon",
+        arm.materials["tendon"].density,
         sections=(knot,),
     )

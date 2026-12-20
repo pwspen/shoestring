@@ -186,7 +186,7 @@ def script(screen):
         ).sum()
         pipe(
             name,
-            "urethane",
+            "tendon",
             arm.tendon.line,
             radial,
             [
@@ -207,7 +207,7 @@ def script(screen):
     for i, path in enumerate(leads):
         for j, (a, b) in enumerate(itertools.pairwise(path)):
             name = f"Lead {i}.{j}"
-            add(name, "urethane")
+            add(name, "tendon")
             length = math.dist(a, b)
             r = arm.tendon.line / 2
             steps.append(

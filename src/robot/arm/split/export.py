@@ -122,7 +122,7 @@ def write(arm, folder: Path):
             ]
             m = strand(path + [arm.links["forearm"].length, 0, 0], radius)
             scene.add_geometry(
-                surface(m, "#eab545" if cord else "#9567cb"),
+                surface(m, arm.materials["tendon"].color if cord else "#9567cb"),
                 node_name=f"route{i}",
                 parent_node_name="forearm",
             )

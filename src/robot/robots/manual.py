@@ -1,4 +1,4 @@
-"""Keyboard trims for the simulated SO-101-driven arm, in degrees."""
+"""Keyboard and slider trims for the simulated SO-101-driven arm, in degrees."""
 
 import os
 import select
@@ -11,6 +11,10 @@ from contextlib import contextmanager
 from robot.robots.robot import Robot
 
 KEYS = {
+    "shoulder_pan": "jl",
+    "shoulder_lift": "ki",
+    "elbow_flex": "hu",
+    "wrist_flex": "yo",
     "forearm_roll": "qe",
     "wrist_deviation": "ad",
     "splay": "ws",
@@ -38,13 +42,27 @@ def validate_speed(value: object) -> float:
     return float(value)
 
 
+def validate_angles(angles: object) -> dict[str, float]:
+    if not isinstance(angles, dict):
+        raise TypeError("Expected joint angles")
+    for name, value in angles.items():
+        if (
+            name not in KEYS
+            or type(value) not in (float, int)
+            or not -360 <= value <= 360
+        ):
+            raise ValueError("Invalid joint angle")
+    return angles
+
+
 class Manual:
     def __init__(self, robot: Robot):
         self._lock = threading.Lock()
-        self._ranges = {j.name: j.range for j in robot.joints if j.name in KEYS}
+        self.ranges = {j.name: j.range for j in robot.joints if j.name in KEYS}
         self.goal = {j.name + ".pos": j.centre for j in robot.joints}
         self._values = dict.fromkeys(KEYS, 0.0)
         self._seconds = dict.fromkeys(KEYS, 0.0)
+        self._angles: dict[str, float] = {}
         self._held = ""
         self._until = {}
         self._speed = 1.0
@@ -59,15 +77,23 @@ class Manual:
         self._last = now
 
     def update(
-        self, keys: str, *, pulse: bool = False, speed: float | None = None
+        self,
+        keys: str,
+        *,
+        pulse: bool = False,
+        speed: float | None = None,
+        angles: dict[str, float] | None = None,
     ) -> None:
         validate_keys(keys)
+        requested = validate_angles(angles if angles is not None else {})
         with self._lock:
             now = time.monotonic()
             self._accrue(now)
             if speed is not None:
                 self._speed = validate_speed(speed)
+            self._angles.update(requested)
             if "0" in keys:
+                self._angles.clear()
                 self._until.clear()
                 self._held = ""
                 self._values = dict.fromkeys(KEYS, 0.0)
@@ -82,7 +108,7 @@ class Manual:
                 self._held = keys
                 self._until.update(dict.fromkeys(keys, now + TIMEOUT))
 
-    def values(self) -> dict[str, float]:
+    def values(self, base: dict[str, float] | None = None) -> dict[str, float]:
         from robot.robots.arm import trim_rates
 
         with self._lock:
@@ -90,7 +116,7 @@ class Manual:
             if any(self._seconds.values()):
                 for name, rate in trim_rates(self.goal).items():
                     # Avoid winding up an invisible offset against a stop.
-                    lo, hi = self._ranges[name]
+                    lo, hi = self.ranges[name]
                     current = self.goal[name + ".pos"]
                     delta = rate * self._seconds[name]
                     step = min(max(0, hi - current), max(min(0, lo - current), delta))
@@ -99,6 +125,12 @@ class Manual:
                         span, max(-span, self._values[name] + step)
                     )
                     self._seconds[name] = 0.0
+            if base is not None:
+                # Resolve absolute requests once against this tick's untrimmed pose.
+                for name, angle in self._angles.items():
+                    lo, hi = self.ranges[name]
+                    self._values[name] = min(hi, max(lo, angle)) - base[name + ".pos"]
+                self._angles.clear()
             return self._values.copy()
 
 
@@ -125,7 +157,9 @@ def terminal(press: Callable[[str], None]) -> Iterator[None]:
                     if key in ALLOWED:
                         press(key)
 
-    print("Arm −/+  q/e roll  a/d deviation  w/s splay  r/f thumb  t/g pair  0 reset")
+    print(
+        "Arm −/+  j/l pan  k/i lift  h/u elbow  y/o flex  q/e roll  a/d deviation  w/s splay  r/f thumb  t/g pair  0 reset"
+    )
     thread = threading.Thread(target=listen, daemon=True)
     try:
         tty.setcbreak(fd)

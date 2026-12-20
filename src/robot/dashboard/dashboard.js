@@ -5,7 +5,7 @@
 
 /**
  * @typedef {{ t: number, hz: number, errors: number,
- *   joints: Record<string, unknown>, settings?: Settings,
+ *   joints: Record<string, {position:number,target:number}>, ranges?: Record<string,[number,number]>, settings?: Settings,
  *   manual?: Record<string, number>,
  *   zone_legend?: {min:number,max:number,palette:string[]} }} Snapshot
  * @typedef {{ state: "stopped" | "starting" | "running" | "stopping" | "crashed",
@@ -38,12 +38,27 @@ document.head.insertAdjacentHTML(
   .log { margin: 0 0 16px; padding: 8px; max-height: 240px; overflow: auto;
          background: #181818; border-radius: 4px; color: #aaa; font-size: 12px;
          white-space: pre-wrap; }
-  .trims div { display:grid; grid-template-columns:65px 1fr auto; margin:6px 0;
-               font-variant-numeric:tabular-nums; }
-  .manual input { width:100%; margin:6px 0; padding:0; accent-color:#538cff; }
+  .trims { font-variant-numeric:tabular-nums; margin:10px 0; }
+  .trims label:not([hidden]) { margin:6px 0; }
+  .trims small { display:inline; margin-left:8px; color:#999; }
+  .trims b { float:right; color:#9ebfff; }
+  .track { display:grid; grid-template-columns:36px 1fr 36px; align-items:center;
+           color:#aaa; font-size:11px; gap:5px; }
+  .track span:last-child { text-align:right; }
+  .rail { position:relative; margin:0 6px; height:22px; }
+  .rail::before { content:""; position:absolute; inset:10px 0; background:#505866; }
+  .rail i { position:absolute; top:6px; width:10px; height:10px; border-radius:50%;
+            background:#9ebfff; transform:translateX(-50%); pointer-events:none; }
+  .rail input { appearance:none; background:none; border:0; padding:0; cursor:ew-resize; position:absolute;
+                margin:0; inset:0 -6px; width:calc(100% + 12px); height:22px; }
+  .rail input::-webkit-slider-thumb { appearance:none; width:12px; height:18px;
+                background:linear-gradient(90deg,transparent 5px,#ffc26b 5px 7px,transparent 7px); }
+  .rail input::-moz-range-thumb { border:0; width:12px; height:18px;
+                background:linear-gradient(90deg,transparent 5px,#ffc26b 5px 7px,transparent 7px); }
+  #trimSpeed { width:100%; margin:6px 0; padding:0; accent-color:#538cff; }
   .manual output { float:right; font-variant-numeric:tabular-nums; }
-  .trims b { color:#9ebfff; }
   .log:empty { display: none; }
+  .manual .explain { font-size:12px; }
   .explain { color: #999; font-size: 13px; line-height: 1.4; margin-bottom: 6px; }
   h2 { font-size: 15px; margin: 24px 0 10px; }
   label:not([hidden]) { display: block; margin-bottom: 12px; }
@@ -77,8 +92,9 @@ document.body.innerHTML = `
   </div>
   <pre class=log></pre>
   <section class=manual hidden>
-    <h2>Hand and wrist trims</h2>
-    <div class=explain>Hold left key to decrease, right to increase. Press 0 to reset all trims.</div>
+    <h2>Motor status</h2>
+    <div class=explain><span style="color:#9ebfff">● Position</span> · <span style="color:#ffc26b">┃ Target</span> · Drag to set angle.<br>
+    Keys decrease / increase. Press 0 to reset.</div>
     <div class=trims></div>
     <label>Keyboard speed <output for=trimSpeed>1.00 × max</output>
       <input id=trimSpeed type=range min=0 max=1 step=0.01 value=1>
@@ -162,20 +178,32 @@ function fmt(value, unit = "", digits = 1) {
 
 const manual = /** @type {HTMLElement} */ (document.querySelector(".manual"));
 const bindings = [
-	["forearm_roll", "Roll", "qe"],
-	["wrist_deviation", "Deviation", "ad"],
+	["shoulder_pan", "Shoulder pan", "jl"],
+	["shoulder_lift", "Shoulder lift", "ki"],
+	["elbow_flex", "Elbow flexion", "hu"],
+	["forearm_roll", "Forearm roll", "qe"],
+	["wrist_flex", "Wrist flexion (up/down)", "yo"],
+	["wrist_deviation", "Wrist deviation", "ad"],
 	["splay", "Splay", "ws"],
-	["thumb", "Thumb", "rf"],
-	["pair", "Pair", "tg"],
+	["thumb", "Thumb curl", "rf"],
+	["pair", "Paired finger curl", "tg"],
 ];
+/** @type {Record<string,number>} */
+let angles = {};
 const rows = bindings.map(([name, label, keys]) => {
-	const row = document.createElement("div");
-	const value = document.createElement("b");
-	const shortcut = document.createElement("span");
-	shortcut.textContent = keys.toUpperCase().split("").join(" / ");
-	row.append(shortcut, label, value);
+	const row = document.createElement("label");
+	row.innerHTML = `<b></b>${label}<small>${keys.toUpperCase().split("").join(" / ")}</small>
+ <div class="track"><span></span><div class="rail"><i></i><input type="range" step="0.1" aria-label="${label}"></div><span></span></div>`;
+	const slider = row.querySelector("input");
+	const dot = row.querySelector("i");
+	const value = row.querySelector("b");
+	const [min, max] = row.querySelectorAll("span");
+	slider.addEventListener("input", () => {
+		angles[name] = slider.valueAsNumber;
+		if (!pending) sendKeys();
+	});
 	manual.querySelector(".trims")?.append(row);
-	return { name, value };
+	return { name, slider, dot, value, min, max };
 });
 const trimSpeed = /** @type {HTMLInputElement} */ (
 	manual.querySelector("#trimSpeed")
@@ -191,6 +219,8 @@ let pending = 0;
 
 // Keep releases behind presses even when a request takes several frames.
 function sendKeys(keys = [...held].join("")) {
+	const requested = angles;
+	angles = {};
 	pending++;
 	sending = sending.then(async () => {
 		const speed = trimSpeed.valueAsNumber;
@@ -198,16 +228,20 @@ function sendKeys(keys = [...held].join("")) {
 			const response = await fetch("/axes", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ keys, speed }),
+				body: JSON.stringify({ keys, speed, angles: requested }),
 				signal: AbortSignal.timeout(1000),
 			});
 			if (!response.ok) throw new Error(response.statusText);
 		} catch (error) {
 			held.clear();
-			console.warn("Arm keyboard disconnected", error);
+			console.warn("Arm controls disconnected", error);
 		} finally {
 			pending--;
-			if (!pending && speed !== trimSpeed.valueAsNumber) sendKeys();
+			if (
+				!pending &&
+				(Object.keys(angles).length || speed !== trimSpeed.valueAsNumber)
+			)
+				sendKeys();
 		}
 	});
 }
@@ -226,7 +260,7 @@ window.addEventListener(
 			event.ctrlKey ||
 			event.altKey ||
 			event.metaKey ||
-			(event.target !== trimSpeed &&
+			(!manual.contains(event.target) &&
 				event.target instanceof HTMLElement &&
 				event.target.closest("input, textarea, select, [contenteditable]"))
 		)
@@ -242,6 +276,7 @@ window.addEventListener(
 		if (event.repeat || held.has(key)) return;
 		if (key === "0") {
 			held.clear();
+			angles = {};
 			sendKeys("0");
 		} else {
 			held.add(key);
@@ -269,12 +304,22 @@ setInterval(() => {
 function renderStatus() {
 	const state = process?.state;
 	const live = state === "running" && Date.now() - lastMessage < 1500;
-	manual.hidden = !live || !snapshot?.manual;
+	manual.hidden = !live || !snapshot?.manual || !snapshot.ranges;
 	if (manual.hidden) releaseKeys();
 	else
-		for (const { name, value } of rows) {
-			const degrees = snapshot?.manual?.[name] ?? 0;
-			value.textContent = (degrees > 0 ? "+" : "") + fmt(degrees, "°");
+		for (const { name, slider, dot, value, min, max } of rows) {
+			const [lo, hi] = snapshot.ranges[name];
+			const { position, target } = snapshot.joints[name];
+			slider.min = String(lo);
+			slider.max = String(hi);
+			min.textContent = `${lo}°`;
+			max.textContent = `${hi}°`;
+			if (!slider.matches(":active") && !(name in angles))
+				slider.valueAsNumber = target;
+			slider.setAttribute("aria-valuetext", fmt(slider.valueAsNumber, "°"));
+			slider.title = `Target ${fmt(slider.valueAsNumber, "°")}`;
+			value.textContent = fmt(position, "°");
+			dot.style.left = `${Math.min(100, Math.max(0, (100 * (position - lo)) / (hi - lo)))}%`;
 		}
 	const errors = snapshot?.errors
 		? ` · ${snapshot.errors} failed servo reads`

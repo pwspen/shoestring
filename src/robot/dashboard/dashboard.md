@@ -50,11 +50,20 @@ The right side holds the controls. `page.py` relays them to the run's API
 (`dashboard.py`, `--port`, default 8000, localhost only), which it finds in
 the run's `run.json`.
 
-During SO-101 simulation or replay, the dashboard shows [keyboard
-trims](../robots/leader.md#keyboard-trims) from the snapshot's `manual`
-field. It posts held keys and a shared `speed` fraction (0–1) to `/axes`,
-including releases. Shortcuts stay active on the speed slider and over
-the viewer and pause in other form fields.
+During SO-101 simulation or replay, **Motor status** shows all nine joint
+angles. The blue dot follows measured position. The amber mark shows the
+target after the arm's pose constraints, before load limiting. Endpoints
+show each joint's full range. For example, bending the wrist can reduce
+how far it can move sideways.
+
+Drag to set an angle. The loop keeps the difference from the current
+leader or replay pose as a trim, applied after any inverse kinematics.
+Press **0** to clear every trim. [Keyboard controls](../robots/leader.md#keyboard-trims)
+stay active on the sliders and over the viewer.
+
+Snapshots carry joint readings, degree ranges in `ranges` and offsets in
+`manual`. The page posts held keys, a keyboard speed fraction (0–1) and
+optional absolute `angles` by joint name to `/axes`.
 
 A tab opens at the current model and pose, then requests updates as it draws.
 A slow tab skips stale poses independently of other tabs. For full history

@@ -213,8 +213,6 @@ class Mapping:
 
 
 class Workspace:
-    solves_roll = True
-
     def __init__(self, handle: Handle, profile: Profile, *, orientation: bool = False):
         self.orientation = orientation
         self.handle = handle
@@ -264,6 +262,4 @@ class Workspace:
         goals = {
             name + ".pos": float(v) for name, v in zip(AXES, np.degrees(q), strict=True)
         }
-        return ROBOT.limit_targets(
-            direct | goals | {"shoulder_pan.pos": float(np.degrees(pan))}
-        )
+        return direct | goals | {"shoulder_pan.pos": float(np.degrees(pan))}

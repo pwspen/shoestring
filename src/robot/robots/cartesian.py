@@ -187,8 +187,6 @@ def solve(
 
 
 class Cartesian:
-    solves_roll = False
-
     def __init__(self, desk: Plane):
         self.desk = desk
         self.kin = kinematics()
@@ -209,10 +207,7 @@ class Cartesian:
             start = preferred
         grip = Grip.from_goal(direct)
         self.previous = solve(grip, target, preferred, start)
-        return ROBOT.limit_targets(
-            direct
-            | {
-                f"{name}.pos": float(angle)
-                for name, angle in zip(NAMES, np.degrees(self.previous), strict=True)
-            }
-        )
+        return direct | {
+            f"{name}.pos": float(angle)
+            for name, angle in zip(NAMES, np.degrees(self.previous), strict=True)
+        }

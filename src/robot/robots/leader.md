@@ -119,13 +119,13 @@ The clearance excludes any attached payload.
 
 With SO-101 input or replay, use the dashboard or the POSIX terminal
 running the command. The loop integrates held time on every tick. The
-dashboard's Keyboard speed slider scales all five trims from 0 (paused)
+dashboard's Keyboard speed slider scales all nine trims from 0 (paused)
 to 1 (default, full no-load speed). Leader motion is independent.
-Release to keep the offset in degrees. Press **0** to reset all five.
+Release to keep the offset in degrees. Press **0** to reset all nine.
 Browser holds expire after 360 ms without a heartbeat. Terminal key
 repeat renews a 60 ms hold because the terminal has no release events.
 
-Roll uses the geared output speed. Hand rates follow the local slope of
+Pan, lift, elbow and roll use their geared output speeds. Hand rates follow the local slope of
 each drum command, including spring take-up. Wrist rates use the three
 line moment arms sampled at the nearest degree of flex and deviation.
 In physics, the fastest winding line limits combined wrist motion.
@@ -134,7 +134,11 @@ and stops can reduce actual speed.
 
 | Axis | Decrease | Increase |
 |---|---|---|
+| Shoulder pan | J | L |
+| Shoulder lift | K | I |
+| Elbow flexion | H | U |
 | Forearm roll | Q | E |
+| Wrist flexion | Y | O |
 | Wrist deviation | A | D |
 | Pair splay | W | S |
 | Thumb opening | R | F |

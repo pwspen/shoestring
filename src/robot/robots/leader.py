@@ -93,6 +93,15 @@ def arm_targets(
     trims: Mapping[str, float] | None = None,
 ) -> dict[str, float]:
     """Invert the link alignment before applying the big arm's stops."""
+    goals = _direct(robot, pose, orientation)
+    for name, offset in (trims or {}).items():
+        goals[name + ".pos"] += offset
+    return robot.limit_targets(goals)
+
+
+def _direct(
+    robot: Robot, pose: dict[str, float], orientation: bool
+) -> dict[str, float]:
     goals = {}
     angles = {}
     if orientation:
@@ -124,8 +133,8 @@ def arm_targets(
         else:
             value = joint.to_units(so101.aligned(name, pose[name]))
         value = min(hi, max(lo, value))
-        goals[f"{name}.pos"] = value + (trims.get(name, 0) if trims else 0)
-    return robot.limit_targets(goals)
+        goals[f"{name}.pos"] = value
+    return goals
 
 
 class LeaderTargets:
@@ -171,25 +180,15 @@ class LeaderTargets:
         self.pose = self.replay.pose(t) if self.replay else self.read_pose()
         if self.recording:
             self.recording.add(t, self.pose)
-        self.trims = self.manual.values()
-        trims = self.trims.copy()
-        # Workspace chooses its own roll, so apply that trim after IK.
-        roll = (
-            trims.pop("forearm_roll")
-            if self.cartesian and self.cartesian.solves_roll
-            else 0
-        )
-        direct = arm_targets(
-            self.robot, self.pose, orientation=self.orientation, trims=trims
-        )
+        base = _direct(self.robot, self.pose, self.orientation)
         if self.cartesian:
-            goal = self.cartesian.targets(self.pose, direct)
-            if roll:
-                goal["forearm_roll.pos"] += roll
-                goal = self.robot.limit_targets(goal)
-            direct = goal
-        self.manual.goal = direct
-        return direct
+            base = self.cartesian.targets(self.pose, self.robot.limit_targets(base))
+        # Apply every joint offset after IK so it cannot solve a trim away.
+        self.trims = self.manual.values(base)
+        for name, offset in self.trims.items():
+            base[name + ".pos"] += offset
+        self.manual.goal = self.robot.limit_targets(base)
+        return self.manual.goal
 
 
 @contextmanager

@@ -15,16 +15,16 @@ class ManualTest(unittest.TestCase):
 
     def test_continuous_motion_between_reports(self):
         axes = self.axes
-        axes.update("edsgf")
+        axes.update("edsgfliuo")
         rates = arm.trim_rates(axes.goal)
         self.assertFalse(any(axes.values().values()))
         for t in (0.01, 0.02, 0.03):
             self.clock.return_value = t
             for name, value in axes.values().items():
                 self.assertAlmostEqual(value, rates[name] * t)
-        axes.update("edsgf", speed=0.5)
+        axes.update("edsgfliuo", speed=0.5)
         self.clock.return_value = 0.05
-        axes.update("edsgf", speed=0)
+        axes.update("edsgfliuo", speed=0)
         self.clock.return_value = 0.1
         axes.update("")
         self.clock.return_value = 1
@@ -32,6 +32,41 @@ class ManualTest(unittest.TestCase):
             self.assertAlmostEqual(value, rates[name] * 0.04)
         axes.update("0")
         self.assertFalse(any(axes.values().values()))
+
+    def test_drag_tracks_leader_and_reset_cancels_pending_angles(self):
+        source = leader.LeaderTargets(arm.ROBOT, None)
+        pose = sample(0, 0)
+        with patch.object(source, "read_pose", return_value=pose):
+            initial = source(0)
+            self.assertEqual(set(source.manual.ranges), set(arm.ROBOT.index))
+            angles = {
+                "shoulder_pan": 22,
+                "shoulder_lift": 60,
+                "elbow_flex": 50,
+                "wrist_flex": 24,
+            }
+            source.manual.update("", angles=angles)
+            moved = source(1)
+            for name, angle in angles.items():
+                self.assertAlmostEqual(moved[name + ".pos"], angle)
+            pose.update(sample(10, 0))
+            self.assertAlmostEqual(source(2)["wrist_flex.pos"], 34)
+            source.manual.update("", angles={"shoulder_pan": 10})
+            source.manual.update("0")
+            pose.update(sample(0, 0))
+            self.assertEqual(source(3), initial)
+
+    def test_drag_obeys_stops(self):
+        source = leader.LeaderTargets(arm.ROBOT, None)
+        with patch.object(source, "read_pose", return_value=sample(0, 0)):
+            source.manual.update(
+                "",
+                angles={"wrist_flex": 80, "wrist_deviation": 30, "shoulder_pan": 200},
+            )
+            result = source(0)
+            self.assertEqual(result["shoulder_pan.pos"], 144)
+            self.assertLess(result["wrist_deviation.pos"], 30)
+            self.assertEqual(result, arm.limit_targets(result))
 
     def test_tap_and_lost_release(self):
         self.axes.update("e")
@@ -57,6 +92,9 @@ class ManualTest(unittest.TestCase):
         self.assertLess(self.axes.values()["thumb"], 0)
 
     def test_invalid_inputs(self):
+        for angles in ([], {"bogus": 0}, {"thumb": True}, {"pair": float("nan")}):
+            with self.assertRaises((TypeError, ValueError)):
+                self.axes.update("", angles=angles)
         for invalid in ("x", None, ["q"]):
             with self.assertRaises(ValueError):
                 self.axes.update(invalid)

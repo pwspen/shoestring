@@ -31,7 +31,7 @@ Pipes: the child writes snapshots as JSON lines on stdout (at most 20 a second).
 It gets its starting settings in the `ROBOT_SETTINGS` environment variable and
 changes as JSON lines on stdin, read in the background so the loop never waits
 on them. For SO-101 simulation, `axes` messages on that pipe carry held
-dashboard keys or individual terminal presses (`pulse`). The child owns
+dashboard keys, slider angles or individual terminal presses (`pulse`). The child owns
 the [trims](robots/leader.md#keyboard-trims) for one run. Its prints go to stderr, and any stdout line that isn't a snapshot is
 shown as output too. The supervisor echoes both to the terminal.
 

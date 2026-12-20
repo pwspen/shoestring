@@ -74,11 +74,13 @@ def trim_rates(goal: dict[str, float]) -> dict[str, float]:
     """No-load degrees/s at the current command, including spring take-up."""
     speed = ARM.motors["sts3215"].speed
     pitch, side = (math.radians(goal[name + ".pos"]) for name in WRIST)
-    roll = ROBOT.joints[ROBOT.index["forearm_roll"]]
     rates = {
-        "forearm_roll": math.degrees(roll.actuator.speed),
-        "wrist_deviation": math.degrees(speed / max(abs(wrist_map(pitch, side)[:, 1]))),
+        name: math.degrees(ROBOT.joints[ROBOT.index[name]].actuator.speed)
+        for name in ("shoulder_pan", "shoulder_lift", "elbow_flex", "forearm_roll")
     }
+    ratios = np.max(abs(wrist_map(pitch, side)), axis=0)
+    for name, ratio in zip(WRIST, ratios, strict=True):
+        rates[name] = math.degrees(speed / ratio)
     q = np.radians([goal[name + ".pos"] for name in grasp.PORTS])
     compliance = tripod.compliance(ARM)
     # Differentiate the same drum command the hand servos follow.

@@ -450,3 +450,29 @@ Check threads and available depth before fitting screws. Do not force them.
    taller part and 1.25 mm on the shorter part (5.4 mm total).
    If the encoder reports weak field after centring, power down and try
    the shorter part only if it still clears. Never stack the brackets.
+
+## Bounded three-phase current check
+
+This experiment follows the fixed-vector check. It uses the candidate
+direction, pole count and offset from this bench's hand-turn capture.
+Changing the motor, phase order, magnet or encoder mounting invalidates
+that estimate. Keep the output bare and the motor secured. See the
+[updater](../src/robot/xdrive.md#software-dfu-on-the-paired-unloaded-bench)
+for phase isolation and the specific supervised software transitions.
+
+A disabled rehearsal exercises both signs with synthetic feedback.
+Verify six timer outputs, sampling, encoder status and gate-off before
+requesting power. Check the phase voltages and clear the area before
+each separately authorized test. Keep the fused current-limited 24 V
+supply and independent cutoff in reach. A request can move the motor.
+Never queue commands or automatically retry. Stop on a fault or
+inconclusive result.
+
+SimpleFOC computes d and q currents from the two shunts and rotor angle.
+The phase voltage differences determine the widths of three complementary
+one-shots per frame. The timer supplies dead time and stops at each frame.
+A stationary low-side interval lets the current decay before shutdown.
+The signed q target is a sampled current setpoint. Pulse peaks can exceed
+it. Compare measured current, motion, timing and shutdown independently
+for each sign. These tests cannot certify sustained operation, torque
+calibration or safe operation with a lever attached.

@@ -12,7 +12,14 @@ from robot import xdrive as x
 
 
 def firmware(
-    offsets=False, pulse=False, extra=b"", *, pwm=False, align=False, polarity=False
+    offsets=False,
+    pulse=False,
+    extra=b"",
+    *,
+    pwm=False,
+    align=False,
+    polarity=False,
+    foc=False,
 ):
     mode = (
         b"pwm" if pwm else b"pulse" if pulse else b"offsets" if offsets else b"timing"
@@ -21,6 +28,8 @@ def firmware(
         mode = b"align"
     if polarity:
         mode = b"polarity"
+    if foc:
+        mode = b"foc"
     raw = (
         struct.pack("<II", 0x20020000, 0x08000081)
         + x.MARKER
@@ -38,6 +47,9 @@ def firmware(
     if polarity:
         raw += b"CHECK POLARITY GATE OFF\0ONE POLARITY A TO BC UNLOADED SECURED\0"
         raw += b"POLARITY next=\0POLARITY_ZERO\0POLARITY_MOTION\0"
+    if foc:
+        raw += b"CHECK FOC GATE OFF\0ONE FOC POSITIVE UNLOADED SECURED\0"
+        raw += b"ONE FOC NEGATIVE UNLOADED SECURED\0FOC next=\0FOC_ZERO\0FOC_MOTION\0"
     raw += extra
     data = raw.ljust(35000, b"\xff") + bytes.fromhex("ffff11df8304000155464410")
     return data + struct.pack("<I", zlib.crc32(data) ^ 0xFFFFFFFF)
@@ -205,11 +217,38 @@ class XDriveTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Bootstrap"):
             x.update(self.board, self.image, True, False, self.expected, polarity=True)
 
+    def test_foc_image_requires_both_signs_and_explicit_selection(self):
+        blob = firmware(foc=True)
+        self.assertEqual(x.validate(blob, foc=True), b"foc")
+        with self.assertRaises(ValueError):
+            x.validate(blob)
+        for other in ("polarity", "align", "pwm", "pulse", "offsets"):
+            flag = {other: True}
+            with self.assertRaises(ValueError):
+                x.validate(blob, **flag)
+            with self.assertRaises(ValueError):
+                x.validate(blob, foc=True, **flag)
+            with self.assertRaises(ValueError):
+                x.validate(firmware(foc=True, **flag), foc=True)
+        for sign in (b"POSITIVE", b"NEGATIVE"):
+            token = b"ONE FOC " + sign + b" UNLOADED SECURED"
+            with self.assertRaises(ValueError):
+                x.validate(firmware(extra=token))
+            partial = blob[:-4].replace(token, b"_" * len(token))
+            with self.assertRaisesRegex(ValueError, "capability"):
+                x.validate(
+                    partial + struct.pack("<I", zlib.crc32(partial) ^ 0xFFFFFFFF),
+                    foc=True,
+                )
+        self.image.write_bytes(blob)
+        with self.assertRaisesRegex(ValueError, "Bootstrap"):
+            x.update(self.board, self.image, True, False, self.expected, foc=True)
+
     def test_powered_image_handshakes_do_not_arm(self):
         self.enterContext(patch.object(x, "serial_port"))
         self.enterContext(patch.object(x.select, "select", return_value=([91], [], [])))
         write = self.enterContext(patch.object(os, "write"))
-        for kind in (b"pulse", b"pwm", b"align", b"polarity"):
+        for kind in (b"pulse", b"pwm", b"align", b"polarity", b"foc"):
             lines = [
                 x.MARKER + kind + b"\n",
                 b"GATE_OFF frame=0xAC7018 status=OK deg=242.49\n",

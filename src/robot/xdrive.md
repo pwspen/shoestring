@@ -94,7 +94,7 @@ phase order and encoder mounting together with any reported zero.
 
 ## Software DFU on the paired unloaded bench
 
-Only for a reviewed transition between the hand-turn and polarity builds
+Only for a reviewed transition from hand-turn to polarity or from polarity to the bounded FOC build
 on the verified Mini V1.0, the secured bare motor can stay connected
 during a supervised software update. Require a stable supply, cutoff,
 fresh gate-off reports, known previous full flash and verified image.
@@ -116,3 +116,11 @@ and the matching package instructions before any test. The disabled
 rehearsal and the single live request are separate operations. A new
 firmware boot clears rehearsal results. Treat missing or inconclusive
 data as unverified. The test never writes an electrical offset.
+
+## Three-phase current check
+
+Select the separate `foc.bin` with `--foc`. Use the matching package for
+this particular motor, encoder mounting and phase order. This image uses
+the hand-turn estimate in RAM during the test. The [bench procedure](../../hardware/xdrive.md#bounded-three-phase-current-check)
+requires a gate-off rehearsal before any powered check and separate
+authorization for each direction. The updater only requests software DFU.

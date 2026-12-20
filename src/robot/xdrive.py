@@ -49,6 +49,14 @@ CAPABILITIES = {
         b"ONE PULSE A TO B",
         b"ONE PULSE A TO C",
     ),
+    b"foc": (
+        b"CHECK FOC GATE OFF",
+        b"ONE FOC POSITIVE UNLOADED SECURED",
+        b"ONE FOC NEGATIVE UNLOADED SECURED",
+        b"FOC next=",
+        b"FOC_ZERO",
+        b"FOC_MOTION",
+    ),
     b"polarity": (
         b"CHECK POLARITY GATE OFF",
         b"ONE POLARITY A TO BC UNLOADED SECURED",
@@ -73,7 +81,14 @@ CAPABILITIES = {
 
 
 def validate(
-    blob, offsets=False, *, pulse=False, pwm=False, align=False, polarity=False
+    blob,
+    offsets=False,
+    *,
+    pulse=False,
+    pwm=False,
+    align=False,
+    polarity=False,
+    foc=False,
 ):
     """Match the requested bench image. Checksum detects damage, not origin."""
     raw, suffix = blob[:-16], blob[-16:]
@@ -101,6 +116,7 @@ def validate(
             (b"pwm", pwm),
             (b"align", align),
             (b"polarity", polarity),
+            (b"foc", foc),
         )
         if enabled
     ]
@@ -398,9 +414,12 @@ def update(
     pwm=False,
     align=False,
     polarity=False,
+    foc=False,
 ):
     blob = path.read_bytes()
-    kind = validate(blob, offsets, pulse=pulse, pwm=pwm, align=align, polarity=polarity)
+    kind = validate(
+        blob, offsets, pulse=pulse, pwm=pwm, align=align, polarity=polarity, foc=foc
+    )
     require(not manual or kind == b"timing", "Bootstrap with the timing image")
     tool = tool_path()
     print("Selected", kind.decode(), digest(blob), flush=True)
@@ -458,6 +477,11 @@ def main():
         action="store_true",
         help="select the fixed-vector polarity test image",
     )
+    capability.add_argument(
+        "--foc",
+        action="store_true",
+        help="select the bounded three-phase current test image",
+    )
     install.add_argument(
         "--from-sha256", help="known SHA256 of the full installed 1 MiB"
     )
@@ -480,6 +504,7 @@ def main():
                 pwm=args.pwm,
                 align=args.align,
                 polarity=args.polarity,
+                foc=args.foc,
             )
     except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
         parser.exit(1, f"XDrive update stopped. {exc}\n")

@@ -5,6 +5,9 @@
 It is the default simulated hand. The [wrist comparison](wide-wrist.md)
 retains the rotor tool and the manufacturing BOM retains the two-finger claw.
 
+The [isolated finger fixture](finger-fixture.md) studies actual springs,
+seats, stops and cord routing separately from this installed hand.
+
 Run `mise run hand` to print the estimates and generate `build/hand/`.
 Inspect `fist.glb`, `pinch.glb`, `open.glb` and `wrap.glb` in metres. Run `hand.json`
 in an empty SolidCraft document for the solids and eight hinge axes.

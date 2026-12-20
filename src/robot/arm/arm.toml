@@ -774,3 +774,18 @@ wheel_lip = 0.0005 # above pitch circle
 axle = 0.004 # sliding pin diameter, trial
 seam = 0.00005 # avoid a tangent boolean on the split fingertip cheek
 relief = [0.022,0.016] # wrist cap lightening circles, radius to centre and diameter
+
+[finger_trial] # Isolated thumb fixture, trial dimensions in metres
+mean = 0.009
+single = [0.00114, 0.00120]
+paired = [0.00086, 0.00094]
+bay = 0.0075 # per spring
+boss = 0.0031 # radius
+cheek = 0.009 # radius
+lane = 0.0028 # cord channel width
+guide = [0.0132, 0.0045] # reverse saddle centre from joint
+post = 0.0024 # radius of saddle and collar supports
+stop = 0.0073 # pitch radius
+dowel = 0.0018 # stop pin diameter
+cap = 0.0012 # axial head and push-on collar
+anchor = 0.005 # stopper knot counterbore diameter

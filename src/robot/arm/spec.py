@@ -661,6 +661,23 @@ class Compact:
 
 
 @dataclass(frozen=True)
+class FingerTrial:
+    mean: float
+    single: tuple[float, float]
+    paired: tuple[float, float]
+    bay: float
+    boss: float
+    cheek: float
+    lane: float
+    guide: tuple[float, float]
+    post: float
+    stop: float
+    dowel: float
+    cap: float
+    anchor: float
+
+
+@dataclass(frozen=True)
 class Fingers:
     splay_guide: float
     curl_range: tuple[float, float]
@@ -861,6 +878,7 @@ class Split:
 class Arm:
     split: Split
     capstan: Capstan
+    finger_trial: FingerTrial
     fingers: Fingers
     compact: Compact
     lift_study: LiftStudy

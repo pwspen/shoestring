@@ -10,6 +10,7 @@ from scipy.optimize import minimize
 
 from robot.arm import bowden, cad, fingers, grasp, mesh, spec, tripod, wide_wrist
 from robot.arm.bank.detail import strand
+from robot.arm.finger import study as finger_study
 
 
 def wrap(arm):
@@ -223,4 +224,7 @@ def write(arm, folder):
 
 
 if __name__ == "__main__":
-    print(json.dumps(write(spec.load(), Path("build/hand")), indent=2))
+    output = Path("build/hand")
+    results = write(spec.load(), output)
+    results["fixture"] = finger_study.write(spec.active(), output / "finger")
+    print(json.dumps(results, indent=2))

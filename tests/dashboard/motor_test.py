@@ -206,6 +206,47 @@ class MotorTest(unittest.TestCase):
         self.assertNotIn("trace", next(events))
         port.write.assert_not_called()
 
+    def test_servo7_sustained_limit_and_response_block(self):
+        prefix = SERVO4.replace(b"SERVO4", b"SERVO7").split(b" OK")[0]
+        idle = prefix + b" 0 0 0 0 158 0 0 0 0 0 OK"
+        self.m.samples.append(motor.Sample.parse(idle))
+        command = {k: v for k, v in ADJUSTABLE.items() if k not in motor.MOTION_PID}
+        command.update(response=500, observer=10, b0=14600, sustain=100)
+        self.request("test")
+        self.m.port.write.assert_called_with(b"!\nTEST SERVO7 30000\n")
+        self.request("start", settings=command, stream=True)
+        self.m.port.write.assert_called_with(
+            b"!\nRUN SERVO7 30000 1 250 200 1000 5100 0 550 1150 480 210 180 90000 7500 500 10 14600 100\n"
+        )
+        for value in (201, 0, True):
+            with self.assertRaises(ValueError):
+                motor.settings(command | {"sustain": value}, 7)
+        with self.assertRaises(ValueError):
+            motor.settings(command, 6)
+        fault = (
+            prefix.replace(b"30000 0", b"30000 5")
+            + b" 0 -55 22 0 129 2 0 -350 -28 191 Q_RESPONSE"
+        )
+        s = motor.Sample.parse(fault)
+        self.assertEqual(
+            (
+                s.predicted_q_ma,
+                s.residual_rms_ma,
+                s.block_request_ma,
+                s.block_q_ma,
+                s.block_rail_ticks,
+            ),
+            (-55, 22, -350, -28, 191),
+        )
+        for bad in (
+            fault.replace(b"191 ", b"201 "),
+            fault.replace(b"129 2", b"129 64"),
+            fault.replace(b"-55 ", b""),
+            idle.replace(b"158 ", b"1050 "),
+        ):
+            with self.assertRaises(ValueError):
+                motor.Sample.parse(bad)
+
     def test_servo6_motion_requires_gain_and_separate_wire_format(self):
         report = SERVO4.replace(b"SERVO4", b"SERVO6").replace(b"0 OK", b"0 -324 OK")
         sample = motor.Sample.parse(report)

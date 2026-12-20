@@ -20,6 +20,14 @@ def validate(data):
         for name, (low, high) in LADRC_BOUNDS.items():
             value = fields.pop(name, None)
             require(type(value) is int and low <= value <= high, f"Invalid {name}")
+    if "sustain" in fields:
+        hold = fields.pop("sustain")
+        require(
+            type(hold) is int
+            and type(fields.get("ma")) is int
+            and 1 <= hold <= fields["ma"],
+            "Invalid sustained current",
+        )
     idle = fields.pop("idle_ma", None)
     require(
         idle is None

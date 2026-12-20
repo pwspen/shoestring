@@ -1,4 +1,10 @@
-import { currentTrip, historyPoint, motorChart } from "./motor-chart.js";
+import {
+	constraints,
+	currentTrip,
+	historyPoint,
+	motorChart,
+	responseBlock,
+} from "./motor-chart.js";
 import { sharedSettings } from "./motor-settings.js";
 import { stopRecorder } from "./motor-trace.js";
 
@@ -24,7 +30,8 @@ const hold = el("hold");
 const recorder = stopRecorder();
 const modes = [...document.querySelectorAll("[data-mode]")];
 const motionPid = ["vp", "vi", "vd", "pp"];
-let ladrc = true;
+let ladrc = true,
+	governed = true;
 const goals = [100, 0.25, 1];
 let loading = true;
 let mode = 1,
@@ -34,7 +41,7 @@ let mode = 1,
 	watchdog,
 	last,
 	historyRows = [];
-let velocityCommand,
+let runCommand,
 	holdWarning = "",
 	previousRun,
 	heldBy = null,
@@ -80,6 +87,14 @@ function update() {
 	el("hold-label").textContent = held ? "Release to stop" : "Hold to run";
 	el("stop").disabled = !token || state === "fault";
 	const physical = state === "drive" || state === "stopping";
+	el("envelope").hidden = last?.version !== 7;
+	if (!el("envelope").hidden) {
+		el("envelope").textContent =
+			`Excess I²t · ${(last.exposure_permille / 10).toFixed(1)}%` +
+			(physical
+				? `   ·   q headroom ${last.headroom_mv} mV   ·   ${constraints(last.constraints)}`
+				: "");
+	}
 	el("disturbance").hidden = !ladrc || state !== "drive" || !mode;
 	if (!el("disturbance").hidden)
 		el("disturbance").textContent =
@@ -179,6 +194,8 @@ function showFault(sample) {
 	} else if (decay)
 		el("trip-name").textContent = `DECAY · ${sum} mA combined at shutdown`;
 	el("snapshot").open = true;
+	el("trip-window").textContent = responseBlock(sample);
+	el("trip-window").hidden = !el("trip-window").textContent;
 	el("trip-target").textContent = `${sample.target} mA`;
 	el("trip-q").textContent = `${sample.q} mA`;
 	el("q-error").textContent = `${error > 0 ? "+" : ""}${error} mA`;
@@ -190,7 +207,10 @@ function showFault(sample) {
 let adjustable = true;
 const percentVoltages = new Set();
 function selectFirmware({ version, recorder: recording }) {
-	ladrc = version === 6;
+	ladrc = version >= 6;
+	governed = version === 7;
+	for (const group of document.querySelectorAll("[data-v7]"))
+		group.hidden = !governed;
 	adjustable = version >= 3;
 	el("threshold-label").textContent =
 		version >= 5 ? "Warnings · mA" : "Tolerance · mA";
@@ -370,6 +390,14 @@ function motionReady() {
 	);
 }
 function motionFields() {
+	el("sustained-limit").hidden =
+		el("sustain-help").hidden =
+		el("sustain").disabled =
+			!governed;
+	el("sustain").max = el("ma").value;
+	if (+el("sustain").value > +el("ma").value && el("ma").validity.valid)
+		el("sustain").value = el("ma").value;
+	showBounds("sustain");
 	const active = ladrc && mode !== 0;
 	el("gain-title").textContent = active
 		? "Mechanical LADRC · current PI"
@@ -481,6 +509,7 @@ percentSlider("ma", maxCurrent);
 limits();
 const scales = {
 	ma: 1,
+	sustain: 1,
 	mrpm: 1000,
 	mv: 1000,
 	cp: 1000,
@@ -512,6 +541,7 @@ function config() {
 		ms: 0,
 		goal: Math.round(+el("target").value * (mode ? 1000 : 1)),
 	};
+	if (!governed) delete values.sustain;
 	if (mode === 1) values.mrpm = Math.round(+el("mrpm").max * 1000);
 	if (mode !== 2) values.travel = 10000;
 	if (mode !== 1) values.accel = 5968;
@@ -632,11 +662,11 @@ function consume(samples, notice) {
 			// Tracking and decay retain the current from the failing cycle.
 			// Reconnecting to a latch cannot recover the run's time history.
 			if (currentTrip(s) && last && dt > 0 && dt <= 10 && last.run === s.run)
-				historyRows.push(historyPoint(s, last));
+				historyRows.push(historyPoint(s, last, runCommand));
 			last = s;
 			break;
 		}
-		historyRows.push(historyPoint(s, last, velocityCommand));
+		historyRows.push(historyPoint(s, last, runCommand));
 		last = s;
 		if (
 			(pending && s.state === "idle" && s.run !== previousRun) ||
@@ -749,7 +779,7 @@ el("connect").onclick = async () => {
 				if (data.token) {
 					holdWarning = "";
 					token = data.token;
-					velocityCommand = null;
+					runCommand = null;
 					historyRows = [];
 					recorder.clear();
 					el("connect").blur();
@@ -807,10 +837,8 @@ function run(source) {
 	plot.resume();
 	heldBy = source;
 	const settings = config();
-	velocityCommand =
-		settings.mode === 1 && adjustable
-			? { goal: settings.goal, accel: settings.accel }
-			: null;
+	runCommand =
+		adjustable && (settings.mode === 1 || governed) ? { ...settings } : null;
 	begin("start", { settings });
 }
 function stop() {

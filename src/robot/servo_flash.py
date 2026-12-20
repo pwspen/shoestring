@@ -1,4 +1,4 @@
-"""Build and install SERVO6 on the paired, stationary XDrive."""
+"""Build and install SERVO7 on the paired, stationary XDrive."""
 
 import argparse
 import fcntl
@@ -15,7 +15,7 @@ from robot import servo_build, xdrive
 from robot.servo_report import Sample
 from robot.xdrive import require
 
-RETAINED = {"TRACK_Q", "TRACK_D", "TRACK_DQ", "DECAY", "Q_RESPONSE", "Q_EXCESS"}
+RETAINED = {"TRACK_Q", "TRACK_D", "TRACK_DQ", "DECAY", "I2T", "Q_RESPONSE", "Q_EXCESS"}
 
 
 def reports(fd, log):
@@ -45,7 +45,9 @@ def reports(fd, log):
                 recorder = True
             elif line.startswith(b"SERVO"):
                 sample = Sample.parse(line)
-                require(sample.version in (4, 5, 6), "Expected SERVO4 through SERVO6")
+                require(
+                    sample.version in (4, 5, 6, 7), "Expected SERVO4 through SERVO7"
+                )
                 # Opening CDC can split the first report across the flush.
                 if not off and sample.state in ("idle", "fault"):
                     require(not started and halt is None, "Missing gate-off marker")
@@ -177,11 +179,11 @@ def install(image=None, *, last=False):
         blob = servo_build.build() if image is None else image.read_bytes()
         xdrive.validate(blob, servo=True)
         version = next(
-            (n for n in (6, 5, 4) if f"TEST SERVO{n} ".encode() in blob), None
+            (n for n in (7, 6, 5, 4) if f"TEST SERVO{n} ".encode() in blob), None
         )
         require(
             version is not None and (b"TRACE4 READY" in blob) == (version == 4),
-            "Expected SERVO4 recorder, SERVO5 or SERVO6",
+            "Expected SERVO4 recorder, SERVO5, SERVO6 or SERVO7",
         )
         if last:
             require(

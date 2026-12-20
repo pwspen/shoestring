@@ -53,6 +53,7 @@ VERSIONS = {
     4: SERVO4_BOUNDS,
     5: SERVO4_BOUNDS,
     6: SERVO6_BOUNDS,
+    7: {**SERVO6_BOUNDS, "sustain": (1, 7000)},
 }
 
 
@@ -68,7 +69,11 @@ def settings(values, version=2):
         require(
             type(v) is int and low <= v <= high, f"Outside allowed range for {name}"
         )
-    if version == 6:
+    if version == 7:
+        require(
+            values["sustain"] <= values["ma"], "Sustained current exceeds peak limit"
+        )
+    if version >= 6:
         if values["mode"]:
             require(values["b0"] >= 10, "Enter acceleration per amp for LADRC")
             minimum = 1858 if values["mode"] == 2 else 1246
@@ -209,7 +214,7 @@ class Motor:
         pending = b""
         try:
             while True:
-                pending += port.read_until(size=200)
+                pending += port.read_until(size=256)
                 now = time.monotonic()
                 with self.lock:
                     if self.port is not port:
@@ -219,7 +224,7 @@ class Motor:
                         now - self.received < (0.25 if self.samples else 1.2),
                         "Missing servo telemetry. Check firmware and USB.",
                     )
-                    require(len(pending) <= 200, "Oversized USB report")
+                    require(len(pending) <= 256, "Oversized USB report")
                     if not pending.endswith(b"\n"):
                         continue
                     line, pending = pending, b""
@@ -244,7 +249,14 @@ class Motor:
                             "Older servo firmware. Install SERVO3 before connecting."
                         )
                     if not line.startswith(
-                        (b"SERVO2 ", b"SERVO3 ", b"SERVO4 ", b"SERVO5 ", b"SERVO6 ")
+                        (
+                            b"SERVO2 ",
+                            b"SERVO3 ",
+                            b"SERVO4 ",
+                            b"SERVO5 ",
+                            b"SERVO6 ",
+                            b"SERVO7 ",
+                        )
                     ):
                         continue
                     sample = Sample.parse(line)

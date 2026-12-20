@@ -1,4 +1,4 @@
-"""Build the checkout's SERVO6 firmware without opening any device."""
+"""Build the checkout's SERVO7 firmware without opening any device."""
 
 import os
 import shutil
@@ -23,15 +23,15 @@ def build(*, host_checks=False):
         tmp = Path(folder)
         shutil.copyfile(PROJECT / "platformio.ini", tmp / "platformio.ini")
         try:
-            with ZipFile(PROJECT / "servo6-source.zip") as release:
+            with ZipFile(PROJECT / "servo7-source.zip") as release:
                 for item in release.infolist():
                     if item.filename.startswith("src/") or (
                         host_checks and item.filename.startswith("check/")
                     ):
                         release.extract(item, tmp)
         except BadZipFile as exc:
-            raise ValueError("Damaged SERVO6 source package") from exc
-        xdrive.require((tmp / "src/main.cpp").is_file(), "Missing SERVO6 source")
+            raise ValueError("Damaged SERVO7 source package") from exc
+        xdrive.require((tmp / "src/main.cpp").is_file(), "Missing SERVO7 source")
         env = {
             key: value
             for key, value in os.environ.items()
@@ -42,7 +42,7 @@ def build(*, host_checks=False):
             p for p in os.get_exec_path() if os.access(p, os.X_OK)
         )
         env["PLATFORMIO_BUILD_CACHE_DIR"] = str(OUTPUT.parent / "cache")
-        print(f"Building SERVO6 from {PROJECT}", flush=True)
+        print(f"Building SERVO7 from {PROJECT}", flush=True)
         subprocess.run(
             [
                 "uv",
@@ -71,8 +71,8 @@ def build(*, host_checks=False):
         blob = image.read_bytes()
         xdrive.validate(blob, servo=True)
         xdrive.require(
-            b"TEST SERVO6 " in blob and b"TRACE4 READY" not in blob,
-            "Expected SERVO6 from the checkout",
+            b"TEST SERVO7 " in blob and b"TRACE4 READY" not in blob,
+            "Expected SERVO7 from the checkout",
         )
         image.replace(OUTPUT)
     print(f"Built {OUTPUT} SHA256 {xdrive.digest(blob)}", flush=True)

@@ -207,6 +207,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <select id="window" aria-label="Time window"><option value="3">Last 3 s</option><option value="10" selected>Last 10 s</option><option value="30">Last 30 s</option></select></div>
 <div id="notice" role="status">Connect server USB to read the controller. Connecting sends no motion command.</div>
 <p id="log-warning" role="status" style="color:#a52a31"></p>
+<p id="envelope" hidden></p>
 <div id="warning" hidden role="status"></div>
 <details id="snapshot" hidden>
 <summary id="trip-name"></summary>
@@ -221,6 +222,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div><dt>PI saturation</dt><dd id="trip-clipped"></dd></div>
 <div><dt>Gate check</dt><dd id="trip-gate"></dd></div>
 </dl>
+<small id="trip-window" hidden></small>
 <small id="trip-axis"></small>
 <small id="trip-rule"></small>
 <small>Use the cutoff and inspect before resetting.</small>
@@ -277,6 +279,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <details><summary><span>Stops</span>Current and voltage</summary>
 <dl>
 <div data-legacy><dt>TRACK_Q · TRACK_D · TRACK_DQ</dt><dd><span id="tracking-rule">Absolute q error above 160 mA or absolute d current above 180 mA</span> for 200 consecutive cycles (10 ms), including during stopping. Both must be within tolerance to reset the timer. Stop inherits the count and caps tolerances at 160 mA q and 180 mA d.</dd></div>
+<div data-v7 hidden><dt>I2T</dt><dd>Excess measured d² + q² above sustained current squared reached 1 A²s. This estimate survives runs, recovers only at idle and resets at power loss. Inspect and let the motor cool before resetting.</dd></div>
 <div data-v5 hidden><dt>Q_RESPONSE</dt><dd>With at least 250 mA requested in one direction for 10 ms, mean q in that direction is below 25% of mean demand. Evaluated in consecutive 10 ms blocks.</dd></div>
 <div data-v5 hidden><dt>Q_EXCESS</dt><dd>Measured q exceeds the request in its direction by more than 250 mA or exceeds 250 mA in the opposite direction for 10 ms continuously. At zero demand either direction counts.</dd></div>
 <div data-v5 hidden><dt>TRACK_D</dt><dd>Absolute filtered d current exceeds 250 mA continuously for 10 ms, regardless of q error.</dd></div>
@@ -391,6 +394,11 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <label>q<input aria-label="q tolerance in mA" id="qe" type="number" required min="1" max="250" value="160"></label>
 <label>d<input aria-label="d tolerance in mA" id="de" type="number" required min="1" max="250" value="180"></label>
 </div>
+<div id="sustained-limit" class="thresholds">
+<h3>Sustained · mA</h3>
+<label>Hold<input id="sustain" required type="number" min="1" max="200" value="100"></label>
+</div>
+<small id="sustain-help">Ceiling for blocked motion and baseline for excess I²t. Confirm this value for your motor. No winding temperature sensor.</small>
 <div id="gains">
 <h3 id="gain-title">Mechanical LADRC · current PI</h3>
 <div class="gain-grid">

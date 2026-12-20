@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+	constraints,
 	historyPoint,
 	plotSeries,
+	responseBlock,
 } from "../../src/robot/dashboard/motor-chart.js";
 
 function sample(i, speed, state = "drive") {
@@ -165,4 +167,45 @@ test("tracking and decay retain the final current error", () => {
 			Array(5).fill(null),
 		);
 	}
+});
+
+test("SERVO7 uses the actual paused ramp and keeps model values separate", () => {
+	const prev = { ...sample(1, 100), version: 7, reference_mrpm: 110 };
+	const now = {
+		...sample(2, 100),
+		version: 7,
+		reference_mrpm: 110,
+		predicted_q_ma: 103,
+		residual_rms_ma: 15,
+		headroom_mv: 3,
+		disturbance_mrad_s2: -14600,
+	};
+	const row = historyPoint(now, prev, {
+		mode: 1,
+		b0: 14600,
+		accel: 10000,
+		goal: 6000,
+	});
+	assert.equal(row.accelError, 0);
+	assert.equal(row.torque, -0.1);
+	assert.equal(row.prediction, 103);
+	assert.equal(row.residual, 15);
+	assert.equal(row.headroom, 3);
+	assert.equal(historyPoint(now, prev, { mode: 0, b0: 0 }).torque, undefined);
+	assert.equal(
+		historyPoint({ ...now, state: "idle" }, prev).prediction,
+		undefined,
+	);
+	assert.equal(constraints(6), "q voltage limit · Blocked hold");
+	assert.equal(responseBlock(now), "");
+	const trip = {
+		...now,
+		state: "fault",
+		fault: "Q_RESPONSE",
+		block_request_ma: -400,
+		block_q_ma: -20,
+		block_rail_ticks: 192,
+	};
+	assert.match(responseBlock(trip), /-20 mA vs -400 mA.*192\/200/);
+	assert.equal(historyPoint({ ...trip, fault: "I2T" }, prev).q, 120);
 });

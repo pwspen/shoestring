@@ -24,6 +24,26 @@ function reading(value, unit) {
 		: `${value.toFixed(2)} ${unit}`;
 }
 
+export function constraints(flags) {
+	const names = [
+		"Current limit",
+		"q voltage limit",
+		"Blocked hold",
+		"I²t derating",
+		"Speed limit",
+		"Current slew",
+	];
+	return (
+		names.filter((_, bit) => flags & (1 << bit)).join(" · ") ||
+		"No active constraint"
+	);
+}
+
+export function responseBlock(s) {
+	if (s?.version !== 7 || s.fault !== "Q_RESPONSE") return "";
+	return `10 ms trip window · mean q ${s.block_q_ma} mA vs ${s.block_request_ma} mA requested · q voltage at limit for ${s.block_rail_ticks}/200 cycles`;
+}
+
 export function currentTrip(sample) {
 	return (
 		sample.state === "fault" &&
@@ -34,6 +54,7 @@ export function currentTrip(sample) {
 			"DECAY",
 			"Q_RESPONSE",
 			"Q_EXCESS",
+			"I2T",
 		].includes(sample.fault)
 	);
 }
@@ -54,6 +75,14 @@ export function historyPoint(sample, previous, command) {
 	if (!["drive", "stopping"].includes(p.state) && !currentTrip(p)) {
 		p.q = p.target = null;
 	}
+	if (p.version === 7 && p.q != null) {
+		p.measured = p.q;
+		p.prediction = p.predicted_q_ma;
+		p.residual = p.residual_rms_ma;
+		p.headroom = p.headroom_mv;
+		if (p.state === "drive" && command?.b0 > 0)
+			p.torque = p.disturbance_mrad_s2 / (10 * command.b0);
+	}
 	p.error = p.q == null ? null : p.target - p.q;
 	p.low = p.q == null ? null : -p.qe;
 	p.high = p.q == null ? null : p.qe;
@@ -62,6 +91,13 @@ export function historyPoint(sample, previous, command) {
 	if (!dt || dt > maxInterval) return p;
 	p.accel = ((p.speed - previous.speed) * degreesPerSecond) / dt;
 	if (p.state !== "drive" || !command) return p;
+	if (p.version === 7) {
+		if (command.mode === 1 && previous.state === "drive")
+			p.accelError =
+				((p.reference_mrpm - previous.reference_mrpm) * degreesPerSecond) / dt -
+				p.accel;
+		return p;
+	}
 	// Bound the ramp start by the last offset and first drive reports.
 	// The controller does not echo its internal ramp or its start tick.
 	if (previous.state === "offsets") {
@@ -159,6 +195,10 @@ export function motorChart(chart, review) {
 		{ floor: 6, keys: ["accelError"] },
 		{ floor: 250, keys: ["target", "q"], refs: [dashed] },
 		{ floor: 50, keys: ["low", "high", "error"], refs: [bound, bound] },
+		{ floor: 100, keys: ["prediction", "measured"], refs: [dashed] },
+		{ floor: 10, keys: ["residual"] },
+		{ floor: 100, keys: ["headroom"] },
+		{ floor: 0.01, keys: ["torque"] },
 	];
 	// Two consecutive runs may meet in one pixel. Leave a visible break
 	// instead of drawing a vertical jump when the relative position resets.
@@ -294,6 +334,27 @@ export function motorChart(chart, review) {
 		show("target", "target");
 		show("error", "error");
 		show("limit", "high");
+		if (series.prediction) {
+			for (const key of [
+				"prediction",
+				"measured",
+				"residual",
+				"headroom",
+				"torque",
+			])
+				show(key, key, key === "torque" ? 4 : 0);
+			el("constraint-label").textContent =
+				sample?.q == null ? "" : constraints(sample.constraints);
+			el("model-note").textContent =
+				sample?.version === 7
+					? [
+							`Excess I²t · ${(sample.exposure_permille / 10).toFixed(1)}%`,
+							responseBlock(sample),
+						]
+							.filter(Boolean)
+							.join(" · ")
+					: "—";
+		}
 		const input = el("idle-ma");
 		const idle =
 			input.validity.valid && input.value !== "" ? input.valueAsNumber : null;
@@ -347,11 +408,16 @@ export function motorChart(chart, review) {
 		time.splice(0, start);
 		displayed = points.slice(start);
 		series = {};
-		for (const { keys } of traces) {
+		const model = rows.at(-1).version === 7;
+		for (const row of chart.querySelectorAll("[data-model]"))
+			row.hidden = !model;
+		const visible = model ? traces : traces.slice(0, 6);
+		while (plots.length > visible.length) plots.pop().destroy();
+		for (const { keys } of visible) {
 			for (const key of keys)
 				series[key] = plotSeries(points, key, averageMs, start);
 		}
-		traces.forEach(({ keys }, i) => {
+		visible.forEach(({ keys }, i) => {
 			const data = [time, ...keys.map((k) => series[k].values)];
 			const primary = keys.at(-1);
 			if (averaged.has(primary)) {

@@ -31,6 +31,15 @@ class Sample:
     de: int = 180
     bridge_ma: int | None = None
     disturbance_mrad_s2: int | None = None
+    predicted_q_ma: int | None = None
+    residual_rms_ma: int | None = None
+    headroom_mv: int | None = None
+    exposure_permille: int | None = None
+    constraints: int | None = None
+    reference_mrpm: int | None = None
+    block_request_ma: int | None = None
+    block_q_ma: int | None = None
+    block_rail_ticks: int | None = None
     gate_off: bool = False
     recorder: bool = False
 
@@ -45,6 +54,7 @@ class Sample:
                 ("SERVO4", 17),
                 ("SERVO5", 17),
                 ("SERVO6", 18),
+                ("SERVO7", 27),
             )
             and 0 <= int(state) < len(STATES),
             "Invalid servo report",
@@ -79,4 +89,27 @@ class Sample:
             ),
             "Invalid servo feedback",
         )
+        if s.version == 7:
+            require(
+                abs(s.predicted_q_ma) <= 50000
+                and 0 <= s.residual_rms_ma <= 60000
+                and 0 <= s.headroom_mv <= 5560
+                and 0 <= s.exposure_permille <= 1049
+                and 0 <= s.constraints < 64
+                and abs(s.reference_mrpm) <= 60000
+                and abs(s.block_request_ma) <= 7000
+                and abs(s.block_q_ma) <= 7000
+                and 0 <= s.block_rail_ticks <= 200
+                and (
+                    (s.fault == "Q_RESPONSE" and abs(s.block_request_ma) >= 250)
+                    or (
+                        s.fault != "Q_RESPONSE"
+                        and s.block_request_ma
+                        == s.block_q_ma
+                        == s.block_rail_ticks
+                        == 0
+                    )
+                ),
+                "Invalid SERVO7 diagnostics",
+            )
         return s

@@ -33,7 +33,7 @@ Space on Run or the page holds motion until release. While waiting for
 readiness another press is consumed without scrolling or queuing motion.
 Use a fresh press once ready. Other controls keep their keyboard behavior.
 
-## SERVO6 motion settings
+## SERVO6 and SERVO7 motion settings
 
 The [firmware protocol](../../../firmware/xdrive/protocol.md) defines the
 observer and command units. Torque mode still commands q current directly.
@@ -55,6 +55,35 @@ The signed disturbance reading includes friction, load, model error and
 noise. It cannot distinguish external force. The gate-off rehearsal uses
 a synthetic plant input and cannot calibrate b0. Validate loop timing,
 current tracking and shutdown independently before powered motion tests.
+
+## SERVO7 limits
+
+**Sustained** sets the blocked-motion ceiling and the baseline for
+excess current exposure. The page starts at 100 mA, limited to the
+selected peak. Verify both limits for the fixture before use. The motor
+has no winding temperature feedback. These are provisional bench settings.
+
+With little encoder motion for 100 ms despite delivered torque, **Blocked
+hold** reduces compensation and limits drive current using the entered
+motor gain. The velocity ramp restarts from zero when motion returns.
+Position keeps the original destination. Motion can resume **while Run
+is held**. Release to stop before clearing anything. Never restrain the
+output by hand. This cannot guarantee safe contact force or release speed.
+
+**Excess I²t** counts measured d/q current squared above the sustained
+baseline, including during Stop. The controller budgets for current
+ramp-down, derates all modes at 80% including that reserve, and trips
+at 1 A²s measured excess. It recovers only while idle. Reboot clears the
+estimate even if the motor is still hot. See the [governor and electrical
+model](../../../firmware/xdrive/protocol.md#servo7-constraints-and-diagnostics).
+
+**Drive diagnostics** appear in live and saved plots. Compare measured q
+with the shadow prediction, its RMS error across the 20 kHz samples, q
+voltage headroom and estimated disturbance torque. The latter assumes
+1 N·m/A and includes model error. These estimates cannot establish motor
+health. On Q_RESPONSE inspect the signed 10 ms means and time at the q
+voltage limit. A saturated controller can lack authority for several
+reasons. The electrical model has no authority to suppress a trip.
 
 ## Running the unloaded fixture
 
@@ -140,7 +169,7 @@ DC meter. Do not use the estimate to set protection thresholds.
 
 ## Inspecting telemetry
 
-Hover over any trace to read all six plots at the same sample.
+Hover over any trace to read all plots at the same sample.
 The average selector defaults to a trailing **1 s avg** of the 50 Hz
 reports for A, A err, Iq, q target and q err. Shorter windows show faster
 changes. Choose **Raw** to inspect peaks, even on a frozen plot. Cursor
@@ -159,7 +188,8 @@ Output motion uses degrees. One output rpm is 6°/s. A estimates the
 change in velocity over successive 50 Hz reports using the controller
 clock. It is noisy at low speed and unavailable across gaps, run changes
 and fault boundaries. A err estimates commanded acceleration minus A
-during SERVO3 and later velocity runs. It uses the submitted velocity
+during SERVO3 and later velocity runs. SERVO7 reports its actual ramp, including
+pauses and resets. SERVO3 through SERVO6 use the submitted velocity
 ramp, starting halfway between the last offset and first drive reports.
 This can shift the ramp timing by about 10 ms. The trace is blank when
 the transition was missed or there is no velocity ramp to compare.
@@ -186,7 +216,7 @@ MIT license. Update both together.
 
 ## SERVO5 current supervision
 
-SERVO6 retains these checks. The 20 kHz control loop uses counters and
+SERVO6 and SERVO7 retain these checks. The 20 kHz control loop uses counters and
 running sums. It stores no sample history. The following thresholds are bench engineering choices.
 Neither simulation nor the disabled check verifies response under load.
 
@@ -337,7 +367,7 @@ a duration for an earlier stop. The dashboard always runs while held.
 Settings apply to one run and never write calibration. Speed and travel
 refer to the estimated gearbox output. Current PI gains are shared by d
 and q. On SERVO2–5 velocity PID and position P use rotor radians, seconds
-and amps. SERVO6 uses output radians for mechanical control.
+and amps. SERVO6 and SERVO7 use output radians for mechanical control.
 
 | Check | Command or trip |
 | --- | --- |

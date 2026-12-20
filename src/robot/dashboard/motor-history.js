@@ -42,7 +42,9 @@ export function runCsv(run) {
 
 export function historyRows(run) {
 	const command =
-		run.settings.mode === 1 && run.version >= 3 ? { ...run.settings } : null;
+		run.version === 7 || (run.settings.mode === 1 && run.version >= 3)
+			? { ...run.settings }
+			: null;
 	const rows = [];
 	let time = 0;
 	for (const sample of run.samples) {
@@ -57,6 +59,10 @@ const settingLabels = {
 	mode: "Mode",
 	goal: "Target",
 	ma: "Current · mA",
+	sustain: "Sustained · mA",
+	response: "Response · ms",
+	observer: "Observer · Hz",
+	b0: "Output rad/s²/A × 100",
 	mrpm: "Speed · mRPM",
 	mv: "q limit · mV",
 	md: "d limit · mV",

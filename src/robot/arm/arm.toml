@@ -684,8 +684,10 @@ adapter = "al6061_1_8"
 
 [split] # External-line prototype. All dimensions provisional, HOLD.
 height = 0.0935
-bearing_shift = -0.020 # move both bearing plates and both fork ties together
-range = [-4,181]
+# Reference stations before registering the fork edge at the pivot. The
+# drive, tube rear, bearings, ties and spindles translate as a unit.
+bearing_shift = -0.020 # bearings and ties relative to the compact drive
+range = [-1.75,181] # leave the roll winch clear of the upper tube at bottom-out
 command = [0,180]
 guide = [139,160]
 pitch = 50
@@ -694,7 +696,7 @@ stagger = 28 # degrees extra on each independent sector
 stub = 0.018
 rear = 0.071
 # Open crossbar and closed shoulder landing. Centre radius, axial length, transverse width.
-open_face = [0.087,0.028,0.034]
+open_face = [0.130,0.028,0.034]
 closed_face = [0.380,0.028,0.032]
 landing = 0.058 # under roll centreline
 backing = 0.002

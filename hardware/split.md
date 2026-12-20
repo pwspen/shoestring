@@ -33,18 +33,31 @@ the same inspection files under `build/split/` without invoking SolidCraft.
 ## Pivot and stops
 
 Two 18 mm trunnions replace the continuous axle in the opposed ears. The
-bearing plates hold the roll axis 93.5 mm above the pivot. Both plates and
-fork ties move 20 mm aft together, preserving bearing spacing. Roll drive
-centres are 53.5 mm apart. The six hand spindles sit 85 mm toward the wrist
-at mid stroke, 17 mm closer to the pivot. The two elbow drum outlets
-are staggered ±28° about 88.5° in the local XZ plane with the service windows
-below. Check loaded payout, sector phasing, termination clearances, guide
-lips and the tensioner lock through both extremes before fitting any line.
+bearing plates hold the roll axis 93.5 mm above the pivot. The flat bank-facing
+edge of each fork ear lies on the common perpendicular between the two
+axes (x = 0). It blends around the bearing and, on the driven side, the
+six drum bolts. The opposite relief clears the first upper-arm clamp screw.
 
-Command 0–180°. The ideal mechanical limits are −4° and 181°. The open
-crossbar meets a saddle 87 mm from the pivot. The collar near the wrist
-straddles the lower cable and lands against the shoulder-side saddle at
-380 mm. Two backing rails limit compression on each pad. The faces are
+The 6.6 mm land beyond the wrist-side ties sets the axial position of
+the entire roll assembly. The reference stations in `[split]` and
+`[compact]` move 37.6 mm aft together. This puts the ties at −64.6 and
+−6.6 mm, the rear of the tube at −108.6 mm and the six hand spindles at
++47.4 mm at mid stroke. The rear bank plate clears the fork by 2.75 mm.
+Roll drive centres are 53.5 mm apart. The two elbow drum outlets
+are staggered ±28° about 89.625° in the local XZ plane with the service
+windows below. Check loaded payout, sector phasing, termination clearances,
+guide lips and the tensioner lock through both extremes before fitting any line.
+
+Command 0–180°. The ideal mechanical limits are −1.75° and 181°. The open
+crossbar meets a saddle 130 mm from the pivot, behind the roll winch.
+At nominal adjustment the roll floor clears the upper tube by 1.24 mm at
+bottom-out. Shifting the drive down the full 1 mm of slot travel leaves
+only 0.24 mm. The open pad clears the crossbar by 0.56 mm at 0°.
+Verify both gaps at the tension slot limits and under load. Check the
+longer crossbar supports for bending before relying on the stop.
+The collar near the wrist straddles the lower cable and lands against
+the shoulder-side saddle at 380 mm. Two backing rails limit compression
+on each pad. The faces are
 parallel at bottom-out. The 6 mm elastomer has an assumed 3 mm working
 stroke. The pressure calculation assumes uniform contact. Edge loading,
 impact peaks and material behaviour need measurement.
@@ -124,19 +137,19 @@ zero lift and fold to make both links easy to inspect.
 
 Compared with the previous split prototype (`c2343e4`) at that same
 18° pose, the bank drops from 676.5 to 666.4 g including the allowance.
-Mass beyond the turret falls from 3.274 to 3.211 kg. Estimated locked-axis
+Mass beyond the turret falls from 3.274 to 3.234 kg. Estimated locked-axis
 inertias in kg m² change as follows. Carriages are at mid stroke. The model
 uses approximate bounding boxes for the slides and annuli for the plates.
 
 | Axis | Previous split | Tube-guided split |
 |---|---:|---:|
-| Roll | 0.001730 | 0.001590 |
-| Elbow | 0.119793 | 0.115304 |
-| Elbow with 1 kg | 0.565014 | 0.559267 |
-| Lift | 1.131101 | 1.089714 |
+| Roll | 0.001730 | 0.001594 |
+| Elbow | 0.119793 | 0.114026 |
+| Elbow with 1 kg | 0.565014 | 0.557989 |
+| Lift | 1.131101 | 1.045103 |
 
-Empty elbow gravity torque drops from 2.464 to 2.280 Nm. The lift drive
-hold estimate including assistance drops from 4.308 to 3.957 Nm.
+Empty elbow gravity torque drops from 2.464 to 1.797 Nm. The lift drive
+hold estimate including assistance drops from 4.308 to 3.823 Nm.
 
 The wrist load check combines every sampled tilt with every sampled roll
 at horizontal extension. It solves for a common line preload that keeps

@@ -259,12 +259,22 @@ def clearance(arm):
         for item in fork
         if item[0].startswith(("open_", "fork_roll_", "fork_core"))
     ]
+    ears = [p for p in fork if p[0] in ("fork_fork+", "fork_fork-")]
+    clamp = [p for p in fixed if p[0].startswith("elbow_hardware")]
+    update(
+        "Open strike and cheeks to roll drive",
+        gap(
+            [p for p in fork if p[0].startswith("open_")],
+            [p for p in fork if p[0].startswith("fork_roll_")],
+        ),
+    )
     pads = {
         side: [item for item in fixed if item[0].startswith(side + "_")]
         for side in ("open", "closed")
     }
     # Check against both saddles until entering the pad compression range.
-    for angle in np.linspace(*s.range, math.ceil(np.ptp(s.range)) + 1):
+    angles = np.arange(math.ceil(s.range[0]), s.range[1])
+    for angle in np.unique(np.r_[s.range, angles, s.command]):
         _, guide = layout.guide(arm, s.lift, angle)
         pose = frames(arm, hinges, s.lift, angle, s.pitch * guide)
         moving = transform(fore, pose["forearm"])
@@ -273,6 +283,9 @@ def clearance(arm):
             assembly = moving + transform(fork, pose["elbow_hub"])
             for side, saddle in pads.items():
                 update(f"Command range to {side} saddle", gap(assembly, saddle))
+        update(
+            "Fork plates to upper clamp", gap(transform(ears, pose["elbow_hub"]), clamp)
+        )
         update("Forearm to upper arm", gap(moving, upper_clear))
         update(
             "Roll drive and strike to upper arm",

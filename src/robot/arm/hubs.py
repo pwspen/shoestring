@@ -691,6 +691,40 @@ def core_points(arm: Arm, L: Layout) -> tuple[Point, ...]:
     return tuple((x, h + sign * arm.arm.roll_tie) for x in L.core_x for sign in (-1, 1))
 
 
+def _split_fork_outline(arm, L, pivot_holes, floor):
+    """Straight wrist edge at x=0, with tangent returns around the pivot."""
+    edge = arm.arm.edge
+    rear, front = L.core_x
+    top = arm.split.height + arm.arm.roll_tie
+    bottom = floor - arm.compact.pad / 2 - arm.compact.travel - edge
+    # Keep the entire bolt circle on the driven side. The short vertical
+    # neck behind the boss clears the upper tube's first clamp screw.
+    radius = max(
+        math.hypot(*h.at) + max(edge, h.diameter / 2 + edge / 2) for h in pivot_holes
+    )
+    # External tangency of the hinge boss and the concave edge fillet.
+    z = math.sqrt((radius + edge) ** 2 - edge**2)
+    scale = radius / (radius + edge)
+    origin = (0.0, 0.0)
+    # Each vertex carries the centre of the following arc, or None for a line.
+    path = (
+        ((0.0, z), None),
+        ((0.0, top), (front, top)),
+        ((front, top + edge), None),
+        ((rear, top + edge), (rear, top)),
+        ((rear - edge, top), None),
+        ((rear - edge, bottom + edge), (rear, bottom + edge)),
+        ((rear, bottom), None),
+        ((-radius - edge, bottom), (-radius - edge, bottom - edge)),
+        ((-radius, bottom - edge), None),
+        ((-radius, 0.0), origin),
+        ((0.0, -radius), origin),
+        ((radius, 0.0), origin),
+        ((scale * edge, scale * z), (edge, z)),
+    )
+    return tuple(zip(*path, strict=True))
+
+
 def fork_sheet(arm: Arm, L: Layout, *, tapped: bool = False) -> Sheet:
     c, g = cat.load(), arm.arm
     sheet = c.sheets[g.sheet]
@@ -721,13 +755,20 @@ def fork_sheet(arm: Arm, L: Layout, *, tapped: bool = False) -> Sheet:
             for x in L.axle_x
             for side in (-1, 1)
         )
-    if arm.inner_drive and not arm.linkage_reference:
-        mount = roll.layout(arm, roll_belt(arm))
+    mount = roll.layout(arm, roll_belt(arm)) if arm.inner_drive else None
+    if mount and not arm.linkage_reference and not arm.split.enabled:
         lands += tuple(
             ((x, mount.floor - arm.compact.pad / 2), g.edge + arm.compact.travel)
             for x in arm.compact.bolts
         )
-    outline = wrap(holes + bolts, g.edge, lands=lands)
+    centres = ()
+    if arm.split.enabled:
+        if mount is None or arm.linkage_reference:
+            raise SpecError("split fork requires the compact roll drive and elbow drum")
+        points, centres = _split_fork_outline(arm, L, holes, mount.floor)
+        outline = (points, 0.0)
+    else:
+        outline = wrap(holes + bolts, g.edge, lands=lands)
     holes += bolts
     slots = tuple(
         _slot(
@@ -738,19 +779,18 @@ def fork_sheet(arm: Arm, L: Layout, *, tapped: bool = False) -> Sheet:
         )
         for x in _plate_faces(arm, L)
     )
-    if arm.inner_drive:
-        m = roll.layout(arm, roll_belt(arm))
+    if mount:
         slots += tuple(
             _slot(
                 x,
-                m.floor - arm.compact.pad / 2,
+                mount.floor - arm.compact.pad / 2,
                 m3.clearance,
                 m3.clearance + 2 * arm.compact.travel,
             )
             for x in arm.compact.bolts
         )
     return Sheet("fork_ear_tapped" if tapped else "fork_ear", g.sheet, sheet.thickness, arm.materials[sheet.material].density, *outline,
-                 holes=holes, windows=slots,note="-y, tap four M3 core holes" if tapped else "+y, four M3 clearance holes")  # fmt: skip
+                 holes=holes, windows=slots, arc_centres=centres, note="-y, tap four M3 core holes" if tapped else "+y, four M3 clearance holes")  # fmt: skip
 
 
 def bridge_points(arm: Arm) -> tuple[tuple[float, float], ...]:

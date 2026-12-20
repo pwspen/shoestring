@@ -74,14 +74,26 @@ def configure(arm):
         raise SpecError("insufficient roll wrap or strand pretension at torque limit")
     if s.enabled:
         return arm
+    # Put the wrist-side edge of the front tie land on the common normal
+    # (x = 0). Translate every station on the roll assembly by the same amount.
+    shift = -(arm.arm.roll_core[1] + s.bearing_shift + arm.arm.edge)
+    bearing_shift = s.bearing_shift + shift
+    s = replace(s, enabled=True, spindle=s.spindle + shift, rear=s.rear - shift)
+    drive = arm.compact
     link = arm.links["elbow_hub"]
     return replace(
         arm,
-        split=replace(s, enabled=True),
+        split=s,
+        compact=replace(
+            drive,
+            belt_x=drive.belt_x + shift,
+            servo_face=drive.servo_face + shift,
+            bolts=tuple(x + shift for x in drive.bolts),
+        ),
         arm=replace(
             arm.arm,
-            roll_bearings=tuple(x + s.bearing_shift for x in arm.arm.roll_bearings),
-            roll_core=tuple(x + s.bearing_shift for x in arm.arm.roll_core),
+            roll_bearings=tuple(x + bearing_shift for x in arm.arm.roll_bearings),
+            roll_core=tuple(x + bearing_shift for x in arm.arm.roll_core),
         ),
         links=arm.links | {"elbow_hub": replace(link, end=(0, 0, s.height))},
         joints=tuple(

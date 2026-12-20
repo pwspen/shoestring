@@ -46,6 +46,54 @@ class SplitTest(unittest.TestCase):
             self.assertEqual(materials, {"tendon"}, link)
         self.assertGreater(parts.mass_properties(b["elbow_hub"])[0], 0)
 
+    def test_fork_registration(self):
+        arm = self.arm
+        bodies, _ = tripod.assembly(arm)
+        hub = {p.name: p for p in bodies["elbow_hub"]}
+        base = spec.load()
+        shift = arm.split.spindle - base.split.spindle
+        self.assertAlmostEqual(shift, -0.0376)
+        self.assertAlmostEqual(arm.bank.setback, base.split.rear - shift)
+        self.assertAlmostEqual(arm.compact.belt_x, base.compact.belt_x + shift)
+        self.assertAlmostEqual(arm.compact.servo_face, base.compact.servo_face + shift)
+        bulkhead = next(p for p in bodies["forearm"] if p.name == "slide_rear_bulkhead")
+        plate = bulkhead.geometry.translate(bank.Z * arm.split.height)
+        for name in ("fork_fork+", "fork_fork-"):
+            ear = hub[name]
+            profile = ear.sheet.sheet
+            self.assertEqual(profile.holes[0].at, (0, 0))
+            for hole in profile.holes[1:-4]:
+                self.assertAlmostEqual(math.hypot(*hole.at), 0.0125)
+            # The unbroken straight crosses roll height on the common normal.
+            self.assertTrue(
+                any(
+                    seg[0] == "line"
+                    and seg[1][0] == seg[2][0] == 0
+                    and seg[1][1] < arm.split.height < seg[2][1]
+                    for seg in profile.segments()
+                )
+            )
+            mesh = check.shapes([ear])[0][1]
+            self.assertAlmostEqual(plate.min_gap(mesh, 0.005), 0.00275)
+            self.assertAlmostEqual(
+                mesh.volume() / profile.thickness,
+                profile.area,
+                delta=profile.area * 0.001,
+            )
+            ties = [(x, sign) for x in base.arm.roll_core for sign in (-1, 1)]
+            for hole, (x, sign) in zip(profile.holes[-4:], ties, strict=True):
+                self.assertAlmostEqual(hole.at[0], x + base.split.bearing_shift + shift)
+                self.assertAlmostEqual(
+                    hole.at[1], arm.split.height + sign * base.arm.roll_tie
+                )
+            stations = tuple(
+                x + base.split.bearing_shift for x in base.arm.roll_bearings
+            )
+            for slot, x in zip(
+                profile.windows, stations + base.compact.bolts, strict=True
+            ):
+                self.assertAlmostEqual(slot.centroid[0], x + shift)
+
     def test_captive_bank(self):
         a = self.arm
         s = a.split
@@ -106,6 +154,21 @@ class SplitTest(unittest.TestCase):
             layout.configure(
                 replace(self.arm, split=replace(self.arm.split, command=(0, 179)))
             )
+
+    def test_open_stop_clears_shifted_drive(self):
+        bodies, hinges = tripod.assembly(self.arm)
+        s = self.arm.split
+        hub = check.shapes(bodies["elbow_hub"])
+        drive_parts = [p for p in hub if p[0].startswith("fork_roll_")]
+        strike = [p for p in hub if p[0].startswith("open_")]
+        self.assertGreater(check.gap(drive_parts, strike)[0], 0)
+        pose = check.frames(self.arm, hinges, s.lift, s.range[0])
+        upper = check.shapes(bodies["upper_arm"])
+        clearance = check.gap(
+            check.transform(drive_parts, pose["elbow_hub"]),
+            check.transform(upper, pose["upper_arm"]),
+        )
+        self.assertGreater(clearance[0], self.arm.compact.travel)
 
     def test_saddle_contact(self):
         bodies, hinges = tripod.assembly(self.arm)

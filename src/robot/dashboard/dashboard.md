@@ -62,9 +62,10 @@ Press **0** to clear every trim. [Keyboard controls](../robots/leader.md#keyboar
 stay active on the sliders and over the viewer.
 
 Turn on **Bounce** for any combination of joints to sweep their targets
-back and forth at a quarter of each joint's current no-load speed.
-The keyboard speed slider only affects keys. Pose constraints can shorten
-a sweep, and load limits can slow the simulated arm. Other joints keep
+back and forth. **Keyboard & Bounce speed** scales held keys and active
+sweeps together. Set it to 0 to pause, 0.25 for quarter speed or 1 for
+each joint's full no-load speed. The hand demo keeps its five-second period.
+Pose constraints can shorten a sweep and load limits can slow the arm. Other joints keep
 following the leader or replay with their existing trims.
 
 Turn Bounce off to keep the trim reached so far. Dragging the slider or
@@ -81,7 +82,7 @@ Bounce button also ends the demo. **0** stops it and clears all trims.
 
 Snapshots carry joint readings, degree ranges in `ranges` and offsets in
 `manual`, plus active joint names in `bouncing`. The page posts held keys,
-a keyboard speed fraction (0–1), optional absolute `angles` and optional
+a shared keyboard and bounce speed fraction (0–1), optional absolute `angles` and optional
 `bounce` changes (joint name to boolean) to `/axes`. A `hand_demo` boolean
 starts or stops the loop. Snapshots report its phase as `hand_demo`
 or null when off.

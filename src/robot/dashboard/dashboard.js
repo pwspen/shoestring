@@ -100,11 +100,11 @@ document.body.innerHTML = `
   <section class=manual hidden>
     <h2>Motor status</h2>
     <div class=explain><span style="color:#9ebfff">● Position</span> · <span style="color:#ffc26b">┃ Target</span> · Drag to set angle.<br>
-    Bounce sweeps at ¼ speed. Drag or use the keys to take over. Press 0 to reset all.</div>
+    Drag or use the keys to take over. Press 0 to reset all.</div>
     <button type="button" id="handDemo" aria-pressed="false">Hand demo</button>
     <span id="handPhase">5 s loop</span>
     <div class=trims></div>
-    <label>Keyboard speed <output for=trimSpeed>1.00 × max</output>
+    <label>Keyboard &amp; Bounce speed <output for=trimSpeed>1.00 × max</output>
       <input id=trimSpeed type=range min=0 max=1 step=0.01 value=1>
     </label>
   </section>

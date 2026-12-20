@@ -39,7 +39,7 @@ def validate_keys(keys: object) -> str:
 
 def validate_speed(value: object) -> float:
     if type(value) not in (int, float) or not 0 <= value <= 1:
-        raise ValueError("Keyboard speed must be between 0 and 1")
+        raise ValueError("Keyboard and bounce speed must be between 0 and 1")
     return float(value)
 
 
@@ -74,7 +74,7 @@ def validate_demo(value: object) -> bool | None:
 class Manual:
     def __init__(self, robot: Robot):
         self._lock = threading.Lock()
-        # Direction and last step time for each independently toggled joint.
+        # Direction and accumulated seconds at full speed for each sweep.
         self._bounce: dict[str, tuple[int, float]] = {}
         self.bouncing: list[str] = []
         self._demo: hand_demo.HandDemo | None = None
@@ -96,6 +96,9 @@ class Manual:
             for key, sign in ((minus, -1), (plus, 1)):
                 end = min(now, self._until.get(key, self._last))
                 self._seconds[name] += sign * self._speed * max(0, end - self._last)
+        elapsed = self._speed * (now - self._last)
+        for name, (direction, seconds) in self._bounce.items():
+            self._bounce[name] = direction, seconds + elapsed
         self._last = now
 
     def update(
@@ -125,7 +128,7 @@ class Manual:
                 self._demo = None
             for name, enabled in toggles.items():
                 if enabled:
-                    self._bounce.setdefault(name, (1, now))
+                    self._bounce.setdefault(name, (1, 0.0))
                 else:
                     self._bounce.pop(name, None)
             for name, pair in KEYS.items():
@@ -191,9 +194,9 @@ class Manual:
         for name, offset in self._values.items():
             target[name + ".pos"] += offset
         # Move from the last target independently of changes to the leader pose.
-        for name, (direction, last) in self._bounce.items():
+        for name, (direction, seconds) in self._bounce.items():
             key = name + ".pos"
-            step = rates[name] * (now - last) / 4
+            step = rates[name] * seconds
             target[key] = self._command[key] + direction * step
 
         self.demo_phase = self._demo.apply(target, now) if self._demo else None
@@ -212,7 +215,7 @@ class Manual:
             end = angle >= hi if direction > 0 else angle <= lo
             if end or (target[key] - angle) * direction > 1e-8:
                 direction = -direction
-            self._bounce[name] = direction, now
+            self._bounce[name] = direction, 0.0
 
 
 @contextmanager

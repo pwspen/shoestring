@@ -119,7 +119,7 @@ The clearance excludes any attached payload.
 
 With SO-101 input or replay, use the dashboard or the POSIX terminal
 running the command. The loop integrates held time on every tick. The
-dashboard's Keyboard speed slider scales all nine trims from 0 (paused)
+dashboard's **Keyboard & Bounce speed** slider scales keys and sweeps from 0 (paused)
 to 1 (default, full no-load speed). Leader motion is independent.
 Release to keep the offset in degrees. Press **0** to reset all nine.
 Browser holds expire after 360 ms without a heartbeat. Terminal key

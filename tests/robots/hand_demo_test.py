@@ -19,7 +19,7 @@ class HandDemoTest(unittest.TestCase):
         return tuple(self.axes.goal[name + ".pos"] for name in hand_demo.JOINTS)
 
     def test_enters_from_current_pose_and_repeats_every_five_seconds(self):
-        self.axes.update("", hand_demo_enabled=True)
+        self.axes.update("", speed=0, hand_demo_enabled=True)
         self.assertEqual(self.pose(0), self.initial)
         for cycle in (0, 5, 10):
             for t, expected in (

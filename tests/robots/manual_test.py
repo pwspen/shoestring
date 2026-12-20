@@ -75,7 +75,7 @@ class ManualTest(unittest.TestCase):
             source.manual.update("", angles={"shoulder_pan": 130})
             initial = source(0)
             speed = arm.trim_rates(initial)["shoulder_pan"] / 4
-            source.manual.update("", speed=0, bounce={"shoulder_pan": True})
+            source.manual.update("", speed=0.25, bounce={"shoulder_pan": True})
             self.clock.return_value = 0.02
             self.assertAlmostEqual(source(0)["shoulder_pan.pos"], 130 + speed * 0.02)
             self.clock.return_value = 0.05
@@ -87,12 +87,30 @@ class ManualTest(unittest.TestCase):
             self.clock.return_value = 1.2
             self.assertAlmostEqual(source(0)["shoulder_pan.pos"], -144 + speed * 0.1)
 
+    def test_bounce_tracks_slider_changes_between_ticks_and_resumes_at_max(self):
+        base = self.axes.goal.copy()
+        rate = arm.trim_rates(base)["forearm_roll"]
+        self.axes.update("", speed=0.5, bounce={"forearm_roll": True})
+        self.clock.return_value = 0.1
+        self.axes.update("", speed=0)
+        self.clock.return_value = 0.2
+        self.axes.values(base)
+        self.assertAlmostEqual(self.axes.goal["forearm_roll.pos"], rate * 0.05)
+        self.clock.return_value = 2
+        self.axes.values(base)
+        self.assertAlmostEqual(self.axes.goal["forearm_roll.pos"], rate * 0.05)
+        self.assertEqual(self.axes.bouncing, ["forearm_roll"])
+        self.axes.update("", speed=1)
+        self.clock.return_value = 2.1
+        self.axes.values(base)
+        self.assertAlmostEqual(self.axes.goal["forearm_roll.pos"], rate * 0.15)
+
     def test_bounce_overrides_moving_leader_until_released(self):
         source = leader.LeaderTargets(arm.ROBOT, None)
         pose = sample(0, 0)
         with patch.object(source, "read_pose", return_value=pose):
             initial = source(0)
-            speed = arm.trim_rates(initial)["wrist_flex"] / 4
+            speed = arm.trim_rates(initial)["wrist_flex"]
             source.manual.update("", bounce={"wrist_flex": True, "thumb": True})
             pose.update(sample(10, 0))
             self.clock.return_value = 0.1
@@ -131,7 +149,7 @@ class ManualTest(unittest.TestCase):
         base.update({"shoulder_lift.pos": 90, "elbow_flex.pos": half_fold})
         self.axes.values(base)
         speed = arm.trim_rates(self.axes.goal)["forearm_roll"] / 4
-        self.axes.update("", bounce={"forearm_roll": True})
+        self.axes.update("", speed=0.25, bounce={"forearm_roll": True})
         for tick in range(1, 11):
             elapsed = tick / 10
             self.clock.return_value = elapsed

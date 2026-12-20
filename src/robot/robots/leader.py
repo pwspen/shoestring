@@ -185,9 +185,6 @@ class LeaderTargets:
             base = self.cartesian.targets(self.pose, self.robot.limit_targets(base))
         # Apply every joint offset after IK so it cannot solve a trim away.
         self.trims = self.manual.values(base)
-        for name, offset in self.trims.items():
-            base[name + ".pos"] += offset
-        self.manual.goal = self.robot.limit_targets(base)
         return self.manual.goal
 
 

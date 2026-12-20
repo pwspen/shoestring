@@ -61,9 +61,21 @@ leader or replay pose as a trim, applied after any inverse kinematics.
 Press **0** to clear every trim. [Keyboard controls](../robots/leader.md#keyboard-trims)
 stay active on the sliders and over the viewer.
 
+Turn on **Bounce** for any combination of joints to sweep their targets
+back and forth at a quarter of each joint's current no-load speed.
+The keyboard speed slider only affects keys. Pose constraints can shorten
+a sweep, and load limits can slow the simulated arm. Other joints keep
+following the leader or replay with their existing trims.
+
+Turn Bounce off to keep the trim reached so far. Dragging the slider or
+using the joint's keys also stops its sweep. Press **0** to stop all sweeps
+and clear trims. Sweeps run in the simulation and continue if you close
+the dashboard. Restarting the control loop clears them.
+
 Snapshots carry joint readings, degree ranges in `ranges` and offsets in
-`manual`. The page posts held keys, a keyboard speed fraction (0–1) and
-optional absolute `angles` by joint name to `/axes`.
+`manual`, plus active joint names in `bouncing`. The page posts held keys,
+a keyboard speed fraction (0–1), optional absolute `angles` and optional
+`bounce` changes (joint name to boolean) to `/axes`.
 
 A tab opens at the current model and pose, then requests updates as it draws.
 A slow tab skips stale poses independently of other tabs. For full history

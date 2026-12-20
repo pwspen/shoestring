@@ -68,6 +68,87 @@ class ManualTest(unittest.TestCase):
             self.assertLess(result["wrist_deviation.pos"], 30)
             self.assertEqual(result, arm.limit_targets(result))
 
+    def test_bounce_uses_quarter_speed_and_reverses_at_both_stops(self):
+        source = leader.LeaderTargets(arm.ROBOT, None)
+        pose = sample(0, 0)
+        with patch.object(source, "read_pose", return_value=pose):
+            source.manual.update("", angles={"shoulder_pan": 130})
+            initial = source(0)
+            speed = arm.trim_rates(initial)["shoulder_pan"] / 4
+            source.manual.update("", speed=0, bounce={"shoulder_pan": True})
+            self.clock.return_value = 0.02
+            self.assertAlmostEqual(source(0)["shoulder_pan.pos"], 130 + speed * 0.02)
+            self.clock.return_value = 0.05
+            self.assertEqual(source(0)["shoulder_pan.pos"], 144)
+            self.clock.return_value = 0.1
+            self.assertAlmostEqual(source(0)["shoulder_pan.pos"], 144 - speed * 0.05)
+            self.clock.return_value = 1.1
+            self.assertEqual(source(0)["shoulder_pan.pos"], -144)
+            self.clock.return_value = 1.2
+            self.assertAlmostEqual(source(0)["shoulder_pan.pos"], -144 + speed * 0.1)
+
+    def test_bounce_overrides_moving_leader_until_released(self):
+        source = leader.LeaderTargets(arm.ROBOT, None)
+        pose = sample(0, 0)
+        with patch.object(source, "read_pose", return_value=pose):
+            initial = source(0)
+            speed = arm.trim_rates(initial)["wrist_flex"] / 4
+            source.manual.update("", bounce={"wrist_flex": True, "thumb": True})
+            pose.update(sample(10, 0))
+            self.clock.return_value = 0.1
+            self.assertAlmostEqual(source(0)["wrist_flex.pos"], speed * 0.1)
+            source.manual.update("", bounce={"wrist_flex": False})
+            self.clock.return_value = 0.2
+            pose.update(sample(15, 0))
+            self.assertAlmostEqual(source(0)["wrist_flex.pos"], speed * 0.1 + 5)
+            self.assertEqual(source.manual.bouncing, ["thumb"])
+
+    def test_bounce_reverses_at_partial_finger_range_and_yields_to_controls(self):
+        source = leader.LeaderTargets(arm.ROBOT, None)
+        with patch.object(source, "read_pose", return_value=sample(0, 0)):
+            initial = source(0)
+            source.manual.update(
+                "", bounce={"thumb": True, "pair": True, "shoulder_pan": True}
+            )
+            self.clock.return_value = 1
+            self.assertEqual(source(0)["thumb.pos"], 50)
+            self.clock.return_value = 2
+            self.assertEqual(source(0)["thumb.pos"], 0)
+            self.clock.return_value = 2.1
+            self.assertGreater(source(0)["thumb.pos"], 0)
+            source.manual.update("g", angles={"thumb": 17})
+            self.assertEqual(source(0)["thumb.pos"], 17)
+            self.assertEqual(source.manual.bouncing, ["shoulder_pan"])
+            source.manual.update("0")
+            self.clock.return_value = 3
+            self.assertEqual(source(0), initial)
+            self.assertFalse(source.manual.bouncing)
+
+    @unittest.skipUnless(arm.ARM.split.enabled, "split elbow guide")
+    def test_partial_fold_guides_roll_once_and_holds_on_release(self):
+        base = self.axes.goal.copy()
+        half_fold = sum(arm.ARM.split.guide) / 2
+        base.update({"shoulder_lift.pos": 90, "elbow_flex.pos": half_fold})
+        self.axes.values(base)
+        speed = arm.trim_rates(self.axes.goal)["forearm_roll"] / 4
+        self.axes.update("", bounce={"forearm_roll": True})
+        for tick in range(1, 11):
+            elapsed = tick / 10
+            self.clock.return_value = elapsed
+            self.axes.values(base)
+            self.assertAlmostEqual(
+                self.axes.goal["forearm_roll.pos"], speed * elapsed / 2
+            )
+        self.axes.update("", bounce={"forearm_roll": False})
+        held = self.axes.goal
+        self.axes.values(base)
+        self.assertEqual(self.axes.goal, held)
+
+    def test_invalid_bounce(self):
+        for invalid in ([], {"thumb": 1}, {"pair": "off"}, {"unknown": True}):
+            with self.assertRaises(ValueError):
+                self.axes.update("", bounce=invalid)
+
     def test_tap_and_lost_release(self):
         self.axes.update("e")
         self.clock.return_value = 0.002

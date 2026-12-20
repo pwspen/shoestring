@@ -23,7 +23,13 @@ from typing import IO, Any
 from robot.control.settings import LiveSettings
 from robot.control.telemetry import status_line
 from robot.dashboard.dashboard import STREAM_INTERVAL, Dashboard
-from robot.robots.manual import Manual, validate_angles, validate_keys, validate_speed
+from robot.robots.manual import (
+    Manual,
+    validate_angles,
+    validate_bounce,
+    validate_keys,
+    validate_speed,
+)
 from robot.service import advertise, running, state_file
 
 STOP_TIMEOUT = 5.0  # s a child gets to stop cleanly before it's killed
@@ -88,6 +94,7 @@ class Link:
                         pulse=message.get("pulse", False),
                         speed=message.get("speed"),
                         angles=message.get("angles"),
+                        bounce=message.get("bounce"),
                     )
             else:
                 self._settings.update(message)
@@ -236,6 +243,7 @@ class Supervisor:
             {
                 "axes": validate_keys(request.get("keys")),
                 "angles": validate_angles(request.get("angles", {})),
+                "bounce": validate_bounce(request.get("bounce", {})),
                 "speed": validate_speed(request.get("speed", 1)),
             }
         )

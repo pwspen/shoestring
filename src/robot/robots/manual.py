@@ -1,4 +1,4 @@
-"""Keyboard and slider trims for the simulated SO-101-driven arm, in degrees."""
+"""Keyboard, slider and bounce controls for the simulated SO-101-driven arm."""
 
 import os
 import select
@@ -55,11 +55,24 @@ def validate_angles(angles: object) -> dict[str, float]:
     return angles
 
 
+def validate_bounce(bounce: object) -> dict[str, bool]:
+    if not isinstance(bounce, dict) or any(
+        name not in KEYS or not isinstance(enabled, bool)
+        for name, enabled in bounce.items()
+    ):
+        raise ValueError("Invalid joint bounce settings")
+    return bounce
+
+
 class Manual:
     def __init__(self, robot: Robot):
         self._lock = threading.Lock()
+        # Direction and last step time for each independently toggled joint.
+        self._bounce: dict[str, tuple[int, float]] = {}
+        self.bouncing: list[str] = []
         self.ranges = {j.name: j.range for j in robot.joints if j.name in KEYS}
         self.goal = {j.name + ".pos": j.centre for j in robot.joints}
+        self._command = self.goal
         self._values = dict.fromkeys(KEYS, 0.0)
         self._seconds = dict.fromkeys(KEYS, 0.0)
         self._angles: dict[str, float] = {}
@@ -83,17 +96,28 @@ class Manual:
         pulse: bool = False,
         speed: float | None = None,
         angles: dict[str, float] | None = None,
+        bounce: dict[str, bool] | None = None,
     ) -> None:
         validate_keys(keys)
+        toggles = validate_bounce(bounce if bounce is not None else {})
         requested = validate_angles(angles if angles is not None else {})
         with self._lock:
             now = time.monotonic()
             self._accrue(now)
             if speed is not None:
                 self._speed = validate_speed(speed)
+            for name, enabled in toggles.items():
+                if enabled:
+                    self._bounce.setdefault(name, (1, now))
+                else:
+                    self._bounce.pop(name, None)
+            for name, pair in KEYS.items():
+                if name in requested or any(key in keys for key in pair):
+                    self._bounce.pop(name, None)
             self._angles.update(requested)
             if "0" in keys:
                 self._angles.clear()
+                self._bounce.clear()
                 self._until.clear()
                 self._held = ""
                 self._values = dict.fromkeys(KEYS, 0.0)
@@ -112,9 +136,12 @@ class Manual:
         from robot.robots.arm import trim_rates
 
         with self._lock:
-            self._accrue(time.monotonic())
-            if any(self._seconds.values()):
-                for name, rate in trim_rates(self.goal).items():
+            now = time.monotonic()
+            self._accrue(now)
+            moving = any(self._seconds.values())
+            rates = trim_rates(self.goal) if self._bounce or moving else {}
+            if moving:
+                for name, rate in rates.items():
                     # Avoid winding up an invisible offset against a stop.
                     lo, hi = self.ranges[name]
                     current = self.goal[name + ".pos"]
@@ -131,7 +158,35 @@ class Manual:
                     lo, hi = self.ranges[name]
                     self._values[name] = min(hi, max(lo, angle)) - base[name + ".pos"]
                 self._angles.clear()
+                self._apply(base, rates, now)
             return self._values.copy()
+
+    def _apply(
+        self, base: dict[str, float], rates: dict[str, float], now: float
+    ) -> None:
+        from robot.robots.arm import trim_targets
+
+        target = base.copy()
+        for name, offset in self._values.items():
+            target[name + ".pos"] += offset
+        # Move from the last target independently of changes to the leader pose.
+        for name, (direction, last) in self._bounce.items():
+            key = name + ".pos"
+            step = rates[name] * (now - last) / 4
+            target[key] = self._command[key] + direction * step
+
+        self._command, self.goal = trim_targets(target)
+        self.bouncing = list(self._bounce)
+        for name, (direction, _) in self._bounce.items():
+            key = name + ".pos"
+            angle = self._command[key]
+            # Keep the reached trim on release. Coupled stops can shorten travel.
+            self._values[name] = angle - base[key]
+            lo, hi = self.ranges[name]
+            end = angle >= hi if direction > 0 else angle <= lo
+            if end or (target[key] - angle) * direction > 1e-8:
+                direction = -direction
+            self._bounce[name] = direction, now
 
 
 @contextmanager

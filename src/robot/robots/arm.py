@@ -170,6 +170,11 @@ def model(
 
 def limit_targets(goal: dict[str, float]) -> dict[str, float]:
     """Apply the arm-specific guide and absolute forearm stop."""
+    return trim_targets(goal)[1]
+
+
+def trim_targets(goal: dict[str, float]) -> tuple[dict[str, float], dict[str, float]]:
+    """Return the bounded command and the pose after the deep-fold guide."""
     limited = goal.copy()
     for joint in ROBOT.joints:
         key = joint.name + ".pos"
@@ -186,12 +191,15 @@ def limit_targets(goal: dict[str, float]) -> dict[str, float]:
         limited["elbow_flex.pos"],
         limited["shoulder_lift.pos"] - CUSHIONS[3].commands[0],
     )
+    command = limited
     if ARM.split.enabled:
         from robot.arm.split.layout import guide
 
         fold, weight = guide(ARM, limited["shoulder_lift.pos"], fold)
         limited["elbow_flex.pos"] = fold
         if weight:
+            # Keep the input to the blend so a continuing sweep applies it once.
+            limited = command.copy()
             for key, target in (
                 ("forearm_roll", 0),
                 ("wrist_deviation", 0),
@@ -206,9 +214,9 @@ def limit_targets(goal: dict[str, float]) -> dict[str, float]:
         limited["elbow_flex.pos"] = min(fold, ARM.stops.hand_guide[0])
     if limited.get("splay.pos", 0) < ARM.fingers.splay:
         for key in ("thumb.pos", "pair.pos"):
-            if key in limited:
-                limited[key] = max(0, limited[key])
-    return limited
+            if limited.get(key, 0) < 0:
+                command[key] = limited[key] = 0
+    return command, limited
 
 
 # On a bench-height pedestal, so the forearm can fold below the base, with

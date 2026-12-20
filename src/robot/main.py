@@ -318,6 +318,7 @@ def control_loop(
             snapshot = telemetry.poll(position, target, goal, limiter.holds)
             if leader:
                 snapshot["manual"] = leader.trims
+                snapshot["bouncing"] = leader.manual.bouncing
                 snapshot["ranges"] = leader.manual.ranges
             snapshot["settings"] = current.to_dict()
             if legend := getattr(bus, "zone_legend", None):

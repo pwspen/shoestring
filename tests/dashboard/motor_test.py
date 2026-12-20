@@ -1,11 +1,9 @@
 """Exercise the supervised session without accessing USB."""
 
-import tempfile
 import threading
 import time
 import unittest
 from dataclasses import replace
-from pathlib import Path
 from unittest.mock import Mock, patch
 
 from robot.dashboard import motor
@@ -50,23 +48,66 @@ class MotorTest(unittest.TestCase):
             )
         )
 
-    def test_one_use_code(self):
-        with (
-            tempfile.TemporaryDirectory() as directory,
-            patch.object(motor, "KEY", Path(directory) / "code"),
-        ):
-            motor.KEY.write_text("first")
-            with self.assertRaises(ValueError):
-                motor.claim("wrong")
-            motor.claim("first")
-            with self.assertRaises(ValueError):
-                motor.claim("first")
-            motor.KEY.write_text("old")
-            with (
-                patch.object(motor.time, "time", return_value=time.time() + 301),
-                self.assertRaises(ValueError),
-            ):
-                motor.claim("old")
+    def test_exclusive_connect_and_old_stream_cannot_close_new_session(self):
+        self.m.close()
+        with patch.object(motor, "connect") as usb, patch.object(threading, "Thread"):
+            token = self.m.request({"action": "connect"})["token"]
+            self.assertTrue(token)
+            self.assertNotEqual(token, "owner")
+            self.m.close("owner")
+            with self.assertRaisesRegex(ValueError, "already in use"):
+                self.m.request({"action": "connect"})
+            usb.assert_called_once()
+            self.m.close(token)
+            usb.return_value.close.assert_called_once()
+
+    def test_stream_is_passive_and_stops_before_lease_expires(self):
+        events = self.m.stream("owner")
+        self.assertEqual(next(events)["samples"][0]["tick"], 30000)
+        self.request("start", settings=CONFIG, secured=True, stream=True)
+        for tick in range(30400, 33201, 400):
+            sample = replace(self.s, tick=tick, run=30000, state="offsets", ready=0)
+            self.m._supervise(sample)
+            self.m.samples.append(sample)
+            event = next(events)
+            self.assertEqual([s["tick"] for s in event["samples"]], [tick])
+            if tick < 33200:
+                self.assertEqual(self.m.port.write.call_count, 1)
+                self.assertFalse(event["notice"])
+        self.assertIn("delayed", event["notice"])
+        self.request("keep", run=30000)
+        self.m.port.write.assert_called_with(b"STOP\n")
+        self.assertEqual(self.m.port.write.call_count, 2)
+        self.m.close()
+        self.assertEqual(next(events), {"error": "Disconnected"})
+        self.assertEqual(list(events), [])
+
+    def test_keeps_are_bound_to_run_and_advance_once_across_wrap(self):
+        run = 2**32 - 400
+        self.m.samples.append(replace(self.s, tick=run))
+        self.request("start", settings=CONFIG, secured=True, stream=True)
+        self.m.samples.append(replace(self.s, tick=0, run=run, state="offsets"))
+        self.request("keep", run=30000, stream=True)
+        self.assertEqual(self.m.port.write.call_count, 1)
+        self.request("keep", run=run, stream=True)
+        self.request("keep", run=run, stream=True)
+        self.m.request(
+            {"action": "keep", "token": "owner", "seq": 2, "tick": 0, "run": run}
+        )
+        self.m.port.write.assert_called_with(f"KEEP 0 {run}\n".encode())
+        self.assertEqual(self.m.port.write.call_count, 2)
+        self.m._supervise(replace(self.s, tick=400, run=run))
+        self.assertIsNone(self.m.run)
+
+    def test_late_echo_requests_stop_instead_of_sending_expired_keep(self):
+        self.request("start", settings=CONFIG, secured=True, stream=True)
+        for tick in (30400, 32400):
+            self.m.samples.append(replace(self.s, state="drive", run=30000, tick=tick))
+        self.m.request(
+            {"action": "keep", "token": "owner", "seq": 2, "tick": 30400, "run": 30000}
+        )
+        self.m.port.write.assert_called_with(b"STOP\n")
+        self.assertIsNone(self.m.run)
 
     def test_typed_commands_and_both_signs(self):
         for mode, cap in enumerate([200, 1000, 6000]):
@@ -91,7 +132,7 @@ class MotorTest(unittest.TestCase):
         self.request("keep")
         self.m.port.write.assert_not_called()
         self.request("test")
-        self.m.port.write.assert_called_once_with(b"TEST SERVO 30000\n")
+        self.m.port.write.assert_called_once_with(b"!\nTEST SERVO 30000\n")
         self.m.samples.append(replace(self.s, checked=0))
         with self.assertRaises(ValueError):
             self.request("start", settings=CONFIG, secured=True)
@@ -101,7 +142,7 @@ class MotorTest(unittest.TestCase):
         port = self.m.port
         self.request("start", settings=CONFIG, secured=True)
         port.write.assert_called_once_with(
-            b"RUN SERVO 30000 1 250 200 1000 480 1000 550 1150 160 500 0 8\n"
+            b"!\nRUN SERVO 30000 1 250 200 1000 480 1000 550 1150 160 500 0 8\n"
         )
         self.m.samples.append(
             replace(self.s, tick=30800, run=30000, state="offsets", ready=0)
@@ -187,7 +228,12 @@ class MotorTest(unittest.TestCase):
         port = self.m.port
         self.m.samples.clear()
         self.m.last_request = time.monotonic()
-        port.read_until.side_effect = [b"XDRIVE DFU1 GATE_OFF servo\n", REPORT, REPORT]
+        port.read_until.side_effect = [
+            b"XDRIVE DFU1 GATE_OFF servo\n",
+            REPORT[:16],
+            REPORT[16:],
+            REPORT,
+        ]
         self.m._reader(port)
         self.assertEqual(list(self.m.samples), [self.s])
         self.assertIn("stalled", self.m.error)

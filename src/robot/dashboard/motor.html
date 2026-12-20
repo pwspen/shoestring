@@ -7,7 +7,7 @@
 *{box-sizing:border-box}
 :root{font:14px/1.5 system-ui,sans-serif;color:#162f43;background:#f4f7fa;--green:#096e63;--muted:#526c81;--edge:#d7e1e9}
 body{margin:0}main{width:min(1180px,94%);margin:32px auto}a{color:#37628b;text-decoration:none;font-weight:600}
-header,.row,nav,section,form,.modes,.actions,.pair,.options{display:flex;align-items:center;gap:12px}
+header,.row,nav,section,.modes,.actions,.pair,.options{display:flex;align-items:center;gap:12px}
 header,.row,nav{justify-content:space-between}header{margin:20px 0 26px;flex-wrap:wrap}
 h1,h2,p{margin:0}h1{font-size:clamp(32px,4vw,44px);letter-spacing:-.052em;line-height:1.18}
 h2{font-size:19px;letter-spacing:-.035em}p,small,summary{color:var(--muted)}small{font-size:13px}
@@ -17,7 +17,6 @@ button,select,summary{cursor:pointer}
 button:disabled{opacity:.48;cursor:default}button:not(:disabled):hover{filter:brightness(.94)}
 button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #62afa6;outline-offset:2px}
 button.primary{background:var(--green);color:white;border-color:transparent}
-form{flex-wrap:wrap;gap:8px}form input{width:170px}
 #state{font-weight:650;padding:5px 13px;border-radius:24px;background:#e4ebf1;color:#52687d;display:flex;align-items:center;gap:7px}
 #state:before{content:"";background:currentColor;border-radius:50%;width:8px;height:8px}
 #state[data-tone=good]{background:#d7f3e9;color:#086858}#state[data-tone=hot]{color:#9a5200;background:#ffeed4}
@@ -50,16 +49,16 @@ details{margin:18px 0;border-block:1px solid var(--edge);padding:13px 0}summary{
 #hold{flex:2;touch-action:none;user-select:none}#test{width:100%;margin-bottom:12px}
 #notice{margin-top:14px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
 #notice.error{color:#b32832}
-footer{margin:18px 2px;color:var(--muted)}code{font-size:13px;background:#e7edf3;padding:2px 5px;border-radius:3px}
+footer{margin:18px 2px;color:var(--muted)}
 [hidden]{display:none!important}
 @media(max-width:900px){section{flex-direction:column}.card{width:100%;padding:20px}main{margin-top:18px}canvas{height:235px}}
-@media(max-width:520px){main{width:94%}.card{padding:14px}.numbers div+div{padding-left:8px}.numbers span{font-size:10px}.numbers strong{font-size:21px}.options{gap:10px}.options span{font-size:12px}form input{width:154px}canvas{height:200px}}
+@media(max-width:520px){main{width:94%}.card{padding:14px}.numbers div+div{padding-left:8px}.numbers span{font-size:10px}.numbers strong{font-size:21px}.options{gap:10px}.options span{font-size:12px}canvas{height:200px}}
 </style>
 <main>
 <nav><a href="/">← Robot arm tools</a><span id="state" role="status">Disconnected</span></nav>
 <header>
 <div><h1>Motor control</h1><p>GIM8108-8 &nbsp; / &nbsp; XDrive Mini &nbsp; / &nbsp; SimpleFOC</p></div>
-<form id="link"><input type="password" id="code" autocomplete="off" aria-label="Operator code" placeholder="Operator code" required><button class="primary" id="connect">Connect server USB</button></form>
+<button class="primary" id="connect">Connect server USB</button>
 </header>
 <section>
 <article class="card">
@@ -67,12 +66,12 @@ footer{margin:18px 2px;color:var(--muted)}code{font-size:13px;background:#e7edf3
 <div class="numbers">
 <div><span>Output · °</span><strong id="pos">—</strong></div>
 <div><span>Speed · rpm</span><strong id="speed">—</strong></div>
-<div><span>Torque · mA q</span><strong id="amps">—</strong></div>
+<div><span>q current · mA</span><strong id="amps">—</strong></div>
 </div>
 <div class="options"><span style="--line:#11776a">Position · °</span><span style="--line:#376ac6">Speed · rpm</span><span style="--line:#bd5e12">q current · mA</span><span style="--line:#94a3b3">q target</span></div>
 <canvas id="chart" aria-label="Synchronized output angle, velocity and current graphs"></canvas>
 <div class="row info"><span>Bus <strong id="volts">—</strong></span><span>Rotor <strong id="rotor">—</strong></span><span>d current <strong id="direct">—</strong></span><span>Peak loop <strong id="work">—</strong></span></div>
-<div id="notice" role="status">On the server, run <code>mise run motor-key</code> and enter the one-time code above.</div>
+<div id="notice" role="status">Connect server USB to read the controller. Connecting sends no motion command.</div>
 </article>
 <aside class="card">
 <h2>Motion command</h2>

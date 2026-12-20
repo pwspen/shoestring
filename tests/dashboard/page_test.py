@@ -1,5 +1,6 @@
 import gzip
 import json
+import queue
 import tempfile
 import unittest
 import urllib.error
@@ -13,6 +14,7 @@ from robot.dashboard.dashboard import Dashboard
 from robot.dashboard.live import Live
 from robot.dashboard.page import Page
 from robot.depth import a010
+from tests.dashboard.motor_test import CONFIG, REPORT
 from tests.depth.a010_test import FakeSerial, frame
 
 
@@ -108,18 +110,84 @@ class PageTest(unittest.TestCase):
                 self.assertIn(b"Connect server USB", response.read())
             request = urllib.request.Request(
                 self.url + "motor/session",
-                b'{"action":"connect","code":"test"}',
+                b'{"action":"connect","stream":true}',
                 {**headers, "Content-Type": "application/json"},
             )
             with (
                 patch.object(
                     self.page.motor, "request", return_value={"token": "ok"}
                 ) as connect,
+                patch.object(
+                    self.page.motor, "stream", return_value=[{"samples": [1]}]
+                ) as stream,
+                patch.object(self.page.motor, "close") as close,
                 urllib.request.urlopen(request, timeout=3) as response,
             ):
-                self.assertEqual(json.load(response), {"token": "ok"})
-                connect.assert_called_once_with({"action": "connect", "code": "test"})
+                self.assertEqual(
+                    response.headers.get_content_type(), "text/event-stream"
+                )
+                self.assertEqual(
+                    response.read().splitlines(),
+                    [b'data: {"token": "ok"}', b"", b'data: {"samples": [1]}', b""],
+                )
+                connect.assert_called_once_with({"action": "connect", "stream": True})
+                stream.assert_called_once_with("ok")
+                close.assert_called_once_with("ok")
+        self.assertNotIn(b"password", self.get("motor"))
         self.assertNotIn(b"navigator.serial", self.get("motor.js"))
+
+    def test_motor_stream_and_commands_share_the_paired_usb_session(self):
+        reports = queue.Queue()
+        reports.put(b"XDRIVE DFU1 GATE_OFF servo\n")
+        reports.put(REPORT)
+        port = MagicMock()
+        port.read_until.side_effect = lambda size: reports.get(timeout=3)
+        port.write.side_effect = len
+        port.close.side_effect = lambda: reports.put(b"")
+
+        def send(action, **fields):
+            request = urllib.request.Request(
+                self.url + "motor/session",
+                json.dumps({"action": action, "stream": True, **fields}).encode(),
+                {"Origin": self.url[:-1], "Content-Type": "application/json"},
+            )
+            return urllib.request.urlopen(request, timeout=3)
+
+        with (
+            patch("robot.dashboard.motor.connect", return_value=port),
+            send("connect") as stream,
+        ):
+
+            def event():
+                data = json.loads(stream.readline().removeprefix(b"data: "))
+                self.assertEqual(stream.readline(), b"\n")
+                return data
+
+            token = event()["token"]
+            idle = event()["samples"][-1]
+            with send(
+                "start",
+                seq=1,
+                token=token,
+                tick=idle["tick"],
+                settings=CONFIG,
+                secured=True,
+            ) as reply:
+                self.assertEqual(json.load(reply), {})
+            self.assertTrue(
+                port.write.call_args.args[0].startswith(b"!\nRUN SERVO 30000 ")
+            )
+            reports.put(b"SERVO1 30400 2 0 1 1616 0 0 0 0 0 1564 3300 30000 OK\r\n")
+            ack = event()["samples"][-1]
+            with send("keep", seq=2, token=token, tick=ack["tick"], run=ack["run"]):
+                port.write.assert_called_with(b"KEEP 30400 30000\n")
+            with send("stop", seq=3, token=token):
+                port.write.assert_called_with(b"STOP\n")
+            reports.put(REPORT.replace(b"30000", b"30800"))
+            self.assertEqual(event()["samples"][-1]["state"], "idle")
+            with send("disconnect", seq=4, token=token):
+                port.close.assert_called_once()
+            self.assertEqual(event(), {"error": "Disconnected"})
 
     def test_angle_uses_server_usb(self):
         angle = self.get("angle")

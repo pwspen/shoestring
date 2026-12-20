@@ -246,11 +246,33 @@ class Page:
                     size = int(self.headers.get("Content-Length", "0"))
                     if not 0 < size <= 1024:
                         raise ValueError("Invalid request size")
-                    response = page.motor.request(json.loads(self.rfile.read(size)))
+                    data = json.loads(self.rfile.read(size))
+                    response = page.motor.request(data)
                 except (ValueError, OSError) as exc:
                     self._json({"error": str(exc)}, 400)
                     return
+                if data.get("action") == "connect" and data.get("stream") is True:
+                    self._motor_stream(response)
+                    return
                 self._json(response)
+
+            def _motor_stream(self, session: dict) -> None:
+                # Keep the session identifier out of URLs and proxy logs.
+                token = session["token"]
+                try:
+                    self.connection.settimeout(1)
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/event-stream")
+                    self.send_header("Cache-Control", "no-store, no-transform")
+                    self.send_header("X-Accel-Buffering", "no")
+                    self.end_headers()
+                    self._write(f"data: {json.dumps(session)}\n\n".encode())
+                    for batch in page.motor.stream(token):
+                        self._write(f"data: {json.dumps(batch)}\n\n".encode())
+                except (ClientGone, OSError):
+                    pass
+                finally:
+                    page.motor.close(token)
 
             def _angle(self) -> None:
                 try:

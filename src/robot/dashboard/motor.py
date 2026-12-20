@@ -2,7 +2,6 @@
 
 import os
 import secrets
-import tempfile
 import threading
 import time
 from collections import deque
@@ -13,7 +12,6 @@ import serial
 from robot import xdrive
 from robot.xdrive import require
 
-KEY = xdrive.CONFIG / "motor-key"
 STATES = ("idle", "test", "offsets", "drive", "stopping", "fault")
 # Wire units are integers. The MCU enforces these bounds independently.
 BOUNDS = {
@@ -30,35 +28,6 @@ BOUNDS = {
     "vd": (0, 200),
     "pp": (1, 15),
 }
-
-
-def issue():
-    xdrive.paired().node(xdrive.CDC)
-    code = secrets.token_urlsafe(16)
-    with tempfile.NamedTemporaryFile(dir=KEY.parent, mode="w", delete=False) as f:
-        f.write(code)
-    os.replace(f.name, KEY)
-    print("Motor operator code, valid for five minutes and one connection")
-    print(code)
-
-
-def claim(code):
-    try:
-        with KEY.open() as f:
-            info = os.fstat(f.fileno())
-            require(
-                isinstance(code, str)
-                and code.isascii()
-                and 0 <= time.time() - info.st_mtime < 300
-                and secrets.compare_digest(code, f.read()),
-                "Incorrect or expired code",
-            )
-            require(os.path.samestat(info, KEY.stat()), "Code replaced")
-            KEY.unlink()
-    except FileNotFoundError as exc:
-        raise ValueError(
-            "Run mise run motor-key on the server for a new code."
-        ) from exc
 
 
 @dataclass(frozen=True)
@@ -147,6 +116,8 @@ class Motor:
         self.error = "Connect to the paired controller."
         self.samples = deque(maxlen=20)
         self.run = None
+        self.echo = None
+        self.notice = ""
 
     def _close(self, reason):
         port, self.port = self.port, None
@@ -164,15 +135,65 @@ class Motor:
             finally:
                 port.close()
 
-    def close(self):
+    def close(self, token=None):
         with self.lock:
-            self._close("Disconnected")
+            if self.port is not None and (token is None or token == self.token):
+                self._close("Disconnected")
+
+    def stream(self, token):
+        """Deliver only new reports. Never renew a run on the browser's behalf."""
+        previous = None
+        while True:
+            with self.lock:
+                self.lock.wait_for(
+                    lambda previous=previous: (
+                        self.port is None
+                        or token != self.token
+                        or (self.samples and self.samples[-1] is not previous)
+                    )
+                )
+                if token != self.token:
+                    return
+                if self.port is None:
+                    event = {"error": self.error}
+                else:
+                    self.last_request = time.monotonic()
+                    batch = []
+                    for sample in reversed(self.samples):
+                        if sample is previous:
+                            break
+                        batch.append(asdict(sample))
+                    previous = self.samples[-1]
+                    event = {"samples": batch[::-1], "notice": self.notice}
+                    self.notice = ""
+            yield event
+            if "error" in event:
+                return
+
+    def _write(self, command):
+        packet = (command + "\n").encode("ascii")
+        require(self.port.write(packet) == len(packet), "Incomplete USB command")
+
+    def _supervise(self, sample):
+        if self.run is None or sample.run != self.run:
+            return
+        if sample.state in ("idle", "fault", "stopping"):
+            self.run = None
+        elif (sample.tick - self.echo) % 2**32 >= 3200:
+            # Stop at 160 ms so a slow browser needn't latch the MCU's 200 ms fault.
+            self._write(self._delayed_stop())
+
+    def _delayed_stop(self):
+        self.notice = "Hold signal delayed. Stop requested. Check the connection."
+        self.run = None
+        return "STOP"
 
     def _reader(self, port):
         marker = False
+        pending = b""
         try:
             while True:
-                line = port.read_until(size=200)
+                pending += port.read_until(size=200)
                 now = time.monotonic()
                 with self.lock:
                     if self.port is not port:
@@ -182,6 +203,10 @@ class Motor:
                         now - self.received < (0.25 if self.samples else 1.2),
                         "Missing servo telemetry. Check firmware and USB.",
                     )
+                    require(len(pending) <= 200, "Oversized USB report")
+                    if not pending.endswith(b"\n"):
+                        continue
+                    line, pending = pending, b""
                     if line.startswith(xdrive.MARKER):
                         require(
                             line.strip() == xdrive.MARKER + b"servo",
@@ -198,20 +223,16 @@ class Motor:
                     elif sample.state != "fault":
                         require(
                             0 < (sample.tick - self.samples[-1].tick) % 2**32 <= 4000,
-                            "Controller reset or stalled",
+                            "Controller clock reset or telemetry stalled for over 200 ms",
                         )
-                    if (
-                        sample.state in ("idle", "fault", "stopping")
-                        and sample.run == self.run
-                    ):
-                        self.run = None
+                    self._supervise(sample)
                     self.samples.append(sample)
                     self.received = now
                     self.lock.notify_all()
         except (OSError, ValueError, TypeError) as exc:
             with self.lock:
                 if self.port is port:
-                    self._close(str(exc))
+                    self._close(str(exc) or "USB connection failed")
 
     def request(self, data):
         require(isinstance(data, dict), "Expected motor request")
@@ -219,11 +240,11 @@ class Motor:
             action = data.get("action")
             if action == "connect":
                 require(self.port is None, "Motor already in use")
-                claim(data.get("code"))
                 self.port = connect()
                 self.token = secrets.token_urlsafe(24)
                 self.samples.clear()
                 self.seq = 0
+                self.notice = ""
                 self.run = None
                 self.last_request = self.received = time.monotonic()
                 threading.Thread(
@@ -235,7 +256,10 @@ class Motor:
             )
             require(self.port is not None, self.error)
             seq = data.get("seq")
-            require(type(seq) is int and seq > self.seq, "Superseded request")
+            require(type(seq) is int, "Invalid request number")
+            if action == "keep" and seq <= self.seq:
+                return {}
+            require(seq > self.seq, "Superseded request")
             self.seq = seq
             self.last_request = time.monotonic()
             if action == "disconnect":
@@ -245,14 +269,12 @@ class Motor:
                 if action != "poll":
                     command = self._command(action, data)
                     if command:
-                        packet = (command + "\n").encode("ascii")
-                        require(
-                            self.port.write(packet) == len(packet),
-                            "Incomplete USB command",
-                        )
-            except (OSError, ValueError):
-                self._close("Motor session stopped")
+                        self._write(command)
+            except (OSError, ValueError) as exc:
+                self._close(str(exc) or "Motor session stopped")
                 raise
+            if data.get("stream") is True:
+                return {}
             if action == "start":
                 # Include the first acknowledgement in this round trip. Waiting
                 # releases the lock so the reader and STOP can proceed immediately.
@@ -273,45 +295,51 @@ class Motor:
             return {"samples": [asdict(s) for s in self.samples]}
 
     def _command(self, action, data):
+        if action == "keep" and (
+            self.run is None or data.get("run", self.run) != self.run
+        ):
+            return None
         if action == "stop":
             self.run = None
             self.lock.notify_all()
             return "STOP"
-        require(
-            self.samples and time.monotonic() - self.received < 0.09,
-            "No fresh telemetry",
-        )
+        age = time.monotonic() - self.received
+        if action == "keep" and age >= 0.09:
+            return self._delayed_stop()
+        require(self.samples and age < 0.09, "No fresh telemetry")
         s = self.samples[-1]
         stamp = data.get("tick")
-        require(
-            type(stamp) is int
-            and any(v.tick == stamp for v in self.samples)
-            and (s.tick - stamp) % 2**32 <= 1600,
-            "Stale browser command",
-        )
+        require(type(stamp) is int, "Invalid browser timestamp")
+        echoed = next((v for v in self.samples if v.tick == stamp), None)
+        fresh = echoed is not None and (s.tick - stamp) % 2**32 <= 1600
         if action == "keep":
-            if self.run is None:
+            if not 0 < (stamp - self.echo) % 2**32 < 2**31:
                 return None
+            # Include time waiting for the next serial report. Leave room
+            # for USB delivery before the MCU's 120 ms freshness deadline.
+            if not fresh or (s.tick - stamp) % 2**32 + age * 20000 >= 2000:
+                return self._delayed_stop()
             require(
-                s.run == self.run and s.state in ("drive", "offsets"),
+                echoed.run == self.run and echoed.state in ("drive", "offsets"),
                 "Run was not acknowledged",
             )
+            self.echo = stamp
             return f"KEEP {stamp} {self.run}"
+        require(fresh, "Stale browser command. Check the connection.")
         require(
             s.ready and s.state == "idle" and self.run is None,
             "Wait for a stationary shaft",
         )
+        self.notice = ""
+        # Discard a partial line only while idle. A delayed delimiter in
+        # an active run would itself be a firmware command fault.
         if action == "test":
-            return f"TEST SERVO {stamp}"
+            return f"!\nTEST SERVO {s.tick}"
         require(
             action == "start" and s.checked and data.get("secured") is True,
             "Complete the setup and gate-off check",
         )
         require(23 <= s.bus * 3.3 * 19 / 4095 <= 25, "Expected 24 V supply")
         config = settings(data.get("settings"))
-        self.run = stamp
-        return f"RUN SERVO {stamp} {config}"
-
-
-if __name__ == "__main__":
-    issue()
+        self.run = self.echo = s.tick
+        return f"!\nRUN SERVO {s.tick} {config}"

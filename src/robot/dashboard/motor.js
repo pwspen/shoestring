@@ -4,13 +4,14 @@ const goals = [100, 0.25, 1];
 let mode = 1,
 	token = "",
 	seq = 0,
-	timer,
+	connection,
+	watchdog,
 	last,
 	historyRows = [];
-let held = false,
+let holdWarning = "",
+	held = false,
 	pending = "",
-	started = 0,
-	runTick,
+	ackTimer,
 	lastKeep,
 	confirmed = false;
 const labels = {
@@ -38,8 +39,6 @@ function update() {
 			: state === "idle"
 				? "good"
 				: "hot";
-	el("code").hidden = !!token;
-	el("code").required = !token;
 	el("connect").textContent = token ? "Disconnect" : "Connect server USB";
 	el("config").disabled = !!token && !idle;
 	el("test").disabled = !(idle && last.ready);
@@ -49,7 +48,7 @@ function update() {
 	el("safe").disabled = !(idle && last.checked && last.ready);
 	el("hold").disabled = !held && (el("safe").disabled || !el("safe").checked);
 	el("hold").textContent = held ? "Release to stop" : "Hold to run";
-	el("stop").disabled = !token;
+	el("stop").disabled = !token || state === "fault";
 	const physical = state === "drive" || state === "stopping";
 	for (const [id, value] of Object.entries({
 		pos: last && (last.position / 1000).toFixed(2),
@@ -203,35 +202,55 @@ function draw() {
 }
 new ResizeObserver(draw).observe(chart);
 el("window").onchange = draw;
-async function post(action, more = {}) {
-	const id = ++seq;
-	const res = await fetch("/motor/session", {
+function post(action, more = {}) {
+	return fetch("/motor/session", {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify({ action, seq: id, token, tick: last?.tick, ...more }),
+		body: JSON.stringify({
+			action,
+			seq: ++seq,
+			token,
+			tick: last?.tick,
+			stream: true,
+			...more,
+		}),
 		keepalive: action === "disconnect" || action === "stop",
-		signal: AbortSignal.timeout(action === "connect" ? 3000 : 500),
+		signal: action === "connect" ? connection.signal : AbortSignal.timeout(500),
 	});
-	const body = await res.json();
-	if (body.error) throw Error(body.error);
-	return body;
 }
 function closeLink(note) {
-	clearTimeout(timer);
+	clearTimeout(watchdog);
+	clearTimeout(ackTimer);
 	if (token) post("disconnect").catch(() => {});
+	connection?.abort();
+	connection = null;
 	token = "";
 	pending = "";
 	last = null;
 	held = false;
 	confirmed = false;
 	el("safe").checked = false;
-	message(
-		note || "Disconnected. Use a new operator code to reconnect.",
-		!!note,
-	);
+	el("connect").disabled = false;
+	message(note || "Disconnected. Connect server USB to resume.", !!note);
 	update();
 }
-function consume(samples) {
+const faults = {
+	TIMEOUT: "The controller received no fresh hold signal within 200 ms.",
+	LIMIT:
+		"The controller stopped on a motion, current or PWM limit. The firmware doesn't identify which one.",
+	STALE: "The controller rejected a late or mismatched hold signal.",
+	TRACK: "Measured current did not follow the target.",
+	USB: "The controller lost the server USB connection.",
+	DEADLINE: "The control loop missed its timing budget.",
+};
+function lost(reason) {
+	closeLink(
+		"Connection lost · " +
+			reason +
+			". Use the cutoff if shutdown is unconfirmed.",
+	);
+}
+function consume(samples, notice) {
 	for (const s of samples) {
 		const dt = last ? ((s.tick - last.tick) >>> 0) / 20000 : 0;
 		if (last && (!dt || dt > 10) && s.state !== "fault") continue;
@@ -248,100 +267,146 @@ function consume(samples) {
 			target: active ? s.target : null,
 		});
 		last = s;
-		if (s.state === "test" || s.state === "offsets" || s.state === "drive")
+		if (
+			(pending === "test" && s.state === "test") ||
+			(pending === "start" && ["offsets", "drive"].includes(s.state))
+		)
 			confirmed = true;
 	}
 	historyRows = historyRows.slice(-1550);
-	if (last?.state === "fault") {
-		held = false;
-		pending = "";
-		el("safe").checked = false;
-		const reason =
-			last.fault === "TIMEOUT"
-				? "TIMEOUT · No fresh run signal within 200 ms"
-				: "Controller fault · " + last.fault;
-		message(reason + ". Use the cutoff and inspect before restarting.", true);
-	} else if (confirmed && last?.state === "idle") {
+	if (!last) return;
+	if (notice) holdWarning = notice;
+	if (confirmed || last.state === "fault" || notice) clearTimeout(ackTimer);
+	if (
+		last.state === "fault" ||
+		notice ||
+		(confirmed && last.state === "idle")
+	) {
 		held = false;
 		pending = "";
 		confirmed = false;
 		el("safe").checked = false;
-		message("Gates off. Review the trace before another run.");
-	} else if (pending && performance.now() - started > 350 && !confirmed) {
-		throw Error("No acknowledgement. Check the board before reconnecting.");
-	} else if (last && !pending && !confirmed) {
+	}
+	if (last.state === "fault") {
 		message(
-			last.checked
-				? "Check passed. Verify the setup, then hold Run."
-				: "Keep the shaft still, then run the gate-off check.",
+			`${last.fault} · ${faults[last.fault] || "Controller fault."} Use the cutoff and inspect before resetting.`,
+			true,
 		);
-	} else if (last && confirmed) {
+	} else if (holdWarning) {
+		message(holdWarning + (last.state === "idle" ? " Gates off." : ""), true);
+	} else if (last.state !== "idle") {
 		message(
 			last.state === "test"
-				? "Checking loop timing with synthetic feedback."
-				: `${labels[last.state]} · release to stop.`,
+				? "Checking loop timing with gates off."
+				: held
+					? `${labels[last.state]} · release to stop.`
+					: "Stop requested. Check for gates off.",
 		);
+	} else if (!pending) {
+		message(
+			!last.ready
+				? "Keep the shaft still until the controller is ready."
+				: last.checked
+					? "Check passed. Verify the setup, then hold Run."
+					: "Keep the shaft still, then run the gate-off check.",
+		);
+	}
+	// Send from fresh device reports, independent of rendering and POST
+	// replies. Never renew from a timer, a cached frame or an idle poll.
+	if (
+		held &&
+		confirmed &&
+		["offsets", "drive"].includes(last.state) &&
+		(lastKeep == null || (last.tick - lastKeep) >>> 0 >= 800)
+	) {
+		lastKeep = last.tick;
+		send("keep", { run: last.run });
 	}
 	update();
 	requestAnimationFrame(draw);
 }
 async function send(action, more) {
-	clearTimeout(timer);
+	const owner = connection;
 	const id = seq + 1;
-	const sent = performance.now();
 	try {
-		const data = await post(action, more);
-		if (id !== seq) return;
-		consume(data.samples);
-		// Echo the first acknowledged tick immediately. Count network time
-		// toward later intervals instead of sleeping after each round trip.
-		let delay = 32;
-		if (held) {
-			delay = confirmed ? Math.max(0, 25 - (performance.now() - sent)) : 5;
-			if (confirmed && lastKeep === runTick) delay = 0;
-		}
-		timer = setTimeout(() => {
-			if (
-				held &&
-				confirmed &&
-				["drive", "offsets"].includes(last?.state) &&
-				last.run === runTick &&
-				lastKeep !== last.tick
-			) {
-				lastKeep = last.tick;
-				send("keep");
-			} else send("poll");
-		}, delay);
+		const res = await post(action, more);
+		const data = await res.json();
+		if (!res.ok || data.error) throw Error(data.error || "Command failed");
 	} catch (e) {
-		if (id === seq) closeLink(e.message);
+		if (connection === owner && id === seq) lost(e.message);
 	}
 }
-el("link").onsubmit = async (e) => {
-	e.preventDefault();
-	if (token) {
+function heartbeat(owner, ms) {
+	clearTimeout(watchdog);
+	watchdog = setTimeout(() => {
+		if (owner === connection) lost("No telemetry from the server");
+	}, ms);
+}
+el("connect").onclick = async () => {
+	if (connection) {
 		closeLink();
 		return;
 	}
+	const owner = new AbortController();
+	connection = owner;
 	el("connect").disabled = true;
+	message("Connecting to server USB…");
+	heartbeat(owner, 3000);
 	try {
-		const data = await post("connect", { code: el("code").value.trim() });
-		token = data.token;
-		historyRows = [];
-		el("code").value = "";
-		message("Waiting for paired XDrive…");
-		update();
-		draw();
-		send("poll");
+		const res = await post("connect");
+		if (!res.ok)
+			throw Error((await res.json()).error || "USB connection failed");
+		const reader = res.body.getReader();
+		const decoder = new TextDecoder();
+		let buffer = "";
+		while (owner === connection) {
+			const { value, done } = await reader.read();
+			if (owner !== connection) return;
+			if (done) throw Error("Telemetry stream ended");
+			buffer += decoder.decode(value, { stream: true });
+			const frames = buffer.split("\n\n");
+			buffer = frames.pop();
+			const samples = [];
+			let notice;
+			for (const frame of frames) {
+				if (!frame.startsWith("data: ")) continue;
+				const data = JSON.parse(frame.slice(6));
+				if (data.error) throw Error(data.error);
+				if (data.token) {
+					holdWarning = "";
+					token = data.token;
+					historyRows = [];
+					el("connect").disabled = false;
+					message("Waiting for paired XDrive…");
+					update();
+					draw();
+				} else {
+					samples.push(...data.samples);
+					notice ||= data.notice;
+				}
+			}
+			if (samples.length) {
+				heartbeat(owner, 1000);
+				consume(samples, notice);
+			}
+		}
 	} catch (e) {
-		message(e.message, true);
-	} finally {
-		el("connect").disabled = false;
+		if (owner !== connection) return;
+		if (token) lost(e.message);
+		else closeLink(e.message);
 	}
 };
 function begin(action, more) {
+	holdWarning = "";
 	pending = action;
-	started = performance.now();
 	confirmed = false;
+	lastKeep = null;
+	el("safe").checked = false;
+	message("Waiting for controller acknowledgement…");
+	ackTimer = setTimeout(
+		() => lost(`Controller did not acknowledge ${action}`),
+		350,
+	);
 	update();
 	send(action, more);
 }
@@ -356,14 +421,14 @@ function run() {
 		}
 	}
 	held = true;
-	runTick = last.tick;
-	lastKeep = runTick;
 	begin("start", { secured: true, settings: config() });
 }
 function stop() {
 	if (!token) return;
+	clearTimeout(ackTimer);
 	held = false;
 	pending = "";
+	confirmed = false;
 	el("safe").checked = false;
 	message("Stop requested. Check for gates off.");
 	update();
@@ -399,6 +464,6 @@ document.addEventListener("visibilitychange", () => {
 	if (document.hidden) release();
 });
 window.addEventListener("pagehide", () => {
-	if (token) closeLink();
+	if (connection) closeLink();
 });
 update();

@@ -1,4 +1,4 @@
-import { motorChart } from "./motor-chart.js";
+import { historyPoint, motorChart, trackingTrip } from "./motor-chart.js";
 
 const el = (id) => document.getElementById(id);
 const hold = el("hold");
@@ -11,7 +11,8 @@ let mode = 1,
 	watchdog,
 	last,
 	historyRows = [];
-let holdWarning = "",
+let velocityCommand,
+	holdWarning = "",
 	previousRun,
 	heldBy = null,
 	pending = "",
@@ -113,13 +114,15 @@ function showFault(sample) {
 	el("telemetry").textContent = "Telemetry at fault";
 	// Only a tracking trip guarantees the d/q result belongs to the
 	// failing cycle. Other faults can precede the current calculation.
-	if (!["TRACK_Q", "TRACK_D", "TRACK_DQ"].includes(sample.fault)) return;
+	if (!trackingTrip(sample)) return;
 	if (sample.version >= 3)
 		el("tracking-rule").textContent =
 			`Absolute q error above ${sample.qe} mA or absolute d current above ${sample.de} mA`;
 	const error = sample.target - sample.q;
 	el("live").hidden = true;
-	el("trip-name").textContent = `${sample.fault} · Frozen at trip`;
+	el("trip-name").textContent =
+		`${sample.fault} · q error ${error > 0 ? "+" : ""}${error} mA · Trip details`;
+	el("snapshot").open = !historyRows.length;
 	el("trip-target").textContent = `${sample.target} mA`;
 	el("trip-q").textContent = `${sample.q} mA`;
 	el("q-error").textContent = `${error > 0 ? "+" : ""}${error} mA`;
@@ -411,19 +414,17 @@ function consume(samples, notice) {
 	for (const s of samples) {
 		const dt = last ? ((s.tick - last.tick) >>> 0) / 20000 : 0;
 		if (last && (!dt || dt > 10) && s.state !== "fault") continue;
+		s.time = (last?.time || 0) + dt;
 		if (s.state === "fault") {
 			showFault(s);
+			// Only tracking trips capture valid current on the failing cycle.
+			// Reconnecting to a latch cannot recover the run's time history.
+			if (trackingTrip(s) && last && dt > 0 && dt <= 10 && last.run === s.run)
+				historyRows.push(historyPoint(s, last));
 			last = s;
 			break;
 		}
-		s.time = (last?.time || 0) + dt;
-		const active = ["drive", "stopping"].includes(s.state);
-		historyRows.push({
-			...s,
-			speed: s.speed,
-			q: active ? s.q : null,
-			target: active ? s.target : null,
-		});
+		historyRows.push(historyPoint(s, last, velocityCommand));
 		last = s;
 		if (
 			(pending && s.state === "idle" && s.run !== previousRun) ||
@@ -534,6 +535,7 @@ el("connect").onclick = async () => {
 				if (data.token) {
 					holdWarning = "";
 					token = data.token;
+					velocityCommand = null;
 					historyRows = [];
 					el("connect").blur();
 					el("connect").disabled = false;
@@ -583,7 +585,12 @@ function run(source) {
 	}
 	plot.resume();
 	heldBy = source;
-	begin("start", { settings: config() });
+	const settings = config();
+	velocityCommand =
+		settings.mode === 1 && adjustable
+			? { goal: settings.goal, accel: settings.accel }
+			: null;
+	begin("start", { settings });
 }
 function stop() {
 	if (!token) return;

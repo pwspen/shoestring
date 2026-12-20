@@ -88,8 +88,23 @@ DC meter. Do not use the estimate to set protection thresholds.
 
 ## Inspecting telemetry
 
-Hover over the plot to read position, speed, measured q current and
-requested q current at the same sample. Times are relative to the newest
+Hover over any trace to read all six plots at the same sample.
+Output motion uses degrees. One output rpm is 6°/s. A estimates the
+change in velocity over successive 50 Hz reports using the controller
+clock. It is noisy at low speed and unavailable across gaps, run changes
+and fault boundaries. A err estimates commanded acceleration minus A
+during SERVO3 and SERVO4 velocity runs. It uses the submitted velocity
+ramp, starting halfway between the last offset and first drive reports.
+This can shift the ramp timing by about 10 ms. The trace is blank when
+the transition was missed or there is no velocity ramp to compare.
+
+The current plots show the measured and requested q currents and their
+signed difference (requested minus measured), with dashed q tolerance
+lines. This is a current tracking error. A change in load can change both
+currents together with little error. Inferring external force would also
+require accounting for inertia, friction, torque calibration and leverage.
+
+Times are relative to the newest
 sample in view. Click, drag or choose **Freeze plot** to keep that history
 in place. With the plot focused, step through samples with the arrow keys.
 Press Escape or choose **Resume plot** to catch up.
@@ -110,12 +125,14 @@ conditions. Edit **Run limits** while idle. The protection list is read only. A 
 and highlights the check. Limits based on a setting refer to the run
 that tripped, even if the form now shows different values.
 
-For TRACK_Q, TRACK_D and TRACK_DQ the page freezes the first fault
-report. Signed q error is requested minus measured current. The speed
-is the latest output speed estimate. A reconnect to a latched fault can
-recover these readings without moving the motor. The chart only shows
-history collected during the connection. The snapshot stays on the
-page after disconnect until the next session reports or the page reloads.
+For TRACK_Q, TRACK_D and TRACK_DQ the page includes the first fault
+report as the final point for the same run. Expand **Trip details** for
+the recorded values. Speed is the latest output speed estimate. The
+shared 10 ms tracking timer can expire between two 20 ms reports.
+The final sample cannot show how long each axis was outside tolerance.
+A reconnect to a latched trip recovers those readings without moving
+the motor. Only the current connection supplies plot history. The trip
+details remain visible after disconnect until a new session or reload.
 
 The browser receives about 50 samples per second over one telemetry
 stream. While Run is held, it echoes a new device timestamp about every

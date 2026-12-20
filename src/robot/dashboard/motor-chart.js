@@ -24,7 +24,54 @@ function reading(value, unit) {
 		: `${value.toFixed(2)} ${unit}`;
 }
 
-// One time scale and cursor for three independently scaled traces.
+export function trackingTrip(sample) {
+	return (
+		sample.state === "fault" &&
+		["TRACK_Q", "TRACK_D", "TRACK_DQ"].includes(sample.fault)
+	);
+}
+
+const degreesPerSecond = 6 / 1000; // per output milli-rpm
+const maxInterval = 0.03; // 1.5 reports at 50 Hz
+
+// SERVO reports output speed in milli-rpm. Only differentiate adjacent
+// reports, never a session reset, a repeated fault or a missing sample.
+export function historyPoint(sample, previous, command) {
+	const p = {
+		...sample,
+		angle: sample.position / 1000,
+		velocity: sample.speed * degreesPerSecond,
+		accel: null,
+		accelError: null,
+	};
+	if (!["drive", "stopping"].includes(p.state) && !trackingTrip(p)) {
+		p.q = p.target = null;
+	}
+	p.error = p.q == null ? null : p.target - p.q;
+	p.low = p.q == null ? null : -p.qe;
+	p.high = p.q == null ? null : p.qe;
+	if (!previous || previous.run !== p.run || p.state === "fault") return p;
+	const dt = ((p.tick - previous.tick) >>> 0) / 20000;
+	if (!dt || dt > maxInterval) return p;
+	p.accel = ((p.speed - previous.speed) * degreesPerSecond) / dt;
+	if (p.state !== "drive" || !command) return p;
+	// Bound the ramp start by the last offset and first drive reports.
+	// The controller does not echo its internal ramp or its start tick.
+	if (previous.state === "offsets") {
+		command.run = p.run;
+		command.start = p.time - dt / 2;
+	}
+	if (previous.state !== "drive" || command.run !== p.run) return p;
+	const ramp = (t) =>
+		Math.sign(command.goal) *
+		Math.min(Math.abs(command.goal), (t - command.start) * command.accel);
+	const requested =
+		((ramp(p.time) - ramp(previous.time)) * degreesPerSecond) / dt;
+	p.accelError = requested - p.accel;
+	return p;
+}
+
+// One time scale and cursor for independently scaled plots.
 // Only the view freezes. The USB reader and hold signals keep running.
 export function motorChart(chart) {
 	const el = (id) => document.getElementById(id);
@@ -45,13 +92,16 @@ export function motorChart(chart) {
 		ticks: { show: false },
 		grid,
 	};
-	const lines = [
-		[{ stroke: "#11776a", width: 1.7 }],
-		[{ stroke: "#376ac6", width: 1.7 }],
-		[
-			{ stroke: "#64788d", width: 1.5, dash: [6, 4] },
-			{ stroke: "#bd5e12", width: 1.7 },
-		],
+	const panels = [...chart.querySelectorAll(".plot")];
+	const dashed = { stroke: "#64788d", width: 1.5, dash: [6, 4] };
+	const bound = { stroke: "#a67883", width: 1, dash: [4, 4] };
+	const traces = [
+		{ floor: 0.1, keys: ["angle"] },
+		{ floor: 1.5, keys: ["velocity"] },
+		{ floor: 6, keys: ["accel"] },
+		{ floor: 6, keys: ["accelError"] },
+		{ floor: 250, keys: ["target", "q"], refs: [dashed] },
+		{ floor: 50, keys: ["low", "high", "error"], refs: [bound, bound] },
 	];
 	// Two consecutive runs may meet in one pixel. Leave a visible break
 	// instead of drawing a vertical jump when the relative position resets.
@@ -60,7 +110,10 @@ export function motorChart(chart) {
 	}
 
 	function create(i, size, data) {
-		const floor = [0.1, 0.25, 250][i];
+		const { floor, refs = [] } = traces[i];
+		const row = panels[i].parentElement;
+		const stroke = row.style.getPropertyValue("--line");
+		const bottom = row.classList.contains("axis");
 		return new window.uPlot(
 			{
 				...size,
@@ -71,7 +124,17 @@ export function motorChart(chart) {
 					x: { time: false, range: () => [-seconds, 0] },
 					y: {
 						range: (_, low, high) => {
-							const max = Math.max(floor, Math.abs(low), Math.abs(high));
+							// Fit position to its local span so small moves remain visible.
+							if (i === 0 && low != null && high != null) {
+								const mid = (high + low) / 2;
+								const half = Math.max(floor, (high - low) * 0.56);
+								return [mid - half, mid + half];
+							}
+							const max = Math.max(
+								floor,
+								Math.abs(low) * 1.1,
+								Math.abs(high) * 1.1,
+							);
 							return [-max, max];
 						},
 					},
@@ -79,7 +142,7 @@ export function motorChart(chart) {
 				axes: [
 					{
 						...axis,
-						size: i === 2 ? 22 : 0,
+						size: bottom ? 22 : 0,
 						splits: () => [
 							-seconds,
 							-seconds * 0.75,
@@ -87,33 +150,47 @@ export function motorChart(chart) {
 							-seconds * 0.25,
 							0,
 						],
-						values: (_, ticks) => ticks.map((t) => (i === 2 ? `${t}s` : "")),
+						values: (_, ticks) => ticks.map((t) => (bottom ? `${t}s` : "")),
 					},
 					{
 						...axis,
-						size: 55,
-						stroke: lines[i].at(-1).stroke,
-						splits: (_, __, lo, hi) => [lo, 0, hi],
+						size: 59,
+						stroke,
+						splits: (_, __, lo, hi) => [lo, (lo + hi) / 2, hi],
 						values: (_, ticks) =>
-							ticks.map((v) => Number(v.toFixed(i === 2 ? 0 : 2))),
+							ticks.map((v) =>
+								Number(v.toFixed(i >= 4 || Math.abs(v) >= 1000 ? 0 : 2)),
+							),
 					},
 				],
 				series: [
 					{},
-					...lines[i].map((line) => ({
+					...refs.map((line) => ({
 						...line,
 						gaps,
 						points: { show: false },
 					})),
+					{
+						stroke,
+						width: 1.7,
+						gaps,
+						points: {
+							show: (u, series) =>
+								displayed.at(-1)?.state === "fault" &&
+								u.data[series].at(-1) != null,
+							filter: () => [displayed.length - 1],
+							size: 7,
+						},
+					},
 				],
 			},
 			data,
-			chart,
+			panels[i],
 		);
 	}
 
 	function inspect() {
-		const [position, speed, amps] = plots;
+		const [position] = plots;
 		const x = position?.data[0] ?? [];
 		const index = cursor === null ? x.length - 1 : position?.valToIdx(cursor);
 		const t = x[index];
@@ -126,26 +203,35 @@ export function motorChart(chart) {
 				left: cursor === null ? -10 : plot.valToPos(found ? t : cursor, "x"),
 				top: 1,
 			});
-		const show = (name, value, unit) => {
-			el(`plot-${name}`).textContent =
-				found && value != null
-					? `${value.toFixed(unit === "mA" ? 0 : 3)} ${unit}`
-					: "—";
-		};
-		show("position", position?.data[1][index], "°");
-		show("speed", speed?.data[1][index], "rpm");
-		show("q", amps?.data[2][index], "mA");
-		show("target", amps?.data[1][index], "mA");
+		const sample = found ? displayed[index] : null;
+		function show(id, value, digits = 0) {
+			el(`plot-${id}`).textContent =
+				value == null ? "—" : Number(value.toFixed(digits)).toString();
+		}
+		show("position", sample?.angle, 3);
+		show("speed", sample?.velocity, 3);
+		show("accel", sample?.accel, 1);
+		show("accel-error", sample?.accelError, 1);
+		show("q", sample?.q);
+		show("target", sample?.target);
+		show("error", sample?.error);
+		show("limit", sample?.high);
 		const input = el("idle-ma");
 		const idle =
 			input.validity.valid && input.value !== "" ? input.valueAsNumber : null;
-		const power = dcInput(found ? displayed[index] : null, idle);
+		const power = dcInput(sample, idle);
 		const label = idle == null ? "Est. bridge input" : "Est. total DC input";
 		el("power-label").textContent =
 			cursor === null ? label : `${label} · cursor`;
 		el("supply-current").textContent = reading(power?.amps, "A");
 		el("supply-power").textContent = reading(power?.watts, "W");
-		const status = fault ? "Before fault" : frozen ? "Plot frozen" : "";
+		const status = fault
+			? displayed.at(-1)?.state === "fault"
+				? "History through trip"
+				: "Before fault"
+			: frozen
+				? "Plot frozen"
+				: "";
 		const time =
 			cursor === null
 				? "Hover or drag to inspect"
@@ -158,38 +244,30 @@ export function motorChart(chart) {
 	function draw() {
 		frame = 0;
 		const rows = frozen || history;
-		const width = chart.clientWidth;
+		const width = panels[0].clientWidth;
 		if (!width || !rows.length) return;
 		const end = rows.at(-1).time;
 		displayed = [];
-		const time = [],
-			pos = [],
-			speed = [],
-			q = [],
-			target = [];
+		const time = [];
 		let prev;
 		for (const p of rows) {
 			if (end - p.time > seconds) continue;
-			if (prev && (p.time - prev.time > 0.08 || prev.run !== p.run)) {
+			if (prev && (p.time - prev.time > maxInterval || prev.run !== p.run)) {
 				displayed.push(null);
 				time.push((prev.time + p.time) / 2 - end);
-				for (const series of [pos, speed, q, target]) series.push(null);
 			}
 			time.push(p.time - end);
 			displayed.push(p);
-			pos.push(p.position / 1000);
-			speed.push(p.speed / 1000);
-			q.push(p.q);
-			target.push(p.target);
 			prev = p;
 		}
-		const height = Math.floor((chart.clientHeight - 22) / 3);
-		[
-			[time, pos],
-			[time, speed],
-			[time, target, q],
-		].forEach((data, i) => {
-			const size = { width, height: height + (i === 2 ? 22 : 0) };
+		const series = {};
+		for (const { keys } of traces) {
+			for (const key of keys)
+				series[key] = displayed.map((p) => p?.[key] ?? null);
+		}
+		traces.forEach(({ keys }, i) => {
+			const data = [time, ...keys.map((k) => series[k])];
+			const size = { width, height: panels[i].clientHeight };
 			const plot = plots[i];
 			if (!plot) plots.push(create(i, size, data));
 			else {

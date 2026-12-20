@@ -21,7 +21,7 @@ from robot.arm import (
     wide_wrist,
 )
 from robot.arm.bank.detail import strand
-from robot.arm.split import bank, layout, wrist
+from robot.arm.split import bank, layout, pulley, wrist
 
 
 def frames(arm, hinges, lift=0, fold=0, pitch=0, side=0, roll=0):
@@ -122,14 +122,8 @@ def loads(arm):
 
 
 def routes(arm, steps=20):
-    """Test tension disk, both flange edges, stroke and housing curvature."""
+    """Test tension disk, wheel travel, stroke and housing curvature."""
     t, w = arm.tripod, arm.wide_wrist
-    half, inner, outer = w.bar_span
-    walls = [
-        (-half + t.web, half - t.web),
-        (inner, outer - t.web),
-        (-outer + t.web, -inner),
-    ]
     drive = grasp.Drive(arm)
     floor, capacity_n = tripod.limits(arm)
     max_wrap = np.zeros(len(grasp.PORTS))
@@ -137,18 +131,12 @@ def routes(arm, steps=20):
     for p, d in wide_wrist.poses(w, steps):
         path = tripod.route(arm, p, d)
         _, capacity, bias = wide_wrist.capacity(arm, path)
-        edge = math.inf
-        for i, points in enumerate(path.paths(t.cord_bend)):
-            if path.wrap[i] > 0:
-                low, high = walls[i]
-                yy = points[-3:-1, 1]
-                edge = min(edge, min(yy) - low, high - max(yy))
         loop = bowden.loop(arm, p, d, jointed=True)
         max_wrap = np.maximum(max_wrap, loop.wrap)
         samples.append(
             [
                 capacity,
-                edge - arm.tendon.line / 2,
+                pulley.margin(arm, path),
                 min(loop.bends),
                 min(bias),
                 max(bias),
@@ -172,7 +160,7 @@ def routes(arm, steps=20):
         "Finger travel remaining including carriage and seating (mm)": 1000
         * (arm.bank.pull - max(drive.stroke) - arm.split.travel - arm.fingers.seat),
         "Minimum torque disk (Nm)": min(r[:, 0]),
-        "Minimum sleeve edge (mm)": 1000 * min(r[:, 1]),
+        "Minimum wheel travel margin (mm)": 1000 * min(r[:, 1]),
         "Minimum housing bend (mm)": 1000 * min(r[:, 2]),
         "Lowest bias (N)": min(r[:, 3]),
         "Highest bias (N)": max(r[:, 4]),
@@ -298,7 +286,14 @@ def clearance(arm):
         p
         for p in fore
         if p[0].startswith(
-            ("wrist_bar", "wrist_bracket", "wrist_bridge", "wrist_flare")
+            (
+                "wrist_axle",
+                "wrist_stop",
+                "wrist_wheel",
+                "wrist_bracket",
+                "wrist_guide_plate",
+                "wrist_flare",
+            )
         )
     ]
     for p, d in wide_wrist.poses(arm.wide_wrist, 20):
@@ -308,18 +303,23 @@ def clearance(arm):
         for k in distal:
             x, q = pose[k]
             hand.extend(transform(solids[k], (r.inv().apply(x - point), r.inv() * q)))
-        update("Wrist guides to moving hand", gap(bars, hand))
+        shift = pulley.translations(arm, p, d)
+
+        def slide(group, shift=shift):
+            return [(k, m.translate(shift[k]) if k in shift else m) for k, m in group]
+
+        update("Wrist guides to moving hand", gap(slide(bars), hand))
         loops = bowden.loop(arm, p, d, jointed=True).paths(49)
         obstacles = [
             obj
-            for obj in (fore + hand)
+            for obj in (slide(fore) + hand)
             if obj[0].startswith(("anchor", "wrist_", "ferrule", "mount", "power"))
         ]
         for i, path in enumerate([*routing.wrist_lines(arm, p, d), *loops]):
             radius = arm.tendon.line / 2 if i < 3 else arm.tripod.housing_od / 2
             obj = strand(unique(path) + bank.X * arm.links["forearm"].length, radius)
             ignore = (
-                f"wrist_bar{i}",
+                f"wrist_wheel{i}",
                 f"wrist_flare{i}",
                 f"wrist_socket{i - 3}",
                 f"ferrule_seat{i - 3}",

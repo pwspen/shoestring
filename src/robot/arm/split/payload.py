@@ -21,7 +21,7 @@ def limits(arm, steps=20):
     up = np.array([np.zeros_like(phi), np.sin(phi), np.cos(phi)])
     for p, d in wide_wrist.poses(arm.wide_wrist, steps):
         path = tripod.route(arm, p, d)
-        friction = np.exp(arm.tripod.friction * (path.turn + path.wrap))
+        friction = wide_wrist.friction(arm, path)
         lo, hi = low * friction, high[::2] / friction
         pitch, side = np.degrees([p, d])
         pose = check.frames(arm, hinges, pitch=pitch, side=side)

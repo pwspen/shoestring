@@ -52,7 +52,7 @@ def workload(arm, p, d, turns=None):
         from robot.arm import wide_wrist
 
         _, _, tension = wide_wrist.capacity(arm, path)
-        factor = np.exp(t.friction * turns["wrist"])
+        factor = wide_wrist.friction(arm, path)
     else:
         factor = np.exp(
             t.friction

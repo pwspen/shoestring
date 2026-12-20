@@ -8,7 +8,7 @@ import trimesh
 
 from robot.arm import bowden, cad, mesh, routing, sheet
 from robot.arm.bank.detail import strand
-from robot.arm.split import bank, check, wrist
+from robot.arm.split import bank, check, pulley, wrist
 
 
 def surface(obj, hexcolor):
@@ -106,6 +106,12 @@ def write(arm, folder: Path):
             mat[:3, 3] = pos
             scene.graph.update(frame_to=link, matrix=mat)
         p = np.radians(pitch)
+        for wheel, delta in pulley.translations(arm, p, 0).items():
+            scene.graph.update(
+                frame_to=f"forearm.{wheel}",
+                frame_from="forearm",
+                matrix=trimesh.transformations.translation_matrix(delta),
+            )
         loops = bowden.loop(arm, p, 0, jointed=True).paths()
         paths = [*wrist.feeds(arm), *routing.wrist_lines(arm, p, 0), *loops]
         for i, path in enumerate(paths):

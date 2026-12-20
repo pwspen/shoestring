@@ -95,6 +95,7 @@ def configure(arm):
             loop_clock=s.clock,
             loop_bias=s.bias,
             top=s.top,
+            lower=s.lower,
             bar_span=s.bars,
         ),
         stops=replace(arm.stops, hand_guide=s.guide),

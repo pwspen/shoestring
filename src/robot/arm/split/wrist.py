@@ -4,7 +4,7 @@ import itertools
 
 import numpy as np
 
-from robot.arm import bowden, cardan, claw, router, routing, tripod, wide_hardware
+from robot.arm import bowden, cardan, claw, router, routing, tripod
 from robot.arm.sheet import Hole, Placed, Sheet, wrap
 from robot.arm.solid import with_mass
 from robot.arm.split.bank import X, departures, rod
@@ -87,7 +87,9 @@ def cartridge(arm):
             bore=t.line_bore / 2,
         )
     yield from router.collar(arm, x, tripod.eyes(arm))
-    yield from wide_hardware.supports(arm, frames)
+    from robot.arm.split import guides
+
+    yield from guides.supports(arm, frames)
 
 
 def cords(arm):

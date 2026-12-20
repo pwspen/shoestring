@@ -105,6 +105,10 @@ def spans(arm, a, b, bars):
 
 def route(arm, p, d, *, bars=True):
     """Iterate the tangent shared by a flared inlet and an optional pin."""
+    if arm.split.enabled and bars:
+        from robot.arm.split.pulley import route as pulley_route
+
+        return pulley_route(arm, p, d)
     t, w = arm.tripod, arm.wide_wrist
     r = t.cord_bend
     start = np.column_stack(
@@ -141,7 +145,7 @@ def capacity(arm, path, required=0):
     """Torque disk with fixed mean tension, and with pose-dependent preload."""
     t = arm.tripod
     low, high = tripod.limits(arm)
-    factor = np.exp(t.friction * (path.turn + path.wrap))
+    factor = friction(arm, path)
     lo, hi = low * factor, high[::2] / factor
     inv = np.linalg.inv(np.vstack((-path.jac.T, np.ones(3))))
     unit = inv[:, 2]
@@ -158,3 +162,9 @@ def capacity(arm, path, required=0):
     total = max(3 * t.pretension, max(lower + target * slope))
     total = min(total, min(upper - target * slope))
     return disk, best, total * unit
+
+
+def friction(arm, path):
+    """Ideal rolling where fitted. The fixed inlet still slides."""
+    angle = path.turn if arm.split.enabled else path.turn + path.wrap
+    return np.exp(arm.tripod.friction * angle)

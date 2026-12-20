@@ -106,7 +106,8 @@ model and wrist tension limits exclude slide drag.
 The winders show the root and flanges. Validate single-layer tracking
 and multi-turn position control with the chosen servo firmware. The roll
 drive stays single-turn. All six lines run outside the tube. Three go to
-flared wrist inlets and transverse sleeves. Three enter short housings across the wrist. The
+flared wrist inlets and [sliding V wheels](split-wrist.md). Three enter
+short housings across the wrist. The
 splay barrel and its virtual transfer guide move forward together to clear
 the adjacent wrist line. Resolve the actual tail guides and removable
 couplings with the hand installed. The external runs need snag protection.

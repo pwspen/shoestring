@@ -15,14 +15,12 @@ def unit(v):
 def outlets(arm):
     t = arm.tripod
     if arm.split.enabled:
-        return (
-            np.vstack(
-                (
-                    np.array(tripod.eyes(arm)) * np.array(arm.split.throat)[:, None],
-                    np.array(bowden.ports(t)) * arm.split.inlet,
-                )
+        top, y, z = arm.split.throat
+        return np.vstack(
+            (
+                [(0, top), (y, z), (-y, z)],
+                np.array(bowden.ports(t)) * arm.split.inlet / t.radius,
             )
-            / t.radius
         )
     return (
         np.array(tripod.eyes(arm) + bowden.ports(t)) * arm.bank.exit_radius / t.radius

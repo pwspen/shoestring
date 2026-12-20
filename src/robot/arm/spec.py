@@ -795,6 +795,11 @@ class Split:
     housing: float
     top: Vec
     bars: Vec
+    lower: Vec
+    sheave: float
+    wheel_width: float
+    wheel_lip: float
+    axle: float
     seam: float
     splay_extension: float
     throat: Vec

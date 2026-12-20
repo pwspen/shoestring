@@ -115,6 +115,10 @@ run = "uv run --frozen python -m robot.arm.hand_study"
 description = "Build and screen the HOLD split elbow and external-tendon arm"
 run = "uv run --frozen python -m robot.arm.split"
 
+[tasks.split-wrist]
+description = "Compare sliding and swivelling external wrist pulleys"
+run = "uv run --frozen python -m robot.arm.split.wrist_study"
+
 [tasks.split-sim]
 description = "Simulate the split arm with the guided folding sweep"
 env.ROBOT_SPLIT = "1"

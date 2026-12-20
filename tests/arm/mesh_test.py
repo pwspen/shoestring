@@ -79,6 +79,18 @@ class PlacedTest(unittest.TestCase):
 
 
 class BodyTest(unittest.TestCase):
+    def test_form_geometry_depends_only_on_its_sections(self):
+        def block(depth, mass):
+            section = bank.block(np.zeros(3), bank.X, bank.Y, (0.004, 0.004, depth))
+            return bank.form(ARM, "block", [section], mass=mass)
+
+        first = block(0.02, 0.001)
+        heavier = block(0.02, 0.002)
+        self.assertIs(first.geometry, heavier.geometry)
+        self.assertAlmostEqual(heavier.mass, 2 * first.mass)
+        longer = block(0.04, 0.001)
+        self.assertAlmostEqual(longer.volume / first.volume, 2)
+
     def test_repeated_forms_reuse_geometry_with_independent_arrays(self):
         def draw(x):
             section = bank.block(

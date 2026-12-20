@@ -2,7 +2,7 @@
 
 import math
 from dataclasses import dataclass
-from functools import cached_property
+from functools import cached_property, lru_cache
 
 import manifold3d as mf
 import numpy as np
@@ -98,20 +98,26 @@ class Section:
             }
 
 
+@lru_cache(maxsize=256)
+def _geometry(sections: tuple[Section, ...]) -> mf.Manifold:
+    """Keep one arm's profiles warm across bounds, mass and model builds."""
+    initial, *rest = sections
+    obj = initial.mesh()
+    for s in rest:
+        m = s.mesh()
+        obj = obj + m if s.operation == "join" else obj - m
+    return obj
+
+
 @dataclass(frozen=True)
 class Form(Solid):
     sections: tuple[Section, ...] = ()
 
     @cached_property
     def geometry(self):
-        initial, *rest = self.sections
-        obj = initial.mesh()
-        for s in rest:
-            m = s.mesh()
-            obj = obj + m if s.operation == "join" else obj - m
-        return obj
+        return _geometry(self.sections)
 
-    @property
+    @cached_property
     def volume(self):
         return self.geometry.volume()
 

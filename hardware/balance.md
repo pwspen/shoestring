@@ -222,6 +222,8 @@ simulator retains the existing command margins, virtual cushions and
 solver limits. Design overtravel protection into the load-bearing geometry
 and verify it before powered operation. Keep pan wiring inside the allowed
 travel. The lower crank limit protects the outer rod eye from the turret neck.
+On [Split](split.md#fixed-gravity-springs) it keeps the forearm spring cable
+off the lift spacers instead; the value is the same −98°.
 
 | Coordinate | Command limits | Simulated limits |
 |---|---:|---:|

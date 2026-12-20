@@ -300,14 +300,12 @@ def shoulder_gaps(arm, bodies, hinges, upper_mesh, turret_pose, turret):
     for angle in np.arange(
         arm.drive.crank_min, arm.joints[1].range[1] - s.range[0] + 1
     ):
-        p = elbow.pull(math.radians(angle))
-        point = np.array([p.x, p.z])
-        direction = np.array([-math.sin(p.tangent), math.cos(p.tangent)])
-        closest = point + max(0, -point @ direction) * direction
         update(
             "Elbow line to lift spacer sweep",
             (
-                np.linalg.norm(closest) - radius - arm.balance.cable_radius,
+                layout.cable_gap(
+                    elbow, math.radians(angle), radius, arm.balance.cable_radius
+                ),
                 "elbow cable",
                 "spacers",
             ),
@@ -461,6 +459,24 @@ def clearance(arm):
         update("Hand and forearm to turret", gap(hand + moving, turret + coils))
         for k, m in hand:
             update("Hand above mounting plane", (m.bounding_box()[2], k, "ground"))
+    # Only the hand's path past the turret depends on lift. Sweep the
+    # guided fold over the screened band at every degree. The arm may
+    # reach under its mounting plane there, so report that height signed.
+    low, high = s.guided_lifts
+    lowest = (math.inf, "", "")
+    for lift in np.unique(np.r_[low, np.arange(math.ceil(low), high), high]):
+        cap = min(s.range[1], lift - arm.drive.crank_min)
+        for angle in np.unique(np.r_[np.arange(s.guide[0], cap), cap]):
+            fold, weight = layout.guide(arm, lift, angle)
+            pose = frames(arm, hinges, lift, fold, s.pitch * weight)
+            hand = [p for k in distal for p in transform(solids[k], pose[k])]
+            update(
+                "Guided hand and forearm to turret over the lift band",
+                gap(hand + transform(fore, pose["forearm"]), turret + coils),
+            )
+            for k, m in hand:
+                lowest = min(lowest, (m.bounding_box()[2], k, f"{lift:g}° lift"))
+    gaps["Lowest guided hand over the lift band, signed height"] = lowest
     bars = [
         p
         for p in fore

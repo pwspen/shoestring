@@ -93,7 +93,9 @@ Confirm vendor ratings, axial loads, impact and fatigue life, bolt and
 bracket strength and the actual distribution across redundant supports.
 Sampled gaps omit tolerances, sag and flex. Verify both routes through
 full travel including tensioner adjustment, bank motion and all fasteners.
-The simulator retains the conservative −98° absolute forearm boundary.
+The simulator retains the conservative −98° absolute forearm boundary;
+[Split](split.md#fixed-gravity-springs) derives the same figure from its
+spring cable.
 All software stops need physical overtravel protection.
 
 For lift angle L and elbow fold F the two motor output angles are 2L

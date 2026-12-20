@@ -1,5 +1,6 @@
 """Build both inspection poses and the editable split arm assembly."""
 
+from dataclasses import replace
 from pathlib import Path
 
 from robot.arm import (
@@ -14,6 +15,7 @@ from robot.arm import (
     stops,
 )
 from robot.arm.split import check, export, payload
+from robot.arm.split import layout as split_layout
 
 
 def report(arm, rows):
@@ -86,6 +88,9 @@ def report(arm, rows):
         yield f"| {spring.part} | {spring.minimum * 1000:g} | {spring.cable * 1000:g} | {spring.rate:g} | {low.length * 1000:.1f}–{high.length * 1000:.1f} | {low.tension:.1f}–{high.tension:.1f} | {high.return_load:.1f} | {k.high_pull(high.length):.2f} / {k.max_load:.2f} |"
     yield ""
     yield "Measure load and trim both lines before use. Stiff corner assumes nominal initial tension. Verify cord tension, terminations, flange, journal and post strength."
+    yield ""
+    bare = replace(arm, split=replace(arm.split, cable_gap=0))
+    yield f"Absolute forearm floor {arm.drive.crank_min:g}° lift minus fold. The forearm spring cable keeps {arm.split.cable_gap * 1000:g} mm to the lift spacer sweep down to {split_layout.crank_floor(arm):.1f}° and would touch at {split_layout.crank_floor(bare):.1f}°."
     yield ""
     yield "## Wrist load limits"
     yield ""

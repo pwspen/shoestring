@@ -61,8 +61,16 @@ stroke. The pressure calculation assumes uniform contact. Edge loading,
 impact peaks and material behaviour need measurement.
 
 The closed stop requires indexed roll. The guide blends roll, deviation and
-finger opening to zero and pitch to +50° from 139° to 160° of flexion.
-The demo uses 90° lift. This is a command constraint. A tracking fault or
+finger opening to zero and pitch to +50° from 139° to 160° of flexion, at
+any lift inside the screened band of 40° to 108° (`guided_lifts`). Inside
+the band only the [absolute forearm floor](#fixed-gravity-springs) caps the
+fold: lift plus 95° after the cushion margin, so the full 180° needs 85° of
+lift and 60° of lift folds to 155°. Outside the band the fold stops at 139°.
+The report sweeps the guided hand and forearm past the turret, springs and
+pedestal at every degree of the band; they keep more than 5 mm throughout.
+Below 58° of lift the hand passes under the mounting plane, as it already
+does at shallower folds, so establish bench clearance before folding there.
+The demo uses 90° lift. These are command constraints. A tracking fault or
 loss of roll indexing can miss the pad. Add independent protection before
 powering. Verify trunnion retention, cheek and saddle attachment, bracket
 stiffness and the load path through the tube. The simulated cushion is a
@@ -243,8 +251,13 @@ and explicit attachment hardware increase the holding effort.
 
 **HOLD.** The lift spring reaches 264.85 N against 265.11 N allowed at
 the short, stiff corner, assuming nominal initial tension. Measure both
-springs and trim the cables before testing. The smallest screened gap to
-the lift spacer sweep is 1.54 mm. The tube clears the lift rib by
+springs and trim the cables before testing. The spring cable from the
+follower eye to the front sheave sets the **absolute forearm floor**
+(`crank_min`, lift minus fold): it keeps 1.5 mm (`cable_gap`) to the sweep of
+the lift journal spacers down to −98° and would touch them at −101.4°.
+The retired rod eyes played no part. The floor follows the eye phase one
+degree per degree, so folding deeper at low lift means relocating the eye
+or the sheave and refitting the spring. The tube clears the lift rib by
 1.65 mm and the upper reference cord clears the elbow rib by 3 mm.
 At 85 N preload the nominal peak spring torque gives 38–132 N in the
 two runs. Check line stretch, adjustability, pocket retention and creep.

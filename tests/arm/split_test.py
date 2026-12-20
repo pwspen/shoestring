@@ -202,12 +202,46 @@ class SplitTest(unittest.TestCase):
             -stop.torque(stop.high, 0) / stop.torque(stop.low, 0),
             stop.closed_radius / stop.radius,
         )
+        # Inside the screened lift band only the forearm floor caps the fold.
+        s = self.arm.split
         self.assertEqual(layout.guide(self.arm, 90, 180), (180, 1))
-        self.assertLess(layout.guide(self.arm, 60, 180)[0], 160)
+        self.assertEqual(layout.guide(self.arm, 60, 180)[0], 60 - s.crank_min)
+        self.assertEqual(layout.guide(self.arm, s.guided_lifts[0], 180)[1], 0)
+        narrow = replace(self.arm, split=replace(s, guided_lifts=(85, 95)))
+        self.assertEqual(layout.guide(narrow, 60, 180), (s.guide[0], 0))
+        self.assertEqual(layout.guide(narrow, 90, 180), (180, 1))
+        for change in ({"command": (0, 179)}, {"guided_lifts": (95, 108)}):
+            with self.subTest(change=change), self.assertRaises(spec.SpecError):
+                layout.configure(replace(self.arm, split=replace(s, **change)))
+
+    def test_forearm_floor_from_spring_cable(self):
+        a = self.arm
+        s = a.split
+        self.assertEqual(a.drive.crank_min, s.crank_min)
+        bodies, _ = tripod.assembly(a)
+        spacer = next(p for p in bodies["upper_arm"] if p.name == "drive_spacer0")
+        self.assertAlmostEqual(
+            layout.spacer_sweep(a),
+            math.hypot(spacer.at[0], spacer.at[2]) + spacer.size[0],
+        )
+        floor = layout.crank_floor(a)
+        self.assertGreaterEqual(s.crank_min, floor)
+        self.assertLess(s.crank_min - floor, 1)
+        slide = balance.slides(a)[1]
+        sweep = layout.spacer_sweep(a)
+        at = [
+            layout.cable_gap(slide, math.radians(q), sweep, a.balance.cable_radius)
+            for q in (floor, floor - 1)
+        ]
+        self.assertGreaterEqual(at[0], s.cable_gap)
+        self.assertLess(at[1], s.cable_gap)
+        bare = layout.crank_floor(replace(a, split=replace(s, cable_gap=0)))
+        self.assertLess(bare, floor)
+        self.assertGreater(bare, -102)
+        base = spec.load()
+        self.assertNotEqual(base.drive.crank_min, bare)
         with self.assertRaises(spec.SpecError):
-            layout.configure(
-                replace(self.arm, split=replace(self.arm.split, command=(0, 179)))
-            )
+            layout.configure(replace(base, split=replace(base.split, crank_min=-105)))
 
     def test_open_stop_clears_shifted_drive(self):
         bodies, hinges = tripod.assembly(self.arm)

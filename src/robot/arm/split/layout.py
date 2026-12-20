@@ -3,7 +3,7 @@
 import math
 from dataclasses import replace
 
-from robot.arm import catalog
+from robot.arm import balance, catalog, hubs
 from robot.arm.spec import SpecError
 
 
@@ -62,8 +62,12 @@ def configure(arm):
     lo, hi = s.command
     if hi - lo < 180 or not s.range[0] < lo < hi < s.range[1]:
         raise SpecError("need 180 degrees between the padded stops")
-    if not (s.guide[0] < s.guide[1] < hi and s.lift - hi >= arm.drive.crank_min):
+    if not (s.guide[0] < s.guide[1] < hi and s.lift - hi >= s.crank_min):
         raise SpecError("fold conflicts with guide or absolute forearm limit")
+    low, high = s.guided_lifts
+    travel = arm.joints[1].range
+    if not (travel[0] <= low <= s.lift <= high <= travel[1] and s.cable_gap >= 0):
+        raise SpecError("guided lift band must lie in lift travel around the demo")
     if not 0 < s.travel < s.spring_size[2] - s.preload or s.spring <= 0:
         raise SpecError("invalid carriage travel")
     if s.centres <= 3 * s.pinion or s.lane * 2 <= arm.tendon.line:
@@ -92,7 +96,7 @@ def configure(arm):
         raise SpecError("invalid forearm reference journal or eye")
     if c.eye_lane - b.lift.lane < (b.lift.outer + b.crank.outer) / 2 + b.trial_gap:
         raise SpecError("balance springs interfere")
-    return replace(
+    result = replace(
         arm,
         split=s,
         capstan=replace(
@@ -131,7 +135,9 @@ def configure(arm):
         ),
         links=arm.links | {"elbow_hub": replace(link, end=(0, 0, s.height))},
         joints=tuple(
-            replace(j, range=s.range) if j.name == "elbow_flex" else j
+            replace(j, range=s.range, drive=replace(j.drive, crank_min=s.crank_min))
+            if j.name == "elbow_flex"
+            else j
             for j in arm.joints
         ),
         bank=replace(arm.bank, pull=s.pull, setback=s.rear, exit_radius=s.inlet),
@@ -146,13 +152,55 @@ def configure(arm):
         ),
         stops=replace(arm.stops, hand_guide=s.guide),
     )
+    if s.crank_min < crank_floor(result):
+        raise SpecError("forearm floor lets the spring cable reach the lift spacers")
+    return result
+
+
+def spacer_sweep(arm):
+    """Radius the lift journal spacers sweep about the shoulder axis, metres."""
+    stock = catalog.load()
+    radius = max(math.hypot(*hole.at) for hole in hubs._boss_holes(stock))
+    return radius + stock.spacers["m3"].outer / 2
+
+
+def cable_gap(slide, angle, sweep, cable_radius):
+    """Spring cable surface to the swept spacers at a crank angle in radians.
+
+    The cable leaves the follower eye for the front sheave. Fold turns the
+    spacers past that line, so every clocking is bounded by the sweep.
+    """
+    p = slide.pull(angle)
+    dx, dz = -math.sin(p.tangent), math.cos(p.tangent)
+    along = max(0.0, -(p.x * dx + p.z * dz))
+    return math.hypot(p.x + along * dx, p.z + along * dz) - sweep - cable_radius
+
+
+def crank_floor(arm, step=0.1):
+    """Lowest lift minus fold in degrees keeping `cable_gap` to the spacers.
+
+    Scan down from the top of crank travel, so the floor is the first angle
+    below which the cable would cross the spacer sweep.
+    """
+    s = arm.split
+    slide = balance.slides(arm)[1]
+    sweep = spacer_sweep(arm)
+    radius = arm.balance.cable_radius
+    angle = arm.joints[1].range[1] - s.range[0]
+    while angle - step >= -180:
+        below = round(angle - step, 6)
+        if cable_gap(slide, math.radians(below), sweep, radius) < s.cable_gap:
+            break
+        angle = below
+    return angle
 
 
 def guide(arm, lift, fold):
-    """Degrees. Enter the last part of the fold only at the study elevation."""
+    """Degrees. The deep fold is only commanded inside the screened lift band."""
     s = arm.split
     low, high = s.guide
     fold = min(fold, lift - arm.drive.crank_min)
-    if not math.isclose(lift, s.lift, abs_tol=0.5):
+    band = s.guided_lifts
+    if not band[0] <= lift <= band[1]:
         fold = min(low, fold)
     return fold, min(1, max(0, (fold - low) / (high - low)))

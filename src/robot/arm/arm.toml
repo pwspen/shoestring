@@ -724,7 +724,13 @@ range = [-1.75,181] # leave the roll winch clear of the upper tube at bottom-out
 command = [0,180]
 guide = [139,160]
 pitch = 50
-lift = 90
+lift = 90 # demo and inspection elevation
+guided_lifts = [40,108] # lifts where the guided fold is allowed; report sweeps the hand past the turret here
+# Absolute forearm floor, lift minus fold. Set by the spring cable from the
+# follower eye crossing the lift spacer sweep, not by the retired rod eyes:
+# layout.crank_floor finds the lowest angle keeping cable_gap, -98 at 1.5 mm.
+crank_min = -98
+cable_gap = 0.0015 # cord surface to the swept spacers, HOLD
 stagger = 28 # degrees extra on each independent sector
 stub = 0.018
 rear = 0.071

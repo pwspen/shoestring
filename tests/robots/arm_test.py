@@ -21,8 +21,9 @@ def run(bus: ArmSim, seconds: float) -> dict[str, float]:
 
 class JointsTest(unittest.TestCase):
     def test_fold_cap_and_independent_hand_limits(self):
+        # At 40° lift the forearm floor caps the fold short of the guide.
         goal = CENTRE | {
-            "shoulder_lift.pos": 105,
+            "shoulder_lift.pos": 40,
             "elbow_flex.pos": 165,
             "forearm_roll.pos": 76,
             "wrist_deviation.pos": -60,
@@ -31,7 +32,7 @@ class JointsTest(unittest.TestCase):
         }
         limited = arm.limit_targets(goal)
         self.assertEqual(arm.limit_targets(limited), limited)
-        self.assertEqual(limited["elbow_flex.pos"], 139)
+        self.assertEqual(limited["elbow_flex.pos"], 135)
         p, d = limited["wrist_flex.pos"], limited["wrist_deviation.pos"]
         w = ARM.wide_wrist
         self.assertAlmostEqual(
@@ -405,7 +406,8 @@ class ArmSimTest(unittest.TestCase):
             (60, 130, 130),
             (90, 173, 173 if ARM.split.enabled else 139),
             (90, 182, 180 if ARM.split.enabled else 139),
-            (85, 182, 139),  # three-finger hand fold cap
+            (85, 182, 180 if ARM.split.enabled else 139),  # full fold needs 85°
+            (70, 182, 165 if ARM.split.enabled else 139),  # floor inside the band
             (-26, 175, 69),
         ):
             goal = CENTRE | {"shoulder_lift.pos": lift, "elbow_flex.pos": fold}

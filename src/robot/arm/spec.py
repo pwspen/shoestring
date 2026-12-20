@@ -824,6 +824,9 @@ class Split:
     guide: tuple[float, float]
     pitch: float
     lift: float
+    guided_lifts: tuple[float, float]
+    crank_min: float
+    cable_gap: float
     stagger: float
     stub: float
     rear: float

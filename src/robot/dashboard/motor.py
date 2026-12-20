@@ -141,7 +141,7 @@ class Motor:
     """A browser must echo a recent device tick. Polling never feeds the watchdog."""
 
     def __init__(self):
-        self.lock = threading.Lock()
+        self.lock = threading.Condition()
         self.port = None
         self.token = None
         self.error = "Connect to the paired controller."
@@ -151,13 +151,14 @@ class Motor:
     def _close(self, reason):
         port, self.port = self.port, None
         self.error = reason
+        pending_run = self.run is not None
         self.run = None
+        self.lock.notify_all()
         if port:
             try:
-                if self.samples and self.samples[-1].state in (
-                    "drive",
-                    "offsets",
-                    "test",
+                if pending_run or (
+                    self.samples
+                    and self.samples[-1].state in ("drive", "offsets", "test")
                 ):
                     port.write(b"STOP\n")
             finally:
@@ -206,6 +207,7 @@ class Motor:
                         self.run = None
                     self.samples.append(sample)
                     self.received = now
+                    self.lock.notify_all()
         except (OSError, ValueError, TypeError) as exc:
             with self.lock:
                 if self.port is port:
@@ -251,11 +253,29 @@ class Motor:
             except (OSError, ValueError):
                 self._close("Motor session stopped")
                 raise
+            if action == "start":
+                # Include the first acknowledgement in this round trip. Waiting
+                # releases the lock so the reader and STOP can proceed immediately.
+                self.lock.wait_for(
+                    lambda: (
+                        self.token != data["token"]
+                        or self.seq != seq
+                        or self.run is None
+                        or self.samples[-1].run == self.run
+                    ),
+                    timeout=0.04,
+                )
+                require(
+                    self.token == data["token"] and self.seq == seq,
+                    "Superseded request",
+                )
+                require(self.port is not None, self.error)
             return {"samples": [asdict(s) for s in self.samples]}
 
     def _command(self, action, data):
         if action == "stop":
             self.run = None
+            self.lock.notify_all()
             return "STOP"
         require(
             self.samples and time.monotonic() - self.received < 0.09,

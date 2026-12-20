@@ -1,6 +1,7 @@
 """Exercise the supervised session without accessing USB."""
 
 import tempfile
+import threading
 import time
 import unittest
 from dataclasses import replace
@@ -112,6 +113,47 @@ class MotorTest(unittest.TestCase):
         self.request("keep")
         self.assertEqual(port.write.call_count, 3)
         self.request("disconnect")
+        port.close.assert_called_once()
+
+    def test_start_returns_ack_without_renewing(self):
+        port = self.m.port
+        sent = threading.Event()
+        done = threading.Event()
+
+        def read_until(size):
+            if not sent.wait(1):
+                raise OSError("Missing start")
+            if port.read_until.call_count == 1:
+                return b"SERVO1 30400 2 0 1 1616 0 0 0 0 0 1564 3300 30000 OK\r\n"
+            done.wait(1)
+            return b""
+
+        def write(packet):
+            sent.set()
+            return len(packet)
+
+        port.read_until.side_effect = read_until
+        port.write.side_effect = write
+        reader = threading.Thread(target=self.m._reader, args=(port,))
+        reader.start()
+        try:
+            reply = self.request("start", settings=CONFIG, secured=True)
+            ack = reply["samples"][-1]
+            self.assertEqual((ack["state"], ack["run"]), ("offsets", 30000))
+            self.request("poll")
+            self.assertEqual(port.write.call_count, 1)
+            self.request("keep")
+            port.write.assert_called_with(b"KEEP 30400 30000\n")
+        finally:
+            self.m.close()
+            done.set()
+            reader.join()
+
+    def test_disconnect_before_ack_still_stops(self):
+        port = self.m.port
+        self.request("start", settings=CONFIG, secured=True)
+        self.request("disconnect")
+        port.write.assert_called_with(b"STOP\n")
         port.close.assert_called_once()
 
     def test_stale_and_foreign_clients(self):

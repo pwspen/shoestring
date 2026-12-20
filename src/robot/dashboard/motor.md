@@ -51,6 +51,9 @@ The controller uses a 20 kHz current loop and 1 kHz motion loop. The
 browser receives roughly 50 samples per second. Current traces are
 filtered and only valid while driving or stopping. The graph cannot
 resolve switching peaks. Holding Run echoes fresh device timestamps.
+The server waits up to 40 ms for the first run report so the browser
+can echo it immediately while Run is held. A TIMEOUT means the device
+timestamp expired, including time spent in transit and measuring offsets.
 Polling alone cannot extend a run. The MCU cuts drive on stale commands
 after 200 ms, on loss of USB DTR or on a protection fault. A separate
 independent watchdog resets a stalled MCU. Normal stops retain active

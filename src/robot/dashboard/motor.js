@@ -10,6 +10,7 @@ let mode = 1,
 let held = false,
 	pending = "",
 	started = 0,
+	runTick,
 	lastKeep,
 	confirmed = false;
 const labels = {
@@ -255,12 +256,11 @@ function consume(samples) {
 		held = false;
 		pending = "";
 		el("safe").checked = false;
-		message(
-			"Controller fault · " +
-				last.fault +
-				". Use the cutoff and inspect before restarting.",
-			true,
-		);
+		const reason =
+			last.fault === "TIMEOUT"
+				? "TIMEOUT · No fresh run signal within 200 ms"
+				: "Controller fault · " + last.fault;
+		message(reason + ". Use the cutoff and inspect before restarting.", true);
 	} else if (confirmed && last?.state === "idle") {
 		held = false;
 		pending = "";
@@ -283,26 +283,35 @@ function consume(samples) {
 		);
 	}
 	update();
-	draw();
+	requestAnimationFrame(draw);
 }
 async function send(action, more) {
 	clearTimeout(timer);
 	const id = seq + 1;
+	const sent = performance.now();
 	try {
 		const data = await post(action, more);
 		if (id !== seq) return;
 		consume(data.samples);
+		// Echo the first acknowledged tick immediately. Count network time
+		// toward later intervals instead of sleeping after each round trip.
+		let delay = 32;
+		if (held) {
+			delay = confirmed ? Math.max(0, 25 - (performance.now() - sent)) : 5;
+			if (confirmed && lastKeep === runTick) delay = 0;
+		}
 		timer = setTimeout(() => {
 			if (
 				held &&
 				confirmed &&
 				["drive", "offsets"].includes(last?.state) &&
+				last.run === runTick &&
 				lastKeep !== last.tick
 			) {
 				lastKeep = last.tick;
 				send("keep");
 			} else send("poll");
-		}, 32);
+		}, delay);
 	} catch (e) {
 		if (id === seq) closeLink(e.message);
 	}
@@ -319,7 +328,6 @@ el("link").onsubmit = async (e) => {
 		token = data.token;
 		historyRows = [];
 		el("code").value = "";
-		lastKeep = null;
 		message("Waiting for paired XDrive…");
 		update();
 		draw();
@@ -348,6 +356,8 @@ function run() {
 		}
 	}
 	held = true;
+	runTick = last.tick;
+	lastKeep = runTick;
 	begin("start", { secured: true, settings: config() });
 }
 function stop() {

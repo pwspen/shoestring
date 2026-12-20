@@ -476,3 +476,27 @@ The signed q target is a sampled current setpoint. Pulse peaks can exceed
 it. Compare measured current, motion, timing and shutdown independently
 for each sign. These tests cannot certify sustained operation, torque
 calibration or safe operation with a lever attached.
+
+## Supervised continuous velocity
+
+The continuous velocity firmware adds a separate USB command to the
+[servo image](../src/robot/xdrive.md#supervised-servo-image). The dashboard
+still uses the timed commands. A zero duration on a timed packet is invalid.
+Only the continuous velocity command omits the duration and total travel
+limits. It requires a matching gate-off rehearsal, stationary start,
+offset check and continuing supervision. STOP, the 200 ms command watchdog,
+USB disconnect and fault shutdown remain active. Reset never starts motion.
+
+The 9 rpm command ceiling leaves margin for the 9.5 rpm filtered trip.
+The raw check trips at 21 rotor counts per millisecond, approximately
+9.61 output rpm with 16,384 counts and nominal 8:1 reduction. Both use
+the rotor encoder. Output travel is an estimate that wraps each turn.
+The controller checks for reverse movement and stalled progress.
+
+The 7 A ceiling applies to the q current request and sampled current
+protection. The two 0.5 mΩ shunts at 80× give about 40 mV/A. At 7 A
+the expected change is 280 mV, about 347 ADC counts at 3.3 V. Verify
+the actual scale, direction, tracking and decay at low current first.
+Sampled limits cannot guarantee instantaneous peaks or physical speed.
+The firmware does not measure winding temperature. Verify heating, supply
+and cutoff independently before sustained operation on the bare fixture.

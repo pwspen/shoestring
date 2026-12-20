@@ -516,6 +516,12 @@ web = 0.008 # min ligament to edges, holes, slots and other windows
 min_radius = 0.006 # trial circular windows
 gauges = ["al6061_3_16", "al6061_1_8"]
 
+[lift_study] # Under-drum packaging estimates only, SI except degrees
+spans = [0.120, 0.130, 0.140, 0.141, 0.145, 0.150, 0.160, 0.257]
+rises = [0.060, 0.080, 0.090, 0.100]
+clearance = 0.010 # trial vertical allowance
+fleet_limit = 0.4 # degrees, shared capstan test
+
 [frame_study] # Assumptions for the static shoulder and balance screen
 young_5052 = 70e9 # Pa
 young_6061 = 69e9

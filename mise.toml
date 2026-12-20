@@ -10,6 +10,10 @@ uv = "0.13.13"
 description = "dashboard on $HOST:$PORT, rerun's SDK stream on $GRPC_PORT"
 run = "uv run main rerun"
 
+[tasks.lift-study]
+description = "Screen under-drum lift mounting and cable tracking"
+run = "uv run --frozen python -m robot.arm.lift_study"
+
 [tasks.tendon]
 description = "Build the printable tendon sensor and calibration table"
 run = "uv run --frozen python -m robot.arm.tendon_rig"

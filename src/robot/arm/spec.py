@@ -604,6 +604,14 @@ class ForkStudy:
 
 
 @dataclass(frozen=True)
+class LiftStudy:
+    spans: tuple[float, ...]
+    rises: tuple[float, ...]
+    clearance: float
+    fleet_limit: float
+
+
+@dataclass(frozen=True)
 class FrameStudy:
     young_5052: float
     young_6061: float
@@ -815,6 +823,7 @@ class Arm:
     capstan: Capstan
     fingers: Fingers
     compact: Compact
+    lift_study: LiftStudy
     frame_study: FrameStudy
     fork_study: ForkStudy
     tripod: Tripod

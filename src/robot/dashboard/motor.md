@@ -45,6 +45,18 @@ for unexpected movement, heating, sound or loss of supervision.
 
 ## Diagnosing a stop
 
+Expand **Protections** for the SERVO2 thresholds, warnings and start
+conditions. The panel is read only. A fault opens the matching group
+and highlights the check. Limits based on a setting refer to the run
+that tripped, even if the form now shows different values.
+
+For TRACK_Q, TRACK_D and TRACK_DQ the page freezes the first fault
+report. Signed q error is requested minus measured current. The speed
+is the latest output speed estimate. A reconnect to a latched fault can
+recover these readings without moving the motor. The chart only shows
+history collected during the connection. The snapshot stays on the
+page after disconnect until the next session reports or the page reloads.
+
 The browser receives about 50 samples per second over one telemetry
 stream. While Run is held, it echoes a new device timestamp about every
 40 ms, starting with the first acknowledged offset or drive sample.
@@ -102,9 +114,11 @@ angle may span 24 counts. Offset calibration verifies
 80× gain and 2048 samples for mean and spread. The firmware checks bus
 ADC counts 1372–1698 (about 21–26 V). The page requires 23–25 V to start.
 
-Current control runs at 20 kHz, motion control at 1 kHz. TRACK_Q, TRACK_D or TRACK_DQ trips
-after 10 ms continuously outside either tolerance (160 mA q error,
-180 mA absolute d). A normal stop ramps q to zero and requires 2 ms
+Current control runs at 20 kHz, motion control at 1 kHz. Tracking trips
+after 200 consecutive cycles (10 ms) with absolute q error above 160 mA
+or absolute d current above 180 mA. Both axes share the timer. The code
+identifies which axes were outside tolerance on the final cycle only.
+A normal stop ramps q to zero and requires 2 ms
 with absolute d plus absolute q below 150 mA within 30 ms. The firmware
 checks ADC phase, PWM timing and gate state. It trips on calculations
 later than 43 µs or total work reaching 46 µs in a 50 µs cycle.

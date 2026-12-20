@@ -83,6 +83,38 @@ class PageTest(unittest.TestCase):
         self.assertNotIn(b'type="checkbox"', html)
         self.assertNotIn(b'id="ms"', html)
 
+    def test_motor_can_read_latched_tracking_fault_without_starting(self):
+        html = self.get("motor")
+        for text in (b"TRACK_Q", b"TRACK_DQ", b"160 mA", b"180 mA", b"Warnings"):
+            self.assertIn(text, html)
+        reports = queue.Queue()
+        reports.put(b"XDRIVE DFU1 GATE_OFF servo\n")
+        reports.put(
+            b"SERVO2 40000 5 0 0 1616 0 -1443 -43 52 200 1563 6230 30000 20 TRACK_Q\r\n"
+        )
+        port = MagicMock()
+        port.read_until.side_effect = lambda size: reports.get(timeout=3)
+        port.close.side_effect = lambda: reports.put(b"")
+        request = urllib.request.Request(
+            self.url + "motor/session",
+            b'{"action":"connect","stream":true}',
+            {"Origin": self.url[:-1], "Content-Type": "application/json"},
+        )
+        with (
+            patch("robot.dashboard.motor.connect", return_value=port),
+            urllib.request.urlopen(request, timeout=3) as stream,
+        ):
+            token = json.loads(stream.readline().removeprefix(b"data: "))["token"]
+            stream.readline()
+            event = json.loads(stream.readline().removeprefix(b"data: "))
+            self.page.motor.close(token)
+        sample = event["samples"][-1]
+        keys = ("fault", "target", "q", "d", "speed", "bus", "warnings")
+        self.assertEqual(
+            tuple(sample[k] for k in keys), ("TRACK_Q", 200, -43, 52, -1443, 1563, 20)
+        )
+        port.write.assert_not_called()
+
     def test_motor_rejects_cross_origin_and_plain_posts(self):
         self.assertIn(b"/motor/session", self.get("motor.js"))
         self.assertEqual(self.post("motor/session", b"{}")[0], 403)

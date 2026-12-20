@@ -59,25 +59,62 @@ function update() {
 		amps: physical && last.q,
 		direct: physical && `${last.d} mA`,
 		rotor: last && `${((last.rotor * 360) / 16384).toFixed(2)}°`,
-		volts: last && `${((last.bus * 3.3 * 19) / 4095).toFixed(2)} V`,
+		volts: last && busVoltage(last.bus),
 		work: last && `${(last.work / 168).toFixed(1)} / 50 µs`,
 	}))
 		el(id).textContent = value === false || value == null ? "—" : value;
 }
-const warningLabels = [
-	"Bad encoder frame",
-	"Magnetic field or tracking error",
-	"Encoder jump",
-	"Movement during setup",
-	"Reverse motion",
-	"No forward progress",
-];
+// The order of these six rows matches the SERVO2 warning bits.
+const warningRows = [...document.querySelectorAll("#advisories dl div")];
+const trips = new Map();
+for (const term of document.querySelectorAll("#protections dt")) {
+	for (const code of term.textContent.split(" · ")) {
+		if (/^[A-Z_]+$/.test(code)) trips.set(code, term.parentElement);
+	}
+}
 function warnings(bits) {
 	const box = el("warning");
+	if (+box.dataset.bits === bits) return;
+	box.dataset.bits = bits;
+	const active = warningRows.filter((row, i) =>
+		row.classList.toggle("warn", !!(bits & (1 << i))),
+	);
 	box.hidden = !bits;
 	box.textContent = bits
-		? `Warning · ${warningLabels.filter((_, i) => bits & (1 << i)).join(" · ")}`
+		? `Warning · ${active.map((row) => row.firstElementChild.textContent).join(" · ")}`
 		: "";
+}
+function busVoltage(counts) {
+	return `${((counts * 3.3 * 19) / 4095).toFixed(2)} V`;
+}
+function clearFault() {
+	chart.closest("article").classList.remove("no-history");
+	document.querySelector("#protections .trip")?.classList.remove("trip");
+	el("snapshot").hidden = true;
+	el("live").hidden = false;
+	el("telemetry").textContent = "Live telemetry";
+}
+function showFault(sample) {
+	chart.closest("article").classList.toggle("no-history", !historyRows.length);
+	const row = trips.get(sample.fault);
+	if (row) {
+		row.classList.add("trip");
+		row.closest("details").open = true;
+	}
+	el("telemetry").textContent = "Telemetry at fault";
+	// Only a tracking trip guarantees the d/q result belongs to the
+	// failing cycle. Other faults can precede the current calculation.
+	if (!["TRACK_Q", "TRACK_D", "TRACK_DQ"].includes(sample.fault)) return;
+	const error = sample.target - sample.q;
+	el("live").hidden = true;
+	el("trip-name").textContent = `${sample.fault} · Frozen at trip`;
+	el("trip-target").textContent = `${sample.target} mA`;
+	el("trip-q").textContent = `${sample.q} mA`;
+	el("q-error").textContent = `${error > 0 ? "+" : ""}${error} mA`;
+	el("trip-d").textContent = `${sample.d} mA`;
+	el("trip-speed").textContent = `${(sample.speed / 1000).toFixed(3)} rpm`;
+	el("trip-bus").textContent = busVoltage(sample.bus);
+	el("snapshot").hidden = false;
 }
 function limits() {
 	el("speed-limit").hidden = mode === 1;
@@ -161,7 +198,15 @@ function draw() {
 		const x = 44 + (w * i) / 4;
 		line(x, 2, x, h * 3);
 		c.textAlign = i === 4 ? "right" : "center";
-		c.fillText(i === 4 ? "Now" : `${(i / 4 - 1) * seconds}s`, x, height - 4);
+		c.fillText(
+			i === 4
+				? last?.state === "fault"
+					? "Last"
+					: "Now"
+				: `${(i / 4 - 1) * seconds}s`,
+			x,
+			height - 4,
+		);
 	}
 	const curves = [
 		["position", 0.1, 1000, "#11776a"],
@@ -250,37 +295,6 @@ function closeLink(note) {
 	message(note || "Disconnected. Connect server USB to resume.", !!note);
 	update();
 }
-const faults = {
-	TIMEOUT: "The controller received no fresh hold signal within 200 ms.",
-	RAW_SPEED: "Encoder travel exceeded the 1 ms speed limit.",
-	FILTERED_SPEED: "Filtered output speed exceeded 63 rpm.",
-	TORQUE_SPEED: "Torque control exceeded the selected speed limit.",
-	POSITION_TRAVEL: "Position control exceeded 10° of relative travel.",
-	PHASE_A: "Phase A current reached its limit.",
-	PHASE_B: "Phase B current reached its limit.",
-	PHASE_C: "Phase C current reached its limit.",
-	RAW_VECTOR: "Unfiltered current magnitude reached 7 A.",
-	FILTERED_VECTOR: "Filtered current magnitude reached 7 A.",
-	CURRENT_D: "Filtered d current reached its limit.",
-	CURRENT_Q: "Filtered q current reached its limit.",
-	FEEDBACK_LOST: "Two consecutive rotor samples were unusable.",
-	DECAY: "Current did not settle within 30 ms.",
-	BUS_LOW: "DC bus voltage dropped below about 21 V.",
-	BUS_HIGH: "DC bus voltage exceeded about 26 V.",
-	KEEP_STALE: "The hold signal arrived more than 120 ms late.",
-	KEEP_RUN: "The hold signal belonged to a different run.",
-	KEEP_ORDER: "The hold timestamp did not advance.",
-	START_STALE: "The start or check timestamp expired.",
-	SETPOINT: "The outer loop exceeded the selected current.",
-	Q_REQUEST: "The current loop received an out-of-bounds q request.",
-	VOLTAGE_D: "The d voltage exceeded the selected limit.",
-	VOLTAGE_Q: "The q voltage exceeded the selected limit.",
-	TRACK_Q: "q current missed the requested torque current.",
-	TRACK_D: "d current exceeded the tracking tolerance.",
-	TRACK_DQ: "Both current axes exceeded their tracking tolerances.",
-	USB: "The controller lost the server USB connection.",
-	DEADLINE: "The control loop missed its timing budget.",
-};
 function lost(reason) {
 	closeLink(
 		"Connection lost · " +
@@ -289,10 +303,14 @@ function lost(reason) {
 	);
 }
 function consume(samples, notice) {
+	// A latched controller repeats the fault until reset. Freeze its first report.
+	if (last?.state === "fault") return;
+	if (!last) clearFault();
 	for (const s of samples) {
 		const dt = last ? ((s.tick - last.tick) >>> 0) / 20000 : 0;
 		if (last && (!dt || dt > 10) && s.state !== "fault") continue;
 		if (s.state === "fault") {
+			showFault(s);
 			last = s;
 			break;
 		}
@@ -328,7 +346,7 @@ function consume(samples, notice) {
 	}
 	if (last.state === "fault") {
 		message(
-			`${last.fault} · ${faults[last.fault] || "Controller fault."} Use the cutoff and inspect before resetting.`,
+			`${last.fault} · Use the cutoff and inspect before resetting. ${trips.get(last.fault)?.lastElementChild.textContent || "Controller fault."}`,
 			true,
 		);
 	} else if (holdWarning) {
@@ -455,7 +473,7 @@ function run(source) {
 	if (heldBy !== null || hold.disabled || document.hidden) return;
 	for (const input of el("config").querySelectorAll("input")) {
 		if (!input.checkValidity()) {
-			document.querySelector("details").open = true;
+			document.querySelector("#config details").open = true;
 			input.reportValidity();
 			return;
 		}

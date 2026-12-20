@@ -63,7 +63,19 @@ for unexpected movement, heating, sound or loss of supervision.
 
 ## Percentage settings
 
-Edit either column while idle. Both the signed torque target and the
+While idle, drag a dot or edit its exact value. The end ticks mark the
+available slider range. Hover or focus a control for its bounds. The
+current and voltage sliders also show the percentage there. Voltage
+sliders become available with live bus telemetry. The signed target
+slider spans the active mode's limits and shows percent of rated current
+in torque mode.
+
+The active command, limits and gains share a pane. Telemetry scrolls
+independently. On very short screens the settings can scroll above
+the fixed Check, Hold to run and Stop buttons. Open **Command settings
+and limits** under Protections for the voltage budget and P preview.
+
+Both the signed torque target and the
 current limit use 7 A as 100%, matching the motor's rated current and
 the controller's q command ceiling. The target must fit inside the
 selected current limit. The 350 W, 24 V supply provides about 14.6 A

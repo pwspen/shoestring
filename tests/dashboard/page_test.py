@@ -122,9 +122,17 @@ class PageTest(unittest.TestCase):
 
     def test_motor_percentages_keep_physical_inputs(self):
         html = self.get("motor")
-        for field in ("ma", "target", "mv", "md"):
-            self.assertIn(f'id="{field}"'.encode(), html)
-            self.assertIn(f'id="{field}-pct"'.encode(), html)
+        controls = html.split(b'<fieldset id="config">')[1].split(b"</fieldset>")[0]
+        self.assertNotIn(b"<details", controls)
+        self.assertIn(b'id="target"', controls)
+        self.assertIn(b'type="range" id="slider"', controls)
+        for field in ("ma", "mv", "md", "mrpm", "travel", "accel"):
+            suffix = "pct" if field in ("ma", "mv", "md") else "slider"
+            self.assertIn(f'id="{field}" type="number"'.encode(), controls)
+            self.assertIn(f'type="range" id="{field}-{suffix}"'.encode(), controls)
+        actions = html.split(b'<div class="actions">')[1].split(b"</aside>")[0]
+        for button in ("test", "hold", "stop"):
+            self.assertIn(f'id="{button}"'.encode(), actions)
         self.assertIn(b"100% = 7 A", html)
         self.assertIn(b"350 W", html)
 

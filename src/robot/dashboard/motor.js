@@ -3,6 +3,23 @@ import { sharedSettings } from "./motor-settings.js";
 import { stopRecorder } from "./motor-trace.js";
 
 const el = (id) => document.getElementById(id);
+// Some mobile browsers shrink only the visual viewport for the keyboard.
+const viewport = window.visualViewport;
+if (viewport) {
+	const main = document.querySelector("main");
+	const fitControls = () => {
+		if (viewport.scale !== 1 || viewport.height >= window.innerHeight) {
+			main.style.removeProperty("--viewport-height");
+			main.style.removeProperty("--viewport-top");
+			return;
+		}
+		main.style.setProperty("--viewport-height", `${viewport.height}px`);
+		main.style.setProperty("--viewport-top", `${viewport.offsetTop}px`);
+	};
+	viewport.addEventListener("resize", fitControls);
+	viewport.addEventListener("scroll", fitControls);
+	fitControls();
+}
 const hold = el("hold");
 const recorder = stopRecorder();
 const modes = [...document.querySelectorAll("[data-mode]")];
@@ -52,9 +69,9 @@ function update() {
 	el("connect").textContent = token ? "Disconnect" : "Connect server USB";
 	el("config").disabled = loading || (!!token && !idle);
 	el("test").disabled = !(idle && last.ready);
-	el("test").textContent = last?.checked
-		? "Recheck with gates off"
-		: "Check with gates off";
+	el("test").textContent = last?.checked ? "Recheck" : "Check";
+	el("test").title = `${el("test").textContent} with gates off`;
+	el("test").setAttribute("aria-label", el("test").title);
 	hold.disabled = !held && !(idle && last.checked && last.ready);
 	hold.toggleAttribute("data-held", held);
 	el("hold-label").textContent = held ? "Release to stop" : "Hold to run";
@@ -167,7 +184,10 @@ let adjustable = true;
 const percentVoltages = new Set();
 function selectFirmware({ version, recorder: recording }) {
 	adjustable = version >= 3;
-	el("firmware").textContent = adjustable
+	el("threshold-label").textContent =
+		version === 5 ? "Warnings · mA" : "Tolerance · mA";
+	el("firmware").textContent = `SERVO${version}`;
+	el("firmware").title = adjustable
 		? `SERVO${version} · ${recording ? "20 kHz recorder" : "50 Hz reports only"}`
 		: "SERVO2 · Install SERVO3 for adjustable limits";
 	el("vp").max = version >= 4 ? "10" : "0.5";
@@ -211,31 +231,73 @@ function selectFirmware({ version, recorder: recording }) {
 		: "within ±6°.";
 	limits();
 }
-// mA and mV are the only values sent to the server. Both current inputs
-// use the motor/firmware ceiling, even when a run has a lower q limit.
+// A slider and its exact field edit one setting. Only physical units go on the wire.
 const maxCurrent = +el("ma").max;
-function showPercent(id, full) {
-	const absolute = el(id).valueAsNumber;
-	const pct = el(`${id}-pct`);
-	const above = absolute > full;
-	pct.placeholder = above ? ">100" : "";
-	pct.value =
-		!Number.isFinite(absolute) || above
-			? ""
-			: String(Number(((absolute / full) * 100).toFixed(2)));
+const motionSliders = ["mrpm", "accel", "travel"];
+function showBounds(id, extra = "", slider) {
+	const field = el(id);
+	const host = field.closest(".control") || field.labels[0];
+	let hint = host.querySelector(".bounds");
+	if (!hint) {
+		hint = document.createElement("span");
+		hint.className = "bounds";
+		hint.id = `${id}-bounds`;
+		host.append(hint);
+		field.setAttribute("aria-describedby", hint.id);
+	}
+	const text = `${+field.min} to ${+field.max}${extra}`;
+	if (hint.textContent !== text) hint.textContent = text;
+	if (slider) {
+		slider.setAttribute("aria-describedby", hint.id);
+		const level =
+			(slider.valueAsNumber - +slider.min) / (+slider.max - +slider.min);
+		slider.parentElement.style.setProperty(
+			"--level",
+			`${100 * (Number.isFinite(level) ? level : 0.5)}%`,
+		);
+	}
 }
-function fromPercent(id, full, units) {
-	const pct = el(`${id}-pct`);
-	pct.placeholder = "";
-	const value = pct.valueAsNumber;
-	el(id).value =
-		!Number.isFinite(value) || !pct.validity.valid
-			? ""
-			: String(Math.round((value / 100) * full * units) / units);
+function physicalSlider(id, slider) {
+	const field = el(id);
+	slider.min = field.min;
+	slider.max = field.max;
+	slider.step = field.step;
+	slider.value = field.value;
+	if (id === "target")
+		slider.setAttribute("aria-label", field.labels[0].textContent);
+	const suffix =
+		id === "target" && mode === 0 ? percentHint(field, maxCurrent) : "";
+	slider.setAttribute("aria-valuetext", `${slider.value}${suffix}`);
+	showBounds(id, suffix, slider);
+}
+function percentHint(field, full) {
+	return Number.isFinite(field.valueAsNumber)
+		? ` · ${Number(((100 * field.valueAsNumber) / full).toFixed(2))}%`
+		: "";
+}
+function percentSlider(id, full, follow = false) {
+	const field = el(id);
+	const slider = el(`${id}-pct`);
+	slider.min = (100 * Number(field.min)) / full;
+	if (follow) {
+		const units = id === "ma" ? 1 : 1000;
+		field.value =
+			Math.round((slider.valueAsNumber * full * units) / 100) / units;
+	} else {
+		slider.value = (100 * field.valueAsNumber) / full;
+	}
+	const suffix = percentHint(field, full);
+	slider.setAttribute(
+		"aria-valuetext",
+		`${Number(slider.valueAsNumber.toFixed(2))}%`,
+	);
+	showBounds(id, slider.disabled ? "" : suffix, slider);
 }
 function voltageBudget(idle) {
 	if (!last || !Number.isFinite(last.bus) || last.bus <= 0) {
 		el("budget").textContent = "Connect to read the voltage range.";
+		el("scaled").hidden = true;
+		for (const id of ["mv", "md"]) percentSlider(id, +el(id).max);
 		return;
 	}
 	const volts = (last.bus * 3.3 * 19) / 4095;
@@ -247,19 +309,23 @@ function voltageBudget(idle) {
 	if (idle) {
 		for (const id of adjustable ? ["mv", "md"] : ["mv"]) {
 			el(`${id}-pct`).disabled = false;
-			showBounds(id, ` · ${Number((10 / full).toFixed(2))}–100%`);
-			if (percentVoltages.has(id)) fromPercent(id, full, 1000);
-			else showPercent(id, full);
+			percentSlider(id, full, percentVoltages.has(id));
 		}
 	}
 	const label = `100% = ${full.toFixed(2)} V ${adjustable ? "combined" : "per axis"} · ${volts.toFixed(2)} V bus`;
 	const q = el("mv").valueAsNumber;
 	const d = el("md").valueAsNumber;
 	if (!adjustable || !Number.isFinite(q + d)) {
+		el("scaled").hidden = true;
 		el("budget").textContent = label;
 		return;
 	}
 	const scale = Math.min(1, radius / Math.hypot(q, d));
+	el("scaled").hidden = scale >= 1;
+	if (scale < 1) {
+		el("scaled").textContent =
+			`Scaled · q ${(q * scale).toFixed(2)} / d ${(d * scale).toFixed(2)} V`;
+	}
 	el("budget").textContent =
 		`${label}. Effective q ${(q * scale).toFixed(3)} V / d ${(d * scale).toFixed(3)} V${scale < 1 ? " (scaled together)" : ""}. Percentage edits follow the bus until Run.`;
 }
@@ -287,20 +353,6 @@ function previewP() {
 		? `P alone reaches the ${limit} mA limit at ${Number((limit / maPerRpm).toPrecision(3))} rpm error.`
 		: `At rest with the full target, P alone requests ${Math.round(demand)} mA in magnitude.`;
 }
-function showBounds(id, extra = "") {
-	const field = el(id);
-	const label = field.labels[0];
-	let hint = label.querySelector(".bounds");
-	if (!hint) {
-		hint = document.createElement("span");
-		hint.className = "bounds";
-		hint.id = `${id}-bounds`;
-		label.append(hint);
-		field.setAttribute("aria-describedby", hint.id);
-	}
-	const text = `${+field.min} to ${+field.max}${extra}`;
-	if (hint.textContent !== text) hint.textContent = text;
-}
 function limits() {
 	el("speed-limit").hidden = mode === 1;
 	el("mrpm").disabled = mode === 1;
@@ -317,44 +369,17 @@ function limits() {
 		? Math.max(0, Math.round(+el("travel").value * 100) - 1) / 100
 		: 6;
 	const range = [+el("ma").value, +el("mrpm").max, position][mode];
-	const step = mode === 0 ? 1 : 0.01;
-	for (const name of ["slider", "target"]) {
-		const x = el(name);
-		x.max = range;
-		x.min = -range;
-		x.step = step;
-	}
-	el("slider").value = el("target").value;
-	el("min").textContent = `−${range}`;
-	el("max").textContent = `+${range}`;
+	el("target").max = range;
+	el("target").min = -range;
+	el("target").step = mode === 0 ? 1 : 0.01;
 	el("unit").textContent = [
 		"q current · mA",
 		"Target · rpm",
 		"Relative move · °",
 	][mode];
-	el("torque-percent").hidden = el("target-pct").disabled = mode !== 0;
-	if (mode === 0) showPercent("target", maxCurrent);
-	const pct =
-		mode === 0 ? Number(((range / maxCurrent) * 100).toFixed(2)) : 100;
-	el("target-pct").min = -pct;
-	el("target-pct").max = pct;
-	showBounds("target", mode === 0 ? ` · ±${pct}%` : "");
-	showBounds("ma", " · 0.71–100%");
-	for (const id of [
-		"mv",
-		"md",
-		"mrpm",
-		"accel",
-		"travel",
-		"qe",
-		"de",
-		"cp",
-		"ci",
-		"vp",
-		"vi",
-		"vd",
-		"pp",
-	])
+	physicalSlider("target", el("slider"));
+	for (const id of motionSliders) physicalSlider(id, el(`${id}-slider`));
+	for (const id of ["qe", "de", "cp", "ci", "vp", "vi", "vd", "pp"])
 		showBounds(id);
 	previewP();
 }
@@ -373,29 +398,22 @@ for (const b of modes)
 		setMode(+b.dataset.mode);
 		preferences.edit();
 	};
-el("slider").oninput = () => {
-	el("target").value = el("slider").value;
-	if (mode === 0) showPercent("target", maxCurrent);
-	previewP();
-};
-el("target").oninput = () => {
-	el("slider").value = el("target").value;
-	if (mode === 0) showPercent("target", maxCurrent);
-	previewP();
-};
-el("target-pct").oninput = () => {
-	fromPercent("target", maxCurrent, 1);
-	el("slider").value = el("target").value;
-};
+for (const id of ["target", ...motionSliders]) {
+	const slider = el(id === "target" ? "slider" : `${id}-slider`);
+	slider.oninput = () => {
+		el(id).value = slider.value;
+		limits();
+	};
+	el(id).oninput = limits;
+}
 el("ma-pct").oninput = () => {
-	fromPercent("ma", maxCurrent, 1);
+	percentSlider("ma", maxCurrent, true);
 	limits();
 };
 el("ma").oninput = () => {
-	showPercent("ma", maxCurrent);
+	percentSlider("ma", maxCurrent);
 	limits();
 };
-el("mrpm").oninput = el("travel").oninput = limits;
 for (const id of ["mv", "md"]) {
 	el(id).oninput = () => {
 		percentVoltages.delete(id);
@@ -406,7 +424,7 @@ for (const id of ["mv", "md"]) {
 		voltageBudget(true);
 	};
 }
-showPercent("ma", maxCurrent);
+percentSlider("ma", maxCurrent);
 limits();
 const scales = {
 	ma: 1,
@@ -471,7 +489,7 @@ function restorePreferences(data) {
 	for (const [i, value] of data.goals.entries())
 		goals[i] = value / (i ? 1000 : 1);
 	el("idle-ma").value = data.idle_ma ?? "";
-	showPercent("ma", maxCurrent);
+	percentSlider("ma", maxCurrent);
 	setMode(data.mode);
 }
 const preferences = sharedSettings(
@@ -513,11 +531,8 @@ function closeLink(note) {
 	pending = "";
 	last = null;
 	percentVoltages.clear();
-	for (const id of ["mv-pct", "md-pct"]) {
-		el(id).disabled = true;
-		el(id).value = "";
-		el(id).placeholder = "";
-	}
+	el("firmware").textContent = "";
+	for (const id of ["mv-pct", "md-pct"]) el(id).disabled = true;
 	heldBy = null;
 	confirmed = false;
 	warnings(0);
@@ -712,8 +727,6 @@ function run(source) {
 	if (heldBy !== null || hold.disabled || document.hidden) return;
 	for (const input of el("config").querySelectorAll("input")) {
 		if (!input.checkValidity()) {
-			const group = input.closest("details");
-			if (group) group.open = true;
 			input.reportValidity();
 			return;
 		}

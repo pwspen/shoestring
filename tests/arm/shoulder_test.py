@@ -38,8 +38,8 @@ class ShoulderTest(unittest.TestCase):
                 self.assertEqual(len(holes), 1)
                 if name.startswith("side"):
                     self.assertAlmostEqual(
-                        abs(plate.centre[1]) - plate.sheet.thickness / 2,
-                        shaft.size[1] / 2,
+                        abs(plate.centre[1] - shaft.at[1]) - plate.sheet.thickness / 2,
+                        shaft.size[2] / 2,
                     )
                 else:
                     self.assertAlmostEqual(holes[0].diameter, 2 * shaft.size[0])

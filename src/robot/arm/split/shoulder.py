@@ -1,5 +1,6 @@
 """Fixed shoulder box. Coordinates in the cheek drawings are relative to lift."""
 
+import math
 from dataclasses import replace
 
 from robot.arm import catalog, hubs
@@ -70,7 +71,7 @@ def rib(arm, name, post):
     a = box.land
     g = -box.spine
     nose = -b.pulley
-    # Dogleg around the full spring OD. Keep the shoulder tube and belt
+    # Dogleg around the full spring OD. Keep the shoulder tube and reference cords
     # on opposite sides of the lift rib even when the upper arm is upright.
     outline = (
         (u - a, v - a),
@@ -101,12 +102,44 @@ def rib(arm, name, post):
     )
 
 
+def through_tie(arm, prefix, x, z, left, right, bolt):
+    """Stock threaded rod, a locknut and one exposed pitch at each end."""
+    tail = bolt.nyloc + bolt.pitch
+    for key, outer, bore, start, stop in (
+        ("rod", bolt.diameter / 2, 0, left - tail, right + tail),
+        (
+            "nut_left",
+            bolt.nut[0] / math.sqrt(3),
+            bolt.clearance / 2,
+            left - bolt.nyloc,
+            left,
+        ),
+        (
+            "nut_right",
+            bolt.nut[0] / math.sqrt(3),
+            bolt.clearance / 2,
+            right,
+            right + bolt.nyloc,
+        ),
+    ):
+        yield Solid(
+            prefix + key,
+            "tube",
+            (outer, bore, stop - start),
+            (x, (start + stop) / 2, z),
+            "y",
+            "steel",
+            arm.materials["steel"].density,
+        )
+
+
 def hardware(arm, layout):
     b, box = arm.balance, arm.split.shoulder
     stock = catalog.load()
     boss = stock.motors["gim8108"].boss
     assert boss
-    inside = layout.lift_face + boss[1] - layout.tb
+    left = layout.elbow_face - boss[1] + layout.tb
+    right = layout.lift_face + boss[1] - layout.tb
     pivot = arm.arm.shoulder_height
     shaft = box.shaft / 2
     upper, lower = axes(arm)
@@ -129,24 +162,16 @@ def hardware(arm, layout):
     for key, (x, z) in (("return", upper), ("anchor", lower)):
         yield Solid(
             key + "_axle",
-            "cylinder",
-            (shaft, 2 * inside, 0),
-            (x, 0, pivot + z),
+            "tube",
+            (shaft, end.clearance / 2, right - left),
+            (x, (left + right) / 2, pivot + z),
             "y",
             "aluminium",
             alu,
         )
-        for sign in (-1, 1):
-            y = sign * (inside + layout.tb + end.head[1] / 2)
-            yield Solid(
-                f"{key}_head{sign}",
-                "cylinder",
-                (end.head[0] / 2, end.head[1], 0),
-                (x, y, pivot + z),
-                "y",
-                "steel",
-                steel,
-            )
+        yield from through_tie(
+            arm, key + "_", x, pivot + z, left - layout.tb, right + layout.tb, end
+        )
     for name, s in (("lift", b.lift), ("crank", b.crank)):
         y = s.lane
         plate = rib(arm, name, s.minimum)

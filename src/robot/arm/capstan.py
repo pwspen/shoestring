@@ -98,7 +98,10 @@ def report(arm: Arm):
     yield ""
     yield from installed_report(arm)
     yield ""
-    yield f"Two drives with shared pinions and different drum stacks. Only custom turned part: removable 6061 pinion, quantity 2. Cable pitch Ø{2000 * c.pinion:g} mm, blank Ø{2000 * (c.pinion - c.cord / 2 + c.depth):g} × {c.width * 1000:g} mm, RH lead {c.pitch * 1000:g} mm, round groove R{c.groove_radius * 1000:g} × {c.depth * 1000:g} deep. See pinion profile and hardware/elbow.md before quoting."
+    if arm.split.enabled:
+        yield "One-piece printed pinions for fit only. Verify creep, journal retention and groove tracking before applying tension."
+    else:
+        yield f"Two drives with shared pinions and different drum stacks. Only custom turned part: removable 6061 pinion, quantity 2. Cable pitch Ø{2000 * c.pinion:g} mm, blank Ø{2000 * (c.pinion - c.cord / 2 + c.depth):g} × {c.width * 1000:g} mm, RH lead {c.pitch * 1000:g} mm, round groove R{c.groove_radius * 1000:g} × {c.depth * 1000:g} deep. See pinion profile and hardware/elbow.md before quoting."
     yield ""
     yield f"At {peak:g} N·m motor peak: {high:.0f}/{low:.0f} N, {high / stock.break_load:.1%} of bare break, {high / stock.cell_rating:.1%} of cell range. Estimated screw torque at rest {screw:.3f} N·m before thrust friction."
     yield ""
@@ -123,7 +126,7 @@ def report(arm: Arm):
 
 
 def pinion_commands(arm: Arm):
-    """Single-piece machining master. Axis Z, dimensions in mm, centred on datum."""
+    """Single-piece pinion master. Axis Z, dimensions in mm, centred on datum."""
     stock = catalog.load()
     c = arm.capstan
     body = "Capstan"
@@ -198,7 +201,9 @@ def strand(arm: Arm, route: Route, sign: int, fraction: float = 0.5):
         * c.pitch
         / math.tau
     )
-    lane = c.plane if lift else -c.plane
+    from robot.arm.hubs import elbow_plane
+
+    lane = c.plane if lift else -elbow_plane(arm)
     start = (
         x + c.pinion * nx,
         lane
@@ -327,6 +332,13 @@ def bearing_loads(arm: Arm, payload: float = 1):
         (com[1], mass * 9.81),
         (spring.spring.lane, spring.spring.stock.max_load),
     ]
+    # No credit for the two small fork bearings. Bound the extra radial pull
+    # from both opposed spring cords by their sum at nominal preload.
+    passive = []
+    if arm.split.enabled:
+        ref = arm.split.counterweight
+        passive = [(ref.lane + ref.channel, 2 * ref.preload)]
+        gravity.append((ref.eye_lane, arm.balance.crank.stock.max_load))
     pinion = elbow = lift = 0
     span = c.width + c.journal_length
     for s in (-1, 1):
@@ -340,9 +352,14 @@ def bearing_loads(arm: Arm, payload: float = 1):
                 )
                 pinion = max(pinion, pair(-span / 2, span / 2, loads))
         out = c.plane + c.bearing_pitch / 2
+        drive = -hubs.elbow_plane(arm)
         elbow = max(
             elbow,
-            pair(-out, -c.plane + c.bearing_pitch / 2, distal + lines(-c.plane, s)),
+            pair(
+                drive - c.bearing_pitch / 2,
+                drive + c.bearing_pitch / 2,
+                distal + lines(drive, s) + passive,
+            ),
         )
         for other in (-1, 1):
             lift = max(
@@ -350,7 +367,7 @@ def bearing_loads(arm: Arm, payload: float = 1):
                 pair(
                     -hubs.lift_return(arm),
                     out,
-                    gravity + lines(-c.plane, s) + lines(c.plane, other),
+                    gravity + lines(drive, s) + lines(c.plane, other) + passive,
                 ),
             )
     return {"pinion": pinion, "elbow": elbow, "lift": lift}

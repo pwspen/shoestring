@@ -409,12 +409,13 @@ def write(arm: Arm, path: Path, *, three_finger=False) -> dict:
         from robot.arm.capstan import pinion_commands
 
         commands = list(pinion_commands(arm))
-        commands.append(
-            {
-                "command": "material.assign",
-                "params": {"bodies": ["Capstan"], "material": "Aluminum"},
-            }
-        )
+        if not arm.split.enabled:
+            commands.append(
+                {
+                    "command": "material.assign",
+                    "params": {"bodies": ["Capstan"], "material": "Aluminum"},
+                }
+            )
         for ext in ("step", "stl"):
             commands.append(
                 {

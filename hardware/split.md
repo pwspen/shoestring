@@ -1,7 +1,7 @@
 # Split elbow and external tendons
 
 **HOLD fabrication, purchasing and powered use.** This prototype
-retains the Standard capstans, 530 mm upper tube, 523 mm elbow-to-wrist station,
+retains the 2:1 powered ratios, 530 mm upper tube, 523 mm elbow-to-wrist station,
 three-finger hand and shared lift and elbow drives. Set the trial dimensions in
 `[split]` in `src/robot/arm/arm.toml`. Standard remains the comparison arm.
 
@@ -20,7 +20,8 @@ the same inspection files under `build/split/` without invoking SolidCraft.
 - Run `assembly.json` as a SolidCraft batch in a fresh design for editable joints
   and colours. The cables show the neutral pose. `arm.json` adds materials,
   floor references and local print and save paths. Use the latter in a fresh
-  material library. The shared pinion master is `pinion.json`.
+  material library. The shared print master is `pinion.json`.
+  The one-piece fit mesh is `prints/HOLD_capstan_pinion.stl`.
 - Read `report.md` for clearances, loads and the same-hand comparison.
   `bom.md` lists individual CAD bodies and allowances. `sheet/` and `prints/`
   are millimetre fit samples. Retain HOLD labels. Some printed envelopes are
@@ -35,14 +36,11 @@ the same inspection files under `build/split/` without invoking SolidCraft.
 Two 18 mm trunnions replace the continuous axle in the opposed ears. The
 bearing plates hold the roll axis 93.5 mm above the pivot. The flat bank-facing
 edge of each fork ear lies on the common perpendicular between the two
-axes (x = 0). It blends around the bearing and, on the driven side, the
-six drum bolts. The opposite relief clears the first upper-arm clamp screw.
-
-The 6.6 mm land beyond the wrist-side ties sets the axial position of
-the entire roll assembly. The reference stations in `[split]` and
-`[compact]` move 37.6 mm aft together. This puts the ties at −64.6 and
-−6.6 mm, the rear of the tube at −108.6 mm and the six hand spindles at
-+47.4 mm at mid stroke. The rear bank plate clears the fork by 2.75 mm.
+axes (x = 0). Both cheeks carry the six-hole drum pattern. The roll ties
+sit at −64.6 and −6.6 mm and the tube starts at −108.6 mm. The 6.6 mm
+edge land shifts the roll assembly 37.6 mm aft. Move just the servo bank
+40 mm back toward the wrist to clear the powered wheel, putting the
+spindles at +87.4 mm at mid stroke and the rear plate 42.75 mm from the fork.
 Roll drive centres are 53.5 mm apart. The two elbow drum outlets
 are staggered ±28° about 89.625° in the local XZ plane with the service
 windows below. Check loaded payout, sector phasing, termination clearances,
@@ -127,31 +125,53 @@ couplings with the hand installed. The external runs need snag protection.
 Newton carries the slides at mid travel and reports ideal spring displacement
 from estimated line force. The wrist still uses equivalent joint drives.
 
-## Shoulder frame
+## Direct drum and shoulder frame
 
-![Rear view of the previous and integrated shoulders](split-shoulder.png)
+The two fork plates rotate on the fixed upper tube ears. The −Y fork
+clamps straight against a continuous Ø39.8 mm cut-sheet journal. Five
+4 mm layers reach the inner sector. Two 6708s straddle the powered
+drum. The fixed ears extend back to the three ties through both
+bearing brackets. Put the first tie 87 mm behind the pivot. The sleeves
+are Ø12 mm with spans of 17.775 and 23.65 mm. Check availability, shim
+fit, crush under preload and bracket deflection. This geometry removes
+the long drive spacers. Stiffness under load remains unverified.
 
-The motor side plates extend to two Ø14 mm cross shafts. The upper shaft
-carries both return pulleys and the lower carries both spring anchors.
-Two thin ribs span the shafts and carry short front pulley pins so the
-elbow belt can sweep past. The pan boss keeps its seating pad. The motor
-stack, capstans, belt and moving eyes keep their previous positions.
+Install the low heads inside both fork plates before closing the fork.
+The provisional 0.9 mm heads have 0.525 mm clearance after axial play.
+Fit the clips before sliding on the drums. The central Ø18 mm opening
+and the bolt circle need a physical plier and socket trial. Confirm
+M3×60 and ×25 low heads, thread length, locking, clamp load and shear.
+Use stock threaded rod with outside nuts for the fork ties, bearing
+brackets and cross tubes. Bearing fits and stock grooved pins remain
+HOLD. Check the laser-cut seats on coupons.
 
-| Rotating turret | Two-spring deck (f25d0e7) | Shoulder frame |
+The −Y motor follows the drum inward. The lift motor stays at +80 mm
+cable offset to clear the spring eye. The two journal layers run in a
+separate lift bearing. Two 3.175 mm profiles form the return plate.
+The outer profile clears the shoulder clamp heads. The coaxial rotating
+ends have 3.6 mm between them before fastening. Verify low head retention,
+axial play and service sequence there. Both powered pinions use the same
+one-piece RH grooved print for **fit only**. Do not tension printed
+journals or rely on their creep strength. The metal pinion in the Standard
+study is excluded.
+
+| Measure | Previous Split | Direct drums |
 |---|---:|---:|
-| Frame and pulley parts | 20 | 15 |
-| Modelled solids | 93 | 88 |
-| Sheet instances | 32 | 24 |
-| Mass | 4.488 kg | 4.077 kg |
-| Estimated pan inertia | 0.05439 kg m² | 0.04562 kg m² |
-| Rear projection from pan axis | 176.6 mm | 138.3 mm |
-| Height above lift axis | 280 mm | 172 mm |
+| Overall width at motors (mm) | 282.35 | 263.70 |
+| Motor face separation (mm) | 202.35 | 183.70 |
+| Elbow cable offset (mm) | 80 | 61.35 |
+| Shoulder return discs | 6 | 2 |
+| Independent tube clamp rails | 2 | 0 |
+| Elbow drive spacers | 6 × 26.65 mm | 0 |
+| Turret solids | 88 | 90 |
+| Turret mass (kg) | 4.077 | 3.849 |
+| Pan inertia (kg m²) | 0.04562 | 0.04048 |
+| Moving mass beyond turret (kg) | 3.395 | 3.454 |
 
-The first count includes both side plates, deck or pad, supports, shafts,
-front pins and four sheaves. It excludes fasteners, springs and the common
-base. Each old bent foot counts once there and twice in the sheet count.
-Turret totals include drive and spring mass allowances and exclude links
-and pedestal. Pan inertia uses approximate component inertias.
+Counts include new fastener envelopes. Much of the turret saving comes
+from using polymer for fit checks. Both side plates extend to two Ø14 mm
+cross tubes. The upper tube carries both return pulleys and the lower
+carries both spring anchors. Two ribs support the front pulley pins.
 
 Fit the ribs, anchor lugs and return pulleys before closing the second
 side plate. The rear stays open for access to both lower pins without
@@ -164,7 +184,7 @@ below lift shortens the required lines. The new lengths preserve preload
 to within 0.1 mm of travel. Nominal eye spacing runs from 190.7 to 315.6 mm
 on lift and 161.9 to 227.8 mm on the forearm. At full stretch the lift eye
 has 8.4 mm to the return pitch circle. The upper shaft sees individual
-peak return loads of 400 N and 187 N. Verify shaft deflection, tapped ends,
+peak return loads of 400 N and 187 N. Verify tube deflection, end nuts,
 axial spacers, pin retention, lug and plate fatigue before fabrication.
 
 ## Fixed gravity springs
@@ -178,11 +198,13 @@ closed pinch and other joints locked. The deep fold guide, contact, friction,
 stops and collision checks are excluded. Dashed lines give distance from
 the shoulder axis to the pinch. The 250 g load is a point at that pinch.
 
-The shoulder plate carries a free follower concentric with lift. An open
-belt connects it to an equal pulley on the positive-Y elbow fork, independent
-of forearm roll. Both pulleys turn by −fold relative to the upper arm, so
-the follower eye tracks lift minus fold with a 46° advance. This restores
-the absolute-angle spring without adding a powered guide. Both front
+An open pair of opposed 2 mm cords runs on equal Ø64 mm pitch wheels
+at +43 mm, independent of forearm roll. Each run has its own axial
+channel and stopper pocket at each end. Set half a turn of wrap at
+mid-fold. The shortest wrap at either padded limit is 88.625°.
+The driver turns with the +Y fork. The free shoulder follower turns by
+the same −fold relative to the upper tube. The spring eye tracks lift
+minus fold with a 46° advance. Both front
 sheaves sit on the ribs between the motor plates. The lift cable pulls
 the extended strap and the elbow cable pulls the follower flange.
 
@@ -212,24 +234,28 @@ The assembly report checks the final installed masses and the coupled drives.
 | Deck pair, 250 g | 3.66 | 2.16 | 5.82 |
 | Shoulder frame, empty | 1.81 | 0.97 | 2.43 |
 | Shoulder frame, 250 g | 3.67 | 2.16 | 5.83 |
+| Direct drums, empty | 2.39 | 0.96 | 3.26 |
+| Direct drums, 250 g | 4.35 | 2.41 | 6.77 |
 
-At up to 0.60 m reach with 250 g the median total is 1.43 N·m and the
-maximum is 3.01 N·m, weighting angle pairs equally. This is why the
-stepper drives and their adjustment hardware are deferred.
+At up to 0.60 m reach with 250 g the median total is 1.62 N·m and the
+maximum is 3.53 N·m, weighting angle pairs equally. The bank shift
+and explicit attachment hardware increase the holding effort.
 
 **HOLD.** The lift spring reaches 264.85 N against 265.11 N allowed at
 the short, stiff corner, assuming nominal initial tension. Measure both
 springs and trim the cables before testing. The smallest screened gap to
 the lift spacer sweep is 1.54 mm. The tube clears the lift rib by
-1.65 mm and the belt clears the elbow rib by 2.00 mm. The full
-spring envelope clears the rib by 1.87 mm. The elbow cable passes the
-upper cross shaft with 3.47 mm clearance. These are nominal
-samples. The 40-tooth, 5 mm pitch pulley envelopes imply a 1260 mm belt
-and a 94 N tension difference at the 3.00 N·m nominal peak. Verify tooth capacity, wrap,
-pretension, tracking, axial retention, bearing fit, clevis access, pulley
-attachment and rib loading. The concentric follower inertia rides on
-the upper arm in Newton. Belt wrap mass is assigned to its straight runs.
-The CAD eye is at zero fold. The live cable follows the ideal belt angle.
+1.65 mm and the upper reference cord clears the elbow rib by 3 mm.
+At 85 N preload the nominal peak spring torque gives 38–132 N in the
+two runs. Check line stretch, adjustability, pocket retention and creep.
+The shoulder follower inertia rides on the upper arm in Newton. Wrap
+mass is distributed along the straight runs. The CAD eye is at zero fold.
+The inspection poses and live spring line use the ideal 1:1 angle.
+
+Including the new loop preload, the aligned static load estimates are
+1.29 kN at the elbow and 1.39 kN at lift with 1 kg. The prior 0.62
+and 1.24 kN estimates omitted the passive drive pull and second spring.
+These are different load cases. Confirm actual bearing load sharing.
 
 ## Limits of the checks
 
@@ -239,21 +265,21 @@ assistance. The actuator allowance is 100 g here and 150 g on Standard.
 The extended comparison uses 18° lift and fold. The GLB instead shows
 zero lift and fold to make both links easy to inspect.
 
-Compared with the previous split prototype (`c2343e4`) at that same
-18° pose, the bank drops from 676.5 to 666.4 g including the allowance.
-With the passive transmission, mass beyond the turret is 3.395 kg. Estimated locked-axis
-inertias in kg m² change as follows. Carriages are at mid stroke. The model
-uses approximate bounding boxes for the slides and annuli for the plates.
+The bank weighs 666.4 g including the allowance. At 18° lift and fold
+the estimated locked-axis inertias in kg m² change as follows. Carriages
+are at mid stroke. Component inertia uses bounding boxes and annuli.
 
-| Axis | Previous split | Fixed-spring split |
+| Axis | Previous Split | Direct drums |
 |---|---:|---:|
-| Roll | 0.001730 | 0.001627 |
-| Elbow | 0.119793 | 0.118903 |
-| Elbow with 1 kg | 0.565014 | 0.562866 |
-| Lift | 1.131101 | 1.076680 |
+| Roll | 0.001627 | 0.001627 |
+| Elbow | 0.118903 | 0.122315 |
+| Lift | 1.076680 | 1.137998 |
 
-Empty elbow gravity torque drops from 2.464 to 1.892 Nm. The lift drive
-hold estimate including assistance drops from 4.308 to 1.600 Nm.
+The roll sweep gives 3.28 mm between bank and drum. The straight cord
+screen encloses each slide part in a full-roll cylinder spanning both
+stroke limits. It samples the fold and both ends of helix travel and
+subtracts half the spacing between cord samples. The remaining 0.33 mm
+is too small to establish clearance under sag, flex or tolerance.
 
 The wrist load check combines every sampled tilt with every sampled roll
 at horizontal extension. It solves for a common line preload that keeps

@@ -687,17 +687,19 @@ back = 0.124 # spring centre behind shoulder
 top = 0.160 # upper tie carries both return sheaves
 bottom = -0.188 # lower tie carries removable spring anchors
 eye = 0.014 # lower eye above tie
-shaft = 0.014 # tapped aluminium cross shafts, verify deflection
+shaft = 0.014 # stock aluminium tubes over M6 studs, verify deflection
 land = 0.012 # half width of webs around cross shafts
 running = 0.001 # axial space at each pulley
 rib = "angle5052" # flat 2 mm sheet
 spine = 0.094 # inner rib behind shoulder
 
-[split.counterweight] # Passive forearm reference, 40T 5 mm pitch. Provisional envelopes.
+[split.counterweight] # Equal-radius, opposed anchored cords
+preload = 85 # N per run, trial only
+channel = 0.002 # axial offset on either side of centre
 lane = 0.043
 width = 0.008
-radius = 0.031830989
-rim = 0.003
+radius = 0.032
+rim = 0.001 # guide lip above cord centre
 journal = 0.020
 bore = 0.017
 eye_lane = 0.057
@@ -709,9 +711,14 @@ posts = [0.115,0.130]
 cables = [0.328,0.4058] # datum-equivalent working lines rounded up to 0.1 mm
 
 [split] # External-line prototype. All dimensions provisional, HOLD.
+journal_layers = 5 # 4 mm layers from the inner sector face to the fork
+return_layers = 2 # lift journal on elbow side
+first_tie = 0.087 # fixed ears carry the two cheek plates
+rail_diameter = 0.012 # wide bearing support sleeves, confirm stock
+bank_shift = 0.040 # move only the servo bank forward to clear the drum
 height = 0.0935
 # Reference stations before registering the fork edge at the pivot. The
-# drive, tube rear, bearings, ties and spindles translate as a unit.
+# drive, tube rear, bearings and ties translate together before bank_shift.
 bearing_shift = -0.020 # bearings and ties relative to the compact drive
 range = [-1.75,181] # leave the roll winch clear of the upper tube at bottom-out
 command = [0,180]

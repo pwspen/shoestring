@@ -21,7 +21,7 @@ class SplitTest(unittest.TestCase):
         self.assertNotIn("elbow_axle", names)
         self.assertEqual(
             {n for n in names if "belt" in n or "idler" in n.lower()},
-            {"reference_belt1", "reference_belt-1"},
+            set(),
         )
         self.assertFalse(
             any(n.endswith(("_stepper", "_tr8", "_slider")) for n in names)
@@ -59,7 +59,7 @@ class SplitTest(unittest.TestCase):
         bodies, _ = tripod.assembly(arm)
         hub = {p.name: p for p in bodies["elbow_hub"]}
         base = spec.load()
-        shift = arm.split.spindle - base.split.spindle
+        shift = arm.split.spindle - base.split.spindle - arm.split.bank_shift
         self.assertAlmostEqual(shift, -0.0376)
         self.assertAlmostEqual(arm.bank.setback, base.split.rear - shift)
         self.assertAlmostEqual(arm.compact.belt_x, base.compact.belt_x + shift)
@@ -82,7 +82,9 @@ class SplitTest(unittest.TestCase):
                 )
             )
             mesh = check.shapes([ear])[0][1]
-            self.assertAlmostEqual(plate.min_gap(mesh, 0.005), 0.00275)
+            self.assertAlmostEqual(
+                plate.min_gap(mesh, 0.05), 0.00275 + arm.split.bank_shift
+            )
             self.assertAlmostEqual(
                 mesh.volume() / profile.thickness,
                 profile.area,
@@ -123,7 +125,7 @@ class SplitTest(unittest.TestCase):
             (a, b): check.measures(self.arm, a, b)
             for a, b in ((-20, 70), (104, 161), (48, 32))
         }
-        for kg, peak in ((0, 2.43), (0.25, 5.83)):
+        for kg, peak in ((0, 3.26), (0.25, 6.77)):
             effort, reach = holding.loads(self.arm, lift, fold, kg)
             self.assertAlmostEqual(abs(effort[valid]).sum(axis=1).max(), peak, places=2)
             for (a, b), measured in samples.items():

@@ -21,7 +21,7 @@ from robot.arm import (
     wide_wrist,
 )
 from robot.arm.bank.detail import strand
-from robot.arm.split import bank, layout, pulley, wrist
+from robot.arm.split import bank, layout, pulley, takeoff, wrist
 
 
 def frames(arm, hinges, lift=0, fold=0, pitch=0, side=0, roll=0):
@@ -124,7 +124,15 @@ def loads(arm):
     roll = arm.joints[arm.index["forearm_roll"]]
     rated, limit = parts.torque_limits(arm, roll)
     reserve, half = layout.winding(arm)
+    ref = s.counterweight
+    follower = balance.slides(arm)[1]
+    angles = np.linspace(arm.drive.crank_min, arm.joints[1].range[1] - s.range[0], 1001)
+    peak = max(abs(follower.pull(math.radians(angle)).torque) for angle in angles)
+    half_delta = peak / (2 * ref.radius)
     return {
+        "Reference wrap at worst end (deg)": takeoff.reserve(arm),
+        "Reference slack side at nominal peak (N)": ref.preload - half_delta,
+        "Reference tight side at nominal peak (N)": ref.preload + half_delta,
         "Outlet remaining after fillet and full adjustment (deg)": math.degrees(
             remaining
         ),
@@ -327,7 +335,12 @@ def clearance(arm):
 
     plates = [p for p in slides if p[0].endswith("_bulkhead")]
     tube = [p for p in fore if p[0] == "tube"]
-    belt = [p for p in fixed if p[0].startswith("reference_")]
+    reference = [p for p in fixed if p[0].startswith("reference_")]
+    carriers = [
+        p for p in fixed if p[0].startswith(("drum_", "rail_spacer", "rail_tie"))
+    ]
+    heads = [p for p in fork if p[0].startswith("drum_") and p[0].endswith("_head")]
+    fixed_ears = [p for p in fixed if p[0].startswith(("elbow_ear", "elbow_hardware"))]
     shoulder_clearances, coils = shoulder_gaps(
         arm, bodies, hinges, solids["upper_arm"], neutral["turret"], turret
     )
@@ -353,6 +366,10 @@ def clearance(arm):
     for first, second in combinations(stations, 2):
         update("Adjacent slides", gap(first, second))
     envelope = slides + [p for group in stations for p in group]
+    update(
+        "Bank to both loops over fold, full-roll bound",
+        (bank_cord_gap(arm, envelope), "bank", "straight cords"),
+    )
     drum = [
         p for p in fork if p[0].startswith(("split_drum", "drum_guide", "termination"))
     ]
@@ -404,16 +421,36 @@ def clearance(arm):
         update(
             "Fork plates to upper clamp", gap(transform(ears, pose["elbow_hub"]), clamp)
         )
-        update("Forearm to upper arm", gap(moving, upper_clear))
-        update("Reference belt to forearm", gap(moving, belt))
         update(
-            "Reference belt to fork",
+            "Fork screw heads to fixed ears",
+            gap(transform(heads, pose["elbow_hub"]), fixed_ears),
+        )
+        update(
+            "Rotating fork and drums to fixed brackets",
+            gap(
+                transform(
+                    [
+                        p
+                        for p in fork
+                        if not p[0].startswith(
+                            ("drum_hub", "journal_pack", "fork_land")
+                        )
+                    ],
+                    pose["elbow_hub"],
+                ),
+                carriers,
+            ),
+        )
+        update("Forearm to upper arm", gap(moving, upper_clear))
+        update("Reference loop to forearm", gap(moving, reference))
+        update(
+            "Reference loop to fork",
             gap(
                 transform(
                     [p for p in fork if not p[0].startswith("reference_")],
                     pose["elbow_hub"],
                 ),
-                belt,
+                reference,
             ),
         )
         update(
@@ -602,3 +639,49 @@ def cable_gaps(arm, steps=20):
                 minimum = value
                 offending = i, j
     return minimum, offending
+
+
+def bank_cord_gap(arm, envelope):
+    """Fold sweep against full-roll cylinders enclosing the carriage strokes.
+
+    A cylinder per component bounds every clock angle. Include both stroke
+    endpoints and every intermediate axial translation. Debit half a sample
+    step for distance along each straight cord. Fold is sampled in degrees.
+    """
+    s = arm.split
+    length = arm.links["upper_arm"].length
+    route = list(capstan.routes(arm))[1]
+    cords = []
+    ref = s.counterweight
+    for sign in (-1, 1):
+        y = ref.lane + sign * ref.channel
+        z = ref.radius * sign
+        cords.append(((0, y, z), (length, y, z)))
+        for fraction in (0, 1):
+            cords.append(capstan.strand(arm, route, sign, fraction))
+    # Group endpoints of the same part before taking axial bounds.
+    bounds = {}
+    for name, obj in envelope:
+        vertices = obj.to_mesh().vert_properties[:, :3]
+        x, y, z = vertices.T
+        lo, hi, r = bounds.get(name, (math.inf, -math.inf, 0))
+        bounds[name] = min(lo, x.min()), max(hi, x.max()), max(r, np.hypot(y, z).max())
+    # Only the largest cylinder in each axial interval can govern.
+    hull = [
+        (lo, hi, r)
+        for lo, hi, r in set(bounds.values())
+        if not any(a <= lo and hi <= b and R > r for a, b, R in bounds.values())
+    ]
+    best = math.inf
+    fold = np.radians(
+        np.unique(np.r_[s.range, np.arange(math.ceil(s.range[0]), s.range[1])])
+    )[:, None]
+    for line in cords:
+        x, y, z = np.linspace(*line, 1025).T
+        points = (x - length + 1j * z) * np.exp(1j * fold)
+        radial = np.hypot(y, points.imag - s.height)
+        for lo, hi, r in hull:
+            axial = np.maximum(0, np.maximum(lo - points.real, points.real - hi))
+            d = np.hypot(axial, np.maximum(0, radial - r)).min()
+            best = min(best, d - math.dist(*line) / 2048)
+    return best - arm.capstan.cord / 2

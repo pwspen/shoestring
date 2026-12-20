@@ -69,7 +69,11 @@ def write(arm, folder: Path):
         "|---|---|---|---:|",
     ]
     assembly = trimesh.Scene()
-    prints = {}
+    prints = {
+        "capstan_pinion": surface(
+            pinion(arm, bodies["turret"]), arm.materials["petg"].color
+        )
+    }
     for link, group in bodies.items():
         for part in group:
             name = f"{link}.{part.name}"
@@ -105,6 +109,15 @@ def write(arm, folder: Path):
             mat[:3, :3] = rot.as_matrix()
             mat[:3, 3] = pos
             scene.graph.update(frame_to=link, matrix=mat)
+        # The free follower and its eye turn with the elbow relative to lift.
+        for part in ("reference_follower", "reference_flange"):
+            scene.graph.update(
+                frame_from="upper_arm",
+                frame_to=f"upper_arm.{part}",
+                matrix=trimesh.transformations.rotation_matrix(
+                    np.radians(fold), bank.Y
+                ),
+            )
         p = np.radians(pitch)
         for wheel, delta in pulley.translations(arm, p, 0).items():
             scene.graph.update(
@@ -153,3 +166,23 @@ def wrist_plot(rows, folder):
     (folder / "wrist-load.plot.json").write_text(
         json.dumps(spec, allow_nan=False) + "\n"
     )
+
+
+def pinion(arm, turret):
+    """One continuous trial print from the installed sleeve and both journals."""
+    c = arm.capstan
+    pieces = {
+        p.name: p
+        for p in turret
+        if p.name.startswith("elbow_pinion_journal") or p.name == "elbow_capstan_pinion"
+    }
+    centre = np.array(pieces["elbow_capstan_pinion"].at)
+    blank = mesh._solid(pieces.pop("elbow_capstan_pinion")).translate(-centre)
+    for part in pieces.values():
+        blank += mesh._solid(part).translate(-centre)
+    half = c.width / 2 + c.pitch
+    y = np.linspace(-half, half, 1 + int(np.ceil(2 * half / c.pitch * 128)))
+    angle = 2 * np.pi * (y + half) / c.pitch
+    radius = c.pinion - c.cord / 2 + c.groove_radius
+    path = np.column_stack((radius * np.cos(angle), y, -radius * np.sin(angle)))
+    return blank - strand(path, c.groove_radius)

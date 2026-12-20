@@ -2,7 +2,17 @@
 
 from pathlib import Path
 
-from robot.arm import balance, cad, lift_study, parts, spec, stops
+from robot.arm import (
+    balance,
+    cad,
+    capstan,
+    catalog,
+    hubs,
+    lift_study,
+    parts,
+    spec,
+    stops,
+)
 from robot.arm.split import check, export, payload
 
 
@@ -37,6 +47,29 @@ def report(arm, rows):
     yield ""
     yield "## Shoulder packaging"
     yield ""
+    layout = hubs.layout(arm)
+    plane = hubs.elbow_plane(arm)
+    c = arm.capstan
+    stock = catalog.load()
+    bolt = stock.bolts["m3_low"]
+    float_y = hubs.elbow_stack(arm).thin_play / 2
+    head_gap = layout.fork_inner - layout.outer - layout.t - bolt.head[1] - float_y
+    gap = (
+        plane
+        - c.width / 2
+        - c.journal_length
+        - hubs.lift_return(arm)
+        - stock.sheets[c.rim].thickness
+    )
+    yield f"Motor faces {(layout.lift_face - layout.elbow_face) * 1000:.2f} mm apart. Powered elbow plane at −{1000 * plane:.2f} mm. {c.return_discs} lift journal layers. {gap * 1000:.2f} mm between rotating ends before fasteners."
+    yield ""
+    yield f"Install fork bolts before closing ears. Head clearance after axial float {1000 * head_gap:.3f} mm. Verify availability, torque access, socket OD, plate flatness and clip service. Printed RH pinions are fit samples only."
+    yield ""
+    yield "Worst aligned static reaction estimates with 1 kg, full spring ratings and opposed line preload. No credit for 688s. Verify load sharing and deflection."
+    yield ""
+    for key, force in capstan.bearing_loads(arm).items():
+        yield f"- {key} = {force:.0f} N"
+    yield ""
     yield from lift_study.installed_report(arm)
     yield ""
     count, sheets, mass, inertia, back = check.turret_metrics(arm)
@@ -52,7 +85,7 @@ def report(arm, rows):
         k = spring.stock
         yield f"| {spring.part} | {spring.minimum * 1000:g} | {spring.cable * 1000:g} | {spring.rate:g} | {low.length * 1000:.1f}–{high.length * 1000:.1f} | {low.tension:.1f}–{high.tension:.1f} | {high.return_load:.1f} | {k.high_pull(high.length):.2f} / {k.max_load:.2f} |"
     yield ""
-    yield "Measure load and trim both lines before use. Stiff corner assumes nominal initial tension. Verify belt tension, terminations, flange, journal and post strength."
+    yield "Measure load and trim both lines before use. Stiff corner assumes nominal initial tension. Verify cord tension, terminations, flange, journal and post strength."
     yield ""
     yield "## Wrist load limits"
     yield ""

@@ -5,9 +5,10 @@ from dataclasses import replace
 
 import numpy as np
 
-from robot.arm import hubs, router
+from robot.arm import catalog, hubs, router
 from robot.arm.sheet import Placed, Sheet
 from robot.arm.solid import Solid
+from robot.arm.spec import SpecError
 from robot.arm.split import bank
 from robot.arm.split.bank import X, Y, Z, block, form
 
@@ -129,6 +130,50 @@ def strike(arm, closed):
             yield hubs._sheet(f"open_gusset{sign}", placed, stock)
 
 
+def drum_bolts(arm, solids):
+    """Install from the inside before closing the fork. Nuts face outward."""
+    stock = catalog.load()
+    bolt = stock.bolts["m3_low"]
+    layout = hubs.layout(arm)
+    inside = layout.fork_inner
+    inner = inside - bolt.head[1]
+    if inner <= layout.outer + layout.t + hubs.elbow_stack(arm).thin_play / 2:
+        raise SpecError("drum bolt heads reach fixed ear")
+    for side in (-1, 1):
+        if side < 0:
+            face = max(
+                -p.at[1] + p.size[1] / 2
+                for p in solids
+                if p.name.startswith("journal_pack1_")
+            )
+        else:
+            c = arm.split.counterweight
+            face = c.lane + c.width / 2
+        length = catalog.pick(bolt.lengths, face - inside + bolt.nyloc + bolt.pitch)
+        for i, h in enumerate(hubs._boss_holes(stock)):
+            x, z = h.at
+            for key, r, bore, start, width in (
+                ("head", bolt.head[0] / 2, 0, inner, bolt.head[1]),
+                ("shank", bolt.diameter / 2, 0, inside, length),
+                (
+                    "nut",
+                    bolt.nut[0] / math.sqrt(3),
+                    bolt.clearance / 2,
+                    face,
+                    bolt.nyloc,
+                ),
+            ):
+                yield Solid(
+                    f"drum_{side}_{i}_{key}",
+                    "tube",
+                    (r, bore, width),
+                    (x, side * (start + width / 2), z),
+                    "y",
+                    "steel",
+                    arm.materials["steel"].density,
+                )
+
+
 def install(arm, name, solids):
     if name == "upper_arm":
         axle = next(p for p in solids if p.name == "elbow_axle")
@@ -150,6 +195,7 @@ def install(arm, name, solids):
         for closed in (False, True):
             solids.extend(landing(arm, closed))
     if name == "elbow_hub":
+        solids.extend(drum_bolts(arm, solids))
         solids.extend(strike(arm, False))
     if name == "forearm":
         tube = next(i for i, p in enumerate(solids) if p.name == "tube")

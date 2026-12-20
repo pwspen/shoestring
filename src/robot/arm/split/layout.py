@@ -78,7 +78,9 @@ def configure(arm):
     # (x = 0). Translate every station on the roll assembly by the same amount.
     shift = -(arm.arm.roll_core[1] + s.bearing_shift + arm.arm.edge)
     bearing_shift = s.bearing_shift + shift
-    s = replace(s, enabled=True, spindle=s.spindle + shift, rear=s.rear - shift)
+    s = replace(
+        s, enabled=True, spindle=s.spindle + shift + s.bank_shift, rear=s.rear - shift
+    )
     drive = arm.compact
     link = arm.links["elbow_hub"]
     c = s.counterweight
@@ -93,6 +95,9 @@ def configure(arm):
     return replace(
         arm,
         split=s,
+        capstan=replace(
+            arm.capstan, return_discs=s.return_layers, brace_span=s.first_tie
+        ),
         compact=replace(
             drive,
             belt_x=drive.belt_x + shift,

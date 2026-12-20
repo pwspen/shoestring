@@ -779,6 +779,8 @@ class Capstan:
 
 @dataclass(frozen=True)
 class Counterweight:
+    preload: float
+    channel: float
     lane: float
     width: float
     radius: float
@@ -809,6 +811,11 @@ class ShoulderBox:
 
 @dataclass(frozen=True)
 class Split:
+    journal_layers: int
+    return_layers: int
+    bank_shift: float
+    first_tie: float
+    rail_diameter: float
     shoulder: ShoulderBox
     counterweight: Counterweight
     height: float

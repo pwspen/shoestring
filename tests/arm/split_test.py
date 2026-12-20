@@ -93,6 +93,12 @@ class SplitTest(unittest.TestCase):
             drive.outlets(a)[1] - drive.outlets(a)[0], 2 * a.split.stagger
         )
         routes = check.routes(a, 4)
+        # Full fist drives the pair past its continuous limit, unlike pinch.
+        margin = routes.pop("Full fist continuous margin, free hand (N)")
+        self.assertLess(margin, 0)
+        self.assertAlmostEqual(
+            margin, tripod.limits(a)[1][-1] - routes["Full fist pair tension (N)"]
+        )
         self.assertTrue(all(v > 0 for v in routes.values()))
         self.assertGreater(routes["Minimum torque disk (Nm)"], a.tripod.test_torque)
         self.assertGreater(routes["Minimum housing bend (mm)"], a.tripod.bend * 1000)

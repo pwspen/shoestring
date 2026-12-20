@@ -131,7 +131,7 @@ def routes(arm, steps=20):
     ]
     drive = grasp.Drive(arm)
     floor, capacity_n = tripod.limits(arm)
-    finger_min, finger_max = math.inf, 0
+    max_wrap = np.zeros(len(grasp.PORTS))
     samples = []
     for p, d in wide_wrist.poses(w, steps):
         path = tripod.route(arm, p, d)
@@ -143,11 +143,7 @@ def routes(arm, steps=20):
                 yy = points[-3:-1, 1]
                 edge = min(edge, min(yy) - low, high - max(yy))
         loop = bowden.loop(arm, p, d, jointed=True)
-        # At fixed wrist tilt, spring return grows monotonically with
-        # take-up. Housing friction reverses direction on release.
-        friction = np.exp(t.friction * loop.wrap)
-        finger_min = min(finger_min, min(drive.bias(np.zeros(3)) / friction))
-        finger_max = max(finger_max, max(drive.bias(drive.stroke) * friction))
+        max_wrap = np.maximum(max_wrap, loop.wrap)
         samples.append(
             [
                 capacity,
@@ -160,11 +156,18 @@ def routes(arm, steps=20):
             ]
         )
     r = np.array(samples)
+    # Compare like ports in hand order. Friction reverses on release.
+    friction = np.exp(t.friction * max_wrap)
+    rated = capacity_n[1::2][tripod.FINGER_ORDER]
+    release = drive.bias(np.zeros(3)) / friction
+    pinch = drive.bias(drive.pinch) * friction
+    fist = drive.bias(drive.stroke) * friction
     return {
         "Wrist poses": len(r),
-        "Finger release above sensing floor (N)": finger_min - floor,
-        "Finger closing below continuous limit, free hand (N)": min(capacity_n[1::2])
-        - finger_max,
+        "Finger release above sensing floor (N)": min(release) - floor,
+        "Pinch continuous margin, free hand (N)": min(rated - pinch),
+        "Full fist continuous margin, free hand (N)": min(rated - fist),
+        "Full fist pair tension (N)": fist[grasp.PORTS.index("pair")],
         "Finger travel remaining including carriage and seating (mm)": 1000
         * (arm.bank.pull - max(drive.stroke) - arm.split.travel - arm.fingers.seat),
         "Minimum torque disk (Nm)": min(r[:, 0]),

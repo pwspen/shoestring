@@ -98,6 +98,9 @@ Mating seats, intended wraps, flexing leads and the full Cartesian product
 of joint angles and independent carriage states are outside that check.
 The housing curves are kinematic estimates. Measure friction, sag, wear,
 actual guide clearance and available tension through reversals. The finger
-release estimate uses the reverse capstan friction factor. The closing
-estimate uses forward friction at maximum free stroke. Neither includes
-object contact or pad seating force.
+release estimate uses the reverse capstan friction factor. Pinch and
+[full fist](fingers.md) use forward friction at their respective free
+strokes. Neither includes object contact or pad seating force. Full fist
+exceeds both the pair motor's continuous rating and the slide sensing
+range. Keep powered closure on hold. The fold guide returns the hand
+to pinch and the simulator requires full splay for any curl past pinch.

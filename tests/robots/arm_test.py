@@ -48,6 +48,24 @@ class JointsTest(unittest.TestCase):
             for key in ("thumb.pos", "pair.pos"):
                 self.assertEqual(limited[key], goal[key] if spread == 18 else 0)
 
+    def test_split_fold_rechecks_curl_after_guiding_splay(self):
+        split = arm.spec.load(split=True)
+        goal = CENTRE | {
+            "shoulder_lift.pos": split.split.lift,
+            "elbow_flex.pos": sum(split.split.guide) / 2,
+            "splay.pos": split.fingers.splay,
+            "thumb.pos": -45,
+            "pair.pos": -45,
+        }
+        with (
+            patch.object(arm, "ARM", split),
+            patch.object(arm, "ROBOT", Mock(joints=arm.joints(split))),
+        ):
+            limited = arm.limit_targets(goal)
+        self.assertAlmostEqual(limited["splay.pos"], split.fingers.splay / 2)
+        self.assertEqual(limited["thumb.pos"], 0)
+        self.assertEqual(limited["pair.pos"], 0)
+
     def test_actuators_are_in_joint_space(self) -> None:
         joints = {joint.name: joint for joint in ROBOT.joints}
         lift = ARM.joints[ARM.index["shoulder_lift"]]

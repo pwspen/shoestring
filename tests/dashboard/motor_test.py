@@ -7,6 +7,7 @@ from dataclasses import replace
 from unittest.mock import Mock, patch
 
 from robot.dashboard import motor
+from tests.dashboard.motor_trace_test import DECAY, packets
 
 CONFIG = {
     "mode": 1,
@@ -178,6 +179,32 @@ class MotorTest(unittest.TestCase):
         self.m.port.write.assert_called_with(
             b"!\nRUN SERVO3 30000 1 250 200 1000 5100 0 550 1150 160 500 0 8 480 210 180 90000 7500\n"
         )
+
+    def test_post_stop_diagnostics_deliver_once_without_writing_to_usb(self):
+        port = self.m.port
+        self.m.samples.clear()
+        self.m.last_request = time.monotonic()
+        marker = b"XDRIVE DFU1 GATE_OFF servo\n"
+        port.read_until.side_effect = [
+            marker,
+            b"TRACE4 READY\n",
+            DECAY,
+            *packets(),
+            marker,
+            b"TRACE4 READY\n",
+            DECAY,
+            OSError("detached"),
+        ]
+        self.m._reader(port)
+        self.assertTrue(self.m.samples[-1].gate_off)
+        self.assertTrue(self.m.samples[-1].recorder)
+        self.assertEqual(self.m.trace["fault"], "DECAY")
+        self.m.port = port
+        events = self.m.stream("owner")
+        self.assertEqual(len(next(events)["trace"]["rows"]), 601)
+        self.m.samples.append(replace(self.m.samples[-1], tick=39000))
+        self.assertNotIn("trace", next(events))
+        port.write.assert_not_called()
 
     def test_servo4_velocity_gain_and_input_current(self):
         self.m.samples.clear()
@@ -362,6 +389,6 @@ class MotorTest(unittest.TestCase):
             REPORT,
         ]
         self.m._reader(port)
-        self.assertEqual(list(self.m.samples), [self.s])
+        self.assertEqual(list(self.m.samples), [replace(self.s, gate_off=True)])
         self.assertIn("stalled", self.m.error)
         port.close.assert_called_once()

@@ -128,14 +128,51 @@ conditions. Edit **Run limits** while idle. The protection list is read only. A 
 and highlights the check. Limits based on a setting refer to the run
 that tripped, even if the form now shows different values.
 
-For TRACK_Q, TRACK_D and TRACK_DQ the page includes the first fault
-report as the final point for the same run. Expand **Trip details** for
-the recorded values. Speed is the latest output speed estimate. The
+For DECAY, TRACK_Q, TRACK_D and TRACK_DQ the page includes the first fault
+report as the final point for the same run. The fault panel shows the
+last filtered currents and their absolute sum, requested q, signed error,
+bus and latest output speed estimate. From SERVO3 it also reports voltage
+commands, saturation history and effective tracking thresholds. The off
+marker confirms a firmware pin check at report time only. The
 shared 10 ms tracking timer can expire between two 20 ms reports.
 The final sample cannot show how long each axis was outside tolerance.
 A reconnect to a latched trip recovers those readings without moving
 the motor. Only the current connection supplies plot history. The trip
 details remain visible after disconnect until a new session or reload.
+
+### Optional 20 kHz capture
+
+The SERVO4 recorder build announces itself on connection. Original SERVO4
+still supplies the final readings but cannot recover past control cycles.
+The recorder keeps up to 1,024 cycles (51.2 ms) in RAM, covering the
+30 ms stop deadline plus at least 21.2 ms of preceding drive if available.
+It exports after a clean controlled stop or a tracking or decay trip, only
+with gate and phase inputs confirmed off. Rehearsal does not export a trace.
+Earlier faults can prevent an export. No diagnostic packet renews a hold.
+
+Wait for **20 kHz capture** before disconnecting. Reopening USB with DTR
+reasserted can retrieve a retained trace until reset or another accepted
+check or run. A reset loses the capture. The page shows the last matching
+complete capture after checking run ID, packet order, CRC and terminal
+readings. A bad download leaves ordinary telemetry and control independent.
+
+Choose a signal group and scrub or step the slider one cycle at a time.
+Zero on the x axis marks the first Stop cycle, or the trip for a drive
+fault. Elapsed time counts completed cycles. Only the exact-zero flag
+qualifies a zero request. The quiet count needs 40 consecutive cycles
+below 150 mA combined. The 200-cycle tracking count carries into Stop.
+Both tests use filtered current. The 4 A/s drive slew and 400 A/s stop
+slew apply to q demand, not instantaneous measured current.
+
+Download CSV before the next operation. It includes device ticks, relative
+ms, mA currents and thresholds, mV PI outputs and requested limits, clipping
+flags, raw shunt and bus ADC counts, raw rotor counts, filtered output rpm,
+timer counts, warning mask and run metadata. Offset fields are thousandths
+of an ADC count. Source 0 means a drive trip, 1 USB Stop, 2 duration.
+The controller cannot identify the sender of a Stop or measure external
+force. A delayed hold notice comes from the current server session.
+
+### Supervision
 
 The browser receives about 50 samples per second over one telemetry
 stream. While Run is held, it echoes a new device timestamp about every

@@ -1,7 +1,9 @@
-import { historyPoint, motorChart, trackingTrip } from "./motor-chart.js";
+import { currentTrip, historyPoint, motorChart } from "./motor-chart.js";
+import { stopRecorder } from "./motor-trace.js";
 
 const el = (id) => document.getElementById(id);
 const hold = el("hold");
+const recorder = stopRecorder();
 const modes = [...document.querySelectorAll("[data-mode]")];
 const goals = [100, 0.25, 1];
 let mode = 1,
@@ -56,8 +58,7 @@ function update() {
 	el("hold-label").textContent = held ? "Release to stop" : "Hold to run";
 	el("stop").disabled = !token || state === "fault";
 	const physical = state === "drive" || state === "stopping";
-	el("axis-report").hidden =
-		!(last?.version >= 3) || !(physical || !el("snapshot").hidden);
+	el("axis-report").hidden = !(last?.version >= 3) || !physical;
 	if (!el("axis-report").hidden) {
 		el("axis-report").textContent =
 			`PI output · q ${(last.vq_mv / 1000).toFixed(3)} V · d ${(last.vd_mv / 1000).toFixed(3)} V · tracking limits q ${last.qe} / d ${last.de} mA`;
@@ -112,9 +113,9 @@ function showFault(sample) {
 		row.closest("details").open = true;
 	}
 	el("telemetry").textContent = "Telemetry at fault";
-	// Only a tracking trip guarantees the d/q result belongs to the
+	// Tracking and decay are evaluated after computing d/q for the
 	// failing cycle. Other faults can precede the current calculation.
-	if (!trackingTrip(sample)) return;
+	if (!currentTrip(sample)) return;
 	if (sample.version >= 3)
 		el("tracking-rule").textContent =
 			`Absolute q error above ${sample.qe} mA or absolute d current above ${sample.de} mA`;
@@ -122,7 +123,28 @@ function showFault(sample) {
 	el("live").hidden = true;
 	el("trip-name").textContent =
 		`${sample.fault} · q error ${error > 0 ? "+" : ""}${error} mA · Trip details`;
-	el("snapshot").open = !historyRows.length;
+	const decay = sample.fault === "DECAY";
+	const sum = Math.abs(sample.q) + Math.abs(sample.d);
+	el("trip-sum").textContent = `${sum} mA`;
+	el("trip-gate").textContent = sample.gate_off
+		? "Off marker received"
+		: "Off unconfirmed";
+	el("trip-clipped").textContent =
+		sample.version < 3
+			? "Unavailable"
+			: sample.warnings & 64
+				? "Seen during run"
+				: "None reported";
+	el("trip-axis").textContent =
+		sample.version >= 3
+			? `PI output · q ${sample.vq_mv} mV / d ${sample.vd_mv} mV · Tracking limits q ${sample.qe} / d ${sample.de} mA`
+			: "";
+	el("trip-rule").textContent = decay
+		? "Stop needed zero demand and |d| + |q| below 150 mA for 40 consecutive cycles within 30 ms. The final reading alone cannot show the streak."
+		: "q error = requested − measured. Both axes share a 200-cycle timer. The code identifies the axes outside tolerance on the final sample.";
+	if (decay)
+		el("trip-name").textContent = `DECAY · ${sum} mA combined at shutdown`;
+	el("snapshot").open = true;
 	el("trip-target").textContent = `${sample.target} mA`;
 	el("trip-q").textContent = `${sample.q} mA`;
 	el("q-error").textContent = `${error > 0 ? "+" : ""}${error} mA`;
@@ -133,10 +155,10 @@ function showFault(sample) {
 }
 let adjustable = true;
 const percentVoltages = new Set();
-function selectFirmware(version) {
+function selectFirmware({ version, recorder: recording }) {
 	adjustable = version >= 3;
 	el("firmware").textContent = adjustable
-		? `SERVO${version} · Limits apply to the next run`
+		? `SERVO${version} · ${recording ? "20 kHz recorder" : "50 Hz reports only"}`
 		: "SERVO2 · Install SERVO3 for adjustable limits";
 	el("vp").max = version === 4 ? "10" : "0.5";
 	el("p-range").textContent =
@@ -409,7 +431,7 @@ function consume(samples, notice) {
 	if (last?.state === "fault") return;
 	if (!last) {
 		clearFault();
-		selectFirmware(samples[0].version);
+		selectFirmware(samples[0]);
 	}
 	for (const s of samples) {
 		const dt = last ? ((s.tick - last.tick) >>> 0) / 20000 : 0;
@@ -417,9 +439,9 @@ function consume(samples, notice) {
 		s.time = (last?.time || 0) + dt;
 		if (s.state === "fault") {
 			showFault(s);
-			// Only tracking trips capture valid current on the failing cycle.
+			// Tracking and decay retain the current from the failing cycle.
 			// Reconnecting to a latch cannot recover the run's time history.
-			if (trackingTrip(s) && last && dt > 0 && dt <= 10 && last.run === s.run)
+			if (currentTrip(s) && last && dt > 0 && dt <= 10 && last.run === s.run)
 				historyRows.push(historyPoint(s, last));
 			last = s;
 			break;
@@ -527,7 +549,7 @@ el("connect").onclick = async () => {
 			const frames = buffer.split("\n\n");
 			buffer = frames.pop();
 			const samples = [];
-			let notice;
+			let notice, capture;
 			for (const frame of frames) {
 				if (!frame.startsWith("data: ")) continue;
 				const data = JSON.parse(frame.slice(6));
@@ -537,6 +559,7 @@ el("connect").onclick = async () => {
 					token = data.token;
 					velocityCommand = null;
 					historyRows = [];
+					recorder.clear();
 					el("connect").blur();
 					el("connect").disabled = false;
 					message("Waiting for paired XDrive…");
@@ -545,11 +568,16 @@ el("connect").onclick = async () => {
 				} else {
 					samples.push(...data.samples);
 					notice ||= data.notice;
+					capture = data.trace ?? capture;
 				}
 			}
 			if (samples.length) {
 				heartbeat(owner, 1000);
 				consume(samples, notice);
+				if (last && capture && capture.run === last.run && last.gate_off)
+					recorder.show(capture, holdWarning);
+				else if (last && !["idle", "fault"].includes(last.state))
+					recorder.clear();
 			}
 		}
 	} catch (e) {
@@ -559,6 +587,7 @@ el("connect").onclick = async () => {
 	}
 };
 function begin(action, more) {
+	recorder.clear();
 	holdWarning = "";
 	previousRun = last.run;
 	pending = action;

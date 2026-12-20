@@ -5,11 +5,12 @@ import secrets
 import threading
 import time
 from collections import deque
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 
 import serial
 
 from robot import xdrive
+from robot.dashboard.motor_trace import TraceReader
 from robot.xdrive import require
 
 STATES = ("idle", "test", "offsets", "drive", "stopping", "fault")
@@ -65,6 +66,8 @@ class Sample:
     qe: int = 160
     de: int = 180
     bridge_ma: int | None = None
+    gate_off: bool = False
+    recorder: bool = False
 
     @classmethod
     def parse(cls, line):
@@ -150,6 +153,7 @@ class Motor:
         self.token = None
         self.error = "Connect to the paired controller."
         self.samples = deque(maxlen=20)
+        self.trace = None
         self.run = None
         self.echo = None
         self.notice = ""
@@ -177,7 +181,7 @@ class Motor:
 
     def stream(self, token):
         """Deliver only new reports. Never renew a run on the browser's behalf."""
-        previous = None
+        previous = sent_trace = None
         while True:
             with self.lock:
                 self.lock.wait_for(
@@ -200,6 +204,9 @@ class Motor:
                         batch.append(asdict(sample))
                     previous = self.samples[-1]
                     event = {"samples": batch[::-1], "notice": self.notice}
+                    if self.trace is not None and self.trace is not sent_trace:
+                        sent_trace = self.trace
+                        event["trace"] = sent_trace
                     self.notice = ""
             yield event
             if "error" in event:
@@ -225,6 +232,8 @@ class Motor:
 
     def _reader(self, port):
         marker = False
+        trace = TraceReader()
+        recorder = False
         pending = b""
         try:
             while True:
@@ -242,6 +251,16 @@ class Motor:
                     if not pending.endswith(b"\n"):
                         continue
                     line, pending = pending, b""
+                    if marker and line.strip() == b"TRACE4 READY":
+                        recorder = True
+                        continue
+                    if line.startswith(b"TRACE4 "):
+                        result = trace.feed(
+                            line, self.samples[-1] if self.samples else None
+                        )
+                        if result is not None:
+                            self.trace = result
+                        continue
                     if line.startswith(xdrive.MARKER):
                         require(
                             line.strip() == xdrive.MARKER + b"servo",
@@ -268,6 +287,20 @@ class Motor:
                             0 < (sample.tick - self.samples[-1].tick) % 2**32 <= 4000,
                             "Controller clock reset or telemetry stalled for over 200 ms",
                         )
+                    sample = (
+                        replace(
+                            sample,
+                            gate_off=True,
+                            recorder=recorder and sample.version == 4,
+                        )
+                        if marker and sample.state in ("idle", "fault")
+                        else sample
+                    )
+                    marker = False
+                    if not sample.gate_off or (
+                        self.trace and sample.run != self.trace["run"]
+                    ):
+                        self.trace = None
                     self._supervise(sample)
                     self.samples.append(sample)
                     self.received = now
@@ -286,6 +319,7 @@ class Motor:
                 self.port = connect()
                 self.token = secrets.token_urlsafe(24)
                 self.samples.clear()
+                self.trace = None
                 self.seq = 0
                 self.notice = ""
                 self.run = None

@@ -98,6 +98,7 @@ class PageTest(unittest.TestCase):
         self.assertIn(b"Freeze plot", html)
         self.assertIn(b".u-cursor-x", self.get("uPlot.min.css"))
         self.assertIn(b"motor-chart.js", self.get("motor.js"))
+        self.assertIn(b"stopRecorder", self.get("motor-trace.js"))
         self.assertIn(b"window.uPlot", self.get("motor-chart.js"))
         script = self.get("uPlot.iife.min.js")
         self.assertIn(b"var uPlot=", script)

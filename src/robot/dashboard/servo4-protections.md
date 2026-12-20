@@ -175,7 +175,9 @@ These can refuse a start or initiate Stop independently of firmware. **A DECAY r
 
 Sources at the dashboard revision are page.py 239–288, motor.py 14–130, 156–280 and 283–389, and motor.js 240–267, 330–375 and 410 onward. A network failure, browser message or missing telemetry alone cannot establish the state of the power stage.
 
-## What the dashboard cannot show yet
+## Visibility at the audited revision
+
+The [current dashboard and recorder](motor.md#optional-20-khz-capture) address several gaps below. This section describes the original SERVO4 image and page at the revision above.
 
 1. **The DECAY sample is recoverable.** Both tracking and decay decisions follow the current calculation. SERVO4 retains the last q request, d/q readings, d/q voltage commands, effective tracking thresholds, warning mask, bus and latest speed estimate. The page restricts Trip details and the final history point to tracking faults (motor.js 107–133 and 415–424). It can expose these same fields for DECAY without a flash. For other earlier faults the current result can be stale.
 2. **The path to the trip is missing.** Normal telemetry at 50 Hz samples once per 20 ms. A 10 ms tracking failure can happen between reports. The last 2 ms of stopping can be entirely invisible. Halt reports repeat frozen data roughly every 100 ms while the tick can continue to advance. Bridge estimate is reported as zero outside drive and stopping. Speed updates every 10 ms. A warning can predate the fault. The idle encoder line reports the last good word and prints fixed OK and zero error fields. Use warning bits and readiness for validity.

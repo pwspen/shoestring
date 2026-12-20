@@ -165,6 +165,7 @@ class Page:
                     "/depth.js",
                     "/motor.js",
                     "/motor-chart.js",
+                    "/motor-trace.js",
                 ):
                     self._send((HERE / url.path[1:]).read_bytes(), TYPES[".js"])
                 elif url.path == "/uPlot.min.css":

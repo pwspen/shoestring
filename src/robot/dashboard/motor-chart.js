@@ -24,10 +24,10 @@ function reading(value, unit) {
 		: `${value.toFixed(2)} ${unit}`;
 }
 
-export function trackingTrip(sample) {
+export function currentTrip(sample) {
 	return (
 		sample.state === "fault" &&
-		["TRACK_Q", "TRACK_D", "TRACK_DQ"].includes(sample.fault)
+		["TRACK_Q", "TRACK_D", "TRACK_DQ", "DECAY"].includes(sample.fault)
 	);
 }
 
@@ -44,7 +44,7 @@ export function historyPoint(sample, previous, command) {
 		accel: null,
 		accelError: null,
 	};
-	if (!["drive", "stopping"].includes(p.state) && !trackingTrip(p)) {
+	if (!["drive", "stopping"].includes(p.state) && !currentTrip(p)) {
 		p.q = p.target = null;
 	}
 	p.error = p.q == null ? null : p.target - p.q;

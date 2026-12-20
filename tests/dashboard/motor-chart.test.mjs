@@ -47,7 +47,7 @@ test("missing reports and new runs cannot produce acceleration spikes", () => {
 		assert.equal(historyPoint(next, prev).accel, null);
 });
 
-test("only a tracking trip retains the final current error", () => {
+test("tracking and decay retain the final current error", () => {
 	const prev = sample(0, 0);
 	const trip = {
 		...sample(1, 1000, "fault"),
@@ -57,6 +57,12 @@ test("only a tracking trip retains the final current error", () => {
 	};
 	const p = historyPoint(trip, prev);
 	assert.equal(p.error, 163);
+	const decay = historyPoint(
+		{ ...trip, fault: "DECAY", target: 0, q: 93, d: 70 },
+		prev,
+	);
+	assert.equal(decay.error, -93);
+	assert.equal(decay.accel, null);
 	assert.equal(p.accel, null);
 	for (const state of ["idle", "test", "offsets", "fault"]) {
 		const row = historyPoint({ ...trip, state, fault: "TIMEOUT" }, prev);

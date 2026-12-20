@@ -92,9 +92,22 @@ kbd{font:600 12px system-ui;border:1px solid #fffa;border-bottom-width:2px;paddi
 #notice{margin-top:14px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
 #notice.error{color:#b32832}
 #warning{margin-top:12px;padding:9px 12px;border-radius:8px;color:#834406;background:#fff2d9;font-size:13px}
+#capture{padding:14px;margin:10px 0;background:#f4f8fa;border:1px solid var(--edge);border-radius:12px}
+#capture summary{color:var(--green)}
+#capture .row{flex-wrap:wrap;gap:5px;margin:10px 0}
+#capture-stats{margin:12px 0}
+#capture-stats strong{font-size:clamp(16px,2vw,22px);letter-spacing:-.025em}
+#capture-stats div+div{padding-left:10px}
+#capture-plot{min-height:170px;overflow:hidden}
+#capture-point{font-size:13px;font-variant-numeric:tabular-nums;margin:4px 0 8px}
+#capture-point span{display:inline-block;margin-right:14px;font-weight:650}
+#capture-limits{display:block}
+#capture-summary{color:#253e52;font-size:13px}
+#capture-view{max-width:100%}
 #snapshot{margin:16px 0;padding:14px 16px;background:#fff6f5;border:1px solid #f3ceca;border-radius:12px}
 #snapshot summary,#q-error{color:#a52a31}
 #snapshot dl{display:grid;grid-template-columns:repeat(3,1fr);gap:10px 14px;margin:12px 0}
+#snapshot small{display:block;margin-top:5px}
 #snapshot dt{font-size:13px;color:var(--muted)}
 #snapshot dd{margin:0;font-size:18px;font-variant-numeric:tabular-nums;font-weight:650}
 .no-history :is(#window,#chart,#inspect,#chart-key,#power),#snapshot:not([hidden]) ~ .info .duplicate{display:none}
@@ -145,14 +158,44 @@ main{margin:14px auto}header{margin:8px 0 16px}.card{padding:18px}
 <div><dt>Measured d</dt><dd id="trip-d"></dd></div>
 <div><dt>Output speed</dt><dd id="trip-speed"></dd></div>
 <div><dt>Bus voltage</dt><dd id="trip-bus"></dd></div>
+<div><dt>|d| + |q|</dt><dd id="trip-sum"></dd></div>
+<div><dt>PI saturation</dt><dd id="trip-clipped"></dd></div>
+<div><dt>Gate check</dt><dd id="trip-gate"></dd></div>
 </dl>
-<small>q error = requested − measured. Both axes share one 10 ms timer. The code identifies the axis or axes outside tolerance on the final sample.</small>
+<small id="trip-axis"></small>
+<small id="trip-rule"></small>
+<small>Use the cutoff and inspect before resetting.</small>
 </details>
 <div class="numbers" id="live">
 <div><span>Output · °</span><strong id="pos">—</strong></div>
 <div><span>Speed · rpm</span><strong id="speed">—</strong></div>
 <div><span>q current · mA</span><strong id="amps">—</strong></div>
 </div>
+<details id="capture" hidden>
+<summary id="capture-title">20 kHz capture</summary>
+<div id="capture-body">
+<div class="row"><small id="capture-origin"></small><a id="capture-file" download>Download CSV</a></div>
+<div class="numbers" id="capture-stats">
+<div><span>Stop time</span><strong id="capture-time"></strong></div>
+<div><span>Quiet streak</span><strong id="capture-quiet"></strong></div>
+<div><span>Peak tracking</span><strong id="capture-track"></strong></div>
+</div>
+<p id="capture-summary"></p>
+<div class="row"><select id="capture-view" aria-label="Capture signals">
+<option value="sum">Combined current · mA</option>
+<option value="axes">Axis currents · mA</option>
+<option value="errors">Tracking errors · mA</option>
+<option value="volts">PI output · mV</option>
+<option value="shunts">Raw shunts · ADC counts</option>
+<option value="counts">Timers · cycles</option>
+<option value="speed">Filtered speed · rpm</option>
+</select><small id="capture-reference"></small></div>
+<div id="capture-plot"></div>
+<input type="range" id="capture-index" min="0" step="1" aria-label="Inspect control cycle">
+<div id="capture-point"></div>
+<small id="capture-limits"></small>
+</div>
+</details>
 <div id="chart" tabindex="0" role="group" aria-label="Motor history. Drag to inspect or use left and right arrows to step through samples. Escape resumes.">
 <div class="group"><b>Output motion</b><small>Estimated from the rotor · 8:1</small></div>
 <div class="trace" style="--line:#11776a">
@@ -218,6 +261,7 @@ main{margin:14px auto}header{margin:8px 0 16px}.card{padding:18px}
 <details><summary>PID gains</summary>
 <div class="pair"><label>Current P<input id="cp" type="number" required min=".1" max=".8" step=".01" value=".55"></label><label>Current I<input id="ci" type="number" required min="0" max="1500" value="1150"></label></div>
 <div class="pair"><label>Velocity P<input id="vp" type="number" required min=".01" max=".5" step=".001" value=".16"></label><label>Velocity I<input id="vi" type="number" required min="0" max="2" step=".001" value=".5"></label></div>
+<small>Velocity PID output changes by up to 4 A/s in velocity and position modes. Torque target uses the same rate. Stop ramps q toward zero at 400 A/s.</small>
 <small id="p-range">Connect to check the velocity P range.</small>
 <div class="pair"><label>Velocity D<input id="vd" type="number" required min="0" max=".0002" step=".000001" value="0"></label><label>Position P<input id="pp" type="number" required min="1" max="15" value="8"></label></div>
 </details>
@@ -231,14 +275,14 @@ main{margin:14px auto}header{margin:8px 0 16px}.card{padding:18px}
 <p>Edit run limits above while idle. The controller enforces them for each run. The controller does not measure winding temperature.</p>
 <details><summary><span>Stops</span>Current and voltage</summary>
 <dl>
-<div><dt>TRACK_Q · TRACK_D · TRACK_DQ</dt><dd><span id="tracking-rule">Absolute q error above 160 mA or absolute d current above 180 mA</span> for 200 consecutive cycles (10 ms), including during stopping. Both must be within tolerance to reset the timer.</dd></div>
+<div><dt>TRACK_Q · TRACK_D · TRACK_DQ</dt><dd><span id="tracking-rule">Absolute q error above 160 mA or absolute d current above 180 mA</span> for 200 consecutive cycles (10 ms), including during stopping. Both must be within tolerance to reset the timer. Stop inherits the count and caps tolerances at 160 mA q and 180 mA d.</dd></div>
 <div><dt>SETPOINT · Q_REQUEST</dt><dd>The motion loop or current loop requests more than the selected current limit (50–7,000 mA).</dd></div>
 <div><dt>PHASE_A · PHASE_B · PHASE_C</dt><dd>Any phase reaches the current setting plus 450 mA, capped at 7 A.</dd></div>
 <div><dt>CURRENT_D · CURRENT_Q</dt><dd>Either filtered axis reaches the current setting plus 250 mA, capped at 7 A.</dd></div>
 <div><dt>RAW_VECTOR · FILTERED_VECTOR</dt><dd>Raw or filtered current magnitude reaches 7 A.</dd></div>
 <div><dt>VOLTAGE_D · VOLTAGE_Q</dt><dd><span id="voltage-rule">Either axis exceeds its effective voltage limit.</span></dd></div>
 <div><dt>BUS_LOW · BUS_HIGH</dt><dd>Bus reading outside 1,372–1,698 ADC counts (about 21–26 V).</dd></div>
-<div><dt>DECAY</dt><dd>Within 30 ms of Stop, the q request must reach zero and |d| + |q| must stay below 150 mA for 2 ms.</dd></div>
+<div><dt>DECAY</dt><dd>Within 30 ms of Stop, the q request must reach zero and |d| + |q| must stay below 150 mA for 40 consecutive cycles (2 ms). Reaching 150 mA resets the streak. The deadline includes the 400 A/s ramp to zero.</dd></div>
 </dl></details>
 <details><summary><span>Stops</span>Motion and encoder</summary>
 <dl>

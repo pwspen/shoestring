@@ -7,7 +7,7 @@ from pathlib import Path
 import manifold3d as mf
 
 from robot.arm import catalog, hubs, mesh, parts, roll
-from robot.arm.spec import Arm, SpecError
+from robot.arm.spec import Arm, SpecError, linkage
 
 PRINTS = {
     "cradle": ("fork_roll_floor", "fork_roll_face", "fork_roll_web", "fork_roll_rib"),
@@ -139,6 +139,7 @@ def access(arm: Arm):
 
 def comparison(arm: Arm):
     """Include the same functional parts even where the raised CAD omitted them."""
+    arm = linkage(arm)  # Both historical roll mounts used the same rod fork.
     c = catalog.load()
     p, d = c.roll_budget, c.inner_drive
     common = (
@@ -230,7 +231,7 @@ def report(arm: Arm):
             "",
             "**HOLD fabrication, purchasing and power.** Verify fits, spring endurance, preload and retention per hardware/roll.md.",
             "",
-            f"Raised vs compact, USD {old:.2f} vs {new:.2f}. Modelled fork plus forearm saves {saved:.1f} g. The old model omits its outboard carrier and coupling mass.",
+            f"Historical linkage fork, raised vs compact, USD {old:.2f} vs {new:.2f}. Modelled fork plus forearm saves {saved:.1f} g. The old model omits its outboard carrier and coupling mass.",
             f"Only the B&B pulley and belt are list prices (USD {c.inner_drive.price_pulley + c.inner_drive.price_belt:.2f} compact). Other allowances are in catalog.toml. Same print allowance for both. Excludes labour, finishing, shipping, tax and tooling.",
             "",
             "Mount only, including the two bearing plates. Raised uses 2 plates, 2 straps, 4 pads, 4 screws and 4 nuts (16). Compact uses 2 identical plates, 1 cradle, 4 kit screws and 4 cover screws (11). Including 24 shared items gives 40 vs 35 pieces. Count one servo, shaft, coupling assembly, pinion, belt, liner, wheel, cage, lid, board and magnet, four bearings, two wraps, three collars and four springs. Excludes consumables and the unresolved raised carrier.",

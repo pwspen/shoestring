@@ -29,6 +29,7 @@ class Case:
 def cases(arm: Arm, thickness: float):
     """Full-pair loads before the left/right split. Superposition is linear."""
     d = arm.drive
+    arm = replace(arm, linkage_reference=True)  # historical two-pin load cases
     layout = hubs.layout(arm)
     joint = arm.joints[arm.index["elbow_flex"]]
     rated, peak = parts.torque_limits(arm, joint)
@@ -62,6 +63,7 @@ def cases(arm: Arm, thickness: float):
 
 def ears(arm: Arm, stock: str, cuts=()):
     """Finish axle seats to size for analysis. DXFs retain their ream allowance."""
+    arm = replace(arm, linkage_reference=True)  # historical two-pin load cases
     layout = hubs.layout(arm)
     c = catalog.load()
     for tapped in (False, True):

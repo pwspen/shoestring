@@ -11,6 +11,10 @@ MM = 1000
 
 
 def cut_list(arm: Arm) -> list[str]:
+    if not arm.linkage_reference:
+        from robot.arm.capstan import report
+
+        return list(report(arm))
     tube = parts.spacer_stock(arm)
     lines = [
         "## Rod-end spacer cuts",
@@ -246,7 +250,7 @@ def report(arm: Arm) -> str:
             "",
             "Still open beyond those counts",
             "",
-            "- Pan, lift, elbow and crank have virtual limits only. Hold powered testing until overtravel protection is designed and verified.",
+            "- Pan, lift and elbow have virtual limits only. Hold powered testing until overtravel protection is designed and verified.",
             "- Ground and pan motor mounting, slide attachment and locking, cable ends and slide travel limits.",
             (
                 "- Roll HOLD. Check coupling, bearing bonds, spring life and reader. Print one cradle, pulley, lid and cage plus three collars. See roll.md."
@@ -258,7 +262,7 @@ def report(arm: Arm) -> str:
             "",
             (
                 "HOLD shoulder preload until thread strength and tube crush are verified. "
-                "Verify smooth grip and thread runout on both fork bolts. Finish crank shoulder screw tips flush."
+                "Verify bearing capture and capstan fastener engagement."
             ),
             "",
             *cut_list(arm),

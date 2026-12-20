@@ -487,3 +487,14 @@ lug_outer = 0.0048
 lug_radius = 0.0018
 pin = 0.0024
 mass = 0.011
+
+[capstan] # trial envelopes, confirm vendor dimensions, creep and ratings
+n20 = [0.036, 0.012, 0.010]
+n20_mass = 0.015
+cell = [0.032, 0.010, 0.009]
+cell_mass = 0.012
+cell_rating = 1000
+break_load = 3500
+line_mass = 0.0025 # kg/m
+# Stock right-angle connector, leg, width, thickness, bolt offset. Verify supplier.
+bracket = [0.020, 0.020, 0.003, 0.010]

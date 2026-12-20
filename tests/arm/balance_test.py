@@ -4,7 +4,7 @@ from dataclasses import replace
 
 from robot.arm import balance, catalog, clearance, hubs, parts, spec
 
-ARM = spec.load()
+ARM = spec.linkage(spec.load())  # original two-spring datum study
 
 
 class BalanceTest(unittest.TestCase):

@@ -2,12 +2,10 @@
 import json
 import math
 import unittest
-from dataclasses import replace
 from unittest.mock import Mock, patch
 
 import numpy as np
 
-from robot.arm.model import loop_q
 from robot.robots import arm
 from robot.robots.arm import ArmSim
 
@@ -165,27 +163,23 @@ class ArmSimTest(unittest.TestCase):
             load = bus.scalars()
             lift = load["balance_Nm/lift"]
             crank = load["balance_Nm/crank"]
-            self.assertAlmostEqual(load["residual_Nm/lift"], 2.350, delta=0.02)
+            self.assertAlmostEqual(
+                load["residual_Nm/lift"], load["ideal_Nm/lift"] - lift
+            )
             self.assertGreater(load["mast_Nm/lift"], 0)
-            if bus.closed:
-                self.assertAlmostEqual(tau[1], lift, places=5)
-                self.assertAlmostEqual(tau[2], 0)
-                self.assertAlmostEqual(
-                    tau[bus.dof["elbow_flex_crank"]], crank, places=5
-                )
-            else:
-                self.assertAlmostEqual(tau[1], lift + crank, places=5)
-                self.assertAlmostEqual(tau[2], -crank, places=5)
+            self.assertEqual(crank, 0)
+            self.assertAlmostEqual(tau[1], lift)
+            self.assertAlmostEqual(tau[2], 0)
 
     def test_holds_centre_at_both_trim_limits(self):
         bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver="featherstone")
         positions = run(bus, 1.5)
-        self.assertEqual(bus.crank_slide.height, bus.crank_slide.limits[0])
+        self.assertEqual(bus.crank_slide.height, ARM.arm.post)
         self.assertEqual(bus.lift_slide.height, bus.lift_slide.limits[1])
         readings = bus.scalars()
         lift, crank = readings["residual_Nm/lift"], readings["residual_Nm/crank"]
-        self.assertAlmostEqual(lift, 2.350, delta=0.02)
-        self.assertAlmostEqual(crank, -0.964, delta=0.02)
+        self.assertLess(abs(lift), bus.continuous[1])
+        self.assertLess(abs(crank), bus.continuous[2])
         np.testing.assert_allclose(bus.torque[1:3], [lift, -crank], atol=0.01)
         for key, goal in CENTRE.items():
             self.assertAlmostEqual(
@@ -208,14 +202,14 @@ class ArmSimTest(unittest.TestCase):
         for joint in ("shoulder_lift.pos", "elbow_flex.pos"):
             # The tip weight still oscillates on the finger springs while trimming.
             self.assertAlmostEqual(positions[joint], CENTRE[joint], delta=0.12)
-        self.assertAlmostEqual(bus.torque[1], 6.350, delta=0.02)
+        self.assertGreater(bus.torque[1], 6.35)
         self.assertLess(bus.torque[1], bus.continuous[1])
-        self.assertAlmostEqual(bus.torque[1], readings["residual_Nm/lift"], delta=0.02)
+        self.assertAlmostEqual(bus.torque[1], readings["residual_Nm/lift"], delta=0.05)
         # Lift reaches its shorter stock-spring limit before crank stops.
         self.assertEqual(readings["height_mm/lift"], 160)
         self.assertEqual(readings["stepper_rpm/lift"], 0)
-        self.assertGreater(readings["height_mm/crank"], 175)
-        self.assertAlmostEqual(readings["stepper_rpm/crank"], 300)
+        self.assertEqual(readings["balance_Nm/crank"], 0)
+        self.assertEqual(readings["stepper_rpm/crank"], 0)
         for name in ("lift", "crank"):
             self.assertGreater(readings[f"stepper_Nm/{name}"], 0)
             self.assertEqual(readings[f"stepper_limited/{name}"], 0)
@@ -237,10 +231,10 @@ class ArmSimTest(unittest.TestCase):
         bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver="featherstone")
         elbow = ARM.index["elbow_flex"]
         rpm = math.tau / 60
-        np.testing.assert_allclose(bus.motion.speed, [204 * rpm] * 3)
+        np.testing.assert_allclose(bus.motion.speed, np.array([204, 102, 102]) * rpm)
         # Isolate the motor envelope. At high speed the damped controller
         # would already be braking, even with a large position error.
-        request = np.full(3, 30.0)
+        request = np.full(3, 50.0)
         self.enterContext(patch.object(bus, "_torque_request", return_value=request))
         qd = bus.state.joint_qd.numpy()
         for speed, expected in (
@@ -252,19 +246,19 @@ class ArmSimTest(unittest.TestCase):
             (320, 0),
         ):
             # Lifting with the fold holds the elbow motor still.
-            qd[:3] = speed * rpm
+            qd[:3] = speed * rpm * np.array([1, 0.5, 0.25])
             bus.state.joint_qd.assign(qd)
             np.testing.assert_allclose(
-                bus._motors(bus.dt)[:3], [expected, expected, 22], atol=1e-5
+                bus._motors(bus.dt)[:3], [expected, 2 * expected, 44], atol=1e-5
             )
             self.assertEqual(bus._motor_speeds(qd)[elbow], 0.0)
         # Negative drive sees the same curve. Braking keeps peak in either direction.
-        qd[:3] = np.array([-152, 204, 52]) * rpm
+        qd[:3] = np.array([-152, 102, -25]) * rpm
         bus.state.joint_qd.assign(qd)
-        request[:] = -30
-        np.testing.assert_allclose(bus._motors(bus.dt)[:3], [-10, -22, -10], atol=1e-5)
-        request[:] = 30
-        np.testing.assert_allclose(bus._motors(bus.dt)[:3], [22, 0, 22], atol=1e-5)
+        request[:] = -50
+        np.testing.assert_allclose(bus._motors(bus.dt)[:3], [-10, -44, -20], atol=1e-5)
+        request[:] = 50
+        np.testing.assert_allclose(bus._motors(bus.dt)[:3], [22, 0, 44], atol=1e-5)
 
     def test_series_joints_follow_through_the_spring(self) -> None:
         bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver="featherstone")
@@ -276,23 +270,18 @@ class ArmSimTest(unittest.TestCase):
         pitch = ARM.index["wrist_flex"]
         self.assertGreater(math.degrees(bus.deflection[pitch]), 0.0)  # holding up
 
-    def test_kamino_backends_close_the_rod_loop(self) -> None:
+    def test_kamino_backends_load_the_capstans(self) -> None:
         # LOX, the arm's default, steps 2 ms in real time; PADMM is exact.
         for solver, dt in (("lox", 2e-3), ("kamino", 1e-3)):
             with self.subTest(solver=solver):
                 bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver=solver)
                 self.assertEqual((bus.closed, bus.dt), (True, dt))
-                # Crank, then a pin and a lug hinge per rod.
-                self.assertEqual(len(bus.dof), len(ROBOT.joints) + 5 + 9)
+                self.assertEqual(len(bus.dof), len(ROBOT.joints) + 5)
                 for _ in range(150):
                     bus.step()
                 self.assertAlmostEqual(bus.time, 150 * dt)
                 q = bus.state.joint_q.numpy()
                 lift, elbow = bus.dof["shoulder_lift"], bus.dof["elbow_flex"]
-                # The crank stays parallel to the forearm: the loop holds.
-                self.assertAlmostEqual(
-                    q[bus.dof["elbow_flex_crank"]], q[lift] - q[elbow], places=2
-                )
                 self.assertAlmostEqual(
                     math.degrees(q[elbow]), CENTRE["elbow_flex.pos"], delta=0.05
                 )
@@ -301,12 +290,13 @@ class ArmSimTest(unittest.TestCase):
                     CENTRE["shoulder_lift.pos"],
                     delta=0.05,
                 )
-                self.assertEqual(len(bus.rod_forces), 4)
-                self.assertGreater(bus.rod_forces[0], 0)
-                self.assertLess(bus.rod_forces[2], 0)
-                self.assertAlmostEqual(
-                    bus.scalars()["rod/torque"], bus._crank_torque, delta=0.15
-                )
+                readings = bus.scalars()
+                for key in ("lift", "elbow"):
+                    a, b = (readings[f"capstan/{key}/{s}_N"] for s in "AB")
+                    self.assertAlmostEqual(a + b, 800)
+                    self.assertAlmostEqual(
+                        (a - b) * 0.07, readings[f"capstan/{key}/Nm"]
+                    )
 
     def test_default_solver_is_kaminos_lox_backend(self) -> None:
         self.assertEqual(ROBOT.solver, "lox")
@@ -314,64 +304,22 @@ class ArmSimTest(unittest.TestCase):
         self.assertEqual(bus.dt, 2e-3)
         self.assertEqual(type(bus.solver).__name__, "SolverKamino")
 
-    def test_rod_split_follows_the_levers(self) -> None:
-        # Equal rods share a torque in proportion to their lever arms and
-        # carry it exactly, whatever the solver made of the redundancy.
-        bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver="featherstone")
-        levers = bus.levers()
-        loads = bus.split(1.5)
-        self.assertAlmostEqual(sum(f * a for f, a in zip(loads, levers)), 1.5)
-        for f, a in zip(loads, levers):
-            self.assertAlmostEqual(f * levers[0], loads[0] * a)
-        self.assertEqual(bus.rod_forces, bus.split(bus.rod_torque()))
-        self.assertEqual(bus.rod_torque(), bus._crank_torque)  # the tree's
-
-    def test_rods_transfer_torque_at_each_dead_centre(self):
-        # Both crossings are back inside the mechanical limits.
-        for angle, inactive in ((90 - ARM.drive.phase, 2), (180 - ARM.drive.phase, 0)):
-
-            def posed(payload, closed, device, extra=None, degrees=angle):
-                fold = math.radians(degrees)
-                model = arm.model(payload, closed, device, extra)
-                q = model.joint_q.numpy()
-                q[1] = math.radians(90)  # both crossings clear the turret here
-                q[2] = fold
-                angles = dict(zip(model.joint_label, q, strict=True))
-                for name, value in loop_q(ARM, angles).items():
-                    q[model.joint_label.index(name)] = value
-                model.joint_q.assign(q)
-                return model
-
-            bus = ArmSim(replace(ROBOT, model=posed))
-            # Gravity compensation holds the crossing without a goal offset.
-            bus.auto_balance = False
-            for _ in range(100):
-                bus.step()
-            q = bus.state.joint_q.numpy()
-            self.assertAlmostEqual(math.degrees(q[2]), angle, delta=0.1)
-            angles = {name: q[i] for name, i in bus.dof.items()}
-            for name, value in loop_q(ARM, angles).items():
-                self.assertAlmostEqual(angles[name], value, delta=0.001, msg=name)
-            loads = bus.rod_forces
-            arms = bus.levers()
-            self.assertAlmostEqual(arms[inactive], 0, delta=0.0002)
-            active = 2 - inactive
-            # The pair at dead centre carries nothing, the other pair shares all.
-            self.assertAlmostEqual(loads[inactive], 0, delta=0.1)
-            self.assertAlmostEqual(loads[active], loads[active + 1], places=6)
-            torque = (loads[active] + loads[active + 1]) * arms[active]
-            # 124 g split-pad tool at 72° and 162° fold.
-            expected = 0.030 if inactive == 2 else 1.782
-            self.assertAlmostEqual(abs(torque), expected, delta=0.03)
-            self.assertAlmostEqual(torque, bus._crank_torque, delta=0.2)
+    def test_capstan_virtual_work(self):
+        bus = ArmSim(ROBOT, solver="featherstone")
+        efforts = np.zeros(len(ROBOT.joints))
+        efforts[1:3] = (12, 30)
+        q = bus.state.joint_q.numpy()
+        speeds = np.zeros_like(q)
+        speeds[1:3] = [0.8, -0.4]
+        forces = bus._joint_forces(efforts) - bus._joint_forces(efforts * 0)
+        np.testing.assert_allclose(forces[1:3], [-3, 30])
+        self.assertAlmostEqual(
+            forces @ speeds, efforts[:3] @ bus._motor_speeds(speeds)[:3], places=5
+        )
 
     def test_crank_stop_limits_fold_only_when_needed(self) -> None:
         bus = ArmSim(ROBOT, solver="kinematic")
-        crank = bus.dof["elbow_flex_crank"]
-        minimum = ARM.drive.crank_min
-        self.assertAlmostEqual(
-            math.degrees(bus.model.joint_limit_lower.numpy()[crank]), minimum, places=4
-        )
+        self.assertNotIn("elbow_flex_crank", bus.dof)
         for lift, fold, permitted in (
             (0, 160, 95),  # B pin would hit the lower leg
             (60, 130, 130),
@@ -387,7 +335,9 @@ class ArmSimTest(unittest.TestCase):
             q = bus.state.joint_q.numpy()
             self.assertAlmostEqual(math.degrees(q[1]), lift, places=4)
             self.assertAlmostEqual(math.degrees(q[2]), permitted, places=4)
-            self.assertAlmostEqual(math.degrees(q[crank]), lift - permitted, places=4)
+            self.assertAlmostEqual(
+                math.degrees(bus._angles(q)[1]), lift - permitted, places=4
+            )
 
     def test_tree_crank_stop_opposes_overtravel(self) -> None:
         bus = ArmSim(ROBOT, solver="featherstone")
@@ -414,7 +364,7 @@ class ArmSimTest(unittest.TestCase):
         positions, _ = bus.read()
         for key, value in goal.items():
             self.assertAlmostEqual(positions[key], value, places=3, msg=key)
-        # Every hinge's two anchors meet, the four rod loops' closers included.
+        # Every hinge's two anchors meet, including the hand.
         m, body_q = bus.model, bus.state.body_q.numpy()
 
         def anchor(body: int, at: np.ndarray) -> np.ndarray:

@@ -324,7 +324,20 @@ class WristHardware:
 
 
 @dataclass(frozen=True)
+class Capstan:
+    n20: tuple[float, float, float]
+    n20_mass: float
+    bracket: tuple[float, float, float, float]
+    cell: tuple[float, float, float]
+    cell_mass: float
+    cell_rating: float
+    break_load: float
+    line_mass: float
+
+
+@dataclass(frozen=True)
 class Catalog:
+    capstan: Capstan
     mt6701_pitch: float  # bench breakout mounting square
     wrist: WristHardware
     cardan: Cardan

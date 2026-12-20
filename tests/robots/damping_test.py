@@ -86,12 +86,12 @@ class MotionTest(unittest.TestCase):
     def test_feedforward_uses_limited_goals_and_expires(self):
         bus = ArmSim(ROBOT, solver="featherstone")
         command = {f"{j.name}.pos": j.centre for j in ROBOT.joints}
-        # At the stop, the permitted fold follows lift and the crank stays still.
+        # At the stop, the permitted fold follows lift and the elbow drive moves at half speed.
         for i in range(6):
             bus.time = 0.02 * i
             bus.send(command | {"shoulder_lift.pos": i, "elbow_flex.pos": 160})
         self.assertGreater(bus.motion.velocity[1], 0)
-        self.assertAlmostEqual(bus.motion.velocity[2], 0)
+        self.assertAlmostEqual(bus.motion.velocity[2], bus.motion.velocity[1] / 2)
         self.assertGreater(bus.motion.acceleration[1], 0)
         speed = bus.motion.velocity.copy()
         # Only motion feedforward expires. Measured spring and gravity loads remain.

@@ -1,6 +1,5 @@
 """Refresh the calculated sections of the top-level arm comparison."""
 
-import math
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -15,7 +14,6 @@ from robot.arm import (
     parts,
     rear,
     spec,
-    spring_sizing,
     stops,
     workspace,
     workspace_maps,
@@ -23,7 +21,7 @@ from robot.arm import (
 
 REPORT = Path("BENCHMARK.md")
 PAYLOADS = (0, 0.5, 1, 1.5, 2.5)
-AXES = ("Pan", "Lift", "Crank", "Forearm roll", "Wrist pitch", "Wrist roll", "Gripper")
+AXES = ("Pan", "Lift", "Elbow", "Forearm roll", "Wrist pitch", "Wrist roll", "Gripper")
 
 
 def row(*cells) -> str:
@@ -123,9 +121,8 @@ def sections(base: spec.Arm, assembly: metrics.Assembly) -> dict[str, str]:
             row(
                 label,
                 f"{slides[0].height * 1000:.0f}",
-                group(s.spring.rate for s in slides),
-                group(s.spring.cable * 1000 for s in slides),
-                f"{math.degrees(slides[1].phase):.2f}",
+                f"{slides[0].spring.rate:.1f}",
+                f"{slides[0].spring.cable * 1000:.1f}",
                 group(metrics.residuals(design, slides)),
             )
         )
@@ -201,69 +198,6 @@ def coverage(studies: dict[str, workspace.Study]) -> str:
     return "\n".join(rows)
 
 
-def sizing(arm: spec.Arm, studies: dict[str, workspace.Study]) -> str:
-    rows = []
-    for label, design in crank_study.variants(arm):
-        trial = crank_study.trial(design, studies if design is arm else None)
-        g, s = design.arm, design.balance.crank
-        performance = (
-            ("Excluded", "—", "—", "—")
-            if trial.areas is None
-            else (*(f"{v:.4f}" for v in trial.areas), f"{trial.median_force:.2f}")
-        )
-        rows.append(
-            row(
-                label,
-                f"{g.anchor * 1000:.1f} / {g.anchor_angle:.2f}",
-                f"{s.rate:.1f} / {s.cable * 1000:.1f}",
-                group(trial.range_nm),
-                f"{trial.eye_gap_mm:.2f}",
-                f"{trial.peak_n:.0f} / {trial.peak_screw_nm:.3f}",
-                *performance,
-            )
-        )
-    return "\n".join(rows)
-
-
-def spring_tables(arm: spec.Arm) -> dict[str, str]:
-    candidates, targets = [], []
-    for axis in spring_sizing.axes(arm):
-        name = axis.name.title()
-        joint = "shoulder_lift" if axis.name == "lift" else "elbow_flex"
-        rated, _ = parts.torque_limits(arm, arm.joints[arm.index[joint]])
-        options = spring_sizing.search(arm, axis)
-        if not options:
-            candidates.append(row(name, "No passing combination", *(["—"] * 7)))
-        for trial in options:
-            slide = axis.slide(trial.design)
-            s = slide.spring
-            candidates.append(
-                row(
-                    name,
-                    s.part,
-                    f"{slide.radius * 1000:g} / {math.degrees(slide.phase):.2f}",
-                    f"{s.cable * 1000:g}",
-                    "–".join(f"{height * 1000:g}" for height in slide.limits),
-                    f"{trial.peak_n:.1f}",
-                    f"{trial.screw_nm:.3f}",
-                    f"{trial.residual:.3f}",
-                    f"{rated - trial.residual:+.3f}",
-                )
-            )
-        rate, stroke, low, high, gap = spring_sizing.requirement(arm, axis)
-        targets.append(
-            row(
-                name,
-                f"{axis.radius * 1000:g} / {axis.ideal_phase:.2f}",
-                f"{rate / 1000:.3f}",
-                f"{stroke * 1000:.1f}",
-                f"{low:.1f}–{high:.1f}",
-                f"{gap:.2f}" if name == "Crank" else "—",
-            )
-        )
-    return {"auto-springs": "\n".join(candidates), "spring-targets": "\n".join(targets)}
-
-
 def render(source: str, tables: dict[str, str]) -> str:
     for key, value in tables.items():
         start = f"<!-- benchmark {key} -->"
@@ -285,9 +219,7 @@ def outputs(path: Path = REPORT) -> dict[Path, str]:
     assembly = metrics.Assembly(rear.layout(base))
     studies = workspace.study(assembly)
     tables = sections(base, assembly)
-    tables.update(spring_tables(base))
     tables["coverage"] = coverage(studies)
-    tables["sizing"] = sizing(assembly.arm, studies)
     models = {
         "Standard": contributions.breakdown(metrics.Assembly(base)),
         "Rear": contributions.breakdown(assembly),

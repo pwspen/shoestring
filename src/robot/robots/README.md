@@ -12,7 +12,7 @@ hardware exists, a `SimBus` subclass for forces beyond the motors, where
   playground twin. Both SO models use `so_arm.py` to cache pinned URDFs and
   meshes in `~/.cache/robot/`.
 - `arm.py`: the next arm, from [arm/](../arm/README.md)'s spec and model, plus
-  the [turret motor controller](damping.md), gravity springs and rod drive
+  the [turret motor controller](damping.md), lift assistance and coupled capstan drives
   in the simulator. Its [six-line wrist and hand](../../../hardware/bank.md#six-line-wrist-and-hand)
   use two equivalent wrist drives and three hand tendons. No live driver yet.
 

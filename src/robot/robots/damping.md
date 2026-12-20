@@ -1,16 +1,18 @@
 # Turret motor control
 
 The simulated arm runs position and velocity feedback at every physics step.
-The three motor angles are pan, lift and **fold minus lift**. The last is
-negative crank elevation. Position error, speed, feedforward and damping all
-use this same convention. The rod drive in `ArmSim` applies the resulting
-torques to the linkage. The wrist and fingers use independent series springs.
+Feedback uses output-referred angles pan, lift and **fold minus half lift**.
+The actual motor output angles are pan, twice lift and twice fold minus lift.
+The elbow pinion turns relative to the moving upper arm. Map drive effort
+back by the transpose so elbow effort also contributes minus half its value
+at lift. The ideal drive assumes taut cables with no slip or lost motion.
+The wrist and fingers use independent series springs.
 
 ## Damping from the model
 
 `Inertia` projects the Newton bodies' kinetic energy into these three motor
-coordinates. A unit speed of each motor gives a rate at each hinge, including
-the crank, pins and lugs via `loop_q`. Sum the contributions along each
+coordinates. A unit speed of each drive gives a rate at each hinge.
+Sum the contributions along each
 body's tree path to get its linear and angular velocity Jacobians. Count
 each body once and add reflected joint armatures. The wrist and fingers
 are held at their current angles in this calculation. Newton includes a
@@ -33,9 +35,8 @@ For measured motor angles q and limited targets r, the torque request is
 The same center-of-mass Jacobians used for inertia give the gravity hold
 torque by summing −Jᵀmg in motor coordinates every 10 ms. This follows
 the three-finger pose, actuator bank and configured payload. Spring
-assistance uses the current lift and crank angles and actual guide heights
-at each step. Gravity compensation stays active when motion samples expire.
-The guides continue to trim against sustained motor effort after limiting.
+assistance uses the lift guide only. The old crank guide is parked.
+Gravity compensation stays active when motion samples expire.
 See [balance](../../../hardware/balance.md#automatic-adjustment-in-the-simulator).
 
 Only the derivative estimates are filtered. The position goal goes straight

@@ -2,7 +2,7 @@
 motors and lumps, and the joints between them. This is what the CAD script and
 the simulator both compile from, including the rolling bank at mid stroke.
 
-A rod drive becomes two more bodies (crank and rod) and three hinges, the last
+In the archived linkage study a rod drive becomes two more bodies (crank and rod) and three hinges, the last
 closing a loop; a tree-only solver gets them lumped onto the links instead.
 """
 
@@ -110,6 +110,17 @@ def solids(arm: Arm, link: Link, *, mounted: bool = False) -> list[Solid | BankP
             out.append(
                 _lump(f"part{i}", "box", part.box, part.at, part.axis, arm, part)
             )
+    if not arm.linkage_reference:
+        if name == "upper_arm":
+            out.extend(hubs.capstan_drum(arm, 1))
+            out.extend(hubs.capstan_support(arm, False))
+            bores = tuple(
+                (link.length + h.at[0], 0, h.diameter / 2)
+                for h in hubs.support_holes(arm)
+            )
+            out[0] = replace(out[0], cross_holes=out[0].cross_holes + bores)
+        elif name == "elbow_hub":
+            out.extend(hubs.capstan_drum(arm, -1))
     if name == "forearm" and arm.bank.enabled:
         out.extend(arm.bank_model.components)
     return out
@@ -151,6 +162,8 @@ def items(arm: Arm) -> list[Item]:
             out += hubs.build(arm, name, hub, mounted=True).items
             if hub.kind == "shoulder":
                 out += hubs.shoulder_motors(arm).items
+    if not arm.linkage_reference:
+        return out + list(hubs.capstan_items(arm)) + hubs.balance_items(arm)
     for joint in arm.joints:
         if (d := joint.drive) is not None:
             out += hubs.crank(arm).items
@@ -282,7 +295,7 @@ def assembly(
     hinges: list[Hinge] = []
     parent, at = WORLD, (0.0, 0.0, 0.0)
     for j in arm.joints:
-        driven = not (closed and j.drive)
+        driven = not (arm.linkage_reference and closed and j.drive)
         hinges.append(
             Hinge(
                 j.name,
@@ -319,7 +332,7 @@ def assembly(
     bodies["opposite"] = [claw.opposite(bodies["jaw"][0])]
     layout = hubs.layout(arm)
     for i, j in enumerate(arm.joints):
-        if not j.drive:
+        if not arm.linkage_reference or not j.drive:
             continue
         d, base, mid = j.drive, arm.joints[i - 2], arm.joints[i - 1]
         span = arm.link_of(mid).length
@@ -402,6 +415,13 @@ def assembly(
                         d.material,
                     )
                 )
+    if not arm.linkage_reference:
+        from robot.arm import capstan
+
+        for route, body in zip(
+            capstan.routes(arm), ("turret", "upper_arm"), strict=True
+        ):
+            bodies[body].extend(hubs.capstan_runs(arm, route))
     if mounted:
         # Raise the U and everything it carries, leaving the pan motor on the base.
         mount = hubs.balance_mount(arm)
@@ -480,7 +500,7 @@ def assembly_moments(arm, bodies, hinges, closed, g=9.81):
         m, com = props[name]
         x += m * (origin[0] + com[0])
         z += m * (origin[2] + com[2])
-    if closed:
+    if closed and arm.linkage_reference:
         mass, com = props["elbow_flex_crank"]
         x += mass * com[0]
         z += mass * com[2]

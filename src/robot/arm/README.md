@@ -22,7 +22,7 @@ catalog.toml ► catalog.py ─┘  (sheet.py)       └─► model.py  Newton 
   area, its DXF, and its placement in a link's frame. `wrap` draws a plate's
   outline from its holes alone, at arm.toml's `edge` (see hardware/arm.md).
 - `hubs.py`: the geometry rules. `Layout` works out every shared size once
-  (pin stacks, the rod planes, where the shoulder motors sit); the builders
+  (capstan planes, bearing stacks and motor locations); the builders
   turn a hub kind into sheets, hardware and BOM lines. See the
   [metal roll joint](../../../hardware/roll.md) for the fork and drive.
 - The [six-line tool interface](../../../hardware/tool.md) belongs to the wrist.
@@ -43,7 +43,7 @@ catalog.toml ► catalog.py ─┘  (sheet.py)       └─► model.py  Newton 
   with their real outlines and holes; what the simulator draws.
 - CAD and Newton share the [balance frame](../../../hardware/balance.md).
   Keep virtual joint limits and cushions independent of the physical geometry.
-- [Elbow drive](../../../hardware/elbow.md) covers linkage, clearances and manufacturing limits.
+- [Elbow drive](../../../hardware/elbow.md) covers shared capstans, clearances and manufacturing limits.
 
 Rules:
 

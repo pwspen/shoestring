@@ -1,8 +1,8 @@
 """Fixed physical task grid and drive-limited performance at rest.
 
 All arrays of samples follow the order of the True entries in GridMask.valid.
-Torques and sensitivities use the six drive outputs, including absolute crank
-elevation. Directional columns are +X, +Y, +Z, -X, -Y, -Z in the base frame.
+Torques and sensitivities use the six drive outputs, including half lift minus
+fold for the elbow. Directional columns are +X, +Y, +Z, -X, -Y, -Z in the base frame.
 """
 
 import math
@@ -108,6 +108,8 @@ def active(slides: tuple[balance.Slide, balance.Slide], pose: metrics.Pose) -> A
     for i, (slide, angle) in enumerate(
         zip(slides, (pose.lift, pose.lift - pose.fold), strict=True), 1
     ):
+        if i == 2:
+            continue
         values = [travel(slide, q) for q in np.ravel(np.radians(angle))]
         bounds = np.asarray(values).reshape((*low.shape[:-1], 2))
         low[..., i], high[..., i] = bounds[..., 0], bounds[..., 1]

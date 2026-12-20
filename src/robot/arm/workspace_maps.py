@@ -49,7 +49,7 @@ class Scale:
 
     def labels(self):
         if self.colors == JOINTS:
-            return ("Pan", "Lift", "Crank", "Forearm roll", "Wrist pitch", "Wrist roll")
+            return ("Pan", "Lift", "Elbow", "Forearm roll", "Wrist pitch", "Wrist roll")
         return [f"{n:g}" for n in self.edges]
 
 
@@ -265,7 +265,7 @@ def maps(studies: dict[str, Study]) -> dict[str, str]:
     )
     authority = []
     for name, study in studies.items():
-        for i, axis in ((1, "Lift"), (2, "Crank")):
+        for i, axis in ((1, "Lift"), (2, "Elbow")):
             high, low = study.active.high[:, i], study.active.low[:, i]
             fixed = study.fixed[:, i]
             authority.append(

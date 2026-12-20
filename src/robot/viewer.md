@@ -16,12 +16,9 @@ finishes. The bus discards excess whole steps and carries fractional time
 forward. `sim/dropped_s` totals the discarded wall time since launch.
 The fixed step size and contact solver stay the same under load.
 
-For the arm, `rod` (series `torque`) is the elbow torque the four rods carry together in
-N·m: Kamino's summed constraint reactions, or the crank torque the Featherstone
-tree applies in their place. Its series `{A-,A+,B-,B+}/force` split it over the rods
-in proportion to their lever arms (N, tension positive), the minimum-norm
-split equal rods settle into. A solver's own split of redundant reactions is
-arbitrary and wanders by hundreds of newtons, so it is not shown.
+For the arm, `capstan/{lift,elbow}` reports estimated strand tensions
+`A_N` and `B_N` and drum effort `Nm`. The estimate assumes constant
+preload and equal strand stiffness. It cannot detect creep or slip.
 
 The dashboard page embeds rerun's viewer of the service's stream next to the
 controls, see [dashboard.md](dashboard/dashboard.md).
@@ -84,8 +81,8 @@ spans the zone totals for the selected metric and reference pose. Choose
 **Original materials** to restore the normal view.
 
 Use **3D zones** in the [parts report](dashboard/parts.html) with **Standard**
-to see the corresponding numbers. The crank belongs to the turret, the rods
-to the upper arm and the fingers to the hand. The colors project the closed,
+to see the corresponding numbers. The pinions belong to the turret, the drums
+to their driven links and the fingers to the hand. The colors project the closed,
 two-finger benchmark onto the three-finger simulation. Inertia uses the chosen
 reference pose even while the arm moves. Payload and playground are excluded.
 

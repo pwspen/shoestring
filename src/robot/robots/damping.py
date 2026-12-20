@@ -15,8 +15,8 @@ if TYPE_CHECKING:
     from robot.arm.spec import Arm
 
 
-# The third motor's positive direction is negative crank elevation.
-JOINT_TO_MOTOR = np.array([[1, 0, 0], [0, 1, 0], [0, -1, 1]], dtype=float)
+# Output-referred speeds. An uncrossed 2:1 loop rides on the lifting arm.
+JOINT_TO_MOTOR = np.array([[1, 0, 0], [0, 1, 0], [0, -0.5, 1]], dtype=float)
 DAMPING_RATIO = 1.0
 MODEL_PERIOD = 0.01  # seconds between inertia updates; feedback runs every step
 VELOCITY_TIME = 0.04  # seconds of smoothing on command derivatives only

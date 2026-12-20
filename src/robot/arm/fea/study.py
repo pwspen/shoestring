@@ -17,6 +17,7 @@ MAX_WORK_CHANGE = 0.05
 
 
 def blanks(arm, cuts):
+    arm = replace(arm, linkage_reference=True)
     layout = hubs.layout(arm)
     for tapped in (False, True):
         plate = hubs.fork_sheet(arm, layout, tapped=tapped)

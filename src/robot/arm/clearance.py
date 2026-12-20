@@ -256,7 +256,7 @@ def sweep(
         if "hardware" not in s.name
     }
     fixed = [upper[n] for n in ("tube", "shoulder_plate+", "elbow_ear+")]
-    crank = bodies["elbow_flex_crank"]
+    crank = bodies.get("elbow_flex_crank", [])
     # Bound the standoffs through both plates, including any proud heads.
     bolt = c.bolts["m6_csk"]
     head_d, head_h = (0.0, 0.0) if bolt.sunk else bolt.head
@@ -499,6 +499,10 @@ def sweep(
             for post in bridge:
                 check("bank to bridge", bank, post)
             forearm.append(("bank", bank))
+    if not arm.linkage_reference:
+        from robot.arm.capstan import sweep as drive_gaps
+
+        return gaps | drive_gaps(arm, pack)
     # The cranks turn with the forearm's elevation, lift minus flexion.
     # Bound every arc by its full circle and check both ends of each line.
     lo_e = arm.drive.crank_min
@@ -831,6 +835,12 @@ def balance_gaps(arm: Arm, step: float = 1.0) -> dict[str, float]:
         - eye.housing_outer / 2
     )
     gaps["stepper to guide"] = b.guide_offset - (drive.motor[0] + drive.guide_width) / 2
+    if not arm.linkage_reference:
+        gaps = {
+            k: v
+            for k, v in gaps.items()
+            if not any(s in k for s in ("crank", "rod", "A head", "bridge"))
+        }
     return {k: float(v) * 1000 for k, v in gaps.items()}
 
 
@@ -1106,7 +1116,7 @@ def folded_gaps(
         ("upper_arm", lift, 0),
         ("elbow_flex_crank", crank, 0),
     ):
-        for solid in bodies[body]:
+        for solid in bodies.get(body, ()):
             if body == "upper_arm" and not solid.name.startswith("shoulder_"):
                 continue
             obstacle = _solid_envelope(solid, angle, offset=dz)
@@ -1138,7 +1148,7 @@ def folded_gaps(
         layout.t / 2,
     )
     radius = catalog.load().rod_ends["pos6"].housing_outer / 2
-    for i, pin in enumerate(arm.drive.pins):
+    for i, pin in enumerate(arm.drive.pins if arm.linkage_reference else ()):
         centre = complex(*pin) * rotation + elbow / 2
         rod = Envelope(
             centre.real, centre.imag, lift, 0, span / 2 + radius, radius, radius

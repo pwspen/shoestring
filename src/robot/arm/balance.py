@@ -36,6 +36,7 @@ class Slide:
     limits: tuple[float, float]
     height: float
     target: float
+    engaged: bool = True
     rpm: float = 0.0
     limited: bool = False
     _duration: float = 0.0
@@ -142,7 +143,9 @@ class Slide:
         )
         length = run - s.cable
         tension = (
-            0.0 if length < s.free else max(0.0, s.initial + s.rate * (length - s.free))
+            0.0
+            if not self.engaged or length < s.free
+            else max(0.0, s.initial + s.rate * (length - s.free))
         )
         fx, fz = -tension * math.sin(beta), tension * math.cos(beta)
         # Only the two strands at the front sheave pull on the carriage.

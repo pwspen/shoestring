@@ -6,7 +6,7 @@ from robot import main, robots
 
 
 class TripodSimTest(unittest.TestCase):
-    def test_independent_motion_with_closed_rods(self):
+    def test_independent_motion_with_capstans(self):
         args = main.loop_args("sim", ["--no-leader"])
         self.assertFalse(args.leader)
         robot = robots.load(args.robot)
@@ -38,7 +38,7 @@ class TripodSimTest(unittest.TestCase):
         self.assertAlmostEqual(lines["takeup_mm/splay"], 0, places=5)
         q = bus.state.joint_q.numpy()
         np.testing.assert_allclose(
-            q[bus.dof["elbow_flex_crank"]],
+            bus._angles(q)[1],
             q[bus.dof["shoulder_lift"]] - q[bus.dof["elbow_flex"]],
             atol=1e-6,
         )

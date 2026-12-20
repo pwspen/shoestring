@@ -8,7 +8,7 @@ import numpy as np
 from robot.arm import balance, catalog, clearance, spec, workspace
 from robot.arm import spring_sizing as sizing
 
-ARM = spec.load()
+ARM = spec.linkage(spec.load())  # original two-spring datum study
 
 
 class SizingTest(unittest.TestCase):

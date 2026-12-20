@@ -9,7 +9,7 @@ from unittest import mock
 
 from robot.arm import cad, catalog, hubs, parts, sheet, spec
 
-ARM = spec.load()
+ARM = spec.linkage(spec.load())  # archived linkage regression
 EXPECT = {"bodies": 3, "volume_mm3": 1000.0}
 
 

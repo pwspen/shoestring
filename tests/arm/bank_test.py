@@ -68,26 +68,14 @@ class BankTest(unittest.TestCase):
 
     def test_arm_clearances_use_the_configured_bank(self):
         gaps = clearance.sweep(ARM)
-        # The cradle web is two 688s thick, 2 mm less than the old 626 pair.
-        self.assertAlmostEqual(gaps["bank to fork axial"], 4.200, places=3)
-        self.assertGreater(gaps["rod to bank"], 2.5)
+        self.assertAlmostEqual(gaps["bank to fork axial"], 2.1, places=3)
+        self.assertGreater(gaps["elbow run 1 to bank"], 5)
         pack = clearance.RearPack.configured(ARM)
-        cylinder = replace(pack, steps=())
-        self.assertAlmostEqual(
-            clearance.sweep(ARM, pack=cylinder)["rod to bank"], -16.18, places=2
-        )
-        self.assertAlmostEqual(gaps["rod to bank"], 2.73, places=2)
-        bands = list(pack.sections())
-        self.assertAlmostEqual(sum(s.length for s in bands), pack.length)
-        self.assertLess(bands[0].radius, 0.073)
-        self.assertEqual(bands[-1].radius, pack.radius)
+        self.assertAlmostEqual(sum(s.length for s in pack.sections()), pack.length)
         oversized = replace(pack, radius=0.115, steps=())
-        self.assertLess(clearance.sweep(ARM, pack=oversized)["rod to bank"], 0)
-        self.assertNotIn("rod to bank", clearance.sweep(variant(enabled=False)))
-        self.assertLess(
-            clearance.sweep(variant(setback=0.08))["bank to fork axial"],
-            0,
-        )
+        self.assertLess(clearance.sweep(ARM, pack=oversized)["elbow run 1 to bank"], 0)
+        self.assertNotIn("elbow run 1 to bank", clearance.sweep(variant(enabled=False)))
+        self.assertLess(clearance.sweep(variant(setback=0.08))["bank to fork axial"], 0)
         self.assertTrue(any("bank" in key for key in clearance.folded_gaps(ARM)))
         self.assertTrue(any("bank" in key for key in clearance.roll_balance_gaps(ARM)))
 

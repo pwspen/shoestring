@@ -1,6 +1,6 @@
 """The next arm (robot.arm, hardware/arm.md) as a robot: its joints and
 actuators from arm.toml, its Newton model, and the simulator additions no other
-robot has: the two gravity-balance springs and the elbow's rod parallelogram.
+robot has: the lift spring and coupled shoulder and elbow capstans.
 No live driver yet; its motors' CAN and serial buses aren't built.
 """
 
@@ -18,6 +18,7 @@ import numpy as np
 from robot.arm import (
     balance,
     bowden,
+    capstan,
     contributions,
     fingers,
     grasp,
@@ -159,10 +160,8 @@ TWIN_BASE = (0.0, -1.0, 0.0)  # level with the base, to its right
 class ArmSim(SimBus):
     """SimBus plus what the arm's drivetrain does beyond its motors.
 
-    Kamino (PADMM or LOX) closes all four rods and reads each lug's constraint
-    reaction. Featherstone takes the tree with the loop's masses
-    lumped on and gets the reaction applied analytically.
-    Kinematic poses the rods from the elbow and lift angles alone.
+    Both backends use an ideal taut cable with the same velocity and
+    virtual-work maps. Strand telemetry estimates load before slip.
     """
 
     def __init__(
@@ -202,28 +201,16 @@ class ArmSim(SimBus):
         self.pulls = np.zeros(3)
         self.inertia = Inertia(self.arm, self.model, closed=self.closed)
         self.lift_slide, self.crank_slide = balance.slides(self.arm)
+        self.crank_slide.engaged = False
         self.auto_balance = not self.kinematic
         if balance_mm is not None:
             self.set_balance(*balance_mm)
-        self._crank_torque = 0.0
+        self.capstan_effort = np.zeros(2)
         if not self.kinematic:
             drives = self.actuators[:3]
             self.motion = CommandMotion(np.array([a.speed for a in drives]))
             self.continuous = np.array([a.continuous for a in drives])
             self._update_at = 0.0
-        if self.closed and not self.kinematic:
-            # Each lug joint's base is its rod, whose local +X points to the lug.
-            # Kamino stores its three linear reactions in the joint frame.
-            layout = self.solver._model_kamino.joints
-            self.lugs = []
-            for name in self.dof:
-                if not name.startswith("elbow_flex_lug"):
-                    continue
-                lug = self.dof[name]
-                start = int(layout.kinematic_cts_offset.numpy()[lug])
-                self.lugs.append(
-                    (slice(start, start + 3), layout.X_Bj.numpy()[lug, 0].copy())
-                )
 
     def set_balance(self, lift_mm: float, crank_mm: float) -> None:
         """Command both nut centres in mm above the shoulder, clipped to travel."""
@@ -241,11 +228,7 @@ class ArmSim(SimBus):
 
     def _angles(self, q: np.ndarray) -> tuple[float, float]:
         lift = float(q[self.dof["shoulder_lift"]])
-        crank = (
-            float(q[self.dof["elbow_flex_crank"]])
-            if self.closed
-            else lift - float(q[self.dof["elbow_flex"]])
-        )
+        crank = lift - float(q[self.dof["elbow_flex"]])
         return lift, crank
 
     def configure_overlays(self, settings: Settings) -> None:
@@ -298,12 +281,9 @@ class ArmSim(SimBus):
             self._update_at = self.time + MODEL_PERIOD
 
         error = JOINT_TO_MOTOR @ (self.goal[:3] - q[:3])
-        # The crank motor drives negative elevation. Use measured guide heights,
-        # including while the trim drive is moving or stalled.
-        lift, crank = self._angles(q)
+        lift, _ = self._angles(q)
         request = self._hold + KP * error - self._damping @ spin[:3]
         request[1] -= self.lift_slide.pull(lift).torque
-        request[2] += self.crank_slide.pull(crank).torque
         if self.time - self.motion.time >= STALE:
             return request
         # Leave peak effort available for feedback when differentiating a
@@ -336,8 +316,7 @@ class ArmSim(SimBus):
         return motors
 
     def _motor_speeds(self, qd: np.ndarray) -> np.ndarray:
-        """The elbow motor sits on the turret and turns the crank, which keeps
-        parallel to the forearm: its speed is the fold less the lift."""
+        """Output-referred speeds, including upper-arm rotation."""
         speeds = super()._motor_speeds(qd).copy()
         speeds[:3] = JOINT_TO_MOTOR @ qd[:3]
         return speeds
@@ -348,7 +327,7 @@ class ArmSim(SimBus):
         dt: float = 0.0,
         state: tuple[np.ndarray, np.ndarray] | None = None,
     ) -> np.ndarray:
-        """Every hinge's torque: the motors, the gravity springs, the rod drive."""
+        """Every hinge's torque: the motors, the gravity springs, the capstan drives."""
         q, qd = state or self._joint_state()
         tau = super()._joint_forces(motors, dt, state)
         tau[self.hand_axes] = self.drive.forces(
@@ -359,13 +338,13 @@ class ArmSim(SimBus):
         lift_speed, crank_speed = self._angles(qd)
         if dt:
             if self.auto_balance:
-                # The elbow motor drives fold minus lift, opposite crank elevation.
                 self.lift_slide.trim(dt, elevation, lift_speed, float(motors[lift]))
-                self.crank_slide.trim(dt, angle, crank_speed, -float(motors[elbow]))
             self.lift_slide.advance(dt, elevation)
             self.crank_slide.advance(dt, angle)
         tau[lift] += self.lift_slide.pull(elevation).torque
-        on_crank = -motors[elbow] + self.crank_slide.pull(angle).torque
+        self.capstan_effort[:] = motors[[lift, elbow]]
+        tau[lift] += JOINT_TO_MOTOR[2, 1] * motors[elbow]
+        on_crank = 0.0
         pan = self.dof["shoulder_pan"]
         tau[pan] += CUSHIONS[0].torque(q[pan], qd[pan])
         tau[lift] += CUSHIONS[1].torque(elevation, lift_speed)
@@ -374,51 +353,13 @@ class ArmSim(SimBus):
         # The tree has no crank hinge. Apply the same penalty stop as
         # Featherstone's elbow joint, in the absolute forearm coordinate.
         penetration = math.radians(self.arm.drive.crank_min) - angle
-        if not self.closed and penetration > 0:
+        if penetration > 0:
             k = self.model.joint_limit_ke.numpy()[elbow]
             damping = self.model.joint_limit_kd.numpy()[elbow]
             on_crank += max(0.0, k * penetration - damping * (qd[lift] - qd[elbow]))
-        self._crank_torque = float(on_crank)
-        if self.closed:
-            # The crank turns with the forearm: positive raises it (negative fold).
-            tau[elbow], tau[self.dof["elbow_flex_crank"]] = 0.0, on_crank
-        else:
-            # The crank and its spring sit on the turret, driving through the rod
-            # parallelogram, so their reaction skips the upper arm; a plain
-            # joint would put it there.
-            tau[elbow] = -on_crank
-            tau[lift] += on_crank
-        tau[elbow] += fold_stop
+        tau[lift] += on_crank
+        tau[elbow] += fold_stop - on_crank
         return tau
-
-    def rod_torque(self) -> float:
-        """N·m the rods put on the elbow: a closed model's summed reactions,
-        or the crank torque the tree applies in their place."""
-        if not self.closed:
-            return self._crank_torque
-        lambdas = self.state.joint_lambdas.numpy()
-        loads = (-float(axis @ lambdas[rows]) for rows, axis in self.lugs)
-        return sum(f * a for f, a in zip(loads, self.levers()))
-
-    def split(self, torque: float) -> tuple[float, ...]:
-        """Each rod's force in N, tension positive, carrying `torque` together.
-
-        Four rigid rods on one hinge are redundant, so a solver's own split of
-        their reactions is arbitrary and wanders by hundreds of newtons as the
-        arm moves. Equal rods share a load in proportion to their lever arms,
-        the minimum-norm split, so that is what the plots show.
-        """
-        levers = self.levers()
-        denom = sum(a * a for a in levers)
-        return tuple(torque * a / denom for a in levers)
-
-    @property
-    def rod_forces(self) -> tuple[float, ...]:
-        return self.split(self.rod_torque())
-
-    def levers(self) -> tuple[float, ...]:
-        q = self.state.joint_q.numpy()
-        return self.arm.drive.arms(float(q[self.dof["elbow_flex"]]))
 
     def tendon_estimates(self) -> dict[str, float]:
         """On-demand cable routing and unloaded tensions, outside the live loop."""
@@ -500,12 +441,11 @@ class ArmSim(SimBus):
             values[f"residual_Nm/{name}"] = ideal - pull.torque
         if self.kinematic:
             return values
-        torque = self.rod_torque()
-        loads = self.split(torque)
-        values.update(
-            {f"rod/{name}/force": f for name, f in zip(("A-", "A+", "B-", "B+"), loads)}
-        )
-        values["rod/torque"] = torque
+        for name, effort in zip(("lift", "elbow"), self.capstan_effort, strict=True):
+            a, b = capstan.tensions(self.arm.capstan, float(effort))
+            values[f"capstan/{name}/A_N"] = a
+            values[f"capstan/{name}/B_N"] = b
+            values[f"capstan/{name}/Nm"] = float(effort)
         return values
 
 

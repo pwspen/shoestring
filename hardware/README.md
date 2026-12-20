@@ -7,7 +7,7 @@ the SO-100 follower that the code in `src/robot/` currently drives.
 - [arm.md](arm.md): agreed design decisions, numbers, parts to buy, open directions.
 - [balance.md](balance.md) covers the slide frame, joint stops and impact limits.
 - [shoulder.md](shoulder.md) estimates bending and twist in the motor mount.
-- [elbow.md](elbow.md) covers the four-rod drive, assembly and clearance checks.
+- [elbow.md](elbow.md) covers the shared lift and elbow capstans, assembly and clearance checks.
 - [roll.md](roll.md) covers the metal fork, roll drive and folded reach.
 - [cut-jig.md](cut-jig.md) covers printing and calibrating the sleeve length gauges.
 - [fingers.md](fingers.md) covers the jointed split-pad tool and force estimates.

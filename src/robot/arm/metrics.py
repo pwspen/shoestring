@@ -1,4 +1,4 @@
-"""Rigid-body benchmark with closed fingers and all four drive rods."""
+"""Rigid-body benchmark with closed fingers and two open capstan loops."""
 
 import math
 from dataclasses import dataclass, replace
@@ -15,8 +15,8 @@ G = 9.81
 def drives(torque: np.ndarray) -> np.ndarray:
     """Convert joint torques to drive outputs by virtual work, last axis."""
     result = torque.copy()
-    # Absolute crank angle = lift - fold.
-    result[..., 1] += torque[..., 2]
+    # Positive elbow drive elevation = lift/2 - fold.
+    result[..., 1] += 0.5 * torque[..., 2]
     result[..., 2] *= -1
     return result
 
@@ -164,6 +164,8 @@ def assistance(slides: tuple[balance.Slide, balance.Slide], lift, fold) -> np.nd
     for i, (slide, angle) in enumerate(
         zip(slides, (angles[0], angles[0] - angles[1]), strict=True), 1
     ):
+        if i == 2:
+            continue  # The crank spring lost its attachment.
         values = (slide.pull(q).torque for q in np.ravel(angle))
         result[..., i] = np.fromiter(values, float).reshape(angle.shape)
     return result
@@ -190,6 +192,10 @@ def retune(arm: Arm, original: Arm) -> tuple[balance.Slide, balance.Slide]:
     return slides
 
 
+def mass_of_upper(arm):
+    return parts.mass_properties(parts.assembly(arm, mounted=True)[0]["upper_arm"])
+
+
 def residuals(
     arm: Arm, slides: tuple[balance.Slide, balance.Slide]
 ) -> tuple[float, float]:
@@ -205,6 +211,22 @@ def residuals(
             for q in angles
         )
 
+    if not arm.linkage_reference:
+        lifts, folds = np.meshgrid(
+            np.arange(lo, hi + 1),
+            np.arange(arm.joints[2].range[0], arm.joints[2].range[1] + 1),
+        )
+        keep = lifts - folds >= arm.drive.crank_min
+        theta = np.radians(lifts - folds)
+        fore = x * np.cos(theta) - z * np.sin(theta)
+        mass, centre, _ = mass_of_upper(arm)
+        demand = (
+            lift * np.cos(np.radians(lifts))
+            - G * mass * centre[2] * np.sin(np.radians(lifts))
+            + fore / 2
+        )
+        assist = np.array([slides[0].pull(v).torque for v in np.radians(lifts[0])])
+        return np.max(abs(demand - assist)[keep]), np.max(abs(fore)[keep])
     return peak(slides[0], lo, hi, lift, 0), peak(
         slides[1], arm.drive.crank_min, crank_max, x, z
     )

@@ -7,6 +7,7 @@ since lumps and hardware blocks overlap on purpose.
 
 import math
 from dataclasses import dataclass
+from functools import lru_cache
 
 import manifold3d as mf
 import numpy as np
@@ -127,15 +128,28 @@ def _solid(s: Solid) -> mf.Manifold:
     return shape
 
 
+@lru_cache(maxsize=64)
+def _fused(solids: tuple[Solid, ...]):
+    """Reuse the immutable geometry when only payload, solver or colour changes."""
+    return mf.Manifold.batch_boolean(
+        [_solid(s) for s in solids], mf.OpType.Add
+    ).to_mesh()
+
+
 def meshes(arm: Arm, solids: list[Solid | BankPart]) -> list[Mesh]:
     """`solids` fused per material and opacity, in the order they first appear:
     a see-through part stays its own mesh, else its neighbours would fade too."""
-    groups: dict[tuple[str, float], list[mf.Manifold]] = {}
+    groups: dict[tuple[str, float], list[Solid]] = {}
     for s in primitives(solids):
-        groups.setdefault((s.material, s.opacity), []).append(_solid(s))
+        groups.setdefault((s.material, s.opacity), []).append(s)
     result = [
         surface(
-            arm, material, mf.Manifold.batch_boolean(shapes, mf.OpType.Add), opacity
+            arm,
+            material,
+            mf.Manifold.batch_boolean([_solid(s) for s in shapes], mf.OpType.Add)
+            if any(isinstance(s, Form) for s in shapes)
+            else mf.Manifold(_fused(tuple(shapes))),
+            opacity,
         )
         for (material, opacity), shapes in groups.items()
     ]

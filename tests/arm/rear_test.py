@@ -12,10 +12,11 @@ ARM = rear.layout(BASE)
 
 
 class RearTest(unittest.TestCase):
-    def test_single_tube_and_four_rods(self):
+    def test_single_tube_and_capstans(self):
         self.assertFalse(ARM.bank.enabled)
         bodies, hinges = parts.assembly(ARM, closed=True, mounted=True)
-        self.assertEqual(sum(h.closes for h in hinges), 4)
+        self.assertFalse(any(h.closes for h in hinges))
+        self.assertIn("drum_fixed_0", {s.name for s in bodies["elbow_hub"]})
         self.assertEqual(ARM.joints[ARM.index["elbow_flex"]].range, (15, 180))
         self.assertEqual(BASE.joints[BASE.index["elbow_flex"]].range, (16, 176))
         self.assertEqual(BASE.links["forearm"].end, ARM.links["forearm"].end)
@@ -42,11 +43,15 @@ class RearTest(unittest.TestCase):
         end = tube.at[0] + tube.size[2] / 2
         self.assertAlmostEqual(upper.length - end, 0.006)
         self.assertAlmostEqual(upper.cut, 0.537)
-        self.assertEqual(len(tube.cross_holes), 6)
+        self.assertEqual(len(tube.cross_holes), 9)
         for (x, _, _), station in zip(
-            tube.cross_holes[-3:], frame.elbow_clamp.stations, strict=True
+            tube.cross_holes[3:6], frame.elbow_clamp.stations, strict=True
         ):
             self.assertAlmostEqual(upper.length - x, station)
+        for hole, through in zip(
+            hubs.support_holes(ARM), tube.cross_holes[6:], strict=True
+        ):
+            self.assertAlmostEqual(upper.length + hole.at[0], through[0])
         ear = hubs.elbow_sheet(ARM, frame)
         arcs = [s for s in ear.segments() if s[0] == "arc"]
         self.assertEqual(len(arcs), 2)
@@ -58,9 +63,11 @@ class RearTest(unittest.TestCase):
         gaps = clearance.sweep(ARM)
         self.assertGreater(gaps["core to upper arm"], 2.6)
         self.assertGreater(gaps["fork to elbow clamp"], 1.9)
-        # Copying the wrist jig's 9 mm inset puts the nyloc in the fork.
+        # The smaller fork clears the old inset by less than a millimetre.
         close = replace(BASE, arm=replace(BASE.arm, first_bolt=0.015))
-        self.assertLess(clearance.sweep(rear.layout(close))["fork to elbow clamp"], 0)
+        self.assertAlmostEqual(
+            clearance.sweep(rear.layout(close))["fork to elbow clamp"], 0.61, delta=0.01
+        )
 
     def test_packaging_and_roll(self):
         for above in (False, True):

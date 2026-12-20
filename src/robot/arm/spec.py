@@ -703,7 +703,44 @@ class Fingers:
 
 
 @dataclass(frozen=True)
+class Capstan:
+    pinion: float
+    drum: float
+    plane: float
+    lift_span: float
+    width: float
+    pitch: float
+    groove_radius: float
+    depth: float
+    wraps: int
+    cord: float
+    preload: float
+    friction: float
+    ea: float
+    track: float
+    cheek: float
+    rim: str
+    lead: float
+    efficiency: float
+    screw_radius: float
+    stroke: float
+    anchor: float
+    allowance: float
+    window: float
+    window_radius: float
+    hub_diameter: float
+    bore: float
+    guide_lip: float
+    brace_span: float
+    bearing_pitch: float
+    return_discs: int
+    journal_length: float
+    adapter: str
+
+
+@dataclass(frozen=True)
 class Arm:
+    capstan: Capstan
     fingers: Fingers
     compact: Compact
     frame_study: FrameStudy
@@ -723,12 +760,23 @@ class Arm:
     motors: dict[str, Motor]
     links: dict[str, Link]
     joints: tuple[Joint, ...]
+    linkage_reference: bool = False  # archived rod clearance and spring studies
 
     def __post_init__(self) -> None:
         if self.arm.roll_stub and self.bank.enabled:
             raise SpecError("stock roll stub blocks the bank outlet")
         if self.arm.datum_shaft and self.bank.enabled:
             raise SpecError("solid datum shaft blocks the bank outlet")
+        c = self.capstan
+        if not self.linkage_reference and (
+            c.pinion <= 0
+            or c.wraps < 0
+            or not math.isclose(c.drum, 2 * c.pinion)
+            or any(
+                not math.isclose(j.ratio, c.drum / c.pinion) for j in self.joints[1:3]
+            )
+        ):
+            raise SpecError("lift and elbow require a shared 2:1 capstan")
         names = [joint.name for joint in self.joints]
         if len(set(names)) != len(names):
             raise SpecError("joint names repeat")
@@ -839,6 +887,18 @@ def _build(hint: Any, value: Any, where: str) -> Any:
         return value
     raise SpecError(
         f"{where}: expected {getattr(hint, '__name__', hint)}, got {value!r}"
+    )
+
+
+def linkage(arm: Arm) -> Arm:
+    """Original one-to-one transmission, for historical fit studies only."""
+    return replace(
+        arm,
+        linkage_reference=True,
+        joints=tuple(
+            replace(j, ratio=1) if j.name in ("shoulder_lift", "elbow_flex") else j
+            for j in arm.joints
+        ),
     )
 
 

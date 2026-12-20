@@ -55,7 +55,7 @@ class WorkspaceTest(unittest.TestCase):
                 np.testing.assert_allclose(study.mass[i], p.apparent())
                 jac = p.jacobian[:, :3]
                 # Motor-coordinate Jacobian for pan, lift and absolute crank.
-                drive_jac = jac @ np.array([[1, 0, 0], [0, 1, 0], [0, 1, -1]])
+                drive_jac = jac @ np.array([[1, 0, 0], [0, 1, 0], [0, 0.5, -1]])
                 self.assertAlmostEqual(
                     case.imbalance[i],
                     np.linalg.norm(np.linalg.solve(drive_jac.T, empty[:3])),
@@ -152,7 +152,8 @@ class WorkspaceTest(unittest.TestCase):
                 preloaded.rated.acceleration, active.rated.acceleration
             )
             self.assertTrue((active.rated.force > preloaded.rated.force + 0.01).any())
-            self.assertTrue((active.heat_loaded < preloaded.heat_loaded - 0.01).any())
+            self.assertTrue((active.heat_loaded <= preloaded.heat_loaded + 1e-10).all())
+            self.assertTrue((study.active.high[:, 2] == 0).all())
             for budget, limits in zip(
                 (active.rated, active.brief), self.limits, strict=True
             ):
@@ -169,6 +170,9 @@ class WorkspaceTest(unittest.TestCase):
         slides = balance.slides(self.arm)
         ideal = workspace.active(slides, point).effort(demand)
         for i, (s, q) in enumerate(zip(slides, np.radians([17, 0]), strict=True), 1):
+            if i == 2:
+                self.assertEqual(ideal[i], demand[i])
+                continue
             for _ in range(1100):
                 s.trim(0.002, q, 0, demand[i] - s.pull(q).torque)
                 s.advance(0.002, q)

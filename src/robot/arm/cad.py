@@ -1,6 +1,6 @@
 """Compile the spec to a SolidCraft command script: one component per body
 holding its solids, materials with the spec's densities, and as-built
-revolute joints named like the spec's (rod drives as real closed loops), all
+revolute joints named like the spec's (closed loops only for the linkage reference), all
 at the zero pose in millimetres. Sheet parts are sketched and extruded with
 their real outlines and holes; printed bodies are exported as STL.
 
@@ -285,6 +285,18 @@ def _components(arm, bodies, hinges, root, floor, *, appearances=False):
         for solid in solids:
             body = f"{component}.{solid.name}"
             steps += _solid_steps(body, solid, origins[component])
+            if solid.name.endswith("_capstan_pinion"):
+                from robot.arm import capstan
+
+                cut = list(capstan.pinion_commands(arm))[-1]
+                params = cut["params"]
+                centre = _mm(parts.add(origins[component], solid.at))
+                centre[1] -= params["height"] / 2
+                params.update(
+                    axis="Y", base=centre, targets=[body], name=body + " groove"
+                )
+                steps.append(cut)
+                volume -= capstan.groove_volume(arm.capstan)
             material = _material(arm, solid)
             materials[material] = (
                 arm.materials[solid.material].color,
@@ -383,7 +395,31 @@ def _components(arm, bodies, hinges, root, floor, *, appearances=False):
 def write(arm: Arm, path: Path, *, three_finger=False) -> dict:
     """Write the script to `path`; running it saves the design the GUI opens
     beside it, as `.sc`, and the printed bodies as STL under `prints/`."""
+    path.parent.mkdir(parents=True, exist_ok=True)
     out = script(arm, three_finger=three_finger)
+    if not arm.linkage_reference:
+        from robot.arm.capstan import pinion_commands
+
+        commands = list(pinion_commands(arm))
+        commands.append(
+            {
+                "command": "material.assign",
+                "params": {"bodies": ["Capstan"], "material": "Aluminum"},
+            }
+        )
+        for ext in ("step", "stl"):
+            commands.append(
+                {
+                    "command": f"file.export_{ext}",
+                    "params": {
+                        "path": str(path.resolve().with_name(f"pinion.{ext}")),
+                        "bodies": ["Capstan"],
+                    },
+                }
+            )
+        path.with_name("pinion.json").write_text(
+            json.dumps({"commands": commands}, indent=1) + "\n"
+        )
     folder = path.resolve().parent
     (folder / "prints").mkdir(parents=True, exist_ok=True)  # the export won't
     for body in out.pop("printed"):
@@ -491,6 +527,21 @@ def write_sheets(arm: Arm, folder: Path) -> list[Path]:
         "pan_dog",
         "pan_block",
         "lift_chock",
+        *(
+            (
+                "crank",
+                "crank_ring",
+                "crank_disc",
+                "crank_disc_al6061_0p8mm",
+                "ring",
+                "lift_journal",
+                "lift_journal_al6061_4mm",
+                "lift_journal_al6061_0p8mm",
+            )
+            if not arm.linkage_reference
+            else ()
+        ),
+        *([] if arm.linkage_reference else ["turret_u"]),
         "crank_chock",
         "crank_angle",
         "elbow_dog",
@@ -507,6 +558,8 @@ def write_sheets(arm: Arm, folder: Path) -> list[Path]:
 
 
 def _elbow_notes(arm: Arm) -> str:
+    if not arm.linkage_reference:
+        return "**HOLD elbow.** Source a stock pre-grooved axle or equivalent retained pin. Check bearing seats with laser coupons. No custom shaft machining."
     s, c = hubs.elbow_stack(arm), catalog.load()
     clip, b = c.elbow_clip, c.bearings["688"]
     shim = c.shims["elbow"]
@@ -532,6 +585,11 @@ def bom(arm: Arm) -> str:
         "Generated from arm.toml by `uv run main cad`.",
         "",
     ]
+    if not arm.linkage_reference:
+        from robot.arm.capstan import report
+
+        lines.extend(report(arm))
+        lines.append("")
     if arm.bank.enabled and arm.bank.count == 6:
         lines.extend(
             [
@@ -540,7 +598,7 @@ def bom(arm: Arm) -> str:
             ]
         )
     lines.append(
-        "**HOLD powered testing.** Pan, lift, elbow and crank limits are virtual only. "
+        "**HOLD powered testing.** Pan, lift and elbow limits are virtual only. "
         "Design and verify mechanical overtravel protection before use. Use elbow_jig at the elbow end.\n"
     )
     if arm.bank.enabled:
@@ -571,6 +629,8 @@ def bom(arm: Arm) -> str:
         "|---|---|---|---|---|---|---|",
     ]
     for spring, low, high in balance.stock_ranges(arm):
+        if not arm.linkage_reference and spring == arm.balance.crank:
+            continue
         stock = spring.stock
         corner = stock.high_pull(high.length)
         extra = balance.cable_allowance(
@@ -633,7 +693,7 @@ def bom(arm: Arm) -> str:
                 "Check usable engagement, aluminium thread stripping, retention and tube crush before tightening."
             ),
             "",
-            *fasteners.cut_list(arm),
+            *(fasteners.cut_list(arm) if arm.linkage_reference else []),
             "",
             "## Clamp sleeves",
         ]
@@ -649,7 +709,7 @@ def bom(arm: Arm) -> str:
     od, bore = arm.drive.rod
     lines += [
         "",
-        f"Cut sleeves from the same {arm.drive.rod_grade} stock as the force rods, Ø{od * MM:g} OD × Ø{bore * MM:g} ID in mm.",
+        f"Cut sleeves from {arm.drive.rod_grade} tube stock, Ø{od * MM:g} OD × Ø{bore * MM:g} ID in mm.",
         "",
         "| Sleeve | Qty | Rough cut (mm) | Finished (mm) |",
         "|---|---:|---:|---:|",
@@ -663,6 +723,8 @@ def bom(arm: Arm) -> str:
             True,
         ),
     ):
+        if not arm.linkage_reference and drilled:
+            continue
         lines.append(
             f"| {label} | {sleeves[drilled, length]} | {(length + arm.arm.cut_allowance) * MM:g} | {length * MM:g} |"
         )

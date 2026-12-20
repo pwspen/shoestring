@@ -1,7 +1,7 @@
 """The spec as a Newton rigid-body model: the assembly's bodies with mass,
 centre and inertia summed from their solids and drawn as those solids fused
 per material (mesh.py). The TPU fingers use their unloaded shapes.
-Set attached=False to end the chain at the receiver. `closed` keeps rod drives as real
+Set attached=False to end the chain at the receiver. In the linkage reference only, `closed` keeps rods as real
 loops, which only SolverKamino can step; the tree form lumps them for
 SolverFeatherstone.
 """
@@ -24,7 +24,7 @@ def loop_q(arm: spec.Arm, q: dict[str, float]) -> dict[str, float]:
     """The crank, pin and lug hinges posed for the chain's `q`."""
     out = {}
     for i, j in enumerate(arm.joints):
-        if j.drive:
+        if arm.linkage_reference and j.drive:
             lift, fold = q[arm.joints[i - 1].name], q[j.name]
             # The crank stays parallel to the forearm, the rod to the upper arm.
             out[f"{j.name}_crank"] = lift - fold

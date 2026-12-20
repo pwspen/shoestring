@@ -74,8 +74,8 @@ class SimBusTest(unittest.TestCase):
             loads,
             {
                 "motor_load/shoulder_pan": 1.25,
-                "motor_load/shoulder_lift": 2.5,
-                "motor_load/elbow_flex": 3.75,
+                "motor_load/shoulder_lift": 1.25,
+                "motor_load/elbow_flex": 1.875,
             },
         )
         self.assertEqual(values["torque/elbow_flex"], -3.75)

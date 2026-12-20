@@ -5,7 +5,7 @@ from dataclasses import replace
 from robot.arm import catalog, hubs, parts, spec
 from robot.arm.spec import SpecError
 
-ARM = spec.load()
+ARM = spec.linkage(spec.load())  # archived linkage regression
 
 
 class PartsTest(unittest.TestCase):

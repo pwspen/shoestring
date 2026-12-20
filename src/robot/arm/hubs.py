@@ -14,7 +14,7 @@ from dataclasses import dataclass, replace
 from robot.arm import catalog as cat
 from robot.arm import roll
 from robot.arm.sheet import Hole, Placed, Point, Sheet, circle_holes, wrap
-from robot.arm.solid import Fastener, Item, Solid, lump, with_mass
+from robot.arm.solid import Fastener, Item, Solid, add, lump, with_mass
 from robot.arm.spec import Arm, Hub, Part, SpecError, Vec
 
 DISC = 0.048  # a hub disc on a GIM boss: inside the Ø52 boss hole, over the Ø25 bolts
@@ -199,6 +199,15 @@ def layout(arm: Arm) -> Layout:
     assert shoulder.head_face <= ring_y
     assert ring_y + ring_bearing.width <= lift_face
 
+    if not arm.linkage_reference:
+        module = arm.capstan
+        lift_face = (
+            module.plane
+            + module.width / 2
+            + module.journal_length
+            + c.sheets[module.adapter].thickness
+        )
+        elbow_face = -lift_face
     stock = c.roll
     if arm.hollow:
         axle_x = g.roll_bearings
@@ -500,7 +509,12 @@ def _elbow_items(arm: Arm) -> list[Fastener]:
         Fastener(
             f"Ø{clip.shaft * 1000:g} g6 × {arm.arm.elbow_span * 1000:g} ground steel shaft",
             1,
-            hold + ", machine two grooves",
+            hold
+            + (
+                ", machine two grooves"
+                if arm.linkage_reference
+                else ", buy pre-grooved to drawing or hold"
+            ),
         ),
         Fastener("DIN 471 A8 external circlip", 2, hold),
         Fastener("shim elbow", 2, hold + ", inner races"),
@@ -696,6 +710,8 @@ def fork_sheet(arm: Arm, L: Layout, *, tapped: bool = False) -> Sheet:
         ),
     )
 
+    if not arm.linkage_reference:
+        holes = holes[:1] + (_boss_holes(c) if tapped else ())
     # Leave a land beyond the tabs even when the ties sit inboard.
     lands = ()
     if arm.rear.active:
@@ -704,6 +720,12 @@ def fork_sheet(arm: Arm, L: Layout, *, tapped: bool = False) -> Sheet:
             ((x, height + side * g.roll_tab / 2), g.edge)
             for x in L.axle_x
             for side in (-1, 1)
+        )
+    if arm.inner_drive and not arm.linkage_reference:
+        mount = roll.layout(arm, roll_belt(arm))
+        lands += tuple(
+            ((x, mount.floor - arm.compact.pad / 2), g.edge + arm.compact.travel)
+            for x in arm.compact.bolts
         )
     outline = wrap(holes + bolts, g.edge, lands=lands)
     holes += bolts
@@ -822,8 +844,34 @@ def side_sheet(arm: Arm, L: Layout) -> Sheet:
         note="GIM housing",
         start=math.pi / 8,
     )
+    if not arm.linkage_reference:
+        holes += (Hole(radial(gim.housing_holes.circle / 2, 225), m3.clearance),)
+        offset = c.capstan.bracket[3]
+        holes += tuple(
+            Hole((i * w / 2, bottom + offset), m3.clearance) for i in (-1, 1)
+        )
     return Sheet("turret_side", g.bend_sheet, sheet.thickness, arm.materials[sheet.material].density, outline,
-                 arc_centres=centres, holes=holes, part_of="turret_u")  # fmt: skip
+                 arc_centres=centres, holes=holes, part_of="turret_u" if arm.linkage_reference else "")  # fmt: skip
+
+
+def lift_side(arm: Arm, L: Layout) -> Sheet:
+    side = side_sheet(arm, L)
+    if arm.linkage_reference:
+        return side
+    # Extend the rear edge of just the positive side, above the bend.
+    r = L.side_half
+    x = -arm.capstan.lift_span
+    rear = tuple(replace(h, at=(x + h.at[0], h.at[1])) for h in side.holes[:-2])
+    bottom = side.outline[-1]
+    outline = side.outline[:6] + ((x, r), (x - r, 0), (x, -r), (-r, -r), bottom)
+    centres = side.arc_centres[:5] + (None, (x, 0), (x, 0), None, None, None)
+    return replace(
+        side,
+        name="lift_side",
+        outline=outline,
+        arc_centres=centres,
+        holes=side.holes + rear + support_holes(arm),
+    )
 
 
 def base_sheet(arm: Arm, L: Layout) -> Sheet:
@@ -835,6 +883,16 @@ def base_sheet(arm: Arm, L: Layout) -> Sheet:
     assert gim.output_holes and gim.boss
     w = g.turret_width / 2
     lo, hi = L.elbow_face - gim.boss[1], L.lift_face + gim.boss[1]
+    brackets = ()
+    if not arm.linkage_reference:
+        leg, _, _, offset = c.capstan.bracket
+        brackets = tuple(
+            Hole((i * w / 2, y), m3.clearance)
+            for i in (-1, 1)
+            for y in (lo - offset, hi + offset)
+        )
+        lo -= leg
+        hi += leg
     outline = ((-w, lo), (w, lo), (w, hi), (-w, hi))
     holes = circle_holes(
         gim.output_holes.count,
@@ -848,8 +906,8 @@ def base_sheet(arm: Arm, L: Layout) -> Sheet:
         sheet.thickness,
         arm.materials[sheet.material].density,
         outline,
-        holes=holes + brace_holes(arm),
-        part_of="turret_u",
+        holes=holes + brace_holes(arm) + brackets,
+        part_of="turret_u" if arm.linkage_reference else "",
     )
 
 
@@ -926,7 +984,7 @@ def tooling(arm: Arm) -> list[Sheet]:
         *([] if arm.hollow else [jig_sheet(arm, L.end_clamp, "tube_jig")]),
         jig_sheet(arm, L.shoulder, "shoulder_jig"),
         jig_sheet(arm, L.elbow_clamp, "elbow_jig"),
-        turret_flat(arm, L),
+        *([turret_flat(arm, L)] if arm.linkage_reference else []),
         _angle_panel(arm, "flat"),
     ]
 
@@ -1928,6 +1986,30 @@ def build(arm: Arm, link_name: str, hub: Hub, *, mounted: bool = False) -> Build
         solids.append(
             _sheet("plate+", _placed(plate_sheet(arm, L), x0, inward, land), alu)
         )
+        if not arm.linkage_reference:
+            # Carry the elbow loop's reaction into the other turret side.
+            plate = plate_sheet(arm, L)
+            solids.append(_sheet("plate-", _placed(plate, x0, inward, -land - t), alu))
+            module = arm.capstan
+            hub = _module_sheet(
+                arm,
+                "drum_hub",
+                module.rim,
+                module.hub_diameter,
+                (Hole((0, 0), module.bore, "plain"), *_boss_holes(c)),
+            )
+            for i in range(module.return_discs):
+                solids.append(
+                    _sheet(
+                        f"return_hub{i}",
+                        _placed(hub, x0, inward, -land - t - (i + 1) * hub.thickness),
+                        alu,
+                    )
+                )
+            items.append(
+                Item("M3 return journal clamp and nuts", 6, "lift return HOLD")
+            )
+            return Build(solids, items, cross_holes)
         y_lo = L.shoulder.head_face
         for i, journal in enumerate(L.journals):
             solids.append(
@@ -2016,6 +2098,8 @@ def build(arm: Arm, link_name: str, hub: Hub, *, mounted: bool = False) -> Build
             solids.append(with_mass(seat, bearing.mass - race.mass))
         items.append(Fastener("bearing 688", 2, where + ": elbow pin (HOLD)"))
         _roll_fixed(arm, L, solids, items)
+        if not arm.linkage_reference:
+            return Build(solids, items, cross_holes)
         pins = _rod_pins(arm, L, fork=True)
         solids.extend(pins.solids)
         items.extend(pins.items)
@@ -2318,16 +2402,25 @@ def shoulder_motors(arm: Arm) -> Build:
     motor_name = next(j.motor for j in arm.joints if j.link == "upper_arm")
     lift = Part((axis_at[0], L.lift_face, axis_at[2]), motor=motor_name, axis="-y")
     elbow = Part((axis_at[0], L.elbow_face, axis_at[2]), motor=motor_name, axis="y")
+    if not arm.linkage_reference:
+        lift = replace(lift, at=add(lift.at, (-arm.capstan.lift_span, 0, 0)))
     solids = motor_solids(arm, motor_name, lift, "lift_motor") + motor_solids(
         arm, motor_name, elbow, "elbow_motor"
     )
+    if not arm.linkage_reference:
+        for prefix, motor, side in (("lift", lift, 1), ("elbow", elbow, -1)):
+            solids.extend(capstan_pinion(arm, prefix, motor.at[0], motor.at[2], side))
+        solids.extend(capstan_support(arm, True))
     bent = _density(arm, c.sheets[arm.arm.bend_sheet].material)
     side, base = side_sheet(arm, L), base_sheet(arm, L)
     solids.append(
         _sheet(
             "side+",
             Placed(
-                side, "XZ", L.lift_face + gim.boss[1] - L.tb, (axis_at[0], axis_at[2])
+                lift_side(arm, L),
+                "XZ",
+                L.lift_face + gim.boss[1] - L.tb,
+                (axis_at[0], axis_at[2]),
             ),
             bent,
         )
@@ -2351,6 +2444,25 @@ def shoulder_motors(arm: Arm) -> Build:
         ),
         bolt_item("m3", balance_mount(arm).bolt, 6, "turret base to the pan motor"),
     ]
+    if not arm.linkage_reference:
+        leg, width, t, _ = c.capstan.bracket
+        for i in (-1, 1):
+            for side in (-1, 1):
+                x = i * arm.arm.turret_width / 4
+                y = L.lift_face + gim.boss[1]
+                z = L.base_z + L.tb
+                for j, (height, depth) in enumerate(((t, leg), (leg - t, t))):
+                    solids.append(
+                        Solid(
+                            f"angle_{side}_{i}_{j}",
+                            "box",
+                            (width, depth, height),
+                            (x, side * (y + depth / 2), z + j * t + height / 2),
+                            "x",
+                            "aluminium",
+                            _density(arm, "aluminium"),
+                        )
+                    )
     solids.append(_hardware("hardware", (axis_at[0], 0.0, L.base_z), items, arm))
     return Build(solids, items)
 
@@ -2407,7 +2519,7 @@ def balance_mount(arm: Arm) -> BalanceMount:
         L.t,
         arm.materials[c.sheets[arm.arm.sheet].material].density,
         outline,
-        holes=base.holes
+        holes=(base.holes if arm.linkage_reference else base.holes[:-4])
         + deck_holes(arm)
         + feet
         + tuple(
@@ -2714,6 +2826,8 @@ def balance_items(arm: Arm) -> list[Item]:
         out.append(bolt_item("m4", length, qty, where))
         out.append(Fastener("nut m4 nyloc", qty, where))
     for name, p in (("lift", b.lift), ("crank", b.crank)):
+        if name == "crank" and not arm.linkage_reference:
+            continue
         out.extend(
             [
                 Item(
@@ -2893,3 +3007,430 @@ def angle_feet(arm: Arm, L: Layout) -> list[Solid]:
         )
         out.append(_xz(rise, edge + min(0, sign * t), (x, base + t), str(i)))
     return out
+
+
+def _module_sheet(
+    arm: Arm, name: str, stock: str, diameter: float, holes, *, windows=()
+):
+    blank = cat.load().sheets[stock]
+    return Sheet(
+        name,
+        stock,
+        blank.thickness,
+        _density(arm, blank.material),
+        disc=diameter,
+        holes=tuple(holes),
+        windows=windows,
+    )
+
+
+def lift_return(arm):
+    c = arm.capstan
+    return (
+        layout(arm).shoulder.head_face
+        + (c.return_discs - 1) * cat.load().sheets[c.rim].thickness
+    )
+
+
+def capstan_pinion(arm: Arm, name: str, x: float, z: float, side: int):
+    """The removable sleeve and laser-cut motor adapter, in the turret frame."""
+    c = arm.capstan
+    stock = cat.load()
+    b = stock.bearings["6708"]
+    holes = (Hole((0, 0), c.bore, "plain"), *_boss_holes(stock))
+    sleeve = Sheet(
+        "capstan_pinion",
+        "",
+        c.width,
+        _density(arm, "aluminium"),
+        disc=2 * c.pinion - c.cord + 2 * c.depth,
+        holes=holes,
+        note="Turn helical groove per pinion profile",
+    )
+    journal = replace(
+        sleeve, name="pinion_journal", thickness=c.journal_length, disc=b.bore
+    )
+    adapter = _module_sheet(arm, "pinion_adapter", c.adapter, b.bore, holes)
+    face = c.plane + c.width / 2 + c.journal_length
+    from robot.arm.capstan import groove_volume
+
+    for part, centre in ((sleeve, c.plane), (adapter, face + adapter.thickness / 2)):
+        solid = _sheet(
+            name + "_" + part.name,
+            Placed(part, "XZ", side * centre - part.thickness / 2, (x, z)),
+            part.density,
+        )
+        if part is sleeve:
+            solid = with_mass(solid, solid.mass - part.density * groove_volume(c))
+        yield solid
+    # The return half of the motor bolt circle ties the two bearing plates.
+    # The lower rear quadrant stays clear over the full lift sweep.
+    gim = stock.motors["gim8108"]
+    bolts = circle_holes(
+        gim.housing_holes.count,
+        gim.housing_holes.circle,
+        stock.bolts["m3"].clearance,
+        start=math.pi / 8,
+    )
+    bolt_row = tuple(h for h in bolts if h.at[0] < 0 and h.at[1] < 0)
+    bolt_row += (
+        Hole(radial(gim.housing_holes.circle / 2, 225), stock.bolts["m3"].clearance),
+    )
+    mount = stock.sheets[arm.arm.sheet]
+    holes = (Hole((0, 0), b.outer, "plain"), *bolt_row)
+    plate = Sheet(
+        "pinion_support",
+        arm.arm.sheet,
+        mount.thickness,
+        _density(arm, mount.material),
+        *wrap(holes, arm.arm.edge),
+        holes=holes,
+    )
+    stations = [
+        (i, side * (c.plane + sign * (c.width + c.journal_length) / 2))
+        for i, sign in enumerate((-1, 1))
+    ]
+    if side < 0:
+        stations.append((2, -lift_return(arm)))
+    for i, y in stations:
+        # The third support carries the lift hub independently of the pinion.
+        for part in (plate,) if i == 2 else (journal, plate):
+            yield _sheet(
+                f"{name}_{part.name}{i}",
+                Placed(part, "XZ", y - part.thickness / 2, (x, z)),
+                part.density,
+            )
+        yield with_mass(
+            Solid(
+                f"{name}_bearing{i}",
+                "tube",
+                (b.outer / 2, b.bore / 2, b.width),
+                (x, y, z),
+                "y",
+                "steel",
+                0,
+            ),
+            b.mass,
+        )
+    if side < 0:
+        start = lift_return(arm) + plate.thickness / 2
+        end = c.plane - (c.width + c.journal_length + plate.thickness) / 2
+        for i, h in enumerate(bolt_row):
+            yield Solid(
+                f"return_tie{i}",
+                "tube",
+                (stock.spacers["m3"].outer / 2, h.diameter / 2, end - start),
+                (x + h.at[0], -(start + end) / 2, z + h.at[1]),
+                "y",
+                "aluminium",
+                _density(arm, "aluminium"),
+            )
+    for i, h in enumerate(bolt_row):
+        length = c.width + c.journal_length - plate.thickness
+        yield Solid(
+            f"{name}_pillar{i}",
+            "tube",
+            (stock.spacers["m3"].outer / 2, h.diameter / 2, length),
+            (x + h.at[0], side * c.plane, z + h.at[1]),
+            "y",
+            "aluminium",
+            _density(arm, "aluminium"),
+        )
+
+
+def capstan_drum(arm: Arm, side: int):
+    """Common split drum with one fixed and one adjustable cheek."""
+    c = arm.capstan
+    stock = cat.load()
+    t = stock.sheets[c.rim].thickness
+    outer = 2 * c.drum - c.cord
+    bore = Hole((0, 0), c.bore, "plain")
+    holes = _boss_holes(stock)
+    # Tangential slots permit the relative rotation before locking.
+    radius = math.hypot(*holes[0].at)
+    arc = c.stroke / c.screw_radius
+
+    def slot(h):
+        angle = math.atan2(h.at[1], h.at[0])
+        p, q = (radial(radius, math.degrees(angle + a)) for a in (-arc / 2, arc / 2))
+        return Sheet("", "", t, 0, *wrap((Hole(p, h.diameter), Hole(q, h.diameter)), 0))
+
+    # Open the fourth window to the circumference. Tangent arcs keep the
+    # live cable off a sharp corner where it enters the sensor pocket.
+    r, w, f = outer / 2, c.cord, c.anchor
+    x = w + f
+    z = -math.sqrt((r - f) ** 2 - x * x)
+    root = -c.window_radius - math.sqrt((c.window / 2) ** 2 - w * w)
+    if z >= root:
+        raise SpecError("no land between exit fillet and cell pocket")
+    q, h = x * r / (r - f), z * r / (r - f)
+    p = c.window / 2
+    k = c.window_radius
+    outline = (
+        (q, h),
+        (r, 0),
+        (0, r),
+        (-r, 0),
+        (-q, h),
+        (-w, z),
+        (-w, root),
+        (-p, -k),
+        (0, p - k),
+        (p, -k),
+        (w, root),
+        (w, z),
+    )
+    centres = ((0, 0),) * 4 + ((-x, z), None) + ((0, -k),) * 4 + (None, (x, z))
+    windows = circle_holes(4, 2 * c.window_radius, c.window, "plain")[:3]
+    fixed = _module_sheet(arm, "drum_fixed", c.rim, outer, (bore, *holes, *windows))
+    adjustable = _module_sheet(
+        arm,
+        "drum_adjustable",
+        c.rim,
+        outer,
+        (bore, *windows),
+        windows=tuple(slot(h) for h in holes),
+    )
+    fixed, adjustable = (
+        replace(part, disc=0, outline=outline, arc_centres=centres)
+        for part in (fixed, adjustable)
+    )
+    hub = _module_sheet(arm, "drum_hub", c.rim, c.hub_diameter, (bore, *holes))
+    if (
+        not math.isclose(t * 3, 2 * c.track)
+        or c.window_radius - c.window / 2 <= c.hub_diameter / 2
+    ):
+        raise SpecError("split drum stack or window clearance")
+    for i, (part, y) in enumerate(
+        (
+            (fixed, -c.track),
+            (adjustable, c.track),
+            (hub, -t / 2),
+            (hub, t / 2),
+            (hub, 2.5 * t),
+            (hub, -2.5 * t),
+        )
+    ):
+        yield _sheet(
+            f"{part.name}_{i}",
+            Placed(part, "XZ", side * (c.plane + y) - t / 2),
+            part.density,
+        )
+    # Both journals are stacks of the same laser blank. The driven
+    # flange adapter fills the remaining gap to the rotating link.
+    for sign in (-1, 1):
+        for i in range(
+            math.ceil((c.bearing_pitch / 2 + layout(arm).t / 2 - 3 * t) / t)
+        ):
+            yield _sheet(
+                f"journal_pack{sign}_{i}",
+                Placed(hub, "XZ", side * (c.plane + sign * (3.5 + i) * t) - t / 2),
+                hub.density,
+            )
+    face = (
+        layout(arm).shoulder.head_face
+        if side > 0
+        else layout(arm).fork_inner + layout(arm).t
+    )
+    gap = c.plane - 5 * t - face
+    for i, hole in enumerate(holes):
+        yield Solid(
+            f"drive_spacer{i}",
+            "tube",
+            (stock.spacers["m3"].outer / 2, hole.diameter / 2, gap),
+            (hole.at[0], side * (face + gap / 2), hole.at[1]),
+            "y",
+            "aluminium",
+            _density(arm, "aluminium"),
+        )
+    for i, track in enumerate((-c.track, c.track)):
+        for j, sign in enumerate((-1, 1)):
+            y = side * (c.plane + track + sign * (t + c.cheek) / 2)
+            yield Solid(
+                f"drum_guide{i}_{j}",
+                "tube",
+                (c.drum + c.guide_lip, c.window_radius + c.window / 2, c.cheek),
+                (0, y, 0),
+                "y",
+                "petg",
+                _density(arm, "petg"),
+                printed=True,
+            )
+        cell = stock.capstan
+        at = (0, side * (c.plane + track), -c.window_radius)
+        yield with_mass(
+            Solid(f"termination{i}", "box", cell.cell, at, "x", "steel", 0),
+            cell.cell_mass,
+        )
+    yield with_mass(
+        Solid(
+            "tensioner",
+            "box",
+            cell.n20,
+            (0, side * c.plane, c.window_radius),
+            "x",
+            "motor",
+            0,
+        ),
+        cell.n20_mass,
+    )
+    yield Solid(
+        "tension_screw",
+        "cylinder",
+        (stock.bolts["m4"].diameter / 2, c.stroke * 2, 0),
+        (0, side * c.plane, c.screw_radius),
+        "x",
+        "steel",
+        _density(arm, "steel"),
+    )
+
+
+def capstan_items(arm: Arm):
+    from robot.arm.capstan import routes
+
+    c = arm.capstan
+    yield Item(
+        "Stock predrilled right angle with M3 hardware", 4, "turret sides to deck HOLD"
+    )
+    for route in routes(arm):
+        where = route.name + " capstan HOLD"
+        yield Item(
+            f"2 mm SK78 12 strand, {math.ceil(route.cut * 1000)} mm incl tails",
+            1,
+            where,
+        )
+        yield Item("6061 removable RH helical pinion, see profile", 1, where)
+        yield Item("N20 gearmotor, verify continuous screw torque", 1, where)
+        yield Item(
+            f"M4 × {1000 * c.lead:g} screw, thrust bearing, lock and trunnions",
+            1,
+            where,
+        )
+        yield Item("1 kN inline tension cell and spliced-eye pin", 2, where)
+        yield Item("MT6701 joint encoder and diametric magnet", 1, where)
+        yield Item("6708 bearing, pinion and drum pairs", 4, where)
+        yield Item("Stock M3 output spacer and shoulder shim stack", 6, where)
+        yield Item("M3 drum support through tie and spacer", 3, where)
+        yield Item("Parallel shaft tensioner spur pair and screw lock", 1, where)
+        yield Item("M3 support tie and stock spacer stack", 3, where)
+        yield Item("M3 through pinion and adapter to motor", 6, where)
+        yield Item("M3 drum lock bolts and nuts", 6, where)
+
+
+def support_holes(arm: Arm):
+    return tuple(
+        Hole(
+            (-arm.capstan.brace_span - i * arm.arm.clamp / 3, 0),
+            cat.load().bolts["m3"].clearance,
+        )
+        for i in range(3)
+    )
+
+
+def capstan_support(arm: Arm, lift: bool):
+    """Output bearing carriers. The elbow outrigger returns to the upper tube."""
+    c = arm.capstan
+    stock = cat.load()
+    L = layout(arm)
+    sheet = stock.sheets[arm.arm.sheet]
+    b = stock.bearings["6708"]
+    gim = stock.motors["gim8108"]
+    m = stock.bolts["m3"]
+    pivot = arm.links["turret"].end if lift else arm.links["upper_arm"].end
+    d = 1 if lift else -1
+    x, _, z = pivot
+    seat = Hole((0, 0), b.outer, "plain", "HOLD laser kerf and retention coupon")
+    ties = support_holes(arm)
+    holes = (seat, *ties)
+    first = c.plane - c.bearing_pitch / 2
+    last = c.plane + c.bearing_pitch / 2
+    # Stand-offs run between the strands, never through a rotating rim.
+    sets = [("drum_cap", last, holes)]
+    ranges = [(last + sheet.thickness / 2, L.lift_face + gim.boss[1] - L.tb)]
+    if not lift:
+        sets.append(("drum_rail", first, holes))
+        ranges = [
+            (L.outer + L.t, first - sheet.thickness / 2),
+            (first + sheet.thickness / 2, last - sheet.thickness / 2),
+        ]
+        clamp = Sheet(
+            "outrigger_clamp",
+            arm.arm.sheet,
+            L.t,
+            _density(arm, sheet.material),
+            *wrap(ties, arm.arm.edge),
+            holes=ties,
+        )
+        for sign in (-1, 1):
+            yield _sheet(
+                f"clamp_rail{sign}",
+                Placed(clamp, "XZ", sign * (L.outer + L.t / 2) - L.t / 2, (x, z)),
+                clamp.density,
+            )
+        for i, h in enumerate(ties):
+            yield _sleeve(arm, f"rail{i}_support", x + h.at[0], 0, arm.arm.clamp_sleeve)
+    for i, h in enumerate(ties):
+        for j, (start, stop) in enumerate(ranges):
+            if stop > start:
+                yield Solid(
+                    f"rail_spacer{i}_{j}",
+                    "tube",
+                    (stock.spacers["m3"].outer / 2, m.clearance / 2, stop - start),
+                    (x + h.at[0], d * (start + stop) / 2, z),
+                    "y",
+                    "aluminium",
+                    _density(arm, "aluminium"),
+                )
+    for name, y, holes in sets:
+        panel = Sheet(
+            "drum_support",
+            arm.arm.sheet,
+            sheet.thickness,
+            _density(arm, sheet.material),
+            *wrap(holes, arm.arm.edge),
+            holes=holes,
+        )
+        yield _sheet(
+            name,
+            Placed(panel, "XZ", d * y - sheet.thickness / 2, (x, z)),
+            panel.density,
+        )
+        yield with_mass(
+            Solid(
+                name + "_bearing",
+                "tube",
+                (b.outer / 2, b.bore / 2, b.width),
+                (x, d * y, z),
+                "y",
+                "steel",
+                0,
+            ),
+            b.mass,
+        )
+
+
+def capstan_runs(arm, route):
+    """Nominal side profiles of the two straight runs on their carrier."""
+    from robot.arm.capstan import strand
+
+    c = arm.capstan
+    for sign in (1, -1):
+        (x, y, z), (u, v, w) = strand(arm, route, sign)
+        dx, dz = (
+            (z - w) * c.cord / (2 * route.tangent),
+            (u - x) * c.cord / (2 * route.tangent),
+        )
+        outline = (
+            (x - dx, z - dz),
+            (u - dx, w - dz),
+            (u + dx, w + dz),
+            (x + dx, z + dz),
+        )
+        # Include the wraps as a distributed mass allowance.
+        mass = (route.cut - 2 * c.allowance) * cat.load().capstan.line_mass / 2
+        density = mass / (route.tangent * c.cord**2)
+        profile = Sheet("strand", "", c.cord, density, outline)
+        place = Placed(profile, "XZ", (y + v - c.cord) / 2)
+        yield replace(
+            _sheet(f"{route.name}_strand{sign}", place, density), material="belt"
+        )

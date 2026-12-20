@@ -164,13 +164,16 @@ axis = [0, -1, 0]
 range = [-29, 108]
 motor = "gim8108"
 
-[[joints]]  # motor on the turret; a stirrup crank at the shoulder and two mirrored pairs of rods
-# 5/16 in OD x 0.065 in wall 6061-T6. Drill both ends to 5 mm and tap M6 x 1.
+ratio = 2
+
+[[joints]]  # turret motor, pinion coaxial with lift
 name = "elbow_flex"
 link = "elbow_hub"
 axis = [0, 1, 0]
 range = [16, 176]
 motor = "gim8108"
+ratio = 2
+# Reference stack dimensions retained for the fork, sleeve stock and archived studies.
 [joints.drive]
 crank = 0.0635  # the B eyes sweep round the turret's motor pads in their plane
 crank_min = -98  # lift minus elbow flexion, degrees, limited by the neck of the U
@@ -623,3 +626,38 @@ return_od = 0.00445 # compression spring envelope target
 return_wire = 0.00045
 return_turns = 13.5 # including two end coils
 pad_loss = 8 # N s/m normal pad damping per contact, simulation estimate
+
+# One shared drive, SI. Plane offsets are mirrored about the arm centre.
+[capstan]
+pinion = 0.035
+drum = 0.070
+plane = 0.080 # clear bank at extension and stepper housings
+lift_span = 0.320
+width = 0.022
+pitch = 0.0025
+groove_radius = 0.0011
+depth = 0.0008
+wraps = 5 # complete turns plus the arc between tangents
+cord = 0.002
+preload = 400
+friction = 0.10 # trial only, check traction on the finished sleeve
+ea = 90000 # N, estimate
+track = 0.006
+cheek = 0.001
+rim = "al6061_4mm"
+lead = 0.0007
+efficiency = 0.25
+screw_radius = 0.054
+stroke = 0.014
+anchor = 0.005 # radius into cable exit pocket
+allowance = 0.40 # tail allowance per splice, validate with rope vendor
+window = 0.040
+window_radius = 0.042
+hub_diameter = 0.0398 # bond clearance. Qualify concentricity on a laser coupon.
+bore = 0.018
+guide_lip = 0.0009
+brace_span = 0.105
+bearing_pitch = 0.030
+return_discs = 6
+journal_length = 0.007
+adapter = "al6061_1_8"

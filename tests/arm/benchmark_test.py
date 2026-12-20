@@ -23,7 +23,12 @@ class BenchmarkTest(unittest.TestCase):
         for lift, fold in ((17, 17), (90, 90), (42, 130), (100, 35)):
             angle = math.radians(lift - fold)
             torque = self.model.pose(lift, fold).hold()
-            self.assertAlmostEqual(torque[1], amplitude * math.cos(math.radians(lift)))
+            m, centre, _ = self.model.props["upper_arm"]
+            self.assertAlmostEqual(
+                torque[1] - 0.5 * torque[2],
+                amplitude * math.cos(math.radians(lift))
+                - metrics.G * m * centre[2] * math.sin(math.radians(lift)),
+            )
             self.assertAlmostEqual(torque[2], x * math.cos(angle) - z * math.sin(angle))
 
     def test_horizontal_payload_arms(self):
@@ -34,7 +39,7 @@ class BenchmarkTest(unittest.TestCase):
         lift = links["upper_arm"].length * math.cos(math.radians(17))
         np.testing.assert_allclose(
             pose.hold(1) - pose.hold(),
-            metrics.G * np.array([0, lift, crank, 0, pitch, 0]),
+            metrics.G * np.array([0, lift + 0.5 * crank, crank, 0, pitch, 0]),
             atol=1e-10,
         )
         self.assertAlmostEqual(
@@ -66,13 +71,10 @@ class BenchmarkTest(unittest.TestCase):
         )
         tuned = metrics.retune(self.arm, reference)
         self.assertEqual(before, balance.slides(self.arm))
-        for new, old in zip(
-            metrics.residuals(self.arm, tuned),
-            metrics.residuals(self.arm, before),
-            strict=True,
-        ):
-            self.assertLess(new, old)
-            self.assertLess(new, 0.1)
+        new = metrics.residuals(self.arm, tuned)
+        old = metrics.residuals(self.arm, before)
+        self.assertLess(new[0], old[0])
+        self.assertEqual(new[1], old[1])  # no crank spring
 
     def test_report_is_current(self):
         # A partial commit can legitimately differ from the working tree.

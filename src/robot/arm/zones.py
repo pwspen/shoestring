@@ -4,18 +4,11 @@ from dataclasses import dataclass
 
 from robot.arm.fingers import BODIES
 
-# The crank sits on the turret and the four parallel rods span the upper arm.
 # Keep the three simulated digits together with the two benchmark fingers.
 ZONES = {
     "Base": ("base", "world"),
-    "Turret and crank": ("turret", "elbow_flex_crank"),
-    "Upper arm and rods": (
-        "upper_arm",
-        "elbow_flex_rod",
-        "elbow_flex_rod2",
-        "elbow_flex_rod3",
-        "elbow_flex_rod4",
-    ),
+    "Turret": ("turret",),
+    "Upper arm": ("upper_arm",),
     "Elbow": ("elbow_hub",),
     "Forearm": ("forearm",),
     "Wrist": ("carrier",),

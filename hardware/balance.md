@@ -1,5 +1,9 @@
 # Compact shoulder, counterbalance and stops
 
+> The [shared capstan design](elbow.md) supersedes the bent U, crank and
+> second spring in this study. Only lift receives spring assistance.
+> The original frame calculations do not qualify the new carriers.
+
 **Prototype. Hold fabrication and powered testing.** Joint travel limits are virtual.
 No impact capacity, spring rating or safe speed has been verified.
 

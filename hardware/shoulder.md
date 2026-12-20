@@ -1,5 +1,9 @@
 # Shoulder mount load estimates
 
+> The [shared capstan design](elbow.md) supersedes the bent U, crank and
+> second spring in this study. Only lift receives spring assistance.
+> The original frame calculations do not qualify the new carriers.
+
 The one-piece U is 4.763 mm 5052-H32 with a 76 mm base and legs.
 Each 52.7 mm radius motor pad blends into its leg with R6 fillets.
 See the [stack](arm.md#brackets-and-assembly) and [travel limits](elbow.md#verification-and-limits).

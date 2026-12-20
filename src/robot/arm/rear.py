@@ -88,8 +88,8 @@ def write(base: Arm, path: Path) -> None:
         | clearance.balance_gaps(arm)
     )
     for pair in (
-        "fork sleeve to core",
-        "rod to forearm",
+        "core to upper arm",
+        "drum guide to support",
         "hand to deck",
         "return_axle",
     ):

@@ -22,7 +22,7 @@ def reference(arm: spec.Arm) -> spec.Arm:
     """Historical datum fit, calibrated on the bare linkage before the bank."""
     return _datum_spring(
         replace(
-            arm,
+            spec.linkage(arm),
             arm=replace(arm.arm, datum_shaft=True),
             bank=replace(arm.bank, enabled=False),
         )
@@ -39,6 +39,7 @@ def _datum_spring(arm: spec.Arm) -> spec.Arm:
 
 def variants(arm: spec.Arm):
     """Compare the specified spring with the previous one and isolated changes."""
+    arm = spec.linkage(arm)
     yield "Current", arm
     previous = _datum_spring(arm)
     yield "Datum fit", previous

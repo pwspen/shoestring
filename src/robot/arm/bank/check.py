@@ -55,6 +55,12 @@ def installation(l: Layout, *, pack):
     fold = clearance.folded_gaps(arm, pack=pack)
     balance = clearance.roll_balance_gaps(arm, 0.5, pack=pack)
 
+    if not arm.linkage_reference:
+        return {k: v for k, v in gaps.items() if "bank" in k} | {
+            "upper arm": gaps["bank to upper arm"],
+            "folded frame": min(v for k, v in fold.items() if "bank" in k),
+            "balance": min(v for k, v in balance.items() if "bank" in k),
+        }
     return {
         "fork axial": gaps["bank to fork axial"],
         "rods": gaps["rod to bank"],

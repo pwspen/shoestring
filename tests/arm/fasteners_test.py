@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from robot.arm import cad, catalog, fasteners, hubs, parts, spec
 
-ARM = spec.load()
+ARM = spec.linkage(spec.load())  # archived linkage regression
 STOCK = catalog.load()
 
 

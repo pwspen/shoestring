@@ -267,6 +267,37 @@ line-to-line R and L. Check both `FOC_SHADOW` and `ADC_RUN` against
 50 µs and require a completed run with repeated gate-off confirmation.
 This tests computation time and noise with no switching or current load.
 
+## Phase identification
+
+The separate pulse package boots with EN_GATE low. Use the
+[USB updater](../src/robot/xdrive.md) with `--pulse`. Keep motor leads
+disconnected and insulated during DFU. First test TIM1 and the injected
+ADC trigger with the driver disabled. Repeat those checks after a power
+cycle. They exercise MCU inputs to the driver and cannot verify the FET
+waveforms, current magnitude or phase wiring.
+
+The live test requires separate authorization per path. Start with the
+motor secured and unloaded, a stationary rotor, fused current-limited
+supply and independent cutoff. Remove USB and 24 V and wait for discharge
+before handling leads. Verify the phase connections, insulation and
+resistance before restoring power. Verify each SH_X is below 8.5 V
+before enabling and remove probes. Keep clear of the rotor.
+
+The test uses A high and either B or C low. TIM1 one-pulse mode limits
+the high-side request to 8 µs. This is full bus voltage for that interval.
+With 24 V, 403 µH and 0.439 Ω line-to-line, the simple stationary RL
+estimate is 0.47 A at the end. Inductance varies and an incorrect connection
+can produce much more. Neither software nor supply limiting can interrupt
+a winding short within the pulse. The bridge capacitors can source current
+independently of the supply.
+
+Recheck 80× gain and measure fresh offsets before each path. Sample both
+shunts during conduction. The schematic places SN1 above R17 on B and SN2
+above R16 on C with SP on the ground side. Expect the selected return
+channel to fall. Check sign and separation from noise before proceeding.
+These checks cannot identify electrical zero or establish closed-loop
+stability. No automatic alignment or continuous drive is part of this test.
+
 ## Optional unloaded test (separate bench firmware)
 
 Only after clean feedback, a shared-bus check and independent confirmation of

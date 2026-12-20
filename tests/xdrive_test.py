@@ -11,8 +11,8 @@ from unittest.mock import patch
 from robot import xdrive as x
 
 
-def firmware(offsets=False):
-    mode = b"offsets" if offsets else b"timing"
+def firmware(offsets=False, pulse=False, extra=b""):
+    mode = b"pulse" if pulse else b"offsets" if offsets else b"timing"
     raw = (
         struct.pack("<II", 0x20020000, 0x08000081)
         + x.MARKER
@@ -21,6 +21,9 @@ def firmware(offsets=False):
     )
     if offsets:
         raw += b"PHASES DISCONNECTED MEASURE OFFSETS\0ADC_OFFSET state="
+    if pulse:
+        raw += b"CHECK TIMER B\0CHECK TIMER C\0ONE PULSE A TO B\0ONE PULSE A TO C\0"
+    raw += extra
     data = raw.ljust(35000, b"\xff") + bytes.fromhex("ffff11df8304000155464410")
     return data + struct.pack("<I", zlib.crc32(data) ^ 0xFFFFFFFF)
 
@@ -114,6 +117,37 @@ class XDriveTest(unittest.TestCase):
             x.validate(good, True)
         with self.assertRaises(ValueError):
             x.validate(good[:9] + b"\x00" + good[10:])
+
+    def test_pulse_is_explicit_and_cannot_bootstrap(self):
+        blob = firmware(pulse=True)
+        self.assertEqual(x.validate(blob, pulse=True), b"pulse")
+        for options in ({}, {"offsets": True}, {"offsets": True, "pulse": True}):
+            with self.assertRaises(ValueError):
+                x.validate(blob, **options)
+        for bad in (
+            firmware(),
+            firmware(True),
+            firmware(pulse=True, extra=x.MARKER + b"timing\0"),
+        ):
+            with self.assertRaises(ValueError):
+                x.validate(bad, pulse=True)
+        with self.assertRaises(ValueError):
+            x.validate(firmware(extra=b"ONE PULSE A TO B"))
+        self.image.write_bytes(blob)
+        with self.assertRaisesRegex(ValueError, "Bootstrap"):
+            x.update(self.board, self.image, True, False, self.expected, pulse=True)
+
+    def test_pulse_handshake_does_not_arm(self):
+        self.enterContext(patch.object(x, "serial_port"))
+        self.enterContext(patch.object(x.select, "select", return_value=([91], [], [])))
+        lines = [
+            x.MARKER + b"pulse\n",
+            b"GATE_OFF frame=0xAC7018 status=OK deg=242.49\n",
+        ]
+        self.enterContext(patch.object(os, "read", side_effect=lines))
+        write = self.enterContext(patch.object(os, "write"))
+        x.handshake(self.board, b"pulse")
+        write.assert_not_called()
 
     def test_flash_and_return(self):
         # Feed fragmented CDC data before and after the emulated flash.

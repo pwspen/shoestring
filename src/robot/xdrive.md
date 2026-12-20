@@ -65,3 +65,10 @@ remove read protection to force a match.
 
 Selecting offsets.bin requires the additional --offsets flag. That image
 boots gate-off. The updater never sends the separate offset request.
+
+The phase identification package requires `--pulse` and a matching pulse
+image. It cannot be installed as a manual bootstrap. Keep all three phases
+disconnected and insulated throughout flashing and the first gate-off
+[one-shot timer checks](../../hardware/xdrive.md#phase-identification).
+The updater never requests a pulse. Disconnect phases with power removed
+before any later update, including return to a timing image.

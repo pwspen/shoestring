@@ -81,3 +81,13 @@ restoring USB and 24 V for the update. Keep J4 connected. The updater
 checks for the PWM gate-off marker and valid encoder feedback. It sends
 neither the rehearsal nor the live command. Keep the phases isolated
 for the first rehearsal and follow the package bench procedure.
+
+## Hand-turn alignment
+
+Use `--align` only with the matching `align.bin` after the phase tests.
+Isolate the phases before flashing as above. The [alignment procedure](../../hardware/xdrive.md#hand-turn-electrical-alignment)
+requires a disabled rehearsal before enabling the low-side brake inputs.
+The updater sends no brake request. Analyze the resulting single-run TSV
+with `mise run xdrive-alignment -- path/to/capture.tsv`. The analyzer reads
+a file only and never applies the estimate. Keep the original capture,
+phase order and encoder mounting together with any reported zero.

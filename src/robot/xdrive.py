@@ -49,6 +49,13 @@ CAPABILITIES = {
         b"ONE PULSE A TO B",
         b"ONE PULSE A TO C",
     ),
+    b"align": (
+        b"CHECK ALIGN GATE OFF",
+        b"ONE ALIGN BRAKE UNLOADED SECURED",
+        b"ALIGN next=",
+        b"ALIGN_ROW ",
+        b"ALIGN_ZERO",
+    ),
     b"pwm": (
         b"CHECK PWM GATE OFF",
         b"ONE PWM A TO B UNLOADED SECURED",
@@ -58,7 +65,7 @@ CAPABILITIES = {
 }
 
 
-def validate(blob, offsets=False, *, pulse=False, pwm=False):
+def validate(blob, offsets=False, *, pulse=False, pwm=False, align=False):
     """Match the requested bench image. Checksum detects damage, not origin."""
     raw, suffix = blob[:-16], blob[-16:]
     require(2 * 16384 < len(raw) <= SECTORS, "Expected three flash sectors")
@@ -79,7 +86,12 @@ def validate(blob, offsets=False, *, pulse=False, pwm=False):
     )
     selected = [
         key
-        for key, enabled in ((b"offsets", offsets), (b"pulse", pulse), (b"pwm", pwm))
+        for key, enabled in (
+            (b"offsets", offsets),
+            (b"pulse", pulse),
+            (b"pwm", pwm),
+            (b"align", align),
+        )
         if enabled
     ]
     require(len(selected) <= 1, "Conflicting image capabilities")
@@ -365,9 +377,11 @@ def flash(loader, folder, expected, blob):
     loader.read(folder / "start-vector.bin", leave=True)
 
 
-def update(board, path, manual, offsets, expected, *, pulse=False, pwm=False):
+def update(
+    board, path, manual, offsets, expected, *, pulse=False, pwm=False, align=False
+):
     blob = path.read_bytes()
-    kind = validate(blob, offsets, pulse=pulse, pwm=pwm)
+    kind = validate(blob, offsets, pulse=pulse, pwm=pwm, align=align)
     require(not manual or kind == b"timing", "Bootstrap with the timing image")
     tool = tool_path()
     print("Selected", kind.decode(), digest(blob), flush=True)
@@ -415,6 +429,11 @@ def main():
         action="store_true",
         help="select the bounded PWM image, with motor leads disconnected for the update",
     )
+    capability.add_argument(
+        "--align",
+        action="store_true",
+        help="select the hand-turn alignment image, with motor leads disconnected for the update",
+    )
     install.add_argument(
         "--from-sha256", help="known SHA256 of the full installed 1 MiB"
     )
@@ -435,6 +454,7 @@ def main():
                 args.from_sha256,
                 pulse=args.pulse,
                 pwm=args.pwm,
+                align=args.align,
             )
     except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
         parser.exit(1, f"XDrive update stopped. {exc}\n")

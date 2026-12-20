@@ -132,3 +132,8 @@ run = "uv run --frozen main sim --robot arm --no-leader"
 description = "Pair or update the isolated XDrive Mini bench controller on Linux"
 run = "python -m robot.xdrive"
 env = { PYTHONPATH = "src" }
+
+[tasks.xdrive-alignment]
+description = "Estimate electrical zero from a saved XDrive hand-turn trace"
+run = "python -m robot.xdrive_alignment"
+env = { PYTHONPATH = "src" }

@@ -11,10 +11,12 @@ from unittest.mock import patch
 from robot import xdrive as x
 
 
-def firmware(offsets=False, pulse=False, extra=b"", *, pwm=False):
+def firmware(offsets=False, pulse=False, extra=b"", *, pwm=False, align=False):
     mode = (
         b"pwm" if pwm else b"pulse" if pulse else b"offsets" if offsets else b"timing"
     )
+    if align:
+        mode = b"align"
     raw = (
         struct.pack("<II", 0x20020000, 0x08000081)
         + x.MARKER
@@ -27,6 +29,8 @@ def firmware(offsets=False, pulse=False, extra=b"", *, pwm=False):
         raw += b"CHECK TIMER B\0CHECK TIMER C\0ONE PULSE A TO B\0ONE PULSE A TO C\0"
     if pwm:
         raw += b"CHECK PWM GATE OFF\0ONE PWM A TO B UNLOADED SECURED\0PWM next=\0PWM_ZERO\0"
+    if align:
+        raw += b"CHECK ALIGN GATE OFF\0ONE ALIGN BRAKE UNLOADED SECURED\0ALIGN next=\0ALIGN_ROW \0ALIGN_ZERO\0"
     raw += extra
     data = raw.ljust(35000, b"\xff") + bytes.fromhex("ffff11df8304000155464410")
     return data + struct.pack("<I", zlib.crc32(data) ^ 0xFFFFFFFF)
@@ -165,11 +169,25 @@ class XDriveTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Bootstrap"):
             x.update(self.board, self.image, True, False, self.expected, pwm=True)
 
+    def test_alignment_is_explicit_and_excludes_drive(self):
+        blob = firmware(align=True)
+        self.assertEqual(x.validate(blob, align=True), b"align")
+        for options in ({}, {"pwm": True}, {"align": True, "pulse": True}):
+            with self.assertRaises(ValueError):
+                x.validate(blob, **options)
+        with self.assertRaises(ValueError):
+            x.validate(firmware(align=True, pwm=True), align=True)
+        with self.assertRaises(ValueError):
+            x.validate(firmware(extra=b"ONE ALIGN BRAKE UNLOADED SECURED"))
+        self.image.write_bytes(blob)
+        with self.assertRaisesRegex(ValueError, "Bootstrap"):
+            x.update(self.board, self.image, True, False, self.expected, align=True)
+
     def test_powered_image_handshakes_do_not_arm(self):
         self.enterContext(patch.object(x, "serial_port"))
         self.enterContext(patch.object(x.select, "select", return_value=([91], [], [])))
         write = self.enterContext(patch.object(os, "write"))
-        for kind in (b"pulse", b"pwm"):
+        for kind in (b"pulse", b"pwm", b"align"):
             lines = [
                 x.MARKER + kind + b"\n",
                 b"GATE_OFF frame=0xAC7018 status=OK deg=242.49\n",

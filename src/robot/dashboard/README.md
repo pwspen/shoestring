@@ -9,4 +9,5 @@ which the supervisor serves.
 - The JS file is served straight from this folder and re-read on each request, so
   it has no build step.
 
-Topics: [dashboard.md](dashboard.md); the 3D view is rerun's, see [../viewer.md](../viewer.md).
+See [dashboard.md](dashboard.md), [motor control and run history](motor.md)
+and the [rerun viewer](../viewer.md).

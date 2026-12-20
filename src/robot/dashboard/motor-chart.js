@@ -127,7 +127,7 @@ export function plotSeries(rows, key, averageMs, start = 0) {
 
 // One time scale and cursor for independently scaled plots.
 // Only the view freezes. The USB reader and hold signals keep running.
-export function motorChart(chart) {
+export function motorChart(chart, review) {
 	const el = (id) => document.getElementById(id);
 	const windowSize = el("window");
 	const average = el("average");
@@ -276,6 +276,7 @@ export function motorChart(chart) {
 				top: 1,
 			});
 		const sample = found ? displayed[index] : null;
+		review?.(sample);
 		function show(id, key, digits = 0) {
 			const value = found ? series[key].values[index] : null;
 			const sigma = found ? series[key].sigma?.[index] : null;
@@ -302,13 +303,15 @@ export function motorChart(chart) {
 			cursor === null ? label : `${label} · cursor`;
 		el("supply-current").textContent = reading(power?.amps, "A");
 		el("supply-power").textContent = reading(power?.watts, "W");
-		const status = fault
-			? displayed.at(-1)?.state === "fault"
-				? "History through trip"
-				: "Before fault"
-			: frozen
-				? "Plot frozen"
-				: "";
+		const status = review
+			? "Saved run"
+			: fault
+				? displayed.at(-1)?.state === "fault"
+					? "History through trip"
+					: "Before fault"
+				: frozen
+					? "Plot frozen"
+					: "";
 		const time =
 			cursor === null
 				? "Hover or drag to inspect"
@@ -420,12 +423,12 @@ export function motorChart(chart) {
 	chart.onpointermove = scrub;
 	chart.onpointerdown = (event) => {
 		if (!plots.length || event.button !== 0) return;
-		if (!fault && !frozen) pin(true);
+		if (!review && !fault && !frozen) pin(true);
 		chart.setPointerCapture(event.pointerId);
 		scrub(event);
 	};
 	chart.onpointerleave = () => {
-		if (!frozen && !fault) {
+		if (!review && !frozen && !fault) {
 			cursor = null;
 			inspect();
 		}
@@ -435,7 +438,7 @@ export function motorChart(chart) {
 		if (event.key === "Escape") return pin(false);
 		if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
 		event.preventDefault();
-		if (!fault && !frozen) pin(true);
+		if (!review && !fault && !frozen) pin(true);
 		const plot = plots[0],
 			x = plot.data[0];
 		const step = event.key === "ArrowLeft" ? -1 : 1;
@@ -447,6 +450,7 @@ export function motorChart(chart) {
 	return {
 		update(rows, halted) {
 			history = rows;
+			if (review) cursor = null;
 			fault = halted;
 			freeze.disabled = fault || !rows.length;
 			if (fault) pin(false);

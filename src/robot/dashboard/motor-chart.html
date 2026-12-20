@@ -1,0 +1,30 @@
+<div id="chart" tabindex="0" role="group" aria-label="Motor history. Drag to inspect or use left and right arrows to step through samples. Escape resumes.">
+<div class="group"><b>Output motion</b><span class="avg-note" id="motion-average"></span><small>Estimated from the rotor · 8:1</small></div>
+<div class="trace" style="--line:#11776a">
+<div><b>P (°)</b><small>Position</small><strong id="plot-position">—</strong></div><div class="plot"></div>
+</div>
+<div class="trace" style="--line:#376ac6">
+<div><b>V (°/s)</b><small>Velocity</small><strong id="plot-speed">—</strong></div><div class="plot"></div>
+</div>
+<div class="trace" style="--line:#7351ae">
+<div><b>A (°/s²)</b><small>Acceleration</small><strong id="plot-accel">—</strong><span class="sigma" id="sigma-accel"></span></div><div class="plot"></div>
+</div>
+<div class="trace axis" style="--line:#a43580">
+<div><b>A err (°/s²)</b><small>Ramp − actual</small><strong id="plot-accel-error">—</strong><span class="sigma" id="sigma-accel-error"></span></div><div class="plot"></div>
+</div>
+<div class="group"><b>Motor current</b><span class="avg-note" id="current-average"></span><small><span class="dash">Target</span> · Solid line shows measured q</small></div>
+<div class="trace" style="--line:#b6590f">
+<div><b>Iq (mA)</b><strong id="plot-q">—</strong><span class="sigma" id="sigma-q"></span><small>Target <bdi id="plot-target">—</bdi><span class="sigma" id="sigma-target"></span></small></div><div class="plot"></div>
+</div>
+<div class="trace axis" style="--line:#bd344c">
+<div><b>q err (mA)</b><strong id="plot-error">—</strong><span class="sigma" id="sigma-error"></span><small class="dash">±<bdi id="plot-limit">—</bdi> tol.</small></div><div class="plot"></div>
+</div>
+</div>
+<div class="row" id="inspect"><small id="cursor-time">Hover or drag to inspect</small><button id="freeze" disabled aria-pressed="false">Freeze plot</button></div>
+<small id="chart-key">Filtered values show mean ± one standard deviation. Shading follows the solid line. A uses consecutive velocity samples at 50 Hz. A err estimates commanded minus measured acceleration in velocity mode. q err is target minus measured current. It does not measure external force. Averages can hide peaks. Trip readings stay raw.</small>
+<details id="power">
+<summary><span id="power-label">Est. DC input</span><strong id="supply-current">—</strong><strong id="supply-power">—</strong></summary>
+<label>Measured idle draw · mA (≥ 0)<input type="number" id="idle-ma" min="0" step="any" placeholder="Optional"></label>
+<small id="power-method">Connect to check power telemetry.</small>
+<small>Enter the supply current with only the XDrive connected and gates off to include idle draw. Negative values indicate estimated energy return. Switching and conduction losses are unmeasured. Use a supply meter to verify.</small>
+</details>

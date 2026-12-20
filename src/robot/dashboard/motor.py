@@ -86,7 +86,8 @@ def connect():
 class Motor:
     """A browser must echo a recent device tick. Polling never feeds the watchdog."""
 
-    def __init__(self):
+    def __init__(self, log=None):
+        self.log = log
         self.lock = threading.Condition()
         self.port = None
         self.token = None
@@ -110,7 +111,11 @@ class Motor:
                     and self.samples[-1].state in ("drive", "offsets", "test")
                 ):
                     port.write(b"STOP\n")
+                    if self.log:
+                        self.log.stop("Disconnect")
             finally:
+                if self.log:
+                    self.log.finish()
                 port.close()
 
     def close(self, token=None):
@@ -143,6 +148,8 @@ class Motor:
                         batch.append(asdict(sample))
                     previous = self.samples[-1]
                     event = {"samples": batch[::-1], "notice": self.notice}
+                    if self.log:
+                        event["logWarning"] = self.log.warning
                     if self.trace is not None and self.trace is not sent_trace:
                         sent_trace = self.trace
                         event["trace"] = sent_trace
@@ -151,9 +158,12 @@ class Motor:
             if "error" in event:
                 return
 
-    def _write(self, command):
+    def _write(self, command, source="Hold delayed"):
         packet = (command + "\n").encode("ascii")
         require(self.port.write(packet) == len(packet), "Incomplete USB command")
+
+        if command == "STOP" and self.log:
+            self.log.stop(source)
 
     def _supervise(self, sample):
         if self.run is None or sample.run != self.run:
@@ -243,6 +253,8 @@ class Motor:
                     ):
                         self.trace = None
                     self._supervise(sample)
+                    if self.log:
+                        self.log.report(sample)
                     self.samples.append(sample)
                     self.received = now
                     self.lock.notify_all()
@@ -287,7 +299,11 @@ class Motor:
                 if action != "poll":
                     command = self._command(action, data)
                     if command:
-                        self._write(command)
+                        self._write(
+                            command, "Dashboard" if action == "stop" else "Hold delayed"
+                        )
+                        if action == "start" and self.log:
+                            self.log.start(self.samples[-1], data["settings"])
             except (OSError, ValueError) as exc:
                 self._close(str(exc) or "Motor session stopped")
                 raise

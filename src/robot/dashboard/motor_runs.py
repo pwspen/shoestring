@@ -1,0 +1,185 @@
+"""Bounded history of dashboard RUN commands, separate from the USB loop."""
+
+import json
+import queue
+import sqlite3
+import threading
+import time
+from contextlib import closing
+from dataclasses import asdict
+from pathlib import Path
+from uuid import uuid4
+
+DATABASE = Path("motor-control/runs.sqlite3")
+MAX_RUNS = 50
+MAX_SAMPLES = 30_000
+
+
+class RunLog:
+    """One producer under the motor lock. Never wait for storage or a free slot."""
+
+    def __init__(self, path):
+        self.path = path
+        self.pending = queue.Queue(maxsize=512)
+        self.current = None
+        self.warning = ""
+        self.worker = threading.Thread(target=self._writer, daemon=True)
+        self.worker.start()
+
+    def start(self, sample, settings):
+        self.finish("Incomplete")
+        self.origin = time.monotonic()
+        self.current = {
+            "id": uuid4().hex,
+            "started": time.time(),
+            "run": sample.tick,
+            "version": sample.version,
+            "settings": settings.copy(),
+            "outcome": "Incomplete",
+            "stop": None,
+            "count": 0,
+            "gaps": False,
+        }
+        self.previous = sample.tick
+        self._send()
+
+    def stop(self, reason):
+        if self.current and not self.current["stop"]:
+            self.current["stop"] = {
+                "reason": reason,
+                "elapsed": time.monotonic() - self.origin,
+            }
+            self._send()
+
+    def report(self, sample):
+        run = self.current
+        if not run:
+            return
+        if sample.run != run["run"]:
+            # An idle report from before the command can still be in flight.
+            if run["count"] or sample.state == "fault":
+                self.finish("Incomplete")
+            return
+        if (sample.tick - self.previous) % 2**32 > 600:
+            run["gaps"] = True
+        self.previous = sample.tick
+        run["count"] += 1
+        if run["count"] > MAX_SAMPLES:
+            run["gaps"] = True
+        if sample.state == "fault":
+            run["outcome"] = f"Fault · {sample.fault}"
+        elif sample.state == "idle":
+            run["outcome"] = "Idle" if sample.gate_off else "Idle · gate unconfirmed"
+        self._send(sample)
+        if sample.state in ("idle", "fault"):
+            self.current = None
+
+    def finish(self, outcome="Disconnected"):
+        if self.current:
+            self.current["outcome"] = outcome
+            self._send()
+            self.current = None
+
+    def _send(self, sample=None):
+        try:
+            self.pending.put_nowait(
+                (self.current.copy(), time.monotonic() - self.origin, sample)
+            )
+        except queue.Full:
+            self.current["gaps"] = True
+            self.warning = "Run log queue full. Some data was lost."
+
+    def close(self):
+        # Only at server shutdown, after USB has been closed.
+        try:
+            self.pending.put(None, timeout=1)
+            self.worker.join(timeout=2)
+        except queue.Full:
+            pass
+
+    def _writer(self):
+        db = None
+        try:
+            while (item := self.pending.get()) is not None:
+                try:
+                    if db is None:
+                        self.path.parent.mkdir(exist_ok=True)
+                        db = sqlite3.connect(self.path)
+                        db.executescript("""
+                            PRAGMA journal_mode=WAL;
+                            PRAGMA synchronous=NORMAL;
+                            PRAGMA foreign_keys=ON;
+                            CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, summary TEXT);
+                            CREATE TABLE IF NOT EXISTS samples (
+                                id TEXT REFERENCES runs ON DELETE CASCADE,
+                                seq INTEGER, report TEXT, PRIMARY KEY(id, seq)
+                            );
+                        """)
+                    with db:
+                        self._store(db, *item)
+                except (OSError, sqlite3.Error):
+                    self.warning = "Cannot save run data. Check server storage."
+                    if db:
+                        db.close()
+                        db = None
+                finally:
+                    self.pending.task_done()
+        finally:
+            if db:
+                db.close()
+
+    @staticmethod
+    def _store(db, run, elapsed, sample):
+        key = run["id"]
+        db.execute(
+            "INSERT INTO runs VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET summary=excluded.summary",
+            (key, json.dumps(run)),
+        )
+        if sample:
+            db.execute(
+                "INSERT INTO samples VALUES (?, ?, ?)",
+                (
+                    key,
+                    run["count"],
+                    json.dumps(dict(elapsed=elapsed, **asdict(sample))),
+                ),
+            )
+            if run["count"] > MAX_SAMPLES:
+                db.execute(
+                    "DELETE FROM samples WHERE id=? AND seq<=?",
+                    (key, run["count"] - MAX_SAMPLES),
+                )
+        if not sample or run["count"] == 1:
+            db.execute(
+                "DELETE FROM runs WHERE rowid IN (SELECT rowid FROM runs ORDER BY rowid DESC LIMIT -1 OFFSET ?)",
+                (MAX_RUNS,),
+            )
+
+    def read(self, key=None):
+        """Snapshot from a separate HTTP thread. No motor lock or session."""
+        rows = []
+        if self.path.exists():
+            with closing(sqlite3.connect(self.path)) as db:
+                db.execute("BEGIN")
+                query = "SELECT summary FROM runs"
+                if key is None:
+                    records = db.execute(query + " ORDER BY rowid DESC")
+                else:
+                    records = db.execute(query + " WHERE id=?", (key,))
+                for (raw,) in records:
+                    run = json.loads(raw)
+                    active = self.current
+                    if active and active["id"] == run["id"]:
+                        run["outcome"] = "Recording"
+                    if key is not None:
+                        run["samples"] = [
+                            json.loads(s)
+                            for (s,) in db.execute(
+                                "SELECT report FROM samples WHERE id=? ORDER BY seq",
+                                (key,),
+                            )
+                        ]
+                        if len(run["samples"]) != run["count"]:
+                            run["gaps"] = True
+                    rows.append(run)
+        return {"runs": rows, "warning": self.warning}

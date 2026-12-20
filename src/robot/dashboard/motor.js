@@ -688,6 +688,7 @@ el("connect").onclick = async () => {
 					plot.reset();
 				} else {
 					samples.push(...data.samples);
+					if (data.logWarning) el("log-warning").textContent = data.logWarning;
 					notice ||= data.notice;
 					capture = data.trace ?? capture;
 				}

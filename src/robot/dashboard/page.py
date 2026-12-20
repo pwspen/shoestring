@@ -12,8 +12,10 @@ frames while the page is open and `/depth/settings` changes the depth unit.
 """
 
 import gzip
+import io
 import json
 import shutil
+import sqlite3
 import threading
 import time
 import urllib.error
@@ -32,6 +34,7 @@ from robot.dashboard import (
     angle,
     bom,
     motor,
+    motor_runs,
     motor_settings,
     web_viewer,
 )
@@ -63,6 +66,14 @@ class Tool:
     render: Callable[[], bytes]
 
 
+def motor_page(name: str) -> bytes:
+    return (
+        (HERE / name)
+        .read_bytes()
+        .replace(b"<!-- plots -->", (HERE / "motor-chart.html").read_bytes())
+    )
+
+
 TOOLS = {
     DASHBOARD_PATH: Tool(
         "Live dashboard",
@@ -92,7 +103,7 @@ TOOLS = {
         "Motor control",
         "Tune SimpleFOC and run supervised current, velocity and position tests.",
         "angle",
-        lambda: (HERE / "motor.html").read_bytes(),
+        lambda: motor_page("motor.html"),
     ),
     "/angle": Tool(
         "Motor angle",
@@ -133,7 +144,8 @@ class Page:
         `depth` is the camera feed, opened while someone watches `/depth`."""
         self.live = live
         self.api = api
-        self.motor = motor.Motor()
+        self.runs = motor_runs.RunLog(motor_runs.DATABASE)
+        self.motor = motor.Motor(self.runs)
         self.depth = depth or a010.Feed()
         self.viewer = viewer()
         self.compressed = {
@@ -154,6 +166,7 @@ class Page:
         self.server.shutdown()
         self.server.server_close()
         self.motor.close()
+        self.runs.close()
         self.depth.stop()
 
     def _handler(self) -> type[BaseHTTPRequestHandler]:
@@ -173,6 +186,7 @@ class Page:
                     "/motor.js",
                     "/motor-settings.js",
                     "/motor-chart.js",
+                    "/motor-history.js",
                     "/motor-trace.js",
                 ):
                     self._send((HERE / url.path[1:]).read_bytes(), TYPES[".js"])
@@ -184,6 +198,23 @@ class Page:
                         self._send(body, TYPES[".js"], compressed=True)
                     else:
                         self._send(gzip.decompress(body), TYPES[".js"])
+                elif url.path == "/motor-chart.css":
+                    self._send((HERE / "motor-chart.css").read_bytes(), "text/css")
+                elif url.path == "/motor/history":
+                    self._send(
+                        motor_page("motor-history.html"), "text/html; charset=utf-8"
+                    )
+                elif url.path == "/motor/runs":
+                    key = parse_qs(url.query).get("id", [None])[0]
+                    try:
+                        # Incremental encoding lets the USB thread run even
+                        # when reviewing tens of thousands of samples.
+                        body = io.StringIO()
+                        json.dump(page.runs.read(key), body)
+                    except (ValueError, OSError, sqlite3.Error):
+                        self._json({"error": "Cannot read run logs"}, 500)
+                    else:
+                        self._send(body.getvalue().encode(), "application/json")
                 elif url.path == "/motor/settings":
                     try:
                         self._json(motor_settings.load())
@@ -413,7 +444,7 @@ class Page:
                 self.send_header("Content-Type", content_type)
                 if compressed:
                     self.send_header("Content-Encoding", "gzip")
-                if urlsplit(self.path).path == "/motor":
+                if urlsplit(self.path).path in ("/motor", "/motor/history"):
                     self.send_header(
                         "Content-Security-Policy",
                         "frame-ancestors 'none'; script-src 'self'; connect-src 'self'",

@@ -191,6 +191,37 @@ Neither simulation nor the disabled check verifies response under load.
   latches **PIN**. The independent current, voltage, feedback, timing,
   speed and command supervision checks still apply.
 
+## Saved runs
+
+**Recent runs** opens a read-only page at `/motor/history`. Anyone with
+site access can review and download logs without connecting to USB.
+Refresh to get a new snapshot. The server records each dashboard RUN
+after it writes the command, including runs released during offset
+measurement. Checks, idle monitoring and runs from other clients are
+excluded. A new run is independent even if a reset reuses a device tick.
+
+Select a run and move **Window end** to review earlier reports. The
+window starts out at the last sample, with raw readings. Hover or use
+the arrow keys on a plot to inspect the selected report. Plot timing
+uses device ticks, with elapsed time from the first retained sample.
+Server times for Stop and report receipt are relative to the RUN write.
+They include USB and scheduling delays. The first Stop write can come
+from the dashboard, delayed hold supervision or disconnect. The controller
+can also stop independently. A Stop write alone cannot confirm gate-off.
+
+**Download CSV** includes raw [protocol fields](../../../firmware/xdrive/protocol.md),
+`set_` command parameters in wire units, UTC start, server `elapsed` seconds,
+Stop timing and outcome. The first matching idle or fault ends the log.
+Disconnected or incomplete logs lack a confirmed terminal report. A
+50 Hz run log cannot reconstruct the final 40 control cycles of DECAY.
+
+The server keeps the latest 50 runs and the last 30,000 reports per run
+(about ten minutes) in `motor-control/runs.sqlite3`. Download important
+runs before they expire. Partial history marks omissions or device gaps
+over 30 ms. A bounded queue feeds a background writer. Overload and
+storage errors show a warning and may lose entire runs. Abrupt shutdown
+can lose queued reports and leave an incomplete log.
+
 ## Diagnosing a stop
 
 The [SERVO4 protection audit](servo4-protections.md) covers all fault labels,

@@ -29,6 +29,9 @@ class PageTest(unittest.TestCase):
         self.serial = FakeSerial()
         self.addCleanup(setattr, a010, "COMMAND_PAUSE", a010.COMMAND_PAUSE)
         a010.COMMAND_PAUSE = 0
+        db = patch("robot.dashboard.motor_runs.DATABASE", self.viewer / "runs.sqlite3")
+        db.start()
+        self.addCleanup(db.stop)
         self.page = Page(
             "127.0.0.1",
             0,
@@ -246,6 +249,18 @@ class PageTest(unittest.TestCase):
         self.assertNotIn(b"password", self.get("motor"))
         self.assertNotIn(b"navigator.serial", self.get("motor.js"))
 
+    def test_history_is_read_only_and_independent_of_usb(self):
+        with patch.object(self.page.motor, "request") as usb:
+            self.assertIn(b"/motor/history", self.get("motor"))
+            html = self.get("motor/history")
+            self.assertNotIn(b"Hold to run", html)
+            self.assertNotIn(b"/motor.js", html)
+            self.assertIn(b"Download CSV", html)
+            self.assertIn(b"motorChart", self.get("motor-history.js"))
+            self.assertIn(b".trace", self.get("motor-chart.css"))
+            self.assertEqual(json.loads(self.get("motor/runs"))["runs"], [])
+            usb.assert_not_called()
+
     def test_motor_stream_and_commands_share_the_paired_usb_session(self):
         reports = queue.Queue()
         reports.put(b"XDRIVE DFU1 GATE_OFF servo\n")
@@ -292,11 +307,24 @@ class PageTest(unittest.TestCase):
                 port.write.assert_called_with(b"KEEP 30400 30000\n")
             with send("stop", seq=3, token=token):
                 port.write.assert_called_with(b"STOP\n")
-            reports.put(REPORT.replace(b"30000", b"30800"))
+            reports.put(b"SERVO2 30800 0 1 1 1616 0 0 0 0 0 1564 3300 30000 0 OK\r\n")
             self.assertEqual(event()["samples"][-1]["state"], "idle")
             with send("disconnect", seq=4, token=token):
                 port.close.assert_called_once()
             self.assertEqual(event(), {"error": "Disconnected"})
+
+        self.page.runs.pending.join()
+        (summary,) = json.loads(self.get("motor/runs"))["runs"]
+        self.assertNotIn("samples", summary)
+        self.assertEqual(summary["settings"], CONFIG)
+        self.assertEqual(summary["stop"]["reason"], "Dashboard")
+        self.assertEqual(summary["outcome"], "Idle · gate unconfirmed")
+        body = self.get("motor/runs?id=" + summary["id"])
+        self.assertNotIn(token.encode(), body)
+        self.assertEqual(
+            [s["state"] for s in json.loads(body)["runs"][0]["samples"]],
+            ["offsets", "idle"],
+        )
 
     def test_angle_uses_server_usb(self):
         angle = self.get("angle")

@@ -18,3 +18,4 @@ ports.json
 # Server-local motor settings
 /motor-control/config.json
 /motor-control/.settings-*
+/motor-control/runs.sqlite3*

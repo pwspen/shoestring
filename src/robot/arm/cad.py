@@ -225,6 +225,10 @@ def assembly(arm: Arm, *, three_finger=False):
         from robot.arm import tripod
 
         bodies, hinges = tripod.assembly(arm)
+        if arm.split.enabled:
+            from robot.arm.split import wrist
+
+            bodies["forearm"].extend(wrist.cords(arm))
     else:
         bodies, hinges = parts.assembly(arm, closed=True, mounted=True)
     # The bank's patterned bodies are emitted together in script().
@@ -306,7 +310,7 @@ def _components(arm, bodies, hinges, root, floor, *, appearances=False):
             volume += solid.volume
             if solid.printed:
                 printed.append(body)
-    if arm.bank.enabled and "forearm" in bodies:
+    if arm.bank.enabled and not arm.split.enabled and "forearm" in bodies:
         bank = arm.bank_model
         commands, _ = bank.cad(_mm(origins["forearm"]))
         steps.extend(commands)

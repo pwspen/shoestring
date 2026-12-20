@@ -158,6 +158,8 @@ def pad(arm, side, lane):
     if lane:
         z = -depth if lane > 0 else 0
         back = x - f.cheek
+        if arm.split.enabled:
+            r -= arm.split.seam
         sections.append(
             Section(
                 "join",

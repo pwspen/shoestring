@@ -298,7 +298,8 @@ def fixed(arm: Arm, belt: "Belt", solids, items):
             )
         )
     total = sum(p.volume for p in pulley)
-    solids.extend(replace(p, density=d.pulley_mass / total) for p in pulley)
+    if not arm.split.enabled:
+        solids.extend(replace(p, density=d.pulley_mass / total) for p in pulley)
     # Opposed coupling halves with compliant centre, dimensions are targets.
     left = x + r.pinion_face / 2 + g.lash
     right = face - d.spline
@@ -322,6 +323,11 @@ def fixed(arm: Arm, belt: "Belt", solids, items):
                 arm.materials[material].density,
             )
         )
+    if arm.split.enabled:
+        from robot.arm.split import drive
+
+        solids.extend(drive.fixed(arm, belt))
+        return
     # Outward normals of the two external tangents in the transverse plane.
     u, v = y / belt.centres, (z - h) / belt.centres
     sine = (belt.large - belt.small) / belt.centres
@@ -430,8 +436,15 @@ def rotor(arm: Arm, belt: "Belt", solids, items):
     x = g.belt_x
     bore, outer, w = d.bush
     ring("liner", x, outer / 2, bore / 2, w, "urethane")
-    teeth = pulley(arm, belt)
-    solids.append(profile("driven", Placed(teeth, "YZ", x - w / 2), "petg", plastic))
+    if arm.split.enabled:
+        from robot.arm.split import drive
+
+        solids.append(drive.driven(arm, belt))
+    else:
+        teeth = pulley(arm, belt)
+        solids.append(
+            profile("driven", Placed(teeth, "YZ", x - w / 2), "petg", plastic)
+        )
     ring("thrust", x + (w + t) / 2 + g.lash, od / 2, tube, t)
     flange = x - w / 2 - g.plate
     ring("flange", flange + g.plate / 2, g.flange_radius, bore / 2, g.plate)

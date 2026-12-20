@@ -92,9 +92,59 @@ def cushions(arm: Arm) -> tuple[Stop, ...]:
             s.stiffness,
             s.damping,
         )
+        if arm.split.enabled and len(out) == 2:
+            split = arm.split
+            a, w, _ = split.open_face
+            b, v, _ = split.closed_face
+            stroke = s.pad * s.compression
+            stop = Landings(
+                a - w / 2,
+                a,
+                stroke,
+                stop.low,
+                stop.high,
+                s.stiffness,
+                s.damping,
+                b,
+                b - v / 2,
+                split.command,
+            )
+            if (
+                math.degrees(math.asin(stroke / stop.inner)) >= stop.commands[0] - lo
+                or math.degrees(math.asin(stroke / stop.closed_inner))
+                >= hi - stop.commands[1]
+            ):
+                raise SpecError("bumper encroaches on commanded fold")
         if stop.commands[0] >= stop.commands[1]:
             raise SpecError("no free travel between stops")
         out.append(stop)
     if out[1].commands[0] - out[2].commands[0] < out[3].commands[0]:
         raise SpecError("elbow and crank stops conflict at minimum lift")
     return tuple(out)
+
+
+@dataclass(frozen=True)
+class Landings(Stop):
+    """Independent contact levers on the two ends of the split elbow."""
+
+    closed_radius: float
+    closed_inner: float
+    targets: tuple[float, float]
+
+    @property
+    def commands(self):
+        return self.targets
+
+    def torque(self, q, speed):
+        if q < (self.low + self.high) / 2:
+            return super().torque(q, speed)
+        closed = Stop(
+            self.closed_inner,
+            self.closed_radius,
+            self.stroke,
+            self.low,
+            self.high,
+            self.stiffness,
+            self.damping,
+        )
+        return closed.torque(q, speed)

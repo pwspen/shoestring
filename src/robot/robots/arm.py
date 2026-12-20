@@ -9,6 +9,7 @@ No live driver yet; its motors' CAN and serial buses aren't built.
 # pyright: reportOptionalMemberAccess=false, reportAttributeAccessIssue=false
 
 import math
+import os
 from functools import cache, lru_cache
 from typing import Any
 
@@ -44,7 +45,7 @@ from robot.robots.damping import (
 from robot.robots.robot import Actuator, Extra, Fingertips, Joint, Play, Robot
 from robot.sim import KP, SimBus
 
-ARM = spec.load()
+ARM = spec.load(split=os.getenv("ROBOT_SPLIT") == "1")
 CUSHIONS = stops.cushions(ARM)
 
 
@@ -80,7 +81,7 @@ def trim_rates(goal: dict[str, float]) -> dict[str, float]:
         "wrist_deviation": math.degrees(speed / max(abs(wrist_map(pitch, side)[:, 1]))),
     }
     q = np.radians([goal[name + ".pos"] for name in grasp.PORTS])
-    compliance = tripod.compliance()
+    compliance = tripod.compliance(ARM)
     # Differentiate the same drum command the hand servos follow.
     for name, delta in zip(grasp.PORTS, np.eye(3) * 1e-5, strict=True):
         travel = HAND.command(*(q + delta), compliance) - HAND.command(
@@ -149,7 +150,7 @@ def joints(arm: spec.Arm) -> tuple[Joint, ...]:
             servo.peak,
             servo.continuous,
             servo.speed,
-            stiffness=radius**2 / tripod.compliance(),
+            stiffness=radius**2 / tripod.compliance(arm),
             plot_load=False,
         )
         bounds = (0, arm.fingers.splay) if name == "splay" else arm.fingers.curl_range
@@ -167,7 +168,7 @@ def model(
 
 
 def limit_targets(goal: dict[str, float]) -> dict[str, float]:
-    """Stop before the old claw's deep-fold guide and respect the crank stop."""
+    """Apply the arm-specific guide and absolute forearm stop."""
     limited = goal.copy()
     for joint in ROBOT.joints:
         key = joint.name + ".pos"
@@ -180,15 +181,34 @@ def limit_targets(goal: dict[str, float]) -> dict[str, float]:
         clipped = tripod.project(ARM.tripod, *angles)
         if angles != clipped:
             limited.update(zip(keys, map(math.degrees, clipped), strict=True))
+    if ARM.split.enabled:
+        from robot.arm.split.layout import guide
+
+        fold, weight = guide(
+            ARM, limited["shoulder_lift.pos"], limited["elbow_flex.pos"]
+        )
+        limited["elbow_flex.pos"] = fold
+        if weight:
+            for key, target in (
+                ("forearm_roll", 0),
+                ("wrist_deviation", 0),
+                ("wrist_flex", ARM.split.pitch),
+                ("thumb", 0),
+                ("pair", 0),
+                ("splay", 0),
+            ):
+                name = key + ".pos"
+                limited[name] = (1 - weight) * limited.get(name, 0) + weight * target
+    else:
+        limited["elbow_flex.pos"] = min(
+            limited["elbow_flex.pos"],
+            ARM.stops.hand_guide[0],
+            limited["shoulder_lift.pos"] - CUSHIONS[3].commands[0],
+        )
     if limited.get("splay.pos", 0) < ARM.fingers.splay:
         for key in ("thumb.pos", "pair.pos"):
             if key in limited:
                 limited[key] = max(0, limited[key])
-    limited["elbow_flex.pos"] = min(
-        limited["elbow_flex.pos"],
-        ARM.stops.hand_guide[0],
-        limited["shoulder_lift.pos"] - CUSHIONS[3].commands[0],
-    )
     return limited
 
 
@@ -220,6 +240,16 @@ class ArmSim(SimBus):
         self.zone_legend = None
         self._zone_selection = ("materials", "Extended")
         options.setdefault("solver", robot.solver)
+        if ARM.split.enabled and options.get("targets") is None:
+
+            def folding(t):
+                out = {j.name + ".pos": 0.0 for j in robot.joints}
+                lo, hi = ARM.split.command
+                out["shoulder_lift.pos"] = ARM.split.lift
+                out["elbow_flex.pos"] = lo + (hi - lo) * (1 - math.cos(t * 0.25)) / 2
+                return out
+
+            options["targets"] = folding
         super().__init__(robot, **options)
         if self.viewer:
             from robot.robots.cable_view import CableView
@@ -364,7 +394,7 @@ class ArmSim(SimBus):
                     opening = math.radians(f.release_open)
                     thumb, pair = max(opening, thumb), max(opening, pair)
                     splay = self.drive.spread
-        return self.drive.command(thumb, pair, splay, tripod.compliance())
+        return self.drive.command(thumb, pair, splay, tripod.compliance(self.arm))
 
     def _motors(self, dt, state=None):
         """Hand servos wind cable against the idler. A slack line cannot push."""
@@ -383,12 +413,14 @@ class ArmSim(SimBus):
         step = servo.speed * self.radii * dt
         self.drum += np.clip(self._drum_command(hand) - self.drum, -step, step)
         self.pulls = np.clip(
-            (self.drum - travel) / tripod.compliance(), 0, servo.continuous / self.radii
+            (self.drum - travel) / tripod.compliance(ARM),
+            0,
+            servo.continuous / self.radii,
         )
-        self.drum = np.minimum(self.drum, travel + self.pulls * tripod.compliance())
+        self.drum = np.minimum(self.drum, travel + self.pulls * tripod.compliance(ARM))
         self.horn[self.ports] = self.drum / self.radii
         motors[self.ports] = self.pulls * self.radii
-        self.deflection[self.ports] = self.pulls * tripod.compliance() / self.radii
+        self.deflection[self.ports] = self.pulls * tripod.compliance(ARM) / self.radii
         return motors
 
     def _motor_speeds(self, qd: np.ndarray) -> np.ndarray:
@@ -470,12 +502,21 @@ class ArmSim(SimBus):
             for name, v in zip(tripod.CHANNELS[::2], forces, strict=True)
         }
         closing = self.drive.bias(travel) * np.exp(t.friction * housing.wrap)
+        if self.arm.split.enabled:
+            s = self.arm.split
+            loads = np.empty(6)
+            loads[::2] = forces
+            loads[1::2] = closing[tripod.FINGER_ORDER]
+            for key, tension in zip(tripod.CHANNELS, loads, strict=True):
+                values["slide_mm/" + key] = float(
+                    np.clip(tension / s.spring - s.preload, 0, s.travel) * 1000
+                )
         # Spool estimate relative to the open, neutral hand at nominal
         # pretension, including idler travel. No payload or cord stretch.
         drum = line.copy()
-        drum[::2] += tripod.compliance() * (forces - t.pretension)
+        drum[::2] += tripod.compliance(ARM) * (forces - t.pretension)
         drum[1::2] += (
-            tripod.compliance()
+            tripod.compliance(ARM)
             * ((closing - self.drive.bias(np.zeros(3)))[tripod.FINGER_ORDER])
         )
         for name, value in zip(tripod.CHANNELS, drum, strict=True):

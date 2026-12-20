@@ -1060,6 +1060,11 @@ class Belt:
 
 def roll_belt(arm: Arm) -> Belt:
     """External common tangents, including the unequal pulley wraps."""
+    if arm.split.enabled:
+        s = arm.split
+        return Belt(
+            s.pinion, 2 * s.pinion, s.centres, 2 * math.acos(s.pinion / s.centres)
+        )
     stock = cat.load().roll
     pitch, _, length = stock.belt
     joint = arm.joints[arm.index["forearm_roll"]]
@@ -3195,6 +3200,11 @@ def capstan_drum(arm: Arm, side: int):
         replace(part, disc=0, outline=outline, arc_centres=centres)
         for part in (fixed, adjustable)
     )
+    if side < 0 and arm.split.enabled:
+        from robot.arm.split.drive import outlets, sector
+
+        a, b = outlets(arm)
+        fixed, adjustable = sector(fixed, a, c.window), sector(adjustable, b, c.window)
     hub = _module_sheet(arm, "drum_hub", c.rim, c.hub_diameter, (bore, *holes))
     if (
         not math.isclose(t * 3, 2 * c.track)
@@ -3258,6 +3268,11 @@ def capstan_drum(arm: Arm, side: int):
             )
         cell = stock.capstan
         at = (0, side * (c.plane + track), -c.window_radius)
+        if side < 0 and arm.split.enabled:
+            from robot.arm.split.drive import rotate
+
+            x, z = rotate((0, -c.window_radius), outlets(arm)[i] + 90)
+            at = (x, at[1], z)
         yield with_mass(
             Solid(f"termination{i}", "box", cell.cell, at, "x", "steel", 0),
             cell.cell_mass,
@@ -3267,7 +3282,11 @@ def capstan_drum(arm: Arm, side: int):
             "tensioner",
             "box",
             cell.n20,
-            (0, side * c.plane, c.window_radius),
+            (
+                0,
+                side * c.plane,
+                -c.window_radius if side < 0 and arm.split.enabled else c.window_radius,
+            ),
             "x",
             "motor",
             0,
@@ -3278,7 +3297,11 @@ def capstan_drum(arm: Arm, side: int):
         "tension_screw",
         "cylinder",
         (stock.bolts["m4"].diameter / 2, c.stroke * 2, 0),
-        (0, side * c.plane, c.screw_radius),
+        (
+            0,
+            side * c.plane,
+            -c.screw_radius if side < 0 and arm.split.enabled else c.screw_radius,
+        ),
         "x",
         "steel",
         _density(arm, "steel"),

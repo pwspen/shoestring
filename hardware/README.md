@@ -9,6 +9,7 @@ the SO-100 follower that the code in `src/robot/` currently drives.
 - [shoulder.md](shoulder.md) estimates bending and twist in the motor mount.
 - [elbow.md](elbow.md) covers the shared lift and elbow capstans, assembly and clearance checks.
 - [roll.md](roll.md) covers the metal fork, roll drive and folded reach.
+- [split.md](split.md) covers the split elbow and external tendon prototype.
 - [cut-jig.md](cut-jig.md) covers printing and calibrating the sleeve length gauges.
 - [fingers.md](fingers.md) covers the jointed split-pad tool and force estimates.
 - [tripod.md](tripod.md) covers the 45° reference, shared shaft stack and sensed fingers.

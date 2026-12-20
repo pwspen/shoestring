@@ -121,7 +121,11 @@ def solids(arm: Arm, link: Link, *, mounted: bool = False) -> list[Solid | BankP
             out[0] = replace(out[0], cross_holes=out[0].cross_holes + bores)
         elif name == "elbow_hub":
             out.extend(hubs.capstan_drum(arm, -1))
-    if name == "forearm" and arm.bank.enabled:
+    if arm.split.enabled:
+        from robot.arm.split import elbow
+
+        out = elbow.install(arm, name, out)
+    elif name == "forearm" and arm.bank.enabled:
         out.extend(arm.bank_model.components)
     return out
 
@@ -271,6 +275,9 @@ def torque_limits(arm: Arm, joint: Joint) -> tuple[float, float]:
         stop = arm.arm.series_stiffness * ratio**2 * math.radians(arm.arm.roll_stop)
         peak = min(peak * arm.arm.roll_efficiency, stop)
         continuous *= arm.arm.roll_efficiency
+        if arm.split.enabled:
+            peak = min(peak, arm.split.roll_limit)
+            continuous = min(continuous, peak)
     return continuous, peak
 
 

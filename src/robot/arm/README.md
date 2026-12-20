@@ -35,6 +35,7 @@ catalog.toml ► catalog.py ─┘  (sheet.py)       └─► model.py  Newton 
   BOM. `build` runs the script with `solidcraft-cli` and checks body count and volume (`cad_tolerance`).
 - [Structural studies](fea/README.md) compare trial sheets independently of the manufacturing BOM.
 - [bank/](bank/README.md) shares the rolling forearm's actuator geometry and inertia.
+- [split/](split/README.md) keeps the external-line prototype separate from Standard.
 - Keep the [motor bench](../../../hardware/bench.md) and [tendon rig](../../../hardware/tendon.md)
   separate from the simulated arm and its BOM.
 - The [cutting jig](../../../hardware/cut-jig.md) is separate tooling. Keep it out
@@ -45,8 +46,7 @@ catalog.toml ► catalog.py ─┘  (sheet.py)       └─► model.py  Newton 
   Keep virtual joint limits and cushions independent of the physical geometry.
 - [Elbow drive](../../../hardware/elbow.md) covers shared capstans, clearances and manufacturing limits.
 
-Rules:
-
+## Rules
 - A number that describes the arm goes in `arm.toml`, one that describes a
   part you can buy in `catalog.toml`; code never hard-codes one. Mark
   estimates in a comment there.

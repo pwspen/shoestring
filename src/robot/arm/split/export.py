@@ -1,0 +1,98 @@
+"""Inspection meshes, flat profiles and an installed mass ledger, all HOLD."""
+
+import json
+from pathlib import Path
+
+import numpy as np
+import trimesh
+
+from robot.arm import bowden, cad, mesh, routing, sheet
+from robot.arm.bank.detail import strand
+from robot.arm.split import check, wrist
+
+
+def surface(obj, hexcolor):
+    data = obj.to_mesh()
+    tri = trimesh.Trimesh(
+        vertices=data.vert_properties[:, :3], faces=data.tri_verts, process=False
+    )
+    tri.visual.face_colors = list(bytes.fromhex(hexcolor.lstrip("#"))) + [255]
+    return tri
+
+
+def write(arm, folder: Path):
+    folder.mkdir(parents=True, exist_ok=True)
+    for sub in ("prints", "sheet"):
+        (folder / sub).mkdir(exist_ok=True)
+    bodies, hinges = cad.assembly(arm, three_finger=True)
+    # Portable in-app script without machine paths or material library writes.
+    preview = cad._components(arm, bodies, hinges, cad.BASE, [], appearances=True)
+    (folder / "assembly.json").write_text(
+        json.dumps({"commands": preview["commands"]}) + "\n"
+    )
+    print("Portable assembly target", preview["expect"])
+    ledger = [
+        "# Split arm · HOLD",
+        "",
+        "One row per installed CAD body. Screw groups, sensors and bought assemblies can be mass envelopes. No order quantities.",
+        "",
+        "| Link | Part | Material | g |",
+        "|---|---|---|---:|",
+    ]
+    assembly = trimesh.Scene()
+    prints = {}
+    for link, group in bodies.items():
+        for part in group:
+            name = f"{link}.{part.name}"
+            if part.sheet and (
+                part.sheet.sheet.stock
+                or part.sheet.sheet.name.startswith(("split_", "landing_"))
+            ):
+                profile = part.sheet.sheet
+                (folder / "sheet" / f"HOLD_{profile.name}.dxf").write_text(
+                    sheet.dxf(profile)
+                )
+            ledger.append(
+                f"| {link} | {part.name} | {part.material} | {part.mass * 1000:.2f} |"
+            )
+            if part.name.startswith("external_"):
+                continue
+            body = surface(mesh._solid(part), arm.materials[part.material].color)
+            if part.printed:
+                prints[name] = body
+            assembly.add_geometry(
+                body, node_name=name, geom_name=name, parent_node_name=link
+            )
+    for name, body in prints.items():
+        body.copy().apply_scale(1000).export(folder / "prints" / f"HOLD_{name}.stl")
+    (folder / "bom.md").write_text("\n".join(ledger) + "\n")
+    for name, lift, fold, pitch in (
+        ("extended", 0, 0, 0),
+        ("folded", arm.split.lift, arm.split.command[1], arm.split.pitch),
+    ):
+        scene = assembly.copy()
+        for link, (pos, rot) in check.frames(arm, hinges, lift, fold, pitch).items():
+            mat = np.eye(4)
+            mat[:3, :3] = rot.as_matrix()
+            mat[:3, 3] = pos
+            scene.graph.update(frame_to=link, matrix=mat)
+        p = np.radians(pitch)
+        loops = bowden.loop(arm, p, 0, jointed=True).paths()
+        paths = [*wrist.feeds(arm), *routing.wrist_lines(arm, p, 0), *loops]
+        for i, path in enumerate(paths):
+            cord = i < len(paths) - len(loops)
+            radius = (arm.tendon.line if cord else arm.tripod.housing_od) / 2
+            path = path[
+                np.r_[True, np.linalg.norm(np.diff(path, axis=0), axis=1) > 1e-9]
+            ]
+            m = strand(path + [arm.links["forearm"].length, 0, 0], radius)
+            scene.add_geometry(
+                surface(m, "#eab545" if cord else "#9567cb"),
+                node_name=f"route{i}",
+                parent_node_name="forearm",
+            )
+        # glTF is Y up. Assembly coordinates stay in metres.
+        scene.apply_transform(
+            trimesh.transformations.rotation_matrix(-np.pi / 2, [1, 0, 0])
+        )
+        scene.export(folder / f"{name}.glb")

@@ -83,7 +83,7 @@ def plate(arm, fore, palm, eyes, mount_holes):
         (notch, bottom_z - h),
         (notch, bottom_z + h),
         (root, ledge),
-        left,
+        (left[0], ledge) if arm.split.enabled else left,
         right,
         (y, -edge),
         (y, edge),

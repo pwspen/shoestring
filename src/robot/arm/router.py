@@ -225,6 +225,12 @@ def guide(arm, base, eye, i, r, n, pair):
 def cartridge(arm, eyes, ports):
     from robot.arm import cardan
 
+    if arm.split.enabled:
+        from robot.arm.split import wrist
+
+        yield from wrist.cartridge(arm)
+        return
+
     t = arm.tripod
     x = arm.links["forearm"].length - t.guide - t.fan
     base = x * X

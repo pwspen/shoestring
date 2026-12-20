@@ -1,0 +1,384 @@
+"""Locked-joint comparison, cable margins and sampled installed clearance."""
+
+import math
+from itertools import combinations
+
+import numpy as np
+from scipy.spatial.transform import Rotation
+
+from robot.arm import (
+    bowden,
+    capstan,
+    grasp,
+    hubs,
+    mesh,
+    parts,
+    routing,
+    tripod,
+    wide_wrist,
+)
+from robot.arm.bank.detail import strand
+from robot.arm.split import bank, layout, wrist
+
+
+def frames(arm, hinges, lift=0, fold=0, pitch=0, side=0, roll=0):
+    """SI closed pinch, degrees at the arm axes."""
+    values = dict(zip(grasp.AXES, grasp.Drive(arm).pose(0, 0, 0), strict=True))
+    values.update(
+        zip(
+            (
+                "shoulder_lift",
+                "elbow_flex",
+                "wrist_flex",
+                "wrist_deviation",
+                "forearm_roll",
+            ),
+            np.radians([lift, fold, pitch, side, roll]),
+            strict=True,
+        )
+    )
+    result = {parts.WORLD: (np.zeros(3), Rotation.identity())}
+    for h in hinges:
+        at, r = result[h.parent]
+        result[h.child] = (
+            at + r.apply(h.at),
+            r * Rotation.from_rotvec(values.get(h.name, 0) * np.array(h.axis)),
+        )
+    return result
+
+
+def measures(arm, lift=18, fold=18, pitch=0):
+    bodies, hinges = tripod.assembly(arm)
+    pose = frames(arm, hinges, lift, fold, pitch)
+    distal = False
+    roll = False
+    total = np.zeros(3)
+    moment = np.zeros((3, 3))
+    inertia = np.zeros(3)
+    origin = np.array([pose[k][0] for k in ("upper_arm", "elbow_hub", "forearm")])
+    axes = np.array([[0, -1, 0], [0, 1, 0], pose["forearm"][1].apply(bank.X)])
+    for h in hinges[1:]:
+        distal |= h.child == "elbow_hub"
+        roll |= h.child == "forearm"
+        n = 1 + int(distal) + int(roll)
+        m, c, t = parts.mass_properties(bodies[h.child])
+        at, r = pose[h.child]
+        offset = at + r.apply(c) - origin[:n]
+        local = r.inv().apply(axes[:n])
+        total[:n] += m
+        moment[:n] += offset * m
+        inertia[:n] += (m * np.cross(axes[:n], offset) ** 2 + local * (local @ t)).sum(
+            axis=1
+        )
+    at, r = pose["thumb"]
+    lever = at + r.apply(grasp.tip(arm.fingers)) - origin
+    return {
+        "mass": total,
+        "inertia": inertia,
+        "gravity": np.abs(np.sum(np.cross(moment, [0, 0, -9.81]) * axes, axis=1)),
+        "loaded": inertia + np.sum(np.cross(axes, lever) ** 2, axis=1),
+        "roll_load": 9.81 * np.linalg.norm(np.cross(axes[2], moment[2] + lever[2])),
+    }
+
+
+def loads(arm):
+    s = arm.split
+    c = arm.capstan
+    route = list(capstan.routes(arm))[1]
+    fillet = math.asin((c.cord + c.anchor) / (c.drum - c.cord / 2 - c.anchor))
+    remaining = (
+        (route.sector - math.radians(np.ptp(s.range))) / 2
+        + math.radians(s.stagger)
+        - fillet
+        - c.stroke / c.screw_radius
+    )
+    roll = arm.joints[arm.index["forearm_roll"]]
+    rated, limit = parts.torque_limits(arm, roll)
+    reserve, half = layout.winding(arm)
+    return {
+        "Outlet remaining after fillet and full adjustment (deg)": math.degrees(
+            remaining
+        ),
+        "Elbow helix edge margin (mm)": 1000 * route.edge_margin,
+        "Roll rated output (Nm)": rated,
+        "Roll peak command (Nm)": limit,
+        "Roll slack side at limit (N)": arm.compact.pretension - half,
+        "Roll tight side at limit (N)": arm.compact.pretension + half,
+        "Pinion wrap remaining at limit (deg)": reserve,
+        "Peak estimated pinion line load (N/mm)": (arm.compact.pretension + half)
+        / (1000 * s.pinion),
+    }
+
+
+def routes(arm, steps=20):
+    """Test tension disk, both flange edges, stroke and housing curvature."""
+    t, w = arm.tripod, arm.wide_wrist
+    half, inner, outer = w.bar_span
+    walls = [
+        (-half + t.web, half - t.web),
+        (inner, outer - t.web),
+        (-outer + t.web, -inner),
+    ]
+    drive = grasp.Drive(arm)
+    floor, capacity_n = tripod.limits(arm)
+    finger_min, finger_max = math.inf, 0
+    samples = []
+    for p, d in wide_wrist.poses(w, steps):
+        path = tripod.route(arm, p, d)
+        _, capacity, bias = wide_wrist.capacity(arm, path)
+        edge = math.inf
+        for i, points in enumerate(path.paths(t.cord_bend)):
+            if path.wrap[i] > 0:
+                low, high = walls[i]
+                yy = points[-3:-1, 1]
+                edge = min(edge, min(yy) - low, high - max(yy))
+        loop = bowden.loop(arm, p, d, jointed=True)
+        # At fixed wrist tilt, spring return grows monotonically with
+        # take-up. Housing friction reverses direction on release.
+        friction = np.exp(t.friction * loop.wrap)
+        finger_min = min(finger_min, min(drive.bias(np.zeros(3)) / friction))
+        finger_max = max(finger_max, max(drive.bias(drive.stroke) * friction))
+        samples.append(
+            [
+                capacity,
+                edge - arm.tendon.line / 2,
+                min(loop.bends),
+                min(bias),
+                max(bias),
+                max(path.wrap + path.turn),
+                *path.length,
+            ]
+        )
+    r = np.array(samples)
+    return {
+        "Wrist poses": len(r),
+        "Finger release above sensing floor (N)": finger_min - floor,
+        "Finger closing below continuous limit, free hand (N)": min(capacity_n[1::2])
+        - finger_max,
+        "Finger travel remaining including carriage and seating (mm)": 1000
+        * (arm.bank.pull - max(drive.stroke) - arm.split.travel - arm.fingers.seat),
+        "Minimum torque disk (Nm)": min(r[:, 0]),
+        "Minimum sleeve edge (mm)": 1000 * min(r[:, 1]),
+        "Minimum housing bend (mm)": 1000 * min(r[:, 2]),
+        "Lowest bias (N)": min(r[:, 3]),
+        "Highest bias (N)": max(r[:, 4]),
+        "Worst wrist bend (deg)": math.degrees(max(r[:, 5])),
+        "Travel left including carriage (mm)": 1000
+        * (arm.bank.pull - max(np.ptp(r[:, 6:], axis=0)) - arm.split.travel),
+    }
+
+
+def shapes(solids):
+    return [(p.name, mesh._solid(p)) for p in solids if p.name != "hardware"]
+
+
+def transform(group, frame):
+    point, rotation = frame
+    mat = np.column_stack((rotation.as_matrix(), point))
+    return [(k, m.transform(mat)) for k, m in group]
+
+
+def gap(left, right, cap=0.005):
+    """Mesh distance in metres, capped. Broad phase before expensive mesh tests."""
+    a, b = (
+        np.array([obj.bounding_box() for _, obj in group]) for group in (left, right)
+    )
+    mask = np.maximum(a[:, None, :3] - b[None, :, 3:], b[None, :, :3] - a[:, None, 3:])
+    result = (cap, "", "")
+    for i, j in zip(*np.where((mask < cap).all(axis=2)), strict=True):
+        name, x = left[i]
+        other, y = right[j]
+        result = min(result, (x.min_gap(y, cap), name, other))
+    return result
+
+
+def clearance(arm):
+    s = arm.split
+    bodies, hinges = tripod.assembly(arm)
+    solids = {k: shapes(v) for k, v in bodies.items()}
+    neutral = frames(arm, hinges, s.lift)
+    fixed = transform(solids["upper_arm"], neutral["upper_arm"])
+    turret = transform(solids["turret"], neutral["turret"]) + shapes(
+        hubs.stationary(arm)
+    )
+    fore = solids["forearm"]
+    slides = [p for p in fore if p[0].startswith("slide")]
+    fork = solids["elbow_hub"]
+    distal = [h.child for h in hinges[4:]]
+    gaps = {}
+
+    def update(name, result):
+        gaps[name] = min(gaps.get(name, result), result)
+
+    for travel in (0, s.travel):
+        stations = [shapes(bank.station(arm, i, travel)) for i in range(arm.bank.count)]
+        for first, second in combinations(stations, 2):
+            update("Adjacent slides", gap(first, second))
+    for roll in np.linspace(*arm.joints[3].range, 39):
+        rotating = transform(
+            slides, (s.height * bank.Z, Rotation.from_euler("x", roll, degrees=True))
+        )
+        update("Bank to fork over roll", gap(rotating, fork))
+    upper_clear = [
+        item for item in fixed if not item[0].startswith(("open_", "closed_"))
+    ]
+    new_fork = [item for item in fork if item[0].startswith(("open_", "fork_roll_"))]
+    pads = {
+        side: [item for item in fixed if item[0].startswith(side + "_")]
+        for side in ("open", "closed")
+    }
+    # Check against both saddles until entering the pad compression range.
+    for angle in np.linspace(*s.range, math.ceil(np.ptp(s.range)) + 1):
+        _, guide = layout.guide(arm, s.lift, angle)
+        pose = frames(arm, hinges, s.lift, angle, s.pitch * guide)
+        moving = transform(fore, pose["forearm"])
+        hand = [p for k in distal for p in transform(solids[k], pose[k])]
+        if s.command[0] <= angle <= s.command[1]:
+            assembly = moving + transform(fork, pose["elbow_hub"])
+            for side, saddle in pads.items():
+                update(f"Command range to {side} saddle", gap(assembly, saddle))
+        update("Forearm to upper arm", gap(moving, upper_clear))
+        update(
+            "Roll drive and strike to upper arm",
+            gap(transform(new_fork, pose["elbow_hub"]), upper_clear),
+        )
+        update("Folding hand to upper arm", gap(hand, fixed))
+        update("Hand and forearm to turret", gap(hand + moving, turret))
+        for k, m in hand:
+            update("Hand above mounting plane", (m.bounding_box()[2], k, "ground"))
+    bars = [
+        p
+        for p in fore
+        if p[0].startswith(
+            ("wrist_bar", "wrist_bracket", "wrist_bridge", "wrist_flare")
+        )
+    ]
+    for p, d in wide_wrist.poses(arm.wide_wrist, 20):
+        pose = frames(arm, hinges, pitch=math.degrees(p), side=math.degrees(d))
+        point, r = pose["forearm"]
+        hand = []
+        for k in distal:
+            x, q = pose[k]
+            hand.extend(transform(solids[k], (r.inv().apply(x - point), r.inv() * q)))
+        update("Wrist guides to moving hand", gap(bars, hand))
+        loops = bowden.loop(arm, p, d, jointed=True).paths(49)
+        obstacles = [
+            obj
+            for obj in (fore + hand)
+            if obj[0].startswith(("anchor", "wrist_", "ferrule", "mount", "power"))
+        ]
+        for i, path in enumerate([*routing.wrist_lines(arm, p, d), *loops]):
+            radius = arm.tendon.line / 2 if i < 3 else arm.tripod.housing_od / 2
+            obj = strand(unique(path) + bank.X * arm.links["forearm"].length, radius)
+            ignore = (
+                f"wrist_bar{i}",
+                f"wrist_flare{i}",
+                f"wrist_socket{i - 3}",
+                f"ferrule_seat{i - 3}",
+                "wrist_cartridge",
+            )
+            update(
+                "Moving cables to wrist hardware outside seats",
+                gap(
+                    [(str(i + 1), obj)],
+                    [item for item in obstacles if item[0] not in ignore],
+                ),
+            )
+    leads = shapes(list(wrist.cords(arm)))
+    for name, m in leads:
+        if name.endswith("_0") and name not in (
+            "external_0_0",
+            "external_1_0",
+            "external_2_0",
+        ):
+            update(
+                "Exposed leads to tube and cap",
+                gap(
+                    [(name, m)],
+                    [
+                        item
+                        for item in fore
+                        if not item[0].startswith(
+                            ("slide", "wrist_flare", "ferrule_seat")
+                        )
+                    ],
+                ),
+            )
+    update(
+        "Neutral tendon to roll fork",
+        gap(transform(leads, (s.height * bank.Z, Rotation.identity())), fork),
+    )
+    return gaps
+
+
+def tracking(arm):
+    """Check entry angle, single-layer width and all moving carriage limits."""
+    feeds = wrist.feeds(arm)
+    s = arm.split
+    angle = 0
+    width = math.inf
+    for i, line in zip((0, 2, 4, 1, 5, 3), feeds, strict=True):
+        turns = (arm.bank.pull + s.travel) / (math.pi * arm.bank.pitches[i])
+        walk = turns * arm.capstan.pitch
+        width = min(width, s.winder_width - 2 * s.lip - arm.tendon.line - walk)
+        span = line[1] - line[0]
+        angle = max(
+            angle,
+            math.degrees(
+                math.atan2(np.linalg.norm(span[1:]) + walk / 2, span[0] - s.travel / 2)
+            ),
+        )
+    return {
+        "Max drum departure from axial incl walk (deg)": angle,
+        "Peak axial sensing loss from departure alone (%)": 100
+        * (1 - math.cos(math.radians(angle))),
+        "Turns to use full specified pull on smallest winder": arm.bank.pull
+        / (math.pi * min(arm.bank.pitches)),
+        "Single layer winder width remaining (mm)": width * 1000,
+        "Carriage lower stop (N)": s.preload * s.spring,
+        "Carriage upper stop (N)": (s.travel + s.preload) * s.spring,
+        "Carriage stroke at rated wrist force (mm)": 1000
+        * (tripod.limits(arm)[1][0] / s.spring - s.preload),
+    }
+
+
+def impacts(arm, inertia, speed=3):
+    stroke = arm.stops.pad * arm.stops.compression
+    energy = inertia * speed**2 / 2
+    torque = parts.torque_limits(arm, arm.joints[2])[1]
+    for side, (radius, length, width) in zip(
+        ("Open", "Closed"), (arm.split.open_face, arm.split.closed_face), strict=True
+    ):
+        turn = math.asin(stroke / radius)
+        force = (energy + torque * turn) / stroke
+        yield (
+            side,
+            math.degrees(turn),
+            energy,
+            force,
+            force / (length * (width - 2 * arm.split.backing)) / 1e6,
+        )
+
+
+def unique(path):
+    return path[np.r_[True, np.linalg.norm(np.diff(path, axis=0), axis=1) > 1e-9]]
+
+
+def cable_gaps(arm, steps=20):
+    """Minimum separation of routed sleeve and cord meshes through tilt."""
+    t = arm.tripod
+    minimum = 0.005
+    offending = ()
+    for p, d in wide_wrist.poses(arm.wide_wrist, steps):
+        arcs = routing.wrist_lines(arm, p, d)
+        housings = bowden.loop(arm, p, d, jointed=True).paths(49)
+        cables = []
+        for i, path in enumerate([*arcs, *housings]):
+            radius = arm.tendon.line / 2 if i < 3 else t.housing_od / 2
+            cables.append(strand(unique(path), radius))
+        for i, j in combinations(range(len(cables)), 2):
+            value = cables[i].min_gap(cables[j], 0.005)
+            if value < minimum:
+                minimum = value
+                offending = i, j
+    return minimum, offending

@@ -77,6 +77,9 @@ def hand_tangents(arm):
     # the two roots and the lower lead turns toward the inboard tail guide.
     centres = mid.copy()
     centres[:, 0] = (f.station, f.station, f.splay_guide)
+    if arm.split.enabled:
+        mid[2, 0] += arm.split.splay_extension
+        centres[2, 0] += arm.split.splay_extension
     centres[:, 1] = (f.offset, -f.offset, f.knuckle - f.offset)
     delta = centres - mid
     radius = np.array([f.knuckle, -f.knuckle, -t.cord_bend])

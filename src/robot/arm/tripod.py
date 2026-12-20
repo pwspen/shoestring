@@ -135,8 +135,10 @@ def wrist(arm: Arm, flex, deviation):
     return path.length, np.column_stack([(path.v * d).sum(axis=1) for d in (df, dd)])
 
 
-def compliance():
+def compliance(arm=None):
     """Drum travel per newton of line force, both moving-idler legs included."""
+    if arm and arm.split.enabled:
+        return 1 / arm.split.spring
     return 4 / catalog.load().idler_spring.rate
 
 
@@ -147,6 +149,8 @@ def limits(arm):
     rate = catalog.load().idler_spring.rate / 2
     preload, travel = guide.preload, guide.travel
     capacity = 2 * arm.motors["sts3215"].continuous / np.array(arm.bank.pitches)
+    if arm.split.enabled:
+        rate, preload, travel = arm.split.spring, arm.split.preload, arm.split.travel
     return rate * preload, np.minimum(capacity, rate * (preload + travel))
 
 

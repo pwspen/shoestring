@@ -744,7 +744,59 @@ class Capstan:
 
 
 @dataclass(frozen=True)
+class Split:
+    height: float
+    range: tuple[float, float]
+    command: tuple[float, float]
+    guide: tuple[float, float]
+    pitch: float
+    lift: float
+    stagger: float
+    stub: float
+    rear: float
+    open_face: Vec
+    closed_face: Vec
+    landing: float
+    backing: float
+    open_height: float
+    pinion: float
+    centres: float
+    lane: float
+    lip: float
+    reserve: float
+    roll_limit: float
+    spindle: float
+    pull: float
+    case_inner: float
+    winder_gap: float
+    winder_width: float
+    travel: float
+    spring: float
+    preload: float
+    spring_size: Vec
+    spring_mass: float
+    rail: float
+    rail_radius: float
+    rail_spacing: float
+    wall: float
+    collar: float
+    allowance: float
+    inlet: float
+    housing: float
+    top: Vec
+    bars: Vec
+    seam: float
+    splay_extension: float
+    throat: Vec
+    clock: float
+    bias: float
+    relief: tuple[float, float]
+    enabled: bool = False
+
+
+@dataclass(frozen=True)
 class Arm:
+    split: Split
     capstan: Capstan
     fingers: Fingers
     compact: Compact
@@ -908,10 +960,16 @@ def linkage(arm: Arm) -> Arm:
 
 
 @functools.cache
-def load(path: Path = DEFAULT, *, wide: bool = True) -> Arm:
+def load(path: Path = DEFAULT, *, wide: bool = True, split: bool = False) -> Arm:
     """Use the wide wrist for the six-line arm. Keep the 45° study reproducible."""
     with path.open("rb") as file:
         arm = _build(Arm, tomllib.load(file), path.name)
+    if split:
+        from robot.arm.split.layout import configure
+
+        if not wide:
+            raise SpecError("split requires wide wrist")
+        arm = configure(arm)
     if not wide:
         return arm
     w = arm.wide_wrist

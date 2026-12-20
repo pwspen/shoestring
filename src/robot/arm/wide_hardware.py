@@ -132,7 +132,11 @@ def supports(arm, frames):
             if i == 0
             else (min(strap_y, at[1] - pad), max(strap_y, at[1] + pad))
         )
-        top = t.brace_radius if i == 0 else at[2] + pad
+        top = (
+            (max(t.brace_radius, at[2] + pad) if arm.split.enabled else t.brace_radius)
+            if i == 0
+            else at[2] + pad
+        )
         strap = Section(
             "new",
             (rear, 0, 0),

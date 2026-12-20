@@ -666,3 +666,54 @@ bearing_pitch = 0.030
 return_discs = 6
 journal_length = 0.007
 adapter = "al6061_1_8"
+
+[split] # External-line prototype. All dimensions provisional, HOLD.
+height = 0.100
+range = [-4,181]
+command = [0,180]
+guide = [139,160]
+pitch = 50
+lift = 90
+stagger = 28 # degrees extra on each independent sector
+stub = 0.018
+rear = 0.071
+# Open crossbar and closed shoulder landing. Centre radius, axial length, transverse width.
+open_face = [0.087,0.028,0.034]
+closed_face = [0.380,0.028,0.032]
+landing = 0.058 # under roll centreline
+backing = 0.002
+open_height = 0.024
+# Roll cord and independent winding channels
+pinion = 0.016
+centres = 0.060
+lane = 0.003
+lip = 0.001
+reserve = 15 # minimum retained degrees under limited torque
+roll_limit = 2.4 # Nm output; controller limit below strand unloading
+# Sensor bank. Six radial shafts, carriage guides parallel to tube.
+spindle = 0.102
+pull = 0.125 # rated single-layer take-up before carriage
+case_inner = 0.028
+winder_gap = 0.0015
+winder_width = 0.010
+travel = 0.010
+spring = 10000 # N/m
+preload = 0.0005
+spring_size = [0.010,0.006,0.027] # OD, ID, free length
+spring_mass = 0.005
+rail = 0.003
+rail_radius = 0.041
+rail_spacing = 0.032
+wall = 0.002
+collar = 0.004
+allowance = 0.100 # wiring, harnesses, retention, sensor tails
+inlet = 0.038
+housing = 0.260
+splay_extension = 0.016 # move barrel and virtual transfer guide together
+clock = 165
+bias = 0.60
+top = [-0.048,-0.0103,0.0154]
+throat = [0.0235,0.0295,0.0295]
+bars = [0.014,0.020,0.0421]
+seam = 0.00005 # avoid a tangent boolean on the split fingertip cheek
+relief = [0.022,0.016] # wrist cap lightening circles, radius to centre and diameter

@@ -110,3 +110,12 @@ run = "uv run --frozen python -m robot.arm.encoder_mount"
 [tasks.hand]
 description = "Inspect the split-pad hand, pinch, open and fixed dowel wrap"
 run = "uv run --frozen python -m robot.arm.hand_study"
+
+[tasks.split]
+description = "Build and screen the HOLD split elbow and external-tendon arm"
+run = "uv run --frozen python -m robot.arm.split"
+
+[tasks.split-sim]
+description = "Simulate the split arm with the guided folding sweep"
+env.ROBOT_SPLIT = "1"
+run = "uv run --frozen main sim --robot arm --no-leader"

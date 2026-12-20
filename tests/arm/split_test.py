@@ -5,7 +5,7 @@ import unittest
 from dataclasses import replace
 
 from robot.arm import cad, parts, spec, stops, tripod
-from robot.arm.split import bank, check, drive, layout, wrist
+from robot.arm.split import bank, check, drive, layout, payload, wrist
 
 
 class SplitTest(unittest.TestCase):
@@ -100,6 +100,12 @@ class SplitTest(unittest.TestCase):
         for travel in (0, a.split.travel):
             stations = [check.shapes(bank.station(a, i, travel)) for i in (0, 1)]
             self.assertGreater(check.gap(*stations)[0], 0)
+
+    def test_wrist_load_limit(self):
+        poses = list(payload.limits(self.arm, 4))
+        self.assertGreater(min(kg for *_, kg in poses), 0)
+        self.assertLess(min(kg for *_, kg in poses), 1)
+        self.assertGreater(min(kg for _, _, roll, kg in poses if roll == 0), 1)
 
     def test_tradeoff(self):
         old = check.measures(spec.load())

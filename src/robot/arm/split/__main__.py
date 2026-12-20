@@ -2,17 +2,17 @@
 
 from pathlib import Path
 
-from robot.arm import cad, spec, stops
-from robot.arm.split import check, export
+from robot.arm import cad, parts, spec, stops
+from robot.arm.split import check, export, payload
 
 
-def report(arm):
+def report(arm, rows):
     base = spec.load()
     angle = stops.cushions(base)[2].commands[0]
     before, after = (check.measures(a, angle, angle) for a in (base, arm))
     yield "# Split elbow study · HOLD"
     yield ""
-    yield f"Closed pinch at {angle}° lift and fold, straight wrist. Empty, other axes locked. Gravity before assistance. Loaded uses a 1 kg point at pinch."
+    yield f"Closed pinch at {angle}° lift and fold, straight wrist. Empty, other axes locked. Gravity before assistance. Drive hold includes capstan coupling and the lift spring at its default post. Loaded uses a 1 kg point at pinch."
     yield ""
     yield "| Measure | Standard | Split | Change |"
     yield "|---|---:|---:|---:|"
@@ -25,9 +25,26 @@ def report(arm):
         ("Roll inertia (kg m²)", "inertia", 2),
         ("Lift gravity (Nm)", "gravity", 0),
         ("Elbow gravity (Nm)", "gravity", 1),
+        ("Lift drive hold (Nm)", "lift_hold", 0),
+        ("Loaded lift drive hold (Nm)", "lift_hold", 1),
+        ("Loaded elbow drive hold (Nm)", "elbow_hold", 1),
     ):
         old, new = before[key][i], after[key][i]
         yield f"| {label} | {old:.6f} | {new:.6f} | {new / old - 1:+.1%} |"
+    yield ""
+    lift, elbow = (parts.torque_limits(arm, j)[0] for j in arm.joints[1:3])
+    yield f"Rated drive outputs are {lift:g} Nm lift and {elbow:g} Nm elbow."
+    yield ""
+    yield "## Wrist load limits"
+    yield ""
+    pitch, side, roll, mass = min(rows, key=lambda row: row[3])
+    yield "Horizontal forearm, closed pinch, with adjustable preload and guide friction. Excludes object slip, acceleration and grip strength."
+    yield ""
+    for kg in (0, 1):
+        failed = sum(row[3] < kg for row in rows)
+        yield f"- At {kg} kg, {failed} of {len(rows)} sampled poses exceed wrist tension limits."
+    if mass >= 0:
+        yield f"- Lowest static wrist limit is {mass:.3f} kg at {pitch:g}° pitch, {side:g}° deviation and {roll:g}° roll."
     yield ""
     yield "## Travel, tracking and sensing"
     yield ""
@@ -61,7 +78,9 @@ def main():
     export.write(arm, folder)
     expected = cad.write(arm, folder / "arm.json", three_finger=True)
     print("Target with floor references", expected)
-    text = "\n".join(report(arm)) + "\n"
+    rows = list(payload.limits(arm))
+    export.wrist_plot(rows, folder)
+    text = "\n".join(report(arm, rows)) + "\n"
     (folder / "report.md").write_text(text)
     print(text)
 

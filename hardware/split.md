@@ -83,6 +83,14 @@ assistance. The actuator allowance is 100 g here and 150 g on Standard.
 The extended comparison uses 18° lift and fold. The GLB instead shows
 zero lift and fold to make both links easy to inspect.
 
+The wrist load check combines every sampled tilt with every sampled roll
+at horizontal extension. It solves for a common line preload that keeps
+all three lines within the sensor and continuous motor limits after friction.
+A 1 kg point load exceeds this envelope at some extreme wrist and roll
+combinations. Neither the straight-arm hold nor the impact case establishes
+a payload rating. The lift drive calculation includes half the signed elbow
+joint torque and subtracts the fixed-post lift spring assistance.
+
 The report samples the indexed approach at 1° intervals, roll separately
 at 4° intervals, adjacent slides at both ends, and 197 pitch/deviation
 combinations. It checks selected mesh pairs at nominal dimensions.

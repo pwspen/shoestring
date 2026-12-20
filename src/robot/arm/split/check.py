@@ -7,11 +7,13 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 from robot.arm import (
+    balance,
     bowden,
     capstan,
     grasp,
     hubs,
     mesh,
+    metrics,
     parts,
     routing,
     tripod,
@@ -72,10 +74,18 @@ def measures(arm, lift=18, fold=18, pitch=0):
         )
     at, r = pose["thumb"]
     lever = at + r.apply(grasp.tip(arm.fingers)) - origin
+    # Two rows of load cases, empty and with 1 kg at the pinch.
+    moments = np.stack([moment, moment + lever])
+    hold = np.cross(axes, moments)[:, :, 2] * metrics.G
+    assist = metrics.assistance(balance.slides(arm), lift, fold)
+    # Include a zero pan moment for the shared drive transform.
+    drives = metrics.drives(np.column_stack((np.zeros(2), hold)))[:, 1:3]
     return {
         "mass": total,
+        "lift_hold": np.abs(drives[:, 0] - assist[1]),
+        "elbow_hold": np.abs(drives[:, 1] - assist[2]),
         "inertia": inertia,
-        "gravity": np.abs(np.sum(np.cross(moment, [0, 0, -9.81]) * axes, axis=1)),
+        "gravity": np.abs(hold[0]),
         "loaded": inertia + np.sum(np.cross(axes, lever) ** 2, axis=1),
         "roll_load": 9.81 * np.linalg.norm(np.cross(axes[2], moment[2] + lever[2])),
     }

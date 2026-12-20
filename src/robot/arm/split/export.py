@@ -96,3 +96,25 @@ def write(arm, folder: Path):
             trimesh.transformations.rotation_matrix(-np.pi / 2, [1, 0, 0])
         )
         scene.export(folder / f"{name}.glb")
+
+
+def wrist_plot(rows, folder):
+    """Worst pinch mass over sampled tilts for each roll position."""
+    limits = {}
+    for _, _, roll, kg in rows:
+        limits[roll] = min(kg, limits.get(roll, np.inf))
+    rolls = sorted(limits)
+    values = [float(limits[r]) if np.isfinite(limits[r]) else None for r in rolls]
+    spec = {
+        "title": "Static wrist tension limit at horizontal reach · HOLD",
+        "kind": "line",
+        "x": {"label": "Forearm roll (degrees)", "values": rolls},
+        "y": {"label": "Point load at pinch (kg)"},
+        "series": [
+            {"name": "Worst sampled wrist pose", "y": values},
+            {"name": "1 kg comparison load", "y": [1] * len(rolls)},
+        ],
+    }
+    (folder / "wrist-load.plot.json").write_text(
+        json.dumps(spec, allow_nan=False) + "\n"
+    )

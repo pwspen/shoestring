@@ -1,4 +1,5 @@
 import { currentTrip, historyPoint, motorChart } from "./motor-chart.js";
+import { sharedSettings } from "./motor-settings.js";
 import { stopRecorder } from "./motor-trace.js";
 
 const el = (id) => document.getElementById(id);
@@ -6,6 +7,7 @@ const hold = el("hold");
 const recorder = stopRecorder();
 const modes = [...document.querySelectorAll("[data-mode]")];
 const goals = [100, 0.25, 1];
+let loading = true;
 let mode = 1,
 	token = "",
 	seq = 0,
@@ -48,7 +50,7 @@ function update() {
 				? "good"
 				: "hot";
 	el("connect").textContent = token ? "Disconnect" : "Connect server USB";
-	el("config").disabled = !!token && !idle;
+	el("config").disabled = loading || (!!token && !idle);
 	el("test").disabled = !(idle && last.ready);
 	el("test").textContent = last?.checked
 		? "Recheck with gates off"
@@ -231,6 +233,7 @@ function voltageBudget(idle) {
 	if (idle) {
 		for (const id of adjustable ? ["mv", "md"] : ["mv"]) {
 			el(`${id}-pct`).disabled = false;
+			showBounds(id, ` · ${Number((10 / full).toFixed(2))}–100%`);
 			if (percentVoltages.has(id)) fromPercent(id, full, 1000);
 			else showPercent(id, full);
 		}
@@ -270,6 +273,20 @@ function previewP() {
 		? `P alone reaches the ${limit} mA limit at ${Number((limit / maPerRpm).toPrecision(3))} rpm error.`
 		: `At rest with the full target, P alone requests ${Math.round(demand)} mA in magnitude.`;
 }
+function showBounds(id, extra = "") {
+	const field = el(id);
+	const label = field.labels[0];
+	let hint = label.querySelector(".bounds");
+	if (!hint) {
+		hint = document.createElement("span");
+		hint.className = "bounds";
+		hint.id = `${id}-bounds`;
+		label.append(hint);
+		field.setAttribute("aria-describedby", hint.id);
+	}
+	const text = `${+field.min} to ${+field.max}${extra}`;
+	if (hint.textContent !== text) hint.textContent = text;
+}
 function limits() {
 	el("speed-limit").hidden = mode === 1;
 	el("mrpm").disabled = mode === 1;
@@ -303,18 +320,44 @@ function limits() {
 	][mode];
 	el("torque-percent").hidden = el("target-pct").disabled = mode !== 0;
 	if (mode === 0) showPercent("target", maxCurrent);
+	const pct =
+		mode === 0 ? Number(((range / maxCurrent) * 100).toFixed(2)) : 100;
+	el("target-pct").min = -pct;
+	el("target-pct").max = pct;
+	showBounds("target", mode === 0 ? ` · ±${pct}%` : "");
+	showBounds("ma", " · 0.71–100%");
+	for (const id of [
+		"mv",
+		"md",
+		"mrpm",
+		"accel",
+		"travel",
+		"qe",
+		"de",
+		"cp",
+		"ci",
+		"vp",
+		"vi",
+		"vd",
+		"pp",
+	])
+		showBounds(id);
 	previewP();
 }
 el("vp").oninput = previewP;
+function setMode(value) {
+	mode = value;
+	for (const btn of modes)
+		btn.setAttribute("aria-pressed", String(+btn.dataset.mode === mode));
+	el("target").value = goals[mode];
+	limits();
+	update();
+}
 for (const b of modes)
 	b.onclick = () => {
-		goals[mode] = +el("target").value;
-		mode = +b.dataset.mode;
-		for (const btn of modes)
-			btn.setAttribute("aria-pressed", btn === b ? "true" : "false");
-		el("target").value = goals[mode];
-		limits();
-		update();
+		if (el("target").validity.valid) goals[mode] = el("target").valueAsNumber;
+		setMode(+b.dataset.mode);
+		preferences.edit();
 	};
 el("slider").oninput = () => {
 	el("target").value = el("slider").value;
@@ -351,34 +394,83 @@ for (const id of ["mv", "md"]) {
 }
 showPercent("ma", maxCurrent);
 limits();
+const scales = {
+	ma: 1,
+	mrpm: 1000,
+	mv: 1000,
+	cp: 1000,
+	ci: 1,
+	vp: 1000,
+	vi: 1000,
+	vd: 1000000,
+	pp: 1,
+	md: 1000,
+	qe: 1,
+	de: 1,
+	travel: 1000,
+	accel: 1000,
+};
+function fields() {
+	return Object.fromEntries(
+		Object.entries(scales).map(([key, scale]) => [
+			key,
+			Math.round(el(key).valueAsNumber * scale),
+		]),
+	);
+}
 function config() {
 	const values = {
+		...fields(),
 		mode,
-		ms: 0, // Run only while fresh hold signals arrive.
+		ms: 0,
 		goal: Math.round(+el("target").value * (mode ? 1000 : 1)),
 	};
-	for (const [key, scale] of Object.entries({
-		ma: 1,
-		mrpm: 1000,
-		mv: 1000,
-		cp: 1000,
-		ci: 1,
-		vp: 1000,
-		vi: 1000,
-		vd: 1000000,
-		pp: 1,
-	}))
-		values[key] = Math.round(+el(key).value * scale);
 	if (mode === 1) values.mrpm = Math.round(+el("mrpm").max * 1000);
-	if (adjustable) {
-		values.md = Math.round(+el("md").value * 1000);
-		values.qe = +el("qe").value;
-		values.de = +el("de").value;
-		values.travel = mode === 2 ? Math.round(+el("travel").value * 1000) : 10000;
-		values.accel = mode === 1 ? Math.round(+el("accel").value * 1000) : 5968;
-	}
+	if (mode !== 2) values.travel = 10000;
+	if (mode !== 1) values.accel = 5968;
+	if (!adjustable)
+		for (const key of ["md", "qe", "de", "travel", "accel"]) delete values[key];
 	return values;
 }
+function preferencesSnapshot() {
+	const idle = el("idle-ma");
+	if (!idle.validity.valid || el("config").querySelector("input:invalid"))
+		return null;
+	const values = fields();
+	if (!Object.values(values).every(Number.isFinite)) return null;
+	const targets = goals.map((goal, i) => Math.round(goal * (i ? 1000 : 1)));
+	targets[mode] = config().goal;
+	// A lowered limit can invalidate a target remembered in an inactive tab.
+	if (mode !== 0 && Math.abs(targets[0]) > values.ma) targets[0] = goals[0] = 0;
+	if (mode !== 2 && Math.abs(targets[2]) >= values.travel)
+		targets[2] = goals[2] = 0;
+	return {
+		...values,
+		mode,
+		goals: targets,
+		idle_ma: idle.value === "" ? null : idle.valueAsNumber,
+	};
+}
+function restorePreferences(data) {
+	for (const [name, scale] of Object.entries(scales))
+		el(name).value = data[name] / scale;
+	for (const [i, value] of data.goals.entries())
+		goals[i] = value / (i ? 1000 : 1);
+	el("idle-ma").value = data.idle_ma ?? "";
+	showPercent("ma", maxCurrent);
+	setMode(data.mode);
+}
+const preferences = sharedSettings(
+	preferencesSnapshot,
+	restorePreferences,
+	(text, error) => {
+		el("saved").textContent = error ? "" : text;
+		el("save-error").textContent = error ? text : "";
+	},
+);
+el("config").addEventListener("input", preferences.edit);
+el("idle-ma").addEventListener("input", preferences.edit);
+window.addEventListener("pagehide", preferences.flush);
 const chart = el("chart");
 const plot = motorChart(chart);
 function post(action, more = {}) {
@@ -667,9 +759,10 @@ window.addEventListener("keydown", (e) => {
 	if (e.target === hold) {
 		if (!space && e.key !== "Enter") return;
 	} else if (!space || e.target !== document.body) return;
-	if (hold.disabled) return;
+	// Disabling Run during shutdown moves focus back to the page. Consume
+	// Space there even while unavailable, without queuing a future run.
 	e.preventDefault();
-	if (e.repeat || heldBy !== null) return;
+	if (hold.disabled || e.repeat || heldBy !== null) return;
 	hold.focus({ preventScroll: true });
 	run(space ? "Space" : "Enter");
 });
@@ -684,4 +777,10 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("pagehide", () => {
 	if (connection) closeLink();
 });
+el("connect").disabled = el("idle-ma").disabled = true;
 update();
+preferences.load().finally(() => {
+	loading = false;
+	el("connect").disabled = el("idle-ma").disabled = false;
+	update();
+});

@@ -325,6 +325,8 @@ def tool_path():
     if installed:
         return Path(installed)
     local = Path("build/xdrive-spi/dfu/dfu-util-static").resolve()
+    if not local.is_file():
+        local = CONFIG / "dfu-util-static"
     require(
         local.is_file()
         and digest(local.read_bytes())

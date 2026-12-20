@@ -27,7 +27,14 @@ from urllib.parse import parse_qs, urlsplit
 
 import rerun
 
-from robot.dashboard import DASHBOARD_PATH, angle, bom, motor, web_viewer
+from robot.dashboard import (
+    DASHBOARD_PATH,
+    angle,
+    bom,
+    motor,
+    motor_settings,
+    web_viewer,
+)
 from robot.dashboard.live import Live
 from robot.depth import a010
 
@@ -164,6 +171,7 @@ class Page:
                     "/dashboard.js",
                     "/depth.js",
                     "/motor.js",
+                    "/motor-settings.js",
                     "/motor-chart.js",
                     "/motor-trace.js",
                 ):
@@ -176,6 +184,11 @@ class Page:
                         self._send(body, TYPES[".js"], compressed=True)
                     else:
                         self._send(gzip.decompress(body), TYPES[".js"])
+                elif url.path == "/motor/settings":
+                    try:
+                        self._json(motor_settings.load())
+                    except (ValueError, OSError):
+                        self._json({"error": "Cannot read motor settings"}, 500)
                 elif url.path == "/config.json":
                     self._send(page.config, "application/json")
                 elif url.path == "/live" and page.live:
@@ -208,7 +221,7 @@ class Page:
                     self.send_error(404)
 
             def do_POST(self) -> None:
-                if self.path == "/motor/session":
+                if self.path in ("/motor/session", "/motor/settings"):
                     self._motor()
                     return
                 if self.path == "/angle/stream":
@@ -261,6 +274,10 @@ class Page:
                     if not 0 < size <= 1024:
                         raise ValueError("Invalid request size")
                     data = json.loads(self.rfile.read(size))
+                    if self.path == "/motor/settings":
+                        motor_settings.save(data)
+                        self._json({"saved": True})
+                        return
                     response = page.motor.request(data)
                 except (ValueError, OSError) as exc:
                     self._json({"error": str(exc)}, 400)

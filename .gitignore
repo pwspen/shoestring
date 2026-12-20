@@ -14,3 +14,7 @@ ports.json
 
 # Test coverage data
 .coverage
+
+# Server-local motor settings
+/motor-control/config.json
+/motor-control/.settings-*

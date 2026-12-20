@@ -67,6 +67,10 @@ select{height:34px;font-size:13px}
 fieldset{border:none;padding:0;margin:0;min-width:0}
 .pair{margin-top:12px;align-items:end}.pair label{flex:1;min-width:0}
 label,summary{font-size:13px;font-weight:600}label input{display:block;margin-top:5px;width:100%;font-size:15px}
+.bounds{display:block;color:var(--muted);font:500 12px/1.35 system-ui;margin-top:3px;font-variant-numeric:tabular-nums}
+#saved{position:fixed;right:20px;bottom:20px;z-index:5;pointer-events:none;border-radius:9px;padding:10px 18px;color:white;background:var(--green);box-shadow:0 3px 12px #162f4322}
+#saved:empty,#save-error:empty{display:none}
+#save-error{margin-top:8px;font-size:13px;color:#a2271d}
 #target{width:110px;text-align:right;font-size:17px}
 .quantity{display:flex;gap:7px;align-items:center}
 .quantity>label{flex:1;min-width:0}
@@ -222,7 +226,7 @@ main{margin:14px auto}header{margin:8px 0 16px}.card{padding:18px}
 <small id="chart-key">A uses consecutive velocity samples at 50 Hz. A err estimates commanded minus measured acceleration in velocity mode. q err is target minus measured current. It does not measure external force.</small>
 <details id="power">
 <summary><span id="power-label">Est. DC input</span><strong id="supply-current">—</strong><strong id="supply-power">—</strong></summary>
-<label>Measured idle draw · mA<input type="number" id="idle-ma" min="0" step="any" placeholder="Optional"></label>
+<label>Measured idle draw · mA (≥ 0)<input type="number" id="idle-ma" min="0" step="any" placeholder="Optional"></label>
 <small id="power-method">Connect to check power telemetry.</small>
 <small>Enter the supply current with only the XDrive connected and gates off to include idle draw. Negative values indicate estimated energy return. Switching and conduction losses are unmeasured. Use a supply meter to verify.</small>
 </details>
@@ -234,6 +238,8 @@ main{margin:14px auto}header{margin:8px 0 16px}.card{padding:18px}
 <aside class="card">
 <h2>Motion command</h2>
 <small id="firmware">Connect to check available limits</small>
+<div id="saved" role="status"></div>
+<div id="save-error" role="status"></div>
 <fieldset id="config">
 <div class="modes"><button data-mode="0" aria-pressed="false">Torque</button><button data-mode="1" aria-pressed="true">Velocity</button><button data-mode="2" aria-pressed="false">Position</button></div>
 <div class="quantity"><label for="target" id="unit">Target · rpm</label><input type="number" id="target" value="0.25" step="0.01" min="-60" max="60" required>
@@ -256,11 +262,11 @@ main{margin:14px auto}header{margin:8px 0 16px}.card{padding:18px}
 <label id="travel-limit" hidden>Travel stop · °<input id="travel" type="number" required min=".1" max="360" step=".01" value="10"></label></div>
 <small id="motion-help"></small>
 <div class="pair" data-v3><label>q tolerance · mA<input id="qe" type="number" required min="1" max="250" value="160"></label><label>d tolerance · mA<input id="de" type="number" required min="1" max="250" value="180"></label></div>
-<small data-v3>Tracking trips after 10 ms outside either tolerance. Range 1–250 mA. During stop, q and d tolerances are capped at 160 and 180 mA. A q tolerance at or above the requested current can hide a missing response.</small>
+<small data-v3>Tracking trips after 10 ms outside either tolerance. During stop, q and d tolerances are capped at 160 and 180 mA. A q tolerance at or above the requested current can hide a missing response.</small>
 </details>
 <details><summary>PID gains</summary>
 <div class="pair"><label>Current P<input id="cp" type="number" required min=".1" max=".8" step=".01" value=".55"></label><label>Current I<input id="ci" type="number" required min="0" max="1500" value="1150"></label></div>
-<div class="pair"><label>Velocity P<input id="vp" type="number" required min=".01" max=".5" step=".001" value=".16"></label><label>Velocity I<input id="vi" type="number" required min="0" max="2" step=".001" value=".5"></label></div>
+<div class="pair"><label>Velocity P<input id="vp" type="number" required min=".01" max="10" step=".001" value=".16"></label><label>Velocity I<input id="vi" type="number" required min="0" max="2" step=".001" value=".5"></label></div>
 <small>Velocity PID output changes by up to 4 A/s in velocity and position modes. Torque target uses the same rate. Stop ramps q toward zero at 400 A/s.</small>
 <small id="p-range">Connect to check the velocity P range.</small>
 <div class="pair"><label>Velocity D<input id="vd" type="number" required min="0" max=".0002" step=".000001" value="0"></label><label>Position P<input id="pp" type="number" required min="1" max="15" value="8"></label></div>

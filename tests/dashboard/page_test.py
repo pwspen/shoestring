@@ -14,7 +14,7 @@ from robot.dashboard.dashboard import Dashboard
 from robot.dashboard.live import Live
 from robot.dashboard.page import Page
 from robot.depth import a010
-from tests.dashboard.motor_test import CONFIG, REPORT
+from tests.dashboard.motor_test import ADJUSTABLE, CONFIG, REPORT
 from tests.depth.a010_test import FakeSerial, frame
 
 
@@ -75,6 +75,43 @@ class PageTest(unittest.TestCase):
         self.assertEqual(self.get(config["viewer"].lstrip("/")), b"// index.js")
         with self.assertRaises(urllib.error.HTTPError):
             self.get(config["viewer"].replace("index.js", "secrets").lstrip("/"))
+
+    def test_shared_motor_defaults_are_independent_of_usb(self):
+        values = dict(ADJUSTABLE, vp=1200, goals=[50, -5500, 2000], idle_ma=12.5)
+        del values["goal"], values["ms"]
+        path = self.viewer / "config.json"
+
+        def save(data):
+            req = urllib.request.Request(
+                self.url + "motor/settings",
+                json.dumps(data).encode(),
+                headers={"Content-Type": "application/json", "Origin": self.url[:-1]},
+            )
+            with urllib.request.urlopen(req, timeout=5) as res:
+                return json.load(res)
+
+        with (
+            patch("robot.dashboard.motor_settings.CONFIG", path),
+            patch.object(self.page.motor, "request") as usb,
+        ):
+            self.assertIsNone(json.loads(self.get("motor/settings")))
+            self.assertEqual(self.post("motor/settings", b"{}")[0], 403)
+            self.assertEqual(save(values), {"saved": True})
+            self.assertEqual(json.loads(path.read_text()), values)
+            for bad in (
+                {"goals": [201, 0, 0]},
+                {"goals": [0, 0, 90000]},
+                {"vp": 10001},
+                {"mode": True},
+                {"action": "start"},
+                {"ms": 50},
+                {"idle_ma": -1},
+            ):
+                with self.assertRaises(urllib.error.HTTPError) as caught:
+                    save(values | bad)
+                self.assertEqual(caught.exception.code, 400)
+            self.assertEqual(json.loads(self.get("motor/settings")), values)
+            usb.assert_not_called()
 
     def test_motor_page_uses_a_momentary_control(self):
         html = self.get("motor")

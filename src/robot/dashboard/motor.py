@@ -5,15 +5,15 @@ import secrets
 import threading
 import time
 from collections import deque
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, replace
 
 import serial
 
 from robot import xdrive
 from robot.dashboard.motor_trace import TraceReader
+from robot.servo_report import Sample
 from robot.xdrive import require
 
-STATES = ("idle", "test", "offsets", "drive", "stopping", "fault")
 # Wire units are integers. The MCU enforces these bounds independently.
 BOUNDS = {
     "mode": (0, 2),
@@ -41,67 +41,6 @@ RUN_BOUNDS = {
 }
 SERVO4_BOUNDS = {**RUN_BOUNDS, "vp": (10, 10000)}
 VERSIONS = {2: BOUNDS, 3: RUN_BOUNDS, 4: SERVO4_BOUNDS}
-
-
-@dataclass(frozen=True)
-class Sample:
-    tick: int
-    state: str
-    ready: int
-    checked: int
-    rotor: int
-    position: int
-    speed: int
-    q: int
-    d: int
-    target: int
-    bus: int
-    work: int
-    run: int
-    warnings: int
-    fault: str
-    version: int = 2
-    vd_mv: int | None = None
-    vq_mv: int | None = None
-    qe: int = 160
-    de: int = 180
-    bridge_ma: int | None = None
-    gate_off: bool = False
-    recorder: bool = False
-
-    @classmethod
-    def parse(cls, line):
-        tag, tick, state, *values, reason = line.decode("ascii").split()
-        require(
-            (tag, len(values)) in (("SERVO2", 12), ("SERVO3", 16), ("SERVO4", 17))
-            and 0 <= int(state) < len(STATES),
-            "Invalid servo report",
-        )
-        s = cls(
-            int(tick),
-            STATES[int(state)],
-            *map(int, values[:12]),
-            reason,
-            int(tag[-1]),
-            *map(int, values[12:]),
-        )
-        require(
-            0 <= s.tick < 2**32
-            and 0 <= s.run < 2**32
-            and 0 <= s.rotor < 16384
-            and 0 <= s.warnings < (128 if s.version >= 3 else 64)
-            and (s.bridge_ma is None or abs(s.bridge_ma) <= 7000)
-            and 1 <= s.qe <= 250
-            and 1 <= s.de <= 250
-            and s.ready in (0, 1)
-            and s.checked in (0, 1)
-            and (
-                s.state == "fault"
-                or (s.fault == "OK" and 1372 <= s.bus <= 1698 and 0 < s.work < 7728)
-            ),
-            "Invalid servo feedback",
-        )
-        return s
 
 
 def settings(values, version=2):

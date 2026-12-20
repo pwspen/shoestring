@@ -16,6 +16,21 @@ exclusively and checks the firmware marker. The connection identifier
 is private to the page and expires on disconnect. It provides session
 isolation only. The page never accepts arbitrary serial data or exposes DFU.
 
+## Shared settings
+
+The page loads shared defaults from the server on open. Valid edits save
+automatically after a short pause. **Saved** confirms the server wrote
+`motor-control/config.json` in the project root. Reload other browsers to
+pick up changes. The latest successful save replaces the whole form.
+Each mode remembers its target. Lowering a limit past an inactive target
+resets that target to zero. Percentage inputs save the corresponding
+physical values. The file uses USB integer units plus the optional idle
+draw in mA. It cannot start, resume or change a running command.
+
+Space on Run or the page holds motion until release. While waiting for
+readiness another press is consumed without scrolling or queuing motion.
+Use a fresh press once ready. Other controls keep their keyboard behavior.
+
 ## Running the unloaded fixture
 
 Use only the original GIM8108-8 with the unchanged phase order, J4 wiring

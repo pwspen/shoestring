@@ -39,6 +39,27 @@ With J4 absent a startup bus halt is possible. Manual bootstrap checks
 serial return only. After it finishes, remove USB and 24 V, reconnect J4
 while unpowered and restart normally with BOOT released.
 
+## SERVO4 recorder shortcut
+
+On the paired server, close the motor and angle pages. Inspect the bench
+after any fault. Keep the bare motor secured, unloaded and stationary,
+the cutoff in reach and USB and 24 V stable. Use only a trusted recorder
+build with the same gate-off boot and software DFU behavior.
+
+```sh
+mise run flash -- /path/to/servo.bin
+mise run flash
+```
+
+The first form selects a new image. The second reinstalls the last image
+that passed this shortcut's check. They are alternatives. Both save raw
+pre-update reports in `retained.log` under the new `~/xdrive-backups`
+directory. A latched DECAY or TRACK fault reports frozen measurements.
+Other faults stop the update. After full backup and readback verification
+the tool requests one disabled rehearsal and verifies all 25 reports and
+return to idle. No powered commands or automatic retries. Keep power
+stable and inspect any failure before deciding how to recover.
+
 ## Subsequent updates
 
 Keep J4 connected and the controller powered. Test with timing.bin again

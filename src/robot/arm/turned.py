@@ -26,6 +26,11 @@ class Section:
     # Index of the starting vertex, centre and signed sweep in radians.
     arcs: tuple[tuple[int, Point, float], ...] = ()
 
+    def __post_init__(self):
+        # Builders also pass NumPy vectors. Snapshot them for immutable keys.
+        for field in ("origin", "u", "v"):
+            object.__setattr__(self, field, tuple(getattr(self, field)))
+
     def segments(self):
         arcs = {i: (c, a) for i, c, a in self.arcs}
         for i, p in enumerate(self.points):

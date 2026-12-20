@@ -131,9 +131,12 @@ def _solid(s: Solid) -> mf.Manifold:
 @lru_cache(maxsize=64)
 def _fused(solids: tuple[Solid, ...]):
     """Reuse the immutable geometry when only payload, solver or colour changes."""
-    return mf.Manifold.batch_boolean(
-        [_solid(s) for s in solids], mf.OpType.Add
-    ).to_mesh()
+    shape = mf.Manifold.batch_boolean([_solid(s) for s in solids], mf.OpType.Add)
+    # Preserve the existing precision of each path. Turned profiles use the
+    # original solid directly, primitives use the round-tripped triangle mesh.
+    if not any(isinstance(s, Form) for s in solids):
+        shape = mf.Manifold(shape.to_mesh())
+    return shape.calculate_normals().to_mesh(), shape.volume()
 
 
 def meshes(arm: Arm, solids: list[Solid | BankPart]) -> list[Mesh]:
@@ -143,13 +146,8 @@ def meshes(arm: Arm, solids: list[Solid | BankPart]) -> list[Mesh]:
     for s in primitives(solids):
         groups.setdefault((s.material, s.opacity), []).append(s)
     result = [
-        surface(
-            arm,
-            material,
-            mf.Manifold.batch_boolean([_solid(s) for s in shapes], mf.OpType.Add)
-            if any(isinstance(s, Form) for s in shapes)
-            else mf.Manifold(_fused(tuple(shapes))),
-            opacity,
+        _colored_mesh(
+            material, arm.materials[material].color, *_fused(tuple(shapes)), opacity
         )
         for (material, opacity), shapes in groups.items()
     ]
@@ -166,15 +164,25 @@ def surface(arm: Arm, material: str, shape: mf.Manifold, opacity: float = 1.0) -
 def colored_surface(
     material: str, color_hex: str, shape: mf.Manifold, opacity: float = 1.0
 ) -> Mesh:
-    mesh = shape.calculate_normals().to_mesh()
+    return _colored_mesh(
+        material,
+        color_hex,
+        shape.calculate_normals().to_mesh(),
+        shape.volume(),
+        opacity,
+    )
+
+
+def _colored_mesh(material, color_hex, mesh, volume, opacity):
+    # Each caller gets independent arrays even when the native mesh is shared.
     hex_ = color_hex.lstrip("#")
     color = tuple(int(hex_[i : i + 2], 16) / 255 for i in (0, 2, 4))
     return Mesh(
         material,
         color,  # type: ignore[arg-type]
         np.ascontiguousarray(mesh.vert_properties[:, :3], dtype=np.float32),
-        np.ascontiguousarray(mesh.tri_verts, dtype=np.int32),
+        np.array(mesh.tri_verts, dtype=np.int32, order="C", copy=True),
         np.ascontiguousarray(mesh.vert_properties[:, 3:6], dtype=np.float32),
-        shape.volume(),
+        volume,
         opacity,
     )

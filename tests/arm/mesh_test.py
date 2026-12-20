@@ -4,6 +4,7 @@ import manifold3d as mf
 import numpy as np
 
 from robot.arm import mesh, parts, sheet, spec
+from robot.arm.split import bank
 
 ARM = spec.load()
 PLATE = sheet.Sheet(
@@ -78,6 +79,28 @@ class PlacedTest(unittest.TestCase):
 
 
 class BodyTest(unittest.TestCase):
+    def test_repeated_forms_reuse_geometry_with_independent_arrays(self):
+        def draw(x):
+            section = bank.block(
+                np.array([x, 0, 0]), bank.X, bank.Y, (0.004, 0.004, 0.02)
+            )
+            part = bank.form(ARM, "block", [section])
+            [result] = mesh.meshes(ARM, [part])
+            return result
+
+        first = draw(0)
+        hits = mesh._fused.cache_info().hits
+        second = draw(0)
+        self.assertEqual(mesh._fused.cache_info().hits, hits + 1)
+        for field in ("vertices", "indices", "normals"):
+            a, b = getattr(first, field), getattr(second, field)
+            np.testing.assert_array_equal(a, b)
+            self.assertFalse(np.shares_memory(a, b))
+        moved = draw(0.01)
+        self.assertAlmostEqual(
+            moved.vertices[:, 0].min() - first.vertices[:, 0].min(), 0.01
+        )
+
     def test_fork_clears_both_fixed_ears_and_their_fasteners(self):
         bodies, _ = parts.assembly(ARM, closed=True)
         span = ARM.links["upper_arm"].length

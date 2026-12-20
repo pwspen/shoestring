@@ -177,8 +177,9 @@ establish that the encoder releases MISO for the other devices.
 
 Use the standalone PlatformIO current-sense project. Leave all three motor
 phases disconnected and insulated for **both** images. Use the backup and
-J4 power-down procedure above. Neither image has phase switching, motor
-commands or DRV register writes. Keep the independent power cutoff available.
+J4 power-down procedure above for manual recovery. Keep J4 connected for
+[software DFU](../src/robot/xdrive.md). Neither image has phase switching
+or motor commands. Keep the independent power cutoff available.
 
 In the 20 kHz hand test the SPI-only firmware rejected 15 all-zero words
 in 600,000 reads. All 15 fell in 20 ms telemetry intervals containing a
@@ -218,13 +219,28 @@ The explicit one-shot request raises **EN_GATE**, waking both the gate
 driver and current amplifiers. The six static low inputs rely on the
 device's reset-default 6-PWM mode (Table 1). No phase pin receives PWM.
 
-After 20 ms for startup the firmware measures 4,096 pairs over 204.8 ms
-and lowers EN_GATE. Only use `ADC_OFFSET state=COMPLETE`. Each channel
-reports mean/min/max in 12-bit ADC counts. Expect unloaded B and C near
-half scale and compare bus counts against a meter. This checks the reset
-gain (10 V/V nominal). Repeat calibration at the final verified gain before
-using amperes. Neither image establishes current polarity or closed-loop
-operation.
+The original offset image measures at nominal reset gain (10 V/V).
+The 80× package adds a gate-off `PROBE MISO` check. With all selects high,
+it pauses encoder reads and alternates PC11 between floating input and
+weak pull-down every five seconds. With a 4.7 kΩ breakout pull-up to
+3.27 V and a 30–50 kΩ internal pull-down, expect about 2.83–2.99 V under
+load and near 3.27 V unloaded. A line stuck near either rail needs
+investigation. This static check cannot rule out contention during clocks.
+Keep J4 pin 5 unconnected. End the probe with `END PROBE` and verify live
+angles resume before the separate measurement request.
+
+In the 80× test the controller waits 12 ms after enable, checks the
+driver's status and control registers and writes only `0x180C` on SPI3.
+Each 16-bit response belongs to the previous request. Require verified
+control register 2 readback (`0x180C` including the address). A full
+EN_GATE reset restores defaults, so configure and verify on every wake.
+
+Both versions allow 20 ms for startup, collect 4,096 pairs over 204.8 ms
+and lower EN_GATE. Require a retained `ADC_OFFSET state=COMPLETE` and
+gate-off confirmation. Check mean/min/max in ADC counts against half
+scale for B and C and compare bus voltage with a meter. The nominal scale
+at 80 V/V is 20.1 mA/count with a 3.3 V reference. Zero-current data
+alone cannot establish actual gain, polarity or closed-loop performance.
 
 ## Optional unloaded test (separate bench firmware)
 

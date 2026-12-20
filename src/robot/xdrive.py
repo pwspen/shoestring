@@ -40,8 +40,26 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def validate(blob, offsets=False, *, pulse=False):
-    """Accept the two bench images only. Checksum detects damage, not origin."""
+CAPABILITIES = {
+    b"timing": (),
+    b"offsets": (b"PHASES DISCONNECTED MEASURE OFFSETS", b"ADC_OFFSET state="),
+    b"pulse": (
+        b"CHECK TIMER B",
+        b"CHECK TIMER C",
+        b"ONE PULSE A TO B",
+        b"ONE PULSE A TO C",
+    ),
+    b"pwm": (
+        b"CHECK PWM GATE OFF",
+        b"ONE PWM A TO B UNLOADED SECURED",
+        b"PWM next=",
+        b"PWM_ZERO",
+    ),
+}
+
+
+def validate(blob, offsets=False, *, pulse=False, pwm=False):
+    """Match the requested bench image. Checksum detects damage, not origin."""
     raw, suffix = blob[:-16], blob[-16:]
     require(2 * 16384 < len(raw) <= SECTORS, "Expected three flash sectors")
     require(
@@ -59,26 +77,24 @@ def validate(blob, offsets=False, *, pulse=False):
         and 0x08000000 < pc < 0x08000000 + len(raw),
         "Invalid reset vectors",
     )
-    require(not (offsets and pulse), "Conflicting image capabilities")
-    kind = b"pulse" if pulse else b"offsets" if offsets else b"timing"
-    for candidate in (b"timing", b"offsets", b"pulse"):
+    selected = [
+        key
+        for key, enabled in ((b"offsets", offsets), (b"pulse", pulse), (b"pwm", pwm))
+        if enabled
+    ]
+    require(len(selected) <= 1, "Conflicting image capabilities")
+    kind = selected[0] if selected else b"timing"
+    for candidate, tokens in CAPABILITIES.items():
         require(
             (MARKER + candidate + b"\0" in raw) == (candidate == kind),
             "Unexpected image marker",
         )
+        for token in tokens:
+            require((token in raw) == (candidate == kind), "Image capability mismatch")
     require(
         b"ENTER DFU" in raw and b"ADC_RUN n=" in raw and b"UNLOADED TEST" not in raw,
         "Expected a matching DFU-enabled bench image",
     )
-    for token in (b"PHASES DISCONNECTED MEASURE OFFSETS", b"ADC_OFFSET state="):
-        require((token in raw) == offsets, "Offset capability mismatch")
-    for token in (
-        b"CHECK TIMER B",
-        b"CHECK TIMER C",
-        b"ONE PULSE A TO B",
-        b"ONE PULSE A TO C",
-    ):
-        require((token in raw) == pulse, "Phase pulse capability mismatch")
     return kind
 
 
@@ -214,7 +230,7 @@ def handshake(board, expected=None, manual=False):
                         raise ValueError(halt)
                 if line.startswith(b"GATE_OFF frame=") and b" status=OK " in line:
                     live = True
-                if line in (MARKER + b"timing", MARKER + b"offsets", MARKER + b"pulse"):
+                if line.startswith(MARKER) and line[len(MARKER) :] in CAPABILITIES:
                     require(
                         expected is None or line == MARKER + expected,
                         "Wrong application after flash",
@@ -349,9 +365,9 @@ def flash(loader, folder, expected, blob):
     loader.read(folder / "start-vector.bin", leave=True)
 
 
-def update(board, path, manual, offsets, expected, *, pulse=False):
+def update(board, path, manual, offsets, expected, *, pulse=False, pwm=False):
     blob = path.read_bytes()
-    kind = validate(blob, offsets, pulse=pulse)
+    kind = validate(blob, offsets, pulse=pulse, pwm=pwm)
     require(not manual or kind == b"timing", "Bootstrap with the timing image")
     tool = tool_path()
     print("Selected", kind.decode(), digest(blob), flush=True)
@@ -394,6 +410,11 @@ def main():
         action="store_true",
         help="select the phase pulse image, with motor leads disconnected for the update",
     )
+    capability.add_argument(
+        "--pwm",
+        action="store_true",
+        help="select the bounded PWM image, with motor leads disconnected for the update",
+    )
     install.add_argument(
         "--from-sha256", help="known SHA256 of the full installed 1 MiB"
     )
@@ -413,6 +434,7 @@ def main():
                 args.offsets,
                 args.from_sha256,
                 pulse=args.pulse,
+                pwm=args.pwm,
             )
     except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
         parser.exit(1, f"XDrive update stopped. {exc}\n")

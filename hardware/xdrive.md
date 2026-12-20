@@ -285,8 +285,12 @@ before enabling and remove probes. Keep clear of the rotor.
 
 The test uses A high and either B or C low. TIM1 one-pulse mode limits
 the high-side request to 8 µs. This is full bus voltage for that interval.
-With 24 V, 403 µH and 0.439 Ω line-to-line, the simple stationary RL
-estimate is 0.47 A at the end. Inductance varies and an incorrect connection
+The rev 1.4 manual gives 403 µH and 0.439 Ω line-to-line. The bench
+motor's sheet lists 450 µH and 0.67 Ω as phase values. Each terminal
+pair measured roughly 0.7 Ω after subtracting 0.2 Ω of lead resistance.
+That measurement does not establish the inductance convention. Assuming
+450 µH and 0.7 Ω across the pair gives about 0.42 A at the end of 8 µs
+at 24 V. Inductance varies and an incorrect connection
 can produce much more. Neither software nor supply limiting can interrupt
 a winding short within the pulse. The bridge capacitors can source current
 independently of the supply.
@@ -297,6 +301,33 @@ above R16 on C with SP on the ground side. Expect the selected return
 channel to fall. Check sign and separation from noise before proceeding.
 These checks cannot identify electrical zero or establish closed-loop
 stability. No automatic alignment or continuous drive is part of this test.
+
+## Bounded PWM current test
+
+Use the separate PWM package only after both phase checks. The bench
+A→B and A→C samples fell by 15.75 and 24.89 counts on the respective
+return channels. The other channel changed by less than three counts.
+This supports using B as negative feedback and monitoring C independently.
+The two samples cannot calibrate the current scale or predict peak current.
+
+Use the [USB updater](../src/robot/xdrive.md) with `--pwm` and isolated
+phases. The first test exercises TIM1, the ADCs, encoder and controller
+with EN_GATE held low and synthetic feedback. Require a complete
+44-frame trace, clean timing, a stationary encoder and repeated gate-off
+reports. Repeat the rehearsal after reconnecting with both supplies off
+and restarting normally. The same powered-test precautions and phase
+voltage checks as for phase identification apply before a live request.
+
+The live test is a separate, single-use A→B request. It rechecks 80×
+gain and averages 2048 fresh offset pairs before any PWM. At 20 kHz a
+fixed-point PI controller targets 12 ADC counts (nominally 0.242 A).
+Each of 32 frames permits at most one TIM1 hardware pulse of 1–3 µs.
+The B return remains on for another 12 frames with A off to check decay.
+Compare measured B current to the target during the final 12 driven
+frames and inspect C throughout. The sample starts about 6 µs after
+the falling edge. Switching transients, settling and diode conduction
+can bias it. The target and software stops cannot bound peak current.
+This test uses no electrical angle, alignment or torque control.
 
 ## Optional unloaded test (separate bench firmware)
 

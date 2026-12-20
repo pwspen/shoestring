@@ -72,3 +72,12 @@ disconnected and insulated throughout flashing and the first gate-off
 [one-shot timer checks](../../hardware/xdrive.md#phase-identification).
 The updater never requests a pulse. Disconnect phases with power removed
 before any later update, including return to a timing image.
+
+The [bounded current test](../../hardware/xdrive.md#bounded-pwm-current-test)
+has a separate `pwm.bin` and requires `--pwm`. Use it only after both
+phase checks, with the known verified image still installed. Power down,
+wait for discharge and disconnect and insulate all motor phases before
+restoring USB and 24 V for the update. Keep J4 connected. The updater
+checks for the PWM gate-off marker and valid encoder feedback. It sends
+neither the rehearsal nor the live command. Keep the phases isolated
+for the first rehearsal and follow the package bench procedure.

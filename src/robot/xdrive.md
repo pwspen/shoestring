@@ -1,8 +1,8 @@
 # XDrive Mini USB firmware updates
 
 Linux bench tool for one STM32F405RG running the DFU1 variants of the
-[ADC bench firmware](../../hardware/xdrive.md). All three motor phases
-must remain disconnected and insulated. Close the angle dashboard and other
+[ADC bench firmware](../../hardware/xdrive.md). Default to disconnected, individually
+insulated motor phases. See the narrow exception below for software DFU. Close the angle dashboard and other
 serial readers. Leave the server USB port and power stable throughout a write.
 
 ## One-time setup
@@ -91,3 +91,28 @@ The updater sends no brake request. Analyze the resulting single-run TSV
 with `mise run xdrive-alignment -- path/to/capture.tsv`. The analyzer reads
 a file only and never applies the estimate. Keep the original capture,
 phase order and encoder mounting together with any reported zero.
+
+## Software DFU on the paired unloaded bench
+
+Only for a reviewed transition between the hand-turn and polarity builds
+on the verified Mini V1.0, the secured bare motor can stay connected
+during a supervised software update. Require a stable supply, cutoff,
+fresh gate-off reports, known previous full flash and verified image.
+Keep clear throughout reset. Always isolate for manual DFU or recovery.
+
+The [schematic](../../hardware/datasheets/makerbase-xdrive-mini-schematic-v1.0.pdf)
+connects PB12 to EN_GATE. The [DRV8301](https://www.ti.com/lit/ds/symlink/drv8301.pdf)
+has a nominal 100 kΩ pulldown there. The reset handoff drives and checks
+PB12 low. ST AN2606 §34 lists bootloader functions on some bridge inputs
+including PB13, but none on PB12. This relies on EN_GATE staying low.
+Serial readback cannot verify pin levels during reset.
+
+## Polarity check
+
+The separate `polarity.bin` requires `--polarity`, the verified paired
+application and a full backup. It cannot bootstrap. The updater sends
+only the DFU command. Read the [fixed-vector procedure](../../hardware/xdrive.md#fixed-vector-polarity-check)
+and the matching package instructions before any test. The disabled
+rehearsal and the single live request are separate operations. A new
+firmware boot clears rehearsal results. Treat missing or inconclusive
+data as unverified. The test never writes an electrical offset.

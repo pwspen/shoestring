@@ -11,12 +11,16 @@ from unittest.mock import patch
 from robot import xdrive as x
 
 
-def firmware(offsets=False, pulse=False, extra=b"", *, pwm=False, align=False):
+def firmware(
+    offsets=False, pulse=False, extra=b"", *, pwm=False, align=False, polarity=False
+):
     mode = (
         b"pwm" if pwm else b"pulse" if pulse else b"offsets" if offsets else b"timing"
     )
     if align:
         mode = b"align"
+    if polarity:
+        mode = b"polarity"
     raw = (
         struct.pack("<II", 0x20020000, 0x08000081)
         + x.MARKER
@@ -31,6 +35,9 @@ def firmware(offsets=False, pulse=False, extra=b"", *, pwm=False, align=False):
         raw += b"CHECK PWM GATE OFF\0ONE PWM A TO B UNLOADED SECURED\0PWM next=\0PWM_ZERO\0"
     if align:
         raw += b"CHECK ALIGN GATE OFF\0ONE ALIGN BRAKE UNLOADED SECURED\0ALIGN next=\0ALIGN_ROW \0ALIGN_ZERO\0"
+    if polarity:
+        raw += b"CHECK POLARITY GATE OFF\0ONE POLARITY A TO BC UNLOADED SECURED\0"
+        raw += b"POLARITY next=\0POLARITY_ZERO\0POLARITY_MOTION\0"
     raw += extra
     data = raw.ljust(35000, b"\xff") + bytes.fromhex("ffff11df8304000155464410")
     return data + struct.pack("<I", zlib.crc32(data) ^ 0xFFFFFFFF)
@@ -183,11 +190,26 @@ class XDriveTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Bootstrap"):
             x.update(self.board, self.image, True, False, self.expected, align=True)
 
+    def test_polarity_image_is_exclusive(self):
+        blob = firmware(polarity=True)
+        self.assertEqual(x.validate(blob, polarity=True), b"polarity")
+        for options in ({}, {"align": True}, {"polarity": True, "pwm": True}):
+            with self.assertRaises(ValueError):
+                x.validate(blob, **options)
+        for other in ("align", "pwm", "pulse", "offsets"):
+            with self.assertRaises(ValueError):
+                x.validate(firmware(polarity=True, **{other: True}), polarity=True)
+        with self.assertRaises(ValueError):
+            x.validate(firmware(extra=b"ONE POLARITY A TO BC UNLOADED SECURED"))
+        self.image.write_bytes(blob)
+        with self.assertRaisesRegex(ValueError, "Bootstrap"):
+            x.update(self.board, self.image, True, False, self.expected, polarity=True)
+
     def test_powered_image_handshakes_do_not_arm(self):
         self.enterContext(patch.object(x, "serial_port"))
         self.enterContext(patch.object(x.select, "select", return_value=([91], [], [])))
         write = self.enterContext(patch.object(os, "write"))
-        for kind in (b"pulse", b"pwm", b"align"):
+        for kind in (b"pulse", b"pwm", b"align", b"polarity"):
             lines = [
                 x.MARKER + kind + b"\n",
                 b"GATE_OFF frame=0xAC7018 status=OK deg=242.49\n",

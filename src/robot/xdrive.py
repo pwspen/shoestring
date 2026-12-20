@@ -1,4 +1,4 @@
-"""Update a paired XDrive Mini V1.0 on Linux. Motor phases must be disconnected."""
+"""Update a paired XDrive Mini V1.0 on Linux. See xdrive.md for phase isolation."""
 
 import argparse
 import fcntl
@@ -49,6 +49,13 @@ CAPABILITIES = {
         b"ONE PULSE A TO B",
         b"ONE PULSE A TO C",
     ),
+    b"polarity": (
+        b"CHECK POLARITY GATE OFF",
+        b"ONE POLARITY A TO BC UNLOADED SECURED",
+        b"POLARITY next=",
+        b"POLARITY_ZERO",
+        b"POLARITY_MOTION",
+    ),
     b"align": (
         b"CHECK ALIGN GATE OFF",
         b"ONE ALIGN BRAKE UNLOADED SECURED",
@@ -65,7 +72,9 @@ CAPABILITIES = {
 }
 
 
-def validate(blob, offsets=False, *, pulse=False, pwm=False, align=False):
+def validate(
+    blob, offsets=False, *, pulse=False, pwm=False, align=False, polarity=False
+):
     """Match the requested bench image. Checksum detects damage, not origin."""
     raw, suffix = blob[:-16], blob[-16:]
     require(2 * 16384 < len(raw) <= SECTORS, "Expected three flash sectors")
@@ -91,6 +100,7 @@ def validate(blob, offsets=False, *, pulse=False, pwm=False, align=False):
             (b"pulse", pulse),
             (b"pwm", pwm),
             (b"align", align),
+            (b"polarity", polarity),
         )
         if enabled
     ]
@@ -378,10 +388,19 @@ def flash(loader, folder, expected, blob):
 
 
 def update(
-    board, path, manual, offsets, expected, *, pulse=False, pwm=False, align=False
+    board,
+    path,
+    manual,
+    offsets,
+    expected,
+    *,
+    pulse=False,
+    pwm=False,
+    align=False,
+    polarity=False,
 ):
     blob = path.read_bytes()
-    kind = validate(blob, offsets, pulse=pulse, pwm=pwm, align=align)
+    kind = validate(blob, offsets, pulse=pulse, pwm=pwm, align=align, polarity=polarity)
     require(not manual or kind == b"timing", "Bootstrap with the timing image")
     tool = tool_path()
     print("Selected", kind.decode(), digest(blob), flush=True)
@@ -434,6 +453,11 @@ def main():
         action="store_true",
         help="select the hand-turn alignment image, with motor leads disconnected for the update",
     )
+    capability.add_argument(
+        "--polarity",
+        action="store_true",
+        help="select the fixed-vector polarity test image",
+    )
     install.add_argument(
         "--from-sha256", help="known SHA256 of the full installed 1 MiB"
     )
@@ -455,6 +479,7 @@ def main():
                 pulse=args.pulse,
                 pwm=args.pwm,
                 align=args.align,
+                polarity=args.polarity,
             )
     except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
         parser.exit(1, f"XDrive update stopped. {exc}\n")

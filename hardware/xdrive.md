@@ -366,6 +366,31 @@ The result is provisional. Changing phase order, sensor position or
 magnet orientation invalidates it. Check independently before torque
 control. No calibration is stored in flash.
 
+## Fixed-vector polarity check
+
+Use the [polarity image](../src/robot/xdrive.md#polarity-check) only on
+the secured, unloaded bench with an unchanged phase order and a valid
+hand-turn estimate. Check the supply, cutoff, phase voltages and gate-off
+rehearsal as above. Keep hands and probes clear. This test can move the
+motor. Each live request requires specific authorization.
+
+Only A can source current. B and C sink it together. Individual TIM1
+one-shots drive up to 80 frames at 20 kHz. The sum of the two return
+currents closes the loop at a nominal 0.242 A. Sixteen additional frames
+allow decay. The target and sampled limits cannot bound within-pulse
+peaks. The rotor angle never selects the driven phase.
+
+For positive return readings b and c, the current vector is
+`(b+c, (c-b)/√3)`. Project it onto the q axis at the candidate
+electrical angle. The expected sign of the raw encoder displacement
+is the sign of this projection times the fitted sensor direction.
+Choose a starting angle with a substantial predicted response. Compare
+the observed movement with the pre-drive noise and check the decay and
+gate-off reports. Static friction, cogging, backlash and measurement
+noise may obscure a response. A signed response can screen for reversed
+polarity. It cannot certify the exact zero, torque scale or stability of
+a rotating field controller.
+
 ## Optional unloaded test (separate bench firmware)
 
 Only after clean feedback, a shared-bus check and independent confirmation of

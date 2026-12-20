@@ -127,6 +127,46 @@ couplings with the hand installed. The external runs need snag protection.
 Newton carries the slides at mid travel and reports ideal spring displacement
 from estimated line force. The wrist still uses equivalent joint drives.
 
+## Shoulder frame
+
+![Rear view of the previous and integrated shoulders](split-shoulder.png)
+
+The motor side plates extend to two Ø14 mm cross shafts. The upper shaft
+carries both return pulleys and the lower carries both spring anchors.
+Two thin ribs span the shafts and carry short front pulley pins so the
+elbow belt can sweep past. The pan boss keeps its seating pad. The motor
+stack, capstans, belt and moving eyes keep their previous positions.
+
+| Rotating turret | Two-spring deck (f25d0e7) | Shoulder frame |
+|---|---:|---:|
+| Frame and pulley parts | 20 | 15 |
+| Modelled solids | 93 | 88 |
+| Sheet instances | 32 | 24 |
+| Mass | 4.488 kg | 4.077 kg |
+| Estimated pan inertia | 0.05439 kg m² | 0.04562 kg m² |
+| Rear projection from pan axis | 176.6 mm | 138.3 mm |
+| Height above lift axis | 280 mm | 172 mm |
+
+The first count includes both side plates, deck or pad, supports, shafts,
+front pins and four sheaves. It excludes fasteners, springs and the common
+base. Each old bent foot counts once there and twice in the sheet count.
+Turret totals include drive and spring mass allowances and exclude links
+and pedestal. Pan inertia uses approximate component inertias.
+
+Fit the ribs, anchor lugs and return pulleys before closing the second
+side plate. The rear stays open for access to both lower pins without
+reaching under the old deck. Support the arm and fully unload and restrain
+the springs before removing pins. Return pulley service requires freeing
+a shaft end. Verify tool access and the spring hook fit on a mock-up.
+
+Moving the spring axes forward 36 mm and lowering the anchors to 174 mm
+below lift shortens the required lines. The new lengths preserve preload
+to within 0.1 mm of travel. Nominal eye spacing runs from 190.7 to 315.6 mm
+on lift and 161.9 to 227.8 mm on the forearm. At full stretch the lift eye
+has 8.4 mm to the return pitch circle. The upper shaft sees individual
+peak return loads of 400 N and 187 N. Verify shaft deflection, tapped ends,
+axial spacers, pin retention, lug and plate fatigue before fabrication.
+
 ## Fixed gravity springs
 
 ![Holding torque over lift and fold](split-holding.svg)
@@ -143,7 +183,7 @@ belt connects it to an equal pulley on the positive-Y elbow fork, independent
 of forearm roll. Both pulleys turn by −fold relative to the upper arm, so
 the follower eye tracks lift minus fold with a 46° advance. This restores
 the absolute-angle spring without adding a powered guide. Both front
-sheaves sit on fixed cheeks spanning the web ties. The lift cable pulls
+sheaves sit on the ribs between the motor plates. The lift cable pulls
 the extended strap and the elbow cable pulls the follower flange.
 
 For lift assistance A and forearm assistance B, the joint torques applied
@@ -154,8 +194,8 @@ At 2:1 reduction ideal motor shaft torques are half these output values.
 
 | Axis | Lee spring | Rate N/m | Post mm | Eye radius mm | Working line mm | Pull N |
 |---|---|---:|---:|---:|---:|---:|
-| Lift | LE125JK09M | 1559 | 115 | 75 | 428 | 44.7–239.4 |
-| Forearm | LE093G11M | 1349 | 130 | 36 | 500 | 28.4–117.3 |
+| Lift | LE125JK09M | 1559 | 115 | 75 | 328 | 44.7–239.3 |
+| Forearm | LE093G11M | 1349 | 130 | 36 | 405.8 | 28.3–117.2 |
 
 The fit uses the mounted three-finger assembly’s first moments. The lift
 and forearm gravity curves separate in absolute coordinates. Screen each
@@ -168,22 +208,26 @@ The assembly report checks the final installed masses and the coupled drives.
 | Peak output N·m | Lift | Elbow | Total at one pose |
 |---|---:|---:|---:|
 | Previous split, empty, 130 mm fixed lift only | 4.25 | 2.40 | 6.65 |
-| Fixed pair, empty | 1.80 | 0.97 | 2.42 |
-| Fixed pair, 250 g | 3.66 | 2.16 | 5.82 |
+| Deck pair, empty | 1.80 | 0.97 | 2.42 |
+| Deck pair, 250 g | 3.66 | 2.16 | 5.82 |
+| Shoulder frame, empty | 1.81 | 0.97 | 2.43 |
+| Shoulder frame, 250 g | 3.67 | 2.16 | 5.83 |
 
 At up to 0.60 m reach with 250 g the median total is 1.43 N·m and the
 maximum is 3.01 N·m, weighting angle pairs equally. This is why the
 stepper drives and their adjustment hardware are deferred.
 
-**HOLD.** The lift spring reaches 264.93 N against 265.11 N allowed at
+**HOLD.** The lift spring reaches 264.85 N against 265.11 N allowed at
 the short, stiff corner, assuming nominal initial tension. Measure both
 springs and trim the cables before testing. The smallest screened gap to
-the lift spacer sweep is 1.54 mm. The tube clears the lift cheek by
-1.65 mm and the belt clears the elbow cheek by 2.00 mm. These are nominal
+the lift spacer sweep is 1.54 mm. The tube clears the lift rib by
+1.65 mm and the belt clears the elbow rib by 2.00 mm. The full
+spring envelope clears the rib by 1.87 mm. The elbow cable passes the
+upper cross shaft with 3.47 mm clearance. These are nominal
 samples. The 40-tooth, 5 mm pitch pulley envelopes imply a 1260 mm belt
 and a 94 N tension difference at the 3.00 N·m nominal peak. Verify tooth capacity, wrap,
 pretension, tracking, axial retention, bearing fit, clevis access, pulley
-attachment and web loading. The concentric follower inertia rides on
+attachment and rib loading. The concentric follower inertia rides on
 the upper arm in Newton. Belt wrap mass is assigned to its straight runs.
 The CAD eye is at zero fold. The live cable follows the ideal belt angle.
 
@@ -209,7 +253,7 @@ uses approximate bounding boxes for the slides and annuli for the plates.
 | Lift | 1.131101 | 1.076680 |
 
 Empty elbow gravity torque drops from 2.464 to 1.892 Nm. The lift drive
-hold estimate including assistance drops from 4.308 to 1.594 Nm.
+hold estimate including assistance drops from 4.308 to 1.600 Nm.
 
 The wrist load check combines every sampled tilt with every sampled roll
 at horizontal extension. It solves for a common line preload that keeps

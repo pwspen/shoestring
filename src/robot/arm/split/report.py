@@ -39,13 +39,18 @@ def report(arm, rows):
     yield ""
     yield from lift_study.installed_report(arm)
     yield ""
+    count, sheets, mass, inertia, back = check.turret_metrics(arm)
+    yield f"Turret only, excluding links and pedestal. {count} modeled solids including {sheets} sheets, {mass:.3f} kg, {inertia:.5f} kg m² about pan, {back * 1000:.1f} mm rear projection including coils."
+    yield ""
+    yield "Spring access from the open rear. Verify axial retention, cross-shaft bending and the rib seats before loading."
+    yield ""
     yield "## Fixed spring screen · HOLD"
     yield ""
-    yield "| Spring | Post mm | Cable mm | Rate N/m | Eye spacing mm | Tension N | Stiff corner / limit N |"
-    yield "|---|---:|---:|---:|---:|---:|---:|"
+    yield "| Spring | Post mm | Cable mm | Rate N/m | Eye spacing mm | Tension N | Peak return N | Stiff corner / limit N |"
+    yield "|---|---:|---:|---:|---:|---:|---:|---:|"
     for spring, low, high in balance.stock_ranges(arm):
         k = spring.stock
-        yield f"| {spring.part} | {spring.minimum * 1000:g} | {spring.cable * 1000:g} | {spring.rate:g} | {low.length * 1000:.1f}–{high.length * 1000:.1f} | {low.tension:.1f}–{high.tension:.1f} | {k.high_pull(high.length):.2f} / {k.max_load:.2f} |"
+        yield f"| {spring.part} | {spring.minimum * 1000:g} | {spring.cable * 1000:g} | {spring.rate:g} | {low.length * 1000:.1f}–{high.length * 1000:.1f} | {low.tension:.1f}–{high.tension:.1f} | {high.return_load:.1f} | {k.high_pull(high.length):.2f} / {k.max_load:.2f} |"
     yield ""
     yield "Measure load and trim both lines before use. Stiff corner assumes nominal initial tension. Verify belt tension, terminations, flange, journal and post strength."
     yield ""

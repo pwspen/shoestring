@@ -682,6 +682,17 @@ return_discs = 6
 journal_length = 0.007
 adapter = "al6061_1_8"
 
+[split.shoulder] # Fixed box frame, provisional. Heights from the lift axis.
+back = 0.124 # spring centre behind shoulder
+top = 0.160 # upper tie carries both return sheaves
+bottom = -0.188 # lower tie carries removable spring anchors
+eye = 0.014 # lower eye above tie
+shaft = 0.014 # tapped aluminium cross shafts, verify deflection
+land = 0.012 # half width of webs around cross shafts
+running = 0.001 # axial space at each pulley
+rib = "angle5052" # flat 2 mm sheet
+spine = 0.094 # inner rib behind shoulder
+
 [split.counterweight] # Passive forearm reference, 40T 5 mm pitch. Provisional envelopes.
 lane = 0.043
 width = 0.008
@@ -695,7 +706,7 @@ lift_eye = 0.075
 elbow_eye = 0.036
 phase = 46
 posts = [0.115,0.130]
-cables = [0.428,0.500]
+cables = [0.328,0.4058] # datum-equivalent working lines rounded up to 0.1 mm
 
 [split] # External-line prototype. All dimensions provisional, HOLD.
 height = 0.0935

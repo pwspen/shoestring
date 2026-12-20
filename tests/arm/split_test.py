@@ -123,7 +123,7 @@ class SplitTest(unittest.TestCase):
             (a, b): check.measures(self.arm, a, b)
             for a, b in ((-20, 70), (104, 161), (48, 32))
         }
-        for kg, peak in ((0, 2.42), (0.25, 5.82)):
+        for kg, peak in ((0, 2.43), (0.25, 5.83)):
             effort, reach = holding.loads(self.arm, lift, fold, kg)
             self.assertAlmostEqual(abs(effort[valid]).sum(axis=1).max(), peak, places=2)
             for (a, b), measured in samples.items():

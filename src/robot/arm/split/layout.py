@@ -102,6 +102,9 @@ def configure(arm):
         balance=replace(
             b,
             lift_eye=c.lift_eye,
+            spring_back=s.shoulder.back,
+            return_height=s.shoulder.top,
+            eye_height=s.shoulder.eye,
             lift=replace(
                 b.lift, cable=c.cables[0], minimum=c.posts[0], maximum=c.posts[0]
             ),

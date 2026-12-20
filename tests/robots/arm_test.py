@@ -234,7 +234,11 @@ class ArmSimTest(unittest.TestCase):
             self.assertAlmostEqual(
                 load["residual_Nm/lift"], load["ideal_Nm/lift"] - lift - 0.5 * crank
             )
-            self.assertGreater(load["mast_Nm/lift"], 0)
+            if ARM.split.enabled:
+                self.assertGreater(load["return_N/lift"], 0)
+                self.assertNotIn("mast_Nm/lift", load)
+            else:
+                self.assertGreater(load["mast_Nm/lift"], 0)
             self.assertEqual(crank != 0, ARM.split.enabled)
             self.assertAlmostEqual(tau[1], lift + crank)
             self.assertAlmostEqual(tau[2], -crank)

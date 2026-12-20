@@ -948,7 +948,7 @@ def base_sheet(arm: Arm, L: Layout) -> Sheet:
         sheet.thickness,
         arm.materials[sheet.material].density,
         outline,
-        holes=holes + brace_holes(arm) + brackets,
+        holes=holes + (() if arm.split.enabled else brace_holes(arm)) + brackets,
         part_of="turret_u" if arm.linkage_reference else "",
     )
 
@@ -2438,8 +2438,7 @@ def motor_solids(arm: Arm, name: str, part: Part, label: str) -> list[Solid]:
 
 
 def shoulder_motors(arm: Arm) -> Build:
-    """The lift and elbow motors and the bent U they hang from, in the turret's
-    frame (its end is the lift axis)."""
+    """Lift and elbow drives and side plates in the turret frame."""
     L = layout(arm)
     c = cat.load()
     gim = c.motors["gim8108"]
@@ -2460,11 +2459,17 @@ def shoulder_motors(arm: Arm) -> Build:
         solids.extend(capstan_support(arm, True))
     bent = _density(arm, c.sheets[arm.arm.bend_sheet].material)
     side, base = side_sheet(arm, L), base_sheet(arm, L)
+    positive = lift_side(arm, L)
+    if arm.split.enabled:
+        from robot.arm.split import shoulder
+
+        positive = shoulder.cheek(arm, L, positive, True)
+        side = shoulder.cheek(arm, L, side, False)
     solids.append(
         _sheet(
             "side+",
             Placed(
-                lift_side(arm, L),
+                positive,
                 "XZ",
                 L.lift_face + gim.boss[1] - L.tb,
                 (axis_at[0], axis_at[2]),
@@ -2528,7 +2533,7 @@ class BalanceMount:
 
 
 def balance_mount(arm: Arm) -> BalanceMount:
-    """Provisional sandwich plate. The existing U keeps its developed length."""
+    """Pan spacer for the split box or the adjustable frame deck."""
     c, L, b = cat.load(), layout(arm), arm.balance
     drive = c.adjuster
     base = base_sheet(arm, L)
@@ -2539,6 +2544,16 @@ def balance_mount(arm: Arm) -> BalanceMount:
     screw = cat.pick(m3.lengths, stack + 0.6 * boss.depth)
     if screw >= stack + boss.depth:
         raise SpecError("balance plate screws bottom out in pan boss")
+    if arm.split.enabled:
+        # Retain the pan boss stack height without carrying the spring frame on it.
+        face = c.motors["gim8108"].boss
+        assert face
+        pad = replace(
+            _flat(arm, "pan_pad", (), base.holes[: boss.count], "Pan boss spacer"),
+            disc=face[0],
+        )
+        box = arm.split.shoulder
+        return BalanceMount(pad, screw, screw - stack, box.bottom + box.eye, 0, (0, 0))
     # Keep a narrow spine under the U. Widen for the two motor feet and rails.
     x, y, h = drive.motor
     w = arm.arm.turret_width / 2
@@ -2571,7 +2586,7 @@ def balance_mount(arm: Arm) -> BalanceMount:
         outline,
         holes=(base.holes if arm.linkage_reference else base.holes[:-4])
         + deck_holes(arm)
-        + (() if arm.split.enabled else feet)
+        + feet
         + tuple(
             Hole((-b.spring_back, lane), m3.clearance, note="fixed spring eye")
             for lane in lanes
@@ -2579,7 +2594,7 @@ def balance_mount(arm: Arm) -> BalanceMount:
     )
     bottom = L.base_z + h - arm.arm.shoulder_height
     reserve = drive.nut_length / 2 + drive.end_allowance
-    if not arm.split.enabled and not 2 * reserve < b.screw_length <= drive.length:
+    if not 2 * reserve < b.screw_length <= drive.length:
         raise SpecError("balance screw outside usable stock")
     travel = bottom + reserve, bottom + b.screw_length - reserve
     return BalanceMount(
@@ -2588,13 +2603,16 @@ def balance_mount(arm: Arm) -> BalanceMount:
 
 
 def balance_solids(arm: Arm, mount: BalanceMount) -> list[Solid]:
-    """Fixed hardware in turret coordinates. Movable carriage inertia is
-    approximated at the datum height. Its actual shape is drawn at runtime."""
+    """Box frame or adjustable hardware, in turret coordinates."""
     L, b = layout(arm), arm.balance
-    d = replace(cat.load().adjuster, length=b.screw_length)
     z = L.base_z
     plate = mount.plate
     out = [_sheet(plate.name, Placed(plate, "XY", z - plate.thickness), plate.density)]
+    if arm.split.enabled:
+        from robot.arm.split import shoulder
+
+        return out + list(shoulder.hardware(arm, L))
+    d = replace(cat.load().adjuster, length=b.screw_length)
     for name, spring in (("lift", b.lift), ("crank", b.crank)):
         y = spring.lane
         x = -b.rear
@@ -2616,8 +2634,6 @@ def balance_solids(arm: Arm, mount: BalanceMount) -> list[Solid]:
                 spring.stock.mass,
             )
         )
-        if arm.split.enabled:
-            continue
         out.extend(
             [
                 with_mass(
@@ -2663,10 +2679,6 @@ def balance_solids(arm: Arm, mount: BalanceMount) -> list[Solid]:
                 ),
             ]
         )
-    if arm.split.enabled:
-        out.extend(
-            part for part in datum_hardware(arm) if not part.name.endswith("_spring")
-        )
     # Common transverse support through the two cheeks, with independent
     # sheaves on either side. Guide brackets land on the other two ties.
     bolt = cat.load().bolts["m4"]
@@ -2681,10 +2693,6 @@ def balance_solids(arm: Arm, mount: BalanceMount) -> list[Solid]:
             + (b.beam_width if name == "return" else -d.guide_width)
         )
         middle = (b.lift.lane + b.crank.lane) / 2
-        if arm.split.enabled:
-            start = -cat.load().sheets[arm.arm.web_sheet].thickness
-            span = b.crank.lane + b.beam_width / 2 - start
-            middle = start + span / 2
         out.append(
             Solid(
                 name + "_axle",
@@ -2914,17 +2922,22 @@ def balance_items(arm: Arm) -> list[Item]:
     web = c.sheets[arm.arm.web_sheet].thickness
     if arm.split.enabled:
         out = [
-            Item(f"Ø{b.pulley * 2000:g} pitch pulley", 4, "fixed guides and returns"),
+            Item(f"Ø{b.pulley * 2000:g} pitch pulley", 2, "fixed guides"),
             Item(
                 "Equal timing pulleys and open belt HOLD",
                 1,
                 "elbow hub to shoulder follower, verify journal and tension",
             ),
-            Fastener(
-                "M4 fixed axles and sleeves HOLD",
-                5,
-                "two posts, two web ties and return",
+            Item(
+                f"Ø{b.pulley * 2000:g} return bore Ø{arm.split.shoulder.shaft * 1000:g} HOLD",
+                2,
+                "shared upper tie",
             ),
+            Fastener(
+                "Tapped cross shaft HOLD", 2, "M6 ends, retain ribs and pulleys axially"
+            ),
+            Fastener("M6 end screws HOLD", 4, "box cheeks"),
+            Fastener("M4 shoulder axle HOLD", 2, "front sheaves on through ribs"),
             Fastener("M3 clevis with cable end", 4, "spring anchors"),
             Fastener("Adjustable line termination HOLD", 2, "trim to measured spring"),
             Fastener("M3 washer", round(6 * b.washer / m3.washer[1]), "deck"),
@@ -2969,11 +2982,15 @@ def balance_items(arm: Arm) -> list[Item]:
     # Through-bolts with a nyloc and at least one pitch proud of it. The
     # rear angle feet hang under the deck, so their tips sweep over the
     # ground plate with the pan.
-    stacks = [
-        (angle + L.t, 2, "rear angle feet"),
-        (angle + L.tb + L.t, 2, "brace angle feet through the U floor"),
-        (2 * (angle + web), 2, "web ties between the angle rises"),
-    ]
+    stacks = (
+        []
+        if arm.split.enabled
+        else [
+            (angle + L.t, 2, "rear angle feet"),
+            (angle + L.tb + L.t, 2, "brace angle feet through the U floor"),
+            (2 * (angle + web), 2, "web ties between the angle rises"),
+        ]
+    )
     if not arm.split.enabled:
         stacks.append(
             (angle + d.guide_width, 2, "moving sheave axles HOLD, check the cantilever")
@@ -3010,26 +3027,6 @@ def carriage(arm: Arm, lane: float, height: float) -> Placed:
     guide = -b.rear - b.guide_offset
     stock = arm.frame.angle_sheet
     thickness = c.sheets[stock].thickness
-    if arm.split.enabled:
-        lift = lane == b.lift.lane
-        holes = tuple(
-            Hole((guide, h + arm.arm.shoulder_height - height), c.bolts["m4"].clearance)
-            for h in b.rail_ties
-        )
-        holes += (Hole((-b.pulley, 0), c.bolts["m4"].clearance),)
-        outline, corners = wrap(holes, arm.arm.edge)
-        plate = Sheet(
-            "fixed_lift" if lift else "fixed_elbow",
-            stock,
-            thickness,
-            _density(arm, "aluminium"),
-            outline,
-            holes=holes,
-            corners=corners,
-        )
-        return Placed(
-            plate, "XZ", lane - c.adjuster.guide_width / 2 - thickness, (0, height)
-        )
     pitch = c.adjuster.mount_spacing
     holes = tuple(
         Hole((x + dx, 0), c.bolts["m3"].clearance, note="carrier")
@@ -3064,33 +3061,31 @@ def datum_hardware(arm: Arm) -> list[Solid]:
         h = arm.arm.shoulder_height + slide.height
         s = slide.spring
         y = s.lane
-        cheek = carriage(arm, y, h)
-        beam = _sheet(name + "_slider", cheek, cheek.sheet.density)
-        axle = Solid(
-            name + "_sheave_axle",
-            "cylinder",
-            (
-                cat.load().bolts["m4"].diameter / 2,
-                slide.drive.guide_width + cheek.sheet.thickness,
-                0,
-            ),
-            (-b.pulley, y - math.copysign(cheek.sheet.thickness / 2, y), h),
-            "y",
-            "steel",
-            _density(arm, "steel"),
-        )
-        pulley = Solid(
-            name + "_pulley",
-            "tube",
-            (b.pulley, axle.size[0], b.beam_width),
-            (-b.pulley, y, h),
-            "y",
-            "aluminium",
-            _density(arm, "aluminium"),
-        )
-        if arm.split.enabled:
-            out.extend([replace(beam, name=name + "_fixed_post"), pulley, axle])
-        else:
+        if not arm.split.enabled:
+            cheek = carriage(arm, y, h)
+            beam = _sheet(name + "_slider", cheek, cheek.sheet.density)
+            axle = Solid(
+                name + "_sheave_axle",
+                "cylinder",
+                (
+                    cat.load().bolts["m4"].diameter / 2,
+                    slide.drive.guide_width + cheek.sheet.thickness,
+                    0,
+                ),
+                (-b.pulley, y - math.copysign(cheek.sheet.thickness / 2, y), h),
+                "y",
+                "steel",
+                _density(arm, "steel"),
+            )
+            pulley = Solid(
+                name + "_pulley",
+                "tube",
+                (b.pulley, axle.size[0], b.beam_width),
+                (-b.pulley, y, h),
+                "y",
+                "aluminium",
+                _density(arm, "aluminium"),
+            )
             nut = Solid(
                 name + "_nut",
                 "tube",
@@ -3114,12 +3109,19 @@ def datum_hardware(arm: Arm) -> list[Solid]:
                     ),
                 ]
             )
-        length = slide.pull(0).length
+        # The eye-to-eye length includes the hooks. Leave room for the
+        # lower clevis tab inside the hook instead of filling it with coil.
+        hook = arm.arm.edge + arm.split.shoulder.running if arm.split.enabled else 0
+        length = slide.pull(0).length - 2 * hook
         spring = Solid(
             name + "_spring",
             "cylinder",
             (s.outer / 2, length, 0),
-            (-b.spring_back, y, arm.arm.shoulder_height + slide.bottom + length / 2),
+            (
+                -b.spring_back,
+                y,
+                arm.arm.shoulder_height + slide.bottom + hook + length / 2,
+            ),
             "z",
             "steel",
             1,

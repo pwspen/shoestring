@@ -1,0 +1,212 @@
+"""Fixed shoulder box. Coordinates in the cheek drawings are relative to lift."""
+
+from dataclasses import replace
+
+from robot.arm import catalog, hubs
+from robot.arm.sheet import Hole, Placed, Sheet, wrap
+from robot.arm.solid import Solid, with_mass
+from robot.arm.spec import SpecError
+
+
+def axes(arm):
+    b = arm.balance
+    box = arm.split.shoulder
+    return (-b.spring_back + b.pulley, box.top), (-b.spring_back, box.bottom)
+
+
+def cheek(arm, layout, plate, lift):
+    """Continue the motor mounting lands to both cross shafts."""
+    box = arm.split.shoulder
+    (x, z), (u, v) = axes(arm)
+    a = box.land
+    r = layout.side_half
+    # Preserve the outboard arcs and all motor and deck holes.
+    # The open V between the two arms gives access to the springs.
+    rear = (
+        (x + a, z + a),
+        (x - a, z + a),
+        (x - a, z - a),
+        (-r, 0),
+        (u - a, v + a),
+        (u - a, v - a),
+        (u + a, v - a),
+    )
+    if lift:
+        p = -arm.capstan.lift_span
+        front = ((r, p), (r, 0), (0, r))
+        centres = (None, (0, 0), None)
+        lower = ((-r, p + a), (-r, p), (0, p - r))
+        tail = (None, (0, p), (0, p))
+    else:
+        w = arm.arm.turret_width / 2
+        floor = layout.base_z + layout.tb - arm.arm.shoulder_height
+        front = ((-w, floor), (w, floor), (r, 0), (0, r))
+        centres = (None, None, (0, 0), None)
+        lower = ((-w, floor + a),)
+        tail = (None,)
+    outline = front + rear + lower
+    ties = tuple(
+        Hole(point, catalog.load().bolts["m6"].clearance, note="cross shaft end")
+        for point in axes(arm)
+    )
+    corners = (
+        (0.0,) * len(front)
+        + (arm.arm.turret_fillet,) * (len(rear) + 1)
+        + (0.0,) * (len(tail) - 1)
+    )
+    return replace(
+        plate,
+        outline=outline,
+        corners=corners,
+        arc_centres=centres + (None,) * len(rear) + tail,
+        holes=plate.holes + ties,
+    )
+
+
+def rib(arm, name, post):
+    """One continuous rib from the lower anchor to the return and front guide."""
+    box, b = arm.split.shoulder, arm.balance
+    (x, z), (u, v) = axes(arm)
+    a = box.land
+    g = -box.spine
+    nose = -b.pulley
+    # Dogleg around the full spring OD. Keep the shoulder tube and belt
+    # on opposite sides of the lift rib even when the upper arm is upright.
+    outline = (
+        (u - a, v - a),
+        (u + a, v - a),
+        (g + a, v + a),
+        (g + a, post - a),
+        (nose + arm.arm.edge, post - a),
+        (nose + arm.arm.edge, post + arm.arm.edge),
+        (x + a, z + a),
+        (x - a, z + a),
+        (x - a, z - a),
+        (g - a, z - a),
+        (g - a, v + a),
+        (u - a, v + a),
+    )
+    stock = catalog.load()
+    holes = tuple(Hole(point, box.shaft, "plain", "cross shaft") for point in axes(arm))
+    holes += (Hole((nose, post), stock.bolts["m4"].clearance, note="guide pin"),)
+    sheet = stock.sheets[box.rib]
+    return Sheet(
+        name + "_rib",
+        box.rib,
+        sheet.thickness,
+        arm.materials[sheet.material].density,
+        outline,
+        corners=arm.arm.turret_fillet,
+        holes=holes,
+    )
+
+
+def hardware(arm, layout):
+    b, box = arm.balance, arm.split.shoulder
+    stock = catalog.load()
+    boss = stock.motors["gim8108"].boss
+    assert boss
+    inside = layout.lift_face + boss[1] - layout.tb
+    pivot = arm.arm.shoulder_height
+    shaft = box.shaft / 2
+    upper, lower = axes(arm)
+    if not (
+        0 < shaft < b.pulley
+        and box.land > shaft
+        and box.eye > shaft + stock.bolts["m3"].clearance / 2
+        and box.running > 0
+        and box.back - b.pulley - box.spine > box.land
+        and pivot + arm.frame.pan_rise + layout.t + box.bottom - box.land
+        > arm.lift_study.clearance
+        and box.bottom + box.eye < min(box.top, *arm.split.counterweight.posts)
+        and box.top > max(arm.split.counterweight.posts)
+        and box.back - box.spine - box.land > b.lift.outer / 2 + b.trial_gap
+    ):
+        raise SpecError("invalid shoulder box or insufficient spring clearance")
+    alu = arm.materials["aluminium"].density
+    steel = arm.materials["steel"].density
+    end = stock.bolts["m6"]
+    for key, (x, z) in (("return", upper), ("anchor", lower)):
+        yield Solid(
+            key + "_axle",
+            "cylinder",
+            (shaft, 2 * inside, 0),
+            (x, 0, pivot + z),
+            "y",
+            "aluminium",
+            alu,
+        )
+        for sign in (-1, 1):
+            y = sign * (inside + layout.tb + end.head[1] / 2)
+            yield Solid(
+                f"{key}_head{sign}",
+                "cylinder",
+                (end.head[0] / 2, end.head[1], 0),
+                (x, y, pivot + z),
+                "y",
+                "steel",
+                steel,
+            )
+    for name, s in (("lift", b.lift), ("crank", b.crank)):
+        y = s.lane
+        plate = rib(arm, name, s.minimum)
+        face = y - b.beam_width / 2 - box.running
+        yield hubs._xz(plate, face - plate.thickness, (0, pivot))
+        pin = stock.bolts["m4"].diameter / 2
+        span = plate.thickness + box.running + b.beam_width
+        point = (-b.pulley, y, pivot + s.minimum)
+        yield Solid(
+            name + "_sheave_axle",
+            "cylinder",
+            (pin, span, 0),
+            (point[0], y + (b.beam_width - span) / 2, point[2]),
+            "y",
+            "steel",
+            steel,
+        )
+        yield Solid(
+            name + "_pulley",
+            "tube",
+            (b.pulley, pin, b.beam_width),
+            point,
+            "y",
+            "aluminium",
+            alu,
+        )
+        yield Solid(
+            name + "_return",
+            "tube",
+            (b.pulley, shaft, b.beam_width),
+            (upper[0], y, pivot + upper[1]),
+            "y",
+            "aluminium",
+            alu,
+        )
+        # A removable collar with a transverse clevis pin above the shaft.
+        collar = (
+            Hole((0, 0), box.shaft),
+            Hole((0, box.eye), stock.bolts["m3"].clearance),
+        )
+        outline, corners = wrap(collar, arm.arm.edge)
+        part = Sheet(
+            "anchor_lug", arm.arm.sheet, layout.t, alu, outline, corners, holes=collar
+        )
+        yield hubs._sheet(
+            name + "_lug",
+            Placed(part, "XZ", y - layout.t / 2, (lower[0], pivot + lower[1])),
+            alu,
+        )
+        # Simulated spring mass at its line of action. CAD substitutes the
+        # extended envelope, while Rerun draws a live coil.
+        yield with_mass(
+            Solid(
+                name + "_eye",
+                "cylinder",
+                (stock.bolts["m3"].diameter / 2, b.beam_width, 0),
+                (lower[0], y, pivot + lower[1] + box.eye),
+                "y",
+                "steel",
+                steel,
+            ),
+            s.stock.mass,
+        )

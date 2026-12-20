@@ -551,7 +551,10 @@ class ArmSim(SimBus):
             values[f"tension_N/{name}"] = pull.tension
             values[f"thrust_N/{name}"] = pull.thrust
             values[f"raise_Nm/{name}"] = pull.screw_torque
-            values[f"mast_Nm/{name}"] = slide.mast_moment(pull)
+            if slide.fixed:
+                values[f"return_N/{name}"] = pull.return_load
+            else:
+                values[f"mast_Nm/{name}"] = slide.mast_moment(pull)
             values[f"balance_Nm/{name}"] = pull.torque
             values[f"ideal_Nm/{name}"] = ideal
             values[f"residual_Nm/{name}"] = ideal - pull.torque

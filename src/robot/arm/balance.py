@@ -24,6 +24,11 @@ class Pull:
     screw_torque: float
     run: float  # full cable path before subtracting the working line
 
+    @property
+    def return_load(self) -> float:
+        """Resultant of the two tension vectors on the fixed return, N."""
+        return 2 * self.tension * math.cos(self.transfer / 2)
+
 
 @dataclass
 class Slide:

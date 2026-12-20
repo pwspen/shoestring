@@ -778,7 +778,21 @@ class Counterweight:
 
 
 @dataclass(frozen=True)
+class ShoulderBox:
+    back: float
+    top: float
+    bottom: float
+    eye: float
+    shaft: float
+    land: float
+    running: float
+    rib: str
+    spine: float
+
+
+@dataclass(frozen=True)
 class Split:
+    shoulder: ShoulderBox
     counterweight: Counterweight
     height: float
     range: tuple[float, float]

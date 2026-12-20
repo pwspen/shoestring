@@ -50,6 +50,22 @@ def frames(arm, hinges, lift=0, fold=0, pitch=0, side=0, roll=0):
     return result
 
 
+def turret_metrics(arm):
+    """Same local mass and parallel-axis shift as Newton, excluding links."""
+    group = tripod.assembly(arm)[0]["turret"]
+    mass, com, tensor = parts.mass_properties(group)
+    inertia = tensor[2][2] + mass * (com[0] ** 2 + com[1] ** 2)
+    # Include the spring OD in the rear envelope even though the solver
+    # uses the lower eye as its inertia proxy.
+    back = max(-mesh._solid(p).bounding_box()[0] for p in group)
+    back = max(
+        back,
+        arm.balance.spring_back
+        + max(arm.balance.lift.outer, arm.balance.crank.outer) / 2,
+    )
+    return len(group), sum(p.sheet is not None for p in group), mass, inertia, back
+
+
 def measures(arm, lift=18, fold=18, pitch=0):
     bodies, hinges = tripod.assembly(arm)
     pose = frames(arm, hinges, lift, fold, pitch)
@@ -196,37 +212,58 @@ def gap(left, right, cap=0.005):
     return result
 
 
-def clearance(arm):
-    s = arm.split
-    bodies, hinges = tripod.assembly(arm)
-    solids = {k: shapes(v) for k, v in bodies.items()}
-    neutral = frames(arm, hinges, s.lift)
-    fixed = transform(solids["upper_arm"], neutral["upper_arm"])
-    turret = transform(solids["turret"], neutral["turret"]) + shapes(
-        hubs.stationary(arm)
-    )
-    fore = solids["forearm"]
-    slides = [p for p in fore if p[0].startswith("slide")]
-    fork = solids["elbow_hub"]
-    distal = [h.child for h in hinges[4:]]
+def shoulder_gaps(arm, bodies, hinges, upper_mesh, turret_pose, turret):
+    """Include the occupied coil volume even where the live mesh shows a hook."""
     gaps = {}
 
     def update(name, result):
         gaps[name] = min(gaps.get(name, result), result)
 
-    plates = [p for p in slides if p[0].endswith("_bulkhead")]
-    tube = [p for p in fore if p[0] == "tube"]
-    belt = [p for p in fixed if p[0].startswith("reference_")]
+    # Screen the largest possible hook-to-hook coil envelopes at every
+    # lift pose. The current Newton model carries their mass at the lugs.
+    s = arm.split
+    coils = []
+    box = arm.split.shoulder
+    for spring, _, high in balance.stock_ranges(arm):
+        envelope = parts.Solid(
+            spring.part,
+            "cylinder",
+            (spring.outer / 2, high.length, 0),
+            (
+                -box.back,
+                spring.lane,
+                arm.arm.shoulder_height + box.bottom + box.eye + high.length / 2,
+            ),
+            "z",
+            "steel",
+            1,
+        )
+        coils.extend(transform(shapes([envelope]), turret_pose))
+    update("Spring to spring", gap(coils[:1], coils[1:]))
+    update(
+        "Spring envelopes to ribs and pulleys",
+        gap(
+            coils, [p for p in turret if p[0].endswith(("_rib", "_return", "_pulley"))]
+        ),
+    )
     posts = [
         p
         for p in turret
-        if p[0].endswith(("_fixed_post", "_axle", "_pulley", "_return"))
+        if p[0].endswith(("_rib", "_axle", "_pulley", "_return", "_lug"))
     ]
     lift, elbow = balance.slides(arm)
     for angle in np.arange(arm.joints[1].range[0], arm.joints[1].range[1] + 1):
         origin, rotation = frames(arm, hinges, angle)["upper_arm"]
-        upper = transform(solids["upper_arm"], (origin, rotation))
+        upper = transform(upper_mesh, (origin, rotation))
         update("Upper arm to fixed balance hardware", gap(upper, posts))
+        update(
+            "Elbow lines to cross shafts",
+            gap(
+                [p for p in upper if p[0].startswith("elbow_strand")],
+                [p for p in posts if p[0] in ("return_axle", "anchor_axle")],
+            ),
+        )
+        update("Upper arm to springs", gap(upper, coils))
         update(
             "Reference drive to turret",
             gap([p for p in upper if p[0].startswith("reference_")], turret),
@@ -267,6 +304,34 @@ def clearance(arm):
                 "spacers",
             ),
         )
+    return gaps, coils
+
+
+def clearance(arm):
+    s = arm.split
+    bodies, hinges = tripod.assembly(arm)
+    solids = {k: shapes(v) for k, v in bodies.items()}
+    neutral = frames(arm, hinges, s.lift)
+    fixed = transform(solids["upper_arm"], neutral["upper_arm"])
+    turret = transform(solids["turret"], neutral["turret"]) + shapes(
+        hubs.stationary(arm)
+    )
+    fore = solids["forearm"]
+    slides = [p for p in fore if p[0].startswith("slide")]
+    fork = solids["elbow_hub"]
+    distal = [h.child for h in hinges[4:]]
+    gaps = {}
+
+    def update(name, result):
+        gaps[name] = min(gaps.get(name, result), result)
+
+    plates = [p for p in slides if p[0].endswith("_bulkhead")]
+    tube = [p for p in fore if p[0] == "tube"]
+    belt = [p for p in fixed if p[0].startswith("reference_")]
+    shoulder_clearances, coils = shoulder_gaps(
+        arm, bodies, hinges, solids["upper_arm"], neutral["turret"], turret
+    )
+    gaps.update(shoulder_clearances)
     # Combining both limits tests mixed strokes as well as equal strokes.
     stations = []
     for i in range(arm.bank.count):
@@ -356,7 +421,7 @@ def clearance(arm):
             gap(transform(new_fork, pose["elbow_hub"]), upper_clear),
         )
         update("Folding hand to upper arm", gap(hand, fixed))
-        update("Hand and forearm to turret", gap(hand + moving, turret))
+        update("Hand and forearm to turret", gap(hand + moving, turret + coils))
         for k, m in hand:
             update("Hand above mounting plane", (m.bounding_box()[2], k, "ground"))
     bars = [

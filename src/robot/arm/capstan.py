@@ -235,12 +235,13 @@ def sweep(arm: Arm, pack=None):
     from robot.arm import hubs
 
     L = hubs.layout(arm)
-    near = min(
-        abs(p[1]) for f in (0, 1) for s in (-1, 1) for p in strand(arm, lift, s, f)
-    )
-    gaps["lift run to stepper"] = (
-        near - c.cord / 2 - abs(arm.balance.lift.lane) - stock.adjuster.motor[1] / 2
-    )
+    if not arm.split.enabled:
+        near = min(
+            abs(p[1]) for f in (0, 1) for s in (-1, 1) for p in strand(arm, lift, s, f)
+        )
+        gaps["lift run to stepper"] = (
+            near - c.cord / 2 - abs(arm.balance.lift.lane) - stock.adjuster.motor[1] / 2
+        )
     gaps["lift lip to base"] = (
         arm.arm.shoulder_height - L.base_z - L.tb - c.drum - c.guide_lip
     )

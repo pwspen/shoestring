@@ -79,9 +79,14 @@ class LiftStudyTest(unittest.TestCase):
             self.assertEqual(motor.at[0], 0)
             self.assertAlmostEqual(arm.arm.shoulder_height - motor.at[2], 0.150)
             self.assertAlmostEqual(turret["lift_capstan_pinion"].at[2], motor.at[2])
-            self.assertAlmostEqual(
-                turret["side+"].size[0], 2 * hubs.layout(arm).side_half
+            # Only the split cheeks continue back to the two spring shafts.
+            radius = hubs.layout(arm).side_half
+            bounds = mesh._solid(turret["side+"]).bounding_box()
+            self.assertAlmostEqual(bounds[3], radius)
+            back = (
+                arm.split.shoulder.back + arm.split.shoulder.land if split else radius
             )
+            self.assertAlmostEqual(bounds[0], -back)
             self.assertGreater(min(lift_study.installed_gaps(arm).values()), 0)
             self.assertLess(
                 next(capstan.routes(arm)).fleet,

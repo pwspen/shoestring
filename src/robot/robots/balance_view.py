@@ -35,22 +35,16 @@ def draw(arm: Arm, slides: tuple[Slide, Slide], angles: tuple[float, float]) -> 
         h, y = pivot + slide.height, s.lane
         rear = -b.spring_back + r
         fixed = pivot + b.return_height
-        guide = slide.drive.guide_width
-        nut = -b.rear
-        beam = hubs.carriage(arm, y, h)
-        if not arm.split.enabled:
-            boxes.extend([beam.centre, (nut, y, h)])
-            sizes.extend([beam.size, (guide, guide, slide.drive.nut_length)])
-
         eye = (p.x, y, pivot + p.z)
         foot = pivot + slide.bottom
         end = foot + p.length
+        hook = arm.arm.edge + arm.split.shoulder.running if arm.split.enabled else 0
         coil_radius = s.outer / 2 - b.cable_radius
         coil = np.column_stack(
             (
                 -b.spring_back + coil_radius * np.cos(TURN),
                 y + coil_radius * np.sin(TURN),
-                np.linspace(end, foot, len(TURN)),
+                np.linspace(end - hook, foot + hook, len(TURN)),
             )
         )
         seat = arm.tube.outer / 2 if slide is slides[0] else -arm.drive.bridge / 2
@@ -58,7 +52,6 @@ def draw(arm: Arm, slides: tuple[Slide, Slide], angles: tuple[float, float]) -> 
             c = arm.split.counterweight
             seat = c.lane + c.width / 2 + catalog.load().sheets[c.flange].thickness
         # Offset the fork cheeks to clear the vertical strand at the return.
-        cheek = beam.centre[1]
         strips.extend(
             [
                 [
@@ -69,6 +62,22 @@ def draw(arm: Arm, slides: tuple[Slide, Slide], angles: tuple[float, float]) -> 
                     (-b.spring_back, y, end),
                 ],
                 [(-b.spring_back, y, end), *coil, (-b.spring_back, y, foot)],
+            ]
+        )
+        colors.extend([tendon, color])
+        radii.extend([b.cable_radius] * 2)
+        if arm.split.enabled:
+            # The box mesh already includes both sheaves and their axles.
+            continue
+        guide = slide.drive.guide_width
+        nut = -b.rear
+        beam = hubs.carriage(arm, y, h)
+        boxes.extend([beam.centre, (nut, y, h)])
+        sizes.extend([beam.size, (guide, guide, slide.drive.nut_length)])
+
+        cheek = beam.centre[1]
+        strips.extend(
+            [
                 _arc(-r, y, h, r, RING),
                 _arc(rear, y, fixed, r, RING),
                 [(-r, cheek, h), (-r, y, h)],
@@ -79,8 +88,8 @@ def draw(arm: Arm, slides: tuple[Slide, Slide], angles: tuple[float, float]) -> 
                 ],
             ]
         )
-        colors.extend([tendon, color] + [(122, 138, 155)] * 4)
-        radii.extend([b.cable_radius] * 2 + [b.cable_radius * 2] * 4)
+        colors.extend([(122, 138, 155)] * 4)
+        radii.extend([b.cable_radius * 2] * 4)
     if boxes:
         rr.log(
             root + "/guides",

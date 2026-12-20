@@ -54,7 +54,7 @@ def firmware(
         raw += b"CHECK FOC GATE OFF\0ONE FOC POSITIVE UNLOADED SECURED\0"
         raw += b"ONE FOC NEGATIVE UNLOADED SECURED\0FOC next=\0FOC_ZERO\0FOC_MOTION\0"
     if servo:
-        tag = b"SERVO3 " if servo == 3 else b"SERVO2 "
+        tag = f"SERVO{2 if servo is True else servo} ".encode()
         raw += (
             b"TEST "
             + tag
@@ -235,6 +235,10 @@ class XDriveTest(unittest.TestCase):
         blob = firmware(servo=True)
         self.assertEqual(x.validate(blob, servo=True), b"servo")
         self.assertEqual(x.validate(firmware(servo=3), servo=True), b"servo")
+        self.assertEqual(x.validate(firmware(servo=4), servo=True), b"servo")
+        for extra in (b"TEST SERVO3 ", b"RUN SERVO3 "):
+            with self.assertRaises(ValueError):
+                x.validate(firmware(servo=4, extra=extra), servo=True)
         for extra in (b"TEST SERVO2 ", b"RUN SERVO2 "):
             with self.assertRaises(ValueError):
                 x.validate(firmware(servo=3, extra=extra), servo=True)

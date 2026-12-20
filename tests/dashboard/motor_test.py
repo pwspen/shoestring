@@ -25,6 +25,7 @@ CONFIG = {
 REPORT = b"SERVO2 30000 0 1 1 1616 0 0 0 0 0 1564 7100 0 0 OK\r\n"
 ADJUSTABLE = dict(CONFIG, mv=5100, md=480, qe=210, de=180, travel=90000, accel=7500)
 SERVO3 = b"SERVO3 30000 0 1 1 1616 0 0 0 0 0 1564 7100 0 0 0 0 160 180 OK\r\n"
+SERVO4 = b"SERVO4 30000 0 1 1 1616 0 0 0 0 0 1564 7100 0 0 0 0 160 180 0 OK\r\n"
 
 
 class MotorTest(unittest.TestCase):
@@ -177,6 +178,33 @@ class MotorTest(unittest.TestCase):
         self.m.port.write.assert_called_with(
             b"!\nRUN SERVO3 30000 1 250 200 1000 5100 0 550 1150 160 500 0 8 480 210 180 90000 7500\n"
         )
+
+    def test_servo4_velocity_gain_and_input_current(self):
+        self.m.samples.clear()
+        self.m.samples.append(motor.Sample.parse(SERVO4))
+        self.request("test")
+        self.m.port.write.assert_called_with(b"!\nTEST SERVO4 30000\n")
+        high = dict(ADJUSTABLE, vp=10000)
+        self.request("start", settings=high, stream=True)
+        self.m.port.write.assert_called_with(
+            b"!\nRUN SERVO4 30000 1 250 200 1000 5100 0 550 1150 10000 500 0 8 480 210 180 90000 7500\n"
+        )
+        for version, values in ((2, CONFIG), (3, ADJUSTABLE), (4, ADJUSTABLE)):
+            for vp in (9, 10001 if version == 4 else 501):
+                with self.assertRaises(ValueError):
+                    motor.settings(dict(values, vp=vp), version)
+        negative = motor.Sample.parse(
+            b"SERVO4 30400 3 0 1 1616 0 2350 -100 15 -120 1564 7100 30000 0 5 1000 160 180 -6 OK"
+        )
+        self.assertEqual((negative.version, negative.bridge_ma), (4, -6))
+        self.assertIsNone(motor.Sample.parse(SERVO3).bridge_ma)
+        for bad in (
+            SERVO3.replace(b"SERVO3", b"SERVO4"),
+            SERVO4.replace(b"SERVO4", b"SERVO3"),
+            SERVO4.replace(b"0 OK", b"7001 OK"),
+        ):
+            with self.assertRaises(ValueError):
+                motor.Sample.parse(bad)
 
     def test_servo3_limits_and_version_boundaries(self):
         for key, (low, high) in motor.RUN_BOUNDS.items():

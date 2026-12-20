@@ -56,7 +56,7 @@ function update() {
 	el("stop").disabled = !token || state === "fault";
 	const physical = state === "drive" || state === "stopping";
 	el("axis-report").hidden =
-		last?.version !== 3 || !(physical || !el("snapshot").hidden);
+		!(last?.version >= 3) || !(physical || !el("snapshot").hidden);
 	if (!el("axis-report").hidden) {
 		el("axis-report").textContent =
 			`PI output · q ${(last.vq_mv / 1000).toFixed(3)} V · d ${(last.vd_mv / 1000).toFixed(3)} V · tracking limits q ${last.qe} / d ${last.de} mA`;
@@ -114,7 +114,7 @@ function showFault(sample) {
 	// Only a tracking trip guarantees the d/q result belongs to the
 	// failing cycle. Other faults can precede the current calculation.
 	if (!["TRACK_Q", "TRACK_D", "TRACK_DQ"].includes(sample.fault)) return;
-	if (sample.version === 3)
+	if (sample.version >= 3)
 		el("tracking-rule").textContent =
 			`Absolute q error above ${sample.qe} mA or absolute d current above ${sample.de} mA`;
 	const error = sample.target - sample.q;
@@ -131,10 +131,21 @@ function showFault(sample) {
 let adjustable = true;
 const percentVoltages = new Set();
 function selectFirmware(version) {
-	adjustable = version === 3;
+	adjustable = version >= 3;
 	el("firmware").textContent = adjustable
-		? "SERVO3 · Limits apply to the next run"
+		? `SERVO${version} · Limits apply to the next run`
 		: "SERVO2 · Install SERVO3 for adjustable limits";
+	el("vp").max = version === 4 ? "10" : "0.5";
+	el("p-range").textContent =
+		version === 4
+			? "Velocity P range 0.01–10. High gains can oscillate even at low speed."
+			: "Velocity P range 0.01–0.5. Higher gains require SERVO4.";
+	el("power-method").textContent =
+		version === 4
+			? "From PWM duty and measured phase currents averaged over each report interval."
+			: version === 3
+				? "Approximation from sampled d/q voltage and current. SERVO4 averages every PWM cycle."
+				: "DC input estimates require SERVO3 or later.";
 	for (const group of document.querySelectorAll("[data-v3]")) {
 		group.hidden = !adjustable;
 		for (const input of group.querySelectorAll("input"))
@@ -187,7 +198,7 @@ function voltageBudget(idle) {
 		return;
 	}
 	const volts = (last.bus * 3.3 * 19) / 4095;
-	// SERVO3 reserves one timer count for rounding. SERVO2 instead
+	// SERVO3 and later reserve one timer count for rounding. SERVO2 instead
 	// enforces the same fixed 3 V limit independently on both axes.
 	const radius = (volts * 779 * 2) / (4200 * Math.sqrt(3));
 	const cap = +el("mv").max;
@@ -209,6 +220,30 @@ function voltageBudget(idle) {
 	const scale = Math.min(1, radius / Math.hypot(q, d));
 	el("budget").textContent =
 		`${label}. Effective q ${(q * scale).toFixed(3)} V / d ${(d * scale).toFixed(3)} V${scale < 1 ? " (scaled together)" : ""}. Percentage edits follow the bus until Run.`;
+}
+function previewP() {
+	const box = el("p-preview");
+	box.hidden = mode !== 1;
+	const gain = el("vp").valueAsNumber;
+	const rpm = el("target").valueAsNumber;
+	const limit = el("ma").valueAsNumber;
+	if (
+		mode !== 1 ||
+		![gain, rpm, limit].every(Number.isFinite) ||
+		gain <= 0 ||
+		limit <= 0
+	) {
+		box.textContent = "";
+		return;
+	}
+	// SimpleFOC uses rotor rad/s, while the UI commands gearbox output rpm.
+	const maPerRpm = gain * ((2 * Math.PI * 8) / 60) * 1000;
+	const demand = Math.abs(rpm) * maPerRpm;
+	const limited = demand >= limit;
+	box.dataset.limited = String(limited);
+	box.textContent = limited
+		? `P alone reaches the ${limit} mA limit at ${Number((limit / maPerRpm).toPrecision(3))} rpm error.`
+		: `At rest with the full target, P alone requests ${Math.round(demand)} mA in magnitude.`;
 }
 function limits() {
 	el("speed-limit").hidden = mode === 1;
@@ -243,7 +278,9 @@ function limits() {
 	][mode];
 	el("torque-percent").hidden = el("target-pct").disabled = mode !== 0;
 	if (mode === 0) showPercent("target", maxCurrent);
+	previewP();
 }
+el("vp").oninput = previewP;
 for (const b of modes)
 	b.onclick = () => {
 		goals[mode] = +el("target").value;
@@ -257,10 +294,12 @@ for (const b of modes)
 el("slider").oninput = () => {
 	el("target").value = el("slider").value;
 	if (mode === 0) showPercent("target", maxCurrent);
+	previewP();
 };
 el("target").oninput = () => {
 	el("slider").value = el("target").value;
 	if (mode === 0) showPercent("target", maxCurrent);
+	previewP();
 };
 el("target-pct").oninput = () => {
 	fromPercent("target", maxCurrent, 1);

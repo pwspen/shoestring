@@ -128,8 +128,9 @@ authorization for each direction. The updater only requests software DFU.
 ## Supervised servo image
 
 Select `servo.bin` with `--servo` for the [motor page](dashboard/motor.md).
-Use the SERVO3 bench package for adjustable limits. The updater also
-accepts the previous SERVO2 image and rejects mixed command versions.
+Use the SERVO4 bench package for the expanded velocity P range and
+PWM-based supply current estimates. The updater also accepts SERVO2
+and SERVO3 images and rejects mixed command versions.
 The dashboard selects the wire format from the controller reports.
 Verify the checksums and paired board before updating. This is a separate drive-capable application,
 never a manual bootstrap. The updater does not request a check or arm

@@ -38,6 +38,8 @@ RUN_BOUNDS = {
     "travel": (100, 360000),
     "accel": (100, 60000),
 }
+SERVO4_BOUNDS = {**RUN_BOUNDS, "vp": (10, 10000)}
+VERSIONS = {2: BOUNDS, 3: RUN_BOUNDS, 4: SERVO4_BOUNDS}
 
 
 @dataclass(frozen=True)
@@ -62,12 +64,13 @@ class Sample:
     vq_mv: int | None = None
     qe: int = 160
     de: int = 180
+    bridge_ma: int | None = None
 
     @classmethod
     def parse(cls, line):
         tag, tick, state, *values, reason = line.decode("ascii").split()
         require(
-            (tag, len(values)) in (("SERVO2", 12), ("SERVO3", 16))
+            (tag, len(values)) in (("SERVO2", 12), ("SERVO3", 16), ("SERVO4", 17))
             and 0 <= int(state) < len(STATES),
             "Invalid servo report",
         )
@@ -83,7 +86,8 @@ class Sample:
             0 <= s.tick < 2**32
             and 0 <= s.run < 2**32
             and 0 <= s.rotor < 16384
-            and 0 <= s.warnings < (128 if s.version == 3 else 64)
+            and 0 <= s.warnings < (128 if s.version >= 3 else 64)
+            and (s.bridge_ma is None or abs(s.bridge_ma) <= 7000)
             and 1 <= s.qe <= 250
             and 1 <= s.de <= 250
             and s.ready in (0, 1)
@@ -98,8 +102,8 @@ class Sample:
 
 
 def settings(values, version=2):
-    require(version in (2, 3), "Unsupported servo version")
-    bounds = RUN_BOUNDS if version == 3 else BOUNDS
+    require(version in VERSIONS, "Unsupported servo version")
+    bounds = VERSIONS[version]
     require(
         isinstance(values, dict) and values.keys() == bounds.keys(),
         "Missing motor settings",
@@ -110,7 +114,7 @@ def settings(values, version=2):
             type(v) is int and low <= v <= high, f"Outside allowed range for {name}"
         )
     require(values["ms"] == 0 or values["ms"] >= 100, "Use 0 or at least 100 ms")
-    travel = values["travel"] - 1 if version == 3 else 6000
+    travel = values["travel"] - 1 if version >= 3 else 6000
     limit = (values["ma"], values["mrpm"], travel)[values["mode"]]
     require(abs(values["goal"]) <= limit, "Target exceeds the selected limit")
     return " ".join(str(values[k]) for k in bounds)
@@ -248,7 +252,7 @@ class Motor:
                         raise ValueError(
                             "Older servo firmware. Install SERVO3 before connecting."
                         )
-                    if not line.startswith((b"SERVO2 ", b"SERVO3 ")):
+                    if not line.startswith((b"SERVO2 ", b"SERVO3 ", b"SERVO4 ")):
                         continue
                     sample = Sample.parse(line)
                     require(

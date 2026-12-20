@@ -43,6 +43,14 @@ select{height:34px;font-size:13px}
 #cursor-time{font-variant-numeric:tabular-nums;font-size:12px}
 #freeze{height:30px;font-size:12px;padding:0 10px}
 #freeze[aria-pressed=true]{background:#e1f4f1;color:var(--green);border-color:#acd7d1}
+#power{margin:12px 0 0;border:0;border-radius:10px;background:#f3f7fa;padding:10px 12px}
+#power summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:13px}
+#power summary::after{content:"▾"}#power[open] summary::after{content:"▴"}
+#power strong{color:#162f43;margin-left:auto}
+#power label{display:flex;align-items:center;justify-content:space-between;margin:6px 0}
+#power input{width:105px;height:32px}
+#p-preview,#p-range{display:block;font-size:12px;margin-top:8px}
+#p-preview[data-limited=true]{color:#984900}
 .info{padding-top:16px;border-top:1px solid var(--edge);margin-top:16px;flex-wrap:wrap;color:var(--muted);font-size:13px}
 .modes{background:#edf2f6;border-radius:10px;padding:4px;gap:0;margin:16px 0}
 .modes button{background:transparent;height:34px;border:none;flex:1;padding:0 5px;color:#476278}
@@ -144,6 +152,12 @@ main{margin:14px auto}header{margin:8px 0 16px}.card{padding:18px}
 </div>
 <div id="chart" tabindex="0" role="group" aria-label="Motor history. Drag to inspect or use left and right arrows to step through samples. Escape resumes."></div>
 <div class="row" id="inspect"><small id="cursor-time">Hover or drag to inspect</small><button id="freeze" disabled aria-pressed="false">Freeze plot</button></div>
+<details id="power">
+<summary><span id="power-label">Est. DC input</span><strong id="supply-current">—</strong><strong id="supply-power">—</strong></summary>
+<label>Measured idle draw · mA<input type="number" id="idle-ma" min="0" step="any" placeholder="Optional"></label>
+<small id="power-method">Connect to check power telemetry.</small>
+<small>Enter the supply current with only the XDrive connected and gates off to include idle draw. Negative values indicate estimated energy return. Switching and conduction losses are unmeasured. Use a supply meter to verify.</small>
+</details>
 <div class="row info"><span class="duplicate">Bus <strong id="volts">—</strong></span><span>Rotor <strong id="rotor">—</strong></span><span class="duplicate">d current <strong id="direct">—</strong></span><span>Peak loop <strong id="work">—</strong></span></div>
 <p id="axis-report" hidden></p>
 <div id="notice" role="status">Connect server USB to read the controller. Connecting sends no motion command.</div>
@@ -161,6 +175,7 @@ main{margin:14px auto}header{margin:8px 0 16px}.card{padding:18px}
 <div class="quantity" id="current"><label for="ma">Current limit · mA</label><input id="ma" type="number" required min="50" max="7000" step="1" value="200">
 <span class="percent"><input type="number" id="ma-pct" aria-label="Current limit as percent of 7 A" min="0" max="100" step="any" required></span></div>
 <small id="reference">100% = 7 A q · Motor rating and controller ceiling</small>
+<small id="p-preview"></small>
 <details id="limits"><summary>Run limits</summary>
 <div class="quantity"><label for="mv" id="q-label">q voltage · V</label><input id="mv" type="number" required min=".1" max="5.56" step=".001" value=".48">
 <span class="percent"><input type="number" id="mv-pct" aria-label="Voltage limit in percent" min="0" max="100" step="any" disabled></span></div>
@@ -178,6 +193,7 @@ main{margin:14px auto}header{margin:8px 0 16px}.card{padding:18px}
 <details><summary>PID gains</summary>
 <div class="pair"><label>Current P<input id="cp" type="number" required min=".1" max=".8" step=".01" value=".55"></label><label>Current I<input id="ci" type="number" required min="0" max="1500" value="1150"></label></div>
 <div class="pair"><label>Velocity P<input id="vp" type="number" required min=".01" max=".5" step=".001" value=".16"></label><label>Velocity I<input id="vi" type="number" required min="0" max="2" step=".001" value=".5"></label></div>
+<small id="p-range">Connect to check the velocity P range.</small>
 <div class="pair"><label>Velocity D<input id="vd" type="number" required min="0" max=".0002" step=".000001" value="0"></label><label>Position P<input id="pp" type="number" required min="1" max="15" value="8"></label></div>
 </details>
 </fieldset>

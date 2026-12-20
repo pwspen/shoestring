@@ -1,3 +1,29 @@
+// Positive current flows from the supply to the bridge. SERVO3 only
+// reports point samples of the amplitude-invariant d/q components.
+function dcInput(sample, idle) {
+	if (!sample || sample.version < 3 || !(sample.bus > 0)) return;
+	const volts = (sample.bus * 3.3 * 19) / 4095;
+	let bridge;
+	if (sample.state === "idle" && idle != null) bridge = 0;
+	else if (sample.state === "drive" || sample.state === "stopping") {
+		bridge =
+			sample.version === 4
+				? sample.bridge_ma
+				: (1.5 * (sample.vd_mv * sample.d + sample.vq_mv * sample.q)) /
+					(1000 * volts);
+	}
+	if (!Number.isFinite(bridge)) return;
+	const amps = (bridge + (idle ?? 0)) / 1000;
+	return { amps, watts: amps * volts };
+}
+
+function reading(value, unit) {
+	if (value == null) return "—";
+	return Math.abs(value) < 1
+		? `${Math.round(value * 1000)} m${unit}`
+		: `${value.toFixed(2)} ${unit}`;
+}
+
 // One time scale and cursor for three independently scaled traces.
 // Only the view freezes. The USB reader and hold signals keep running.
 export function motorChart(chart) {
@@ -5,6 +31,7 @@ export function motorChart(chart) {
 	const windowSize = el("window");
 	const freeze = el("freeze");
 	const plots = [];
+	let displayed = [];
 	let history = [],
 		frozen = null,
 		fault = false,
@@ -109,6 +136,15 @@ export function motorChart(chart) {
 		show("speed", speed?.data[1][index], "rpm");
 		show("q", amps?.data[2][index], "mA");
 		show("target", amps?.data[1][index], "mA");
+		const input = el("idle-ma");
+		const idle =
+			input.validity.valid && input.value !== "" ? input.valueAsNumber : null;
+		const power = dcInput(found ? displayed[index] : null, idle);
+		const label = idle == null ? "Est. bridge input" : "Est. total DC input";
+		el("power-label").textContent =
+			cursor === null ? label : `${label} · cursor`;
+		el("supply-current").textContent = reading(power?.amps, "A");
+		el("supply-power").textContent = reading(power?.watts, "W");
 		const status = fault ? "Before fault" : frozen ? "Plot frozen" : "";
 		const time =
 			cursor === null
@@ -125,6 +161,7 @@ export function motorChart(chart) {
 		const width = chart.clientWidth;
 		if (!width || !rows.length) return;
 		const end = rows.at(-1).time;
+		displayed = [];
 		const time = [],
 			pos = [],
 			speed = [],
@@ -134,10 +171,12 @@ export function motorChart(chart) {
 		for (const p of rows) {
 			if (end - p.time > seconds) continue;
 			if (prev && (p.time - prev.time > 0.08 || prev.run !== p.run)) {
+				displayed.push(null);
 				time.push((prev.time + p.time) / 2 - end);
 				for (const series of [pos, speed, q, target]) series.push(null);
 			}
 			time.push(p.time - end);
+			displayed.push(p);
 			pos.push(p.position / 1000);
 			speed.push(p.speed / 1000);
 			q.push(p.q);
@@ -172,6 +211,7 @@ export function motorChart(chart) {
 		schedule();
 	}
 	freeze.onclick = () => pin(!frozen);
+	el("idle-ma").oninput = inspect;
 	windowSize.onchange = () => {
 		seconds = +windowSize.value;
 		cursor = null;
@@ -223,6 +263,7 @@ export function motorChart(chart) {
 		resume: () => pin(false),
 		reset() {
 			history = [];
+			displayed = [];
 			fault = false;
 			pin(false);
 			freeze.disabled = true;

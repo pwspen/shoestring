@@ -5,7 +5,8 @@ at the bench. The server owns the paired USB port. The browser sends
 commands to the same site and needs no USB access. Close the angle page
 and other serial tools first. The [local updater](../xdrive.md) handles
 installation separately. The page reads the controller version before sending commands. SERVO3 adds
-adjustable run limits. An installed SERVO2 still uses its original ranges
+adjustable run limits. SERVO4 adds a higher velocity P ceiling and an
+estimate of bridge input current. SERVO2 still uses its original ranges
 and packet format. Older controllers are rejected.
 
 Choose **Connect server USB**. Anyone who can access the robot site can
@@ -54,12 +55,36 @@ selected current limit. The 350 W, 24 V supply provides about 14.6 A
 DC at rated power. This does not establish a safe continuous phase
 current or guarantee protection against current peaks.
 
-For SERVO2, 100% voltage is 3 V per axis. On SERVO3 the two axes share
+For SERVO2, 100% voltage is 3 V per axis. From SERVO3 the two axes share
 a budget of about 5.14 V at 24 V, based on the measured bus and available
 PWM time. Setting both to 100% gives about 3.63 V per axis after scaling.
 Voltage percentages follow the bus while idle. Direct entries in volts
-stay fixed. Holding Run sends the resulting mV and mA once, and SERVO3
+stay fixed. Holding Run sends the resulting mV and mA once, and the firmware
 continues to enforce the combined budget as the bus changes.
+
+## Velocity gain and DC input
+
+Velocity P accepts 0.01–10 on SERVO4 and 0.01–0.5 on older firmware.
+The default stays at 0.16. This gain also affects the inner velocity
+loop in position mode. The preview uses the magnitude of the final
+target in output rpm times 8 × 2π/60 times P. It assumes a stationary
+rotor, ignores I and D, and precedes slew and current limits.
+At 3 rpm, P of 0.10 alone requests about 251 mA. A higher P can
+amplify encoder noise and produce oscillations even at low current.
+Use small increments, release between runs and stop at the first
+reversal, growing oscillation, unexpected sound, heating or fault.
+
+The DC estimate follows the plot cursor. SERVO4 averages duty-weighted
+phase currents over the active samples in each 20 ms report interval.
+SERVO3 approximates bridge power from each report as 1.5 × (Vd Id + Vq Iq)
+and divides by bus voltage. SERVO2 lacks this telemetry. Rehearsals and
+offset measurements supply no estimate. At idle only a supplied baseline
+is shown. Enter the controller's measured idle draw in mA to add it to
+the signed bridge current. Estimated total watts equal estimated amps
+times measured bus volts. Neither estimate captures all switching and
+conduction losses. Small values can be dominated by offsets, dead time
+and current ripple. Verify actual supply draw and regeneration with a
+DC meter. Do not use the estimate to set protection thresholds.
 
 ## Inspecting telemetry
 
@@ -129,15 +154,15 @@ and q. Velocity PID and position P use rotor radians, seconds and amps.
 
 | Check | Command or trip |
 | --- | --- |
-| Velocity | ±60 output rpm, with 0.1–60 rpm/s target ramp on SERVO3 (default 5.968 rpm/s) |
+| Velocity | ±60 output rpm, with 0.1–60 rpm/s target ramp from SERVO3 (default 5.968 rpm/s) |
 | Position | SERVO3 targets must be inside the selected travel stop (0.1–360° from start, default 10°) |
 | Speed | RAW_SPEED at 142 counts/ms, FILTERED_SPEED above 63 rpm, TORQUE_SPEED above the selected torque-mode limit |
 | q current setting | 0.05–7 A |
 | Phase current | PHASE_A, PHASE_B or PHASE_C at setting + 0.45 A, capped at 7 A |
 | Filtered d or q | CURRENT_D or CURRENT_Q at setting + 0.25 A, capped at 7 A |
 | Current magnitude | RAW_VECTOR or FILTERED_VECTOR at 7 A |
-| Voltage per axis | SERVO3 accepts separate q and d settings of 0.10–5.56 V before scaling |
-| PWM | SERVO3 SWING_A/B/C at 780/4200 of measured bus from midpoint, PWM_A/B/C outside 2100 ±780 timer counts |
+| Voltage per axis | SERVO3 and SERVO4 accept separate q and d settings of 0.10–5.56 V before scaling |
+| PWM | From SERVO3, SWING_A/B/C at 780/4200 of measured bus from midpoint, PWM_A/B/C outside 2100 ±780 timer counts |
 
 SERVO3 replaces the fixed 3 V and 3.75 V checks with limits derived
 from the centered PWM sampling window. The worst terminal deviation is

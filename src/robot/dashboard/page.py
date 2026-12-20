@@ -13,7 +13,6 @@ frames while the page is open and `/depth/settings` changes the depth unit.
 
 import gzip
 import json
-import re
 import shutil
 import threading
 import time
@@ -155,30 +154,10 @@ class Page:
         viewer_prefix = f"/web-viewer/{rerun.__version__}/"
 
         class Handler(BaseHTTPRequestHandler):
-            def _local_motor(self) -> bool:
-                return (
-                    self.client_address[0] in ("127.0.0.1", "::1")
-                    and re.fullmatch(
-                        r"(?:127[.]0[.]0[.]1|localhost|\[::1\])(?::[0-9]+)?",
-                        self.headers.get("Host", ""),
-                    )
-                    is not None
-                    and not any(
-                        name.lower().startswith(
-                            ("forwarded", "x-forwarded-", "x-real-ip")
-                        )
-                        for name in self.headers
-                    )
-                )
-
             def do_GET(self) -> None:
                 url = urlsplit(self.path)
                 if url.path == "/":
                     self._send(home(), "text/html; charset=utf-8")
-                elif url.path == "/motor" and not self._local_motor():
-                    self.send_error(
-                        403, "Motor control is available only on the server"
-                    )
                 elif tool := TOOLS.get(url.path):
                     self._send(tool.render(), "text/html; charset=utf-8")
                 elif url.path in ("/dashboard.js", "/depth.js", "/motor.js"):
@@ -247,12 +226,21 @@ class Page:
             def _motor(self) -> None:
                 origin = self.headers.get("Origin")
                 host = self.headers.get("Host")
+                # A site proxy may rewrite Host. Browsers report the original
+                # relationship in Sec-Fetch-Site even behind that proxy.
+                site = self.headers.get("Sec-Fetch-Site")
+                same_origin = (
+                    site == "same-origin"
+                    if site is not None
+                    else host and origin in (f"http://{host}", f"https://{host}")
+                )
                 if (
-                    not self._local_motor()
-                    or origin not in (f"http://{host}", f"https://{host}")
+                    not same_origin
+                    or not origin
+                    or origin == "null"
                     or self.headers.get_content_type() != "application/json"
                 ):
-                    self._json({"error": "Use the motor page on this server."}, 403)
+                    self._json({"error": "Use the motor page on this site."}, 403)
                     return
                 try:
                     size = int(self.headers.get("Content-Length", "0"))

@@ -127,7 +127,7 @@ authorization for each direction. The updater only requests software DFU.
 
 ## Supervised servo image
 
-Select `servo.bin` with `--servo` for the [server-local motor page](dashboard/motor.md).
+Select `servo.bin` with `--servo` for the [motor page](dashboard/motor.md).
 Use the matching bench source package. Verify the checksums and paired
 board before updating. This is a separate drive-capable application,
 never a manual bootstrap. The updater does not request a check or arm

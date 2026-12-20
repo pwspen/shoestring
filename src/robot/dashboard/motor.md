@@ -1,8 +1,8 @@
 # Supervised XDrive bench control
 
-Use the server's own browser and its paired USB port. Open `/motor` on
-the running robot site via localhost or 127.0.0.1. The page and command
-endpoint accept loopback requests only. Close the read-only angle page
+Open `/motor` from the same robot site as the other tools, using a browser
+at the bench. The server owns the paired USB port. The browser sends
+commands to the same site and needs no USB access. Close the angle page
 and other serial tools first. The [local updater](../xdrive.md) handles
 installation separately. Older images cannot accept motor commands here.
 

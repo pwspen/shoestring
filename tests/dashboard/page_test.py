@@ -78,31 +78,50 @@ class PageTest(unittest.TestCase):
         self.assertIn(b"Hold to run", self.get("motor"))
         self.assertIn(b"/motor/session", self.get("motor.js"))
         self.assertEqual(self.post("motor/session", b"{}")[0], 403)
-        for origin, status in [("https://example.org", 403), (self.url[:-1], 400)]:
+        for origin, extra, status in [
+            ("https://example.org", {}, 403),
+            ("https://example.org", {"X-Forwarded-Host": "example.org"}, 403),
+            (self.url[:-1], {"Sec-Fetch-Site": "cross-site"}, 403),
+            (self.url[:-1], {}, 400),
+        ]:
             req = urllib.request.Request(
                 self.url + "motor/session",
                 b"{}",
-                {"Origin": origin, "Content-Type": "application/json"},
+                {"Origin": origin, "Content-Type": "application/json", **extra},
             )
             with self.assertRaises(urllib.error.HTTPError) as error:
                 urllib.request.urlopen(req, timeout=3)
             self.assertEqual(error.exception.code, status)
 
-    def test_motor_control_requires_server_local_access(self):
-        for headers in ({"Host": "the-brain"}, {"X-Forwarded-For": "192.0.2.1"}):
-            for path in ("motor", "motor/session"):
-                request = urllib.request.Request(
-                    self.url + path,
-                    None if path == "motor" else b"{}",
-                    {
-                        "Origin": self.url[:-1],
-                        "Content-Type": "application/json",
-                        **headers,
-                    },
-                )
-                with self.assertRaises(urllib.error.HTTPError) as error:
-                    urllib.request.urlopen(request, timeout=3)
-                self.assertEqual(error.exception.code, 403)
+    def test_motor_uses_the_robot_site_and_server_usb(self):
+        for headers in (
+            {"Host": "the-brain:7802", "Origin": "http://the-brain:7802"},
+            {
+                "Host": "127.0.0.1:7802",
+                "Origin": "https://robot.example",
+                "X-Forwarded-For": "192.0.2.1",
+                "Sec-Fetch-Site": "same-origin",
+            },
+        ):
+            page = urllib.request.Request(self.url + "motor", headers=headers)
+            with urllib.request.urlopen(page, timeout=3) as response:
+                self.assertIn(b"Connect server USB", response.read())
+            request = urllib.request.Request(
+                self.url + "motor/session",
+                b'{"action":"connect","code":"test"}',
+                {**headers, "Content-Type": "application/json"},
+            )
+            with (
+                patch.object(
+                    self.page.motor, "request", return_value={"token": "ok"}
+                ) as connect,
+                urllib.request.urlopen(request, timeout=3) as response,
+            ):
+                self.assertEqual(json.load(response), {"token": "ok"})
+                connect.assert_called_once_with({"action": "connect", "code": "test"})
+        self.assertNotIn(b"navigator.serial", self.get("motor.js"))
+
+    def test_angle_uses_server_usb(self):
         angle = self.get("angle")
         self.assertIn(b"Connect server USB", angle)
         self.assertNotIn(b"navigator.serial", angle)

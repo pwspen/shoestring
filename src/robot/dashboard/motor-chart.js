@@ -7,7 +7,7 @@ function dcInput(sample, idle) {
 	if (sample.state === "idle" && idle != null) bridge = 0;
 	else if (sample.state === "drive" || sample.state === "stopping") {
 		bridge =
-			sample.version === 4
+			sample.version >= 4
 				? sample.bridge_ma
 				: (1.5 * (sample.vd_mv * sample.d + sample.vq_mv * sample.q)) /
 					(1000 * volts);
@@ -27,7 +27,14 @@ function reading(value, unit) {
 export function currentTrip(sample) {
 	return (
 		sample.state === "fault" &&
-		["TRACK_Q", "TRACK_D", "TRACK_DQ", "DECAY"].includes(sample.fault)
+		[
+			"TRACK_Q",
+			"TRACK_D",
+			"TRACK_DQ",
+			"DECAY",
+			"Q_RESPONSE",
+			"Q_EXCESS",
+		].includes(sample.fault)
 	);
 }
 

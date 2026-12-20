@@ -262,7 +262,8 @@ main{margin:14px auto}header{margin:8px 0 16px}.card{padding:18px}
 <label id="travel-limit" hidden>Travel stop · °<input id="travel" type="number" required min=".1" max="360" step=".01" value="10"></label></div>
 <small id="motion-help"></small>
 <div class="pair" data-v3><label>q tolerance · mA<input id="qe" type="number" required min="1" max="250" value="160"></label><label>d tolerance · mA<input id="de" type="number" required min="1" max="250" value="180"></label></div>
-<small data-v3>Tracking trips after 10 ms outside either tolerance. During stop, q and d tolerances are capped at 160 and 180 mA. A q tolerance at or above the requested current can hide a missing response.</small>
+<small data-v3 id="legacy-tracking">Tracking trips after 10 ms outside either tolerance. During stop, q and d tolerances are capped at 160 and 180 mA. A q tolerance at or above the requested current can hide a missing response.</small>
+<small data-v5 hidden>Warning thresholds only. Each axis warns after 10 ms continuously outside tolerance. Separate stops for low response, excess q, high d and residual current are listed under Protections.</small>
 </details>
 <details><summary>PID gains</summary>
 <div class="pair"><label>Current P<input id="cp" type="number" required min=".1" max=".8" step=".01" value=".55"></label><label>Current I<input id="ci" type="number" required min="0" max="1500" value="1150"></label></div>
@@ -281,14 +282,18 @@ main{margin:14px auto}header{margin:8px 0 16px}.card{padding:18px}
 <p>Edit run limits above while idle. The controller enforces them for each run. The controller does not measure winding temperature.</p>
 <details><summary><span>Stops</span>Current and voltage</summary>
 <dl>
-<div><dt>TRACK_Q · TRACK_D · TRACK_DQ</dt><dd><span id="tracking-rule">Absolute q error above 160 mA or absolute d current above 180 mA</span> for 200 consecutive cycles (10 ms), including during stopping. Both must be within tolerance to reset the timer. Stop inherits the count and caps tolerances at 160 mA q and 180 mA d.</dd></div>
+<div data-legacy><dt>TRACK_Q · TRACK_D · TRACK_DQ</dt><dd><span id="tracking-rule">Absolute q error above 160 mA or absolute d current above 180 mA</span> for 200 consecutive cycles (10 ms), including during stopping. Both must be within tolerance to reset the timer. Stop inherits the count and caps tolerances at 160 mA q and 180 mA d.</dd></div>
+<div data-v5 hidden><dt>Q_RESPONSE</dt><dd>With at least 250 mA requested in one direction for 10 ms, mean q in that direction is below 25% of mean demand. Evaluated in consecutive 10 ms blocks.</dd></div>
+<div data-v5 hidden><dt>Q_EXCESS</dt><dd>Measured q exceeds the request in its direction by more than 250 mA or exceeds 250 mA in the opposite direction for 10 ms continuously. At zero demand either direction counts.</dd></div>
+<div data-v5 hidden><dt>TRACK_D</dt><dd>Absolute filtered d current exceeds 250 mA continuously for 10 ms, regardless of q error.</dd></div>
 <div><dt>SETPOINT · Q_REQUEST</dt><dd>The motion loop or current loop requests more than the selected current limit (50–7,000 mA).</dd></div>
 <div><dt>PHASE_A · PHASE_B · PHASE_C</dt><dd>Any phase reaches the current setting plus 450 mA, capped at 7 A.</dd></div>
 <div><dt>CURRENT_D · CURRENT_Q</dt><dd>Either filtered axis reaches the current setting plus 250 mA, capped at 7 A.</dd></div>
 <div><dt>RAW_VECTOR · FILTERED_VECTOR</dt><dd>Raw or filtered current magnitude reaches 7 A.</dd></div>
 <div><dt>VOLTAGE_D · VOLTAGE_Q</dt><dd><span id="voltage-rule">Either axis exceeds its effective voltage limit.</span></dd></div>
 <div><dt>BUS_LOW · BUS_HIGH</dt><dd>Bus reading outside 1,372–1,698 ADC counts (about 21–26 V).</dd></div>
-<div><dt>DECAY</dt><dd>Within 30 ms of Stop, the q request must reach zero and |d| + |q| must stay below 150 mA for 40 consecutive cycles (2 ms). Reaching 150 mA resets the streak. The deadline includes the 400 A/s ramp to zero.</dd></div>
+<div data-v5 hidden><dt>DECAY</dt><dd>Gates turn off within 30 ms of Stop. At the deadline, a nonzero q request at any point in the final 2 ms or RMS current magnitude of at least 150 mA over those 2 ms latches a fault. The deadline includes the 400 A/s ramp.</dd></div>
+<div data-legacy><dt>DECAY</dt><dd>Within 30 ms of Stop, the q request must reach zero and |d| + |q| must stay below 150 mA for 40 consecutive cycles (2 ms). Reaching 150 mA resets the streak. The deadline includes the 400 A/s ramp to zero.</dd></div>
 </dl></details>
 <details><summary><span>Stops</span>Motion and encoder</summary>
 <dl>
@@ -301,7 +306,7 @@ main{margin:14px auto}header{margin:8px 0 16px}.card{padding:18px}
 <div><dt>SPI_TIMEOUT · SPI_ERROR · CLOCK_ERROR</dt><dd>Encoder transfer reaches its 24 µs deadline, or the SPI peripheral or clock fails.</dd></div>
 <div><dt>SPI_IDLE · BUS_CONFLICT</dt><dd>Unexpected pin levels before, during or after an encoder transfer.</dd></div>
 </dl></details>
-<details id="advisories"><summary><span>Warnings</span>Encoder and movement</summary>
+<details id="advisories"><summary><span>Warnings</span>Feedback, motion and current</summary>
 <dl>
 <div><dt>Bad encoder frame</dt><dd>All bits high or CRC mismatch. A zero angle with valid CRC is allowed.</dd></div>
 <div><dt>Magnetic field or tracking error</dt><dd>Strong, weak or invalid field, or loss of magnetic tracking.</dd></div>
@@ -310,6 +315,9 @@ main{margin:14px auto}header{margin:8px 0 16px}.card{padding:18px}
 <div><dt>Reverse motion</dt><dd>In velocity mode, net travel opposite the requested direction exceeds 91 rotor counts.</dd></div>
 <div><dt>No forward progress</dt><dd>Fewer than 4 net rotor counts toward a nonzero velocity command in 500 ms.</dd></div>
 <div data-v3><dt>Voltage saturated</dt><dd>A current controller reached its effective voltage limit at least once in this run. Inspect voltage and current tracking together.</dd></div>
+<div data-v5 hidden><dt>TRACK_Q</dt><dd>Absolute q error above the selected tolerance for 10 ms continuously. The timer is independent of d.</dd></div>
+<div data-v5 hidden><dt>d outside tolerance</dt><dd>Absolute d above the selected warning threshold for 10 ms continuously. Both warning thresholds stay unchanged during Stop.</dd></div>
+<div data-v5 hidden><dt>Late settling</dt><dd>Stop reached 30 ms without 2 ms of zero demand and |d| + |q| below 150 mA on every cycle. Demand was zero and RMS current magnitude was below 150 mA over the final 2 ms. Gates disabled.</dd></div>
 </dl></details>
 <details id="preflight"><summary><span>Start checks</span>Before motion</summary>
 <dl>

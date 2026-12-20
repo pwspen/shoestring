@@ -134,7 +134,7 @@ run = "python -m robot.xdrive"
 env = { PYTHONPATH = "src" }
 
 [tasks.flash]
-description = "Back up, flash a trusted SERVO4 recorder image and check with gates off"
+description = "Back up, flash a trusted servo image and check with gates off"
 run = "python -m robot.servo_flash"
 env = { PYTHONPATH = "src" }
 

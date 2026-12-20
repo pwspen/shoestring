@@ -37,7 +37,8 @@ class Sample:
     def parse(cls, line):
         tag, tick, state, *values, reason = line.decode("ascii").split()
         require(
-            (tag, len(values)) in (("SERVO2", 12), ("SERVO3", 16), ("SERVO4", 17))
+            (tag, len(values))
+            in (("SERVO2", 12), ("SERVO3", 16), ("SERVO4", 17), ("SERVO5", 17))
             and 0 <= int(state) < len(STATES),
             "Invalid servo report",
         )
@@ -53,7 +54,9 @@ class Sample:
             0 <= s.tick < 2**32
             and 0 <= s.run < 2**32
             and 0 <= s.rotor < 16384
-            and 0 <= s.warnings < (128 if s.version >= 3 else 64)
+            and 0
+            <= s.warnings
+            < (1024 if s.version == 5 else 128 if s.version >= 3 else 64)
             and (s.bridge_ma is None or abs(s.bridge_ma) <= 7000)
             and 1 <= s.qe <= 250
             and 1 <= s.de <= 250

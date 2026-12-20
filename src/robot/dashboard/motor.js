@@ -63,7 +63,7 @@ function update() {
 	el("axis-report").hidden = !(last?.version >= 3) || !physical;
 	if (!el("axis-report").hidden) {
 		el("axis-report").textContent =
-			`PI output · q ${(last.vq_mv / 1000).toFixed(3)} V · d ${(last.vd_mv / 1000).toFixed(3)} V · tracking limits q ${last.qe} / d ${last.de} mA`;
+			`PI output · q ${(last.vq_mv / 1000).toFixed(3)} V · d ${(last.vd_mv / 1000).toFixed(3)} V · ${last.version === 5 ? "warning thresholds" : "tracking limits"} q ${last.qe} / d ${last.de} mA`;
 	}
 	voltageBudget(idle);
 	for (const [id, value] of Object.entries({
@@ -77,12 +77,16 @@ function update() {
 	}))
 		el(id).textContent = value === false || value == null ? "—" : value;
 }
-// The first six bits are shared. SERVO3 adds voltage saturation.
+// Warning rows follow the firmware bit order, including hidden newer bits.
 const warningRows = [...document.querySelectorAll("#advisories dl div")];
 const trips = new Map();
-for (const term of document.querySelectorAll("#protections dt")) {
-	for (const code of term.textContent.split(" · ")) {
-		if (/^[A-Z_]+$/.test(code)) trips.set(code, term.parentElement);
+function indexTrips() {
+	trips.clear();
+	for (const term of document.querySelectorAll("#protections dt")) {
+		if (term.closest("[hidden]") || term.closest("#advisories")) continue;
+		for (const code of term.textContent.split(" · ")) {
+			if (/^[A-Z_]+$/.test(code)) trips.set(code, term.parentElement);
+		}
 	}
 }
 function warnings(bits) {
@@ -118,7 +122,7 @@ function showFault(sample) {
 	// Tracking and decay are evaluated after computing d/q for the
 	// failing cycle. Other faults can precede the current calculation.
 	if (!currentTrip(sample)) return;
-	if (sample.version >= 3)
+	if (sample.version >= 3 && sample.version < 5)
 		el("tracking-rule").textContent =
 			`Absolute q error above ${sample.qe} mA or absolute d current above ${sample.de} mA`;
 	const error = sample.target - sample.q;
@@ -139,12 +143,16 @@ function showFault(sample) {
 				: "None reported";
 	el("trip-axis").textContent =
 		sample.version >= 3
-			? `PI output · q ${sample.vq_mv} mV / d ${sample.vd_mv} mV · Tracking limits q ${sample.qe} / d ${sample.de} mA`
+			? `PI output · q ${sample.vq_mv} mV / d ${sample.vd_mv} mV · ${sample.version === 5 ? "Warning thresholds" : "Tracking limits"} q ${sample.qe} / d ${sample.de} mA`
 			: "";
 	el("trip-rule").textContent = decay
 		? "Stop needed zero demand and |d| + |q| below 150 mA for 40 consecutive cycles within 30 ms. The final reading alone cannot show the streak."
 		: "q error = requested − measured. Both axes share a 200-cycle timer. The code identifies the axes outside tolerance on the final sample.";
-	if (decay)
+	if (sample.version === 5) {
+		el("trip-rule").textContent =
+			`The readings are from the final cycle. ${row?.lastElementChild.textContent ?? ""}`;
+		el("trip-name").textContent = `${sample.fault} · Final cycle`;
+	} else if (decay)
 		el("trip-name").textContent = `DECAY · ${sum} mA combined at shutdown`;
 	el("snapshot").open = true;
 	el("trip-target").textContent = `${sample.target} mA`;
@@ -162,13 +170,13 @@ function selectFirmware({ version, recorder: recording }) {
 	el("firmware").textContent = adjustable
 		? `SERVO${version} · ${recording ? "20 kHz recorder" : "50 Hz reports only"}`
 		: "SERVO2 · Install SERVO3 for adjustable limits";
-	el("vp").max = version === 4 ? "10" : "0.5";
+	el("vp").max = version >= 4 ? "10" : "0.5";
 	el("p-range").textContent =
-		version === 4
+		version >= 4
 			? "Velocity P range 0.01–10. High gains can oscillate even at low speed."
 			: "Velocity P range 0.01–0.5. Higher gains require SERVO4.";
 	el("power-method").textContent =
-		version === 4
+		version >= 4
 			? "From PWM duty and measured phase currents averaged over each report interval."
 			: version === 3
 				? "Approximation from sampled d/q voltage and current. SERVO4 averages every PWM cycle."
@@ -178,6 +186,12 @@ function selectFirmware({ version, recorder: recording }) {
 		for (const input of group.querySelectorAll("input"))
 			input.disabled = !adjustable;
 	}
+	for (const group of document.querySelectorAll("[data-v5]"))
+		group.hidden = version !== 5;
+	for (const group of document.querySelectorAll("[data-legacy]"))
+		group.hidden = version === 5;
+	el("legacy-tracking").hidden = !adjustable || version === 5;
+	indexTrips();
 	el("q-label").textContent = adjustable ? "q voltage · V" : "Axis voltage · V";
 	el("mv").max = adjustable ? "5.56" : "3";
 	el("tracking-rule").textContent = adjustable

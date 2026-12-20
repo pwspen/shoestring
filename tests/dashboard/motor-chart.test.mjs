@@ -57,6 +57,9 @@ test("tracking and decay retain the final current error", () => {
 	};
 	const p = historyPoint(trip, prev);
 	assert.equal(p.error, 163);
+	for (const fault of ["Q_EXCESS", "Q_RESPONSE", "TRACK_D", "DECAY"]) {
+		assert.equal(historyPoint({ ...trip, version: 5, fault }, prev).error, 163);
+	}
 	const decay = historyPoint(
 		{ ...trip, fault: "DECAY", target: 0, q: 93, d: 70 },
 		prev,

@@ -40,7 +40,7 @@ RUN_BOUNDS = {
     "accel": (100, 60000),
 }
 SERVO4_BOUNDS = {**RUN_BOUNDS, "vp": (10, 10000)}
-VERSIONS = {2: BOUNDS, 3: RUN_BOUNDS, 4: SERVO4_BOUNDS}
+VERSIONS = {2: BOUNDS, 3: RUN_BOUNDS, 4: SERVO4_BOUNDS, 5: SERVO4_BOUNDS}
 
 
 def settings(values, version=2):
@@ -210,7 +210,9 @@ class Motor:
                         raise ValueError(
                             "Older servo firmware. Install SERVO3 before connecting."
                         )
-                    if not line.startswith((b"SERVO2 ", b"SERVO3 ", b"SERVO4 ")):
+                    if not line.startswith(
+                        (b"SERVO2 ", b"SERVO3 ", b"SERVO4 ", b"SERVO5 ")
+                    ):
                         continue
                     sample = Sample.parse(line)
                     require(

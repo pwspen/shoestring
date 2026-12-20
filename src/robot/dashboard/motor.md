@@ -6,7 +6,7 @@ commands to the same site and needs no USB access. Close the angle page
 and other serial tools first. The [local updater](../xdrive.md) handles
 installation separately. The page reads the controller version before sending commands. SERVO3 adds
 adjustable run limits. SERVO4 adds a higher velocity P ceiling and an
-estimate of bridge input current. SERVO2 still uses its original ranges
+estimate of bridge input current. SERVO5 changes current supervision and omits the recorder. SERVO2 still uses its original ranges
 and packet format. Older controllers are rejected.
 
 Choose **Connect server USB**. Anyone who can access the robot site can
@@ -79,7 +79,7 @@ continues to enforce the combined budget as the bus changes.
 
 ## Velocity gain and DC input
 
-Velocity P accepts 0.01–10 on SERVO4 and 0.01–0.5 on older firmware.
+Velocity P accepts 0.01–10 on SERVO4 and later and 0.01–0.5 on older firmware.
 The default stays at 0.16. This gain also affects the inner velocity
 loop in position mode. The preview uses the magnitude of the final
 target in output rpm times 8 × 2π/60 times P. It assumes a stationary
@@ -89,7 +89,7 @@ amplify encoder noise and produce oscillations even at low current.
 Use small increments, release between runs and stop at the first
 reversal, growing oscillation, unexpected sound, heating or fault.
 
-The DC estimate follows the plot cursor. SERVO4 averages duty-weighted
+The DC estimate follows the plot cursor. SERVO4 and later average duty-weighted
 phase currents over the active samples in each 20 ms report interval.
 SERVO3 approximates bridge power from each report as 1.5 × (Vd Id + Vq Iq)
 and divides by bus voltage. SERVO2 lacks this telemetry. Rehearsals and
@@ -108,7 +108,7 @@ Output motion uses degrees. One output rpm is 6°/s. A estimates the
 change in velocity over successive 50 Hz reports using the controller
 clock. It is noisy at low speed and unavailable across gaps, run changes
 and fault boundaries. A err estimates commanded acceleration minus A
-during SERVO3 and SERVO4 velocity runs. It uses the submitted velocity
+during SERVO3 and later velocity runs. It uses the submitted velocity
 ramp, starting halfway between the last offset and first drive reports.
 This can shift the ramp timing by about 10 ms. The trace is blank when
 the transition was missed or there is no velocity ramp to compare.
@@ -133,6 +133,38 @@ The page serves uPlot 1.6.32 locally from the npm release. The script
 is the gzip-compressed distribution file. The stylesheet includes the
 MIT license. Update both together.
 
+## SERVO5 current supervision
+
+The 20 kHz control loop uses counters and running sums. It stores no
+sample history. The following thresholds are bench engineering choices.
+Neither simulation nor the disabled check verifies response under load.
+
+- The q and d fields select **warnings** from 1 to 250 mA. Each has its
+  own 200-cycle (10 ms) timer during drive and stopping. Absolute q error
+  over tolerance sets bit 128. Absolute d over tolerance sets bit 256.
+  Both thresholds stay unchanged during Stop. A warning remains visible
+  until a new check or run. No warning renews the hold.
+- **TRACK_D** trips after 10 ms continuously above 250 mA absolute d.
+- **Q_EXCESS** trips after 10 ms continuously more than 250 mA outside
+  the interval between zero and the signed q request. This catches
+  unintended current, including current in the wrong direction.
+- **Q_RESPONSE** tests consecutive non-overlapping 10 ms blocks with
+  at least 250 mA requested in one direction. Mean q projected along
+  that direction must reach 25% of mean requested magnitude. Falling
+  below 250 mA or reversing cancels a partial block. Missing response
+  below that demand can go undetected. The check cannot validate sensor
+  calibration, available torque or external force.
+- **Stop** ramps demand down at 400 A/s. The bridge shuts off as soon
+  as 40 consecutive cycles have zero request and |d| + |q| below 150 mA.
+  If that fails, the bridge still shuts off at 600 cycles (30 ms).
+  The final 40 cycles must all have zero request and RMS magnitude
+  sqrt(mean(d² + q²)) below 150 mA. Passing this fallback sets bit 512
+  (late settling). Failing it latches **DECAY**. Currents use filtered,
+  rounded mA. The final telemetry sample alone cannot establish RMS.
+- Each stop checks the gate and phase control pins. A failed check
+  latches **PIN**. The independent current, voltage, feedback, timing,
+  speed and command supervision checks still apply.
+
 ## Diagnosing a stop
 
 The [SERVO4 protection audit](servo4-protections.md) covers all fault labels,
@@ -143,13 +175,13 @@ conditions. Edit **Run limits** while idle. The protection list is read only. A 
 and highlights the check. Limits based on a setting refer to the run
 that tripped, even if the form now shows different values.
 
-For DECAY, TRACK_Q, TRACK_D and TRACK_DQ the page includes the first fault
+For DECAY, Q_RESPONSE, Q_EXCESS, TRACK_Q, TRACK_D and TRACK_DQ faults the page includes the first fault
 report as the final point for the same run. The fault panel shows the
 last filtered currents and their absolute sum, requested q, signed error,
 bus and latest output speed estimate. From SERVO3 it also reports voltage
 commands, saturation history and effective tracking thresholds. The off
 marker confirms a firmware pin check at report time only. The
-shared 10 ms tracking timer can expire between two 20 ms reports.
+10 ms timers can expire between two 20 ms reports.
 The final sample cannot show how long each axis was outside tolerance.
 A reconnect to a latched trip recovers those readings without moving
 the motor. Only the current connection supplies plot history. The trip
@@ -233,7 +265,7 @@ and q. Velocity PID and position P use rotor radians, seconds and amps.
 | Phase current | PHASE_A, PHASE_B or PHASE_C at setting + 0.45 A, capped at 7 A |
 | Filtered d or q | CURRENT_D or CURRENT_Q at setting + 0.25 A, capped at 7 A |
 | Current magnitude | RAW_VECTOR or FILTERED_VECTOR at 7 A |
-| Voltage per axis | SERVO3 and SERVO4 accept separate q and d settings of 0.10–5.56 V before scaling |
+| Voltage per axis | SERVO3 and later accept separate q and d settings of 0.10–5.56 V before scaling |
 | PWM | From SERVO3, SWING_A/B/C at 780/4200 of measured bus from midpoint, PWM_A/B/C outside 2100 ±780 timer counts |
 
 SERVO3 replaces the fixed 3 V and 3.75 V checks with limits derived
@@ -261,7 +293,8 @@ angle may span 24 counts. Offset calibration verifies
 80× gain and 2048 samples for mean and spread. The firmware checks bus
 ADC counts 1372–1698 (about 21–26 V). The page requires 23–25 V to start.
 
-Current control runs at 20 kHz, motion control at 1 kHz. Tracking trips
+Current control runs at 20 kHz, motion control at 1 kHz.
+On SERVO2 through SERVO4, tracking trips
 after 200 consecutive cycles (10 ms) with absolute q error or d current
 above its tolerance. The SERVO3 range is 1–250 mA per axis. Defaults
 are 160 mA q and 180 mA d, also the maximum tolerances during stopping.
@@ -269,7 +302,7 @@ Increasing a tolerance can hide a tracking failure below that threshold.
 A tolerance above a small q target can allow zero response without a trip.
 Both axes share the timer. The code identifies the axes outside
 tolerance on the final cycle only.
-A normal stop ramps q to zero and requires 2 ms
+On those earlier builds a normal stop ramps q to zero and requires 2 ms
 with absolute d plus absolute q below 150 mA within 30 ms. The firmware
 checks ADC phase, PWM timing and gate state. It trips on calculations
 later than 43 µs or total work reaching 46 µs in a 50 µs cycle.

@@ -39,11 +39,11 @@ With J4 absent a startup bus halt is possible. Manual bootstrap checks
 serial return only. After it finishes, remove USB and 24 V, reconnect J4
 while unpowered and restart normally with BOOT released.
 
-## SERVO4 recorder shortcut
+## SERVO4 recorder and SERVO5 shortcut
 
 On the paired server, close the motor and angle pages. Inspect the bench
 after any fault. Keep the bare motor secured, unloaded and stationary,
-the cutoff in reach and USB and 24 V stable. Use only a trusted recorder
+the cutoff in reach and USB and 24 V stable. Use only a trusted SERVO4 recorder or SERVO5
 build with the same gate-off boot and software DFU behavior.
 
 ```sh
@@ -52,9 +52,11 @@ mise run flash
 ```
 
 The first form selects a new image. The second reinstalls the last image
-that passed this shortcut's check. They are alternatives. Both save raw
+that passed this shortcut's check. Supply an explicit SERVO5 path
+on the first upgrade. The shortcut checks the new firmware version and
+sends its matching disabled check command. They are alternatives. Both save raw
 pre-update reports in `retained.log` under the new `~/xdrive-backups`
-directory. A latched DECAY or TRACK fault reports frozen measurements.
+directory. A latched DECAY, TRACK, Q_RESPONSE or Q_EXCESS fault reports frozen measurements.
 Other faults stop the update. After full backup and readback verification
 the tool requests one disabled rehearsal and verifies all 25 reports and
 return to idle. No powered commands or automatic retries. Keep power
@@ -149,7 +151,7 @@ authorization for each direction. The updater only requests software DFU.
 ## Supervised servo image
 
 Select `servo.bin` with `--servo` for the [motor page](dashboard/motor.md).
-Use the SERVO4 bench package for the expanded velocity P range and
+Use the SERVO4 or SERVO5 bench package for the expanded velocity P range and
 PWM-based supply current estimates. The updater also accepts SERVO2
 and SERVO3 images and rejects mixed command versions.
 The dashboard selects the wire format from the controller reports.

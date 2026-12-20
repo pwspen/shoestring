@@ -206,6 +206,25 @@ class MotorTest(unittest.TestCase):
         self.assertNotIn("trace", next(events))
         port.write.assert_not_called()
 
+    def test_servo5_warning_and_command_version(self):
+        report = SERVO4.replace(b"SERVO4", b"SERVO5")
+        self.m.samples.clear()
+        self.m.samples.append(
+            motor.Sample.parse(report.replace(b"7100 0 0 ", b"7100 0 1023 "))
+        )
+        self.assertEqual(self.m.samples[-1].warnings, 1023)
+        self.request("test")
+        self.m.port.write.assert_called_with(b"!\nTEST SERVO5 30000\n")
+        self.request("start", settings=ADJUSTABLE, stream=True)
+        self.m.port.write.assert_called_with(
+            b"!\nRUN SERVO5 30000 1 250 200 1000 5100 0 550 1150 160 500 0 8 480 210 180 90000 7500\n"
+        )
+        for tag, mask in ((report, 1024), (SERVO4, 128)):
+            with self.assertRaises(ValueError):
+                motor.Sample.parse(
+                    tag.replace(b"7100 0 0 ", f"7100 0 {mask} ".encode())
+                )
+
     def test_servo4_velocity_gain_and_input_current(self):
         self.m.samples.clear()
         self.m.samples.append(motor.Sample.parse(SERVO4))

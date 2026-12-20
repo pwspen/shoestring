@@ -41,12 +41,28 @@ def check():
 
 class FlashTest(unittest.TestCase):
     def test_install_and_reuse(self):
+        for version in (4, 5):
+            with self.subTest(version=version):
+                self.install_and_reuse(version)
+
+    def install_and_reuse(self, version):
         board = Mock()
         loader = Memory()
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             image = root / "servo.bin"
-            image.write_bytes(firmware(servo=4, extra=b"TRACE4 READY"))
+            image.write_bytes(
+                firmware(servo=version, extra=b"TRACE4 READY" if version == 4 else b"")
+            )
+
+            def feedback(fd, log):
+                if log.name.endswith("retained.log"):
+                    return boot()
+                return (
+                    replace(s, version=version, recorder=version == 4 and s.gate_off)
+                    for s in [*boot(), *check()]
+                )
+
             (root / "last-verified").write_text(xdrive.digest(loader.flash))
             with (
                 patch.object(xdrive, "paired", return_value=board),
@@ -59,7 +75,7 @@ class FlashTest(unittest.TestCase):
                 patch.object(
                     updater,
                     "reports",
-                    side_effect=lambda fd, log: iter([*boot(), *check()]),
+                    side_effect=feedback,
                 ),
             ):
                 for data in (image, None):
@@ -67,7 +83,7 @@ class FlashTest(unittest.TestCase):
                     self.assertTrue(loader.left)
                     self.assertEqual(
                         [c.args[1] for c in send.call_args_list],
-                        [b"!\nENTER DFU\n", b"!\nTEST SERVO4 32000\n"],
+                        [b"!\nENTER DFU\n", f"!\nTEST SERVO{version} 32000\n".encode()],
                     )
                     send.reset_mock()
                     saved = Path((root / "last-servo").read_text())
@@ -75,6 +91,8 @@ class FlashTest(unittest.TestCase):
                     self.assertTrue((saved.parent / "retained.log").exists())
 
     def test_require_stationary_off_and_complete_check(self):
+        with self.assertRaises(ValueError):
+            updater.idle(boot(), installed=True, version=5)
         for bad in [
             {"gate_off": False},
             {"state": "drive"},

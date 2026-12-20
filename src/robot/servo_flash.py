@@ -1,4 +1,4 @@
-"""Install a trusted SERVO4 recorder on the paired, stationary XDrive."""
+"""Install a trusted SERVO4 recorder or SERVO5 image on the paired, stationary XDrive."""
 
 import argparse
 import fcntl
@@ -15,7 +15,7 @@ from robot import xdrive
 from robot.servo_report import Sample
 from robot.xdrive import require
 
-RETAINED = {"TRACK_Q", "TRACK_D", "TRACK_DQ", "DECAY"}
+RETAINED = {"TRACK_Q", "TRACK_D", "TRACK_DQ", "DECAY", "Q_RESPONSE", "Q_EXCESS"}
 
 
 def reports(fd, log):
@@ -45,7 +45,7 @@ def reports(fd, log):
                 recorder = True
             elif line.startswith(b"SERVO"):
                 sample = Sample.parse(line)
-                require(sample.version == 4, "Expected SERVO4")
+                require(sample.version in (4, 5), "Expected SERVO4 or SERVO5")
                 # Opening CDC can split the first report across the flush.
                 if not off and sample.state in ("idle", "fault"):
                     require(not started and halt is None, "Missing gate-off marker")
@@ -56,16 +56,19 @@ def reports(fd, log):
                 yield replace(sample, gate_off=off, recorder=recorder)
                 off = recorder = False
                 halt = None
-    raise ValueError("Timed out waiting for SERVO4 feedback")
+    raise ValueError("Timed out waiting for servo feedback")
 
 
-def idle(stream, *, installed=False):
+def idle(stream, *, installed=False, version=4):
     first = previous = None
     for count, sample in enumerate(stream, 1):
         require(sample.gate_off, "Expected gates off")
         first = first or sample
         require(
-            sample.state == first.state and sample.run == first.run, "State changed"
+            sample.version == first.version
+            and sample.state == first.state
+            and sample.run == first.run,
+            "State changed",
         )
         if not installed and sample.state == "fault":
             require(
@@ -85,8 +88,11 @@ def idle(stream, *, installed=False):
         require(sample.state == "idle", f"Expected idle, got {sample}")
         if installed:
             require(
-                sample.recorder and not sample.checked and not sample.run,
-                "Expected fresh recorder boot",
+                sample.version == version
+                and sample.recorder == (version == 4)
+                and not sample.checked
+                and not sample.run,
+                "Expected a fresh boot of the selected firmware",
             )
         if previous:
             require(
@@ -110,7 +116,7 @@ def idle(stream, *, installed=False):
     raise ValueError("Missing gate-off preflight")
 
 
-def check(stream, stamp):
+def check(stream, stamp, version=4):
     tests = confirmations = peak = 0
     previous = stamp
     for s in stream:
@@ -118,12 +124,16 @@ def check(stream, stamp):
             (s.tick - previous) % 2**32 == 400, "Missing or repeated check telemetry"
         )
         previous = s.tick
+        require(s.version == version, "Firmware changed during check")
         require(s.state in ("idle", "test"), f"Check stopped. {s}")
         if s.state == "test":
             require(not confirmations and s.run == stamp, "Wrong rehearsal ID")
             tests += 1
         else:
-            require(s.gate_off and s.recorder, "Missing recorder gate-off marker")
+            require(
+                s.gate_off and s.recorder == (version == 4),
+                "Unexpected gate-off report",
+            )
             if not tests and not s.checked:
                 continue
             require(
@@ -163,14 +173,16 @@ def install(image=None):
         if reuse:
             require(
                 latest.is_file(),
-                "Supply the recorder image with mise run flash -- path/to/servo.bin",
+                "Supply the servo image with mise run flash -- path/to/servo.bin",
             )
             image = Path(latest.read_text().strip())
         blob = image.read_bytes()
         xdrive.validate(blob, servo=True)
+        version = 5 if b"TEST SERVO5 " in blob else 4
         require(
-            b"TEST SERVO4 " in blob and b"TRACE4 READY" in blob,
-            "Expected SERVO4 recorder",
+            f"TEST SERVO{version} ".encode() in blob
+            and (b"TRACE4 READY" in blob) == (version == 4),
+            "Expected SERVO4 recorder or SERVO5",
         )
         if reuse:
             require(
@@ -206,10 +218,10 @@ def install(image=None):
         xdrive.flash(xdrive.Loader(board, tool), folder, prior, blob)
         with xdrive.serial_port(board) as fd, (folder / "check.log").open("xb") as log:
             stream = reports(fd, log)
-            ready = idle(stream, installed=True)
+            ready = idle(stream, installed=True, version=version)
             print("One disabled rehearsal. No drive or retry.", flush=True)
-            send_once(fd, f"!\nTEST SERVO4 {ready.tick}\n".encode())
-            check(stream, ready.tick)
+            send_once(fd, f"!\nTEST SERVO{version} {ready.tick}\n".encode())
+            check(stream, ready.tick, version)
         xdrive.save(folder / "latest", str(folder / "image.bin").encode())
         (folder / "latest").replace(latest)
 
@@ -220,7 +232,7 @@ def main():
         "image",
         nargs="?",
         type=Path,
-        help="trusted servo.bin, defaults to last successful recorder",
+        help="trusted servo.bin, defaults to last successful image",
     )
     args = parser.parse_args()
     os.umask(0o077)

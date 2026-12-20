@@ -79,11 +79,21 @@ def sensing(arm, pulls):
     lo, hi = tripod.limits(arm)
     high = hi[1::2][tripod.FINGER_ORDER]
     low_load = drive.bias(np.zeros(3)) / factor
-    high_load = np.maximum(drive.bias(drive.stroke), pulls) * factor
+    high_load = np.maximum(drive.bias(drive.pinch), pulls) * factor
+    fist = drive.bias(drive.stroke) * factor
+    # From open at nominal preload, including the moving idler under load.
+    takeup = drive.stroke + tripod.compliance() * (fist - drive.bias(np.zeros(3)))
+    reserve = arm.bank.pull / 2 - takeup
+    if min(reserve) < 0:
+        raise spec.SpecError("fist exceeds bank winding travel")
     return {
         "min_bend_mm": (1000 * radii).tolist(),
         "return_N": low_load.tolist(),
         "winding_N": high_load.tolist(),
+        "fist_winding_N": fist.tolist(),
+        "fist_continuous_margin_N": (high - fist).tolist(),
+        "fist_drum_mm": (1000 * takeup).tolist(),
+        "fist_reserve_mm": (1000 * reserve).tolist(),
         "margin_N": np.minimum(low_load - lo, high - high_load).tolist(),
     }
 
@@ -185,6 +195,13 @@ def write(arm, folder):
     fingers.install(arm, bodies, hinges)
     drive = grasp.Drive(arm)
     q, pulls = wrap(arm)
+    view(
+        arm,
+        bodies,
+        hinges,
+        drive.pose(drive.closed, drive.closed, drive.spread),
+        folder / "fist.glb",
+    )
     view(arm, bodies, hinges, drive.pose(0, 0, 0), folder / "pinch.glb")
     view(
         arm,

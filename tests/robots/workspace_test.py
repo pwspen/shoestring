@@ -34,7 +34,7 @@ def pose(lift, elbow, bend, pan=0, roll=0):
         for (name, (sign, offset)), v in zip(
             so101.LIKE_ARM.items(), angles, strict=True
         )
-    } | {"gripper": 0.0}
+    } | {"gripper": so101.TRIGGER_OPEN / 2}
 
 
 class WorkspaceTest(unittest.TestCase):

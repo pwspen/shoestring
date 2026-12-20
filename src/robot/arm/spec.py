@@ -649,6 +649,9 @@ class Compact:
 
 @dataclass(frozen=True)
 class Fingers:
+    splay_guide: float
+    curl_range: tuple[float, float]
+    link_open: Vec
     plate: float
     material: str
     bearing: float
@@ -669,6 +672,8 @@ class Fingers:
     bend: float
     limit: float
     splay: float
+    curl_splay: float
+    release_open: float
     setback: float
     tail: float
     rib: float

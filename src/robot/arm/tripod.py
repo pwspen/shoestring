@@ -160,7 +160,7 @@ def pulls(arm: Arm, flex, deviation, openings, torque=(0.0, 0.0)):
     if arm.bank.count != len(CHANNELS) or len(openings) != len(DIGITS):
         raise SpecError("tripod requires six pullers and three hand commands")
     t = arm.tripod
-    lo, hi = map(math.radians, t.finger_range)
+    lo, hi = map(math.radians, arm.fingers.curl_range)
     if not (
         max(abs(flex), abs(deviation)) <= math.pi / 2
         and math.dist(project(t, flex, deviation), (flex, deviation)) <= 1e-7

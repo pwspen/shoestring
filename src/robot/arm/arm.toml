@@ -580,7 +580,10 @@ loop_lead = 0.089
 loop_ratio = 0.515
 
 [fingers] # Split-pad tool prototype, metres and degrees. All rates and masses estimates.
-station = 0.058
+station = 0.067
+splay_guide = 0.058 # keep lower housing tangent fixed at the tail guide
+curl_range = [-45, 50] # degrees, fist to open, pinch at zero
+link_open = [0.022, 0.022, 0.013] # disconnect centres from socket faces at rest
 plate = 0.0075 # use 0.003 with aluminium
 material = "petg"
 bearing = 0.0032 # thickness on each side of yaw pin
@@ -600,7 +603,9 @@ barrel = 0.0115
 bend = 30 # distal curl at unloaded pinch
 limit = 75 # additional travel available when proximal link stalls, total angle
 splay = 18 # per side
-setback = 0.017 # yaw pivot behind each proximal pin
+curl_splay = 17 # minimum measured degrees per side before pulling past pinch
+release_open = 10 # intermediate opening to clear the seam on rapid release
+setback = 0.026 # yaw pivot behind each proximal pin
 tail = 0.012 # splay bell crank, spring and cable arms
 rib = 0.004 # splay pivot and tail
 strut = 0.007 # finger link width

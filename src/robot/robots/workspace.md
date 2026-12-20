@@ -35,7 +35,7 @@ calibration and leader model. No servo settings are written.
 ## Check the feel
 
 First try tucking, reaching out and returning slowly. The tuck uses
-139° of elbow flexion and −80° of wrist flex. With the trigger closed,
+139° of elbow flexion and −80° of wrist flex. With the trigger halfway at pinch,
 the lowest finger sits at base height, 35 cm above the playground
 table. Horizontal extension reaches 18° of elbow flexion. **Deep elbow
 flexion deliberately takes priority over desk contact.** Unfold the elbow

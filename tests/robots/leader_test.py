@@ -79,7 +79,7 @@ class LeaderTest(unittest.TestCase):
             "forearm_roll": 76,
             "wrist_flex": -2.21,
             "wrist_deviation": 0,
-            "thumb": 12.5,
+            "thumb": 0,
         }.items():
             self.assertAlmostEqual(goals[f"{name}.pos"], expected, delta=0.02)
         for sign in (-1, 1):
@@ -90,14 +90,23 @@ class LeaderTest(unittest.TestCase):
             self.assertEqual(got["shoulder_lift.pos"], -26 if sign > 0 else 105)
             self.assertEqual(got["elbow_flex.pos"], 18 if sign < 0 else 69)
             self.assertEqual(got["wrist_flex.pos"], -sign * arm.ARM.tripod.tilt)
-            self.assertEqual(got["thumb.pos"], 50 if sign > 0 else 0)
+            self.assertEqual(got["thumb.pos"], 50 if sign > 0 else -45)
 
     def test_tripod_trigger_drives_curl_and_splay(self):
         robot = arm.ROBOT
         targets = leader.LeaderTargets(robot, mock.Mock())
         bus = robot.sim(robot, targets=targets, solver="kinematic")
         targets.leader.calibration = calibration()
-        for fraction in (0, 0.25, 0.5, 1, 0.75, 0, 0.5):
+        for fraction, root, splay in (
+            (1, 50, 18),
+            (0.75, 25, 9),
+            (0.5, 0, 0),
+            (0.375, 0, 9),
+            (0.25, 0, 18),
+            (0.125, -28.125, 18),
+            (0, -45, 18),
+            (0.5, 0, 0),
+        ):
             targets.leader.bus.sync_read.return_value = sample() | {
                 "gripper": int(1000 + 2000 * fraction)
             }
@@ -105,9 +114,9 @@ class LeaderTest(unittest.TestCase):
             bus.send(goal)
             bus.step()
             actual = bus.positions()
-            self.assertAlmostEqual(actual["splay.pos"], fraction * 18, places=4)
+            self.assertAlmostEqual(actual["splay.pos"], splay, places=4)
             for digit in ("thumb", "pair"):
-                self.assertAlmostEqual(actual[f"{digit}.pos"], fraction * 50, places=4)
+                self.assertAlmostEqual(actual[f"{digit}.pos"], root, places=4)
 
     def test_tripod_roll_and_wrist_limits(self):
         pose = leader.leader_pose(sample(), calibration())

@@ -8,7 +8,7 @@ import numpy as np
 from scipy.interpolate import PchipInterpolator
 from scipy.optimize import brentq, minimize
 
-from robot.robots.arm import ARM, ROBOT
+from robot.robots.arm import ROBOT
 from robot.robots.cartesian import (
     BOUNDS,
     HUB,
@@ -26,7 +26,7 @@ AXES = (*NAMES[1:], "forearm_roll")
 LIMITS = np.vstack(
     [BOUNDS[1:], np.radians(ROBOT.joints[ROBOT.index["forearm_roll"]].range)]
 )
-CLOSED = np.full(3, np.radians(ARM.tripod.finger_range[0]))
+CLOSED = np.zeros(3)  # Centred pinch is the workspace reference.
 PITCH = np.array([1.0, -1.0, 1.0, 0.0])
 WEIGHTS = np.array([1.0, 0.0, 100.0])  # radial reach and lowest vertex height
 

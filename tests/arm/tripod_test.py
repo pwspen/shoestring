@@ -60,7 +60,11 @@ class TripodTest(unittest.TestCase):
             self.assertEqual(
                 np.flatnonzero(line > 1e-9).tolist(), [tripod.CHANNELS.index(name)]
             )
-            self.assertAlmostEqual(max(line), drive.stroke[i])
+            self.assertAlmostEqual(
+                max(line), drive.stroke[i] if i == 2 else drive.pinch[i]
+            )
+        line, _ = tripod.pulls(ARM, 0, 0, [drive.closed, drive.closed, drive.spread])
+        np.testing.assert_allclose(line[1::2], drive.stroke[tripod.FINGER_ORDER])
 
     def test_tripod_cad(self):
         data = cad.script(ARM, three_finger=True)

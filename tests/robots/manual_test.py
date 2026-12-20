@@ -38,7 +38,7 @@ class ManualTest(unittest.TestCase):
         pose = sample(0, 0)
         goal = leader.arm_targets(arm.ROBOT, pose, trims=axes.values())
         self.assertEqual(
-            [goal[k + ".pos"] for k in ("thumb", "pair", "splay")], [23, 26, 10]
+            [goal[k + ".pos"] for k in ("thumb", "pair", "splay")], [0, 1, 1]
         )
         pose["gripper"] *= 2
         goal = leader.arm_targets(arm.ROBOT, pose, trims=axes.values())

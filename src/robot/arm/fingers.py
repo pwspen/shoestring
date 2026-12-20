@@ -189,7 +189,7 @@ def turns(arm, distal):
     f = arm.fingers
     rate = f.knuckle * f.gradient
     if distal:
-        rate *= arm.tripod.finger_range[1] / f.bend
+        rate *= arm.fingers.curl_range[1] / f.bend
     return f.modulus * f.wire**4 / (64 * f.coil * rate)
 
 
@@ -593,7 +593,7 @@ def install(arm, bodies, hinges):
         link = name + "_root"
         axis = (0, 0, side)
         joints[root] = Hinge(
-            root, parent, link, axis, at, range=arm.tripod.finger_range, driven=True
+            root, parent, link, axis, at, range=arm.fingers.curl_range, driven=True
         )
         bend = name + "_bend"
         end = (f.proximal, 0, 0)

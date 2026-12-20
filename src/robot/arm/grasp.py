@@ -101,9 +101,7 @@ def check_mount(arm, drive):
         raise SpecError("yaw bearing reaches mount spacers or screw heads")
     faces, contacts, _ = bowden.hand_tangents(arm)
     spans = np.linalg.norm(contacts - faces, axis=1)
-    if np.any(
-        spans < np.asarray(t.link_open) + np.maximum(drive.stroke, t.link_length / 2)
-    ):
+    if np.any(spans < np.asarray(f.link_open) + t.link_length / 2 + t.clearance):
         raise SpecError("insufficient straight lead ahead of finger outlet")
     if f.lane - f.barrel / 2 - f.ear - t.clearance < t.link_od / 2 + t.clearance:
         raise SpecError("pair disconnect cannot pass between forks")
@@ -112,14 +110,14 @@ def check_mount(arm, drive):
 class Drive:
     def __init__(self, arm):
         self.f = f = arm.fingers
-        self.open = radians(arm.tripod.finger_range[1])
+        self.closed, self.open = map(radians, f.curl_range)
         self.bend = radians(f.bend)
         self.spread = radians(f.splay)
         if not (
-            arm.tripod.finger_range[0] == 0
-            and 0 < self.open
+            self.closed < 0 < self.open
             and 0 < f.bend < f.limit < 90
-            and 0 < f.splay < 90
+            and 0 < f.curl_splay <= f.splay < 90
+            and 0 < f.release_open < f.curl_range[1]
             and f.knuckle >= arm.tripod.cord_bend
             and f.lane > f.radius > f.core > f.wall > 0
             and min(f.proximal / 2, f.distal) > f.relief > f.radius
@@ -132,21 +130,36 @@ class Drive:
         if spring_span(f, self.spread) <= f.return_wire * f.return_turns:
             raise SpecError("splay spring reaches solid height")
         self.ratio = self.bend / self.open
-        self.stroke = self.travel(self.pose(0, 0, self.spread))
-        for far, stroke in zip(arm.tripod.link_open, self.stroke, strict=True):
+        self.pinch = self.travel(self.pose(0, 0, 0))
+        self.stop = (self.open - self.closed) * (1 + self.ratio)
+        if self.stop >= self.open - self.closed + radians(f.limit):
+            raise SpecError("distal stop reached before root")
+        self.stroke = self.travel(self.pose(self.closed, self.closed, self.spread))
+        for far, stroke in zip(f.link_open, self.stroke, strict=True):
             if far - stroke <= arm.tripod.link_length / 2:
                 raise SpecError("finger disconnect hits socket")
 
     def pose(self, thumb, pair, splay):
-        """Free equilibrium at commanded root openings and symmetric splay."""
-        a, b = ((self.open - q) * self.ratio for q in (thumb, pair))
+        """Below pinch, interpolate tendon travel through the root stop."""
+
+        def curl(q):
+            if q >= 0:
+                return q, (self.open - q) * self.ratio
+            extra = q / self.closed * (radians(self.f.limit) - self.bend - self.closed)
+            root = max(self.closed, -extra / (1 + self.ratio))
+            return root, self.bend + extra + root
+
+        thumb, a = curl(thumb)
+        pair, b = curl(pair)
         return np.array([thumb, splay, pair, splay, pair, a, b, b])
 
     def command(self, thumb, pair, splay, compliance):
         travel = self.travel(self.pose(thumb, pair, splay))
         drum = travel + compliance * self.bias(travel)
         # Seat the split pad only on the final approach to a centred pinch.
-        drum[:2] += max(0, self.f.seat - travel[2] - max(self.stroke[:2] - travel[:2]))
+        drum[:2] += max(
+            0, self.f.seat - travel[2] - max(abs(self.pinch[:2] - travel[:2]))
+        )
         return drum
 
     def branches(self, q):
@@ -159,8 +172,9 @@ class Drive:
     def bias(self, travel):
         """Ideal upstream forces to balance springs in free space."""
         f = self.f
-        curl = np.array([f.preload, f.pair_preload]) + f.gradient * travel[:2] / (
-            f.knuckle * (1 + self.ratio)
+        curl = np.array([f.preload, f.pair_preload]) + f.gradient * (
+            np.minimum(travel[:2] / f.knuckle, self.stop) / (1 + self.ratio)
+            + np.maximum(travel[:2] / f.knuckle - self.stop, 0) / self.ratio
         )
         return np.array(
             [curl[0], 2 * curl[1], 2 * (f.compression + 2 * f.rate * travel[2])]

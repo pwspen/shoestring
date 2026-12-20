@@ -6,7 +6,7 @@ It is the default simulated hand. The [wrist comparison](wide-wrist.md)
 retains the rotor tool and the manufacturing BOM retains the two-finger claw.
 
 Run `mise run hand` to print the estimates and generate `build/hand/`.
-Inspect `pinch.glb`, `open.glb` and `wrap.glb` in metres. Run `hand.json`
+Inspect `fist.glb`, `pinch.glb`, `open.glb` and `wrap.glb` in metres. Run `hand.json`
 in an empty SolidCraft document for the solids and eight hinge axes.
 The zero pose has straight fingers. Drive each of the three bend joints to
 30° for pinch. The standalone script assigns appearances. The GLBs also
@@ -15,8 +15,8 @@ loop of cord. Their mass is in the palm allowance.
 
 ## Mount
 
-The keyed plate is the palm. All three curl pins start 58 mm ahead of
-the wrist centre, 26 mm ahead of the spacer faces. Each root fork
+The keyed plate is the palm. All three curl pins start 67 mm ahead of
+the wrist centre, 35 mm ahead of the spacer faces. Each root fork
 widens from the Ø12 mm drum to 14 mm at its support. The thumb support
 meets the plate with a channel for the sliding disconnect. The other
 forks flare into moving yokes. Their 4 mm necks clear the two 3.2 mm
@@ -50,7 +50,7 @@ use the same 42 mm root link, 32 mm from second pin to cap centre and
 Ø18 mm cylindrical TPU sleeves. The root axes are 50 mm apart across
 the grasp. In pinch, 32 sin(30°) + 9 = 25 mm puts both pad surfaces on
 the centre plane. At full opening those same points are 160 mm apart across the grasp.
-Full splay separates the opposing seam points by 41.0 mm in Z at that
+Full splay separates the opposing seam points by 52.0 mm in Z at that
 opening. These spans measure points on the pads. The object must also
 clear the rest of the fingers and palm.
 
@@ -90,12 +90,18 @@ at the transitions on a fixture.
 
 | Station | Command | Mechanism | Nominal geometric stroke |
 |---|---|---|---:|
-| 2 | thumb | One flexor across both joints | 8.38 mm |
-| 6 | pair | Floating pulley and continuous two-ended flexor | 8.38 mm |
+| 2 | thumb | One flexor across both joints | 17.80 mm |
+| 6 | pair | Floating pulley and continuous two-ended flexor | 17.80 mm |
 | 4 | splay | Pull both rear tails together | 3.71 mm |
 
-The [leader trigger](../src/robot/robots/leader.md) opens and spreads
-together. Independent commands allow a wide wrap or parallel pinch.
+The [leader trigger](../src/robot/robots/leader.md) reaches pinch
+at half travel (8.38 mm pull), splays the pair to 18° per side and then
+curls all three fingers inward. The model reaches the −45° root stop at
+57° distal bend. The last 1.88 mm of pull bends the tips to 75°, a total
+turn of 120°. Release reverses the sequence. The mesh sweep samples the
+unloaded path including the moving equalizer. Object contact, independent
+trims and elastic deflection can change the clearances.
+
 Fit the equalizer in the palm so both branches see the same long housing.
 Each end receives half the input force. Pulley travel is the mean of the
 two branch strokes, so either digit can keep closing after its mate lands.
@@ -105,8 +111,12 @@ guides on the inside of both bends and a distal termination. The model
 assumes constant 6 mm moment arms. Check guide rub, knot space and loss
 throughout travel before committing to the cup and fork dimensions.
 
-At full free curl the Ø4 × 6 mm disconnect has 13 − 3 − 8.38 = 1.62 mm
-left to the socket. The simulator adds up to 0.85 mm of drum movement at
+Longer forks and yokes put the curl pins 9 mm farther forward while
+keeping the yaw pivots and lower guide fixed. This clears the travelling
+sheave and gives each curl line 30.04 mm of straight lead. At full opening
+the Ø4 × 6 mm disconnect ends 22 + 3 = 25 mm from the socket. It moves
+toward the socket, leaving 22 − 3 − 17.80 = 1.20 mm at full curl.
+The simulator adds up to 0.85 mm of drum movement at
 centred pinch to load the idler. Check the collar under asymmetric load,
 overtravel and release. The nominal travel check excludes cable stretch.
 
@@ -119,7 +129,7 @@ and each opposing finger to 33 N·mm initially. Check leg geometry, winding
 hand, stress, fatigue, coil growth and pin retention with a spring supplier.
 The annuli reserve coil space only.
 
-Splay is ±18° about mirrored pivots 17 mm behind the roots. A 12 mm
+Splay is ±18° about mirrored pivots 26 mm behind the roots. A 12 mm
 rear lever on each yoke compresses one spring between the tails. Target
 0.55 N/mm with 5.25 N installed preload. At full spread the angled tails
 leave about 8.5 mm for a square-ended spring, close to the 6.1 mm estimated
@@ -145,12 +155,25 @@ line tension. It cannot distinguish the two contact forces, the moment
 arm of a contact or friction from grip. Use the [tendon bench](tendon.md)
 to sweep each line both ways with known loads before inferring grip.
 With the assumed housing friction and sampled wrist angles, winding the
-pair could require 71.5 N against 78.5 N continuous. At release the lowest
-estimate is 5.68 N, only 0.77 N above the idler's lower stop. Extra bends,
+pair could require 73.3 N against 78.5 N continuous. At release the lowest
+estimate is 5.54 N, only 0.64 N above the idler's lower stop. Extra bends,
 stiction and spring tolerances could consume that margin. Live `line_N`
 uses ideal transmission. The separate study screens friction.
 
-The PETG study totals about 124 g including mounting hardware, stops,
+**Full fist exceeds the estimated continuous pair drive rating.** With
+the distal springs at 75°, the ideal thumb and pair loads are 34.5 and
+59.0 N. The sampled friction model predicts 65.4 and 112.3 N upstream.
+The pair exceeds its continuous rating by 33.9 N. The simulator holds
+under ideal line tension. There is no latch. Verify friction and revise
+the spring or transmission design before attempting powered closure.
+
+Estimated drum travel from open preload including idler compliance is
+29.0 mm thumb, 38.5 mm pair and 8.5 mm splay. The centred [bank](bank.md)
+allows 75 mm each way. The pair has 36.5 mm nominal winding reserve.
+These extrapolated demands assume linear compliance even beyond the
+continuous load limit and exclude knot, dead wrap and stretch allowances.
+
+The PETG study totals about 127 g including mounting hardware, stops,
 the moving share of the housings and a 9 g allowance for guides, the
 compression return, differential and cord. Overlapping features count
 separately and inertias use envelopes.

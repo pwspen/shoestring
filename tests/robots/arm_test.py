@@ -41,6 +41,13 @@ class JointsTest(unittest.TestCase):
         self.assertGreater(p, 0)
         self.assertEqual(limited["thumb.pos"], 37)
 
+    def test_curl_requires_full_splay(self):
+        goal = CENTRE | {"thumb.pos": -45, "pair.pos": -30}
+        for spread in (0, 9, 17.9, 18):
+            limited = arm.limit_targets(goal | {"splay.pos": spread})
+            for key in ("thumb.pos", "pair.pos"):
+                self.assertEqual(limited[key], goal[key] if spread == 18 else 0)
+
     def test_actuators_are_in_joint_space(self) -> None:
         joints = {joint.name: joint for joint in ROBOT.joints}
         lift = ARM.joints[ARM.index["shoulder_lift"]]
@@ -62,12 +69,28 @@ class JointsTest(unittest.TestCase):
         self.assertAlmostEqual(pitch.to_units(math.radians(30)), 30.0)
         self.assertEqual(ROBOT.grip_joints, ("thumb", "pair"))
         for name in ("thumb", "pair"):
-            self.assertEqual(joints[name].range, ARM.tripod.finger_range)
+            self.assertEqual(joints[name].range, ARM.fingers.curl_range)
         self.assertIs(ROBOT.sim, ArmSim)
         self.assertIsNone(ROBOT.live)
 
 
 class ArmSimTest(unittest.TestCase):
+    def test_fast_trigger_waits_for_both_yokes_then_uncrosses_before_release(self):
+        bus = ArmSim(ROBOT, solver="kinematic")
+        d = bus.drive
+        pinch = d.pose(0, 0, 0)
+        spread = d.pose(0, 0, d.spread)
+        fist = d.pose(d.closed, d.closed, d.spread)
+        bus.send(CENTRE | {"thumb.pos": -45, "pair.pos": -45, "splay.pos": 18})
+        waiting = bus._drum_command(pinch)
+        pinch[1] = d.spread
+        np.testing.assert_allclose(bus._drum_command(pinch), waiting)
+        winding = bus._drum_command(spread)
+        self.assertTrue(np.all(winding[:2] > waiting[:2]))
+        bus.send(CENTRE | {"thumb.pos": 0, "pair.pos": 0, "splay.pos": 0})
+        self.assertAlmostEqual(bus._drum_command(fist)[2], winding[2])
+        self.assertLess(bus._drum_command(spread)[2], winding[2])
+
     def test_live_loads_do_not_solve_cables(self):
         bus = ArmSim(ROBOT, solver="lox")
         bus.viewer = Mock()
@@ -126,7 +149,9 @@ class ArmSimTest(unittest.TestCase):
                     "wrist_deviation.pos": 10,
                 }
                 bus.send(CENTRE | targets)
-                actual = run(bus, 0.25)
+                # The thumb now starts near pinch. Let the drum unwind and
+                # the suspended load settle after the longer opening move.
+                actual = run(bus, 0.5)
                 for key, goal in targets.items():
                     if key == "thumb.pos" and solver != "kinematic":
                         # The suspended weight closes the compliant thumb. Its
@@ -187,7 +212,7 @@ class ArmSimTest(unittest.TestCase):
                 goal,
                 delta=1.0
                 if key.split(".")[0] in arm.grasp.PORTS
-                else 0.5
+                else 0.55  # longer forks give about 0.53° static wrist sag
                 if "wrist" in key
                 else 0.02,
                 msg=key,
@@ -388,7 +413,7 @@ class ArmSimTest(unittest.TestCase):
         positions, target = bus.read()
         self.assertEqual(target, CENTRE)
         self.assertEqual(set(positions), set(CENTRE))
-        self.assertAlmostEqual(positions["thumb.pos"], 25.0, delta=0.1)
+        self.assertAlmostEqual(positions["thumb.pos"], CENTRE["thumb.pos"], delta=0.1)
         # The supervisor sends snapshots as JSON: no numpy scalars allowed.
         json.dumps([positions, bus.sync_read("Present_Load")])
 

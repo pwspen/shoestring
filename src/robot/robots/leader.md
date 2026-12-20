@@ -131,7 +131,7 @@ Release to keep the trim. Press **0** to reset all five.
 | Pair opening | T | G |
 
 The trigger still moves all three hand channels. For example, hold it
-half open and use R to close only the thumb. The other two fingers share
+one quarter open and use R to close only the thumb. The other two fingers share
 one curl drive. Stops can reduce the effect of a trim. Trims reset when
 the loop restarts and stay out of the leader recording.
 
@@ -178,12 +178,21 @@ all axes independently.
 | Wrist flex | −2.21° − θ, limited to ±80° |
 | Wrist deviation | 0° |
 
-The trigger linearly opens `thumb.pos` and `pair.pos` from 0° to 50°
-and spreads the pair from 0° to 18° per side via `splay.pos`. Squeeze
-fully to bring the two pads together for a pinch. A program can command
-the three channels separately. The two curl channels share the grip
-limiter setting. At a given opening, load and passive bending can change
-where each tip lands. Kinematic mode uses the unloaded shape.
+Squeeze halfway for a centred pinch. From fully open to halfway, root
+opening falls from 50° to 0° and splay from 18° to 0° per side. The next
+quarter spreads the pair back to 18° while keeping the pinch curl.
+The final quarter pulls all three fingers into a fist. Release in reverse.
+
+In physics mode, inward pull waits for both yokes to reach at least 17°.
+On a fast release the hand stays spread and commands at least 10° of
+opening until all roots are nonnegative and all tips bend at most 30°.
+
+Negative `thumb.pos` and `pair.pos` commands require full commanded splay.
+They scale tendon travel to the fist at −45°. The measured root angle
+reaches −45° before the end of the stroke as the distal joints continue
+to 75°. Both curl channels share the grip limiter. Kinematic mode uses
+the unloaded shape. See the [hand study](../../../hardware/fingers.md)
+for the continuous load limitation on the physical pair drive.
 
 ## Checking alignment
 

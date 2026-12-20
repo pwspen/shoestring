@@ -110,7 +110,7 @@ def joints(arm: spec.Arm) -> tuple[Joint, ...]:
             stiffness=radius**2 / tripod.compliance(),
             plot_load=False,
         )
-        bounds = (0, arm.fingers.splay) if name == "splay" else arm.tripod.finger_range
+        bounds = (0, arm.fingers.splay) if name == "splay" else arm.fingers.curl_range
         out.append(Joint(name, actuator, bounds))
     return tuple(out)
 
@@ -138,6 +138,10 @@ def limit_targets(goal: dict[str, float]) -> dict[str, float]:
         clipped = tripod.project(ARM.tripod, *angles)
         if angles != clipped:
             limited.update(zip(keys, map(math.degrees, clipped), strict=True))
+    if limited.get("splay.pos", 0) < ARM.fingers.splay:
+        for key in ("thumb.pos", "pair.pos"):
+            if key in limited:
+                limited[key] = max(0, limited[key])
     limited["elbow_flex.pos"] = min(
         limited["elbow_flex.pos"],
         ARM.stops.hand_guide[0],
@@ -197,6 +201,7 @@ class ArmSim(SimBus):
         self.hand_axes = [self.dof[k] for k in grasp.AXES]
         self.ports = [self.dof[k] for k in grasp.PORTS]
         self.radii = np.array(ARM.bank.pitches[1::2])[tripod.FINGER_ORDER] / 2
+        self.inward = False
         self.drum = self._drum_command()
         self.pulls = np.zeros(3)
         self.inertia = Inertia(self.arm, self.model, closed=self.closed)
@@ -295,17 +300,38 @@ class ArmSim(SimBus):
             + np.clip(accel, -self.continuous, self.continuous)
         )
 
-    def _drum_command(self):
-        return self.drive.command(*self.goal[self.ports], tripod.compliance())
+    def _drum_command(self, hand=None):
+        """Sequence actual hinges even when a fast squeeze skips trigger stages."""
+        thumb, pair, splay = self.goal[self.ports]
+        f = self.arm.fingers
+        if hand is not None:
+            if min(thumb, pair) < 0:
+                if min(hand[1], hand[3]) < math.radians(f.curl_splay):
+                    thumb, pair = max(0, thumb), max(0, pair)
+                else:
+                    self.inward = True
+            elif self.inward:
+                # Keep the pair apart until the caps have uncrossed.
+                if (
+                    min(hand[0], hand[2], hand[4]) >= 0
+                    and max(hand[5:]) <= self.drive.bend
+                ):
+                    self.inward = False
+                elif splay < self.drive.spread:
+                    opening = math.radians(f.release_open)
+                    thumb, pair = max(opening, thumb), max(opening, pair)
+                    splay = self.drive.spread
+        return self.drive.command(thumb, pair, splay, tripod.compliance())
 
     def _motors(self, dt, state=None):
         """Hand servos wind cable against the idler. A slack line cannot push."""
         state = state or self._joint_state()
         motors = self._direct_motors(dt, state, min(self.ports))
-        travel = self.drive.travel(state[0][self.hand_axes])
+        hand = state[0][self.hand_axes]
+        travel = self.drive.travel(hand)
         servo = self.arm.motors["sts3215"]
         step = servo.speed * self.radii * dt
-        self.drum += np.clip(self._drum_command() - self.drum, -step, step)
+        self.drum += np.clip(self._drum_command(hand) - self.drum, -step, step)
         self.pulls = np.clip(
             (self.drum - travel) / tripod.compliance(), 0, servo.continuous / self.radii
         )

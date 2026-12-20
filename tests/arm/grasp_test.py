@@ -55,16 +55,44 @@ class DriveTest(unittest.TestCase):
 
     def test_stroke_limit_and_dowel(self):
         with self.assertRaisesRegex(spec.SpecError, "disconnect"):
-            grasp.Drive(replace(ARM, tripod=replace(ARM.tripod, link_open=(0.01,) * 3)))
+            grasp.Drive(
+                replace(ARM, fingers=replace(ARM.fingers, link_open=(0.01,) * 3))
+            )
         q, pulls = hand_study.wrap(ARM)
         self.assertTrue(np.all(q[list(grasp.BENDS)] > DRIVE.bend))
         self.assertTrue(np.all(q[list(grasp.ROOTS)] > 0))
-        self.assertGreater(min(hand_study.sensing(ARM, pulls)["margin_N"]), 0)
+        bank = hand_study.sensing(ARM, pulls)
+        self.assertGreater(min(bank["margin_N"]), 0)
+        self.assertGreater(min(bank["fist_reserve_mm"]), 0)
+        self.assertLess(bank["fist_continuous_margin_N"][1], 0)
+        short = replace(ARM, bank=replace(ARM.bank, pull=0.06))
+        with self.assertRaisesRegex(spec.SpecError, "bank winding"):
+            hand_study.sensing(short, pulls)
         self.assertGreater(pulls[1], pulls[0])
         np.testing.assert_allclose(
             DRIVE.command(0, 0, 0, tripod.compliance()),
             DRIVE.travel(q) + tripod.compliance() * pulls,
         )
+
+    def test_fist_seats_roots_before_distal_stops(self):
+        first = DRIVE.pose(*np.radians([-36, -36, 18]))
+        fist = DRIVE.pose(*np.radians([-45, -45, 18]))
+        np.testing.assert_allclose(
+            np.degrees(first), [-45, 18, -45, 18, -45, 57, 57, 57]
+        )
+        np.testing.assert_allclose(
+            np.degrees(fist), [-45, 18, -45, 18, -45, 75, 75, 75]
+        )
+        np.testing.assert_allclose(
+            DRIVE.stroke[:2], ARM.fingers.knuckle * np.radians(170)
+        )
+        drum = DRIVE.command(
+            DRIVE.closed, DRIVE.closed, DRIVE.spread, tripod.compliance()
+        )
+        pulls = (drum - DRIVE.stroke) / tripod.compliance()
+        tau = DRIVE.forces(fist, np.zeros_like(fist), pulls)
+        self.assertTrue(np.all(tau[list(grasp.ROOTS)] < 0))
+        np.testing.assert_allclose(tau[list(grasp.BENDS)], 0, atol=1e-12)
 
     def test_flat_cheeks_slide_in_contact(self):
         f = ARM.fingers
@@ -142,7 +170,7 @@ class DriveTest(unittest.TestCase):
                 faces,
                 contacts,
                 axes,
-                arm.tripod.link_open,
+                arm.fingers.link_open,
                 strict=True,
             ):
                 for radius, length in (
@@ -180,7 +208,7 @@ class DriveTest(unittest.TestCase):
             ({"plate": 0.002}, "register screw"),
             ({"bearing": 0.004}, "screw heads"),
             ({"bend": 5}, "thrust disk"),
-            ({"outlet_mid": (0.014, 0.0105, 0.008)}, "straight lead"),
+            ({"outlet_mid": (0.018, 0.0105, 0.008)}, "straight lead"),
             ({"fillet": 0.04}, "fillet"),
             ({"flare": 0.011}, "support"),
             ({"cheek": 0.012}, "sleeve"),
@@ -210,7 +238,7 @@ class DriveTest(unittest.TestCase):
                 [mesh._solid(s) for s in bodies[joint.child] if s.material == "tpu"],
                 OpType.Add,
             )
-            for angle in range(int(joint.range[1]) + 1):
+            for angle in range(int(joint.range[0]), int(joint.range[1]) + 1):
                 posed = moving.rotate(tuple(angle * np.array(joint.axis))).translate(
                     joint.at
                 )
@@ -231,8 +259,15 @@ class DriveTest(unittest.TestCase):
             k: Manifold.batch_boolean([mesh._solid(s) for s in group], OpType.Add)
             for k, group in bodies.items()
         }
-        for opening, splay in ((0, 0), (0, 18), (25, 9), (50, 18), (50, 0)):
-            q = DRIVE.pose(*np.radians([opening, opening, splay]))
+        # Sweep the trigger, including the minimum measured spread. At
+        # maximum asymmetric trim the pair can graze the open thumb root.
+        poses = [(a, a, a * 18 / 50) for a in range(51)] + [(50, 50, 0)]
+        poses.extend((0, 0, s) for s in range(19))
+        for s in (ARM.fingers.curl_splay, ARM.fingers.splay):
+            poses.extend((a, a, s) for a in range(-45, 1))
+            poses.extend([(50, -45, s), (-45, 50, s)])
+        for pose in poses:
+            q = DRIVE.pose(*np.radians(pose))
             frames = grasp.transforms(hinges, q)
             posed = {
                 k: shapes[k].transform(np.column_stack([r.as_matrix(), p]))
@@ -241,9 +276,7 @@ class DriveTest(unittest.TestCase):
             for part in hand_study.guides(ARM, q):
                 posed[part.name] = mesh._solid(part)
             for a, b in combinations(posed, 2):
-                self.assertLess(
-                    (posed[a] ^ posed[b]).volume(), 1e-12, (a, b, opening, splay)
-                )
+                self.assertLess((posed[a] ^ posed[b]).volume(), 1e-12, (a, b, pose))
 
     def test_soft_pinch_dissipates_impact_and_cannot_pull_pads_together(self):
         q = DRIVE.pose(0, 0, 0)

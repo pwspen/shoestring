@@ -104,6 +104,10 @@ def arm_targets(
             )
         )
     opening = pose["gripper"] / so101.TRIGGER_OPEN
+    # Half open is pinch. Spread in place before the last quarter curls.
+    outward = max(0, 2 * opening - 1)
+    spread = min(1, max(outward, 2 - 4 * opening))
+    inward = max(0, 1 - 4 * opening)
     for joint in robot.joints:
         name = joint.name
         lo, hi = joint.range
@@ -114,9 +118,9 @@ def arm_targets(
         elif name == "wrist_deviation":
             value = 0.0
         elif name == "splay":
-            value = hi * opening
+            value = hi * spread
         elif name in TRIPOD_DIGITS:
-            value = lo + (hi - lo) * opening
+            value = hi * outward + lo * inward
         else:
             value = joint.to_units(so101.aligned(name, pose[name]))
         value = min(hi, max(lo, value))

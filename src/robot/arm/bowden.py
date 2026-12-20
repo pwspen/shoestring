@@ -76,7 +76,7 @@ def hand_tangents(arm):
     # Pair and splay use virtual guide circles. The pair enters between
     # the two roots and the lower lead turns toward the inboard tail guide.
     centres = mid.copy()
-    centres[:, 0] = f.station
+    centres[:, 0] = (f.station, f.station, f.splay_guide)
     centres[:, 1] = (f.offset, -f.offset, f.knuckle - f.offset)
     delta = centres - mid
     radius = np.array([f.knuckle, -f.knuckle, -t.cord_bend])

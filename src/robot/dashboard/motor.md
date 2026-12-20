@@ -120,6 +120,9 @@ MIT license. Update both together.
 
 ## Diagnosing a stop
 
+The [SERVO4 protection audit](servo4-protections.md) covers all fault labels,
+warning bits, fixed ramps, shutdown rules and host checks for that build.
+
 Expand **Protections** for the controller thresholds, warnings and start
 conditions. Edit **Run limits** while idle. The protection list is read only. A fault opens the matching group
 and highlights the check. Limits based on a setting refer to the run

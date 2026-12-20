@@ -59,7 +59,7 @@ function update() {
 		el("axis-report").textContent =
 			`PI output · q ${(last.vq_mv / 1000).toFixed(3)} V · d ${(last.vd_mv / 1000).toFixed(3)} V · tracking limits q ${last.qe} / d ${last.de} mA`;
 	}
-	if (el("limits").open) voltageBudget();
+	voltageBudget(idle);
 	for (const [id, value] of Object.entries({
 		pos: last && (last.position / 1000).toFixed(2),
 		speed: last && (last.speed / 1000).toFixed(2),
@@ -127,6 +127,7 @@ function showFault(sample) {
 	el("snapshot").hidden = false;
 }
 let adjustable = true;
+const percentVoltages = new Set();
 function selectFirmware(version) {
 	adjustable = version === 3;
 	el("firmware").textContent = adjustable
@@ -156,17 +157,56 @@ function selectFirmware(version) {
 		: "within ±6°.";
 	limits();
 }
-function voltageBudget() {
-	if (!adjustable) return;
-	const q = +el("mv").value,
-		d = +el("md").value;
-	// Match the centered SVPWM bound in the controller, including one
-	// timer count of rounding reserve. This preview never authorizes PWM.
-	const volts = last ? (last.bus * 3.3 * 19) / 4095 : 24;
-	const radius = (((volts * 779) / 4200) * 2) / Math.sqrt(3);
+// mA and mV are the only values sent to the server. Both current inputs
+// use the motor/firmware ceiling, even when a run has a lower q limit.
+const maxCurrent = +el("ma").max;
+function showPercent(id, full) {
+	const absolute = el(id).valueAsNumber;
+	const pct = el(`${id}-pct`);
+	const above = absolute > full;
+	pct.placeholder = above ? ">100" : "";
+	pct.value =
+		!Number.isFinite(absolute) || above
+			? ""
+			: String(Number(((absolute / full) * 100).toFixed(2)));
+}
+function fromPercent(id, full, units) {
+	const pct = el(`${id}-pct`);
+	pct.placeholder = "";
+	const value = pct.valueAsNumber;
+	el(id).value =
+		!Number.isFinite(value) || !pct.validity.valid
+			? ""
+			: String(Math.round((value / 100) * full * units) / units);
+}
+function voltageBudget(idle) {
+	if (!last || !Number.isFinite(last.bus) || last.bus <= 0) {
+		el("budget").textContent = "Connect to read the voltage range.";
+		return;
+	}
+	const volts = (last.bus * 3.3 * 19) / 4095;
+	// SERVO3 reserves one timer count for rounding. SERVO2 instead
+	// enforces the same fixed 3 V limit independently on both axes.
+	const radius = (volts * 779 * 2) / (4200 * Math.sqrt(3));
+	const cap = +el("mv").max;
+	const full = adjustable ? Math.min(cap, radius) : cap;
+	if (idle) {
+		for (const id of adjustable ? ["mv", "md"] : ["mv"]) {
+			el(`${id}-pct`).disabled = false;
+			if (percentVoltages.has(id)) fromPercent(id, full, 1000);
+			else showPercent(id, full);
+		}
+	}
+	const label = `100% = ${full.toFixed(2)} V ${adjustable ? "combined" : "per axis"} · ${volts.toFixed(2)} V bus`;
+	const q = el("mv").valueAsNumber;
+	const d = el("md").valueAsNumber;
+	if (!adjustable || !Number.isFinite(q + d)) {
+		el("budget").textContent = label;
+		return;
+	}
 	const scale = Math.min(1, radius / Math.hypot(q, d));
 	el("budget").textContent =
-		`Form preview at ${volts.toFixed(2)} V · ${radius.toFixed(2)} V combined. Effective q ${(q * scale).toFixed(2)} V / d ${(d * scale).toFixed(2)} V${scale < 1 ? " (scaled)" : ""}. Each input accepts 0.1–5.56 V.`;
+		`${label}. Effective q ${(q * scale).toFixed(3)} V / d ${(d * scale).toFixed(3)} V${scale < 1 ? " (scaled together)" : ""}. Percentage edits follow the bus until Run.`;
 }
 function limits() {
 	el("speed-limit").hidden = mode === 1;
@@ -199,6 +239,8 @@ function limits() {
 		"Target · rpm",
 		"Relative move · °",
 	][mode];
+	el("torque-percent").hidden = el("target-pct").disabled = mode !== 0;
+	if (mode === 0) showPercent("target", maxCurrent);
 }
 for (const b of modes)
 	b.onclick = () => {
@@ -210,10 +252,38 @@ for (const b of modes)
 		limits();
 		update();
 	};
-el("slider").oninput = () => (el("target").value = el("slider").value);
-el("target").oninput = () => (el("slider").value = el("target").value);
-el("ma").oninput = el("mrpm").oninput = el("travel").oninput = limits;
-el("mv").oninput = el("md").oninput = el("limits").ontoggle = voltageBudget;
+el("slider").oninput = () => {
+	el("target").value = el("slider").value;
+	if (mode === 0) showPercent("target", maxCurrent);
+};
+el("target").oninput = () => {
+	el("slider").value = el("target").value;
+	if (mode === 0) showPercent("target", maxCurrent);
+};
+el("target-pct").oninput = () => {
+	fromPercent("target", maxCurrent, 1);
+	el("slider").value = el("target").value;
+};
+el("ma-pct").oninput = () => {
+	fromPercent("ma", maxCurrent, 1);
+	limits();
+};
+el("ma").oninput = () => {
+	showPercent("ma", maxCurrent);
+	limits();
+};
+el("mrpm").oninput = el("travel").oninput = limits;
+for (const id of ["mv", "md"]) {
+	el(id).oninput = () => {
+		percentVoltages.delete(id);
+		voltageBudget(true);
+	};
+	el(`${id}-pct`).oninput = () => {
+		percentVoltages.add(id);
+		voltageBudget(true);
+	};
+}
+showPercent("ma", maxCurrent);
 limits();
 function config() {
 	const values = {
@@ -360,6 +430,12 @@ function closeLink(note) {
 	token = "";
 	pending = "";
 	last = null;
+	percentVoltages.clear();
+	for (const id of ["mv-pct", "md-pct"]) {
+		el(id).disabled = true;
+		el(id).value = "";
+		el(id).placeholder = "";
+	}
 	heldBy = null;
 	confirmed = false;
 	warnings(0);

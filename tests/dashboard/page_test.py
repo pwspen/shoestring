@@ -83,6 +83,14 @@ class PageTest(unittest.TestCase):
         self.assertNotIn(b'type="checkbox"', html)
         self.assertNotIn(b'id="ms"', html)
 
+    def test_motor_percentages_keep_physical_inputs(self):
+        html = self.get("motor")
+        for field in ("ma", "target", "mv", "md"):
+            self.assertIn(f'id="{field}"'.encode(), html)
+            self.assertIn(f'id="{field}-pct"'.encode(), html)
+        self.assertIn(b"100% = 7 A", html)
+        self.assertIn(b"350 W", html)
+
     def test_motor_can_read_latched_tracking_fault_without_starting(self):
         html = self.get("motor")
         for text in (b"TRACK_Q", b"TRACK_DQ", b"160 mA", b"180 mA", b"Warnings"):

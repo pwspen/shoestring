@@ -45,6 +45,22 @@ for unexpected movement, heating, sound or loss of supervision.
    the page before using the updater. Remove power and verify discharge
    before touching wiring.
 
+## Percentage settings
+
+Edit either column while idle. Both the signed torque target and the
+current limit use 7 A as 100%, matching the motor's rated current and
+the controller's q command ceiling. The target must fit inside the
+selected current limit. The 350 W, 24 V supply provides about 14.6 A
+DC at rated power. This does not establish a safe continuous phase
+current or guarantee protection against current peaks.
+
+For SERVO2, 100% voltage is 3 V per axis. On SERVO3 the two axes share
+a budget of about 5.14 V at 24 V, based on the measured bus and available
+PWM time. Setting both to 100% gives about 3.63 V per axis after scaling.
+Voltage percentages follow the bus while idle. Direct entries in volts
+stay fixed. Holding Run sends the resulting mV and mA once, and SERVO3
+continues to enforce the combined budget as the bus changes.
+
 ## Diagnosing a stop
 
 Expand **Protections** for the controller thresholds, warnings and start

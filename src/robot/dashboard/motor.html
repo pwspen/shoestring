@@ -40,7 +40,17 @@ canvas{display:block;width:100%;height:315px}
 fieldset{border:none;padding:0;margin:0;min-width:0}
 .pair{margin-top:12px;align-items:end}.pair label{flex:1;min-width:0}
 label,summary{font-size:13px;font-weight:600}label input{display:block;margin-top:5px;width:100%;font-size:15px}
-#target,#ma{width:125px;text-align:right;font-size:18px}
+#target{width:110px;text-align:right;font-size:17px}
+.quantity{display:flex;gap:7px;align-items:center}
+.quantity>label{flex:1;min-width:0}
+.quantity input,.quantity #target{width:83px;text-align:right;padding:0 6px;font-size:15px}
+.percent{position:relative}
+.percent input{padding-right:23px;background:#f2f8f7;color:var(--green);border-color:#bddad5;appearance:textfield}
+.percent input::-webkit-inner-spin-button,.percent input::-webkit-outer-spin-button{appearance:none}
+.percent::after{content:"%";position:absolute;right:7px;top:10px;color:var(--green);pointer-events:none}
+.quantity+.quantity,#limits .quantity{margin-top:10px}
+#reference{display:block;margin-top:8px;font-size:12px;color:var(--muted)}
+@media(max-width:370px){.quantity input,.quantity #target{width:74px}.quantity>label{font-size:12px}}
 #current{margin-top:14px}
 input[type=range]{width:100%;height:24px;padding:0;margin:10px 0 0;accent-color:var(--green)}
 details{margin:18px 0;border-block:1px solid var(--edge);padding:13px 0}summary{font-size:14px}
@@ -128,13 +138,20 @@ main{margin:14px auto}header{margin:8px 0 16px}.card{padding:18px}
 <small id="firmware">Connect to check available limits</small>
 <fieldset id="config">
 <div class="modes"><button data-mode="0" aria-pressed="false">Torque</button><button data-mode="1" aria-pressed="true">Velocity</button><button data-mode="2" aria-pressed="false">Position</button></div>
-<div class="row"><label for="target" id="unit">Target · rpm</label><input type="number" id="target" value="0.25" step="0.01" min="-60" max="60" required></div>
+<div class="quantity"><label for="target" id="unit">Target · rpm</label><input type="number" id="target" value="0.25" step="0.01" min="-60" max="60" required>
+<span class="percent" id="torque-percent" hidden><input type="number" id="target-pct" aria-label="Torque target as percent of 7 A" min="-100" max="100" step="any" required disabled></span></div>
 <input type="range" id="slider" aria-label="Signed target" min="-60" max="60" step="0.01" value="0.25">
 <div class="row"><small id="min">−60</small><small>0</small><small id="max">+60</small></div>
-<div class="row" id="current"><label for="ma">Current limit · mA</label><input id="ma" type="number" required min="50" max="7000" step="1" value="200"></div>
+<div class="quantity" id="current"><label for="ma">Current limit · mA</label><input id="ma" type="number" required min="50" max="7000" step="1" value="200">
+<span class="percent"><input type="number" id="ma-pct" aria-label="Current limit as percent of 7 A" min="0" max="100" step="any" required></span></div>
+<small id="reference">100% = 7 A q · Motor rating and controller ceiling</small>
 <details id="limits"><summary>Run limits</summary>
-<div class="pair"><label><span id="q-label">q voltage · V</span><input id="mv" type="number" required min=".1" max="5.56" step=".01" value=".48"></label><label data-v3>d voltage · V<input id="md" type="number" required min=".1" max="5.56" step=".01" value=".48"></label></div>
-<small id="budget" data-v3></small>
+<div class="quantity"><label for="mv" id="q-label">q voltage · V</label><input id="mv" type="number" required min=".1" max="5.56" step=".001" value=".48">
+<span class="percent"><input type="number" id="mv-pct" aria-label="Voltage limit in percent" min="0" max="100" step="any" disabled></span></div>
+<div class="quantity" data-v3><label for="md">d voltage · V</label><input id="md" type="number" required min=".1" max="5.56" step=".001" value=".48">
+<span class="percent"><input type="number" id="md-pct" aria-label="d voltage limit in percent" min="0" max="100" step="any" disabled></span></div>
+<small id="budget">Connect to read the voltage range.</small>
+<small>24 V, 350 W supply · about 14.6 A DC at rated power. Motor current can exceed supply current. 100% denotes the command ceiling. Continuous operation depends on load and cooling.</small>
 <div class="pair"><label id="speed-limit" hidden>Speed limit · rpm<input id="mrpm" type="number" required min=".1" max="60" step=".01" value="1"></label>
 <label id="ramp-limit">Ramp · rpm/s<input id="accel" type="number" required min=".1" max="60" step=".001" value="5.968"></label>
 <label id="travel-limit" hidden>Travel stop · °<input id="travel" type="number" required min=".1" max="360" step=".01" value="10"></label></div>

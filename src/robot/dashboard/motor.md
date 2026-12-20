@@ -121,6 +121,12 @@ reports for A, A err, Iq, q target and q err. Shorter windows show faster
 changes. Choose **Raw** to inspect peaks, even on a frozen plot. Cursor
 readings follow the selected view. The signed mean can cancel opposite
 errors. It uses available samples since the last gap, run or state change.
+Each average shows **mean ± one population standard deviation** of the
+same reports once at least two are available. Toggle **±1σ** to show or
+hide the shaded range around each solid averaged line. Iq shading follows
+measured current. Its dashed target has a separate numeric deviation.
+The spread describes variation in the window, including changes in the
+command. The dashed tolerance lines remain independent.
 Position, speed, tolerance lines, live numbers, power estimates and the
 final trip sample stay unaveraged. This affects display only.
 

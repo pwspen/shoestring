@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
 	historyPoint,
-	plotValues,
+	plotSeries,
 } from "../../src/robot/dashboard/motor-chart.js";
 
 function sample(i, speed, state = "drive") {
@@ -61,7 +61,7 @@ test("one second averages the last 50 signed reports without changing raw histor
 		high: i,
 	}));
 	for (const row of rows) row.error = row.target - row.q;
-	const last = (key) => plotValues(rows, key, 1000).at(-1);
+	const last = (key) => plotSeries(rows, key, 1000).values.at(-1);
 	assert.equal(last("q"), 20);
 	assert.equal(last("target"), 51);
 	assert.equal(last("error"), 31);
@@ -69,8 +69,33 @@ test("one second averages the last 50 signed reports without changing raw histor
 	assert.equal(last("accelError"), -25.5);
 	assert.equal(last("velocity"), 50);
 	assert.equal(last("high"), 50);
-	assert.equal(plotValues(rows, "q", 0).at(-1), 80);
-	assert.equal(plotValues(rows, "q", 1000)[1], 430);
+	assert.equal(plotSeries(rows, "q", 0).values.at(-1), 80);
+	assert.equal(plotSeries(rows, "q", 1000).values[1], 430);
+	assert.equal(plotSeries(rows, "q", 1000, 50).sigma[0], 60);
+	assert.equal(plotSeries(rows, "velocity", 1000).sigma, undefined);
+	assert.equal(plotSeries(rows, "q", 0).sigma, undefined);
+});
+
+test("population spread uses the same window as the mean for each signal", () => {
+	const rows = [-1, 1, -1, 1].map((sign, i) => ({
+		...sample(i, 0),
+		q: 100 + sign * 150,
+		target: 180 + sign * 20,
+		error: 80 - sign * 130,
+		accel: sign * 0.5,
+		accelError: 0,
+	}));
+	for (const [key, deviation] of Object.entries({
+		q: 150,
+		target: 20,
+		error: 130,
+		accel: 0.5,
+		accelError: 0,
+	})) {
+		const { sigma } = plotSeries(rows, key, 250);
+		assert.equal(sigma[0], null);
+		assert.equal(sigma[3], deviation);
+	}
 });
 
 test("averages use device time across tick wrap and restart at gaps and state changes", () => {
@@ -91,7 +116,11 @@ test("averages use device time across tick wrap and restart at gaps and state ch
 		{ ...point(12, 0, "stopping"), run: 8 },
 		{ ...point(13, 300, "fault"), run: 8 },
 	];
-	assert.deepEqual(plotValues(rows, "q", 100), [
+	const { values, sigma } = plotSeries(rows, "q", 100);
+	assert.equal(sigma[1], 5);
+	assert.equal(sigma[5], Math.sqrt(200));
+	assert.deepEqual(sigma.slice(6), Array(8).fill(null));
+	assert.deepEqual(values, [
 		10,
 		15,
 		20,

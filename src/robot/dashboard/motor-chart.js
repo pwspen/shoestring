@@ -82,17 +82,18 @@ const averaged = new Set(["accel", "accelError", "q", "target", "error"]);
 
 // Keep the history intact for Raw, power estimates and the frozen trip.
 // Use device time so batching reports in the browser doesn't change the mean.
-export function plotValues(rows, key, averageMs) {
+export function plotSeries(rows, key, averageMs, start = 0) {
 	if (!averageMs || !averaged.has(key))
-		return rows.map((p) => p?.[key] ?? null);
+		return { values: rows.slice(start).map((p) => p?.[key] ?? null) };
 	const ticks = averageMs * 20;
+	const sigma = Array(rows.length).fill(null);
 	let first = 0,
-		sum = 0;
-	return rows.map((p, i) => {
+		sum = 0,
+		squares = 0;
+	const values = rows.map((p, i) => {
 		const prev = rows[i - 1];
 		if (p?.[key] == null || p.state === "fault") {
 			first = i + 1;
-			sum = 0;
 			return p?.[key] ?? null;
 		}
 		if (
@@ -100,15 +101,28 @@ export function plotValues(rows, key, averageMs) {
 			(prev.run !== p.run ||
 				prev.state !== p.state ||
 				p.time - prev.time > maxInterval)
-		) {
+		)
 			first = i;
-			sum = 0;
+		while (first < i && (p.tick - rows[first].tick) >>> 0 >= ticks) {
+			const old = rows[first++][key];
+			sum -= old;
+			squares -= old * old;
 		}
-		while (first < i && (p.tick - rows[first].tick) >>> 0 >= ticks)
-			sum -= rows[first++][key];
-		sum += p[key];
-		return sum / (i - first + 1);
+		const value = p[key];
+		if (first === i) {
+			sum = value;
+			squares = value * value;
+			return value;
+		}
+		sum += value;
+		squares += value * value;
+		const count = i - first + 1;
+		const mean = sum / count;
+		// Population deviation of the reports in this exact window.
+		sigma[i] = Math.sqrt(Math.max(0, squares / count - mean * mean));
+		return mean;
 	});
+	return { values: values.slice(start), sigma: sigma.slice(start) };
 }
 
 // One time scale and cursor for independently scaled plots.
@@ -117,6 +131,7 @@ export function motorChart(chart) {
 	const el = (id) => document.getElementById(id);
 	const windowSize = el("window");
 	const average = el("average");
+	const spread = el("spread");
 	const freeze = el("freeze");
 	const plots = [];
 	let displayed = [];
@@ -152,16 +167,30 @@ export function motorChart(chart) {
 	}
 
 	function create(i, size, data) {
-		const { floor, refs = [] } = traces[i];
+		const { floor, keys, refs = [] } = traces[i];
 		const row = panels[i].parentElement;
 		const stroke = row.style.getPropertyValue("--line");
 		const bottom = row.classList.contains("axis");
+		const band = averaged.has(keys.at(-1));
+		const edge = { width: 0, gaps, points: { show: false } };
 		return new window.uPlot(
 			{
 				...size,
 				padding: [10, 18, 10, 0],
 				legend: { show: false },
-				cursor: { y: false, drag: { x: false, y: false }, points: { size: 7 } },
+				cursor: {
+					y: false,
+					drag: { x: false, y: false },
+					points: { size: (_, index) => (index > keys.length ? 0 : 7) },
+				},
+				bands: band
+					? [
+							{
+								series: [keys.length + 1, keys.length + 2],
+								fill: `${stroke}24`,
+							},
+						]
+					: [],
 				scales: {
 					x: { time: false, range: () => [-seconds, 0] },
 					y: {
@@ -224,6 +253,7 @@ export function motorChart(chart) {
 							size: 7,
 						},
 					},
+					...(band ? [{ ...edge }, { ...edge }] : []),
 				],
 			},
 			data,
@@ -247,9 +277,13 @@ export function motorChart(chart) {
 			});
 		const sample = found ? displayed[index] : null;
 		function show(id, key, digits = 0) {
-			const value = found ? series[key][index] : null;
+			const value = found ? series[key].values[index] : null;
+			const sigma = found ? series[key].sigma?.[index] : null;
 			el(`plot-${id}`).textContent =
 				value == null ? "—" : Number(value.toFixed(digits)).toString();
+			if (averaged.has(key))
+				el(`sigma-${id}`).textContent =
+					sigma == null ? "" : ` ± ${Number(sigma.toFixed(1))}`;
 		}
 		show("position", "angle", 3);
 		show("speed", "velocity", 3);
@@ -312,10 +346,23 @@ export function motorChart(chart) {
 		series = {};
 		for (const { keys } of traces) {
 			for (const key of keys)
-				series[key] = plotValues(points, key, averageMs).slice(start);
+				series[key] = plotSeries(points, key, averageMs, start);
 		}
 		traces.forEach(({ keys }, i) => {
-			const data = [time, ...keys.map((k) => series[k])];
+			const data = [time, ...keys.map((k) => series[k].values)];
+			const primary = keys.at(-1);
+			if (averaged.has(primary)) {
+				const { values, sigma } = series[primary];
+				if (sigma && spread.getAttribute("aria-pressed") === "true") {
+					for (const sign of [1, -1])
+						data.push(
+							sigma.map((s, j) => (s == null ? null : values[j] + sign * s)),
+						);
+				} else {
+					const empty = Array(time.length).fill(null);
+					data.push(empty, empty);
+				}
+			}
 			const size = { width, height: panels[i].clientHeight };
 			const plot = plots[i];
 			if (!plot) plots.push(create(i, size, data));
@@ -340,9 +387,17 @@ export function motorChart(chart) {
 	freeze.onclick = () => pin(!frozen);
 	function labelAverage() {
 		const mode = average.selectedOptions[0].text;
+		spread.disabled = !Number(average.value);
 		el("motion-average").textContent = `A & A err · ${mode}`;
 		el("current-average").textContent = mode;
 	}
+	spread.onclick = () => {
+		spread.setAttribute(
+			"aria-pressed",
+			String(spread.getAttribute("aria-pressed") !== "true"),
+		);
+		schedule();
+	};
 	labelAverage();
 	average.onchange = () => {
 		labelAverage();

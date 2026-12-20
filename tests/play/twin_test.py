@@ -102,6 +102,20 @@ class TwinTest(unittest.TestCase):
             axis("gripper"),
         ]
 
+    def test_bent_and_rolled_hand_matches_the_leader(self):
+        for flex, roll in [(35, 40), (-25, 25), (20, -35)]:
+            pose = dict.fromkeys((*so101.LIKE_ARM, "gripper"), 0.0)
+            pose["wrist_roll"] = so101.LIKE_ARM["wrist_roll"][1] - math.radians(roll)
+            pose["wrist_flex"] = -so101.LOWER - math.radians(flex)
+            goals = leader.arm_targets(arm.ROBOT, pose, orientation=True)
+            angles = {
+                j.name: j.to_angle(goals[j.name + ".pos"]) for j in arm.ROBOT.joints
+            }
+            actual = self.arm_pose(angles)
+            expected = self.twin_pose(self.twin.pose(pose))
+            for axis in (2, 3):  # hand direction and hinge axis
+                self.assertLess(degrees(actual[axis], expected[axis]), 0.1)
+
     def test_holds_the_arms_shape(self) -> None:
         random = np.random.default_rng(0)
         checked = 0

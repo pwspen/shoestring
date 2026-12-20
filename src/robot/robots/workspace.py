@@ -1,5 +1,6 @@
 """Map calibrated gestures to the large arm's radial plane and solve within its stops."""
 
+from dataclasses import replace
 from functools import cache
 from math import atan2, cos, pi, sin
 
@@ -212,7 +213,10 @@ class Mapping:
 
 
 class Workspace:
-    def __init__(self, handle: Handle, profile: Profile):
+    solves_roll = True
+
+    def __init__(self, handle: Handle, profile: Profile, *, orientation: bool = False):
+        self.orientation = orientation
         self.handle = handle
         self.mapping = Mapping(profile)
         self.previous: np.ndarray | None = None
@@ -224,6 +228,12 @@ class Workspace:
         self, pose: dict[str, float], direct: dict[str, float]
     ) -> dict[str, float]:
         sample = self.handle.measure(pose)
+        if self.orientation:
+            sample = replace(
+                sample,
+                bend=np.radians(direct["wrist_flex.pos"]),
+                roll=np.radians(direct["forearm_roll.pos"]),
+            )
         self.clearance = sample.height
         grip = Grip.from_goal(direct)
         pan, target, preferred, anchor = self.mapping.request(sample, grip)

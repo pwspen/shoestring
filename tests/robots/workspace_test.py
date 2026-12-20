@@ -165,6 +165,17 @@ class WorkspaceTest(unittest.TestCase):
                     arm.ROBOT, None, "bench", replay=recording, **flags
                 ) as source:
                     first = source(0.0)
+                    source.manual.update("ed", pulse=True)
+                    trimmed = source(0.0)
+                    self.assertAlmostEqual(
+                        trimmed["forearm_roll.pos"],
+                        first["forearm_roll.pos"] + 1,
+                        places=3,
+                    )
+                    self.assertGreater(
+                        trimmed["wrist_deviation.pos"], first["wrist_deviation.pos"]
+                    )
+                    source.manual.update("0")
                     last = source(1.0)
                     self.assertNotEqual(first, last)
                     if flags.get("workspace"):

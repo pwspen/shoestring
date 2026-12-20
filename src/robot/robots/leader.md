@@ -110,13 +110,49 @@ top even without `--play`. Only the finite table in physics has contact.
 Inverse kinematics adjusts pan, lift, elbow and wrist flex, starting at
 the previous solution. It prioritizes clearance, then horizontal position
 and hand pitch, with a small preference for the direct posture. Forearm
-roll and all three fingers keep their direct mappings. Wrist deviation
-stays neutral. The ±80° flex limit or crank stop can leave a large pitch error even
+roll, deviation and the fingers use the selected mapping and trims. The ±80° flex limit or crank stop can leave a large pitch error even
 when the tips reach the desired point. Clearance uses the lowest vertex
 of the palm or any of the three fingers.
 The clearance excludes any attached payload.
 
-## Direct joint mapping (`--leader`)
+## Keyboard trims
+
+With SO-101 input or replay, use the dashboard or the POSIX terminal
+running the command. Tap for 1° or hold to sweep. The dashboard sweeps
+at 30°/s and shows offsets in degrees. The terminal uses keyboard repeat.
+Release to keep the trim. Press **0** to reset all five.
+
+| Axis | Decrease | Increase |
+|---|---|---|
+| Forearm roll | Q | E |
+| Wrist deviation | A | D |
+| Pair splay | W | S |
+| Thumb opening | R | F |
+| Pair opening | T | G |
+
+The trigger still moves all three hand channels. For example, hold it
+half open and use R to close only the thumb. The other two fingers share
+one curl drive. Stops can reduce the effect of a trim. Trims reset when
+the loop restarts and stay out of the leader recording.
+
+## Wrist mapping
+
+`--wrist orientation` (default) matches the leader hand relative to its
+forearm. The SO-101 bends then rolls. The arm rolls, bends, then deviates.
+With the hand aligned straight along the forearm the two modes agree.
+When bent, rolling the handle can also move the hand sideways. The result
+is limited by ±76° roll and the tapered ±80° flex, ±30° deviation envelope.
+Desk and workspace modes still adjust posture to reach their targets.
+Workspace applies manual roll after solving, which can shift fingertip height.
+
+Compare the same motion with the old independent joint mapping below.
+
+```bash
+uv run main sim --replay-leader session.jsonl --wrist orientation
+uv run main sim --replay-leader session.jsonl --wrist direct
+```
+
+## Direct joint mapping (`--wrist direct`)
 
 Each control cycle reads all six homed positions together. LeRobot checks
 the saved calibration against the servos at connection. The servos already

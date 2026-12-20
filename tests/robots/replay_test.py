@@ -45,6 +45,14 @@ class ReplayTest(unittest.TestCase):
                     source.pose, leader.leader_pose(sample(250), dev.calibration)
                 )
                 self.assertEqual(source(9.0), last)
+            with leader.so101_targets(
+                arm.ROBOT, None, None, replay=path, wrist="direct"
+            ) as direct:
+                goal = direct(0.0)
+                self.assertEqual(goal["wrist_deviation.pos"], 0)
+                self.assertNotEqual(first["wrist_deviation.pos"], 0)
+                direct.manual.update("d", pulse=True)
+                self.assertEqual(direct(0.0)["wrist_deviation.pos"], 1)
             servo.write_text("changed")
             with self.assertRaisesRegex(SystemExit, "mismatch"):
                 replay.Replay(path, servo)
@@ -58,6 +66,7 @@ class ReplayTest(unittest.TestCase):
         for options in (
             ["--workspace", "--cartesian"],
             ["--workspace", "--no-leader"],
+            ["--wrist", "orientation", "--no-leader"],
             ["--record-leader", "session", "--replay-leader", "session"],
             ["--replay-leader", "session", "--leader-port", "test"],
         ):
@@ -69,5 +78,7 @@ class ReplayTest(unittest.TestCase):
         args = main.loop_args(
             "sim", base + ["--workspace", "--replay-leader", "session"]
         )
+        self.assertEqual(args.wrist, "orientation")
+        self.assertEqual(main.loop_args("sim", ["--wrist", "direct"]).wrist, "direct")
         self.assertTrue(args.workspace and args.leader)
         self.assertEqual(args.replay_leader, Path("session"))

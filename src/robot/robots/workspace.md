@@ -1,7 +1,6 @@
 # Calibrated reach and replay
 
-Use `--workspace` with the custom arm simulator. Plain `--leader` keeps the
-direct joint mapping. `--cartesian` still uses the fixed horizontal scale.
+Use `--workspace` with the custom arm simulator. Plain `--leader` maps joints without a reach solve. `--cartesian` still uses the fixed horizontal scale.
 See [SO-101 input](leader.md) for USB setup and the desk procedure.
 
 ## Teach your working area
@@ -81,6 +80,7 @@ span narrows on descent using the folded and vertical forearm references
 at base and table height. Trigger travel controls all three fingers.
 
 The solver tracks forward reach, clearance, pitch and forearm roll with
-neutral wrist deviation and a preference for staying near the last solution.
+deviation from the [wrist mapping](leader.md#wrist-mapping) and a preference
+for staying near the last solution.
 It includes the joint limits, crank stop and 139° fold cap. The simulation
 doesn't check arbitrary self-collisions or guarantee clearance during motion.

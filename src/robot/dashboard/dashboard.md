@@ -38,6 +38,11 @@ The right side holds the controls. `page.py` relays them to the run's API
 (`dashboard.py`, `--port`, default 8000, localhost only), which it finds in
 the run's `run.json`.
 
+During SO-101 simulation or replay, the dashboard shows [keyboard
+trims](../robots/leader.md#keyboard-trims) from the snapshot's `manual`
+field. It posts held keys to `/axes`, including releases. Shortcuts are
+active over the viewer and pause in form fields.
+
 A tab opens at the current model and pose, then requests updates as it draws.
 A slow tab skips stale poses independently of other tabs. For full history
 use `--rrd FILE` (see [stream.md](../stream.md)). For joint telemetry, pass `--log loads.csv`: every loop

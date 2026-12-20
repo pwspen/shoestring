@@ -97,6 +97,19 @@ class Kinematics:
         pan = m.joint_X_p.numpy()[names.index("shoulder_pan")]
         self.axis = np.array([pan[0], pan[1], 0.0])
 
+    @staticmethod
+    def wrist_orientation(angles: dict[str, float]) -> np.ndarray:
+        """Hand relative to forearm in aligned axes, independent of upstream joints.
+
+        Evaluate just the two URDF rotations so replay needs no meshes or Newton FK.
+        """
+        flex = aligned("wrist_flex", angles["wrist_flex"])
+        roll = aligned("wrist_roll", angles["wrist_roll"])
+        c, s = math.cos(flex), math.sin(flex)
+        a, b = math.cos(roll), math.sin(roll)
+        # Ry(-flex) @ Rx(roll)
+        return np.array([[c, -s * b, -s * a], [0, a, -b], [s, c * b, c * a]])
+
     def pose(self, angles: dict[str, float]) -> np.ndarray:
         """Each body's pose in the SO-101 frame from its own joint radians."""
         import newton

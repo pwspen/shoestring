@@ -71,7 +71,7 @@ def lowest(poses: np.ndarray) -> float:
 class Grip:
     """Thumb/pair midpoint and contact hulls with the three finger angles fixed."""
 
-    def __init__(self, roll: float, openings):
+    def __init__(self, roll: float, openings, deviation: float = 0.0):
         self.roll = roll
         transforms = grasp.transforms(FINGERS, DRIVE.pose(*openings))
         surface = [
@@ -86,16 +86,22 @@ class Grip:
         other = np.mean([tip(*point) for point in tips.other_tips], axis=0)
         self.mid = (tip(tips.tip, tips.tip_at) + other) / 2
         self.surface = np.vstack(surface)
+        if deviation:
+            c, s = cos(deviation), sin(deviation)
+            turn = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+            self.mid = turn @ self.mid
+            self.surface = self.surface @ turn.T
 
     @classmethod
     def from_goal(cls, goal):
         return cls(
             np.radians(goal["forearm_roll.pos"]),
             np.radians([goal[name + ".pos"] for name in grasp.PORTS]),
+            np.radians(goal["wrist_deviation.pos"]),
         )
 
     def forward(self, q: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """Grasp XY and lowest Z. Roll precedes wrist flex, deviation stays neutral."""
+        """Grasp XY and lowest Z. Roll precedes wrist flex, deviation is baked into the grip."""
         pan, lift, elbow, wrist = q[:4]
         roll = q[4] if len(q) == 5 else self.roll
         fore = lift - elbow
@@ -174,6 +180,8 @@ def solve(
 
 
 class Cartesian:
+    solves_roll = False
+
     def __init__(self, desk: Plane):
         self.desk = desk
         self.kin = kinematics()

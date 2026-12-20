@@ -41,8 +41,8 @@ from robot.control.limiter import Limiter
 from robot.control.settings import LiveSettings, Settings
 from robot.control.telemetry import Bus, Telemetry, log_header, log_row, status_line
 from robot.readouts import Readouts
-from robot.robots import desk
-from robot.robots.leader import so101_targets
+from robot.robots import desk, manual
+from robot.robots.leader import LeaderTargets, so101_targets
 from robot.robots.robot import Read, Send
 from robot.robots.so100 import calibrate, setup
 from robot.service import serve
@@ -175,6 +175,11 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
             help="run the automatic sweep without USB hardware",
         )
         leader_options(parser)
+        parser.add_argument(
+            "--wrist",
+            choices=("direct", "orientation"),
+            help="SO-101 wrist mapping (default orientation)",
+        )
         motion = parser.add_mutually_exclusive_group()
         motion.add_argument(
             "--record-leader",
@@ -220,6 +225,7 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
         if (
             args.record_leader
             or args.replay_leader
+            or args.wrist
             or args.workspace
             or args.cartesian
             or args.leader_port is not None
@@ -232,6 +238,7 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
             args.leader = True
         if (args.cartesian or args.workspace) and args.robot != "arm":
             parser.error("--cartesian and --workspace require sim --robot arm")
+        args.wrist = args.wrist or "orientation"
         supports_leader = args.robot == "arm"
         if args.leader is None:
             args.leader = supports_leader
@@ -274,7 +281,13 @@ def control_loop(
     stop = stop_signal()
     telemetry = Telemetry(bus)
     settings = LiveSettings(initial_settings(args))
-    link = Link(settings, stop) if args.supervised else None
+    targets = getattr(bus, "targets", None)
+    leader = targets if isinstance(targets, LeaderTargets) else None
+    link = (
+        Link(settings, stop, leader.manual if leader else None)
+        if args.supervised
+        else None
+    )
     grip_joints = robots.load(args.robot).grip_joints
     limiter = Limiter(0)
     # Appended to, so a restart from the dashboard doesn't wipe it.
@@ -304,6 +317,8 @@ def control_loop(
             position, target = read()
             goal = send(limiter.limit(position, target, telemetry.joints, dt))
             snapshot = telemetry.poll(position, target, goal, limiter.holds)
+            if leader:
+                snapshot["manual"] = leader.trims
             snapshot["settings"] = current.to_dict()
             if legend := getattr(bus, "zone_legend", None):
                 snapshot["zone_legend"] = legend
@@ -370,6 +385,7 @@ def sim(args: argparse.Namespace) -> None:
                 workspace=args.workspace,
                 record=args.record_leader,
                 replay=args.replay_leader,
+                wrist=args.wrist,
             )
             try:
                 targets = stack.enter_context(source)
@@ -397,6 +413,10 @@ def sim(args: argparse.Namespace) -> None:
             print(f"Physics: {solver} on {bus.device}{steps}")
             # The bus draws each frame as it reads, so the readouts share its time.
             show = Readouts().show if viewer else None
+            if targets and not args.supervised:
+                stack.enter_context(
+                    manual.terminal(lambda key: targets.manual.update(key, pulse=True))
+                )
             control_loop(
                 bus,
                 bus.read,
@@ -523,7 +543,10 @@ def run(command: str, argv: list[str]) -> None:
             f"Can't serve the dashboard on port {args.port} ({error}). "
             "Is another `uv run main` still running?"
         )
-    supervisor.run()
+    with ExitStack() as stack:
+        if command == "sim" and args.leader:
+            stack.enter_context(manual.terminal(supervisor.press))
+        supervisor.run()
 
 
 def main() -> None:

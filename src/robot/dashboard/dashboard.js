@@ -6,6 +6,7 @@
 /**
  * @typedef {{ t: number, hz: number, errors: number,
  *   joints: Record<string, unknown>, settings?: Settings,
+ *   manual?: Record<string, number>,
  *   zone_legend?: {min:number,max:number,palette:string[]} }} Snapshot
  * @typedef {{ state: "stopped" | "starting" | "running" | "stopping" | "crashed",
  *   pid: number | null, exit_code: number | null, log?: string[] }} Process
@@ -37,6 +38,9 @@ document.head.insertAdjacentHTML(
   .log { margin: 0 0 16px; padding: 8px; max-height: 240px; overflow: auto;
          background: #181818; border-radius: 4px; color: #aaa; font-size: 12px;
          white-space: pre-wrap; }
+  .trims div { display:grid; grid-template-columns:65px 1fr auto; margin:6px 0;
+               font-variant-numeric:tabular-nums; }
+  .trims b { color:#9ebfff; }
   .log:empty { display: none; }
   .explain { color: #999; font-size: 13px; line-height: 1.4; margin-bottom: 6px; }
   h2 { font-size: 15px; margin: 24px 0 10px; }
@@ -70,6 +74,11 @@ document.body.innerHTML = `
       data-action=restart title="Stop, then start again with the latest code">Restart</button>
   </div>
   <pre class=log></pre>
+  <section class=manual hidden>
+    <h2>Hand and wrist trims</h2>
+    <div class=explain>Hold left key to decrease, right to increase. Press 0 to reset all trims.</div>
+    <div class=trims></div>
+  </section>
   <div class=explain>The view on the left is rerun's: each servo's load, its
     limits and readings are entities you can show, hide and rearrange there.</div>
   <section class=overlays hidden>
@@ -146,9 +155,111 @@ function fmt(value, unit = "", digits = 1) {
 		: "–";
 }
 
+const manual = /** @type {HTMLElement} */ (document.querySelector(".manual"));
+const bindings = [
+	["forearm_roll", "Roll", "qe"],
+	["wrist_deviation", "Deviation", "ad"],
+	["splay", "Splay", "ws"],
+	["thumb", "Thumb", "rf"],
+	["pair", "Pair", "tg"],
+];
+const rows = bindings.map(([name, label, keys]) => {
+	const row = document.createElement("div");
+	const value = document.createElement("b");
+	const shortcut = document.createElement("span");
+	shortcut.textContent = keys.toUpperCase().split("").join(" / ");
+	row.append(shortcut, label, value);
+	manual.querySelector(".trims")?.append(row);
+	return { name, value };
+});
+const held = new Set();
+let sending = Promise.resolve();
+let pending = 0;
+
+// Keep releases behind presses even when a request takes several frames.
+function sendKeys(keys = [...held].join("")) {
+	pending++;
+	sending = sending.then(async () => {
+		try {
+			const response = await fetch("/axes", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ keys }),
+				signal: AbortSignal.timeout(1000),
+			});
+			if (!response.ok) throw new Error(response.statusText);
+		} catch (error) {
+			held.clear();
+			console.warn("Arm keyboard disconnected", error);
+		} finally {
+			pending--;
+		}
+	});
+}
+
+function releaseKeys() {
+	if (!held.size) return;
+	held.clear();
+	sendKeys();
+}
+
+window.addEventListener(
+	"keydown",
+	(event) => {
+		if (
+			manual.hidden ||
+			event.ctrlKey ||
+			event.altKey ||
+			event.metaKey ||
+			(event.target instanceof HTMLElement &&
+				event.target.closest("input, textarea, select, [contenteditable]"))
+		)
+			return;
+		const key = event.key.toLowerCase();
+		if (
+			key.length !== 1 ||
+			(key !== "0" && !bindings.some(([, , keys]) => keys.includes(key)))
+		)
+			return;
+		event.preventDefault();
+		event.stopPropagation();
+		if (event.repeat || held.has(key)) return;
+		if (key === "0") {
+			held.clear();
+			sendKeys("0");
+		} else {
+			held.add(key);
+			sendKeys();
+		}
+	},
+	true,
+);
+window.addEventListener(
+	"keyup",
+	(event) => {
+		if (held.delete(event.key.toLowerCase())) {
+			event.stopPropagation();
+			sendKeys();
+		}
+	},
+	true,
+);
+window.addEventListener("blur", releaseKeys);
+document.addEventListener("visibilitychange", releaseKeys);
+setInterval(() => {
+	if (held.size && !pending) sendKeys();
+}, 120);
+
 function renderStatus() {
 	const state = process?.state;
 	const live = state === "running" && Date.now() - lastMessage < 1500;
+	manual.hidden = !live || !snapshot?.manual;
+	if (manual.hidden) releaseKeys();
+	else
+		for (const { name, value } of rows) {
+			const degrees = snapshot?.manual?.[name] ?? 0;
+			value.textContent = (degrees > 0 ? "+" : "") + fmt(degrees, "°");
+		}
 	const errors = snapshot?.errors
 		? ` · ${snapshot.errors} failed servo reads`
 		: "";

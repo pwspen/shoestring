@@ -13,7 +13,8 @@ from lerobot.motors import MotorCalibration
 from lerobot.teleoperators.so_leader import SO101Leader, SO101LeaderConfig
 from lerobot.utils.constants import HF_LEROBOT_CALIBRATION, TELEOPERATORS
 
-from robot.robots import desk, so100, so101
+from robot.robots import desk, so100, so101, wrist
+from robot.robots.manual import Manual
 from robot.robots.replay import Recorder, Replay
 from robot.robots.robot import Robot
 
@@ -84,14 +85,31 @@ def leader_pose(
 TRIPOD_DIGITS = ("thumb", "pair")
 
 
-def arm_targets(robot: Robot, pose: dict[str, float]) -> dict[str, float]:
+def arm_targets(
+    robot: Robot,
+    pose: dict[str, float],
+    *,
+    orientation: bool = False,
+    trims: Mapping[str, float] | None = None,
+) -> dict[str, float]:
     """Invert the link alignment before applying the big arm's stops."""
     goals = {}
+    angles = {}
+    if orientation:
+        angles = dict(
+            zip(
+                ("forearm_roll", "wrist_flex", "wrist_deviation"),
+                wrist.solve(pose),
+                strict=True,
+            )
+        )
     opening = pose["gripper"] / so101.TRIGGER_OPEN
     for joint in robot.joints:
         name = joint.name
         lo, hi = joint.range
-        if name == "forearm_roll":
+        if name in angles:
+            value = joint.to_units(angles[name])
+        elif name == "forearm_roll":
             value = joint.to_units(so101.aligned("wrist_roll", pose["wrist_roll"]))
         elif name == "wrist_deviation":
             value = 0.0
@@ -101,14 +119,20 @@ def arm_targets(robot: Robot, pose: dict[str, float]) -> dict[str, float]:
             value = lo + (hi - lo) * opening
         else:
             value = joint.to_units(so101.aligned(name, pose[name]))
-        goals[f"{name}.pos"] = min(hi, max(lo, value))
+        value = min(hi, max(lo, value))
+        goals[f"{name}.pos"] = value + (trims.get(name, 0) if trims else 0)
     return robot.limit_targets(goals)
 
 
 class LeaderTargets:
     """One leader sample per cycle, shared with the twin before limiting."""
 
-    def __init__(self, robot: Robot, leader: SO101Leader | None):
+    def __init__(
+        self, robot: Robot, leader: SO101Leader | None, wrist: str = "orientation"
+    ):
+        self.orientation = wrist == "orientation"
+        self.manual = Manual(robot)
+        self.trims = self.manual.values()
         self.robot, self.leader = robot, leader
         self.pose: dict[str, float] = {}
         self.cartesian: Cartesian | Workspace | None = None
@@ -122,7 +146,9 @@ class LeaderTargets:
 
             plane = desk.load(calibration)
             profile = workspace_profile.load(calibration)
-            self.cartesian = Workspace(workspace_profile.Handle(plane), profile)
+            self.cartesian = Workspace(
+                workspace_profile.Handle(plane), profile, orientation=self.orientation
+            )
         elif cartesian:
             from robot.robots.cartesian import Cartesian
 
@@ -141,9 +167,23 @@ class LeaderTargets:
         self.pose = self.replay.pose(t) if self.replay else self.read_pose()
         if self.recording:
             self.recording.add(t, self.pose)
-        direct = arm_targets(self.robot, self.pose)
+        self.trims = self.manual.values()
+        trims = self.trims.copy()
+        # Workspace chooses its own roll, so apply that trim after IK.
+        roll = (
+            trims.pop("forearm_roll")
+            if self.cartesian and self.cartesian.solves_roll
+            else 0
+        )
+        direct = arm_targets(
+            self.robot, self.pose, orientation=self.orientation, trims=trims
+        )
         if self.cartesian:
-            return self.cartesian.targets(self.pose, direct)
+            goal = self.cartesian.targets(self.pose, direct)
+            if roll:
+                goal["forearm_roll.pos"] += roll
+                return self.robot.limit_targets(goal)
+            return goal
         return direct
 
 
@@ -155,6 +195,7 @@ def so101_targets(
     *,
     cartesian: bool = False,
     workspace: bool = False,
+    wrist: str = "orientation",
     replay: Path | None = None,
     record: Path | None = None,
 ) -> Iterator[LeaderTargets]:
@@ -166,7 +207,7 @@ def so101_targets(
             / SO101Leader.name
             / f"{leader_id or so100.LEADER_ID}.json"
         )
-        targets = LeaderTargets(robot, None)
+        targets = LeaderTargets(robot, None, wrist)
         targets.replay = Replay(replay, calibration if workspace or cartesian else None)
         targets.configure(calibration, cartesian, workspace)
         print(f"Replaying {replay}. Holding the final pose until stopped.")
@@ -193,7 +234,7 @@ def so101_targets(
             f"No calibration at {leader.calibration_fpath}. Run {calibrate}"
         )
 
-    targets = LeaderTargets(robot, leader)
+    targets = LeaderTargets(robot, leader, wrist)
     targets.configure(leader.calibration_fpath, cartesian, workspace)
 
     # Use the bus handshake without reconfiguring the motors or writing a

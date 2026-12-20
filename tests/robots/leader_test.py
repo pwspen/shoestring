@@ -170,7 +170,7 @@ class LeaderTest(unittest.TestCase):
                 "sim", ["--robot", "arm", "--leader-port", "test", "--no-rerun", *extra]
             )
             sim = mock.Mock()
-            robot = mock.Mock(sim=sim, solver="lox")
+            robot = mock.Mock(sim=sim, solver="lox", joints=arm.ROBOT.joints)
             with (
                 mock.patch.object(main.robots, "load", return_value=robot),
                 mock.patch.object(main, "control_loop"),

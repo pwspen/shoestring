@@ -23,6 +23,7 @@ from typing import IO, Any
 from robot.control.settings import LiveSettings
 from robot.control.telemetry import status_line
 from robot.dashboard.dashboard import STREAM_INTERVAL, Dashboard
+from robot.robots.manual import Manual, validate_keys
 from robot.service import advertise, running, state_file
 
 STOP_TIMEOUT = 5.0  # s a child gets to stop cleanly before it's killed
@@ -48,10 +49,16 @@ def stop_signal() -> threading.Event:
 class Link:
     """The child's end of the pipes to the supervisor."""
 
-    def __init__(self, settings: LiveSettings, stop: threading.Event) -> None:
+    def __init__(
+        self,
+        settings: LiveSettings,
+        stop: threading.Event,
+        manual: Manual | None = None,
+    ) -> None:
         """Applies the starting settings, then listens for changes in the
         background, so nothing here can block the loop. Sets `stop` when the
         supervisor goes away."""
+        self._manual = manual
         self._out = os.fdopen(os.dup(1), "w")
         os.dup2(2, 1)  # print() goes to stderr, keeping stdout for snapshots
         self._settings = settings
@@ -73,7 +80,14 @@ class Link:
 
     def _apply(self, line: str) -> None:
         try:
-            self._settings.update(json.loads(line))
+            message = json.loads(line)
+            if isinstance(message, dict) and "axes" in message:
+                if self._manual:
+                    self._manual.update(
+                        message["axes"], pulse=message.get("pulse", False)
+                    )
+            else:
+                self._settings.update(message)
         except (ValueError, TypeError) as error:
             print(f"Ignoring settings from the supervisor: {error}")
 
@@ -103,7 +117,11 @@ class Supervisor:
         self._printed = 0.0
         self.dashboard = Dashboard(
             port,
-            {"/settings": self._change_settings, "/control": self._control},
+            {
+                "/settings": self._change_settings,
+                "/control": self._control,
+                "/axes": self._axes,
+            },
         )
         self.url = self.dashboard.url
 
@@ -204,16 +222,23 @@ class Supervisor:
 
     def _change_settings(self, changes: dict[str, Any]) -> dict[str, Any]:
         updated = self.settings.update(changes)
-        self._send_settings()
+        self._send(updated.to_dict())
         return updated.to_dict()
 
-    def _send_settings(self) -> None:
+    def press(self, key: str) -> None:
+        self._send({"axes": validate_keys(key), "pulse": True})
+
+    def _axes(self, request: dict[str, Any]) -> dict[str, Any]:
+        self._send({"axes": validate_keys(request.get("keys"))})
+        return {}
+
+    def _send(self, message: dict[str, Any]) -> None:
         with self._lock:
             process = self._process
             if not process or not process.stdin:
                 return
             try:
-                process.stdin.write(json.dumps(self.settings.current.to_dict()) + "\n")
+                process.stdin.write(json.dumps(message) + "\n")
                 process.stdin.flush()
             except (OSError, ValueError):  # ValueError: pipe already closed
                 pass  # it's exiting; the watcher reports that

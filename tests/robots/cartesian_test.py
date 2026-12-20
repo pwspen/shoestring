@@ -66,6 +66,8 @@ class CartesianTest(unittest.TestCase):
                 "--robot",
                 "arm",
                 "--cartesian",
+                "--wrist",
+                "direct",
                 "--play",
                 "--leader-port",
                 "test",

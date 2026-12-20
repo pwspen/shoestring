@@ -42,7 +42,7 @@ DEPTH_SHELL = (
     b"<body><script type=module src=/depth.js></script>"
 )
 TYPES = {".js": "text/javascript; charset=utf-8", ".wasm": "application/wasm"}
-ACTIONS = ("/settings", "/control")
+ACTIONS = ("/settings", "/control", "/axes")
 NO_RUN = b'data: {"process": null}\n\n'
 RETRY = 1.0  # s between looks for a run
 HEARTBEAT = 1.0  # s between depth status messages without a frame

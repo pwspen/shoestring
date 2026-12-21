@@ -27,6 +27,12 @@ if (viewport) {
 const hold = el("hold");
 const modes = [...document.querySelectorAll("[data-mode]")];
 const goals = [100, 0.25, 1];
+// Torque and position share a limit. Keep the old velocity ceiling on upgrade.
+const speeds = [el("mrpm").valueAsNumber, +el("mrpm").max];
+const idleDraw = el("idle-ma");
+const meterRow = idleDraw.closest("label");
+meterRow.className = "control";
+el("meter").querySelector("h3").after(meterRow);
 let loading = true;
 let mode = 1,
 	token = "",
@@ -96,7 +102,7 @@ function update() {
 	el("axis-report").hidden = !physical;
 	if (!el("axis-report").hidden) {
 		el("axis-report").textContent =
-			`PI output · q ${(last.vq_mv / 1000).toFixed(3)} V · d ${(last.vd_mv / 1000).toFixed(3)} V · warning thresholds q ${last.qe} / d ${last.de} mA`;
+			`PI output · q ${(last.vq_mv / 1000).toFixed(3)} V · d ${(last.vd_mv / 1000).toFixed(3)} V`;
 	}
 	voltageBudget(idle);
 	for (const [id, value] of Object.entries({
@@ -106,7 +112,7 @@ function update() {
 		direct: physical && `${last.d} mA`,
 		rotor: last && `${((last.rotor * 360) / 16384).toFixed(2)}°`,
 		volts: last && busVoltage(last.bus),
-		work: last && `${(last.work / 168).toFixed(1)} / 50 µs`,
+		work: last && `${(last.work / 168).toFixed(1)} µs`,
 	}))
 		el(id).textContent = value === false || value == null ? "—" : value;
 }
@@ -117,7 +123,10 @@ function indexTrips() {
 	for (const term of document.querySelectorAll("#protections dt")) {
 		if (term.closest("[hidden]") || term.closest("#advisories")) continue;
 		for (const code of term.textContent.split(" · ")) {
-			if (/^[A-Z0-9_]+$/.test(code)) trips.set(code, term.parentElement);
+			if (/^[A-Z0-9_]+$/.test(code)) {
+				term.parentElement.id ||= `rule-${code}`;
+				trips.set(code, term.parentElement);
+			}
 		}
 	}
 }
@@ -139,6 +148,7 @@ function busVoltage(counts) {
 function clearFault() {
 	chart.closest("article").classList.remove("no-history");
 	document.querySelector("#protections .trip")?.classList.remove("trip");
+	el("fault-link").hidden = true;
 	el("snapshot").hidden = true;
 	el("live").hidden = false;
 	el("telemetry").textContent = "Live telemetry";
@@ -148,6 +158,8 @@ function showFault(sample) {
 	const row = trips.get(sample.fault);
 	if (row) {
 		row.classList.add("trip");
+		el("fault-link").href = `#${row.id}`;
+		el("fault-link").hidden = false;
 		row.closest("details").open = true;
 	}
 	el("telemetry").textContent = "Telemetry at fault";
@@ -166,8 +178,6 @@ function showFault(sample) {
 		sample.warnings & 64 ? "Seen during run" : "None reported";
 	el("trip-axis").textContent =
 		`PI output · q ${sample.vq_mv} mV / d ${sample.vd_mv} mV · Warning thresholds q ${sample.qe} / d ${sample.de} mA`;
-	el("trip-rule").textContent =
-		`The readings are from the final cycle. ${row?.lastElementChild.textContent ?? ""}`;
 	el("snapshot").open = true;
 	el("trip-target").textContent = `${sample.target} mA`;
 	el("trip-q").textContent = `${sample.q} mA`;
@@ -178,13 +188,26 @@ function showFault(sample) {
 	el("snapshot").hidden = false;
 }
 indexTrips();
+// Keep the selected mode unchanged when looking up a position-only limit.
+document.addEventListener("click", (event) => {
+	const link = event.target.closest("a[href^='#']");
+	if (!link) return;
+	const target = el(link.hash.slice(1));
+	if (target === el("travel") && mode !== 2) {
+		event.preventDefault();
+		modes[2].scrollIntoView({ block: "center" });
+		modes[2].focus();
+		return;
+	}
+	if (target?.closest("details")) target.closest("details").open = true;
+});
 const percentVoltages = new Set();
 // A slider and its exact field edit one setting. Only physical units go on the wire.
 const maxCurrent = +el("ma").max;
 const motionSliders = ["mrpm", "accel", "travel"];
 function showBounds(id, extra = "", slider) {
 	const field = el(id);
-	const host = field.closest(".control") || field.labels[0];
+	const host = field.closest(".control");
 	let hint = host.querySelector(".bounds");
 	if (!hint) {
 		hint = document.createElement("span");
@@ -193,7 +216,9 @@ function showBounds(id, extra = "", slider) {
 		host.append(hint);
 		field.setAttribute("aria-describedby", hint.id);
 	}
-	const text = `${+field.min} to ${+field.max}${extra}`;
+	const text = field.readOnly
+		? "Fixed"
+		: `${+field.min} to ${+field.max}${extra}`;
 	if (hint.textContent !== text) hint.textContent = text;
 	if (slider) {
 		slider.setAttribute("aria-describedby", hint.id);
@@ -243,7 +268,7 @@ function percentSlider(id, full, follow = false) {
 }
 function voltageBudget(idle) {
 	if (!last || !Number.isFinite(last.bus) || last.bus <= 0) {
-		el("budget").textContent = "Connect to read the voltage range.";
+		el("budget").textContent = "Combined voltage · connect to read";
 		el("scaled").hidden = true;
 		for (const id of ["mv", "md"]) percentSlider(id, +el(id).max);
 		return;
@@ -259,22 +284,16 @@ function voltageBudget(idle) {
 			percentSlider(id, full, percentVoltages.has(id));
 		}
 	}
-	const label = `100% = ${full.toFixed(2)} V combined · ${volts.toFixed(2)} V bus`;
-	const q = el("mv").valueAsNumber;
-	const d = el("md").valueAsNumber;
-	if (!Number.isFinite(q + d)) {
-		el("scaled").hidden = true;
-		el("budget").textContent = label;
-		return;
-	}
-	const scale = Math.min(1, radius / Math.hypot(q, d));
-	el("scaled").hidden = scale >= 1;
+	const label = `Combined voltage · ${full.toFixed(3)} V`;
+	el("budget").textContent = label;
+	const magnitude = Math.hypot(el("mv").valueAsNumber, el("md").valueAsNumber);
+	const scale = radius / magnitude;
+	el("scaled").hidden = !(scale < 1);
 	if (scale < 1) {
+		const effective = (id) => (el(id).valueAsNumber * scale).toFixed(3);
 		el("scaled").textContent =
-			`Scaled · q ${(q * scale).toFixed(2)} / d ${(d * scale).toFixed(2)} V`;
+			`Effective after scaling · q ${effective("mv")} / d ${effective("md")} V`;
 	}
-	el("budget").textContent =
-		`${label}. Effective q ${(q * scale).toFixed(3)} V / d ${(d * scale).toFixed(3)} V${scale < 1 ? " (scaled together)" : ""}. Percentage edits follow the bus until Run.`;
 }
 function motionReady() {
 	return (
@@ -298,28 +317,18 @@ function motionFields() {
 	for (const id of ["response", "observer", "b0"]) {
 		const field = el(id);
 		field.disabled = !active;
-		field.labels[0].hidden = field.disabled;
+		field.closest(".control").hidden = field.disabled;
 	}
-	const help = el("ladrc-help");
-	help.hidden = !active;
-	if (!active) return;
-	help.textContent = `The observer runs at 10 Hz. Set response to at least ${el("response").min} ms. Enter output acceleration per amp for this connection only.`;
+	el("ladrc-help").hidden = !active;
 }
 function limits() {
 	motionFields();
-	el("speed-limit").hidden = mode === 1;
-	el("mrpm").disabled = mode === 1;
 	el("ramp-limit").hidden = mode !== 1;
 	el("travel-limit").hidden = mode !== 2;
 	el("accel").disabled = el("ramp-limit").hidden;
 	el("travel").disabled = el("travel-limit").hidden;
-	el("motion-help").hidden = mode === 0;
-	el("motion-help").textContent =
-		mode === 1
-			? "Velocity ramp · 0.1–60 output rpm/s."
-			: "Travel stop · 0.1–360° from start. Leave room for overshoot beyond the target.";
 	const position = Math.max(0, Math.round(+el("travel").value * 100) - 1) / 100;
-	const range = [+el("ma").value, +el("mrpm").max, position][mode];
+	const range = [+el("ma").value, +el("mrpm").value, position][mode];
 	el("target").max = range;
 	el("target").min = -range;
 	el("target").step = mode === 0 ? 1 : 0.01;
@@ -330,7 +339,7 @@ function limits() {
 	][mode];
 	physicalSlider("target", el("slider"));
 	for (const id of motionSliders) physicalSlider(id, el(`${id}-slider`));
-	for (const id of ["qe", "de", "cp", "ci", "response", "observer", "b0"])
+	for (const id of ["ms", "qe", "de", "cp", "ci", "response", "observer", "b0"])
 		showBounds(id);
 }
 el("sustain").oninput = motionFields;
@@ -341,6 +350,12 @@ for (const id of ["response", "observer", "b0"])
 	};
 function setMode(value) {
 	mode = value;
+	el("mrpm").value = speeds[mode === 1 ? 1 : 0];
+	el("speed-note").textContent = [
+		"Trips on overspeed. Shared with Position.",
+		"Velocity only. Reduces accelerating current. Overshoot is possible.",
+		"Shared with Torque. Reduces accelerating current. Allow for overshoot.",
+	][mode];
 	for (const btn of modes)
 		btn.setAttribute("aria-pressed", String(+btn.dataset.mode === mode));
 	el("target").value = goals[mode];
@@ -350,6 +365,8 @@ function setMode(value) {
 for (const b of modes)
 	b.onclick = () => {
 		if (el("target").validity.valid) goals[mode] = el("target").valueAsNumber;
+		if (el("mrpm").validity.valid)
+			speeds[mode === 1 ? 1 : 0] = el("mrpm").valueAsNumber;
 		setMode(+b.dataset.mode);
 		preferences.edit();
 	};
@@ -380,7 +397,6 @@ for (const id of ["mv", "md"]) {
 	};
 }
 percentSlider("ma", maxCurrent);
-limits();
 const scales = {
 	ma: 1,
 	sustain: 1,
@@ -408,10 +424,9 @@ function config() {
 	const values = {
 		...fields(),
 		mode,
-		ms: 0,
+		ms: Number(el("ms").value),
 		goal: Math.round(+el("target").value * (mode ? 1000 : 1)),
 	};
-	if (mode === 1) values.mrpm = Math.round(+el("mrpm").max * 1000);
 	if (mode !== 2) values.travel = 10000;
 	if (mode !== 1) values.accel = 5968;
 	values.b0 = mode ? Math.round(el("b0").valueAsNumber * 100) : 0;
@@ -424,16 +439,21 @@ function preferencesSnapshot() {
 		return null;
 	const values = fields();
 	if (!Object.values(values).every(Number.isFinite)) return null;
+	const velocity = mode === 1 ? values.mrpm : Math.round(speeds[1] * 1000);
+	if (mode === 1) values.mrpm = Math.round(speeds[0] * 1000);
 	const targets = goals.map((goal, i) => Math.round(goal * (i ? 1000 : 1)));
 	targets[mode] = config().goal;
 	// A lowered limit can invalidate a target remembered in an inactive tab.
 	if (mode !== 0 && Math.abs(targets[0]) > values.ma) targets[0] = goals[0] = 0;
+	if (mode !== 1 && Math.abs(targets[1]) > velocity) targets[1] = goals[1] = 0;
 	if (mode !== 2 && Math.abs(targets[2]) >= values.travel)
 		targets[2] = goals[2] = 0;
 	return {
 		...values,
 		mode,
 		goals: targets,
+		velocity_mrpm: velocity,
+		ms: Number(el("ms").value),
 		idle_ma: idle.value === "" ? null : idle.valueAsNumber,
 	};
 }
@@ -442,6 +462,9 @@ function restorePreferences(data) {
 		if (name in data) el(name).value = data[name] / scale;
 	for (const [i, value] of data.goals.entries())
 		goals[i] = value / (i ? 1000 : 1);
+	el("ms").value = data.ms || "";
+	speeds[0] = data.mrpm / 1000;
+	if (data.velocity_mrpm != null) speeds[1] = data.velocity_mrpm / 1000;
 	el("idle-ma").value = data.idle_ma ?? "";
 	percentSlider("ma", maxCurrent);
 	setMode(data.mode);
@@ -547,7 +570,7 @@ function consume(samples, notice) {
 	}
 	if (last.state === "fault") {
 		message(
-			`${last.fault} · Use the cutoff and inspect before resetting. ${trips.get(last.fault)?.lastElementChild.textContent || "Controller fault."}`,
+			`${last.fault} · Use the cutoff and inspect before resetting. See Protections.`,
 			true,
 		);
 	} else if (holdWarning) {
@@ -754,7 +777,7 @@ window.addEventListener("pagehide", () => {
 	if (connection) closeLink();
 });
 el("connect").disabled = el("idle-ma").disabled = true;
-update();
+setMode(mode);
 preferences.load().finally(() => {
 	loading = false;
 	el("connect").disabled = el("idle-ma").disabled = false;

@@ -68,7 +68,13 @@ The page loads shared defaults from the server on open. Valid edits save
 automatically after a short pause. **Saved** confirms the server wrote
 `motor-control/config.json` in the project root. Reload other browsers to
 pick up changes. The latest successful save replaces the whole form.
-Each mode remembers its target. Lowering a limit past an inactive target
+Each mode remembers its target. Torque and position share **Speed limit**
+(`mrpm`). Velocity remembers a separate limit (`velocity_mrpm`), initially
+60 rpm for older files. In torque mode this is a trip. In the other modes
+it limits accelerating current and cannot prevent overshoot. The velocity
+target cannot exceed its speed limit. The optional timer saves as `ms`,
+with zero or a missing field meaning hold only.
+Lowering a limit past an inactive target
 resets that target to zero. Percentage inputs save the corresponding
 physical values. The file uses USB integer units plus the optional idle
 draw in mA. It cannot start, resume or change a running command.
@@ -92,7 +98,9 @@ for unexpected movement, heating, sound or loss of supervision.
    Torque uses q current in mA. Velocity uses output rpm. Position uses
    output degrees relative to the start of this run. The rotor encoder
    and nominal 8:1 ratio give an estimate, subject to gearbox backlash.
-   The page uses a zero duration so there is no fixed run timer.
+   Leave **Drive time** blank for hold only. A set time (100–3,600,000 ms)
+   starts after calibration and requests Stop on expiry. Keep holding to
+   run. Release always requests Stop, including before the timer expires.
    Start with low settings, verify tracking and stopping, and check the
    motor temperature independently.
 3. Before each run, verify all three phase voltages below 8.5 V relative
@@ -110,7 +118,7 @@ for unexpected movement, heating, sound or loss of supervision.
 ## Percentage settings
 
 While idle, drag a dot or edit its exact value. The end ticks mark the
-available slider range. Hover or focus a control for its bounds. The
+available slider range. Each row shows its bounds. The
 current and voltage sliders also show the percentage there. Voltage
 sliders become available with live bus telemetry. The signed target
 slider spans the active mode's limits and shows percent of rated current
@@ -118,8 +126,10 @@ in torque mode.
 
 The active command, limits and gains share a pane. Telemetry scrolls
 independently. On very short screens the settings can scroll above
-the fixed Check, Hold to run and Stop buttons. Open **Command settings
-and limits** under Protections for the voltage budget.
+the fixed Check, Hold to run and Stop buttons. **Limits** shows the combined
+voltage budget and effective values when scaled. **Fixed** opens the
+independent protection thresholds. Changing warning levels cannot move
+a fault threshold.
 
 Both the signed torque target and the current limit use 7 A as 100%,
 matching the motor's rated current and

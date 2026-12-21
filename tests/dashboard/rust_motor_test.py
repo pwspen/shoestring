@@ -102,6 +102,13 @@ class RustMotorTest(unittest.TestCase):
             [b"READ\n"] * 3 + [b"STOP\n"],
         )
 
+    def test_velocity_limit_and_drive_time_on_wire(self):
+        timed = dict(RUN, mrpm=2500, ms=500)
+        self.assertEqual(settings(timed).split()[3:6], ["2500", "480", "500"])
+        for bad in ({"goal": -2501}, {"goal": 2501}, {"ms": 99}):
+            with self.assertRaises(ValueError):
+                settings(timed | bad)
+
     def test_current_gain_wire_limits(self):
         for cp, ci in [(10, 0), (100000, 10000)]:
             packet = settings(dict(RUN, cp=cp, ci=ci))

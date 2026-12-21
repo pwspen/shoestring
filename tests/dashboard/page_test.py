@@ -1,6 +1,7 @@
 import gzip
 import json
 import queue
+import re
 import tempfile
 import unittest
 import urllib.error
@@ -120,12 +121,21 @@ class PageTest(unittest.TestCase):
                 {"mode": True},
                 {"action": "start"},
                 {"ms": 50},
+                {"ms": 3600001},
+                {"ms": False},
+                {"velocity_mrpm": 5499},
+                {"velocity_mrpm": 60001},
+                {"velocity_mrpm": 5500.0},
                 {"idle_ma": -1},
             ):
                 with self.assertRaises(urllib.error.HTTPError) as caught:
                     save(values | bad)
                 self.assertEqual(caught.exception.code, 400)
             self.assertEqual(json.loads(self.get("motor/settings")), values)
+            for duration in (0, 100, 3600000):
+                timed = dict(values, velocity_mrpm=5500, ms=duration)
+                self.assertEqual(save(timed), {"saved": True})
+                self.assertEqual(json.loads(self.get("motor/settings")), timed)
             usb.assert_not_called()
 
     def test_motor_page_uses_a_momentary_control(self):
@@ -133,7 +143,18 @@ class PageTest(unittest.TestCase):
         self.assertIn(b"Hold to run", html)
         self.assertIn(b'aria-keyshortcuts="Space"', html)
         self.assertNotIn(b'type="checkbox"', html)
-        self.assertNotIn(b'id="ms"', html)
+        self.assertIn(b'id="ms" type="number" min="100" max="3600000"', html)
+
+    def test_motor_references_point_to_unique_rows(self):
+        html = self.get("motor")
+        ids = re.findall(rb' id="([^"]+)"', html)
+        self.assertEqual(len(ids), len(set(ids)))
+        for anchor in re.findall(rb'href="#([^"]+)"', html):
+            self.assertIn(anchor, ids)
+        rules = html.split(b'<details id="guide">')[1].split(b"</footer>")[0]
+        self.assertIn(b'href="#excess"', rules)
+        self.assertIn(b'href="#ma"', rules)
+        self.assertNotIn(b"250 mA", rules)
 
     def test_motor_percentages_keep_physical_inputs(self):
         html = self.get("motor")

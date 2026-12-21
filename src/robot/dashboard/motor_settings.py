@@ -24,9 +24,17 @@ def validate(data):
     )
     goals = fields.pop("goals", None)
     require(isinstance(goals, list) and len(goals) == 3, "Expected three targets")
+    # Older pages always used maximum speed in velocity mode and no timer.
+    low, high = BOUNDS["mrpm"]
+    velocity = fields.pop("velocity_mrpm", high)
+    require(type(velocity) is int and low <= velocity <= high, "Invalid velocity limit")
+    duration = fields.pop("ms", 0)
+    require(
+        type(duration) is int and (duration == 0 or 100 <= duration <= BOUNDS["ms"][1]),
+        "Invalid drive duration",
+    )
     validate_fields(fields, SHARED_BOUNDS)
-    # The editable speed limit applies only to torque and position.
-    limits = (fields["ma"], BOUNDS["mrpm"][1], fields["travel"] - 1)
+    limits = (fields["ma"], velocity, fields["travel"] - 1)
     for goal, limit in zip(goals, limits, strict=True):
         require(type(goal) is int and abs(goal) <= limit, "Invalid target")
     return data

@@ -1,29 +1,17 @@
-//! Repeatable profiling workload. No dependence on sensor or power state.
+//! Long-duration host workload using the same settings as the gate-off test.
+use crate::command::Settings;
 use crate::{
     COUNTS, Fault, HZ,
-    current::{Config, Foc, Output, Sample},
+    current::{Foc, Output, Sample},
     model::Motor,
-    motion::{self, Feedback, Goal, Motion, Window},
+    motion::{Feedback, Motion, Window},
     protection::{Exposure, Guard},
 };
-use core::f32::consts::TAU;
 const MOTOR: Motor = Motor::BENCH;
-const HOLD: f32 = 0.1;
+const HOLD: f32 = Settings::CHECK.motion.hold;
 
 pub fn controller() -> Result<Motion, Fault> {
-    Motion::new(
-        MOTOR,
-        motion::Config {
-            goal: Goal::Velocity(TAU),
-            peak: Config::SYNTHETIC.peak,
-            hold: HOLD,
-            max_speed: TAU,
-            acceleration: TAU,
-            response_ms: 500,
-            observer_hz: 10,
-            gain: MOTOR.gain()?,
-        },
-    )
+    Motion::new(MOTOR, Settings::CHECK.motion)
 }
 
 pub struct Rehearsal {
@@ -36,7 +24,7 @@ pub struct Rehearsal {
 impl Rehearsal {
     pub fn new() -> Result<Self, Fault> {
         Ok(Self {
-            foc: Foc::new(MOTOR, Config::SYNTHETIC)?,
+            foc: Foc::new(MOTOR, Settings::CHECK.foc)?,
             guard: Guard::default(),
             heat: Exposure::default(),
             phase: 0,

@@ -7,6 +7,45 @@ from robot.xdrive import require
 STATES = ("idle", "test", "offsets", "drive", "stopping", "fault")
 
 
+# Dashboard schema for the Rust bench. The only Rust wire tag is RUST1.
+RUST = 8
+RUST_FAULTS = (
+    "OK",
+    "CONFIG",
+    "ENCODER",
+    "BUS",
+    "PHASE",
+    "VECTOR",
+    "AXIS",
+    "Q_REQUEST",
+    "VOLTAGE",
+    "PWM",
+    "SPEED",
+    "POSITION_TRAVEL",
+    "TRACK_D",
+    "Q_EXCESS",
+    "Q_RESPONSE",
+    "I2T",
+    "DECAY",
+    "LATE",
+    "DEADLINE",
+    "STALE",
+    "DRIVER",
+    "GAIN",
+    "OFFSET",
+    "NOISE",
+    "GATE_STATE",
+    "APERTURE",
+    "COMMAND",
+    "TIMEOUT",
+    "USB",
+    "UNCHECKED",
+    "NO_HIGH",
+    "SPI_ERROR",
+    "WATCHDOG",
+)
+
+
 @dataclass(frozen=True)
 class Sample:
     tick: int
@@ -45,28 +84,31 @@ class Sample:
 
     @classmethod
     def parse(cls, line):
-        tag, tick, state, *values, reason = line.decode("ascii").split()
-        require(
-            (tag, len(values))
-            in (
-                ("SERVO2", 12),
-                ("SERVO3", 16),
-                ("SERVO4", 17),
-                ("SERVO5", 17),
-                ("SERVO6", 18),
-                ("SERVO7", 27),
+        if line.startswith(b"RUST1 "):
+            s = cls._rust(line)
+        else:
+            tag, tick, state, *values, reason = line.decode("ascii").split()
+            require(
+                (tag, len(values))
+                in (
+                    ("SERVO2", 12),
+                    ("SERVO3", 16),
+                    ("SERVO4", 17),
+                    ("SERVO5", 17),
+                    ("SERVO6", 18),
+                    ("SERVO7", 27),
+                )
+                and 0 <= int(state) < len(STATES),
+                "Invalid servo report",
             )
-            and 0 <= int(state) < len(STATES),
-            "Invalid servo report",
-        )
-        s = cls(
-            int(tick),
-            STATES[int(state)],
-            *map(int, values[:12]),
-            reason,
-            int(tag[-1]),
-            *map(int, values[12:]),
-        )
+            s = cls(
+                int(tick),
+                STATES[int(state)],
+                *map(int, values[:12]),
+                reason,
+                int(tag[-1]),
+                *map(int, values[12:]),
+            )
         require(
             0 <= s.tick < 2**32
             and 0 <= s.run < 2**32
@@ -113,3 +155,37 @@ class Sample:
                 "Invalid SERVO7 diagnostics",
             )
         return s
+
+    @classmethod
+    def _rust(cls, line):
+        fields = line.split()
+        require(len(fields) == 26 and fields[0] == b"RUST1", "Invalid Rust report")
+        tick, state, *base, disturbance, headroom, exposure, flags, ramp, off, code = (
+            map(int, fields[1:])
+        )
+        require(
+            0 <= state < len(STATES)
+            and 0 <= code < len(RUST_FAULTS)
+            and (state == 5) == (code != 0)
+            and off == int(state in (0, 5))
+            and (not base[0] or state == 0)
+            and 0 <= headroom <= 5560
+            and 0 <= exposure <= 1050
+            and 0 <= flags < 64
+            and abs(ramp) <= 60000,
+            "Invalid Rust bench status",
+        )
+        return cls(
+            tick,
+            STATES[state],
+            *base[:12],
+            RUST_FAULTS[code],
+            RUST,
+            *base[12:],
+            disturbance_mrad_s2=disturbance,
+            headroom_mv=headroom,
+            exposure_permille=exposure,
+            constraints=flags,
+            reference_mrpm=ramp,
+            gate_off=bool(off),
+        )

@@ -114,6 +114,9 @@ pub struct Release {
     tail_nonzero: bool,
 }
 impl Release {
+    pub fn next(request: f32) -> f32 {
+        request - request.clamp(-0.02, 0.02)
+    }
     /// Call once per current sample from release until Off or a latched fault.
     pub fn sample(&mut self, request: f32, i: Dq) -> Result<Stop, Fault> {
         if !(-7.0..=7.).contains(&request) {
@@ -121,7 +124,7 @@ impl Release {
         }
         let (q, d) = measured(i)?;
         self.age = self.age.saturating_add(1);
-        let next = request - request.clamp(-0.02, 0.02);
+        let next = Self::next(request);
         if next == 0. && q.abs() + d.abs() < 150 {
             self.quiet += 1;
         } else {

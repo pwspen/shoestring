@@ -18,6 +18,24 @@ exclusively and checks the firmware marker. The connection identifier
 is private to the page and expires on disconnect. It provides session
 isolation only. The page never accepts arbitrary serial data or exposes DFU.
 
+## Rust bench
+
+Use the [Rust installation procedure](../xdrive.md#rust-bench-over-usb) and
+[commissioning checks](../../../firmware/rust/rehearsal.md#commissioning).
+The paired Rust board boots with the driver disabled. Connecting polls
+snapshots at about 50 Hz. **Check** exercises the actual PWM pins with
+the gate low. **Hold to run** raises the gate, calibrates and starts
+driving automatically if the checks pass. Review saved settings first.
+Release stops the drive. A fault requires inspection and a hardware reset.
+
+Rust uses the same output units, peak and sustained current settings
+and explicit session gain as SERVO7. The observer is fixed at 10 Hz.
+Minimum response is 125 ms for speed and 186 ms for position. Torque
+mode bypasses the observer. The DC estimate uses sampled d/q voltage
+and current. The plots show q headroom and estimated disturbance torque.
+Rust omits the SERVO7 electrical prediction and residual traces.
+A single invalid encoder sample trips the Rust controller.
+
 ## Shared settings
 
 The page loads shared defaults from the server on open. Valid edits save
@@ -360,6 +378,8 @@ never starts motion or clears a controller fault.
   that the output is moving correctly. Release Run and check the fixture.
 
 ## One servo command set
+
+The following wire formats cover SERVO firmware. The [Rust protocol](../../../firmware/rust/rehearsal.md#usb-protocol) is separate.
 
 The browser and USB clients use the same rehearsal, command,
 limits, warnings and stop logic. Direct USB clients can optionally set

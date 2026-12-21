@@ -1,0 +1,149 @@
+//! Integer USB commands. Parse and validate before publishing to the ADC.
+use crate::{
+    Fault, current,
+    model::Motor,
+    motion::{self, Goal},
+};
+use core::f32::consts::TAU;
+
+#[derive(Clone, Copy)]
+pub struct Settings {
+    pub(crate) foc: current::Config,
+    pub(crate) motion: motion::Config,
+    pub(crate) duration: u32,
+    pub(crate) warnings: [i32; 2],
+}
+
+#[derive(Clone, Copy)]
+pub enum Command {
+    Check(u32),
+    Run(u32, Settings),
+    Keep(u32, u32),
+    Stop,
+    Invalid,
+}
+
+pub fn parse(bytes: &[u8]) -> Command {
+    parse_line(bytes).unwrap_or(Command::Invalid)
+}
+
+fn parse_line(bytes: &[u8]) -> Option<Command> {
+    let mut fields = core::str::from_utf8(bytes).ok()?.split(' ');
+    let stamp = |s: &str| s.parse::<u32>().ok();
+    let result = match fields.next()? {
+        "STOP" => Command::Stop,
+        "KEEP" => Command::Keep(stamp(fields.next()?)?, stamp(fields.next()?)?),
+        op @ ("RUN" | "TEST") if fields.next()? == "RUST1" => {
+            let tick = stamp(fields.next()?)?;
+            if op == "TEST" {
+                Command::Check(tick)
+            } else {
+                let mut values = [0; 17];
+                for slot in &mut values {
+                    *slot = fields.next()?.parse().ok()?;
+                }
+                Command::Run(tick, settings(values).ok()?)
+            }
+        }
+        _ => return None,
+    };
+    fields.next().is_none().then_some(result)
+}
+
+fn settings(v: [i32; 17]) -> Result<Settings, Fault> {
+    let [
+        mode,
+        goal,
+        peak,
+        speed,
+        q,
+        ms,
+        kp,
+        ki,
+        d,
+        qe,
+        de,
+        travel,
+        accel,
+        response,
+        observer,
+        gain,
+        hold,
+    ] = v;
+    if !(100..=360000).contains(&travel)
+        || !(1..=250).contains(&qe)
+        || !(1..=250).contains(&de)
+        || !(100..=2000).contains(&response)
+        || observer != 10
+        || !(0..=100000).contains(&gain)
+        || (ms != 0 && !(100..=3600000).contains(&ms))
+        || !(100..=60000).contains(&speed)
+        || !(100..=60000).contains(&accel)
+        || !(50..=7000).contains(&peak)
+        || !(1..=peak).contains(&hold)
+        || !(100..=5560).contains(&q)
+        || !(100..=5560).contains(&d)
+        || !(100..=800).contains(&kp)
+        || !(0..=1500).contains(&ki)
+    {
+        return Err(Fault::Config);
+    }
+    let rpm = |n: i32| n as f32 / 60000. * TAU;
+    let angle = |n: i32| n as f32 / 360000. * TAU;
+    let goal = match mode {
+        0 => Goal::Current(goal as f32 / 1000.),
+        1 => Goal::Velocity(rpm(goal)),
+        2 => Goal::Position {
+            target: angle(goal),
+            travel: angle(travel),
+        },
+        _ => return Err(Fault::Config),
+    };
+    let motion = motion::Config {
+        goal,
+        peak: peak as f32 / 1000.,
+        hold: hold as f32 / 1000.,
+        max_speed: rpm(speed),
+        acceleration: rpm(accel),
+        response_ms: response as u16,
+        observer_hz: 10,
+        gain: gain as f32 / 100.,
+    };
+    motion::Motion::new(Motor::BENCH, motion)?;
+    let foc = current::Config {
+        peak: motion.peak,
+        volts: current::Dq {
+            d: d as f32 / 1000.,
+            q: q as f32 / 1000.,
+        },
+        kp: kp as f32 / 1000.,
+        ki: ki as f32,
+        // Foc::new must reject this until both measured offsets are installed.
+        zero: [f32::NAN; 2],
+        electrical_offset: current::Config::PAIRED_OFFSET,
+    };
+    Ok(Settings {
+        foc,
+        motion,
+        duration: ms as u32 * 20,
+        warnings: [qe, de],
+    })
+}
+
+impl Settings {
+    pub(crate) const CHECK: Self = Self {
+        foc: current::Config::SYNTHETIC,
+        motion: motion::Config {
+            goal: Goal::Velocity(TAU),
+            peak: 0.2,
+            hold: 0.1,
+            max_speed: TAU,
+            acceleration: TAU,
+            response_ms: 500,
+            observer_hz: 10,
+            gain: 195.3125,
+        },
+        duration: 0,
+        warnings: [160, 180],
+    };
+}

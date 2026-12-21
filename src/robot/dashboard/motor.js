@@ -87,7 +87,7 @@ function update() {
 	el("hold-label").textContent = held ? "Release to stop" : "Hold to run";
 	el("stop").disabled = !token || state === "fault";
 	const physical = state === "drive" || state === "stopping";
-	el("envelope").hidden = last?.version !== 7;
+	el("envelope").hidden = !(last?.version >= 7);
 	if (!el("envelope").hidden) {
 		el("envelope").textContent =
 			`Excess I²t · ${(last.exposure_permille / 10).toFixed(1)}%` +
@@ -124,7 +124,7 @@ function indexTrips() {
 	for (const term of document.querySelectorAll("#protections dt")) {
 		if (term.closest("[hidden]") || term.closest("#advisories")) continue;
 		for (const code of term.textContent.split(" · ")) {
-			if (/^[A-Z_]+$/.test(code)) trips.set(code, term.parentElement);
+			if (/^[A-Z0-9_]+$/.test(code)) trips.set(code, term.parentElement);
 		}
 	}
 }
@@ -208,23 +208,33 @@ let adjustable = true;
 const percentVoltages = new Set();
 function selectFirmware({ version, recorder: recording }) {
 	ladrc = version >= 6;
-	governed = version === 7;
+	governed = version >= 7;
+	const rust = version === 8;
+	el("observer").readOnly = rust;
+	if (rust) el("observer").value = "10";
+	for (const row of document.querySelectorAll("[data-rust]"))
+		row.hidden = !rust;
+	for (const row of document.querySelectorAll("[data-servo]"))
+		row.hidden = rust;
 	for (const group of document.querySelectorAll("[data-v7]"))
 		group.hidden = !governed;
 	adjustable = version >= 3;
 	el("threshold-label").textContent =
 		version >= 5 ? "Warnings · mA" : "Tolerance · mA";
-	el("firmware").textContent = `SERVO${version}`;
+	el("firmware").textContent = rust
+		? "Rust · 20 kHz / 1 kHz"
+		: `SERVO${version}`;
 	el("firmware").title = adjustable
-		? `SERVO${version} · ${recording ? "20 kHz recorder" : "50 Hz reports only"}`
+		? `${el("firmware").textContent} · ${recording ? "20 kHz recorder" : "50 Hz reports only"}`
 		: "SERVO2 · Install SERVO3 for adjustable limits";
 	el("vp").max = version >= 4 ? "10" : "0.5";
 	el("p-range").textContent =
 		version >= 4
 			? "Velocity P range 0.01–10. High gains can oscillate even at low speed."
 			: "Velocity P range 0.01–0.5. Higher gains require SERVO4.";
-	el("power-method").textContent =
-		version >= 4
+	el("power-method").textContent = rust
+		? "Estimated from sampled d/q current and PI voltage."
+		: version >= 4
 			? "From PWM duty and measured phase currents averaged over each report interval."
 			: version === 3
 				? "Approximation from sampled d/q voltage and current. SERVO4 averages every PWM cycle."
@@ -399,6 +409,9 @@ function motionFields() {
 		el("sustain").value = el("ma").value;
 	showBounds("sustain");
 	const active = ladrc && mode !== 0;
+	if (el("observer").readOnly) el("observer").value = "10";
+	el("response").min =
+		el("observer").readOnly && active ? (mode === 2 ? 186 : 125) : 100;
 	el("gain-title").textContent = active
 		? "Mechanical LADRC · current PI"
 		: ladrc
@@ -417,7 +430,9 @@ function motionFields() {
 		(mode === 2 ? 1858 : 1246) / (+el("response").value || 2000),
 	);
 	el("observer").min = Math.max(2, min);
-	help.textContent = `Response is the ideal 2% settling time. Use at least ${el("observer").min} Hz. Enter output acceleration per amp for this connection only.`;
+	help.textContent = el("observer").readOnly
+		? `Rust uses a 10 Hz observer. Set response to at least ${el("response").min} ms. Enter output acceleration per amp for this connection only.`
+		: `Response is the ideal 2% settling time. Use at least ${el("observer").min} Hz. Enter output acceleration per amp for this connection only.`;
 }
 function limits() {
 	motionFields();

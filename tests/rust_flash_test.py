@@ -60,7 +60,7 @@ class RustFlashTest(unittest.TestCase):
             answer = b"ERR disabled\n"
         elif command == b"PROFILE":
             self.tick += 1000
-            answer = f"REHEARSE off={self.off} ticks={self.tick} late=0 fault={self.fault} synthetic_ma=-20\n".encode()
+            answer = f"RUST off={self.off} ticks={self.tick} fault={self.fault} compute_max=3720\n".encode()
         elif command == b"DFU?":
             answer = self.token
         else:

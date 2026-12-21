@@ -1,4 +1,4 @@
-"""Package the disabled Rust F405 release for the paired DFU loader. No USB."""
+"""Package the Rust bench F405 release for the paired DFU loader. No USB."""
 
 import os
 import struct
@@ -10,7 +10,7 @@ from pathlib import Path
 from robot import xdrive
 from robot.xdrive import require
 
-PRODUCT = "XDrive disabled rehearsal"
+PRODUCT = "XDrive Rust bench"
 MARKER = b"XDRIVE RUST1 GATE_OFF "
 TARGET = "thumbv7em-none-eabihf"
 
@@ -20,10 +20,10 @@ def validate(blob):
     require(
         all(
             tag in raw
-            for tag in (PRODUCT.encode(), MARKER, b"ENTER DFU ", b"REHEARSE off=")
+            for tag in (PRODUCT.encode(), MARKER, b"ENTER DFU ", b"RUST off=")
         )
         and all(tag not in raw for tag in (xdrive.MARKER, b"RUN SERVO", b"TEST SERVO")),
-        "Expected the disabled, USB-updatable Rust rehearsal",
+        "Expected the USB-updatable Rust bench firmware",
     )
     # Independent reset, ADC, TIM2 and OTG_FS vectors, in application flash.
     vectors = [

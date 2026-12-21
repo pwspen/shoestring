@@ -1,0 +1,110 @@
+"""Firmware fixture through the same browser lease and serial reader as /motor."""
+
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import Mock
+
+from robot.dashboard.motor import RUST, Motor, Sample, settings
+
+IDLE = (
+    Path(__file__).resolve().parents[2] / "firmware/rust/tests/rust1.txt"
+).read_bytes()
+RUN = {
+    "mode": 1,
+    "goal": 250,
+    "ma": 200,
+    "mrpm": 60000,
+    "mv": 480,
+    "ms": 0,
+    "cp": 550,
+    "ci": 1150,
+    "md": 480,
+    "qe": 160,
+    "de": 180,
+    "travel": 10000,
+    "accel": 5968,
+    "response": 500,
+    "observer": 10,
+    "b0": 14900,
+    "sustain": 100,
+}
+DRIVE = b"RUST1 53001 3 0 1 16383 6 125 -90 5 -100 1564 6300 50001 0 11 -42 160 180 -3500 438 20 4 250 0 0\n"
+
+
+class RustMotorTest(unittest.TestCase):
+    def setUp(self):
+        self.motor = Motor()
+        self.motor.token = "bench"
+        self.motor.port = Mock(rust_bench=True)
+        self.motor.port.write.side_effect = len
+        self.motor.last_request = self.motor.received = time.monotonic()
+        self.motor.seq = 0
+        self.addCleanup(self.motor.close)
+
+    def request(self, action, **fields):
+        m = self.motor
+        m.request(
+            dict(
+                token=m.token,
+                seq=m.seq + 1,
+                action=action,
+                tick=m.samples[-1].tick,
+                stream=True,
+                **fields,
+            )
+        )
+
+    def test_lease_and_stop(self):
+        m = self.motor
+        m.samples.append(Sample.parse(IDLE))
+        self.request("test")
+        m.port.write.assert_called_with(b"TEST RUST1 50001\n")
+        self.request("start", settings=RUN)
+        m.port.write.assert_called_with(
+            b"RUN RUST1 50001 1 250 200 60000 480 0 550 1150 480 160 180 10000 5968 500 10 14900 100\n"
+        )
+        m.samples.append(Sample.parse(DRIVE))
+        self.request("keep", run=50001)
+        m.port.write.assert_called_with(b"KEEP 53001 50001\n")
+        self.request("stop")
+        m.port.write.assert_called_with(b"STOP\n")
+        self.request("keep", run=50001)
+        self.assertEqual(m.port.write.call_count, 4)
+
+    def test_polling_does_not_grant_motion(self):
+        m = self.motor
+        port = m.port
+        port.read_until.side_effect = [IDLE[:17], IDLE[17:], DRIVE, OSError("detached")]
+        m._reader(port)
+        self.assertEqual([s.version for s in m.samples], [RUST, RUST])
+        self.assertTrue(m.samples[0].gate_off)
+        s = m.samples[-1]
+        self.assertFalse(s.gate_off)
+        self.assertEqual(
+            (s.q, s.d, s.disturbance_mrad_s2, s.reference_mrpm), (-90, 5, -3500, 250)
+        )
+        self.assertEqual(
+            [call.args[0] for call in port.write.call_args_list],
+            [b"READ\n"] * 3 + [b"STOP\n"],
+        )
+
+    def test_invalid_settings_and_inconsistent_gate_or_fault(self):
+        for key, value in [
+            ("observer", 20),
+            ("sustain", 201),
+            ("b0", 0),
+            ("response", 124),
+        ]:
+            with self.assertRaises(ValueError):
+                settings(RUN | {key: value}, RUST)
+        for line in [
+            IDLE[:-5],
+            IDLE.replace(b" 1 0\n", b" 0 0\n"),
+            DRIVE[:-2] + b"14",
+            DRIVE.replace(b"250 0 0", b"250 1 0"),
+        ]:
+            with self.assertRaises(ValueError):
+                Sample.parse(line)
+        fault = DRIVE.replace(b"53001 3", b"53001 5").replace(b"250 0 0", b"250 1 14")
+        self.assertEqual(Sample.parse(fault).fault, "Q_RESPONSE")

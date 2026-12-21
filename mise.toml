@@ -159,7 +159,7 @@ run = "python -m robot.xdrive_alignment"
 env = { PYTHONPATH = "src" }
 
 [tasks.firmware-rust]
-description = "Build the disabled XDrive Mini Embassy ELF and DFU package without USB"
+description = "Build the XDrive Mini Rust bench ELF and DFU package without USB"
 dir = "firmware/rust"
 run = '''
 set -eu
@@ -172,8 +172,8 @@ if ! rustup target list --installed | grep -qx "$target"; then
     rustup target add "$target"
 fi
 out=${CARGO_TARGET_DIR:-target}
-cargo build --locked --release --target "$target" --target-dir "$out" --features board --bin rehearse
-PYTHONPATH=../../src python -m robot.rust_build "$out/$target/release/rehearse"
+cargo build --locked --release --target "$target" --target-dir "$out" --features board --bin bench
+PYTHONPATH=../../src python -m robot.rust_build "$out/$target/release/bench"
 '''
 
 [tasks.firmware-rust-check]
@@ -188,11 +188,11 @@ if ! command -v cc >/dev/null; then
 fi
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
-cargo clippy --locked --release --features board --target thumbv7em-none-eabihf --bin rehearse -- -D warnings
+cargo clippy --locked --release --features board --target thumbv7em-none-eabihf --bin bench -- -D warnings
 cargo test --locked
 '''
 
 [tasks.flash-rust]
-description = "Install or update the gate-off Rust rehearsal on the isolated XDrive"
+description = "Install or update the Rust bench firmware on the isolated XDrive"
 run = "python -m robot.rust_flash"
 env = { PYTHONPATH = "src" }

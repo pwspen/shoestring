@@ -298,19 +298,19 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div><dt>FILTERED_SPEED</dt><dd>Filtered output speed exceeds 63 rpm in either direction.</dd></div>
 <div><dt>TORQUE_SPEED</dt><dd>In torque mode, speed exceeds the selected limit (0.1–60 rpm).</dd></div>
 <div><dt>POSITION_TRAVEL</dt><dd>In position mode, displacement from the start <span id="position-rule">reaches the selected travel stop.</span></dd></div>
-<div><dt>FEEDBACK_LOST</dt><dd>Two consecutive unusable encoder samples while driving or stopping. One bad sample holds the last valid angle.</dd></div>
+<div data-servo><dt>FEEDBACK_LOST</dt><dd>Two consecutive unusable encoder samples while driving or stopping. One bad sample holds the last valid angle.</dd></div>
 <div><dt>ANGLE_RANGE</dt><dd>Encoder angle outside 0–16,383 counts.</dd></div>
 <div><dt>SPI_TIMEOUT · SPI_ERROR · CLOCK_ERROR</dt><dd>Encoder transfer reaches its 24 µs deadline, or the SPI peripheral or clock fails.</dd></div>
 <div><dt>SPI_IDLE · BUS_CONFLICT</dt><dd>Unexpected pin levels before, during or after an encoder transfer.</dd></div>
 </dl></details>
 <details id="advisories"><summary><span>Warnings</span>Feedback, motion and current</summary>
 <dl>
-<div><dt>Bad encoder frame</dt><dd>All bits high or CRC mismatch. A zero angle with valid CRC is allowed.</dd></div>
-<div><dt>Magnetic field or tracking error</dt><dd>Strong, weak or invalid field, or loss of magnetic tracking.</dd></div>
-<div><dt>Encoder jump</dt><dd>While driving or stopping, the angle changes by more than 12 counts in 50 µs, or 24 counts after one discarded sample.</dd></div>
+<div data-servo><dt>Bad encoder frame</dt><dd>All bits high or CRC mismatch. A zero angle with valid CRC is allowed.</dd></div>
+<div data-servo><dt>Magnetic field or tracking error</dt><dd>Strong, weak or invalid field, or loss of magnetic tracking.</dd></div>
+<div data-servo><dt>Encoder jump</dt><dd>While driving or stopping, the angle changes by more than 12 counts in 50 µs, or 24 counts after one discarded sample.</dd></div>
 <div><dt>Movement during setup</dt><dd>Start or check refused if the shaft is not ready. Movement above 16 counts during the check warns, and during offset calibration cancels the start.</dd></div>
-<div><dt>Reverse motion</dt><dd>In velocity mode, net travel opposite the requested direction exceeds 91 rotor counts.</dd></div>
-<div><dt>No forward progress</dt><dd>Fewer than 4 net rotor counts toward a nonzero velocity command in 500 ms.</dd></div>
+<div data-servo><dt>Reverse motion</dt><dd>In velocity mode, net travel opposite the requested direction exceeds 91 rotor counts.</dd></div>
+<div data-servo><dt>No forward progress</dt><dd>Fewer than 4 net rotor counts toward a nonzero velocity command in 500 ms.</dd></div>
 <div data-v3><dt>Voltage saturated</dt><dd>A current controller reached its effective voltage limit at least once in this run. Inspect voltage and current tracking together.</dd></div>
 <div data-v5 hidden><dt>TRACK_Q</dt><dd>Absolute q error above the selected tolerance for 10 ms continuously. The timer is independent of d.</dd></div>
 <div data-v5 hidden><dt>d outside tolerance</dt><dd>Absolute d above the selected warning threshold for 10 ms continuously. Both warning thresholds stay unchanged during Stop.</dd></div>
@@ -318,6 +318,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 </dl></details>
 <details id="preflight"><summary><span>Start checks</span>Before motion</summary>
 <dl>
+<div data-rust hidden><dt>Rust bench</dt><dd>Keep J4 pin 5 disconnected. Check exercises PWM with the driver disabled. Hold to run enables the driver and starts calibration. Verify the phase wiring and cutoff before running.</dd></div>
 <div><dt>Bench setup</dt><dd>Manually verify each phase below 8.5 V relative to DC negative. The page checks for a 23–25 V bus.</dd></div>
 <div><dt>Readiness</dt><dd>Valid encoder within 16 counts of its starting angle for 1 s. Offset calibration needs a usable final sample.</dd></div>
 <div><dt>Command range</dt><dd>Torque within the q limit, velocity within ±60 output rpm, position <span id="position-command">inside the travel stop.</span> The server and firmware validate all settings, including controller settings.</dd></div>
@@ -351,6 +352,14 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div><dt>ADC_PHASE · ADC_PERIOD · APERTURE</dt><dd>Sampling interrupt outside the down-slope window (up to 12 µs after trigger), period outside 47–53 µs or incorrect phase pin levels during sampling.</dd></div>
 <div><dt>ADC_INCOMPLETE · ADC_OVERRUN · ADC_OVERLAP</dt><dd>Missing conversion, ADC overrun or a new conversion finishing during the current interrupt.</dd></div>
 <div><dt>LATE · DEADLINE</dt><dd>Calculation exceeds 43 µs or total work reaches 46 µs in a 50 µs cycle.</dd></div>
+<div data-rust hidden><dt>CONFIG · WATCHDOG</dt><dd>Controller setup failed or the independent watchdog reset the board. Inspect power, wiring, encoder and timing before resetting.</dd></div>
+<div data-rust hidden><dt>ENCODER</dt><dd>An unusable MT6701 frame or a jump over 12 rotor counts during motion stops the run.</dd></div>
+<div data-rust hidden><dt>OFFSET · NOISE</dt><dd>Calibration failed the shunt range, mean or 36-count peak-to-peak noise check.</dd></div>
+<div data-rust hidden><dt>BUS</dt><dd>ADC bus count outside 1,372–1,698, or supply outside 23–25 V at start.</dd></div>
+<div data-rust hidden><dt>PHASE · AXIS · VECTOR</dt><dd>A phase reached peak plus 450 mA, a filtered axis reached peak plus 250 mA, or current magnitude reached 7 A. All limits are capped at 7 A.</dd></div>
+<div data-rust hidden><dt>VOLTAGE · PWM</dt><dd>Voltage command, duty cycle or timer setup failed validation.</dd></div>
+<div data-rust hidden><dt>SPEED</dt><dd>Motion exceeded the raw or filtered speed guard, or the torque-mode speed limit.</dd></div>
+<div data-rust hidden><dt>STALE</dt><dd>The previous 1 kHz motion update was still outstanding at the next window.</dd></div>
 <div><dt>Hardware watchdog</dt><dd>Independent watchdog resets the controller if the control interrupt stops feeding it. Reboot leaves the drive disabled.</dd></div>
 </dl></details>
 </div>

@@ -1,0 +1,363 @@
+//! One owner for transitions, feedback and gate intent. Hardware faults
+//! abort the cycle and force the bridge off before the next interrupt.
+use crate::{
+    Fault, HZ, RAD_PER_COUNT,
+    command::{Command, Settings},
+    current::{Dq, Foc, Sample},
+    displacement,
+    driver::{self, Calibration},
+    model::Motor,
+    motion::{self, Feedback, Goal, Window},
+    protection::{Exposure, Guard, Release, Stop},
+};
+use core::f32::consts::TAU;
+
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub enum Phase {
+    #[default]
+    Idle,
+    Test,
+    Offsets,
+    Drive,
+    Stopping,
+    Halt,
+}
+impl Phase {
+    pub fn gate(self) -> bool {
+        matches!(self, Self::Offsets | Self::Drive | Self::Stopping)
+    }
+    pub fn pwm(self) -> bool {
+        matches!(self, Self::Test | Self::Drive | Self::Stopping)
+    }
+}
+
+#[derive(Default, Clone, Copy)]
+pub struct Report {
+    pub tick: u32,
+    pub phase: Phase,
+    pub ready: bool,
+    pub checked: bool,
+    pub rotor: u16,
+    pub position: i32,
+    pub speed: f32,
+    pub current: Dq,
+    pub voltage: Dq,
+    pub request: f32,
+    pub bus: u16,
+    pub run: u32,
+    pub warnings: u16,
+    pub thresholds: [i32; 2],
+    pub exposure: f32,
+    pub headroom: f32,
+}
+
+struct Loop {
+    cfg: Settings,
+    foc: Foc,
+    window: Window,
+    guard: Guard,
+    release: Release,
+    outside: [u16; 2],
+    first: bool,
+}
+
+#[derive(Default)]
+pub struct Bench {
+    pub report: Report,
+    stable: u32,
+    last_speed_rotor: u16,
+    anchor: u16,
+    age: u32,
+    stamp: u32,
+    calibration: Calibration,
+    settings: Option<Settings>,
+    control: Option<Loop>,
+    heat: Exposure,
+    test_heat: Exposure,
+    pub saw_high: bool,
+}
+
+pub struct Update {
+    pub duty: [u16; 3],
+    pub window: Option<(Feedback, Option<motion::Config>)>,
+}
+
+impl Bench {
+    pub fn driver_command(&self) -> Option<u16> {
+        if self.report.phase == Phase::Offsets {
+            self.calibration.command(self.age + 1)
+        } else {
+            None
+        }
+    }
+    pub fn driver_reply(&mut self, word: u16) -> Result<(), Fault> {
+        self.calibration.verify(word)
+    }
+    pub fn check_driver(&self) -> bool {
+        self.report.phase.gate()
+            && (self.report.phase != Phase::Offsets || self.age + 1 >= driver::START)
+    }
+    fn off(&mut self) {
+        self.report.phase = Phase::Idle;
+        self.report.ready = false;
+        self.report.request = 0.;
+        self.report.speed = 0.;
+        self.stable = 0;
+        self.control = None;
+    }
+    fn begin(&mut self, cfg: Settings, rotor: u16) -> Result<(), Fault> {
+        self.control = Some(Loop {
+            cfg,
+            foc: Foc::new(Motor::BENCH, cfg.foc)?,
+            window: Window::new(rotor)?,
+            guard: Guard::default(),
+            release: Release::default(),
+            outside: [0; 2],
+            first: true,
+        });
+        self.age = 0;
+        self.report.position = 0;
+        self.report.speed = 0.;
+        self.report.thresholds = cfg.warnings;
+        Ok(())
+    }
+
+    fn idle(&mut self, cmd: Option<Command>) -> Result<(), Fault> {
+        self.heat.idle();
+        let s = &mut self.report;
+        s.exposure = self.heat.fraction();
+        if self.stable == 0 || displacement(self.anchor, s.rotor).abs() > 16 {
+            self.anchor = s.rotor;
+            self.stable = 0;
+        }
+        self.stable = (self.stable + 1).min(HZ);
+        s.ready = self.stable == HZ;
+        let Some(Command::Check(tick) | Command::Run(tick, _)) = cmd else {
+            return Ok(());
+        };
+        s.run = tick;
+        if !s.ready {
+            s.warnings |= 8;
+            return Ok(());
+        }
+        if s.tick.wrapping_sub(tick) > 2400 {
+            return Err(Fault::Command);
+        }
+        self.stamp = tick;
+        self.age = 0;
+        self.anchor = s.rotor;
+        self.stable = 0;
+        s.ready = false;
+        s.warnings = 0;
+        s.current = Dq::default();
+        s.voltage = Dq::default();
+        if let Some(Command::Run(_, cfg)) = cmd {
+            if !s.checked {
+                return Err(Fault::Unchecked);
+            }
+            if !(1503..=1632).contains(&s.bus) {
+                return Err(Fault::Bus);
+            }
+            self.settings = Some(cfg);
+            self.calibration = Calibration::default();
+            s.phase = Phase::Offsets;
+        } else {
+            s.checked = false;
+            s.phase = Phase::Test;
+            self.saw_high = false;
+            self.test_heat = Exposure::default();
+            self.begin(Settings::CHECK, 0)?;
+        }
+        Ok(())
+    }
+
+    pub fn step(
+        &mut self,
+        tick: u32,
+        mut input: Sample,
+        cmd: Option<Command>,
+        request: f32,
+    ) -> Result<Option<Update>, Fault> {
+        let s = &mut self.report;
+        s.tick = tick;
+        s.bus = input.bus;
+        if !(1372..=1698).contains(&s.bus) {
+            return Err(Fault::Bus);
+        }
+        if input.rotor >= 16384 {
+            return Err(Fault::Encoder);
+        }
+        let delta = displacement(s.rotor, input.rotor);
+        s.rotor = input.rotor;
+        let phase = s.phase;
+        if phase == Phase::Idle {
+            if self.stable == 0 {
+                self.last_speed_rotor = s.rotor;
+            } else {
+                s.position = (s.position + delta) % 131072;
+                if tick.is_multiple_of(200) {
+                    s.speed = displacement(self.last_speed_rotor, s.rotor) as f32
+                        * (RAD_PER_COUNT * 12.5);
+                    self.last_speed_rotor = s.rotor;
+                }
+            }
+            self.idle(cmd)?;
+            return Ok(None);
+        }
+        if phase == Phase::Halt {
+            return Ok(None);
+        }
+        if matches!(
+            cmd,
+            Some(Command::Check(_) | Command::Run(..) | Command::Invalid)
+        ) {
+            return Err(Fault::Command);
+        }
+        let stop = matches!(cmd, Some(Command::Stop));
+        if matches!(phase, Phase::Offsets | Phase::Test)
+            && (stop || displacement(self.anchor, s.rotor).abs() > 16)
+        {
+            if !stop {
+                s.warnings |= 8;
+            }
+            self.off();
+            return Ok(None);
+        }
+        if matches!(phase, Phase::Offsets | Phase::Drive) {
+            if tick.wrapping_sub(self.stamp) >= 4000 {
+                return Err(Fault::Timeout);
+            }
+            if let Some(Command::Keep(stamp, run)) = cmd {
+                if run != s.run
+                    || tick.wrapping_sub(stamp) > 2400
+                    || !(1..4000).contains(&stamp.wrapping_sub(self.stamp))
+                {
+                    return Err(Fault::Command);
+                }
+                self.stamp = stamp;
+            }
+        }
+        self.age = self.age.wrapping_add(1);
+        if phase == Phase::Offsets {
+            if self.age > 400
+                && let Some(zero) = self.calibration.sample([input.b, input.c])?
+            {
+                let mut cfg = self.settings.take().ok_or(Fault::Config)?;
+                cfg.foc.zero = zero;
+                s.phase = Phase::Drive;
+                let rotor = s.rotor;
+                self.begin(cfg, rotor)?;
+            }
+            return Ok(None);
+        }
+        let control = self.control.as_mut().ok_or(Fault::Config)?;
+        let cfg = control.cfg;
+        let dry = phase == Phase::Test;
+        if dry {
+            input.rotor = ((self.age * 131072 / HZ).wrapping_neg() & 16383) as u16;
+            input.b = 2048;
+            input.c = 2048;
+        } else {
+            if delta.abs() > 12 {
+                return Err(Fault::Encoder);
+            }
+            s.position += delta;
+            if let Goal::Position { travel, .. } = cfg.motion.goal {
+                if s.position.abs() as f32 * (RAD_PER_COUNT / 8.) >= travel {
+                    return Err(Fault::Travel);
+                }
+            } else {
+                s.position %= 131072;
+            }
+            if stop || (cfg.duration != 0 && self.age > cfg.duration) {
+                s.phase = Phase::Stopping;
+            }
+        }
+        let previous = s.request;
+        s.request = if s.phase == Phase::Stopping {
+            Release::next(previous)
+        } else {
+            request
+        };
+        let output = control.foc.step(input, s.request)?;
+        s.current = output.current;
+        s.voltage = output.voltage;
+        s.headroom = output.q_margin;
+        let heat = if dry {
+            &mut self.test_heat
+        } else {
+            &mut self.heat
+        };
+        let guard = control
+            .guard
+            .sample(heat, cfg.motion.hold, s.request, output.current);
+        if !dry {
+            s.exposure = heat.fraction();
+        }
+        guard?;
+        if !dry {
+            if output.q_margin == 0. {
+                s.warnings |= 64;
+            }
+            for (k, err) in [s.request - s.current.q, s.current.d]
+                .into_iter()
+                .enumerate()
+            {
+                let age = &mut control.outside[k];
+                *age = if (err * 1000.).abs() > cfg.warnings[k] as f32 {
+                    age.saturating_add(1)
+                } else {
+                    0
+                };
+                if *age >= 200 {
+                    s.warnings |= 128 << k;
+                }
+            }
+        }
+        let mut window = None;
+        if let Some(w) = control
+            .window
+            .sample(input.rotor, &output, heat.fraction())?
+        {
+            if w.counts.abs() >= 142 {
+                return Err(Fault::Speed);
+            }
+            if !dry {
+                s.speed += (w.counts as f32 * (RAD_PER_COUNT * 125.) - s.speed) * 0.125;
+                if s.speed.abs() > 63. * TAU / 60.
+                    || (matches!(cfg.motion.goal, Goal::Current(_))
+                        && s.speed.abs() > cfg.motion.max_speed)
+                {
+                    return Err(Fault::Speed);
+                }
+            }
+            if s.phase != Phase::Stopping {
+                window = Some((w, core::mem::take(&mut control.first).then_some(cfg.motion)));
+            }
+        }
+        if s.phase == Phase::Stopping {
+            match control.release.sample(previous, output.current)? {
+                Stop::Ramp(_) => (),
+                result => {
+                    if result == Stop::OffWithNoise {
+                        s.warnings |= 512;
+                    }
+                    self.off();
+                    return Ok(None);
+                }
+            }
+        }
+        if dry && self.age == 10000 {
+            if !self.saw_high {
+                return Err(Fault::NoHigh);
+            }
+            s.checked = true;
+            self.off();
+            return Ok(None);
+        }
+        Ok(Some(Update {
+            duty: output.duty,
+            window,
+        }))
+    }
+}

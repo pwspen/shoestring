@@ -1,11 +1,12 @@
-//! XDrive Mini v1, STM32F405RG. TIM1 outputs are never connected to pins.
+//! XDrive Mini v1, STM32F405RG. Only the ADC handler enables the bridge.
 use cortex_m::peripheral::DWT;
 use embassy_stm32::{
-    pac::{ADC1, ADC2, ADC123_COMMON, GPIOA, GPIOB, GPIOC, RCC, SPI3, TIM1, TIM5},
+    pac::{ADC1, ADC2, ADC123_COMMON, GPIOA, GPIOB, GPIOC, GPIOD, IWDG, RCC, SPI3, TIM1, TIM5},
     rcc::*,
     time::Hertz,
 };
 use xdrive_control::{
+    Fault,
     current::TOP,
     encoder,
     timing::{MHZ, TRIGGER},
@@ -38,7 +39,9 @@ pub fn disabled() -> bool {
         && TIM1.bdtr().read().0 == 0
 }
 fn selects_safe() -> bool {
-    disabled() && GPIOA.idr().read().0 & (1 << 15) != 0 && GPIOC.idr().read().0 & (1 << 13) != 0
+    (GPIOB.idr().read().0 ^ GPIOB.odr().read().0) & 4096 == 0
+        && GPIOA.idr().read().0 & (1 << 15) != 0
+        && GPIOC.idr().read().0 & (1 << 13) != 0
 }
 fn idle() -> bool {
     selects_safe() && GPIOB.idr().read().0 & 4 != 0 && GPIOC.idr().read().0 & (1 << 10) == 0
@@ -68,7 +71,7 @@ fn spi_init() -> bool {
     if !idle() {
         return false;
     }
-    // PC10 SCK, PC11 MISO. No MOSI, no driver transactions.
+    // PC10 SCK, PC11 MISO. PC12 is routed only during driver transactions.
     GPIOC.afr(1).modify(|w| {
         w.set_afr(2, 6);
         w.set_afr(3, 6);
@@ -121,19 +124,36 @@ fn transfer() -> Option<u32> {
     }
     Some(word)
 }
-pub fn rotor() -> Option<u16> {
+pub fn rotor() -> Result<u16, Fault> {
     if !idle() {
-        return None;
+        return Err(Fault::Spi);
     }
     let word = transfer();
     GPIOB.bsrr().write(|w| w.0 = 4);
+    delay(MHZ / 2);
     if !idle() {
-        return None;
+        return Err(Fault::Spi);
     }
-    encoder(word?).ok()
+    encoder(word.ok_or(Fault::Spi)?)
 }
 
 pub fn init() -> bool {
+    let before = DWT::cycle_count();
+    cortex_m::asm::delay(32);
+    if DWT::cycle_count() == before {
+        return false;
+    }
+    GPIOC.moder().modify(|w| w.0 &= !(3 << 24));
+    RCC.ahb1enr().modify(|w| w.set_gpioden(true));
+    cortex_m::asm::dsb();
+    GPIOD.moder().modify(|w| w.0 &= !(3 << 4));
+    GPIOD.pupdr().modify(|w| w.0 = (w.0 & !(3 << 4)) | (1 << 4));
+    GPIOA.afr(1).modify(|w| w.0 = (w.0 & !0xfff) | 0x111);
+    GPIOB
+        .afr(1)
+        .modify(|w| w.0 = (w.0 & !(0xfff << 20)) | (0x111 << 20));
+    GPIOA.ospeedr().modify(|w| w.0 |= 42 << 16);
+    GPIOB.ospeedr().modify(|w| w.0 |= 42 << 26);
     RCC.apb2enr().modify(|w| {
         w.set_tim1en(true);
         w.set_adc1en(true);
@@ -191,4 +211,117 @@ pub fn init() -> bool {
         && ADC2.cr2().read().0 == INJECTED
         && ADC1.cr1().read().0 == 0x180
         && TIM1.ccr(3).read().0 == TRIGGER
+}
+
+pub fn driver(word: u16) -> Option<u16> {
+    if !idle() || GPIOB.idr().read().0 & 4096 == 0 {
+        return None;
+    }
+    let start = DWT::cycle_count();
+    GPIOC.afr(1).modify(|w| w.set_afr(4, 6));
+    GPIOC.ospeedr().modify(|w| w.0 |= 2 << 24);
+    GPIOC.moder().modify(|w| w.0 |= 2 << 24);
+    GPIOC.bsrr().write(|w| w.0 = 1 << 29);
+    delay(MHZ);
+    let selected = || {
+        GPIOC.idr().read().0 & 0x2400 == 0
+            && GPIOA.idr().read().0 & 0x8000 != 0
+            && GPIOB.idr().read().0 & 0x1004 == 0x1004
+    };
+    let exchange = || {
+        selected().then_some(())?;
+        let dr = SPI3.dr().as_ptr().cast::<u8>();
+        let mut result = 0;
+        for byte in word.to_be_bytes() {
+            wait(start, 2, 2)?;
+            // SAFETY: sole SPI3 owner, byte-wide access after TXE/RXNE.
+            unsafe {
+                dr.write_volatile(byte);
+            }
+            wait(start, 1, 1)?;
+            // SAFETY: the received byte is ready and DR is eight bits.
+            result = (result << 8) | u16::from(unsafe { dr.read_volatile() });
+        }
+        wait(start, 0x82, 2)?;
+        delay(MHZ);
+        selected().then_some(result)
+    };
+    let result = exchange();
+    GPIOC.bsrr().write(|w| w.0 = 1 << 13);
+    delay(MHZ);
+    GPIOC.moder().modify(|w| w.0 &= !(3 << 24));
+    result.filter(|_| idle())
+}
+
+pub fn shutdown() {
+    // Drop the hardware enable first, even if a timer or mux check failed.
+    GPIOB.bsrr().write(|w| w.0 = 0xf000_0004);
+    GPIOA.bsrr().write(|w| w.0 = 0x0700_8000);
+    GPIOC.bsrr().write(|w| w.0 = 1 << 13);
+    TIM1.bdtr().write(|w| w.0 = 0);
+    TIM1.ccer().write(|w| w.0 = 0);
+    GPIOA
+        .moder()
+        .modify(|w| w.0 = (w.0 & !(63 << 16)) | (21 << 16));
+    GPIOB
+        .moder()
+        .modify(|w| w.0 = (w.0 & !(63 << 26)) | (21 << 26));
+    compare([0; 3]);
+    cortex_m::asm::dsb();
+}
+pub fn compare(duty: [u16; 3]) {
+    for (k, x) in duty.into_iter().enumerate() {
+        TIM1.ccr(k).write(|w| w.0 = u32::from(x));
+    }
+}
+pub fn enable_gate() {
+    GPIOB.bsrr().write(|w| w.0 = 4096);
+    cortex_m::asm::dsb();
+}
+const MOE_DEAD: u32 = 0x8000 | 84;
+pub fn enable_pwm() {
+    // CCR1..3 have been zero throughout idle/calibration. Route all
+    // phases on the common low vector, then latch neutral at the apex.
+    TIM1.ccer().write(|w| w.0 = 0x555);
+    TIM1.bdtr().write(|w| w.0 = MOE_DEAD);
+    GPIOA
+        .moder()
+        .modify(|w| w.0 = (w.0 & !(63 << 16)) | (42 << 16));
+    GPIOB
+        .moder()
+        .modify(|w| w.0 = (w.0 & !(63 << 26)) | (42 << 26));
+    compare([2100; 3]);
+}
+
+pub fn driver_ok() -> bool {
+    GPIOD.idr().read().0 & 4 != 0
+}
+pub fn high() -> bool {
+    GPIOA.idr().read().0 & 0x700 == 0x700 && GPIOB.idr().read().0 & 0xf000 == 0
+}
+pub fn pins(phase: xdrive_control::bench::Phase) -> bool {
+    let b = GPIOB.idr().read().0;
+    (b & 4096 != 0) == phase.gate()
+        && (GPIOA.idr().read().0 & 0x700) == 0
+        && b & 0xe000 == if phase.pwm() { 0xe000 } else { 0 }
+}
+pub fn timer(pwm: bool) -> bool {
+    TIM1.ccer().read().0 == if pwm { 0x555 } else { 0 }
+        && TIM1.bdtr().read().0 == if pwm { MOE_DEAD } else { 0 }
+        && TIM1.arr().read().0 == u32::from(TOP)
+        && TIM1.rcr().read().0 == 1
+        && TIM1.ccmr_output(0).read().0 == 0x6868
+        && TIM1.ccmr_output(1).read().0 == 0x7068
+        && TIM1.ccr(3).read().0 == TRIGGER
+}
+pub fn watchdog() {
+    IWDG.kr().write(|w| w.0 = 0xcccc);
+    IWDG.kr().write(|w| w.0 = 0x5555);
+    IWDG.pr().write(|w| w.0 = 0);
+    IWDG.rlr().write(|w| w.0 = 31);
+    while IWDG.sr().read().0 != 0 {}
+    feed();
+}
+pub fn feed() {
+    IWDG.kr().write(|w| w.0 = 0xaaaa);
 }

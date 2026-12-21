@@ -9,7 +9,7 @@ publish = false
 board = []
 
 [[bin]]
-name = "rehearse"
+name = "bench"
 path = "board/main.rs"
 required-features = ["board"]
 test = false
@@ -30,5 +30,5 @@ heapless = "0.9.4"
 [profile.release]
 codegen-units = 1
 lto = true
-opt-level = 2
+opt-level = "s"
 panic = "abort"

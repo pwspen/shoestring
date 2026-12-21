@@ -1,13 +1,17 @@
-//! XDrive Mini control math shared by host simulations and the disabled bench.
+//! XDrive Mini control math shared by host simulations and the paired bench.
 #![no_std]
 #![forbid(unsafe_code)]
 
+pub mod bench;
+pub mod command;
 pub mod current;
 pub mod dfu;
+pub mod driver;
 pub mod model;
 pub mod motion;
 pub mod protection;
 pub mod rehearsal;
+pub mod telemetry;
 pub mod timing;
 
 pub const HZ: u32 = 20_000;
@@ -38,6 +42,19 @@ pub enum Fault {
     Late,
     Deadline,
     Stale,
+    Driver,
+    Gain,
+    Offset,
+    Noise,
+    Gate,
+    Aperture,
+    Command,
+    Timeout,
+    Usb,
+    Unchecked,
+    NoHigh,
+    Spi,
+    Watchdog,
 }
 
 /// MT6701, 18 payload bits followed by CRC6 (x⁶ + x + 1).

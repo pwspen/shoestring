@@ -1,6 +1,6 @@
-//! ADC is the sole timer writer. TIM2 is a software-pended lower priority IRQ.
-//! USB reads independent counters, never locks the sampling path.
-use crate::hardware;
+//! ADC owns the bridge. TIM2 consumes complete feedback windows. USB
+//! requests snapshots without masking either control interrupt.
+use crate::{hardware, slot::Slot};
 use core::{
     fmt::Write,
     sync::atomic::{
@@ -15,102 +15,128 @@ use embassy_stm32::{
 };
 use xdrive_control::{
     Fault,
-    motion::{Feedback, Motion},
-    rehearsal::{self, Rehearsal},
-    timing,
+    bench::{Bench, Phase, Report},
+    command::{Command, parse},
+    current::Sample,
+    model::Motor,
+    motion::{Config, Feedback, Motion},
+    telemetry::Frame,
+    timing::{self, MHZ},
 };
 
-struct Profile {
-    ticks: AtomicU32,
-    foc_ticks: AtomicU32,
-    motion_ticks: AtomicU32,
-    phase_misses: AtomicU32,
-    isr: AtomicU32,
-    last_bad_tick: AtomicU32,
-    adc: AtomicU32,
-    bus: AtomicU32,
-    angle: AtomicU32,
-    bad_frames: AtomicU32,
-    spi: AtomicU32,
-    foc: AtomicU32,
-    compute: AtomicU32,
-    total: AtomicU32,
-    motion: AtomicU32,
-    late: AtomicU32,
-    deadline: AtomicU32,
-    fault: AtomicU32,
+static COMMAND: Slot<Command> = Slot::new();
+static STOP: AtomicBool = AtomicBool::new(false);
+static LOST: AtomicBool = AtomicBool::new(false);
+static INVALID: AtomicBool = AtomicBool::new(false);
+static EPOCH: AtomicU32 = AtomicU32::new(0);
+static DTR: AtomicBool = AtomicBool::new(false);
+static OFF: AtomicBool = AtomicBool::new(true);
+static TICKS: AtomicU32 = AtomicU32::new(0);
+static FAULT: AtomicU32 = AtomicU32::new(0);
+static REQUESTED: AtomicBool = AtomicBool::new(false);
+static SNAPSHOT: Slot<Frame> = Slot::new();
+static WINDOW: Slot<(Feedback, Option<Config>)> = Slot::new();
+static BUSY: AtomicBool = AtomicBool::new(false);
+static REQUEST: AtomicU32 = AtomicU32::new(0);
+static DISTURBANCE: AtomicU32 = AtomicU32::new(0);
+static RAMP: AtomicU32 = AtomicU32::new(0);
+static FLAGS: AtomicU32 = AtomicU32::new(0);
+static MOTION_MAX: AtomicU32 = AtomicU32::new(0);
+static MOTION_TICKS: AtomicU32 = AtomicU32::new(0);
+static FOC_TICKS: AtomicU32 = AtomicU32::new(0);
+static COMPUTE: AtomicU32 = AtomicU32::new(0);
+static WORST: AtomicU32 = AtomicU32::new(0);
+static BAD_TICK: AtomicU32 = AtomicU32::new(0);
+static STARTED: AtomicBool = AtomicBool::new(false);
+
+pub fn epoch() -> u32 {
+    EPOCH.load(Acquire)
 }
-static STATS: Profile = Profile {
-    ticks: AtomicU32::new(0),
-    foc_ticks: AtomicU32::new(0),
-    motion_ticks: AtomicU32::new(0),
-    phase_misses: AtomicU32::new(0),
-    isr: AtomicU32::new(0),
-    last_bad_tick: AtomicU32::new(0),
-    adc: AtomicU32::new(0),
-    bus: AtomicU32::new(0),
-    angle: AtomicU32::new(u32::MAX),
-    bad_frames: AtomicU32::new(0),
-    spi: AtomicU32::new(0),
-    foc: AtomicU32::new(0),
-    compute: AtomicU32::new(0),
-    total: AtomicU32::new(0),
-    motion: AtomicU32::new(0),
-    late: AtomicU32::new(0),
-    deadline: AtomicU32::new(0),
-    fault: AtomicU32::new(0),
-};
+pub fn connected(dtr: bool) {
+    DTR.store(dtr, Release);
+    if !dtr {
+        EPOCH.fetch_add(1, Release);
+        LOST.store(true, Release);
+    }
+}
+pub fn off() -> bool {
+    OFF.load(Acquire) && COMMAND.empty() && hardware::disabled()
+}
+
+pub fn command(bytes: &[u8]) {
+    let cmd = parse(bytes);
+    if matches!(cmd, Command::Stop) {
+        STOP.store(true, Release);
+    } else if !COMMAND.send(cmd) {
+        INVALID.store(true, Release);
+    }
+}
 fn latch(f: Fault) {
-    let _ = STATS
-        .fault
-        .compare_exchange(0, f as u32 + 1, Relaxed, Relaxed);
+    let _ = FAULT.compare_exchange(0, f as u32 + 1, Relaxed, Relaxed);
 }
 pub fn report(reply: &mut impl Write) {
-    let s = &STATS;
-    let adc = s.adc.load(Relaxed);
     writeln!(
         reply,
         concat!(
-            "REHEARSE off={} ticks={} b={} c={} bus={} angle={} bad_frames={}",
-            " spi_max={} foc_max={} compute_max={} total_max={} motion_max={}",
-            " late={} deadline={} fault={} synthetic_ma={} disturbance_mrad_s2={}",
-            " foc_ticks={} motion_ticks={} phase_misses={} isr_max={} last_bad_tick={}"
+            "RUST off={} ticks={} fault={} compute_max={} total_max={}",
+            " motion_max={} foc_ticks={} motion_ticks={} fault_tick={}"
         ),
-        u8::from(hardware::disabled()),
-        s.ticks.load(Relaxed),
-        adc & 65535,
-        adc >> 16,
-        s.bus.load(Relaxed),
-        s.angle.load(Relaxed),
-        s.bad_frames.load(Relaxed),
-        s.spi.load(Relaxed),
-        s.foc.load(Relaxed),
-        s.compute.load(Relaxed),
-        s.total.load(Relaxed),
-        s.motion.load(Relaxed),
-        s.late.load(Relaxed),
-        s.deadline.load(Relaxed),
-        s.fault.load(Relaxed),
-        (f32::from_bits(REQUEST.load(Relaxed)) * 1000.) as i32,
-        DISTURBANCE.load(Relaxed) as i32,
-        s.foc_ticks.load(Relaxed),
-        s.motion_ticks.load(Relaxed),
-        s.phase_misses.load(Relaxed),
-        s.isr.load(Relaxed),
-        s.last_bad_tick.load(Relaxed),
+        u8::from(off()),
+        TICKS.load(Relaxed),
+        FAULT.load(Relaxed),
+        COMPUTE.load(Relaxed),
+        WORST.load(Relaxed),
+        MOTION_MAX.load(Relaxed),
+        FOC_TICKS.load(Relaxed),
+        MOTION_TICKS.load(Relaxed),
+        BAD_TICK.load(Relaxed)
     )
     .unwrap();
 }
 
-pub fn start() {
+fn snapshot(sample: Report) -> Frame {
+    Frame {
+        sample,
+        worst: WORST.load(Relaxed).max(COMPUTE.load(Relaxed)),
+        disturbance: DISTURBANCE.load(Relaxed) as i32,
+        ramp: RAMP.load(Relaxed) as i32,
+        flags: FLAGS.load(Relaxed),
+        off: hardware::disabled(),
+        fault: FAULT.load(Relaxed),
+    }
+}
+
+pub fn read(reply: &mut impl Write) {
+    let frame = if STARTED.load(Acquire) {
+        REQUESTED.store(true, Release);
+        loop {
+            if let Some(frame) = SNAPSHOT.take() {
+                break frame;
+            }
+            core::hint::spin_loop();
+        }
+    } else {
+        snapshot(Report {
+            phase: Phase::Halt,
+            ..Report::default()
+        })
+    };
+    frame.write(reply).unwrap();
+}
+
+pub fn start(watchdog_reset: bool) {
     if !hardware::init() {
         latch(Fault::Config);
         return;
+    }
+    if watchdog_reset {
+        latch(Fault::Watchdog);
     }
     interrupt::ADC.set_priority(Priority::P0);
     interrupt::TIM2.set_priority(Priority::P2);
     interrupt::ADC.unpend();
     interrupt::TIM2.unpend();
+    hardware::watchdog();
     // SAFETY: both handlers and their private state are installed. TIM2
     // is reserved exclusively for software dispatch and has no timer source.
     unsafe {
@@ -118,142 +144,189 @@ pub fn start() {
         interrupt::TIM2.enable();
     }
     TIM1.cr1().modify(|w| w.0 |= 1);
+    STARTED.store(true, Release);
 }
 
-// One outstanding complete 1 ms window at a time. Acquire/release on BUSY
-// publishes all fields together. A missed window latches Stale.
-static BUSY: AtomicBool = AtomicBool::new(false);
-static COUNTS: AtomicU32 = AtomicU32::new(0);
-static MEAN: AtomicU32 = AtomicU32::new(0);
-static RAIL: AtomicU32 = AtomicU32::new(0);
-static HEAT: AtomicU32 = AtomicU32::new(0);
-static REQUEST: AtomicU32 = AtomicU32::new(0);
-static DISTURBANCE: AtomicU32 = AtomicU32::new(0);
 #[cortex_m_rt::interrupt]
 fn TIM2() {
     static mut CONTROL: Option<Motion> = None;
-    if !BUSY.load(Acquire) {
-        return;
-    }
     let start = DWT::cycle_count();
-    let control = CONTROL.get_or_insert_with(|| rehearsal::controller().unwrap());
-    let input = Feedback {
-        counts: COUNTS.load(Relaxed) as i32,
-        mean_q: f32::from_bits(MEAN.load(Relaxed)),
-        rail_samples: RAIL.load(Relaxed) as u8,
-        heat: f32::from_bits(HEAT.load(Relaxed)),
+    let Some((input, cfg)) = WINDOW.take() else {
+        return;
     };
-    match control.step(input) {
-        Ok(q) => {
-            REQUEST.store(q.to_bits(), Release);
-            STATS.motion_ticks.fetch_add(1, Relaxed);
+    let result = (|| {
+        if let Some(c) = cfg {
+            *CONTROL = Some(Motion::new(Motor::BENCH, c)?);
         }
-        Err(f) => latch(f),
+        let control = CONTROL.as_mut().ok_or(Fault::Config)?;
+        let q = control.step(input)?;
+        DISTURBANCE.store((control.disturbance() * 1000.) as i32 as u32, Relaxed);
+        RAMP.store(
+            (control.ramp() * (60000. / core::f32::consts::TAU)) as i32 as u32,
+            Relaxed,
+        );
+        FLAGS.store(u32::from(control.constraints()), Relaxed);
+        REQUEST.store(q.to_bits(), Release);
+        MOTION_TICKS.fetch_add(1, Relaxed);
+        Ok(())
+    })();
+    if let Err(f) = result {
+        latch(f);
     }
-    DISTURBANCE.store((control.disturbance() * 1000.) as i32 as u32, Relaxed);
-    STATS
-        .motion
-        .fetch_max(DWT::cycle_count().wrapping_sub(start), Relaxed);
+    MOTION_MAX.fetch_max(DWT::cycle_count().wrapping_sub(start), Relaxed);
     BUSY.store(false, Release);
 }
 
-fn tick(shadow: &mut Rehearsal) -> Result<[u16; 3], Fault> {
-    let request = f32::from_bits(REQUEST.load(Acquire));
-    let t = DWT::cycle_count();
-    let (rotor, out) = shadow.current(request)?;
-    STATS
-        .foc
-        .fetch_max(DWT::cycle_count().wrapping_sub(t), Relaxed);
-    if let Some(window) = shadow.observe(request, rotor, &out)? {
-        if BUSY.load(Acquire) {
-            return Err(Fault::Stale);
-        }
-        COUNTS.store(window.counts as u32, Relaxed);
-        MEAN.store(window.mean_q.to_bits(), Relaxed);
-        RAIL.store(u32::from(window.rail_samples), Relaxed);
-        HEAT.store(window.heat.to_bits(), Relaxed);
-        BUSY.store(true, Release);
-        interrupt::TIM2.pend();
+fn cycle(
+    bench: &mut Bench,
+    tick: u32,
+    mut sample: Sample,
+    start: u32,
+    delay: u32,
+) -> Result<(), Fault> {
+    let before = bench.report.phase;
+    let lost = LOST.swap(false, Acquire);
+    let mut cmd = COMMAND.take();
+    if INVALID.swap(false, Acquire) {
+        cmd = Some(Command::Invalid);
     }
-    Ok(out.duty)
+    if STOP.swap(false, Acquire) {
+        cmd = Some(Command::Stop);
+    }
+    if lost || !DTR.load(Acquire) {
+        if before != Phase::Idle {
+            return Err(Fault::Usb);
+        }
+        cmd = None;
+    }
+    if bench.check_driver() && !hardware::driver_ok() {
+        return Err(Fault::Driver);
+    }
+    if let Some(word) = bench.driver_command() {
+        bench.driver_reply(hardware::driver(word).ok_or(Fault::Gain)?)?;
+        sample.rotor = bench.report.rotor;
+    } else {
+        sample.rotor = hardware::rotor()?;
+    }
+    let update = bench.step(tick, sample, cmd, f32::from_bits(REQUEST.load(Acquire)))?;
+    let after = bench.report.phase;
+    if before != after {
+        if after == Phase::Idle {
+            hardware::shutdown();
+            if !hardware::disabled() {
+                return Err(Fault::Gate);
+            }
+            OFF.store(true, Release);
+        } else if before == Phase::Idle {
+            if BUSY.load(Acquire) || !hardware::disabled() {
+                return Err(Fault::Gate);
+            }
+            OFF.store(false, Release);
+            REQUEST.store(0, Release);
+            DISTURBANCE.store(0, Relaxed);
+            RAMP.store(0, Relaxed);
+            FLAGS.store(0, Relaxed);
+            WORST.store(0, Relaxed);
+            COMPUTE.store(0, Relaxed);
+        }
+    }
+    if after == Phase::Test && !bench.saw_high && hardware::high() {
+        bench.saw_high = true;
+    }
+    let compute = delay + DWT::cycle_count().wrapping_sub(start);
+    COMPUTE.fetch_max(compute, Relaxed);
+    if compute > 43 * MHZ {
+        return Err(Fault::Late);
+    }
+    if let Some(update) = update {
+        hardware::compare(update.duty);
+        FOC_TICKS.fetch_add(1, Relaxed);
+        if let Some(window) = update.window {
+            if BUSY.swap(true, Acquire) || !WINDOW.send(window) {
+                return Err(Fault::Stale);
+            }
+            interrupt::TIM2.pend();
+        }
+    } else if before != after {
+        match after {
+            Phase::Offsets => hardware::enable_gate(),
+            Phase::Drive | Phase::Test => hardware::enable_pwm(),
+            _ => (),
+        }
+    }
+    Ok(())
 }
 
 #[cortex_m_rt::interrupt]
 fn ADC() {
     static mut LAST: Option<u32> = None;
-    static mut SHADOW: Option<Rehearsal> = None;
+    static mut STATE: Option<Bench> = None;
     let start = DWT::cycle_count();
     let count = TIM1.cnt().read().0;
     let down = TIM1.cr1().read().0 & 16 != 0;
     let stamp = TIM5.cnt().read().wrapping_mul(2);
+    let bench = STATE.get_or_insert_with(Bench::default);
+    let phase = bench.report.phase;
+    let pins = hardware::pins(phase);
     let a = ADC1.sr().read().0;
     let b = ADC2.sr().read().0;
-    let raw = ADC1.jdr(0).read().0 | (ADC2.jdr(0).read().0 << 16);
-    let bus = ADC1.jdr(1).read().0;
+    let sample = Sample {
+        b: ADC1.jdr(0).read().0 as u16,
+        c: ADC2.jdr(0).read().0 as u16,
+        bus: ADC1.jdr(1).read().0 as u16,
+        rotor: 0,
+    };
     ADC1.sr().write(|w| w.0 = 0);
     ADC2.sr().write(|w| w.0 = 0);
-    let s = &STATS;
-    s.adc.store(raw, Relaxed);
-    s.bus.store(bus, Relaxed);
-    let sample = s.ticks.fetch_add(1, Relaxed).wrapping_add(1);
-    if !hardware::disabled() {
-        latch(Fault::Pwm);
-        TIM1.cr1().modify(|w| w.0 &= !1);
-        return;
-    }
-    let latency = timing::latency(down, count);
-    if latency.is_err() {
-        s.phase_misses.fetch_add(1, Relaxed);
-    }
-    if LAST
-        .replace(stamp)
-        .is_some_and(|p| timing::interval(p, stamp).is_err())
-        || latency.is_err()
-        || a & b & 4 == 0
-        || (a | b) & 32 != 0
-    {
-        s.deadline.fetch_add(1, Relaxed);
-    }
-    let spi = DWT::cycle_count();
-    if let Some(angle) = hardware::rotor() {
-        s.angle.store(u32::from(angle), Relaxed);
-    } else {
-        s.bad_frames.fetch_add(1, Relaxed);
-        s.last_bad_tick.store(sample, Relaxed);
-    }
-    s.spi
-        .fetch_max(DWT::cycle_count().wrapping_sub(spi), Relaxed);
-    let elapsed = || DWT::cycle_count().wrapping_sub(start);
-    if s.fault.load(Relaxed) != 0 {
-        return;
-    }
-    let duty = match tick(SHADOW.get_or_insert_with(|| Rehearsal::new().unwrap())) {
-        Ok(d) => d,
-        Err(f) => {
+    let tick = TICKS.fetch_add(1, Relaxed).wrapping_add(1);
+    let previous = LAST.replace(stamp);
+    if FAULT.load(Relaxed) == 0 {
+        let result = (|| {
+            if !pins {
+                return Err(Fault::Aperture);
+            }
+            if !hardware::timer(phase.pwm()) {
+                return Err(Fault::Pwm);
+            }
+            if a & b & 4 == 0 || (a | b) & 32 != 0 {
+                return Err(Fault::Deadline);
+            }
+            if let Some(p) = previous {
+                timing::interval(p, stamp)?;
+            }
+            let delay = timing::latency(down, count)?;
+            cycle(bench, tick, sample, start, delay)?;
+            if REQUESTED.swap(false, Acquire) {
+                SNAPSHOT.send(snapshot(bench.report));
+            }
+            if (ADC1.sr().read().0 | ADC2.sr().read().0) & 4 != 0 {
+                return Err(Fault::Deadline);
+            }
+            let total = delay + DWT::cycle_count().wrapping_sub(start);
+            WORST.fetch_max(total, Relaxed);
+            timing::budget(0, total)
+        })();
+        if let Err(f) = result {
             latch(f);
+        }
+    }
+    if FAULT.load(Relaxed) != 0 {
+        hardware::shutdown();
+        if phase != Phase::Halt {
+            BAD_TICK.store(tick, Relaxed);
+            bench.report.tick = tick;
+            bench.report.phase = Phase::Halt;
+            bench.report.checked = false;
+            bench.report.ready = false;
+        }
+        COMMAND.take();
+        OFF.store(hardware::disabled(), Release);
+        if REQUESTED.swap(false, Acquire) {
+            SNAPSHOT.send(snapshot(bench.report));
+        }
+        if !hardware::disabled() {
             return;
         }
-    };
-    s.foc_ticks.fetch_add(1, Relaxed);
-    // With a missed carrier phase there is no reliable trigger timestamp.
-    // Skip preload writes and still measure the actual ISR work with DWT.
-    let compute = latency.map(|delay| delay + elapsed());
-    if compute.is_ok_and(|cycles| cycles <= 43 * timing::MHZ) {
-        for (k, value) in duty.into_iter().enumerate() {
-            TIM1.ccr(k).write(|w| w.0 = u32::from(value));
-        }
     }
-    if (ADC1.sr().read().0 | ADC2.sr().read().0) & 4 != 0 {
-        s.deadline.fetch_add(1, Relaxed);
-    }
-    let work = elapsed();
-    s.isr.fetch_max(work, Relaxed);
-    if let (Ok(delay), Ok(compute)) = (latency, compute) {
-        let total = delay + work;
-        s.compute.fetch_max(compute, Relaxed);
-        s.total.fetch_max(total, Relaxed);
-        if timing::budget(compute, total).is_err() {
-            s.late.fetch_add(1, Relaxed);
-        }
-    }
+    hardware::feed();
 }

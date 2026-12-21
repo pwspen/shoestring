@@ -4,10 +4,11 @@
 mod dfu;
 mod hardware;
 mod profile;
+mod slot;
 
 use core::fmt::Write;
 use embassy_executor::Spawner;
-use embassy_futures::join::join;
+use embassy_futures::join::join3;
 use embassy_stm32::{
     bind_interrupts,
     gpio::{Level, Output, Speed},
@@ -26,6 +27,7 @@ bind_interrupts!(struct Irqs{OTG_FS=>usb::InterruptHandler<peripherals::USB_OTG_
 #[panic_handler]
 fn panic(_: &core::panic::PanicInfo) -> ! {
     cortex_m::interrupt::disable();
+    hardware::shutdown();
     loop {
         cortex_m::asm::wfi()
     }
@@ -35,10 +37,12 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
 async fn main(_spawner: Spawner) {
     let mut core = cortex_m::Peripherals::take().unwrap();
     dfu::resume(&mut core.SCB);
+    let watchdog_reset = embassy_stm32::pac::RCC.csr().read().0 & (1 << 29) != 0;
+    embassy_stm32::pac::RCC.csr().modify(|w| w.set_rmvf(true));
     core.DCB.enable_trace();
     core.DWT.enable_cycle_counter();
     let p = embassy_stm32::init(hardware::clocks());
-    // These outputs live for the lifetime of the executor. No PWM pin mux.
+    // These outputs live for the lifetime of the executor. Only ADC changes the mux.
     let _off = [
         Output::new(p.PB12, Level::Low, Speed::Low),
         Output::new(p.PA8, Level::Low, Speed::Low),
@@ -66,70 +70,104 @@ async fn main(_spawner: Spawner) {
     let id = serial(embassy_stm32::uid::uid());
     let mut cfg = Config::new(0x0483, 0x5740);
     cfg.serial_number = Some(core::str::from_utf8(&id).unwrap());
-    cfg.product = Some("XDrive disabled rehearsal");
+    cfg.product = Some("XDrive Rust bench");
     cfg.max_power = 100;
     let mut desc = [0; 256];
     let mut bos = [0; 64];
     let mut control = [0; 64];
     let mut state = State::new();
     let mut builder = Builder::new(driver, cfg, &mut desc, &mut bos, &mut [], &mut control);
-    let mut cdc = CdcAcmClass::new(&mut builder, &mut state, 64);
+    let cdc = CdcAcmClass::new(&mut builder, &mut state, 64);
     let mut usb = builder.build();
-    profile::start();
-    join(usb.run(), async {
-        let mut bytes = [0; 64];
-        let mut line = heapless::Vec::<u8, 32>::new();
-        'connect: loop {
-            cdc.wait_connection().await;
-            line.clear();
-            let mut invalid = false;
-            let mut session = Session::default();
-            while let Ok(n) = cdc.read_packet(&mut bytes).await {
-                for &byte in &bytes[..n] {
-                    if byte != b'\n' {
-                        invalid |= line.push(byte).is_err();
-                        continue;
-                    }
-                    let mut reply = heapless::String::<512>::new();
-                    let command = if invalid { &[][..] } else { line.as_slice() };
-                    // CC1IF stays high after the two-second expiry, even if
-                    // the 32-bit counter wraps during a long USB silence.
-                    if TIM5.sr().read().0 & 2 != 0 {
+    let (mut tx, mut rx, lines) = cdc.split_with_control();
+    profile::start(watchdog_reset);
+    join3(
+        usb.run(),
+        async {
+            loop {
+                lines.control_changed().await;
+                profile::connected(lines.dtr());
+            }
+        },
+        async {
+            let mut bytes = [0; 64];
+            let mut line = heapless::Vec::<u8, 128>::new();
+            'connect: loop {
+                rx.wait_connection().await;
+                line.clear();
+                let mut invalid = false;
+                let mut session = Session::default();
+                let mut epoch = profile::epoch();
+                while let Ok(n) = rx.read_packet(&mut bytes).await {
+                    if profile::epoch() != epoch {
+                        // Never splice a USB command or DFU token across clients.
+                        line.clear();
+                        invalid = false;
+                        epoch = profile::epoch();
                         session = Session::default();
                     }
-                    let now = TIM5.cnt().read();
-                    match session.command(command, now, cdc.dtr() && hardware::disabled()) {
-                        Action::Profile => profile::report(&mut reply),
-                        Action::Ready(token) => {
-                            TIM5.ccr(0)
-                                .write_value(now.wrapping_add(xdrive_control::dfu::EXPIRY));
-                            TIM5.sr().write(|w| w.0 = 0);
-                            writeln!(
-                                reply,
-                                "XDRIVE RUST1 GATE_OFF {}",
-                                core::str::from_utf8(&token).unwrap()
-                            )
-                            .unwrap();
-                        }
-                        Action::Reset => {
-                            dfu::reset();
-                            writeln!(reply, "ERR gate").unwrap();
-                        }
-                        Action::Reject => writeln!(reply, "ERR disabled").unwrap(),
+                    if !rx.dtr() {
+                        continue;
                     }
-                    line.clear();
-                    invalid = false;
-                    for chunk in reply.as_bytes().chunks(64) {
-                        if cdc.write_packet(chunk).await.is_err() {
+                    for &byte in &bytes[..n] {
+                        if byte != b'\n' {
+                            invalid |= line.push(byte).is_err();
+                            continue;
+                        }
+                        let mut reply = heapless::String::<512>::new();
+                        let command = if invalid { &[][..] } else { line.as_slice() };
+                        // CC1IF stays high after the two-second expiry, even if
+                        // the 32-bit counter wraps during a long USB silence.
+                        if TIM5.sr().read().0 & 2 != 0 {
+                            session = Session::default();
+                        }
+                        let now = TIM5.cnt().read();
+                        match session.command(command, now, rx.dtr() && profile::off()) {
+                            Action::Profile => profile::report(&mut reply),
+                            Action::Ready(token) => {
+                                TIM5.ccr(0)
+                                    .write_value(now.wrapping_add(xdrive_control::dfu::EXPIRY));
+                                TIM5.sr().write(|w| w.0 = 0);
+                                writeln!(
+                                    reply,
+                                    "XDRIVE RUST1 GATE_OFF {}",
+                                    core::str::from_utf8(&token).unwrap()
+                                )
+                                .unwrap();
+                            }
+                            Action::Reset => {
+                                dfu::reset();
+                                writeln!(reply, "ERR gate").unwrap();
+                            }
+                            Action::Reject => {
+                                let bytes = command.strip_suffix(b"\r").unwrap_or(command);
+                                if bytes == b"READ" && rx.dtr() {
+                                    profile::read(&mut reply);
+                                } else if bytes == b"!" && profile::off() {
+                                    writeln!(reply, "ERR disabled").unwrap();
+                                } else {
+                                    profile::command(bytes);
+                                }
+                            }
+                        }
+                        line.clear();
+                        invalid = false;
+                        if reply.is_empty() {
+                            continue;
+                        }
+                        for chunk in reply.as_bytes().chunks(64) {
+                            if tx.write_packet(chunk).await.is_err() {
+                                continue 'connect;
+                            }
+                        }
+                        if reply.len().is_multiple_of(64) && tx.write_packet(&[]).await.is_err() {
                             continue 'connect;
                         }
                     }
-                    if reply.len().is_multiple_of(64) && cdc.write_packet(&[]).await.is_err() {
-                        continue 'connect;
-                    }
                 }
+                profile::connected(false);
             }
-        }
-    })
+        },
+    )
     .await;
 }

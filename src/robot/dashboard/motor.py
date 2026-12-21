@@ -9,9 +9,9 @@ from dataclasses import asdict, replace
 
 import serial
 
-from robot import xdrive
+from robot import rust_build, xdrive
 from robot.dashboard.motor_trace import TraceReader
-from robot.servo_report import Sample
+from robot.servo_report import RUST, Sample
 from robot.xdrive import require
 
 # Wire units are integers. The MCU enforces these bounds independently.
@@ -54,6 +54,7 @@ VERSIONS = {
     5: SERVO4_BOUNDS,
     6: SERVO6_BOUNDS,
     7: {**SERVO6_BOUNDS, "sustain": (1, 7000)},
+    RUST: {**SERVO6_BOUNDS, "observer": (10, 10), "sustain": (1, 7000)},
 }
 
 
@@ -69,7 +70,7 @@ def settings(values, version=2):
         require(
             type(v) is int and low <= v <= high, f"Outside allowed range for {name}"
         )
-    if version == 7:
+    if version >= 7:
         require(
             values["sustain"] <= values["ma"], "Sustained current exceeds peak limit"
         )
@@ -92,6 +93,8 @@ def settings(values, version=2):
 
 def connect():
     board = xdrive.paired()
+    if (xdrive.USB / board.port / "product").read_text().strip() == rust_build.PRODUCT:
+        board = replace(board, product=rust_build.PRODUCT)
     port = serial.Serial(
         str(board.node(xdrive.CDC)),
         115200,
@@ -105,6 +108,7 @@ def connect():
             "USB changed",
         )
         port.reset_input_buffer()
+        port.rust_bench = board.product == rust_build.PRODUCT
         return port
     except Exception:
         port.close()
@@ -212,8 +216,19 @@ class Motor:
         trace = TraceReader()
         recorder = False
         pending = b""
+        rust = port.rust_bench is True
+        next_read = 0
         try:
             while True:
+                if rust and not pending:
+                    # Polling never grants or renews a lease. Serialize writes
+                    # with commands, but leave STOP free during sleep and read.
+                    time.sleep(max(0, next_read - time.monotonic()))
+                    with self.lock:
+                        if self.port is not port:
+                            return
+                        self._write("READ")
+                    next_read = time.monotonic() + 0.02
                 pending += port.read_until(size=256)
                 now = time.monotonic()
                 with self.lock:
@@ -228,6 +243,8 @@ class Motor:
                     if not pending.endswith(b"\n"):
                         continue
                     line, pending = pending, b""
+                    if rust:
+                        require(line.startswith(b"RUST1 "), "Unexpected Rust reply")
                     if marker and line.strip() == b"TRACE4 READY":
                         recorder = True
                         continue
@@ -248,7 +265,7 @@ class Motor:
                         raise ValueError(
                             "Older servo firmware. Install SERVO3 before connecting."
                         )
-                    if not line.startswith(
+                    if not rust and not line.startswith(
                         (
                             b"SERVO2 ",
                             b"SERVO3 ",
@@ -265,7 +282,7 @@ class Motor:
                         "Servo version changed during session",
                     )
                     if not self.samples:
-                        if not marker:
+                        if not (marker or sample.gate_off):
                             continue
                         require(sample.state in ("idle", "fault"), "Controller is busy")
                     elif sample.state != "fault":
@@ -402,8 +419,10 @@ class Motor:
         self.notice = ""
         # Discard a partial line only while idle. A delayed delimiter in
         # an active run would itself be a firmware command fault.
+        tag = "RUST1" if s.version == RUST else f"SERVO{s.version}"
+        prefix = "" if s.version == RUST else "!\n"
         if action == "test":
-            return f"!\nTEST SERVO{s.version} {s.tick}"
+            return f"{prefix}TEST {tag} {s.tick}"
         require(
             action == "start" and s.checked,
             "Complete the gate-off check",
@@ -411,4 +430,4 @@ class Motor:
         require(23 <= s.bus * 3.3 * 19 / 4095 <= 25, "Expected 24 V supply")
         config = settings(data.get("settings"), s.version)
         self.run = self.echo = s.tick
-        return f"!\nRUN SERVO{s.version} {s.tick} {config}"
+        return f"{prefix}RUN {tag} {s.tick} {config}"

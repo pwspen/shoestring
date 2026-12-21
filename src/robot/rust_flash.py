@@ -1,4 +1,4 @@
-"""Install or update the disabled Rust rehearsal on the isolated, paired XDrive."""
+"""Install or update the Rust bench firmware on the isolated, paired XDrive."""
 
 import argparse
 import fcntl
@@ -25,7 +25,7 @@ def build():
             env={**os.environ, "CARGO_TARGET_DIR": folder},
             check=True,
         )
-        return (Path(folder) / rust_build.TARGET / "release/rehearse.bin").read_bytes()
+        return (Path(folder) / rust_build.TARGET / "release/bench.bin").read_bytes()
 
 
 def send(fd, command):
@@ -45,7 +45,7 @@ def reply(fd, log, command):
         require(block, "USB disconnected")
         log.write(block)
         response.extend(block)
-        require(len(response) <= 512, "Oversized rehearsal response")
+        require(len(response) <= 512, "Oversized Rust response")
         if b"\n" in response:
             line, tail = response.split(b"\n", 1)
             require(not tail, "Unexpected additional response")
@@ -56,7 +56,7 @@ def reply(fd, log, command):
 def profile(fd, log):
     line = reply(fd, log, b"PROFILE")
     require(
-        re.fullmatch(rb"REHEARSE off=1 ticks=[0-9]+(?: [a-z0-9_]+=-?[0-9]+)+", line),
+        re.fullmatch(rb"RUST off=1 ticks=[0-9]+(?: [a-z0-9_]+=-?[0-9]+)+", line),
         "Expected Rust gate-off profile",
     )
     print(line.decode("ascii"), flush=True)
@@ -106,7 +106,7 @@ def verify(board, folder, *, manual):
         fault == status == 0 and 0 < (second - tick) % 2**32 < 20000,
         "Rust booted without healthy sampling. Inspect the USB profile.",
     )
-    print("Rust rehearsal verified, gates off.")
+    print("Rust bench firmware verified, gates off.")
 
 
 def install():

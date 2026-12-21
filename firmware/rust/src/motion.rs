@@ -43,6 +43,7 @@ pub struct Motion {
     progress: i32,
     still: u8,
     derate: bool,
+    flags: u8,
 }
 impl Motion {
     pub fn new(motor: Motor, cfg: Config) -> Result<Self, Fault> {
@@ -95,6 +96,7 @@ impl Motion {
             progress: 0,
             still: 0,
             derate: false,
+            flags: 0,
         })
     }
     pub fn speed(&self) -> f32 {
@@ -113,6 +115,12 @@ impl Motion {
         self.offset = (kp - 1.) * innovation;
         self.speed += DT * a + kv * innovation;
         self.disturbance += ka * innovation;
+    }
+    pub fn ramp(&self) -> f32 {
+        self.ramp
+    }
+    pub fn constraints(&self) -> u8 {
+        self.flags
     }
     pub fn step(&mut self, input: Feedback) -> Result<f32, Fault> {
         let Feedback {
@@ -175,6 +183,8 @@ impl Motion {
                 .min(libm::sqrtf(4. * margin));
         }
         let limited = rail_samples >= 10 && mean_q * r > 0. && mean_q.abs() >= 0.25 * r.abs();
+        self.flags =
+            (u8::from(limited) << 1) | (u8::from(blocked) << 2) | (u8::from(self.derate) << 3);
         let demand = if let Goal::Current(a) = c.goal {
             a
         } else {
@@ -205,6 +215,7 @@ impl Motion {
             let comp = c.gain * cap * if blocked { 0.5 } else { 1. };
             let a = (effort - self.disturbance.clamp(-comp, comp)) / c.gain;
             if a * self.velocity > 0. && self.velocity.abs() >= c.max_speed {
+                self.flags |= 16;
                 0.
             } else if limited && a * r > 0. && a.abs() > r.abs() {
                 r
@@ -215,7 +226,9 @@ impl Motion {
         if !demand.is_finite() {
             return Err(Fault::Request);
         }
-        self.request = demand.clamp(-cap, cap).clamp(r - 0.004, r + 0.004);
+        let capped = demand.clamp(-cap, cap);
+        self.request = capped.clamp(r - 0.004, r + 0.004);
+        self.flags |= u8::from(capped != demand) | (u8::from(self.request != capped) << 5);
         Ok(self.request)
     }
 }

@@ -12,8 +12,7 @@ def raw_image():
     for irq in (18, 28, 67):
         struct.pack_into("<I", raw, 4 * (16 + irq), 0x08000201 + irq * 2)
     return (
-        bytes(raw)
-        + b"XDrive disabled rehearsal\0XDRIVE RUST1 GATE_OFF \0ENTER DFU \0REHEARSE off="
+        bytes(raw) + b"XDrive Rust bench\0XDRIVE RUST1 GATE_OFF \0ENTER DFU \0RUST off="
     )
 
 

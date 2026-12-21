@@ -1,75 +1,107 @@
-# Disabled XDrive rehearsal
+# Rust XDrive bench
 
 Run `mise run firmware-rust-check` from the repository root. The first
 build needs the pinned Rust toolchain, thumbv7em-none-eabihf target
 and locked crates. The build installs the target if missing. The
-result is `firmware/rust/target/thumbv7em-none-eabihf/release/rehearse`,
-a hard-float ELF. The adjacent `rehearse.bin` carries the DFU suffix.
+result is `firmware/rust/target/thumbv7em-none-eabihf/release/bench`,
+a hard-float ELF. The adjacent `bench.bin` carries the DFU suffix.
 The build checks the 48 KiB application boundary, vectors, capability
 markers and checksum without opening USB. The release uses optimization
-level 2 to fit the existing three-sector update region.
+level `s` to fit the existing three-sector update region.
 
 Cargo also links build scripts, procedural macros and tests for the host.
 Both firmware tasks prefer the system `cc`. If it is absent, uv downloads
 and caches Zig 0.15.2 on first use (about 89 MiB on Linux x86-64).
 This requires no system package changes. Rust still links the ARM ELF.
 
+## Commissioning
+
+This image can energize the bridge. It is specific to the paired Mini V1.0,
+GIM8108-8 phase order, 21 pole pairs, negative MT6701 direction and
+4.143551 rad electrical offset. **Leave J4 pin 5 open.** PC12 drives
+MOSI during DRV8301 configuration. Changing a motor, sensor mounting
+or wiring requires revalidating alignment, phase order and current polarity.
+
+Install with [the isolated updater](../../src/robot/xdrive.md#rust-bench-over-usb).
+Keep motor phases disconnected and individually insulated for the first
+checks. On the [motor page](../../src/robot/dashboard/motor.md#rust-bench),
+connect, verify bus and encoder, leave the shaft still for one second,
+then use **Check**. This commands 10,000 cycles of synthetic feedback
+at 60 output rpm with real PWM pins and PB12 held low. Verify the gate,
+complementary PWM, dead time, sampling window and timing under USB load
+on the board. Check for a return to idle with the check passed and no
+latched fault. Do not press Run during this isolated check.
+
+Hardware commissioning is separate. Use the [bench precautions](../../hardware/xdrive.md)
+and inspect any failed checks before reset. Disconnect both USB and 24 V
+before any wiring change. Start with the secured unloaded motor, clear
+of people and fixtures, a fused current-limited supply and cutoff in reach.
+Verify each phase below 8.5 V relative to DC negative before enabling.
+Repeat Check after reboot. Review saved settings. Verify current polarity,
+speed direction, limits, release and cutoff at low energy before adding
+load. Native tests cannot qualify switching, current sensing or deadlines.
+
 ## Signals and scheduling
 
 The F405 uses the Mini's 8 MHz crystal, 168 MHz CPU and 48 MHz USB.
-TIM1 runs center-aligned with ARR 4200. OC4REF triggers ADC1 and ADC2
-at count 3600. The priority 0 ADC interrupt reads B, C and bus, then
-the MT6701 over SPI3. PC12 remains unassigned. All three compare
-preloads are internal. CCER and MOE stay clear, PB12 and the six
-bridge inputs stay low. There is no driver configuration or enable path.
+TIM1 runs center-aligned with ARR 4200. OC4REF triggers paired injected
+ADC1/2 conversions at count 3600. The priority 0 ADC interrupt reads B,
+C and bus, then the MT6701 over SPI3. Only this interrupt can raise
+PB12 or connect complementary PWM with 84 cycles of dead time. The
+independent watchdog resets a stalled sampling path. A watchdog reset
+boots to a fault. Power and software resets never start a run.
 
-For repeatable arithmetic with the power stage off, a synthetic shaft
-turns at 60 output rpm with 8 rotor turns per output revolution. The
-controller sees centered shunts and nominal 24 V. FOC folds each electrical
-angle into ±π/4 and evaluates sine and cosine with single-precision
-polynomials. The general math library uses software double precision
-for those functions on the F405. Hardware ADC and
-encoder readings are separate diagnostics. A priority 2 software
-interrupt on the reserved TIM2 vector consumes each window of 20
-filtered current samples and accumulated rotor counts. It publishes
-the next request atomically. An outstanding window blocks overwrites
-and latches a fault. USB uses priority 6 and the Embassy thread executor.
+A valid run wakes the driver with all six inputs low. Starting at 12 ms,
+13 SPI transfers replace encoder reads to verify reset state, latched
+60 mV overcurrent protection and 80× gain. PD2 monitors driver faults.
+After 20 ms settling, collect 2,048 stationary offset pairs. Both must
+stay within 1,792–2,304 counts and span at most 36 counts. Require means
+of 1,967–2,031 for B and 1,929–1,993 for C. Enter PWM on a zero vector.
 
-## Reading a profile
+The 20 kHz current PI uses measured B and C, reconstructed A and the
+electrical rotor angle. A priority 2 TIM2 interrupt consumes 20 filtered
+q readings and unwrapped rotor displacement per 1 ms window. The mechanical
+observer uses output coordinates at 8:1 and 10 Hz bandwidth. A pending
+window at the next handoff trips the drive. USB runs below both interrupts.
+Late calculations above 43 µs suppress compare writes. Work reaching 46 µs,
+bad phase, ADC overlap, invalid feedback and independent protection trips
+disable the bridge and latch the first fault. Release ramps down at 400 A/s
+and requires a quiet current tail within 30 ms.
 
-The diagnostic CDC interface uses the paired 0483:5740 identity, the
-ST serial derived from the chip UID and product `XDrive disabled rehearsal`.
-Send `PROFILE` followed by LF. CRLF also works. Each response starts
-with `REHEARSE`. The application cannot command motion or write flash.
-Counters and maxima are independent readings since boot.
+## USB protocol
 
-- `off=1` means gate and bridge pins read low with TIM1 outputs disabled.
-  Expect `ticks` and `foc_ticks` to advance by about 20,000 per second
-  and `motion_ticks` by 1,000. ADC and encoder polling can continue after
-  a fault stops control. Fault 19 means the previous motion window was
-  still outstanding when the next one arrived.
-- `b`, `c` and `bus` are raw 12-bit ADC counts. `angle` is the most recent
-  usable MT6701 count, or 4294967295 before the first frame.
-  `bad_frames` includes pin, transfer, CRC and magnetic status errors.
-  `last_bad_tick` gives the ADC tick of the most recent failed read.
-- Divide all `_max` cycle counts by 168 for microseconds. `spi_max` and
-  `foc_max` measure the encoder and current calculation separately.
-  `motion_max` includes preemption. `isr_max` measures the ADC handler
-  through its last probe, excluding exception entry and return.
-- `compute_max` and `total_max` include trigger-to-interrupt latency.
-  A missed phase increments `phase_misses` and `deadline`, suppresses
-  compare writes and contributes only to measurements with known start
-  times. No substitute latency is added.
-- `late` counts valid-phase computations over 43 µs or work reaching
-  46 µs. Computations over 43 µs skip compare writes. `deadline` also
-  counts interval, incomplete conversion and overlap errors.
-- `fault` is zero or the first latched control or startup error
-  (one-based Fault enum in src/lib.rs). `synthetic_ma` and
-  `disturbance_mrad_s2` refer only to the synthetic controller.
+The paired 0483:5740 CDC application accepts LF or CRLF terminated ASCII.
+Only the USB foreground parses commands and formats telemetry. DTR must
+stay asserted. Timestamps are wrapping unsigned 20 kHz device ticks.
+
+- `READ` requests one snapshot. Polling cannot renew motion.
+- `TEST RUST1 tick` requests the gate-off check. Movement cancels setup.
+- `RUN RUST1 tick mode goal ma mrpm mv ms cp ci md qe de travel accel response observer b0 sustain`
+  uses the dashboard integer settings in that order. Modes 0, 1 and 2
+  command q mA, output milli-rpm and relative millidegrees. Voltage is mV,
+  current is mA, acceleration is milli-rpm/s and response is ms. Current P
+  is scaled by 1,000. Gain is output rad/s²/A times 100 and must be positive
+  for motion and zero for torque. Observer must be 10. Zero duration still
+  requires a live lease.
+- `KEEP tick run` must advance the timestamp for that run. Starts and
+  renewals expire at ages above 120 ms. The lease expires at 200 ms
+  including calibration. `STOP` cancels setup or starts supervised release.
+- `PROFILE` gives shutdown state, sampling, FOC and motion counts, timing
+  maxima in 168 MHz cycles and first fault tick. Compute and total maxima
+  restart on each accepted check or run. Motion timing includes preemption.
+
+`READ` replies contain `RUST1` then tick, phase (idle/test/offsets/drive/
+stopping/fault numbered from zero), ready, checked, rotor count, output
+millidegrees, milli-rpm, q/d/request mA, bus ADC count, worst cycles, run
+tick, warnings, d/q mV, q/d warning thresholds, disturbance mrad/s², q
+headroom mV, exposure per mille, constraint flags, ramp milli-rpm, fully
+disabled flag and fault number (zero or one-based Fault enum). Full
+shutdown requires both gate and bridge pins low and timer outputs disabled.
+The shared fixture is `tests/rust1.txt`.
 
 ## Software DFU
 
-Use the [paired USB installer](../../src/robot/xdrive.md#rust-rehearsal-over-usb).
+Use the [paired USB installer](../../src/robot/xdrive.md#rust-bench-over-usb).
 With DTR asserted and gate and bridge outputs low, `DFU?` returns
 `XDRIVE RUST1 GATE_OFF` followed by eight uppercase hex digits.
 The exact next line must be `ENTER DFU` followed by a space and those digits
@@ -105,14 +137,3 @@ Plant tests use a one-tick voltage delay, quantized encoder and noisy
 two-shunt ADC. The provisional motor uses 1 Nm/A at the output and
 0.00008 kg m² rotor inertia. The centered 76 g tube adds about
 0.0015925 kg m², excluding the mount and ties. These are estimates.
-
-## Commissioning boundary
-
-Host tests cannot establish real interrupt margins. Before considering
-powered firmware, verify pin levels, clocking, encoder direction and
-ADC timing on hardware and repeat profiling under sustained USB traffic.
-Require no late, deadline, frame or control errors. The internal compares
-cannot validate external PWM edges, dead time or current sensing under
-switching. A powered implementation also needs a verified gate sequence,
-calibration, hardware fault handling, watchdog, command lease
-and supervised release. The existing SERVO7 tools remain independent.

@@ -7,7 +7,7 @@ function dcInput(sample, idle) {
 	if (sample.state === "idle" && idle != null) bridge = 0;
 	else if (sample.state === "drive" || sample.state === "stopping") {
 		bridge =
-			sample.version >= 4
+			sample.version >= 4 && sample.version !== 8
 				? sample.bridge_ma
 				: (1.5 * (sample.vd_mv * sample.d + sample.vq_mv * sample.q)) /
 					(1000 * volts);
@@ -75,7 +75,7 @@ export function historyPoint(sample, previous, command) {
 	if (!["drive", "stopping"].includes(p.state) && !currentTrip(p)) {
 		p.q = p.target = null;
 	}
-	if (p.version === 7 && p.q != null) {
+	if (p.version >= 7 && p.q != null) {
 		p.measured = p.q;
 		p.prediction = p.predicted_q_ma;
 		p.residual = p.residual_rms_ma;
@@ -91,7 +91,7 @@ export function historyPoint(sample, previous, command) {
 	if (!dt || dt > maxInterval) return p;
 	p.accel = ((p.speed - previous.speed) * degreesPerSecond) / dt;
 	if (p.state !== "drive" || !command) return p;
-	if (p.version === 7) {
+	if (p.version >= 7) {
 		if (command.mode === 1 && previous.state === "drive")
 			p.accelError =
 				((p.reference_mrpm - previous.reference_mrpm) * degreesPerSecond) / dt -
@@ -334,7 +334,7 @@ export function motorChart(chart, review) {
 		show("target", "target");
 		show("error", "error");
 		show("limit", "high");
-		if (series.prediction) {
+		if (series.headroom) {
 			for (const key of [
 				"prediction",
 				"measured",
@@ -342,11 +342,11 @@ export function motorChart(chart, review) {
 				"headroom",
 				"torque",
 			])
-				show(key, key, key === "torque" ? 4 : 0);
+				if (series[key]) show(key, key, key === "torque" ? 4 : 0);
 			el("constraint-label").textContent =
 				sample?.q == null ? "" : constraints(sample.constraints);
 			el("model-note").textContent =
-				sample?.version === 7
+				sample?.version >= 7
 					? [
 							`Excess I²t · ${(sample.exposure_permille / 10).toFixed(1)}%`,
 							responseBlock(sample),
@@ -408,16 +408,22 @@ export function motorChart(chart, review) {
 		time.splice(0, start);
 		displayed = points.slice(start);
 		series = {};
-		const model = rows.at(-1).version === 7;
+		const version = rows.at(-1).version;
 		for (const row of chart.querySelectorAll("[data-model]"))
-			row.hidden = !model;
-		const visible = model ? traces : traces.slice(0, 6);
-		while (plots.length > visible.length) plots.pop().destroy();
+			row.hidden =
+				!(version >= 7) ||
+				(row.hasAttribute("data-prediction") && version !== 7);
+		const visible = traces.filter((_, i) => !panels[i].parentElement.hidden);
+		// Saved runs can switch between controllers with different traces.
+		if (plots.length !== visible.length)
+			for (const plot of plots.splice(0)) plot.destroy();
 		for (const { keys } of visible) {
 			for (const key of keys)
 				series[key] = plotSeries(points, key, averageMs, start);
 		}
-		visible.forEach(({ keys }, i) => {
+		visible.forEach((trace, slot) => {
+			const i = traces.indexOf(trace);
+			const { keys } = trace;
 			const data = [time, ...keys.map((k) => series[k].values)];
 			const primary = keys.at(-1);
 			if (averaged.has(primary)) {
@@ -433,7 +439,7 @@ export function motorChart(chart, review) {
 				}
 			}
 			const size = { width, height: panels[i].clientHeight };
-			const plot = plots[i];
+			const plot = plots[slot];
 			if (!plot) plots.push(create(i, size, data));
 			else {
 				if (plot.width !== width || plot.height !== size.height)

@@ -101,13 +101,14 @@ pub struct Config {
     pub electrical_offset: f32,
 }
 impl Config {
+    pub const PAIRED_OFFSET: f32 = 4.143_551_3;
     pub const SYNTHETIC: Self = Self {
         peak: 0.2,
         volts: Dq { d: 0.48, q: 0.48 },
         kp: 0.55,
         ki: 1150.,
         zero: [2048.; 2],
-        electrical_offset: 4.143_551_3,
+        electrical_offset: Self::PAIRED_OFFSET,
     };
 }
 #[derive(Clone, Copy, Debug)]

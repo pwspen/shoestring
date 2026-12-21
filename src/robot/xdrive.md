@@ -75,7 +75,12 @@ then does it update `~/xdrive-backups/last-servo`. No powered commands or
 automatic retries. Keep power stable and inspect any failure before
 deciding how to recover.
 
-## Rust rehearsal over USB
+## Rust bench over USB
+
+This build can energize the motor. The product is `XDrive Rust bench`.
+Moving from the disabled rehearsal requires hardware DFU once. Subsequent
+updates use USB. Follow the [Rust commissioning checks](../../firmware/rust/rehearsal.md#commissioning)
+before any powered operation.
 
 Use the paired Linux server with a verified full-flash hash in
 `~/xdrive-backups/last-verified`. Close the motor and angle pages and

@@ -209,3 +209,22 @@ test("SERVO7 uses the actual paused ramp and keeps model values separate", () =>
 	assert.match(responseBlock(trip), /-20 mA vs -400 mA.*192\/200/);
 	assert.equal(historyPoint({ ...trip, fault: "I2T" }, prev).q, 120);
 });
+
+test("Rust telemetry uses measured ramp, disturbance gain and voltage margin", () => {
+	const reading = {
+		...sample(2, 150),
+		version: 8,
+		headroom_mv: 438,
+		disturbance_mrad_s2: -1490,
+		reference_mrpm: 200,
+	};
+	const point = historyPoint(
+		reading,
+		{ ...sample(1, 100), reference_mrpm: 100 },
+		{ mode: 1, b0: 14900 },
+	);
+	assert.equal(point.headroom, 438);
+	assert.equal(point.torque, -0.01);
+	assert.ok(Math.abs(point.accelError - 15) < 1e-6);
+	assert.equal(point.prediction, undefined);
+});

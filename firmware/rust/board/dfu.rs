@@ -74,7 +74,7 @@ pub fn resume(scb: &mut SCB) {
 /// No USB acknowledgment is needed. The host waits for the paired ROM identity.
 pub fn reset() {
     cortex_m::interrupt::free(|_| {
-        if !hardware::disabled() {
+        if !crate::profile::off() {
             return;
         }
         TIM1.cr1().modify(|w| w.0 &= !1);
@@ -83,12 +83,16 @@ pub fn reset() {
         ADC2.cr2().write(|w| w.0 = 0);
         SPI3.cr1().write(|w| w.0 = 0);
         GPIOB.bsrr().write(|w| w.0 = 0xf000_0004);
-        if !hardware::disabled() {
+        if !crate::profile::off() {
             return;
         }
         USB_OTG_FS.dctl().modify(|w| w.set_sdis(true));
-        asm::delay(7_000_000);
-        if !hardware::disabled() {
+        // Keep the independent watchdog alive during USB disconnect.
+        for _ in 0..100 {
+            hardware::feed();
+            asm::delay(70_000);
+        }
+        if !crate::profile::off() {
             SCB::sys_reset()
         }
         RCC.csr().modify(|w| w.set_rmvf(true));

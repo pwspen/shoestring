@@ -19,11 +19,11 @@
 <div class="trace axis" style="--line:#bd344c">
 <div><b>q err (mA)</b><strong id="plot-error">—</strong><span class="sigma" id="sigma-error"></span><small class="dash">±<bdi id="plot-limit">—</bdi> tol.</small></div><div class="plot"></div>
 </div>
-<div class="group" data-model hidden><b>Drive diagnostics</b><span class="avg-note" id="constraint-label"></span><small>50 Hz snapshots · model is diagnostic only</small></div>
-<div class="trace" data-model hidden style="--line:#186b85">
+<div class="group" data-model hidden><b>Drive diagnostics</b><span class="avg-note" id="constraint-label"></span><small>50 Hz snapshots</small></div>
+<div class="trace" data-model data-prediction hidden style="--line:#186b85">
 <div><b>Iq (mA)</b><small>Measured</small><strong id="plot-measured">—</strong><small class="dash">Model <bdi id="plot-prediction">—</bdi></small></div><div class="plot"></div>
 </div>
-<div class="trace" data-model hidden style="--line:#994b23">
+<div class="trace" data-model data-prediction hidden style="--line:#994b23">
 <div><b>RMS (mA)</b><small>Model residual</small><strong id="plot-residual">—</strong></div><div class="plot"></div>
 </div>
 <div class="trace" data-model hidden style="--line:#4a55a1">
@@ -33,7 +33,7 @@
 <div><b>τ (N·m)</b><small>Est. disturbance</small><strong id="plot-torque">—</strong></div><div class="plot"></div>
 </div>
 <small data-model hidden id="model-note"></small>
-<small data-model hidden>RMS uses 20 kHz samples since the last report. Torque uses the entered gain and assumes 1 N·m/A. It includes friction and model error. Excess I²t estimates current exposure only.</small>
+<small data-model hidden><span data-model data-prediction hidden>RMS uses 20 kHz samples since the last report.</span> Torque uses the entered gain and assumes 1 N·m/A. It includes friction and model error. Excess I²t estimates current exposure only.</small>
 </div>
 <div class="row" id="inspect"><small id="cursor-time">Hover or drag to inspect</small><button id="freeze" disabled aria-pressed="false">Freeze plot</button></div>
 <small id="chart-key">Filtered values show mean ± one standard deviation. Shading follows the solid line. A uses consecutive velocity samples at 50 Hz. A err estimates commanded minus measured acceleration in velocity mode. q err is target minus measured current. It does not measure external force. Averages can hide peaks. Trip readings stay raw.</small>

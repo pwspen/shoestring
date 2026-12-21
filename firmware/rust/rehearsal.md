@@ -6,6 +6,11 @@ and locked crates. The build installs the target if missing. The
 result is `firmware/rust/target/thumbv7em-none-eabihf/release/rehearse`,
 a hard-float ELF. No command in this project installs it on a controller.
 
+Cargo also links build scripts, procedural macros and tests for the host.
+Both firmware tasks prefer the system `cc`. If it is absent, uv downloads
+and caches Zig 0.15.2 on first use (about 89 MiB on Linux x86-64).
+This requires no system package changes. Rust still links the ARM ELF.
+
 ## Signals and scheduling
 
 The F405 uses the Mini's 8 MHz crystal, 168 MHz CPU and 48 MHz USB.

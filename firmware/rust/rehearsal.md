@@ -27,7 +27,9 @@ Keep motor phases disconnected and individually insulated for the first
 checks. On the [motor page](../../src/robot/dashboard/motor.md#rust-bench),
 connect, verify bus and encoder, leave the shaft still for one second,
 then use **Check**. This commands 10,000 cycles of synthetic feedback
-at 60 output rpm with real PWM pins and PB12 held low. Verify the gate,
+at 60 output rpm with real PWM pins and PB12 held low. Check uses a
+0.1 V d limit and a 9.69 V q limit so the synthetic current loop sweeps
+into asymmetric modulation. Verify the gate,
 complementary PWM, dead time, sampling window and timing under USB load
 on the board. Check for a return to idle with the check passed and no
 latched fault. Do not press Run during this isolated check.
@@ -60,6 +62,26 @@ C and bus, then the MT6701 over SPI3. Only this interrupt can raise
 PB12 or connect complementary PWM with 84 cycles of dead time. The
 independent watchdog resets a stalled sampling path. A watchdog reset
 boots to a fault. Power and software resets never start a run.
+
+### PWM and low-side current sensing
+
+[SimpleFOC 2.4.0](https://github.com/simplefoc/Arduino-FOC/blob/v2.4.0/src/BLDCMotor.cpp#L239-L264)
+uses a common offset to pull the lowest phase to zero when
+`modulation_centered` is false. The Mini keeps centered space-vector PWM
+while it fits, then subtracts just enough from all three phases to keep
+the largest compare at 2879. This preserves line voltages and keeps
+the neutral vector at 50%. The timer itself stays center-aligned.
+
+The upper guard at 2880 leaves 720 ticks before the ADC trigger, including
+84 ticks of dead time. The lower guard at 168 keeps at least 2 µs of
+commanded high time per cycle, nominally 1.5 µs after dead time. Verify
+these pulses and current settling on the board before using the wider
+range. With one tick reserved at each edge the available span is 2710.
+The worst phase spread is √3 times the d/q magnitude. Scale the configured
+d/q limits together to fit that spread at the measured bus voltage.
+Reject invalid compares instead of clipping individual phases.
+
+### Startup and control
 
 A valid run wakes the driver with all six inputs low. Starting at 12 ms,
 13 SPI transfers replace encoder reads to verify reset state, latched

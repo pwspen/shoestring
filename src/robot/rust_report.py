@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from robot.xdrive import require
 
+MAX_AXIS_MV = 9690
 STATES = ("idle", "test", "offsets", "drive", "stopping", "fault")
 
 RUST_FAULTS = (
@@ -86,7 +87,7 @@ class Sample:
             and (state == 5) == (code != 0)
             and off == int(state in (0, 5))
             and (not base[0] or state == 0)
-            and 0 <= headroom <= 5560
+            and 0 <= headroom <= MAX_AXIS_MV
             and 0 <= exposure <= 1050
             and 0 <= flags < 64
             and abs(ramp) <= 60000,

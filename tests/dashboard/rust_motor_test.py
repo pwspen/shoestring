@@ -107,6 +107,17 @@ class RustMotorTest(unittest.TestCase):
             packet = settings(dict(RUN, cp=cp, ci=ci))
             self.assertEqual(packet.split()[6:8], [str(cp), str(ci)])
 
+    def test_asymmetric_pwm_wire_limits(self):
+        packet = settings(dict(RUN, mv=9690, md=9690))
+        self.assertEqual(packet.split()[4:9:4], ["9690", "9690"])
+        for axis in ("mv", "md"):
+            with self.assertRaises(ValueError):
+                settings(RUN | {axis: 9691})
+        report = DRIVE.replace(b" 438 ", b" 8900 ")
+        self.assertEqual(Sample.parse(report).headroom_mv, 8900)
+        with self.assertRaises(ValueError):
+            Sample.parse(DRIVE.replace(b" 438 ", b" 9691 "))
+
     def test_invalid_settings_and_inconsistent_gate_or_fault(self):
         for key, value in [
             ("observer", 20),

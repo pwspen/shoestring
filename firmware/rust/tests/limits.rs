@@ -88,6 +88,71 @@ fn current_gain_bounds_and_voltage_saturation() {
 }
 
 #[test]
+fn asymmetric_pwm_preserves_line_voltages_and_sampling_window() {
+    use std::f32::consts::TAU;
+    for bus in [21., 24., 26.] {
+        let tick = bus / 4200.;
+        let radius = 2710. * tick / 3_f32.sqrt();
+        for count in 0..16384 {
+            let rot = Rotation::new(TAU * count as f32 / 16384.);
+            for fraction in [0., 0.5, 1558. / 2710., 0.8, 1.] {
+                let v = Dq {
+                    d: -0.6 * radius * fraction,
+                    q: 0.8 * radius * fraction,
+                };
+                let phases = rot.phases(v);
+                let duty = rot.modulate(v, bus).unwrap();
+                let low = *duty.iter().min().unwrap();
+                let high = *duty.iter().max().unwrap();
+                assert!(low >= 169 && u32::from(high) + 720 <= timing::TRIGGER);
+                if fraction <= 1558. / 2710. {
+                    assert!((low + high).abs_diff(4200) <= 1);
+                } else {
+                    assert_eq!(high, 2879);
+                }
+                for (i, j) in [(0, 1), (1, 2), (2, 0)] {
+                    let line = (f32::from(duty[i]) - f32::from(duty[j])) * tick;
+                    assert!((line - (phases[i] - phases[j])).abs() <= tick * 1.001);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn saturated_pi_tracks_bus_and_recovers_applied_voltage() {
+    for d in [0.1, 9.69] {
+        let mut foc = Foc::new(
+            Motor::BENCH,
+            Config {
+                volts: Dq { d, q: 9.69 },
+                kp: 100.,
+                ki: 0.,
+                ..Config::SYNTHETIC
+            },
+        )
+        .unwrap();
+        for bus in 1372..=1698 {
+            let volts = f32::from(bus) * 3.3 * 19. / 4095.;
+            let limit = volts * 2710. / (4200. * 3_f32.sqrt()) * 9.69 / d.hypot(9.69);
+            for sign in [-1., 1.] {
+                let sample = Sample {
+                    b: 2048,
+                    c: 2048,
+                    rotor: bus * 9,
+                    bus,
+                };
+                let out = foc.step(sample, sign * 0.2).unwrap();
+                assert_eq!(out.q_margin, 0.);
+                assert!((out.voltage.q - sign * limit).abs() < 0.00001);
+                assert!((out.applied.q - out.voltage.q).abs() < volts / 4200.);
+                assert!(out.applied.d.abs() < volts / 4200.);
+            }
+        }
+    }
+}
+
+#[test]
 fn hard_limits_precede_output() {
     let mut foc = Foc::new(Motor::BENCH, Config::SYNTHETIC).unwrap();
     let input = Sample {
@@ -112,8 +177,14 @@ fn hard_limits_precede_output() {
     let out = foc.step(input, 0.).unwrap();
     let mut w = Window::new(0).unwrap();
     assert!(matches!(w.sample(13, &out, 0.), Err(Fault::Encoder)));
+    for bus in [0., -24., f32::NAN, f32::INFINITY] {
+        assert_eq!(
+            Rotation::new(0.).modulate(Dq::default(), bus),
+            Err(Fault::Pwm)
+        );
+    }
     assert_eq!(
-        Rotation::new(0.).modulate(Dq { d: 8., q: 0. }, 24.),
+        Rotation::new(0.).modulate(Dq { d: 11., q: 0. }, 24.),
         Err(Fault::Pwm)
     );
     let mut high = Foc::new(

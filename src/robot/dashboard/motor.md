@@ -128,9 +128,12 @@ selected current limit. The 350 W, 24 V supply provides about 14.6 A
 DC at rated power. This does not establish a safe continuous phase
 current or guarantee protection against current peaks.
 
-Both voltage axes share a budget of about 5.14 V at 24 V, based on
-the measured bus and available
-PWM time. Setting both to 100% gives about 3.63 V per axis after scaling.
+Both voltage axes share a budget of about 8.94 V at 24 V with
+[asymmetric PWM](../../../firmware/rust/rehearsal.md#pwm-and-low-side-current-sensing).
+Setting both to 100% gives about 6.32 V per axis after scaling.
+The 9.69 V input ceiling covers the highest allowed bus voltage.
+Update firmware and dashboard together. Review saved limits before Run.
+Previously scaled entries can now apply more voltage at the same settings.
 Voltage percentages follow the bus while idle. Direct entries in volts
 stay fixed. Holding Run sends the resulting mV and mA once, and the firmware
 continues to enforce the combined budget as the bus changes.

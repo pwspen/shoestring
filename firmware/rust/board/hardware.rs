@@ -9,7 +9,7 @@ use embassy_stm32::{
 };
 use xdrive_control::{
     Fault,
-    current::TOP,
+    current::{DEAD_TICKS, TOP},
     timing::{MHZ, TRIGGER},
 };
 
@@ -300,7 +300,7 @@ pub fn enable_gate() {
     GPIOB.bsrr().write(|w| w.0 = 4096);
     cortex_m::asm::dsb();
 }
-const MOE_DEAD: u32 = 0x8000 | 84;
+const MOE_DEAD: u32 = 0x8000 | DEAD_TICKS as u32;
 pub fn enable_pwm() {
     // CCR1..3 have been zero throughout idle/calibration. Route all
     // phases on the common low vector, then latch neutral at the apex.

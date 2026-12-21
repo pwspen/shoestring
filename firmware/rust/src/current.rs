@@ -3,8 +3,16 @@ use crate::{DT, Fault, RAD_PER_COUNT, model::Motor};
 use core::f32::consts::{FRAC_2_PI, FRAC_PI_2, TAU};
 
 pub const TOP: u16 = 4200;
-const MID: f32 = 2100.;
-const SPAN: f32 = 780.;
+const MID: f32 = TOP as f32 / 2.;
+pub const DEAD_TICKS: u16 = 84;
+// Center-aligned high pulses last 2 * CCR ticks before dead time. Keep
+// at least 2 us commanded and the existing 720 ticks to the ADC trigger.
+const MIN_COMPARE: u16 = 2 * DEAD_TICKS;
+const MAX_COMPARE: u16 = 2880;
+const USABLE_SPAN: f32 = (MAX_COMPARE - MIN_COMPARE - 2) as f32;
+// 26 V * USABLE_SPAN / (TOP * sqrt(3)), rounded up to 10 mV.
+pub const MAX_AXIS_MV: i32 = 9690;
+pub(crate) const MAX_AXIS_V: f32 = MAX_AXIS_MV as f32 / 1000.;
 const V_PER_COUNT: f32 = 3.3 * 19. / 4095.;
 const A_PER_COUNT: f32 = 3.3 / (4095. * 0.04);
 
@@ -64,15 +72,24 @@ impl Rotation {
         ]
     }
     pub fn modulate(self, v: Dq, bus: f32) -> Result<[u16; 3], Fault> {
+        if !bus.is_finite() || bus <= 0. {
+            return Err(Fault::Pwm);
+        }
         let [a, b, c] = self.phases(v);
-        let center = (a.max(b).max(c) + a.min(b).min(c)) * 0.5;
+        let high = a.max(b).max(c);
+        let gain = f32::from(TOP) / bus;
+        // Centered SVPWM until the highest phase reaches the sampling
+        // ceiling. Then move all three down together, preserving line
+        // voltages. Leave one count at each end for rounding.
+        let half_span = (high - a.min(b).min(c)) * 0.5 * gain;
+        let peak = (MID + half_span).min(f32::from(MAX_COMPARE - 1));
         let mut result = [0; 3];
         for (slot, u) in result.iter_mut().zip([a, b, c]) {
-            let ticks = (u - center) * f32::from(TOP) / bus;
-            if !ticks.is_finite() || ticks.abs() >= SPAN {
+            let ticks = peak - (high - u) * gain;
+            if !(f32::from(MIN_COMPARE)..=f32::from(MAX_COMPARE)).contains(&ticks) {
                 return Err(Fault::Pwm);
             }
-            *slot = (MID + ticks + 0.5) as u16;
+            *slot = (ticks + 0.5) as u16;
         }
         Ok(result)
     }
@@ -148,14 +165,15 @@ impl Prepared {
         if !(0.05..=7.).contains(&cfg.peak)
             || !(0.01..=100.).contains(&cfg.kp)
             || !(0.0..=10_000.).contains(&cfg.ki)
-            || ![d, q].iter().all(|x| (0.1..=5.56).contains(x))
+            || ![d, q].iter().all(|x| (0.1..=MAX_AXIS_V).contains(x))
             || !cfg.electrical_offset.is_finite()
         {
             return Err(Fault::Config);
         }
         // Reduce once per configuration, never in the sample loop.
         cfg.electrical_offset %= TAU;
-        let scale = (SPAN - 1.) * 1.1547005 / (f32::from(TOP) * libm::sqrtf(d * d + q * q));
+        // Worst-case phase spread over one electrical turn is sqrt(3) * |v|.
+        let scale = USABLE_SPAN / (f32::from(TOP) * libm::sqrtf(3. * (d * d + q * q)));
         Ok(Self {
             pairs: motor.pairs,
             cfg,

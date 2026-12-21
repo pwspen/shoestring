@@ -10,7 +10,7 @@ from dataclasses import asdict, replace
 import serial
 
 from robot import rust_build, xdrive
-from robot.rust_report import Sample
+from robot.rust_report import MAX_AXIS_MV, Sample
 from robot.xdrive import require
 
 # Wire units are integers. The MCU enforces these bounds independently.
@@ -19,11 +19,11 @@ BOUNDS = {
     "goal": (-359999, 359999),
     "ma": (50, 7000),
     "mrpm": (100, 60000),
-    "mv": (100, 5560),
+    "mv": (100, MAX_AXIS_MV),
     "ms": (0, 3600000),
     "cp": (10, 100000),
     "ci": (0, 10000),
-    "md": (100, 5560),
+    "md": (100, MAX_AXIS_MV),
     "qe": (1, 250),
     "de": (1, 250),
     "travel": (100, 360000),

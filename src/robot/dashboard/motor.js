@@ -249,8 +249,8 @@ function voltageBudget(idle) {
 		return;
 	}
 	const volts = (last.bus * 3.3 * 19) / 4095;
-	// Reserve one timer count for rounding.
-	const radius = (volts * 779 * 2) / (4200 * Math.sqrt(3));
+	// Match the firmware compare window, reserving one tick at each end.
+	const radius = (volts * (2880 - 168 - 2)) / (4200 * Math.sqrt(3));
 	const cap = +el("mv").max;
 	const full = Math.min(cap, radius);
 	if (idle) {

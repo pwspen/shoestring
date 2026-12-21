@@ -81,8 +81,8 @@ fn settings(v: [i32; 17]) -> Result<Settings, Fault> {
         || !(100..=60000).contains(&accel)
         || !(50..=7000).contains(&peak)
         || !(1..=peak).contains(&sustained)
-        || !(100..=5560).contains(&q)
-        || !(100..=5560).contains(&d)
+        || !(100..=current::MAX_AXIS_MV).contains(&q)
+        || !(100..=current::MAX_AXIS_MV).contains(&d)
         || !(10..=100_000).contains(&kp)
         || !(0..=10_000).contains(&ki)
     {
@@ -144,7 +144,17 @@ impl Settings {
 
     fn check() -> Result<Self, Fault> {
         Ok(Self {
-            foc: current::Prepared::new(Motor::BENCH, current::Config::SYNTHETIC)?,
+            // Exercise the shifted PWM range on the pins with EN_GATE low.
+            foc: current::Prepared::new(
+                Motor::BENCH,
+                current::Config {
+                    volts: current::Dq {
+                        d: 0.1,
+                        q: current::MAX_AXIS_V,
+                    },
+                    ..current::Config::SYNTHETIC
+                },
+            )?,
             motion: Self::CHECK_MOTION,
             duration: 0,
             warnings: [160, 180],

@@ -38,12 +38,16 @@ fn checked() -> Bench {
     let mut control = None;
     let mut q = 0.;
     let mut windows = 0;
+    let mut lowest = [u16::MAX; 3];
     for k in 1..=10000 {
         assert_eq!(b.report.phase, Phase::Test);
         assert!(!b.report.phase.gate());
         b.saw_high = true;
         if let Some(update) = b.step(20001 + k, SAMPLE, None, q).unwrap() {
-            assert!(update.duty.iter().all(|d| (1320..=2880).contains(d)));
+            assert!(update.duty.iter().all(|d| (169..=2879).contains(d)));
+            for (low, count) in lowest.iter_mut().zip(update.duty) {
+                *low = (*low).min(count);
+            }
             if let Some((w, config)) = update.window {
                 if let Some(c) = config {
                     control = Some(Motion::new(Motor::BENCH, c).unwrap());
@@ -54,6 +58,7 @@ fn checked() -> Bench {
         }
     }
     assert_eq!(windows, 499);
+    assert_eq!(lowest, [169; 3]);
     assert_eq!(b.report.phase, Phase::Idle);
     assert!(b.report.checked);
     wait(&mut b);
@@ -258,6 +263,8 @@ fn lease_expiry_replay_and_independent_trips() {
 #[test]
 fn strict_protocol_and_report() {
     for s in [
+        RUN.replace("480 0", "9691 0"),
+        RUN.replace("480 160", "9691 160"),
         RUN.replace("550 1150", "9 0"),
         RUN.replace("550 1150", "100001 0"),
         RUN.replace("550 1150", "10 -1"),
@@ -275,6 +282,7 @@ fn strict_protocol_and_report() {
     }
     for s in [
         RUN.to_string(),
+        RUN.replace("480", "9690"),
         RUN.replace("550 1150", "10 0"),
         RUN.replace("550 1150", "100000 10000"),
         RUN.replace("1 250", "2 -1000"),

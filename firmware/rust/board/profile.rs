@@ -15,12 +15,12 @@ use embassy_stm32::{
 };
 use xdrive_control::{
     Fault,
-    bench::{Bench, Phase, Report},
+    bench::{Bench, PROBE_LEN, Phase, Report},
     command::{Command, parse},
     current::Sample,
     encoder::Startup,
     model::Motor,
-    motion::{Config, Feedback, Motion},
+    motion::{Config, Feedback, Motion, Target},
     telemetry::Frame,
     timing,
 };
@@ -36,7 +36,26 @@ static TICKS: AtomicU32 = AtomicU32::new(0);
 static FAULT: AtomicU32 = AtomicU32::new(0);
 static REQUESTED: AtomicBool = AtomicBool::new(false);
 static SNAPSHOT: Slot<Frame> = Slot::new();
-static WINDOW: Slot<(Feedback, Option<Config>)> = Slot::new();
+type Window = (Feedback, Option<Config>, Option<Target>);
+static WINDOW: Slot<Window> = Slot::new();
+static TRACE: [AtomicU32; PROBE_LEN as usize] = [const { AtomicU32::new(0) }; PROBE_LEN as usize];
+static RECORDED: AtomicU32 = AtomicU32::new(0);
+
+pub fn trace(index: &[u8], reply: &mut impl Write) {
+    let block = core::str::from_utf8(index)
+        .ok()
+        .and_then(|s| s.parse::<usize>().ok());
+    if let Some(chunk) = block.and_then(|i| TRACE.as_chunks::<32>().0.get(i))
+        && off()
+        && FAULT.load(Relaxed) == 0
+        && RECORDED.load(Acquire) == PROBE_LEN
+    {
+        for x in chunk {
+            write!(reply, "{} ", x.load(Relaxed)).unwrap();
+        }
+    }
+    writeln!(reply).unwrap();
+}
 static BUSY: AtomicBool = AtomicBool::new(false);
 static REQUEST: AtomicU32 = AtomicU32::new(0);
 static DISTURBANCE: AtomicU32 = AtomicU32::new(0);
@@ -154,7 +173,7 @@ pub fn start(watchdog_reset: bool) {
 fn TIM2() {
     static mut CONTROL: Option<Motion> = None;
     let start = DWT::cycle_count();
-    let Some((input, cfg)) = WINDOW.take() else {
+    let Some((input, cfg, target)) = WINDOW.take() else {
         return;
     };
     let result = (|| {
@@ -162,6 +181,9 @@ fn TIM2() {
             *CONTROL = Some(Motion::new(Motor::BENCH, c)?);
         }
         let control = CONTROL.as_mut().ok_or(Fault::Config)?;
+        if let Some(t) = target {
+            control.set_target(t)?;
+        }
         let q = control.step(input)?;
         DISTURBANCE.store((control.disturbance() * 1000.) as i32 as u32, Relaxed);
         RAMP.store(
@@ -248,6 +270,7 @@ fn cycle(
                 return Err(Fault::Gate);
             }
             OFF.store(false, Release);
+            RECORDED.store(0, Release);
             REQUEST.store(0, Release);
             DISTURBANCE.store(0, Relaxed);
             RAMP.store(0, Relaxed);
@@ -262,9 +285,13 @@ fn cycle(
     check_compute(start, delay)?;
     if let Some(update) = update {
         hardware::compare(update.duty);
+        if let Some((idx, word)) = update.trace {
+            TRACE[idx as usize].store(word, Relaxed);
+            RECORDED.store(idx + 1, Release);
+        }
         FOC_TICKS.fetch_add(1, Relaxed);
         if let Some(window) = update.window {
-            if BUSY.swap(true, Acquire) || !WINDOW.send(window) {
+            if BUSY.swap(true, Acquire) || !WINDOW.send((window.0, window.1, update.target)) {
                 return Err(Fault::Stale);
             }
             interrupt::TIM2.pend();

@@ -6,6 +6,7 @@ import tempfile
 import unittest
 import urllib.error
 import urllib.request
+from dataclasses import asdict
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -15,6 +16,8 @@ from robot.dashboard.dashboard import Dashboard
 from robot.dashboard.live import Live
 from robot.dashboard.page import Page
 from robot.depth import a010
+from tests.dashboard.gravity_test import turns
+from tests.dashboard.motor_fit_test import motion, probe
 from tests.dashboard.motor_test import CONFIG, OFFSETS, REPORT
 from tests.depth.a010_test import FakeSerial, frame
 
@@ -136,6 +139,39 @@ class PageTest(unittest.TestCase):
                 timed = dict(values, velocity_mrpm=5500, ms=duration)
                 self.assertEqual(save(timed), {"saved": True})
                 self.assertEqual(json.loads(self.get("motor/settings")), timed)
+            usb.assert_not_called()
+
+    def test_motor_fit_reads_saved_runs_without_usb(self):
+        runs = {
+            "probe": {
+                "settings": {"mode": 4},
+                "trace": probe(),
+                "samples": [],
+                "outcome": "Idle",
+            },
+            "forward": motion(1),
+            "reverse": motion(-1),
+            "sweep": {
+                "settings": {"mode": 1, "goal": 10000},
+                "samples": [asdict(s) for s in turns()],
+                "outcome": "Idle",
+            },
+        }
+        with (
+            patch.object(
+                self.page.runs, "read", side_effect=lambda k: {"runs": [runs[k]]}
+            ),
+            patch.object(self.page.motor, "request") as usb,
+        ):
+            up = json.loads(self.get("motor/fit?id=sweep&gravity=1"))
+            self.assertAlmostEqual(up["Up from start · °"], 28, delta=2)
+            fit = json.loads(self.get("motor/fit?id=probe"))
+            self.assertAlmostEqual(fit["R effective · Ω"], 0.35, delta=0.02)
+            fit = json.loads(self.get("motor/fit?id=forward&id=reverse"))
+            self.assertAlmostEqual(fit["Acceleration · rad/s²/A"], 143, delta=2)
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.get("motor/fit?id=forward&id=forward")
+            self.assertEqual(caught.exception.code, 400)
             usb.assert_not_called()
 
     def test_motor_page_uses_a_momentary_control(self):

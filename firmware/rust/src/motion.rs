@@ -7,6 +7,19 @@ pub enum Goal {
     Current(f32),
     Velocity(f32),
     Position { target: f32, travel: f32 },
+    Impedance { travel: f32 },
+    Probe,
+}
+
+/// Output radians, rad/s, A/rad, A·s/rad and A. Caller converts torque
+/// units with its own measured or explicitly assumed torque constant.
+#[derive(Clone, Copy, Default)]
+pub struct Target {
+    pub angle: f32,
+    pub velocity: f32,
+    pub stiffness: f32,
+    pub damping: f32,
+    pub feed: f32,
 }
 #[derive(Clone, Copy)]
 pub struct Config {
@@ -18,7 +31,7 @@ pub struct Config {
     pub acceleration: f32,
     pub response_ms: u16,
     pub observer_hz: u16,
-    /// Explicit output rad/s² per amp. Zero only in torque mode.
+    /// Explicit output rad/s² per amp. Zero for direct current, impedance and the probe.
     pub gain: f32,
 }
 #[derive(Default, Clone, Copy)]
@@ -43,6 +56,7 @@ pub struct Motion {
     ramp: f32,
     derate: bool,
     flags: u8,
+    target: Target,
 }
 impl Motion {
     // The speed filter follows a constant acceleration seven samples behind.
@@ -56,6 +70,8 @@ impl Motion {
         let rpm = TAU / 60.;
         let speed_mode = matches!(cfg.goal, Goal::Velocity(_));
         let valid = match cfg.goal {
+            Goal::Probe => b == 0.,
+            Goal::Impedance { travel } => b == 0. && (TAU / 3600.0..=TAU).contains(&travel),
             Goal::Current(a) => b == 0. && a.abs() <= cfg.peak,
             Goal::Velocity(v) => v.abs() <= max,
             Goal::Position { target, travel } => {
@@ -69,7 +85,7 @@ impl Motion {
             || !(0.1 * rpm..=TAU).contains(&cfg.acceleration)
             || !(100..=2000).contains(&cfg.response_ms)
             || !(2..=50).contains(&cfg.observer_hz)
-            || (!matches!(cfg.goal, Goal::Current(_))
+            || (matches!(cfg.goal, Goal::Velocity(_) | Goal::Position { .. })
                 && (!(0.1..=1000.).contains(&b)
                     || u32::from(cfg.response_ms) * u32::from(cfg.observer_hz)
                         < if speed_mode { 1246 } else { 1858 }))
@@ -98,7 +114,23 @@ impl Motion {
             ramp: 0.,
             derate: false,
             flags: 0,
+            target: Target::default(),
         })
+    }
+    pub fn set_target(&mut self, t: Target) -> Result<(), Fault> {
+        let Goal::Impedance { travel } = self.cfg.goal else {
+            return Err(Fault::Command);
+        };
+        if !(t.angle.abs() < travel
+            && t.velocity.abs() <= self.cfg.max_speed
+            && t.feed.abs() <= self.cfg.peak
+            && (0.0..=20.).contains(&t.stiffness)
+            && (0.0..=2.).contains(&t.damping))
+        {
+            return Err(Fault::Command);
+        }
+        self.target = t;
+        Ok(())
     }
     pub fn speed(&self) -> f32 {
         self.speed
@@ -154,6 +186,20 @@ impl Motion {
         let Feedback { counts, mean_q, .. } = input;
         let r = self.request;
         let effort = match c.goal {
+            Goal::Probe => return Err(Fault::Command),
+            Goal::Impedance { travel } => {
+                self.position = self.position.checked_add(counts).ok_or(Fault::Travel)?;
+                let angle = self.position as f32 * self.radians;
+                if angle.abs() >= travel {
+                    return Err(Fault::Travel);
+                }
+                let t = self.target;
+                // Let external loads displace the virtual spring. No disturbance cancellation.
+                let amps = t.feed
+                    + t.stiffness * (t.angle - angle)
+                    + t.damping * (t.velocity - self.velocity);
+                return Ok((amps, Self::SLEW));
+            }
             Goal::Current(a) => return Ok((a, Self::SLEW)),
             Goal::Velocity(v) => {
                 self.observe(step, mean_q);
@@ -229,7 +275,8 @@ impl Motion {
         let speed = step / DT;
         self.velocity += (speed - self.velocity) * Self::SPEED_WEIGHT;
         if self.velocity.abs() > 63. * TAU / 60.
-            || (matches!(c.goal, Goal::Current(_)) && self.velocity.abs() > c.max_speed)
+            || (matches!(c.goal, Goal::Current(_) | Goal::Impedance { .. })
+                && self.velocity.abs() > c.max_speed)
         {
             return Err(Fault::Speed);
         }

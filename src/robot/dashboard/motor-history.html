@@ -27,7 +27,8 @@ nav small{font-weight:500}
 #sample{font-variant-numeric:tabular-nums;font-size:13px;margin:8px 0;color:#38536b}
 details{margin:12px 0}
 summary{font-weight:600}
-#settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px}
+#fit-output dd{color:var(--green);font-size:16px;font-weight:650;margin-top:4px}#fit-guide,#fit-status{font-size:13px;color:var(--muted);line-height:1.4;margin:10px 0}
+#settings,#fit-output{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px}
 dt{font-size:12px;color:var(--muted)}dd{margin:0;font-variant-numeric:tabular-nums}
 #chart{--row:76px}
 #power,#freeze{display:none}
@@ -48,6 +49,11 @@ dt{font-size:12px;color:var(--muted)}dd{margin:0;font-variant-numeric:tabular-nu
 <div class="row" id="overview"><strong id="outcome"></strong><small id="counts"></small></div>
 <p id="stop-info"></p>
 <p class="issue" id="gaps"></p>
+<details open><summary>Installed motor estimates</summary>
+<p id="fit-guide"></p>
+<div class="row"><button id="include">Include run</button><button id="fit">Fit motion</button><button id="fit-gravity" hidden>Fit gravity</button><button id="clear">Clear</button><a id="raw" hidden>20 kHz CSV</a></div>
+<p id="fit-status" role="status"></p><dl id="fit-output"></dl>
+</details>
 <details><summary>Run settings</summary><dl id="settings"></dl></details>
 <div id="review">
 <div class="row plot-tools">

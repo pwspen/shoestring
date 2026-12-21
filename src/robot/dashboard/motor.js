@@ -33,6 +33,8 @@ const idleDraw = el("idle-ma");
 const meterRow = idleDraw.closest("label");
 meterRow.className = "control";
 el("meter").querySelector("h3").after(meterRow);
+let gravityMode = null;
+let gravity = null;
 let loading = true;
 let mode = 1,
 	token = "",
@@ -61,6 +63,48 @@ function message(text, error = false) {
 	el("notice").textContent = text;
 	el("notice").className = error ? "error" : "";
 }
+function verticalReady() {
+	if (gravityMode === "sweep") {
+		const rpm = Math.abs(el("target").valueAsNumber);
+		return rpm >= 2 && rpm <= 15;
+	}
+	if (gravityMode === "up") {
+		return (
+			gravity?.run === last?.run &&
+			Number.isFinite(gravity?.move) &&
+			Math.abs(gravity.move) < el("travel").valueAsNumber * 1000
+		);
+	}
+	return true;
+}
+function gravityInfo(idle) {
+	const g = gravity;
+	const available = idle && Number.isFinite(g?.move) && g.run === last.run;
+	el("point-up").disabled = !available;
+	const info = el("gravity-info");
+	info.hidden = !gravityMode && !available;
+	if (info.hidden) return;
+	let text = "";
+	if (g?.error) text = g.error;
+	else if (available) {
+		text = `Heavy end up at ${(g.up / 1000).toFixed(2)}° from sweep start · move ${(g.move / 1000).toFixed(2)}°. Iq ±${g.iq_ma} mA · LADRC ±${g.adrc} rad/s² at ${g.adrc_up}° · ${g.turns} turns, max deviation ${g.spread}°.`;
+		text +=
+			gravityMode === "up"
+				? verticalReady()
+					? " Review speed and travel. Release removes holding torque."
+					: " Move exceeds the travel stop. Review clearance and limits."
+				: " Select Point up for a separate move.";
+	} else if (gravityMode === "up") {
+		text = idle
+			? "No current reference. Run a new gravity sweep."
+			: "Position control · release removes holding torque.";
+	} else if (gravityMode === "sweep") {
+		text = idle
+			? "Vertical plane only. Clear the full circle. Select ±2–15 rpm. Hold for three steady turns. Release stops early."
+			: `Steady turns · ${g?.progress ?? 0} / 3. Keep clear through coast-down.`;
+	}
+	if (info.textContent !== text) info.textContent = text;
+}
 function update() {
 	const state = last?.state;
 	const held = heldBy !== null;
@@ -76,7 +120,11 @@ function update() {
 				? "good"
 				: "hot";
 	el("connect").textContent = token ? "Disconnect" : "Connect server USB";
+	gravityInfo(idle);
 	el("config").disabled = loading || (!!token && !idle);
+	el("spring").disabled = loading || mode !== 3 || (!!token && !idle && !held);
+	for (const input of el("spring").querySelectorAll("input[type=number]"))
+		input.disabled = held;
 	el("test").disabled = !(idle && last.ready);
 	el("test").textContent = last?.checked ? "Recheck" : "Check";
 	el("test").title = `${el("test").textContent} with gates off`;
@@ -84,7 +132,13 @@ function update() {
 	hold.disabled =
 		!held && !(idle && last.checked && last.ready && motionReady());
 	hold.toggleAttribute("data-held", held);
-	el("hold-label").textContent = held ? "Release to stop" : "Hold to run";
+	el("hold-label").textContent = held
+		? "Release to stop"
+		: gravityMode === "sweep"
+			? "Hold to sweep"
+			: gravityMode === "up"
+				? "Hold for up"
+				: "Hold to run";
 	el("stop").disabled = !token || state === "fault";
 	const physical = state === "drive" || state === "stopping";
 	el("envelope").hidden = !last;
@@ -95,7 +149,7 @@ function update() {
 				? `   ·   q headroom ${last.headroom_mv} mV   ·   ${constraints(last.constraints)}`
 				: "");
 	}
-	el("disturbance").hidden = state !== "drive" || !mode;
+	el("disturbance").hidden = state !== "drive" || !mode || mode >= 3;
 	if (!el("disturbance").hidden)
 		el("disturbance").textContent =
 			`Estimated disturbance · ${(last.disturbance_mrad_s2 / 1000).toFixed(3)} rad/s² at output`;
@@ -193,7 +247,7 @@ document.addEventListener("click", (event) => {
 	const link = event.target.closest("a[href^='#']");
 	if (!link) return;
 	const target = el(link.hash.slice(1));
-	if (target === el("travel") && mode !== 2) {
+	if (target === el("travel") && mode !== 2 && mode !== 3) {
 		event.preventDefault();
 		modes[2].scrollIntoView({ block: "center" });
 		modes[2].focus();
@@ -295,7 +349,41 @@ function voltageBudget(idle) {
 			`Effective after scaling · q ${effective("mv")} / d ${effective("md")} V`;
 	}
 }
+function liveTarget() {
+	const value = (id) => el(id).valueAsNumber;
+	return Object.fromEntries(
+		["angle", "velocity", "stiffness", "damping", "feed"].map((id) => [
+			id,
+			Math.round(value(id) * (id === "feed" ? 1 : 1000)),
+		]),
+	);
+}
+function liveLimits() {
+	const range = {
+		angle: Math.max(0.01, +el("travel").value - 0.01),
+		feed: +el("ma").value,
+		velocity: +el("mrpm").value,
+	};
+	for (const [id, max] of Object.entries(range)) {
+		const field = el(id);
+		if (!Number.isFinite(max) || max <= 0) continue;
+		field.max = max.toFixed(3);
+		field.min = -field.max;
+		if (id !== "velocity") {
+			el(`${id}-now`).textContent = field.value;
+			field.parentElement.style.setProperty(
+				"--level",
+				`${50 + (50 * field.valueAsNumber) / max}%`,
+			);
+		}
+	}
+}
+for (const id of ["angle", "feed"]) {
+	el(id).oninput = liveLimits;
+}
 function motionReady() {
+	if (!verticalReady()) return false;
+	if (mode >= 3) return true;
 	return (
 		!mode ||
 		(el("b0").value !== "" &&
@@ -309,8 +397,8 @@ function motionFields() {
 	el("peak-baseline").hidden =
 		el("sustain").valueAsNumber !== el("ma").valueAsNumber;
 	showBounds("sustain");
-	const active = mode !== 0;
-	el("response").min = [100, 125, 186][mode];
+	const active = mode === 1 || mode === 2;
+	el("response").min = [100, 125, 186, 100, 100][mode];
 	el("gain-title").textContent = active
 		? "Mechanical LADRC · current PI"
 		: "Current PI";
@@ -323,12 +411,29 @@ function motionFields() {
 }
 function limits() {
 	motionFields();
+	el("spring").hidden = mode !== 3;
+	el("probe-info").hidden = mode !== 4;
+	el("target").closest(".control").hidden = mode >= 3 || gravityMode === "up";
+	el("target").disabled = mode >= 3 || gravityMode === "up";
+	el("limits").hidden = mode === 4;
+	el("drive-time").hidden = mode === 4;
+	el("time-note").hidden = mode === 4 || gravityMode === "sweep";
+	el("sweep-time").hidden = gravityMode !== "sweep";
+	el("ms").disabled = mode === 4;
+	el("cp").max = mode === 4 ? 1 : 100;
+	el("ci").max = mode === 4 ? 2000 : 10000;
+	if (mode === 3) {
+		liveLimits();
+		for (const id of ["stiffness", "damping", "velocity"]) showBounds(id);
+	}
+	el("speed-limit").hidden = el("speed-note").hidden = mode === 4;
+	el("mrpm").disabled = mode === 4;
 	el("ramp-limit").hidden = mode !== 1;
-	el("travel-limit").hidden = mode !== 2;
+	el("travel-limit").hidden = mode !== 2 && mode !== 3;
 	el("accel").disabled = el("ramp-limit").hidden;
 	el("travel").disabled = el("travel-limit").hidden;
 	const position = Math.max(0, Math.round(+el("travel").value * 100) - 1) / 100;
-	const range = [+el("ma").value, +el("mrpm").value, position][mode];
+	const range = [+el("ma").value, +el("mrpm").value, position, 1, 1][mode];
 	el("target").max = range;
 	el("target").min = -range;
 	el("target").step = mode === 0 ? 1 : 0.01;
@@ -336,6 +441,8 @@ function limits() {
 		"q current · mA",
 		"Target · rpm",
 		"Relative move · °",
+		"Rest angle",
+		"Test",
 	][mode];
 	physicalSlider("target", el("slider"));
 	for (const id of motionSliders) physicalSlider(id, el(`${id}-slider`));
@@ -348,27 +455,47 @@ for (const id of ["response", "observer", "b0"])
 		limits();
 		update();
 	};
-function setMode(value) {
+function setMode(value, purpose = null) {
+	gravityMode = purpose;
+	el("sweep").setAttribute("aria-pressed", String(purpose === "sweep"));
+	el("point-up").setAttribute("aria-pressed", String(purpose === "up"));
 	mode = value;
 	el("mrpm").value = speeds[mode === 1 ? 1 : 0];
 	el("speed-note").textContent = [
-		"Trips on overspeed. Shared with Position.",
+		"Trips on overspeed. Shared with Position and Impedance.",
 		"Velocity only. Reduces accelerating current. Overshoot is possible.",
-		"Shared with Torque. Reduces accelerating current. Allow for overshoot.",
+		"Shared with Torque and Impedance. Reduces accelerating current. Allow for overshoot.",
+		"Trips on overspeed. Shared with Torque and Position.",
+		"",
 	][mode];
 	for (const btn of modes)
-		btn.setAttribute("aria-pressed", String(+btn.dataset.mode === mode));
-	el("target").value = goals[mode];
+		btn.setAttribute(
+			"aria-pressed",
+			String(!purpose && +btn.dataset.mode === mode),
+		);
+	el("target").value = goals[mode] ?? 0;
 	limits();
 	update();
 }
+function rememberMode() {
+	if (!gravityMode && mode < 3 && el("target").validity.valid)
+		goals[mode] = el("target").valueAsNumber;
+	if (mode !== 4 && el("mrpm").validity.valid)
+		speeds[mode === 1 ? 1 : 0] = el("mrpm").valueAsNumber;
+}
+function verticalMode(purpose) {
+	rememberMode();
+	setMode(purpose === "sweep" ? 1 : 2, purpose);
+	document.activeElement?.blur();
+}
+el("sweep").onclick = () => verticalMode("sweep");
+el("point-up").onclick = () => verticalMode("up");
 for (const b of modes)
 	b.onclick = () => {
-		if (el("target").validity.valid) goals[mode] = el("target").valueAsNumber;
-		if (el("mrpm").validity.valid)
-			speeds[mode === 1 ? 1 : 0] = el("mrpm").valueAsNumber;
+		rememberMode();
 		setMode(+b.dataset.mode);
-		preferences.edit();
+		if (mode === 3) b.blur();
+		if (mode < 3) preferences.edit();
 	};
 for (const id of ["target", ...motionSliders]) {
 	const slider = el(id === "target" ? "slider" : `${id}-slider`);
@@ -427,13 +554,30 @@ function config() {
 		ms: Number(el("ms").value),
 		goal: Math.round(+el("target").value * (mode ? 1000 : 1)),
 	};
-	if (mode !== 2) values.travel = 10000;
+	if (gravityMode === "sweep")
+		values.ms = Math.min(values.ms || 120000, 120000);
+	if (gravityMode === "up") values.goal = gravity?.move;
+	if (mode !== 2 && mode !== 3) values.travel = 10000;
 	if (mode !== 1) values.accel = 5968;
 	values.b0 = mode ? Math.round(el("b0").valueAsNumber * 100) : 0;
-	if (!mode) values.response = 500;
+	if (!mode || mode >= 3) {
+		values.response = 500;
+		values.b0 = 0;
+	}
+	if (mode === 4)
+		Object.assign(values, {
+			ma: 200,
+			ms: 0,
+			sustain: 100,
+			mrpm: 3000,
+			mv: 1000,
+			md: 1000,
+			travel: 349,
+		});
 	return values;
 }
 function preferencesSnapshot() {
+	if (gravityMode || mode >= 3) return null;
 	const idle = el("idle-ma");
 	if (!idle.validity.valid || el("config").querySelector("input:invalid"))
 		return null;
@@ -478,9 +622,11 @@ const preferences = sharedSettings(
 	},
 );
 el("config").addEventListener("input", (event) => {
-	if (event.target.id !== "b0") preferences.edit();
+	if (!gravityMode && mode < 3 && event.target.id !== "b0") preferences.edit();
 });
-el("idle-ma").addEventListener("input", preferences.edit);
+el("idle-ma").addEventListener("input", () => {
+	if (!gravityMode && mode < 3) preferences.edit();
+});
 window.addEventListener("pagehide", preferences.flush);
 const chart = el("chart");
 const plot = motorChart(chart);
@@ -501,6 +647,7 @@ function post(action, more = {}) {
 	});
 }
 function closeLink(note) {
+	gravity = null;
 	clearTimeout(watchdog);
 	clearTimeout(ackTimer);
 	if (token) post("disconnect").catch(() => {});
@@ -574,7 +721,10 @@ function consume(samples, notice) {
 			true,
 		);
 	} else if (holdWarning) {
-		message(holdWarning + (last.state === "idle" ? " Gates off." : ""), true);
+		message(
+			holdWarning + (last.state === "idle" ? " Gates off." : ""),
+			!holdWarning.startsWith("Probe saved"),
+		);
 	} else if (last.state !== "idle") {
 		message(
 			last.state === "test"
@@ -590,7 +740,9 @@ function consume(samples, notice) {
 				: last.checked
 					? motionReady()
 						? "Hold the Run button or Space to move. Release to stop."
-						: "Enter a valid output acceleration per amp and check LADRC settings."
+						: !verticalReady()
+							? "Review the gravity sweep, move and travel limits."
+							: "Enter a valid output acceleration per amp and check LADRC settings."
 					: "Keep the shaft still, then run the gate-off check.",
 		);
 	}
@@ -600,10 +752,13 @@ function consume(samples, notice) {
 		heldBy !== null &&
 		confirmed &&
 		["offsets", "drive"].includes(last.state) &&
-		(lastKeep == null || (last.tick - lastKeep) >>> 0 >= 800)
+		(lastKeep == null || (last.tick - lastKeep) >>> 0 >= (mode === 3 ? 1 : 800))
 	) {
 		lastKeep = last.tick;
-		send("keep", { run: last.run });
+		send("keep", {
+			run: last.run,
+			target: mode === 3 ? liveTarget() : undefined,
+		});
 	}
 	update();
 	plot.update(historyRows, last.state === "fault");
@@ -655,6 +810,7 @@ el("connect").onclick = async () => {
 				if (!frame.startsWith("data: ")) continue;
 				const data = JSON.parse(frame.slice(6));
 				if (data.error) throw Error(data.error);
+				gravity = data.gravity ?? null;
 				if (data.token) {
 					holdWarning = "";
 					token = data.token;
@@ -700,7 +856,9 @@ el("test").onclick = () => begin("test");
 function run(source) {
 	if (heldBy !== null || hold.disabled || document.hidden || !motionReady())
 		return;
-	for (const input of el("config").querySelectorAll("input")) {
+	for (const input of document.querySelectorAll(
+		"#config input, #spring input",
+	)) {
 		if (!input.checkValidity()) {
 			input.reportValidity();
 			return;
@@ -710,7 +868,7 @@ function run(source) {
 	heldBy = source;
 	const settings = config();
 	runCommand = settings;
-	begin("start", { settings });
+	begin("start", { settings, gravity: gravityMode, reference: gravity?.run });
 }
 function stop() {
 	if (!token) return;
@@ -743,7 +901,17 @@ hold.onpointerup =
 hold.onpointermove = (e) => {
 	if (!(e.buttons & 1)) releasePointer(e);
 };
-hold.onblur = release;
+hold.onblur = (event) => {
+	if (heldBy === "Space" && el("spring").contains(event.relatedTarget)) return;
+	release();
+};
+el("spring").onfocusout = (event) => {
+	if (
+		event.relatedTarget !== hold &&
+		!el("spring").contains(event.relatedTarget)
+	)
+		release();
+};
 window.addEventListener("keydown", (e) => {
 	if (
 		e.defaultPrevented ||
@@ -757,7 +925,12 @@ window.addEventListener("keydown", (e) => {
 	const space = e.code === "Space" || e.key === " ";
 	if (e.target === hold) {
 		if (!space && e.key !== "Enter") return;
-	} else if (!space || e.target !== document.body) return;
+	} else if (
+		!space ||
+		(e.target !== document.body &&
+			![el("angle"), el("feed")].includes(e.target))
+	)
+		return;
 	// Disabling Run during shutdown moves focus back to the page. Consume
 	// Space there even while unavailable, without queuing a future run.
 	e.preventDefault();

@@ -403,3 +403,204 @@ fn timed_run_still_needs_hold_and_releases() {
     }
     assert_eq!(b.report.phase, Phase::Idle);
 }
+
+const STREAM: &str =
+    "RUN RUST1 50001 3 0 200 3000 480 0 550 1150 480 160 180 10000 5968 500 10 0 100";
+const PROBE: &str =
+    "RUN RUST1 50001 4 0 200 3000 1000 0 550 1150 1000 160 180 349 5968 500 10 0 100";
+
+#[test]
+fn live_setpoints_cross_windows_without_restarting_the_controller() {
+    let mut b = drive(STREAM);
+    let mut controller = None;
+    let mut q = 0.;
+    for window in 0..8 {
+        let feed = if window < 4 { 100 } else { -100 };
+        let set = format!("SET {} 50001 0 0 500 50 {feed}", b.report.tick);
+        let mut command = Some(parse(set.as_bytes()));
+        for _ in 0..20 {
+            let u = b
+                .step(b.report.tick + 1, SAMPLE, command.take(), q)
+                .unwrap()
+                .unwrap();
+            if let Some((w, cfg)) = u.window {
+                if let Some(c) = cfg {
+                    assert!(controller.is_none());
+                    controller = Some(Motion::new(Motor::BENCH, c).unwrap());
+                }
+                let m = controller.as_mut().unwrap();
+                m.set_target(u.target.unwrap()).unwrap();
+                q = m.step(w).unwrap();
+                assert_eq!(m.disturbance(), 0.);
+            }
+        }
+        assert!(
+            (q - 0.004 * (if window < 4 { window + 1 } else { 7 - window }) as f32).abs() < 1e-6
+        );
+    }
+    tick(&mut b, SAMPLE, Some(Command::Stop), q).unwrap();
+    assert_eq!(b.report.phase, Phase::Stopping);
+}
+
+#[test]
+fn impedance_updates_are_bound_to_the_run_and_lease() {
+    for (command, expected) in [
+        ("SET 52450 50001 0 0 0 0 100", Fault::Command),
+        ("SET 52460 50000 0 0 0 0 100", Fault::Command),
+        ("KEEP 52460 50001", Fault::Command),
+        ("SET 52460 50001 0 0 0", Fault::Command),
+    ] {
+        let mut b = drive(STREAM);
+        tick(
+            &mut b,
+            SAMPLE,
+            Some(parse(b"SET 52450 50001 0 0 0 0 100")),
+            0.,
+        )
+        .unwrap();
+        b.report.tick = 52461;
+        assert_eq!(
+            tick(&mut b, SAMPLE, Some(parse(command.as_bytes())), 0.),
+            Err(expected)
+        );
+    }
+    let mut b = drive(STREAM);
+    tick(
+        &mut b,
+        SAMPLE,
+        Some(parse(b"SET 52450 50001 0 0 0 0 100")),
+        0.,
+    )
+    .unwrap();
+    assert!(matches!(
+        b.step(56450, SAMPLE, None, 0.),
+        Err(Fault::Timeout)
+    ));
+    let mut b = drive(RUN);
+    assert_eq!(
+        tick(
+            &mut b,
+            SAMPLE,
+            Some(parse(b"SET 52450 50001 0 0 0 0 100")),
+            0.
+        ),
+        Err(Fault::Command)
+    );
+}
+
+#[test]
+fn spring_and_damper_use_relative_output_motion_and_validate_limits() {
+    use xdrive_control::motion::{Feedback, Target};
+    let mut b = drive(STREAM);
+    for _ in 0..19 {
+        tick(&mut b, SAMPLE, None, 0.).unwrap();
+    }
+    let (_, Some(cfg)) = b
+        .step(b.report.tick + 1, SAMPLE, None, 0.)
+        .unwrap()
+        .unwrap()
+        .window
+        .unwrap()
+    else {
+        panic!()
+    };
+    let mut m = Motion::new(Motor::BENCH, cfg).unwrap();
+    for t in [
+        Target {
+            angle: 0.18,
+            ..Target::default()
+        },
+        Target {
+            feed: 0.201,
+            ..Target::default()
+        },
+        Target {
+            velocity: 0.32,
+            ..Target::default()
+        },
+        Target {
+            damping: -1.,
+            ..Target::default()
+        },
+        Target {
+            stiffness: f32::NAN,
+            ..Target::default()
+        },
+    ] {
+        assert_eq!(m.set_target(t), Err(Fault::Command));
+    }
+    m.set_target(Target {
+        angle: 0.001,
+        stiffness: 1.,
+        damping: 0.1,
+        velocity: 0.01,
+        feed: 0.001,
+    })
+    .unwrap();
+    assert!((m.step(Feedback::default()).unwrap() - 0.003).abs() < 1e-6);
+    let x = core::f32::consts::TAU / 131072.;
+    let demand = m
+        .step(Feedback {
+            counts: 1,
+            ..Feedback::default()
+        })
+        .unwrap();
+    assert!((demand - (0.003 - x - 0.1 * x * 125.)).abs() < 1e-6);
+}
+
+#[test]
+fn current_probe_is_finite_balanced_and_interruptible() {
+    for s in [
+        PROBE.replace("200 3000", "201 3000"),
+        PROBE.replace("550 1150", "1001 1150"),
+        PROBE.replace("1000 0", "1001 0"),
+        PROBE.replace("550 1150", "550 2001"),
+    ] {
+        assert!(matches!(parse(s.as_bytes()), Command::Invalid));
+    }
+    let mut b = drive(PROBE);
+    let mut sum = 0.;
+    for index in 0..4096 {
+        let cmd = (index % 800 == 0).then_some(Command::Keep(b.report.tick, 50001));
+        let update = b.step(b.report.tick + 1, SAMPLE, cmd, 0.).unwrap().unwrap();
+        assert!(update.window.is_none());
+        let (n, packed) = update.trace.unwrap();
+        assert_eq!(n, index);
+        assert_eq!(packed & 4095, 0);
+        assert_eq!(
+            b.report.request,
+            [0.08, 0.18, -0.08, -0.18][(index as usize / 128) % 4]
+        );
+        sum += b.report.request;
+    }
+    assert!(sum.abs() < 1e-4);
+    assert!(
+        b.step(b.report.tick + 1, SAMPLE, None, 0.)
+            .unwrap()
+            .unwrap()
+            .trace
+            .is_none()
+    );
+    assert_eq!(b.report.phase, Phase::Stopping);
+    let mut b = drive(PROBE);
+    tick(&mut b, SAMPLE, None, 0.).unwrap();
+    tick(&mut b, SAMPLE, Some(Command::Stop), 0.).unwrap();
+    assert_eq!(b.report.phase, Phase::Stopping);
+    assert!(b.report.request < 0.08);
+    let mut b = drive(PROBE);
+    for rotor in (10..=120).step_by(10) {
+        tick(&mut b, Sample { rotor, ..SAMPLE }, None, 0.).unwrap();
+    }
+    assert_eq!(
+        tick(
+            &mut b,
+            Sample {
+                rotor: 130,
+                ..SAMPLE
+            },
+            None,
+            0.
+        ),
+        Err(Fault::Travel)
+    );
+}

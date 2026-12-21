@@ -52,7 +52,13 @@ class RunLog:
             }
             self._send()
 
-    def report(self, sample):
+    def capture(self, key, words):
+        try:
+            self.pending.put_nowait((key, words))
+        except queue.Full:
+            self.warning = "Cannot save probe trace."
+
+    def report(self, sample, target=None):
         run = self.current
         if not run:
             return
@@ -71,7 +77,7 @@ class RunLog:
             run["outcome"] = f"Fault · {sample.fault}"
         elif sample.state == "idle":
             run["outcome"] = "Idle" if sample.gate_off else "Idle · gate unconfirmed"
-        self._send(sample)
+        self._send(sample, target)
         if sample.state in ("idle", "fault"):
             self.current = None
 
@@ -81,10 +87,10 @@ class RunLog:
             self._send()
             self.current = None
 
-    def _send(self, sample=None):
+    def _send(self, sample=None, target=None):
         try:
             self.pending.put_nowait(
-                (self.current.copy(), time.monotonic() - self.origin, sample)
+                (self.current.copy(), time.monotonic() - self.origin, sample, target)
             )
         except queue.Full:
             self.current["gaps"] = True
@@ -111,13 +117,22 @@ class RunLog:
                             PRAGMA synchronous=NORMAL;
                             PRAGMA foreign_keys=ON;
                             CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, summary TEXT);
+                            CREATE TABLE IF NOT EXISTS probes (
+                                id TEXT PRIMARY KEY REFERENCES runs ON DELETE CASCADE, words TEXT
+                            );
                             CREATE TABLE IF NOT EXISTS samples (
                                 id TEXT REFERENCES runs ON DELETE CASCADE,
                                 seq INTEGER, report TEXT, PRIMARY KEY(id, seq)
                             );
                         """)
                     with db:
-                        self._store(db, *item)
+                        if len(item) == 2:
+                            db.execute(
+                                "INSERT INTO probes VALUES (?,?)",
+                                (item[0], json.dumps(item[1])),
+                            )
+                        else:
+                            self._store(db, *item)
                 except (OSError, sqlite3.Error):
                     self.warning = "Cannot save run data. Check server storage."
                     if db:
@@ -130,7 +145,7 @@ class RunLog:
                 db.close()
 
     @staticmethod
-    def _store(db, run, elapsed, sample):
+    def _store(db, run, elapsed, sample, target):
         key = run["id"]
         db.execute(
             "INSERT INTO runs VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET summary=excluded.summary",
@@ -142,7 +157,13 @@ class RunLog:
                 (
                     key,
                     run["count"],
-                    json.dumps(dict(elapsed=elapsed, **asdict(sample))),
+                    json.dumps(
+                        dict(
+                            elapsed=elapsed,
+                            **asdict(sample),
+                            **{f"stream_{k}": v for k, v in (target or {}).items()},
+                        )
+                    ),
                 ),
             )
             if run["count"] > MAX_SAMPLES:
@@ -175,6 +196,12 @@ class RunLog:
                     if active and active["id"] == run["id"]:
                         run["outcome"] = "Recording"
                     if key is not None:
+                        if run["settings"]["mode"] == 4:
+                            trace = db.execute(
+                                "SELECT words FROM probes WHERE id=?", (key,)
+                            ).fetchone()
+                            if trace:
+                                run["trace"] = json.loads(trace[0])
                         run["samples"] = [
                             json.loads(s)
                             for (s,) in db.execute(

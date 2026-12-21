@@ -123,3 +123,12 @@ class RunLogTest(unittest.TestCase):
         self.log.start(self.idle, CONFIG)
         self.log.pending.join()
         self.assertIn("storage", self.log.warning)
+
+    def test_probe_trace_is_bound_to_recording(self):
+        self.log.start(self.idle, dict(CONFIG, mode=4))
+        self.log.report(self.drive)
+        self.log.report(replace(self.idle, tick=30800, run=30000))
+        key = self.saved()["id"]
+        self.log.capture(key, [123] * 4096)
+        self.assertEqual(self.saved()["trace"], [123] * 4096)
+        self.assertNotIn("trace", self.log.read()["runs"][0])

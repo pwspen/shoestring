@@ -59,6 +59,8 @@ struct Loop {
     release: Release,
     outside: [u16; 2],
     first: bool,
+    pending: Option<motion::Target>,
+    streaming: bool,
 }
 
 #[derive(Default)]
@@ -77,7 +79,11 @@ pub struct Bench {
     pub saw_high: bool,
 }
 
+pub const PROBE_LEN: u32 = 4096;
+
 pub struct Update {
+    pub trace: Option<(u32, u32)>,
+    pub target: Option<motion::Target>,
     pub duty: [u16; 3],
     pub window: Option<(Feedback, Option<motion::Config>)>,
 }
@@ -115,6 +121,8 @@ impl Bench {
             release: Release::default(),
             outside: [0; 2],
             first: true,
+            pending: None,
+            streaming: false,
         });
         self.age = 0;
         self.report.position = 0;
@@ -228,12 +236,25 @@ impl Bench {
             if tick.wrapping_sub(self.stamp) >= 4000 {
                 return Err(Fault::Timeout);
             }
-            if let Some(Command::Keep(stamp, run)) = cmd {
+            if let Some(Command::Keep(stamp, run) | Command::Set(stamp, run, _)) = cmd {
                 if run != s.run
                     || tick.wrapping_sub(stamp) > 2400
                     || !(1..4000).contains(&stamp.wrapping_sub(self.stamp))
                 {
                     return Err(Fault::Command);
+                }
+                let stream = self
+                    .control
+                    .as_mut()
+                    .filter(|c| matches!(c.motion.goal, Goal::Impedance { .. }));
+                match (cmd, stream) {
+                    (Some(Command::Set(_, _, target)), Some(c)) => {
+                        c.streaming = true;
+                        c.pending = Some(target)
+                    }
+                    (Some(Command::Set(..)), _) => return Err(Fault::Command),
+                    (_, Some(c)) if c.streaming => return Err(Fault::Command),
+                    _ => (),
                 }
                 self.stamp = stamp;
             }
@@ -253,6 +274,7 @@ impl Bench {
         let control = self.control.as_mut().ok_or(Fault::Config)?;
         let motion = control.motion;
         let dry = phase == Phase::Test;
+        let probe = matches!(motion.goal, Goal::Probe);
         if dry {
             input.rotor = ((self.age * 131072 / HZ).wrapping_neg() & 16383) as u16;
             input.b = 2048;
@@ -262,20 +284,30 @@ impl Bench {
                 return Err(Fault::Encoder);
             }
             s.position += delta;
-            if let Goal::Position { travel, .. } = motion.goal {
+            if probe {
+                if s.position.abs() > 127 {
+                    return Err(Fault::Travel);
+                }
+            } else if let Goal::Position { travel, .. } | Goal::Impedance { travel } = motion.goal {
                 if s.position.abs() as f32 * (RAD_PER_COUNT / 8.) >= travel {
                     return Err(Fault::Travel);
                 }
             } else {
                 s.position %= 131072;
             }
-            if stop || (control.duration != 0 && self.age > control.duration) {
+            if stop
+                || (probe && self.age > PROBE_LEN)
+                || (control.duration != 0 && self.age > control.duration)
+            {
                 s.phase = Phase::Stopping;
             }
         }
         let previous = s.request;
         s.request = if s.phase == Phase::Stopping {
             Release::next(previous)
+        } else if probe {
+            // Bipolar steps, 6.4 ms per level, no net command over a period.
+            [0.08, 0.18, -0.08, -0.18][((self.age - 1) / 128 % 4) as usize]
         } else {
             request
         };
@@ -325,12 +357,15 @@ impl Bench {
             if !dry {
                 s.speed += (w.counts as f32 * (RAD_PER_COUNT * 125.) - s.speed) * 0.125;
                 if s.speed.abs() > 63. * TAU / 60.
-                    || (matches!(motion.goal, Goal::Current(_)) && s.speed.abs() > motion.max_speed)
+                    || (matches!(
+                        motion.goal,
+                        Goal::Current(_) | Goal::Impedance { .. } | Goal::Probe
+                    ) && s.speed.abs() > motion.max_speed)
                 {
                     return Err(Fault::Speed);
                 }
             }
-            if s.phase != Phase::Stopping {
+            if s.phase != Phase::Stopping && !probe {
                 window = Some((w, core::mem::take(&mut control.first).then_some(motion)));
             }
         }
@@ -354,7 +389,24 @@ impl Bench {
             self.off();
             return Ok(None);
         }
+        let trace = if probe && s.phase == Phase::Drive {
+            // Signed mA, mV and output displacement counts, packed for RAM.
+            let q = (output.raw_q * 1000.) as i32;
+            let mv = (output.applied.q * 1000.) as i32;
+            Some((
+                self.age - 1,
+                (q as u32 & 4095) | ((mv as u32 & 4095) << 12) | ((s.position as u32) << 24),
+            ))
+        } else {
+            None
+        };
         Ok(Some(Update {
+            trace,
+            target: if window.is_some() {
+                control.pending.take()
+            } else {
+                None
+            },
             duty: output.duty,
             window,
         }))

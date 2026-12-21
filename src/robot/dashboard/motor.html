@@ -26,6 +26,9 @@ aside h3{font-size:14px;line-height:1.3;letter-spacing:-.015em;font-weight:700}
 #firmware{color:var(--green)}
 .tuning,.actions{--pad:clamp(12px,4.6cqw,22px)}
 .tuning{--gap:clamp(6px,1.2cqh,12px);--height:clamp(28px,4cqh,34px);--number:clamp(74px,21cqw,98px);padding:var(--gap) var(--pad);overflow:auto;min-height:0;flex:1;scrollbar-width:thin}
+#spring{padding:0 0 10px;border:0;border-bottom:1px solid var(--edge);margin:0;min-width:0}
+#spring small,#probe-info,#gravity-info{display:block;margin-top:8px}
+#spring output{text-align:right;color:var(--green);font-weight:650;font-variant-numeric:tabular-nums}
 #config{padding:0;margin:0;border:0;min-width:0}
 .modes{background:#edf2f6;border-radius:10px;padding:3px;gap:0;margin:var(--gap) 0}
 .modes button{background:transparent;height:var(--height);border:none;flex:1;padding:0 5px;color:#476278;font-size:13px}
@@ -324,15 +327,30 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div><dt>Hardware watchdog</dt><dd>Independent watchdog resets the controller if the control interrupt stops feeding it. Reboot leaves the drive disabled.</dd></div>
 </dl></details>
 </div>
-<footer>Secure and unload the motor. Use a fused, current-limited <a href="#supply">rated supply</a>. Verify the <a href="#phase-check">phase preflight ceiling</a>, remove probes and keep the cutoff in reach. Keep clear.</footer></footer>
+<footer>Secure and unload the motor. Use a fused, current-limited <a href="#supply">rated supply</a>. Verify the <a href="#phase-check">phase preflight ceiling</a>, remove probes and keep the cutoff in reach. Keep clear.</footer>
 </div>
 <aside class="card" aria-labelledby="command-title">
 <nav aria-label="Motor settings"><a href="#config">Motion</a><a href="#limits">Limits</a><a href="#warn-settings">Warnings</a><a href="#gains">Gains</a><a href="#fixed">Fixed</a></nav>
 <div class="tuning">
 <div class="row command-heading"><h2 id="command-title">Motion command</h2><small id="firmware">20 kHz / 1 kHz</small></div>
+<fieldset id="spring" hidden>
+<div class="control"><label for="angle">Rest angle · °</label>
+<div class="rail signed"><input type="range" id="angle" min="-9.99" max="9.99" step=".01" value="0"></div><output for="angle" id="angle-now">0</output></div>
+<div class="control"><label for="feed">Bias · mA</label>
+<div class="rail signed"><input type="range" id="feed" min="-100" max="100" step="1" value="0"></div><output for="feed" id="feed-now">0</output></div>
+
+<div class="control"><label for="stiffness">K · A/rad</label><input id="stiffness" type="number" min="0" max="20" step=".001" value=".5" required></div>
+<div class="control"><label for="damping">B · A·s/rad</label><input id="damping" type="number" min="0" max="2" step=".001" value=".05" required></div>
+<div class="control"><label for="velocity">Speed ref · rpm</label><input id="velocity" type="number" min="-1" max="1" step=".001" value="0" required></div>
+<small>Hold Space and drag to stream. Angles are relative to start. Speed sets the damper reference. Zero K and B for pure current. Release to stop.</small>
+</fieldset>
 <fieldset id="config">
 <div class="setpoints">
 <div class="modes"><button data-mode="0" aria-pressed="false">Torque</button><button data-mode="1" aria-pressed="true">Velocity</button><button data-mode="2" aria-pressed="false">Position</button></div>
+<div class="modes"><button data-mode="3" aria-pressed="false">Impedance</button><button data-mode="4" aria-pressed="false">Current test</button></div>
+<div class="modes"><button id="sweep" aria-pressed="false">Gravity sweep</button><button id="point-up" aria-pressed="false" disabled>Point up</button></div>
+<small id="gravity-info" role="status" hidden></small>
+<small id="probe-info" hidden>Powered test · Secure the unloaded motor. Hold Run through the 205 ms bipolar steps at ±80 and ±180 mA. Movement can occur. Fixed limits of 200 mA peak, 100 mA sustained, 1 V per axis and 3 rpm. Use P ≤ 1 and I ≤ 2000. Open Recent runs after download.</small>
 <div class="control">
 <label for="target" id="unit">Target · rpm</label>
 <div class="rail signed"><input type="range" id="slider" aria-label="Signed target"></div>
@@ -348,8 +366,9 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div class="control" id="travel-limit" hidden><label for="travel">Travel stop · °</label>
 <div class="rail"><input type="range" id="travel-slider" aria-label="Travel stop in degrees"></div>
 <input id="travel" type="number" required min=".1" max="360" step=".01" value="10"></div>
-<div class="control"><label for="ms">Drive time · ms</label><input id="ms" type="number" min="100" max="3600000" placeholder="Off"></div>
-<small>Blank means hold only. Expiry requests Stop. Release to stop sooner.</small>
+<div id="drive-time" class="control"><label for="ms">Drive time · ms</label><input id="ms" type="number" min="100" max="3600000" placeholder="Off"></div>
+<small id="time-note">Blank means hold only. Expiry requests Stop. Release to stop sooner.</small>
+<small id="sweep-time" hidden>Sweeps have a 120 s limit. Set a shorter time or release to stop sooner.</small>
 </div>
 <div id="limits" class="group-settings">
 <h3>Drive limits</h3>

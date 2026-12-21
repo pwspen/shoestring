@@ -1,10 +1,12 @@
 import { historyPoint, motorChart } from "./motor-chart.js";
 
 const el = (id) => document.getElementById(id);
-const modes = ["Torque", "Velocity", "Position"];
+const modes = ["Torque", "Velocity", "Position", "Impedance", "Current test"];
 const units = ["mA", "rpm", "°"];
 
 function target({ mode, goal }) {
+	if (mode === 3) return "Live";
+	if (mode === 4) return "205 ms";
 	return `${mode ? goal / 1000 : goal} ${units[mode]}`;
 }
 
@@ -31,7 +33,7 @@ export function runCsv(run) {
 			Object.entries(run.settings).map(([k, v]) => [`set_${k}`, v]),
 		),
 	};
-	const fields = Object.keys(run.samples[0] ?? {});
+	const fields = [...new Set(run.samples.flatMap((s) => Object.keys(s)))];
 	const lines = [[...Object.keys(meta), ...fields].join(",")];
 	const prefix = Object.values(meta).map(cell).join(",");
 	for (const s of run.samples)
@@ -88,7 +90,103 @@ function review() {
 			`Window end · ${rows[i].time.toFixed(3)} of ${rows.at(-1).time.toFixed(3)} s`;
 		plot.update(rows.slice(Math.max(0, i - 1550), i + 1), false);
 	};
+	const selected = new Set();
+	let fitRequest;
+	function fitting(run) {
+		fitRequest?.abort();
+		const probe = run.settings.mode === 4;
+		el("fit-output").replaceChildren();
+		el("fit-guide").textContent = probe
+			? "Uses the measured q response as a torque proxy. Trial PI gains require a new test. No automatic changes."
+			: "Select unloaded runs with the same installation, varied speeds, acceleration and braking in both directions. Estimates assume constant inertia and load. Kt excludes gearbox losses.";
+		el("include").hidden = el("clear").hidden = probe;
+		el("fit").textContent = probe ? "Fit current loop" : "Fit motion";
+		const link = el("raw");
+		if (link.href) URL.revokeObjectURL(link.href);
+		link.hidden = !run.trace;
+		if (run.trace) {
+			const lines = run.trace.map((x, i) =>
+				[
+					i * 50,
+					[80, 180, -80, -180][Math.floor(i / 128) % 4],
+					(x << 20) >> 20,
+					(x << 8) >> 20,
+					x >> 24,
+				].join(","),
+			);
+			link.href = URL.createObjectURL(
+				new Blob(
+					[["us,command_ma,raw_q_ma,applied_q_mv,counts", ...lines].join("\n")],
+					{ type: "text/csv" },
+				),
+			);
+			link.download = `current-${run.id}.csv`;
+		}
+		function refresh() {
+			el("fit-output").replaceChildren();
+			el("include").textContent = selected.has(run.id)
+				? "Remove run"
+				: "Include run";
+			el("fit-status").textContent = probe
+				? ""
+				: `${selected.size} of 8 motion runs selected`;
+			el("fit").disabled = !probe && !selected.size;
+			el("include").disabled = !selected.has(run.id) && selected.size >= 8;
+		}
+		refresh();
+		el("include").onclick = () => {
+			fitRequest?.abort();
+			if (selected.has(run.id)) selected.delete(run.id);
+			else selected.add(run.id);
+			refresh();
+		};
+		el("clear").onclick = () => {
+			fitRequest?.abort();
+			selected.clear();
+			refresh();
+		};
+		async function analyze(vertical = false) {
+			fitRequest?.abort();
+			fitRequest = new AbortController();
+			const query = new URLSearchParams();
+			if (vertical) query.set("gravity", "1");
+			for (const id of probe || vertical ? [run.id] : selected)
+				query.append("id", id);
+			refresh();
+			el("fit-status").textContent = "Estimating…";
+			try {
+				const response = await fetch(`/motor/fit?${query}`, {
+					signal: fitRequest.signal,
+				});
+				const result = await response.json();
+				if (!response.ok) throw Error(result.error);
+				el("fit-status").textContent = vertical
+					? "Heavy end up · relative to this run only"
+					: probe
+						? "Current test · estimates only"
+						: `${selected.size} runs · estimates only`;
+				for (const [k, v] of Object.entries(result)) {
+					const box = document.createElement("div");
+					box.append(
+						document.createElement("dt"),
+						document.createElement("dd"),
+					);
+					box.firstChild.textContent = k;
+					box.lastChild.textContent =
+						typeof v === "number" ? Number(v.toPrecision(4)) : v;
+					el("fit-output").append(box);
+				}
+			} catch (e) {
+				if (e.name !== "AbortError") el("fit-status").textContent = e.message;
+			}
+		}
+		el("fit").onclick = () => analyze();
+		el("fit-gravity").hidden = run.settings.mode !== 1;
+		el("fit-gravity").onclick = () => analyze(true);
+		if (probe) analyze();
+	}
 	function show(run) {
+		fitting(run);
 		article.hidden = false;
 		el("title").textContent = goal(run.settings);
 		el("outcome").textContent = run.outcome;

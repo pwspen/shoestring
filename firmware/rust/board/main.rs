@@ -143,6 +143,8 @@ async fn main(_spawner: Spawner) {
                                 let bytes = command.strip_suffix(b"\r").unwrap_or(command);
                                 if bytes == b"READ" && rx.dtr() {
                                     profile::read(&mut reply);
+                                } else if let Some(index) = bytes.strip_prefix(b"TRACE ") {
+                                    profile::trace(index, &mut reply);
                                 } else if bytes == b"!" && profile::off() {
                                     writeln!(reply, "ERR disabled").unwrap();
                                 } else {

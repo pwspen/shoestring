@@ -149,7 +149,7 @@ stay asserted. Timestamps are wrapping unsigned 20 kHz device ticks.
   current is mA, acceleration is milli-rpm/s and response is ms. Current P
   is 0.01–100, encoded as 10–100,000. Current I is 0–10,000, unscaled.
   Gain is output rad/s²/A times 100 and must be positive
-  for motion and zero for torque. Observer must be 10. Zero duration still
+  for LADRC and zero for torque, impedance and the probe. Observer must be 10. Zero duration still
   requires a live lease.
 - `KEEP tick run` must advance the timestamp for that run. Starts and
   renewals expire at ages above 120 ms. The lease expires at 200 ms
@@ -171,6 +171,36 @@ headroom mV, exposure per mille, constraint flags, ramp milli-rpm, fully
 disabled flag and fault number (zero or one-based Fault enum). Full
 shutdown requires both gate and bridge pins low and timer outputs disabled.
 The shared fixture is `tests/rust1.txt`.
+
+### Stream and probe
+
+The [motor dashboard](../../src/robot/dashboard/motor.md#impedance-and-driver-only-identification)
+uses RUN modes 3 and 4 with zero goal and zero acceleration gain.
+Both require Check, stationary offsets, an active lease and hold-to-run.
+Never use recorded timestamps for a new run.
+
+* Mode 3 starts at zero q. Send KEEP during offsets. In drive, send
+  `SET tick run angle velocity stiffness damping feed` using a newly
+  observed tick and that run's original RUN tick. The five signed integers
+  are relative millidegrees, milli-rpm, mA/rad, mA·s/rad and mA. The
+  angle must lie inside travel. Velocity and feed must fit speed and
+  peak current. Stiffness spans 0–20000 and damping 0–2000. The newest
+  complete update enters the next 1 ms window without resetting state.
+  After the first SET, KEEP cannot sustain the target. The same timestamp,
+  timeout, disconnect, travel, speed, current and release checks apply.
+* Mode 4 requires 200 mA peak, at most 100 mA sustained, 3 rpm and
+  1 V per axis maximum, P ≤ 1 and I ≤ 2000 with duration field zero.
+  KEEP maintains the lease. The only exception to normal demand slew is
+  the onboard pattern of 80, 180, −80 and −180 mA, 128 samples each,
+  repeated eight times. Travel beyond 127 rotor counts trips. STOP can
+  interrupt any step. The pattern ends in supervised release after
+  4096 samples. Validate timing and switching on hardware separately.
+* With the gate confirmed off after a completed test, `TRACE index`
+  returns 32 space-separated unsigned words for each block 0–127.
+  Bits 0–11 hold signed raw q mA, 12–23 signed reconstructed q mV,
+  and 24–31 signed displacement counts. An unavailable block returns
+  an empty line. Capture uses 16 KiB of RAM and expires on the next
+  start or reset. No samples are formatted in either control interrupt.
 
 ## Software DFU
 

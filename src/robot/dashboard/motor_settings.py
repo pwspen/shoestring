@@ -10,6 +10,7 @@ from robot.dashboard.motor import BOUNDS, validate_fields
 from robot.xdrive import require
 
 SHARED_BOUNDS = {k: v for k, v in BOUNDS.items() if k not in ("goal", "ms", "b0")}
+SHARED_BOUNDS["mode"] = (0, 2)
 CONFIG = Path("motor-control/config.json")
 
 

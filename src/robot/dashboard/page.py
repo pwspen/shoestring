@@ -34,6 +34,7 @@ from robot.dashboard import (
     angle,
     bom,
     motor,
+    motor_fit,
     motor_runs,
     motor_settings,
     web_viewer,
@@ -203,6 +204,19 @@ class Page:
                     self._send(
                         motor_page("motor-history.html"), "text/html; charset=utf-8"
                     )
+                elif url.path == "/motor/fit":
+                    try:
+                        self._json(
+                            motor_fit.analyze(
+                                page.runs,
+                                parse_qs(url.query).get("id", []),
+                                vertical="gravity" in parse_qs(url.query),
+                            )
+                        )
+                    except ValueError as exc:
+                        self._json({"error": str(exc)}, 400)
+                    except (OSError, sqlite3.Error):
+                        self._json({"error": "Cannot read run logs"}, 500)
                 elif url.path == "/motor/runs":
                     key = parse_qs(url.query).get("id", [None])[0]
                     try:

@@ -138,6 +138,7 @@ pub struct Sample {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Output {
+    pub raw_q: f32,
     pub current: Dq,
     pub voltage: Dq,
     pub applied: Dq,
@@ -246,6 +247,7 @@ impl Foc {
         let duty = rot.modulate(v, bus)?;
         let applied = rot.park(duty.map(|n| (f32::from(n) - MID) * bus / f32::from(TOP)));
         Ok(Output {
+            raw_q: raw.q,
             current: *i,
             voltage: v,
             applied,

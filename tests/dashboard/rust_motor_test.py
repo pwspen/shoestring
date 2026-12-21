@@ -144,3 +144,59 @@ class RustMotorTest(unittest.TestCase):
                 Sample.parse(line)
         fault = DRIVE.replace(b"53001 3", b"53001 5").replace(b"250 0 0", b"250 1 14")
         self.assertEqual(Sample.parse(fault).fault, "Q_RESPONSE")
+
+    def test_impedance_stream_requires_current_run_and_fresh_reports(self):
+        m = self.motor
+        m.samples.append(Sample.parse(IDLE))
+        self.request("start", settings=dict(RUN, mode=3, b0=0, goal=0))
+        m.samples.append(Sample.parse(DRIVE))
+        target = {
+            "angle": 5000,
+            "velocity": -400,
+            "stiffness": 500,
+            "damping": 80,
+            "feed": 100,
+        }
+        self.request("keep", run=50001, target=target)
+        m.port.write.assert_called_with(b"SET 53001 50001 5000 -400 500 80 100\n")
+        self.request("keep", run=50001, target=target)
+        self.assertEqual(m.port.write.call_count, 2)
+        self.request("stop")
+        self.request("keep", run=50001, target=target)
+        m.port.write.assert_called_with(b"STOP\n")
+
+    def test_incomplete_or_excessive_updates_stop(self):
+        m = self.motor
+        m.samples.append(Sample.parse(IDLE))
+        self.request("start", settings=dict(RUN, mode=3, b0=0, goal=0))
+        m.samples.append(Sample.parse(DRIVE))
+        port = m.port
+        with self.assertRaises(ValueError):
+            self.request(
+                "keep",
+                run=50001,
+                target={
+                    "angle": 10000,
+                    "velocity": 0,
+                    "stiffness": 500,
+                    "damping": 80,
+                    "feed": 100,
+                },
+            )
+        port.write.assert_called_with(b"STOP\n")
+
+    def test_probe_download(self):
+        m = self.motor
+        m.log = Mock()
+        m.capture = ("experiment", [])
+        m.port.read_until.return_value = b"4294967295 " * 32 + b"\n"
+        for _ in range(32):
+            m._collect(m.port)
+        m.port.write.assert_called_with(b"TRACE 127\n")
+        self.assertIsNone(m.capture)
+        m.log.capture.assert_called_once_with("experiment", [2**32 - 1] * 4096)
+        m.port.read_until.return_value = b"\n"
+        m.capture = ("interrupted", [])
+        m._collect(m.port)
+        self.assertIsNone(m.capture)
+        m.log.capture.assert_called_once()

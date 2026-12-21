@@ -10,12 +10,13 @@ from dataclasses import asdict, replace
 import serial
 
 from robot import rust_build, xdrive
+from robot.dashboard.gravity import Sweep
 from robot.rust_report import MAX_AXIS_MV, Sample
 from robot.xdrive import require
 
 # Wire units are integers. The MCU enforces these bounds independently.
 BOUNDS = {
-    "mode": (0, 2),
+    "mode": (0, 4),
     "goal": (-359999, 359999),
     "ma": (50, 7000),
     "mrpm": (100, 60000),
@@ -46,7 +47,7 @@ def validate_fields(values, bounds):
             type(v) is int and low <= v <= high, f"Outside allowed range for {name}"
         )
     require(values["sustain"] <= values["ma"], "Sustained current exceeds peak limit")
-    if values["mode"]:
+    if values["mode"] in (1, 2):
         minimum = 1858 if values["mode"] == 2 else 1246
         require(
             values["response"] * values["observer"] >= minimum,
@@ -56,15 +57,45 @@ def validate_fields(values, bounds):
 
 def settings(values):
     validate_fields(values, BOUNDS)
-    if values["mode"]:
+    if values["mode"] in (1, 2):
         require(values["b0"] >= 10, "Enter acceleration per amp for LADRC")
     else:
-        require(values["b0"] == 0, "Torque mode bypasses LADRC")
+        require(values["b0"] == 0, "This mode bypasses LADRC")
     require(values["ms"] == 0 or values["ms"] >= 100, "Use 0 or at least 100 ms")
+    if values["mode"] == 4:
+        require(
+            values["ma"] == 200
+            and values["sustain"] <= 100
+            and values["mrpm"] <= 3000
+            and values["cp"] <= 1000
+            and values["ci"] <= 2000
+            and max(values["mv"], values["md"]) <= 1000
+            and not values["ms"],
+            "Probe limits exceeded",
+        )
     travel = values["travel"] - 1
-    limit = (values["ma"], values["mrpm"], travel)[values["mode"]]
+    limit = (values["ma"], values["mrpm"], travel, 0, 0)[values["mode"]]
     require(abs(values["goal"]) <= limit, "Target exceeds the selected limit")
     return " ".join(str(values[k]) for k in BOUNDS)
+
+
+def setpoint(values, limits):
+    bounds = {
+        "angle": limits["travel"] - 1,
+        "velocity": limits["mrpm"],
+        "stiffness": 20000,
+        "damping": 2000,
+        "feed": limits["ma"],
+    }
+    validate = isinstance(values, dict) and values.keys() == bounds.keys()
+    require(validate, "Expected a complete stream update")
+    for name, high in bounds.items():
+        low = 0 if name in ("stiffness", "damping") else -high
+        require(
+            type(values[name]) is int and low <= values[name] <= high,
+            f"Invalid stream {name}",
+        )
+    return " ".join(str(values[k]) for k in bounds)
 
 
 def connect():
@@ -101,8 +132,13 @@ class Motor:
         self.run = None
         self.echo = None
         self.notice = ""
+        self.config = None
+        self.live = None
+        self.capture = None
+        self.sweep = None
 
     def _close(self, reason):
+        self.sweep = None
         port, self.port = self.port, None
         self.error = reason
         pending_run = self.run is not None
@@ -152,6 +188,8 @@ class Motor:
                         batch.append(asdict(sample))
                     previous = self.samples[-1]
                     event = {"samples": batch[::-1], "notice": self.notice}
+                    if self.sweep:
+                        event["gravity"] = self.sweep.status(previous)
                     if self.log:
                         event["logWarning"] = self.log.warning
                     self.notice = ""
@@ -167,6 +205,14 @@ class Motor:
             self.log.stop(source)
 
     def _supervise(self, sample):
+        if (
+            self.sweep
+            and sample.run == self.sweep.run
+            and self.sweep.sample(sample)
+            and self.run is not None
+        ):
+            self.run = None
+            self._write("STOP", "Gravity sweep")
         if self.run is None or sample.run != self.run:
             return
         if sample.state in ("idle", "fault", "stopping"):
@@ -180,12 +226,47 @@ class Motor:
         self.run = None
         return "STOP"
 
+    def _collect(self, port):
+        # Only after the idle/off acknowledgement. Interleave retrieval with
+        # READ so STOP and browser telemetry remain responsive throughout.
+        with self.lock:
+            if self.port is not port:
+                return
+            key, words = self.capture
+        for _ in range(4):
+            with self.lock:
+                if self.port is not port:
+                    return
+                self._write(f"TRACE {len(words) // 32}")
+            line = port.read_until(size=384)
+            require(line.endswith(b"\n"), "Incomplete probe block")
+            if line == b"\n":
+                with self.lock:
+                    if self.port is port:
+                        self.capture = None
+                        self.notice = "Probe incomplete. No fit."
+                return
+            chunk = list(map(int, line.split()))
+            require(
+                len(chunk) == 32 and all(0 <= x < 2**32 for x in chunk),
+                "Invalid probe data",
+            )
+            words.extend(chunk)
+        if len(words) == 4096:
+            self.log.capture(key, words)
+            with self.lock:
+                if self.port is port:
+                    self.capture = None
+                    self.notice = "Probe saved. Open Recent runs for the fit."
+
     def _reader(self, port):
         pending = b""
         next_read = 0
         try:
             while True:
                 if not pending:
+                    if self.capture:
+                        self._collect(port)
                     # Polling never grants or renews a lease. Serialize writes
                     # with commands, but leave STOP free during sleep and read.
                     time.sleep(max(0, next_read - time.monotonic()))
@@ -218,7 +299,16 @@ class Motor:
                         )
                     self._supervise(sample)
                     if self.log:
-                        self.log.report(sample)
+                        recording = self.log.current
+                        if (
+                            recording
+                            and recording["run"] == sample.run
+                            and recording["settings"]["mode"] == 4
+                            and sample.state == "idle"
+                            and sample.gate_off
+                        ):
+                            self.capture = (recording["id"], [])
+                        self.log.report(sample, self.live)
                     self.samples.append(sample)
                     self.received = now
                     self.lock.notify_all()
@@ -236,6 +326,7 @@ class Motor:
                 self.port = connect()
                 self.token = secrets.token_urlsafe(24)
                 self.samples.clear()
+                self.capture = None
                 self.seq = 0
                 self.notice = ""
                 self.run = None
@@ -321,7 +412,13 @@ class Motor:
                 "Run was not acknowledged",
             )
             self.echo = stamp
+            if self.config and self.config["mode"] == 3 and echoed.state == "drive":
+                target = data.get("target")
+                fields = setpoint(target, self.config)
+                self.live = target.copy()
+                return f"SET {stamp} {self.run} {fields}"
             return f"KEEP {stamp} {self.run}"
+        require(not self.capture, "Reading probe data")
         require(fresh, "Stale browser command. Check the connection.")
         require(
             s.ready and s.state == "idle" and self.run is None,
@@ -329,6 +426,7 @@ class Motor:
         )
         self.notice = ""
         if action == "test":
+            self.sweep = None
             return f"TEST RUST1 {s.tick}"
         require(
             action == "start" and s.checked,
@@ -336,5 +434,22 @@ class Motor:
         )
         require(23 <= s.bus * 3.3 * 19 / 4095 <= 25, "Expected 24 V supply")
         config = settings(data.get("settings"))
+        self.config = data["settings"].copy()
+        purpose = data.get("gravity")
+        require(purpose in (None, "sweep", "up"), "Invalid gravity command")
+        if purpose == "up":
+            require(
+                self.sweep and self.sweep.run == data.get("reference"),
+                "No live gravity reference",
+            )
+            move = self.sweep.status(s).get("move")
+            require(
+                move is not None
+                and self.config["mode"] == 2
+                and abs(move - self.config["goal"]) <= 100,
+                "Up target changed. Stop and review the new angle.",
+            )
+        self.sweep = Sweep(s.tick, self.config) if purpose == "sweep" else None
+        self.live = None
         self.run = self.echo = s.tick
         return f"RUN RUST1 {s.tick} {config}"

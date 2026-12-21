@@ -62,15 +62,129 @@ After power-up settling, the controller requires 20 consecutive valid
 encoder frames within 100 ms before beginning the stationary check.
 After that first acquisition a single invalid frame trips the controller.
 
+## Gravity reference for an offset rod
+
+Only use this after unloaded commissioning. An eccentric load can fall
+or swing after a stop. Secure the load against slipping, guard the full
+swept circle including coast-down and keep the cutoff within reach. A
+horizontal motor axis lets the rod turn in a vertical plane. Up refers
+to the center of mass of the whole rotating assembly. Cable drag or
+another load repeating once a turn can mimic gravity.
+
+1. Choose **Gravity sweep**. Review the current, voltage and LADRC
+   settings for the installed inertia. Set a signed speed of 2–15 rpm.
+   Hold through the ramp and three steady turns. Release always requests
+   a stop. The server requests STOP after the third turn or five total
+   turns. The drive stops after two minutes or the selected **Drive time**,
+   whichever is shorter. These software limits do not prevent coasting.
+2. After the gate turns off, the server fits the recorded samples. Stay
+   connected while the rod settles. Review the estimated up angle relative
+   to the sweep start, phase repeatability and signed remaining move.
+3. Select **Point up**. Check the clear path, speed and travel stop before
+   a fresh hold. This uses ordinary relative position LADRC. The server
+   checks the shortest signed move against the latest idle angle before
+   sending RUN. The target must fit inside the configured travel stop.
+   Release removes holding torque. Another start, Check, disconnect or
+   fault invalidates the reference. There is no absolute output encoder.
+
+For a completed velocity run, **Recent runs → Fit gravity** gives a
+read-only estimate in that run's coordinate frame. The server skips
+the ramp and another 0.5 s, then averages equal angle bins over two to
+three full turns. It fits a constant plus sine and cosine to both −Iq
+and the LADRC disturbance. Gravity contributes positive acceleration
+just past the unstable upright in the positive rotation direction.
+The fitted zero crossing with positive slope locates up. The observer
+fit accounts for about 47 ms lag at 10 Hz. Both signals use the same
+sensors, so agreement checks consistency without proving absolute angle.
+
+The fit rejects incomplete coverage, large gaps, uneven speed, persistent
+limiting, current amplitude below 10 mA, either R² below 0.7, deviations
+above 6° between turns and the mean, or phases disagreeing by over 8°.
+These screening thresholds are provisional. Backlash, acceleration,
+mount slip and angle-dependent friction can still bias the result.
+
+## Impedance and driver-only identification
+
+Do the [fixture checks](#running-the-unloaded-fixture) first. Use the same
+installation throughout a fit. The new modes are session-only and never
+start automatically. Host estimates use existing shunts, bus ADC, rotor
+encoder and PWM counts. They require no external measurement instrument.
+They do rely on the existing phase alignment, current scale, sense polarity
+and gearing. They cannot validate the electrical safety of the installation.
+
+### Impedance
+
+Set current, travel and speed limits while idle. Choose K in A/rad and B
+in A·s/rad at the gearbox output, then hold Space and drag **Rest angle**
+or **Bias**. Release to stop. Review both sliders before every start. The
+angle origin resets at each drive start. A nonzero speed reference biases
+the damper. It does not advance the rest angle.
+
+The board computes `Iq = bias + K × (rest − angle) + B × (reference − speed)`
+at 1 kHz without disturbance cancellation. Set K and B to zero for streamed
+q current. Multiply them by the effective Nm/A to estimate stiffness and
+damping in torque units. Quantization, the velocity filter, the 4 A/s slew,
+saturation and friction all affect the felt response. High gains can
+oscillate. The local loop continues between messages. The browser sends
+one target per fresh report batch (up to about 50 Hz) while held.
+History records the most recent transmitted target in `stream_` columns.
+The measured q request reflects the local loop and limits.
+
+### Current test
+
+After Check, select **Current test**. This is powered and can move the shaft.
+Use previously verified current gains within the test range. Hold Run
+through offset calibration and the short test. Release immediately if
+anything looks wrong. Wait for idle and the download before disconnecting.
+Open **Recent runs** and select the test. **20 kHz CSV** contains raw q,
+the q command, voltage reconstructed from PWM and displacement counts.
+The regular charts are still 50 Hz snapshots and will alias the steps.
+
+The fit averages opposite polarities over seven settled periods, estimates
+effective resistance from the change in steady voltage and current, then
+integrates voltage minus resistive drop for q inductance. PWM delay is
+approximate. Dead time, ADC bias, heating and inverter drop can skew
+both estimates. Excess motion, saturation, poor settling or inconsistent
+flux prevent a fit. Review the raw capture if rejected.
+
+Compare measured 10–90% rise, overshoot and the first −3 dB crossing
+bracket on excited harmonics. These describe electromagnetic torque
+response through raw q current. Shaft torque, gear losses and the command
+slew in ordinary runs are separate. For a consistent fit the page may
+suggest a trial PI zero at R/L with nominal 250 Hz crossover, using
+`P = 2π × 250 × L` and `I = 2π × 250 × R`. The page never writes gains
+from the fit. Repeat the same test with reviewed trial gains to check
+the trade between overshoot and bandwidth before using them in motion.
+
+### Motion fit
+
+In **Recent runs**, choose **Include run** on completed unloaded runs
+from one setup, then **Fit motion**. Use several different speeds and
+ramps in both directions, including deceleration while still driving.
+Exclude contact, hand assistance, hard stops, changing gravity loads
+and changes to the mounted inertia. The fit uses at least 30 short
+windows above 1.15 rpm. It rejects reversals within a window, gaps,
+high d current and low q voltage margin.
+
+One regression fits q current against acceleration, velocity, sliding
+direction and constant load. Acceleration per amp is available independently
+of Kt. Another fits q voltage against output speed, current and inverter
+bias. With amplitude-invariant dq the ideal geared torque constant is
+1.5 times that back-EMF coefficient. Their combination gives effective
+installed inertia and friction estimates. These fits omit static breakaway,
+gear efficiency, fast electrical transients and configuration changes.
+Check repeatability and residuals. A direct shaft torque calibration needs
+an independent mechanical reference.
+
 ## Shared settings
 
 The page loads shared defaults from the server on open. Valid edits save
 automatically after a short pause. **Saved** confirms the server wrote
 `motor-control/config.json` in the project root. Reload other browsers to
 pick up changes. The latest successful save replaces the whole form.
-Each mode remembers its target. Torque and position share **Speed limit**
+Torque, velocity and position remember their targets. Torque, impedance and position share **Speed limit**
 (`mrpm`). Velocity remembers a separate limit (`velocity_mrpm`), initially
-60 rpm for older files. In torque mode this is a trip. In the other modes
+60 rpm for older files. In torque and impedance modes this is a trip. In velocity and position modes
 it limits accelerating current and cannot prevent overshoot. The velocity
 target cannot exceed its speed limit. The optional timer saves as `ms`,
 with zero or a missing field meaning hold only.

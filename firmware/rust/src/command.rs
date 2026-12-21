@@ -19,6 +19,7 @@ pub enum Command {
     Check(u32, Settings),
     Run(u32, Settings),
     Keep(u32, u32),
+    Set(u32, u32, motion::Target),
     Stop,
     Invalid,
 }
@@ -31,6 +32,22 @@ fn parse_line(bytes: &[u8]) -> Option<Command> {
     let mut fields = core::str::from_utf8(bytes).ok()?.split(' ');
     let stamp = |s: &str| s.parse::<u32>().ok();
     let result = match fields.next()? {
+        "SET" => {
+            let tick = stamp(fields.next()?)?;
+            let run = stamp(fields.next()?)?;
+            let mut next = || fields.next()?.parse::<i32>().ok().map(|x| x as f32);
+            Command::Set(
+                tick,
+                run,
+                motion::Target {
+                    angle: next()? / 360000. * TAU,
+                    velocity: next()? / 60000. * TAU,
+                    stiffness: next()? / 1000.,
+                    damping: next()? / 1000.,
+                    feed: next()? / 1000.,
+                },
+            )
+        }
         "STOP" => Command::Stop,
         "KEEP" => Command::Keep(stamp(fields.next()?)?, stamp(fields.next()?)?),
         op @ ("RUN" | "TEST") if fields.next()? == "RUST1" => {
@@ -91,6 +108,22 @@ fn settings(v: [i32; 17]) -> Result<Settings, Fault> {
     let rpm = |n: i32| n as f32 / 60000. * TAU;
     let angle = |n: i32| n as f32 / 360000. * TAU;
     let goal = match mode {
+        3 if goal == 0 => Goal::Impedance {
+            travel: angle(travel),
+        },
+        // Fixed 204.8 ms test with independent low limits.
+        4 if goal == 0
+            && peak == 200
+            && sustained <= 100
+            && speed <= 3000
+            && kp <= 1000
+            && ki <= 2000
+            && q <= 1000
+            && d <= 1000
+            && ms == 0 =>
+        {
+            Goal::Probe
+        }
         0 => Goal::Current(goal as f32 / 1000.),
         1 => Goal::Velocity(rpm(goal)),
         2 => Goal::Position {

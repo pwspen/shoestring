@@ -1,4 +1,4 @@
-"""Gravity estimation and fresh-hold position move with simulated telemetry."""
+"""Gravity estimation and continuous-hold snaps with simulated telemetry."""
 
 import math
 import random
@@ -8,12 +8,13 @@ from dataclasses import asdict, replace
 from unittest.mock import Mock
 
 from robot.dashboard import gravity, motor
+from robot.dashboard.motor_motion import SnapCycle
 from robot.rust_report import Sample
 from tests.dashboard.rust_motor_test import IDLE, RUN
 
 START = Sample.parse(IDLE)
 GOAL = 10000
-SWEEP = dict(RUN, goal=GOAL, travel=90000)
+SWEEP = dict(RUN, goal=GOAL, travel=190000)
 
 
 def turns(goal=GOAL, up=28, amplitude=42, observer_error=0):
@@ -114,7 +115,12 @@ class GravityTest(unittest.TestCase):
         m.samples.append(START)
         m.received = time.monotonic()
         self.command(
-            m, "start", settings=dict(SWEEP, **limits), gravity="sweep", up_mrpm=1500
+            m,
+            "start",
+            settings=dict(SWEEP, **limits),
+            gravity="sweep",
+            up_mrpm=1500,
+            dwell=300,
         )
         self.assertEqual(m.config["ms"], min(limits.get("ms", 120000), 120000))
         for s in turns(amplitude=amplitude):
@@ -133,7 +139,7 @@ class GravityTest(unittest.TestCase):
         self.assertEqual(m.port.write.call_count, 2)
         return m
 
-    def pause(self, m, steps=50, ready=True):
+    def pause(self, m, steps=50, ready=True, position=5000):
         for i in range(steps):
             s = m.samples[-1]
             self.command(m, "keep", run=s.run)
@@ -142,7 +148,7 @@ class GravityTest(unittest.TestCase):
                 replace(
                     s,
                     tick=s.tick + 400,
-                    position=5000,
+                    position=position,
                     ready=int(ready and i == steps - 1),
                 ),
             )
@@ -158,9 +164,9 @@ class GravityTest(unittest.TestCase):
         move = m.sweep.status(s)["move"]
         self.assertAlmostEqual(move, 23000, delta=2000)
         self.command(m, "start", gravity="up", reference=START.tick)
-        config = dict(SWEEP, mode=2, goal=move, mrpm=1500)
+        config = dict(SWEEP, mode=5, goal=move, mrpm=1500)
         m.port.write.assert_called_with(
-            f"RUN RUST1 {s.tick} {motor.settings(config)}\n".encode()
+            f"RUN RUST1 {s.tick} {motor.wire_settings(config, indexed=True)}\n".encode()
         )
         m.log.start.assert_called_with(s, config)
         self.assertIsNone(m.sweep)
@@ -224,13 +230,106 @@ class GravityTest(unittest.TestCase):
     def test_refuse_weak_fit_excess_travel_timeout_and_moving_shaft(self):
         for limits, reason in [
             ({"amplitude": 2}, "Weak"),
-            ({"travel": 10000}, "travel"),
+            ({"travel": 100000}, "travel"),
             ({"ms": 19000}, "expired"),
             ({}, "settle"),
         ]:
             with self.subTest(reason=reason):
                 m = self.sweep(**limits)
-                s = self.pause(m, 50 if limits else 250, ready=bool(limits))
+                s = self.pause(
+                    m, 50 if limits else 250, ready=bool(limits), position=185000
+                )
                 self.assertIn(reason, m.sweep.error)
                 self.assertNotIn("move", m.sweep.status(s))
                 self.assertIsNone(m.run)
+
+    def test_no_direct_indexed_start_or_sweep_without_clearance(self):
+        for fields in (
+            {"settings": dict(SWEEP, mode=5)},
+            {
+                "settings": dict(SWEEP, travel=92000),
+                "gravity": "sweep",
+                "up_mrpm": 1500,
+                "dwell": 300,
+            },
+            {"settings": SWEEP, "gravity": "sweep", "up_mrpm": 1500, "dwell": 0},
+        ):
+            m = motor.Motor()
+            port = m.port = Mock()
+            m.token = "test"
+            m.seq = 0
+            m.samples.append(START)
+            m.received = time.monotonic()
+            with self.assertRaises(ValueError):
+                self.command(m, "start", **fields)
+            port.write.assert_not_called()
+
+    def test_snap_advances_only_after_settled_hold(self):
+        m = self.sweep()
+        s = self.pause(m)
+        self.command(m, "start", gravity="up", reference=START.tick)
+        run = s.tick
+        initial = m.config["goal"]
+        for i in range(9):
+            target = gravity.wrap(initial + 90000 * i)
+            for k in range(17):
+                s = replace(
+                    s,
+                    state="drive",
+                    tick=s.tick + 400,
+                    run=run,
+                    ready=0,
+                    gate_off=False,
+                    position=target,
+                    speed=600 if k == 0 else 0,
+                )
+                self.report(m, s)
+                self.command(m, "keep", run=run)
+                expected = gravity.wrap(target + 90000) if k == 16 else target
+                m.port.write.assert_called_with(
+                    f"INDEX {s.tick} {run} {expected}\n".encode()
+                )
+            self.assertEqual(m.live, {"angle": expected})
+        self.command(m, "stop")
+        self.command(m, "keep", run=run)
+        m.port.write.assert_called_with(b"STOP\n")
+        self.assertIsNone(m.snaps)
+
+    def test_snap_timeout_stops_without_advancing(self):
+        m = self.sweep()
+        s = self.pause(m)
+        self.command(m, "start", gravity="up", reference=START.tick)
+        for _ in range(500):
+            s = replace(
+                s,
+                state="drive",
+                tick=s.tick + 400,
+                run=m.run,
+                ready=0,
+                gate_off=False,
+                position=m.config["goal"] - 5000,
+            )
+            self.report(m, s)
+            if m.run is None:
+                break
+            self.command(m, "keep", run=m.run)
+        self.assertIsNone(m.run)
+        self.assertIsNone(m.snaps)
+        m.port.write.assert_called_with(b"STOP\n")
+
+    def test_reverse_cycle_across_clock_wrap_and_dwell_interruption(self):
+        cycle = SnapCycle(dict(SWEEP, goal=-150000), -1, 300)
+        base = 2**32 - 2000
+        for i in range(8):
+            target = gravity.wrap(-150000 - i * 90000)
+            for offset in (0, 4000, 4400, 10000, 10400):
+                stamp = (base + offset) % 2**32
+                position = target + (3000 if offset == 4000 else 0)
+                self.assertTrue(
+                    cycle.observe(replace(START, tick=stamp, position=position))
+                )
+                self.assertEqual(
+                    cycle.command(stamp),
+                    target if offset < 10400 else gravity.wrap(target - 90000),
+                )
+            base += 12000

@@ -6,6 +6,7 @@ import tomllib
 from html import escape
 from pathlib import Path
 
+from robot.dashboard.motor_motion import MIN_TRAVEL
 from robot.rust_report import MAX_AXIS_MV
 from robot.xdrive import require
 
@@ -35,7 +36,12 @@ BOUNDS = {
 
 # Only these names have hardware commands. Gravity is a procedure over two commands.
 MODES = ("torque", "velocity", "position", "impedance", "probe")
-EXTRA = {"up-speed": BOUNDS["mrpm"], "stiffness": (0, 20000), "damping": (0, 2000)}
+EXTRA = {
+    "dwell": (1, 3600000),  # Host timer. The panel range is in limits.toml.
+    "up-speed": BOUNDS["mrpm"],
+    "stiffness": (0, 20000),
+    "damping": (0, 2000),
+}
 LIVE = ("angle", "velocity", "stiffness", "damping", "feed")
 # These conversions belong to the Rust protocol. TOML values use panel units.
 UNSCALED = {
@@ -47,6 +53,7 @@ UNSCALED = {
     "observer",
     "response",
     "ms",
+    "dwell",
     "torque",
     "feed",
 }
@@ -165,6 +172,7 @@ def compile_schema(source):
     base.update(b0=0, accel=defaults["modes"]["velocity"]["accel"])
     source["packet"] = {key: base.get(key, 0) for key in BOUNDS}
     source["stream"] = LIVE
+    source["snap_margin"] = MIN_TRAVEL / 1000
     modes["probe"]["fixed"] = {
         "ma": 200,
         "ms": 0,

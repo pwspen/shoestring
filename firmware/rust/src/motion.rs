@@ -7,8 +7,56 @@ pub enum Goal {
     Current(f32),
     Velocity(f32),
     Position { target: f32, travel: f32 },
+    Indexed(Index),
     Impedance { travel: f32 },
     Probe,
+}
+
+/// Absolute phases in a bounded coordinate frame. Move the frame only by
+/// whole output turns, keeping the observer and physical displacement intact.
+#[derive(Clone, Copy)]
+pub struct Index {
+    pub(crate) target: f32,
+    pub(crate) travel: f32,
+    pub(crate) origin: i32,
+}
+
+impl Index {
+    const RAD: f32 = RAD_PER_COUNT / 8.;
+    pub(crate) fn advance(&mut self, position: &mut i32, next: f32) -> Result<(), Fault> {
+        if next == self.target {
+            return Ok(()); // heartbeat, never reset the travel guard
+        }
+        if !(next.abs() <= TAU / 2.
+            && (self.target - *position as f32 * Self::RAD).abs() <= TAU / 120.)
+        {
+            return Err(Fault::Command);
+        }
+        let delta = next - self.target;
+        let shift = if delta > TAU / 2. {
+            131072
+        } else if delta < -TAU / 2. {
+            -131072
+        } else {
+            0
+        };
+        let start = *position + shift;
+        if (next - start as f32 * Self::RAD).abs() >= self.travel {
+            return Err(Fault::Travel);
+        }
+        *position = start;
+        self.origin = start;
+        self.target = next;
+        Ok(())
+    }
+
+    pub(crate) fn guard(&self, position: i32) -> Result<(), Fault> {
+        if (position - self.origin).abs() as f32 * Self::RAD >= self.travel {
+            Err(Fault::Travel)
+        } else {
+            Ok(())
+        }
+    }
 }
 
 /// Output radians, rad/s, A/rad, A·s/rad and A. Caller converts torque
@@ -74,6 +122,13 @@ impl Motion {
             Goal::Impedance { travel } => b == 0. && (TAU / 3600.0..=TAU).contains(&travel),
             Goal::Current(a) => b == 0. && a.abs() <= cfg.peak,
             Goal::Velocity(v) => v.abs() <= max,
+            Goal::Indexed(i) => {
+                motor.ratio == 8.
+                    && i.origin == 0
+                    && i.target.abs() <= TAU / 2.
+                    && (TAU / 3600.0..=TAU).contains(&i.travel)
+                    && i.target.abs() < i.travel
+            }
             Goal::Position { target, travel } => {
                 (TAU / 3600.0..=TAU).contains(&travel) && target.abs() < travel
             }
@@ -85,10 +140,12 @@ impl Motion {
             || !(0.1 * rpm..=TAU).contains(&cfg.acceleration)
             || !(100..=2000).contains(&cfg.response_ms)
             || !(2..=50).contains(&cfg.observer_hz)
-            || (matches!(cfg.goal, Goal::Velocity(_) | Goal::Position { .. })
-                && (!(0.1..=1000.).contains(&b)
-                    || u32::from(cfg.response_ms) * u32::from(cfg.observer_hz)
-                        < if speed_mode { 1246 } else { 1858 }))
+            || (matches!(
+                cfg.goal,
+                Goal::Velocity(_) | Goal::Position { .. } | Goal::Indexed(_)
+            ) && (!(0.1..=1000.).contains(&b)
+                || u32::from(cfg.response_ms) * u32::from(cfg.observer_hz)
+                    < if speed_mode { 1246 } else { 1858 }))
         {
             return Err(Fault::Config);
         }
@@ -118,6 +175,9 @@ impl Motion {
         })
     }
     pub fn set_target(&mut self, t: Target) -> Result<(), Fault> {
+        if let Goal::Indexed(ref mut index) = self.cfg.goal {
+            return index.advance(&mut self.position, t.angle);
+        }
         let Goal::Impedance { travel } = self.cfg.goal else {
             return Err(Fault::Command);
         };
@@ -205,12 +265,17 @@ impl Motion {
                 self.observe(step, mean_q);
                 self.velocity_effort(v)
             }
-            Goal::Position { target, travel } => {
+            Goal::Position { .. } | Goal::Indexed(_) => {
                 self.position = self.position.checked_add(counts).ok_or(Fault::Travel)?;
                 let position = self.position as f32 * self.radians;
-                if position.abs() >= travel {
-                    return Err(Fault::Travel);
-                }
+                let target = match c.goal {
+                    Goal::Indexed(index) => {
+                        index.guard(self.position)?;
+                        index.target
+                    }
+                    Goal::Position { target, travel } if position.abs() < travel => target,
+                    _ => return Err(Fault::Travel),
+                };
                 self.observe(step, mean_q);
                 let error = target - position - self.offset;
                 let approach = (0.5 * self.wc * error).clamp(-c.max_speed, c.max_speed);

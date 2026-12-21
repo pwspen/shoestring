@@ -64,7 +64,7 @@ After power-up settling, the controller requires 20 consecutive valid
 encoder frames within 100 ms before beginning the stationary check.
 After that first acquisition a single invalid frame trips the controller.
 
-## Gravity reference for an offset rod
+## Gravity sweep and repeating snaps
 
 Only use this after unloaded commissioning. An eccentric load can fall
 or swing after a stop. Secure the load against slipping, guard the full
@@ -73,20 +73,33 @@ horizontal motor axis lets the rod turn in a vertical plane. Up refers
 to the center of mass of the whole rotating assembly. Cable drag or
 another load repeating once a turn can mimic gravity.
 
-1. Choose **Gravity sweep → upright**. Check the current, voltage and
-   LADRC settings for the installed inertia. Choose a signed sweep speed
-   within the displayed range (2–15 rpm by default) and a response of at least 186 ms. Set the **Upright limit**
-   and **Travel stop** before starting. The shortest move can be up to
-   180° in either direction. Allow for overshoot within the clear space.
-2. Keep holding through the ramp and three steady turns. The server
-   requests STOP, fits gravity after gate-off and waits about one second
-   for the shaft to settle. The rod can swing freely during this pause.
-   **Keep clear. The motor restarts automatically while held.**
-3. Once the firmware confirms stillness, the server computes the shortest
-   move from the latest angle, including coast-down. Position LADRC drives
-   the heavy end up and holds it there. Release at any time to cancel
-   the sequence and remove holding torque. There is no absolute output
-   encoder. The displayed up angle is relative to the start of the sweep.
+Install the Rust firmware with indexed position support before using
+this sequence. Guard **unlimited rotation** in the sweep direction.
+Check that wires, fasteners and the fixture can accommodate repeated
+full turns. Keep the hardware cutoff accessible.
+
+1. Choose **Gravity sweep → repeating snaps**. Review the current, voltage
+   and LADRC settings for the installed inertia. The signed sweep speed
+   (2–15 rpm by default) sets the direction for the repeating steps.
+   **Snap limit** sets the position speed limit for all moves. A quarter
+   turn at 1 rpm takes at least 15 seconds. **Response** controls approach
+   to the target and must be at least 186 ms.
+2. Set **Travel stop** above 92° for the 90° steps and their settling
+   tolerance. The first move can be up to 180° in either direction.
+   Allow room for overshoot within the guarded space. The stop applies
+   separately from the start of each move. It cannot limit total turns.
+3. Hold through three steady turns. The server requests STOP, fits gravity
+   after gate-off and waits about one second for stillness. The rod can
+   swing freely during this pause. **The motor restarts while held.**
+4. Position LADRC moves the heavy end to the nearest upright, then steps
+   through left, down, right and up repeatedly for positive sweep RPM.
+   Left assumes positive rotation looks counterclockwise from your side
+   of the fixture. Gravity alone cannot distinguish the two viewpoints.
+   Reverse the signed sweep RPM to reverse the steps.
+5. **Snap dwell** starts once the measured angle is within 2° and speed
+   is at most 0.5 rpm. Leaving either band restarts the dwell. A missed
+   target requests Stop after twice the nominal transit time plus three
+   seconds and the dwell. Release at any time to stop and remove torque.
 
 The browser must keep sending fresh hold reports through the pause.
 The server sends no USB hold commands during the pause. Losing the hold,
@@ -95,7 +108,11 @@ to settle within five seconds of gate-off cancels the upright move.
 The sweep is limited to five total turns and 120 seconds. A shorter
 **Drive time** can stop it early. The position run gets only the time
 remaining after the sweep and pause, or runs while held if left blank.
-The two stages appear as separate runs in history.
+The two stages appear as separate runs in history. The snap run logs
+each requested phase in `stream_angle` in millidegrees from the start of
+position control. The position display may shift by a whole revolution
+when a new target crosses the wrap boundary. There is no absolute output
+encoder.
 
 For a completed velocity run, **Recent runs → Fit gravity** gives a
 read-only estimate in that run's coordinate frame. The server skips
@@ -194,7 +211,7 @@ pick up changes. The latest successful save replaces the whole form.
 Current PI, warnings, current and voltage limits, the timer, LADRC
 settings and measured idle draw are shared. The selected mode and each
 mode's targets, speeds, ramps and travel limits are saved separately.
-Gravity sweep remembers its signed speed and upright speed limit.
+Gravity sweep remembers its signed speed, snap speed limit and dwell.
 Impedance remembers stiffness and damping. Rest angle, bias, speed
 reference, hold state and fitted gravity references are transient.
 The fixed current test uses its own drive limits without overwriting

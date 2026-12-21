@@ -5,16 +5,12 @@ import math
 import numpy as np
 
 from robot.dashboard import motor_schema
+from robot.dashboard.motor_motion import TURN, wrap
 from robot.xdrive import require
 
-TURN = 360000  # gearbox output millidegrees
 # Low-frequency group delay of the sampled 10 Hz triple-pole observer,
 # including the half-sample acceleration term. See motion::observe.
 LAG = (0.5 + 3 / math.expm1(2 * math.pi * 10 / 1000)) / 1000
-
-
-def wrap(angle):
-    return (angle + TURN // 2) % TURN - TURN // 2
 
 
 def harmonic(angle, signal):
@@ -163,7 +159,7 @@ class Sweep:
         self.goal = config["goal"]
         motor_schema.check_run(schema, config, "gravity")
         motor_schema.check(schema, "up-speed", up_speed, config, "gravity")
-        self.position = dict(config, mode=2, mrpm=up_speed)
+        self.position = dict(config, mode=5, mrpm=up_speed)
         self.run = run
         self.rows = []
         self.steady = None

@@ -51,6 +51,10 @@ def load():
             data = migrate(data, schema)
         except KeyError as exc:
             raise ValueError("Incomplete old settings") from exc
+    if isinstance(data, dict) and isinstance(data.get("modes"), dict):
+        gravity = data["modes"].get("gravity")
+        if isinstance(gravity, dict):
+            gravity.setdefault("dwell", schema["defaults"]["modes"]["gravity"]["dwell"])
     review = []
     motor_schema.validate_preferences(data, schema, review)
     if review:

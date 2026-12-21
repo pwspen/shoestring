@@ -20,6 +20,7 @@ pub enum Command {
     Run(u32, Settings),
     Keep(u32, u32),
     Set(u32, u32, motion::Target),
+    Index(u32, u32, f32),
     Stop,
     Invalid,
 }
@@ -32,6 +33,15 @@ fn parse_line(bytes: &[u8]) -> Option<Command> {
     let mut fields = core::str::from_utf8(bytes).ok()?.split(' ');
     let stamp = |s: &str| s.parse::<u32>().ok();
     let result = match fields.next()? {
+        "INDEX" => {
+            let tick = stamp(fields.next()?)?;
+            let run = stamp(fields.next()?)?;
+            let phase = fields.next()?.parse::<i32>().ok()?;
+            if !(-180000..180000).contains(&phase) {
+                return None;
+            }
+            Command::Index(tick, run, phase as f32 / 360000. * TAU)
+        }
         "SET" => {
             let tick = stamp(fields.next()?)?;
             let run = stamp(fields.next()?)?;
@@ -108,6 +118,11 @@ fn settings(v: [i32; 17]) -> Result<Settings, Fault> {
     let rpm = |n: i32| n as f32 / 60000. * TAU;
     let angle = |n: i32| n as f32 / 360000. * TAU;
     let goal = match mode {
+        5 if (-180000..180000).contains(&goal) => Goal::Indexed(motion::Index {
+            target: angle(goal),
+            travel: angle(travel),
+            origin: 0,
+        }),
         3 if goal == 0 => Goal::Impedance {
             travel: angle(travel),
         },

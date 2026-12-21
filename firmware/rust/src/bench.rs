@@ -236,23 +236,42 @@ impl Bench {
             if tick.wrapping_sub(self.stamp) >= 4000 {
                 return Err(Fault::Timeout);
             }
-            if let Some(Command::Keep(stamp, run) | Command::Set(stamp, run, _)) = cmd {
+            if let Some(
+                Command::Keep(stamp, run)
+                | Command::Set(stamp, run, _)
+                | Command::Index(stamp, run, _),
+            ) = cmd
+            {
                 if run != s.run
                     || tick.wrapping_sub(stamp) > 2400
                     || !(1..4000).contains(&stamp.wrapping_sub(self.stamp))
                 {
                     return Err(Fault::Command);
                 }
-                let stream = self
-                    .control
-                    .as_mut()
-                    .filter(|c| matches!(c.motion.goal, Goal::Impedance { .. }));
-                match (cmd, stream) {
-                    (Some(Command::Set(_, _, target)), Some(c)) => {
+                match (cmd, self.control.as_mut()) {
+                    (Some(Command::Set(_, _, target)), Some(c))
+                        if matches!(c.motion.goal, Goal::Impedance { .. }) =>
+                    {
                         c.streaming = true;
-                        c.pending = Some(target)
+                        c.pending = Some(target);
                     }
-                    (Some(Command::Set(..)), _) => return Err(Fault::Command),
+                    (Some(Command::Index(_, _, angle)), Some(c)) => {
+                        let Goal::Indexed(ref mut index) = c.motion.goal else {
+                            return Err(Fault::Command);
+                        };
+                        if angle != index.target {
+                            if s.speed.abs() > TAU / 60. || c.first || c.pending.is_some() {
+                                return Err(Fault::Command);
+                            }
+                            index.advance(&mut s.position, angle)?;
+                            c.pending = Some(motion::Target {
+                                angle,
+                                ..Default::default()
+                            });
+                        }
+                        c.streaming = true;
+                    }
+                    (Some(Command::Set(..) | Command::Index(..)), _) => return Err(Fault::Command),
                     (_, Some(c)) if c.streaming => return Err(Fault::Command),
                     _ => (),
                 }
@@ -288,6 +307,8 @@ impl Bench {
                 if s.position.abs() > 127 {
                     return Err(Fault::Travel);
                 }
+            } else if let Goal::Indexed(index) = motion.goal {
+                index.guard(s.position)?;
             } else if let Goal::Position { travel, .. } | Goal::Impedance { travel } = motion.goal {
                 if s.position.abs() as f32 * (RAD_PER_COUNT / 8.) >= travel {
                     return Err(Fault::Travel);

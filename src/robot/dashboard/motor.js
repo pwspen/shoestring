@@ -35,6 +35,13 @@ const meterRow = idleDraw.closest("label");
 meterRow.className = "control";
 el("meter").querySelector("h3").after(meterRow);
 let upright = null;
+let snaps = null;
+const points = ["Up", "Left", "Down", "Right"];
+function travelIssue() {
+	return profiles.sweeping && +el("travel").value <= schema.snap_margin
+		? `Set travel above ${schema.snap_margin}° for repeating turns. Check clearance before increasing it.`
+		: "";
+}
 let gravity = null;
 let loading = true;
 let token = "",
@@ -81,16 +88,17 @@ function gravityInfo() {
 	if (upright) {
 		text = `Heavy end up at ${(upright.up / 1000).toFixed(2)}° from start. Iq ±${upright.iq_ma} mA · LADRC ±${upright.adrc} rad/s² at ${upright.adrc_up}° · max deviation ${upright.spread}°.`;
 		if (heldBy !== null)
-			text += " Moving to upright and holding. Release removes torque.";
+			text += ` ${points[snaps?.index ?? 0]} · ${snaps?.settled ? "dwelling" : "moving"}. Release removes torque.`;
 	} else if (g?.error) text = g.error;
 	else if (heldBy !== null) {
 		text = g?.waiting
 			? "Stopping and settling. Motor will restart toward upright when still. Release to cancel."
-			: `Steady turns · ${g?.progress ?? 0} / 3. Keep holding through the pause for upright.`;
+			: `Steady turns · ${g?.progress ?? 0} / 3. Keep holding through the pause for repeating snaps.`;
 	} else {
 		text =
 			sweepIssue() ||
-			"Clear the full vertical circle. Hold for three turns, a gates-off pause of about 1 s, then an automatic move to upright. Release removes torque.";
+			travelIssue() ||
+			"Clear the full vertical circle for continuous turns. After three steady turns and a gates-off pause, the motor moves up and repeats 90° steps in the sweep direction. Release removes torque.";
 	}
 	if (info.textContent !== text) info.textContent = text;
 }
@@ -117,7 +125,7 @@ function update() {
 		el("state").textContent = "Gates off · upright next";
 		el("state").dataset.tone = "hot";
 	} else if (held && upright && state === "drive") {
-		el("state").textContent = "Upright control";
+		el("state").textContent = `Snap · ${points[snaps?.index ?? 0]}`;
 	}
 	el("connect").textContent = token ? "Disconnect" : "Connect server USB";
 	gravityInfo();
@@ -364,7 +372,7 @@ function liveTarget() {
 	);
 }
 function motionIssue() {
-	const issue = sweepIssue();
+	const issue = sweepIssue() || travelIssue();
 	if (issue) return issue;
 	const invalid = profiles.spec.active.find(
 		(key) => !input(key).validity.valid,
@@ -552,6 +560,7 @@ function post(action, more = {}) {
 function closeLink(note) {
 	upright = null;
 	gravity = null;
+	snaps = null;
 	clearTimeout(watchdog);
 	clearTimeout(ackTimer);
 	if (token) post("disconnect").catch(() => {});
@@ -629,7 +638,7 @@ function consume(samples, notice) {
 		!document.hidden
 	) {
 		upright = gravity;
-		runCommand = { ...runCommand, mode: 2, goal: upright.move };
+		runCommand = { ...runCommand, mode: 5, goal: upright.move };
 		begin("start", { gravity: "up", reference: upright.run });
 	}
 	if (
@@ -739,6 +748,7 @@ el("connect").onclick = async () => {
 				const data = JSON.parse(frame.slice(6));
 				if (data.error) throw Error(data.error);
 				gravity = data.gravity ?? null;
+				snaps = data.snaps ?? null;
 				if (data.token) {
 					holdWarning = "";
 					token = data.token;
@@ -802,6 +812,7 @@ function run(source) {
 	runCommand = settings;
 	upright = null;
 	gravity = null;
+	snaps = null;
 	begin(
 		"start",
 		profiles.sweeping
@@ -809,6 +820,7 @@ function run(source) {
 					settings,
 					gravity: "sweep",
 					up_mrpm: profiles.local["up-speed"],
+					dwell: profiles.local.dwell,
 				}
 			: { settings },
 	);

@@ -12,9 +12,14 @@ import serial
 from robot import rust_build, xdrive
 from robot.dashboard import motor_schema
 from robot.dashboard.gravity import Sweep
+from robot.dashboard.motor_motion import MIN_TRAVEL, SnapCycle
 from robot.dashboard.motor_schema import BOUNDS
 from robot.rust_report import Sample
 from robot.xdrive import require
+
+# Only the completed gravity procedure can start an indexed run. Reject
+# mode 5 from ordinary browser RUN requests.
+INDEX_BOUNDS = BOUNDS | {"mode": (5, 5), "goal": (-180000, 179999)}
 
 
 def validate_fields(values, bounds):
@@ -28,18 +33,18 @@ def validate_fields(values, bounds):
             type(v) is int and low <= v <= high, f"Outside allowed range for {name}"
         )
     require(values["sustain"] <= values["ma"], "Sustained current exceeds peak limit")
-    if values["mode"] in (1, 2):
-        minimum = 1858 if values["mode"] == 2 else 1246
+    if values["mode"] in (1, 2, 5):
+        minimum = 1246 if values["mode"] == 1 else 1858
         require(
             values["response"] * values["observer"] >= minimum,
             "Increase response time",
         )
 
 
-def wire_settings(values):
+def wire_settings(values, *, indexed=False):
     """Enforce the immutable firmware envelope, including derived commands."""
-    validate_fields(values, BOUNDS)
-    if values["mode"] in (1, 2):
+    validate_fields(values, INDEX_BOUNDS if indexed else BOUNDS)
+    if values["mode"] in (1, 2, 5):
         require(values["b0"] >= 10, "Enter acceleration per amp for LADRC")
     else:
         require(values["b0"] == 0, "This mode bypasses LADRC")
@@ -56,7 +61,7 @@ def wire_settings(values):
             "Probe limits exceeded",
         )
     travel = values["travel"] - 1
-    limit = (values["ma"], values["mrpm"], travel, 0, 0)[values["mode"]]
+    limit = (values["ma"], values["mrpm"], travel, 0, 0, travel)[values["mode"]]
     require(abs(values["goal"]) <= limit, "Target exceeds the selected limit")
     return " ".join(str(values[k]) for k in BOUNDS)
 
@@ -117,10 +122,10 @@ class Motor:
         self.config = None
         self.live = None
         self.capture = None
-        self.sweep = None
+        self.sweep = self.snaps = None
 
     def _close(self, reason):
-        self.sweep = None
+        self.sweep = self.snaps = None
         port, self.port = self.port, None
         self.error = reason
         pending_run = self.run is not None
@@ -172,6 +177,8 @@ class Motor:
                     event = {"samples": batch[::-1], "notice": self.notice}
                     if self.sweep:
                         event["gravity"] = self.sweep.status(previous)
+                    if self.snaps:
+                        event["snaps"] = self.snaps.status()
                     if self.log:
                         event["logWarning"] = self.log.warning
                     self.notice = ""
@@ -192,7 +199,7 @@ class Motor:
         if sample.state == "fault" or (
             not self.sweep and sample.state in ("idle", "stopping")
         ):
-            self.run = self.sweep = None
+            self.run = self.sweep = self.snaps = None
         elif (sample.tick - self.echo) % 2**32 >= 3200:
             # Keep the browser lease through the planned gates-off pause.
             self._write(self._delayed_stop())
@@ -201,9 +208,13 @@ class Motor:
                 self._write("STOP", "Gravity sweep")
             if self.sweep.error:
                 self.run = None
+        elif self.snaps and sample.state == "drive" and not self.snaps.observe(sample):
+            self.notice = "Snap failed to settle. Stop requested."
+            self.run = self.snaps = None
+            self._write("STOP", "Snap timeout")
 
     def _delayed_stop(self):
-        self.sweep = None
+        self.sweep = self.snaps = None
         self.notice = "Hold signal delayed. Stop requested. Check the connection."
         self.run = None
         return "STOP"
@@ -370,7 +381,7 @@ class Motor:
         ):
             return None
         if action == "stop":
-            self.run = self.sweep = None
+            self.run = self.sweep = self.snaps = None
             self.lock.notify_all()
             return "STOP"
         age = time.monotonic() - self.received
@@ -399,6 +410,10 @@ class Motor:
                 "Run was not acknowledged",
             )
             self.echo = stamp
+            if self.snaps and echoed.state == "drive":
+                target = self.snaps.command(stamp)
+                self.live = {"angle": target}
+                return f"INDEX {stamp} {self.run} {target}"
             if self.config and self.config["mode"] == 3 and echoed.state == "drive":
                 target = data.get("target")
                 fields = setpoint(target, self.config, self.schema)
@@ -430,15 +445,26 @@ class Motor:
                 "No active sweep hold",
             )
             self.config = self.sweep.upright(s)
-            config = wire_settings(self.config)
+            config = wire_settings(self.config, indexed=True)
+            self.snaps = SnapCycle(
+                self.config, 1 if self.sweep.goal > 0 else -1, self.dwell
+            )
             self.sweep = None
         else:
             require(data.get("gravity") in (None, "sweep"), "Invalid gravity command")
             self.schema = motor_schema.load()
             self.config = data.get("settings")
-            self.sweep = None
+            self.sweep = self.snaps = None
             if data.get("gravity") == "sweep":
                 validate_fields(self.config, BOUNDS)
+                require(
+                    self.config["travel"] > MIN_TRAVEL,
+                    "Snap travel must exceed the quarter turn and settling tolerance",
+                )
+                self.dwell = data.get("dwell")
+                motor_schema.check(
+                    self.schema, "dwell", self.dwell, self.config, "gravity"
+                )
                 self.sweep = Sweep(
                     s.tick, self.config, data.get("up_mrpm"), self.schema
                 )
@@ -451,6 +477,6 @@ class Motor:
             else:
                 config = settings(self.config, self.schema)
         self.config = self.config.copy()
-        self.live = None
+        self.live = {"angle": self.snaps.target} if self.snaps else None
         self.run = self.echo = s.tick
         return f"RUN RUST1 {s.tick} {config}"

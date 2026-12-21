@@ -604,3 +604,142 @@ fn current_probe_is_finite_balanced_and_interruptible() {
         Err(Fault::Travel)
     );
 }
+
+const INDEXED: &str =
+    "RUN RUST1 50001 5 0 200 15000 480 0 550 1150 480 160 180 110000 5968 500 10 14500 100";
+
+fn indexed_controller() -> (Bench, Motion) {
+    let mut b = drive(INDEXED);
+    loop {
+        let u = b
+            .step(b.report.tick + 1, SAMPLE, None, 0.)
+            .unwrap()
+            .unwrap();
+        if let Some((_, Some(cfg))) = u.window {
+            return (b, Motion::new(Motor::BENCH, cfg).unwrap());
+        }
+    }
+}
+
+#[test]
+fn indexed_ladrc_repeats_in_both_directions_with_gravity() {
+    use std::f32::consts::TAU;
+    use xdrive_control::motion::{Feedback, Target};
+    for sign in [1., -1.] {
+        let (_, mut m) = indexed_controller();
+        let mut position = 0_f32;
+        let mut speed = 0_f32;
+        let mut counts = 0;
+        let mut current = 0_f32;
+        for step in 1..=12 {
+            let goal = sign * step as f32 * TAU / 4.;
+            let phase = (goal + TAU / 2.).rem_euclid(TAU) - TAU / 2.;
+            let target = Target {
+                angle: phase,
+                ..Default::default()
+            };
+            m.set_target(target).unwrap();
+            for k in 0..3000 {
+                if k % 40 == 0 {
+                    m.set_target(target).unwrap();
+                }
+                speed += (145. * current + 4. * position.sin() - 0.5 * speed) * 0.001;
+                position += speed * 0.001;
+                let next = (position * 131072. / TAU).round() as i32;
+                current = m
+                    .step(Feedback {
+                        counts: next - counts,
+                        mean_q: current,
+                        ..Default::default()
+                    })
+                    .unwrap();
+                counts = next;
+                assert!(current.abs() <= 0.2);
+            }
+            assert!(
+                (position - goal).abs() < 0.015,
+                "step {step} got {position} for {goal}"
+            );
+            assert!(speed.abs() < 0.04);
+        }
+    }
+}
+
+#[test]
+fn repeated_index_does_not_reset_the_travel_guard() {
+    let (mut b, _) = indexed_controller();
+    let mut sample = SAMPLE;
+    for k in 0..8200 {
+        let cmd = (k % 800 == 0)
+            .then(|| parse(format!("INDEX {} 50001 90000", b.report.tick).as_bytes()));
+        // Emulate a shaft moving past 90 degrees at about 46 rpm.
+        sample.rotor = sample.rotor.wrapping_sub(5) & 16383;
+        if let Err(f) = tick(&mut b, sample, cmd, 0.) {
+            assert_eq!(f, Fault::Travel);
+            assert!(k * 5 * 360 < 110 * 131072);
+            assert!((k + 1) * 5 * 360 >= 110 * 131072);
+            return;
+        }
+    }
+    panic!("travel must trip");
+}
+
+#[test]
+fn index_uses_the_existing_lease_and_only_changes_at_rest() {
+    for cmd in [
+        "INDEX 52470 50002 90000",
+        "INDEX 50001 50001 90000",
+        "INDEX 52470 50001 180000",
+        "SET 52470 50001 0 0 0 0 0",
+    ] {
+        let (mut b, _) = indexed_controller();
+        assert_eq!(
+            tick(&mut b, SAMPLE, Some(parse(cmd.as_bytes())), 0.),
+            Err(Fault::Command)
+        );
+    }
+    let (mut b, _) = indexed_controller();
+    tick(&mut b, SAMPLE, Some(parse(b"INDEX 52469 50001 90000")), 0.).unwrap();
+    for _ in 0..20 {
+        tick(&mut b, SAMPLE, None, 0.).unwrap();
+    }
+    assert_eq!(
+        tick(
+            &mut b,
+            SAMPLE,
+            Some(parse(b"INDEX 52490 50001 -180000")),
+            0.
+        ),
+        Err(Fault::Command)
+    );
+    let (mut b, _) = indexed_controller();
+    tick(&mut b, SAMPLE, Some(parse(b"INDEX 52469 50001 0")), 0.).unwrap();
+    tick(&mut b, SAMPLE, Some(Command::Stop), 0.).unwrap();
+    assert_eq!(b.report.phase, Phase::Stopping);
+}
+
+#[test]
+fn index_crosses_wrap_with_one_continuous_run_and_times_out() {
+    let (mut b, _) = indexed_controller();
+    let mut sample = SAMPLE;
+    for goal in [90000, -180000, -90000, 0, 90000] {
+        for k in 0..9000 {
+            let cmd = (k % 800 == 0)
+                .then(|| parse(format!("INDEX {} 50001 {goal}", b.report.tick).as_bytes()));
+            if k < 8192 {
+                sample.rotor = sample.rotor.wrapping_sub(4) & 16383;
+            }
+            tick(&mut b, sample, cmd, 0.).unwrap();
+        }
+        assert_eq!(b.report.phase, Phase::Drive);
+        assert_eq!(b.report.run, 50001);
+        assert_eq!(b.report.position, goal / 90000 * 32768);
+    }
+    for _ in 0..4000 {
+        if let Err(f) = tick(&mut b, sample, None, 0.) {
+            assert_eq!(f, Fault::Timeout);
+            return;
+        }
+    }
+    panic!("index command must not outlive the lease");
+}

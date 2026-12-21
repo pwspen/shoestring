@@ -1,12 +1,20 @@
 import { historyPoint, motorChart } from "./motor-chart.js";
 
 const el = (id) => document.getElementById(id);
-const modes = ["Torque", "Velocity", "Position", "Impedance", "Current test"];
+const modes = [
+	"Torque",
+	"Velocity",
+	"Position",
+	"Impedance",
+	"Current test",
+	"Gravity snaps",
+];
 const units = ["mA", "rpm", "°"];
 
 function target({ mode, goal }) {
 	if (mode === 3) return "Live";
 	if (mode === 4) return "205 ms";
+	if (mode === 5) return `Up ${goal / 1000}° · repeating 90°`;
 	return `${mode ? goal / 1000 : goal} ${units[mode]}`;
 }
 

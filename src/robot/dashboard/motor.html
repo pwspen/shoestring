@@ -280,7 +280,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <details><summary><span>Stops</span>Motion and encoder</summary>
 <dl>
 <div><dt>SPEED</dt><dd>Reached <a href="#raw-speed">Raw motion trip</a>, exceeded the <a href="#filtered-speed">filtered speed ceiling</a> or exceeded the torque-mode <a href="#mrpm">Speed limit</a>.</dd></div>
-<div><dt>POSITION_TRAVEL</dt><dd>Displacement from the start reached <a href="#travel">Travel stop</a> in position mode.</dd></div>
+<div><dt>POSITION_TRAVEL</dt><dd>Displacement from the start reached <a href="#travel">Travel stop</a> in position mode or from the last target change during snaps.</dd></div>
 <div><dt>ENCODER_PINS</dt><dd>SPI pin checks failed before sampling. Remove USB and supply power before checking J4, encoder power and the clock pull-up.</dd></div>
 <div><dt>ENCODER_START</dt><dd>Failed <a href="#acquisition">Encoder acquisition</a>. Check J4 wiring, encoder supply and magnet alignment with power removed.</dd></div>
 <div><dt>ENCODER</dt><dd>Invalid MT6701 frame, magnetic status error or movement beyond <a href="#jump">Rotor jump</a>. Check J4 and magnet alignment with power removed.</dd></div>
@@ -363,12 +363,13 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div class="rail"><input type="range" id="accel-slider" aria-label="Ramp in rpm per second"></div>
 <input id="accel" type="number" {{accel-bounds}} required></div>
 <div class="control" id="up-limit" hidden><label for="up-speed">{{up-speed}}</label><input id="up-speed" type="number" {{up-speed-bounds}} required></div>
+<div class="control"><label for="dwell">{{dwell}}</label><input id="dwell" type="number" {{dwell-bounds}} required></div>
 <div class="control" id="travel-limit" hidden><label for="travel">{{travel}}</label>
 <div class="rail"><input type="range" id="travel-slider" aria-label="Travel stop in degrees"></div>
 <input id="travel" type="number" {{travel-bounds}} required></div>
 <div id="drive-time" class="control"><label for="ms">{{ms}}</label><input id="ms" type="number" {{ms-bounds}} placeholder="Off"></div>
 <small id="time-note">Blank means hold only. Expiry requests Stop. Release to stop sooner.</small>
-<small id="sweep-time" hidden>Travel stop applies to the upright move, which may need up to 180° plus clearance for overshoot. Drive time covers both stages. Rotation is limited to 120 s.</small>
+<small id="sweep-time" hidden>Requires indexed Rust firmware. Travel stop applies per move. Allow up to 180° plus overshoot for the first move. Drive time covers both stages. Blank repeats while held. Reverse sweep RPM to reverse the steps.</small>
 </div>
 <div id="limits" class="group-settings">
 <h3>Drive limits</h3>

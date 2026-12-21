@@ -151,6 +151,16 @@ stay asserted. Timestamps are wrapping unsigned 20 kHz device ticks.
   Gain is output rad/s²/A times 100 and must be positive
   for LADRC and zero for torque, impedance and the probe. Observer must be 10. Zero duration still
   requires a live lease.
+- Mode 5 starts indexed position LADRC with an initial goal in
+  [−180000, 180000) output millidegrees. `INDEX tick run phase` renews
+  this run and selects an absolute phase in the same frame. Plain
+  `KEEP` is rejected once streaming. Repeated phases retain the travel
+  origin. A change requires the previous goal within 3° and filtered
+  speed at most 1 rpm. The new target must fit inside the travel stop.
+  Displacement is guarded anew from the start of each move, including
+  during release. Whole-turn frame shifts preserve observer state and
+  avoid accumulating counts across revolutions. There is no total-turn
+  stop. Only use with a fixture cleared for continuous rotation.
 - `KEEP tick run` must advance the timestamp for that run. Starts and
   renewals expire at ages above 120 ms. The lease expires at 200 ms
   including calibration. `STOP` cancels setup or starts supervised release.

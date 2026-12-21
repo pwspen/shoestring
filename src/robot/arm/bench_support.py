@@ -1,6 +1,6 @@
 """Table-clamped support, looking from the lever toward the motor."""
 
-from math import asin, degrees
+from math import asin, cos, degrees, pi, sin
 
 import manifold3d as mf
 
@@ -30,15 +30,30 @@ def sleeve(diameter):
     return pin(0, 0, 0, diameter / 2, 5) - pin(0, 0, -1, M4.head[0] * 500 + 0.05, 7)
 
 
+def rib():
+    """Seven mm web flared with quarter circles into both mating surfaces."""
+    half, radius = 3.5, 3
+    # Section runs from 2 mm inside the mating surface to the far end.
+    angles = [i * pi / 48 for i in range(25)]
+    edge = [(half + radius, -2)]
+    edge.extend((half + radius * (1 - sin(a)), radius * (1 - cos(a))) for a in angles)
+    edge.append((half, 60))
+    profile = mf.CrossSection(edge + [(-x, y) for x, y in reversed(edge)]).extrude(60)
+    foot = profile.translate((0, -68, -70))
+    upright = profile.rotate((-90, 0, 0)).translate((0, -70, -12))
+    slope = mf.CrossSection([(-70, -69), (-12, -10), (-70, -10)]).extrude(14)
+    return (foot + upright) ^ slope.transform(
+        ((0, 0, 1, -7), (1, 0, 0, 0), (0, 1, 0, 0))
+    )
+
+
 def support():
-    # 34 mm clear lands outside the two webs, 80 mm from table to axis.
+    # 41 mm clear lands outside the fillets, 80 mm from table to axis.
     body = box(0, -74, -85, 124, 12, 84)
     body += box(0, -4, -12, 44, 132, 11)
+    web = rib()
     for s in (-1, 1):
-        web = mf.CrossSection([(-70, -69), (-12, -10), (-70, -10)]).extrude(7)
-        body += web.transform(
-            ((0, 0, 1, s * 26 - 3.5), (1, 0, 0, 0), (0, 1, 0, 0))
-        ).translate((-s, 0, 0))
+        body += web.translate((s * 14.5, 0, 0))
     # Narrow stop screw head bears on the lugs. Feed its nut from the side.
     body -= pin(0, -STOP, -13, CLEAR / 2, 14)
     body -= box(13, -STOP, -9.5, 35, SLOT, DEPTH)

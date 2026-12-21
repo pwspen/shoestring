@@ -93,6 +93,21 @@ class Transmission(unittest.TestCase):
                 )
                 self.assertGreater(np.hypot(x, y), 17 + 4.5)
 
+    def test_rib_roots(self):
+        support = mount.support()
+        for side in (-1, 1):
+            x = side * 14.5
+            # Full web through each interface, then >1 mm flare per
+            # side within 0.5 mm of the upright and the foot.
+            for width, depth in [(7, 4), (9, 0.5)]:
+                upright = drive.box(x, -40, -12 - depth, width, 36, depth + 1)
+                foot = drive.box(x, -68, -58, width, depth * 2, 36)
+                self.assertTrue((upright - support).is_empty())
+                self.assertTrue((foot - support).is_empty())
+            for y in (-8.5, 8.5):
+                slot = drive.box(side * 16, y, -8.8, 19, 4, 1.6)
+                self.assertTrue((slot ^ support).is_empty())
+
     def test_sliding_nuts_and_tube(self):
         saddle = drive.clamp(False)
         cap = drive.clamp(True)

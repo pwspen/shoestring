@@ -42,7 +42,7 @@ See [bench.md](bench.md) for motor mounting and tie hardware only.
    face**, using a straightedge. The drum rear will sit 8 mm forward of the
    motor face. The estimated motor housing length only affects the preview.
 2. Start with 180 mm between parallel axes. The 124 × 84 mm support foot
-   has two lateral clamp lands about 33 mm wide. Leave room to slide it
+   has two lateral clamp lands 41 mm wide outside the rib fillets. Leave room to slide it
    toward the motor for stringing. Clamp both wings after tensioning.
    Keep all clamp handles, jaws and cables clear of the lever arc.
 3. Deburr the radial ports and fish a leader through each right-angle passage.

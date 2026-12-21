@@ -1,0 +1,193 @@
+//! Amplitude-invariant FOC. The only output is a set of checked timer counts.
+use crate::{DT, Fault, RAD_PER_COUNT, model::Motor};
+
+pub const TOP: u16 = 4200;
+const MID: f32 = 2100.;
+const SPAN: f32 = 780.;
+const V_PER_COUNT: f32 = 3.3 * 19. / 4095.;
+const A_PER_COUNT: f32 = 3.3 / (4095. * 0.04);
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Dq {
+    pub d: f32,
+    pub q: f32,
+}
+
+#[derive(Clone, Copy)]
+pub struct Rotation {
+    sin: f32,
+    cos: f32,
+}
+impl Rotation {
+    pub fn new(angle: f32) -> Self {
+        let (sin, cos) = libm::sincosf(angle);
+        Self { sin, cos }
+    }
+    pub fn park(self, [a, b, c]: [f32; 3]) -> Dq {
+        let alpha = (2. * a - b - c) / 3.;
+        let beta = (b - c) * 0.57735026;
+        Dq {
+            d: self.cos * alpha + self.sin * beta,
+            q: self.cos * beta - self.sin * alpha,
+        }
+    }
+    pub fn phases(self, v: Dq) -> [f32; 3] {
+        let alpha = self.cos * v.d - self.sin * v.q;
+        let beta = self.sin * v.d + self.cos * v.q;
+        [
+            alpha,
+            -0.5 * alpha + 0.8660254 * beta,
+            -0.5 * alpha - 0.8660254 * beta,
+        ]
+    }
+    pub fn modulate(self, v: Dq, bus: f32) -> Result<[u16; 3], Fault> {
+        let [a, b, c] = self.phases(v);
+        let center = (a.max(b).max(c) + a.min(b).min(c)) * 0.5;
+        let mut result = [0; 3];
+        for (slot, u) in result.iter_mut().zip([a, b, c]) {
+            let ticks = (u - center) * f32::from(TOP) / bus;
+            if !ticks.is_finite() || ticks.abs() >= SPAN {
+                return Err(Fault::Pwm);
+            }
+            *slot = (MID + ticks + 0.5) as u16;
+        }
+        Ok(result)
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+struct Pi {
+    integral: f32,
+    last: f32,
+}
+impl Pi {
+    fn step(&mut self, error: f32, c: &Config, limit: f32) -> f32 {
+        self.integral =
+            (self.integral + c.ki * DT * 0.5 * (self.last + error)).clamp(-limit, limit);
+        self.last = error;
+        (c.kp * error + self.integral).clamp(-limit, limit)
+    }
+}
+#[derive(Clone, Copy)]
+pub struct Config {
+    pub peak: f32,
+    pub volts: Dq,
+    pub kp: f32,
+    pub ki: f32,
+    pub zero: [f32; 2],
+    pub electrical_offset: f32,
+}
+impl Config {
+    pub const SYNTHETIC: Self = Self {
+        peak: 0.2,
+        volts: Dq { d: 0.48, q: 0.48 },
+        kp: 0.55,
+        ki: 1150.,
+        zero: [2048.; 2],
+        electrical_offset: 4.143_551_3,
+    };
+}
+#[derive(Clone, Copy, Debug)]
+pub struct Sample {
+    pub b: u16,
+    pub c: u16,
+    pub bus: u16,
+    pub rotor: u16,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Output {
+    pub current: Dq,
+    pub voltage: Dq,
+    pub applied: Dq,
+    pub q_margin: f32,
+    pub duty: [u16; 3],
+}
+pub struct Foc {
+    motor: Motor,
+    cfg: Config,
+    scale: f32,
+    d: Pi,
+    q: Pi,
+    filtered: Dq,
+}
+impl Foc {
+    pub fn new(motor: Motor, cfg: Config) -> Result<Self, Fault> {
+        motor.gain()?;
+        let Dq { d, q } = cfg.volts;
+        if !(0.05..=7.).contains(&cfg.peak)
+            || !(0.1..=0.8).contains(&cfg.kp)
+            || !(0.0..=1500.).contains(&cfg.ki)
+            || ![d, q].iter().all(|x| (0.1..=5.56).contains(x))
+            || !cfg.zero.iter().all(|x| (1792.0..=2304.).contains(x))
+            || !cfg.electrical_offset.is_finite()
+        {
+            return Err(Fault::Config);
+        }
+        let scale = (SPAN - 1.) * 1.1547005 / (f32::from(TOP) * libm::sqrtf(d * d + q * q));
+        Ok(Self {
+            motor,
+            cfg,
+            scale,
+            d: Pi::default(),
+            q: Pi::default(),
+            filtered: Dq::default(),
+        })
+    }
+    pub fn step(&mut self, input: Sample, request: f32) -> Result<Output, Fault> {
+        if !(1372..=1698).contains(&input.bus) {
+            return Err(Fault::Bus);
+        }
+        if input.rotor >= 16384 {
+            return Err(Fault::Encoder);
+        }
+        let c = &self.cfg;
+        if !request.is_finite() || request.abs() > c.peak {
+            return Err(Fault::Request);
+        }
+        let ib = (f32::from(input.b) - c.zero[0]) * A_PER_COUNT;
+        let ic = (f32::from(input.c) - c.zero[1]) * A_PER_COUNT;
+        let ia = -ib - ic;
+        if ia.abs().max(ib.abs()).max(ic.abs()) >= (c.peak + 0.45).min(7.) {
+            return Err(Fault::Phase);
+        }
+        if ia * ia + ib * ib + ic * ic >= 73.5 {
+            return Err(Fault::Vector);
+        }
+        let count = input.rotor.wrapping_mul(self.motor.pairs).wrapping_neg() & 16383;
+        let rot = Rotation::new(f32::from(count) * RAD_PER_COUNT - c.electrical_offset);
+        let raw = rot.park([ia, ib, ic]);
+        // 100 us low-pass on both axes, one 50 us sample per update.
+        let i = &mut self.filtered;
+        i.d += (raw.d - i.d) / 3.;
+        i.q += (raw.q - i.q) / 3.;
+        if i.d.abs().max(i.q.abs()) >= (c.peak + 0.25).min(7.) {
+            return Err(Fault::Axis);
+        }
+        if i.d * i.d + i.q * i.q >= 49. {
+            return Err(Fault::Vector);
+        }
+        let bus = f32::from(input.bus) * V_PER_COUNT;
+        let scale = (bus * self.scale).min(1.);
+        let limits = Dq {
+            d: c.volts.d * scale,
+            q: c.volts.q * scale,
+        };
+        let v = Dq {
+            d: self.d.step(-i.d, c, limits.d),
+            q: self.q.step(request - i.q, c, limits.q),
+        };
+        if !v.d.is_finite() || !v.q.is_finite() || v.d.abs() > limits.d || v.q.abs() > limits.q {
+            return Err(Fault::Voltage);
+        }
+        let duty = rot.modulate(v, bus)?;
+        let applied = rot.park(duty.map(|n| (f32::from(n) - MID) * bus / f32::from(TOP)));
+        Ok(Output {
+            current: *i,
+            voltage: v,
+            applied,
+            q_margin: limits.q - v.q.abs(),
+            duty,
+        })
+    }
+}

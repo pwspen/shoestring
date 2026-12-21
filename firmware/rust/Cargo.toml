@@ -1,0 +1,33 @@
+[package]
+name = "xdrive-control"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+board = []
+
+[[bin]]
+name = "rehearse"
+path = "board/main.rs"
+required-features = ["board"]
+test = false
+bench = false
+
+[dependencies]
+libm = "0.2.16"
+
+[target.'cfg(target_os = "none")'.dependencies]
+cortex-m = { version = "0.7.7", features = ["critical-section-single-core"] }
+cortex-m-rt = "0.7.5"
+embassy-executor = {version = "0.10.0", features = ["platform-cortex-m", "executor-thread"]}
+embassy-stm32 = {version = "0.6.0", features = ["stm32f405rg", "memory-x", "unstable-pac"]}
+embassy-usb = {version = "0.6.0", default-features = false}
+embassy-futures = "0.1.2"
+heapless = "0.9.4"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"

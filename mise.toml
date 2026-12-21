@@ -1,4 +1,5 @@
 [tools]
+rust = "1.99.1"
 node = "24.14.1"
 python = "3.12.13"
 uv = "0.13.13"
@@ -156,3 +157,27 @@ env = { PYTHONPATH = "src" }
 description = "Estimate electrical zero from a saved XDrive hand-turn trace"
 run = "python -m robot.xdrive_alignment"
 env = { PYTHONPATH = "src" }
+
+[tasks.firmware-rust]
+description = "Build the disabled XDrive Mini Embassy rehearsal ELF without USB"
+dir = "firmware/rust"
+run = '''
+set -eu
+target=thumbv7em-none-eabihf
+if ! rustup target list --installed | grep -qx "$target"; then
+    rustup target add "$target"
+fi
+cargo build --locked --release --target "$target" --features board --bin rehearse
+'''
+
+[tasks.firmware-rust-check]
+description = "Check the Rust XDrive controller, plant simulations and F405 build"
+depends = ["firmware-rust"]
+dir = "firmware/rust"
+run = '''
+set -eu
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo clippy --locked --release --features board --target thumbv7em-none-eabihf --bin rehearse -- -D warnings
+cargo test --locked
+'''

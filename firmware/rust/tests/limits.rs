@@ -1,0 +1,171 @@
+use xdrive_control::{
+    Fault,
+    current::{Config, Dq, Foc, Rotation, Sample},
+    displacement, encoder,
+    model::Motor,
+    motion::Window,
+    protection::{Exposure, Guard, Release, Stop},
+    timing::{self, MHZ, PERIOD},
+};
+
+#[test]
+fn encoder_crc_and_status() {
+    assert_eq!(displacement(0, 16383), 1);
+    assert_eq!(displacement(16383, 0), -1);
+    assert_eq!(encoder(0xffffff), Err(Fault::Encoder));
+    // Independent polynomial division, including the all-zero frame.
+    for payload in 0..1 << 18 {
+        let mut crc = payload << 6;
+        for bit in (0..18).rev() {
+            if crc & (64 << bit) != 0 {
+                crc ^= 0x43 << bit;
+            }
+        }
+        let wire = payload << 6 | crc;
+        let expected = if payload & 11 == 0 {
+            Ok((payload >> 4) as u16)
+        } else {
+            Err(Fault::Encoder)
+        };
+        assert_eq!(encoder(wire), expected);
+        if payload % 1024 == 0 {
+            for bit in 0..24 {
+                assert_eq!(encoder(wire ^ (1 << bit)), Err(Fault::Encoder));
+            }
+        }
+    }
+}
+
+#[test]
+fn trigger_and_wrapping_timestamps() {
+    assert_eq!(timing::latency(true, 3936), Ok(864));
+    assert_eq!(timing::latency(false, 3936), Err(Fault::Deadline));
+    assert_eq!(timing::latency(true, 2783), Err(Fault::Deadline));
+    let t = u32::MAX - 20;
+    assert_eq!(timing::interval(t, t.wrapping_add(PERIOD)), Ok(()));
+    assert_eq!(timing::interval(0, 2 * PERIOD), Err(Fault::Deadline));
+    assert_eq!(timing::budget(43 * MHZ, 46 * MHZ - 1), Ok(()));
+    assert_eq!(timing::budget(43 * MHZ + 1, 45 * MHZ), Err(Fault::Late));
+    assert_eq!(timing::budget(42 * MHZ, 46 * MHZ), Err(Fault::Late));
+}
+#[test]
+fn hard_limits_precede_output() {
+    let mut foc = Foc::new(Motor::BENCH, Config::SYNTHETIC).unwrap();
+    let input = Sample {
+        rotor: 0,
+        b: 2048,
+        c: 2048,
+        bus: 1567,
+    };
+    for bus in [1371, 1699] {
+        assert_eq!(
+            foc.step(Sample { bus, ..input }, 0.).unwrap_err(),
+            Fault::Bus
+        );
+    }
+    for q in [0.21, f32::NAN, -0.3] {
+        assert_eq!(foc.step(input, q).unwrap_err(), Fault::Request);
+    }
+    assert_eq!(
+        foc.step(Sample { b: 2150, ..input }, 0.).unwrap_err(),
+        Fault::Phase
+    );
+    let out = foc.step(input, 0.).unwrap();
+    let mut w = Window::new(0).unwrap();
+    assert!(matches!(w.sample(13, &out, 0.), Err(Fault::Encoder)));
+    assert_eq!(
+        Rotation::new(0.).modulate(Dq { d: 8., q: 0. }, 24.),
+        Err(Fault::Pwm)
+    );
+    let mut high = Foc::new(
+        Motor::BENCH,
+        Config {
+            peak: 7.,
+            ..Config::SYNTHETIC
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        high.step(
+            Sample {
+                b: 2360,
+                c: 1736,
+                ..input
+            },
+            0.
+        )
+        .unwrap_err(),
+        Fault::Vector
+    );
+}
+#[test]
+fn current_faults_require_sustained_evidence() {
+    for (request, q, d, expected) in [
+        (0.4, 0.099, 0., Fault::Response),
+        (-0.4, -0.099, 0., Fault::Response),
+        (0., 0.251, 0., Fault::ExcessQ),
+        (0., 0., -0.251, Fault::TrackD),
+    ] {
+        let mut guard = Guard::default();
+        let mut heat = Exposure::default();
+        let mut step = |r, q, d| guard.sample(&mut heat, 0.2, r, Dq { q, d });
+        for _ in 0..199 {
+            step(request, q, d).unwrap();
+        }
+        step(0., 0., 0.).unwrap();
+        for _ in 0..199 {
+            step(request, q, d).unwrap();
+        }
+        assert_eq!(step(request, q, d), Err(expected));
+    }
+}
+#[test]
+fn response_boundary_and_reversal() {
+    let mut guard = Guard::default();
+    let mut heat = Exposure::default();
+    for _ in 0..199 {
+        guard.sample(&mut heat, 0.1, -0.4, Dq::default()).unwrap();
+    }
+    for _ in 0..400 {
+        guard
+            .sample(&mut heat, 0.1, 0.4, Dq { q: 0.1, d: 0. })
+            .unwrap();
+    }
+}
+#[test]
+fn heat_survives_a_new_run_and_cools_only_when_off() {
+    let mut heat = Exposure::default();
+    let i = Dq { d: 0., q: 1.5 };
+    for _ in 0..2 {
+        let mut guard = Guard::default();
+        for _ in 0..4999 {
+            guard.sample(&mut heat, 0.5, 1.5, i).unwrap();
+        }
+        if heat.fraction() > 0.5 {
+            guard.sample(&mut heat, 0.5, 1.5, i).unwrap();
+            assert_eq!(guard.sample(&mut heat, 0.5, 1.5, i), Err(Fault::Exposure));
+        }
+    }
+    assert_eq!(heat.fraction(), 1.);
+    for _ in 0..20000 {
+        heat.idle();
+    }
+    assert!((heat.fraction() - 0.98334).abs() < 0.00001);
+}
+#[test]
+fn release_waits_for_quiet_and_checks_tail_rms() {
+    let mut stop = Release::default();
+    assert_eq!(stop.sample(1., Dq::default()), Ok(Stop::Ramp(0.98)));
+    for _ in 0..39 {
+        assert_eq!(stop.sample(0., Dq::default()), Ok(Stop::Ramp(0.)));
+    }
+    assert_eq!(stop.sample(0., Dq::default()), Ok(Stop::Off));
+    for (q, result) in [(0.15, Err(Fault::Decay)), (0.08, Ok(Stop::OffWithNoise))] {
+        let mut stop = Release::default();
+        let i = Dq { d: 0.08, q };
+        for _ in 0..599 {
+            assert_eq!(stop.sample(0., i), Ok(Stop::Ramp(0.)));
+        }
+        assert_eq!(stop.sample(0., i), result);
+    }
+}

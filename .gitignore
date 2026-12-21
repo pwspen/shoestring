@@ -19,3 +19,4 @@ ports.json
 /motor-control/config.json
 /motor-control/.settings-*
 /motor-control/runs.sqlite3*
+/firmware/rust/target/

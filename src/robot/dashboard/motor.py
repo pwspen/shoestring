@@ -160,7 +160,7 @@ class Motor:
 
     def stream(self, token):
         """Deliver only new reports. Never renew a run on the browser's behalf."""
-        previous = None
+        previous = last_model = None
         while True:
             with self.lock:
                 self.lock.wait_for(
@@ -189,6 +189,16 @@ class Motor:
                         event["snaps"] = self.snaps.status()
                     if self.log:
                         event["logWarning"] = self.log.warning
+                        model = self.log.model
+                        snapshot = (
+                            model.result
+                            if model
+                            and model.run == previous.run
+                            and previous.state != "fault"
+                            else None
+                        )
+                        if snapshot is not last_model:
+                            event["rod"] = last_model = snapshot
                     self.notice = ""
             yield event
             if "error" in event:

@@ -485,3 +485,35 @@ export function motorChart(chart, floors, review) {
 		},
 	};
 }
+
+export function rodModel(fit) {
+	const summary = document.getElementById("rod-summary");
+	const status = document.getElementById("rod-status");
+	const values = document.getElementById("rod-values");
+	values.replaceChildren();
+	values.hidden = !fit || !!fit.reason;
+	if (values.hidden) {
+		summary.textContent = fit ? "Insufficient evidence" : "Awaiting data";
+		status.textContent =
+			fit?.reason ?? "Needs varied speed, angle and motion in both directions.";
+		return;
+	}
+	summary.textContent = `${fit.gain} rad/s²/A · ${fit.rms} mA RMS error`;
+	status.textContent = `${fit.windows} overlapping windows · ${fit.arc}° of angular coverage`;
+	for (const [label, value] of [
+		["Acceleration per amp", `${fit.gain} rad/s²/A`],
+		["Gravity amplitude", `${fit.gravity} mA`],
+		["Heavy end up", fit.up == null ? "Unresolved" : `${fit.up}°`],
+		["Sliding friction", `${fit.coulomb} mA`],
+		["Viscous friction", `${fit.viscous} mA·s/rad`],
+		["Constant bias", `${fit.bias} mA`],
+	]) {
+		const cell = document.createElement("div");
+		const term = document.createElement("dt");
+		const result = document.createElement("dd");
+		term.textContent = label;
+		result.textContent = value;
+		cell.append(term, result);
+		values.append(cell);
+	}
+}

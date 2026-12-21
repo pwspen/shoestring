@@ -10,6 +10,8 @@ from dataclasses import asdict
 from pathlib import Path
 from uuid import uuid4
 
+from robot.dashboard.motor_model import RodModel
+
 RUST_LOG_VERSION = 8
 DATABASE = Path("motor-control/runs.sqlite3")
 
@@ -21,6 +23,7 @@ class RunLog:
         self.path = path
         self.pending = queue.Queue(maxsize=512)
         self.current = None
+        self.model = None
         self.warning = ""
         self.worker = threading.Thread(target=self._writer, daemon=True)
         self.worker.start()
@@ -44,6 +47,13 @@ class RunLog:
             "gaps": False,
         }
         self.previous = sample.tick
+        self.model = (
+            None
+            if settings["mode"] == 4
+            else RodModel(
+                schema, self.current["poll_hz"], self.current["gap_ticks"], sample.tick
+            )
+        )
         self._send()
 
     def stop(self, reason):
@@ -92,7 +102,13 @@ class RunLog:
     def _send(self, sample=None, target=None):
         try:
             self.pending.put_nowait(
-                (self.current.copy(), time.monotonic() - self.origin, sample, target)
+                (
+                    self.current.copy(),
+                    time.monotonic() - self.origin,
+                    sample,
+                    target,
+                    self.model,
+                )
             )
         except queue.Full:
             self.current["gaps"] = True
@@ -127,14 +143,24 @@ class RunLog:
                                 seq INTEGER, report TEXT, PRIMARY KEY(id, seq)
                             );
                         """)
-                    with db:
-                        if len(item) == 2:
+                    if len(item) == 2:
+                        with db:
                             db.execute(
                                 "INSERT INTO probes VALUES (?,?)",
                                 (item[0], json.dumps(item[1])),
                             )
-                        else:
-                            self._store(db, *item)
+                        continue
+                    run, elapsed, sample, target, model = item
+                    with db:
+                        self._store(db, run, elapsed, sample, target)
+                    if model is not None and sample is not None:
+                        # The log thread owns the fit buffers. A numerical
+                        # failure must never interrupt recording or control.
+                        try:
+                            model.update(sample)
+                        except (ArithmeticError, ValueError):
+                            model.result = None
+                            self.warning = "Mechanical fit unavailable."
                 except (OSError, sqlite3.Error):
                     self.warning = "Cannot save run data. Check server storage."
                     if db:

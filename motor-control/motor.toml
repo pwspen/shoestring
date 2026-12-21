@@ -198,3 +198,12 @@ max_condition = 40
 max_residual_fraction = 0.4
 min_kt_nm_a = 0.1
 max_kt_nm_a = 3
+
+# Passive rod model. Uses the mechanical window and sample filters above.
+# Only the current RUN shares an angular zero. No estimate controls motion.
+[identification.rod]
+memory_s = 30
+refresh_ms = 500
+min_direction_ms = 200   # moving samples in each direction
+min_arc_deg = 180        # angular coverage of usable samples
+outlier_ma = 80          # downweight larger current residuals

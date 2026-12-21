@@ -34,7 +34,7 @@ def validate(source):
         ),
         ("gravity", "sweep fit"),
         ("motion", "snaps"),
-        ("identification", "electrical mechanical"),
+        ("identification", "electrical mechanical rod"),
     ):
         table = source[path] if path else source
         require(
@@ -185,4 +185,18 @@ def validate_identification(source):
         and m["min_kt_nm_a"] < m["max_kt_nm_a"]
         and m["max_residual_fraction"] < 1,
         "Invalid motion analysis settings",
+    )
+
+    rod = section(
+        source,
+        "identification.rod",
+        "memory_s refresh_ms min_direction_ms",
+        "min_arc_deg outlier_ma",
+    )
+    require(
+        rod["min_arc_deg"] < 360
+        and rod["memory_s"] * TICKS_S < 2**31
+        and max(rod["refresh_ms"], m["window_ms"] + 2 * rod["min_direction_ms"])
+        < rod["memory_s"] * 1000,
+        "Invalid rod model coverage or timing",
     )

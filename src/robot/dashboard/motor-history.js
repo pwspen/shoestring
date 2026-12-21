@@ -1,4 +1,4 @@
-import { historyPoint, motorChart } from "./motor-chart.js";
+import { historyPoint, motorChart, rodModel } from "./motor-chart.js";
 
 const el = (id) => document.getElementById(id);
 const units = ["mA", "rpm", "°"];
@@ -203,6 +203,8 @@ function review() {
 		if (probe) analyze();
 	}
 	function show(run) {
+		el("rod-model").hidden = !run.rod;
+		rodModel(run.rod);
 		fitting(run);
 		article.hidden = false;
 		el("title").textContent = goal(run.settings);

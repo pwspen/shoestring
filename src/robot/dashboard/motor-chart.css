@@ -72,3 +72,13 @@ select{height:34px;font-size:13px}
 #model-note,#model-note+small{display:block;margin-top:6px;font-size:12px}
 #model-note,#envelope{color:#105c57;font-weight:600;font-variant-numeric:tabular-nums}
 #envelope{padding:7px 10px;background:#ebf6f3;border-radius:7px;font-size:13px}
+
+#rod-model{background:#f2f8f7;border:1px solid #cfe5df;border-radius:10px;padding:10px 13px;margin:12px 0}
+#rod-model summary{color:#134940;cursor:pointer;font-size:13px;font-weight:650}
+#rod-summary{display:inline-block;color:var(--green);font-weight:500;margin-left:8px}
+#rod-model small{display:block;color:var(--muted);margin:6px 0 0;font-size:12px}
+#rod-values:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:9px;margin:10px 0}
+#rod-values[hidden]{display:none}
+#rod-values div{display:block;padding:0;border:0}
+#rod-values dt{color:var(--muted);font-size:12px;font-weight:500}
+#rod-values dd{font-size:16px;font-weight:650;line-height:1.4;font-variant-numeric:tabular-nums;color:#123c39;margin:0}

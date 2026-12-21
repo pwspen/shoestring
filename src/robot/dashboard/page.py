@@ -36,6 +36,7 @@ from robot.dashboard import (
     bom,
     motor,
     motor_fit,
+    motor_model,
     motor_runs,
     motor_schema,
     motor_settings,
@@ -232,7 +233,13 @@ class Page:
                         # Incremental encoding lets the USB thread run even
                         # when reviewing tens of thousands of samples.
                         body = io.StringIO()
-                        json.dump(page.runs.read(key), body)
+                        history = page.runs.read(key)
+                        if key:
+                            for run in history["runs"]:
+                                run["rod"] = motor_model.replay(
+                                    run, motor_schema.load()
+                                )
+                        json.dump(history, body)
                     except (ValueError, OSError, sqlite3.Error):
                         self._json({"error": "Cannot read run logs"}, 500)
                     else:

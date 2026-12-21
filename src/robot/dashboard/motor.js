@@ -3,6 +3,7 @@ import {
 	currentTrip,
 	historyPoint,
 	motorChart,
+	rodModel,
 } from "./motor-chart.js";
 import { Profiles, sharedSettings } from "./motor-settings.js";
 
@@ -573,6 +574,7 @@ function post(action, more = {}) {
 	});
 }
 function closeLink(note) {
+	rodModel(null);
 	upright = null;
 	gravity = null;
 	snaps = null;
@@ -776,6 +778,7 @@ el("connect").onclick = async () => {
 				if (!frame.startsWith("data: ")) continue;
 				const data = JSON.parse(frame.slice(6));
 				if (data.error) throw Error(data.error);
+				if ("rod" in data) rodModel(data.rod);
 				gravity = data.gravity ?? null;
 				snaps = data.snaps ?? null;
 				if (data.token) {
@@ -806,6 +809,7 @@ el("connect").onclick = async () => {
 	}
 };
 function begin(action, more) {
+	rodModel(null);
 	holdWarning = "";
 	previousRun = last.run;
 	pending = action;

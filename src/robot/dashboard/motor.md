@@ -195,6 +195,44 @@ suggest a trial PI zero at R/L with crossover `f` (default 250 Hz), using
 from the fit. Repeat the same test with reviewed trial gains to check
 the trade between overshoot and bandwidth before using them in motion.
 
+### Continuous rod model
+
+Expand **Mechanical model** above the plots during a run or in **Recent runs**.
+The server uses measured q current and rotor-derived output position. It
+starts fresh on each enable because the output angle resets. It also
+recomputes the final fit for completed runs using the current fit settings.
+The current test is excluded. These estimates never write drive settings,
+change LADRC or replace the gravity sweep used to start snaps.
+
+For one rigid, offset load, with output angle θ in radians, the model is
+
+```text
+Iq (mA) = a α + b ω + c sign(ω) − G sin(θ − up) + bias
+```
+
+Here α is output acceleration and ω is output speed. The gain is 1000/a
+rad/s²/A. The other terms give viscous drag, sliding friction, gravity and
+constant load or sensor bias. Separate sine and cosine coefficients give
+gravity amplitude G and the angle of the heavy end pointing up relative to
+the start of this run. A weak gravity signal leaves up unresolved.
+
+The background log worker compares adjacent changes in angle over time
+and averages current and gravity with matching triangular weights. The
+default window spans six sample intervals at 50 Hz. Gaps, reversals,
+near-zero speed, high d current, low voltage margin and current, voltage
+or thermal limiting break the window. Every 500 ms and at stop, the
+server fits the last 30 seconds, then downweights isolated large errors
+and refits. The RMS error includes all accepted windows, which overlap.
+
+The fit needs a wide arc, acceleration changes and both directions of
+travel to separate sliding friction from bias. It can disappear as useful
+motion ages out. Contact, backlash and changing loads can look like
+friction or gravity. The model cannot measure static breakaway torque
+or separate inertia from torque constant. Tune the horizon, cadence and
+quality checks in `[identification.rod]`, the shared filters in
+`[identification.mechanical]` and the gravity threshold in
+`[gravity.fit]` in `motor-control/motor.toml`.
+
 ### Motion fit
 
 In **Recent runs**, choose **Include run** on completed unloaded runs

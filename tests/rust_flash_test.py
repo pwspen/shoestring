@@ -1,4 +1,4 @@
-"""Exercise the USB update round trip against a file-backed Mini."""
+"""Exercise hardware DFU and Rust USB updates against a file-backed Mini."""
 
 import io
 import subprocess
@@ -9,7 +9,7 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
-from robot import rust_build, rust_flash, servo_build, servo_flash, xdrive
+from robot import rust_build, rust_flash, xdrive
 from tests.rust_build_test import raw_image
 from tests.xdrive_test import Memory, firmware
 
@@ -24,6 +24,8 @@ class RustFlashTest(unittest.TestCase):
         self.loader = Memory()
         self.usb = self.root / self.board.port
         self.usb.mkdir()
+        self.pid = self.usb / "idProduct"
+        self.pid.write_text(xdrive.CDC)
         self.product = self.usb / "product"
         self.product.write_text(self.rust.product)
         self.last = self.root / "last-verified"
@@ -49,58 +51,55 @@ class RustFlashTest(unittest.TestCase):
         mock(rust_flash.time, "sleep")
         mock(rust_flash.select, "select", return_value=([42], [], []))
         self.build = mock(rust_flash, "build", return_value=self.blob)
-        mock(servo_flash, "send_once", side_effect=self.command)
-        self.servo_enter = mock(servo_flash, "enter_dfu")
-        self.verify = mock(servo_flash, "verify")
+        mock(rust_flash, "send", side_effect=self.command)
 
     def command(self, fd, command):
         self.assertEqual(fd, 42)
         self.sent.append(command)
-        if command == b"!\n":
+        if command == b"!":
             answer = b"ERR disabled\n"
-        elif command == b"PROFILE\n":
+        elif command == b"PROFILE":
             self.tick += 1000
             answer = f"REHEARSE off={self.off} ticks={self.tick} late=0 fault={self.fault} synthetic_ma=-20\n".encode()
-        elif command == b"DFU?\n":
+        elif command == b"DFU?":
             answer = self.token
         else:
-            self.assertEqual(command, b"ENTER DFU 00AB12CD\n")
+            self.assertEqual(command, b"ENTER DFU 00AB12CD")
             return
         self.pending.extend([answer[:4], answer[4:]])
 
-    def install(self, **options):
+    def install(self):
         with patch.object(
             rust_flash.os, "read", side_effect=lambda fd, n: self.pending.pop(0)
         ):
-            rust_flash.install(**options)
+            rust_flash.install()
 
-    def test_servo_to_rust_then_usb_update_and_return(self):
-        self.product.write_text(self.board.product)
+    def test_manual_dfu_then_usb_update(self):
+        self.pid.write_text(xdrive.DFU)
+        self.product.unlink()
+        self.fault = 1  # J4 unplugged for hardware boot
         self.install()
-        self.servo_enter.assert_called_once()
-        self.assertEqual(self.open_port.call_args.args, (self.rust,))
+        self.open_port.assert_called_once_with(self.rust)
         self.assertFalse(any(cmd.startswith(b"ENTER") for cmd in self.sent))
         self.assertEqual(self.loader.flash[: len(self.blob) - 16], self.blob[:-16])
-        self.assertFalse((self.root / "last-servo").exists())
+
+        self.pid.write_text(xdrive.CDC)
         self.product.write_text(self.rust.product)
+        self.fault = 0
         updated = rust_build.package(raw_image() + b"v2")
         self.build.return_value = updated
         self.install()
-        self.assertEqual(self.sent.count(b"ENTER DFU 00AB12CD\n"), 1)
+        self.assertEqual(self.sent.count(b"ENTER DFU 00AB12CD"), 1)
         self.assertEqual(self.last.read_text(), xdrive.digest(self.loader.flash))
         self.assertEqual(self.loader.flash[: len(updated) - 16], updated[:-16])
-        self.verify.assert_not_called()
-        servo = firmware(servo=7)
-        with patch.object(servo_build, "build", return_value=servo):
-            self.install(restore=True)
-        self.verify.assert_called_once()
-        self.assertEqual(self.verify.call_args.args[0], self.board)
-        self.assertEqual(self.verify.call_args.args[2], 7)
-        self.assertEqual(self.sent.count(b"ENTER DFU 00AB12CD\n"), 2)
-        self.assertEqual(
-            Path((self.root / "last-servo").read_text()).read_bytes(), servo
-        )
-        self.assertEqual(len(list(self.root.glob("*/before.bin"))), 3)
+        self.assertEqual(len(list(self.root.glob("*/before.bin"))), 2)
+
+    def test_other_application_requires_hardware_dfu(self):
+        self.product.write_text("unrelated device")
+        with self.assertRaisesRegex(ValueError, "hardware DFU"):
+            self.install()
+        self.open_port.assert_not_called()
+        self.assertFalse(self.loader.programmed)
 
     def test_refuse_unsafe_gate_and_bad_tokens(self):
         self.off = 0
@@ -131,7 +130,7 @@ class RustFlashTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "healthy sampling"):
             self.install()
         self.assertTrue(self.loader.left)
-        self.assertIn(b"ENTER DFU 00AB12CD\n", self.sent)
+        self.assertIn(b"ENTER DFU 00AB12CD", self.sent)
         self.assertEqual(self.last.read_text(), xdrive.digest(self.loader.flash))
 
     def test_bad_build_cannot_open_usb(self):

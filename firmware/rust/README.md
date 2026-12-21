@@ -1,10 +1,9 @@
 # XDrive control in Rust
 
 Hardware-independent motor control and an Embassy rehearsal for the
-XDrive Mini V1.0. Keep SERVO7 as the motor-driving bench firmware.
-Keep the rehearsal image out of the dashboard and legacy installers.
-Use only the [dedicated USB workflow](../../src/robot/xdrive.md#rust-rehearsal-over-usb)
-for transitions to and from the disabled rehearsal.
+XDrive Mini V1.0. Keep updates out of the dashboard. The
+[USB installer](../../src/robot/xdrive.md#rust-rehearsal-over-usb)
+targets only the current Rust rehearsal and the STM32 ROM bootloader.
 
 Use `mise run firmware-rust` for the release ELF and
 `mise run firmware-rust-check` for cross-build, lint and native tests.

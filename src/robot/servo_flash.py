@@ -162,27 +162,6 @@ def send_once(fd, command):
     require(os.write(fd, command) == len(command), "Incomplete USB command")
 
 
-def enter_dfu(board, folder):
-    with (
-        xdrive.serial_port(board) as fd,
-        (folder / "retained.log").open("xb") as log,
-    ):
-        idle(reports(fd, log))
-        log.flush()
-        os.fsync(log.fileno())
-        send_once(fd, b"!\nENTER DFU\n")
-        time.sleep(0.3)
-
-
-def verify(board, folder, version):
-    with xdrive.serial_port(board) as fd, (folder / "check.log").open("xb") as log:
-        stream = reports(fd, log)
-        ready = idle(stream, installed=True, version=version)
-        print("One disabled rehearsal. No drive or retry.", flush=True)
-        send_once(fd, f"!\nTEST SERVO{version} {ready.tick}\n".encode())
-        check(stream, ready.tick, version)
-
-
 def install(image=None, *, last=False):
     require(not last or image is None, "Choose an image or --last")
     root = xdrive.BACKUPS
@@ -230,9 +209,22 @@ def install(image=None, *, last=False):
             folder,
             flush=True,
         )
-        enter_dfu(board, folder)
+        with (
+            xdrive.serial_port(board) as fd,
+            (folder / "retained.log").open("xb") as log,
+        ):
+            idle(reports(fd, log))
+            log.flush()
+            os.fsync(log.fileno())
+            send_once(fd, b"!\nENTER DFU\n")
+            time.sleep(0.3)
         xdrive.flash(xdrive.Loader(board, tool), folder, prior, blob)
-        verify(board, folder, version)
+        with xdrive.serial_port(board) as fd, (folder / "check.log").open("xb") as log:
+            stream = reports(fd, log)
+            ready = idle(stream, installed=True, version=version)
+            print("One disabled rehearsal. No drive or retry.", flush=True)
+            send_once(fd, f"!\nTEST SERVO{version} {ready.tick}\n".encode())
+            check(stream, ready.tick, version)
         xdrive.save(folder / "latest", str(folder / "image.bin").encode())
         (folder / "latest").replace(latest)
         print(

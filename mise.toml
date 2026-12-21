@@ -193,6 +193,6 @@ cargo test --locked
 '''
 
 [tasks.flash-rust]
-description = "Install or update the gate-off Rust rehearsal or restore SERVO7 on the isolated XDrive"
+description = "Install or update the gate-off Rust rehearsal on the isolated XDrive"
 run = "python -m robot.rust_flash"
 env = { PYTHONPATH = "src" }

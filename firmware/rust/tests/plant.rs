@@ -1,11 +1,13 @@
 //! Quantized two-shunt PMSM plant with one tick of PWM preload delay.
 use xdrive_control::{
-    DT, Fault, HZ, RAD_PER_COUNT,
+    DT, Fault, HZ, MOTION_DT, RAD_PER_COUNT,
     current::{self, Dq, Foc, Rotation, Sample},
     model::Motor,
     motion::{Config, Feedback, Goal, Motion, Window},
     protection::{Exposure, Guard},
 };
+
+const RPM: f32 = std::f32::consts::TAU / 60.;
 
 fn settings(goal: Goal) -> Config {
     Config {
@@ -68,21 +70,35 @@ fn speed_and_travel_limits() {
         );
     }
 }
+
 struct Trial {
     angle: f32,
     speed: f32,
     disturbance: f32,
     release_current: f32,
     peak_speed: f32,
+    final_error: f32,
+    speed_interventions: u32,
 }
 
 fn run(c: Config, motor: Motor, release: u32, load: f32) -> Trial {
-    let mut motion = Motion::new(motor, c).unwrap();
     let cfg = current::Config {
         peak: c.peak,
         volts: Dq { d: 2., q: 2. },
         ..current::Config::SYNTHETIC
     };
+    simulate(c, motor, cfg, release, load, 0.)
+}
+
+fn simulate(
+    c: Config,
+    motor: Motor,
+    cfg: current::Config,
+    release: u32,
+    load: f32,
+    static_friction: f32,
+) -> Trial {
+    let mut motion = Motion::new(motor, c).unwrap();
     let mut foc = Foc::new(motor, cfg).unwrap();
     let mut guard = Guard::default();
     let mut heat = Exposure::default();
@@ -99,6 +115,8 @@ fn run(c: Config, motor: Motor, release: u32, load: f32) -> Trial {
     };
     let mut peak_speed = 0_f32;
     let mut release_current = 0.;
+    let mut final_error = 0_f32;
+    let mut speed_interventions = 0;
     for tick in 0..release + HZ * 6 {
         let rotor_rad = angle * motor.ratio;
         let rotor = (-(rotor_rad / RAD_PER_COUNT).round() as i32 & 16383) as u16;
@@ -116,7 +134,15 @@ fn run(c: Config, motor: Motor, release: u32, load: f32) -> Trial {
             .unwrap();
         assert!(out.duty.iter().all(|n| (1320..=2880).contains(n)));
         if let Some(frame) = window.sample(rotor, &out, heat.fraction()).unwrap() {
+            let previous = request;
             request = motion.step(frame).unwrap();
+            if motion.constraints() & 16 != 0 {
+                speed_interventions += 1;
+                assert!((request - previous).abs() <= 0.400001);
+                assert!(request * previous >= 0. && request.abs() <= previous.abs());
+            } else {
+                assert!((request - previous).abs() <= 0.004001);
+            }
             assert!(request.abs() <= c.peak);
         }
         i = motor.predict(i, voltage, speed * motor.ratio);
@@ -125,7 +151,17 @@ fn run(c: Config, motor: Motor, release: u32, load: f32) -> Trial {
             release_current = request;
         } else {
             let load = if tick > release + HZ / 2 { load } else { 0. };
-            speed += DT * (motor.output_nm_per_a * i.q - load - 0.01 * speed) / motor.inertia();
+            let torque = motor.output_nm_per_a * i.q - load - 0.01 * speed;
+            // Static friction holds at rest. Sliding friction is half as
+            // large and cannot reverse the shaft in a single integration step.
+            if speed != 0. || torque.abs() > static_friction {
+                speed += DT * torque / motor.inertia();
+                let drop = 0.5 * static_friction * DT / motor.inertia();
+                speed -= speed.clamp(-drop, drop);
+            }
+            if tick >= release + HZ * 4 {
+                final_error = final_error.max((speed - motion.ramp()).abs());
+            }
             angle += speed * DT;
             peak_speed = peak_speed.max(speed.abs());
         }
@@ -136,6 +172,8 @@ fn run(c: Config, motor: Motor, release: u32, load: f32) -> Trial {
         disturbance: motion.disturbance(),
         release_current,
         peak_speed,
+        final_error,
+        speed_interventions,
     }
 }
 
@@ -155,22 +193,21 @@ fn velocity_after_release_and_load_step() {
 
 #[test]
 fn bench_ramp_after_a_long_stall() {
-    let rpm = std::f32::consts::TAU / 60.;
     for sign in [-1., 1.] {
         let c = Config {
             peak: 0.2,
             sustained: 0.1,
-            max_speed: 60. * rpm,
-            acceleration: rpm,
+            max_speed: 60. * RPM,
+            acceleration: RPM,
             response_ms: 500,
             observer_hz: 10,
             gain: 145.,
-            goal: Goal::Velocity(sign * 5. * rpm),
+            goal: Goal::Velocity(sign * 5. * RPM),
         };
         let result = run(c, tube(), HZ * 6, 0.);
         assert!(result.release_current * sign > c.sustained);
-        assert!(result.peak_speed < 5.5 * rpm);
-        assert!((result.speed - sign * 5. * rpm).abs() < 0.02);
+        assert!(result.peak_speed < 5.5 * RPM);
+        assert!((result.speed - sign * 5. * RPM).abs() < 0.02);
     }
 }
 
@@ -211,37 +248,123 @@ fn thermal_derating_is_independent_of_speed_and_goal() {
 }
 
 #[test]
-fn ramp_lead_and_fast_current_reduction() {
+fn ramp_runs_on_time_and_breakaway_keeps_torque() {
     for sign in [-1., 1.] {
-        let c = Config {
-            acceleration: 0.1,
-            ..settings(Goal::Velocity(sign * 0.8))
-        };
-        let mut m = Motion::new(tube(), c).unwrap();
+        let c = bench_velocity(sign * 9.63);
+        let mut motion = Motion::new(tube(), c).unwrap();
         let mut q = 0.;
-        for _ in 0..12000 {
-            q = m
+        for ms in 1..=2500 {
+            // Synthetic breakaway near the first recorded burst. The raw
+            // speed exceeds the moving reference but is below the goal.
+            let burst = (675..=680).contains(&ms);
+            let next = motion
+                .step(Feedback {
+                    counts: if burst { 7 * sign as i32 } else { 0 },
+                    mean_q: q,
+                    ..Feedback::default()
+                })
+                .unwrap();
+            if ms == 675 {
+                assert!(q * sign > 0.1);
+                assert!(motion.ramp().abs() < 7. * RAD_PER_COUNT / tube().ratio / MOTION_DT);
+            }
+            assert_eq!(motion.constraints() & 16, 0);
+            assert!((next - q).abs() <= 0.004001);
+            q = next;
+            let expected = sign * (ms as f32 * MOTION_DT * 4.327).min(9.63);
+            assert!((motion.ramp() / RPM - expected).abs() < 0.001);
+        }
+    }
+}
+
+fn bench_velocity(rpm: f32) -> Config {
+    Config {
+        goal: Goal::Velocity(rpm * RPM),
+        peak: 3.,
+        sustained: 3.,
+        max_speed: 60. * RPM,
+        acceleration: 4.327 * RPM,
+        response_ms: 500,
+        observer_hz: 10,
+        gain: 145.,
+    }
+}
+
+fn bench_pi() -> current::Config {
+    current::Config {
+        peak: 3.,
+        volts: Dq { d: 3., q: 3. },
+        kp: 0.5,
+        ki: 1000.,
+        ..current::Config::SYNTHETIC
+    }
+}
+
+#[test]
+fn breakaway_and_steady_tracking_with_friction() {
+    for motor in [tube(), Motor::BENCH] {
+        for rpm in [-9.63, 9.63, 1.] {
+            let result = simulate(bench_velocity(rpm), motor, bench_pi(), 0, 0., 0.2);
+            eprintln!(
+                "{rpm} rpm reached {:.3} rpm peak, worst steady error {:.3} rpm, {} speed interventions",
+                result.peak_speed / RPM,
+                result.final_error / RPM,
+                result.speed_interventions
+            );
+            assert!((result.speed / RPM - rpm).abs() < 0.1);
+            assert!(result.final_error < 0.1 * RPM);
+            if rpm.abs() == 9.63 {
+                assert_eq!(result.speed_interventions, 0);
+            }
+        }
+    }
+}
+
+#[test]
+fn high_current_stall_release_can_overshoot() {
+    for motor in [tube(), Motor::BENCH] {
+        for rpm in [-9.63, 9.63] {
+            let c = bench_velocity(rpm);
+            let result = simulate(c, motor, bench_pi(), HZ * 6, 0., 0.);
+            eprintln!(
+                "{rpm} rpm after 3 A stall reached {:.3} rpm",
+                result.peak_speed / RPM
+            );
+            assert_eq!(result.release_current, c.peak * rpm.signum());
+            assert!(result.speed_interventions > 0);
+            // Regression bound on this simulation, not a hardware guarantee.
+            assert!(result.peak_speed < 30. * RPM);
+            assert!((result.speed / RPM - rpm).abs() < 0.1);
+            assert!(result.final_error < 0.1 * RPM);
+        }
+    }
+}
+
+#[test]
+fn absolute_speed_limit_still_sheds_outward_current() {
+    for sign in [-1., 1.] {
+        let mut motion = Motion::new(tube(), settings(Goal::Velocity(sign * 0.8))).unwrap();
+        let mut q = 0.;
+        for _ in 0..1000 {
+            q = motion
                 .step(Feedback {
                     mean_q: q,
                     ..Feedback::default()
                 })
                 .unwrap();
         }
-        assert_eq!(q, sign * c.peak);
-        assert!((m.ramp() - sign * 0.04).abs() < 1e-6);
+        assert_eq!(q, sign * 0.5);
         for expected in [0.1, 0.] {
-            q = m
+            q = motion
                 .step(Feedback {
-                    counts: 5 * sign as i32,
+                    counts: 36 * sign as i32,
                     mean_q: q,
                     ..Feedback::default()
                 })
                 .unwrap();
-            assert_ne!(m.constraints() & 16, 0);
+            assert_ne!(motion.constraints() & 16, 0);
             assert!((q - sign * expected).abs() < 1e-6);
         }
-        let next = m.step(Feedback::default()).unwrap();
-        assert!(next.abs() <= 0.004);
     }
 }
 
@@ -274,6 +397,7 @@ fn saturated_q_rail_bounds_current_request() {
             .unwrap();
         assert!(next <= request);
     }
+    assert!((m.ramp() - 51. * 0.003).abs() < 1e-6);
 }
 
 #[test]

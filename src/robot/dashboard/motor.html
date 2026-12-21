@@ -233,7 +233,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <small id="budget">Connect to read the voltage range.</small>
 <small>24 V, 350 W supply · about 14.6 A DC at rated power. Motor current can exceed supply current. 100% denotes the command ceiling. Continuous operation depends on load and cooling.</small>
 <small>Warning thresholds only. Each axis warns after 10 ms continuously outside tolerance. Separate stops for low response, excess q, high d and residual current are listed under Protections.</small>
-<small>The q current command normally changes by up to 4 A/s. Stop ramps q toward zero at 400 A/s. <span>Above the velocity ramp or position speed limit, Rust can also reduce accelerating current toward zero at 400 A/s.</span></small>
+<small>The velocity ramp continues toward the target even if the shaft stalls. Normal q current changes are limited to 4 A/s. Stop and overspeed protection can reduce current toward zero at up to 400 A/s. A sudden release can exceed the target speed.</small>
 </details>
 
 <details><summary><span>Stops</span>Current and voltage</summary>
@@ -343,7 +343,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <label>Baseline<input id="sustain" required type="number" min="1" max="200" value="100"></label>
 </div>
 <small id="sustain-help">Baseline for excess I²t. No winding temperature sensor.
-<span>A stationary motor can draw peak current and move suddenly. Release Run before clearing an obstruction.</span>
+<span>A stalled motor can draw peak current and overshoot the target speed on release. Release Run and confirm gates off before clearing an obstruction.</span>
 <strong id="peak-baseline" role="status" hidden>Baseline equals peak. Steady current at peak alone adds no excess I²t.</strong>
 </small>
 <div id="gains">

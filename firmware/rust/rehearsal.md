@@ -92,14 +92,26 @@ A stalled motor may reach peak current. Select limits for the fixture and
 release Run before removing a restraint. Stored settings may allow peak
 current indefinitely if the sustained setting equals peak.
 
-The velocity ramp targets at most one response time of acceleration ahead
-of measured speed in the requested direction. Position keeps its destination.
-If a millisecond of motion exceeds the ramp magnitude or position speed
-limit by more than one encoder count, or filtered speed reaches the speed
-ceiling, suppress current that would accelerate farther in that direction.
-Only reductions toward zero may use the Stop rate of 400 A/s (0.4 A per
-motion update). Other changes stay at 4 A/s. This reduces release overshoot
-without classifying the source of resistance. Independent speed trips remain.
+The velocity reference advances every millisecond at the commanded rate
+until it reaches the signed goal, including at rest and on the q voltage
+rail. The rail still limits growth in current demand. Position keeps its
+destination. Passing the moving velocity reference alone never cuts torque.
+
+A sudden release can accelerate the shaft before the observer adjusts its
+load estimate. In velocity mode the controller projects speed one filter
+lag ahead. It subtracts one encoder count from the raw 1 ms speed magnitude
+and adds any positive difference above the filtered magnitude. The 1/8
+speed filter lags a constant acceleration by seven samples. The projection
+uses the larger of the absolute final target and two counts/ms (0.92 output
+rpm) to account for quantization. For projected excess speed Δv, reduce
+outward demand by Δv / (0.007 × acceleration per amp) from the previous
+request, bounded at zero. This guard depends on the entered motor gain.
+
+The separate speed ceiling uses raw travel with a one-count allowance and
+filtered speed. Both speed guards set constraint bit 4. Fast changes up to
+400 A/s may only remove outward current toward zero. Normal changes stay
+at 4 A/s. The independent raw and filtered overspeed trips remain active.
+The ramp and target cannot guarantee a maximum physical speed.
 
 ## USB protocol
 
@@ -188,7 +200,16 @@ two-shunt ADC. The provisional motor uses 1 Nm/A at the output and
 The low-current release test uses a 5 rpm target, 1 rpm/s ramp, 500 ms
 response, 10 Hz observer and 145 rad/s²/A. At 200 mA peak and 100 mA
 sustained, the tube simulation settles after six seconds held at rest.
-High-current release can exceed the target substantially. In a separate
-60 s stall simulation with peak and sustained both 3 A, 3 V axis limits
-and current PI gains 0.4 and 100, release reached about 18 rpm unloaded
-and 16 rpm with the tube. Hardware release speeds remain unverified.
+
+The breakaway test uses the bench settings of 9.63 rpm, 4.327 rpm/s,
+500 ms response, 10 Hz observer, gain 145, 3 V axis limits and PI gains
+0.5 and 1000. It assumes 0.2 N·m static and 0.1 N·m sliding friction.
+With both directions and both inertias, the final two seconds stayed
+within 0.07 rpm of the target without a speed intervention. Very slow
+commands can still take seconds to overcome friction.
+
+**Sudden release is hazardous.** With those settings and peak and sustained
+both 3 A, the frictionless release test held the shaft for six seconds
+then removed the restraint. Speed peaked at about 24.5 rpm with the tube
+and 28 rpm unloaded. These are simulated results for this model only.
+Keep clear, release Run and confirm gate-off before clearing a restraint.

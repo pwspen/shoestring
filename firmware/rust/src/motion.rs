@@ -45,6 +45,9 @@ pub struct Motion {
     flags: u8,
 }
 impl Motion {
+    // The speed filter follows a constant acceleration seven samples behind.
+    const SPEED_WEIGHT: f32 = 0.125;
+    const FILTER_LAG: f32 = (1. / Self::SPEED_WEIGHT - 1.) * DT;
     const SLEW: f32 = 0.004; // 4 A/s at 1 kHz
     pub fn new(motor: Motor, cfg: Config) -> Result<Self, Fault> {
         motor.gain()?;
@@ -111,20 +114,33 @@ impl Motion {
         self.speed += DT * a + kv * innovation;
         self.disturbance += ka * innovation;
     }
-    fn velocity_effort(&mut self, target: f32, pause: bool) -> f32 {
+    fn velocity_effort(&mut self, target: f32) -> f32 {
+        // Advance on the 1 kHz clock, even at rest or on the voltage rail.
         let previous = self.ramp;
-        if !pause {
-            // Limit the reference lead to one response time of ramp. The
-            // remaining error still drives the observer through stiction.
-            let c = self.cfg;
-            let lead = c.acceleration * (f32::from(c.response_ms) * 0.001);
-            let goal = target.clamp(self.velocity.min(0.) - lead, self.velocity.max(0.) + lead);
-            let dv = c.acceleration * DT;
-            self.ramp = goal.clamp(previous - dv, previous + dv);
-        }
+        let dv = self.cfg.acceleration * DT;
+        self.ramp = target.clamp(previous - dv, previous + dv);
         let error = self.ramp - self.speed;
         let slope = (self.ramp - previous) / DT;
         self.wc * error + if slope * error < 0. { 0. } else { slope }
+    }
+    // A sudden release can outrun the observer before it unwinds the
+    // load estimate. Project one filter lag ahead from encoder speed,
+    // discounting one count of quantization. Below two counts/ms the
+    // projection cannot reliably distinguish small commanded speeds.
+    fn overspeed_limit(&self, speed: f32, goal: f32) -> Option<f32> {
+        if speed * self.request <= 0. {
+            return None;
+        }
+        let resolution = self.radians / DT;
+        let measured = speed.abs() - resolution;
+        let rise = (measured - self.velocity.abs()).max(0.);
+        let over = measured + rise - goal.abs().max(2. * resolution);
+        if over <= 0. {
+            return None;
+        }
+        // Shed just the current corresponding to the projected overspeed.
+        let reduction = over / (Self::FILTER_LAG * self.cfg.gain);
+        Some((self.request.abs() - reduction).max(0.))
     }
     /// Return q demand and its maximum change this millisecond, in amps.
     fn demand(
@@ -137,12 +153,11 @@ impl Motion {
         let c = self.cfg;
         let Feedback { counts, mean_q, .. } = input;
         let r = self.request;
-        let (effort, ceiling) = match c.goal {
+        let effort = match c.goal {
             Goal::Current(a) => return Ok((a, Self::SLEW)),
             Goal::Velocity(v) => {
                 self.observe(step, mean_q);
-                let pause = limited && v * r > 0. && mean_q.abs() < r.abs();
-                (self.velocity_effort(v, pause), self.ramp.abs())
+                self.velocity_effort(v)
             }
             Goal::Position { target, travel } => {
                 self.position = self.position.checked_add(counts).ok_or(Fault::Travel)?;
@@ -153,15 +168,13 @@ impl Motion {
                 self.observe(step, mean_q);
                 let error = target - position - self.offset;
                 let approach = (0.5 * self.wc * error).clamp(-c.max_speed, c.max_speed);
-                (2. * self.wc * (approach - self.speed), c.max_speed)
+                2. * self.wc * (approach - self.speed)
             }
         };
         let comp = c.gain * cap;
         let demand = (effort - self.disturbance.clamp(-comp, comp)) / c.gain;
-        // A single 1 ms window can be one encoder count above the
-        // reference through quantization alone. Keep the filtered speed
-        // ceiling too. Fast slew may only shed outward current to zero.
-        let excess = if step.abs() > ceiling * DT + self.radians {
+        // The absolute speed limit is independent of the trajectory.
+        let excess = if step.abs() > c.max_speed * DT + self.radians {
             step
         } else if self.velocity.abs() >= c.max_speed {
             self.velocity
@@ -175,8 +188,18 @@ impl Motion {
             } else {
                 Self::SLEW
             };
-            Ok((0., slew))
-        } else if limited && demand * r > 0. && demand.abs() > r.abs() {
+            return Ok((0., slew));
+        }
+
+        if let Goal::Velocity(goal) = c.goal
+            && let Some(limit) = self.overspeed_limit(step / DT, goal)
+        {
+            self.flags |= 16;
+            // Never use fast slew to increase torque or reverse direction.
+            let outward = (demand * r.signum()).clamp(0., limit);
+            return Ok((outward.copysign(r), Release::RATE * DT));
+        }
+        if limited && demand * r > 0. && demand.abs() > r.abs() {
             Ok((r, Self::SLEW))
         } else {
             Ok((demand, Self::SLEW))
@@ -203,7 +226,8 @@ impl Motion {
         }
         let c = self.cfg;
         let step = counts as f32 * self.radians;
-        self.velocity += (step / DT - self.velocity) * 0.125;
+        let speed = step / DT;
+        self.velocity += (speed - self.velocity) * Self::SPEED_WEIGHT;
         if self.velocity.abs() > 63. * TAU / 60.
             || (matches!(c.goal, Goal::Current(_)) && self.velocity.abs() > c.max_speed)
         {

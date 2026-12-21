@@ -46,12 +46,17 @@ no excess I²t. Review both saved settings before enabling the motor.
 Release Run and confirm gate-off before clearing an obstruction. The shaft
 can accelerate suddenly when resistance disappears.
 
-The observer keeps estimating disturbances at rest. The velocity reference
-ramps toward a goal at most one response time of acceleration ahead of
-measured speed. The position goal stays fixed. When speed exceeds the
-velocity ramp or position speed ceiling, the speed limiter can reduce
-accelerating current toward zero at 400 A/s. This cannot guarantee a hard
-speed bound. Normal current changes remain limited to 4 A/s.
+The observer keeps estimating disturbances at rest. In velocity mode the
+reference advances at the selected ramp rate until it reaches the signed
+target, including during a stall or voltage saturation. Position mode
+keeps its destination. Normal q current changes are limited to 4 A/s.
+Crossing the moving velocity reference alone leaves that limit in place.
+
+**Speed limit** can indicate a projected overshoot of the final velocity
+target or the absolute speed guard. These can reduce accelerating current
+toward zero at up to 400 A/s. Speed can still exceed the target after a
+stall. See the [release simulations](../../../firmware/rust/rehearsal.md#native-validation)
+before choosing limits. Never release a restraint while driving.
 
 After power-up settling, the controller requires 20 consecutive valid
 encoder frames within 100 ms before beginning the stationary check.

@@ -86,12 +86,30 @@ Use the paired Linux server with a verified full-flash hash in
 `~/xdrive-backups/last-verified`. Close the motor and angle pages and
 serial clients. Run `mise run firmware-rust-check` to build and test offline.
 
-**Remove 24 V and unplug USB before disconnecting and individually
-insulating all three motor phases.** Keep them isolated throughout.
-Leave the cutoff accessible and keep power stable during writes.
+### Updating Rust
+
+For a supervised update on the [paired unloaded Mini](#software-dfu-on-the-paired-unloaded-bench),
+leave J4 and the motor phases connected. Secure the bare motor, keep the
+shaft stationary, stay clear and keep the cutoff accessible. Keep 24 V and
+USB stable throughout. With the existing Rust bench application idle, run
+
+```sh
+mise run flash-rust
+```
+
+The installer requires at least 80 fresh idle reports, gates off, a
+stationary encoder, 23–25 V and ready status. A latched fault freezes
+measurements. Inspect the cause before restarting or recovering.
+The installer requests STM32 DFU (0483:df11) over USB. If the Rust
+application (0483:5740) returns instead, it stops before writing. A
+watchdog reset (fault 32) cancels the handoff. After verification the
+installer checks for a fresh, stationary boot with gates off. It sends
+no Check or Run commands. Repeat Check before supervised operation.
 
 ### First install or recovery
 
+**Remove 24 V and unplug USB, verify discharge, then disconnect and
+individually insulate all three motor phases.** Keep them isolated throughout.
 Use the [hardware boot procedure](../../hardware/xdrive.md). J4 shares
 the BOOT1 pin. With USB and board power removed, unplug J4. Reconnect
 USB, hold BOOT while restoring board power, then release BOOT after
@@ -106,17 +124,10 @@ Sampling can be halted while J4 is disconnected. After verification,
 remove board power and USB again, reconnect J4 and start normally with
 BOOT released.
 
-### Updating Rust
-
-With J4 connected and motor phases still isolated, run the same command.
-The updater asks the application to reset into STM32 DFU (0483:df11)
-over USB. If the Rust application (0483:5740) returns instead, the updater
-stops before writing. A watchdog reset (fault 32) cancels the handoff.
-Use the hardware recovery procedure above if the installed firmware
-cannot enter DFU. After a software
-update the installer also checks that samples advance without a latched
-fault. For any other application or incompatible USB protocol, use the
-hardware boot procedure above.
+`--isolated` confirms physical isolation. It also allows gate-off USB
+recovery of a Rust application whose fault prevents live idle reports.
+Use hardware recovery if the installed firmware cannot enter DFU or the
+board is already in DFU. There is no automatic fallback.
 
 Both paths build the current checkout, verify the paired USB identity
 and back up the entire flash before writing the first three sectors.
@@ -178,9 +189,10 @@ phase order and encoder mounting together with any reported zero.
 
 ## Software DFU on the paired unloaded bench
 
-Only for a reviewed transition from hand-turn to polarity or from polarity to the bounded FOC build
-on the verified Mini V1.0, the secured bare motor can stay connected
-during a supervised software update. Require a stable supply, cutoff,
+On the verified Mini V1.0, the secured bare motor can stay connected
+during supervised Rust-to-Rust updates from healthy idle and the reviewed
+transitions from hand-turn to polarity or from polarity to the bounded FOC
+build. Require a stable supply, cutoff,
 fresh gate-off reports, known previous full flash and verified image.
 Keep clear throughout reset. Always isolate for manual DFU or recovery.
 

@@ -193,6 +193,6 @@ cargo test --locked
 '''
 
 [tasks.flash-rust]
-description = "Install or update the Rust bench firmware on the isolated XDrive"
+description = "Update the paired, unloaded Rust XDrive over USB. Use --isolated for first install or recovery"
 run = "python -m robot.rust_flash"
 env = { PYTHONPATH = "src" }

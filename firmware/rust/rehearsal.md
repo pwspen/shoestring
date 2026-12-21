@@ -22,7 +22,7 @@ GIM8108-8 phase order, 21 pole pairs, negative MT6701 direction and
 MOSI during DRV8301 configuration. Changing a motor, sensor mounting
 or wiring requires revalidating alignment, phase order and current polarity.
 
-Install with [the isolated updater](../../src/robot/xdrive.md#rust-bench-over-usb).
+Follow the [USB installer procedure](../../src/robot/xdrive.md#rust-bench-over-usb).
 Keep motor phases disconnected and individually insulated for the first
 checks. On the [motor page](../../src/robot/dashboard/motor.md#rust-bench),
 connect, verify bus and encoder, leave the shaft still for one second,
@@ -140,6 +140,9 @@ The shared fixture is `tests/rust1.txt`.
 ## Software DFU
 
 Use the [paired USB installer](../../src/robot/xdrive.md#rust-bench-over-usb).
+For routine updates on the secured bare Mini, `mise run flash-rust`
+checks for healthy, stationary idle before and after the update with
+J4 and motor phases connected. Isolate phases for first install and recovery.
 With DTR asserted and gate and bridge outputs low, `DFU?` returns
 `XDRIVE RUST1 GATE_OFF` followed by eight uppercase hex digits.
 The exact next line must be `ENTER DFU` followed by a space and those digits

@@ -1,4 +1,4 @@
-"""Install or update the Rust bench firmware on the isolated, paired XDrive."""
+"""USB update for the paired, secured, unloaded XDrive. Keep the cutoff in reach."""
 
 import argparse
 import fcntl
@@ -11,7 +11,8 @@ import time
 from dataclasses import replace
 from pathlib import Path
 
-from robot import rust_build, xdrive
+from robot import rust_build, servo_flash, xdrive
+from robot.servo_report import RUST, Sample
 from robot.xdrive import require
 
 
@@ -76,13 +77,32 @@ def probe(fd, log):
     return token
 
 
-def enter_dfu(board, folder):
+def idle_reports(fd, log):
+    """Poll the Rust bench at the dashboard rate on the locked update port."""
+    for _ in range(120):
+        sample = Sample.parse(reply(fd, log, b"READ"))
+        # Frozen fault reports cannot establish standstill with phases connected.
+        require(
+            sample.version == RUST and sample.state == "idle" and sample.target == 0,
+            "Expected idle Rust firmware with zero current demand.",
+        )
+        yield sample
+        time.sleep(0.02)
+
+
+def enter_dfu(board, folder, *, isolated):
     with xdrive.serial_port(board) as fd, (folder / "retained.log").open("xb") as log:
         # Discard any partial line from a previous client.
         require(
             reply(fd, log, b"!") == b"ERR disabled", "Unexpected Rust USB application"
         )
-        profile(fd, log)
+        _, fault = profile(fd, log)
+        if not isolated:
+            require(
+                not fault,
+                "Inspect the latched fault. Connected updates need healthy idle telemetry.",
+            )
+            servo_flash.idle(idle_reports(fd, log))
         token = probe(fd, log)
         log.flush()
         os.fsync(log.fileno())
@@ -97,20 +117,22 @@ def verify(board, folder, *, manual):
         # Allow the full 100 ms encoder acquisition deadline after timer start.
         time.sleep(0.15)
         second, status = profile(fd, log)  # Also cancels the pending reset token.
+        if not manual:
+            require(
+                fault == status == 0 and 0 < (second - tick) % 2**32 < 20000,
+                "Rust booted without healthy sampling. Inspect the USB profile.",
+            )
+            servo_flash.idle(idle_reports(fd, log), installed=True, version=RUST)
     if manual:
         print(
             "Flash and gate-off USB verified. Sampling unchecked with J4 unplugged. "
             "Remove USB and board power before reconnecting J4 and restarting."
         )
         return
-    require(
-        fault == status == 0 and 0 < (second - tick) % 2**32 < 20000,
-        "Rust booted without healthy sampling. Inspect the USB profile.",
-    )
     print("Rust bench firmware verified, gates off.")
 
 
-def install():
+def install(*, isolated=False):
     root = xdrive.BACKUPS
     with (root / "update.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -122,6 +144,11 @@ def install():
         usb = xdrive.USB / board.port
         manual = (usb / "idProduct").read_text().strip() == xdrive.DFU
         require(
+            isolated or not manual,
+            "Board already in DFU. Hardware boot or recovery requires disconnected, "
+            "insulated phases and --isolated. Remove USB and 24 V before wiring.",
+        )
+        require(
             manual or (usb / "product").read_text().strip() == board.product,
             "First Rust install requires hardware DFU. See src/robot/xdrive.md for the J4 procedure.",
         )
@@ -131,7 +158,7 @@ def install():
         )
         print("Image SHA256", xdrive.digest(blob), "log directory", folder, flush=True)
         if not manual:
-            enter_dfu(board, folder)
+            enter_dfu(board, folder, isolated=isolated)
         try:
             loader = xdrive.Loader(board, tool)
         except ValueError as exc:
@@ -145,8 +172,8 @@ def install():
                 raise exc from None
             raise ValueError(
                 "The paired Rust application is still on USB after the DFU request. "
-                "No flash written. Use hardware DFU with J4 unplugged as described "
-                "in src/robot/xdrive.md. Remove USB and 24 V before touching J4."
+                "No flash written. For hardware DFU see src/robot/xdrive.md. Remove USB "
+                "and 24 V before isolating the motor phases and unplugging J4."
             ) from exc
         xdrive.flash(loader, folder, prior, blob)
         verify(board, folder, manual=manual)
@@ -156,14 +183,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--isolated",
-        required=True,
         action="store_true",
-        help="confirm all three motor phases are disconnected and individually insulated",
+        help="first install or recovery only. Confirm all three phases are disconnected and insulated",
     )
-    parser.parse_args()
+    args = parser.parse_args()
     os.umask(0o077)
     try:
-        install()
+        if not args.isolated:
+            print(
+                "Keep the bare motor secured and stationary, cutoff in reach.",
+                flush=True,
+            )
+        install(isolated=args.isolated)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         parser.exit(1, f"Flash stopped. No retry. {exc}\n")
 

@@ -37,6 +37,13 @@ class RustFlashTest(unittest.TestCase):
         self.tick = 0
         self.off = 1
         self.fault = 0
+        self.read_step = 400
+        self.rotor_step = 0
+        self.rotor = 16383
+        self.bus = 1564
+        self.ready = 1
+        self.target = 0
+        self.checked_after_boot = 0
         self.enterContext(redirect_stdout(io.StringIO()))
 
         def mock(obj, name, **kw):
@@ -61,6 +68,14 @@ class RustFlashTest(unittest.TestCase):
         elif command == b"PROFILE":
             self.tick += 1000
             answer = f"RUST off={self.off} ticks={self.tick} fault={self.fault} compute_max=3720\n".encode()
+        elif command == b"READ":
+            self.tick = (self.tick + self.read_step) % 2**32
+            self.rotor = (self.rotor + self.rotor_step) % 16384
+            checked = self.checked_after_boot if self.loader.left else 1
+            answer = (
+                f"RUST1 {self.tick} 0 {self.ready} {checked} {self.rotor} 0 0 0 0 {self.target} "
+                f"{self.bus} 5600 0 0 0 0 160 180 0 0 0 0 0 1 0\n"
+            ).encode()
         elif command == b"DFU?":
             answer = self.token
         else:
@@ -68,17 +83,17 @@ class RustFlashTest(unittest.TestCase):
             return
         self.pending.extend([answer[:4], answer[4:]])
 
-    def install(self):
+    def install(self, *, isolated=False):
         with patch.object(
             rust_flash.os, "read", side_effect=lambda fd, n: self.pending.pop(0)
         ):
-            rust_flash.install()
+            rust_flash.install(isolated=isolated)
 
     def test_manual_dfu_then_usb_update(self):
         self.pid.write_text(xdrive.DFU)
         self.product.unlink()
         self.fault = 1  # J4 unplugged for hardware boot
-        self.install()
+        self.install(isolated=True)
         self.open_port.assert_called_once_with(self.rust)
         self.assertFalse(any(cmd.startswith(b"ENTER") for cmd in self.sent))
         self.assertEqual(self.loader.flash[: len(self.blob) - 16], self.blob[:-16])
@@ -90,9 +105,43 @@ class RustFlashTest(unittest.TestCase):
         self.build.return_value = updated
         self.install()
         self.assertEqual(self.sent.count(b"ENTER DFU 00AB12CD"), 1)
+        self.assertEqual(self.sent.count(b"READ"), 160)
+        self.assertEqual(
+            set(self.sent), {b"!", b"READ", b"PROFILE", b"DFU?", b"ENTER DFU 00AB12CD"}
+        )
         self.assertEqual(self.last.read_text(), xdrive.digest(self.loader.flash))
         self.assertEqual(self.loader.flash[: len(updated) - 16], updated[:-16])
         self.assertEqual(len(list(self.root.glob("*/before.bin"))), 2)
+
+    def test_connected_update_refuses_existing_dfu(self):
+        self.pid.write_text(xdrive.DFU)
+        self.product.unlink()
+        with self.assertRaisesRegex(ValueError, "already in DFU.*--isolated"):
+            self.install()
+        self.open_port.assert_not_called()
+        xdrive.Loader.assert_not_called()
+
+    def test_connected_update_requires_live_healthy_standstill_before_reset(self):
+        for key, value, message in [
+            ("fault", 17, "latched fault"),
+            ("target", 1, "zero current demand"),
+            ("rotor_step", 1, "Rotor moved"),
+            ("bus", 1450, "Unexpected supply"),
+            ("read_step", 0, "Stale telemetry"),
+            ("ready", 0, "Missing gate-off preflight"),
+        ]:
+            with self.subTest(key=key), patch.object(self, key, value):
+                with self.assertRaisesRegex(ValueError, message):
+                    self.install()
+                self.assertNotIn(b"DFU?", self.sent)
+                self.assertFalse(self.loader.programmed)
+
+    def test_software_update_requires_fresh_idle_after_flash(self):
+        self.checked_after_boot = 1
+        with self.assertRaisesRegex(ValueError, "fresh boot"):
+            self.install()
+        self.assertTrue(self.loader.left)
+        self.assertEqual(self.sent.count(b"ENTER DFU 00AB12CD"), 1)
 
     def test_other_application_requires_hardware_dfu(self):
         self.product.write_text("unrelated device")
@@ -111,7 +160,7 @@ class RustFlashTest(unittest.TestCase):
             ) as node,
             self.assertRaisesRegex(ValueError, "No flash written.*hardware DFU"),
         ):
-            self.install()
+            self.install(isolated=True)
         node.assert_called_once_with(xdrive.CDC)
         self.open_port.assert_called_once_with(self.rust)
         self.assertEqual(self.sent.count(b"ENTER DFU 00AB12CD"), 1)
@@ -152,10 +201,10 @@ class RustFlashTest(unittest.TestCase):
         self.assertEqual(self.last.read_text(), prior)
         self.assertEqual(self.open_port.call_count, 1)
 
-    def test_fault_allows_gate_off_recovery_but_fails_postflight(self):
+    def test_isolated_fault_recovery_still_checks_postflight(self):
         self.fault = 4
         with self.assertRaisesRegex(ValueError, "healthy sampling"):
-            self.install()
+            self.install(isolated=True)
         self.assertTrue(self.loader.left)
         self.assertIn(b"ENTER DFU 00AB12CD", self.sent)
         self.assertEqual(self.last.read_text(), xdrive.digest(self.loader.flash))

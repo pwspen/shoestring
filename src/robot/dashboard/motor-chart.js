@@ -486,12 +486,90 @@ export function motorChart(chart, floors, review) {
 	};
 }
 
+const rodTerms = [
+	["gain", "Acceleration per amp", "Gain", "rad/s²/A"],
+	["viscous", "Viscous friction", "Viscous", "mA·s/rad"],
+	["coulomb", "Sliding friction", "Sliding", "mA"],
+	["gravity", "Gravity amplitude", "Gravity", "mA"],
+	["up", "Heavy end up", "Up", "°"],
+	["bias", "Constant bias", "Bias", "mA"],
+];
+
+function row(table, values, heading = false) {
+	const tr = table.insertRow();
+	for (const [i, value] of values.entries()) {
+		const cell = document.createElement(heading || i === 0 ? "th" : "td");
+		cell.textContent = value;
+		tr.append(cell);
+	}
+	return tr;
+}
+
+function matrix(cov) {
+	const grid = document.getElementById("rod-grid");
+	const corr = document.getElementById("rod-scale").value === "corr";
+	document.getElementById("rod-matrix-note").textContent =
+		(corr
+			? "Unitless, from −1 to +1. "
+			: "Each entry uses the product of the two parameter units above. ") +
+		"Teal indicates positive correlation, amber negative. Dashes mark unresolved values.";
+	grid.replaceChildren();
+	row(grid, ["", ...rodTerms.map((t) => t[2])], true);
+	for (const [i, values] of cov.entries()) {
+		const tr = row(grid, [rodTerms[i][2]]);
+		for (const [j, v] of values.entries()) {
+			const cell = tr.insertCell();
+			const scale = Math.sqrt(cov[i][i] * cov[j][j]);
+			const r =
+				v == null || !scale ? null : Math.max(-1, Math.min(1, v / scale));
+			const value = corr ? r : v;
+			cell.textContent =
+				value == null
+					? "—"
+					: corr
+						? value.toFixed(2)
+						: Number(value.toPrecision(3)).toString();
+			if (r != null)
+				cell.style.backgroundColor = `rgb(${r < 0 ? "222 148 47" : "14 153 130"} / ${Math.abs(r) * 0.24})`;
+			cell.title = `${rodTerms[i][1]} × ${rodTerms[j][1]} · ${value ?? "Unresolved"}`;
+		}
+	}
+}
+
+function shadow(plan) {
+	const choice = document.getElementById("rod-choice");
+	const options = document.getElementById("rod-options");
+	options.replaceChildren();
+	document.getElementById("rod-ranks").hidden = !plan?.candidates?.length;
+	if (!plan?.candidates?.length) {
+		choice.textContent = plan?.reason ?? "Waiting for a reliable model.";
+		return;
+	}
+	const span = (c) => `${c.span > 0 ? "+" : ""}${c.span}°`;
+	const best = plan.candidates[0];
+	choice.textContent = `Highest predicted gain · ${span(best)} over ${Number((2 * (best.slow + best.fast)).toFixed(3))} s total · ${best.bits.toFixed(2)} bits`;
+	for (const c of plan.candidates) {
+		row(options, [
+			span(c),
+			`${c.slow} / ${c.fast}`,
+			`${c.peak} mA`,
+			`${c.volts.toFixed(2)} V`,
+			`${c.bits.toFixed(2)} bits`,
+		]);
+	}
+}
+
 export function rodModel(fit) {
 	const summary = document.getElementById("rod-summary");
 	const status = document.getElementById("rod-status");
 	const values = document.getElementById("rod-values");
+	const scale = document.getElementById("rod-scale");
 	values.replaceChildren();
 	values.hidden = !fit || !!fit.reason;
+	document.getElementById("rod-analysis").hidden = values.hidden;
+	document.getElementById("rod-matrix").hidden = !fit?.covariance;
+	scale.onchange = null;
+	shadow(fit?.shadow);
 	if (values.hidden) {
 		summary.textContent = fit ? "Insufficient evidence" : "Awaiting data";
 		status.textContent =
@@ -500,20 +578,27 @@ export function rodModel(fit) {
 	}
 	summary.textContent = `${fit.gain} rad/s²/A · ${fit.rms} mA RMS error`;
 	status.textContent = `${fit.windows} overlapping windows · ${fit.arc}° of angular coverage`;
-	for (const [label, value] of [
-		["Acceleration per amp", `${fit.gain} rad/s²/A`],
-		["Gravity amplitude", `${fit.gravity} mA`],
-		["Heavy end up", fit.up == null ? "Unresolved" : `${fit.up}°`],
-		["Sliding friction", `${fit.coulomb} mA`],
-		["Viscous friction", `${fit.viscous} mA·s/rad`],
-		["Constant bias", `${fit.bias} mA`],
-	]) {
+	for (const [i, [key, label, , unit]] of rodTerms.entries()) {
 		const cell = document.createElement("div");
 		const term = document.createElement("dt");
 		const result = document.createElement("dd");
+		const interval = document.createElement("small");
 		term.textContent = label;
-		result.textContent = value;
+		result.textContent =
+			fit[key] == null
+				? "Unresolved"
+				: `${fit[key]}${unit === "°" ? "" : " "}${unit}`;
+		const delta = fit.half95?.[i];
+		interval.textContent =
+			delta == null
+				? "Interval unresolved"
+				: `± ${Number(delta.toPrecision(3))} · 95%`;
+		result.append(interval);
 		cell.append(term, result);
 		values.append(cell);
+	}
+	if (fit.covariance) {
+		scale.onchange = () => matrix(fit.covariance);
+		matrix(fit.covariance);
 	}
 }

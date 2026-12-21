@@ -233,6 +233,46 @@ quality checks in `[identification.rod]`, the shared filters in
 `[identification.mechanical]` and the gravity threshold in
 `[gravity.fit]` in `motor-control/motor.toml`.
 
+### Uncertainty and Auto-identify
+
+Expand **Mechanical model · Auto-identify** in live telemetry or a saved
+run. Shadow analysis runs automatically in the log worker and during replay.
+It has no command mode, USB connection or path to change a setpoint.
+
+Each ± value is an approximate marginal 95% interval. The server slides a
+deletion block along controller time, removes the observations ending in
+that block and computes the change in the six fitted coefficients with the
+final robust weights held fixed. It scales the outer products of those
+changes by the time step divided by block duration. The block spans at
+least one measurement window. A Student t multiplier uses the number of
+block durations of accepted motion to approximate degrees of freedom.
+Losing rank on deletion leaves the fit visible without intervals or a plan.
+
+The matrix uses the same units as the six displayed values. A local
+linearization converts coefficient covariance into gain, gravity amplitude
+and direction covariance. Direction uncertainty wraps around zero. Weak
+gravity or poorly determined inertia can leave an interval unresolved.
+Switch to correlation to compare entries across units. Short runs, longer
+correlations, contact and model errors can make these intervals optimistic.
+
+**Auto-identify** compares eight hypothetical excursions from rest at the
+last drive angle. Each makes two smooth out-and-back moves on the same
+side, either evenly timed or slow then fast. The candidates vary the sign
+and use full or half of the allowed span. The server checks run duration,
+travel, speed and ramp, then screens predicted current against peak and
+sustained limits and q voltage against available margin. It estimates
+voltage from measured speed, q current and q voltage in the same run.
+These screens omit actual tracking, transient peaks and winding temperature.
+They cannot establish that a motion is safe.
+
+For the current weighted design information F and predicted window rows B,
+the D-optimal score in bits is half the base-2 log of
+`det(F + BᵀB) / det(F)`. One bit corresponds to halving the ideal joint
+uncertainty volume. The comparison assumes equal noise, perfect tracking
+and retaining the current data. The actual intervals use the block method
+above and can change differently when old observations expire. Configure
+block timing and candidate geometry in `[identification.shadow]`.
+
 ### Motion fit
 
 In **Recent runs**, choose **Include run** on completed unloaded runs

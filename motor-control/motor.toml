@@ -207,3 +207,10 @@ refresh_ms = 500
 min_direction_ms = 200   # moving samples in each direction
 min_arc_deg = 180        # angular coverage of usable samples
 outlier_ma = 80          # downweight larger current residuals
+
+# Analysis only. All candidates have four smooth traversals from rest.
+[identification.shadow]
+correlation_ms = 200    # residual correlation horizon, extended to at least one fit window
+leg_ms = 2000           # average per traversal
+variation = 0.3         # slow pair takes 30% longer, fast pair 30% less
+max_span_deg = 120      # one-way travel, also capped by the run's limits

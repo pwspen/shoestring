@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from robot.dashboard import motor_shadow
 from robot.dashboard.motor_policy import TICKS_MS, TICKS_S
 from robot.xdrive import require
 
@@ -17,7 +18,7 @@ def observation(rows, half):
     acceleration, without differentiating the delayed firmware speed. Apply
     the same weighting to measured current and the gravity regressors.
     """
-    ticks, angle, current = np.asarray(rows, dtype=float).T
+    ticks, angle, current, voltage = np.asarray(rows, dtype=float).T
     time = (ticks - ticks[0]) % 2**32 / TICKS_S
     angle = np.unwrap(np.deg2rad(angle / 1000))
     middle, end = time[half], time[-1]
@@ -39,12 +40,17 @@ def observation(rows, half):
         1,
         weights @ current[1:-1],
         angle[half],
+        weights @ voltage[1:-1],
     )
 
 
-def solve(rows, limits, policy, hz, signal_ma):
+def solve(model):
     """Fit Iq = a α + b ω + c sign(ω) + d sin(θ) + e cos(θ) + f."""
-    require(len(rows) >= limits["min_windows"], "Waiting for more moving samples.")
+    limits, policy = model.limits, model.policy
+    require(
+        len(model.rows) >= limits["min_windows"], "Waiting for more moving samples."
+    )
+    ticks, rows = zip(*model.rows)
     data = np.asarray(rows)
     x, y = data[:, :6], data[:, 6]
     angles = np.sort(data[:, 7] % math.tau)
@@ -54,7 +60,7 @@ def solve(rows, limits, policy, hz, signal_ma):
     for sign in (-1, 1):
         count = np.count_nonzero(speed * sign >= limits["min_bidirectional_rad_s"])
         require(
-            count * 1000 >= hz * policy["min_direction_ms"],
+            count * 1000 >= model.hz * policy["min_direction_ms"],
             "Need motion in both directions to separate friction from bias.",
         )
     require(
@@ -91,10 +97,10 @@ def solve(rows, limits, policy, hz, signal_ma):
     # Counter-gravity current is -A sin(theta - up), as in gravity.fit.
     up = (
         round(math.degrees(math.atan2(e, -d)), 2) % 360
-        if amplitude >= signal_ma
+        if amplitude >= model.signal_ma
         else None
     )
-    return {
+    result = {
         "gain": round(float(1000 / a), 2),
         "viscous": round(float(b), 2),
         "coulomb": round(float(c), 2),
@@ -104,17 +110,39 @@ def solve(rows, limits, policy, hz, signal_ma):
         "rms": round(rms, 2),
         "arc": round(float(coverage), 1),
     }
+    try:
+        information = x.T @ (weights[:, None] ** 2 * x)
+        horizon = max(
+            model.shadow["correlation_ms"] * TICKS_MS,
+            2 * model.half * TICKS_S / model.hz,
+        )
+        elapsed = (np.asarray(ticks, dtype=np.int64) - ticks[0]) % 2**32
+        blocks = len(rows) * TICKS_S / (model.hz * horizon)
+        require(blocks >= 2, "Need longer motion to estimate uncertainty.")
+        cov = motor_shadow.covariance(
+            x, y - x @ params, weights**2, information, elapsed, horizon
+        )
+        result.update(motor_shadow.uncertainty(params, cov, up is not None, blocks))
+        result["shadow"] = motor_shadow.rank(model, data, params, cov, information, rms)
+    except (ValueError, np.linalg.LinAlgError) as exc:
+        result["shadow"] = {"reason": str(exc)}
+    return result
 
 
 class RodModel:
     """One run, one angle frame. Owned by the log worker or history reader."""
 
-    def __init__(self, schema, hz, gap_ticks, run):
+    def __init__(self, schema, hz, gap_ticks, run, settings=None):
         self.run = run
         self.hz = hz
         self.gap = gap_ticks
         self.limits = schema["identification"]["mechanical"]
         self.policy = schema["identification"]["rod"]
+        self.shadow = schema["identification"]["shadow"]
+        self.max_resistance = schema["identification"]["electrical"][
+            "max_resistance_ohm"
+        ]
+        self.settings = settings
         self.signal_ma = schema["gravity"]["fit"]["min_signal_ma"]
         self.half = max(1, math.ceil(self.limits["window_ms"] * hz / 2000))
         self.window = deque(maxlen=2 * self.half + 1)
@@ -144,19 +172,13 @@ class RodModel:
         ):
             self.window.clear()
             return
-        self.window.append((s.tick, s.position, s.q))
+        self.window.append((s.tick, s.position, s.q, s.vq_mv))
         if len(self.window) == self.window.maxlen:
             self.rows.append((s.tick, observation(self.window, self.half)))
 
     def refresh(self):
         try:
-            values = solve(
-                [row for _, row in self.rows],
-                self.limits,
-                self.policy,
-                self.hz,
-                self.signal_ma,
-            )
+            values = solve(self)
         except np.linalg.LinAlgError:
             values = {"reason": "Could not separate model coefficients."}
         except ValueError as exc:
@@ -183,7 +205,9 @@ def replay(run, schema):
     """Recompute a saved run using its own polling rate and current fit settings."""
     if run["settings"]["mode"] == 4 or run["outcome"] != "Idle":
         return None
-    model = RodModel(schema, run["poll_hz"], run["gap_ticks"], run["run"])
+    model = RodModel(
+        schema, run["poll_hz"], run["gap_ticks"], run["run"], run["settings"]
+    )
     # Use the controller clock, since the actual sample count varies. Retain
     # the start of windows whose final sample still falls inside the horizon.
     samples = run["samples"]

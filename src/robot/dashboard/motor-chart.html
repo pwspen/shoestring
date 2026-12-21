@@ -1,7 +1,28 @@
 <details id="rod-model">
-<summary>Mechanical model <span id="rod-summary">Waiting for motion</span></summary>
+<summary>Mechanical model · Auto-identify <span id="rod-summary">Waiting for motion</span></summary>
 <small id="rod-status"></small>
 <dl id="rod-values" hidden></dl>
+<div id="rod-analysis" hidden>
+<small>Approximate 95% intervals account for overlapping samples. Short runs and repeated motion can understate uncertainty. Up wraps at 360°.</small>
+<details id="rod-matrix">
+<summary>Parameter covariance and correlation</summary>
+<select id="rod-scale" aria-label="Matrix scale"><option value="cov">Covariance</option><option value="corr">Correlation</option></select>
+<small id="rod-matrix-note"></small>
+<div class="rod-scroll"><table id="rod-grid" aria-label="Parameter matrix"></table></div>
+</details>
+<details id="rod-shadow" open>
+<summary>Auto-identify <span>Shadow only</span></summary>
+<small>No commands sent. Simulates two out-and-back moves from rest at the latest angle. The signed span is the first direction and distance.</small>
+<p id="rod-choice"></p>
+<div id="rod-ranks" hidden>
+<div class="rod-scroll"><table aria-label="D-optimal motion ranking">
+<thead><tr><th>Span</th><th>Seconds per leg<br>First / second pair</th><th>Current</th><th>q voltage</th><th>Gain</th></tr></thead>
+<tbody id="rod-options"></tbody>
+</table></div>
+<small>Higher D-optimal gain means more information under ideal tracking and equal noise. Current and voltage include estimated margins. Predictions omit breakaway friction, contact and heating.</small>
+</div>
+</details>
+</div>
 <small>Estimated from measured q current and output motion in this run. Up is relative to the start of the run. Contact and gearbox losses can bias the fit. Estimates never change the drive settings.</small>
 </details>
 <div id="chart" tabindex="0" role="group" aria-label="Motor history. Drag to inspect or use left and right arrows to step through samples. Escape resumes.">

@@ -34,7 +34,7 @@ def validate(source):
         ),
         ("gravity", "sweep fit"),
         ("motion", "snaps"),
-        ("identification", "electrical mechanical rod"),
+        ("identification", "electrical mechanical rod shadow"),
     ):
         table = source[path] if path else source
         require(
@@ -199,4 +199,17 @@ def validate_identification(source):
         and max(rod["refresh_ms"], m["window_ms"] + 2 * rod["min_direction_ms"])
         < rod["memory_s"] * 1000,
         "Invalid rod model coverage or timing",
+    )
+    shadow = section(
+        source,
+        "identification.shadow",
+        "correlation_ms leg_ms",
+        "variation max_span_deg",
+    )
+    require(
+        shadow["correlation_ms"] < rod["memory_s"] * 1000
+        and shadow["max_span_deg"] <= 360
+        and shadow["leg_ms"] * (1 - shadow["variation"]) > m["window_ms"]
+        and shadow["leg_ms"] * source["telemetry"]["poll_hz"] <= 1_000_000,
+        "Invalid shadow model timing or travel",
     )

@@ -51,7 +51,11 @@ class RunLog:
             None
             if settings["mode"] == 4
             else RodModel(
-                schema, self.current["poll_hz"], self.current["gap_ticks"], sample.tick
+                schema,
+                self.current["poll_hz"],
+                self.current["gap_ticks"],
+                sample.tick,
+                self.current["settings"],
             )
         )
         self._send()

@@ -19,6 +19,7 @@ the SO-100 follower that the code in `src/robot/` currently drives.
 - [wrist.md](wrist.md) keeps the two-loop pitch and roll reference.
 - [tendon.md](tendon.md) covers the standalone tension sensor bench fixture and its calibration.
 - [bench.md](bench.md) covers the standalone GIM8108 torque fixture and initial checks.
+- [capstan-bench.md](capstan-bench.md) covers the standalone printed 2:1 transmission test.
 - [xdrive.md](xdrive.md) covers SimpleFOC commissioning on the XDrive Mini with an external MT6701.
 - [bank.md](bank.md) covers the rolling forearm actuators and their fit checks.
 - [datasheets/](datasheets/README.md): vendor PDFs for the motors, servos and drivers.

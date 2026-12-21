@@ -36,7 +36,7 @@ catalog.toml ► catalog.py ─┘  (sheet.py)       └─► model.py  Newton 
 - [Structural studies](fea/README.md) compare trial sheets independently of the manufacturing BOM.
 - [bank/](bank/README.md) shares the rolling forearm's actuator geometry and inertia.
 - [split/](split/README.md) keeps the external-line prototype separate from Standard.
-- Keep the [motor bench](../../../hardware/bench.md) and [tendon rig](../../../hardware/tendon.md)
+- Keep the [capstan bench](../../../hardware/capstan-bench.md), [motor bench](../../../hardware/bench.md) and [tendon rig](../../../hardware/tendon.md)
   separate from the simulated arm and its BOM.
 - The [cutting jig](../../../hardware/cut-jig.md) is separate tooling. Keep it out
   of the moving bodies and generate its print mesh from the same CAD operations.

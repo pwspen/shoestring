@@ -181,3 +181,7 @@ cargo test --locked
 description = "Update the paired, unloaded Rust XDrive over USB. Use --isolated for first install or recovery"
 run = "python -m robot.rust_flash"
 env = { PYTHONPATH = "src" }
+
+[tasks.capstan-bench]
+description = "Generate the compact 2:1 capstan test rig and print pack"
+run = "uv run --frozen python -m robot.arm.capstan_bench"

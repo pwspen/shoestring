@@ -216,7 +216,7 @@ class TwinTest(unittest.TestCase):
         bus.leader_view.download.join()
         shown = draw(True, 2, tip_trail=True, reach_line=True)
         base = shown[ROOT]
-        self.assertEqual(base.translation.as_arrow_array().to_pylist(), [[0, -1, 0]])
+        self.assertEqual(base.translation.as_arrow_array().to_pylist(), [[0, -0.25, 0]])
         self.assertIsNone(base.quaternion)
         self.assertEqual(f"{ROOT}/pedestal" in shown, bool(play))
         readout = f"{ROOT}/readout"

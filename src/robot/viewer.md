@@ -60,7 +60,7 @@ with or without speed.
   (0.1–10 seconds, default 1). Increasing it reveals earlier motion.
 
 In `sim --robot arm`, **Leader arm** shows the [SO-101 twin](play/play.md#the-so-101-twin)
-1 m to the right, with both bases level and facing the same direction.
+0.25 m to the right, with both bases level and facing the same direction.
 It starts on with `--play` and off otherwise. Hiding it also hides its
 measurements and playground pedestal. The first download runs in the background.
 

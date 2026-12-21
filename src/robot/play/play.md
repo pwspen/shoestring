@@ -10,7 +10,7 @@ for an automatic sweep.
   the forearm can fold below the base.
 - A table under the hand's reach at the range centres, with two towers of four
   6 cm wooden blocks and a foam ball between them.
-- For scale, an SO-101 on its own pedestal 1 m to the arm's right, base
+- For scale, an SO-101 on its own pedestal 0.25 m to the arm's right, base
   level with the arm's (below).
 - A numbered target. Touch it with the fingertip (within 4 cm) and the next
   appears. With `--play hold`, stay there for a second instead; the target

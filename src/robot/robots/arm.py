@@ -227,7 +227,7 @@ PLAY = Play(
     table=(0.8, 0.0, -0.35),
 )
 
-TWIN_BASE = (0.0, -1.0, 0.0)  # level with the base, to its right
+TWIN_BASE = (0.0, -0.25, 0.0)  # level with the base, to its right
 
 
 class ArmSim(SimBus):

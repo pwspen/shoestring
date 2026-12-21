@@ -147,14 +147,15 @@ pub fn init() -> bool {
         w.set_tim1rst(false);
         w.set_adcrst(false);
     });
-    if !spi_init() {
-        return false;
-    }
 
     // TIM5 keeps running at 84 MHz during Embassy's WFE, unlike CYCCNT.
     RCC.apb1enr().modify(|w| w.set_tim5en(true));
     TIM5.arr().write_value(u32::MAX);
     TIM5.cr1().write(|w| w.0 = 1);
+
+    if !spi_init() {
+        return false;
+    }
 
     // Analog PC0/PC1 and PA6. Center-aligned TIM1 with internal preloads
     // on channels 1..3, OC4REF rising at count 3600 as the injected trigger.

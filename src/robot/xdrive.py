@@ -81,18 +81,8 @@ CAPABILITIES = {
 }
 
 
-def validate(
-    blob,
-    offsets=False,
-    *,
-    pulse=False,
-    pwm=False,
-    align=False,
-    polarity=False,
-    foc=False,
-    servo=False,
-):
-    """Match the requested bench image. Checksum detects damage, not origin."""
+def validated_payload(blob):
+    """Check the common F405 image bounds, DFU suffix and reset vectors."""
     raw, suffix = blob[:-16], blob[-16:]
     require(2 * 16384 < len(raw) <= SECTORS, "Expected three flash sectors")
     require(
@@ -110,6 +100,22 @@ def validate(
         and 0x08000000 < pc < 0x08000000 + len(raw),
         "Invalid reset vectors",
     )
+    return raw
+
+
+def validate(
+    blob,
+    offsets=False,
+    *,
+    pulse=False,
+    pwm=False,
+    align=False,
+    polarity=False,
+    foc=False,
+    servo=False,
+):
+    """Match the requested bench image. Checksum detects damage, not origin."""
+    raw = validated_payload(blob)
     selected = [
         key
         for key, enabled in (
@@ -178,6 +184,7 @@ def validate_port(port):
 class Board:
     port: str
     serial: str
+    product: str = "GENERIC_F405RGTX CDC in FS Mode"
 
     def __post_init__(self):
         validate_port(self.port)
@@ -202,7 +209,7 @@ class Board:
                 f"/dev/bus/usb/{int(get('busnum')):03d}/{int(get('devnum')):03d}"
             )
         require(
-            mode == CDC and get("product") == "GENERIC_F405RGTX CDC in FS Mode",
+            mode == CDC and get("product") == self.product,
             "Unexpected USB application",
         )
         ports = [

@@ -159,7 +159,7 @@ run = "python -m robot.xdrive_alignment"
 env = { PYTHONPATH = "src" }
 
 [tasks.firmware-rust]
-description = "Build the disabled XDrive Mini Embassy rehearsal ELF without USB"
+description = "Build the disabled XDrive Mini Embassy ELF and DFU package without USB"
 dir = "firmware/rust"
 run = '''
 set -eu
@@ -171,7 +171,9 @@ target=thumbv7em-none-eabihf
 if ! rustup target list --installed | grep -qx "$target"; then
     rustup target add "$target"
 fi
-cargo build --locked --release --target "$target" --features board --bin rehearse
+out=${CARGO_TARGET_DIR:-target}
+cargo build --locked --release --target "$target" --target-dir "$out" --features board --bin rehearse
+PYTHONPATH=../../src python -m robot.rust_build "$out/$target/release/rehearse"
 '''
 
 [tasks.firmware-rust-check]
@@ -189,3 +191,8 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo clippy --locked --release --features board --target thumbv7em-none-eabihf --bin rehearse -- -D warnings
 cargo test --locked
 '''
+
+[tasks.flash-rust]
+description = "Install or update the gate-off Rust rehearsal or restore SERVO7 on the isolated XDrive"
+run = "python -m robot.rust_flash"
+env = { PYTHONPATH = "src" }

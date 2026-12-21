@@ -75,6 +75,43 @@ then does it update `~/xdrive-backups/last-servo`. No powered commands or
 automatic retries. Keep power stable and inspect any failure before
 deciding how to recover.
 
+## Rust rehearsal over USB
+
+Use the paired Linux server and a trusted checkout with `last-verified`
+from an earlier verified update. Keep manual bootloader access available
+in case new firmware fails to enumerate. The initial Rust prototype with
+USB IDs C0DE/CAFE only understands PROFILE and requires hardware recovery
+if installed. Building it on the host did not install it.
+
+Close the motor and angle pages and any serial clients. **Remove power
+before disconnecting and individually insulating all three motor phases.**
+Keep them isolated for both directions. Leave the encoder connected,
+secure the stationary motor and restore stable USB and bench power.
+Keep the cutoff accessible. The connected-motor exception below does
+not apply to the Rust rehearsal.
+
+| Command | Effect |
+| --- | --- |
+| `mise run firmware-rust-check` | Offline build, package validation and host tests. |
+| `mise run flash-rust -- --isolated` | Install from SERVO4–7 or update an existing USB-capable Rust rehearsal. |
+| `mise run flash-rust -- --isolated --restore-servo7` | Return from Rust to a fresh SERVO7 build from this checkout and run its gate-off check. |
+
+The Rust installer uses the same USB port, serial number, lock and full
+readback checks as the paired updater. It builds into a private directory
+before opening USB, verifies the running product and gate-off reports,
+and checks the paired ROM DFU identity. It verifies a full backup under
+`~/xdrive-backups`, writes only the first three sectors and compares
+the entire flash with the expected result before starting the image.
+Rust postflight checks for advancing sample counts and probes the next
+update handshake without requesting a second reset. This does not certify
+electrical behavior or timing margins. No motion command is sent.
+
+Inspect the reported backup folder and USB mode before attempting recovery
+after any failure. A postflight failure can occur after a verified write.
+A responsive gate-off Rust USB interface can still request DFU if sampling
+failed. If USB no longer responds, software reset is unavailable. Follow
+the manual boot procedure with phases isolated. Never mass erase.
+
 ## Lower-level updates with `mise run xdrive`
 
 Keep J4 connected and the controller powered. Test with timing.bin again

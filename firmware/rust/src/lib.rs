@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 pub mod current;
+pub mod dfu;
 pub mod model;
 pub mod motion;
 pub mod protection;

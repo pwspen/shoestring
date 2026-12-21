@@ -4,7 +4,10 @@ Run `mise run firmware-rust-check` from the repository root. The first
 build needs the pinned Rust toolchain, thumbv7em-none-eabihf target
 and locked crates. The build installs the target if missing. The
 result is `firmware/rust/target/thumbv7em-none-eabihf/release/rehearse`,
-a hard-float ELF. No command in this project installs it on a controller.
+a hard-float ELF. The adjacent `rehearse.bin` carries the DFU suffix.
+The build checks the 48 KiB application boundary, vectors, capability
+markers and checksum without opening USB. The release uses optimization
+level 2 to fit the existing three-sector update region.
 
 Cargo also links build scripts, procedural macros and tests for the host.
 Both firmware tasks prefer the system `cc`. If it is absent, uv downloads
@@ -31,9 +34,10 @@ and latches a fault. USB uses priority 6 and the Embassy thread executor.
 
 ## Reading a profile
 
-The diagnostic CDC interface uses temporary lab IDs C0DE/CAFE.
-Send `PROFILE` followed by LF. CRLF also works. There are no motion,
-flash or reset commands. Each response starts with `REHEARSE`.
+The diagnostic CDC interface uses the paired 0483:5740 identity, the
+ST serial derived from the chip UID and product `XDrive disabled rehearsal`.
+Send `PROFILE` followed by LF. CRLF also works. Each response starts
+with `REHEARSE`. The application cannot command motion or write flash.
 Counters and maxima are independent readings since boot.
 
 - `off=1` means gate and bridge pins read low with TIM1 outputs disabled.
@@ -52,6 +56,23 @@ Counters and maxima are independent readings since boot.
 - `fault` is zero or the first latched control or startup error
   (one-based Fault enum in src/lib.rs). `synthetic_ma` and
   `disturbance_mrad_s2` refer only to the synthetic controller.
+
+## Software DFU
+
+Use the [paired USB installer](../../src/robot/xdrive.md#rust-rehearsal-over-usb).
+With DTR asserted and gate and bridge outputs low, `DFU?` returns
+`XDRIVE RUST1 GATE_OFF` followed by eight uppercase hex digits.
+The exact next line must be `ENTER DFU` followed by a space and those digits
+within two seconds. This is a freshness check, not authentication.
+The USB session clears the request on an invalid or intervening line.
+
+With interrupts masked the application rechecks the pins, stops TIM1,
+the injected ADCs and SPI, disconnects USB and requests a software
+reset with two complementary words in retained SRAM. Startup consumes
+both words before configuring clocks. A valid software reset, low outputs
+and valid system memory vectors are required to jump to the STM32 ROM.
+Cold starts follow normal application startup. The ROM owns flash access.
+Manual boot remains essential if the application cannot service USB.
 
 ## Native validation
 
@@ -79,5 +100,5 @@ ADC timing on hardware and repeat profiling under sustained USB traffic.
 Require no late, deadline, frame or control errors. The internal compares
 cannot validate external PWM edges, dead time or current sensing under
 switching. A powered implementation also needs a verified gate sequence,
-calibration, hardware fault handling, watchdog, command lease, recovery
+calibration, hardware fault handling, watchdog, command lease
 and supervised release. The existing SERVO7 tools remain independent.

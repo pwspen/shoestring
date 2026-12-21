@@ -5,4 +5,4 @@ builds separate from the web service. A build must never open a USB
 connection, enable a driver or start an upload.
 
 The [Rust controller](rust/README.md) is an independent, disabled
-rehearsal target. Keep it separate from SERVO7 installation and recovery.
+rehearsal target. Keep its installation command separate from the SERVO7 shortcut.

@@ -1,6 +1,7 @@
 #![no_std]
 #![no_main]
 
+mod dfu;
 mod hardware;
 mod profile;
 
@@ -11,12 +12,14 @@ use embassy_stm32::{
     bind_interrupts,
     gpio::{Level, Output, Speed},
     interrupt::{self, InterruptExt, Priority},
+    pac::TIM5,
     peripherals, usb,
 };
 use embassy_usb::{
     Builder, Config,
     class::cdc_acm::{CdcAcmClass, State},
 };
+use xdrive_control::dfu::{Action, Session, serial};
 
 bind_interrupts!(struct Irqs{OTG_FS=>usb::InterruptHandler<peripherals::USB_OTG_FS>;});
 
@@ -31,6 +34,7 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
 #[embassy_executor::main]
 async fn main(_spawner: Spawner) {
     let mut core = cortex_m::Peripherals::take().unwrap();
+    dfu::resume(&mut core.SCB);
     core.DCB.enable_trace();
     core.DWT.enable_cycle_counter();
     let p = embassy_stm32::init(hardware::clocks());
@@ -59,7 +63,9 @@ async fn main(_spawner: Spawner) {
         &mut ep,
         Default::default(),
     );
-    let mut cfg = Config::new(0xc0de, 0xcafe);
+    let id = serial(embassy_stm32::uid::uid());
+    let mut cfg = Config::new(0x0483, 0x5740);
+    cfg.serial_number = Some(core::str::from_utf8(&id).unwrap());
     cfg.product = Some("XDrive disabled rehearsal");
     cfg.max_power = 100;
     let mut desc = [0; 256];
@@ -77,6 +83,7 @@ async fn main(_spawner: Spawner) {
             cdc.wait_connection().await;
             line.clear();
             let mut invalid = false;
+            let mut session = Session::default();
             while let Ok(n) = cdc.read_packet(&mut bytes).await {
                 for &byte in &bytes[..n] {
                     if byte != b'\n' {
@@ -84,10 +91,31 @@ async fn main(_spawner: Spawner) {
                         continue;
                     }
                     let mut reply = heapless::String::<512>::new();
-                    if !invalid && matches!(line.as_slice(), b"PROFILE" | b"PROFILE\r") {
-                        profile::report(&mut reply);
-                    } else {
-                        writeln!(reply, "ERR disabled, PROFILE only").unwrap();
+                    let command = if invalid { &[][..] } else { line.as_slice() };
+                    // CC1IF stays high after the two-second expiry, even if
+                    // the 32-bit counter wraps during a long USB silence.
+                    if TIM5.sr().read().0 & 2 != 0 {
+                        session = Session::default();
+                    }
+                    let now = TIM5.cnt().read();
+                    match session.command(command, now, cdc.dtr() && hardware::disabled()) {
+                        Action::Profile => profile::report(&mut reply),
+                        Action::Ready(token) => {
+                            TIM5.ccr(0)
+                                .write_value(now.wrapping_add(xdrive_control::dfu::EXPIRY));
+                            TIM5.sr().write(|w| w.0 = 0);
+                            writeln!(
+                                reply,
+                                "XDRIVE RUST1 GATE_OFF {}",
+                                core::str::from_utf8(&token).unwrap()
+                            )
+                            .unwrap();
+                        }
+                        Action::Reset => {
+                            dfu::reset();
+                            writeln!(reply, "ERR gate").unwrap();
+                        }
+                        Action::Reject => writeln!(reply, "ERR disabled").unwrap(),
                     }
                     line.clear();
                     invalid = false;

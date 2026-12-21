@@ -20,8 +20,8 @@ impl Exposure {
     pub fn idle(&mut self) {
         self.used = self.used.saturating_sub(Self::BUDGET / 1_200_000);
     }
-    fn sample(&mut self, q: i32, d: i32, hold: i32) -> Result<(), Fault> {
-        self.excess += q * q + d * d - hold * hold;
+    fn sample(&mut self, q: i32, d: i32, sustained: i32) -> Result<(), Fault> {
+        self.excess += q * q + d * d - sustained * sustained;
         self.samples += 1;
         if self.samples == 20 {
             self.used = self
@@ -64,15 +64,15 @@ impl Guard {
     pub fn sample(
         &mut self,
         heat: &mut Exposure,
-        hold: f32,
+        sustained: f32,
         request: f32,
         i: Dq,
     ) -> Result<(), Fault> {
-        if !(0.001..=7.).contains(&hold) || !(-7.0..=7.).contains(&request) {
+        if !(0.001..=7.).contains(&sustained) || !(-7.0..=7.).contains(&request) {
             return Err(Fault::Request);
         }
         let (q, d) = measured(i)?;
-        heat.sample(q, d, ma(hold))?;
+        heat.sample(q, d, ma(sustained))?;
         let r = ma(request);
         if persistent(&mut self.d_age, d.abs() > 250) {
             return Err(Fault::TrackD);
@@ -114,8 +114,10 @@ pub struct Release {
     tail_nonzero: bool,
 }
 impl Release {
+    pub(crate) const RATE: f32 = 400.;
     pub fn next(request: f32) -> f32 {
-        request - request.clamp(-0.02, 0.02)
+        let step = Self::RATE * crate::DT;
+        request - request.clamp(-step, step)
     }
     /// Call once per current sample from release until Off or a latched fault.
     pub fn sample(&mut self, request: f32, i: Dq) -> Result<Stop, Fault> {

@@ -290,7 +290,7 @@ impl Bench {
         };
         let guard = control
             .guard
-            .sample(heat, motion.hold, s.request, output.current);
+            .sample(heat, motion.sustained, s.request, output.current);
         if !dry {
             s.exposure = heat.fraction();
         }

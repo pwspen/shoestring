@@ -407,6 +407,8 @@ function motionFields() {
 	el("sustain").max = el("ma").value;
 	if (+el("sustain").value > +el("ma").value && el("ma").validity.valid)
 		el("sustain").value = el("ma").value;
+	el("peak-baseline").hidden =
+		el("sustain").valueAsNumber !== el("ma").valueAsNumber;
 	showBounds("sustain");
 	const active = ladrc && mode !== 0;
 	if (el("observer").readOnly) el("observer").value = "10";
@@ -475,6 +477,7 @@ function limits() {
 	previewP();
 }
 el("vp").oninput = previewP;
+el("sustain").oninput = motionFields;
 for (const id of ["response", "observer", "b0"])
 	el(id).oninput = () => {
 		limits();

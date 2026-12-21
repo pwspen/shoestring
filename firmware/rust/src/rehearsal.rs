@@ -8,7 +8,7 @@ use crate::{
     protection::{Exposure, Guard},
 };
 const MOTOR: Motor = Motor::BENCH;
-const HOLD: f32 = Settings::CHECK_MOTION.hold;
+const SUSTAINED: f32 = Settings::CHECK_MOTION.sustained;
 
 pub fn controller() -> Result<Motion, Fault> {
     Motion::new(MOTOR, Settings::CHECK_MOTION)
@@ -53,7 +53,7 @@ impl Rehearsal {
         out: &Output,
     ) -> Result<Option<Feedback>, Fault> {
         self.guard
-            .sample(&mut self.heat, HOLD, request, out.current)?;
+            .sample(&mut self.heat, SUSTAINED, request, out.current)?;
         self.window.sample(rotor, out, self.heat.fraction())
     }
 }

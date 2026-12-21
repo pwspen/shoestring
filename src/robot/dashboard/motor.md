@@ -34,6 +34,20 @@ Minimum response is 125 ms for speed and 186 ms for position. Torque
 mode bypasses the observer. The DC estimate uses sampled d/q voltage
 and current. The plots show q headroom and estimated disturbance torque.
 Rust omits the SERVO7 electrical prediction and residual traces.
+**Sustained** is the thermal baseline for excess I²t and derating.
+Even at zero speed, the controller can request the full peak current.
+Setting the baseline equal to peak means steady current at peak alone adds
+no excess I²t. Review both saved settings before enabling the motor.
+Release Run and confirm gate-off before clearing an obstruction. The shaft
+can accelerate suddenly when resistance disappears.
+
+The observer keeps estimating disturbances at rest. The velocity reference
+ramps toward a goal at most one response time of acceleration ahead of
+measured speed. The position goal stays fixed. When speed exceeds the
+velocity ramp or position speed ceiling, the speed limiter can reduce
+accelerating current toward zero at 400 A/s. This cannot guarantee a hard
+speed bound. Normal current changes remain limited to 4 A/s.
+
 After power-up settling, the controller requires 20 consecutive valid
 encoder frames within 100 ms before beginning the stationary check.
 After that first acquisition a single invalid frame trips the controller.

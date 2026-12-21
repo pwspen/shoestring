@@ -11,7 +11,7 @@ fn settings(goal: Goal) -> Config {
     Config {
         goal,
         peak: 0.5,
-        hold: 0.2,
+        sustained: 0.2,
         max_speed: 1.5,
         acceleration: 3.,
         response_ms: 400,
@@ -68,8 +68,15 @@ fn speed_and_travel_limits() {
         );
     }
 }
-fn run(goal: Goal, motor: Motor, stalled: bool) -> (f32, f32, f32) {
-    let c = settings(goal);
+struct Trial {
+    angle: f32,
+    speed: f32,
+    disturbance: f32,
+    release_current: f32,
+    peak_speed: f32,
+}
+
+fn run(c: Config, motor: Motor, release: u32, load: f32) -> Trial {
     let mut motion = Motion::new(motor, c).unwrap();
     let cfg = current::Config {
         peak: c.peak,
@@ -90,7 +97,9 @@ fn run(goal: Goal, motor: Motor, stalled: bool) -> (f32, f32, f32) {
         noise = noise.wrapping_mul(1664525).wrapping_add(1013904223);
         (2048. + amps * (4095. * 0.04 / 3.3) + (noise >> 16) as f32 / 65536. - 0.5).round() as u16
     };
-    for tick in 0..HZ * 3 {
+    let mut peak_speed = 0_f32;
+    let mut release_current = 0.;
+    for tick in 0..release + HZ * 6 {
         let rotor_rad = angle * motor.ratio;
         let rotor = (-(rotor_rad / RAD_PER_COUNT).round() as i32 & 16383) as u16;
         let rot = Rotation::new(rotor_rad * f32::from(motor.pairs) - cfg.electrical_offset);
@@ -103,7 +112,7 @@ fn run(goal: Goal, motor: Motor, stalled: bool) -> (f32, f32, f32) {
         };
         let out = foc.step(sample, request).unwrap();
         guard
-            .sample(&mut heat, c.hold, request, out.current)
+            .sample(&mut heat, c.sustained, request, out.current)
             .unwrap();
         assert!(out.duty.iter().all(|n| (1320..=2880).contains(n)));
         if let Some(frame) = window.sample(rotor, &out, heat.fraction()).unwrap() {
@@ -112,40 +121,144 @@ fn run(goal: Goal, motor: Motor, stalled: bool) -> (f32, f32, f32) {
         }
         i = motor.predict(i, voltage, speed * motor.ratio);
         voltage = out.applied;
-        if stalled && tick < HZ / 2 {
-            if tick == HZ / 2 - 1 {
-                assert!(motion.blocked());
-                assert!(request.abs() < 0.1);
-            }
+        if tick < release {
+            release_current = request;
         } else {
-            let load = if tick > HZ { 0.08 } else { 0. };
+            let load = if tick > release + HZ / 2 { load } else { 0. };
             speed += DT * (motor.output_nm_per_a * i.q - load - 0.01 * speed) / motor.inertia();
             angle += speed * DT;
-            assert!(speed.abs() < 1.75, "tick {tick}, {speed}");
+            peak_speed = peak_speed.max(speed.abs());
         }
     }
-    (angle, speed, motion.disturbance())
-}
-#[test]
-fn velocity_after_block_release_and_load_step() {
-    for motor in [Motor::BENCH, tube()] {
-        let (_, speed, disturbance) = run(Goal::Velocity(0.8), motor, true);
-        assert!((speed - 0.8).abs() < 0.05, "{speed}");
-        assert!((disturbance + 0.088 * 148.).abs() < 1.5, "{disturbance}");
+    Trial {
+        angle,
+        speed,
+        disturbance: motion.disturbance(),
+        release_current,
+        peak_speed,
     }
 }
+
 #[test]
-fn position_with_load_and_noise() {
-    let (angle, speed, _) = run(
+fn velocity_after_release_and_load_step() {
+    for motor in [Motor::BENCH, tube()] {
+        for sign in [-1., 1.] {
+            let c = settings(Goal::Velocity(sign * 0.8));
+            let result = run(c, motor, HZ / 2, sign * 0.08);
+            assert_eq!(result.release_current, sign * c.peak);
+            assert!(result.peak_speed < 1.0);
+            assert!((result.speed - sign * 0.8).abs() < 0.05);
+            assert!((result.disturbance + sign * 0.088 * 148.).abs() < 1.5);
+        }
+    }
+}
+
+#[test]
+fn bench_ramp_after_a_long_stall() {
+    let rpm = std::f32::consts::TAU / 60.;
+    for sign in [-1., 1.] {
+        let c = Config {
+            peak: 0.2,
+            sustained: 0.1,
+            max_speed: 60. * rpm,
+            acceleration: rpm,
+            response_ms: 500,
+            observer_hz: 10,
+            gain: 145.,
+            goal: Goal::Velocity(sign * 5. * rpm),
+        };
+        let result = run(c, tube(), HZ * 6, 0.);
+        assert!(result.release_current * sign > c.sustained);
+        assert!(result.peak_speed < 5.5 * rpm);
+        assert!((result.speed - sign * 5. * rpm).abs() < 0.02);
+    }
+}
+
+#[test]
+fn thermal_derating_is_independent_of_speed_and_goal() {
+    for goal in [
+        Goal::Velocity(0.8),
         Goal::Position {
-            target: -0.3,
+            target: 0.3,
             travel: 0.5,
         },
+        Goal::Current(0.5),
+    ] {
+        let mut c = settings(goal);
+        if matches!(goal, Goal::Current(_)) {
+            c.gain = 0.;
+        }
+        let mut motion = Motion::new(tube(), c).unwrap();
+        let mut q = 0.;
+        for ms in 0..1000 {
+            if ms == 500 {
+                assert_eq!(q, c.peak);
+            }
+            let next = motion
+                .step(Feedback {
+                    mean_q: q,
+                    heat: if ms >= 500 { 0.8 } else { 0. },
+                    ..Feedback::default()
+                })
+                .unwrap();
+            assert!((next - q).abs() <= 0.004001);
+            assert_eq!(motion.constraints() & 4, 0);
+            assert_eq!(motion.constraints() & 8 != 0, ms >= 500);
+            q = next;
+        }
+        assert_eq!(q, 0.9 * c.sustained);
+    }
+}
+
+#[test]
+fn ramp_lead_and_fast_current_reduction() {
+    for sign in [-1., 1.] {
+        let c = Config {
+            acceleration: 0.1,
+            ..settings(Goal::Velocity(sign * 0.8))
+        };
+        let mut m = Motion::new(tube(), c).unwrap();
+        let mut q = 0.;
+        for _ in 0..12000 {
+            q = m
+                .step(Feedback {
+                    mean_q: q,
+                    ..Feedback::default()
+                })
+                .unwrap();
+        }
+        assert_eq!(q, sign * c.peak);
+        assert!((m.ramp() - sign * 0.04).abs() < 1e-6);
+        for expected in [0.1, 0.] {
+            q = m
+                .step(Feedback {
+                    counts: 5 * sign as i32,
+                    mean_q: q,
+                    ..Feedback::default()
+                })
+                .unwrap();
+            assert_ne!(m.constraints() & 16, 0);
+            assert!((q - sign * expected).abs() < 1e-6);
+        }
+        let next = m.step(Feedback::default()).unwrap();
+        assert!(next.abs() <= 0.004);
+    }
+}
+
+#[test]
+fn position_with_load_and_noise() {
+    let result = run(
+        settings(Goal::Position {
+            target: -0.3,
+            travel: 0.5,
+        }),
         tube(),
-        false,
+        0,
+        0.08,
     );
-    assert!((angle + 0.3).abs() < 0.005, "{angle}");
-    assert!(speed.abs() < 0.03, "{speed}");
+    assert!((result.angle + 0.3).abs() < 0.005);
+    assert!(result.speed.abs() < 0.03);
+    assert!(result.peak_speed < 1.75);
 }
 #[test]
 fn saturated_q_rail_bounds_current_request() {

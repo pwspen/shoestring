@@ -68,7 +68,7 @@ fn settings(v: [i32; 17]) -> Result<Settings, Fault> {
         response,
         observer,
         gain,
-        hold,
+        sustained,
     ] = v;
     if !(100..=360000).contains(&travel)
         || !(1..=250).contains(&qe)
@@ -80,7 +80,7 @@ fn settings(v: [i32; 17]) -> Result<Settings, Fault> {
         || !(100..=60000).contains(&speed)
         || !(100..=60000).contains(&accel)
         || !(50..=7000).contains(&peak)
-        || !(1..=peak).contains(&hold)
+        || !(1..=peak).contains(&sustained)
         || !(100..=5560).contains(&q)
         || !(100..=5560).contains(&d)
         || !(100..=800).contains(&kp)
@@ -102,7 +102,7 @@ fn settings(v: [i32; 17]) -> Result<Settings, Fault> {
     let motion = motion::Config {
         goal,
         peak: peak as f32 / 1000.,
-        hold: hold as f32 / 1000.,
+        sustained: sustained as f32 / 1000.,
         max_speed: rpm(speed),
         acceleration: rpm(accel),
         response_ms: response as u16,
@@ -134,7 +134,7 @@ impl Settings {
     pub(crate) const CHECK_MOTION: motion::Config = motion::Config {
         goal: Goal::Velocity(TAU),
         peak: 0.2,
-        hold: 0.1,
+        sustained: 0.1,
         max_speed: TAU,
         acceleration: TAU,
         response_ms: 500,

@@ -86,6 +86,21 @@ bad phase, ADC overlap, invalid feedback and independent protection trips
 disable the bridge and latch the first fault. Release ramps down at 400 A/s
 and requires a quiet current tail within 30 ms.
 
+The observer uses measured q current through saturation and at rest.
+Sustained current sets the excess I²t baseline and thermal derating only.
+A stalled motor may reach peak current. Select limits for the fixture and
+release Run before removing a restraint. Stored settings may allow peak
+current indefinitely if the sustained setting equals peak.
+
+The velocity ramp targets at most one response time of acceleration ahead
+of measured speed in the requested direction. Position keeps its destination.
+If a millisecond of motion exceeds the ramp magnitude or position speed
+limit by more than one encoder count, or filtered speed reaches the speed
+ceiling, suppress current that would accelerate farther in that direction.
+Only reductions toward zero may use the Stop rate of 400 A/s (0.4 A per
+motion update). Other changes stay at 4 A/s. This reduces release overshoot
+without classifying the source of resistance. Independent speed trips remain.
+
 ## USB protocol
 
 The paired 0483:5740 CDC application accepts LF or CRLF terminated ASCII.
@@ -156,10 +171,20 @@ in mV and A/B/C timer counts. Allow one unit of rounding per result.
 
 The motion fixture samples Servo::motion in velocity and position modes.
 It records mode, elapsed ms, request A, estimated rad/s, disturbance
-rad/s² and blocked state. The test reconstructs the full 180 ms input
-sequence including stalls, saturation and direction changes.
+rad/s² and the archived blocked state. The test checks observer estimates
+for the full 180 ms. Where SERVO7 cut compensation or reset the ramp,
+check the continuous ramp and full compensation separately. Rust leaves
+constraint bit 2 clear. Old recordings can still show Blocked hold.
 
 Plant tests use a one-tick voltage delay, quantized encoder and noisy
 two-shunt ADC. The provisional motor uses 1 Nm/A at the output and
 0.00008 kg m² rotor inertia. The centered 76 g tube adds about
 0.0015925 kg m², excluding the mount and ties. These are estimates.
+
+The low-current release test uses a 5 rpm target, 1 rpm/s ramp, 500 ms
+response, 10 Hz observer and 145 rad/s²/A. At 200 mA peak and 100 mA
+sustained, the tube simulation settles after six seconds held at rest.
+High-current release can exceed the target substantially. In a separate
+60 s stall simulation with peak and sustained both 3 A, 3 V axis limits
+and current PI gains 0.4 and 100, release reached about 18 rpm unloaded
+and 16 rpm with the tube. Hardware release speeds remain unverified.

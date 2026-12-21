@@ -1,5 +1,5 @@
 //! 1 kHz mechanical LADRC. All goals and estimates use output radians and seconds.
-use crate::{Fault, MOTION_DT as DT, RAD_PER_COUNT, model::Motor};
+use crate::{Fault, MOTION_DT as DT, RAD_PER_COUNT, model::Motor, protection::Release};
 use core::f32::consts::TAU;
 
 #[derive(Clone, Copy)]
@@ -12,7 +12,8 @@ pub enum Goal {
 pub struct Config {
     pub goal: Goal,
     pub peak: f32,
-    pub hold: f32,
+    /// Baseline for excess I²t and its thermal derating.
+    pub sustained: f32,
     pub max_speed: f32,
     pub acceleration: f32,
     pub response_ms: u16,
@@ -40,12 +41,11 @@ pub struct Motion {
     velocity: f32,
     request: f32,
     ramp: f32,
-    progress: i32,
-    still: u8,
     derate: bool,
     flags: u8,
 }
 impl Motion {
+    const SLEW: f32 = 0.004; // 4 A/s at 1 kHz
     pub fn new(motor: Motor, cfg: Config) -> Result<Self, Fault> {
         motor.gain()?;
         let b = cfg.gain;
@@ -61,7 +61,7 @@ impl Motion {
         };
         if !valid
             || !(0.05..=7.).contains(&cfg.peak)
-            || !(0.001..=cfg.peak).contains(&cfg.hold)
+            || !(0.001..=cfg.peak).contains(&cfg.sustained)
             || !(0.1 * rpm..=TAU).contains(&max)
             || !(0.1 * rpm..=TAU).contains(&cfg.acceleration)
             || !(100..=2000).contains(&cfg.response_ms)
@@ -93,8 +93,6 @@ impl Motion {
             velocity: 0.,
             request: 0.,
             ramp: 0.,
-            progress: 0,
-            still: 0,
             derate: false,
             flags: 0,
         })
@@ -105,9 +103,6 @@ impl Motion {
     pub fn disturbance(&self) -> f32 {
         self.disturbance
     }
-    pub fn blocked(&self) -> bool {
-        self.still >= 100
-    }
     fn observe(&mut self, step: f32, mean: f32) {
         let a = self.disturbance + self.cfg.gain * mean;
         let innovation = step - self.offset - DT * (self.speed + 0.5 * DT * a);
@@ -115,6 +110,77 @@ impl Motion {
         self.offset = (kp - 1.) * innovation;
         self.speed += DT * a + kv * innovation;
         self.disturbance += ka * innovation;
+    }
+    fn velocity_effort(&mut self, target: f32, pause: bool) -> f32 {
+        let previous = self.ramp;
+        if !pause {
+            // Limit the reference lead to one response time of ramp. The
+            // remaining error still drives the observer through stiction.
+            let c = self.cfg;
+            let lead = c.acceleration * (f32::from(c.response_ms) * 0.001);
+            let goal = target.clamp(self.velocity.min(0.) - lead, self.velocity.max(0.) + lead);
+            let dv = c.acceleration * DT;
+            self.ramp = goal.clamp(previous - dv, previous + dv);
+        }
+        let error = self.ramp - self.speed;
+        let slope = (self.ramp - previous) / DT;
+        self.wc * error + if slope * error < 0. { 0. } else { slope }
+    }
+    /// Return q demand and its maximum change this millisecond, in amps.
+    fn demand(
+        &mut self,
+        input: Feedback,
+        step: f32,
+        limited: bool,
+        cap: f32,
+    ) -> Result<(f32, f32), Fault> {
+        let c = self.cfg;
+        let Feedback { counts, mean_q, .. } = input;
+        let r = self.request;
+        let (effort, ceiling) = match c.goal {
+            Goal::Current(a) => return Ok((a, Self::SLEW)),
+            Goal::Velocity(v) => {
+                self.observe(step, mean_q);
+                let pause = limited && v * r > 0. && mean_q.abs() < r.abs();
+                (self.velocity_effort(v, pause), self.ramp.abs())
+            }
+            Goal::Position { target, travel } => {
+                self.position = self.position.checked_add(counts).ok_or(Fault::Travel)?;
+                let position = self.position as f32 * self.radians;
+                if position.abs() >= travel {
+                    return Err(Fault::Travel);
+                }
+                self.observe(step, mean_q);
+                let error = target - position - self.offset;
+                let approach = (0.5 * self.wc * error).clamp(-c.max_speed, c.max_speed);
+                (2. * self.wc * (approach - self.speed), c.max_speed)
+            }
+        };
+        let comp = c.gain * cap;
+        let demand = (effort - self.disturbance.clamp(-comp, comp)) / c.gain;
+        // A single 1 ms window can be one encoder count above the
+        // reference through quantization alone. Keep the filtered speed
+        // ceiling too. Fast slew may only shed outward current to zero.
+        let excess = if step.abs() > ceiling * DT + self.radians {
+            step
+        } else if self.velocity.abs() >= c.max_speed {
+            self.velocity
+        } else {
+            0.
+        };
+        if excess * r > 0. || excess * demand > 0. {
+            self.flags |= 16;
+            let slew = if excess * r > 0. {
+                Release::RATE * DT
+            } else {
+                Self::SLEW
+            };
+            Ok((0., slew))
+        } else if limited && demand * r > 0. && demand.abs() > r.abs() {
+            Ok((r, Self::SLEW))
+        } else {
+            Ok((demand, Self::SLEW))
+        }
     }
     pub fn ramp(&self) -> f32 {
         self.ramp
@@ -143,91 +209,23 @@ impl Motion {
         {
             return Err(Fault::Speed);
         }
-        let (trying, speed, error) = match c.goal {
-            Goal::Position { target, travel } => {
-                self.position = self.position.checked_add(counts).ok_or(Fault::Travel)?;
-                let position = self.position as f32 * self.radians;
-                if position.abs() >= travel {
-                    return Err(Fault::Travel);
-                }
-                let e = target - position;
-                (e.abs() > 4. * self.radians, c.max_speed, e)
-            }
-            Goal::Velocity(v) => (v != 0., v.abs(), 0.),
-            Goal::Current(_) => (false, 0., 0.),
-        };
         let r = self.request;
-        self.progress += counts;
-        let delivered = mean_q * r > 0. && mean_q.abs() > 0.25 * r.abs();
-        if !trying || (!delivered && !self.blocked()) || self.progress.abs() >= 4 {
-            self.progress = 0;
-            self.still = 0;
-        } else {
-            self.still = self.still.saturating_add(1);
-        }
-        let blocked = self.blocked();
-        // Reserve I²t for a 4 A/s ramp back down to the hold current.
-        let delta = (r.abs() + 0.004 - c.hold).max(0.);
-        self.derate |= heat + delta * delta * (delta + 3. * c.hold) / 12. >= 0.8;
-        let mut cap = if self.derate {
-            0.9 * c.hold
-        } else if blocked {
-            c.hold
+        // Reserve I²t for a 4 A/s ramp back down to the sustained current.
+        let delta = (r.abs() + Self::SLEW - c.sustained).max(0.);
+        self.derate |= heat + delta * delta * (delta + 3. * c.sustained) / 12. >= 0.8;
+        let cap = if self.derate {
+            0.9 * c.sustained
         } else {
             c.peak
         };
-        if blocked {
-            let margin = speed / c.gain;
-            cap = cap
-                .min(margin * (TAU / 6.) * f32::from(c.observer_hz))
-                .min(libm::sqrtf(4. * margin));
-        }
         let limited = rail_samples >= 10 && mean_q * r > 0. && mean_q.abs() >= 0.25 * r.abs();
-        self.flags =
-            (u8::from(limited) << 1) | (u8::from(blocked) << 2) | (u8::from(self.derate) << 3);
-        let demand = if let Goal::Current(a) = c.goal {
-            a
-        } else {
-            self.observe(step, mean_q);
-            let effort = if let Goal::Velocity(v) = c.goal {
-                if blocked {
-                    self.ramp = 0.;
-                }
-                let previous = self.ramp;
-                let pause = limited && v * r > 0. && mean_q.abs() < r.abs();
-                if !pause && !blocked {
-                    let dv = c.acceleration * DT;
-                    self.ramp = v.clamp(previous - dv, previous + dv);
-                }
-                let mut slope = (self.ramp - previous) / DT;
-                if slope * (self.ramp - self.speed) < 0. {
-                    slope = 0.;
-                }
-                if blocked {
-                    slope = c.acceleration.min(0.5 * cap * c.gain).copysign(v);
-                }
-                slope + self.wc * (self.ramp - self.speed)
-            } else {
-                let approach =
-                    (0.5 * self.wc * (error - self.offset)).clamp(-c.max_speed, c.max_speed);
-                2. * self.wc * (approach - self.speed)
-            };
-            let comp = c.gain * cap * if blocked { 0.5 } else { 1. };
-            let a = (effort - self.disturbance.clamp(-comp, comp)) / c.gain;
-            if a * self.velocity > 0. && self.velocity.abs() >= c.max_speed {
-                self.flags |= 16;
-                0.
-            } else if limited && a * r > 0. && a.abs() > r.abs() {
-                r
-            } else {
-                a
-            }
-        };
+        self.flags = (u8::from(limited) << 1) | (u8::from(self.derate) << 3);
+        let (demand, slew) = self.demand(input, step, limited, cap)?;
         if !demand.is_finite() {
             return Err(Fault::Request);
         }
         let capped = demand.clamp(-cap, cap);
-        self.request = capped.clamp(r - 0.004, r + 0.004);
+        self.request = capped.clamp(r - slew, r + slew);
         self.flags |= u8::from(capped != demand) | (u8::from(self.request != capped) << 5);
         Ok(self.request)
     }

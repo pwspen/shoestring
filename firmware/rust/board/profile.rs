@@ -18,10 +18,11 @@ use xdrive_control::{
     bench::{Bench, Phase, Report},
     command::{Command, parse},
     current::Sample,
+    encoder::Startup,
     model::Motor,
     motion::{Config, Feedback, Motion},
     telemetry::Frame,
-    timing::{self, MHZ},
+    timing,
 };
 
 static COMMAND: Slot<Command> = Slot::new();
@@ -46,6 +47,7 @@ static MOTION_TICKS: AtomicU32 = AtomicU32::new(0);
 static FOC_TICKS: AtomicU32 = AtomicU32::new(0);
 static COMPUTE: AtomicU32 = AtomicU32::new(0);
 static WORST: AtomicU32 = AtomicU32::new(0);
+static LAST_WORD: AtomicU32 = AtomicU32::new(u32::MAX);
 static BAD_TICK: AtomicU32 = AtomicU32::new(0);
 static STARTED: AtomicBool = AtomicBool::new(false);
 
@@ -79,7 +81,7 @@ pub fn report(reply: &mut impl Write) {
         reply,
         concat!(
             "RUST off={} ticks={} fault={} compute_max={} total_max={}",
-            " motion_max={} foc_ticks={} motion_ticks={} fault_tick={}"
+            " motion_max={} foc_ticks={} motion_ticks={} fault_tick={} encoder_word={}"
         ),
         u8::from(off()),
         TICKS.load(Relaxed),
@@ -89,7 +91,8 @@ pub fn report(reply: &mut impl Write) {
         MOTION_MAX.load(Relaxed),
         FOC_TICKS.load(Relaxed),
         MOTION_TICKS.load(Relaxed),
-        BAD_TICK.load(Relaxed)
+        BAD_TICK.load(Relaxed),
+        LAST_WORD.load(Relaxed)
     )
     .unwrap();
 }
@@ -125,8 +128,8 @@ pub fn read(reply: &mut impl Write) {
 }
 
 pub fn start(watchdog_reset: bool) {
-    if !hardware::init() {
-        latch(Fault::Config);
+    if let Err(f) = hardware::init() {
+        latch(f);
         return;
     }
     if watchdog_reset {
@@ -177,8 +180,15 @@ fn TIM2() {
     BUSY.store(false, Release);
 }
 
+fn check_compute(start: u32, delay: u32) -> Result<(), Fault> {
+    let compute = delay + DWT::cycle_count().wrapping_sub(start);
+    COMPUTE.fetch_max(compute, Relaxed);
+    timing::budget(compute, 0)
+}
+
 fn cycle(
     bench: &mut Bench,
+    startup: &mut Startup,
     tick: u32,
     mut sample: Sample,
     start: u32,
@@ -202,11 +212,27 @@ fn cycle(
     if bench.check_driver() && !hardware::driver_ok() {
         return Err(Fault::Driver);
     }
+    // Save the real conversion even if SPI or the first frame fails.
+    bench.report.bus = sample.bus;
     if let Some(word) = bench.driver_command() {
         bench.driver_reply(hardware::driver(word).ok_or(Fault::Gain)?)?;
         sample.rotor = bench.report.rotor;
     } else {
-        sample.rotor = hardware::rotor()?;
+        let word = hardware::rotor_word()?;
+        LAST_WORD.store(word, Relaxed);
+        let Some(angle) = startup.sample(word)? else {
+            // No command reaches Bench until acquisition completes. The
+            // regular one-second stationary check starts with the first angle.
+            if before != Phase::Idle || !hardware::disabled() {
+                return Err(Fault::Gate);
+            }
+            if !(1372..=1698).contains(&sample.bus) {
+                return Err(Fault::Bus);
+            }
+            bench.report.tick = tick;
+            return check_compute(start, delay);
+        };
+        sample.rotor = angle;
     }
     let update = bench.step(tick, sample, cmd, f32::from_bits(REQUEST.load(Acquire)))?;
     let after = bench.report.phase;
@@ -233,11 +259,7 @@ fn cycle(
     if after == Phase::Test && !bench.saw_high && hardware::high() {
         bench.saw_high = true;
     }
-    let compute = delay + DWT::cycle_count().wrapping_sub(start);
-    COMPUTE.fetch_max(compute, Relaxed);
-    if compute > 43 * MHZ {
-        return Err(Fault::Late);
-    }
+    check_compute(start, delay)?;
     if let Some(update) = update {
         hardware::compare(update.duty);
         FOC_TICKS.fetch_add(1, Relaxed);
@@ -260,12 +282,12 @@ fn cycle(
 #[cortex_m_rt::interrupt]
 fn ADC() {
     static mut LAST: Option<u32> = None;
-    static mut STATE: Option<Bench> = None;
+    static mut STATE: Option<(Bench, Startup)> = None;
     let start = DWT::cycle_count();
     let count = TIM1.cnt().read().0;
     let down = TIM1.cr1().read().0 & 16 != 0;
     let stamp = TIM5.cnt().read().wrapping_mul(2);
-    let bench = STATE.get_or_insert_with(Bench::default);
+    let (bench, startup) = STATE.get_or_insert_with(Default::default);
     let phase = bench.report.phase;
     let pins = hardware::pins(phase);
     let a = ADC1.sr().read().0;
@@ -295,7 +317,7 @@ fn ADC() {
                 timing::interval(p, stamp)?;
             }
             let delay = timing::latency(down, count)?;
-            cycle(bench, tick, sample, start, delay)?;
+            cycle(bench, startup, tick, sample, start, delay)?;
             if REQUESTED.swap(false, Acquire) {
                 SNAPSHOT.send(snapshot(bench.report));
             }

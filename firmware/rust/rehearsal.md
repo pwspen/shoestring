@@ -43,6 +43,16 @@ load. Native tests cannot qualify switching, current sensing or deadlines.
 
 ## Signals and scheduling
 
+At boot the controller holds the gate and six phase inputs low for 100 ms
+before testing the J4 clock pull-up and SPI pins. A failed pin check reports
+`ENCODER_PINS`. At 20 kHz the MT6701 then has 100 ms to deliver 20 consecutive
+frames with valid CRC and magnetic status. A rejected frame resets the streak.
+No command can start a check or raise the gate during acquisition. Failure
+to acquire reports `ENCODER_START`. After acquisition a single invalid frame
+latches `ENCODER`, including during the one-second stationary check.
+SPI transfer faults, bus voltage and deadline checks remain active throughout
+sampling. Inspect J4 with both supplies removed before retrying.
+
 The F405 uses the Mini's 8 MHz crystal, 168 MHz CPU and 48 MHz USB.
 TIM1 runs center-aligned with ARR 4200. OC4REF triggers paired injected
 ADC1/2 conversions at count 3600. The priority 0 ADC interrupt reads B,
@@ -87,7 +97,9 @@ stay asserted. Timestamps are wrapping unsigned 20 kHz device ticks.
   renewals expire at ages above 120 ms. The lease expires at 200 ms
   including calibration. `STOP` cancels setup or starts supervised release.
 - `PROFILE` gives shutdown state, sampling, FOC and motion counts, timing
-  maxima in 168 MHz cycles and first fault tick. Compute and total maxima
+  maxima in 168 MHz cycles and first fault tick. With a completed SPI read,
+  `encoder_word` is the last raw 24-bit MT6701 word in decimal, including
+  an invalid frame. Before any transfer it is 4294967295. Compute and total maxima
   restart on each accepted check or run. Motion timing includes preemption.
 
 `READ` replies contain `RUST1` then tick, phase (idle/test/offsets/drive/

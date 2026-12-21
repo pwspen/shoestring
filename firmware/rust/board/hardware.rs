@@ -8,7 +8,6 @@ use embassy_stm32::{
 use xdrive_control::{
     Fault,
     current::TOP,
-    encoder,
     timing::{MHZ, TRIGGER},
 };
 
@@ -124,7 +123,7 @@ fn transfer() -> Option<u32> {
     }
     Some(word)
 }
-pub fn rotor() -> Result<u16, Fault> {
+pub fn rotor_word() -> Result<u32, Fault> {
     if !idle() {
         return Err(Fault::Spi);
     }
@@ -134,14 +133,14 @@ pub fn rotor() -> Result<u16, Fault> {
     if !idle() {
         return Err(Fault::Spi);
     }
-    encoder(word.ok_or(Fault::Spi)?)
+    word.ok_or(Fault::Spi)
 }
 
-pub fn init() -> bool {
+pub fn init() -> Result<(), Fault> {
     let before = DWT::cycle_count();
     cortex_m::asm::delay(32);
     if DWT::cycle_count() == before {
-        return false;
+        return Err(Fault::Config);
     }
     GPIOC.moder().modify(|w| w.0 &= !(3 << 24));
     RCC.ahb1enr().modify(|w| w.set_gpioden(true));
@@ -173,8 +172,14 @@ pub fn init() -> bool {
     TIM5.arr().write_value(u32::MAX);
     TIM5.cr1().write(|w| w.0 = 1);
 
+    // Let the external encoder and supply settle with all seven outputs
+    // low before testing the J4 pull-up. TIM1 and the watchdog are stopped.
+    if !disabled() {
+        return Err(Fault::Gate);
+    }
+    delay(100_000 * MHZ);
     if !spi_init() {
-        return false;
+        return Err(Fault::EncoderPins);
     }
 
     // Analog PC0/PC1 and PA6. Center-aligned TIM1 with internal preloads
@@ -206,11 +211,13 @@ pub fn init() -> bool {
     ADC1.sr().write(|w| w.0 = 0);
     ADC2.sr().write(|w| w.0 = 0);
     ADC1.cr1().modify(|w| w.0 |= 1 << 7);
-    disabled()
+    (disabled()
         && ADC1.cr2().read().0 == INJECTED
         && ADC2.cr2().read().0 == INJECTED
         && ADC1.cr1().read().0 == 0x180
-        && TIM1.ccr(3).read().0 == TRIGGER
+        && TIM1.ccr(3).read().0 == TRIGGER)
+        .then_some(())
+        .ok_or(Fault::Config)
 }
 
 pub fn driver(word: u16) -> Option<u16> {

@@ -94,7 +94,8 @@ def verify(board, folder, *, manual):
     with xdrive.serial_port(board) as fd, (folder / "check.log").open("xb") as log:
         tick, fault = profile(fd, log)
         probe(fd, log)
-        time.sleep(0.05)
+        # Allow the full 100 ms encoder acquisition deadline after timer start.
+        time.sleep(0.15)
         second, status = profile(fd, log)  # Also cancels the pending reset token.
     if manual:
         print(

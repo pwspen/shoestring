@@ -55,6 +55,18 @@ class RustMotorTest(unittest.TestCase):
             )
         )
 
+    def test_encoder_startup_reports(self):
+        for code, reason in (
+            (2, "ENCODER"),
+            (33, "ENCODER_START"),
+            (34, "ENCODER_PINS"),
+        ):
+            line = f"RUST1 2000 5 0 0 0 0 0 0 0 0 1564 3321 0 0 0 0 1 1 0 0 0 0 0 1 {code}\n"
+            s = Sample.parse(line.encode())
+            self.assertEqual((s.state, s.fault, s.bus), ("fault", reason, 1564))
+            self.assertTrue(s.gate_off)
+            self.assertFalse(s.ready)
+
     def test_lease_and_stop(self):
         m = self.motor
         m.samples.append(Sample.parse(IDLE))

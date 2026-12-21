@@ -298,6 +298,9 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div><dt>FILTERED_SPEED</dt><dd>Filtered output speed exceeds 63 rpm in either direction.</dd></div>
 <div><dt>TORQUE_SPEED</dt><dd>In torque mode, speed exceeds the selected limit (0.1–60 rpm).</dd></div>
 <div><dt>POSITION_TRAVEL</dt><dd>In position mode, displacement from the start <span id="position-rule">reaches the selected travel stop.</span></dd></div>
+<div data-rust hidden><dt>ENCODER_PINS</dt><dd>SPI pin checks failed before sampling. Remove USB and 24 V before checking J4, encoder power and the clock pull-up.</dd></div>
+<div data-rust hidden><dt>ENCODER_START</dt><dd>The MT6701 did not provide 20 consecutive valid frames within 100 ms. Check J4 wiring, encoder supply and magnet alignment with power removed.</dd></div>
+<div data-rust hidden><dt>ENCODER</dt><dd>Invalid MT6701 frame, magnetic status error or a jump over 12 rotor counts during motion. Check J4 and magnet alignment with power removed.</dd></div>
 <div data-servo><dt>FEEDBACK_LOST</dt><dd>Two consecutive unusable encoder samples while driving or stopping. One bad sample holds the last valid angle.</dd></div>
 <div><dt>ANGLE_RANGE</dt><dd>Encoder angle outside 0–16,383 counts.</dd></div>
 <div><dt>SPI_TIMEOUT · SPI_ERROR · CLOCK_ERROR</dt><dd>Encoder transfer reaches its 24 µs deadline, or the SPI peripheral or clock fails.</dd></div>
@@ -352,8 +355,8 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div><dt>ADC_PHASE · ADC_PERIOD · APERTURE</dt><dd>Sampling interrupt outside the down-slope window (up to 12 µs after trigger), period outside 47–53 µs or incorrect phase pin levels during sampling.</dd></div>
 <div><dt>ADC_INCOMPLETE · ADC_OVERRUN · ADC_OVERLAP</dt><dd>Missing conversion, ADC overrun or a new conversion finishing during the current interrupt.</dd></div>
 <div><dt>LATE · DEADLINE</dt><dd>Calculation exceeds 43 µs or total work reaches 46 µs in a 50 µs cycle.</dd></div>
-<div data-rust hidden><dt>CONFIG · WATCHDOG</dt><dd>Controller setup failed or the independent watchdog reset the board. Inspect power, wiring, encoder and timing before resetting.</dd></div>
-<div data-rust hidden><dt>ENCODER</dt><dd>An unusable MT6701 frame or a jump over 12 rotor counts during motion stops the run.</dd></div>
+<div data-rust hidden><dt>CONFIG</dt><dd>Controller setup failed. Check J4, power and timer setup with the motor phases isolated.</dd></div>
+<div data-rust hidden><dt>WATCHDOG</dt><dd>The independent watchdog reset the board. Inspect power and timing before resetting.</dd></div>
 <div data-rust hidden><dt>OFFSET · NOISE</dt><dd>Calibration failed the shunt range, mean or 36-count peak-to-peak noise check.</dd></div>
 <div data-rust hidden><dt>BUS</dt><dd>ADC bus count outside 1,372–1,698, or supply outside 23–25 V at start.</dd></div>
 <div data-rust hidden><dt>PHASE · AXIS · VECTOR</dt><dd>A phase reached peak plus 450 mA, a filtered axis reached peak plus 250 mA, or current magnitude reached 7 A. All limits are capped at 7 A.</dd></div>

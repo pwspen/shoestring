@@ -1,0 +1,46 @@
+//! MT6701 framing and one-time acquisition before idle qualification.
+use crate::{Fault, HZ};
+
+/// 18 payload bits followed by CRC6 (x⁶ + x + 1).
+pub fn encoder(word: u32) -> Result<u16, Fault> {
+    let mut crc = 0;
+    for bit in (6..24).rev() {
+        let high = ((crc >> 5) ^ (word >> bit)) & 1;
+        crc = ((crc << 1) & 63) ^ (high * 3);
+    }
+    if word >= 0xffffff || word & 63 != crc || (word >> 6) & 11 != 0 {
+        return Err(Fault::Encoder);
+    }
+    Ok((word >> 10) as u16)
+}
+
+/// No position is published until a full millisecond of clean frames.
+/// The counters stop at acquisition, independent of the wrapping ADC tick.
+#[derive(Default)]
+pub struct Startup {
+    attempts: u32,
+    clean: u32,
+}
+
+impl Startup {
+    pub fn sample(&mut self, word: u32) -> Result<Option<u16>, Fault> {
+        const REQUIRED: u32 = HZ / 1000;
+        if self.clean == REQUIRED {
+            return encoder(word).map(Some);
+        }
+        self.attempts += 1;
+        match encoder(word) {
+            Ok(angle) => {
+                self.clean += 1;
+                if self.clean == REQUIRED {
+                    return Ok(Some(angle));
+                }
+            }
+            Err(_) => self.clean = 0,
+        }
+        if self.attempts >= HZ / 10 {
+            return Err(Fault::EncoderStart);
+        }
+        Ok(None)
+    }
+}

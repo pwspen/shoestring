@@ -34,7 +34,9 @@ Minimum response is 125 ms for speed and 186 ms for position. Torque
 mode bypasses the observer. The DC estimate uses sampled d/q voltage
 and current. The plots show q headroom and estimated disturbance torque.
 Rust omits the SERVO7 electrical prediction and residual traces.
-A single invalid encoder sample trips the Rust controller.
+After power-up settling, the controller requires 20 consecutive valid
+encoder frames within 100 ms before beginning the stationary check.
+After that first acquisition a single invalid frame trips the controller.
 
 ## Shared settings
 

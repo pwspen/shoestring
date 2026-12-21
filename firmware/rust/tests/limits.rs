@@ -169,3 +169,42 @@ fn release_waits_for_quiet_and_checks_tail_rms() {
         assert_eq!(stop.sample(0., i), result);
     }
 }
+
+#[test]
+fn encoder_startup_requires_an_uninterrupted_window_then_trips_immediately() {
+    use xdrive_control::encoder::Startup;
+    let mut boot = Startup::default();
+    for _ in 0..19 {
+        assert_eq!(boot.sample(0xffffff), Ok(None));
+    }
+    for _ in 0..19 {
+        assert_eq!(boot.sample(0), Ok(None));
+    }
+    assert_eq!(boot.sample(1), Ok(None)); // bad CRC resets the streak
+    for _ in 0..19 {
+        assert_eq!(boot.sample(0), Ok(None));
+    }
+    assert_eq!(boot.sample(0), Ok(Some(0)));
+    assert_eq!(boot.sample(0xffffff), Err(Fault::Encoder));
+    assert_eq!(boot.sample(1), Err(Fault::Encoder));
+}
+
+#[test]
+fn encoder_startup_has_a_fixed_deadline_even_with_valid_frames() {
+    use xdrive_control::encoder::Startup;
+    for settle in [false, true] {
+        let mut boot = Startup::default();
+        for i in 1..=1980 {
+            let word = if i % 2 == 0 { 0xffffff } else { 0 };
+            assert_eq!(boot.sample(word), Ok(None));
+        }
+        for _ in 0..19 {
+            assert_eq!(boot.sample(0), Ok(None));
+        }
+        if settle {
+            assert_eq!(boot.sample(0), Ok(Some(0)));
+        } else {
+            assert_eq!(boot.sample(0xffffff), Err(Fault::EncoderStart));
+        }
+    }
+}

@@ -43,6 +43,8 @@ RUST_FAULTS = (
     "NO_HIGH",
     "SPI_ERROR",
     "WATCHDOG",
+    "ENCODER_START",
+    "ENCODER_PINS",
 )
 
 

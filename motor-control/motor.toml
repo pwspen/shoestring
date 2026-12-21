@@ -100,7 +100,7 @@ settle_timeout_ms = 5000  # measured from the same gates-off confirmation
 
 # Live motion needs every requested turn. History can fit shorter recordings.
 [gravity.fit]
-minimum_turns = 2
+minimum_turns = 1        # one turn skips the between-turn phase check
 min_samples = 100
 max_gap_ms = 80
 angle_bins = 36

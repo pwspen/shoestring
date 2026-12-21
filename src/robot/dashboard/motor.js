@@ -88,7 +88,11 @@ function gravityInfo() {
 	const g = gravity;
 	let text;
 	if (upright) {
-		text = `Heavy end up at ${(upright.up / 1000).toFixed(2)}° from start. Iq ±${upright.iq_ma} mA · LADRC ±${upright.adrc} rad/s² at ${upright.adrc_up}° · max deviation ${upright.spread}°.`;
+		const repeatability =
+			upright.spread == null
+				? "one turn, repeatability unverified"
+				: `max deviation ${upright.spread}°`;
+		text = `Heavy end up at ${(upright.up / 1000).toFixed(2)}° from start. Iq ±${upright.iq_ma} mA · LADRC ±${upright.adrc} rad/s² at ${upright.adrc_up}° · ${repeatability}.`;
 		if (heldBy !== null)
 			text += ` ${points[snaps?.index ?? 0]} · ${snaps?.settled ? "dwelling" : "moving"}. Release removes torque.`;
 	} else if (g?.error) text = g.error;
@@ -100,7 +104,7 @@ function gravityInfo() {
 		text =
 			sweepIssue() ||
 			travelIssue() ||
-			`Clear the full vertical circle for continuous turns. After ${sweep.turns} steady turns and at least ${sweep.pause_ms / 1000} s with gates off, the motor moves up and repeats 90° steps in the sweep direction. Release removes torque.`;
+			`Clear the full vertical circle for continuous turns. After ${sweep.turns} steady ${sweep.turns === 1 ? "turn" : "turns"} and at least ${sweep.pause_ms / 1000} s with gates off, the motor moves up and repeats 90° steps in the sweep direction. Release removes torque.`;
 	}
 	if (info.textContent !== text) info.textContent = text;
 }

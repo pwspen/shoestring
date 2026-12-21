@@ -48,7 +48,7 @@ def turns(goal=GOAL, up=28, amplitude=42, observer_error=0, rotations=3):
 
 class GravityTest(unittest.TestCase):
     def test_turn_count_drives_stop_progress_and_fit(self):
-        for count in (2, 4):
+        for count in (1, 2, 4):
             source = tomllib.loads(motor_schema.CONFIG_PATH.read_text())
             source["gravity"]["sweep"].update(turns=count, pause_ms=1500, settle_ms=700)
             schema = motor_schema.compile_schema(source)
@@ -68,6 +68,7 @@ class GravityTest(unittest.TestCase):
             idle = replace(START, run=START.tick, tick=sample.tick + 400, ready=True)
             sweep.sample(idle)
             self.assertEqual(sweep.result["turns"], count)
+            self.assertEqual(sweep.result["spread"] is None, count == 1)
             self.assertFalse(sweep.ready(replace(idle, tick=idle.tick + 20000)))
             self.assertTrue(sweep.ready(replace(idle, tick=idle.tick + 30000)))
 
@@ -80,6 +81,32 @@ class GravityTest(unittest.TestCase):
         schema["gravity"]["fit"]["min_signal_ma"] = 100
         with self.assertRaisesRegex(ValueError, "Weak"):
             gravity.fit(rows, GOAL, schema)
+
+    def test_one_turn_still_requires_observer_agreement(self):
+        samples = list(turns(rotations=1))
+        run = {
+            "settings": SWEEP,
+            "outcome": "Idle",
+            "samples": [asdict(s) for s in samples],
+        }
+        result = gravity.history(run)
+        self.assertAlmostEqual(result["Up from start · °"], 28, delta=2)
+        self.assertEqual(result["Max phase deviation · °"], "N/A (one turn)")
+        with self.assertRaisesRegex(ValueError, "LADRC"):
+            gravity.fit(
+                [gravity.row(s) for s in turns(rotations=1, observer_error=90)], GOAL
+            )
+        schema = motor_schema.load()
+        schema["gravity"]["fit"]["minimum_turns"] = 2
+        with self.assertRaisesRegex(ValueError, "2 complete"):
+            gravity.history(run, schema)
+
+    def test_two_turns_still_require_repeatability(self):
+        first = list(turns(rotations=2, up=18))
+        second = list(turns(rotations=2, up=38))
+        samples = first[:325] + second[325:]
+        with self.assertRaisesRegex(ValueError, "between turns"):
+            gravity.fit([gravity.row(s) for s in samples], GOAL)
 
     def test_sign_phase_timing_and_wrap(self):
         for speed, up in [(15000, 359.9), (-7000, 185), (2000, 0)]:
@@ -97,7 +124,7 @@ class GravityTest(unittest.TestCase):
     def test_uncertain_and_inconsistent(self):
         data = list(turns())
         for samples in (
-            data[:350],
+            data[:324],
             data[:110] + data[140:],
             turns(amplitude=0),
             turns(observer_error=180),

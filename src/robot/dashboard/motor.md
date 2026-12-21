@@ -117,7 +117,7 @@ encoder.
 For a completed velocity run, **Recent runs → Fit gravity** gives a
 read-only estimate in that run's coordinate frame. The server skips
 the ramp and a settling interval, then averages equal angle bins over
-complete turns (two to three by default). It fits a constant plus sine and cosine to both −Iq
+complete turns (one to three by default). It fits a constant plus sine and cosine to both −Iq
 and the LADRC disturbance. Gravity contributes positive acceleration
 just past the unstable upright in the positive rotation direction.
 The fitted zero crossing with positive slope locates up. The observer
@@ -244,7 +244,9 @@ fixture before using any wider range.
   `timeout_ms`. A shorter drive timer still stops the run.
 - `[gravity.fit]` controls signal, speed, coverage and phase checks.
   Live motion needs all requested turns. History fits can use fewer
-  down to `minimum_turns`. Keep at least two to compare phase across turns.
+  down to `minimum_turns` (default 1). For a single live rotation set
+  `turns = 1` in `[gravity.sweep]`. A one-turn fit skips the comparison
+  between turns. The Iq and LADRC phases must still agree.
 - `[motion.snaps]` sets arrival tolerances and the per-move timeout.
   The travel minimum follows the position tolerance.
 - `[supervision]` and `[telemetry]` control hold timing, polling and gap

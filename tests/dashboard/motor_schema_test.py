@@ -18,7 +18,9 @@ class MotorSchemaTest(unittest.TestCase):
         original = tomllib.loads(motor_schema.CONFIG_PATH.read_text())
         for path, value in [
             ("gravity.sweep.turns", True),
-            ("gravity.sweep.turns", 1),
+            ("gravity.sweep.turns", 0),
+            ("gravity.fit.minimum_turns", 0),
+            ("gravity.fit.minimum_turns", 4),
             ("gravity.sweep.pause_ms", 500),
             ("gravity.fit.min_r2", float("nan")),
             ("motion.snaps.position_tolerance_deg", 3.5),

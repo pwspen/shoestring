@@ -101,7 +101,7 @@ def validate_motion(source):
         "max_speed_std_fraction max_speed_bias_fraction max_limited_fraction min_signal_ma min_r2 max_turn_deviation_deg max_observer_error_deg",
     )
     require(
-        2 <= fit["minimum_turns"] <= sweep["turns"]
+        fit["minimum_turns"] <= sweep["turns"]
         and 0 < sweep["overrun_deg"] < 360
         and 100 <= sweep["timeout_ms"] <= 3600000
         and sweep["settle_ms"] < sweep["timeout_ms"]

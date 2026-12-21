@@ -95,8 +95,6 @@ def fit(rows, goal, schema=None, *, complete=False):
     obs_up, accel, obs_quality = harmonic(
         angle - goal * math.pi / 30000 * LAG, observer
     )
-    phases = [harmonic(np.arctan2(s, c), i)[0] for s, c, i, _ in laps]
-    spread = max(abs(wrap((p - up) * 1000)) / 1000 for p in phases)
     agreement = abs(wrap((obs_up - up) * 1000)) / 1000
     require(
         amps >= limits["min_signal_ma"]
@@ -105,16 +103,24 @@ def fit(rows, goal, schema=None, *, complete=False):
         "Weak or non-sinusoidal gravity signal.",
     )
     require(
-        spread <= limits["max_turn_deviation_deg"]
-        and agreement <= limits["max_observer_error_deg"],
-        "Inconsistent phase between turns or with LADRC.",
+        agreement <= limits["max_observer_error_deg"],
+        "Gravity phase disagrees with LADRC.",
     )
+    spread = None
+    if turns > 1:
+        phases = [harmonic(np.arctan2(s, c), i)[0] for s, c, i, _ in laps]
+        deviation = max(abs(wrap((p - up) * 1000)) / 1000 for p in phases)
+        require(
+            deviation <= limits["max_turn_deviation_deg"],
+            "Inconsistent gravity phase between turns.",
+        )
+        spread = round(deviation, 2)
     return {
         "up": round(up * 1000) % TURN,
         "iq_ma": round(amps, 2),
         "adrc": round(accel, 3),
         "adrc_up": round(obs_up, 2) % 360,
-        "spread": round(spread, 2),
+        "spread": spread,
         "r2": round(quality, 3),
         "observer_r2": round(obs_quality, 3),
         "turns": turns,
@@ -158,7 +164,9 @@ def history(run, schema=None):
         "LADRC amplitude · rad/s²": result["adrc"],
         "LADRC up, lag corrected · °": result["adrc_up"],
         "Turns": result["turns"],
-        "Max phase deviation · °": result["spread"],
+        "Max phase deviation · °": result["spread"]
+        if result["spread"] is not None
+        else "N/A (one turn)",
         "Iq R²": result["r2"],
         "LADRC R²": result["observer_r2"],
     }

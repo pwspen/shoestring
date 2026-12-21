@@ -130,3 +130,19 @@ class RunLogTest(unittest.TestCase):
         self.log.capture(key, [123] * 4096)
         self.assertEqual(self.saved()["trace"], [123] * 4096)
         self.assertNotIn("trace", self.log.read()["runs"][0])
+
+    def test_motion_capture_is_separate_from_legacy_and_probe_runs(self):
+        self.log.start(self.idle, CONFIG, self.schema)
+        self.log.report(replace(self.drive, state="idle", gate_off=True))
+        key = self.saved()["id"]
+        self.assertEqual(self.log.motion_traces(), [])
+        self.log.capture(key, [123] * 1000)
+        self.assertNotIn("trace", self.saved())
+        self.assertEqual(self.log.motion_traces()[0]["gain"], CONFIG["b0"] / 100)
+        self.assertNotIn("words", self.log.motion_traces()[0])
+        self.assertEqual(self.log.motion_traces([key])[0]["words"], [123] * 1000)
+        self.log.start(self.idle, dict(CONFIG, mode=4), self.schema)
+        self.log.finish()
+        self.log.capture(self.saved()["id"], [129] * 4096)
+        self.assertIn("trace", self.saved())
+        self.assertEqual(len(self.log.motion_traces()), 1)

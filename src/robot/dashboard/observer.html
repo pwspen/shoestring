@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Observer Lab · Motor control</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6f9;color:#18334b;font:14px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1230px;margin:auto;padding:24px clamp(14px,3vw,36px) 60px}
+a{color:#096e63;text-decoration:none;font-weight:650}
+header,nav,form,.row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+nav{justify-content:space-between;font-size:13px;color:#536c7f}
+header{margin:18px 0}
+h1,h2,p{margin:0}h1{letter-spacing:-.05em;font-size:32px}h2{font-size:18px;letter-spacing:-.03em}
+p,small,summary,label{color:#516a80;font-size:13px}
+#source{background:#d9efe9;color:#056454;font-size:12px;font-weight:700;padding:4px 10px;border-radius:6px}
+section,details{background:white;border:1px solid #d8e1ea;border-radius:14px;padding:18px;min-width:0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:14px 0}
+summary,button,select{cursor:pointer}
+summary{font-weight:650}form{align-items:end;margin:12px 0}label{min-width:0}
+select,input,button{font:inherit;color:inherit;background:white;padding:8px;border:1px solid #c7d6e0;border-radius:7px;display:block;max-width:100%}
+button{background:#076e63;color:white;font-weight:650;padding:8px 14px;border:0}
+button:disabled{opacity:.5}
+input{width:130px}#status{color:#a04427;margin:8px 0}
+#goal{margin:12px 0 0;background:#e6f0f8;color:#254868;border-radius:8px;padding:11px 14px;font-weight:550}
+canvas{display:block;width:100%;height:225px;margin-top:12px;touch-action:pan-y}
+#velocity,#disturbance{height:180px}
+.readout{font-size:12px;color:#465e76;min-height:19px}
+.scroll{overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap}
+td,th{padding:9px 10px;text-align:right;border-bottom:1px solid #e5ebef}
+th{font-size:12px;font-weight:550;color:#536b81}
+td:first-child,th:first-child{text-align:left;padding-left:0}
+td:first-child{font-weight:650}
+tr:last-child td{border-bottom:0}
+i{display:inline-block;background:var(--color);height:10px;width:10px;border-radius:50%;margin-right:7px}
+.row{justify-content:space-between}
+.row select{display:inline;font-size:13px;padding:5px}
+#legend{margin:10px 0;display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px}
+#legend label{display:flex;align-items:center;font-weight:650}
+#legend input{width:auto;accent-color:var(--color);margin:0 6px 0 0}
+#scrub{width:100%;accent-color:#076e63}
+details p{margin-top:10px}
+@media(max-width:760px){.grid{grid-template-columns:100%}section{padding:13px}h1{font-size:27px}header{gap:8px}}
+</style>
+<main>
+<nav><a href="/motor">← Motor control</a><span>Read-only analysis&nbsp; / &nbsp;1 kHz</span></nav>
+<header><h1>Observer Lab</h1><span id="source">Loading replay</span></header>
+<details id="picker"><summary>Choose training and evaluation recordings</summary>
+<form>
+<label>Train<select id="train"></select></label>
+<label>Evaluate<select id="test"></select></label>
+<label>Gain · rad/s²/A<input id="gain" type="number" min=".1" max="1000" step="any" required></label>
+<button id="compare" disabled>Compare</button><button id="demo" type="button">Reset to simulation</button>
+</form>
+<p id="available"></p>
+<p>Use two runs with the same load and a common motor gain. Include 600 ms at rest in each for noise estimates. After gate-off, keep the dashboard connected until the 1 kHz trace arrives. Reload this page to see new captures.</p>
+</details>
+<p role="status" id="status"></p>
+<div id="results" hidden>
+<section>
+<h2>Held-out results</h2>
+<p id="summary"></p>
+<div class="scroll"><table>
+<thead><tr><th>Observer</th><th>Tuning</th><th>Noise · mA σ</th><th>90% rise · ms</th><th>10 ms RMSE · °</th><th>25 ms · °</th><th>50 ms · °</th></tr></thead><tbody id="scores"></tbody>
+</table></div>
+<p id="goal"></p>
+</section>
+<div class="grid">
+<section><h2>Noise vs. detection time</h2><p>Lower left is better. Rings mark selections. The line connects the Pareto frontier on log axes.</p>
+<canvas id="trade" aria-label="Noise and delay sweep"></canvas><div class="readout"></div></section>
+<section><h2>Simulated input error</h2><p>50 mA hidden in one replay. Dotted line marks 90% recovery.</p>
+<canvas id="response" aria-label="Paired replay difference"></canvas><div class="readout"></div></section>
+<section><h2>Position prediction error</h2><p>Output angle RMSE given the measured current over each horizon.</p>
+<canvas id="prediction" aria-label="Prediction errors"></canvas><div class="readout"></div></section>
+<section><div class="row"><h2>Confidence calibration</h2><select id="level" aria-label="Confidence interval"><option>1σ</option><option selected>2σ</option><option>3σ</option></select></div>
+<p id="expected"></p><canvas id="coverage" aria-label="Prediction interval coverage"></canvas><div class="readout"></div></section>
+</div>
+<section>
+<div class="row"><h2>Synchronized replay</h2><label><input id="startup" type="checkbox" style="width:auto;display:inline"> Include first 200 ms</label><label>±2σ band <select id="band"><option>Steady KF</option><option>Dynamic KF</option><option selected>Adaptive KF</option></select></label></div>
+<p>Original input. Select series to compare overlapping curves. Drag the time slider to inspect both estimates.</p>
+<div id="legend"></div>
+<canvas id="velocity" aria-label="Estimated output speed"></canvas><div class="readout"></div>
+<canvas id="disturbance" aria-label="Estimated disturbance with uncertainty"></canvas><div class="readout"></div>
+<input id="scrub" type="range" min="200" aria-label="Replay time">
+</section>
+<details style="margin-top:14px"><summary>How the comparison works</summary>
+<p>All observers use the same position, speed and disturbance model. The ESO sweep covers 2–50 Hz in 1 Hz increments. Kalman settings give the standard deviation of the disturbance change per millisecond in equivalent mA. The adaptive version varies that process variance using recent prediction errors.</p>
+<p>Each family minimizes mean squared position error divided by horizon squared at 10, 25 and 50 ms on the training run. The first 200 ms are excluded. Steady and dynamic gains can converge, so their curves may coincide.</p>
+<p id="sensor"></p>
+<p>Noise measures variation in estimated disturbance during a quiet encoder window. It can include real torque changes. Detection time measures the first 45 mA crossing after subtracting 50 mA from the reported current for 300 ms at mid-run. This tests a simulated input error, not physical shaft torque or closed-loop tracking.</p>
+<p>Prediction intervals include encoder variance and assume the current input is known. The shaded band shows uncertainty in the disturbance state alone. Confidence assumes a Gaussian model and may be optimistic with correlated noise, backlash or friction.</p>
+</details>
+</div>
+</main>
+<script type="module" src="/observer.js"></script>
+</html>

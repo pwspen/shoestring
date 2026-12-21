@@ -249,32 +249,44 @@ class Motor:
         with self.lock:
             if self.port is not port:
                 return
-            key, words = self.capture
+            key, words, *motion = self.capture
+            prefix = f"{motion[0]}." if motion else ""
         for _ in range(4):
             with self.lock:
                 if self.port is not port:
                     return
-                self._write(f"TRACE {len(words) // 32}")
+                self._write(f"TRACE {prefix}{len(words) // 32}")
             line = port.read_until(size=384)
-            require(line.endswith(b"\n"), "Incomplete probe block")
+            require(line.endswith(b"\n"), "Incomplete trace block")
             if line == b"\n":
+                if motion and words:
+                    break
                 with self.lock:
                     if self.port is port:
                         self.capture = None
-                        self.notice = "Probe incomplete. No fit."
+                        if not motion:
+                            self.notice = "Probe incomplete. No fit."
                 return
             chunk = list(map(int, line.split()))
             require(
-                len(chunk) == 32 and all(0 <= x < 2**32 for x in chunk),
-                "Invalid probe data",
+                (len(chunk) == 32 or (motion and 0 < len(chunk) < 32))
+                and all(0 <= x < 2**32 for x in chunk),
+                "Invalid trace data",
             )
             words.extend(chunk)
-        if len(words) == 4096:
+            if len(chunk) < 32 or len(words) == 4096:
+                break
+        else:
+            return
+        if words:
             self.log.capture(key, words)
             with self.lock:
                 if self.port is port:
                     self.capture = None
-                    self.notice = "Probe saved. Open Recent runs for the fit."
+                    if not motion:
+                        self.notice = "Probe saved. Open Recent runs for the fit."
+                    elif not self.notice:
+                        self.notice = f"1 kHz trace received · {len(words)} ms."
 
     def _reader(self, port):
         pending = b""
@@ -332,11 +344,13 @@ class Motor:
                         if (
                             recording
                             and recording["run"] == sample.run
-                            and recording["settings"]["mode"] == 4
+                            and self.sweep is None
                             and sample.state == "idle"
                             and sample.gate_off
                         ):
                             self.capture = (recording["id"], [])
+                            if recording["settings"]["mode"] != 4:
+                                self.capture += (sample.run,)
                         self.log.report(sample, self.live)
                     self.samples.append(sample)
                     self.received = now
@@ -481,7 +495,7 @@ class Motor:
                 self.live = target.copy()
                 return f"SET {stamp} {self.run} {fields}"
             return f"KEEP {stamp} {self.run}"
-        require(not self.capture, "Reading probe data")
+        require(not self.capture, "Reading trace data")
         require(fresh, "Stale browser command. Check the connection.")
         continuing = action == "start" and data.get("gravity") == "up"
         require(

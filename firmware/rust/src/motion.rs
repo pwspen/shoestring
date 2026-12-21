@@ -96,6 +96,14 @@ pub struct Feedback {
     pub heat: f32,
 }
 
+impl Feedback {
+    /// Signed 9-bit rotor delta and signed sum of twenty mA readings.
+    pub fn trace_word(self) -> u32 {
+        let sum = libm::roundf(self.mean_q * 20000.) as i32;
+        (self.counts as u32 & 511) | ((sum as u32) << 9)
+    }
+}
+
 pub struct Motion {
     cfg: Config,
     radians: f32,

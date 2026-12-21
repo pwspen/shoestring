@@ -40,6 +40,7 @@ from robot.dashboard import (
     motor_runs,
     motor_schema,
     motor_settings,
+    observer,
     web_viewer,
 )
 from robot.dashboard.live import Live
@@ -115,6 +116,12 @@ TOOLS = {
         "Run supervised current, velocity and position tests on the Rust XDrive.",
         "angle",
         lambda: motor_page("motor.html"),
+    ),
+    "/motor/observer": Tool(
+        "Observer Lab",
+        "Compare state estimators on simulated or recorded 1 kHz motion.",
+        "angle",
+        lambda: (HERE / "observer.html").read_bytes(),
     ),
     "/angle": Tool(
         "Motor angle",
@@ -195,6 +202,7 @@ class Page:
                     "/dashboard.js",
                     "/depth.js",
                     "/motor.js",
+                    "/observer.js",
                     "/motor-settings.js",
                     "/motor-chart.js",
                     "/motor-history.js",
@@ -210,6 +218,24 @@ class Page:
                         self._send(gzip.decompress(body), TYPES[".js"])
                 elif url.path == "/motor-chart.css":
                     self._send((HERE / "motor-chart.css").read_bytes(), "text/css")
+                elif url.path in (
+                    "/motor/observer/traces",
+                    "/motor/observer/benchmark",
+                ):
+                    try:
+                        if url.path.endswith("/traces"):
+                            self._json(page.runs.motion_traces())
+                        else:
+                            self._json(
+                                observer.benchmark(
+                                    page.runs,
+                                    parse_qs(url.query, keep_blank_values=True),
+                                )
+                            )
+                    except ValueError as exc:
+                        self._json({"error": str(exc)}, 400)
+                    except (OSError, sqlite3.Error):
+                        self._json({"error": "Cannot read motion recordings."}, 500)
                 elif url.path == "/motor/history":
                     self._send(
                         motor_page("motor-history.html"), "text/html; charset=utf-8"
@@ -474,7 +500,11 @@ class Page:
                 self.send_header("Content-Type", content_type)
                 if compressed:
                     self.send_header("Content-Encoding", "gzip")
-                if urlsplit(self.path).path in ("/motor", "/motor/history"):
+                if urlsplit(self.path).path in (
+                    "/motor",
+                    "/motor/history",
+                    "/motor/observer",
+                ):
                     self.send_header(
                         "Content-Security-Policy",
                         "frame-ancestors 'none'; script-src 'self'; connect-src 'self'",

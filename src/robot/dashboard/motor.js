@@ -644,7 +644,8 @@ function consume(samples, notice) {
 	);
 	if (!last) return;
 	warnings(last.warnings);
-	if (notice) holdWarning = notice;
+	if (notice && (!holdWarning || !notice.startsWith("1 kHz trace")))
+		holdWarning = notice;
 	if (confirmed || last.state === "fault" || notice) clearTimeout(ackTimer);
 	// Keep the same input held through the planned STOP only. The server
 	// requires fresh echoes even with the gates off, and derives the target.
@@ -686,7 +687,8 @@ function consume(samples, notice) {
 	} else if (holdWarning) {
 		message(
 			holdWarning + (last.state === "idle" ? " Gates off." : ""),
-			!holdWarning.startsWith("Probe saved"),
+			!holdWarning.startsWith("Probe saved") &&
+				!holdWarning.startsWith("1 kHz trace"),
 		);
 	} else if (settling && !upright) {
 		message(

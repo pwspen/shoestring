@@ -72,7 +72,7 @@ class RunLog:
         try:
             self.pending.put_nowait((key, words))
         except queue.Full:
-            self.warning = "Cannot save probe trace."
+            self.warning = "Cannot save run trace."
 
     def report(self, sample, target=None):
         run = self.current
@@ -208,6 +208,40 @@ class RunLog:
                 "DELETE FROM runs WHERE rowid IN (SELECT rowid FROM runs ORDER BY rowid DESC LIMIT -1 OFFSET ?)",
                 (run["max_runs"],),
             )
+
+    def motion_traces(self, keys=()):
+        """Read only completed motion captures, without loading 50 Hz reports."""
+        if not self.path.exists():
+            return []
+        with closing(sqlite3.connect(self.path)) as db:
+            if not db.execute(
+                "SELECT 1 FROM sqlite_master WHERE name='probes'"
+            ).fetchone():
+                return []
+            query = """SELECT summary, json_array_length(words)
+                       FROM runs JOIN probes USING(id) ORDER BY runs.rowid DESC"""
+            result = []
+            for raw, n in db.execute(query):
+                run = json.loads(raw)
+                if run["version"] != RUST_LOG_VERSION or run["settings"]["mode"] == 4:
+                    continue
+                key = run["id"]
+                if keys and key not in keys:
+                    continue
+                item = {
+                    "id": key,
+                    "started": run["started"],
+                    "count": n,
+                    "gain": run["settings"]["b0"] / 100,
+                }
+                if keys:
+                    item["words"] = json.loads(
+                        db.execute(
+                            "SELECT words FROM probes WHERE id=?", (key,)
+                        ).fetchone()[0]
+                    )
+                result.append(item)
+            return result
 
     def read(self, key=None):
         """Snapshot from a separate HTTP thread. No motor lock or session."""

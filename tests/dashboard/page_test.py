@@ -407,6 +407,10 @@ class PageTest(unittest.TestCase):
                 )
             )
             self.assertEqual(event()["samples"][-1]["state"], "idle")
+            reports.put(b"123 456 789 \n")
+            reports.put(REPORT.replace(b"30000 0 1", b"31200 0 1"))
+            self.assertIn("3 ms", event()["notice"])
+            port.write.assert_any_call(b"TRACE 30000.0\n")
             with send("disconnect", seq=4, token=token):
                 port.close.assert_called_once()
             self.assertEqual(event(), {"error": "Disconnected"})
@@ -415,6 +419,8 @@ class PageTest(unittest.TestCase):
         (summary,) = json.loads(self.get("motor/runs"))["runs"]
         self.assertNotIn("samples", summary)
         self.assertEqual(summary["settings"], CONFIG)
+        (trace,) = json.loads(self.get("motor/observer/traces"))
+        self.assertEqual((trace["id"], trace["count"]), (summary["id"], 3))
         self.assertEqual(summary["stop"]["reason"], "Dashboard")
         self.assertEqual(summary["outcome"], "Idle")
         body = self.get("motor/runs?id=" + summary["id"])
@@ -519,6 +525,18 @@ class PageTest(unittest.TestCase):
             self.assertEqual(self.post("depth/settings", b'{"unit": 12}')[0], 400)
         self.page.close()
         self.assertTrue(self.serial.closed)
+
+    def test_observer_lab_is_read_only(self):
+        self.assertIn(b"/motor/observer", self.get("motor"))
+        self.assertIn(b"/observer.js", self.get("motor/observer"))
+        self.assertNotIn(b"/motor/session", self.get("observer.js"))
+        self.assertEqual(json.loads(self.get("motor/observer/traces")), [])
+        self.assertEqual(
+            len(json.loads(self.get("motor/observer/benchmark"))["names"]), 5
+        )
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            self.get("motor/observer/benchmark?train=a&test=a")
+        self.assertEqual(error.exception.code, 400)
 
 
 if __name__ == "__main__":

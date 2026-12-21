@@ -41,14 +41,25 @@ static WINDOW: Slot<Window> = Slot::new();
 static TRACE: [AtomicU32; PROBE_LEN as usize] = [const { AtomicU32::new(0) }; PROBE_LEN as usize];
 static RECORDED: AtomicU32 = AtomicU32::new(0);
 
+static TRACE_RUN: AtomicU32 = AtomicU32::new(0);
+const MECHANICAL: u32 = 1 << 31;
+
 pub fn trace(index: &[u8], reply: &mut impl Write) {
-    let block = core::str::from_utf8(index)
-        .ok()
-        .and_then(|s| s.parse::<usize>().ok());
-    if let Some(chunk) = block.and_then(|i| TRACE.as_chunks::<32>().0.get(i))
-        && off()
+    // Older firmware returns an empty line for a nonnumeric TRACE index.
+    let recorded = RECORDED.load(Acquire);
+    let request = core::str::from_utf8(index).unwrap_or_default();
+    let (block, len) = if let Some((run, block)) = request.split_once('.') {
+        if recorded & MECHANICAL == 0 || run.parse().ok() != Some(TRACE_RUN.load(Relaxed)) {
+            return writeln!(reply).unwrap();
+        }
+        (block, recorded & !MECHANICAL)
+    } else {
+        (request, if recorded == PROBE_LEN { PROBE_LEN } else { 0 })
+    };
+    if off()
         && FAULT.load(Relaxed) == 0
-        && RECORDED.load(Acquire) == PROBE_LEN
+        && let Ok(i) = block.parse::<usize>()
+        && let Some(chunk) = TRACE[..len as usize].chunks(32).nth(i)
     {
         for x in chunk {
             write!(reply, "{} ", x.load(Relaxed)).unwrap();
@@ -270,6 +281,7 @@ fn cycle(
                 return Err(Fault::Gate);
             }
             OFF.store(false, Release);
+            TRACE_RUN.store(bench.report.run, Relaxed);
             RECORDED.store(0, Release);
             REQUEST.store(0, Release);
             DISTURBANCE.store(0, Relaxed);
@@ -291,6 +303,13 @@ fn cycle(
         }
         FOC_TICKS.fetch_add(1, Relaxed);
         if let Some(window) = update.window {
+            if after == Phase::Drive {
+                let idx = RECORDED.load(Relaxed) & !MECHANICAL;
+                if idx < PROBE_LEN {
+                    TRACE[idx as usize].store(window.0.trace_word(), Relaxed);
+                    RECORDED.store(MECHANICAL | (idx + 1), Release);
+                }
+            }
             if BUSY.swap(true, Acquire) || !WINDOW.send((window.0, window.1, update.target)) {
                 return Err(Fault::Stale);
             }

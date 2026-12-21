@@ -25,6 +25,35 @@ the gate low. **Hold to run** raises the gate, calibrates and starts
 driving automatically if the checks pass. Review saved settings first.
 Release stops the drive. A fault requires inspection and a hardware reset.
 
+## Observer Lab
+
+Open **Observer Lab** at `/motor/observer` for a read-only comparison.
+The default simulation uses independent seeds 41 and 73, an 8:1 ratio,
+a provisional 195.3125 rad/s²/A gain, friction and a sinusoidal load.
+It adds 0.55 count Gaussian encoder noise before rounding and 2 mA
+current noise. It models neither backlash nor the active controller.
+
+For recorded comparisons choose two different runs of at least one second
+on the same load and enter a common output acceleration per amp. The
+training run supplies the initial gain field when configured. The Lab
+fits encoder variance from quiet training data (five counts or less over
+600 ms, last 400 ms used, variance floor 1/12 count²). Without a quiet
+window it uses the floor for training or omits the evaluation noise score.
+The adaptive filter scales disturbance process variance between 0.1 and
+100 times its tuned value using clipped normalized innovations. It cannot
+separate all sources of error. Coverage compares forecasts with measured
+angles conditional on measured current. The paired 50 mA subtraction is
+an offline sensitivity test, never a motor command.
+
+Ordinary drives share the probe buffer, retaining the first 4096 complete
+1 ms windows. Each word packs a signed 9-bit rotor delta below the signed
+sum of twenty rounded mA samples. After idle and confirmed gate-off the
+server requests `TRACE run.block` with the run tick and zero-based block
+number. Each reply has up to 32 decimal words. Keep the session connected
+through download. Faults, the planned gravity handoff and older firmware
+do not supply a motion trace. Numeric-only TRACE still reads a complete
+20 kHz probe. Verify interrupt timing on the board after a firmware update.
+
 ## Control settings
 
 The current PI runs at 20 kHz in every mode. Current P accepts 0.01 to 100

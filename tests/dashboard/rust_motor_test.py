@@ -201,3 +201,17 @@ class RustMotorTest(unittest.TestCase):
         m._collect(m.port)
         self.assertIsNone(m.capture)
         m.log.capture.assert_called_once()
+
+    def test_motion_trace_partial_block_and_older_firmware(self):
+        m = self.motor
+        m.log = Mock()
+        m.capture = ("motion", [], 50001)
+        m.port.read_until.side_effect = [b"4294967295 " * 32 + b"\n", b"1 2 \n", b"\n"]
+        m._collect(m.port)
+        m.port.write.assert_called_with(b"TRACE 50001.1\n")
+        m.log.capture.assert_called_once_with("motion", [2**32 - 1] * 32 + [1, 2])
+        self.assertIsNone(m.capture)
+        m.capture = ("older", [], 50002)
+        m._collect(m.port)
+        self.assertIsNone(m.capture)
+        m.log.capture.assert_called_once()

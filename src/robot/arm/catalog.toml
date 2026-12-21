@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: CERN-OHL-P-2.0
 # Bought parts: everything the arm orders by the pack rather than has made.
 # Schema: catalog.py. Metres and kilograms. Figures marked "datasheet" come from
 # a maker's table; the rest are catalogue values or estimates close enough for

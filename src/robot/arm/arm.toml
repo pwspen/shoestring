@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: CERN-OHL-P-2.0
 # The arm of hardware/arm.md. Schema: spec.py; bought parts: catalog.toml.
 # Metres, kilograms, newtons, rad/s; ranges in degrees. Values are estimates
 # unless a comment says datasheet. Zero pose: both tubes point along +x,

@@ -1,6 +1,6 @@
 # robot
 
-Teleoperate an SO-100 follower arm from an SO-100 leader arm with [LeRobot](https://github.com/huggingface/lerobot).
+Teleoperate an SO-100 follower arm from an SO-100 leader arm with [LeRobot](https://github.com/huggingface/lerobot). [Licenses](LICENSE.md)
 
 ```bash
 uv run main setup      # once: unplug the leader when asked, ports are saved to ports.json

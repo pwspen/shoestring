@@ -5,6 +5,7 @@ GIM8108 QDD motors at the shoulder and STS3215 servos in the forearm, replacing
 the SO-100 follower that the code in `src/robot/` currently drives.
 
 - [arm.md](arm.md): agreed design decisions, numbers, parts to buy, open directions.
+- [learning.md](learning.md) maps out continual identification of the arm, tendon hand and grasped objects.
 - [balance.md](balance.md) covers the slide frame, joint stops and impact limits.
 - [shoulder.md](shoulder.md) estimates bending and twist in the motor mount.
 - [elbow.md](elbow.md) covers the shared lift and elbow capstans, assembly and clearance checks.

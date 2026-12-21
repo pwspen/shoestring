@@ -8,10 +8,10 @@ use crate::{
     protection::{Exposure, Guard},
 };
 const MOTOR: Motor = Motor::BENCH;
-const HOLD: f32 = Settings::CHECK.motion.hold;
+const HOLD: f32 = Settings::CHECK_MOTION.hold;
 
 pub fn controller() -> Result<Motion, Fault> {
-    Motion::new(MOTOR, Settings::CHECK.motion)
+    Motion::new(MOTOR, Settings::CHECK_MOTION)
 }
 
 pub struct Rehearsal {
@@ -24,7 +24,7 @@ pub struct Rehearsal {
 impl Rehearsal {
     pub fn new() -> Result<Self, Fault> {
         Ok(Self {
-            foc: Foc::new(MOTOR, Settings::CHECK.foc)?,
+            foc: Foc::new(MOTOR, crate::current::Config::SYNTHETIC)?,
             guard: Guard::default(),
             heat: Exposure::default(),
             phase: 0,

@@ -49,6 +49,19 @@ fn trigger_and_wrapping_timestamps() {
     assert_eq!(timing::budget(42 * MHZ, 46 * MHZ), Err(Fault::Late));
 }
 #[test]
+fn both_current_offsets_are_required_to_start() {
+    for bad in [f32::NAN, 1791., 2305.] {
+        for zero in [[bad, 1961.], [1999., bad]] {
+            let cfg = Config {
+                zero,
+                ..Config::SYNTHETIC
+            };
+            assert!(matches!(Foc::new(Motor::BENCH, cfg), Err(Fault::Config)));
+        }
+    }
+}
+
+#[test]
 fn hard_limits_precede_output() {
     let mut foc = Foc::new(Motor::BENCH, Config::SYNTHETIC).unwrap();
     let input = Sample {

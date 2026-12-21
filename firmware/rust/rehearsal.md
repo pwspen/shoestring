@@ -68,6 +68,14 @@ After 20 ms settling, collect 2,048 stationary offset pairs. Both must
 stay within 1,792–2,304 counts and span at most 36 counts. Require means
 of 1,967–2,031 for B and 1,929–1,993 for C. Enter PWM on a zero vector.
 
+Startup enables the F405 flash instruction and data caches and prefetch,
+retaining five wait states at 168 MHz. The USB command parser validates
+current-loop parameters, reduces the electrical offset and computes the
+voltage scale before publishing Check or Run. At the transition to PWM,
+the ADC handler binds the synthetic or freshly measured shunt offsets
+and resets the PI and feedback state. This transition has the same timing
+limits as every other sample.
+
 The 20 kHz current PI uses measured B and C, reconstructed A and the
 electrical rotor angle. A priority 2 TIM2 interrupt consumes 20 filtered
 q readings and unwrapped rotor displacement per 1 ms window. The mechanical
@@ -101,6 +109,9 @@ stay asserted. Timestamps are wrapping unsigned 20 kHz device ticks.
   `encoder_word` is the last raw 24-bit MT6701 word in decimal, including
   an invalid frame. Before any transfer it is 4294967295. Compute and total maxima
   restart on each accepted check or run. Motion timing includes preemption.
+  A nonzero compute maximum with a zero total maximum on `LATE` means the
+  entry cycle failed before enabling PWM. FOC and motion counts are cumulative
+  since boot. Divide cycle counts by 168 to get microseconds.
 
 `READ` replies contain `RUST1` then tick, phase (idle/test/offsets/drive/
 stopping/fault numbered from zero), ready, checked, rotor count, output

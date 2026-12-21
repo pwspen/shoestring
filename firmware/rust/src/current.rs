@@ -127,23 +127,28 @@ pub struct Output {
     pub q_margin: f32,
     pub duty: [u16; 3],
 }
-pub struct Foc {
-    motor: Motor,
+/// Validated in the command parser. Cannot drive a sample until both
+/// current offsets have been checked and fresh PI state installed.
+#[derive(Clone, Copy)]
+pub(crate) struct Prepared {
+    pairs: u16,
     cfg: Config,
     scale: f32,
+}
+pub struct Foc {
+    setup: Prepared,
     d: Pi,
     q: Pi,
     filtered: Dq,
 }
-impl Foc {
-    pub fn new(motor: Motor, mut cfg: Config) -> Result<Self, Fault> {
+impl Prepared {
+    pub(crate) fn new(motor: Motor, mut cfg: Config) -> Result<Self, Fault> {
         motor.gain()?;
         let Dq { d, q } = cfg.volts;
         if !(0.05..=7.).contains(&cfg.peak)
             || !(0.1..=0.8).contains(&cfg.kp)
             || !(0.0..=1500.).contains(&cfg.ki)
             || ![d, q].iter().all(|x| (0.1..=5.56).contains(x))
-            || !cfg.zero.iter().all(|x| (1792.0..=2304.).contains(x))
             || !cfg.electrical_offset.is_finite()
         {
             return Err(Fault::Config);
@@ -152,13 +157,27 @@ impl Foc {
         cfg.electrical_offset %= TAU;
         let scale = (SPAN - 1.) * 1.1547005 / (f32::from(TOP) * libm::sqrtf(d * d + q * q));
         Ok(Self {
-            motor,
+            pairs: motor.pairs,
             cfg,
             scale,
+        })
+    }
+    pub(crate) fn start(mut self, zero: [f32; 2]) -> Result<Foc, Fault> {
+        if !zero.iter().all(|x| (1792.0..=2304.).contains(x)) {
+            return Err(Fault::Config);
+        }
+        self.cfg.zero = zero;
+        Ok(Foc {
+            setup: self,
             d: Pi::default(),
             q: Pi::default(),
             filtered: Dq::default(),
         })
+    }
+}
+impl Foc {
+    pub fn new(motor: Motor, cfg: Config) -> Result<Self, Fault> {
+        Prepared::new(motor, cfg)?.start(cfg.zero)
     }
     pub fn step(&mut self, input: Sample, request: f32) -> Result<Output, Fault> {
         if !(1372..=1698).contains(&input.bus) {
@@ -167,7 +186,7 @@ impl Foc {
         if input.rotor >= 16384 {
             return Err(Fault::Encoder);
         }
-        let c = &self.cfg;
+        let c = &self.setup.cfg;
         if !request.is_finite() || request.abs() > c.peak {
             return Err(Fault::Request);
         }
@@ -180,7 +199,7 @@ impl Foc {
         if ia * ia + ib * ib + ic * ic >= 73.5 {
             return Err(Fault::Vector);
         }
-        let count = input.rotor.wrapping_mul(self.motor.pairs).wrapping_neg() & 16383;
+        let count = input.rotor.wrapping_mul(self.setup.pairs).wrapping_neg() & 16383;
         let rot = Rotation::electrical(f32::from(count) * RAD_PER_COUNT - c.electrical_offset);
         let raw = rot.park([ia, ib, ic]);
         // 100 us low-pass on both axes, one 50 us sample per update.
@@ -194,7 +213,7 @@ impl Foc {
             return Err(Fault::Vector);
         }
         let bus = f32::from(input.bus) * V_PER_COUNT;
-        let scale = (bus * self.scale).min(1.);
+        let scale = (bus * self.setup.scale).min(1.);
         let limits = Dq {
             d: c.volts.d * scale,
             q: c.volts.q * scale,

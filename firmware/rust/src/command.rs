@@ -8,7 +8,7 @@ use core::f32::consts::TAU;
 
 #[derive(Clone, Copy)]
 pub struct Settings {
-    pub(crate) foc: current::Config,
+    pub(crate) foc: current::Prepared,
     pub(crate) motion: motion::Config,
     pub(crate) duration: u32,
     pub(crate) warnings: [i32; 2],
@@ -16,7 +16,7 @@ pub struct Settings {
 
 #[derive(Clone, Copy)]
 pub enum Command {
-    Check(u32),
+    Check(u32, Settings),
     Run(u32, Settings),
     Keep(u32, u32),
     Stop,
@@ -36,7 +36,7 @@ fn parse_line(bytes: &[u8]) -> Option<Command> {
         op @ ("RUN" | "TEST") if fields.next()? == "RUST1" => {
             let tick = stamp(fields.next()?)?;
             if op == "TEST" {
-                Command::Check(tick)
+                Command::Check(tick, Settings::check().ok()?)
             } else {
                 let mut values = [0; 17];
                 for slot in &mut values {
@@ -118,12 +118,12 @@ fn settings(v: [i32; 17]) -> Result<Settings, Fault> {
         },
         kp: kp as f32 / 1000.,
         ki: ki as f32,
-        // Foc::new must reject this until both measured offsets are installed.
+        // Only calibration supplies the real offsets.
         zero: [f32::NAN; 2],
         electrical_offset: current::Config::PAIRED_OFFSET,
     };
     Ok(Settings {
-        foc,
+        foc: current::Prepared::new(Motor::BENCH, foc)?,
         motion,
         duration: ms as u32 * 20,
         warnings: [qe, de],
@@ -131,19 +131,23 @@ fn settings(v: [i32; 17]) -> Result<Settings, Fault> {
 }
 
 impl Settings {
-    pub(crate) const CHECK: Self = Self {
-        foc: current::Config::SYNTHETIC,
-        motion: motion::Config {
-            goal: Goal::Velocity(TAU),
-            peak: 0.2,
-            hold: 0.1,
-            max_speed: TAU,
-            acceleration: TAU,
-            response_ms: 500,
-            observer_hz: 10,
-            gain: 195.3125,
-        },
-        duration: 0,
-        warnings: [160, 180],
+    pub(crate) const CHECK_MOTION: motion::Config = motion::Config {
+        goal: Goal::Velocity(TAU),
+        peak: 0.2,
+        hold: 0.1,
+        max_speed: TAU,
+        acceleration: TAU,
+        response_ms: 500,
+        observer_hz: 10,
+        gain: 195.3125,
     };
+
+    fn check() -> Result<Self, Fault> {
+        Ok(Self {
+            foc: current::Prepared::new(Motor::BENCH, current::Config::SYNTHETIC)?,
+            motion: Self::CHECK_MOTION,
+            duration: 0,
+            warnings: [160, 180],
+        })
+    }
 }

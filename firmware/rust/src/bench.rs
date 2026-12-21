@@ -3,10 +3,9 @@
 use crate::{
     Fault, HZ, RAD_PER_COUNT,
     command::{Command, Settings},
-    current::{Dq, Foc, Sample},
+    current::{Config, Dq, Foc, Sample},
     displacement,
     driver::{self, Calibration},
-    model::Motor,
     motion::{self, Feedback, Goal, Window},
     protection::{Exposure, Guard, Release, Stop},
 };
@@ -52,7 +51,8 @@ pub struct Report {
 }
 
 struct Loop {
-    cfg: Settings,
+    motion: motion::Config,
+    duration: u32,
     foc: Foc,
     window: Window,
     guard: Guard,
@@ -105,10 +105,11 @@ impl Bench {
         self.stable = 0;
         self.control = None;
     }
-    fn begin(&mut self, cfg: Settings, rotor: u16) -> Result<(), Fault> {
+    fn begin(&mut self, cfg: Settings, rotor: u16, zero: [f32; 2]) -> Result<(), Fault> {
         self.control = Some(Loop {
-            cfg,
-            foc: Foc::new(Motor::BENCH, cfg.foc)?,
+            motion: cfg.motion,
+            duration: cfg.duration,
+            foc: cfg.foc.start(zero)?,
             window: Window::new(rotor)?,
             guard: Guard::default(),
             release: Release::default(),
@@ -132,7 +133,7 @@ impl Bench {
         }
         self.stable = (self.stable + 1).min(HZ);
         s.ready = self.stable == HZ;
-        let Some(Command::Check(tick) | Command::Run(tick, _)) = cmd else {
+        let Some(Command::Check(tick, cfg) | Command::Run(tick, cfg)) = cmd else {
             return Ok(());
         };
         s.run = tick;
@@ -151,7 +152,7 @@ impl Bench {
         s.warnings = 0;
         s.current = Dq::default();
         s.voltage = Dq::default();
-        if let Some(Command::Run(_, cfg)) = cmd {
+        if matches!(cmd, Some(Command::Run(..))) {
             if !s.checked {
                 return Err(Fault::Unchecked);
             }
@@ -166,7 +167,7 @@ impl Bench {
             s.phase = Phase::Test;
             self.saw_high = false;
             self.test_heat = Exposure::default();
-            self.begin(Settings::CHECK, 0)?;
+            self.begin(cfg, 0, Config::SYNTHETIC.zero)?;
         }
         Ok(())
     }
@@ -209,7 +210,7 @@ impl Bench {
         }
         if matches!(
             cmd,
-            Some(Command::Check(_) | Command::Run(..) | Command::Invalid)
+            Some(Command::Check(..) | Command::Run(..) | Command::Invalid)
         ) {
             return Err(Fault::Command);
         }
@@ -242,16 +243,15 @@ impl Bench {
             if self.age > 400
                 && let Some(zero) = self.calibration.sample([input.b, input.c])?
             {
-                let mut cfg = self.settings.take().ok_or(Fault::Config)?;
-                cfg.foc.zero = zero;
+                let cfg = self.settings.take().ok_or(Fault::Config)?;
                 s.phase = Phase::Drive;
                 let rotor = s.rotor;
-                self.begin(cfg, rotor)?;
+                self.begin(cfg, rotor, zero)?;
             }
             return Ok(None);
         }
         let control = self.control.as_mut().ok_or(Fault::Config)?;
-        let cfg = control.cfg;
+        let motion = control.motion;
         let dry = phase == Phase::Test;
         if dry {
             input.rotor = ((self.age * 131072 / HZ).wrapping_neg() & 16383) as u16;
@@ -262,14 +262,14 @@ impl Bench {
                 return Err(Fault::Encoder);
             }
             s.position += delta;
-            if let Goal::Position { travel, .. } = cfg.motion.goal {
+            if let Goal::Position { travel, .. } = motion.goal {
                 if s.position.abs() as f32 * (RAD_PER_COUNT / 8.) >= travel {
                     return Err(Fault::Travel);
                 }
             } else {
                 s.position %= 131072;
             }
-            if stop || (cfg.duration != 0 && self.age > cfg.duration) {
+            if stop || (control.duration != 0 && self.age > control.duration) {
                 s.phase = Phase::Stopping;
             }
         }
@@ -290,7 +290,7 @@ impl Bench {
         };
         let guard = control
             .guard
-            .sample(heat, cfg.motion.hold, s.request, output.current);
+            .sample(heat, motion.hold, s.request, output.current);
         if !dry {
             s.exposure = heat.fraction();
         }
@@ -304,7 +304,7 @@ impl Bench {
                 .enumerate()
             {
                 let age = &mut control.outside[k];
-                *age = if (err * 1000.).abs() > cfg.warnings[k] as f32 {
+                *age = if (err * 1000.).abs() > s.thresholds[k] as f32 {
                     age.saturating_add(1)
                 } else {
                     0
@@ -325,14 +325,13 @@ impl Bench {
             if !dry {
                 s.speed += (w.counts as f32 * (RAD_PER_COUNT * 125.) - s.speed) * 0.125;
                 if s.speed.abs() > 63. * TAU / 60.
-                    || (matches!(cfg.motion.goal, Goal::Current(_))
-                        && s.speed.abs() > cfg.motion.max_speed)
+                    || (matches!(motion.goal, Goal::Current(_)) && s.speed.abs() > motion.max_speed)
                 {
                     return Err(Fault::Speed);
                 }
             }
             if s.phase != Phase::Stopping {
-                window = Some((w, core::mem::take(&mut control.first).then_some(cfg.motion)));
+                window = Some((w, core::mem::take(&mut control.first).then_some(motion)));
             }
         }
         if s.phase == Phase::Stopping {

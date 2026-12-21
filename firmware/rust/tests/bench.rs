@@ -84,6 +84,41 @@ fn drive(cmd: &str) -> Bench {
 }
 
 #[test]
+fn check_setup_is_separate_from_the_first_current_sample() {
+    let mut b = Bench::default();
+    wait(&mut b);
+    // Replay the 138-tick age at the observed LATE fault.
+    let test = parse(b"TEST RUST1 86596");
+    assert!(b.step(86734, SAMPLE, Some(test), 0.).unwrap().is_none());
+    assert_eq!(b.report.run, 86596);
+    assert_eq!(b.report.phase, Phase::Test);
+    assert!(!b.report.phase.gate());
+    assert!(!b.report.checked);
+    let first = b.step(86735, SAMPLE, None, 0.).unwrap().unwrap();
+    assert_eq!(first.duty, [2100; 3]);
+    assert!(first.window.is_none());
+    tick(&mut b, SAMPLE, Some(Command::Stop), 0.).unwrap();
+    assert_eq!(b.report.phase, Phase::Idle);
+    assert!(!b.report.checked);
+}
+
+#[test]
+fn drive_starts_with_measured_offsets_and_fresh_integrators() {
+    let mut b = drive(RUN);
+    // SAMPLE is also the calibration input. Using the synthetic 2048
+    // offsets or retaining Check's current PI state would fail here.
+    let first = b
+        .step(b.report.tick + 1, SAMPLE, None, 0.)
+        .unwrap()
+        .unwrap();
+    assert_eq!(first.duty, [2100; 3]);
+    assert_eq!(b.report.current.d, 0.);
+    assert_eq!(b.report.current.q, 0.);
+    assert_eq!(b.report.voltage.d, 0.);
+    assert_eq!(b.report.voltage.q, 0.);
+}
+
+#[test]
 fn check_required_and_never_queued() {
     let mut b = Bench::default();
     tick(&mut b, SAMPLE, Some(parse(RUN.as_bytes())), 0.).unwrap();
@@ -96,7 +131,7 @@ fn check_required_and_never_queued() {
     );
     let mut b = Bench::default();
     wait(&mut b);
-    tick(&mut b, SAMPLE, Some(Command::Check(20000)), 0.).unwrap();
+    tick(&mut b, SAMPLE, Some(parse(b"TEST RUST1 20000")), 0.).unwrap();
     for _ in 0..9999 {
         tick(&mut b, SAMPLE, None, 0.).unwrap();
     }
@@ -184,7 +219,7 @@ fn lease_expiry_replay_and_independent_trips() {
         (Command::Keep(52440, 1), Fault::Command),
         (Command::Keep(50001, 50001), Fault::Command),
         (Command::Invalid, Fault::Command),
-        (Command::Check(52440), Fault::Command),
+        (parse(b"TEST RUST1 52440"), Fault::Command),
     ] {
         let mut b = drive(RUN);
         assert_eq!(tick(&mut b, SAMPLE, Some(cmd), 0.), Err(f));

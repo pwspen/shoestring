@@ -1,7 +1,9 @@
 //! XDrive Mini v1, STM32F405RG. Only the ADC handler enables the bridge.
 use cortex_m::peripheral::DWT;
 use embassy_stm32::{
-    pac::{ADC1, ADC2, ADC123_COMMON, GPIOA, GPIOB, GPIOC, GPIOD, IWDG, RCC, SPI3, TIM1, TIM5},
+    pac::{
+        ADC1, ADC2, ADC123_COMMON, FLASH, GPIOA, GPIOB, GPIOC, GPIOD, IWDG, RCC, SPI3, TIM1, TIM5,
+    },
     rcc::*,
     time::Hertz,
 };
@@ -137,6 +139,19 @@ pub fn rotor_word() -> Result<u32, Fault> {
 }
 
 pub fn init() -> Result<(), Fault> {
+    // Embassy sets only the flash latency. Enable the F405 ART accelerator
+    // before sampling, preserving all five wait states at 168 MHz.
+    FLASH.acr().modify(|w| {
+        w.set_icen(true);
+        w.set_dcen(true);
+        w.set_prften(true);
+    });
+    cortex_m::asm::dsb();
+    cortex_m::asm::isb();
+    let acr = FLASH.acr().read();
+    if !acr.icen() || !acr.dcen() || !acr.prften() || acr.latency().to_bits() != 5 {
+        return Err(Fault::Config);
+    }
     let before = DWT::cycle_count();
     cortex_m::asm::delay(32);
     if DWT::cycle_count() == before {

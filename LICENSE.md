@@ -21,5 +21,4 @@ and its DXF, and CC BY 4.0 covers the prose explaining the design.
 Third-party material retains its own terms. This includes vendor documents
 in `hardware/datasheets/`, externally sourced robot models and dependencies.
 Keep the uPlot notice in `src/robot/dashboard/uPlot.min.css` with both
-uPlot assets and the notices in `firmware/xdrive/servo7-source.zip`
-with the corresponding firmware sources.
+uPlot assets.

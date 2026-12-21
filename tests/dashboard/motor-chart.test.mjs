@@ -4,7 +4,6 @@ import {
 	constraints,
 	historyPoint,
 	plotSeries,
-	responseBlock,
 } from "../../src/robot/dashboard/motor-chart.js";
 
 function sample(i, speed, state = "drive") {
@@ -33,13 +32,17 @@ test("motion uses output degrees, signed velocity and wrapped device ticks", () 
 
 test("velocity acceleration error follows the signed ramp, then cruise", () => {
 	for (const sign of [-1, 1]) {
-		const command = { goal: sign * 30, accel: 1000 };
-		const first = sample(1, 0);
-		const second = sample(2, sign * 10);
+		const command = { mode: 1 };
+		const first = { ...sample(1, 0), reference_mrpm: sign * 10 };
+		const second = { ...sample(2, sign * 10), reference_mrpm: sign * 30 };
 		historyPoint(first, sample(0, 0, "offsets"), command);
 		const ramp = historyPoint(second, first, command);
 		assert.ok(Math.abs(ramp.accelError - sign * 3) < 1e-8);
-		const cruise = historyPoint(sample(3, sign * 20), second, command);
+		const cruise = historyPoint(
+			{ ...sample(3, sign * 20), reference_mrpm: sign * 30 },
+			second,
+			command,
+		);
 		assert.ok(Math.abs(cruise.accelError + sign * 3) < 1e-8);
 		const stop = historyPoint(sample(3, 0, "stopping"), second, command);
 		assert.equal(stop.accelError, null);
@@ -146,12 +149,12 @@ test("tracking and decay retain the final current error", () => {
 		...sample(1, 1000, "fault"),
 		target: 267,
 		q: 104,
-		fault: "TRACK_Q",
+		fault: "I2T",
 	};
 	const p = historyPoint(trip, prev);
 	assert.equal(p.error, 163);
 	for (const fault of ["Q_EXCESS", "Q_RESPONSE", "TRACK_D", "DECAY"]) {
-		assert.equal(historyPoint({ ...trip, version: 5, fault }, prev).error, 163);
+		assert.equal(historyPoint({ ...trip, fault }, prev).error, 163);
 	}
 	const decay = historyPoint(
 		{ ...trip, fault: "DECAY", target: 0, q: 93, d: 70 },
@@ -167,47 +170,6 @@ test("tracking and decay retain the final current error", () => {
 			Array(5).fill(null),
 		);
 	}
-});
-
-test("SERVO7 uses the actual paused ramp and keeps model values separate", () => {
-	const prev = { ...sample(1, 100), version: 7, reference_mrpm: 110 };
-	const now = {
-		...sample(2, 100),
-		version: 7,
-		reference_mrpm: 110,
-		predicted_q_ma: 103,
-		residual_rms_ma: 15,
-		headroom_mv: 3,
-		disturbance_mrad_s2: -14600,
-	};
-	const row = historyPoint(now, prev, {
-		mode: 1,
-		b0: 14600,
-		accel: 10000,
-		goal: 6000,
-	});
-	assert.equal(row.accelError, 0);
-	assert.equal(row.torque, -0.1);
-	assert.equal(row.prediction, 103);
-	assert.equal(row.residual, 15);
-	assert.equal(row.headroom, 3);
-	assert.equal(historyPoint(now, prev, { mode: 0, b0: 0 }).torque, undefined);
-	assert.equal(
-		historyPoint({ ...now, state: "idle" }, prev).prediction,
-		undefined,
-	);
-	assert.equal(constraints(6), "q voltage limit · Blocked hold");
-	assert.equal(responseBlock(now), "");
-	const trip = {
-		...now,
-		state: "fault",
-		fault: "Q_RESPONSE",
-		block_request_ma: -400,
-		block_q_ma: -20,
-		block_rail_ticks: 192,
-	};
-	assert.match(responseBlock(trip), /-20 mA vs -400 mA.*192\/200/);
-	assert.equal(historyPoint({ ...trip, fault: "I2T" }, prev).q, 120);
 });
 
 test("Rust telemetry uses measured ramp, disturbance gain and voltage margin", () => {
@@ -226,5 +188,5 @@ test("Rust telemetry uses measured ramp, disturbance gain and voltage margin", (
 	assert.equal(point.headroom, 438);
 	assert.equal(point.torque, -0.01);
 	assert.ok(Math.abs(point.accelError - 15) < 1e-6);
-	assert.equal(point.prediction, undefined);
+	assert.equal(constraints(18), "q voltage limit · Speed limit");
 });

@@ -477,23 +477,20 @@ it. Compare measured current, motion, timing and shutdown independently
 for each sign. These tests cannot certify sustained operation, torque
 calibration or safe operation with a lever attached.
 
-## Supervised servo control
+## Rust bench control
 
-The dashboard and direct USB clients use the same [servo commands](../src/robot/dashboard/motor.md#one-servo-command-set).
-SERVO3 makes voltage budgets, tracking tolerances, velocity ramp and
-relative position travel per-run settings. It keeps the existing shunt
-sampling window and derives the combined voltage budget from the bus.
-Validate actual PWM timing, tracking and decay before increasing settings.
-The optional USB auto-stop timer leaves every other limit unchanged.
-Every start requires the same gate-off rehearsal result, stationary
-shaft, offset calibration and fresh hold signals. Reset never starts motion.
+Use the [motor dashboard](../src/robot/dashboard/motor.md) and the
+[paired firmware procedure](../firmware/rust/rehearsal.md). Validate PWM
+timing, tracking and decay before increasing settings. Every start
+requires a gate-off check, a stationary shaft, offset calibration and
+fresh hold signals. Reset never starts motion.
 
 At 60 output rpm, 8:1 gearing gives 480 rotor rpm, 131.072 encoder counts
 per millisecond and 6.55 counts per current loop. The feedback check allows
-12 counts per loop and tolerates one lost sample. Loss of two consecutive
-samples while driving trips FEEDBACK_LOST. The 142-count raw speed trip
+12 counts per loop during drive. One invalid frame after acquisition
+trips ENCODER. The 142-count raw speed trip
 is about 65 rpm. The filtered trip is 63 rpm. Both use the rotor encoder.
-Relative output position wraps after each estimated turn. These limits
+Relative position accumulates through the move in position mode. These limits
 do not establish achievable speed or stability at 24 V.
 
 The 7 A ceiling applies to the q current request and sampled current

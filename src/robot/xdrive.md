@@ -39,42 +39,6 @@ With J4 absent a startup bus halt is possible. Manual bootstrap checks
 serial return only. After it finishes, remove USB and 24 V, reconnect J4
 while unpowered and restart normally with BOOT released.
 
-## Build and flash SERVO7
-
-Run `mise run flash` from a trusted checkout on the paired Linux server.
-Close the motor and angle pages first. Inspect the bench after any fault.
-Keep the bare motor secured, unloaded and stationary, the cutoff in reach,
-and USB and 24 V stable. This shortcut requires an existing SERVO4 through
-SERVO7 installation and the previous verified full readback hash.
-
-| Command | Effect |
-| --- | --- |
-| `mise run firmware` | Compile and validate the checkout without touching USB. |
-| `mise run firmware-check` | Also run the host checks and simulated motor trials with g++. |
-| `mise run flash` | Compile the checkout, validate, install and rehearse. |
-| `mise run flash -- --last` | Explicitly reinstall the last image that passed this shortcut. |
-| `mise run flash -- /path/to/servo.bin` | Install a trusted SERVO4 recorder, SERVO5, SERVO6 or SERVO7 image without building. |
-
-The [firmware project](../../firmware/xdrive/README.md) includes the
-versioned SERVO7 source archive and pinned PlatformIO configuration.
-Each invocation compiles the archive in the current checkout.
-The first build needs network access for the pinned PlatformIO Core via
-uv, the ARM toolchain, framework and SimpleFOC. No global PlatformIO install
-is needed. Each build uses a fresh output directory, validates the DFU
-image and publishes `build/xdrive/servo.bin` with its SHA256 printed on
-the terminal. A failed build leaves USB alone. There is no automatic
-fallback to a saved image.
-
-The updater takes the bench lock and verifies the paired USB device.
-It saves raw pre-update reports in `retained.log` under the new
-`~/xdrive-backups` directory. A latched DECAY, I2T, TRACK, Q_RESPONSE or
-Q_EXCESS fault reports frozen measurements. Other faults stop the update.
-After full backup and readback verification the updater requests one
-disabled rehearsal and verifies all 25 reports and return to idle. Only
-then does it update `~/xdrive-backups/last-servo`. No powered commands or
-automatic retries. Keep power stable and inspect any failure before
-deciding how to recover.
-
 ## Rust bench over USB
 
 This build can energize the motor. The product is `XDrive Rust bench`.
@@ -220,15 +184,3 @@ this particular motor, encoder mounting and phase order. This image uses
 the hand-turn estimate in RAM during the test. The [bench procedure](../../hardware/xdrive.md#bounded-three-phase-current-check)
 requires a gate-off rehearsal before any powered check and separate
 authorization for each direction. The updater only requests software DFU.
-
-## Supervised servo image with the lower-level updater
-
-Select `servo.bin` with `--servo` for the [motor page](dashboard/motor.md).
-SERVO7 adds motion constraints and diagnostics to SERVO6 mechanical LADRC. SERVO4 and SERVO5 retain the expanded
-velocity P range. All three provide PWM-based supply current estimates.
-The updater also accepts SERVO2 and SERVO3 images and rejects mixed commands.
-The dashboard selects the wire format from the controller reports.
-Verify the checksums and paired board before updating. This is a separate drive-capable application,
-never a manual bootstrap. The updater does not request a check or arm
-the motor. Commission the new timer configuration with gates disabled
-before considering a powered run. Review faults before resetting.

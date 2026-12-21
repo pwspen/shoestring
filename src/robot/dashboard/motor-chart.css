@@ -69,6 +69,6 @@ select{height:34px;font-size:13px}
 #power input{width:105px;height:32px}
 
 #chart [hidden]{display:none!important}
-#model-note,#chart [data-model]:last-child{display:block;margin-top:6px;font-size:12px}
-#model-note,#trip-window,#envelope{color:#105c57;font-weight:600;font-variant-numeric:tabular-nums}
+#model-note,#model-note+small{display:block;margin-top:6px;font-size:12px}
+#model-note,#envelope{color:#105c57;font-weight:600;font-variant-numeric:tabular-nums}
 #envelope{padding:7px 10px;background:#ebf6f3;border-radius:7px;font-size:13px}

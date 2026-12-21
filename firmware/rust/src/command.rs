@@ -83,8 +83,8 @@ fn settings(v: [i32; 17]) -> Result<Settings, Fault> {
         || !(1..=peak).contains(&sustained)
         || !(100..=5560).contains(&q)
         || !(100..=5560).contains(&d)
-        || !(100..=800).contains(&kp)
-        || !(0..=1500).contains(&ki)
+        || !(10..=100_000).contains(&kp)
+        || !(0..=10_000).contains(&ki)
     {
         return Err(Fault::Config);
     }

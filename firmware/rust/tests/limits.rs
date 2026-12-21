@@ -62,6 +62,32 @@ fn both_current_offsets_are_required_to_start() {
 }
 
 #[test]
+fn current_gain_bounds_and_voltage_saturation() {
+    let cfg = Config::SYNTHETIC;
+    for (kp, ki) in [(0.009, 0.), (100.001, 0.), (0.01, -1.), (0.01, 10001.)] {
+        assert!(matches!(
+            Foc::new(Motor::BENCH, Config { kp, ki, ..cfg }),
+            Err(Fault::Config)
+        ));
+    }
+    let input = Sample {
+        rotor: 0,
+        b: 2048,
+        c: 2048,
+        bus: 1567,
+    };
+    for (kp, ki) in [(0.01, 0.), (100., 10000.)] {
+        let mut foc = Foc::new(Motor::BENCH, Config { kp, ki, ..cfg }).unwrap();
+        for target in [0.2, -0.2] {
+            let out = foc.step(input, target).unwrap();
+            assert!(out.voltage.q.abs() <= cfg.volts.q);
+            assert!(out.voltage.q * target > 0.);
+            assert!(out.duty.iter().all(|n| (1320..=2880).contains(n)));
+        }
+    }
+}
+
+#[test]
 fn hard_limits_precede_output() {
     let mut foc = Foc::new(Motor::BENCH, Config::SYNTHETIC).unwrap();
     let input = Sample {

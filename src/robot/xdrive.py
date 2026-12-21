@@ -49,7 +49,6 @@ CAPABILITIES = {
         b"ONE PULSE A TO B",
         b"ONE PULSE A TO C",
     ),
-    b"servo": (b"KEEP ", b"STOP", b"FEEDBACK_LOST"),
     b"foc": (
         b"CHECK FOC GATE OFF",
         b"ONE FOC POSITIVE UNLOADED SECURED",
@@ -112,7 +111,6 @@ def validate(
     align=False,
     polarity=False,
     foc=False,
-    servo=False,
 ):
     """Match the requested bench image. Checksum detects damage, not origin."""
     raw = validated_payload(blob)
@@ -125,42 +123,24 @@ def validate(
             (b"align", align),
             (b"polarity", polarity),
             (b"foc", foc),
-            (b"servo", servo),
         )
         if enabled
     ]
     require(len(selected) <= 1, "Conflicting image capabilities")
     kind = selected[0] if selected else b"timing"
     require(
-        not any(old in raw for old in (b"RUN CONTINUOUS ", b"RUN SERVO ", b"SERVO1 ")),
-        "Unexpected legacy servo command set",
-    )
-    servo_commands = {
-        prefix + tag
-        for prefix in (b"TEST ", b"RUN ")
-        for tag in (
-            b"SERVO2 ",
-            b"SERVO3 ",
-            b"SERVO4 ",
-            b"SERVO5 ",
-            b"SERVO6 ",
-            b"SERVO7 ",
-        )
-        if prefix + tag in raw
-    }
-    require(
-        servo_commands
-        in (
-            {b"TEST SERVO2 ", b"RUN SERVO2 "},
-            {b"TEST SERVO3 ", b"RUN SERVO3 "},
-            {b"TEST SERVO4 ", b"RUN SERVO4 "},
-            {b"TEST SERVO5 ", b"RUN SERVO5 "},
-            {b"TEST SERVO6 ", b"RUN SERVO6 "},
-            {b"TEST SERVO7 ", b"RUN SERVO7 "},
-        )
-        if servo
-        else not servo_commands,
-        "Unexpected servo command set",
+        not any(
+            token in raw
+            for token in (
+                MARKER + b"servo",
+                b"SERVO",
+                b"RUN CONTINUOUS ",
+                b"KEEP ",
+                b"STOP",
+                b"FEEDBACK_LOST",
+            )
+        ),
+        "Unexpected motor control image",
     )
     for candidate, tokens in CAPABILITIES.items():
         require(
@@ -458,7 +438,6 @@ def update(
     align=False,
     polarity=False,
     foc=False,
-    servo=False,
 ):
     blob = path.read_bytes()
     kind = validate(
@@ -469,7 +448,6 @@ def update(
         align=align,
         polarity=polarity,
         foc=foc,
-        servo=servo,
     )
     require(not manual or kind == b"timing", "Bootstrap with the timing image")
     tool = tool_path()
@@ -533,11 +511,6 @@ def main():
         action="store_true",
         help="select the bounded three-phase current test image",
     )
-    capability.add_argument(
-        "--servo",
-        action="store_true",
-        help="select the supervised SimpleFOC bench image",
-    )
     install.add_argument(
         "--from-sha256", help="known SHA256 of the full installed 1 MiB"
     )
@@ -561,7 +534,6 @@ def main():
                 align=args.align,
                 polarity=args.polarity,
                 foc=args.foc,
-                servo=args.servo,
             )
     except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
         parser.exit(1, f"XDrive update stopped. {exc}\n")

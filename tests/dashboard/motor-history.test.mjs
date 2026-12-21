@@ -7,7 +7,7 @@ import {
 
 const run = {
 	started: 1700000000,
-	version: 5,
+	version: 8,
 	settings: { mode: 1, goal: 20599, accel: 1000 },
 	outcome: "Fault · DECAY",
 	stop: { reason: "Dashboard", elapsed: 0.03 },
@@ -17,6 +17,7 @@ const run = {
 		tick: (0xffffff00 + i * 400) >>> 0,
 		run: 17,
 		speed: i * 20,
+		reference_mrpm: i * 20,
 		q: 98,
 		d: -152,
 		target: 0,

@@ -1,3 +1,4 @@
+import sqlite3
 import tempfile
 import threading
 import unittest
@@ -6,8 +7,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from robot.dashboard import motor_runs
-from robot.servo_report import Sample
-from tests.dashboard.motor_test import ADJUSTABLE, SERVO4
+from robot.rust_report import Sample
+from tests.dashboard.motor_test import CONFIG, REPORT
 
 
 class RunLogTest(unittest.TestCase):
@@ -17,8 +18,10 @@ class RunLogTest(unittest.TestCase):
         self.path = Path(temp.name) / "runs.sqlite3"
         self.log = motor_runs.RunLog(self.path)
         self.addCleanup(self.log.close)
-        self.idle = replace(Sample.parse(SERVO4), version=5)
-        self.drive = replace(self.idle, run=30000, state="drive", tick=30400)
+        self.idle = Sample.parse(REPORT)
+        self.drive = replace(
+            self.idle, run=30000, state="drive", tick=30400, gate_off=False
+        )
 
     def saved(self):
         self.log.pending.join()
@@ -26,7 +29,7 @@ class RunLogTest(unittest.TestCase):
         return self.log.read(summary["id"])["runs"][0]
 
     def test_release_before_ack_and_first_fault_preserved(self):
-        self.log.start(self.idle, ADJUSTABLE)
+        self.log.start(self.idle, CONFIG)
         self.log.stop("Dashboard")
         self.log.stop("Disconnect")
         self.log.report(self.idle)
@@ -48,14 +51,23 @@ class RunLogTest(unittest.TestCase):
         run = self.saved()
         self.assertEqual(run["outcome"], "Fault · DECAY")
         self.assertEqual(run["stop"]["reason"], "Dashboard")
-        self.assertEqual(run["version"], 5)
+        self.assertEqual(run["version"], 8)
         self.assertFalse(run["gaps"])
         self.assertEqual([s["tick"] for s in run["samples"]], [30400, 30800, 31200])
         self.assertEqual(run["samples"][-1]["q"], 98)
         self.assertTrue(run["samples"][-1]["gate_off"])
 
+    def test_only_rust_logs_are_visible(self):
+        self.log.start(self.idle, CONFIG)
+        self.log.finish()
+        run = self.saved()
+        with sqlite3.connect(self.path) as db:
+            db.execute("INSERT INTO runs VALUES (?, ?)", ("old", '{"version": 7}'))
+        self.assertEqual([r["id"] for r in self.log.read()["runs"]], [run["id"]])
+        self.assertEqual(self.log.read("old")["runs"], [])
+
     def test_incomplete_on_restart_and_disconnect(self):
-        self.log.start(self.idle, ADJUSTABLE)
+        self.log.start(self.idle, CONFIG)
         self.log.report(replace(self.drive, tick=30900))
         self.assertEqual(self.saved()["outcome"], "Recording")
         other = motor_runs.RunLog(self.path)
@@ -71,7 +83,7 @@ class RunLogTest(unittest.TestCase):
             patch.object(motor_runs, "MAX_SAMPLES", 1),
         ):
             for _ in range(3):
-                self.log.start(self.idle, ADJUSTABLE)
+                self.log.start(self.idle, CONFIG)
                 self.log.report(self.drive)
                 self.log.report(
                     replace(self.drive, tick=30800, state="idle", gate_off=True)
@@ -94,7 +106,7 @@ class RunLogTest(unittest.TestCase):
             store(*args)
 
         with patch.object(self.log, "_store", delayed):
-            self.log.start(self.idle, ADJUSTABLE)
+            self.log.start(self.idle, CONFIG)
             self.assertTrue(started.wait(1))
             try:
                 for _ in range(self.log.pending.maxsize + 1):
@@ -108,6 +120,6 @@ class RunLogTest(unittest.TestCase):
 
     def test_storage_error_is_visible(self):
         self.path.mkdir()
-        self.log.start(self.idle, ADJUSTABLE)
+        self.log.start(self.idle, CONFIG)
         self.log.pending.join()
         self.assertIn("storage", self.log.warning)

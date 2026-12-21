@@ -22,7 +22,7 @@ def validate(blob):
             tag in raw
             for tag in (PRODUCT.encode(), MARKER, b"ENTER DFU ", b"RUST off=")
         )
-        and all(tag not in raw for tag in (xdrive.MARKER, b"RUN SERVO", b"TEST SERVO")),
+        and all(tag not in raw for tag in (xdrive.MARKER, b"SERVO")),
         "Expected the USB-updatable Rust bench firmware",
     )
     # Independent reset, ADC, TIM2 and OTG_FS vectors, in application flash.

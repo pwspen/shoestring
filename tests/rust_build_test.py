@@ -22,7 +22,7 @@ class RustBuildTest(unittest.TestCase):
         blob = rust_build.package(raw)
         self.assertEqual(xdrive.validated_payload(blob), raw)
         with self.assertRaises(ValueError):
-            xdrive.validate(blob, servo=True)
+            xdrive.validate(blob)
         with self.assertRaisesRegex(ValueError, "CRC"):
             rust_build.validate(bytes([blob[0] ^ 1]) + blob[1:])
 

@@ -210,7 +210,7 @@ class RustFlashTest(unittest.TestCase):
         self.assertEqual(self.last.read_text(), xdrive.digest(self.loader.flash))
 
     def test_bad_build_cannot_open_usb(self):
-        self.build.return_value = firmware(servo=7)
+        self.build.return_value = firmware()
         with self.assertRaises(ValueError):
             self.install()
         self.build.side_effect = subprocess.CalledProcessError(1, "cargo")

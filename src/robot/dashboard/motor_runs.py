@@ -10,6 +10,7 @@ from dataclasses import asdict
 from pathlib import Path
 from uuid import uuid4
 
+RUST_LOG_VERSION = 8
 DATABASE = Path("motor-control/runs.sqlite3")
 MAX_RUNS = 50
 MAX_SAMPLES = 30_000
@@ -33,7 +34,7 @@ class RunLog:
             "id": uuid4().hex,
             "started": time.time(),
             "run": sample.tick,
-            "version": sample.version,
+            "version": RUST_LOG_VERSION,
             "settings": settings.copy(),
             "outcome": "Incomplete",
             "stop": None,
@@ -168,6 +169,8 @@ class RunLog:
                     records = db.execute(query + " WHERE id=?", (key,))
                 for (raw,) in records:
                     run = json.loads(raw)
+                    if run["version"] != RUST_LOG_VERSION:
+                        continue
                     active = self.current
                     if active and active["id"] == run["id"]:
                         run["outcome"] = "Recording"

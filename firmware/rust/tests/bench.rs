@@ -258,6 +258,10 @@ fn lease_expiry_replay_and_independent_trips() {
 #[test]
 fn strict_protocol_and_report() {
     for s in [
+        RUN.replace("550 1150", "9 0"),
+        RUN.replace("550 1150", "100001 0"),
+        RUN.replace("550 1150", "10 -1"),
+        RUN.replace("550 1150", "10 10001"),
         RUN.replace("14900", "0"),
         RUN.replace("10 14900", "11 14900"),
         RUN.replace("200 60000", "49 60000"),
@@ -271,6 +275,8 @@ fn strict_protocol_and_report() {
     }
     for s in [
         RUN.to_string(),
+        RUN.replace("550 1150", "10 0"),
+        RUN.replace("550 1150", "100000 10000"),
         RUN.replace("1 250", "2 -1000"),
         RUN.replace("1 250", "0 -100").replace("14900", "0"),
     ] {

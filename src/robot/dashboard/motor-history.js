@@ -41,16 +41,12 @@ export function runCsv(run) {
 }
 
 export function historyRows(run) {
-	const command =
-		run.version >= 7 || (run.settings.mode === 1 && run.version >= 3)
-			? { ...run.settings }
-			: null;
 	const rows = [];
 	let time = 0;
 	for (const sample of run.samples) {
 		const prev = rows.at(-1);
 		if (prev) time += ((sample.tick - prev.tick) >>> 0) / 20000;
-		rows.push(historyPoint({ ...sample, time }, prev, command));
+		rows.push(historyPoint({ ...sample, time }, prev, run.settings));
 	}
 	return rows;
 }
@@ -69,10 +65,6 @@ const settingLabels = {
 	ms: "Duration · ms",
 	cp: "Current P",
 	ci: "Current I",
-	vp: "Velocity P",
-	vi: "Velocity I",
-	vd: "Velocity D",
-	pp: "Position P",
 	qe: "q tolerance · mA",
 	de: "d tolerance · mA",
 	travel: "Travel · m°",
@@ -102,7 +94,7 @@ function review() {
 		el("outcome").textContent = run.outcome;
 		el("outcome").classList.toggle("issue", run.outcome !== "Idle");
 		el("counts").textContent =
-			`${run.version === 8 ? "Rust" : `SERVO${run.version}`} · Run ${run.run} · ${run.samples.length.toLocaleString()} reports`;
+			`Rust · Run ${run.run} · ${run.samples.length.toLocaleString()} reports`;
 		el("stop-info").textContent = run.stop
 			? `Stop sent · ${run.stop.reason} · ${run.stop.elapsed.toFixed(3)} s after RUN on server`
 			: "No server Stop recorded";
@@ -124,7 +116,9 @@ function review() {
 					? modes[value]
 					: key === "goal"
 						? target(run.settings)
-						: value / ({ cp: 1000, vp: 1000, vi: 1000, vd: 1000000 }[key] ?? 1);
+						: key === "cp"
+							? value / 1000
+							: value;
 			el("settings").append(box);
 		}
 		const link = el("download");

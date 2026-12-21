@@ -14,7 +14,7 @@ from robot.dashboard.dashboard import Dashboard
 from robot.dashboard.live import Live
 from robot.dashboard.page import Page
 from robot.depth import a010
-from tests.dashboard.motor_test import ADJUSTABLE, CONFIG, REPORT
+from tests.dashboard.motor_test import CONFIG, OFFSETS, REPORT
 from tests.depth.a010_test import FakeSerial, frame
 
 
@@ -80,8 +80,8 @@ class PageTest(unittest.TestCase):
             self.get(config["viewer"].replace("index.js", "secrets").lstrip("/"))
 
     def test_shared_motor_defaults_are_independent_of_usb(self):
-        values = dict(ADJUSTABLE, vp=1200, goals=[50, -5500, 2000], idle_ma=12.5)
-        del values["goal"], values["ms"]
+        values = dict(CONFIG, cp=10, ci=0, goals=[50, -5500, 2000], idle_ma=12.5)
+        del values["goal"], values["ms"], values["b0"]
         path = self.viewer / "config.json"
 
         def save(data):
@@ -101,7 +101,9 @@ class PageTest(unittest.TestCase):
             self.assertEqual(self.post("motor/settings", b"{}")[0], 403)
             self.assertEqual(save(values), {"saved": True})
             self.assertEqual(json.loads(path.read_text()), values)
-            values.update(response=500, observer=10, sustain=100)
+            path.write_text(json.dumps(dict(values, vp=160, vi=500, vd=0, pp=8)))
+            self.assertEqual(json.loads(self.get("motor/settings")), values)
+            values.update(cp=100000, ci=10000)
             self.assertEqual(save(values), {"saved": True})
             for bad in (
                 {"sustain": 201},
@@ -110,7 +112,11 @@ class PageTest(unittest.TestCase):
                 {"observer": 51},
                 {"goals": [201, 0, 0]},
                 {"goals": [0, 0, 90000]},
-                {"vp": 10001},
+                {"vp": 160},
+                {"cp": 9},
+                {"cp": 100001},
+                {"ci": 10001},
+                {"goals": [0, 60001, 0]},
                 {"mode": True},
                 {"action": "start"},
                 {"ms": 50},
@@ -152,7 +158,7 @@ class PageTest(unittest.TestCase):
         self.assertIn(b"Freeze plot", html)
         self.assertIn(b".u-cursor-x", self.get("uPlot.min.css"))
         self.assertIn(b"motor-chart.js", self.get("motor.js"))
-        self.assertIn(b"stopRecorder", self.get("motor-trace.js"))
+        self.assertNotIn(b"motor-trace.js", self.get("motor.js"))
         self.assertIn(b"window.uPlot", self.get("motor-chart.js"))
         script = self.get("uPlot.iife.min.js")
         self.assertIn(b"var uPlot=", script)
@@ -166,14 +172,14 @@ class PageTest(unittest.TestCase):
 
     def test_motor_can_read_latched_tracking_fault_without_starting(self):
         html = self.get("motor")
-        for text in (b"TRACK_Q", b"TRACK_DQ", b"160 mA", b"180 mA", b"Warnings"):
+        for text in (b"TRACK_Q", b"TRACK_D", b"Q_RESPONSE", b"Warnings"):
             self.assertIn(text, html)
         reports = queue.Queue()
-        reports.put(b"XDRIVE DFU1 GATE_OFF servo\n")
         reports.put(
-            b"SERVO2 40000 5 0 0 1616 0 -1443 -43 52 200 1563 6230 30000 20 TRACK_Q\r\n"
+            b"RUST1 40000 5 0 0 1616 0 -1443 -43 52 200 1563 6230 30000 128 0 0 160 180 0 0 0 0 0 1 12\n"
         )
         port = MagicMock()
+        port.write.side_effect = len
         port.read_until.side_effect = lambda size: reports.get(timeout=3)
         port.close.side_effect = lambda: reports.put(b"")
         request = urllib.request.Request(
@@ -192,9 +198,9 @@ class PageTest(unittest.TestCase):
         sample = event["samples"][-1]
         keys = ("fault", "target", "q", "d", "speed", "bus", "warnings")
         self.assertEqual(
-            tuple(sample[k] for k in keys), ("TRACK_Q", 200, -43, 52, -1443, 1563, 20)
+            tuple(sample[k] for k in keys), ("TRACK_D", 200, -43, 52, -1443, 1563, 128)
         )
-        port.write.assert_not_called()
+        self.assertTrue(all(c.args[0] == b"READ\n" for c in port.write.call_args_list))
 
     def test_motor_rejects_cross_origin_and_plain_posts(self):
         self.assertIn(b"/motor/session", self.get("motor.js"))
@@ -269,11 +275,10 @@ class PageTest(unittest.TestCase):
 
     def test_motor_stream_and_commands_share_the_paired_usb_session(self):
         reports = queue.Queue()
-        reports.put(b"XDRIVE DFU1 GATE_OFF servo\n")
         reports.put(REPORT)
         port = MagicMock()
-        port.read_until.side_effect = lambda size: reports.get(timeout=3)
         port.write.side_effect = len
+        port.read_until.side_effect = lambda size: reports.get(timeout=3)
         port.close.side_effect = lambda: reports.put(b"")
 
         def send(action, **fields):
@@ -305,15 +310,22 @@ class PageTest(unittest.TestCase):
             ) as reply:
                 self.assertEqual(json.load(reply), {})
             self.assertTrue(
-                port.write.call_args.args[0].startswith(b"!\nRUN SERVO2 30000 ")
+                any(
+                    c.args[0].startswith(b"RUN RUST1 30000 ")
+                    for c in port.write.call_args_list
+                )
             )
-            reports.put(b"SERVO2 30400 2 0 1 1616 0 0 0 0 0 1564 3300 30000 0 OK\r\n")
+            reports.put(OFFSETS)
             ack = event()["samples"][-1]
             with send("keep", seq=2, token=token, tick=ack["tick"], run=ack["run"]):
-                port.write.assert_called_with(b"KEEP 30400 30000\n")
+                port.write.assert_any_call(b"KEEP 30400 30000\n")
             with send("stop", seq=3, token=token):
-                port.write.assert_called_with(b"STOP\n")
-            reports.put(b"SERVO2 30800 0 1 1 1616 0 0 0 0 0 1564 3300 30000 0 OK\r\n")
+                port.write.assert_any_call(b"STOP\n")
+            reports.put(
+                REPORT.replace(b"30000 0 1", b"30800 0 1").replace(
+                    b"5600 0 ", b"5600 30000 "
+                )
+            )
             self.assertEqual(event()["samples"][-1]["state"], "idle")
             with send("disconnect", seq=4, token=token):
                 port.close.assert_called_once()
@@ -324,7 +336,7 @@ class PageTest(unittest.TestCase):
         self.assertNotIn("samples", summary)
         self.assertEqual(summary["settings"], CONFIG)
         self.assertEqual(summary["stop"]["reason"], "Dashboard")
-        self.assertEqual(summary["outcome"], "Idle · gate unconfirmed")
+        self.assertEqual(summary["outcome"], "Idle")
         body = self.get("motor/runs?id=" + summary["id"])
         self.assertNotIn(token.encode(), body)
         self.assertEqual(

@@ -11,8 +11,8 @@ import time
 from dataclasses import replace
 from pathlib import Path
 
-from robot import rust_build, servo_flash, xdrive
-from robot.servo_report import RUST, Sample
+from robot import rust_build, xdrive
+from robot.rust_report import Sample
 from robot.xdrive import require
 
 
@@ -77,17 +77,34 @@ def probe(fd, log):
     return token
 
 
-def idle_reports(fd, log):
-    """Poll the Rust bench at the dashboard rate on the locked update port."""
-    for _ in range(120):
+def stationary(fd, log, *, installed=False):
+    """Confirm fresh, stationary feedback on the locked update port."""
+    first = previous = None
+    for count in range(1, 121):
         sample = Sample.parse(reply(fd, log, b"READ"))
-        # Frozen fault reports cannot establish standstill with phases connected.
         require(
-            sample.version == RUST and sample.state == "idle" and sample.target == 0,
+            sample.gate_off and sample.state == "idle" and sample.target == 0,
             "Expected idle Rust firmware with zero current demand.",
         )
-        yield sample
+        if installed:
+            require(not sample.checked and not sample.run, "Expected a fresh boot")
+        first = first or sample
+        require(first.run == sample.run, "State changed")
+        if previous:
+            require(
+                0 < (sample.tick - previous.tick) % 2**32 <= 2000, "Stale telemetry"
+            )
+        previous = sample
+        volts = sample.bus * 3.3 * 19 / 4095
+        require(23 <= volts <= 25, "Unexpected supply")
+        require(
+            abs((sample.rotor - first.rotor + 8192) % 16384 - 8192) <= 16, "Rotor moved"
+        )
+        if count >= 80 and sample.ready:
+            print(f"Gates off, stationary, bus {volts:.3f} V", flush=True)
+            return
         time.sleep(0.02)
+    raise ValueError("Missing gate-off preflight")
 
 
 def enter_dfu(board, folder, *, isolated):
@@ -102,7 +119,7 @@ def enter_dfu(board, folder, *, isolated):
                 not fault,
                 "Inspect the latched fault. Connected updates need healthy idle telemetry.",
             )
-            servo_flash.idle(idle_reports(fd, log))
+            stationary(fd, log)
         token = probe(fd, log)
         log.flush()
         os.fsync(log.fileno())
@@ -122,7 +139,7 @@ def verify(board, folder, *, manual):
                 fault == status == 0 and 0 < (second - tick) % 2**32 < 20000,
                 "Rust booted without healthy sampling. Inspect the USB profile.",
             )
-            servo_flash.idle(idle_reports(fd, log), installed=True, version=RUST)
+            stationary(fd, log, installed=True)
     if manual:
         print(
             "Flash and gate-off USB verified. Sampling unchecked with J4 unplugged. "

@@ -138,21 +138,6 @@ description = "Pair or update the isolated XDrive Mini bench controller on Linux
 run = "python -m robot.xdrive"
 env = { PYTHONPATH = "src" }
 
-[tasks.firmware]
-description = "Build and validate SERVO7 without accessing USB"
-run = "python -m robot.servo_build"
-env = { PYTHONPATH = "src" }
-
-[tasks.firmware-check]
-description = "Build SERVO7 and run host simulations without USB"
-run = "python -m robot.servo_build --check"
-env = { PYTHONPATH = "src" }
-
-[tasks.flash]
-description = "Build SERVO7, back up the paired controller, flash and check with gates off"
-run = "python -m robot.servo_flash"
-env = { PYTHONPATH = "src" }
-
 [tasks.xdrive-alignment]
 description = "Estimate electrical zero from a saved XDrive hand-turn trace"
 run = "python -m robot.xdrive_alignment"

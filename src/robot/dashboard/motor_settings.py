@@ -6,28 +6,16 @@ import sys
 import tempfile
 from pathlib import Path
 
-from robot.dashboard.motor import LADRC_BOUNDS, settings
+from robot.dashboard.motor import BOUNDS, validate_fields
 from robot.xdrive import require
 
+SHARED_BOUNDS = {k: v for k, v in BOUNDS.items() if k not in ("goal", "ms", "b0")}
 CONFIG = Path("motor-control/config.json")
 
 
 def validate(data):
     require(isinstance(data, dict), "Expected a settings object")
     fields = data.copy()
-    # Older shared files omit both. The motor gain is session-only.
-    if LADRC_BOUNDS.keys() & fields.keys():
-        for name, (low, high) in LADRC_BOUNDS.items():
-            value = fields.pop(name, None)
-            require(type(value) is int and low <= value <= high, f"Invalid {name}")
-    if "sustain" in fields:
-        hold = fields.pop("sustain")
-        require(
-            type(hold) is int
-            and type(fields.get("ma")) is int
-            and 1 <= hold <= fields["ma"],
-            "Invalid sustained current",
-        )
     idle = fields.pop("idle_ma", None)
     require(
         idle is None
@@ -36,16 +24,11 @@ def validate(data):
     )
     goals = fields.pop("goals", None)
     require(isinstance(goals, list) and len(goals) == 3, "Expected three targets")
-    mode = fields.pop("mode", None)
-    require(type(mode) is int and 0 <= mode <= 2, "Invalid mode")
-    require("goal" not in fields and "ms" not in fields, "Unexpected command fields")
-    # The velocity command uses the controller ceiling. The editable
-    # speed limit is retained separately for torque and position.
-    for index, goal in enumerate(goals):
-        command = dict(fields, mode=index, goal=goal, ms=0)
-        if index == 1 and "mrpm" in fields:
-            command["mrpm"] = 60000
-        settings(command, 4)
+    validate_fields(fields, SHARED_BOUNDS)
+    # The editable speed limit applies only to torque and position.
+    limits = (fields["ma"], BOUNDS["mrpm"][1], fields["travel"] - 1)
+    for goal, limit in zip(goals, limits, strict=True):
+        require(type(goal) is int and abs(goal) <= limit, "Invalid target")
     return data
 
 
@@ -54,7 +37,12 @@ def load():
         raw = CONFIG.read_bytes()
     except FileNotFoundError:
         return None
-    return validate(json.loads(raw))
+    data = json.loads(raw)
+    if isinstance(data, dict):
+        # Shared Rust settings used to include unused motion PID fields.
+        for key in ("vp", "vi", "vd", "pp"):
+            data.pop(key, None)
+    return validate(data)
 
 
 def save(data):

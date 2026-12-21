@@ -1,16 +1,13 @@
-// Positive current flows from the supply to the bridge. SERVO3 only
-// reports point samples of the amplitude-invariant d/q components.
+// Positive current flows from the supply to the bridge.
 function dcInput(sample, idle) {
-	if (!sample || sample.version < 3 || !(sample.bus > 0)) return;
+	if (!sample || !(sample.bus > 0)) return;
 	const volts = (sample.bus * 3.3 * 19) / 4095;
 	let bridge;
 	if (sample.state === "idle" && idle != null) bridge = 0;
 	else if (sample.state === "drive" || sample.state === "stopping") {
 		bridge =
-			sample.version >= 4 && sample.version !== 8
-				? sample.bridge_ma
-				: (1.5 * (sample.vd_mv * sample.d + sample.vq_mv * sample.q)) /
-					(1000 * volts);
+			(1.5 * (sample.vd_mv * sample.d + sample.vq_mv * sample.q)) /
+			(1000 * volts);
 	}
 	if (!Number.isFinite(bridge)) return;
 	const amps = (bridge + (idle ?? 0)) / 1000;
@@ -28,41 +25,28 @@ export function constraints(flags) {
 	const names = [
 		"Current limit",
 		"q voltage limit",
-		"Blocked hold",
+		null,
 		"I²t derating",
 		"Speed limit",
 		"Current slew",
 	];
 	return (
-		names.filter((_, bit) => flags & (1 << bit)).join(" · ") ||
+		names.filter((name, bit) => name && flags & (1 << bit)).join(" · ") ||
 		"No active constraint"
 	);
-}
-
-export function responseBlock(s) {
-	if (s?.version !== 7 || s.fault !== "Q_RESPONSE") return "";
-	return `10 ms trip window · mean q ${s.block_q_ma} mA vs ${s.block_request_ma} mA requested · q voltage at limit for ${s.block_rail_ticks}/200 cycles`;
 }
 
 export function currentTrip(sample) {
 	return (
 		sample.state === "fault" &&
-		[
-			"TRACK_Q",
-			"TRACK_D",
-			"TRACK_DQ",
-			"DECAY",
-			"Q_RESPONSE",
-			"Q_EXCESS",
-			"I2T",
-		].includes(sample.fault)
+		["TRACK_D", "DECAY", "Q_RESPONSE", "Q_EXCESS", "I2T"].includes(sample.fault)
 	);
 }
 
 const degreesPerSecond = 6 / 1000; // per output milli-rpm
 const maxInterval = 0.03; // 1.5 reports at 50 Hz
 
-// SERVO reports output speed in milli-rpm. Only differentiate adjacent
+// Rust reports output speed in milli-rpm. Only differentiate adjacent
 // reports, never a session reset, a repeated fault or a missing sample.
 export function historyPoint(sample, previous, command) {
 	const p = {
@@ -75,10 +59,7 @@ export function historyPoint(sample, previous, command) {
 	if (!["drive", "stopping"].includes(p.state) && !currentTrip(p)) {
 		p.q = p.target = null;
 	}
-	if (p.version >= 7 && p.q != null) {
-		p.measured = p.q;
-		p.prediction = p.predicted_q_ma;
-		p.residual = p.residual_rms_ma;
+	if (p.q != null) {
 		p.headroom = p.headroom_mv;
 		if (p.state === "drive" && command?.b0 > 0)
 			p.torque = p.disturbance_mrad_s2 / (10 * command.b0);
@@ -90,27 +71,10 @@ export function historyPoint(sample, previous, command) {
 	const dt = ((p.tick - previous.tick) >>> 0) / 20000;
 	if (!dt || dt > maxInterval) return p;
 	p.accel = ((p.speed - previous.speed) * degreesPerSecond) / dt;
-	if (p.state !== "drive" || !command) return p;
-	if (p.version >= 7) {
-		if (command.mode === 1 && previous.state === "drive")
-			p.accelError =
-				((p.reference_mrpm - previous.reference_mrpm) * degreesPerSecond) / dt -
-				p.accel;
-		return p;
-	}
-	// Bound the ramp start by the last offset and first drive reports.
-	// The controller does not echo its internal ramp or its start tick.
-	if (previous.state === "offsets") {
-		command.run = p.run;
-		command.start = p.time - dt / 2;
-	}
-	if (previous.state !== "drive" || command.run !== p.run) return p;
-	const ramp = (t) =>
-		Math.sign(command.goal) *
-		Math.min(Math.abs(command.goal), (t - command.start) * command.accel);
-	const requested =
-		((ramp(p.time) - ramp(previous.time)) * degreesPerSecond) / dt;
-	p.accelError = requested - p.accel;
+	if (p.state === "drive" && previous.state === "drive" && command?.mode === 1)
+		p.accelError =
+			((p.reference_mrpm - previous.reference_mrpm) * degreesPerSecond) / dt -
+			p.accel;
 	return p;
 }
 
@@ -195,8 +159,6 @@ export function motorChart(chart, review) {
 		{ floor: 6, keys: ["accelError"] },
 		{ floor: 250, keys: ["target", "q"], refs: [dashed] },
 		{ floor: 50, keys: ["low", "high", "error"], refs: [bound, bound] },
-		{ floor: 100, keys: ["prediction", "measured"], refs: [dashed] },
-		{ floor: 10, keys: ["residual"] },
 		{ floor: 100, keys: ["headroom"] },
 		{ floor: 0.01, keys: ["torque"] },
 	];
@@ -335,25 +297,13 @@ export function motorChart(chart, review) {
 		show("error", "error");
 		show("limit", "high");
 		if (series.headroom) {
-			for (const key of [
-				"prediction",
-				"measured",
-				"residual",
-				"headroom",
-				"torque",
-			])
+			for (const key of ["headroom", "torque"])
 				if (series[key]) show(key, key, key === "torque" ? 4 : 0);
 			el("constraint-label").textContent =
 				sample?.q == null ? "" : constraints(sample.constraints);
-			el("model-note").textContent =
-				sample?.version >= 7
-					? [
-							`Excess I²t · ${(sample.exposure_permille / 10).toFixed(1)}%`,
-							responseBlock(sample),
-						]
-							.filter(Boolean)
-							.join(" · ")
-					: "—";
+			el("model-note").textContent = sample
+				? `Excess I²t · ${(sample.exposure_permille / 10).toFixed(1)}%`
+				: "—";
 		}
 		const input = el("idle-ma");
 		const idle =
@@ -408,21 +358,11 @@ export function motorChart(chart, review) {
 		time.splice(0, start);
 		displayed = points.slice(start);
 		series = {};
-		const version = rows.at(-1).version;
-		for (const row of chart.querySelectorAll("[data-model]"))
-			row.hidden =
-				!(version >= 7) ||
-				(row.hasAttribute("data-prediction") && version !== 7);
-		const visible = traces.filter((_, i) => !panels[i].parentElement.hidden);
-		// Saved runs can switch between controllers with different traces.
-		if (plots.length !== visible.length)
-			for (const plot of plots.splice(0)) plot.destroy();
-		for (const { keys } of visible) {
+		for (const { keys } of traces) {
 			for (const key of keys)
 				series[key] = plotSeries(points, key, averageMs, start);
 		}
-		visible.forEach((trace, slot) => {
-			const i = traces.indexOf(trace);
+		traces.forEach((trace, i) => {
 			const { keys } = trace;
 			const data = [time, ...keys.map((k) => series[k].values)];
 			const primary = keys.at(-1);
@@ -439,7 +379,7 @@ export function motorChart(chart, review) {
 				}
 			}
 			const size = { width, height: panels[i].clientHeight };
-			const plot = plots[slot];
+			const plot = plots[i];
 			if (!plot) plots.push(create(i, size, data));
 			else {
 				if (plot.width !== width || plot.height !== size.height)

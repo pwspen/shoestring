@@ -1,7 +1,7 @@
 use xdrive_control::{current::*, model::Motor};
 #[test]
-fn servo7_current() {
-    let rows: Vec<_> = include_str!("servo7.txt").lines().collect();
+fn reference_current() {
+    let rows: Vec<_> = include_str!("current.txt").lines().collect();
     assert_eq!(rows.len(), 32);
     for group in rows.chunks(16) {
         let limit = group[0]
@@ -50,7 +50,7 @@ fn servo7_current() {
 }
 
 #[test]
-fn servo7_motion() {
+fn reference_motion() {
     use std::f32::consts::TAU;
     use xdrive_control::motion::{Config, Feedback, Goal, Motion};
     let mut rows = include_str!("motion.txt").lines();

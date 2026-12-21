@@ -5,7 +5,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock
 
-from robot.dashboard.motor import RUST, Motor, Sample, settings
+from robot.dashboard.motor import Motor, settings
+from robot.rust_report import Sample
 
 IDLE = (
     Path(__file__).resolve().parents[2] / "firmware/rust/tests/rust1.txt"
@@ -36,7 +37,7 @@ class RustMotorTest(unittest.TestCase):
     def setUp(self):
         self.motor = Motor()
         self.motor.token = "bench"
-        self.motor.port = Mock(rust_bench=True)
+        self.motor.port = Mock()
         self.motor.port.write.side_effect = len
         self.motor.last_request = self.motor.received = time.monotonic()
         self.motor.seq = 0
@@ -89,7 +90,7 @@ class RustMotorTest(unittest.TestCase):
         port = m.port
         port.read_until.side_effect = [IDLE[:17], IDLE[17:], DRIVE, OSError("detached")]
         m._reader(port)
-        self.assertEqual([s.version for s in m.samples], [RUST, RUST])
+        self.assertEqual([s.state for s in m.samples], ["idle", "drive"])
         self.assertTrue(m.samples[0].gate_off)
         s = m.samples[-1]
         self.assertFalse(s.gate_off)
@@ -101,6 +102,11 @@ class RustMotorTest(unittest.TestCase):
             [b"READ\n"] * 3 + [b"STOP\n"],
         )
 
+    def test_current_gain_wire_limits(self):
+        for cp, ci in [(10, 0), (100000, 10000)]:
+            packet = settings(dict(RUN, cp=cp, ci=ci))
+            self.assertEqual(packet.split()[6:8], [str(cp), str(ci)])
+
     def test_invalid_settings_and_inconsistent_gate_or_fault(self):
         for key, value in [
             ("observer", 20),
@@ -109,7 +115,7 @@ class RustMotorTest(unittest.TestCase):
             ("response", 124),
         ]:
             with self.assertRaises(ValueError):
-                settings(RUN | {key: value}, RUST)
+                settings(RUN | {key: value})
         for line in [
             IDLE[:-5],
             IDLE.replace(b" 1 0\n", b" 0 0\n"),

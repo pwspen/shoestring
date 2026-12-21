@@ -101,7 +101,7 @@ TOOLS = {
     ),
     "/motor": Tool(
         "Motor control",
-        "Tune SimpleFOC and run supervised current, velocity and position tests.",
+        "Run supervised current, velocity and position tests on the Rust XDrive.",
         "angle",
         lambda: motor_page("motor.html"),
     ),
@@ -187,7 +187,6 @@ class Page:
                     "/motor-settings.js",
                     "/motor-chart.js",
                     "/motor-history.js",
-                    "/motor-trace.js",
                 ):
                     self._send((HERE / url.path[1:]).read_bytes(), TYPES[".js"])
                 elif url.path == "/uPlot.min.css":

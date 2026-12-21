@@ -146,8 +146,8 @@ impl Prepared {
         motor.gain()?;
         let Dq { d, q } = cfg.volts;
         if !(0.05..=7.).contains(&cfg.peak)
-            || !(0.1..=0.8).contains(&cfg.kp)
-            || !(0.0..=1500.).contains(&cfg.ki)
+            || !(0.01..=100.).contains(&cfg.kp)
+            || !(0.0..=10_000.).contains(&cfg.ki)
             || ![d, q].iter().all(|x| (0.1..=5.56).contains(x))
             || !cfg.electrical_offset.is_finite()
         {

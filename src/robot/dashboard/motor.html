@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="/motor-chart.css">
 <style>
 #guide small{display:block;margin:8px 0}
-#p-preview[data-limited=true],#scaled{color:#984900}
+#scaled{color:#984900}
 .info{padding-top:16px;border-top:1px solid var(--edge);margin-top:16px;flex-wrap:wrap;color:var(--muted);font-size:13px}
 label,summary{font-size:13px;font-weight:600}
 details{margin:18px 0;border-block:1px solid var(--edge);padding:13px 0}summary{font-size:14px}
@@ -72,18 +72,6 @@ kbd{font:600 11px system-ui;border:1px solid #fffa;border-bottom-width:2px;paddi
 #notice{margin-top:14px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
 #notice.error,#peak-baseline{color:#b32832}
 #warning{margin-top:12px;padding:9px 12px;border-radius:8px;color:#834406;background:#fff2d9;font-size:13px}
-#capture{padding:14px;margin:10px 0;background:#f4f8fa;border:1px solid var(--edge);border-radius:12px}
-#capture summary{color:var(--green)}
-#capture .row{flex-wrap:wrap;gap:5px;margin:10px 0}
-#capture-stats{margin:12px 0}
-#capture-stats strong{font-size:clamp(16px,2vw,22px);letter-spacing:-.025em}
-#capture-stats div+div{padding-left:10px}
-#capture-plot{min-height:170px;overflow:hidden}
-#capture-point{font-size:13px;font-variant-numeric:tabular-nums;margin:4px 0 8px}
-#capture-point span{display:inline-block;margin-right:14px;font-weight:650}
-#capture-limits{display:block}
-#capture-summary{color:#253e52;font-size:13px}
-#capture-view{max-width:100%}
 #snapshot{margin:16px 0;padding:14px 16px;background:#fff6f5;border:1px solid #f3ceca;border-radius:12px}
 #snapshot summary,#q-error{color:#a52a31}
 #snapshot dl{display:grid;grid-template-columns:repeat(3,1fr);gap:10px 14px;margin:12px 0}
@@ -190,7 +178,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <main>
 <header>
 <a href="/" aria-label="Robot arm tools" title="Robot arm tools"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></a>
-<h1>Motor control</h1><p>GIM8108-8 &nbsp; / &nbsp; XDrive Mini &nbsp; / &nbsp; SimpleFOC</p>
+<h1>Motor control</h1><p>GIM8108-8 &nbsp; / &nbsp; XDrive Mini &nbsp; / &nbsp; Rust</p>
 <span id="state" role="status">Disconnected</span>
 <button class="primary" id="connect">Connect server USB</button>
 </header>
@@ -222,7 +210,6 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div><dt>PI saturation</dt><dd id="trip-clipped"></dd></div>
 <div><dt>Gate check</dt><dd id="trip-gate"></dd></div>
 </dl>
-<small id="trip-window" hidden></small>
 <small id="trip-axis"></small>
 <small id="trip-rule"></small>
 <small>Use the cutoff and inspect before resetting.</small>
@@ -232,31 +219,6 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div><span>Speed · rpm</span><strong id="speed">—</strong></div>
 <div><span>q current · mA</span><strong id="amps">—</strong></div>
 </div>
-<details id="capture" hidden>
-<summary id="capture-title">20 kHz capture</summary>
-<div id="capture-body">
-<div class="row"><small id="capture-origin"></small><a id="capture-file" download>Download CSV</a></div>
-<div class="numbers" id="capture-stats">
-<div><span>Stop time</span><strong id="capture-time"></strong></div>
-<div><span>Quiet streak</span><strong id="capture-quiet"></strong></div>
-<div><span>Peak tracking</span><strong id="capture-track"></strong></div>
-</div>
-<p id="capture-summary"></p>
-<div class="row"><select id="capture-view" aria-label="Capture signals">
-<option value="sum">Combined current · mA</option>
-<option value="axes">Axis currents · mA</option>
-<option value="errors">Tracking errors · mA</option>
-<option value="volts">PI output · mV</option>
-<option value="shunts">Raw shunts · ADC counts</option>
-<option value="counts">Timers · cycles</option>
-<option value="speed">Filtered speed · rpm</option>
-</select><small id="capture-reference"></small></div>
-<div id="capture-plot"></div>
-<input type="range" id="capture-index" min="0" step="1" aria-label="Inspect control cycle">
-<div id="capture-point"></div>
-<small id="capture-limits"></small>
-</div>
-</details>
 <!-- plots -->
 <div class="row info"><span class="duplicate">Bus <strong id="volts">—</strong></span><span>Rotor <strong id="rotor">—</strong></span><span class="duplicate">d current <strong id="direct">—</strong></span><span>Peak loop <strong id="work">—</strong></span></div>
 <p id="disturbance" hidden></p>
@@ -266,62 +228,46 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <h2>Protections</h2>
 <p>Edit limits while idle. The controller does not measure winding temperature.</p>
 <details id="guide"><summary>Command settings and limits</summary>
-<small id="motion-help"></small><small id="p-preview"></small>
+<small id="motion-help"></small>
 <small id="reference">100% = 7 A q · Motor rating and controller ceiling</small>
 <small id="budget">Connect to read the voltage range.</small>
 <small>24 V, 350 W supply · about 14.6 A DC at rated power. Motor current can exceed supply current. 100% denotes the command ceiling. Continuous operation depends on load and cooling.</small>
-<small data-v3 id="legacy-tracking">Tracking trips after 10 ms outside either tolerance. During stop, q and d tolerances are capped at 160 and 180 mA. A q tolerance at or above the requested current can hide a missing response.</small>
-<small data-v5 hidden>Warning thresholds only. Each axis warns after 10 ms continuously outside tolerance. Separate stops for low response, excess q, high d and residual current are listed under Protections.</small>
-<small>The q current command normally changes by up to 4 A/s. Stop ramps q toward zero at 400 A/s. <span data-rust hidden>Above the velocity ramp or position speed limit, Rust can also reduce accelerating current toward zero at 400 A/s.</span></small>
-<small id="p-range">Connect to check the velocity P range.</small>
+<small>Warning thresholds only. Each axis warns after 10 ms continuously outside tolerance. Separate stops for low response, excess q, high d and residual current are listed under Protections.</small>
+<small>The q current command normally changes by up to 4 A/s. Stop ramps q toward zero at 400 A/s. <span>Above the velocity ramp or position speed limit, Rust can also reduce accelerating current toward zero at 400 A/s.</span></small>
 </details>
 
 <details><summary><span>Stops</span>Current and voltage</summary>
 <dl>
-<div data-legacy><dt>TRACK_Q · TRACK_D · TRACK_DQ</dt><dd><span id="tracking-rule">Absolute q error above 160 mA or absolute d current above 180 mA</span> for 200 consecutive cycles (10 ms), including during stopping. Both must be within tolerance to reset the timer. Stop inherits the count and caps tolerances at 160 mA q and 180 mA d.</dd></div>
-<div data-v7 hidden><dt>I2T</dt><dd>Excess measured d² + q² above sustained current squared reached 1 A²s. This estimate survives runs, recovers only at idle and resets at power loss. Inspect and let the motor cool before resetting.</dd></div>
-<div data-v5 hidden><dt>Q_RESPONSE</dt><dd>With at least 250 mA requested in one direction for 10 ms, mean q in that direction is below 25% of mean demand. Evaluated in consecutive 10 ms blocks.</dd></div>
-<div data-v5 hidden><dt>Q_EXCESS</dt><dd>Measured q exceeds the request in its direction by more than 250 mA or exceeds 250 mA in the opposite direction for 10 ms continuously. At zero demand either direction counts.</dd></div>
-<div data-v5 hidden><dt>TRACK_D</dt><dd>Absolute filtered d current exceeds 250 mA continuously for 10 ms, regardless of q error.</dd></div>
-<div><dt>SETPOINT · Q_REQUEST</dt><dd>The motion loop or current loop requests more than the selected current limit (50–7,000 mA).</dd></div>
-<div><dt>PHASE_A · PHASE_B · PHASE_C</dt><dd>Any phase reaches the current setting plus 450 mA, capped at 7 A.</dd></div>
-<div><dt>CURRENT_D · CURRENT_Q</dt><dd>Either filtered axis reaches the current setting plus 250 mA, capped at 7 A.</dd></div>
-<div><dt>RAW_VECTOR · FILTERED_VECTOR</dt><dd>Raw or filtered current magnitude reaches 7 A.</dd></div>
-<div><dt>VOLTAGE_D · VOLTAGE_Q</dt><dd><span id="voltage-rule">Either axis exceeds its effective voltage limit.</span></dd></div>
-<div><dt>BUS_LOW · BUS_HIGH</dt><dd>Bus reading outside 1,372–1,698 ADC counts (about 21–26 V).</dd></div>
-<div data-v5 hidden><dt>DECAY</dt><dd>Gates turn off within 30 ms of Stop. At the deadline, a nonzero q request at any point in the final 2 ms or RMS current magnitude of at least 150 mA over those 2 ms latches a fault. The deadline includes the 400 A/s ramp.</dd></div>
-<div data-legacy><dt>DECAY</dt><dd>Within 30 ms of Stop, the q request must reach zero and |d| + |q| must stay below 150 mA for 40 consecutive cycles (2 ms). Reaching 150 mA resets the streak. The deadline includes the 400 A/s ramp to zero.</dd></div>
+<div><dt>BUS</dt><dd>ADC bus count outside 1,372–1,698, or supply outside 23–25 V at start.</dd></div>
+<div><dt>PHASE · AXIS · VECTOR</dt><dd>A phase reached peak plus 450 mA, a filtered axis reached peak plus 250 mA, or current magnitude reached 7 A. All limits are capped at 7 A.</dd></div>
+<div><dt>VOLTAGE · PWM</dt><dd>Voltage command, duty cycle or timer setup failed validation.</dd></div>
+<div><dt>I2T</dt><dd>Excess measured d² + q² above sustained current squared reached 1 A²s. This estimate survives runs, recovers only at idle and resets at power loss. Inspect and let the motor cool before resetting.</dd></div>
+<div><dt>Q_RESPONSE</dt><dd>With at least 250 mA requested in one direction for 10 ms, mean q in that direction is below 25% of mean demand. Evaluated in consecutive 10 ms blocks.</dd></div>
+<div><dt>Q_EXCESS</dt><dd>Measured q exceeds the request in its direction by more than 250 mA or exceeds 250 mA in the opposite direction for 10 ms continuously. At zero demand either direction counts.</dd></div>
+<div><dt>TRACK_D</dt><dd>Absolute filtered d current exceeds 250 mA continuously for 10 ms, regardless of q error.</dd></div>
+<div><dt>Q_REQUEST</dt><dd>The motion loop or current loop requests more than the selected current limit (50–7,000 mA).</dd></div>
+<div><dt>DECAY</dt><dd>Gates turn off within 30 ms of Stop. At the deadline, a nonzero q request at any point in the final 2 ms or RMS current magnitude of at least 150 mA over those 2 ms latches a fault. The deadline includes the 400 A/s ramp.</dd></div>
 </dl></details>
 <details><summary><span>Stops</span>Motion and encoder</summary>
 <dl>
-<div><dt>RAW_SPEED</dt><dd>Rotor travel reaches 142 counts in 1 ms (about 65 output rpm).</dd></div>
-<div><dt>FILTERED_SPEED</dt><dd>Filtered output speed exceeds 63 rpm in either direction.</dd></div>
-<div><dt>TORQUE_SPEED</dt><dd>In torque mode, speed exceeds the selected limit (0.1–60 rpm).</dd></div>
+<div><dt>SPEED</dt><dd>Motion exceeded the raw or filtered speed guard, or the torque-mode speed limit.</dd></div>
 <div><dt>POSITION_TRAVEL</dt><dd>In position mode, displacement from the start <span id="position-rule">reaches the selected travel stop.</span></dd></div>
-<div data-rust hidden><dt>ENCODER_PINS</dt><dd>SPI pin checks failed before sampling. Remove USB and 24 V before checking J4, encoder power and the clock pull-up.</dd></div>
-<div data-rust hidden><dt>ENCODER_START</dt><dd>The MT6701 did not provide 20 consecutive valid frames within 100 ms. Check J4 wiring, encoder supply and magnet alignment with power removed.</dd></div>
-<div data-rust hidden><dt>ENCODER</dt><dd>Invalid MT6701 frame, magnetic status error or a jump over 12 rotor counts during motion. Check J4 and magnet alignment with power removed.</dd></div>
-<div data-servo><dt>FEEDBACK_LOST</dt><dd>Two consecutive unusable encoder samples while driving or stopping. One bad sample holds the last valid angle.</dd></div>
-<div><dt>ANGLE_RANGE</dt><dd>Encoder angle outside 0–16,383 counts.</dd></div>
-<div><dt>SPI_TIMEOUT · SPI_ERROR · CLOCK_ERROR</dt><dd>Encoder transfer reaches its 24 µs deadline, or the SPI peripheral or clock fails.</dd></div>
-<div><dt>SPI_IDLE · BUS_CONFLICT</dt><dd>Unexpected pin levels before, during or after an encoder transfer.</dd></div>
+<div><dt>ENCODER_PINS</dt><dd>SPI pin checks failed before sampling. Remove USB and 24 V before checking J4, encoder power and the clock pull-up.</dd></div>
+<div><dt>ENCODER_START</dt><dd>The MT6701 did not provide 20 consecutive valid frames within 100 ms. Check J4 wiring, encoder supply and magnet alignment with power removed.</dd></div>
+<div><dt>ENCODER</dt><dd>Invalid MT6701 frame, magnetic status error or a jump over 12 rotor counts during motion. Check J4 and magnet alignment with power removed.</dd></div>
+<div><dt>SPI_ERROR</dt><dd>Encoder transfer reaches its 24 µs deadline, or the SPI peripheral or clock fails.</dd></div>
 </dl></details>
 <details id="advisories"><summary><span>Warnings</span>Feedback, motion and current</summary>
 <dl>
-<div data-servo><dt>Bad encoder frame</dt><dd>All bits high or CRC mismatch. A zero angle with valid CRC is allowed.</dd></div>
-<div data-servo><dt>Magnetic field or tracking error</dt><dd>Strong, weak or invalid field, or loss of magnetic tracking.</dd></div>
-<div data-servo><dt>Encoder jump</dt><dd>While driving or stopping, the angle changes by more than 12 counts in 50 µs, or 24 counts after one discarded sample.</dd></div>
-<div><dt>Movement during setup</dt><dd>Start or check refused if the shaft is not ready. Movement above 16 counts during the check warns, and during offset calibration cancels the start.</dd></div>
-<div data-servo><dt>Reverse motion</dt><dd>In velocity mode, net travel opposite the requested direction exceeds 91 rotor counts.</dd></div>
-<div data-servo><dt>No forward progress</dt><dd>Fewer than 4 net rotor counts toward a nonzero velocity command in 500 ms.</dd></div>
-<div data-v3><dt>Voltage saturated</dt><dd>A current controller reached its effective voltage limit at least once in this run. Inspect voltage and current tracking together.</dd></div>
-<div data-v5 hidden><dt>TRACK_Q</dt><dd>Absolute q error above the selected tolerance for 10 ms continuously. The timer is independent of d.</dd></div>
-<div data-v5 hidden><dt>d outside tolerance</dt><dd>Absolute d above the selected warning threshold for 10 ms continuously. Both warning thresholds stay unchanged during Stop.</dd></div>
-<div data-v5 hidden><dt>Late settling</dt><dd>Stop reached 30 ms without 2 ms of zero demand and |d| + |q| below 150 mA on every cycle. Demand was zero and RMS current magnitude was below 150 mA over the final 2 ms. Gates disabled.</dd></div>
+<div data-bit="3"><dt>Movement during setup</dt><dd>Start or check refused if the shaft is not ready. Movement above 16 counts during the check warns, and during offset calibration cancels the start.</dd></div>
+<div data-bit="6"><dt>Voltage saturated</dt><dd>A current controller reached its effective voltage limit at least once in this run. Inspect voltage and current tracking together.</dd></div>
+<div data-bit="7"><dt>TRACK_Q</dt><dd>Absolute q error above the selected tolerance for 10 ms continuously. The timer is independent of d.</dd></div>
+<div data-bit="8"><dt>d outside tolerance</dt><dd>Absolute d above the selected warning threshold for 10 ms continuously. Both warning thresholds stay unchanged during Stop.</dd></div>
+<div data-bit="9"><dt>Late settling</dt><dd>Stop reached 30 ms without 2 ms of zero demand and |d| + |q| below 150 mA on every cycle. Demand was zero and RMS current magnitude was below 150 mA over the final 2 ms. Gates disabled.</dd></div>
 </dl></details>
 <details id="preflight"><summary><span>Start checks</span>Before motion</summary>
 <dl>
-<div data-rust hidden><dt>Rust bench</dt><dd>Keep J4 pin 5 disconnected. Check exercises PWM with the driver disabled. Hold to run enables the driver and starts calibration. Verify the phase wiring and cutoff before running.</dd></div>
+<div><dt>Rust bench</dt><dd>Keep J4 pin 5 disconnected. Check exercises PWM with the driver disabled. Hold to run enables the driver and starts calibration. Verify the phase wiring and cutoff before running.</dd></div>
 <div><dt>Bench setup</dt><dd>Manually verify each phase below 8.5 V relative to DC negative. The page checks for a 23–25 V bus.</dd></div>
 <div><dt>Readiness</dt><dd>Valid encoder within 16 counts of its starting angle for 1 s. Offset calibration needs a usable final sample.</dd></div>
 <div><dt>Command range</dt><dd>Torque within the q limit, velocity within ±60 output rpm, position <span id="position-command">inside the travel stop.</span> The server and firmware validate all settings, including controller settings.</dd></div>
@@ -329,40 +275,26 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 </dl></details>
 <details><summary><span>Stops</span>Driver and calibration</summary>
 <dl>
-<div><dt>UNCHECKED · NO_HIGH</dt><dd>Run without a passed check, or the check missed the expected high PWM state.</dd></div>
-<div><dt>GAIN · GAIN_UNVERIFIED</dt><dd>Driver register transfer or verification failed, including both 80× gain readbacks.</dd></div>
-<div><dt>OFFSET_RANGE</dt><dd>After 20 ms settling, either shunt sample falls outside 1,792–2,304 ADC counts.</dd></div>
-<div><dt>OFFSET_B · OFFSET_C</dt><dd>Mean over 2,048 samples outside 1,967–2,031 counts for B or 1,929–1,993 for C.</dd></div>
-<div><dt>NOISE_B · NOISE_C</dt><dd>Peak-to-peak spread exceeds 36 counts on either shunt during calibration.</dd></div>
+<div><dt>OFFSET · NOISE</dt><dd>Calibration failed the shunt range, mean or 36-count peak-to-peak noise check.</dd></div>
+<div><dt>UNCHECKED · NO_HIGH</dt><dd>Run requires a passed check. The check must observe the expected high PWM state.</dd></div>
+<div><dt>GAIN</dt><dd>Driver register transfer or verification failed, including both 80× gain readbacks.</dd></div>
 <div><dt>DRIVER</dt><dd>The DRV8301 asserts its fault pin. Its hardware overcurrent latch uses a 60 mV MOSFET threshold, which varies in amps with temperature.</dd></div>
-<div><dt>GATE_STATE · PHASE_PINS · PIN</dt><dd>Unexpected driver enable state, active phase inputs while disabled, or failure to confirm shutdown.</dd></div>
+<div><dt>GATE_STATE</dt><dd>Unexpected driver enable state, active phase inputs while disabled, or failure to confirm shutdown.</dd></div>
 </dl></details>
 <details><summary><span>Stops</span>Hold signal and USB</summary>
 <dl>
 <div><dt>Dashboard stop request</dt><dd>Release, lost focus, hidden page or disconnect. The server requests Stop after 160 ms without a fresh hold or sooner for stale feedback (over 80 ms behind, 90 ms since receipt or 100 ms estimated age).</dd></div>
 <div><dt>Session loss</dt><dd>Server closes on telemetry gaps above 200 ms, silence for 250 ms or no browser activity for 2 s. Browser disconnects after 350 ms without command acknowledgement or 1 s without telemetry.</dd></div>
 <div><dt>TIMEOUT · USB</dt><dd>No renewed hold for 200 ms during calibration or drive, or USB DTR lost during an operation.</dd></div>
-<div><dt>START_STALE · KEEP_STALE</dt><dd>The start, check or hold timestamp is more than 120 ms old.</dd></div>
-<div><dt>KEEP_RUN · KEEP_ORDER</dt><dd>Hold belongs to a different run or its timestamp did not advance.</dd></div>
-<div><dt>COMMAND · BUSY</dt><dd>Malformed or out-of-range command during an operation, or a second start or check while busy.</dd></div>
+<div><dt>COMMAND</dt><dd>Malformed or out-of-range command during an operation, or a second start or check while busy.</dd></div>
 </dl></details>
 <details><summary><span>Stops</span>PWM and loop timing</summary>
 <dl>
-<div><dt>CLOCK · PINS · START</dt><dd>Boot checks failed for the 168 MHz system clock, pin setup or carrier timer startup.</dd></div>
-<div><dt>TIMER_OUTPUTS · TIMER_DEADTIME · TIMER_PERIOD · TIMER_MODE</dt><dd>Timer output configuration, 0.5 µs dead time, 20 kHz period or PWM mode changed.</dd></div>
-<div><dt>PWM_MISSING · SWING_A · SWING_B · SWING_C</dt><dd>Missing PWM update or a phase command reaches <span id="swing-rule">the sampling window boundary.</span></dd></div>
-<div><dt>PWM_A · PWM_B · PWM_C</dt><dd>Phase compare value outside 1,320–2,880 timer counts.</dd></div>
-<div><dt>ADC_PHASE · ADC_PERIOD · APERTURE</dt><dd>Sampling interrupt outside the down-slope window (up to 12 µs after trigger), period outside 47–53 µs or incorrect phase pin levels during sampling.</dd></div>
-<div><dt>ADC_INCOMPLETE · ADC_OVERRUN · ADC_OVERLAP</dt><dd>Missing conversion, ADC overrun or a new conversion finishing during the current interrupt.</dd></div>
+<div><dt>APERTURE</dt><dd>Sampling interrupt outside the down-slope window (up to 12 µs after trigger), period outside 47–53 µs or incorrect phase pin levels during sampling.</dd></div>
 <div><dt>LATE · DEADLINE</dt><dd>Calculation exceeds 43 µs or total work reaches 46 µs in a 50 µs cycle.</dd></div>
-<div data-rust hidden><dt>CONFIG</dt><dd>Controller setup failed. Check J4, power and timer setup with the motor phases isolated.</dd></div>
-<div data-rust hidden><dt>WATCHDOG</dt><dd>The independent watchdog reset the board. Inspect power and timing before resetting.</dd></div>
-<div data-rust hidden><dt>OFFSET · NOISE</dt><dd>Calibration failed the shunt range, mean or 36-count peak-to-peak noise check.</dd></div>
-<div data-rust hidden><dt>BUS</dt><dd>ADC bus count outside 1,372–1,698, or supply outside 23–25 V at start.</dd></div>
-<div data-rust hidden><dt>PHASE · AXIS · VECTOR</dt><dd>A phase reached peak plus 450 mA, a filtered axis reached peak plus 250 mA, or current magnitude reached 7 A. All limits are capped at 7 A.</dd></div>
-<div data-rust hidden><dt>VOLTAGE · PWM</dt><dd>Voltage command, duty cycle or timer setup failed validation.</dd></div>
-<div data-rust hidden><dt>SPEED</dt><dd>Motion exceeded the raw or filtered speed guard, or the torque-mode speed limit.</dd></div>
-<div data-rust hidden><dt>STALE</dt><dd>The previous 1 kHz motion update was still outstanding at the next window.</dd></div>
+<div><dt>CONFIG</dt><dd>Controller setup failed. Check J4, power and timer setup with the motor phases isolated.</dd></div>
+<div><dt>WATCHDOG</dt><dd>The independent watchdog reset the board. Inspect power and timing before resetting.</dd></div>
+<div><dt>STALE</dt><dd>The previous 1 kHz motion update was still outstanding at the next window.</dd></div>
 <div><dt>Hardware watchdog</dt><dd>Independent watchdog resets the controller if the control interrupt stops feeding it. Reboot leaves the drive disabled.</dd></div>
 </dl></details>
 </div>
@@ -370,7 +302,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 </div>
 <aside class="card" aria-labelledby="command-title">
 <div class="tuning">
-<div class="row command-heading"><h2 id="command-title">Motion command</h2><small id="firmware"></small></div>
+<div class="row command-heading"><h2 id="command-title">Motion command</h2><small id="firmware">20 kHz / 1 kHz</small></div>
 <fieldset id="config">
 <div class="setpoints">
 <div class="modes"><button data-mode="0" aria-pressed="false">Torque</button><button data-mode="1" aria-pressed="true">Velocity</button><button data-mode="2" aria-pressed="false">Position</button></div>
@@ -397,12 +329,12 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div class="control"><label for="mv" id="q-label">q voltage · V</label>
 <div class="rail"><input type="range" id="mv-pct" aria-label="q voltage limit in percent" min="0" max="100" step="any" disabled></div>
 <input id="mv" type="number" required min=".1" max="5.56" step=".001" value="0.48"></div>
-<div class="control" data-v3><label for="md">d voltage · V</label>
+<div class="control"><label for="md">d voltage · V</label>
 <div class="rail"><input type="range" id="md-pct" aria-label="d voltage limit in percent" min="0" max="100" step="any" disabled></div>
 <input id="md" type="number" required min=".1" max="5.56" step=".001" value="0.48"></div>
 </div>
-<div class="thresholds" data-v3>
-<h3 id="threshold-label">Tolerance · mA</h3>
+<div class="thresholds">
+<h3 id="threshold-label">Warnings · mA</h3>
 <label>q<input aria-label="q tolerance in mA" id="qe" type="number" required min="1" max="250" value="160"></label>
 <label>d<input aria-label="d tolerance in mA" id="de" type="number" required min="1" max="250" value="180"></label>
 </div>
@@ -411,23 +343,19 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <label>Baseline<input id="sustain" required type="number" min="1" max="200" value="100"></label>
 </div>
 <small id="sustain-help">Baseline for excess I²t. No winding temperature sensor.
-<span data-rust hidden>A stationary motor can draw peak current and move suddenly. Release Run before clearing an obstruction.</span>
-<span data-servo>SERVO7 also uses this value as the blocked-motion ceiling.</span>
+<span>A stationary motor can draw peak current and move suddenly. Release Run before clearing an obstruction.</span>
 <strong id="peak-baseline" role="status" hidden>Baseline equals peak. Steady current at peak alone adds no excess I²t.</strong>
 </small>
 <div id="gains">
 <h3 id="gain-title">Mechanical LADRC · current PI</h3>
 <div class="gain-grid">
-<label>Current P<input id="cp" type="number" required min=".1" max=".8" step=".01" value="0.55"></label>
-<label>Current I<input id="ci" type="number" required min="0" max="1500" value="1150"></label>
-<label hidden>Position P<input id="pp" type="number" required min="1" max="15" value="8"></label>
-<label hidden>Velocity P<input id="vp" type="number" required min=".01" max="10" step=".001" value="0.16"></label>
-<label hidden>Velocity I<input id="vi" type="number" required min="0" max="2" step=".001" value="0.5"></label>
-<label hidden>Velocity D<input id="vd" type="number" required min="0" max=".0002" step=".000001" value="0"></label>
-<label>Observer · Hz<input id="observer" type="number" required min="2" max="50" value="10"></label>
+<label>Current P<input id="cp" type="number" required min=".01" max="100" step=".01" value="0.55"></label>
+<label>Current I<input id="ci" type="number" required min="0" max="10000" value="1150"></label>
+<label>Observer · Hz<input id="observer" type="number" readonly min="10" max="10" value="10"></label>
 <label>Response · ms<input id="response" type="number" required min="100" max="2000" value="500"></label>
 <label style="grid-column:span 2">Accel. per amp · rad/s²/A<input id="b0" type="number" min="0.1" max="1000" step="0.01" placeholder="Enter estimate" autocomplete="off"></label>
 </div>
+<small>High current gains can cause oscillation. Check uses fixed gains with the driver off.</small>
 <small id="ladrc-help"></small>
 </div>
 </fieldset>

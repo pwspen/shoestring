@@ -113,7 +113,8 @@ stay asserted. Timestamps are wrapping unsigned 20 kHz device ticks.
   uses the dashboard integer settings in that order. Modes 0, 1 and 2
   command q mA, output milli-rpm and relative millidegrees. Voltage is mV,
   current is mA, acceleration is milli-rpm/s and response is ms. Current P
-  is scaled by 1,000. Gain is output rad/s²/A times 100 and must be positive
+  is 0.01–100, encoded as 10–100,000. Current I is 0–10,000, unscaled.
+  Gain is output rad/s²/A times 100 and must be positive
   for motion and zero for torque. Observer must be 10. Zero duration still
   requires a live lease.
 - `KEEP tick run` must advance the timestamp for that run. Starts and
@@ -166,8 +167,8 @@ An independent double-precision reference checks the FOC rotation for
 every 14-bit rotor count at four electrical offsets. The test reconstructs
 both axes from filtered currents with a known phase input.
 
-The current fixture comes from SERVO7 Controller::run with the bundled
-host stubs and SimpleFOC 2.4.0. Each 16-row group starts with a fresh
+The current fixture comes from SERVO7 Controller::run with
+SimpleFOC 2.4.0. Each 16-row group starts with a fresh
 3 A limit, B/C zeros 2000 and 1961. Columns give equal d/q limit in mV,
 rotor count, B, C, bus, request in mA, filtered d/q in mA, command d/q
 in mV and A/B/C timer counts. Allow one unit of rounding per result.
@@ -177,7 +178,7 @@ It records mode, elapsed ms, request A, estimated rad/s, disturbance
 rad/s² and the archived blocked state. The test checks observer estimates
 for the full 180 ms. Where SERVO7 cut compensation or reset the ramp,
 check the continuous ramp and full compensation separately. Rust leaves
-constraint bit 2 clear. Old recordings can still show Blocked hold.
+constraint bit 2 clear.
 
 Plant tests use a one-tick voltage delay, quantized encoder and noisy
 two-shunt ADC. The provisional motor uses 1 Nm/A at the output and

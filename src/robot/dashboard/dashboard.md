@@ -75,10 +75,13 @@ the dashboard. Restarting the control loop clears them.
 
 **Hand demo** loops every five seconds. It makes a fist, opens, draws
 the fingers together, splays them, then wiggles the thumb twice and the
-opposing pair twice. The pair shares one curl drive. The demo replaces
-hand bounces while the arm and wrist keep their existing controls.
-Toggle it off to keep the current trims. Using any hand slider, key or
-Bounce button also ends the demo. **0** stops it and clears all trims.
+opposing pair twice. The pair shares one curl drive. During the first clench
+the wrist eases into a tall oval, tracing one lap per loop. It reaches ±80°
+up and down and ±30° sideways, with less travel on diagonals.
+The demo replaces finger and wrist bounces. Forearm roll and the rest of
+the arm stay under your control. Toggle it off to keep the current trims.
+Using any finger or wrist slider, key or Bounce button also ends the demo.
+**0** stops it and clears all trims.
 
 Snapshots carry joint readings, degree ranges in `ranges` and offsets in
 `manual`, plus active joint names in `bouncing`. The page posts held keys,

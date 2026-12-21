@@ -1,9 +1,16 @@
-"""Five-second hand choreography in the simulated arm's command space."""
+"""Five-second finger and wrist choreography in the simulated arm's command space."""
 
 import math
 
-JOINTS = ("thumb", "pair", "splay")
+FINGERS = ("thumb", "pair", "splay")
+WRIST = ("wrist_flex", "wrist_deviation")
+JOINTS = FINGERS + WRIST
 PERIOD = 5.0
+CLENCH_END = 0.75
+
+
+def ease(fraction: float) -> float:
+    return (1 - math.cos(math.pi * fraction)) / 2
 
 
 class HandDemo:
@@ -14,7 +21,10 @@ class HandDemo:
         ranges: dict[str, tuple[float, float]],
     ):
         self.start = now
-        self.initial = tuple(command[name + ".pos"] for name in JOINTS)
+        self.initial = tuple(command[name + ".pos"] for name in FINGERS)
+        self.wrist = [
+            (name + ".pos", command[name + ".pos"], ranges[name][1]) for name in WRIST
+        ]
         thumb_closed, thumb_open = ranges["thumb"]
         pair_closed, pair_open = ranges["pair"]
         together, spread = ranges["splay"]
@@ -23,7 +33,7 @@ class HandDemo:
         # Spread before curling inward. Open fully before drawing the pair together.
         self.frames = [
             (0.35, (0, 0, spread), "Clench"),
-            (0.75, fist, "Clench"),
+            (CLENCH_END, fist, "Clench"),
             (1.05, fist, "Fist"),
             (1.75, wide, "Unclench"),
             (2.05, (thumb_open, pair_open, together), "Fingers together"),
@@ -42,13 +52,22 @@ class HandDemo:
         """Ease between poses, entering the first cycle from the current hand."""
         elapsed = now - self.start
         phase = elapsed % PERIOD
+        # Join the oval during the first clench. The arm's normal trim pass
+        # scales both angles together where diagonal travel is shorter.
+        angle = math.tau * phase / PERIOD
+        blend = ease(min(1.0, elapsed / CLENCH_END))
+        for (key, initial, limit), factor in zip(
+            self.wrist, (math.sin(angle), math.cos(angle)), strict=True
+        ):
+            target[key] = initial + (limit * factor - initial) * blend
+
         start = 0.0
         pose = self.initial if elapsed < PERIOD else self.frames[-1][1]
         for end, next_pose, label in self.frames:
             if phase <= end:
                 fraction = (phase - start) / (end - start)
-                weight = (1 - math.cos(math.pi * fraction)) / 2
-                for name, a, b in zip(JOINTS, pose, next_pose, strict=True):
+                weight = ease(fraction)
+                for name, a, b in zip(FINGERS, pose, next_pose, strict=True):
                     target[name + ".pos"] = a + (b - a) * weight
                 return label
             start, pose = end, next_pose

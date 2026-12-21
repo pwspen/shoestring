@@ -54,7 +54,11 @@ def load():
     if isinstance(data, dict) and isinstance(data.get("modes"), dict):
         gravity = data["modes"].get("gravity")
         if isinstance(gravity, dict):
-            gravity.setdefault("dwell", schema["defaults"]["modes"]["gravity"]["dwell"])
+            # Old dwell excluded travel time and cannot be used as a period.
+            gravity.pop("dwell", None)
+            gravity.setdefault(
+                "period", schema["defaults"]["modes"]["gravity"]["period"]
+            )
     review = []
     motor_schema.validate_preferences(data, schema, review)
     if review:

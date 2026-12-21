@@ -609,7 +609,11 @@ const INDEXED: &str =
     "RUN RUST1 50001 5 0 200 15000 480 0 550 1150 480 160 180 110000 5968 500 10 14500 100";
 
 fn indexed_controller() -> (Bench, Motion) {
-    let mut b = drive(INDEXED);
+    indexed_with(INDEXED)
+}
+
+fn indexed_with(run: &str) -> (Bench, Motion) {
+    let mut b = drive(run);
     loop {
         let u = b
             .step(b.report.tick + 1, SAMPLE, None, 0.)
@@ -625,46 +629,54 @@ fn indexed_controller() -> (Bench, Motion) {
 fn indexed_ladrc_repeats_in_both_directions_with_gravity() {
     use std::f32::consts::TAU;
     use xdrive_control::motion::{Feedback, Target};
-    for sign in [1., -1.] {
-        let (_, mut m) = indexed_controller();
-        let mut position = 0_f32;
-        let mut speed = 0_f32;
-        let mut counts = 0;
-        let mut current = 0_f32;
-        for step in 1..=12 {
-            let goal = sign * step as f32 * TAU / 4.;
-            let phase = (goal + TAU / 2.).rem_euclid(TAU) - TAU / 2.;
-            let target = Target {
-                angle: phase,
-                ..Default::default()
-            };
-            m.set_target(target).unwrap();
-            for k in 0..3000 {
-                if k % 40 == 0 {
-                    m.set_target(target).unwrap();
+    for (run, period_ms, peak) in [
+        (INDEXED, 3000, 0.2),
+        (
+            "RUN RUST1 50001 5 0 3000 50000 3000 0 500 1000 1000 160 180 110000 5968 500 10 14500 100",
+            1000,
+            3.,
+        ),
+    ] {
+        for sign in [1., -1.] {
+            let (_, mut m) = indexed_with(run);
+            let mut position = 0_f32;
+            let mut speed = 0_f32;
+            let mut counts = 0;
+            let mut current = 0_f32;
+            for step in 1..=12 {
+                let goal = sign * step as f32 * TAU / 4.;
+                let phase = (goal + TAU / 2.).rem_euclid(TAU) - TAU / 2.;
+                let target = Target {
+                    angle: phase,
+                    ..Default::default()
+                };
+                m.set_target(target).unwrap();
+                for k in 0..period_ms {
+                    if k % 40 == 0 {
+                        m.set_target(target).unwrap();
+                    }
+                    speed += (145. * current + 4. * position.sin() - 0.5 * speed) * 0.001;
+                    position += speed * 0.001;
+                    let next = (position * 131072. / TAU).round() as i32;
+                    current = m
+                        .step(Feedback {
+                            counts: next - counts,
+                            mean_q: current,
+                            ..Default::default()
+                        })
+                        .unwrap();
+                    counts = next;
+                    assert!(current.abs() <= peak);
                 }
-                speed += (145. * current + 4. * position.sin() - 0.5 * speed) * 0.001;
-                position += speed * 0.001;
-                let next = (position * 131072. / TAU).round() as i32;
-                current = m
-                    .step(Feedback {
-                        counts: next - counts,
-                        mean_q: current,
-                        ..Default::default()
-                    })
-                    .unwrap();
-                counts = next;
-                assert!(current.abs() <= 0.2);
+                assert!(
+                    (position - goal).abs() < 0.015,
+                    "step {step} got {position} for {goal}"
+                );
+                assert!(speed.abs() < 0.04);
             }
-            assert!(
-                (position - goal).abs() < 0.015,
-                "step {step} got {position} for {goal}"
-            );
-            assert!(speed.abs() < 0.04);
         }
     }
 }
-
 #[test]
 fn repeated_index_does_not_reset_the_travel_guard() {
     let (mut b, _) = indexed_controller();
@@ -685,11 +697,12 @@ fn repeated_index_does_not_reset_the_travel_guard() {
 }
 
 #[test]
-fn index_uses_the_existing_lease_and_only_changes_at_rest() {
+fn index_requires_fresh_lease_and_adjacent_tracked_target() {
     for cmd in [
         "INDEX 52470 50002 90000",
         "INDEX 50001 50001 90000",
         "INDEX 52470 50001 180000",
+        "INDEX 52470 50001 45000",
         "SET 52470 50001 0 0 0 0 0",
     ] {
         let (mut b, _) = indexed_controller();
@@ -716,6 +729,31 @@ fn index_uses_the_existing_lease_and_only_changes_at_rest() {
     tick(&mut b, SAMPLE, Some(parse(b"INDEX 52469 50001 0")), 0.).unwrap();
     tick(&mut b, SAMPLE, Some(Command::Stop), 0.).unwrap();
     assert_eq!(b.report.phase, Phase::Stopping);
+}
+
+#[test]
+fn cadence_allows_motion_within_speed_and_position_guards() {
+    use std::f32::consts::TAU;
+    for (rpm, error_deg, accepted) in [
+        (1.05, 0.9, true),
+        (-5.52, -1.5, true),
+        (0., 3.1, false),
+        (15.1, 0., false),
+    ] {
+        let (mut b, _) = indexed_controller();
+        b.report.position = (error_deg * 131072. / 360.) as i32;
+        b.report.speed = rpm * TAU / 60.;
+        let cmd = parse(format!("INDEX {} 50001 90000", b.report.tick).as_bytes());
+        let result = tick(&mut b, SAMPLE, Some(cmd), 0.);
+        assert_eq!(
+            result,
+            if accepted {
+                Ok(())
+            } else {
+                Err(Fault::Command)
+            }
+        );
+    }
 }
 
 #[test]

@@ -39,11 +39,6 @@ el("meter").querySelector("h3").after(meterRow);
 let upright = null;
 let snaps = null;
 const points = ["Up", "Left", "Down", "Right"];
-function travelIssue() {
-	return profiles.sweeping && +el("travel").value <= schema.snap_margin
-		? `Set travel above ${schema.snap_margin}° for repeating turns. Check clearance before increasing it.`
-		: "";
-}
 let gravity = null;
 let loading = true;
 let token = "",
@@ -81,6 +76,16 @@ function sweepIssue() {
 	if (rpm > +el("mrpm").value) return "Target exceeds the sweep speed limit.";
 	return "";
 }
+function snapIssue() {
+	if (!profiles.sweeping) return "";
+	if (+el("travel").value <= schema.snap_margin)
+		return `Set travel above ${schema.snap_margin}° for repeating turns. Check clearance before increasing it.`;
+	const speed = el("up-speed").valueAsNumber;
+	const minimum = (schema.snap_step * 1000) / (6 * speed);
+	if (speed > 0 && el("period").valueAsNumber <= minimum)
+		return `A ${schema.snap_step}° step at ${speed} rpm needs more than ${Math.floor(minimum)} ms. Increase Snap period and allow time to accelerate and brake.`;
+	return "";
+}
 function gravityInfo() {
 	const info = el("gravity-info");
 	info.hidden = !profiles.sweeping;
@@ -94,7 +99,7 @@ function gravityInfo() {
 				: `max deviation ${upright.spread}°`;
 		text = `Heavy end up at ${(upright.up / 1000).toFixed(2)}° from start. Iq ±${upright.iq_ma} mA · LADRC ±${upright.adrc} rad/s² at ${upright.adrc_up}° · ${repeatability}.`;
 		if (heldBy !== null)
-			text += ` ${points[snaps?.index ?? 0]} · ${snaps?.settled ? "dwelling" : "moving"}. Release removes torque.`;
+			text += ` ${points[snaps?.index ?? 0]} · ${snaps?.period_ms ?? profiles.local.period} ms per step. Release removes torque.`;
 	} else if (g?.error) text = g.error;
 	else if (heldBy !== null) {
 		text = g?.waiting
@@ -103,7 +108,7 @@ function gravityInfo() {
 	} else {
 		text =
 			sweepIssue() ||
-			travelIssue() ||
+			snapIssue() ||
 			`Clear the full vertical circle for continuous turns. After ${sweep.turns} steady ${sweep.turns === 1 ? "turn" : "turns"} and at least ${sweep.pause_ms / 1000} s with gates off, the motor moves up and repeats 90° steps in the sweep direction. Release removes torque.`;
 	}
 	if (info.textContent !== text) info.textContent = text;
@@ -378,7 +383,7 @@ function liveTarget() {
 	);
 }
 function motionIssue() {
-	const issue = sweepIssue() || travelIssue();
+	const issue = sweepIssue() || snapIssue();
 	if (issue) return issue;
 	const invalid = profiles.spec.active.find(
 		(key) => !input(key).validity.valid,
@@ -711,7 +716,9 @@ function consume(samples, notice) {
 		(settling || ["offsets", "drive"].includes(last.state)) &&
 		(lastKeep == null ||
 			(last.tick - lastKeep) >>> 0 >=
-				(profiles.spec.live ? 1 : supervision.keep_ms * telemetry.ticks_ms))
+				(profiles.spec.live || snaps
+					? 1
+					: supervision.keep_ms * telemetry.ticks_ms))
 	) {
 		lastKeep = last.tick;
 		send("keep", {
@@ -842,7 +849,7 @@ function run(source) {
 					settings,
 					gravity: "sweep",
 					up_mrpm: profiles.local["up-speed"],
-					dwell: profiles.local.dwell,
+					period: profiles.local.period,
 				}
 			: { settings },
 	);

@@ -24,7 +24,7 @@ class MotorSchemaTest(unittest.TestCase):
             ("gravity.sweep.pause_ms", 500),
             ("gravity.fit.min_r2", float("nan")),
             ("motion.snaps.position_tolerance_deg", 3.5),
-            ("motion.snaps.speed_tolerance_rpm", 1.1),
+            ("motion.snaps.position_tolerance_deg", 0),
             ("telemetry.poll_hz", 0),
             ("supervision.feedback_age_ms", 120),
             ("supervision.hold_ms", 200),
@@ -77,6 +77,26 @@ class MotorSchemaTest(unittest.TestCase):
                 self.assertEqual(session.supervision["hold_ms"], 150)
                 session._configure()
                 self.assertEqual(session.supervision["hold_ms"], 160)
+
+    def test_saved_dwell_is_never_used_as_a_period(self):
+        schema = motor_schema.load()
+        data = deepcopy(schema["defaults"])
+        gravity = data["modes"]["gravity"]
+        del gravity["period"]
+        gravity.update(dwell=500, **{"up-speed": 50000})
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(motor_settings, "CONFIG", Path(directory) / "prefs.json"),
+        ):
+            motor_settings.CONFIG.write_text(json.dumps(data))
+            loaded = motor_settings.load()
+            profile = loaded["modes"]["gravity"]
+            self.assertNotIn("dwell", profile)
+            self.assertEqual(profile["period"], 1000)
+            self.assertEqual(profile["up-speed"], 50000)
+            profile["period"] = 1300
+            motor_settings.save(loaded)
+            self.assertEqual(motor_settings.load(), loaded)
 
     def test_six_mode_round_trip_without_live_commands(self):
         schema = motor_schema.load()

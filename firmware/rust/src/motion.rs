@@ -33,6 +33,12 @@ impl Index {
             return Err(Fault::Command);
         }
         let delta = next - self.target;
+        // Only an adjacent quarter turn is legal. Allow float conversion
+        // error when phases on opposite sides of the wrap are subtracted.
+        let distance = delta.abs().min(TAU - delta.abs());
+        if (distance - TAU / 4.).abs() > TAU / 720_000. {
+            return Err(Fault::Command);
+        }
         let shift = if delta > TAU / 2. {
             131072
         } else if delta < -TAU / 2. {

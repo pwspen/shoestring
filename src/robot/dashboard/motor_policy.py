@@ -122,26 +122,10 @@ def validate_motion(source):
         and max(fit["max_turn_deviation_deg"], fit["max_observer_error_deg"]) < 180,
         "Invalid gravity fit thresholds",
     )
-    # Worst first move is half a turn at the slowest configured speed.
-    transit_ms = 30000 / source["fields"]["up-speed"]["min"]
-    snaps = section(
-        source,
-        "motion.snaps",
-        "settle_ms",
-        "position_tolerance_deg speed_tolerance_rpm transit_multiplier",
-    )
+    snaps = section(source, "motion.snaps", "", "position_tolerance_deg")
     require(
-        snaps["position_tolerance_deg"] < 3
-        and snaps["speed_tolerance_rpm"] <= 1
-        and snaps["transit_multiplier"] >= 1
-        and (
-            snaps["settle_ms"]
-            + transit_ms * snaps["transit_multiplier"]
-            + source["fields"]["dwell"]["max"]
-        )
-        * TICKS_MS
-        < 2**31,
-        "Snap tolerances or timeout exceed indexed motion limits",
+        snaps["position_tolerance_deg"] < 3,
+        "Snap tracking tolerance must be below the firmware limit of 3°",
     )
 
 

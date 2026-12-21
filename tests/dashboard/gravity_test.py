@@ -182,8 +182,8 @@ class GravityTest(unittest.TestCase):
             "start",
             settings=dict(SWEEP, **limits),
             gravity="sweep",
-            up_mrpm=1500,
-            dwell=300,
+            up_mrpm=50000,
+            period=1000,
         )
         self.assertEqual(m.config["ms"], min(limits.get("ms", 120000), 120000))
         for s in turns(amplitude=amplitude):
@@ -227,11 +227,13 @@ class GravityTest(unittest.TestCase):
         move = m.sweep.status(s)["move"]
         self.assertAlmostEqual(move, 23000, delta=2000)
         self.command(m, "start", gravity="up", reference=START.tick)
-        config = dict(SWEEP, mode=5, goal=move, mrpm=1500)
+        config = dict(SWEEP, mode=5, goal=move, mrpm=50000)
         m.port.write.assert_called_with(
             f"RUN RUST1 {s.tick} {motor.wire_settings(config, indexed=True)}\n".encode()
         )
-        m.log.start.assert_called_with(s, config, m.schema)
+        m.log.start.assert_called_with(
+            s, config | {"period": 1000, "tracking_mdeg": 2000}, m.schema
+        )
         self.assertIsNone(m.sweep)
         self.command(m, "stop")
         m.port.write.assert_called_with(b"STOP\n")
@@ -309,13 +311,14 @@ class GravityTest(unittest.TestCase):
     def test_no_direct_indexed_start_or_sweep_without_clearance(self):
         for fields in (
             {"settings": dict(SWEEP, mode=5)},
+            {"settings": SWEEP, "gravity": "sweep", "up_mrpm": 15000, "period": 1000},
             {
                 "settings": dict(SWEEP, travel=92000),
                 "gravity": "sweep",
-                "up_mrpm": 1500,
-                "dwell": 300,
+                "up_mrpm": 50000,
+                "period": 1000,
             },
-            {"settings": SWEEP, "gravity": "sweep", "up_mrpm": 1500, "dwell": 0},
+            {"settings": SWEEP, "gravity": "sweep", "up_mrpm": 50000, "period": 0},
         ):
             m = motor.Motor()
             m._configure()
@@ -328,74 +331,82 @@ class GravityTest(unittest.TestCase):
                 self.command(m, "start", **fields)
             port.write.assert_not_called()
 
-    def test_snap_advances_only_after_settled_hold(self):
+    def test_snap_advances_on_fresh_hold_at_fixed_deadlines(self):
         m = self.sweep()
         s = self.pause(m)
         self.command(m, "start", gravity="up", reference=START.tick)
         run = s.tick
         initial = m.config["goal"]
-        for i in range(9):
-            target = gravity.wrap(initial + 90000 * i)
-            for k in range(17):
-                s = replace(
-                    s,
-                    state="drive",
-                    tick=s.tick + 400,
-                    run=run,
-                    ready=0,
-                    gate_off=False,
-                    position=target,
-                    speed=600 if k == 0 else 0,
-                )
-                self.report(m, s)
-                self.command(m, "keep", run=run)
-                expected = gravity.wrap(target + 90000) if k == 16 else target
-                m.port.write.assert_called_with(
-                    f"INDEX {s.tick} {run} {expected}\n".encode()
-                )
+        for n in range(451):
+            i, step = divmod(n, 50)
+            at_deadline = n > 0 and step == 0
+            previous = gravity.wrap(initial + 90000 * (i - int(at_deadline)))
+            # A brief excursion just before the deadline never restarts a timer.
+            s = replace(
+                s,
+                state="drive",
+                tick=s.tick + 400,
+                run=run,
+                ready=0,
+                gate_off=False,
+                position=previous - (3500 if step == 49 else 900),
+                speed=5520 if step == 49 else 1050,
+            )
+            self.report(m, s)
+            if at_deadline:
+                self.assertEqual(m.snaps.target, previous)
+            self.command(m, "keep", run=run)
+            expected = gravity.wrap(initial + 90000 * i)
+            m.port.write.assert_called_with(
+                f"INDEX {s.tick} {run} {expected}\n".encode()
+            )
             self.assertEqual(m.live, {"angle": expected})
         self.command(m, "stop")
         self.command(m, "keep", run=run)
         m.port.write.assert_called_with(b"STOP\n")
         self.assertIsNone(m.snaps)
 
-    def test_snap_timeout_stops_without_advancing(self):
+    def test_snap_tracking_error_stops_at_deadline_without_advancing(self):
         m = self.sweep()
         s = self.pause(m)
         self.command(m, "start", gravity="up", reference=START.tick)
-        for _ in range(500):
+        run = m.run
+        for n in range(51):
             s = replace(
                 s,
                 state="drive",
                 tick=s.tick + 400,
-                run=m.run,
+                run=run,
                 ready=0,
                 gate_off=False,
-                position=m.config["goal"] - 5000,
+                position=m.config["goal"] - 2001,
             )
             self.report(m, s)
-            if m.run is None:
-                break
-            self.command(m, "keep", run=m.run)
+            self.command(m, "keep", run=run)
+            if n < 50:
+                self.assertEqual(m.run, run)
         self.assertIsNone(m.run)
         self.assertIsNone(m.snaps)
+        self.assertIn("tracking error", m.notice)
         m.port.write.assert_called_with(b"STOP\n")
 
-    def test_reverse_cycle_across_clock_wrap_and_dwell_interruption(self):
-        cycle = SnapCycle(
-            dict(SWEEP, goal=-150000), -1, 300, motor_schema.load()["motion"]["snaps"]
-        )
+    def test_reverse_schedule_across_clock_wrap_and_late_holds(self):
+        cycle = SnapCycle(-150000, -1, 750, 2)
         base = 2**32 - 2000
+        self.assertIsNone(cycle.observe(replace(START, tick=base)))
         for i in range(8):
             target = gravity.wrap(-150000 - i * 90000)
-            for offset in (0, 4000, 4400, 10000, 10400):
-                stamp = (base + offset) % 2**32
-                position = target + (3000 if offset == 4000 else 0)
-                self.assertTrue(
-                    cycle.observe(replace(START, tick=stamp, position=position))
-                )
-                self.assertEqual(
-                    cycle.command(stamp),
-                    target if offset < 10400 else gravity.wrap(target - 90000),
-                )
-            base += 12000
+            deadline = (base + (i + 1) * 15000) % 2**32
+            self.assertIsNone(
+                cycle.observe(replace(START, tick=deadline, position=target + 2000))
+            )
+            self.assertEqual(cycle.command((deadline - 1) % 2**32), target)
+            # Stagger browser replies without shifting subsequent deadlines.
+            stamp = (deadline + (i % 2) * 900) % 2**32
+            self.assertEqual(cycle.command(stamp), gravity.wrap(target - 90000))
+            self.assertEqual(cycle.command(stamp), cycle.target)
+        missed = (base + 10 * 15000) % 2**32
+        self.assertIn(
+            "missed", cycle.observe(replace(START, tick=missed, position=cycle.target))
+        )
+        self.assertEqual(cycle.command(missed), -150000)

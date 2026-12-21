@@ -256,7 +256,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div><dt>Browser telemetry</dt><dd>{{browser_stream_ms}}</dd></div>
 <div id="renew"><dt>Controller hold age</dt><dd>200 ms</dd></div>
 <div id="aperture"><dt>Sampling delay</dt><dd>12 µs</dd></div>
-<div id="period"><dt>PWM period</dt><dd>50 µs ± 3 µs</dd></div>
+<div id="pwm-period"><dt>PWM period</dt><dd>50 µs ± 3 µs</dd></div>
 <div id="timing"><dt>Compute</dt><dd>43 µs</dd></div>
 <div><dt>Total work</dt><dd>46 µs</dd></div>
 </dl></details>
@@ -315,11 +315,11 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div><dt>Dashboard stop request</dt><dd>Release, lost focus, hidden page, disconnect, expired <a href="#hold-age">server hold age</a> or stale <a href="#fresh">feedback</a>.</dd></div>
 <div><dt>Session loss</dt><dd>The server closes on excessive <a href="#session">session gap, silence or inactivity</a>. The browser disconnects on late <a href="#browser">acknowledgement or telemetry</a>.</dd></div>
 <div><dt>TIMEOUT · USB</dt><dd>Expired <a href="#renew">controller hold age</a> during calibration or drive, or USB DTR lost during an operation.</dd></div>
-<div><dt>COMMAND</dt><dd>Malformed or out-of-range command during an operation, or a second start or check while busy.</dd></div>
+<div><dt>COMMAND</dt><dd>Malformed or out-of-range command during an operation, or a second start or check while busy. A snap change also requires the previous target within 3° and speed within the snap limit.</dd></div>
 </dl></details>
 <details><summary><span>Stops</span>PWM and loop timing</summary>
 <dl>
-<div><dt>APERTURE</dt><dd>Interrupt outside the down-slope window, excessive <a href="#aperture">sampling delay</a>, invalid <a href="#period">PWM period</a> or incorrect phase pin levels.</dd></div>
+<div><dt>APERTURE</dt><dd>Interrupt outside the down-slope window, excessive <a href="#aperture">sampling delay</a>, invalid <a href="#pwm-period">PWM period</a> or incorrect phase pin levels.</dd></div>
 <div><dt>LATE · DEADLINE</dt><dd>Exceeded the compute limit or reached the total work limit in <a href="#timing">Compute / total work</a>.</dd></div>
 <div><dt>CONFIG</dt><dd>Controller setup failed. Check J4, power and timer setup with the motor phases isolated.</dd></div>
 <div><dt>WATCHDOG</dt><dd>The independent watchdog reset the board. Inspect power and timing before resetting.</dd></div>
@@ -363,13 +363,13 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div class="rail"><input type="range" id="accel-slider" aria-label="Ramp in rpm per second"></div>
 <input id="accel" type="number" {{accel-bounds}} required></div>
 <div class="control" id="up-limit" hidden><label for="up-speed">{{up-speed}}</label><input id="up-speed" type="number" {{up-speed-bounds}} required></div>
-<div class="control"><label for="dwell">{{dwell}}</label><input id="dwell" type="number" {{dwell-bounds}} required></div>
+<div class="control"><label for="period">{{period}}</label><input id="period" type="number" {{period-bounds}} required></div>
 <div class="control" id="travel-limit" hidden><label for="travel">{{travel}}</label>
 <div class="rail"><input type="range" id="travel-slider" aria-label="Travel stop in degrees"></div>
 <input id="travel" type="number" {{travel-bounds}} required></div>
 <div id="drive-time" class="control"><label for="ms">{{ms}}</label><input id="ms" type="number" {{ms-bounds}} placeholder="Off"></div>
 <small id="time-note">Blank means hold only. Expiry requests Stop. Release to stop sooner.</small>
-<small id="sweep-time" hidden>Sweep stops at {{sweep_cap}} total turns or {{sweep_timeout}}. Indexed Rust firmware required. Travel stop applies per move. Allow up to 180° plus overshoot for the first move. Drive time covers both stages. Blank repeats while held. Reverse sweep RPM to reverse the steps.</small>
+<small id="sweep-time" hidden>Sweep stops at {{sweep_cap}} total turns or {{sweep_timeout}}. Use fixed-cadence Rust firmware. Each period includes travel. Missing a target by more than {{snap_tolerance}}° stops the sequence. Travel stop applies per move. Allow up to 180° plus overshoot for the first move. Drive time covers both stages. Blank repeats while held. Reverse sweep RPM to reverse the steps.</small>
 </div>
 <div id="limits" class="group-settings">
 <h3>Drive limits</h3>

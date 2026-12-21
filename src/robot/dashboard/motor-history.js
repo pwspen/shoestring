@@ -53,6 +53,8 @@ export function historyRows(run) {
 
 const settingLabels = {
 	mode: "Mode",
+	period: "Snap period · ms",
+	tracking_mdeg: "Snap tracking limit · m°",
 	goal: "Target",
 	ma: "Current · mA",
 	sustain: "Sustained · mA",

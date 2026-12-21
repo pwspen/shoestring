@@ -73,8 +73,8 @@ horizontal motor axis lets the rod turn in a vertical plane. Up refers
 to the center of mass of the whole rotating assembly. Cable drag or
 another load repeating once a turn can mimic gravity.
 
-Install the Rust firmware with indexed position support before using
-this sequence. Guard **unlimited rotation** in the sweep direction.
+Install the fixed-cadence Rust firmware before using this sequence.
+Earlier indexed firmware can trip COMMAND above 1 rpm. Guard **unlimited rotation** in the sweep direction.
 Check that wires, fasteners and the fixture can accommodate repeated
 full turns. Keep the hardware cutoff accessible.
 
@@ -82,9 +82,11 @@ full turns. Keep the hardware cutoff accessible.
    and LADRC settings for the installed inertia. The signed sweep speed
    (2–15 rpm by default) sets the direction for the repeating steps.
    **Snap limit** sets the position speed limit for all moves. A quarter
-   turn at 1 rpm takes at least 15 seconds. **Response** controls approach
+   turn at 1 rpm takes at least 15 seconds. The dashboard rejects periods
+   too short even for ideal motion. Allow extra time for acceleration,
+   braking and the potentially longer first move. **Response** controls approach
    to the target and must be at least 186 ms.
-2. With the default tolerances, set **Travel stop** above 92° for the 90° steps and their settling
+2. With the default tolerances, set **Travel stop** above 92° for the 90° steps and their tracking
    tolerance. The first move can be up to 180° in either direction.
    Allow room for overshoot within the guarded space. The stop applies
    separately from the start of each move. It cannot limit total turns.
@@ -96,10 +98,20 @@ full turns. Keep the hardware cutoff accessible.
    Left assumes positive rotation looks counterclockwise from your side
    of the fixture. Gravity alone cannot distinguish the two viewpoints.
    Reverse the signed sweep RPM to reverse the steps.
-5. With default tolerances, **Snap dwell** starts once the measured angle is within 2° and speed
-   is at most 0.5 rpm. Leaving either band restarts the dwell. A missed
-   target requests Stop after twice the nominal transit time plus three
-   seconds and the dwell. Release at any time to stop and remove torque.
+5. **Snap period** includes travel. The first position drive report
+   starts the clock. At the default 1,000 ms, the target is Up at 0 s,
+   Left at 1 s, Down at 2 s, Right at 3 s and Up at 4 s. Arriving early
+   holds position until the next deadline. There is no extra pause per lap.
+   Release at any time to stop and remove torque.
+
+The server schedules against controller ticks and advances only on a
+fresh browser hold at or after each deadline. Telemetry and USB latency
+can shift individual commands slightly. Later deadlines stay on the
+original schedule. At a deadline, missing the previous target by more
+than 2° by default requests Stop, as does missing a whole period. There
+are no catch-up steps. If a step falls behind, try a longer period.
+The controller independently checks tracking within 3°, the snap speed
+limit, adjacent quarter turns and the travel stop.
 
 The browser must keep sending fresh hold reports through the pause.
 The server sends no USB hold commands during the pause. Losing the hold,
@@ -109,7 +121,8 @@ The default sweep allows five total turns and 120 seconds. A shorter
 **Drive time** can stop it early. The position run gets only the time
 remaining after the sweep and pause, or runs while held if left blank.
 The two stages appear as separate runs in history. The snap run logs
-each requested phase in `stream_angle` in millidegrees from the start of
+the period and tracking limit in settings. Each `stream_angle` is the
+requested phase in millidegrees from the start of
 position control. The position display may shift by a whole revolution
 when a new target crosses the wrap boundary. There is no absolute output
 encoder.
@@ -211,7 +224,8 @@ pick up changes. The latest successful save replaces the whole form.
 Current PI, warnings, current and voltage limits, the timer, LADRC
 settings and measured idle draw are shared. The selected mode and each
 mode's targets, speeds, ramps and travel limits are saved separately.
-Gravity sweep remembers its signed speed, snap speed limit and dwell.
+Gravity sweep remembers its signed speed, snap speed limit and period.
+Old dwell settings are discarded because they excluded travel time.
 Impedance remembers stiffness and damping. Rest angle, bias, speed
 reference, hold state and fitted gravity references are transient.
 The fixed current test uses its own drive limits without overwriting
@@ -247,7 +261,7 @@ fixture before using any wider range.
   down to `minimum_turns` (default 1). For a single live rotation set
   `turns = 1` in `[gravity.sweep]`. A one-turn fit skips the comparison
   between turns. The Iq and LADRC phases must still agree.
-- `[motion.snaps]` sets arrival tolerances and the per-move timeout.
+- `[motion.snaps]` sets the tracking tolerance at each deadline.
   The travel minimum follows the position tolerance.
 - `[supervision]` and `[telemetry]` control hold timing, polling and gap
   detection. Changing polling also changes live impedance update cadence.
@@ -361,6 +375,7 @@ idle draw to include it. Use a supply meter to verify actual power.
 By default the browser receives about 50 samples per second over one telemetry
 stream. While Run is held, it echoes a new device timestamp about every
 40 ms, starting with the first acknowledged offset or drive sample.
+During snaps and impedance control it sends on each fresh report batch.
 It can send the next echo while the previous HTTP reply is in flight.
 Reading telemetry alone cannot keep the motor running. Reconnecting
 never starts motion or clears a controller fault.

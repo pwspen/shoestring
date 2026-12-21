@@ -260,7 +260,10 @@ impl Bench {
                             return Err(Fault::Command);
                         };
                         if angle != index.target {
-                            if s.speed.abs() > TAU / 60. || c.first || c.pending.is_some() {
+                            // A cadence boundary does not require rest. Index::advance
+                            // checks the preceding target against measured position.
+                            if s.speed.abs() > c.motion.max_speed || c.first || c.pending.is_some()
+                            {
                                 return Err(Fault::Command);
                             }
                             index.advance(&mut s.position, angle)?;

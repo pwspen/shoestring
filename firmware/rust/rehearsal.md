@@ -155,8 +155,11 @@ stay asserted. Timestamps are wrapping unsigned 20 kHz device ticks.
   [−180000, 180000) output millidegrees. `INDEX tick run phase` renews
   this run and selects an absolute phase in the same frame. Plain
   `KEEP` is rejected once streaming. Repeated phases retain the travel
-  origin. A change requires the previous goal within 3° and filtered
-  speed at most 1 rpm. The new target must fit inside the travel stop.
+  origin. The server schedules a quarter turn per period using controller
+  ticks and fresh hold echoes. Firmware accepts only adjacent quarter
+  turns with the previous goal within 3° and filtered speed within the
+  configured position speed limit. The new target must fit inside the
+  travel stop. No timer on the board initiates the next step.
   Displacement is guarded anew from the start of each move, including
   during release. Whole-turn frame shifts preserve observer state and
   avoid accumulating counts across revolutions. There is no total-turn

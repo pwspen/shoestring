@@ -12,7 +12,7 @@ import serial
 from robot import rust_build, xdrive
 from robot.dashboard import motor_schema
 from robot.dashboard.gravity import Sweep
-from robot.dashboard.motor_motion import SnapCycle
+from robot.dashboard.motor_motion import STEP, SnapCycle
 from robot.dashboard.motor_policy import TICKS_MS, TICKS_S
 from robot.dashboard.motor_schema import BOUNDS
 from robot.rust_report import Sample
@@ -218,10 +218,14 @@ class Motor:
                 self._write("STOP", "Gravity sweep")
             if self.sweep.error:
                 self.run = None
-        elif self.snaps and sample.state == "drive" and not self.snaps.observe(sample):
-            self.notice = "Snap failed to settle. Stop requested."
+        elif (
+            self.snaps
+            and sample.state == "drive"
+            and (reason := self.snaps.observe(sample))
+        ):
+            self.notice = f"{reason}. Stop requested. Try a longer snap period."
             self.run = self.snaps = None
-            self._write("STOP", "Snap timeout")
+            self._write("STOP", reason)
 
     def _delayed_stop(self):
         self.sweep = self.snaps = None
@@ -376,7 +380,13 @@ class Motor:
                             command, "Dashboard" if action == "stop" else "Hold delayed"
                         )
                         if action == "start" and self.log:
-                            self.log.start(self.samples[-1], self.config, self.schema)
+                            logged = self.config
+                            if self.snaps:
+                                logged = logged | {
+                                    "period": self.period,
+                                    "tracking_mdeg": self.snaps.tolerance,
+                                }
+                            self.log.start(self.samples[-1], logged, self.schema)
             except (OSError, ValueError) as exc:
                 self._close(str(exc) or "Motor session stopped")
                 raise
@@ -489,10 +499,10 @@ class Motor:
             self.config = self.sweep.upright(s)
             config = wire_settings(self.config, indexed=True)
             self.snaps = SnapCycle(
-                self.config,
+                self.config["goal"],
                 1 if self.sweep.goal > 0 else -1,
-                self.dwell,
-                self.schema["motion"]["snaps"],
+                self.period,
+                self.schema["motion"]["snaps"]["position_tolerance_deg"],
             )
             self.sweep = None
         else:
@@ -503,14 +513,18 @@ class Motor:
                 validate_fields(self.config, BOUNDS)
                 require(
                     self.config["travel"] > round(self.schema["snap_margin"] * 1000),
-                    "Snap travel must exceed the quarter turn and settling tolerance",
+                    "Snap travel must exceed the quarter turn and tracking tolerance",
                 )
-                self.dwell = data.get("dwell")
+                self.period = data.get("period")
                 motor_schema.check(
-                    self.schema, "dwell", self.dwell, self.config, "gravity"
+                    self.schema, "period", self.period, self.config, "gravity"
                 )
                 self.sweep = Sweep(
                     s.tick, self.config, data.get("up_mrpm"), self.schema
+                )
+                require(
+                    self.sweep.position["mrpm"] * 6 * self.period > STEP * 1000,
+                    "Snap period too short for a quarter turn at the selected speed limit",
                 )
                 self.config = dict(
                     self.config,

@@ -39,7 +39,7 @@ BOUNDS = {
 # Only these names have hardware commands. Gravity is a procedure over two commands.
 MODES = ("torque", "velocity", "position", "impedance", "probe")
 EXTRA = {
-    "dwell": (1, 3600000),  # Host timer. The panel range is in motor.toml.
+    "period": (1, 3600000),  # Host timer. The panel range is in motor.toml.
     "up-speed": BOUNDS["mrpm"],
     "stiffness": (0, 20000),
     "damping": (0, 2000),
@@ -55,7 +55,7 @@ UNSCALED = {
     "observer",
     "response",
     "ms",
-    "dwell",
+    "period",
     "torque",
     "feed",
 }
@@ -181,6 +181,7 @@ def compile_schema(source):
     source["stream"] = LIVE
     source["rated_ma"] = BOUNDS["ma"][1]
     tolerance = integer(source["motion"]["snaps"]["position_tolerance_deg"], 1000)
+    source["snap_step"] = STEP / 1000
     source["snap_margin"] = (STEP + tolerance) / 1000
     modes["probe"]["fixed"] = {
         "ma": 200,
@@ -326,6 +327,9 @@ def render(html, *, history=False):
     sweep = schema["gravity"]["sweep"]
     html = html.replace("{{sweep_timeout}}", duration(sweep["timeout_ms"])).replace(
         "{{sweep_cap}}", str(sweep["turns"] + sweep["extra_turns"])
+    )
+    html = html.replace(
+        "{{snap_tolerance}}", str(schema["motion"]["snaps"]["position_tolerance_deg"])
     )
     for key, value in schema["supervision"].items():
         html = html.replace("{{" + key + "}}", duration(value))

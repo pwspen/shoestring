@@ -1,70 +1,53 @@
 """One supervised sequence of absolute output phases, in millidegrees."""
 
-from robot.dashboard.motor_policy import TICKS_MS, TICKS_S
+from robot.dashboard.motor_policy import TICKS_MS
 
-TURN = 360000  # gearbox output millidegrees
+TURN = 360000
+STEP = TURN // 4
 
 
 def wrap(angle):
     return (angle + TURN // 2) % TURN - TURN // 2
 
 
-# Offsets from the fitted upright. Positive is left viewed along the
-# positive rotation axis from its tip. Reverse the sweep to reverse the order.
-STEP = TURN // 4
-
-
 class SnapCycle:
-    """Observe every sample, advance only on a fresh browser hold."""
+    """Anchor deadlines to the first drive report. Only fresh holds advance."""
 
-    def __init__(self, config, direction, dwell_ms, policy):
-        self.policy = policy
+    def __init__(self, goal, direction, period_ms, tolerance_deg):
         self.direction = direction
-        self.phases = [
-            wrap(config["goal"] + direction * a) for a in range(0, TURN, STEP)
-        ]
-        self.speed = config["mrpm"]
-        self.dwell = dwell_ms * TICKS_MS
+        self.origin = goal
+        self.period = period_ms * TICKS_MS
+        self.tolerance = round(tolerance_deg * 1000)
         self.index = 0
-        self.start = self.still = None
-        self.timeout = 0
+        self.deadline = None
 
     @property
     def target(self):
-        return self.phases[self.index]
+        return wrap(self.origin + self.index * STEP)
 
     def observe(self, sample):
-        """Require consecutive settled reports. A missed waypoint ends the run."""
-        error = abs(wrap(self.target - sample.position))
-        if self.start is None:
-            self.start = sample.tick
-            transit = TICKS_S * error / (6 * self.speed)
-            self.timeout = (
-                self.dwell
-                + self.policy["settle_ms"] * TICKS_MS
-                + round(transit * self.policy["transit_multiplier"])
-            )
-        if (
-            error > self.policy["position_tolerance_deg"] * 1000
-            or abs(sample.speed) > self.policy["speed_tolerance_rpm"] * 1000
-        ):
-            self.still = None
-        elif self.still is None:
-            self.still = sample.tick
-        return (sample.tick - self.start) % 2**32 < self.timeout
+        """Stop on a missed beat, even if no browser hold arrives at that tick."""
+        if self.deadline is None:
+            self.deadline = (sample.tick + self.period) % 2**32
+        late = (sample.tick - self.deadline) % 2**32
+        if late < 2**31:
+            if late >= self.period:
+                return "Snap deadline missed"
+            error = abs(wrap(self.target - sample.position))
+            if error > self.tolerance:
+                return f"Snap tracking error {error / 1000:.3f}° exceeds {self.tolerance / 1000:g}°"
+        return None
 
     def command(self, stamp):
-        if (
-            self.still is not None
-            and self.dwell <= (stamp - self.still) % 2**32 < 2**31
-        ):
-            self.index = (self.index + 1) % len(self.phases)
-            self.start = self.still = None
+        if self.deadline is not None and (stamp - self.deadline) % 2**32 < self.period:
+            self.index = (self.index + self.direction) % 4
+            # Preserve the phase of the schedule despite USB and browser jitter.
+            self.deadline = (self.deadline + self.period) % 2**32
         return self.target
 
     def status(self):
         return {
-            "index": (self.index * self.direction) % len(self.phases),
+            "index": self.index,
             "target": self.target,
-            "settled": self.still is not None,
+            "period_ms": self.period // TICKS_MS,
         }

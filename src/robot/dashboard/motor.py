@@ -205,23 +205,23 @@ class Motor:
             self.log.stop(source)
 
     def _supervise(self, sample):
-        if (
-            self.sweep
-            and sample.run == self.sweep.run
-            and self.sweep.sample(sample)
-            and self.run is not None
-        ):
-            self.run = None
-            self._write("STOP", "Gravity sweep")
         if self.run is None or sample.run != self.run:
             return
-        if sample.state in ("idle", "fault", "stopping"):
-            self.run = None
+        if sample.state == "fault" or (
+            not self.sweep and sample.state in ("idle", "stopping")
+        ):
+            self.run = self.sweep = None
         elif (sample.tick - self.echo) % 2**32 >= 3200:
-            # Stop at 160 ms so a slow browser needn't latch the MCU's 200 ms fault.
+            # Keep the browser lease through the planned gates-off pause.
             self._write(self._delayed_stop())
+        elif self.sweep:
+            if self.sweep.sample(sample):
+                self._write("STOP", "Gravity sweep")
+            if self.sweep.error:
+                self.run = None
 
     def _delayed_stop(self):
+        self.sweep = None
         self.notice = "Hold signal delayed. Stop requested. Check the connection."
         self.run = None
         return "STOP"
@@ -357,7 +357,7 @@ class Motor:
                             command, "Dashboard" if action == "stop" else "Hold delayed"
                         )
                         if action == "start" and self.log:
-                            self.log.start(self.samples[-1], data["settings"])
+                            self.log.start(self.samples[-1], self.config)
             except (OSError, ValueError) as exc:
                 self._close(str(exc) or "Motor session stopped")
                 raise
@@ -388,7 +388,7 @@ class Motor:
         ):
             return None
         if action == "stop":
-            self.run = None
+            self.run = self.sweep = None
             self.lock.notify_all()
             return "STOP"
         age = time.monotonic() - self.received
@@ -407,6 +407,11 @@ class Motor:
             # for USB delivery before the MCU's 120 ms freshness deadline.
             if not fresh or (s.tick - stamp) % 2**32 + age * 20000 >= 2000:
                 return self._delayed_stop()
+            if self.sweep and self.sweep.waiting:
+                # The motor is winding down or off. Renew only the browser hold.
+                require(echoed.run == self.run, "Sweep reference lost")
+                self.echo = stamp
+                return None
             require(
                 echoed.run == self.run and echoed.state in ("drive", "offsets"),
                 "Run was not acknowledged",
@@ -420,8 +425,9 @@ class Motor:
             return f"KEEP {stamp} {self.run}"
         require(not self.capture, "Reading probe data")
         require(fresh, "Stale browser command. Check the connection.")
+        continuing = action == "start" and data.get("gravity") == "up"
         require(
-            s.ready and s.state == "idle" and self.run is None,
+            s.ready and s.state == "idle" and (continuing or self.run is None),
             "Wait for a stationary shaft",
         )
         self.notice = ""
@@ -433,23 +439,28 @@ class Motor:
             "Complete the gate-off check",
         )
         require(23 <= s.bus * 3.3 * 19 / 4095 <= 25, "Expected 24 V supply")
-        config = settings(data.get("settings"))
-        self.config = data["settings"].copy()
-        purpose = data.get("gravity")
-        require(purpose in (None, "sweep", "up"), "Invalid gravity command")
-        if purpose == "up":
+        if continuing:
             require(
-                self.sweep and self.sweep.run == data.get("reference"),
-                "No live gravity reference",
+                self.sweep
+                and self.run == self.sweep.run == data.get("reference")
+                and self.sweep.ready(echoed)
+                and (s.tick - self.echo) % 2**32 + age * 20000 < 3200,
+                "No active sweep hold",
             )
-            move = self.sweep.status(s).get("move")
-            require(
-                move is not None
-                and self.config["mode"] == 2
-                and abs(move - self.config["goal"]) <= 100,
-                "Up target changed. Stop and review the new angle.",
-            )
-        self.sweep = Sweep(s.tick, self.config) if purpose == "sweep" else None
+            self.config = self.sweep.upright(s)
+            self.sweep = None
+        else:
+            require(data.get("gravity") in (None, "sweep"), "Invalid gravity command")
+            self.config = data.get("settings")
+            self.sweep = None
+            if data.get("gravity") == "sweep":
+                validate_fields(self.config, BOUNDS)
+                self.sweep = Sweep(s.tick, self.config, data.get("up_mrpm"))
+                self.config = dict(
+                    self.config, ms=min(self.config["ms"] or 120000, 120000)
+                )
+        config = settings(self.config)
+        self.config = self.config.copy()
         self.live = None
         self.run = self.echo = s.tick
         return f"RUN RUST1 {s.tick} {config}"

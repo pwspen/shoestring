@@ -196,6 +196,9 @@ class PageTest(unittest.TestCase):
         html = self.get("motor")
         controls = html.split(b'<fieldset id="config">')[1].split(b"</fieldset>")[0]
         self.assertNotIn(b"<details", controls)
+        self.assertIn(b'id="sweep"', controls)
+        self.assertIn(b'id="up-speed"', controls)
+        self.assertNotIn(b'id="point-up"', controls)
         self.assertIn(b'id="target"', controls)
         self.assertIn(b'type="range" id="slider"', controls)
         for field in ("ma", "mv", "md", "mrpm", "travel", "accel"):

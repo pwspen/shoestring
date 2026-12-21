@@ -13,7 +13,7 @@ from tests.dashboard.rust_motor_test import IDLE, RUN
 
 START = Sample.parse(IDLE)
 GOAL = 10000
-SWEEP = dict(RUN, goal=GOAL, ms=120000)
+SWEEP = dict(RUN, goal=GOAL, travel=90000)
 
 
 def turns(goal=GOAL, up=28, amplitude=42, observer_error=0):
@@ -82,14 +82,30 @@ class GravityTest(unittest.TestCase):
         self.assertAlmostEqual(result["Up from start · °"], 28, delta=2)
         self.assertNotIn("move", result)
 
-    def test_sweep_time_limit(self):
-        gravity.Sweep(1, dict(SWEEP, ms=15000))
-        for ms in (0, 99, 120001):
+    def test_validate_both_legs_before_rotation(self):
+        for speed, response in [(0, 500), (60001, 500), (None, 500), (1000, 185)]:
             with self.assertRaises(ValueError):
-                gravity.Sweep(1, dict(SWEEP, ms=ms))
+                gravity.Sweep(1, dict(SWEEP, response=response), speed)
 
-    def sweep(self):
-        m = motor.Motor()
+    def command(self, m, action, **fields):
+        m.request(
+            dict(
+                token="test",
+                action=action,
+                seq=m.seq + 1,
+                tick=m.samples[-1].tick,
+                stream=True,
+                **fields,
+            )
+        )
+
+    def report(self, m, s):
+        m._supervise(s)
+        m.samples.append(s)
+        m.received = time.monotonic()
+
+    def sweep(self, *, amplitude=42, **limits):
+        m = motor.Motor(Mock())
         self.addCleanup(m.close)
         m.port = Mock()
         m.port.write.side_effect = len
@@ -97,75 +113,124 @@ class GravityTest(unittest.TestCase):
         m.seq = 0
         m.samples.append(START)
         m.received = time.monotonic()
-        m.request(
-            {
-                "token": "test",
-                "action": "start",
-                "seq": 1,
-                "tick": START.tick,
-                "settings": SWEEP,
-                "gravity": "sweep",
-                "stream": True,
-            }
+        self.command(
+            m, "start", settings=dict(SWEEP, **limits), gravity="sweep", up_mrpm=1500
         )
-        for s in turns():
+        self.assertEqual(m.config["ms"], min(limits.get("ms", 120000), 120000))
+        for s in turns(amplitude=amplitude):
             m.echo = s.tick
-            m._supervise(s)
-            m.samples.append(s)
-            if m.run is None:
+            self.report(m, s)
+            if m.sweep.waiting:
                 break
         self.assertGreater(m.sweep.progress, 1080000)
         m.port.write.assert_called_with(b"STOP\n")
         self.assertFalse(m.sweep.result)
-        idle = replace(START, run=START.tick, tick=s.tick + 800, position=340000)
-        m._supervise(idle)
-        m.samples.append(idle)
-        self.assertAlmostEqual(m.sweep.status(idle)["move"], 48000, delta=2000)
+        idle = replace(
+            START, run=START.tick, tick=s.tick + 800, position=340000, ready=0
+        )
+        self.report(m, idle)
+        self.assertNotIn("move", m.sweep.status(idle))
         self.assertEqual(m.port.write.call_count, 2)
         return m
 
-    def test_point_after_coast_and_stationary_hold(self):
-        m = self.sweep()
-        coast = replace(m.samples[-1], tick=m.samples[-1].tick + 24000, position=5000)
-        m.samples.append(coast)
-        m.received = time.monotonic()
-        move = m.sweep.status(coast)["move"]
-        self.assertAlmostEqual(move, 23000, delta=2000)
-        config = dict(RUN, mode=2, goal=move, travel=90000)
-        m.request(
-            {
-                "token": "test",
-                "action": "start",
-                "seq": 2,
-                "tick": coast.tick,
-                "settings": config,
-                "gravity": "up",
-                "reference": START.tick,
-                "stream": True,
-            }
-        )
-        m.port.write.assert_called_with(
-            f"RUN RUST1 {coast.tick} {motor.settings(config)}\n".encode()
-        )
-        self.assertIsNone(m.sweep)
-
-    def test_wrong_angle_and_session_rejected(self):
-        for offset, reference in [(1000, START.tick), (0, 0)]:
-            m = self.sweep()
+    def pause(self, m, steps=50, ready=True):
+        for i in range(steps):
             s = m.samples[-1]
-            move = m.sweep.status(s)["move"]
-            m.received = time.monotonic()
-            with self.assertRaises(ValueError):
-                m.request(
-                    {
-                        "token": "test",
-                        "action": "start",
-                        "seq": 2,
-                        "tick": s.tick,
-                        "settings": dict(RUN, mode=2, goal=move + offset, travel=90000),
-                        "gravity": "up",
-                        "reference": reference,
-                        "stream": True,
-                    }
+            self.command(m, "keep", run=s.run)
+            self.report(
+                m,
+                replace(
+                    s,
+                    tick=s.tick + 400,
+                    position=5000,
+                    ready=int(ready and i == steps - 1),
+                ),
+            )
+        # No USB keepalive or motion command during the pause.
+        self.assertEqual(m.port.write.call_count, 2)
+        return m.samples[-1]
+
+    def test_upright_after_continuous_hold_uses_settled_angle(self):
+        m = self.sweep()
+        s = self.pause(m, 49)
+        self.assertNotIn("move", m.sweep.status(s))
+        s = self.pause(m, 1)
+        move = m.sweep.status(s)["move"]
+        self.assertAlmostEqual(move, 23000, delta=2000)
+        self.command(m, "start", gravity="up", reference=START.tick)
+        config = dict(SWEEP, mode=2, goal=move, mrpm=1500)
+        m.port.write.assert_called_with(
+            f"RUN RUST1 {s.tick} {motor.settings(config)}\n".encode()
+        )
+        m.log.start.assert_called_with(s, config)
+        self.assertIsNone(m.sweep)
+        self.command(m, "stop")
+        m.port.write.assert_called_with(b"STOP\n")
+
+    def test_settling_requires_continuous_gate_off_and_ready(self):
+        m = self.sweep()
+        s = self.pause(m, 55, ready=False)
+        self.assertNotIn("move", m.sweep.status(s))
+        self.report(m, replace(s, tick=s.tick + 400, state="offsets", gate_off=False))
+        self.assertIsNone(m.run)
+        self.assertIn("gates-off", m.sweep.error)
+
+    def test_early_stop_never_arms_upright(self):
+        sweep = gravity.Sweep(START.tick, SWEEP, 1500)
+        for s in turns():
+            sweep.sample(s)
+            if sweep.progress > 900000:
+                break
+        sweep.sample(replace(s, state="stopping"))
+        idle = replace(START, run=START.tick, tick=s.tick + 22000)
+        sweep.sample(idle)
+        self.assertFalse(sweep.waiting)
+        self.assertNotIn("move", sweep.status(idle))
+        with self.assertRaises(ValueError):
+            sweep.upright(idle)
+
+    def test_timer_budget_shared(self):
+        m = self.sweep(ms=30000)
+        s = self.pause(m)
+        self.command(m, "start", gravity="up", reference=START.tick)
+        self.assertEqual(m.config["ms"], 30000 - (s.tick - START.tick) // 20)
+
+    def test_release_timeout_wrong_run_or_early_start_cannot_restart(self):
+        for case in ("release", "timeout", "early", "wrong"):
+            with self.subTest(case=case):
+                m = self.sweep()
+                s = self.pause(m, 49 if case == "early" else 50)
+                port = m.port
+                if case == "release":
+                    self.command(m, "stop")
+                if case == "timeout":
+                    self.report(m, replace(s, tick=s.tick + 3200))
+                with self.assertRaises(ValueError):
+                    self.command(
+                        m,
+                        "start",
+                        gravity="up",
+                        reference=0 if case == "wrong" else START.tick,
+                    )
+                self.assertIsNone(m.sweep)
+                self.assertEqual(
+                    sum(
+                        call.args[0].startswith(b"RUN")
+                        for call in port.write.call_args_list
+                    ),
+                    1,
                 )
-            self.assertIsNone(m.sweep)
+
+    def test_refuse_weak_fit_excess_travel_timeout_and_moving_shaft(self):
+        for limits, reason in [
+            ({"amplitude": 2}, "Weak"),
+            ({"travel": 10000}, "travel"),
+            ({"ms": 19000}, "expired"),
+            ({}, "settle"),
+        ]:
+            with self.subTest(reason=reason):
+                m = self.sweep(**limits)
+                s = self.pause(m, 50 if limits else 250, ready=bool(limits))
+                self.assertIn(reason, m.sweep.error)
+                self.assertNotIn("move", m.sweep.status(s))
+                self.assertIsNone(m.run)

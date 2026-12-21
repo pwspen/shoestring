@@ -155,15 +155,22 @@ def history(run):
 
 
 class Sweep:
-    """Single-session reference. Never authorize motion from a historical log."""
+    """One continuous hold. Only a planned stop may lead to a position run."""
 
-    def __init__(self, run, config):
+    def __init__(self, run, config, up_speed):
         self.goal = config["goal"]
         require(
             config["mode"] == 1 and 2000 <= abs(self.goal) <= 15000,
             "Choose a signed velocity of 2–15 rpm.",
         )
-        require(100 <= config["ms"] <= 120000, "Sweep time must be 100–120000 ms.")
+        require(
+            type(up_speed) is int and 100 <= up_speed <= 60000,
+            "Invalid upright speed limit.",
+        )
+        require(
+            config["response"] >= 186, "Position response requires at least 186 ms."
+        )
+        self.position = dict(config, mode=2, mrpm=up_speed)
         self.run = run
         self.rows = []
         self.steady = None
@@ -171,19 +178,25 @@ class Sweep:
         self.total = 0
         self.result = {}
         self.error = ""
+        self.waiting = False
+        self.idle_tick = None
+
+    def remaining(self, tick):
+        # A user timer covers both phases, including coast-down. Never restart it.
+        return self.position["ms"] - (tick - self.run) % 2**32 // 20
 
     def sample(self, s):
+        if self.error:
+            return False
         if s.run != self.run or s.state == "fault":
-            self.result = {}
             self.error = "Sweep reference lost."
             return False
-        if s.state == "idle" and s.gate_off and not self.result and not self.error:
-            try:
-                self.result = fit(self.rows, self.goal)
-            except ValueError as exc:
-                self.error = str(exc)
-            self.rows.clear()
-        if s.state != "drive" or self.error or self.result:
+        if self.waiting:
+            self.settle(s)
+            return False
+        if s.state in ("stopping", "idle"):
+            self.error = "Sweep stopped before three steady turns."
+        if s.state != "drive":
             return False
         step = wrap(s.position - self.rows[-1][1]) if self.rows else 0
         self.total += abs(step)
@@ -194,15 +207,56 @@ class Sweep:
             self.progress += step * (1 if self.goal > 0 else -1)
         if self.total >= 5 * TURN or len(self.rows) >= 6500:
             self.error = "Sweep stopped before three steady turns."
-        return self.progress >= 3 * TURN + 5000 or bool(self.error)
+        elif self.progress >= 3 * TURN + 5000:
+            self.waiting = True
+        return self.waiting or bool(self.error)
+
+    def settle(self, s):
+        if self.position["ms"] and self.remaining(s.tick) < 100:
+            self.error = "Drive time expired before the upright move."
+        elif s.state == "idle" and s.gate_off:
+            if self.idle_tick is None:
+                self.idle_tick = s.tick
+                try:
+                    self.result = fit(self.rows, self.goal)
+                except ValueError as exc:
+                    self.error = str(exc)
+                self.rows.clear()
+            elif (s.tick - self.idle_tick) % 2**32 >= 100000:
+                self.error = "Shaft did not settle within five seconds."
+            elif self.ready(s) and abs(self.move(s)) >= self.position["travel"]:
+                self.error = f"Upright move of {self.move(s) / 1000:.2f}° exceeds the travel stop."
+        elif self.idle_tick is not None:
+            self.error = "Lost gates-off confirmation."
+
+    def ready(self, s):
+        return (
+            self.waiting
+            and not self.error
+            and self.idle_tick is not None
+            and 20000 <= (s.tick - self.idle_tick) % 2**32 < 100000
+            and s.run == self.run
+            and s.state == "idle"
+            and s.gate_off
+            and s.ready
+        )
+
+    def move(self, s):
+        return wrap(self.result["up"] - s.position)
+
+    def upright(self, s):
+        require(self.ready(s), "Wait for the shaft to settle.")
+        duration = self.remaining(s.tick) if self.position["ms"] else 0
+        return dict(self.position, goal=self.move(s), ms=duration)
 
     def status(self, s):
         response = dict(
             run=self.run,
             progress=round(self.progress / TURN, 2),
             error=self.error,
+            waiting=self.waiting and not self.error,
             **self.result,
         )
-        if self.result and s.run == self.run and s.state == "idle" and s.gate_off:
-            response["move"] = wrap(self.result["up"] - s.position)
+        if self.ready(s):
+            response["move"] = self.move(s)
         return response

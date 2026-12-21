@@ -71,21 +71,29 @@ horizontal motor axis lets the rod turn in a vertical plane. Up refers
 to the center of mass of the whole rotating assembly. Cable drag or
 another load repeating once a turn can mimic gravity.
 
-1. Choose **Gravity sweep**. Review the current, voltage and LADRC
-   settings for the installed inertia. Set a signed speed of 2–15 rpm.
-   Hold through the ramp and three steady turns. Release always requests
-   a stop. The server requests STOP after the third turn or five total
-   turns. The drive stops after two minutes or the selected **Drive time**,
-   whichever is shorter. These software limits do not prevent coasting.
-2. After the gate turns off, the server fits the recorded samples. Stay
-   connected while the rod settles. Review the estimated up angle relative
-   to the sweep start, phase repeatability and signed remaining move.
-3. Select **Point up**. Check the clear path, speed and travel stop before
-   a fresh hold. This uses ordinary relative position LADRC. The server
-   checks the shortest signed move against the latest idle angle before
-   sending RUN. The target must fit inside the configured travel stop.
-   Release removes holding torque. Another start, Check, disconnect or
-   fault invalidates the reference. There is no absolute output encoder.
+1. Choose **Gravity sweep → upright**. Check the current, voltage and
+   LADRC settings for the installed inertia. Choose a signed sweep speed
+   of 2–15 rpm and a response of at least 186 ms. Set the **Upright limit**
+   and **Travel stop** before starting. The shortest move can be up to
+   180° in either direction. Allow for overshoot within the clear space.
+2. Keep holding through the ramp and three steady turns. The server
+   requests STOP, fits gravity after gate-off and waits about one second
+   for the shaft to settle. The rod can swing freely during this pause.
+   **Keep clear. The motor restarts automatically while held.**
+3. Once the firmware confirms stillness, the server computes the shortest
+   move from the latest angle, including coast-down. Position LADRC drives
+   the heavy end up and holds it there. Release at any time to cancel
+   the sequence and remove holding torque. There is no absolute output
+   encoder. The displayed up angle is relative to the start of the sweep.
+
+The browser must keep sending fresh hold reports through the pause.
+The server sends no USB hold commands during the pause. Losing the hold,
+an early stop, a failed fit, a move reaching the travel stop, or failure
+to settle within five seconds of gate-off cancels the upright move.
+The sweep is limited to five total turns and 120 seconds. A shorter
+**Drive time** can stop it early. The position run gets only the time
+remaining after the sweep and pause, or runs while held if left blank.
+The two stages appear as separate runs in history.
 
 For a completed velocity run, **Recent runs → Fit gravity** gives a
 read-only estimate in that run's coordinate frame. The server skips

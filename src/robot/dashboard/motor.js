@@ -33,7 +33,8 @@ const idleDraw = el("idle-ma");
 const meterRow = idleDraw.closest("label");
 meterRow.className = "control";
 el("meter").querySelector("h3").after(meterRow);
-let gravityMode = null;
+let sweeping = false;
+let upright = null;
 let gravity = null;
 let loading = true;
 let mode = 1,
@@ -63,45 +64,36 @@ function message(text, error = false) {
 	el("notice").textContent = text;
 	el("notice").className = error ? "error" : "";
 }
-function verticalReady() {
-	if (gravityMode === "sweep") {
-		const rpm = Math.abs(el("target").valueAsNumber);
-		return rpm >= 2 && rpm <= 15;
-	}
-	if (gravityMode === "up") {
-		return (
-			gravity?.run === last?.run &&
-			Number.isFinite(gravity?.move) &&
-			Math.abs(gravity.move) < el("travel").valueAsNumber * 1000
-		);
-	}
-	return true;
+function sweepIssue() {
+	if (!sweeping) return "";
+	const rpm = Math.abs(el("target").valueAsNumber);
+	if (!(rpm >= 2 && rpm <= 15)) return "Choose 2–15 rpm in either direction.";
+	if (rpm > +el("mrpm").value) return "Target exceeds the sweep speed limit.";
+	if (!el("response").validity.valid)
+		return "Upright needs a response of 186–2000 ms.";
+	if (!el("up-speed").validity.valid || !el("travel").validity.valid)
+		return "Check upright speed and travel limits.";
+	return "";
 }
-function gravityInfo(idle) {
-	const g = gravity;
-	const available = idle && Number.isFinite(g?.move) && g.run === last.run;
-	el("point-up").disabled = !available;
+function gravityInfo() {
 	const info = el("gravity-info");
-	info.hidden = !gravityMode && !available;
-	if (info.hidden) return;
-	let text = "";
-	if (g?.error) text = g.error;
-	else if (available) {
-		text = `Heavy end up at ${(g.up / 1000).toFixed(2)}° from sweep start · move ${(g.move / 1000).toFixed(2)}°. Iq ±${g.iq_ma} mA · LADRC ±${g.adrc} rad/s² at ${g.adrc_up}° · ${g.turns} turns, max deviation ${g.spread}°.`;
-		text +=
-			gravityMode === "up"
-				? verticalReady()
-					? " Review speed and travel. Release removes holding torque."
-					: " Move exceeds the travel stop. Review clearance and limits."
-				: " Select Point up for a separate move.";
-	} else if (gravityMode === "up") {
-		text = idle
-			? "No current reference. Run a new gravity sweep."
-			: "Position control · release removes holding torque.";
-	} else if (gravityMode === "sweep") {
-		text = idle
-			? "Vertical plane only. Clear the full circle. Select ±2–15 rpm. Hold for three steady turns. Release stops early."
-			: `Steady turns · ${g?.progress ?? 0} / 3. Keep clear through coast-down.`;
+	info.hidden = !sweeping;
+	if (!sweeping) return;
+	const g = gravity;
+	let text;
+	if (upright) {
+		text = `Heavy end up at ${(upright.up / 1000).toFixed(2)}° from start. Iq ±${upright.iq_ma} mA · LADRC ±${upright.adrc} rad/s² at ${upright.adrc_up}° · max deviation ${upright.spread}°.`;
+		if (heldBy !== null)
+			text += " Moving to upright and holding. Release removes torque.";
+	} else if (g?.error) text = g.error;
+	else if (heldBy !== null) {
+		text = g?.waiting
+			? "Stopping and settling. Motor will restart toward upright when still. Release to cancel."
+			: `Steady turns · ${g?.progress ?? 0} / 3. Keep holding through the pause for upright.`;
+	} else {
+		text =
+			sweepIssue() ||
+			"Clear the full vertical circle. Hold for three turns, a gates-off pause of about 1 s, then an automatic move to upright. Release removes torque.";
 	}
 	if (info.textContent !== text) info.textContent = text;
 }
@@ -119,8 +111,16 @@ function update() {
 			: state === "idle"
 				? "good"
 				: "hot";
+	const paused =
+		held && sweeping && state === "idle" && (gravity?.waiting || upright);
+	if (paused) {
+		el("state").textContent = "Gates off · upright next";
+		el("state").dataset.tone = "hot";
+	} else if (held && upright && state === "drive") {
+		el("state").textContent = "Upright control";
+	}
 	el("connect").textContent = token ? "Disconnect" : "Connect server USB";
-	gravityInfo(idle);
+	gravityInfo();
 	el("config").disabled = loading || (!!token && !idle);
 	el("spring").disabled = loading || mode !== 3 || (!!token && !idle && !held);
 	for (const input of el("spring").querySelectorAll("input[type=number]"))
@@ -133,12 +133,12 @@ function update() {
 		!held && !(idle && last.checked && last.ready && motionReady());
 	hold.toggleAttribute("data-held", held);
 	el("hold-label").textContent = held
-		? "Release to stop"
-		: gravityMode === "sweep"
+		? paused
+			? "Release to cancel"
+			: "Release to stop"
+		: sweeping
 			? "Hold to sweep"
-			: gravityMode === "up"
-				? "Hold for up"
-				: "Hold to run";
+			: "Hold to run";
 	el("stop").disabled = !token || state === "fault";
 	const physical = state === "drive" || state === "stopping";
 	el("envelope").hidden = !last;
@@ -293,7 +293,11 @@ function physicalSlider(id, slider) {
 	if (id === "target")
 		slider.setAttribute("aria-label", field.labels[0].textContent);
 	const suffix =
-		id === "target" && mode === 0 ? percentHint(field, maxCurrent) : "";
+		id === "target" && sweeping
+			? " · |rpm| ≥ 2"
+			: id === "target" && mode === 0
+				? percentHint(field, maxCurrent)
+				: "";
 	slider.setAttribute("aria-valuetext", `${slider.value}${suffix}`);
 	showBounds(id, suffix, slider);
 }
@@ -382,7 +386,7 @@ for (const id of ["angle", "feed"]) {
 	el(id).oninput = liveLimits;
 }
 function motionReady() {
-	if (!verticalReady()) return false;
+	if (sweepIssue()) return false;
 	if (mode >= 3) return true;
 	return (
 		!mode ||
@@ -398,7 +402,7 @@ function motionFields() {
 		el("sustain").valueAsNumber !== el("ma").valueAsNumber;
 	showBounds("sustain");
 	const active = mode === 1 || mode === 2;
-	el("response").min = [100, 125, 186, 100, 100][mode];
+	el("response").min = sweeping ? 186 : [100, 125, 186, 100, 100][mode];
 	el("gain-title").textContent = active
 		? "Mechanical LADRC · current PI"
 		: "Current PI";
@@ -413,12 +417,12 @@ function limits() {
 	motionFields();
 	el("spring").hidden = mode !== 3;
 	el("probe-info").hidden = mode !== 4;
-	el("target").closest(".control").hidden = mode >= 3 || gravityMode === "up";
-	el("target").disabled = mode >= 3 || gravityMode === "up";
+	el("target").closest(".control").hidden = mode >= 3;
+	el("target").disabled = mode >= 3;
 	el("limits").hidden = mode === 4;
 	el("drive-time").hidden = mode === 4;
-	el("time-note").hidden = mode === 4 || gravityMode === "sweep";
-	el("sweep-time").hidden = gravityMode !== "sweep";
+	el("time-note").hidden = mode === 4 || sweeping;
+	el("sweep-time").hidden = !sweeping;
 	el("ms").disabled = mode === 4;
 	el("cp").max = mode === 4 ? 1 : 100;
 	el("ci").max = mode === 4 ? 2000 : 10000;
@@ -429,11 +433,15 @@ function limits() {
 	el("speed-limit").hidden = el("speed-note").hidden = mode === 4;
 	el("mrpm").disabled = mode === 4;
 	el("ramp-limit").hidden = mode !== 1;
-	el("travel-limit").hidden = mode !== 2 && mode !== 3;
+	el("up-limit").hidden = el("up-speed").disabled = !sweeping;
+	if (sweeping) showBounds("up-speed");
+	el("travel-limit").hidden = !sweeping && mode !== 2 && mode !== 3;
 	el("accel").disabled = el("ramp-limit").hidden;
 	el("travel").disabled = el("travel-limit").hidden;
 	const position = Math.max(0, Math.round(+el("travel").value * 100) - 1) / 100;
-	const range = [+el("ma").value, +el("mrpm").value, position, 1, 1][mode];
+	const range = sweeping
+		? Math.min(15, +el("mrpm").value)
+		: [+el("ma").value, +el("mrpm").value, position, 1, 1][mode];
 	el("target").max = range;
 	el("target").min = -range;
 	el("target").step = mode === 0 ? 1 : 0.01;
@@ -455,10 +463,11 @@ for (const id of ["response", "observer", "b0"])
 		limits();
 		update();
 	};
-function setMode(value, purpose = null) {
-	gravityMode = purpose;
-	el("sweep").setAttribute("aria-pressed", String(purpose === "sweep"));
-	el("point-up").setAttribute("aria-pressed", String(purpose === "up"));
+function setMode(value, sweep = false) {
+	sweeping = sweep;
+	upright = null;
+	el("sweep").setAttribute("aria-pressed", String(sweeping));
+	if (sweeping) el("up-speed").value = speeds[0];
 	mode = value;
 	el("mrpm").value = speeds[mode === 1 ? 1 : 0];
 	el("speed-note").textContent = [
@@ -471,25 +480,23 @@ function setMode(value, purpose = null) {
 	for (const btn of modes)
 		btn.setAttribute(
 			"aria-pressed",
-			String(!purpose && +btn.dataset.mode === mode),
+			String(!sweeping && +btn.dataset.mode === mode),
 		);
 	el("target").value = goals[mode] ?? 0;
 	limits();
 	update();
 }
 function rememberMode() {
-	if (!gravityMode && mode < 3 && el("target").validity.valid)
+	if (!sweeping && mode < 3 && el("target").validity.valid)
 		goals[mode] = el("target").valueAsNumber;
 	if (mode !== 4 && el("mrpm").validity.valid)
 		speeds[mode === 1 ? 1 : 0] = el("mrpm").valueAsNumber;
 }
-function verticalMode(purpose) {
+el("sweep").onclick = () => {
 	rememberMode();
-	setMode(purpose === "sweep" ? 1 : 2, purpose);
+	setMode(1, true);
 	document.activeElement?.blur();
-}
-el("sweep").onclick = () => verticalMode("sweep");
-el("point-up").onclick = () => verticalMode("up");
+};
 for (const b of modes)
 	b.onclick = () => {
 		rememberMode();
@@ -554,10 +561,7 @@ function config() {
 		ms: Number(el("ms").value),
 		goal: Math.round(+el("target").value * (mode ? 1000 : 1)),
 	};
-	if (gravityMode === "sweep")
-		values.ms = Math.min(values.ms || 120000, 120000);
-	if (gravityMode === "up") values.goal = gravity?.move;
-	if (mode !== 2 && mode !== 3) values.travel = 10000;
+	if (!sweeping && mode !== 2 && mode !== 3) values.travel = 10000;
 	if (mode !== 1) values.accel = 5968;
 	values.b0 = mode ? Math.round(el("b0").valueAsNumber * 100) : 0;
 	if (!mode || mode >= 3) {
@@ -577,7 +581,7 @@ function config() {
 	return values;
 }
 function preferencesSnapshot() {
-	if (gravityMode || mode >= 3) return null;
+	if (sweeping || mode >= 3) return null;
 	const idle = el("idle-ma");
 	if (!idle.validity.valid || el("config").querySelector("input:invalid"))
 		return null;
@@ -622,10 +626,11 @@ const preferences = sharedSettings(
 	},
 );
 el("config").addEventListener("input", (event) => {
-	if (!gravityMode && mode < 3 && event.target.id !== "b0") preferences.edit();
+	if (sweeping) update();
+	else if (mode < 3 && event.target.id !== "b0") preferences.edit();
 });
 el("idle-ma").addEventListener("input", () => {
-	if (!gravityMode && mode < 3) preferences.edit();
+	if (!sweeping && mode < 3) preferences.edit();
 });
 window.addEventListener("pagehide", preferences.flush);
 const chart = el("chart");
@@ -647,6 +652,7 @@ function post(action, more = {}) {
 	});
 }
 function closeLink(note) {
+	upright = null;
 	gravity = null;
 	clearTimeout(watchdog);
 	clearTimeout(ackTimer);
@@ -706,10 +712,33 @@ function consume(samples, notice) {
 	warnings(last.warnings);
 	if (notice) holdWarning = notice;
 	if (confirmed || last.state === "fault" || notice) clearTimeout(ackTimer);
+	// Keep the same input held through the planned STOP only. The server
+	// requires fresh echoes even with the gates off, and derives the target.
+	const settling =
+		sweeping &&
+		!upright &&
+		heldBy !== null &&
+		confirmed &&
+		gravity?.waiting &&
+		gravity.run === last.run &&
+		!notice &&
+		last.state !== "fault";
+	if (
+		settling &&
+		last.state === "idle" &&
+		last.gate_off &&
+		last.ready &&
+		Number.isFinite(gravity.move) &&
+		!document.hidden
+	) {
+		upright = gravity;
+		runCommand = { ...runCommand, mode: 2, goal: upright.move };
+		begin("start", { gravity: "up", reference: upright.run });
+	}
 	if (
 		last.state === "fault" ||
 		notice ||
-		(confirmed && last.state === "idle")
+		(confirmed && last.state === "idle" && !settling)
 	) {
 		heldBy = null;
 		pending = "";
@@ -724,6 +753,10 @@ function consume(samples, notice) {
 		message(
 			holdWarning + (last.state === "idle" ? " Gates off." : ""),
 			!holdWarning.startsWith("Probe saved"),
+		);
+	} else if (settling && !upright) {
+		message(
+			"Waiting for a stationary shaft before moving upright. Release to cancel.",
 		);
 	} else if (last.state !== "idle") {
 		message(
@@ -740,9 +773,8 @@ function consume(samples, notice) {
 				: last.checked
 					? motionReady()
 						? "Hold the Run button or Space to move. Release to stop."
-						: !verticalReady()
-							? "Review the gravity sweep, move and travel limits."
-							: "Enter a valid output acceleration per amp and check LADRC settings."
+						: sweepIssue() ||
+							"Enter a valid output acceleration per amp and check LADRC settings."
 					: "Keep the shaft still, then run the gate-off check.",
 		);
 	}
@@ -751,7 +783,7 @@ function consume(samples, notice) {
 	if (
 		heldBy !== null &&
 		confirmed &&
-		["offsets", "drive"].includes(last.state) &&
+		(settling || ["offsets", "drive"].includes(last.state)) &&
 		(lastKeep == null || (last.tick - lastKeep) >>> 0 >= (mode === 3 ? 1 : 800))
 	) {
 		lastKeep = last.tick;
@@ -852,7 +884,10 @@ function begin(action, more) {
 	update();
 	send(action, more);
 }
-el("test").onclick = () => begin("test");
+el("test").onclick = () => {
+	upright = null;
+	begin("test");
+};
 function run(source) {
 	if (heldBy !== null || hold.disabled || document.hidden || !motionReady())
 		return;
@@ -868,7 +903,18 @@ function run(source) {
 	heldBy = source;
 	const settings = config();
 	runCommand = settings;
-	begin("start", { settings, gravity: gravityMode, reference: gravity?.run });
+	upright = null;
+	gravity = null;
+	begin(
+		"start",
+		sweeping
+			? {
+					settings,
+					gravity: "sweep",
+					up_mrpm: Math.round(+el("up-speed").value * 1000),
+				}
+			: { settings },
+	);
 }
 function stop() {
 	if (!token) return;

@@ -115,3 +115,47 @@ fn servo7_motion() {
     }
     assert!(rows.next().is_none());
 }
+
+#[test]
+fn every_rotor_count_matches_independent_trig() {
+    use std::f64::consts::TAU;
+    use xdrive_control::COUNTS;
+    let motor = Motor::BENCH;
+    for offset in [
+        0.,
+        Config::SYNTHETIC.electrical_offset,
+        -6.275_f32,
+        6.275_f32,
+    ] {
+        let cfg = Config {
+            electrical_offset: offset,
+            peak: 3.,
+            ..Config::SYNTHETIC
+        };
+        let mut foc = Foc::new(motor, cfg).unwrap();
+        // Equal B/C readings give a known alpha and zero beta. Recover the
+        // unfiltered axes to test the actual fast path, including its offset.
+        let alpha = -2. * 40. * 3.3 / (4095. * 0.04);
+        let mut prev = Dq::default();
+        let mut worst = 0.0_f64;
+        for rotor in 0..COUNTS as u16 {
+            let sample = Sample {
+                rotor,
+                b: 2088,
+                c: 2088,
+                bus: 1567,
+            };
+            let out = foc.step(sample, 0.).unwrap();
+            let angle = -f64::from(rotor) * f64::from(motor.pairs) * TAU / f64::from(COUNTS)
+                - f64::from(offset);
+            let (sin, cos) = angle.sin_cos();
+            let d = 3. * f64::from(out.current.d) - 2. * f64::from(prev.d);
+            let q = 3. * f64::from(out.current.q) - 2. * f64::from(prev.q);
+            worst = worst
+                .max((d / alpha - cos).abs())
+                .max((q / alpha + sin).abs());
+            prev = out.current;
+        }
+        assert!(worst < 0.000002, "offset {offset}, error {worst}");
+    }
+}

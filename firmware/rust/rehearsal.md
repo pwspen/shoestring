@@ -25,7 +25,10 @@ bridge inputs stay low. There is no driver configuration or enable path.
 
 For repeatable arithmetic with the power stage off, a synthetic shaft
 turns at 60 output rpm with 8 rotor turns per output revolution. The
-controller sees centered shunts and nominal 24 V. Hardware ADC and
+controller sees centered shunts and nominal 24 V. FOC folds each electrical
+angle into ±π/4 and evaluates sine and cosine with single-precision
+polynomials. The general math library uses software double precision
+for those functions on the F405. Hardware ADC and
 encoder readings are separate diagnostics. A priority 2 software
 interrupt on the reserved TIM2 vector consumes each window of 20
 filtered current samples and accumulated rotor counts. It publishes
@@ -41,18 +44,25 @@ with `REHEARSE`. The application cannot command motion or write flash.
 Counters and maxima are independent readings since boot.
 
 - `off=1` means gate and bridge pins read low with TIM1 outputs disabled.
-  Require advancing `ticks`, about 20,000 per second.
+  Expect `ticks` and `foc_ticks` to advance by about 20,000 per second
+  and `motion_ticks` by 1,000. ADC and encoder polling can continue after
+  a fault stops control. Fault 19 means the previous motion window was
+  still outstanding when the next one arrived.
 - `b`, `c` and `bus` are raw 12-bit ADC counts. `angle` is the most recent
   usable MT6701 count, or 4294967295 before the first frame.
   `bad_frames` includes pin, transfer, CRC and magnetic status errors.
-- Divide `spi_max`, `foc_max`, `compute_max`, `total_max` and `motion_max`
-  by 168 for microseconds. Compute and total include ADC latency.
-  Total ends at the final timing probe before counter updates and
-  exception return. Motion includes time preempted by ADC.
-- `late` counts computation over 43 µs or work reaching 46 µs.
-  Late compares are skipped. `deadline` counts carrier phase, interval,
-  incomplete conversion and overlap errors. The disabled profiler
-  continues counting timing violations to expose their frequency.
+  `last_bad_tick` gives the ADC tick of the most recent failed read.
+- Divide all `_max` cycle counts by 168 for microseconds. `spi_max` and
+  `foc_max` measure the encoder and current calculation separately.
+  `motion_max` includes preemption. `isr_max` measures the ADC handler
+  through its last probe, excluding exception entry and return.
+- `compute_max` and `total_max` include trigger-to-interrupt latency.
+  A missed phase increments `phase_misses` and `deadline`, suppresses
+  compare writes and contributes only to measurements with known start
+  times. No substitute latency is added.
+- `late` counts valid-phase computations over 43 µs or work reaching
+  46 µs. Computations over 43 µs skip compare writes. `deadline` also
+  counts interval, incomplete conversion and overlap errors.
 - `fault` is zero or the first latched control or startup error
   (one-based Fault enum in src/lib.rs). `synthetic_ma` and
   `disturbance_mrad_s2` refer only to the synthetic controller.
@@ -75,6 +85,10 @@ Cold starts follow normal application startup. The ROM owns flash access.
 Manual boot remains essential if the application cannot service USB.
 
 ## Native validation
+
+An independent double-precision reference checks the FOC rotation for
+every 14-bit rotor count at four electrical offsets. The test reconstructs
+both axes from filtered currents with a known phase input.
 
 The current fixture comes from SERVO7 Controller::run with the bundled
 host stubs and SimpleFOC 2.4.0. Each 16-row group starts with a fresh

@@ -22,6 +22,11 @@ use xdrive_control::{
 
 struct Profile {
     ticks: AtomicU32,
+    foc_ticks: AtomicU32,
+    motion_ticks: AtomicU32,
+    phase_misses: AtomicU32,
+    isr: AtomicU32,
+    last_bad_tick: AtomicU32,
     adc: AtomicU32,
     bus: AtomicU32,
     angle: AtomicU32,
@@ -37,6 +42,11 @@ struct Profile {
 }
 static STATS: Profile = Profile {
     ticks: AtomicU32::new(0),
+    foc_ticks: AtomicU32::new(0),
+    motion_ticks: AtomicU32::new(0),
+    phase_misses: AtomicU32::new(0),
+    isr: AtomicU32::new(0),
+    last_bad_tick: AtomicU32::new(0),
     adc: AtomicU32::new(0),
     bus: AtomicU32::new(0),
     angle: AtomicU32::new(u32::MAX),
@@ -63,7 +73,8 @@ pub fn report(reply: &mut impl Write) {
         concat!(
             "REHEARSE off={} ticks={} b={} c={} bus={} angle={} bad_frames={}",
             " spi_max={} foc_max={} compute_max={} total_max={} motion_max={}",
-            " late={} deadline={} fault={} synthetic_ma={} disturbance_mrad_s2={}"
+            " late={} deadline={} fault={} synthetic_ma={} disturbance_mrad_s2={}",
+            " foc_ticks={} motion_ticks={} phase_misses={} isr_max={} last_bad_tick={}"
         ),
         u8::from(hardware::disabled()),
         s.ticks.load(Relaxed),
@@ -81,7 +92,12 @@ pub fn report(reply: &mut impl Write) {
         s.deadline.load(Relaxed),
         s.fault.load(Relaxed),
         (f32::from_bits(REQUEST.load(Relaxed)) * 1000.) as i32,
-        DISTURBANCE.load(Relaxed) as i32
+        DISTURBANCE.load(Relaxed) as i32,
+        s.foc_ticks.load(Relaxed),
+        s.motion_ticks.load(Relaxed),
+        s.phase_misses.load(Relaxed),
+        s.isr.load(Relaxed),
+        s.last_bad_tick.load(Relaxed),
     )
     .unwrap();
 }
@@ -128,7 +144,10 @@ fn TIM2() {
         heat: f32::from_bits(HEAT.load(Relaxed)),
     };
     match control.step(input) {
-        Ok(q) => REQUEST.store(q.to_bits(), Release),
+        Ok(q) => {
+            REQUEST.store(q.to_bits(), Release);
+            STATS.motion_ticks.fetch_add(1, Relaxed);
+        }
         Err(f) => latch(f),
     }
     DISTURBANCE.store((control.disturbance() * 1000.) as i32 as u32, Relaxed);
@@ -176,13 +195,16 @@ fn ADC() {
     let s = &STATS;
     s.adc.store(raw, Relaxed);
     s.bus.store(bus, Relaxed);
-    s.ticks.fetch_add(1, Relaxed);
+    let sample = s.ticks.fetch_add(1, Relaxed).wrapping_add(1);
     if !hardware::disabled() {
         latch(Fault::Pwm);
         TIM1.cr1().modify(|w| w.0 &= !1);
         return;
     }
     let latency = timing::latency(down, count);
+    if latency.is_err() {
+        s.phase_misses.fetch_add(1, Relaxed);
+    }
     if LAST
         .replace(stamp)
         .is_some_and(|p| timing::interval(p, stamp).is_err())
@@ -197,10 +219,11 @@ fn ADC() {
         s.angle.store(u32::from(angle), Relaxed);
     } else {
         s.bad_frames.fetch_add(1, Relaxed);
+        s.last_bad_tick.store(sample, Relaxed);
     }
     s.spi
         .fetch_max(DWT::cycle_count().wrapping_sub(spi), Relaxed);
-    let elapsed = || DWT::cycle_count().wrapping_sub(start) + latency.unwrap_or(timing::PERIOD);
+    let elapsed = || DWT::cycle_count().wrapping_sub(start);
     if s.fault.load(Relaxed) != 0 {
         return;
     }
@@ -211,19 +234,26 @@ fn ADC() {
             return;
         }
     };
-    let compute = elapsed();
-    if compute <= 43 * timing::MHZ {
+    s.foc_ticks.fetch_add(1, Relaxed);
+    // With a missed carrier phase there is no reliable trigger timestamp.
+    // Skip preload writes and still measure the actual ISR work with DWT.
+    let compute = latency.map(|delay| delay + elapsed());
+    if compute.is_ok_and(|cycles| cycles <= 43 * timing::MHZ) {
         for (k, value) in duty.into_iter().enumerate() {
             TIM1.ccr(k).write(|w| w.0 = u32::from(value));
         }
     }
-    s.compute.fetch_max(compute, Relaxed);
     if (ADC1.sr().read().0 | ADC2.sr().read().0) & 4 != 0 {
         s.deadline.fetch_add(1, Relaxed);
     }
-    let total = elapsed();
-    s.total.fetch_max(total, Relaxed);
-    if timing::budget(compute, total).is_err() {
-        s.late.fetch_add(1, Relaxed);
+    let work = elapsed();
+    s.isr.fetch_max(work, Relaxed);
+    if let (Ok(delay), Ok(compute)) = (latency, compute) {
+        let total = delay + work;
+        s.compute.fetch_max(compute, Relaxed);
+        s.total.fetch_max(total, Relaxed);
+        if timing::budget(compute, total).is_err() {
+            s.late.fetch_add(1, Relaxed);
+        }
     }
 }

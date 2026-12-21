@@ -1,5 +1,6 @@
 //! Amplitude-invariant FOC. The only output is a set of checked timer counts.
 use crate::{DT, Fault, RAD_PER_COUNT, model::Motor};
+use core::f32::consts::{FRAC_2_PI, FRAC_PI_2, TAU};
 
 pub const TOP: u16 = 4200;
 const MID: f32 = 2100.;
@@ -21,6 +22,28 @@ pub struct Rotation {
 impl Rotation {
     pub fn new(angle: f32) -> Self {
         let (sin, cos) = libm::sincosf(angle);
+        Self { sin, cos }
+    }
+    // The control loop only needs a bounded electrical angle. libm's
+    // general sincosf uses software f64 on the single-precision F405.
+    fn electrical(angle: f32) -> Self {
+        // Reduce to the closest quadrant, leaving |x| <= pi/4.
+        let quadrant = (angle * FRAC_2_PI + 0.5_f32.copysign(angle)) as i32;
+        let x = angle - quadrant as f32 * FRAC_PI_2;
+        let z = x * x;
+        // Taylor polynomials through x^9 and x^10. Both omitted terms
+        // are below 2e-9 here, smaller than f32 range reduction error.
+        let s =
+            x * (1. + z * (-1. / 6. + z * (1. / 120. + z * (-1. / 5040. + z * (1. / 362880.)))));
+        let c = 1.
+            + z * (-1. / 2.
+                + z * (1. / 24. + z * (-1. / 720. + z * (1. / 40320. - z * (1. / 3628800.)))));
+        let (sin, cos) = match quadrant & 3 {
+            0 => (s, c),
+            1 => (c, -s),
+            2 => (-s, -c),
+            _ => (-c, s),
+        };
         Self { sin, cos }
     }
     pub fn park(self, [a, b, c]: [f32; 3]) -> Dq {
@@ -112,7 +135,7 @@ pub struct Foc {
     filtered: Dq,
 }
 impl Foc {
-    pub fn new(motor: Motor, cfg: Config) -> Result<Self, Fault> {
+    pub fn new(motor: Motor, mut cfg: Config) -> Result<Self, Fault> {
         motor.gain()?;
         let Dq { d, q } = cfg.volts;
         if !(0.05..=7.).contains(&cfg.peak)
@@ -124,6 +147,8 @@ impl Foc {
         {
             return Err(Fault::Config);
         }
+        // Reduce once per configuration, never in the sample loop.
+        cfg.electrical_offset %= TAU;
         let scale = (SPAN - 1.) * 1.1547005 / (f32::from(TOP) * libm::sqrtf(d * d + q * q));
         Ok(Self {
             motor,
@@ -155,7 +180,7 @@ impl Foc {
             return Err(Fault::Vector);
         }
         let count = input.rotor.wrapping_mul(self.motor.pairs).wrapping_neg() & 16383;
-        let rot = Rotation::new(f32::from(count) * RAD_PER_COUNT - c.electrical_offset);
+        let rot = Rotation::electrical(f32::from(count) * RAD_PER_COUNT - c.electrical_offset);
         let raw = rot.park([ia, ib, ic]);
         // 100 us low-pass on both axes, one 50 us sample per update.
         let i = &mut self.filtered;

@@ -109,7 +109,11 @@ BOOT released.
 ### Updating Rust
 
 With J4 connected and motor phases still isolated, run the same command.
-The current Rust application can enter DFU over USB. After a software
+The updater asks the application to reset into STM32 DFU (0483:df11)
+over USB. If the Rust application (0483:5740) returns instead, the updater
+stops before writing. A watchdog reset (fault 32) cancels the handoff.
+Use the hardware recovery procedure above if the installed firmware
+cannot enter DFU. After a software
 update the installer also checks that samples advance without a latched
 fault. For any other application or incompatible USB protocol, use the
 hardware boot procedure above.

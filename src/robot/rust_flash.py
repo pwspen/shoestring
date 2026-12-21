@@ -132,7 +132,23 @@ def install():
         print("Image SHA256", xdrive.digest(blob), "log directory", folder, flush=True)
         if not manual:
             enter_dfu(board, folder)
-        xdrive.flash(xdrive.Loader(board, tool), folder, prior, blob)
+        try:
+            loader = xdrive.Loader(board, tool)
+        except ValueError as exc:
+            if manual:
+                raise
+            # Distinguish a failed handoff from a missing or different device.
+            # Never retry the reset, reopen CDC or start a write here.
+            try:
+                board.node(xdrive.CDC)
+            except (OSError, ValueError):
+                raise exc from None
+            raise ValueError(
+                "The paired Rust application is still on USB after the DFU request. "
+                "No flash written. Use hardware DFU with J4 unplugged as described "
+                "in src/robot/xdrive.md. Remove USB and 24 V before touching J4."
+            ) from exc
+        xdrive.flash(loader, folder, prior, blob)
         verify(board, folder, manual=manual)
 
 

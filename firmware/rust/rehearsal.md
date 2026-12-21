@@ -122,9 +122,12 @@ The USB session clears the request on an invalid or intervening line.
 
 With interrupts masked the application rechecks the pins, stops TIM1,
 the injected ADCs and SPI, disconnects USB and requests a software
-reset with two complementary words in retained SRAM. Startup consumes
+reset immediately with two complementary words in retained SRAM. The ADC
+remains the sole watchdog feeder during normal operation. Startup consumes
 both words before configuring clocks. A valid software reset, low outputs
-and valid system memory vectors are required to jump to the STM32 ROM.
+and valid system memory vectors are required. Only then does startup wait
+at least 50 ms with USB detached, recheck the pins and jump to STM32 ROM.
+An independent watchdog reset always rejects the request.
 Cold starts follow normal application startup. The ROM owns flash access.
 Manual boot remains essential if the application cannot service USB.
 

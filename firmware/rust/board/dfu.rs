@@ -1,5 +1,4 @@
 //! Reset into STM32F405 system memory (AN2606). No flash writes in the application.
-use crate::hardware;
 use core::mem::MaybeUninit;
 use cortex_m::{asm, peripheral::SCB};
 use embassy_stm32::pac::{ADC1, ADC2, GPIOA, GPIOB, GPIOC, RCC, SPI3, SYSCFG, TIM1, USB_OTG_FS};
@@ -8,6 +7,10 @@ use xdrive_control::dfu::{ROM, TICKET, valid_boot, valid_vectors};
 // cortex-m-rt leaves this NOLOAD section alone across SYSRESETREQ.
 #[unsafe(link_section = ".uninit.dfu")]
 static mut REQUEST: MaybeUninit<[u32; 2]> = MaybeUninit::uninit();
+
+fn pins_low() -> bool {
+    GPIOB.idr().read().0 & 0xf000 == 0 && GPIOA.idr().read().0 & 0x700 == 0
+}
 
 /// Called once before clock setup, USB or enabling application interrupts.
 pub fn resume(scb: &mut SCB) {
@@ -56,10 +59,15 @@ pub fn resume(scb: &mut SCB) {
     let vectors = ROM as *const u32;
     // SAFETY: AN2606 identifies this read-only vector table on the F405.
     let (stack, entry) = unsafe { (vectors.read_volatile(), vectors.add(1).read_volatile()) };
-    if GPIOB.idr().read().0 & 0xf000 != 0
-        || GPIOA.idr().read().0 & 0x700 != 0
-        || !valid_vectors(stack, entry)
-    {
+    if !pins_low() || !valid_vectors(stack, entry) {
+        return;
+    }
+    // Give the host a clear disconnect before ROM attaches. After
+    // SYSRESETREQ the F405 runs on 16 MHz HSI, the USB pins are inputs
+    // and the software-started IWDG is stopped. Only a valid ticket
+    // reaches this delay. Check the bridge again before handing over.
+    asm::delay(16_000 * 50);
+    if !pins_low() {
         return;
     }
     SYSCFG.memrm().write(|w| w.set_mem_mode(1));
@@ -86,12 +94,10 @@ pub fn reset() {
         if !crate::profile::off() {
             return;
         }
+        // The ADC can no longer feed IWDG. Reset immediately and do the
+        // USB detach wait on the other side of the reset.
         USB_OTG_FS.dctl().modify(|w| w.set_sdis(true));
-        // Keep the independent watchdog alive during USB disconnect.
-        for _ in 0..100 {
-            hardware::feed();
-            asm::delay(70_000);
-        }
+        asm::dsb();
         if !crate::profile::off() {
             SCB::sys_reset()
         }

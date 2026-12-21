@@ -47,6 +47,7 @@ fn cold_reset_or_partial_sram_request_cannot_jump() {
     assert!(valid_boot(SOFTWARE | (1 << 26), TICKET));
     assert!(!valid_boot(0, TICKET));
     for flag in [25, 27, 29, 30, 31] {
+        assert!(!valid_boot(1 << flag, TICKET));
         assert!(!valid_boot(SOFTWARE | (1 << flag), TICKET));
     }
     for ticket in [

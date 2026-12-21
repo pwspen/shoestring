@@ -101,6 +101,33 @@ class RustFlashTest(unittest.TestCase):
         self.open_port.assert_not_called()
         self.assertFalse(self.loader.programmed)
 
+    def test_reboot_back_to_rust_stops_before_writing(self):
+        prior = self.last.read_text()
+        self.fault = 2
+        with (
+            patch.object(xdrive, "Loader", side_effect=ValueError("DFU timeout")),
+            patch.object(
+                xdrive.Board, "node", return_value=Path("/dev/ttyACM1")
+            ) as node,
+            self.assertRaisesRegex(ValueError, "No flash written.*hardware DFU"),
+        ):
+            self.install()
+        node.assert_called_once_with(xdrive.CDC)
+        self.open_port.assert_called_once_with(self.rust)
+        self.assertEqual(self.sent.count(b"ENTER DFU 00AB12CD"), 1)
+        self.assertFalse(self.loader.programmed)
+        self.assertEqual(self.last.read_text(), prior)
+
+    def test_other_device_after_reset_preserves_original_dfu_error(self):
+        with (
+            patch.object(xdrive, "Loader", side_effect=ValueError("DFU timeout")),
+            patch.object(xdrive.Board, "node", side_effect=ValueError("USB changed")),
+            self.assertRaisesRegex(ValueError, "DFU timeout"),
+        ):
+            self.install()
+        self.open_port.assert_called_once_with(self.rust)
+        self.assertFalse(self.loader.programmed)
+
     def test_refuse_unsafe_gate_and_bad_tokens(self):
         self.off = 0
         with self.assertRaisesRegex(ValueError, "gate-off profile"):

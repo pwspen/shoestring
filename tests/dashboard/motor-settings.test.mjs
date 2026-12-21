@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { sharedSettings } from "../../src/robot/dashboard/motor-settings.js";
+import {
+	Profiles,
+	sharedSettings,
+} from "../../src/robot/dashboard/motor-settings.js";
 
 test("a superseded acknowledgement never says Saved", async (t) => {
 	t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -61,4 +64,56 @@ test("invalid edits and failed saves cannot give a success toast", async (t) => 
 	assert.equal(request.mock.callCount(), 1);
 	assert.equal(messages.includes("Saved"), false);
 	assert.match(messages.at(-1), /not saved/);
+});
+
+test("saved gain and sweep target survive changing modes and reloading", () => {
+	const schema = {
+		packet: { b0: 0, mrpm: 0 },
+		fields: {
+			b0: { scale: 100 },
+			rpm: { scale: 1000 },
+			sweep: { scale: 1000 },
+			mrpm: { scale: 1000 },
+		},
+		defaults: {
+			mode: "gravity",
+			shared: { b0: null },
+			modes: {
+				gravity: { sweep: 5000, mrpm: 15000 },
+				velocity: { rpm: 250, mrpm: 60000 },
+				impedance: { mrpm: 1000 },
+			},
+		},
+		modes: {
+			gravity: { wire: 1, target: "sweep", active: ["sweep", "b0", "mrpm"] },
+			velocity: { wire: 1, target: "rpm", active: ["rpm", "b0", "mrpm"] },
+			impedance: {
+				wire: 3,
+				active: ["mrpm", "angle", "feed"],
+				live: ["angle", "feed"],
+			},
+		},
+	};
+	const first = new Profiles(schema);
+	assert.equal(first.get("b0"), "");
+	first.set("b0", "145.23");
+	first.set("sweep", "-7.5");
+	first.data.mode = "velocity";
+	first.set("rpm", "2");
+	first.data.mode = "impedance";
+	assert.deepEqual(first.keys, ["mrpm"]);
+	assert.equal(first.command().b0, 0);
+	const restored = new Profiles(schema, JSON.parse(JSON.stringify(first.data)));
+	restored.data.mode = "gravity";
+	assert.deepEqual(restored.command(), {
+		mode: 1,
+		goal: -7500,
+		b0: 14523,
+		mrpm: 15000,
+	});
+	restored.data.mode = "velocity";
+	assert.equal(restored.get("b0"), 145.23);
+	assert.equal(restored.get("rpm"), 2);
+	restored.set("b0", "");
+	assert.equal(restored.data.shared.b0, null);
 });

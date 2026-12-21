@@ -334,72 +334,71 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div class="tuning">
 <div class="row command-heading"><h2 id="command-title">Motion command</h2><small id="firmware">20 kHz / 1 kHz</small></div>
 <fieldset id="spring" hidden>
-<div class="control"><label for="angle">Rest angle · °</label>
-<div class="rail signed"><input type="range" id="angle" min="-9.99" max="9.99" step=".01" value="0"></div><output for="angle" id="angle-now">0</output></div>
-<div class="control"><label for="feed">Bias · mA</label>
-<div class="rail signed"><input type="range" id="feed" min="-100" max="100" step="1" value="0"></div><output for="feed" id="feed-now">0</output></div>
+<div class="control"><label for="angle">{{angle}}</label>
+<div class="rail signed"><input type="range" id="angle"></div><output for="angle" id="angle-now">0</output></div>
+<div class="control"><label for="feed">{{feed}}</label>
+<div class="rail signed"><input type="range" id="feed"></div><output for="feed" id="feed-now">0</output></div>
 
-<div class="control"><label for="stiffness">K · A/rad</label><input id="stiffness" type="number" min="0" max="20" step=".001" value=".5" required></div>
-<div class="control"><label for="damping">B · A·s/rad</label><input id="damping" type="number" min="0" max="2" step=".001" value=".05" required></div>
-<div class="control"><label for="velocity">Speed ref · rpm</label><input id="velocity" type="number" min="-1" max="1" step=".001" value="0" required></div>
+<div class="control"><label for="stiffness">{{stiffness}}</label><input id="stiffness" type="number" {{stiffness-bounds}} required></div>
+<div class="control"><label for="damping">{{damping}}</label><input id="damping" type="number" {{damping-bounds}} required></div>
+<div class="control"><label for="velocity">{{velocity}}</label><input id="velocity" type="number" {{velocity-bounds}} required></div>
 <small>Hold Space and drag to stream. Angles are relative to start. Speed sets the damper reference. Zero K and B for pure current. Release to stop.</small>
 </fieldset>
 <fieldset id="config">
 <div class="setpoints">
-<div class="modes"><button data-mode="0" aria-pressed="false">Torque</button><button data-mode="1" aria-pressed="true">Velocity</button><button data-mode="2" aria-pressed="false">Position</button></div>
-<div class="modes"><button data-mode="3" aria-pressed="false">Impedance</button><button data-mode="4" aria-pressed="false">Current test</button></div>
-<div class="modes"><button id="sweep" aria-pressed="false">Gravity sweep → upright</button></div>
+<script type="application/json" id="motor-schema">{{schema}}</script>
+{{buttons}}
 <small id="gravity-info" role="status" hidden></small>
-<small id="probe-info" hidden>Powered test · Secure the unloaded motor. Hold Run through the 205 ms bipolar steps at ±80 and ±180 mA. Movement can occur. Fixed limits of 200 mA peak, 100 mA sustained, 1 V per axis and 3 rpm. Use P ≤ 1 and I ≤ 2000. Open Recent runs after download.</small>
+<small id="probe-info" hidden>Powered test · Secure the unloaded motor. Hold Run through the 205 ms bipolar steps at ±80 and ±180 mA. Movement can occur. Fixed limits of 200 mA peak, 100 mA sustained, 1 V per axis and 3 rpm. Review the current gain limits below. Open Recent runs after download.</small>
 <div class="control">
-<label for="target" id="unit">Target · rpm</label>
+<label for="target" id="unit"></label>
 <div class="rail signed"><input type="range" id="slider" aria-label="Signed target"></div>
 <input type="number" id="target" required>
 </div>
-<div class="control" id="speed-limit"><label for="mrpm">Speed limit · rpm</label>
+<div class="control" id="speed-limit"><label for="mrpm">{{mrpm}}</label>
 <div class="rail"><input type="range" id="mrpm-slider" aria-label="Speed limit in rpm"></div>
-<input id="mrpm" type="number" required min=".1" max="60" step=".01" value="1"></div>
+<input id="mrpm" type="number" {{mrpm-bounds}} required></div>
 <small id="speed-note"></small>
-<div class="control" id="ramp-limit"><label for="accel">Ramp · rpm/s</label>
+<div class="control" id="ramp-limit"><label for="accel">{{accel}}</label>
 <div class="rail"><input type="range" id="accel-slider" aria-label="Ramp in rpm per second"></div>
-<input id="accel" type="number" required min=".1" max="60" step=".001" value="5.968"></div>
-<div class="control" id="up-limit" hidden><label for="up-speed">Upright limit · rpm</label><input id="up-speed" type="number" required min=".1" max="60" step=".01" value="1"></div>
-<div class="control" id="travel-limit" hidden><label for="travel">Travel stop · °</label>
+<input id="accel" type="number" {{accel-bounds}} required></div>
+<div class="control" id="up-limit" hidden><label for="up-speed">{{up-speed}}</label><input id="up-speed" type="number" {{up-speed-bounds}} required></div>
+<div class="control" id="travel-limit" hidden><label for="travel">{{travel}}</label>
 <div class="rail"><input type="range" id="travel-slider" aria-label="Travel stop in degrees"></div>
-<input id="travel" type="number" required min=".1" max="360" step=".01" value="10"></div>
-<div id="drive-time" class="control"><label for="ms">Drive time · ms</label><input id="ms" type="number" min="100" max="3600000" placeholder="Off"></div>
+<input id="travel" type="number" {{travel-bounds}} required></div>
+<div id="drive-time" class="control"><label for="ms">{{ms}}</label><input id="ms" type="number" {{ms-bounds}} placeholder="Off"></div>
 <small id="time-note">Blank means hold only. Expiry requests Stop. Release to stop sooner.</small>
 <small id="sweep-time" hidden>Travel stop applies to the upright move, which may need up to 180° plus clearance for overshoot. Drive time covers both stages. Rotation is limited to 120 s.</small>
 </div>
 <div id="limits" class="group-settings">
 <h3>Drive limits</h3>
-<div class="control" id="current"><label for="ma">Peak current · mA</label>
+<div class="control" id="current"><label for="ma">{{ma}}</label>
 <div class="rail"><input type="range" id="ma-pct" aria-label="Peak current in percent" min="0" max="100" step="any"></div>
-<input id="ma" type="number" required min="50" max="7000" step="1" value="200"></div>
-<div class="control"><label for="sustain">Sustained · mA</label><input id="sustain" required type="number" min="1" max="200" value="100"></div>
+<input id="ma" type="number" {{ma-bounds}} required></div>
+<div class="control"><label for="sustain">{{sustain}}</label><input id="sustain" required type="number" {{sustain-bounds}}></div>
 <small id="peak-baseline" role="status" hidden>At this baseline, steady peak current adds no excess I²t.</small>
-<div class="control"><label for="mv" id="q-label">q voltage · V</label>
+<div class="control"><label for="mv" id="q-label">{{mv}}</label>
 <div class="rail"><input type="range" id="mv-pct" aria-label="q voltage limit in percent" min="0" max="100" step="any" disabled></div>
-<input id="mv" type="number" required min=".1" max="9.69" step=".001" value="0.48"></div>
-<div class="control"><label for="md">d voltage · V</label>
+<input id="mv" type="number" {{mv-bounds}} required></div>
+<div class="control"><label for="md">{{md}}</label>
 <div class="rail"><input type="range" id="md-pct" aria-label="d voltage limit in percent" min="0" max="100" step="any" disabled></div>
-<input id="md" type="number" required min=".1" max="9.69" step=".001" value="0.48"></div>
+<input id="md" type="number" {{md-bounds}} required></div>
 <small id="budget"></small><small id="scaled" hidden></small>
 <small>Voltage sliders follow the bus until Run. Type volts to hold a fixed setting.</small>
 </div>
 <div class="group-settings" id="warn-settings">
 <h3>Warnings only</h3>
-<div class="control"><label for="qe">q error · mA</label><input id="qe" type="number" required min="1" max="250" value="160"></div>
-<div class="control"><label for="de">d current · mA</label><input id="de" type="number" required min="1" max="250" value="180"></div>
+<div class="control"><label for="qe">{{qe}}</label><input id="qe" type="number" {{qe-bounds}} required></div>
+<div class="control"><label for="de">{{de}}</label><input id="de" type="number" {{de-bounds}} required></div>
 </div>
 <div id="gains" class="group-settings">
 <h3 id="gain-title">Mechanical LADRC · current PI</h3>
-<div class="control"><label for="cp">Current P</label><input id="cp" type="number" required min=".01" max="100" step=".01" value="0.55"></div>
-<div class="control"><label for="ci">Current I</label><input id="ci" type="number" required min="0" max="10000" value="1150"></div>
-<div class="control"><label for="observer">Observer · Hz</label><input id="observer" type="number" readonly value="10"></div>
-<div class="control"><label for="response">Response · ms</label><input id="response" type="number" required min="100" max="2000" value="500"></div>
-<div class="control"><label for="b0">Accel. per amp · rad/s²/A</label><input id="b0" type="number" min="0.1" max="1000" step="0.01" placeholder="Estimate" autocomplete="off"></div>
-<small id="ladrc-help">Accel. per amp applies to this connection only.</small>
+<div class="control"><label for="cp">{{cp}}</label><input id="cp" type="number" {{cp-bounds}} required></div>
+<div class="control"><label for="ci">{{ci}}</label><input id="ci" type="number" {{ci-bounds}} required></div>
+<div class="control"><label for="observer">{{observer}}</label><input id="observer" type="number" {{observer-bounds}} readonly></div>
+<div class="control"><label for="response">{{response}}</label><input id="response" type="number" {{response-bounds}} required></div>
+<div class="control"><label for="b0">{{b0}}</label><input id="b0" type="number" {{b0-bounds}} placeholder="Estimate" autocomplete="off"></div>
+<small id="ladrc-help">Accel. per amp is saved for this setup. Recheck it whenever the load changes.</small>
 <small>High gains can cause oscillation. Check uses fixed gains with the driver off.</small>
 </div>
 </fieldset>

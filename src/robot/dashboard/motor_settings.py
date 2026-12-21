@@ -2,43 +2,41 @@
 
 import json
 import os
-import sys
 import tempfile
+from copy import deepcopy
 from pathlib import Path
 
-from robot.dashboard.motor import BOUNDS, validate_fields
+from robot.dashboard import motor_schema
 from robot.xdrive import require
 
-SHARED_BOUNDS = {k: v for k, v in BOUNDS.items() if k not in ("goal", "ms", "b0")}
-SHARED_BOUNDS["mode"] = (0, 2)
 CONFIG = Path("motor-control/config.json")
 
 
-def validate(data):
-    require(isinstance(data, dict), "Expected a settings object")
-    fields = data.copy()
-    idle = fields.pop("idle_ma", None)
+def migrate(data, schema):
+    """Import the previous three-target bench file once, on read."""
+    result = deepcopy(schema["defaults"])
+    modes = result["modes"]
     require(
-        idle is None
-        or (type(idle) in (float, int) and 0 <= idle <= sys.float_info.max),
-        "Invalid idle current",
+        type(data.get("mode")) is int
+        and 0 <= data["mode"] < 3
+        and isinstance(data["goals"], list)
+        and len(data["goals"]) == 3,
+        "Invalid old mode settings",
     )
-    goals = fields.pop("goals", None)
-    require(isinstance(goals, list) and len(goals) == 3, "Expected three targets")
-    # Older pages always used maximum speed in velocity mode and no timer.
-    low, high = BOUNDS["mrpm"]
-    velocity = fields.pop("velocity_mrpm", high)
-    require(type(velocity) is int and low <= velocity <= high, "Invalid velocity limit")
-    duration = fields.pop("ms", 0)
-    require(
-        type(duration) is int and (duration == 0 or 100 <= duration <= BOUNDS["ms"][1]),
-        "Invalid drive duration",
-    )
-    validate_fields(fields, SHARED_BOUNDS)
-    limits = (fields["ma"], velocity, fields["travel"] - 1)
-    for goal, limit in zip(goals, limits, strict=True):
-        require(type(goal) is int and abs(goal) <= limit, "Invalid target")
-    return data
+    result["mode"] = motor_schema.MODES[data["mode"]]
+    for key in result["shared"]:
+        if key in data and key != "b0":
+            result["shared"][key] = data[key]
+    for name, goal in zip(motor_schema.MODES[:3], data["goals"], strict=True):
+        modes[name][schema["modes"][name]["target"]] = goal
+    for name in ("torque", "position", "impedance"):
+        modes[name]["mrpm"] = data["mrpm"]
+    modes["velocity"]["mrpm"] = data.get("velocity_mrpm", modes["velocity"]["mrpm"])
+    modes["velocity"]["accel"] = data["accel"]
+    for name in ("position", "impedance", "gravity"):
+        modes[name]["travel"] = data["travel"]
+    modes["gravity"]["up-speed"] = data["mrpm"]
+    return result
 
 
 def load():
@@ -46,16 +44,29 @@ def load():
         raw = CONFIG.read_bytes()
     except FileNotFoundError:
         return None
+    schema = motor_schema.load()
     data = json.loads(raw)
-    if isinstance(data, dict):
-        # Shared Rust settings used to include unused motion PID fields.
-        for key in ("vp", "vi", "vd", "pp"):
-            data.pop(key, None)
-    return validate(data)
+    if isinstance(data, dict) and "goals" in data:
+        try:
+            data = migrate(data, schema)
+        except KeyError as exc:
+            raise ValueError("Incomplete old settings") from exc
+    review = []
+    motor_schema.validate_preferences(data, schema, review)
+    if review:
+        return {"review": ". ".join(review), "settings": data}
+    return data
 
 
 def save(data):
-    payload = json.dumps(validate(data), indent=2, allow_nan=False) + "\n"
+    payload = (
+        json.dumps(
+            motor_schema.validate_preferences(data, motor_schema.load()),
+            indent=2,
+            allow_nan=False,
+        )
+        + "\n"
+    )
     CONFIG.parent.mkdir(exist_ok=True)
     with tempfile.NamedTemporaryFile(
         dir=CONFIG.parent, prefix=".settings-", mode="w", delete=False

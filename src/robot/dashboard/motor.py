@@ -10,30 +10,11 @@ from dataclasses import asdict, replace
 import serial
 
 from robot import rust_build, xdrive
+from robot.dashboard import motor_schema
 from robot.dashboard.gravity import Sweep
-from robot.rust_report import MAX_AXIS_MV, Sample
+from robot.dashboard.motor_schema import BOUNDS
+from robot.rust_report import Sample
 from robot.xdrive import require
-
-# Wire units are integers. The MCU enforces these bounds independently.
-BOUNDS = {
-    "mode": (0, 4),
-    "goal": (-359999, 359999),
-    "ma": (50, 7000),
-    "mrpm": (100, 60000),
-    "mv": (100, MAX_AXIS_MV),
-    "ms": (0, 3600000),
-    "cp": (10, 100000),
-    "ci": (0, 10000),
-    "md": (100, MAX_AXIS_MV),
-    "qe": (1, 250),
-    "de": (1, 250),
-    "travel": (100, 360000),
-    "accel": (100, 60000),
-    "response": (100, 2000),
-    "observer": (10, 10),
-    "b0": (0, 100000),
-    "sustain": (1, 7000),
-}
 
 
 def validate_fields(values, bounds):
@@ -55,7 +36,8 @@ def validate_fields(values, bounds):
         )
 
 
-def settings(values):
+def wire_settings(values):
+    """Enforce the immutable firmware envelope, including derived commands."""
     validate_fields(values, BOUNDS)
     if values["mode"] in (1, 2):
         require(values["b0"] >= 10, "Enter acceleration per amp for LADRC")
@@ -79,23 +61,23 @@ def settings(values):
     return " ".join(str(values[k]) for k in BOUNDS)
 
 
-def setpoint(values, limits):
-    bounds = {
-        "angle": limits["travel"] - 1,
-        "velocity": limits["mrpm"],
-        "stiffness": 20000,
-        "damping": 2000,
-        "feed": limits["ma"],
-    }
-    validate = isinstance(values, dict) and values.keys() == bounds.keys()
-    require(validate, "Expected a complete stream update")
-    for name, high in bounds.items():
-        low = 0 if name in ("stiffness", "damping") else -high
-        require(
-            type(values[name]) is int and low <= values[name] <= high,
-            f"Invalid stream {name}",
-        )
-    return " ".join(str(values[k]) for k in bounds)
+def settings(values, schema=None):
+    command = wire_settings(values)
+    motor_schema.check_run(
+        schema or motor_schema.load(), values, motor_schema.MODES[values["mode"]]
+    )
+    return command
+
+
+def setpoint(values, limits, schema):
+    keys = motor_schema.LIVE
+    require(
+        isinstance(values, dict) and values.keys() == set(keys),
+        "Expected a complete stream update",
+    )
+    for name in keys:
+        motor_schema.check(schema, name, values[name], limits, "impedance")
+    return " ".join(str(values[k]) for k in keys)
 
 
 def connect():
@@ -419,7 +401,7 @@ class Motor:
             self.echo = stamp
             if self.config and self.config["mode"] == 3 and echoed.state == "drive":
                 target = data.get("target")
-                fields = setpoint(target, self.config)
+                fields = setpoint(target, self.config, self.schema)
                 self.live = target.copy()
                 return f"SET {stamp} {self.run} {fields}"
             return f"KEEP {stamp} {self.run}"
@@ -448,18 +430,26 @@ class Motor:
                 "No active sweep hold",
             )
             self.config = self.sweep.upright(s)
+            config = wire_settings(self.config)
             self.sweep = None
         else:
             require(data.get("gravity") in (None, "sweep"), "Invalid gravity command")
+            self.schema = motor_schema.load()
             self.config = data.get("settings")
             self.sweep = None
             if data.get("gravity") == "sweep":
                 validate_fields(self.config, BOUNDS)
-                self.sweep = Sweep(s.tick, self.config, data.get("up_mrpm"))
+                self.sweep = Sweep(
+                    s.tick, self.config, data.get("up_mrpm"), self.schema
+                )
                 self.config = dict(
                     self.config, ms=min(self.config["ms"] or 120000, 120000)
                 )
-        config = settings(self.config)
+                # Check the original timer against the form bounds before the sweep
+                # applies its own timeout. Only the remainder goes to position.
+                config = wire_settings(self.config)
+            else:
+                config = settings(self.config, self.schema)
         self.config = self.config.copy()
         self.live = None
         self.run = self.echo = s.tick

@@ -17,7 +17,15 @@ export function sharedSettings(read, restore, notify) {
 				keepalive: true,
 				signal: AbortSignal.timeout(5000),
 			});
-			if (!res.ok || (await res.json()).saved !== true) throw Error();
+			const result = await res.json();
+			if (!res.ok || result.saved !== true) {
+				if (body === latest)
+					notify(
+						`Settings not saved. ${result.error || "Check the server and edit to retry."}`,
+						true,
+					);
+				return;
+			}
 			if (body === latest) {
 				notify("Saved");
 				toast = setTimeout(() => notify(""), 1800);
@@ -39,7 +47,10 @@ export function sharedSettings(read, restore, notify) {
 				});
 				if (!res.ok) throw Error();
 				const data = await res.json();
-				if (data) restore(data);
+				if (data?.review) {
+					restore(data.settings);
+					notify(data.review, true);
+				} else if (data) restore(data);
 			} catch {
 				notify(
 					"Could not load saved settings. Review defaults before running.",
@@ -47,10 +58,9 @@ export function sharedSettings(read, restore, notify) {
 				);
 			}
 		},
-		edit() {
+		edit(data = read()) {
 			clearTimeout(timer);
 			clearTimeout(toast);
-			const data = read();
 			latest = data && JSON.stringify(data);
 			notify(
 				latest ? "" : "Settings not saved. Check the field ranges.",
@@ -60,4 +70,57 @@ export function sharedSettings(read, restore, notify) {
 		},
 		flush,
 	};
+}
+
+// Saved profiles use USB integers. Only the form uses display units.
+export class Profiles {
+	constructor(schema, data = schema.defaults) {
+		this.schema = schema;
+		this.data = structuredClone(data);
+	}
+	get sweeping() {
+		return this.data.mode === "gravity";
+	}
+	get spec() {
+		return this.schema.modes[this.data.mode];
+	}
+	get local() {
+		return this.data.modes[this.data.mode];
+	}
+	get keys() {
+		return this.spec.active.filter((key) => !this.spec.live?.includes(key));
+	}
+	group(key) {
+		return key in this.local ? this.local : this.data.shared;
+	}
+	get(key) {
+		const value = this.group(key)[key];
+		return value == null || (key === "ms" && value === 0)
+			? ""
+			: value / this.schema.fields[key].scale;
+	}
+	set(key, display) {
+		const group = this.group(key);
+		group[key] =
+			display === ""
+				? key === "ms"
+					? 0
+					: null
+				: Math.round(display * this.schema.fields[key].scale);
+		// Never restore a torque request above a subsequently lowered peak.
+		if (key === "ma" && Math.abs(this.data.modes.torque.torque) > group.ma)
+			this.data.modes.torque.torque = 0;
+	}
+	command() {
+		const { wire, target, fixed } = this.spec;
+		const result = {
+			...this.schema.packet,
+			mode: wire,
+			goal: target ? this.local[target] : 0,
+		};
+		for (const key of this.keys) {
+			if (key in result) result[key] = this.group(key)[key];
+		}
+		return Object.assign(result, fixed);
+	}
 }

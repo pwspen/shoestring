@@ -22,6 +22,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
+from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -36,6 +37,7 @@ from robot.dashboard import (
     motor,
     motor_fit,
     motor_runs,
+    motor_schema,
     motor_settings,
     web_viewer,
 )
@@ -68,11 +70,18 @@ class Tool:
 
 
 def motor_page(name: str) -> bytes:
-    return (
+    html = (
         (HERE / name)
         .read_bytes()
         .replace(b"<!-- plots -->", (HERE / "motor-chart.html").read_bytes())
     )
+
+    if name == "motor.html":
+        try:
+            return motor_schema.render(html.decode()).encode()
+        except (OSError, ValueError) as exc:
+            return f"<h1>Check motor-control/limits.toml</h1><pre>{escape(str(exc))}</pre>".encode()
+    return html
 
 
 TOOLS = {
@@ -315,7 +324,8 @@ class Page:
                     return
                 try:
                     size = int(self.headers.get("Content-Length", "0"))
-                    if not 0 < size <= 1024:
+                    limit = 4096 if self.path == "/motor/settings" else 1024
+                    if not 0 < size <= limit:
                         raise ValueError("Invalid request size")
                     data = json.loads(self.rfile.read(size))
                     if self.path == "/motor/settings":

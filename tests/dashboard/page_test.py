@@ -103,42 +103,56 @@ class PageTest(unittest.TestCase):
         ):
             self.assertIsNone(json.loads(self.get("motor/settings")))
             self.assertEqual(self.post("motor/settings", b"{}")[0], 403)
-            self.assertEqual(save(values), {"saved": True})
-            self.assertEqual(json.loads(path.read_text()), values)
-            path.write_text(json.dumps(dict(values, vp=160, vi=500, vd=0, pp=8)))
-            self.assertEqual(json.loads(self.get("motor/settings")), values)
-            values.update(cp=100000, ci=10000)
-            self.assertEqual(save(values), {"saved": True})
+            path.write_text(json.dumps(dict(values, velocity_mrpm=5500)))
+            values = json.loads(self.get("motor/settings"))
+            shared, profiles = values["shared"], values["modes"]
+            self.assertIsNone(shared["b0"])
+            self.assertEqual(profiles["torque"]["torque"], 50)
+            self.assertEqual(
+                profiles["velocity"], {"rpm": -5500, "mrpm": 5500, "accel": 5968}
+            )
+            self.assertEqual(profiles["position"]["move"], 2000)
+            self.assertEqual(profiles["gravity"]["travel"], 90000)
+            self.assertEqual(profiles["gravity"]["up-speed"], 1000)
+            profiles["gravity"].update(sweep=-8000, accel=4500)
+            profiles["impedance"].update(stiffness=650, damping=60)
+            shared.update(cp=100000, ci=10000, b0=14500)
+            for mode in profiles:
+                values["mode"] = mode
+                self.assertEqual(save(values), {"saved": True})
+                self.assertEqual(json.loads(path.read_text()), values)
+                self.assertEqual(json.loads(self.get("motor/settings")), values)
             for bad in (
                 {"sustain": 201},
-                {"b0": 1000},
+                {"b0": 0},
+                {"b0": True},
                 {"response": 99},
                 {"observer": 51},
-                {"goals": [201, 0, 0]},
-                {"goals": [0, 0, 90000]},
                 {"vp": 160},
                 {"cp": 9},
                 {"cp": 100001},
                 {"ci": 10001},
-                {"goals": [0, 60001, 0]},
-                {"mode": True},
-                {"action": "start"},
                 {"ms": 50},
                 {"ms": 3600001},
                 {"ms": False},
-                {"velocity_mrpm": 5499},
-                {"velocity_mrpm": 60001},
-                {"velocity_mrpm": 5500.0},
                 {"idle_ma": -1},
             ):
                 with self.assertRaises(urllib.error.HTTPError) as caught:
-                    save(values | bad)
+                    save(dict(values, shared=shared | bad))
                 self.assertEqual(caught.exception.code, 400)
+            for bad in (
+                {"mode": True},
+                {"action": "start"},
+                {"modes": {}},
+                {"mode": "bad"},
+            ):
+                with self.assertRaises(urllib.error.HTTPError):
+                    save(values | bad)
             self.assertEqual(json.loads(self.get("motor/settings")), values)
             for duration in (0, 100, 3600000):
-                timed = dict(values, velocity_mrpm=5500, ms=duration)
-                self.assertEqual(save(timed), {"saved": True})
-                self.assertEqual(json.loads(self.get("motor/settings")), timed)
+                shared["ms"] = duration
+                self.assertEqual(save(values), {"saved": True})
+                self.assertEqual(json.loads(self.get("motor/settings")), values)
             usb.assert_not_called()
 
     def test_motor_fit_reads_saved_runs_without_usb(self):

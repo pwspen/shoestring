@@ -4,6 +4,7 @@ import math
 
 import numpy as np
 
+from robot.dashboard import motor_schema
 from robot.xdrive import require
 
 TURN = 360000  # gearbox output millidegrees
@@ -157,19 +158,11 @@ def history(run):
 class Sweep:
     """One continuous hold. Only a planned stop may lead to a position run."""
 
-    def __init__(self, run, config, up_speed):
+    def __init__(self, run, config, up_speed, schema=None):
+        schema = schema or motor_schema.load()
         self.goal = config["goal"]
-        require(
-            config["mode"] == 1 and 2000 <= abs(self.goal) <= 15000,
-            "Choose a signed velocity of 2–15 rpm.",
-        )
-        require(
-            type(up_speed) is int and 100 <= up_speed <= 60000,
-            "Invalid upright speed limit.",
-        )
-        require(
-            config["response"] >= 186, "Position response requires at least 186 ms."
-        )
+        motor_schema.check_run(schema, config, "gravity")
+        motor_schema.check(schema, "up-speed", up_speed, config, "gravity")
         self.position = dict(config, mode=2, mrpm=up_speed)
         self.run = run
         self.rows = []

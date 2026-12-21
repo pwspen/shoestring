@@ -33,9 +33,11 @@ High gains can cause oscillation and voltage saturation. Check exercises
 fixed gains with synthetic inputs and cannot validate a tuning choice.
 
 The mechanical controller runs at 1 kHz. For velocity or position, enter
-the estimated output acceleration per amp in rad/s²/A for this connection.
-It is cleared on disconnect and never used as a shared default. The
-observer bandwidth is fixed at 10 Hz.
+the estimated output acceleration per amp in rad/s²/A. This value is
+shared with the gravity sweep and survives reconnects. It starts blank.
+**Review it whenever the installed inertia changes.** Clearing the field
+disables LADRC motion until a new estimate is entered. The observer
+bandwidth is fixed at 10 Hz.
 Minimum response is 125 ms for speed and 186 ms for position. Torque
 mode bypasses the observer.
 
@@ -73,7 +75,7 @@ another load repeating once a turn can mimic gravity.
 
 1. Choose **Gravity sweep → upright**. Check the current, voltage and
    LADRC settings for the installed inertia. Choose a signed sweep speed
-   of 2–15 rpm and a response of at least 186 ms. Set the **Upright limit**
+   within the displayed range (2–15 rpm by default) and a response of at least 186 ms. Set the **Upright limit**
    and **Travel stop** before starting. The shortest move can be up to
    180° in either direction. Allow for overshoot within the clear space.
 2. Keep holding through the ramp and three steady turns. The server
@@ -114,8 +116,7 @@ mount slip and angle-dependent friction can still bias the result.
 ## Impedance and driver-only identification
 
 Do the [fixture checks](#running-the-unloaded-fixture) first. Use the same
-installation throughout a fit. The new modes are session-only and never
-start automatically. Host estimates use existing shunts, bus ADC, rotor
+installation throughout a fit. Saved settings cannot start a run. Host estimates use existing shunts, bus ADC, rotor
 encoder and PWM counts. They require no external measurement instrument.
 They do rely on the existing phase alignment, current scale, sense polarity
 and gearing. They cannot validate the electrical safety of the installation.
@@ -190,16 +191,40 @@ The page loads shared defaults from the server on open. Valid edits save
 automatically after a short pause. **Saved** confirms the server wrote
 `motor-control/config.json` in the project root. Reload other browsers to
 pick up changes. The latest successful save replaces the whole form.
-Torque, velocity and position remember their targets. Torque, impedance and position share **Speed limit**
-(`mrpm`). Velocity remembers a separate limit (`velocity_mrpm`), initially
-60 rpm for older files. In torque and impedance modes this is a trip. In velocity and position modes
-it limits accelerating current and cannot prevent overshoot. The velocity
-target cannot exceed its speed limit. The optional timer saves as `ms`,
-with zero or a missing field meaning hold only.
-Lowering a limit past an inactive target
-resets that target to zero. Percentage inputs save the corresponding
-physical values. The file uses USB integer units plus the optional idle
-draw in mA. It cannot start, resume or change a running command.
+Current PI, warnings, current and voltage limits, the timer, LADRC
+settings and measured idle draw are shared. The selected mode and each
+mode's targets, speeds, ramps and travel limits are saved separately.
+Gravity sweep remembers its signed speed and upright speed limit.
+Impedance remembers stiffness and damping. Rest angle, bias, speed
+reference, hold state and fitted gravity references are transient.
+The fixed current test uses its own drive limits without overwriting
+the shared limits. The dashboard imports the previous three targets
+and limits on read. The next valid edit saves all six profiles.
+
+A speed limit trips in torque and impedance modes. In velocity and
+position modes it limits accelerating current and cannot prevent overshoot.
+Lowering peak current below an inactive torque target resets that target
+to zero. The file stores integer USB units and optional idle draw in mA.
+
+### Adjusting limits
+
+Edit [motor-control/limits.toml](../../../motor-control/limits.toml) in
+the robot project and reload the motor page. Use the units printed on
+the control. For example, change `max` on the `sweep` line to adjust
+the maximum sweep target magnitude. The sweep's own **Speed limit**
+also applies. `min_abs` excludes the dead zone around zero. Review the
+fixture before using any wider range.
+
+- `[fields]` defines shared bounds, steps and defaults. `limit` refers
+  to the live peak current, speed limit or exclusive travel stop.
+- `[modes.*]` sets mode defaults and tighter minimum or maximum values.
+  Keep defaults in range. Defaults only apply to unsaved values.
+- The server validates settings and new commands with this file. An
+  active sequence keeps its original limits through completion. After
+  tightening bounds, correct any flagged saved values before saving.
+- The Rust command format, fixed current test and independent hardware
+  protections still apply. Bounds outside the firmware envelope require
+  firmware work. Ordinary edits need no server restart or reflash.
 
 Space on Run or the page holds motion until release. While waiting for
 readiness another press is consumed without scrolling or queuing motion.

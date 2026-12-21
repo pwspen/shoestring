@@ -27,6 +27,8 @@ if (viewport) {
 const hold = el("hold");
 const modes = [...document.querySelectorAll("[data-mode]")];
 const schema = JSON.parse(el("motor-schema").textContent);
+const { supervision, telemetry, display } = schema;
+const sweep = schema.gravity.sweep;
 let profiles = new Profiles(schema);
 const spec = (key) => schema.fields[key];
 const input = (key) => el(key === profiles.spec.target ? "target" : key);
@@ -93,12 +95,12 @@ function gravityInfo() {
 	else if (heldBy !== null) {
 		text = g?.waiting
 			? "Stopping and settling. Motor will restart toward upright when still. Release to cancel."
-			: `Steady turns · ${g?.progress ?? 0} / 3. Keep holding through the pause for repeating snaps.`;
+			: `Steady turns · ${g?.progress ?? 0} / ${g?.target_turns ?? sweep.turns}. Keep holding through the pause for repeating snaps.`;
 	} else {
 		text =
 			sweepIssue() ||
 			travelIssue() ||
-			"Clear the full vertical circle for continuous turns. After three steady turns and a gates-off pause, the motor moves up and repeats 90° steps in the sweep direction. Release removes torque.";
+			`Clear the full vertical circle for continuous turns. After ${sweep.turns} steady turns and at least ${sweep.pause_ms / 1000} s with gates off, the motor moves up and repeats 90° steps in the sweep direction. Release removes torque.`;
 	}
 	if (info.textContent !== text) info.textContent = text;
 }
@@ -268,7 +270,7 @@ document.addEventListener("click", (event) => {
 });
 const percentVoltages = new Set();
 // A slider and its exact field edit one setting. Only physical units go on the wire.
-const maxCurrent = 7000; // 100% of rated motor current
+const maxCurrent = schema.rated_ma; // 100% of rated motor current
 const motionSliders = ["mrpm", "accel", "travel"];
 function showBounds(id, extra = "", slider) {
 	const field = el(id);
@@ -520,6 +522,7 @@ function restorePreferences(data) {
 	setMode(data.mode);
 }
 const preferences = sharedSettings(
+	display,
 	readForm,
 	restorePreferences,
 	(text, error) => {
@@ -540,7 +543,7 @@ for (const container of ["config", "spring", "idle-ma"]) {
 }
 window.addEventListener("pagehide", preferences.flush);
 const chart = el("chart");
-const plot = motorChart(chart);
+const plot = motorChart(chart, display.floors);
 function post(action, more = {}) {
 	return fetch("/motor/session", {
 		method: "POST",
@@ -554,7 +557,10 @@ function post(action, more = {}) {
 			...more,
 		}),
 		keepalive: action === "disconnect" || action === "stop",
-		signal: action === "connect" ? connection.signal : AbortSignal.timeout(500),
+		signal:
+			action === "connect"
+				? connection.signal
+				: AbortSignal.timeout(supervision.request_ms),
 	});
 }
 function closeLink(note) {
@@ -592,19 +598,28 @@ function consume(samples, notice) {
 		clearFault();
 	}
 	for (const s of samples) {
-		const dt = last ? ((s.tick - last.tick) >>> 0) / 20000 : 0;
-		if (last && (!dt || dt > 10) && s.state !== "fault") continue;
+		const ticks = last ? (s.tick - last.tick) >>> 0 : 0;
+		const dt = ticks / 20000;
+		if (last && (!ticks || ticks >= 2 ** 31) && s.state !== "fault") continue;
 		s.time = (last?.time || 0) + dt;
 		if (s.state === "fault") {
 			showFault(s);
 			// Tracking and decay retain the current from the failing cycle.
 			// Reconnecting to a latch cannot recover the run's time history.
-			if (currentTrip(s) && last && dt > 0 && dt <= 10 && last.run === s.run)
-				historyRows.push(historyPoint(s, last, runCommand));
+			if (
+				currentTrip(s) &&
+				last &&
+				ticks > 0 &&
+				ticks < 2 ** 31 &&
+				last.run === s.run
+			)
+				historyRows.push(
+					historyPoint(s, last, runCommand, telemetry.gap_ticks),
+				);
 			last = s;
 			break;
 		}
-		historyRows.push(historyPoint(s, last, runCommand));
+		historyRows.push(historyPoint(s, last, runCommand, telemetry.gap_ticks));
 		last = s;
 		if (
 			(pending && s.state === "idle" && s.run !== previousRun) ||
@@ -613,7 +628,9 @@ function consume(samples, notice) {
 		)
 			confirmed = true;
 	}
-	historyRows = historyRows.slice(-1550);
+	historyRows = historyRows.slice(
+		-Math.ceil(telemetry.poll_hz * display.buffer_s),
+	);
 	if (!last) return;
 	warnings(last.warnings);
 	if (notice) holdWarning = notice;
@@ -689,7 +706,8 @@ function consume(samples, notice) {
 		confirmed &&
 		(settling || ["offsets", "drive"].includes(last.state)) &&
 		(lastKeep == null ||
-			(last.tick - lastKeep) >>> 0 >= (profiles.spec.live ? 1 : 800))
+			(last.tick - lastKeep) >>> 0 >=
+				(profiles.spec.live ? 1 : supervision.keep_ms * telemetry.ticks_ms))
 	) {
 		lastKeep = last.tick;
 		send("keep", {
@@ -726,9 +744,9 @@ el("connect").onclick = async () => {
 	connection = owner;
 	el("connect").disabled = true;
 	message("Connecting to server USB…");
-	heartbeat(owner, 3000);
+	heartbeat(owner, supervision.browser_connect_ms);
 	try {
-		const res = await post("connect");
+		const res = await post("connect", { revision: schema.revision });
 		if (!res.ok)
 			throw Error((await res.json()).error || "USB connection failed");
 		const reader = res.body.getReader();
@@ -766,7 +784,7 @@ el("connect").onclick = async () => {
 				}
 			}
 			if (samples.length) {
-				heartbeat(owner, 1000);
+				heartbeat(owner, supervision.browser_stream_ms);
 				consume(samples, notice);
 			}
 		}
@@ -785,7 +803,7 @@ function begin(action, more) {
 	message("Waiting for controller acknowledgement…");
 	ackTimer = setTimeout(
 		() => lost(`Controller did not acknowledge ${action}`),
-		350,
+		supervision.browser_ack_ms,
 	);
 	update();
 	send(action, more);

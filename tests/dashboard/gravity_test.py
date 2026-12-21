@@ -3,11 +3,12 @@
 import math
 import random
 import time
+import tomllib
 import unittest
 from dataclasses import asdict, replace
 from unittest.mock import Mock
 
-from robot.dashboard import gravity, motor
+from robot.dashboard import gravity, motor, motor_schema
 from robot.dashboard.motor_motion import SnapCycle
 from robot.rust_report import Sample
 from tests.dashboard.rust_motor_test import IDLE, RUN
@@ -17,9 +18,9 @@ GOAL = 10000
 SWEEP = dict(RUN, goal=GOAL, travel=190000)
 
 
-def turns(goal=GOAL, up=28, amplitude=42, observer_error=0):
+def turns(goal=GOAL, up=28, amplitude=42, observer_error=0, rotations=3):
     rng = random.Random(91)
-    n = math.ceil(3.2 * 3000000 / abs(goal)) + 25
+    n = math.ceil((rotations + 0.2) * 3000000 / abs(goal)) + 25
     for k in range(n):
         angle = goal * 6 * k / 50
         x = math.radians(angle / 1000 - up)
@@ -46,6 +47,40 @@ def turns(goal=GOAL, up=28, amplitude=42, observer_error=0):
 
 
 class GravityTest(unittest.TestCase):
+    def test_turn_count_drives_stop_progress_and_fit(self):
+        for count in (2, 4):
+            source = tomllib.loads(motor_schema.CONFIG_PATH.read_text())
+            source["gravity"]["sweep"].update(turns=count, pause_ms=1500, settle_ms=700)
+            schema = motor_schema.compile_schema(source)
+            sweep = gravity.Sweep(START.tick, SWEEP, 1500, schema)
+            for sample in turns(rotations=count):
+                if sweep.sample(sample):
+                    break
+            self.assertTrue(sweep.waiting, sweep.error)
+            status = sweep.status(sample)
+            self.assertEqual(status["target_turns"], count)
+            self.assertEqual(
+                status["progress"], round(sweep.progress / gravity.TURN, 2)
+            )
+            overrun = sweep.progress - count * gravity.TURN
+            self.assertTrue(5000 <= overrun < 5000 + GOAL * 6 / 50)
+            self.assertAlmostEqual(len(sweep.rows) / 50, 6 * count + 0.7, delta=0.15)
+            idle = replace(START, run=START.tick, tick=sample.tick + 400, ready=True)
+            sweep.sample(idle)
+            self.assertEqual(sweep.result["turns"], count)
+            self.assertFalse(sweep.ready(replace(idle, tick=idle.tick + 20000)))
+            self.assertTrue(sweep.ready(replace(idle, tick=idle.tick + 30000)))
+
+    def test_fit_thresholds_and_live_minimum(self):
+        schema = motor_schema.load()
+        rows = [gravity.row(s) for s in turns(rotations=2)]
+        self.assertEqual(gravity.fit(rows, GOAL, schema)["turns"], 2)
+        with self.assertRaisesRegex(ValueError, "3 complete"):
+            gravity.fit(rows, GOAL, schema, complete=True)
+        schema["gravity"]["fit"]["min_signal_ma"] = 100
+        with self.assertRaisesRegex(ValueError, "Weak"):
+            gravity.fit(rows, GOAL, schema)
+
     def test_sign_phase_timing_and_wrap(self):
         for speed, up in [(15000, 359.9), (-7000, 185), (2000, 0)]:
             rows = [
@@ -107,6 +142,7 @@ class GravityTest(unittest.TestCase):
 
     def sweep(self, *, amplitude=42, **limits):
         m = motor.Motor(Mock())
+        m._configure()
         self.addCleanup(m.close)
         m.port = Mock()
         m.port.write.side_effect = len
@@ -168,7 +204,7 @@ class GravityTest(unittest.TestCase):
         m.port.write.assert_called_with(
             f"RUN RUST1 {s.tick} {motor.wire_settings(config, indexed=True)}\n".encode()
         )
-        m.log.start.assert_called_with(s, config)
+        m.log.start.assert_called_with(s, config, m.schema)
         self.assertIsNone(m.sweep)
         self.command(m, "stop")
         m.port.write.assert_called_with(b"STOP\n")
@@ -255,6 +291,7 @@ class GravityTest(unittest.TestCase):
             {"settings": SWEEP, "gravity": "sweep", "up_mrpm": 1500, "dwell": 0},
         ):
             m = motor.Motor()
+            m._configure()
             port = m.port = Mock()
             m.token = "test"
             m.seq = 0
@@ -318,7 +355,9 @@ class GravityTest(unittest.TestCase):
         m.port.write.assert_called_with(b"STOP\n")
 
     def test_reverse_cycle_across_clock_wrap_and_dwell_interruption(self):
-        cycle = SnapCycle(dict(SWEEP, goal=-150000), -1, 300)
+        cycle = SnapCycle(
+            dict(SWEEP, goal=-150000), -1, 300, motor_schema.load()["motion"]["snaps"]
+        )
         base = 2**32 - 2000
         for i in range(8):
             target = gravity.wrap(-150000 - i * 90000)

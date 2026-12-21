@@ -12,8 +12,6 @@ from uuid import uuid4
 
 RUST_LOG_VERSION = 8
 DATABASE = Path("motor-control/runs.sqlite3")
-MAX_RUNS = 50
-MAX_SAMPLES = 30_000
 
 
 class RunLog:
@@ -27,7 +25,7 @@ class RunLog:
         self.worker = threading.Thread(target=self._writer, daemon=True)
         self.worker.start()
 
-    def start(self, sample, settings):
+    def start(self, sample, settings, schema):
         self.finish("Incomplete")
         self.origin = time.monotonic()
         self.current = {
@@ -36,6 +34,10 @@ class RunLog:
             "run": sample.tick,
             "version": RUST_LOG_VERSION,
             "settings": settings.copy(),
+            "poll_hz": schema["telemetry"]["poll_hz"],
+            "gap_ticks": schema["telemetry"]["gap_ticks"],
+            "max_runs": schema["history"]["max_runs"],
+            "max_samples": schema["history"]["max_samples"],
             "outcome": "Incomplete",
             "stop": None,
             "count": 0,
@@ -67,11 +69,11 @@ class RunLog:
             if run["count"] or sample.state == "fault":
                 self.finish("Incomplete")
             return
-        if (sample.tick - self.previous) % 2**32 > 600:
+        if (sample.tick - self.previous) % 2**32 > run["gap_ticks"]:
             run["gaps"] = True
         self.previous = sample.tick
         run["count"] += 1
-        if run["count"] > MAX_SAMPLES:
+        if run["count"] > run["max_samples"]:
             run["gaps"] = True
         if sample.state == "fault":
             run["outcome"] = f"Fault · {sample.fault}"
@@ -166,15 +168,15 @@ class RunLog:
                     ),
                 ),
             )
-            if run["count"] > MAX_SAMPLES:
+            if run["count"] > run["max_samples"]:
                 db.execute(
                     "DELETE FROM samples WHERE id=? AND seq<=?",
-                    (key, run["count"] - MAX_SAMPLES),
+                    (key, run["count"] - run["max_samples"]),
                 )
         if not sample or run["count"] == 1:
             db.execute(
                 "DELETE FROM runs WHERE rowid IN (SELECT rowid FROM runs ORDER BY rowid DESC LIMIT -1 OFFSET ?)",
-                (MAX_RUNS,),
+                (run["max_runs"],),
             )
 
     def read(self, key=None):
@@ -192,6 +194,9 @@ class RunLog:
                     run = json.loads(raw)
                     if run["version"] != RUST_LOG_VERSION:
                         continue
+                    # RUST1 recordings made before configurable polling.
+                    run.setdefault("poll_hz", 50)
+                    run.setdefault("gap_ticks", 600)
                     active = self.current
                     if active and active["id"] == run["id"]:
                         run["outcome"] = "Recording"

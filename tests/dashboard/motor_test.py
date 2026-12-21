@@ -19,6 +19,7 @@ OFFSETS = (
 class MotorTest(unittest.TestCase):
     def setUp(self):
         self.m = motor.Motor()
+        self.m._configure()
         self.m.port = Mock()
         self.m.port.write.side_effect = len
         self.m.token = "owner"
@@ -42,12 +43,16 @@ class MotorTest(unittest.TestCase):
     def test_exclusive_connect_and_old_stream_cannot_close_new_session(self):
         self.m.close()
         with patch.object(motor, "connect") as usb, patch.object(threading, "Thread"):
-            token = self.m.request({"action": "connect"})["token"]
+            token = self.m.request(
+                {"action": "connect", "revision": self.m.schema["revision"]}
+            )["token"]
             self.assertTrue(token)
             self.assertNotEqual(token, "owner")
             self.m.close("owner")
             with self.assertRaisesRegex(ValueError, "already in use"):
-                self.m.request({"action": "connect"})
+                self.m.request(
+                    {"action": "connect", "revision": self.m.schema["revision"]}
+                )
             usb.assert_called_once()
             self.m.close(token)
             usb.return_value.close.assert_called_once()

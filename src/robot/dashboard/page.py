@@ -76,12 +76,12 @@ def motor_page(name: str) -> bytes:
         .replace(b"<!-- plots -->", (HERE / "motor-chart.html").read_bytes())
     )
 
-    if name == "motor.html":
-        try:
-            return motor_schema.render(html.decode()).encode()
-        except (OSError, ValueError) as exc:
-            return f"<h1>Check motor-control/limits.toml</h1><pre>{escape(str(exc))}</pre>".encode()
-    return html
+    try:
+        return motor_schema.render(
+            html.decode(), history=name == "motor-history.html"
+        ).encode()
+    except (OSError, ValueError) as exc:
+        return f"<h1>Check motor-control/motor.toml</h1><pre>{escape(str(exc))}</pre>".encode()
 
 
 TOOLS = {

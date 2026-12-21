@@ -1,5 +1,7 @@
 """One supervised sequence of absolute output phases, in millidegrees."""
 
+from robot.dashboard.motor_policy import TICKS_MS, TICKS_S
+
 TURN = 360000  # gearbox output millidegrees
 
 
@@ -9,19 +11,20 @@ def wrap(angle):
 
 # Offsets from the fitted upright. Positive is left viewed along the
 # positive rotation axis from its tip. Reverse the sweep to reverse the order.
-QUARTERS = (0, 90000, 180000, 270000)
-TOLERANCE = 2000
-MIN_TRAVEL = 90000 + TOLERANCE
+STEP = TURN // 4
 
 
 class SnapCycle:
     """Observe every sample, advance only on a fresh browser hold."""
 
-    def __init__(self, config, direction, dwell_ms):
+    def __init__(self, config, direction, dwell_ms, policy):
+        self.policy = policy
         self.direction = direction
-        self.phases = [wrap(config["goal"] + direction * a) for a in QUARTERS]
+        self.phases = [
+            wrap(config["goal"] + direction * a) for a in range(0, TURN, STEP)
+        ]
         self.speed = config["mrpm"]
-        self.dwell = dwell_ms * 20
+        self.dwell = dwell_ms * TICKS_MS
         self.index = 0
         self.start = self.still = None
         self.timeout = 0
@@ -35,9 +38,16 @@ class SnapCycle:
         error = abs(wrap(self.target - sample.position))
         if self.start is None:
             self.start = sample.tick
-            # At least three seconds to settle plus twice the ideal transit.
-            self.timeout = self.dwell + 60000 + 40000 * error // (6 * self.speed)
-        if error > TOLERANCE or abs(sample.speed) > 500:
+            transit = TICKS_S * error / (6 * self.speed)
+            self.timeout = (
+                self.dwell
+                + self.policy["settle_ms"] * TICKS_MS
+                + round(transit * self.policy["transit_multiplier"])
+            )
+        if (
+            error > self.policy["position_tolerance_deg"] * 1000
+            or abs(sample.speed) > self.policy["speed_tolerance_rpm"] * 1000
+        ):
             self.still = None
         elif self.still is None:
             self.still = sample.tick

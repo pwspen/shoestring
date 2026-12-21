@@ -1,7 +1,9 @@
-# XDrive dashboard limits. Edit in display units and reload /motor.
+# XDrive dashboard. Edit in display units, disconnect and reload /motor.
 # Edit min, max, default, step and mode overrides here. Keep defaults in range.
 # Firmware protections and protocol units are independent of this file.
 # A missing default means an explicit estimate or a blank optional field.
+default_mode = "velocity"
+
 [fields]
 ma       = { label="Peak current · mA", min=50, max=7000, default=200 }
 sustain  = { label="Sustained · mA", min=1, max=7000, default=100 }
@@ -83,3 +85,119 @@ fields = ["mrpm", "accel", "up-speed", "travel", "dwell"]
 target = "sweep"
 defaults = { mrpm=15 }
 minimum = { response=186 }
+
+# Count complete, steady output rotations, after the ramp and settling.
+# Allow extra travel for acceleration and a small overrun to close the last bin.
+[gravity.sweep]
+turns = 3
+extra_turns = 2
+overrun_deg = 5
+timeout_ms = 120000
+ramp_tolerance_mrpm = 2
+settle_ms = 500
+pause_ms = 1000           # minimum time with gates off before restarting
+settle_timeout_ms = 5000  # measured from the same gates-off confirmation
+
+# Live motion needs every requested turn. History can fit shorter recordings.
+[gravity.fit]
+minimum_turns = 2
+min_samples = 100
+max_gap_ms = 80
+angle_bins = 36
+max_speed_std_fraction = 0.15
+max_speed_bias_fraction = 0.1
+max_limited_fraction = 0.02
+min_signal_ma = 10
+min_r2 = 0.7
+max_turn_deviation_deg = 6
+max_observer_error_deg = 8
+
+# Repeating quarter turns. Dwell and speed are editable fields above.
+[motion.snaps]
+position_tolerance_deg = 2
+speed_tolerance_rpm = 0.5
+settle_ms = 3000
+transit_multiplier = 2   # timeout = dwell + settle + multiplier × ideal travel time
+
+[telemetry]
+poll_hz = 50
+gap_periods = 1.5        # plot breaks and history gap flag
+buffer_ms = 400         # recent reports available for echo validation
+serial_read_ms = 80
+serial_write_ms = 30
+first_report_ms = 1200
+
+[history]
+max_runs = 50
+max_samples = 30000     # latest reports per run
+max_fit_runs = 8
+
+# The host must leave headroom within the controller's 120 ms timestamp
+# and 200 ms hold deadlines. Impedance sends on every fresh report.
+[supervision]
+keep_ms = 40
+echo_ms = 80
+silence_ms = 90
+feedback_age_ms = 100
+hold_ms = 160
+session_gap_ms = 200
+session_silence_ms = 250
+session_idle_ms = 2000
+browser_ack_ms = 350
+browser_stream_ms = 1000
+browser_connect_ms = 3000
+request_ms = 500
+
+[display]
+windows_s = [3, 10, 30]
+window_s = 10
+averages_ms = [0, 100, 250, 500, 1000]
+live_average_ms = 1000
+history_average_ms = 0
+save_delay_ms = 350
+saved_notice_ms = 1800
+settings_request_ms = 5000
+
+# Minimum chart ranges in the units shown on each plot.
+[display.floors]
+angle = 0.1
+velocity = 1.5
+accel = 6
+accelError = 6
+q = 250
+error = 50
+headroom = 100
+torque = 0.01
+
+# Offline identification only. Probe waveform and sampling are fixed in Rust.
+[identification.electrical]
+max_rotor_counts = 8
+voltage_rail_mv = 990
+discard_periods = 1
+plateau_samples = 32
+step_samples = 64
+level_error_ma = 25
+min_step_ma = 65
+min_resistance_ohm = 0.02
+max_resistance_ohm = 3
+min_inductance_uh = 10
+max_inductance_uh = 5000
+max_flux_error = 0.35
+min_harmonic_fraction = 0.025
+min_low_frequency_gain = 0.8
+trial_hz = 250
+trial_max_overshoot = 0.25
+trial_max_flux_error = 0.2
+
+[identification.mechanical]
+window_ms = 100
+min_windows = 30
+min_speed_rad_s = 0.12
+min_bidirectional_rad_s = 0.2
+min_accel_std_rad_s2 = 0.4
+max_d_ma = 100
+min_headroom_mv = 30
+max_condition = 40
+max_residual_fraction = 0.4
+min_kt_nm_a = 0.1
+max_kt_nm_a = 3

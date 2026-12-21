@@ -20,7 +20,7 @@ isolation only. The page never accepts arbitrary serial data or exposes DFU.
 Use the [Rust installation procedure](../xdrive.md#rust-bench-over-usb) and
 [commissioning checks](../../../firmware/rust/rehearsal.md#commissioning).
 The paired Rust board boots with the driver disabled. Connecting polls
-snapshots at about 50 Hz. **Check** exercises the actual PWM pins with
+snapshots at about 50 Hz by default. **Check** exercises the actual PWM pins with
 the gate low. **Hold to run** raises the gate, calibrates and starts
 driving automatically if the checks pass. Review saved settings first.
 Release stops the drive. A fault requires inspection and a hardware reset.
@@ -84,11 +84,11 @@ full turns. Keep the hardware cutoff accessible.
    **Snap limit** sets the position speed limit for all moves. A quarter
    turn at 1 rpm takes at least 15 seconds. **Response** controls approach
    to the target and must be at least 186 ms.
-2. Set **Travel stop** above 92° for the 90° steps and their settling
+2. With the default tolerances, set **Travel stop** above 92° for the 90° steps and their settling
    tolerance. The first move can be up to 180° in either direction.
    Allow room for overshoot within the guarded space. The stop applies
    separately from the start of each move. It cannot limit total turns.
-3. Hold through three steady turns. The server requests STOP, fits gravity
+3. Hold through the configured steady turns (three by default). The server requests STOP, fits gravity
    after gate-off and waits about one second for stillness. The rod can
    swing freely during this pause. **The motor restarts while held.**
 4. Position LADRC moves the heavy end to the nearest upright, then steps
@@ -96,7 +96,7 @@ full turns. Keep the hardware cutoff accessible.
    Left assumes positive rotation looks counterclockwise from your side
    of the fixture. Gravity alone cannot distinguish the two viewpoints.
    Reverse the signed sweep RPM to reverse the steps.
-5. **Snap dwell** starts once the measured angle is within 2° and speed
+5. With default tolerances, **Snap dwell** starts once the measured angle is within 2° and speed
    is at most 0.5 rpm. Leaving either band restarts the dwell. A missed
    target requests Stop after twice the nominal transit time plus three
    seconds and the dwell. Release at any time to stop and remove torque.
@@ -105,7 +105,7 @@ The browser must keep sending fresh hold reports through the pause.
 The server sends no USB hold commands during the pause. Losing the hold,
 an early stop, a failed fit, a move reaching the travel stop, or failure
 to settle within five seconds of gate-off cancels the upright move.
-The sweep is limited to five total turns and 120 seconds. A shorter
+The default sweep allows five total turns and 120 seconds. A shorter
 **Drive time** can stop it early. The position run gets only the time
 remaining after the sweep and pause, or runs while held if left blank.
 The two stages appear as separate runs in history. The snap run logs
@@ -116,15 +116,15 @@ encoder.
 
 For a completed velocity run, **Recent runs → Fit gravity** gives a
 read-only estimate in that run's coordinate frame. The server skips
-the ramp and another 0.5 s, then averages equal angle bins over two to
-three full turns. It fits a constant plus sine and cosine to both −Iq
+the ramp and a settling interval, then averages equal angle bins over
+complete turns (two to three by default). It fits a constant plus sine and cosine to both −Iq
 and the LADRC disturbance. Gravity contributes positive acceleration
 just past the unstable upright in the positive rotation direction.
 The fitted zero crossing with positive slope locates up. The observer
 fit accounts for about 47 ms lag at 10 Hz. Both signals use the same
 sensors, so agreement checks consistency without proving absolute angle.
 
-The fit rejects incomplete coverage, large gaps, uneven speed, persistent
+By default, the fit rejects incomplete coverage, large gaps, uneven speed, persistent
 limiting, current amplitude below 10 mA, either R² below 0.7, deviations
 above 6° between turns and the mean, or phases disagreeing by over 8°.
 These screening thresholds are provisional. Backlash, acceleration,
@@ -177,8 +177,8 @@ Compare measured 10–90% rise, overshoot and the first −3 dB crossing
 bracket on excited harmonics. These describe electromagnetic torque
 response through raw q current. Shaft torque, gear losses and the command
 slew in ordinary runs are separate. For a consistent fit the page may
-suggest a trial PI zero at R/L with nominal 250 Hz crossover, using
-`P = 2π × 250 × L` and `I = 2π × 250 × R`. The page never writes gains
+suggest a trial PI zero at R/L with crossover `f` (default 250 Hz), using
+`P = 2π × f × L` and `I = 2π × f × R`. The page never writes gains
 from the fit. Repeat the same test with reviewed trial gains to check
 the trade between overshoot and bandwidth before using them in motion.
 
@@ -223,11 +223,13 @@ position modes it limits accelerating current and cannot prevent overshoot.
 Lowering peak current below an inactive torque target resets that target
 to zero. The file stores integer USB units and optional idle draw in mA.
 
-### Adjusting limits
+### Configuring the bench
 
-Edit [motor-control/limits.toml](../../../motor-control/limits.toml) in
-the robot project and reload the motor page. Use the units printed on
-the control. For example, change `max` on the `sweep` line to adjust
+Edit [motor-control/motor.toml](../../../motor-control/motor.toml) in
+the robot project while disconnected. Reload the motor page before
+connecting. A stale page or connection cannot start another run. Active
+motion keeps its original settings through the gates-off pause and snaps.
+No restart or reflash is needed. Use the units printed on the control. For example, change `max` on the `sweep` line to adjust
 the maximum sweep target magnitude. The sweep's own **Speed limit**
 also applies. `min_abs` excludes the dead zone around zero. Review the
 fixture before using any wider range.
@@ -236,12 +238,26 @@ fixture before using any wider range.
   to the live peak current, speed limit or exclusive travel stop.
 - `[modes.*]` sets mode defaults and tighter minimum or maximum values.
   Keep defaults in range. Defaults only apply to unsaved values.
-- The server validates settings and new commands with this file. An
-  active sequence keeps its original limits through completion. After
-  tightening bounds, correct any flagged saved values before saving.
+- In `[gravity.sweep]`, set `turns = 4` for four steady output rotations.
+  The total cap becomes four plus `extra_turns`. Allow at least
+  `60 × turns / |rpm|` seconds plus ramp, settling and overrun within
+  `timeout_ms`. A shorter drive timer still stops the run.
+- `[gravity.fit]` controls signal, speed, coverage and phase checks.
+  Live motion needs all requested turns. History fits can use fewer
+  down to `minimum_turns`. Keep at least two to compare phase across turns.
+- `[motion.snaps]` sets arrival tolerances and the per-move timeout.
+  The travel minimum follows the position tolerance.
+- `[supervision]` and `[telemetry]` control hold timing, polling and gap
+  detection. Changing polling also changes live impedance update cadence.
+- `[history]` sets retention and fit selection limits. Lowering retention
+  can discard saved data on the next run. Export important runs first.
+  `[identification.*]` sets offline fit criteria. Reanalysis uses current
+  thresholds and the recording's original polling cadence.
+- `[display]` controls chart windows, averaging and settings-save timing.
+  After tightening bounds, correct flagged saved values before saving.
 - The Rust command format, fixed current test and independent hardware
   protections still apply. Bounds outside the firmware envelope require
-  firmware work. Ordinary edits need no server restart or reflash.
+  firmware work.
 
 Space on Run or the page holds motion until release. While waiting for
 readiness another press is consumed without scrolling or queuing motion.
@@ -340,7 +356,7 @@ idle draw to include it. Use a supply meter to verify actual power.
 
 ## Supervision
 
-The browser receives about 50 samples per second over one telemetry
+By default the browser receives about 50 samples per second over one telemetry
 stream. While Run is held, it echoes a new device timestamp about every
 40 ms, starting with the first acknowledged offset or drive sample.
 It can send the next echo while the previous HTTP reply is in flight.
@@ -381,9 +397,9 @@ Stop timing and outcome. The first matching idle or fault ends the log.
 Disconnected or incomplete logs lack a confirmed terminal report. A
 50 Hz run log cannot reconstruct the final 40 control cycles of DECAY.
 
-The server keeps the latest 50 runs and the last 30,000 reports per run
+By default the server keeps the latest 50 runs and the last 30,000 reports per run
 (about ten minutes) in `motor-control/runs.sqlite3`. Download important
 runs before they expire. Partial history marks omissions or device gaps
-over 30 ms. A bounded queue feeds a background writer. Overload and
+over 1.5 report periods (30 ms by default). A bounded queue feeds a background writer. Overload and
 storage errors show a warning and may lose entire runs. Abrupt shutdown
 can lose queued reports and leave an incomplete log.

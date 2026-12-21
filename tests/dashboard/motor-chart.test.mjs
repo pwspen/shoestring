@@ -9,6 +9,7 @@ import {
 function sample(i, speed, state = "drive") {
 	return {
 		time: i * 0.02,
+		gapTicks: 600,
 		tick: (0xffffff00 + 400 * i) >>> 0,
 		run: 7,
 		state,

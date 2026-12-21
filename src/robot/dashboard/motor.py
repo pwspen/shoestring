@@ -12,7 +12,8 @@ import serial
 from robot import rust_build, xdrive
 from robot.dashboard import motor_schema
 from robot.dashboard.gravity import Sweep
-from robot.dashboard.motor_motion import MIN_TRAVEL, SnapCycle
+from robot.dashboard.motor_motion import SnapCycle
+from robot.dashboard.motor_policy import TICKS_MS, TICKS_S
 from robot.dashboard.motor_schema import BOUNDS
 from robot.rust_report import Sample
 from robot.xdrive import require
@@ -85,13 +86,13 @@ def setpoint(values, limits, schema):
     return " ".join(str(values[k]) for k in keys)
 
 
-def connect():
+def connect(telemetry):
     board = replace(xdrive.paired(), product=rust_build.PRODUCT)
     port = serial.Serial(
         str(board.node(xdrive.CDC)),
         115200,
-        timeout=0.08,
-        write_timeout=0.03,
+        timeout=telemetry["serial_read_ms"] / 1000,
+        write_timeout=telemetry["serial_write_ms"] / 1000,
         exclusive=True,
     )
     try:
@@ -115,7 +116,7 @@ class Motor:
         self.port = None
         self.token = None
         self.error = "Connect to the paired controller."
-        self.samples = deque(maxlen=20)
+        self.samples = deque()
         self.run = None
         self.echo = None
         self.notice = ""
@@ -123,6 +124,13 @@ class Motor:
         self.live = None
         self.capture = None
         self.sweep = self.snaps = None
+
+    def _configure(self):
+        # Freeze policy for the entire connection, including the gates-off pause.
+        self.schema = motor_schema.load()
+        self.supervision = self.schema["supervision"]
+        self.telemetry = self.schema["telemetry"]
+        self.samples = deque(maxlen=self.telemetry["buffer_samples"])
 
     def _close(self, reason):
         self.sweep = self.snaps = None
@@ -200,7 +208,9 @@ class Motor:
             not self.sweep and sample.state in ("idle", "stopping")
         ):
             self.run = self.sweep = self.snaps = None
-        elif (sample.tick - self.echo) % 2**32 >= 3200:
+        elif (sample.tick - self.echo) % 2**32 >= self.supervision[
+            "hold_ms"
+        ] * TICKS_MS:
             # Keep the browser lease through the planned gates-off pause.
             self._write(self._delayed_stop())
         elif self.sweep:
@@ -267,15 +277,25 @@ class Motor:
                         if self.port is not port:
                             return
                         self._write("READ")
-                    next_read = time.monotonic() + 0.02
+                    next_read = time.monotonic() + 1 / self.telemetry["poll_hz"]
                 pending += port.read_until(size=256)
                 now = time.monotonic()
                 with self.lock:
                     if self.port is not port:
                         return
-                    require(now - self.last_request < 2, "Browser disconnected")
                     require(
-                        now - self.received < (0.25 if self.samples else 1.2),
+                        now - self.last_request
+                        < self.supervision["session_idle_ms"] / 1000,
+                        "Browser disconnected",
+                    )
+                    require(
+                        now - self.received
+                        < (
+                            self.supervision["session_silence_ms"]
+                            if self.samples
+                            else self.telemetry["first_report_ms"]
+                        )
+                        / 1000,
                         "Missing Rust telemetry. Check firmware and USB.",
                     )
                     require(len(pending) <= 256, "Oversized USB report")
@@ -287,8 +307,10 @@ class Motor:
                         require(sample.state in ("idle", "fault"), "Controller is busy")
                     elif sample.state != "fault":
                         require(
-                            0 < (sample.tick - self.samples[-1].tick) % 2**32 <= 4000,
-                            "Controller clock reset or telemetry stalled for over 200 ms",
+                            0
+                            < (sample.tick - self.samples[-1].tick) % 2**32
+                            <= self.supervision["session_gap_ms"] * TICKS_MS,
+                            "Controller clock reset or telemetry stalled beyond session gap",
                         )
                     self._supervise(sample)
                     if self.log:
@@ -316,9 +338,13 @@ class Motor:
             action = data.get("action")
             if action == "connect":
                 require(self.port is None, "Motor already in use")
-                self.port = connect()
+                self._configure()
+                require(
+                    data.get("revision") == self.schema["revision"],
+                    "Motor settings changed. Reload the page.",
+                )
+                self.port = connect(self.telemetry)
                 self.token = secrets.token_urlsafe(24)
-                self.samples.clear()
                 self.capture = None
                 self.seq = 0
                 self.notice = ""
@@ -350,7 +376,7 @@ class Motor:
                             command, "Dashboard" if action == "stop" else "Hold delayed"
                         )
                         if action == "start" and self.log:
-                            self.log.start(self.samples[-1], self.config)
+                            self.log.start(self.samples[-1], self.config, self.schema)
             except (OSError, ValueError) as exc:
                 self._close(str(exc) or "Motor session stopped")
                 raise
@@ -366,7 +392,7 @@ class Motor:
                         or self.run is None
                         or self.samples[-1].run == self.run
                     ),
-                    timeout=0.04,
+                    timeout=2 / self.telemetry["poll_hz"],
                 )
                 require(
                     self.token == data["token"] and self.seq == seq,
@@ -384,21 +410,36 @@ class Motor:
             self.run = self.sweep = self.snaps = None
             self.lock.notify_all()
             return "STOP"
+        if action == "start" and self.run is None:
+            require(
+                motor_schema.revision() == self.schema["revision"],
+                "Motor settings changed. Reload the page.",
+            )
         age = time.monotonic() - self.received
-        if action == "keep" and age >= 0.09:
+        if action == "keep" and age >= self.supervision["silence_ms"] / 1000:
             return self._delayed_stop()
-        require(self.samples and age < 0.09, "No fresh telemetry")
+        require(
+            self.samples and age < self.supervision["silence_ms"] / 1000,
+            "No fresh telemetry",
+        )
         s = self.samples[-1]
         stamp = data.get("tick")
         require(type(stamp) is int, "Invalid browser timestamp")
         echoed = next((v for v in self.samples if v.tick == stamp), None)
-        fresh = echoed is not None and (s.tick - stamp) % 2**32 <= 1600
+        fresh = (
+            echoed is not None
+            and (s.tick - stamp) % 2**32 <= self.supervision["echo_ms"] * TICKS_MS
+        )
         if action == "keep":
             if not 0 < (stamp - self.echo) % 2**32 < 2**31:
                 return None
             # Include time waiting for the next serial report. Leave room
             # for USB delivery before the MCU's 120 ms freshness deadline.
-            if not fresh or (s.tick - stamp) % 2**32 + age * 20000 >= 2000:
+            if (
+                not fresh
+                or (s.tick - stamp) % 2**32 + age * TICKS_S
+                >= self.supervision["feedback_age_ms"] * TICKS_MS
+            ):
                 return self._delayed_stop()
             if self.sweep and self.sweep.waiting:
                 # The motor is winding down or off. Renew only the browser hold.
@@ -441,24 +482,27 @@ class Motor:
                 self.sweep
                 and self.run == self.sweep.run == data.get("reference")
                 and self.sweep.ready(echoed)
-                and (s.tick - self.echo) % 2**32 + age * 20000 < 3200,
+                and (s.tick - self.echo) % 2**32 + age * TICKS_S
+                < self.supervision["hold_ms"] * TICKS_MS,
                 "No active sweep hold",
             )
             self.config = self.sweep.upright(s)
             config = wire_settings(self.config, indexed=True)
             self.snaps = SnapCycle(
-                self.config, 1 if self.sweep.goal > 0 else -1, self.dwell
+                self.config,
+                1 if self.sweep.goal > 0 else -1,
+                self.dwell,
+                self.schema["motion"]["snaps"],
             )
             self.sweep = None
         else:
             require(data.get("gravity") in (None, "sweep"), "Invalid gravity command")
-            self.schema = motor_schema.load()
             self.config = data.get("settings")
             self.sweep = self.snaps = None
             if data.get("gravity") == "sweep":
                 validate_fields(self.config, BOUNDS)
                 require(
-                    self.config["travel"] > MIN_TRAVEL,
+                    self.config["travel"] > round(self.schema["snap_margin"] * 1000),
                     "Snap travel must exceed the quarter turn and settling tolerance",
                 )
                 self.dwell = data.get("dwell")
@@ -469,7 +513,11 @@ class Motor:
                     s.tick, self.config, data.get("up_mrpm"), self.schema
                 )
                 self.config = dict(
-                    self.config, ms=min(self.config["ms"] or 120000, 120000)
+                    self.config,
+                    ms=min(
+                        self.config["ms"] or self.sweep.timeout_ms,
+                        self.sweep.timeout_ms,
+                    ),
                 )
                 # Check the original timer against the form bounds before the sweep
                 # applies its own timeout. Only the remainder goes to position.

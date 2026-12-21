@@ -1,16 +1,18 @@
 """Compile the bench limits in display units into the form and USB validation rules."""
 
+import hashlib
 import json
 import math
 import tomllib
 from html import escape
 from pathlib import Path
 
-from robot.dashboard.motor_motion import MIN_TRAVEL
+from robot.dashboard import motor_policy
+from robot.dashboard.motor_motion import STEP
 from robot.rust_report import MAX_AXIS_MV
 from robot.xdrive import require
 
-LIMITS = Path(__file__).resolve().parents[3] / "motor-control/limits.toml"
+CONFIG_PATH = Path(__file__).resolve().parents[3] / "motor-control/motor.toml"
 
 # Wire units are integers. The MCU enforces these bounds independently.
 BOUNDS = {
@@ -37,7 +39,7 @@ BOUNDS = {
 # Only these names have hardware commands. Gravity is a procedure over two commands.
 MODES = ("torque", "velocity", "position", "impedance", "probe")
 EXTRA = {
-    "dwell": (1, 3600000),  # Host timer. The panel range is in limits.toml.
+    "dwell": (1, 3600000),  # Host timer. The panel range is in motor.toml.
     "up-speed": BOUNDS["mrpm"],
     "stiffness": (0, 20000),
     "damping": (0, 2000),
@@ -73,6 +75,7 @@ def integer(value, scale):
 
 
 def compile_schema(source):
+    motor_policy.validate(source)
     fields, modes, groups = source["fields"], source["modes"], source["groups"]
     require(set(modes) == {*MODES, "gravity"}, "Invalid dashboard modes")
     for key, field in fields.items():
@@ -110,7 +113,11 @@ def compile_schema(source):
         "Invalid live targets",
     )
     shared = [key for group in groups.values() for key in group]
-    defaults = {"mode": "velocity", "shared": {"idle_ma": None}, "modes": {}}
+    defaults = {
+        "mode": source["default_mode"],
+        "shared": {"idle_ma": None},
+        "modes": {},
+    }
 
     def initial(key, overrides):
         field = fields[key]
@@ -172,7 +179,9 @@ def compile_schema(source):
     base.update(b0=0, accel=defaults["modes"]["velocity"]["accel"])
     source["packet"] = {key: base.get(key, 0) for key in BOUNDS}
     source["stream"] = LIVE
-    source["snap_margin"] = MIN_TRAVEL / 1000
+    source["rated_ma"] = BOUNDS["ma"][1]
+    tolerance = integer(source["motion"]["snaps"]["position_tolerance_deg"], 1000)
+    source["snap_margin"] = (STEP + tolerance) / 1000
     modes["probe"]["fixed"] = {
         "ma": 200,
         "ms": 0,
@@ -187,12 +196,19 @@ def compile_schema(source):
     return source
 
 
+def revision(raw=None):
+    return hashlib.sha256(CONFIG_PATH.read_bytes() if raw is None else raw).hexdigest()
+
+
 def load():
-    # Snapshot once per new run. Never read disk while streaming setpoints.
+    # Snapshot before USB connect. Never read disk while streaming setpoints.
     try:
-        return compile_schema(tomllib.loads(LIMITS.read_text()))
+        raw = CONFIG_PATH.read_bytes()
+        schema = compile_schema(tomllib.loads(raw.decode()))
+        schema["revision"] = revision(raw)
+        return schema
     except (KeyError, TypeError, AttributeError, ArithmeticError, ValueError) as exc:
-        raise ValueError(f"Invalid motor limits in {LIMITS.name}: {exc}") from exc
+        raise ValueError(f"Invalid settings in {CONFIG_PATH.name}: {exc}") from exc
 
 
 def check(schema, key, value, values, mode=None):
@@ -276,8 +292,43 @@ def check_run(schema, values, name):
             check(schema, key, values[key], values, name)
 
 
-def render(html):
+def render(html, *, history=False):
     schema = load()
+    display = schema["display"]
+    average = display["history_average_ms" if history else "live_average_ms"]
+
+    def options(values, default, label):
+        return "".join(
+            f'<option value="{v}"{" selected" if v == default else ""}>{label(v)}</option>'
+            for v in values
+        )
+
+    def duration(ms):
+        return f"{ms / 1000:g} s" if ms % 1000 == 0 else f"{ms} ms"
+
+    html = html.replace(
+        "{{averages}}",
+        options(
+            display["averages_ms"],
+            average,
+            lambda ms: duration(ms) + " avg" if ms else "Raw",
+        ),
+    )
+    prefix = "" if history else "Last "
+    html = html.replace(
+        "{{windows}}",
+        options(
+            display["windows_s"],
+            display["window_s"],
+            lambda seconds: f"{prefix}{seconds} s",
+        ),
+    )
+    sweep = schema["gravity"]["sweep"]
+    html = html.replace("{{sweep_timeout}}", duration(sweep["timeout_ms"])).replace(
+        "{{sweep_cap}}", str(sweep["turns"] + sweep["extra_turns"])
+    )
+    for key, value in schema["supervision"].items():
+        html = html.replace("{{" + key + "}}", duration(value))
     for key, field in schema["fields"].items():
         html = html.replace("{{" + key + "}}", escape(field["label"]))
         bounds = " ".join(f'{attr}="{field[attr]}"' for attr in ("min", "max", "step"))

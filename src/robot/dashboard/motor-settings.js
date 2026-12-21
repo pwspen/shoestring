@@ -1,5 +1,5 @@
 // Persist only explicitly edited form values, never live telemetry or holds.
-export function sharedSettings(read, restore, notify) {
+export function sharedSettings(display, read, restore, notify) {
 	let timer,
 		toast,
 		latest,
@@ -15,7 +15,7 @@ export function sharedSettings(read, restore, notify) {
 				headers: { "Content-Type": "application/json" },
 				body,
 				keepalive: true,
-				signal: AbortSignal.timeout(5000),
+				signal: AbortSignal.timeout(display.settings_request_ms),
 			});
 			const result = await res.json();
 			if (!res.ok || result.saved !== true) {
@@ -28,7 +28,7 @@ export function sharedSettings(read, restore, notify) {
 			}
 			if (body === latest) {
 				notify("Saved");
-				toast = setTimeout(() => notify(""), 1800);
+				toast = setTimeout(() => notify(""), display.saved_notice_ms);
 			}
 		} catch {
 			if (body === latest)
@@ -43,7 +43,7 @@ export function sharedSettings(read, restore, notify) {
 		async load() {
 			try {
 				const res = await fetch(endpoint, {
-					signal: AbortSignal.timeout(5000),
+					signal: AbortSignal.timeout(display.settings_request_ms),
 				});
 				if (!res.ok) throw Error();
 				const data = await res.json();
@@ -66,7 +66,7 @@ export function sharedSettings(read, restore, notify) {
 				latest ? "" : "Settings not saved. Check the field ranges.",
 				!latest,
 			);
-			if (latest) timer = setTimeout(flush, 350);
+			if (latest) timer = setTimeout(flush, display.save_delay_ms);
 		},
 		flush,
 	};

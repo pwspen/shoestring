@@ -8,6 +8,7 @@ import {
 const run = {
 	started: 1700000000,
 	version: 8,
+	gap_ticks: 600,
 	settings: { mode: 1, goal: 20599, accel: 1000 },
 	outcome: "Fault · DECAY",
 	stop: { reason: "Dashboard", elapsed: 0.03 },
@@ -42,4 +43,11 @@ test("CSV records settings, server stop and unaveraged reports", () => {
 	assert.match(lines[4], /"98","-152","0","DECAY"/);
 	assert.match(runCsv({ ...run, samples: [] }), /Fault · DECAY/);
 	assert.match(runCsv({ ...run, samples: [{ fault: "=bad" }] }), /"'=bad"/);
+});
+
+test("recorded poll cadence determines whether to bridge a slow report", () => {
+	const samples = run.samples.map((s, i) => ({ ...s, tick: 800 * i }));
+	const slow = historyRows({ ...run, samples, gap_ticks: 1200 });
+	assert.equal(slow[2].accel, 3);
+	assert.equal(historyRows({ ...run, samples, gap_ticks: 600 })[2].accel, null);
 });

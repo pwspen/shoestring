@@ -44,13 +44,21 @@ export function currentTrip(sample) {
 }
 
 const degreesPerSecond = 6 / 1000; // per output milli-rpm
-const maxInterval = 0.03; // 1.5 reports at 50 Hz
+function gap(point, previous) {
+	return (point.tick - previous.tick) >>> 0 > point.gapTicks;
+}
 
 // Rust reports output speed in milli-rpm. Only differentiate adjacent
 // reports, never a session reset, a repeated fault or a missing sample.
-export function historyPoint(sample, previous, command) {
+export function historyPoint(
+	sample,
+	previous,
+	command,
+	gapTicks = sample.gapTicks,
+) {
 	const p = {
 		...sample,
+		gapTicks,
 		angle: sample.position / 1000,
 		velocity: sample.speed * degreesPerSecond,
 		accel: null,
@@ -69,7 +77,7 @@ export function historyPoint(sample, previous, command) {
 	p.high = p.q == null ? null : p.qe;
 	if (!previous || previous.run !== p.run || p.state === "fault") return p;
 	const dt = ((p.tick - previous.tick) >>> 0) / 20000;
-	if (!dt || dt > maxInterval) return p;
+	if (!dt || gap(p, previous)) return p;
 	p.accel = ((p.speed - previous.speed) * degreesPerSecond) / dt;
 	if (p.state === "drive" && previous.state === "drive" && command?.mode === 1)
 		p.accelError =
@@ -96,12 +104,7 @@ export function plotSeries(rows, key, averageMs, start = 0) {
 			first = i + 1;
 			return p?.[key] ?? null;
 		}
-		if (
-			prev &&
-			(prev.run !== p.run ||
-				prev.state !== p.state ||
-				p.time - prev.time > maxInterval)
-		)
+		if (prev && (prev.run !== p.run || prev.state !== p.state || gap(p, prev)))
 			first = i;
 		while (first < i && (p.tick - rows[first].tick) >>> 0 >= ticks) {
 			const old = rows[first++][key];
@@ -127,7 +130,7 @@ export function plotSeries(rows, key, averageMs, start = 0) {
 
 // One time scale and cursor for independently scaled plots.
 // Only the view freezes. The USB reader and hold signals keep running.
-export function motorChart(chart, review) {
+export function motorChart(chart, floors, review) {
 	const el = (id) => document.getElementById(id);
 	const windowSize = el("window");
 	const average = el("average");
@@ -153,14 +156,14 @@ export function motorChart(chart, review) {
 	const dashed = { stroke: "#64788d", width: 1.5, dash: [6, 4] };
 	const bound = { stroke: "#a67883", width: 1, dash: [4, 4] };
 	const traces = [
-		{ floor: 0.1, keys: ["angle"] },
-		{ floor: 1.5, keys: ["velocity"] },
-		{ floor: 6, keys: ["accel"] },
-		{ floor: 6, keys: ["accelError"] },
-		{ floor: 250, keys: ["target", "q"], refs: [dashed] },
-		{ floor: 50, keys: ["low", "high", "error"], refs: [bound, bound] },
-		{ floor: 100, keys: ["headroom"] },
-		{ floor: 0.01, keys: ["torque"] },
+		{ keys: ["angle"] },
+		{ keys: ["velocity"] },
+		{ keys: ["accel"] },
+		{ keys: ["accelError"] },
+		{ keys: ["target", "q"], refs: [dashed] },
+		{ keys: ["low", "high", "error"], refs: [bound, bound] },
+		{ keys: ["headroom"] },
+		{ keys: ["torque"] },
 	];
 	// Two consecutive runs may meet in one pixel. Leave a visible break
 	// instead of drawing a vertical jump when the relative position resets.
@@ -169,7 +172,8 @@ export function motorChart(chart, review) {
 	}
 
 	function create(i, size, data) {
-		const { floor, keys, refs = [] } = traces[i];
+		const { keys, refs = [] } = traces[i];
+		const floor = floors[keys.at(-1)];
 		const row = panels[i].parentElement;
 		const stroke = row.style.getPropertyValue("--line");
 		const bottom = row.classList.contains("axis");
@@ -346,7 +350,7 @@ export function motorChart(chart, review) {
 		let prev;
 		for (const p of rows) {
 			if (end - p.time > seconds + averageMs / 1000) continue;
-			if (prev && (p.time - prev.time > maxInterval || prev.run !== p.run)) {
+			if (prev && (gap(p, prev) || prev.run !== p.run)) {
 				points.push(null);
 				time.push((prev.time + p.time) / 2 - end);
 			}

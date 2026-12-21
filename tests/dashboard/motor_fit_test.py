@@ -5,6 +5,7 @@ import unittest
 
 import numpy as np
 
+from robot.dashboard import motor_schema
 from robot.dashboard.motor_fit import electrical, mechanical
 
 
@@ -45,7 +46,13 @@ def motion(sign):
                 "headroom_mv": 400,
             }
         )
-    return {"settings": {"mode": 3}, "samples": samples, "outcome": "Idle"}
+    return {
+        "poll_hz": 50,
+        "gap_ticks": 600,
+        "settings": {"mode": 3},
+        "samples": samples,
+        "outcome": "Idle",
+    }
 
 
 class FitTest(unittest.TestCase):
@@ -59,6 +66,17 @@ class FitTest(unittest.TestCase):
             probe(result["Trial P · 250 Hz"], result["Trial I · 250 Hz"])
         )
         self.assertLess(trial["Overshoot · %"], result["Overshoot · %"])
+
+    def test_configured_trial_and_motion_analysis(self):
+        schema = motor_schema.load()
+        schema["identification"]["electrical"]["trial_hz"] = 200
+        self.assertIn("Trial P · 200 Hz", electrical(probe(), schema))
+        runs = [motion(1), motion(-1)]
+        runs[0].update(poll_hz=25, gap_ticks=1200, samples=runs[0]["samples"][::2])
+        self.assertIn("Installed inertia · kg m²", mechanical(runs, schema))
+        schema["identification"]["mechanical"]["min_headroom_mv"] = 500
+        with self.assertRaisesRegex(ValueError, "headroom"):
+            mechanical(runs, schema)
 
     def test_bad_traces(self):
         words = probe()

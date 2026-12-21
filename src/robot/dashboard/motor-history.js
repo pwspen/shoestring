@@ -1,14 +1,6 @@
 import { historyPoint, motorChart } from "./motor-chart.js";
 
 const el = (id) => document.getElementById(id);
-const modes = [
-	"Torque",
-	"Velocity",
-	"Position",
-	"Impedance",
-	"Current test",
-	"Gravity snaps",
-];
 const units = ["mA", "rpm", "°"];
 
 function target({ mode, goal }) {
@@ -16,10 +8,6 @@ function target({ mode, goal }) {
 	if (mode === 4) return "205 ms";
 	if (mode === 5) return `Up ${goal / 1000}° · repeating 90°`;
 	return `${mode ? goal / 1000 : goal} ${units[mode]}`;
-}
-
-function goal(settings) {
-	return `${modes[settings.mode]} · ${target(settings)}`;
 }
 
 function cell(value) {
@@ -56,7 +44,9 @@ export function historyRows(run) {
 	for (const sample of run.samples) {
 		const prev = rows.at(-1);
 		if (prev) time += ((sample.tick - prev.tick) >>> 0) / 20000;
-		rows.push(historyPoint({ ...sample, time }, prev, run.settings));
+		rows.push(
+			historyPoint({ ...sample, time }, prev, run.settings, run.gap_ticks),
+		);
 	}
 	return rows;
 }
@@ -82,10 +72,23 @@ const settingLabels = {
 };
 
 function review() {
+	const schema = JSON.parse(el("motor-schema").textContent);
+	const { history, display } = schema;
+	const modes = Object.fromEntries(
+		Object.entries(schema.modes).map(([name, spec]) => [
+			name === "gravity" ? 5 : spec.wire,
+			spec.label,
+		]),
+	);
+	function goal(settings) {
+		return `${modes[settings.mode]} · ${target(settings)}`;
+	}
+
+	const maxRuns = history.max_fit_runs;
 	const nav = document.querySelector("nav");
 	const article = document.querySelector("article");
 	const seek = el("seek");
-	const plot = motorChart(el("chart"), (s) => {
+	const plot = motorChart(el("chart"), display.floors, (s) => {
 		el("sample").textContent = s
 			? `${s.state} · ${s.time.toFixed(3)} s · ${(s.speed / 1000).toFixed(3)} rpm · ${((s.bus * 3.3 * 19) / 4095).toFixed(2)} V · d ${s.q == null ? "—" : s.d} mA · q ${s.q ?? "—"} mA · warnings ${s.warnings} · server +${s.elapsed?.toFixed(3) ?? "—"} s`
 			: "No sample";
@@ -96,7 +99,10 @@ function review() {
 		const i = Number(seek.value);
 		el("end").textContent =
 			`Window end · ${rows[i].time.toFixed(3)} of ${rows.at(-1).time.toFixed(3)} s`;
-		plot.update(rows.slice(Math.max(0, i - 1550), i + 1), false);
+		let start = i;
+		while (start > 0 && rows[i].time - rows[start - 1].time <= display.buffer_s)
+			start--;
+		plot.update(rows.slice(start, i + 1), false);
 	};
 	const selected = new Set();
 	let fitRequest;
@@ -137,9 +143,10 @@ function review() {
 				: "Include run";
 			el("fit-status").textContent = probe
 				? ""
-				: `${selected.size} of 8 motion runs selected`;
+				: `${selected.size} of ${maxRuns} motion runs selected`;
 			el("fit").disabled = !probe && !selected.size;
-			el("include").disabled = !selected.has(run.id) && selected.size >= 8;
+			el("include").disabled =
+				!selected.has(run.id) && selected.size >= maxRuns;
 		}
 		refresh();
 		el("include").onclick = () => {
@@ -200,7 +207,7 @@ function review() {
 		el("outcome").textContent = run.outcome;
 		el("outcome").classList.toggle("issue", run.outcome !== "Idle");
 		el("counts").textContent =
-			`Rust · Run ${run.run} · ${run.samples.length.toLocaleString()} reports`;
+			`Rust · ${run.poll_hz} Hz · Run ${run.run} · ${run.samples.length.toLocaleString()} reports`;
 		el("stop-info").textContent = run.stop
 			? `Stop sent · ${run.stop.reason} · ${run.stop.elapsed.toFixed(3)} s after RUN on server`
 			: "No server Stop recorded";
@@ -209,7 +216,7 @@ function review() {
 				? `${run.count - run.samples.length} reports omitted.`
 				: "",
 			run.gaps
-				? "Partial history. Some reports are missing or spaced over 30 ms apart."
+				? `Partial history. Some reports are missing or spaced over ${run.gap_ticks / schema.telemetry.ticks_ms} ms apart.`
 				: "",
 		].join(" ");
 		el("settings").replaceChildren();

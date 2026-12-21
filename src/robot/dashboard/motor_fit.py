@@ -2,10 +2,11 @@
 
 import numpy as np
 
-from robot.dashboard import gravity
+from robot.dashboard import gravity, motor_schema
+from robot.dashboard.motor_policy import TICKS_S
 from robot.xdrive import require
 
-DT = 1 / 20000
+DT = 1 / TICKS_S
 LEVELS = np.array([80, 180, -80, -180])
 
 
@@ -20,36 +21,50 @@ def unpack(words):
     )
 
 
-def electrical(words):
+def electrical(words, schema=None):
     """Estimate effective q-axis R and L from equal-polarity step pairs."""
+    schema = schema or motor_schema.load()
+    limits = schema["identification"]["electrical"]
+    discard = limits["discard_periods"]
     target, q, v, position = unpack(words)
-    require(np.ptp(position) <= 8, "Rotor moved. Back EMF would bias this fit.")
-    require(np.max(abs(v)) < 990, "Voltage rail reached. Discard this test.")
+    require(
+        np.ptp(position) <= limits["max_rotor_counts"],
+        "Rotor moved. Back EMF would bias this fit.",
+    )
+    require(
+        np.max(abs(v)) < limits["voltage_rail_mv"],
+        "Voltage rail reached. Discard this test.",
+    )
 
-    # Average seven periods after startup, then fold both polarities together.
+    # Average periods after startup, then fold both polarities together.
     def fold(a):
-        periods = a.reshape(8, 2, 256)[1:]
+        periods = a.reshape(8, 2, 256)[discard:]
         return np.mean((periods[:, 0] - periods[:, 1]) / 2, axis=0)
 
     amps = fold(q) / 1000
     volts = fold(v) / 1000
 
     def levels(a):
-        return a.reshape(2, 128)[:, -32:].mean(axis=1)
+        return a.reshape(2, 128)[:, -limits["plateau_samples"] :].mean(axis=1)
 
     i0, i1 = levels(amps)
     require(
-        abs(i0 - 0.08) < 0.025 and abs(i1 - 0.18) < 0.025 and i1 - i0 > 0.065,
+        np.max(abs(np.array([i0, i1]) * 1000 - LEVELS[:2])) < limits["level_error_ma"]
+        and (i1 - i0) * 1000 > limits["min_step_ma"],
         "Current did not settle at both test levels.",
     )
     v0, v1 = levels(volts)
     resistance = (v1 - v0) / (i1 - i0)
-    require(0.02 < resistance < 3, "Unreliable voltage difference between levels.")
+    require(
+        limits["min_resistance_ohm"] < resistance < limits["max_resistance_ohm"],
+        "Unreliable voltage difference between levels.",
+    )
     # Integrate the voltage increment after the 80 -> 180 mA step.
     # The next timer preload takes effect at the following apex. Approximate
     # the centered pulse by its mean, delayed 1 + 600/8400 sample periods.
-    delta = amps[128:192] - i0
-    u = volts[128:192] - v0
+    step_window = slice(128, 128 + limits["step_samples"])
+    delta = amps[step_window] - i0
+    u = volts[step_window] - v0
     delayed = np.interp(
         np.arange(len(u)) - 1 - 600 / 8400, np.arange(-1, len(u)), np.r_[0.0, u], left=0
     )
@@ -63,7 +78,8 @@ def electrical(words):
     flux -= drift * t
     error = np.linalg.norm(flux - inductance * delta) / max(1e-10, np.linalg.norm(flux))
     require(
-        0.00001 < inductance < 0.005 and error < 0.35,
+        limits["min_inductance_uh"] < inductance * 1e6 < limits["max_inductance_uh"]
+        and error < limits["max_flux_error"],
         "Inductance fit is inconsistent. Check noise and settling.",
     )
     step = (amps[128:] - i0) / (i1 - i0)
@@ -72,12 +88,14 @@ def electrical(words):
 
     # Actual command-to-raw-current transfer on excited harmonics only.
     def spectrum(a):
-        return np.fft.rfft(a.reshape(8, 512)[1:].mean(axis=0))
+        return np.fft.rfft(a.reshape(8, 512)[discard:].mean(axis=0))
 
     ref = spectrum(target)
-    bins = np.flatnonzero(abs(ref) > np.max(abs(ref)) * 0.025)
+    bins = np.flatnonzero(abs(ref) > np.max(abs(ref)) * limits["min_harmonic_fraction"])
     ratio = abs(spectrum(q)[bins] / ref[bins])
-    crossing = np.flatnonzero((ratio[:-1] >= 0.7071) & (ratio[1:] < 0.7071))
+    crossing = np.flatnonzero(
+        (ratio[:-1] >= 1 / np.sqrt(2)) & (ratio[1:] < 1 / np.sqrt(2))
+    )
     result = {
         "R effective · Ω": resistance,
         "Lq effective · µH": inductance * 1e6,
@@ -85,7 +103,7 @@ def electrical(words):
         "Iq rise 10–90% · ms": rise * 1000,
         "Overshoot · %": overshoot * 100,
     }
-    if len(crossing) and ratio[0] > 0.8:
+    if len(crossing) and ratio[0] > limits["min_low_frequency_gain"]:
         j = crossing[0]
         result["Iq −3 dB bracket · Hz"] = (
             f"{bins[j] / (512 * DT):.0f}–{bins[j + 1] / (512 * DT):.0f}"
@@ -94,36 +112,47 @@ def electrical(words):
         result["Iq −3 dB bracket · Hz"] = "Unresolved"
     # PI zero cancels R/L in the ideal plant. Keep crossover low relative
     # to the sampling delay and 100 us feedback filter. Never auto-apply.
-    omega = 2 * np.pi * 250
+    hz = limits["trial_hz"]
+    omega = 2 * np.pi * hz
     if (
-        overshoot < 0.25
-        and error < 0.2
-        and 0.01 <= inductance * omega <= 1
-        and resistance * omega <= 2000
+        overshoot < limits["trial_max_overshoot"]
+        and error < limits["trial_max_flux_error"]
     ):
-        result["Trial P · 250 Hz"] = round(inductance * omega, 2)
-        result["Trial I · 250 Hz"] = round(resistance * omega)
+        p, i = round(inductance * omega, 2), round(resistance * omega)
+        # Suggest gains only if both are usable in the configured probe mode.
+        try:
+            motor_schema.check(schema, "cp", round(p * 1000), {}, "probe")
+            motor_schema.check(schema, "ci", i, {}, "probe")
+        except ValueError:
+            pass
+        else:
+            result[f"Trial P · {hz} Hz"] = p
+            result[f"Trial I · {hz} Hz"] = i
     return result
 
 
-def regression(columns, y):
+def regression(columns, y, limits):
     x = np.column_stack(columns + [np.ones_like(y)])
     scale = np.linalg.norm(x, axis=0)
     require(
-        np.all(scale > 0) and np.linalg.cond(x / scale) < 40,
+        np.all(scale > 0) and np.linalg.cond(x / scale) < limits["max_condition"],
         "Need independent changes of speed and current.",
     )
     fit = np.linalg.lstsq(x / scale, y, rcond=None)[0] / scale
     residual = y - x @ fit
     require(
-        np.std(y) > 1e-5 and np.std(residual) < 0.4 * np.std(y),
+        np.std(y) > 1e-5
+        and np.std(residual) < limits["max_residual_fraction"] * np.std(y),
         "Poor fit. Use smooth unloaded runs in both directions.",
     )
     return fit, float(np.std(residual))
 
 
-def mechanical(runs):
+def mechanical(runs, schema=None):
     """Use unwrapped short windows, excluding reversals, trips and saturation."""
+    schema = schema or motor_schema.load()
+    limits = schema["identification"]["mechanical"]
+    electrical_limits = schema["identification"]["electrical"]
     blocks = []
     for run in runs:
         require(
@@ -135,19 +164,23 @@ def mechanical(runs):
             for s in run["samples"]
             if s["state"] == "drive"
         ]
-        for start in range(0, len(rows) - 5, 5):
+        # Keep the window duration fixed when combining different report rates.
+        hz = run["poll_hz"]
+        gap = run["gap_ticks"] / TICKS_S
+        span = max(1, round(hz * limits["window_ms"] / 1000))
+        for start in range(0, len(rows) - span, span):
             tick, rpm, q, v, d, margin = np.asarray(
-                rows[start : start + 6], dtype=float
+                rows[start : start + span + 1], dtype=float
             ).T
-            dt = np.diff(tick) % 2**32 / 20000
+            dt = np.diff(tick) % 2**32 / TICKS_S
             speed = rpm * (np.pi / 30000)
             if (
-                min(dt) < 0.01
-                or max(dt) > 0.03
-                or min(abs(speed)) < 0.12
+                min(dt) < 2 / hz - gap
+                or max(dt) > gap
+                or min(abs(speed)) < limits["min_speed_rad_s"]
                 or min(speed) * max(speed) < 0
-                or max(abs(d)) > 100
-                or min(margin) < 30
+                or max(abs(d)) > limits["max_d_ma"]
+                or min(margin) < limits["min_headroom_mv"]
             ):
                 continue
 
@@ -163,18 +196,26 @@ def mechanical(runs):
                     mean(np.sign(q)),
                 )
             )
-    require(len(blocks) >= 30, "Need more motion above 1.15 rpm with voltage headroom.")
+    require(
+        len(blocks) >= limits["min_windows"],
+        f"Need more motion above {limits['min_speed_rad_s'] * 30 / np.pi:.2f} rpm with voltage headroom.",
+    )
     w, a, i, v, sign = np.array(blocks).T
     require(
-        min(w) < -0.2 and max(w) > 0.2 and np.std(a) > 0.4,
+        min(-min(w), max(w)) > limits["min_bidirectional_rad_s"]
+        and np.std(a) > limits["min_accel_std_rad_s2"],
         "Include acceleration and braking in both directions.",
     )
     result = {"Usable windows": len(blocks)}
     # These two regressions are independent. The acceleration gain is
     # observable directly in A and rad/s², even if Kt cannot be resolved.
     try:
-        (ke, r, _, _), verr = regression([w, i, sign], v)
-        require(0.1 < 1.5 * ke < 3 and 0 < r < 3, "Vary the ramp rate and speed.")
+        (ke, r, _, _), verr = regression([w, i, sign], v, limits)
+        require(
+            limits["min_kt_nm_a"] < 1.5 * ke < limits["max_kt_nm_a"]
+            and 0 < r < electrical_limits["max_resistance_ohm"],
+            "Vary the ramp rate and speed.",
+        )
     except ValueError as exc:
         kt = None
         result["Back EMF fit"] = str(exc)
@@ -184,7 +225,7 @@ def mechanical(runs):
         result["Ideal output Kt · Nm/A"] = kt
         result["Voltage residual · V"] = verr
     try:
-        (inv_gain, fc, viscous, bias), err = regression([a, np.sign(w), w], i)
+        (inv_gain, fc, viscous, bias), err = regression([a, np.sign(w), w], i, limits)
         require(
             inv_gain > 0 and fc >= 0 and viscous >= 0 and err < np.std(inv_gain * a),
             "Inertia or friction unresolved. Try stronger acceleration variation.",
@@ -210,9 +251,11 @@ def mechanical(runs):
 
 
 def analyze(log, keys, *, vertical=False):
+    schema = motor_schema.load()
+    maximum = schema["history"]["max_fit_runs"]
     require(
-        1 <= len(keys) <= 8 and len(set(keys)) == len(keys),
-        "Select one probe or up to eight motion runs.",
+        1 <= len(keys) <= maximum and len(set(keys)) == len(keys),
+        f"Select one probe or up to {maximum} motion runs.",
     )
     runs = []
     for key in keys:
@@ -221,7 +264,7 @@ def analyze(log, keys, *, vertical=False):
         runs.append(rows[0])
     if vertical:
         require(len(runs) == 1, "Choose one velocity run.")
-        return gravity.history(runs[0])
+        return gravity.history(runs[0], schema)
     if len(runs) == 1 and runs[0]["settings"]["mode"] == 4:
         run = runs[0]
         require(
@@ -232,5 +275,5 @@ def analyze(log, keys, *, vertical=False):
             not any(s["warnings"] & 64 for s in run["samples"]),
             "Voltage saturated. Discard this test.",
         )
-        return electrical(run["trace"])
-    return mechanical(runs)
+        return electrical(run["trace"], schema)
+    return mechanical(runs, schema)

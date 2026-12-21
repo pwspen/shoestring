@@ -5,6 +5,12 @@ import {
 	sharedSettings,
 } from "../../src/robot/dashboard/motor-settings.js";
 
+const display = {
+	settings_request_ms: 5000,
+	save_delay_ms: 350,
+	saved_notice_ms: 1800,
+};
+
 test("a superseded acknowledgement never says Saved", async (t) => {
 	t.mock.timers.enable({ apis: ["setTimeout"] });
 	const writes = [];
@@ -19,6 +25,7 @@ test("a superseded acknowledgement never says Saved", async (t) => {
 			),
 	);
 	const prefs = sharedSettings(
+		display,
 		() => ({ vp: gain }),
 		() => {},
 		(text) => messages.push(text),
@@ -51,6 +58,7 @@ test("invalid edits and failed saves cannot give a success toast", async (t) => 
 		Response.json({ saved: false }),
 	);
 	const prefs = sharedSettings(
+		display,
 		() => value,
 		() => {},
 		(text) => messages.push(text),

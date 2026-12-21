@@ -6,6 +6,7 @@ import numpy as np
 
 from robot.dashboard import motor_schema
 from robot.dashboard.motor_motion import TURN, wrap
+from robot.dashboard.motor_policy import TICKS_MS
 from robot.xdrive import require
 
 # Low-frequency group delay of the sampled 10 Hz triple-pole observer,
@@ -24,46 +25,55 @@ def harmonic(angle, signal):
     return phase, amplitude, float(1 - residual / max(np.var(signal), 1e-12))
 
 
-def fit(rows, goal):
+def fit(rows, goal, schema=None, *, complete=False):
     """Compare the gravity component of -Iq and the signed LADRC disturbance."""
+    gravity = (schema or motor_schema.load())["gravity"]
+    sweep, limits = gravity["sweep"], gravity["fit"]
+    minimum = sweep["turns"] if complete else limits["minimum_turns"]
     require(
-        goal and len(rows) >= 100, "Need at least two complete turns at steady speed."
+        goal and len(rows) >= limits["min_samples"], "Too few samples for gravity fit."
     )
     data = np.array(rows, dtype=float)
     tick, angle, speed, ramp, current, disturbance, flags = data.T
     # Skip the initial ramp and settling. Never interpolate across a dropout.
-    steady = np.flatnonzero(abs(ramp - goal) <= 2)
+    steady = np.flatnonzero(abs(ramp - goal) <= sweep["ramp_tolerance_mrpm"])
     require(len(steady) > 0, "The velocity ramp never settled.")
     elapsed = (tick - tick[steady[0]]) % 2**32
-    index = np.flatnonzero((elapsed >= 10000) & (elapsed < 2**31))
-    require(len(index) >= 100, "Too little steady motion.")
+    index = np.flatnonzero(
+        (elapsed >= sweep["settle_ms"] * TICKS_MS) & (elapsed < 2**31)
+    )
+    require(len(index) >= limits["min_samples"], "Too little steady motion.")
     tick, angle, speed, ramp, current, disturbance, flags = data[index].T
     distance = np.unwrap(np.deg2rad(angle / 1000)) * np.sign(goal)
     distance = (distance - distance[0]) / (2 * np.pi)
-    turns = min(3, int(distance[-1]))
-    require(turns >= 2, "Need at least two complete turns after settling.")
+    turns = min(sweep["turns"], int(distance[-1]))
+    require(turns >= minimum, f"Need at least {minimum} complete turns after settling.")
     use = (distance >= 0) & (distance < turns)
     require(
-        np.all(np.diff(tick[use]) % 2**32 <= 1600), "Telemetry gap during rotation."
+        np.all(np.diff(tick[use]) % 2**32 <= limits["max_gap_ms"] * TICKS_MS),
+        "Telemetry gap during rotation.",
     )
     require(
         np.all(speed[use] * goal > 0)
-        and np.std(speed[use] - goal) < 0.15 * abs(goal)
-        and abs(np.mean(speed[use]) - goal) < 0.1 * abs(goal),
+        and np.std(speed[use] - goal) < limits["max_speed_std_fraction"] * abs(goal)
+        and abs(np.mean(speed[use]) - goal)
+        < limits["max_speed_bias_fraction"] * abs(goal),
         "Speed varied too much. Check for sticking or saturation.",
     )
     require(
-        np.mean((flags[use].astype(int) & (1 | 2 | 8)) != 0) < 0.02,
+        np.mean((flags[use].astype(int) & (1 | 2 | 8)) != 0)
+        < limits["max_limited_fraction"],
         "Current, voltage or heat limiting during rotation.",
     )
     # Equal angular weighting keeps slow parts of the turn from dominating.
     # At steady speed the motor counters gravity. The observer reports the
     # opposite sign and lags by roughly 47 ms.
+    size = limits["angle_bins"]
     laps = []
     for lap in range(turns):
         segment = (distance >= lap) & (distance < lap + 1)
-        bins = (angle[segment] % TURN // 10000).astype(int)
-        count = np.bincount(bins, minlength=36)
+        bins = (angle[segment] % TURN * size // TURN).astype(int)
+        count = np.bincount(bins, minlength=size)
         require(np.all(count > 0), "Incomplete angle coverage.")
         theta = np.deg2rad(angle[segment] / 1000)
         values = np.column_stack(
@@ -76,7 +86,7 @@ def fit(rows, goal):
         )
         laps.append(
             np.array(
-                [np.bincount(bins, weights=v, minlength=36) / count for v in values.T]
+                [np.bincount(bins, weights=v, minlength=size) / count for v in values.T]
             )
         )
     sine, cosine, iq, observer = np.mean(laps, axis=0)
@@ -89,11 +99,14 @@ def fit(rows, goal):
     spread = max(abs(wrap((p - up) * 1000)) / 1000 for p in phases)
     agreement = abs(wrap((obs_up - up) * 1000)) / 1000
     require(
-        amps >= 10 and quality >= 0.7 and obs_quality >= 0.7 and accel > 0,
+        amps >= limits["min_signal_ma"]
+        and min(quality, obs_quality) >= limits["min_r2"]
+        and accel > 0,
         "Weak or non-sinusoidal gravity signal.",
     )
     require(
-        spread <= 6 and agreement <= 8,
+        spread <= limits["max_turn_deviation_deg"]
+        and agreement <= limits["max_observer_error_deg"],
         "Inconsistent phase between turns or with LADRC.",
     )
     return {
@@ -120,7 +133,7 @@ def row(s):
     )
 
 
-def history(run):
+def history(run, schema=None):
     require(
         run["settings"]["mode"] == 1 and run["outcome"] == "Idle",
         "Choose a completed velocity run.",
@@ -138,7 +151,7 @@ def history(run):
         for s in run["samples"]
         if s["state"] == "drive"
     ]
-    result = fit(rows, run["settings"]["goal"])
+    result = fit(rows, run["settings"]["goal"], schema)
     return {
         "Up from start · °": result["up"] / 1000,
         "Gravity Iq amplitude · mA": result["iq_ma"],
@@ -156,6 +169,13 @@ class Sweep:
 
     def __init__(self, run, config, up_speed, schema=None):
         schema = schema or motor_schema.load()
+        self.schema = schema
+        self.policy = schema["gravity"]["sweep"]
+        self.turns = self.policy["turns"]
+        self.timeout_ms = self.policy["timeout_ms"]
+        self.max_rows = (
+            math.ceil(self.timeout_ms * schema["telemetry"]["poll_hz"] / 1000) + 1
+        )
         self.goal = config["goal"]
         motor_schema.check_run(schema, config, "gravity")
         motor_schema.check(schema, "up-speed", up_speed, config, "gravity")
@@ -163,6 +183,7 @@ class Sweep:
         self.run = run
         self.rows = []
         self.steady = None
+        self.sampling = False
         self.progress = 0
         self.total = 0
         self.result = {}
@@ -172,7 +193,7 @@ class Sweep:
 
     def remaining(self, tick):
         # A user timer covers both phases, including coast-down. Never restart it.
-        return self.position["ms"] - (tick - self.run) % 2**32 // 20
+        return self.position["ms"] - (tick - self.run) % 2**32 // TICKS_MS
 
     def sample(self, s):
         if self.error:
@@ -184,19 +205,32 @@ class Sweep:
             self.settle(s)
             return False
         if s.state in ("stopping", "idle"):
-            self.error = "Sweep stopped before three steady turns."
+            self.error = f"Sweep stopped before {self.turns} steady turns."
         if s.state != "drive":
             return False
         step = wrap(s.position - self.rows[-1][1]) if self.rows else 0
         self.total += abs(step)
         self.rows.append(row(s))
-        if self.steady is None and abs(s.reference_mrpm - self.goal) <= 2:
+        policy = self.policy
+        if (
+            self.steady is None
+            and abs(s.reference_mrpm - self.goal) <= policy["ramp_tolerance_mrpm"]
+        ):
             self.steady = s.tick
-        if self.steady is not None and (s.tick - self.steady) % 2**32 >= 10000:
-            self.progress += step * (1 if self.goal > 0 else -1)
-        if self.total >= 5 * TURN or len(self.rows) >= 6500:
-            self.error = "Sweep stopped before three steady turns."
-        elif self.progress >= 3 * TURN + 5000:
+        if (
+            self.steady is not None
+            and (s.tick - self.steady) % 2**32 >= policy["settle_ms"] * TICKS_MS
+        ):
+            # Match the fit's origin at the first settled sample.
+            if self.sampling:
+                self.progress += step * (1 if self.goal > 0 else -1)
+            self.sampling = True
+        if (
+            self.total >= (self.turns + policy["extra_turns"]) * TURN
+            or len(self.rows) >= self.max_rows
+        ):
+            self.error = f"Sweep stopped before {self.turns} steady turns."
+        elif self.progress >= self.turns * TURN + policy["overrun_deg"] * 1000:
             self.waiting = True
         return self.waiting or bool(self.error)
 
@@ -207,12 +241,14 @@ class Sweep:
             if self.idle_tick is None:
                 self.idle_tick = s.tick
                 try:
-                    self.result = fit(self.rows, self.goal)
+                    self.result = fit(self.rows, self.goal, self.schema, complete=True)
                 except ValueError as exc:
                     self.error = str(exc)
                 self.rows.clear()
-            elif (s.tick - self.idle_tick) % 2**32 >= 100000:
-                self.error = "Shaft did not settle within five seconds."
+            elif (s.tick - self.idle_tick) % 2**32 >= self.policy[
+                "settle_timeout_ms"
+            ] * TICKS_MS:
+                self.error = f"Shaft did not settle within {self.policy['settle_timeout_ms'] / 1000:g} seconds."
             elif self.ready(s) and abs(self.move(s)) >= self.position["travel"]:
                 self.error = f"Upright move of {self.move(s) / 1000:.2f}° exceeds the travel stop."
         elif self.idle_tick is not None:
@@ -223,7 +259,9 @@ class Sweep:
             self.waiting
             and not self.error
             and self.idle_tick is not None
-            and 20000 <= (s.tick - self.idle_tick) % 2**32 < 100000
+            and self.policy["pause_ms"] * TICKS_MS
+            <= (s.tick - self.idle_tick) % 2**32
+            < self.policy["settle_timeout_ms"] * TICKS_MS
             and s.run == self.run
             and s.state == "idle"
             and s.gate_off
@@ -241,6 +279,7 @@ class Sweep:
     def status(self, s):
         response = dict(
             run=self.run,
+            target_turns=self.turns,
             progress=round(self.progress / TURN, 2),
             error=self.error,
             waiting=self.waiting and not self.error,

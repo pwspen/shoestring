@@ -6,7 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
-from robot.dashboard import motor_runs
+from robot.dashboard import motor_runs, motor_schema
 from robot.rust_report import Sample
 from tests.dashboard.motor_test import CONFIG, REPORT
 
@@ -16,6 +16,7 @@ class RunLogTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.path = Path(temp.name) / "runs.sqlite3"
+        self.schema = motor_schema.load()
         self.log = motor_runs.RunLog(self.path)
         self.addCleanup(self.log.close)
         self.idle = Sample.parse(REPORT)
@@ -29,7 +30,7 @@ class RunLogTest(unittest.TestCase):
         return self.log.read(summary["id"])["runs"][0]
 
     def test_release_before_ack_and_first_fault_preserved(self):
-        self.log.start(self.idle, CONFIG)
+        self.log.start(self.idle, CONFIG, self.schema)
         self.log.stop("Dashboard")
         self.log.stop("Disconnect")
         self.log.report(self.idle)
@@ -58,7 +59,7 @@ class RunLogTest(unittest.TestCase):
         self.assertTrue(run["samples"][-1]["gate_off"])
 
     def test_only_rust_logs_are_visible(self):
-        self.log.start(self.idle, CONFIG)
+        self.log.start(self.idle, CONFIG, self.schema)
         self.log.finish()
         run = self.saved()
         with sqlite3.connect(self.path) as db:
@@ -67,7 +68,7 @@ class RunLogTest(unittest.TestCase):
         self.assertEqual(self.log.read("old")["runs"], [])
 
     def test_incomplete_on_restart_and_disconnect(self):
-        self.log.start(self.idle, CONFIG)
+        self.log.start(self.idle, CONFIG, self.schema)
         self.log.report(replace(self.drive, tick=30900))
         self.assertEqual(self.saved()["outcome"], "Recording")
         other = motor_runs.RunLog(self.path)
@@ -78,23 +79,20 @@ class RunLogTest(unittest.TestCase):
         self.assertTrue(self.saved()["gaps"])
 
     def test_reused_ticks_and_retention_keep_latest_stop(self):
-        with (
-            patch.object(motor_runs, "MAX_RUNS", 2),
-            patch.object(motor_runs, "MAX_SAMPLES", 1),
-        ):
-            for _ in range(3):
-                self.log.start(self.idle, CONFIG)
-                self.log.report(self.drive)
-                self.log.report(
-                    replace(self.drive, tick=30800, state="idle", gate_off=True)
-                )
-            run = self.saved()
-            self.assertEqual(len(self.log.read()["runs"]), 2)
-            self.assertEqual(run["outcome"], "Idle")
-            self.assertTrue(run["gaps"])
-            self.assertEqual(len(run["samples"]), 1)
-            self.assertEqual(run["samples"][0]["state"], "idle")
-            self.assertEqual(self.log.read("' OR 1=1")["runs"], [])
+        self.schema["history"].update(max_runs=2, max_samples=1)
+        for _ in range(3):
+            self.log.start(self.idle, CONFIG, self.schema)
+            self.log.report(self.drive)
+            self.log.report(
+                replace(self.drive, tick=30800, state="idle", gate_off=True)
+            )
+        run = self.saved()
+        self.assertEqual(len(self.log.read()["runs"]), 2)
+        self.assertEqual(run["outcome"], "Idle")
+        self.assertTrue(run["gaps"])
+        self.assertEqual(len(run["samples"]), 1)
+        self.assertEqual(run["samples"][0]["state"], "idle")
+        self.assertEqual(self.log.read("' OR 1=1")["runs"], [])
 
     def test_blocked_disk_drops_data_without_blocking_producer(self):
         started, release = threading.Event(), threading.Event()
@@ -106,7 +104,7 @@ class RunLogTest(unittest.TestCase):
             store(*args)
 
         with patch.object(self.log, "_store", delayed):
-            self.log.start(self.idle, CONFIG)
+            self.log.start(self.idle, CONFIG, self.schema)
             self.assertTrue(started.wait(1))
             try:
                 for _ in range(self.log.pending.maxsize + 1):
@@ -120,12 +118,12 @@ class RunLogTest(unittest.TestCase):
 
     def test_storage_error_is_visible(self):
         self.path.mkdir()
-        self.log.start(self.idle, CONFIG)
+        self.log.start(self.idle, CONFIG, self.schema)
         self.log.pending.join()
         self.assertIn("storage", self.log.warning)
 
     def test_probe_trace_is_bound_to_recording(self):
-        self.log.start(self.idle, dict(CONFIG, mode=4))
+        self.log.start(self.idle, dict(CONFIG, mode=4), self.schema)
         self.log.report(self.drive)
         self.log.report(replace(self.idle, tick=30800, run=30000))
         key = self.saved()["id"]

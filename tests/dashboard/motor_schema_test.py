@@ -2,6 +2,7 @@
 
 import json
 import tempfile
+import tomllib
 import unittest
 from copy import deepcopy
 from pathlib import Path
@@ -13,6 +14,68 @@ from tests.dashboard.rust_motor_test import RUN
 
 
 class MotorSchemaTest(unittest.TestCase):
+    def test_invalid_policy_fails_before_opening_usb(self):
+        original = tomllib.loads(motor_schema.CONFIG_PATH.read_text())
+        for path, value in [
+            ("gravity.sweep.turns", True),
+            ("gravity.sweep.turns", 1),
+            ("gravity.sweep.pause_ms", 500),
+            ("gravity.fit.min_r2", float("nan")),
+            ("motion.snaps.position_tolerance_deg", 3.5),
+            ("motion.snaps.speed_tolerance_rpm", 1.1),
+            ("telemetry.poll_hz", 0),
+            ("supervision.feedback_age_ms", 120),
+            ("supervision.hold_ms", 200),
+            ("display.windows_s", [1, 2]),
+            ("identification.electrical.discard_periods", 8),
+            ("history.max_runs", -1),
+            ("history.typo", 100),
+        ]:
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                source = deepcopy(original)
+                table = source
+                *keys, key = path.split(".")
+                for group in keys:
+                    table = table[group]
+                table[key] = value
+                motor_schema.compile_schema(source)
+        with (
+            patch.object(motor, "connect") as usb,
+            self.assertRaisesRegex(ValueError, "Reload"),
+        ):
+            motor.Motor().request({"action": "connect", "revision": "old"})
+        usb.assert_not_called()
+
+    def test_shared_policy_for_session_and_both_pages(self):
+        original = motor_schema.CONFIG_PATH.read_text()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "motor.toml"
+            path.write_text(
+                original.replace("poll_hz = 50", "poll_hz = 25")
+                .replace("hold_ms = 160", "hold_ms = 150")
+                .replace("position_tolerance_deg = 2", "position_tolerance_deg = 1.5")
+                .replace("window_s = 10", "window_s = 3")
+            )
+            with patch.object(motor_schema, "CONFIG_PATH", path):
+                session = motor.Motor()
+                session._configure()
+                self.assertEqual(session.samples.maxlen, 10)
+                self.assertEqual(session.telemetry["gap_ticks"], 1200)
+                self.assertEqual(session.schema["snap_margin"], 91.5)
+                for history in (False, True):
+                    page = motor_schema.render(
+                        "{{hold_ms}} {{windows}} {{averages}}", history=history
+                    )
+                    self.assertIn('150 ms <option value="3" selected>', page)
+                    self.assertIn(
+                        'value="0" selected' if history else 'value="1000" selected',
+                        page,
+                    )
+                path.write_text(original)
+                self.assertEqual(session.supervision["hold_ms"], 150)
+                session._configure()
+                self.assertEqual(session.supervision["hold_ms"], 160)
+
     def test_six_mode_round_trip_without_live_commands(self):
         schema = motor_schema.load()
         data = deepcopy(schema["defaults"])
@@ -45,10 +108,10 @@ class MotorSchemaTest(unittest.TestCase):
 
     def test_edit_limits_in_display_units(self):
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "limits.toml"
-            original = motor_schema.LIMITS.read_text()
+            path = Path(directory) / "motor.toml"
+            original = motor_schema.CONFIG_PATH.read_text()
             path.write_text(original)
-            with patch.object(motor_schema, "LIMITS", path):
+            with patch.object(motor_schema, "CONFIG_PATH", path):
                 motor.settings(dict(RUN, cp=5000))
                 changed = (
                     original.replace("max=100, default=0.55", "max=3, default=0.55")

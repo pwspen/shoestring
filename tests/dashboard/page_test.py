@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from robot.control.settings import LiveSettings, Settings
-from robot.dashboard import rrd, web_viewer
+from robot.dashboard import motor_schema, rrd, web_viewer
 from robot.dashboard.dashboard import Dashboard
 from robot.dashboard.live import Live
 from robot.dashboard.page import Page
@@ -258,7 +258,13 @@ class PageTest(unittest.TestCase):
         port.close.side_effect = lambda: reports.put(b"")
         request = urllib.request.Request(
             self.url + "motor/session",
-            b'{"action":"connect","stream":true}',
+            json.dumps(
+                {
+                    "action": "connect",
+                    "stream": True,
+                    "revision": motor_schema.load()["revision"],
+                }
+            ).encode(),
             {"Origin": self.url[:-1], "Content-Type": "application/json"},
         )
         with (
@@ -365,7 +371,7 @@ class PageTest(unittest.TestCase):
 
         with (
             patch("robot.dashboard.motor.connect", return_value=port),
-            send("connect") as stream,
+            send("connect", revision=motor_schema.load()["revision"]) as stream,
         ):
 
             def event():

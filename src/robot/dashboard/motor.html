@@ -176,9 +176,9 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <a href="/motor/history" target="_blank" rel="noopener" style="font-size:13px;margin-right:6px">Recent runs ↗</a>
 <button id="spread" aria-pressed="true" aria-label="Shade one standard deviation around the mean" title="Toggle shading for mean ± one standard deviation">±1σ</button>
 <select id="average" aria-label="Trailing average for acceleration and current plots" title="Trailing average for A, A err, Iq, q target and q err">
-<option value="0">Raw</option><option value="100">100 ms avg</option><option value="250">250 ms avg</option><option value="500">500 ms avg</option><option value="1000" selected>1 s avg</option>
+{{averages}}
 </select>
-<select id="window" aria-label="Time window"><option value="3">Last 3 s</option><option value="10" selected>Last 10 s</option><option value="30">Last 30 s</option></select></div>
+<select id="window" aria-label="Time window">{{windows}}</select></div>
 <div id="notice" role="status">Connect server USB to read the controller. Connecting sends no motion command.</div>
 <a id="fault-link" hidden>View stop rule</a>
 <p id="log-warning" role="status" style="color:#a52a31"></p>
@@ -245,15 +245,15 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div id="noise"><dt>Shunt noise</dt><dd>36 counts peak to peak</dd></div>
 <div id="gain"><dt>Driver gain</dt><dd>80×</dd></div>
 <div id="latch"><dt>MOSFET latch</dt><dd>60 mV</dd></div>
-<div id="hold-age"><dt>Server hold age</dt><dd>160 ms</dd></div>
-<div id="fresh"><dt>Feedback lag</dt><dd>80 ms</dd></div>
-<div><dt>Feedback silence</dt><dd>90 ms</dd></div>
-<div><dt>Estimated feedback age</dt><dd>100 ms</dd></div>
-<div id="session"><dt>Session gap</dt><dd>200 ms</dd></div>
-<div><dt>Session silence</dt><dd>250 ms</dd></div>
-<div><dt>Session inactivity</dt><dd>2 s</dd></div>
-<div id="browser"><dt>Browser acknowledgement</dt><dd>350 ms</dd></div>
-<div><dt>Browser telemetry</dt><dd>1 s</dd></div>
+<div id="hold-age"><dt>Server hold age</dt><dd>{{hold_ms}}</dd></div>
+<div id="fresh"><dt>Feedback lag</dt><dd>{{echo_ms}}</dd></div>
+<div><dt>Feedback silence</dt><dd>{{silence_ms}}</dd></div>
+<div><dt>Estimated feedback age</dt><dd>{{feedback_age_ms}}</dd></div>
+<div id="session"><dt>Session gap</dt><dd>{{session_gap_ms}}</dd></div>
+<div><dt>Session silence</dt><dd>{{session_silence_ms}}</dd></div>
+<div><dt>Session inactivity</dt><dd>{{session_idle_ms}}</dd></div>
+<div id="browser"><dt>Browser acknowledgement</dt><dd>{{browser_ack_ms}}</dd></div>
+<div><dt>Browser telemetry</dt><dd>{{browser_stream_ms}}</dd></div>
 <div id="renew"><dt>Controller hold age</dt><dd>200 ms</dd></div>
 <div id="aperture"><dt>Sampling delay</dt><dd>12 µs</dd></div>
 <div id="period"><dt>PWM period</dt><dd>50 µs ± 3 µs</dd></div>
@@ -369,7 +369,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <input id="travel" type="number" {{travel-bounds}} required></div>
 <div id="drive-time" class="control"><label for="ms">{{ms}}</label><input id="ms" type="number" {{ms-bounds}} placeholder="Off"></div>
 <small id="time-note">Blank means hold only. Expiry requests Stop. Release to stop sooner.</small>
-<small id="sweep-time" hidden>Requires indexed Rust firmware. Travel stop applies per move. Allow up to 180° plus overshoot for the first move. Drive time covers both stages. Blank repeats while held. Reverse sweep RPM to reverse the steps.</small>
+<small id="sweep-time" hidden>Sweep stops at {{sweep_cap}} total turns or {{sweep_timeout}}. Indexed Rust firmware required. Travel stop applies per move. Allow up to 180° plus overshoot for the first move. Drive time covers both stages. Blank repeats while held. Reverse sweep RPM to reverse the steps.</small>
 </div>
 <div id="limits" class="group-settings">
 <h3>Drive limits</h3>

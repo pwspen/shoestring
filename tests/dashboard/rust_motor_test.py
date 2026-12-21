@@ -36,6 +36,7 @@ DRIVE = b"RUST1 53001 3 0 1 16383 6 125 -90 5 -100 1564 6300 50001 0 11 -42 160 
 class RustMotorTest(unittest.TestCase):
     def setUp(self):
         self.motor = Motor()
+        self.motor._configure()
         self.motor.token = "bench"
         self.motor.port = Mock()
         self.motor.port.write.side_effect = len

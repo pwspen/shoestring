@@ -11,8 +11,8 @@ before the elbow, giving 430.2 mm between axes. The forearm starts
 108.6 mm behind the elbow and ends 60.5 mm before the wrist guide and
 fan assembly's pivot, giving 409.1 mm between axes. With the nominal
 150 mm hand the sum is 989.3 mm. The horizontal closed pinch projects
-976.0 mm forward. The bank ends 128.05 mm forward of the elbow,
-leaving 204.55 mm to the wrist collar with the slides at either limit.
+976.0 mm forward. The carrier ends 128.05 mm forward of the elbow. The reserved sensor
+spaces end at 180.05 mm, leaving 168.55 mm to the wrist seat.
 
 The split elbow is the default for `uv run main sim` and `uv run main cad`.
 Use `ROBOT_SPLIT=0 uv run main sim` or `ROBOT_SPLIT=0 uv run main cad` for
@@ -24,10 +24,12 @@ the same inspection files under `build/split/` without invoking SolidCraft.
 
 - Open `extended.glb` and `folded.glb` in a glTF viewer. The meshes use metres.
   Gold lines are bare cord. Violet arcs are the constant-length finger housings.
-- Inspect `bank.glb` on a cropped tube and `carriage.glb` with the plates
-  and tube hidden. Orange marks the keepers and cyan marks the square rails.
+- Inspect `bank.glb` on a cropped tube and `station.glb` with one seat
+  populated. Orange marks the keepers. Translucent cyan boxes reserve
+  sensor space. The gold segments end at the nominal outlet positions.
 - Run `assembly.json` as a SolidCraft batch in a fresh design for editable joints
-  and colours. The cables show the neutral pose. `arm.json` adds materials,
+  and colours. Use `forearm.json` for just the elbow hub through the palm.
+  The cables show the neutral pose. `arm.json` adds materials,
   floor references and local print and save paths. Use the latter in a fresh
   material library. The shared print master is `pinion.json`.
   The one-piece fit mesh is `prints/HOLD_capstan_pinion.stl`.
@@ -43,34 +45,35 @@ the same inspection files under `build/split/` without invoking SolidCraft.
 ## Pivot and stops
 
 Two 18 mm trunnions replace the continuous axle in the opposed ears. The
-bearing plates hold the roll axis 93.5 mm above the pivot. The flat bank-facing
-edge of each fork ear lies on the common perpendicular between the two
-axes (x = 0). Both cheeks carry the six-hole drum pattern. The roll ties
-sit at −64.6 and −6.6 mm and the tube starts at −108.6 mm. The 6.6 mm
-edge land shifts the roll assembly 37.6 mm aft. Move just the servo bank
-40 mm back toward the wrist to clear the powered wheel, putting the
-spindles at +87.4 mm at mid stroke and the rear plate 42.75 mm from the fork.
-Roll drive centres are 53.5 mm apart. The two elbow drum outlets
+two tabbed saddle plates bond to the stationary tube 93.5 mm above the pivot.
+Both cheeks retain the six-hole drum pattern. Check the saddle bonds, tab shear
+and the ligaments around the two cheek reliefs under bending and stall loads.
+The front fork edge stays at x = 0, with ties at −64.6 and −6.6 mm.
+The tube starts at −108.6 mm. Bank spindles remain at +87.4 mm.
+Moving the winch and servo back 39 mm puts the drum at −120.65 mm.
+Roll drive centres are 52.5 mm apart. The two elbow drum outlets
 are staggered ±28° about 89.625° in the local XZ plane with the service
 windows below. Check loaded payout, sector phasing, termination clearances,
 guide lips and the tensioner lock through both extremes before fitting any line.
 
 Command 0–180°. The ideal mechanical limits are −1.75° and 181°. The open
-crossbar meets a saddle 130 mm from the pivot, behind the roll winch.
-At nominal adjustment the roll floor clears the upper tube by 1.24 mm at
-bottom-out. Shifting the drive down the full 1 mm of slot travel leaves
-only 0.24 mm. The open pad clears the crossbar by 0.56 mm at 0°.
-Verify both gaps at the tension slot limits and under load. Check the
-longer crossbar supports for bending before relying on the stop.
-The collar near the wrist straddles the lower cable and lands against
-the shoulder-side saddle at a 280.2 mm radius from the elbow. The closed
-pad clears the strike by 1.66 mm at 180°. Two backing rails limit compression
-on each pad. The faces are
-parallel at bottom-out. The 6 mm elastomer has an assumed 3 mm working
-stroke. The pressure calculation assumes uniform contact. Edge loading,
-impact peaks and material behaviour need measurement.
+crossbar meets a saddle 169 mm behind the pivot. The roll floor clears the
+upper tube by 1.06 mm at bottom-out, about 0.56 mm at the bottom of the
+±0.5 mm tension slots. The other extreme leaves only 0.35 mm from winch
+to flange. Check tension range and loaded flex. The open pad clears the
+crossbar by 1.75 mm at 0°. Verify the longer gussets under impact.
+The closed stop lands on a continuous tapered rim at +191 mm. Six spokes
+pass between the lines to the outboard bearing cup. The rim turns with
+the bank. Its generator meets both axial end rails at 181° for every
+bank angle. Pad clearance at 180° is only 0.251 mm. At 3 rad/s with
+1 kg and continued drive, 3 mm of crush on the 6 mm pad implies 831 N
+mean force and roughly 867 N at the front 6708. The provisional 2 kN
+static rating cannot establish impact capacity. Contact starts on a
+line. Check local pressure, off-spoke bending, bearing shock, creep,
+bond strength and tolerance before trusting either stop.
 
-The closed stop requires indexed roll. The guide blends roll, deviation and
+The stop now lands independently of roll. Keep indexing for hand clearance.
+The guide blends roll, deviation and
 finger opening to zero and pitch to +50° from 139° to 160° of flexion, at
 any lift inside the screened band of 40° to 108° (`guided_lifts`). Inside
 the band only the [absolute forearm floor](#fixed-gravity-springs) caps the
@@ -81,70 +84,140 @@ pedestal at every degree of the band; they keep more than 5 mm throughout.
 At 40° lift the guided hand reaches 72.6 mm below the mounting plane.
 Check bench clearance before folding at low lift.
 The demo uses 90° lift. These are command constraints. A tracking fault or
-loss of roll indexing can miss the pad. Add independent protection before
-powering. Verify trunnion retention, cheek and saddle attachment, bracket
+loss of indexing can still put the hand at risk. Add independent protection
+before powering. Verify trunnion retention, cheek and saddle attachment, bracket
 stiffness and the load path through the tube. The simulated cushion is a
 single-coordinate spring and damper, with separate solver limits.
 
 ## Roll and actuation
 
-The STS3215 (C047) drives two opposed 2 mm lines on Ø32 and Ø64 printed wheels.
-Each line has its own groove and stopper pockets. Assemble at half-wrap
-and 50 N tension per line. CAD shows the free spans. The model retains
-the supported Ø8 jackshaft, spring pack and differential reader from
-[roll.md](roll.md). The simulated output is capped at 2.4 Nm to preserve
-slack-side tension and wrap. The mechanical spring travel exceeds the
-allowed winding range. A stalled servo or external overload can unload
-or overrun a channel. Check stopper strength, shaft keying, coupling,
-bearing reactions, friction, printed groove wear and creep under preload.
+The rear STS3215 (C047) drives two opposed 2 mm lines on Ø32 and Ø64 wheels.
+Each line has its own groove and stopper pockets. The modeled preload is 50 N
+per strand at half-wrap. The supported Ø8 jackshaft, four springs and
+differential Hall reader follow [roll.md](roll.md). A short hub carries the
+spring cage and output thrust collar on the 20 × 1 mm aluminum torque tube.
+The structural tube stays fixed. One provisional 6804 bearing supports the
+shaft at the rear and two spaced 32 mm apart support the wrist inside the
+front end. The recessed nose transfers torque to the wrist seat and clears
+the three screw heads. The nominal radial gap to the tube is 0.50 mm.
+The nose clears the stationary bearing seat axially by only 0.10 mm.
+Verify end float, retention, thermal growth and deflection before release.
 
-## Tube-guided hand servos
+**HOLD.** Verify machined bearing seats, axial retention and floating support,
+three-bearing alignment, bonded hubs and saddle, local wrist bending and
+shaft fatigue. The bearing masses are stationary envelopes. The wrist pair
+takes bending locally through the shaft nose. Confirm race fits on thin-wall
+stock, assembly order, flex routing and strain relief to the rotating reader.
+The shaft measures 486.95 mm between modeled ends and weighs 78.5 g.
+With G = 26 GPa it twists 0.48° at 2.4 N·m. In series with the 24 N·m/rad
+pack this gives 22.16 N·m/rad. The reader senses pack deflection alone.
+Newton uses the combined spring at the roll joint.
 
-The six C047 cases share one axial station at 60° intervals. Allowing
-0.5 mm between corners, the 24.7 mm wide cases need an inner radius of
-21.9 mm. They would overlap if seated directly on the 19.05 mm radius tube.
-Turning the shafts tangentially puts 35 mm around the circumference and
-requires a 30.8 mm inner radius, or 43.2 mm to the case centre. Keeping
-radial shafts gives a 40.5 mm centre radius with 3.95 mm under each case
-for the sliding shoe and clearances.
+Retain 2:1 provisionally. At ±76° and 2.4 N·m the pinion retains 15.59°
+of winding travel including elastic twist. Nominal slack-side tension is
+8.33 N. A higher ratio consumes the remaining travel. Check anchorage,
+coupling, overload protection, friction, printed groove wear and creep.
+The differential reader and tension sensing remain unverified.
 
-Fit each servo radially between the end fences and side beams before
-assembling the ring. Two M2×35 cross screws with locking nuts hold Ø4 mm
-aluminium sleeves above each case. Each sleeve has a 2.4 mm bore and
-25.1 mm length. The screws clamp against the sleeves. Allow 0.2 mm per
-face at the case. Verify the actual ears, plug, moving lead, horn and
-fastener access on a C047 sample. Test screw bending, printed ear strength
-and retention under shock before relying on the restraints.
+## Passive actuator bank
 
-The two curved lands ride on the tube. A 4 mm square aluminium rail
-through each carriage sets its angle. Allow 0.15 mm per face for sliding.
-Seat the rails in the 3 mm deep blind sockets in the rear webbed plate,
-slide on the captured servos, then fit the springs and front plate.
-Each plate has a provisional Ø2 mm pin through the tube. Check pin
-retention, tube weakening, socket wear, print tolerances and binding.
+Six C047 cases sit at 60° intervals on one PETG carrier with 1.61 mm
+between stations. Two 40 × 50 × 6 mm 6708 bearings start at +42.75 and
++182.05 mm. Bonded journals adapt the unpierced 38.1 mm tube to the
+bores. The carrier and front extension seat the outer races. Each race
+gets half the provisional bearing mass. **HOLD** journal and sleeve
+fits, axial capture, extension joint, thin cup shoulder, runout and
+assembly sequence around the rear drive and removable nose.
 
-At the estimated 10 N/mm rate the 0.5 mm preload gives 5 N at the rear
-stop and 105 N when the guide nose bottoms after 10 mm. Check solid
-height. At 98.1 N the offset line pull can load **each** end of the
-65.3 mm guide by about 46 N. With an assumed friction coefficient of
-0.15 that could add 13.8 N of drag, enough to mask low tensions. This
-estimate assumes axial pull and full guide span. Calibrate Hall output
-against a load cell in both directions under side load. The ideal spring
-model and wrist tension limits exclude slide drag.
+A stationary Hall reader faces a magnetic track across a nominal 1 mm
+gap. An annular shear damper shares the rear rotor. Change fluid viscosity
+to tune damping. Integrating Couette shear from 23 to 29 mm at 0.5 mm
+gap with 27 Pa·s gives 0.0363 N·m·s/rad. The CAD reserves the two faces,
+track and reader. Specify seals, fill, temperature range, encoder poles,
+indexing, wiring and connectors before building. Allow ±105° of harness
+travel provisionally. Verify cable twist and strain relief on the bench.
+
+### Assembly
+
+Each servo drives its winder directly. Insert the 24.7 mm cases radially
+at 23 mm inner radius. Allow 0.2 mm per face and check two M2×35 cross
+screws with locking nuts and Ø4 × 25.1 mm aluminum sleeves with 2.4 mm
+bores. The sleeve ends set the spacing between posts. Check ears, plugs,
+lead clearance, screw access, horn fit, printed post strength, creep
+and motor heat on a physical sample.
+
+### Downstream sensing provision
+
+Each station has two axial M3 clearance holes 10 mm apart at 30 mm
+radial offset in the forward flange. The reserved space is 52 mm along
+the tube, 28 mm tangentially and 40 mm radially. The placeholders in CAD
+and Newton represent mass and occupied space only. The line passes
+through its own envelope to an exit fixed to the bank. See the generated
+report for all six exit coordinates. The guide and internal routing are
+open for either spring inductance sensing or a transverse spring and
+Hall sensor. Verify fastener access and the chosen mechanism's stroke,
+line deflection, hysteresis, calibration and clearances before use.
+
+Allow 40 g for wiring and retention plus 10 g per sensor including its
+guide and mounting hardware. The simulation assumes 0.1 mm/N effective
+compliance per path and a 5 N minimum tension target. Force estimates
+come from the model. No sensor resolution, range or feedback is assumed.
+Of the 125 mm winder take-up, reserve 10 mm for compliance and sensor
+motion. Each route retains its winder tangent to the rear face of the sensor
+box. A second eye at x = 180.05 mm uses 30 mm radial and 5 mm tangential
+offset in its station frame. The top strand turns again at the cap relief.
+These are ideal points. The entry and exit guides need bend radii, support
+and a friction test. The closest envelope edge leaves 2.99 mm. Peak departure
+at the winder is 11.9°. Including roll, wrist winding has 23.00 mm left
+and the fingers have 91.18 mm left including seating.
 
 The winders show the root and flanges. Validate single-layer tracking
 and multi-turn position control with the chosen servo firmware. The roll
 drive stays single-turn. All six lines run outside the tube. Three go to
 flared wrist inlets and [sliding V wheels](split-wrist.md). Three enter
-short housings across the wrist. The straight spans at mid stroke measure
-277.4–278.8 mm to the wrist inlets and 262.7 mm to the housing entrances.
-These distances exclude wraps, terminations and the moving wrist paths.
-The closed stop clears the neutral lines and wrist hardware by at least
-5 mm in the sampled model. The splay barrel and its virtual transfer guide move forward together to clear
+short housings across the wrist. The moving spans clear the stop and bearing cup by 1.21 mm,
+the tube by 1.99 mm and the guide plate by just 0.58 mm in the roll scan.
+The splay barrel and its virtual transfer guide move forward together to clear
 the adjacent wrist line. Resolve the actual tail guides and removable
 couplings with the hand installed. The external runs need snag protection.
-Newton carries the slides at mid travel and reports ideal spring displacement
-from estimated line force. The wrist still uses equivalent joint drives.
+Newton attaches the tube to the elbow. The shaft and six-winder bank
+have independent hinges. The bank has no motor. Each span runs from a
+carrier exit to a wrist eye. Its change in length sets payout. Tension
+times the derivative with respect to relative roll produces equal and
+opposite torques. Rerun redraws the spans. CAD shows neutral routing.
+The kinematic viewer assumes perfect following. Only dynamics tests lag.
+
+### Dynamic comparison
+
+Run `mise run split-bank` for the Newton Lox study and
+`build/split/bank.plot.json`. Lock the same hardware to isolate bank
+motion. Start at the joint centres with neutral tilt, no payload or
+contact. Change thumb and pair commands together at −76°. The wrist uses
+nominal preload with a compliance correction for payout error. Finger
+pulls come from simulated winders. Allow 10 ms bank encoder delay,
+0.003 N·m smoothed friction, 0.002 N·m·s/rad extra drag and 0.01 N·m/rad
+wiring stiffness. All are estimates. The solver retains numerical
+armature on the wrist. The free bank uses its own inertia alone.
+
+| Trial | Locked | Passive |
+|---|---:|---:|
+| 10° correction, last outside ±0.5° | 116 ms | 114 ms |
+| +76° to −76° in 0.9 s, peak drive during ramps | 0.98 N·m | 0.44 N·m |
+| Peak tracking error during ramps | 34.6° | 31.1° |
+| Peak absolute span change during ramps | 9.06 mm | 0.56 mm |
+| Grip change, peak drive | 1.12 N·m | 0.019 N·m |
+
+The bank trails by about 7.5° during ramps. The speed demand still
+outruns the drive. A 2° sinusoidal sweep from 1 to 10 Hz in nine seconds
+gives peak bank amplitude about 1.12 times command with oil and 5.3 times
+without oil near 5 Hz. These transient ratios need a loaded frequency
+sweep and measured friction, delay and damping. Keep the 2:1 drive provisional.
+
+With the bank locked, ±76° costs up to 9.04 mm of payout and 0.376 N·m
+at 10 N per line. Free pinch with modeled wrist bias reaches 1.547 N·m,
+leaving 0.219 N·m continuous before gravity. Full fist reaches 2.163 N·m.
+The relative-angle screen excludes a jam with wrist and bank at opposite
+extremes. Provide tracking and tension fault handling before power.
 
 ## Direct drum and shoulder frame
 
@@ -180,11 +253,11 @@ study is excluded.
 |---|---:|---:|
 | Shaft spacing (mm) | 344 | 304 |
 | Turret solids including fastener envelopes | 96 | 132 |
-| Turret mass (kg) | 3.917 | 3.973 |
-| Pan inertia (kg m²) | 0.04077 | 0.04300 |
-| Moving mass beyond turret (kg) | 3.422 | 3.422 |
-| Upper shaft flex, rigid supports (mm) | 0.678 | 0.371 |
-| Upper shaft bending stress (MPa) | 97.5 | 75.9 |
+| Turret mass (kg) | 3.917 | 3.972 |
+| Pan inertia (kg m²) | 0.04077 | 0.04299 |
+| Moving mass beyond turret (kg) | 3.507 | 3.507 |
+| Upper shaft flex, rigid supports (mm) | 0.678 | 0.368 |
+| Upper shaft bending stress (MPa) | 97.5 | 75.3 |
 
 Motor width remains 263.70 mm over 183.70 mm face separation. Raising the
 lower shaft saves 40 mm at the rear. The lift motor still sets the lower
@@ -227,17 +300,17 @@ removing pins. Verify tool access, pulley spacers and pin retention.
 
 The lower eyes sit 134 mm below lift and the returns 156 mm above.
 The fitted McMaster lines give nominal eye spacing
-of 155.5–251.2 mm on lift and 155.5–239.7 mm on the forearm. The coils
+of 155.5–250.6 mm on lift and 155.5–239.7 mm on the forearm. The coils
 clear the new side hardware by at least 5 mm. The fixed cable planes give
 a 22.27 mm axial clearance bound to the nearest side stud. Lift hooks
-have 28.8 mm to the return pitch circle at maximum extension.
+have 29.4 mm to the return pitch circle at maximum extension.
 
-The upper shaft screen applies 293 N per lift lane and 261 N at the
-forearm, 846 N combined, with no credit for the steel stud. Separately,
-applying the larger support reaction (469 N) transversely to a gross
-upright fixed at its top bolt row predicts 0.348 mm tip flex and 57 MPa.
-Sweeping that reaction through in-plane directions gives a 1.37 kN per
-bolt bound and 108 MPa bracket bearing. These isolated cases exclude lower anchor and front
+The upper shaft screen applies 290 N per lift lane and 261 N at the
+forearm, 840 N combined, with no credit for the steel stud. Separately,
+applying the larger support reaction (466 N) transversely to a gross
+upright fixed at its top bolt row predicts 0.346 mm tip flex and 56 MPa.
+Sweeping that reaction through in-plane directions gives a 1.36 kN per
+bolt bound and 107 MPa bracket bearing. These isolated cases exclude lower anchor and front
 guide reactions, joint compliance, local wall bending, shock and fatigue.
 Verify the coupled frame, stud shear, slip, retention and loaded cord
 clearances before fabrication. The static clearances assume rigid parts.
@@ -273,7 +346,7 @@ At 2:1 reduction ideal motor shaft torques are half these output values.
 
 | Axis | McMaster spring | Rate N/m | Post mm | Eye radius mm | Working line mm | Group pull N |
 |---|---|---:|---:|---:|---:|---:|
-| Lift | 2 × 5667N15, one per strap | 2977.2 | 78 | 57 | 316.9 | 42.3–327.1 |
+| Lift | 2 × 5667N15, one per strap | 2977.2 | 81 | 56.8 | 318.3 | 42.3–325.3 |
 | Forearm | 5667N15 | 1488.6 | 80 | 45 | 329.7 | 21.2–146.5 |
 
 The fit uses the mounted three-finger assembly’s first moments. The lift
@@ -287,25 +360,28 @@ drift from that fit.
 The [McMaster replacement](balance.md) has the same OD and free length
 but higher stiffness. No working line at the original 58 mm lift eye
 keeps both preload and the load limit under the assumed tolerances.
-The 57 mm eye gives 0.900 N·m peak lift error at 250 g, up from
-0.283 N·m. The 45 mm forearm eye and 44.5° phase retain the −98° floor
-and give 1.421 N·m peak forearm error, up from 1.219 N·m.
+The previous 57 mm eye and 78 mm post left only 0.059 N per lift coil at the
+stiff corner. Moving the eye to 56.8 mm and the post to 81 mm preserves
+the 1 N per coil fitting reserve and clears the journal plate. The rating
+limits how far we can shorten the line. Peak lift error is 1.306 N·m at
+250 g and 0.894 N·m empty. The 45 mm forearm eye and 44.5° phase retain
+the −98° floor and give 1.327 N·m peak forearm error at 250 g.
 
 | Peak output N·m | Lift | Elbow | Total at one pose |
 |---|---:|---:|---:|
-| Empty | 2.24 | 2.04 | 4.28 |
-| 250 g | 1.46 | 1.42 | 2.58 |
-| 500 g | 2.55 | 2.25 | 4.80 |
+| Empty | 1.85 | 1.91 | 3.76 |
+| 250 g | 1.88 | 1.33 | 3.04 |
+| 500 g | 3.04 | 2.30 | 5.34 |
 
-At up to 0.60 m reach with 250 g the median total is 1.52 N·m and the
-maximum is 2.47 N·m, weighting angle pairs equally. Empty they are 2.64
-and 3.24 N·m.
+At up to 0.60 m reach with 250 g the median total is 1.71 N·m and the
+maximum is 2.66 N·m, weighting angle pairs equally. Empty they are 2.23
+and 3.36 N·m.
 
 **HOLD.** With the previous ±10% rate and ±3.05 mm free-length screening
-assumptions, nominal initial tension gives 366.50 N against 366.62 N for
+assumptions, nominal initial tension gives 364.51 N against 366.62 N for
 the lift pair and 164.48 N against 183.31 N for the forearm at the short,
-stiff corner. Only 0.06 N remains per lift coil. At the long corner the
-minimum extensions are 0.066 mm and 0.076 mm. These margins cannot cover
+stiff corner. Only 1.055 N remains per lift coil. At the long corner the
+minimum extensions are 0.088 mm and 0.076 mm. These margins cannot cover
 unknown initial tension, hook fit or assembly variation.
 Measure all three springs and trim the lines before testing. The
 spring cable from the follower eye to the front sheave sets the **absolute
@@ -314,7 +390,7 @@ to the sweep of the lift journal spacers down to −98° and would touch them
 at −101.2°. The retired rod eyes played no part. The floor follows the eye
 phase one degree per degree, so folding deeper at low lift means relocating
 the eye or the sheave and refitting the spring. The tube clears the lift rib
-by 1.65 mm, the lift lines clear the journal plate by 1.26 mm and the upper
+by 1.65 mm, the lift lines clear the journal plate by 1.27 mm and the upper
 reference cord clears the elbow rib by 3 mm. At 85 N preload the stronger
 forearm assistance gives 19–151 N in the two reference runs, so the slack
 side needs watching. Check line stretch, adjustability, pocket retention
@@ -336,46 +412,54 @@ assistance. The actuator allowance is 100 g here and 150 g on Standard.
 The extended comparison uses 18° lift and fold. The GLB instead shows
 zero lift and fold to make both links easy to inspect.
 
-The bank weighs 666.4 g including the allowance. At 18° lift and fold
-the estimated locked-axis inertias in kg m² change as follows. Carriages
-are at mid stroke. Component inertia uses bounding boxes and annuli.
+The 612.1 g bank has 0.001137 kg m² of independent roll inertia.
+Its inertia still loads the tendons during acceleration. The rotating
+carrier and rim use mesh tensors. Both versions below use the internal
+shaft and closed pinch. The passive revision also includes the new
+uprights and McMaster springs. The portable revision has 792 bodies with lines.
 
-| Axis | Longer split arm | 18 inch tubes |
+| Measure | Locked predecessor | Passive |
 |---|---:|---:|
-| Roll | 0.001627 | 0.001616 |
-| Elbow | 0.122315 | 0.082736 |
-| Lift | 1.138060 | 0.742438 |
+| CAD bodies excluding tendons | 612 | 655 |
+| Mass beyond turret (kg) | 3.417 | 3.507 |
+| Shaft roll inertia (kg m²) | 0.000285 | 0.000285 |
+| Elbow inertia (kg m²) | 0.091786 | 0.094003 |
+| Lift inertia (kg m²) | 0.752526 | 0.780632 |
 
-The roll sweep gives 3.28 mm between bank and drum. The straight cord
-screen encloses each slide part in a full-roll cylinder spanning both
-stroke limits. It samples the fold and both ends of helix travel and
-subtracts half the spacing between cord samples. The remaining 0.37 mm
-is too small to establish clearance under sag, flex or tolerance.
+The swept bank clears the elbow drum by at least 5.93 mm. The straight cord
+screen encloses each bank part and sensor allowance in a full-roll cylinder.
+It samples the fold and both ends of helix travel and subtracts half the
+spacing between cord samples. The remaining 0.445 mm is too small to
+establish clearance under sag, flex or tolerance.
 
 With both links horizontal and zero roll, the fixed springs and 15 N·m
-continuous drive limits give 2.40 kg at lift and 2.94 kg at the elbow.
+continuous drive limits give 2.33 kg at lift and 2.92 kg at the elbow.
 The straight wrist limits the static point load to 2.19 kg in that pose.
 The lowest sampled wrist limit is 0.596 kg at −80° pitch, zero deviation
-and −76° roll. These figures exclude object slip, grip and acceleration.
+and −76° roll for wrist tension alone. Including gravity and tendon
+reaction at prescribed relative angles −8°, 0° and +8° leaves that minimum
+unchanged. With the bank locked, the minimum drops to 0.356 kg at
+the same pose. All 7,683 locked samples pass at 250 g and 1,300 fail at 1 kg.
+This assumes a free pinch and adjustable preload. Pad seating, grip
+contact, slip, friction at the new guides and acceleration are excluded.
 
 The wrist load check combines every sampled tilt with every sampled roll
 at horizontal extension. It solves for a common line preload that keeps
-all three lines within the sensor and continuous motor limits after friction.
+all three lines above the minimum tension and within continuous motor limits after friction.
 A 1 kg point load exceeds this envelope at some extreme wrist and roll
 combinations. Neither the straight-arm hold nor the impact case establishes
 a payload rating. The lift drive calculation includes half the signed elbow
 joint torque and subtracts lift plus half the forearm assistance.
 
 The report samples the indexed approach at 1° intervals, roll separately
-at 4° intervals, adjacent slides at equal and opposite stroke limits,
+at 2° intervals for the spans and 4° for loads, adjacent fixed servo and sensor spaces,
 and 197 pitch/deviation combinations. It checks selected mesh pairs at nominal dimensions.
 Mating seats, intended wraps, flexing leads and the full Cartesian product
-of joint angles and independent carriage states are outside that check.
+of joint angles are outside that check.
 The housing curves are kinematic estimates. Measure friction, sag, wear,
 actual guide clearance and available tension through reversals. The finger
 release estimate uses the reverse capstan friction factor. Pinch and
 [full fist](fingers.md) use forward friction at their respective free
 strokes. Neither includes object contact or pad seating force. Full fist
-exceeds both the pair motor's continuous rating and the slide sensing
-range. Keep powered closure on hold. The fold guide returns the hand
+exceeds the pair motor's continuous rating by 38 N of line pull. Keep powered closure on hold. The fold guide returns the hand
 to pinch and the simulator requires full splay for any curl past pinch.

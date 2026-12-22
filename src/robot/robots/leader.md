@@ -26,14 +26,15 @@ This runs only on request, outside control and drawing. It projects poses
 into the tapered ±80° pitch and ±30° deviation envelope and uses all eight actual finger angles for geometric travel.
 
 - `takeup_mm` is geometric shortening from neutral with fingers open and unsplayed.
-  `drum_mm` adds estimated spring motion relative to nominal pretension
+  `drum_mm` adds estimated line extension relative to nominal pretension
   and spring return force. Positive means winding in.
 - `unloaded_N` gives wrist tension at zero external torque, including the
   pose-dependent preload needed to retain tilt authority.
   `closing_upstream_N` estimates finger tension at the bank during closure
   against the opening spring alone. `bend_mm` gives the housing bend radius.
 
-The bank is the only tension sensing location.
+The split arm reserves space downstream of each fixed winder for future
+sensors. These estimates use assumed compliance without sensor feedback.
 The [routing model](../../../hardware/wide-wrist.md) omits cable dynamics,
 friction reversal and contact loads. These signals do not measure grip force.
 

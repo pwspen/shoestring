@@ -423,7 +423,7 @@ def rotor(arm: Arm, belt: "Belt", solids, items):
 
     # Match the actual inner races. Put both backup shoulders between plates.
     od, t = g.collar
-    for i, x in enumerate(arm.arm.roll_bearings):
+    for i, x in enumerate(() if arm.split.enabled else arm.arm.roll_bearings):
         ring(
             f"capture{i}",
             x

@@ -10,7 +10,7 @@ ZONES = {
     "Turret": ("turret",),
     "Upper arm": ("upper_arm",),
     "Elbow": ("elbow_hub",),
-    "Forearm": ("forearm",),
+    "Forearm": ("forearm", "bank"),
     "Wrist": ("carrier",),
     "Hand": ("hand", "jaw", "opposite", *BODIES),
 }

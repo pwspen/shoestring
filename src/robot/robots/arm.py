@@ -9,6 +9,7 @@ No live driver yet; its motors' CAN and serial buses aren't built.
 # pyright: reportOptionalMemberAccess=false, reportAttributeAccessIssue=false
 
 import math
+from collections import deque
 from functools import cache, lru_cache
 from typing import Any
 
@@ -31,6 +32,7 @@ from robot.arm import (
     zones,
 )
 from robot.arm.model import build, loop_q
+from robot.arm.split import passive, shaft
 from robot.control.settings import Settings
 from robot.play.twin import TwinView
 from robot.robots.damping import (
@@ -56,6 +58,7 @@ def _benchmark_parts():
 WRIST = ("wrist_flex", "wrist_deviation")
 HAND_RADII = np.array(ARM.bank.pitches[1::2])[tripod.FINGER_ORDER] / 2
 HAND = grasp.Drive(ARM)
+SPANS = shaft.Spans(ARM) if ARM.split.enabled else None
 
 
 @lru_cache(maxsize=4096)
@@ -107,6 +110,9 @@ def joints(arm: spec.Arm) -> tuple[Joint, ...]:
         motor = arm.motors[j.motor]
         ratio = j.ratio
         continuous, peak = parts.torque_limits(arm, j)
+        stiffness = arm.arm.series_stiffness * ratio**2 if j.series else None
+        if arm.split.enabled and j.name == "forearm_roll":
+            stiffness = shaft.series(arm)
         actuator = Actuator(
             peak=peak,
             continuous=continuous,
@@ -115,7 +121,7 @@ def joints(arm: spec.Arm) -> tuple[Joint, ...]:
                 (rpm * math.tau / 60 / ratio, torque * ratio)
                 for rpm, torque in motor.torque_curve
             ),
-            stiffness=arm.arm.series_stiffness * ratio**2 if j.series else None,
+            stiffness=stiffness,
             ratio=ratio,
             counts=4096 / math.tau * ratio,
             coupled=j.coupled,
@@ -281,6 +287,11 @@ class ArmSim(SimBus):
         self.hand_axes = [self.dof[k] for k in grasp.AXES]
         self.ports = [self.dof[k] for k in grasp.PORTS]
         self.radii = HAND_RADII
+        self.roll_axis = self.dof["forearm_roll"]
+        self.bank_axis = self.dof.get("bank_roll")
+        self.bank_history = deque(maxlen=1 + round(ARM.split.bank_delay / self.dt))
+        self.wrist_payout = np.zeros(3)
+        self.wrist_tensions = np.full(3, ARM.tripod.pretension, dtype=float)
         self.inward = False
         self.drum = self._drum_command()
         self.pulls = np.zeros(3)
@@ -348,6 +359,9 @@ class ArmSim(SimBus):
         )
 
     def _close_loops(self, q: np.ndarray) -> None:
+        if self.bank_axis is not None:
+            # Kinematic viewer only, ideal following without friction or lag.
+            q[self.bank_axis] = q[self.roll_axis]
         q[self.hand_axes] = self.drive.pose(*q[self.ports])
         chain = {name: float(q[i]) for name, i in self.dof.items()}
         for name, angle in loop_q(self.arm, chain).items():
@@ -405,6 +419,11 @@ class ArmSim(SimBus):
                     splay = self.drive.spread
         return self.drive.command(thumb, pair, splay, tripod.compliance(self.arm))
 
+    def relative_roll(self, q):
+        return float(q[self.roll_axis]) - (
+            0 if self.bank_axis is None else float(q[self.bank_axis])
+        )
+
     def _motors(self, dt, state=None):
         """Hand servos wind cable against the idler. A slack line cannot push."""
         state = state or self._joint_state()
@@ -412,15 +431,45 @@ class ArmSim(SimBus):
         delta = self.goal[self.wrist] - self.horn[self.wrist]
         winding = wrist_map(*state[0][self.wrist]) @ delta
         step = self.arm.motors["sts3215"].speed * dt
-        if (required := max(abs(winding))) > step:
-            delta *= step / required
+        preload = None
+        payout = commanded = 0.0
+        if SPANS is not None:
+            i = self.roll_axis
+            extra, _ = SPANS.at(self.relative_roll(state[0]))
+            self.bank_history.append(
+                0 if self.bank_axis is None else float(state[0][self.bank_axis])
+            )
+            sensed, sensed_lever = SPANS.at(state[0][i] - self.bank_history[0])
+            commanded = sensed[3:]
+            # Pay out the measured span first, respecting each winder's speed.
+            radii = np.array(ARM.bank.pitches[::2]) / 2
+            advance = np.clip(
+                sensed[:3] - self.wrist_payout, -step * radii, step * radii
+            )
+            self.wrist_payout += advance
+            self.wrist_tensions = np.maximum(
+                0,
+                ARM.tripod.pretension
+                + (extra[:3] - self.wrist_payout) / tripod.compliance(ARM),
+            )
+            payout = extra[3:]
+            step = np.maximum(0, step - abs(advance / radii))
+            preload = {
+                i: float(
+                    sensed_lever[:3].sum() * ARM.tripod.pretension
+                    + sensed_lever[3:] @ self.pulls
+                )
+            }
+        delta *= min(1.0, min(step / np.maximum(abs(winding), 1e-15)))
         limits = dict(zip(self.wrist, abs(delta), strict=True))
-        motors = self._direct_motors(dt, state, min(self.ports), limits)
+        motors = self._direct_motors(dt, state, min(self.ports), limits, preload)
         hand = state[0][self.hand_axes]
-        travel = self.drive.travel(hand)
+        travel = self.drive.travel(hand) - payout
         servo = self.arm.motors["sts3215"]
         step = servo.speed * self.radii * dt
-        self.drum += np.clip(self._drum_command(hand) - self.drum, -step, step)
+        self.drum += np.clip(
+            self._drum_command(hand) - commanded - self.drum, -step, step
+        )
         self.pulls = np.clip(
             (self.drum - travel) / tripod.compliance(ARM),
             0,
@@ -447,6 +496,17 @@ class ArmSim(SimBus):
         """Every hinge's torque: the motors, the gravity springs, the capstan drives."""
         q, qd = state or self._joint_state()
         tau = super()._joint_forces(motors, dt, state)
+        if SPANS is not None:
+            # Virtual work. The servo has to supply this load even when
+            # perfect payout keeps the grip unchanged.
+            _, lever = SPANS.at(self.relative_roll(q))
+            reaction = lever[:3] @ self.wrist_tensions + lever[3:] @ (
+                motors[self.ports] / self.radii
+            )
+            tau[self.roll_axis] -= reaction
+            j = self.bank_axis
+            if j is not None:
+                tau[j] += reaction - passive.drag(self.arm, q[j], qd[j])
         tau[self.hand_axes] = self.drive.forces(
             q[self.hand_axes], qd[self.hand_axes], motors[self.ports] / self.radii
         )
@@ -503,6 +563,10 @@ class ArmSim(SimBus):
         )
         travel = self.drive.travel(q[self.hand_axes])
         line[1::2] = travel[tripod.FINGER_ORDER]
+        if SPANS is not None:
+            extra, _ = SPANS.at(self.relative_roll(q))
+            line[::2] -= extra[:3]
+            line[1::2] -= extra[3:][tripod.FINGER_ORDER]
         values = {
             f"takeup_mm/{name}": float(v * 1000)
             for name, v in zip(tripod.CHANNELS, line, strict=True)
@@ -511,17 +575,8 @@ class ArmSim(SimBus):
             for name, v in zip(tripod.CHANNELS[::2], forces, strict=True)
         }
         closing = self.drive.bias(travel) * np.exp(t.friction * housing.wrap)
-        if self.arm.split.enabled:
-            s = self.arm.split
-            loads = np.empty(6)
-            loads[::2] = forces
-            loads[1::2] = closing[tripod.FINGER_ORDER]
-            for key, tension in zip(tripod.CHANNELS, loads, strict=True):
-                values["slide_mm/" + key] = float(
-                    np.clip(tension / s.spring - s.preload, 0, s.travel) * 1000
-                )
         # Spool estimate relative to the open, neutral hand at nominal
-        # pretension, including idler travel. No payload or cord stretch.
+        # pretension with assumed compliance. No measured sensor feedback.
         drum = line.copy()
         drum[::2] += tripod.compliance(ARM) * (forces - t.pretension)
         drum[1::2] += (
@@ -542,6 +597,9 @@ class ArmSim(SimBus):
             f"encoder_deg/{name}": math.degrees(float(q[self.dof[name]]))
             for name in ("wrist_flex", "wrist_deviation", *grasp.AXES[:3])
         }
+        if self.bank_axis is not None:
+            values["encoder_deg/bank_roll"] = math.degrees(q[self.bank_axis])
+            values["pose_deg/relative_roll"] = math.degrees(self.relative_roll(q))
         for key in grasp.AXES[3:]:
             values["pose_deg/" + key] = math.degrees(float(q[self.dof[key]]))
         if not self.kinematic:

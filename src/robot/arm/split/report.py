@@ -14,7 +14,17 @@ from robot.arm import (
     spec,
     stops,
 )
-from robot.arm.split import check, export, holding, payload, springs
+from robot.arm.split import (
+    bank,
+    check,
+    export,
+    holding,
+    passive,
+    payload,
+    shaft,
+    springs,
+    wrist,
+)
 from robot.arm.split import layout as split_layout
 
 
@@ -52,6 +62,9 @@ def report(arm, rows):
     lift_kg, elbow_kg = holding.horizontal_limits(arm)
     wrist_kg = next(kg for p, d, r, kg in rows if p == d == r == 0)
     yield f"Horizontal closed pinch, zero roll. Continuous static limits are {lift_kg:.2f} kg at lift, {elbow_kg:.2f} kg at elbow and {wrist_kg:.2f} kg at the wrist. Grip and dynamic loads excluded."
+    bodies, _ = cad.assembly(arm, three_finger=True)
+    installed = sum(p.material != "tendon" for group in bodies.values() for p in group)
+    yield f"Installed CAD bodies excluding tendon segments {installed}. Includes mass allowances and grouped hardware."
     yield ""
     yield "## Shoulder packaging"
     yield ""
@@ -129,7 +142,43 @@ def report(arm, rows):
     if mass >= 0:
         yield f"- Lowest static wrist limit is {mass:.3f} kg at {pitch:g}° pitch, {side:g}° deviation and {roll:g}° roll."
     yield ""
-    yield "## Travel, tracking and sensing"
+    joint_rows = list(payload.limits(arm, include_roll=True))
+    yield "Locked-bank comparison including rated roll, gravity and tendon reaction with free pinch and adjustable wrist preload. Excludes seating force, friction at new guides and object contact."
+    for kg in (0, arm.split.counterweight.bias[0], 1):
+        failures = sum(limit < kg for *_, limit in joint_rows)
+        yield f"- At {kg:g} kg, {failures} of {len(joint_rows)} samples exceed combined limits."
+    weakest = min(joint_rows, key=lambda row: row[-1])
+    yield f"- Lowest combined limit {weakest[-1]:.3f} kg at pitch {weakest[0]:g}°, deviation {weakest[1]:g}°, roll {weakest[2]:g}°."
+    yield ""
+    for lag in (-8, 0, 8):
+        limit = min(
+            row[-1] for row in payload.limits(arm, include_roll=True, lag_deg=lag)
+        )
+        yield f"- Prescribed {lag}° relative lag, minimum combined limit {limit:.3f} kg. Static snapshot only, excludes acceleration."
+    yield ""
+    yield "## Passive actuator bank and internal roll shaft"
+    yield ""
+    s = arm.split
+    m, centre, tensor = parts.mass_properties(list(bank.components(arm)))
+    roll = tensor[0][0] + m * (centre[1] ** 2 + centre[2] ** 2)
+    start, end = shaft.ends(arm)
+    rotor = next(p for p in shaft.rotor(arm) if p.name == "torque_tube")
+    yield f"Aluminum shaft {(end - start) * 1000:.2f} mm, {rotor.mass * 1000:.1f} g, {shaft.stiffness(arm):.1f} Nm/rad. In series with the rear pack, {shaft.series(arm):.2f} Nm/rad. HOLD bearing retention, bonded joints and sensing."
+    yield f"Bank {m * 1000:.1f} g including {s.allowance * 1000:g} g for harness and retention and {arm.bank.count} × {s.sensor_mass * 1000:g} g reserved for sensors. No sensor hardware selected."
+    yield f"Free bank inertia {roll:.6f} kg m². Shaft-side roll inertia is {after['inertia'][2]:.6f} kg m²."
+    yield f"Estimated oil damping {passive.damping(arm):.4f} Nm s/rad plus {s.bank_drag:g} viscous drag, {s.bank_friction:g} Nm dry friction, {s.wire_rate:g} Nm/rad wiring and {1000 * s.bank_delay:g} ms encoder delay. Run mise run split-bank for the Newton comparison."
+    yield f"Assumed line compliance {s.line_compliance * 1000:g} mm/N and minimum tension {s.minimum_tension:g} N. Verify take-up, losses, sensor range and bearing retention. No measured tension feedback."
+    yield ""
+    yield "Nominal tendon exits from the downstream spaces, forearm frame."
+    yield ""
+    yield "| Station | X mm | Y mm | Z mm |"
+    yield "|---|---:|---:|---:|"
+    for i, point in wrist.sensor_exits(arm):
+        yield f"| {i + 1} | " + " | ".join(f"{v * 1000:.2f}" for v in point) + " |"
+    yield ""
+    yield "## Travel and tracking"
+    yield ""
+    yield "Roll-dependent line lengths and loads use ±76° relative travel as a locked-bank screen. A jam beyond this range is unchecked."
     yield ""
     metrics = (
         check.packing(arm) | check.loads(arm) | check.tracking(arm) | check.routes(arm)
@@ -145,7 +194,12 @@ def report(arm, rows):
     yield "Illustrative 3 rad/s impact with 1 kg, peak drive continuing into the pad. Mean load only. Excludes gravity and coupled motion."
     yield ""
     for side, travel, energy, force, pressure in check.impacts(arm, after["loaded"][1]):
-        yield f"- {side} · {travel:.2f}° crush · {energy:.2f} J kinetic · {force:.0f} N · {pressure:.2f} MPa"
+        yield f"- {side} · {travel:.2f}° crush · {energy:.2f} J kinetic · {force:.0f} N · {pressure:.2f} MPa nominal flat area"
+        if side == "Closed":
+            rear, front = passive.stations(arm)
+            race = catalog.load().bearings[s.race]
+            load = force * (s.closed_face[0] - rear - race.width / 2) / (front - rear)
+            yield f"- Front {s.race} mean radial reaction {load:.0f} N vs provisional static {race.static_load:.0f} N. HOLD peak load, line contact, spoke bending and bond strength."
     yield ""
     yield "## Sampled minimum clearances"
     yield ""

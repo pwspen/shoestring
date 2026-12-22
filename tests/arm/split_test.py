@@ -7,7 +7,17 @@ from dataclasses import replace
 import numpy as np
 
 from robot.arm import balance, cad, parts, spec, stops, tripod
-from robot.arm.split import bank, check, drive, holding, layout, payload, wrist
+from robot.arm.split import (
+    bank,
+    check,
+    drive,
+    holding,
+    layout,
+    passive,
+    payload,
+    shaft,
+    wrist,
+)
 
 
 class SplitTest(unittest.TestCase):
@@ -20,7 +30,11 @@ class SplitTest(unittest.TestCase):
         for assembly in (tripod.assembly(arm), cad.assembly(arm, three_finger=True)):
             bodies, _ = assembly
             for name, span in (("upper_arm", 0.4302), ("forearm", 0.4091)):
-                (tube,) = (part for part in bodies[name] if part.name == "tube")
+                (tube,) = (
+                    part
+                    for part in bodies["elbow_hub" if name == "forearm" else name]
+                    if part.name == "tube"
+                )
                 self.assertAlmostEqual(tube.size[2], 18 * 0.0254)
                 self.assertAlmostEqual(arm.links[name].length, span)
                 self.assertAlmostEqual(arm.links[name].hubs[-1].x, span)
@@ -60,7 +74,7 @@ class SplitTest(unittest.TestCase):
         self.assertEqual(sum(n.endswith("_STS3215") for n in names), 6)
         self.assertEqual(len(wrist.feeds(self.arm)), 6)
         self.assertLess(
-            sum(s.mass for s in b["forearm"] if s.name.startswith("slide")), 0.7
+            sum(s.mass for s in b["elbow_hub"] if s.name.startswith("bank")), 0.60
         )
         self.assertTrue(all(s.volume > 0 for group in b.values() for s in group))
         solids, _ = cad.assembly(self.arm, three_finger=True)
@@ -83,15 +97,21 @@ class SplitTest(unittest.TestCase):
         shift = arm.split.spindle - base.split.spindle - arm.split.bank_shift
         self.assertAlmostEqual(shift, -0.0376)
         self.assertAlmostEqual(arm.bank.setback, base.split.rear - shift)
-        self.assertAlmostEqual(arm.compact.belt_x, base.compact.belt_x + shift)
-        self.assertAlmostEqual(arm.compact.servo_face, base.compact.servo_face + shift)
-        bulkhead = next(p for p in bodies["forearm"] if p.name == "slide_rear_bulkhead")
-        plate = bulkhead.geometry.translate(bank.Z * arm.split.height)
+        self.assertAlmostEqual(
+            arm.compact.belt_x, base.compact.belt_x + shift - arm.split.drive_setback
+        )
+        self.assertAlmostEqual(
+            arm.compact.servo_face,
+            base.compact.servo_face + shift - arm.split.drive_setback,
+        )
+        bulkhead = next(p for p in bodies["bank"] if p.name == "bank_carrier")
+        plate = bulkhead.geometry.translate(arm.split.height * bank.Z)
+        self.assertAlmostEqual(plate.bounding_box()[0], 0.00275 + arm.split.bank_shift)
         for name in ("fork_fork+", "fork_fork-"):
             ear = hub[name]
             profile = ear.sheet.sheet
             self.assertEqual(profile.holes[0].at, (0, 0))
-            for hole in profile.holes[1:-4]:
+            for hole in profile.holes[1:-6]:
                 self.assertAlmostEqual(math.hypot(*hole.at), 0.0125)
             # The unbroken straight crosses roll height on the common normal.
             self.assertTrue(
@@ -103,9 +123,7 @@ class SplitTest(unittest.TestCase):
                 )
             )
             mesh = check.shapes([ear])[0][1]
-            self.assertAlmostEqual(
-                plate.min_gap(mesh, 0.05), 0.00275 + arm.split.bank_shift
-            )
+            self.assertGreaterEqual(plate.min_gap(mesh, 0.05), plate.bounding_box()[0])
             self.assertAlmostEqual(
                 mesh.volume() / profile.thickness,
                 profile.area,
@@ -121,7 +139,10 @@ class SplitTest(unittest.TestCase):
                 x + base.split.bearing_shift for x in base.arm.roll_bearings
             )
             for slot, x in zip(
-                profile.windows, stations + base.compact.bolts, strict=True
+                profile.windows,
+                stations
+                + tuple(x - arm.split.drive_setback for x in base.compact.bolts),
+                strict=True,
             ):
                 self.assertAlmostEqual(slot.centroid[0], x + shift)
 
@@ -168,7 +189,7 @@ class SplitTest(unittest.TestCase):
             (a, b): check.measures(self.arm, a, b)
             for a, b in ((-20, 70), (104, 161), (48, 32))
         }
-        for kg, peak in ((0, 4.28), (0.25, 2.58)):
+        for kg, peak in ((0, 3.76), (0.25, 3.04)):
             effort, reach = holding.loads(self.arm, lift, fold, kg)
             self.assertAlmostEqual(abs(effort[valid]).sum(axis=1).max(), peak, places=2)
             for (a, b), measured in samples.items():
@@ -196,44 +217,158 @@ class SplitTest(unittest.TestCase):
         s = a.split
         n, t = bank.axes(a, 0)
         pieces = {p.name: p for p in bank.components(a)}
-        self.assertEqual(sum(k.endswith("_guide") for k in pieces), 6)
+        self.assertEqual(sum(k.endswith("_sensor_space") for k in pieces), 6)
+        self.assertFalse(
+            any(
+                k.startswith("slide")
+                or k.endswith(("_Hall", "_spring", "_magnet", "_guide"))
+                for k in pieces
+            )
+        )
         self.assertEqual(sum(k.endswith("_nyloc") for k in pieces), 12)
-        self.assertEqual(len(bank.pin_holes(a)), 2)
         for p in pieces.values():
             if p.printed:
                 self.assertEqual(len(p.geometry.decompose()), 1, p.name)
-        case = pieces["slide1_STS3215"].geometry
-        tray = pieces["slide1_carriage"].geometry
+        case = pieces["bank1_STS3215"].geometry
+        tray = pieces["bank_carrier"].geometry
         # The servo can be inserted radially until the two sleeves are fitted.
         self.assertGreater(case.min_gap(tray, s.wall), 0)
         self.assertAlmostEqual((case.translate(n * s.wall) ^ tray).volume(), 0)
         for direction in (bank.X, -bank.X, t, -t, -n):
             self.assertGreater((case.translate(direction * s.wall) ^ tray).volume(), 0)
         for j in range(2):
-            keeper = pieces[f"slide1_keeper{j}_sleeve"].geometry
+            keeper = pieces[f"bank1_keeper{j}_sleeve"].geometry
             self.assertGreater(case.min_gap(keeper, s.wall), 0)
             self.assertGreater((case.translate(n * s.wall) ^ keeper).volume(), 0)
-        for sign, side in ((-1, "rear"), (1, "front")):
-            plate = pieces[f"slide_{side}_bulkhead"].geometry
-            at_stop = tray.translate(sign * bank.X * s.travel / 2)
-            self.assertAlmostEqual((at_stop ^ plate).volume(), 0, places=12)
-            self.assertGreater(
-                (at_stop.translate(sign * bank.X * s.wall / 2) ^ plate).volume(), 0
-            )
-            self.assertGreater(
-                case.translate(sign * bank.X * s.travel / 2).min_gap(plate, s.wall), 0
-            )
+
+    def test_mount_keeps_the_fixed_tube_bore_open(self):
+        a = self.arm
+        bore = a.tube.outer / 2 - a.tube.wall
+        gauge = bank.rod(
+            a, "gauge", bank.X * 0, bank.X * a.links["forearm"].length, bore
+        ).geometry
+        carrier = next(p for p in bank.components(a) if p.name == "bank_carrier")
+        self.assertGreater(carrier.geometry.min_gap(gauge, a.tube.wall), 0)
+        for name, obj in check.shapes(bank.components(a)):
+            self.assertGreater(obj.min_gap(gauge, a.tube.wall), 0, name)
+
+    def test_passive_interfaces(self):
+        a = self.arm
+        fixed = check.shapes(passive.fixed(a))
+        rotating = check.shapes(bank.components(a))
+        outer = [p for p in rotating if not p[0].endswith("_outer")]
+        self.assertGreater(check.gap(outer, fixed)[0], 0.00045)
+        self.assertGreater(passive.damping(a), 0)
+        for speed in (-5, -0.1, 0.1, 5):
+            self.assertGreater(passive.drag(a, 0, speed) * speed, 0)
+        self.assertAlmostEqual(passive.drag(a, 1, 0), a.split.wire_rate)
+        self.assertGreater(
+            check.gap(
+                [p for p in rotating if p[0] == "carrier_extension"],
+                [p for p in rotating if p[0].endswith("_sensor_space")],
+            )[0],
+            0.00045,
+        )
+
+    def test_sensor_reservations(self):
+        a = self.arm
+        pieces = list(bank.components(a))
+        carrier = next(p.geometry for p in pieces if p.name == "bank_carrier")
+        exits = dict(wrist.sensor_exits(a))
+        self.assertEqual(set(exits), set(range(6)))
+        for i, point in exits.items():
+            n, t = bank.axes(a, i)
+            space = bank.reservation(a, i)
+            self.assertFalse(space.printed)
+            self.assertAlmostEqual(space.mass, a.split.sensor_mass)
+            self.assertAlmostEqual(point[0], bank.ends(a)[1] + a.split.sensor_box[0])
+            self.assertAlmostEqual((carrier ^ space.geometry).volume(), 0, places=12)
+            radius, pitch = a.split.sensor_bolts
+            for sign in (-1, 1):
+                bolt = bank.ends(a)[1] * bank.X + radius * n + sign * pitch / 2 * t
+                probe = bank.rod(
+                    a, "bolt", bolt - a.split.collar * bank.X, bolt, 0.0015
+                ).geometry
+                self.assertGreater(probe.min_gap(carrier, 0.001), 0)
+        bad = replace(a, split=replace(a.split, sensor_box=(0.052, 0.030, 0.025)))
+        with self.assertRaisesRegex(spec.SpecError, "misses sensor space"):
+            list(wrist.sensor_exits(bad))
 
     def test_packing_constraints(self):
         a = self.arm
         for change in (
             {"case_inner": a.tube.outer / 2},
             {"keepers": (0.004, 0.025)},
-            {"rail_seat": a.split.collar},
+            {"sensor_bolts": (a.split.mount_radius, 0.01)},
+            {"flange_offsets": (-0.025, 0.031)},
+            {"line_compliance": 0},
         ):
             with self.subTest(change=change), self.assertRaises(spec.SpecError):
                 layout.check_bank(replace(a, split=replace(a.split, **change)))
-        self.assertLess(check.measures(a)["inertia"][2], 0.00173)  # prior split arm
+        self.assertLess(check.measures(a)["inertia"][2], 0.001616)  # sliding bank
+
+    def test_passive_bank_and_rotating_shaft(self):
+        a = self.arm
+        bodies, _ = tripod.assembly(a)
+        fore = bodies["forearm"]
+        bank_parts = bodies["bank"]
+
+        def roll(group):
+            m, centre, tensor = parts.mass_properties(group)
+            return tensor[0][0] + m * (centre[1] ** 2 + centre[2] ** 2)
+
+        saved = roll(bank_parts)
+        self.assertAlmostEqual(saved, 0.001137, places=6)
+        self.assertFalse(
+            any(
+                p.name.startswith(
+                    ("bank", "strike", "tube", "socket_journal", "wrist_collar")
+                )
+                for p in fore
+            )
+        )
+        self.assertLess(check.measures(a)["inertia"][2], 0.00031)
+        self.assertLess(roll(fore), check.measures(a)["inertia"][2])
+        tube = next(p for p in fore if p.name == "torque_tube")
+        np.testing.assert_allclose(tube.size[:2], (0.010, 0.009))
+        self.assertAlmostEqual(tube.size[2], 0.48695)
+        self.assertLess(math.degrees(a.split.roll_limit / shaft.stiffness(a)), 0.5)
+        self.assertEqual(
+            sum(
+                p.name in ("inner_bearing", "outer_bearing", "tail_bearing")
+                for p in bodies["elbow_hub"]
+            ),
+            3,
+        )
+        self.assertAlmostEqual(sum(p.mass for p in bank_parts), 0.6121, places=4)
+
+    def test_leads_and_virtual_work(self):
+        a = self.arm
+        spans = shaft.Spans(a)
+        self.assertTrue(np.allclose(spans.at(0)[0], 0))
+        for q in np.radians([-76, -35, 0, 45, 76]):
+            payout, lever = spans.at(q)
+            h = 1e-6
+            np.testing.assert_allclose(
+                lever, (spans.at(q + h)[0] - spans.at(q - h)[0]) / (2 * h), atol=1e-9
+            )
+            for path, extra in zip(wrist.leads(a), payout, strict=True):
+                fixed, eye = path[2:4]
+                at = check.Rotation.from_rotvec(q * bank.X).apply(eye)
+                self.assertAlmostEqual(
+                    extra, math.dist(fixed, at) - math.dist(fixed, eye)
+                )
+        bodies, _ = tripod.assembly(a)
+        fixed = [
+            (k, m.translate(-a.split.height * bank.Z))
+            for k, m in check.shapes(bodies["elbow_hub"])
+            if "strike" in k or k == "tube"
+        ]
+        gaps = check.roll_gaps(
+            a, fixed + check.shapes(bodies["bank"]), check.shapes(bodies["forearm"]), 9
+        )
+        for label, (gap, *_) in gaps.items():
+            self.assertGreater(gap, a.tripod.clearance, label)
 
     def test_landing_levers(self):
         stop = stops.cushions(self.arm)[2]
@@ -304,9 +439,7 @@ class SplitTest(unittest.TestCase):
     def test_saddle_contact(self):
         bodies, hinges = tripod.assembly(self.arm)
         s = self.arm.split
-        for i, (side, link) in enumerate(
-            (("open", "elbow_hub"), ("closed", "forearm"))
-        ):
+        for i, (side, link) in enumerate((("open", "elbow_hub"), ("closed", "bank"))):
             strike = check.shapes(
                 [p for p in bodies[link] if p.name == side + "_strike"]
             )
@@ -327,9 +460,27 @@ class SplitTest(unittest.TestCase):
                             gap, self.arm.stops.pad * self.arm.stops.compression
                         )
 
+    def test_strike_at_arbitrary_bank_angles(self):
+        bodies, hinges = tripod.assembly(self.arm)
+        s = self.arm.split
+        rim = [p for p in check.shapes(bodies["bank"]) if p[0] == "closed_strike"]
+        rails = [
+            p
+            for p in check.shapes(bodies["upper_arm"])
+            if p[0].startswith("closed_stop")
+        ]
+        for angle in (-s.bank_travel, -37, 13, s.bank_travel):
+            pose = check.frames(self.arm, hinges, s.lift, s.range[1], bank_angle=angle)
+            for rail in rails:
+                g = check.gap(
+                    check.transform(rim, pose["bank"]),
+                    check.transform([rail], pose["upper_arm"]),
+                )
+                self.assertLess(g[0], 0.00006)
+
     def test_line_limits(self):
         a = self.arm
-        self.assertAlmostEqual(tripod.compliance(a) * a.split.spring, 1)
+        self.assertAlmostEqual(tripod.compliance(a), a.split.line_compliance)
         self.assertEqual(tripod.limits(a)[0], 5)
         self.assertTrue(all(v > 0 for v in check.tracking(a).values()))
         self.assertTrue(all(v > 0 for v in check.loads(a).values()))
@@ -349,14 +500,22 @@ class SplitTest(unittest.TestCase):
         self.assertGreater(routes["Minimum torque disk (Nm)"], a.tripod.test_torque)
         self.assertGreater(routes["Minimum housing bend (mm)"], a.tripod.bend * 1000)
         self.assertGreater(check.cable_gaps(a, 3)[0], a.tripod.clearance)
-        for travel in (0, a.split.travel):
-            stations = [check.shapes(bank.station(a, i, travel)) for i in (0, 1)]
-            self.assertGreater(check.gap(*stations)[0], 0)
+        stations = [check.shapes(bank.station(a, i)) for i in (0, 1)]
+        self.assertGreater(check.gap(*stations)[0], 0)
+        self.assertGreater(check.bank_cord_gap(a, check.shapes(bank.components(a))), 0)
 
     def test_wrist_load_limit(self):
         poses = list(payload.limits(self.arm, 4))
         self.assertGreater(min(kg for *_, kg in poses), 0)
         self.assertLess(min(kg for *_, kg in poses), 1)
+        combined = list(payload.limits(self.arm, 4, include_roll=True))
+        self.assertTrue(
+            all(
+                row[-1] <= wrist_only[-1] + 1e-9
+                for row, wrist_only in zip(combined, poses, strict=True)
+            )
+        )
+        self.assertAlmostEqual(min(kg for *_, kg in combined), 0.356, places=3)
         self.assertGreater(min(kg for _, _, roll, kg in poses if roll == 0), 1)
 
     def test_tradeoff(self):

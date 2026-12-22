@@ -243,7 +243,13 @@ def assembly(arm: Arm, *, three_finger=False):
         if arm.split.enabled:
             from robot.arm.split import wrist
 
-            bodies["forearm"].extend(wrist.cords(arm))
+            for fixed, cord in wrist.cords(arm):
+                # A neutral CAD span cannot flex across an assembly joint.
+                # Keep the entry and internal sensor segments on the bank.
+                if fixed:
+                    bodies["bank"].append(cord)
+                else:
+                    bodies["forearm"].append(cord)
     else:
         bodies, hinges = parts.assembly(arm, closed=True, mounted=True)
     # The bank's patterned bodies are emitted together in script().

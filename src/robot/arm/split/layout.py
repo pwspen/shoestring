@@ -6,6 +6,7 @@ from dataclasses import replace
 
 from robot.arm import balance, catalog, hubs
 from robot.arm.spec import SpecError
+from robot.arm.split import shaft
 
 
 def winding(arm):
@@ -14,7 +15,7 @@ def winding(arm):
     roll = arm.joints[arm.index["forearm_roll"]]
     if roll.ratio != 2 or s.pinion <= 0 or s.roll_limit <= 0:
         raise SpecError("expected a positive 2:1 roll drive")
-    twist = s.roll_limit / (arm.arm.series_stiffness * roll.ratio**2)
+    twist = s.roll_limit / shaft.series(arm)
     wind = max(map(abs, roll.range)) + math.degrees(twist)
     half = s.roll_limit / (2 * s.pinion * roll.ratio * arm.arm.roll_efficiency)
     return 180 - wind * roll.ratio, half
@@ -34,11 +35,10 @@ def check_bank(arm):
     motor = c.motors["sts3215"]
     length, width, _ = motor.body
     fit = arm.bank.cradle.fit
-    play = arm.bank.guide.play
     if arm.bank.count != 6 or s.case_inner < max(
-        case_limit(arm, width), arm.tube.outer / 2 + play + fit + s.wall
+        case_limit(arm, width), arm.tube.outer / 2 + fit + s.wall
     ):
-        raise SpecError("no room for six cases and sliding shoes")
+        raise SpecError("no room for six cases and the carrier")
     bolt = c.bolts["m2"]
     a, b = s.keepers
     flange = length - motor.shaft_from_end - max(arm.bank.pitches) / 2 - s.lip
@@ -50,12 +50,47 @@ def check_bank(arm):
         or b + max(ear, s.keeper_od) / 2 + arm.tripod.clearance > flange
     ):
         raise SpecError("case keeper loses support or fouls the drum")
-    if not 2 * play < s.rail_seat < s.collar or not arm.tube.outer < s.pin_span:
-        raise SpecError("guide or cross pin is not captured")
-    _, inner, free = s.spring_size
-    compressed = free - s.preload - s.travel
-    if compressed <= max(2 * inner, s.travel + arm.bank.guide.magnet[0]):
-        raise SpecError("spring pilots or magnet reach the front plate")
+    rear, front = s.flange_offsets
+    if not (
+        rear + s.collar / 2 < motor.shaft_from_end - length - fit - s.wall
+        and front - s.collar / 2 > motor.shaft_from_end + fit + s.wall
+        and 0
+        < s.sleeve_gap
+        < arm.bank.cradle.fit + s.case_inner - arm.tube.outer / 2 - s.wall
+        and min(s.oil_gap, s.friction_speed, s.bank_travel, s.race_land) > 0
+        and min(
+            s.bank_delay, s.wire_rate, s.bank_drag, s.bank_friction, s.oil_viscosity
+        )
+        >= 0
+    ):
+        raise SpecError("invalid rotating carrier or damper")
+    race = catalog.load().bearings[s.race]
+    land = (race.bore + race.outer) / 4 + s.sleeve_gap
+    if not (
+        arm.tube.outer < race.bore
+        and land
+        <= s.oil_band[0]
+        < s.oil_band[1]
+        < s.encoder_ring[0]
+        < s.encoder_ring[1]
+        and min(s.read_gap, s.spoke_width, s.backing - 2 * s.sleeve_gap) > 0
+    ):
+        raise SpecError("invalid bearing or shear annulus")
+    radius, spacing = s.sensor_bolts
+    hole = c.bolts["m3"].clearance / 2
+    tangent, radial = s.sensor_centre
+    length, width, height = s.sensor_box
+    if (
+        min(length, width, height, s.sensor_mass, s.line_compliance, s.minimum_tension)
+        <= 0
+        or not 0 < s.takeup_reserve < s.pull
+        or spacing <= 2 * hole
+        or math.hypot(radius, spacing / 2) + hole + s.wall > s.mount_radius
+        or radius - hole <= arm.tube.outer / 2 + s.wall
+        or abs(tangent) + spacing / 2 + hole > width / 2
+        or abs(radius - radial) + hole > height / 2
+    ):
+        raise SpecError("invalid downstream sensor space or flange holes")
 
 
 def stock_links(arm, split):
@@ -72,7 +107,7 @@ def stock_links(arm, split):
             link, end=(distance, 0, 0), cut=cut, hubs=(start, replace(end, x=distance))
         )
 
-    # parts.solids adds the rear socket and distribution.adapt trims the yoke.
+    # Keep the common hub datums. shaft.fixed installs the stock tube on the fork.
     return {
         "upper_arm": span("upper_arm", upper, length),
         "forearm": span("forearm", fore, fore - arm.arm.socket - arm.arm.bracket),
@@ -90,15 +125,11 @@ def configure(arm):
     travel = arm.joints[1].range
     if not (travel[0] <= low <= s.lift <= high <= travel[1] and s.cable_gap >= 0):
         raise SpecError("guided lift band must lie in lift travel around the demo")
-    if not 0 < s.travel < s.spring_size[2] - s.preload or s.spring <= 0:
-        raise SpecError("invalid carriage travel")
     if s.centres <= 3 * s.pinion or s.lane * 2 <= arm.tendon.line:
         raise SpecError("roll wheels or line lanes overlap")
     check_bank(arm)
-    reserve, half = winding(arm)
-    if not 0 < s.reserve <= reserve or half >= arm.compact.pretension:
-        raise SpecError("insufficient roll wrap or strand pretension at torque limit")
     if s.enabled:
+        check_wrap(arm)
         return arm
     # Put the wrist-side edge of the front tie land on the common normal
     # (x = 0). Translate every station on the roll assembly by the same amount.
@@ -107,6 +138,8 @@ def configure(arm):
     s = replace(
         s, enabled=True, spindle=s.spindle + shift + s.bank_shift, rear=s.rear - shift
     )
+    # Only the opposed winch and its cradle move behind the stock tube.
+    shift -= s.drive_setback
     drive = arm.compact
     link = arm.links["elbow_hub"]
     c = s.counterweight
@@ -147,6 +180,7 @@ def configure(arm):
         ),
         compact=replace(
             drive,
+            travel=s.slot_travel,
             belt_x=drive.belt_x + shift,
             servo_face=drive.servo_face + shift,
             bolts=tuple(x + shift for x in drive.bolts),
@@ -191,7 +225,15 @@ def configure(arm):
     )
     if s.crank_min < crank_floor(result):
         raise SpecError("forearm floor lets the spring cable reach the lift spacers")
+    check_wrap(result)
     return result
+
+
+def check_wrap(arm):
+    # Use the installed length including the drive setback for shaft twist.
+    reserve, half = winding(arm)
+    if not 0 < arm.split.reserve <= reserve or half >= arm.compact.pretension:
+        raise SpecError("insufficient roll wrap or strand pretension at torque limit")
 
 
 def spacer_sweep(arm):

@@ -113,6 +113,40 @@ class ArmSimTest(unittest.TestCase):
         self.assertAlmostEqual(bus._drum_command(fist)[2], winding[2])
         self.assertLess(bus._drum_command(spread)[2], winding[2])
 
+    @unittest.skipUnless(ARM.split.enabled, "split tendons only")
+    def test_roll_pays_out_the_grip_and_feels_its_load(self):
+        bus = ArmSim(ROBOT, solver="lox")
+        q, qd = bus._joint_state()
+        i = bus.roll_axis
+        q[i] = math.radians(60)
+        payout, lever = arm.SPANS.at(q[i])
+        bus.drum = bus._drum_command(q[bus.hand_axes]) - payout[3:]
+        before = bus.drum.copy()
+        bus._motors(bus.dt, (q, qd))
+        self.assertTrue(np.allclose(bus.drum, before))
+        empty = np.zeros(len(ROBOT.joints))
+        grip = empty.copy()
+        grip[bus.ports] = 10 * bus.radii
+        delta = bus._joint_forces(grip, state=(q, qd)) - bus._joint_forces(
+            empty, state=(q, qd)
+        )
+        self.assertNotIn("bank_roll", bus.motors)
+        self.assertAlmostEqual(delta[i], -delta[bus.bank_axis])
+        q[bus.bank_axis] = q[i]
+        self.assertEqual(bus.relative_roll(q), 0)
+        self.assertAlmostEqual(delta[i], -10 * sum(lever[3:]), places=6)
+
+    @unittest.skipUnless(ARM.split.enabled, "passive carrier")
+    def test_free_carrier_follows_without_a_motor(self):
+        bus = ArmSim(ROBOT, solver="lox")
+        bus.send(CENTRE | {"forearm_roll.pos": 30})
+        run(bus, 0.6)
+        q, v = bus._joint_state()
+        self.assertAlmostEqual(math.degrees(q[bus.bank_axis]), 30, delta=3)
+        self.assertLess(abs(bus.relative_roll(q)), math.radians(3))
+        self.assertEqual(bus.bank_history.maxlen, 6)
+        self.assertLess(abs(v[bus.bank_axis]), 0.5)
+
     def test_combined_wrist_step_respects_every_drum(self):
         bus = ArmSim(ROBOT, solver="lox")
         q, qd = bus._joint_state()
@@ -205,6 +239,7 @@ class ArmSimTest(unittest.TestCase):
                     else:
                         self.assertAlmostEqual(actual[key], goal, delta=1.5, msg=key)
                 lines = bus.tendon_estimates()
+                self.assertFalse(any(key.startswith("slide_mm/") for key in lines))
                 self.assertGreater(lines["takeup_mm/pair"], lines["takeup_mm/thumb"])
 
     @unittest.skipIf(ARM.split.enabled, "adjustable guide study")
@@ -291,7 +326,7 @@ class ArmSimTest(unittest.TestCase):
             self.assertEqual(readings[f"stepper_limited/{name}"], 0)
         load = bus.sync_read("Present_Load")
         self.assertEqual(set(load), set(bus.motors))
-        # The shorter split arm holds this pose at about 9% of peak.
+        # The passive bank with McMaster springs holds this pose at about 10% of peak.
         lift = ROBOT.joints[1].actuator
         self.assertAlmostEqual(
             load["shoulder_lift"] * lift.peak / 1000,
@@ -299,7 +334,7 @@ class ArmSimTest(unittest.TestCase):
             delta=0.05 + lift.peak / 1000,
         )
         if ARM.split.enabled:
-            self.assertAlmostEqual(load["shoulder_lift"], 90, delta=3)
+            self.assertAlmostEqual(load["shoulder_lift"], 101, delta=3)
         else:
             self.assertGreater(load["shoulder_lift"], 100)
         self.assertEqual(bus.sync_read("Torque_Limit")["shoulder_lift"], 340)
@@ -367,7 +402,9 @@ class ArmSimTest(unittest.TestCase):
             with self.subTest(solver=solver):
                 bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver=solver)
                 self.assertEqual((bus.closed, bus.dt), (True, dt))
-                self.assertEqual(len(bus.dof), len(ROBOT.joints) + 5)
+                self.assertEqual(
+                    len(bus.dof), len(ROBOT.joints) + 5 + int(ARM.split.enabled)
+                )
                 for _ in range(150):
                     bus.step()
                 self.assertAlmostEqual(bus.time, 150 * dt)

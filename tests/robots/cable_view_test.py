@@ -23,22 +23,22 @@ class CableViewTest(unittest.TestCase):
             patch("rerun.log") as log,
         ):
             draw(bus.state, True)
-            static = {
+            initial = {
                 call.args[0]: call.args[1]
                 for call in log.call_args_list
-                if call.kwargs.get("static")
+                if call.kwargs.get("static") or call.args[0].endswith("/tendons")
             }
-            feeds = static["/model/bodies/forearm/tendons"].strips.as_arrow_array()
-            tails = static["/model/bodies/hand/tendons"].strips.as_arrow_array()
+            feeds = initial["/model/bodies/forearm/tendons"].strips.as_arrow_array()
+            tails = initial["/model/bodies/hand/tendons"].strips.as_arrow_array()
             starts = np.array([path[-1] for path in feeds.to_pylist()])
             sockets = np.array([path[0] for path in tails.to_pylist()])
-            self.assertEqual(len(static[WRIST].colors.as_arrow_array()), 6)
+            self.assertEqual(len(initial[WRIST].colors.as_arrow_array()), 6)
             lime = int(ARM.materials["tendon"].color[1:] + "ff", 16)
-            colors = static[WRIST].colors.as_arrow_array().to_pylist()
+            colors = initial[WRIST].colors.as_arrow_array().to_pylist()
             self.assertEqual(colors[:3], [lime] * 3)
             self.assertNotIn(lime, colors[3:])
             for body in ("forearm", "hand"):
-                runs = static[f"/model/bodies/{body}/tendons"]
+                runs = initial[f"/model/bodies/{body}/tendons"]
                 self.assertEqual(runs.colors.as_arrow_array().to_pylist(), [lime])
             for pitch, side in [(-80, 0), (80, 0), (0, -30), (0, 30), (40, 15)]:
                 bus.send(
@@ -64,6 +64,32 @@ class CableViewTest(unittest.TestCase):
                     point(hand, balls),
                     atol=1e-6,
                 )
+            if ARM.split.enabled:
+                bus.send(
+                    centre
+                    | {
+                        "forearm_roll.pos": 60,
+                        "wrist_flex.pos": 40,
+                        "wrist_deviation.pos": 15,
+                    }
+                )
+                bus.pose()
+                q = bus.state.joint_q.numpy().copy()
+                self.assertEqual(bus.relative_roll(q), 0)
+                q[bus.bank_axis] = np.radians(15)
+                bus.state.joint_q.assign(q)
+                log.reset_mock()
+                draw(bus.state, False)
+                moved = dict(c.args for c in log.call_args_list)[
+                    "/model/bodies/forearm/tendons"
+                ]
+                for a, b in zip(
+                    feeds.to_pylist(),
+                    moved.strips.as_arrow_array().to_pylist(),
+                    strict=True,
+                ):
+                    self.assertGreater(np.linalg.norm(np.subtract(a[2], b[2])), 0.01)
+                    np.testing.assert_allclose(a[3:], b[3:])
             log.reset_mock()
             draw(bus.state, True)
             self.assertEqual(log.call_count, 4)

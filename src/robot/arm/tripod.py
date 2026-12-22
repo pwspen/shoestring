@@ -136,21 +136,21 @@ def wrist(arm: Arm, flex, deviation):
 
 
 def compliance(arm=None):
-    """Drum travel per newton of line force, both moving-idler legs included."""
+    """Drum travel per newton, estimated per line for Split or via both idler legs."""
     if arm and arm.split.enabled:
-        return 1 / arm.split.spring
+        return arm.split.line_compliance  # assumed whole-path compliance
     return 4 / catalog.load().idler_spring.rate
 
 
 def limits(arm):
-    """Tension interval for each of the six lines, spring stops and drive combined."""
+    """Tension interval for each of the six lines, drive and any installed idler stops."""
+    capacity = 2 * arm.motors["sts3215"].continuous / np.array(arm.bank.pitches)
+    if arm.split.enabled:
+        return arm.split.minimum_tension, capacity
     # Two near-parallel legs load the moving idler. Nominal static limits.
     guide = arm.bank.guide
     rate = catalog.load().idler_spring.rate / 2
     preload, travel = guide.preload, guide.travel
-    capacity = 2 * arm.motors["sts3215"].continuous / np.array(arm.bank.pitches)
-    if arm.split.enabled:
-        rate, preload, travel = arm.split.spring, arm.split.preload, arm.split.travel
     return rate * preload, np.minimum(capacity, rate * (preload + travel))
 
 
@@ -186,7 +186,7 @@ def pulls(arm: Arm, flex, deviation, openings, torque=(0.0, 0.0)):
     tension = np.linalg.solve(np.vstack((-jac.T, np.ones(3))), [*torque, total])
     lower, upper = limits(arm)
     if not np.all((tension > lower) & (tension < upper[::2])):
-        raise SpecError("wrist tension outside sensing or continuous torque range")
+        raise SpecError("wrist tension outside operating limits")
     line = np.empty(6)
     line[::2] = route(arm, 0, 0).length - length
     drive = grasp.Drive(arm)
@@ -236,4 +236,6 @@ def assembly(arm: Arm, closed=True, *, attached=True, reference=False):
     else:
         palm.extend(tool.parked(arm))
     hinges[wrist : arm.index["gripper"] + 2] = distal
+    if "bank" in bodies:
+        bodies["bank"] = bodies.pop("bank")
     return bodies, hinges

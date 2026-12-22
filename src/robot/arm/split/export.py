@@ -8,40 +8,53 @@ import trimesh
 
 from robot.arm import bowden, cad, mesh, routing, sheet
 from robot.arm.bank.detail import strand
-from robot.arm.split import bank, check, pulley, shoulder, wrist
+from robot.arm.split import bank, check, passive, pulley, shoulder, wrist
 
 
-def surface(obj, hexcolor):
+def surface(obj, hexcolor, opacity=1):
     data = obj.to_mesh()
     tri = trimesh.Trimesh(
         vertices=data.vert_properties[:, :3], faces=data.tri_verts, process=False
     )
-    tri.visual.face_colors = list(bytes.fromhex(hexcolor.lstrip("#"))) + [255]
+    tri.visual.face_colors = list(bytes.fromhex(hexcolor.lstrip("#"))) + [
+        round(255 * opacity)
+    ]
     return tri
 
 
 def bank_views(arm, forearm, folder):
-    """Crop the installed tube for inspection. Keep the slide at mid stroke."""
-    rear, front = bank.ends(arm)
+    """Crop the installed tube and show one populated seat on the common carrier."""
+    rear, _ = bank.ends(arm)
+    front = arm.split.closed_face[0] + arm.split.closed_face[1] / 2
     margin = 2 * arm.split.collar
     ring, single = trimesh.Scene(), trimesh.Scene()
     for part in forearm:
         if part.name == "tube":
-            obj = mesh._solid(part).trim_by_plane(bank.X, rear - margin)
+            obj = (
+                mesh._solid(part)
+                .translate(-arm.split.height * bank.Z)
+                .trim_by_plane(bank.X, rear - margin)
+            )
             obj = obj.trim_by_plane(-bank.X, -front - margin)
-        elif part.name.startswith("slide"):
+        elif not part.name.startswith("external_"):
             obj = mesh._solid(part)
         else:
             continue
         color = arm.materials[part.material].color
         if "_keeper" in part.name:
             color = "#ed9c30"
-        elif part.name.endswith("_guide"):
+        elif part.name.endswith("_sensor_space"):
             color = "#38bace"
-        ring.add_geometry(surface(obj, color), node_name=part.name)
-        if part.name.startswith("slide1_"):
-            single.add_geometry(surface(obj, color), node_name=part.name)
-    for scene, name in ((ring, "bank"), (single, "carriage")):
+        ring.add_geometry(surface(obj, color, part.opacity), node_name=part.name)
+        if part.name.startswith(("bank1_", "bank_carrier")):
+            single.add_geometry(surface(obj, color, part.opacity), node_name=part.name)
+    for i, path in zip(bank.FEED_ORDER, wrist.leads(arm), strict=True):
+        cord = strand(path[:3], arm.tendon.line / 2)
+        for scene in [ring, single] if i == 0 else [ring]:
+            scene.add_geometry(
+                surface(cord, arm.materials["tendon"].color), node_name=f"feed{i + 1}"
+            )
+    for scene, name in ((ring, "bank"), (single, "station")):
         scene.apply_transform(
             trimesh.transformations.rotation_matrix(-np.pi / 2, bank.X)
         )
@@ -72,17 +85,32 @@ def write(arm, folder: Path):
         sheet.dxf(shoulder.drill_drawing(arm))
     )
     frame_view(arm, bodies["turret"], folder)
-    bank_views(arm, bodies["forearm"], folder)
+    bank_views(
+        arm,
+        bodies["bank"]
+        + list(passive.fixed(arm))
+        + [p for p in bodies["elbow_hub"] if p.name == "tube"],
+        folder,
+    )
     # Portable in-app script without machine paths or material library writes.
     preview = cad._components(arm, bodies, hinges, cad.BASE, [], appearances=True)
     (folder / "assembly.json").write_text(
         json.dumps({"commands": preview["commands"]}) + "\n"
     )
     print("Portable assembly target", preview["expect"])
+    # A smaller editable inspection document for memory-limited desktops.
+    root = "elbow_hub"
+    local = {k: bodies[k] for k in (root, "bank", "forearm", "carrier", "hand")}
+    axes = [h for h in hinges if h.parent in local and h.child in local]
+    module = cad._components(arm, local, axes, root, [], appearances=True)
+    (folder / "forearm.json").write_text(
+        json.dumps({"commands": module["commands"]}) + "\n"
+    )
+    print("Forearm assembly target", module["expect"])
     ledger = [
         "# Split arm · HOLD",
         "",
-        "One row per installed CAD body. Screw groups, sensors and bought assemblies can be mass envelopes. No order quantities.",
+        "One row per installed CAD body. Screw groups, sensors and bought assemblies can be mass envelopes. Sensor spaces are provisional mass envelopes. Carrier includes wiring and retention. No order quantities.",
         "",
         "| Link | Part | Material | g |",
         "|---|---|---|---:|",
@@ -109,7 +137,9 @@ def write(arm, folder: Path):
             )
             if part.name.startswith("external_"):
                 continue
-            body = surface(mesh._solid(part), arm.materials[part.material].color)
+            body = surface(
+                mesh._solid(part), arm.materials[part.material].color, part.opacity
+            )
             if part.printed:
                 prints[name] = body
             assembly.add_geometry(
@@ -117,6 +147,23 @@ def write(arm, folder: Path):
             )
     for name, body in prints.items():
         body.copy().apply_scale(1000).export(folder / "prints" / f"HOLD_{name}.stl")
+    # Remove superseded files from the previous moving carrier.
+    for key in (
+        "strike_collar",
+        "wrist_collar",
+        *(name.split(".", 1)[1] for name in prints if name.startswith("bank.bank")),
+    ):
+        (folder / "prints" / f"HOLD_forearm.{key}.stl").unlink(missing_ok=True)
+        (folder / "prints" / f"HOLD_elbow_hub.{key}.stl").unlink(missing_ok=True)
+    (folder / "prints" / "HOLD_elbow_hub.closed_strike.stl").unlink(missing_ok=True)
+    # Retire only the old slide drawings generated by this exporter.
+    (folder / "carriage.glb").unlink(missing_ok=True)
+    for label in (
+        "_rear_bulkhead",
+        "_front_bulkhead",
+        *(f"{i}_{part}" for i in range(1, 7) for part in ("carriage", "winder")),
+    ):
+        (folder / "prints" / f"HOLD_forearm.slide{label}.stl").unlink(missing_ok=True)
     (folder / "bom.md").write_text("\n".join(ledger) + "\n")
     for name, lift, fold, pitch in (
         ("extended", 0, 0, 0),
@@ -145,7 +192,11 @@ def write(arm, folder: Path):
                 matrix=trimesh.transformations.translation_matrix(delta),
             )
         loops = bowden.loop(arm, p, 0, jointed=True).paths()
-        paths = [*wrist.feeds(arm), *routing.wrist_lines(arm, p, 0), *loops]
+        paths = [
+            *(p - arm.links["forearm"].length * bank.X for p in wrist.leads(arm)),
+            *routing.wrist_lines(arm, p, 0),
+            *loops,
+        ]
         for i, path in enumerate(paths):
             cord = i < len(paths) - len(loops)
             radius = (arm.tendon.line if cord else arm.tripod.housing_od) / 2

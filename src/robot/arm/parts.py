@@ -61,7 +61,7 @@ def solids(arm: Arm, link: Link, *, mounted: bool = False) -> list[Solid | BankP
     if name == "jaw":
         return [claw.finger(arm)]
     out: list[Solid | BankPart] = []
-    if link.tube:
+    if link.tube and not (arm.split.enabled and name == "forearm"):
         start, end = link.hubs
         reach = {"socket": g.socket}
         if start.kind == "shoulder":
@@ -437,6 +437,21 @@ def assembly(
             hinges[0], at=(0, 0, arm.frame.pan_rise + mount.plate.thickness)
         )
         bodies["turret"].extend(hubs.balance_solids(arm, mount))
+    if arm.split.enabled:
+        from robot.arm.split import bank
+
+        bodies["bank"] = list(bank.components(arm))
+        travel = arm.split.bank_travel
+        hinges.append(
+            Hinge(
+                "bank_roll",
+                "elbow_hub",
+                "bank",
+                (1, 0, 0),
+                (0, 0, arm.split.height),
+                range=(-travel, travel),
+            )
+        )
     return bodies, hinges
 
 

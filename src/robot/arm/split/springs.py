@@ -90,7 +90,12 @@ def fit(arm: Arm, group: Group, slide: balance.Slide | None = None, kg=None) -> 
     run, arm_length = lever(s, q)
     stiff = k.count * (stock.rate + stock.rate_tolerance)
     short = stock.free - stock.free_tolerance
-    longest = min(stock.max_length, short + (k.max_load - k.initial) / stiff)
+    longest = min(
+        stock.max_length,
+        short
+        + (k.max_load - k.initial - k.count * arm.split.counterweight.load_reserve)
+        / stiff,
+    )
     step = 0.0001
     lo = run.max() - longest
     hi = run.min() - stock.free - stock.free_tolerance

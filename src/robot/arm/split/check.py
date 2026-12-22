@@ -3,6 +3,7 @@
 import math
 from itertools import combinations
 
+import manifold3d as mf
 import numpy as np
 from scipy.spatial.transform import Rotation
 
@@ -22,12 +23,13 @@ from robot.arm import (
     wide_wrist,
 )
 from robot.arm.bank.detail import strand
-from robot.arm.split import bank, layout, pulley, shoulder, takeoff, wrist
+from robot.arm.split import bank, layout, pulley, shaft, shoulder, takeoff, wrist
 
 
-def frames(arm, hinges, lift=0, fold=0, pitch=0, side=0, roll=0):
+def frames(arm, hinges, lift=0, fold=0, pitch=0, side=0, roll=0, bank_angle=0):
     """SI closed pinch, degrees at the arm axes."""
     values = dict(zip(grasp.AXES, grasp.Drive(arm).pose(0, 0, 0), strict=True))
+    values["bank_roll"] = math.radians(bank_angle)
     values.update(
         zip(
             (
@@ -71,7 +73,6 @@ def measures(arm, lift=18, fold=18, pitch=0):
     bodies, hinges = tripod.assembly(arm)
     pose = frames(arm, hinges, lift, fold, pitch)
     distal = False
-    roll = False
     total = np.zeros(3)
     moment = np.zeros((3, 3))
     inertia = np.zeros(3)
@@ -79,7 +80,7 @@ def measures(arm, lift=18, fold=18, pitch=0):
     axes = np.array([[0, -1, 0], [0, 1, 0], pose["forearm"][1].apply(bank.X)])
     for h in hinges[1:]:
         distal |= h.child == "elbow_hub"
-        roll |= h.child == "forearm"
+        roll = distal and h.child not in ("elbow_hub", "bank")
         n = 1 + int(distal) + int(roll)
         m, c, t = parts.mass_properties(bodies[h.child])
         at, r = pose[h.child]
@@ -216,11 +217,30 @@ def routes(arm, steps=20):
     floor, capacity_n = tripod.limits(arm)
     max_wrap = np.zeros(len(grasp.PORTS))
     samples = []
+    spans = shaft.Spans(arm)
+    joint = arm.joints[arm.index["forearm_roll"]]
+    rolls = np.radians(np.linspace(*joint.range, 77))
+    payout, arms = np.stack([spans.at(q) for q in rolls]).transpose(1, 0, 2)
+    reactions = []
     for p, d in wide_wrist.poses(w, steps):
         path = tripod.route(arm, p, d)
         _, capacity, bias = wide_wrist.capacity(arm, path)
         loop = bowden.loop(arm, p, d, jointed=True)
         max_wrap = np.maximum(max_wrap, loop.wrap)
+        # Free hand against its springs. Use the high-tension side of each guide.
+        wrist_load = arms[:, :3] @ (bias * wide_wrist.friction(arm, path))
+        reactions.append(
+            [
+                max(
+                    abs(
+                        wrist_load
+                        + arms[:, 3:]
+                        @ (drive.bias(travel) * np.exp(t.friction * loop.wrap))
+                    )
+                )
+                for travel in (drive.pinch, drive.stroke)
+            ]
+        )
         samples.append(
             [
                 capacity,
@@ -239,22 +259,40 @@ def routes(arm, steps=20):
     release = drive.bias(np.zeros(3)) / friction
     pinch = drive.bias(drive.pinch) * friction
     fist = drive.bias(drive.stroke) * friction
+    rated_roll, peak = parts.torque_limits(arm, joint)
+    grip, fist_roll = np.max(reactions, axis=0)
+    excursion = np.ptp(payout, axis=0)
     return {
+        "Shaft twist at limit (deg)": math.degrees(peak / shaft.stiffness(arm)),
+        "Max extra payout (mm)": payout.max() * 1000,
+        "Roll reaction at 10 N per line (Nm)": max(abs(arms.sum(axis=1))) * 10,
+        "Worst free pinch roll reaction (Nm)": grip,
+        "Rated roll left before gravity at free pinch (Nm)": rated_roll - grip,
+        "Worst free fist roll reaction (Nm)": fist_roll,
         "Wrist poses": len(r),
-        "Finger release above sensing floor (N)": min(release) - floor,
+        "Finger release above target tension floor (N)": min(release) - floor,
         "Pinch continuous margin, free hand (N)": min(rated - pinch),
         "Full fist continuous margin, free hand (N)": min(rated - fist),
         "Full fist pair tension (N)": fist[grasp.PORTS.index("pair")],
-        "Finger travel remaining including carriage and seating (mm)": 1000
-        * (arm.bank.pull - max(drive.stroke) - arm.split.travel - arm.fingers.seat),
+        "Finger travel remaining including sensor reserve and seating (mm)": 1000
+        * (
+            arm.bank.pull
+            - max(drive.stroke + excursion[3:])
+            - arm.split.takeup_reserve
+            - arm.fingers.seat
+        ),
         "Minimum torque disk (Nm)": min(r[:, 0]),
         "Minimum wheel travel margin (mm)": 1000 * min(r[:, 1]),
         "Minimum housing bend (mm)": 1000 * min(r[:, 2]),
         "Lowest bias (N)": min(r[:, 3]),
         "Highest bias (N)": max(r[:, 4]),
         "Worst wrist bend (deg)": math.degrees(max(r[:, 5])),
-        "Travel left including carriage (mm)": 1000
-        * (arm.bank.pull - max(np.ptp(r[:, 6:], axis=0)) - arm.split.travel),
+        "Travel left including sensor reserve (mm)": 1000
+        * (
+            arm.bank.pull
+            - max(np.ptp(r[:, 6:], axis=0) + excursion[:3])
+            - arm.split.takeup_reserve
+        ),
     }
 
 
@@ -405,6 +443,44 @@ def shoulder_gaps(arm, bodies, hinges, upper_mesh, turret_pose, turret):
     return gaps, coils
 
 
+def swept_bank(envelope):
+    """Circumscribed cylinders cover every clocking except the tapered strike.
+    Its outer surface is already a surface of revolution.
+    """
+
+    def sections():
+        # The keeper towers start well forward of the narrow rear bearing cup.
+        for name, obj in envelope:
+            if name == "bank_carrier":
+                lo, _, _, hi, _, _ = obj.bounding_box()
+                for x in np.linspace(lo, hi, 41)[1:9]:
+                    obj, rear = obj.split_by_plane(bank.X, x)
+                    yield name, rear
+            yield name, obj
+
+    bounds = set()
+    for name, obj in sections():
+        if name == "closed_strike":
+            yield name, obj
+            continue
+        lo, _, _, hi, _, _ = obj.bounding_box()
+        vertices = obj.to_mesh().vert_properties
+        radius = np.linalg.norm(vertices[:, 1:3], axis=1).max()
+        # Group matching stations, rounding outwards to microns.
+        key = (math.floor(lo * 1e6), math.ceil(hi * 1e6), math.ceil(radius * 1e6))
+        if key in bounds:
+            continue
+        bounds.add(key)
+        left, right, r = np.array(key) * 1e-6
+        r /= math.cos(math.pi / 96)
+        yield (
+            name,
+            mf.Manifold.cylinder(right - left, r, r, 96)
+            .rotate((0, 90, 0))
+            .translate((left, 0, 0)),
+        )
+
+
 def clearance(arm):
     s = arm.split
     bodies, hinges = tripod.assembly(arm)
@@ -414,16 +490,28 @@ def clearance(arm):
     turret = transform(solids["turret"], neutral["turret"]) + shapes(
         hubs.stationary(arm)
     )
-    fore = solids["forearm"]
-    slides = [p for p in fore if p[0].startswith("slide")]
-    fork = solids["elbow_hub"]
-    distal = [h.child for h in hinges[4:]]
+
+    # Separate the fixed tube subassembly for local clearance tests.
+    def on_tube(name):
+        return name == "tube"
+
+    fork = [p for p in solids["elbow_hub"] if not on_tube(p[0])]
+    static = [
+        (k, m.translate(-s.height * bank.Z))
+        for k, m in solids["elbow_hub"]
+        if on_tube(k)
+    ]
+    # The wrist is indexed near closure. The bank can rotate independently.
+    envelope = solids["bank"]
+    swept = list(swept_bank(envelope))
+    fore = solids["forearm"] + static + envelope
+    distal = [h.child for h in hinges[4:] if h.child != "bank"]
     gaps = {}
 
     def update(name, result):
         gaps[name] = min(gaps.get(name, result), result)
 
-    plates = [p for p in slides if p[0].endswith("_bulkhead")]
+    carrier = [p for p in envelope if p[0] == "bank_carrier"]
     tube = [p for p in fore if p[0] == "tube"]
     reference = [p for p in fixed if p[0].startswith("reference_")]
     carriers = [
@@ -435,27 +523,25 @@ def clearance(arm):
         arm, bodies, hinges, solids["upper_arm"], neutral["turret"], turret
     )
     gaps.update(shoulder_clearances)
-    # Combining both limits tests mixed strokes as well as equal strokes.
-    stations = []
-    for i in range(arm.bank.count):
-        station = []
-        for travel in (0, s.travel):
-            group = shapes(bank.station(arm, i, travel))
-            station.extend(group)
-            carriage = [p for p in group if p[0].endswith("_carriage")]
-            update("Shoe to tube", gap(carriage, tube))
-            update(
-                "Carriage to square rail",
-                gap(carriage, [p for p in group if p[0].endswith("_guide")]),
-            )
-            update(
-                "Case to plates and reader mounts",
-                gap([p for p in group if p[0].endswith("_STS3215")], plates),
-            )
-        stations.append(station)
+    stations = [
+        [p for p in envelope if p[0].startswith(f"bank{i + 1}_")]
+        for i in range(arm.bank.count)
+    ]
+    for group in stations:
+        update(
+            "Case to fixed cradle",
+            gap([p for p in group if p[0].endswith("_STS3215")], carrier),
+        )
+        update(
+            "Winder to carrier",
+            gap([p for p in group if p[0].endswith("_winder")], carrier),
+        )
+        update(
+            "Sensor space to tube",
+            gap([p for p in group if p[0].endswith("_sensor_space")], tube),
+        )
     for first, second in combinations(stations, 2):
-        update("Adjacent slides", gap(first, second))
-    envelope = slides + [p for group in stations for p in group]
+        update("Adjacent fixed stations including sensor space", gap(first, second))
     update(
         "Bank to both loops over fold, full-roll bound",
         (bank_cord_gap(arm, envelope), "bank", "straight cords"),
@@ -468,14 +554,54 @@ def clearance(arm):
         for p in fore
         if p[0].startswith(("socket_flange", "socket_cage", "socket_lid"))
     ]
+    mounted = transform(swept, (s.height * bank.Z, Rotation.identity()))
+    update(
+        "Sensor space to bearing cup",
+        gap(
+            [p for p in envelope if p[0].endswith("_sensor_space")],
+            [p for p in envelope if p[0] == "carrier_extension"],
+        ),
+    )
+    update(
+        "Bank to fork",
+        gap(mounted, [p for p in fork if p[0].startswith(("fork_", "open_"))]),
+    )
+    update("Bank to elbow drum", gap(mounted, drum, 0.010))
     for roll in np.linspace(*arm.joints[3].range, 39):
         frame = (s.height * bank.Z, Rotation.from_euler("x", roll, degrees=True))
-        rotating = transform(envelope, frame)
-        update("Bank to fork over roll", gap(rotating, fork))
-        update("Bank to elbow drum over roll", gap(rotating, drum, 0.010))
         update(
             "Roll spring pack to fork and pinion", gap(transform(drive, frame), fork)
         )
+    winch = [
+        (k, m.translate(bank.Z * arm.compact.travel))
+        for k, m in fork
+        if k == "fork_roll_winch"
+    ]
+    update(
+        "Spring flange to winch at tight slot end",
+        gap(
+            transform(
+                [p for p in drive if p[0] == "socket_flange"],
+                (s.height * bank.Z, Rotation.identity()),
+            ),
+            winch,
+        ),
+    )
+    update(
+        "Wrist nose to fixed tube",
+        gap([p for p in fore if p[0].startswith("nose_")], tube),
+    )
+    update(
+        "Axial wrist nose to outer bearing seat",
+        gap(
+            [(k, m.translate(s.height * bank.Z)) for k, m in fore if k == "nose_hub"],
+            [p for p in fork if p[0] == "outer_seat"],
+        ),
+    )
+    update(
+        "Thrust collar to fixed tube",
+        gap([p for p in fore if p[0] == "socket_thrust"], tube),
+    )
     upper_clear = [
         item for item in fixed if not item[0].startswith(("open_", "closed_"))
     ]
@@ -502,7 +628,9 @@ def clearance(arm):
     for angle in np.unique(np.r_[s.range, angles, s.command]):
         _, guide = layout.guide(arm, s.lift, angle)
         pose = frames(arm, hinges, s.lift, angle, s.pitch * guide)
-        moving = transform(fore, pose["forearm"])
+        moving = transform(solids["forearm"] + static, pose["forearm"]) + transform(
+            swept, pose["bank"]
+        )
         hand = [p for k in distal for p in transform(solids[k], pose[k])]
         if s.command[0] <= angle <= s.command[1]:
             assembly = moving + transform(fork, pose["elbow_hub"])
@@ -564,7 +692,12 @@ def clearance(arm):
             hand = [p for k in distal for p in transform(solids[k], pose[k])]
             update(
                 "Guided hand and forearm to turret over the lift band",
-                gap(hand + transform(fore, pose["forearm"]), turret + coils),
+                gap(
+                    hand
+                    + transform(solids["forearm"] + static, pose["forearm"])
+                    + transform(swept, pose["bank"]),
+                    turret + coils,
+                ),
             )
             for k, m in hand:
                 lowest = min(lowest, (m.bounding_box()[2], k, f"{lift:g}° lift"))
@@ -619,19 +752,15 @@ def clearance(arm):
                     [item for item in obstacles if item[0] not in ignore],
                 ),
             )
-    leads = shapes(list(wrist.cords(arm)))
+    leads = shapes([part for _, part in wrist.cords(arm)])
     stop = [p for p in fore if p[0] in ("strike_collar", "closed_strike")]
     update("Neutral tendon to closed stop", gap(leads, stop))
     update(
         "Closed stop to wrist", gap(stop, [p for p in fore if p[0].startswith("wrist")])
     )
-    update("Neutral tendon to end plates", gap(leads, plates, 0.010))
+    update("Neutral tendon to carrier", gap(leads, carrier, 0.010))
     for name, m in leads:
-        if name.endswith("_0") and name not in (
-            "external_0_0",
-            "external_1_0",
-            "external_2_0",
-        ):
+        if name.endswith("_2") and int(name.split("_")[1]) >= 3:
             update(
                 "Exposed leads to tube and cap",
                 gap(
@@ -640,7 +769,7 @@ def clearance(arm):
                         item
                         for item in fore
                         if not item[0].startswith(
-                            ("slide", "wrist_flare", "ferrule_seat")
+                            ("bank", "wrist_flare", "ferrule_seat")
                         )
                     ],
                 ),
@@ -649,22 +778,45 @@ def clearance(arm):
         "Neutral tendon to roll fork",
         gap(transform(leads, (s.height * bank.Z, Rotation.identity())), fork),
     )
+    gaps.update(roll_gaps(arm, static + envelope, solids["forearm"]))
     return gaps
 
 
+def roll_gaps(arm, static, rotor, count=77):
+    """Test wrist eyes relative to carrier exits in the rotating bank frame."""
+    results = {}
+
+    def update(key, value):
+        results[key] = min(results.get(key, value), value)
+
+    paths = list(wrist.leads(arm))
+    tip = [p for p in rotor if p[0].startswith(("wrist", "ferrule", "nose"))]
+    tube = [p for p in static if p[0] == "tube"]
+    strike = [p for p in static if p[0] in ("closed_strike", "carrier_extension")]
+    for roll in np.linspace(*arm.joints[arm.index["forearm_roll"]].range, count):
+        r = Rotation.from_euler("x", roll, degrees=True)
+        moving = transform(tip, (np.zeros(3), r))
+        lines = []
+        for i, path in enumerate(paths):
+            segment = np.stack((path[2], r.apply(path[3])))
+            line = (str(bank.FEED_ORDER[i] + 1), strand(segment, arm.tendon.line / 2))
+            ignore = (f"wrist_flare{i}", f"ferrule_seat{i - 3}")
+            update(
+                "Rolling spans to wrist outside eyes",
+                gap([line], [p for p in moving if p[0] not in ignore]),
+            )
+            if lines:
+                update("Rolling span to span", gap([line], lines))
+            lines.append(line)
+        update("Rolling spans to tube", gap(lines, tube))
+        update("Rolling spans to closed stop", gap(lines, strike))
+    return results
+
+
 def packing(arm):
-    """Case bounds, excluding ears and plugs, and axial force sensitivity."""
+    """Case bounds excluding ears and plugs, plus provisional sensor mass."""
     s = arm.split
     length, width, depth = catalog.load().motors["sts3215"].body
-    # The axial force couple is reacted at the ends of the square guide.
-    # A shorter effective bearing span will raise both reactions and drag.
-    back, end = bank.ends(arm)
-    span = end - back - s.travel
-    _, limits = tripod.limits(arm)
-    reaction = max(
-        force * math.hypot(bank.drum_height(arm) - s.spring_radius, pitch / 2) / span
-        for force, pitch in zip(limits, arm.bank.pitches, strict=True)
-    )
     return {
         "Minimum case inner radius, radial shaft (mm)": 1000
         * layout.case_limit(arm, width),
@@ -674,41 +826,46 @@ def packing(arm):
         * layout.case_limit(arm, length),
         "Servo centre radius (mm)": 1000 * (s.case_inner + depth / 2),
         "Case to tube (mm)": 1000 * (s.case_inner - arm.tube.outer / 2),
-        "Peak guide reaction per end, axial load only (N)": reaction,
-        "Two-end drag estimate at assumed friction (N)": 2
-        * arm.bank.guide.friction
-        * reaction,
+        "Sensor reserve per line (g)": 1000 * s.sensor_mass,
     }
 
 
 def tracking(arm):
-    """Check entry angle, single-layer width and all moving carriage limits."""
-    feeds = wrist.feeds(arm)
+    """Check entry angle, single-layer width and fixed guide locations."""
     s = arm.split
     angle = 0
-    width = math.inf
-    for i, line in zip((0, 2, 4, 1, 5, 3), feeds, strict=True):
-        turns = (arm.bank.pull + s.travel) / (math.pi * arm.bank.pitches[i])
+    width = clearance = math.inf
+    _, across, height = s.sensor_box
+    y, z = s.sensor_centre
+    for (i, exit_point), line in zip(
+        wrist.sensor_entries(arm), wrist.feeds(arm), strict=True
+    ):
+        n, t = bank.axes(arm, i)
+        turns = arm.bank.pull / (math.pi * arm.bank.pitches[i])
         walk = turns * arm.capstan.pitch
         width = min(width, s.winder_width - 2 * s.lip - arm.tendon.line - walk)
-        span = line[1] - line[0]
-        angle = max(
-            angle,
-            math.degrees(
-                math.atan2(np.linalg.norm(span[1:]) + walk / 2, span[0] - s.travel / 2)
-            ),
+        # The outlet stays fixed while the tangent walks along the spindle.
+        # Both ends of each limiting chord bound the intermediate paths.
+        for sign in (-1, 1):
+            start = line[0] + arm.links["forearm"].length * bank.X + sign * walk / 2 * n
+            span = exit_point - start
+            angle = max(
+                angle, math.degrees(math.atan2(np.linalg.norm(span[1:]), span[0]))
+            )
+        clearance = min(
+            clearance,
+            across / 2 - abs(exit_point @ t - y),
+            height / 2 - abs(exit_point @ n - z),
+            height / 2 - abs(s.exit_land - z),
         )
     return {
         "Max drum departure from axial incl walk (deg)": angle,
-        "Peak axial sensing loss from departure alone (%)": 100
-        * (1 - math.cos(math.radians(angle))),
         "Turns to use full specified pull on smallest winder": arm.bank.pull
         / (math.pi * min(arm.bank.pitches)),
         "Single layer winder width remaining (mm)": width * 1000,
-        "Carriage lower stop (N)": s.preload * s.spring,
-        "Carriage upper stop (N)": (s.travel + s.preload) * s.spring,
-        "Carriage stroke at rated wrist force (mm)": 1000
-        * (tripod.limits(arm)[1][0] / s.spring - s.preload),
+        "Line to sensor envelope edge incl walk (mm)": (clearance - arm.tendon.line / 2)
+        * 1000,
+        "Reserved line take-up (mm)": 1000 * s.takeup_reserve,
     }
 
 
@@ -755,10 +912,9 @@ def cable_gaps(arm, steps=20):
 
 
 def bank_cord_gap(arm, envelope):
-    """Fold sweep against full-roll cylinders enclosing the carriage strokes.
+    """Bound every clock angle with a cylinder per component, including sensor space.
 
-    A cylinder per component bounds every clock angle. Include both stroke
-    endpoints and every intermediate axial translation. Debit half a sample
+    Debit half a sample
     step for distance along each straight cord. Fold is sampled in degrees.
     """
     s = arm.split
@@ -772,7 +928,6 @@ def bank_cord_gap(arm, envelope):
         cords.append(((0, y, z), (length, y, z)))
         for fraction in (0, 1):
             cords.append(capstan.strand(arm, route, sign, fraction))
-    # Group endpoints of the same part before taking axial bounds.
     bounds = {}
     for name, obj in envelope:
         vertices = obj.to_mesh().vert_properties[:, :3]

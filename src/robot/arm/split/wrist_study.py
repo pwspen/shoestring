@@ -175,7 +175,7 @@ class Screen:
             reason = "anchor"
         elif score < t.test_torque:
             reason = "disk"
-        elif stroke + s.travel > arm.bank.pull:
+        elif stroke + s.takeup_reserve > arm.bank.pull:
             reason = "travel"
         elif max(max(path.turn) for path in paths) > math.radians(arm.wide_wrist.flare):
             reason = "flare"

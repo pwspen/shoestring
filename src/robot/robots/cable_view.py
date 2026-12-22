@@ -2,6 +2,7 @@
 
 import numpy as np
 import rerun as rr
+from scipy.spatial.transform import Rotation
 
 from robot.arm import bowden, routing
 from robot.arm.spec import Arm
@@ -19,11 +20,17 @@ class CableView:
         origin = np.array([arm.links["forearm"].length, 0, 0])
         radius = arm.tendon.line / 2
         lime = tuple(bytes.fromhex(arm.materials["tendon"].color.lstrip("#")))
+        self.bank = dof.get("bank_roll")
+        self.roll = dof["forearm_roll"] if arm.split.enabled else None
         if arm.split.enabled:
             from robot.arm.split.wrist import feeds as external
+            from robot.arm.split.wrist import leads
 
             fan = external(arm)
-            feeds = [path + origin for path in fan]
+            feeds = list(leads(arm))
+            self.spans = feeds
+            self.color = lime
+            self.radius = radius
         else:
             fan = routing.fan(arm)
             feeds = [
@@ -60,13 +67,31 @@ class CableView:
 
     def draw(self, state, refresh: bool) -> None:
         if refresh:
-            rr.log("/model/bodies/forearm/tendons", self.feeds, static=True)
+            if self.roll is None:
+                rr.log("/model/bodies/forearm/tendons", self.feeds, static=True)
             rr.log("/model/bodies/hand/tendons", self.tails, static=True)
             rr.log(WRIST, self.style, static=True)
         q = state.joint_q.numpy()
         angles = float(q[self.flex]), float(q[self.deviation])
-        if not refresh and angles == self.previous:
+        roll = (
+            0
+            if self.roll is None
+            else float(q[self.roll]) - (0 if self.bank is None else float(q[self.bank]))
+        )
+        if not refresh and (*angles, roll) == self.previous:
             return
-        self.previous = angles
+        if self.roll is not None and (
+            refresh or self.previous is None or self.previous[-1] != roll
+        ):
+            undo = Rotation.from_rotvec([-roll, 0, 0])
+            lines = [np.vstack((undo.apply(path[:3]), path[3:])) for path in self.spans]
+            rr.log(
+                "/model/bodies/forearm/tendons",
+                rr.LineStrips3D(lines, colors=[self.color], radii=self.radius),
+            )
+        if not refresh and self.previous is not None and self.previous[:2] == angles:
+            self.previous = (*angles, roll)
+            return
+        self.previous = (*angles, roll)
         points = self.fixed + self.moving @ bowden.rotation(*angles).T
         rr.log(WRIST, rr.LineStrips3D.from_fields(strips=points.astype(np.float32)))

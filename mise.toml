@@ -132,6 +132,10 @@ run = "uv run --frozen python -m robot.arm.split.springs"
 description = "Compare sliding and swivelling external wrist pulleys"
 run = "uv run --frozen python -m robot.arm.split.wrist_study"
 
+[tasks.split-bank]
+description = "Compare locked and free winder banks in Newton"
+run = "uv run --frozen python -m robot.robots.bank_study"
+
 [tasks.split-sim]
 description = "Simulate the split arm with the guided folding sweep"
 env.ROBOT_SPLIT = "1"

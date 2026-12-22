@@ -808,6 +808,7 @@ class Capstan:
 
 @dataclass(frozen=True)
 class Counterweight:
+    load_reserve: float
     preload: float
     channel: float
     lane: float
@@ -850,6 +851,16 @@ class ShoulderBox:
 
 @dataclass(frozen=True)
 class Split:
+    shaft: tuple[float, float]
+    shear_modulus: float
+    bearing: str
+    bearing_pitch: float
+    exit_land: float
+    web_relief: tuple[float, float]
+    slot_travel: float
+    drive_setback: float
+    nose_depth: float
+    head_space: float
     journal_layers: int
     return_layers: int
     bank_shift: float
@@ -885,23 +896,37 @@ class Split:
     case_inner: float
     winder_gap: float
     winder_width: float
-    travel: float
-    spring: float
-    preload: float
-    spring_size: Vec
-    spring_mass: float
-    rail: float
-    rail_radius: float
-    rail_offset: float
+    flange_offsets: tuple[float, float]
+    mount_radius: float
+    sensor_box: Vec
+    sensor_centre: tuple[float, float]
+    sensor_bolts: tuple[float, float]
+    sensor_mass: float
+    line_compliance: float
+    minimum_tension: float
+    takeup_reserve: float
     bearing_shift: float
-    rail_seat: float
-    cross_pin: float
-    pin_span: float
-    shoe_width: float
-    plate_relief: Vec
+    race: str
+    sleeve_gap: float
+    race_land: float
+    spoke_width: float
+    encoder_ring: Vec
+    encoder_mass: float
+    reader_mass: float
+    read_gap: float
+    reader_size: Vec
+    oil_gap: float
+    oil_band: tuple[float, float]
+    oil_viscosity: float
+    bank_drag: float
+    bank_friction: float
+    friction_speed: float
+    wire_rate: float
+    bank_delay: float
+    bank_travel: float
+    foot_width: float
     keeper_od: float
     keepers: tuple[float, float]
-    spring_radius: float
     wall: float
     collar: float
     allowance: float

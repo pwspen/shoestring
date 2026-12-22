@@ -61,6 +61,7 @@ def build(
     extra: Callable[[newton.ModelBuilder], None] | None = None,
     *,
     attached: bool = True,
+    lock_bank: bool = False,
 ) -> newton.Model:
     """The arm at its range centres, with `payload` kg at the fingertips;
     `extra` adds to the builder last, e.g. the sim's playground."""
@@ -68,6 +69,14 @@ def build(
     if payload and not attached:
         raise ValueError("tip payload needs the hand")
     bodies, hinges = tripod.assembly(arm, closed, attached=attached)
+    if lock_bank:
+        from robot.arm.split import shaft
+
+        bodies["elbow_hub"] = [
+            *bodies["elbow_hub"],
+            *(shaft.offset(p, arm.split.height) for p in bodies.pop("bank")),
+        ]
+        hinges = [h for h in hinges if h.name != "bank_roll"]
     builder = newton.ModelBuilder(up_axis=newton.Axis.Z)
     if closed:
         newton.solvers.SolverKamino.register_custom_attributes(builder)
@@ -150,14 +159,15 @@ def build(
         if not closed and hinge.name in (
             "wrist_flex",
             "wrist_deviation",
+            "bank_roll",
             *grasp.AXES,
         ):
             limits.update(limit_ke=500.0, limit_kd=0.8)
         dof = newton.ModelBuilder.JointDofConfig(
             axis=hinge.axis,
             # A driven hinge carries its motor's rotor; 1e-3 keeps the rest stable.
-            armature=max(hinge.armature, 1e-3),
-            damping=0 if hinge.name in grasp.AXES else 0.05,
+            armature=0 if hinge.name == "bank_roll" else max(hinge.armature, 1e-3),
+            damping=0 if hinge.name in (*grasp.AXES, "bank_roll") else 0.05,
             actuator_mode=mode,
             effort_limit=math.inf,
             **limits,

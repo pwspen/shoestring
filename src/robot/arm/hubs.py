@@ -719,6 +719,7 @@ def _split_fork_outline(arm, L, pivot_holes, floor):
     """Straight wrist edge at x=0, with tangent returns around the pivot."""
     edge = arm.arm.edge
     rear, front = L.core_x
+    tab = min(arm.compact.bolts)
     top = arm.split.height + arm.arm.roll_tie
     bottom = floor - arm.compact.pad / 2 - arm.compact.travel - edge
     # Keep the entire bolt circle on the driven side. The short vertical
@@ -737,8 +738,11 @@ def _split_fork_outline(arm, L, pivot_holes, floor):
         ((front, top + edge), None),
         ((rear, top + edge), (rear, top)),
         ((rear - edge, top), None),
-        ((rear - edge, bottom + edge), (rear, bottom + edge)),
-        ((rear, bottom), None),
+        ((rear - edge, bottom + 3 * edge), None),
+        ((tab, bottom + 3 * edge), (tab, bottom + 2 * edge)),
+        ((tab - edge, bottom + 2 * edge), None),
+        ((tab - edge, bottom + edge), (tab, bottom + edge)),
+        ((tab, bottom), None),
         ((-radius - edge, bottom), (-radius - edge, bottom - edge)),
         ((-radius, bottom - edge), None),
         ((-radius, 0.0), origin),
@@ -798,6 +802,12 @@ def fork_sheet(arm: Arm, L: Layout, *, tapped: bool = False) -> Sheet:
             raise SpecError("split fork requires the compact roll drive and elbow drum")
         points, centres = _split_fork_outline(arm, L, holes, mount.floor)
         outline = (points, 0.0)
+        mid = sum(L.axle_x) / 2
+        lower, upper = arm.split.web_relief
+        holes += (
+            Hole((mid, arm.split.height - g.roll_tie - 2 * g.edge), lower),
+            Hole((mid, arm.split.height), upper),
+        )
     else:
         outline = wrap(holes + bolts, g.edge, lands=lands)
     holes += bolts
@@ -1245,6 +1255,8 @@ def _roll_mount(arm: Arm, L: Layout, rear: bool) -> Sheet:
                 race.outer - arm.compact.pilot,
             ),
         )
+    if arm.split.enabled:
+        holes = (Hole((0, 0), arm.tube.outer),)
     if supports_servo:
         length, width, _ = c.motors["sts3215"].body
         base = roll_belt(arm).centres - c.roll.servo_offset
@@ -1279,7 +1291,9 @@ def _roll_mount(arm: Arm, L: Layout, rear: bool) -> Sheet:
             (-w, -a),
         ),
         holes=holes,
-        note=f"HOLD match finish Ø{race.outer * 1000:g} H7, check lands and bond"
+        note="HOLD bonded fixed tube saddle, check fit and peel"
+        if arm.split.enabled
+        else f"HOLD match finish Ø{race.outer * 1000:g} H7, check lands and bond"
         if arm.inner_drive
         else "HOLD through-cuts only, verify bearing fit and retention"
         if arm.hollow
@@ -1548,6 +1562,8 @@ def _roll_fixed(arm: Arm, L: Layout, solids: list[Solid], items: list[Item]) -> 
                 mount.density,
             )
         )
+        if arm.split.enabled:
+            continue
         if arm.rear.active or arm.hollow:
             race = c.bearings[c.roll.journal_bearing if arm.hollow else RING_BEARING]
             ring = Solid(
@@ -2199,6 +2215,8 @@ def build(arm: Arm, link_name: str, hub: Hub, *, mounted: bool = False) -> Build
         items.append(Item("nut m4 nyloc", 1, where))
         solids.append(_hardware("hardware", (x0, 0.0, 0.0), items[first:], arm))
 
+    elif hub.kind == "socket" and arm.split.enabled:
+        roll.rotor(arm, roll_belt(arm), solids, items)
     elif hub.kind == "socket" and arm.hollow:
         _hollow_rotor(arm, L, solids, items)
     elif hub.kind == "socket" and arm.rear.active:

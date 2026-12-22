@@ -39,20 +39,33 @@ class SplitSpringsTest(unittest.TestCase):
             self.assertAlmostEqual(
                 springs.residual(self.arm, group, bias), best.peak, places=3
             )
-            # The bias load is held better than either the empty arm or twice it.
-            self.assertLess(best.peak, springs.residual(self.arm, group, 0))
+            # Lift is limited by the stock pull rating before reaching the
+            # unconstrained optimum. The forearm still favours the bias.
+            if group.index == 0:
+                self.assertAlmostEqual(
+                    springs.residual(self.arm, group, 0), 0.894, places=3
+                )
+            else:
+                self.assertLess(best.peak, springs.residual(self.arm, group, 0))
             self.assertLess(best.peak, springs.residual(self.arm, group, 2 * bias))
             self.assertGreater(best.tension[0], 0)
             self.assertLess(best.tension[1], installed.max_load)
         lift, fore = self.groups
-        # The 78 mm guide clears the strap with the smaller pair.
-        self.assertAlmostEqual(springs.fit(self.arm, lift).peak, 0.900, places=3)
+        # The 81 mm guide clears the strap with the smaller pair.
+        self.assertAlmostEqual(springs.fit(self.arm, lift).peak, 1.306, places=3)
         # The former 58 mm eye exceeds the McMaster stroke at the assumed corners.
         with self.assertRaisesRegex(spec.SpecError, "no working line"):
             springs.fit(springs.geometry(self.arm, lift, 0.058, 0.078, 0), lift)
         pair, _, high = next(balance.stock_ranges(self.arm))
         self.assertAlmostEqual(
-            (pair.max_load - pair.high_pull(high.length)) / pair.count, 0.059, places=3
+            (pair.max_load - pair.high_pull(high.length)) / pair.count, 1.055, places=3
+        )
+        margin = (pair.max_load - pair.high_pull(high.length)) / pair.count
+        self.assertGreaterEqual(margin, c.load_reserve)
+        # A shorter working line by one fit step would lose the reserve.
+        self.assertLess(
+            (pair.max_load - pair.high_pull(high.length + 0.0001)) / pair.count,
+            c.load_reserve,
         )
         # The forearm line stays clear of the lift spacer sweep, which costs fit.
         self.assertLess(springs.fit(self.arm, fore).peak, 1.5)
@@ -88,7 +101,7 @@ class SplitSpringsTest(unittest.TestCase):
             loads["Upper tie total return load (N)"],
             sum(high.return_load for _, _, high in balance.stock_ranges(self.arm)),
         )
-        self.assertAlmostEqual(loads["Upper tie deflection (mm)"], 0.371, places=3)
+        self.assertAlmostEqual(loads["Upper tie deflection (mm)"], 0.368, places=3)
         self.assertLess(loads["Upright tip flex under transverse reaction (mm)"], 0.35)
         self.assertLess(loads["Bridge bearing from returns (MPa)"], 110)
         self.assertLess(loads["Upper tie bending stress (MPa)"], 200)

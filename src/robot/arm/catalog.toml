@@ -55,6 +55,14 @@ band = 0.0015  # b approx
 eye = 0.0012  # d5 min
 mass = 0.000158
 
+[bearings.6804] # HOLD provisional 20 × 32 × 7, confirm mass, rating and fits
+bore = 0.020
+outer = 0.032
+width = 0.007
+flange = 0.032
+mass = 0.018
+static_load = 1400
+
 [bearings.6708] # HOLD the arm's one thin section, provisional mass and rating
 bore = 0.040
 outer = 0.050

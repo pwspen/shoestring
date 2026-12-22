@@ -76,7 +76,7 @@ class BalanceTest(unittest.TestCase):
     def test_load_envelope_and_residual_at_datum(self):
         shoulder, x, z = parts.gravity_moments(ARM, mounted=True)
         for slide, low, high, peak in zip(
-            balance.slides(ARM), (-29, -98), (108, 93), (250, 155), strict=True
+            balance.slides(ARM), (-29, -98), (108, 93), (250, 165), strict=True
         ):
             errors = []
             for degree in range(low, high + 1):
@@ -88,7 +88,7 @@ class BalanceTest(unittest.TestCase):
                 )
                 errors.append(abs(slide.pull(q).torque - expected))
             self.assertAlmostEqual(
-                max(errors), 3.314 if low == -29 else 1.152, delta=0.001
+                max(errors), 3.489 if low == -29 else 1.163, delta=0.001
             )
             for height in slide.limits:
                 slide.height = height
@@ -109,9 +109,9 @@ class BalanceTest(unittest.TestCase):
         # The shortest cable run is directly above the pivot at minimum height.
         shortest = crank.pull(math.pi / 2 - crank.phase, crank.limits[0])
         self.assertAlmostEqual(
-            shortest.length - crank.spring.free, 0.00601, delta=0.00001
+            shortest.length - crank.spring.free, 0.00401, delta=0.00001
         )
-        self.assertGreater(shortest.tension, 23.6)
+        self.assertGreater(shortest.tension, 22.4)
         _, demand, _ = parts.gravity_moments(ARM, mounted=True)
         # The bank counterweights the hand. Even minimum assist is excessive.
         self.assertAlmostEqual(demand, 0.551, delta=0.001)
@@ -120,7 +120,7 @@ class BalanceTest(unittest.TestCase):
             crank.trim(0.01, 0, 0, demand - crank.pull(0).torque)
             crank.advance(0.01, 0)
         self.assertEqual(crank.height, crank.limits[0])
-        self.assertAlmostEqual(crank.pull(0).torque - demand, 0.867, delta=0.001)
+        self.assertAlmostEqual(crank.pull(0).torque - demand, 0.898, delta=0.001)
 
     def test_stock_tolerances_and_cable_adjustment(self):
         for s, low, high in balance.stock_ranges(ARM):
@@ -128,8 +128,7 @@ class BalanceTest(unittest.TestCase):
             self.assertGreater(low.length, stock.free + stock.free_tolerance)
             self.assertLess(high.length, stock.max_length)
             self.assertLess(high.tension, stock.max_load)
-            if s == ARM.balance.lift:
-                self.assertGreater(stock.high_pull(high.length), stock.max_load)
+            self.assertLess(stock.high_pull(high.length), stock.max_load)
             for sign in (-1, 1):
                 free = stock.free + sign * stock.free_tolerance
                 rate = stock.rate + stock.rate_tolerance
@@ -140,10 +139,18 @@ class BalanceTest(unittest.TestCase):
                 self.assertGreater(low.length - extra, free)
                 peak = stock.initial + rate * (high.length - free - extra)
                 self.assertLess(peak, stock.max_load)
-                if s == ARM.balance.lift:
-                    self.assertAlmostEqual(peak, high.tension)
-                else:
-                    self.assertEqual(extra, 0)
+                self.assertEqual(extra, 0)
+            if s == ARM.balance.lift:
+                # A measured spring stiffer than the assumed +10% needs trim.
+                rate = stock.rate * 1.12
+                free = stock.free - stock.free_tolerance
+                extra = balance.cable_allowance(
+                    s, low, high, free=free, initial=stock.initial, rate=rate
+                )
+                self.assertGreater(extra, 0)
+                self.assertAlmostEqual(
+                    stock.initial + rate * (high.length - free - extra), high.tension
+                )
             with self.assertRaisesRegex(spec.SpecError, "maintain preload"):
                 balance.cable_allowance(
                     s,
@@ -245,8 +252,8 @@ class BalanceTest(unittest.TestCase):
             balance.slides(ARM),
             (-29, -98),
             (int(lift_max), int(lift_max - fold_min)),
-            (0.807, 1.607),
-            (0.599, 1.742),
+            (0.793, 1.721),
+            (0.632, 1.866),
             strict=True,
         ):
             slide.height = slide.limits[1]

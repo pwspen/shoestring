@@ -183,8 +183,8 @@ study is excluded.
 | Turret mass (kg) | 3.917 | 3.973 |
 | Pan inertia (kg m²) | 0.04077 | 0.04300 |
 | Moving mass beyond turret (kg) | 3.422 | 3.422 |
-| Upper shaft flex, rigid supports (mm) | 0.678 | 0.356 |
-| Upper shaft bending stress (MPa) | 97.5 | 72.9 |
+| Upper shaft flex, rigid supports (mm) | 0.678 | 0.371 |
+| Upper shaft bending stress (MPa) | 97.5 | 75.9 |
 
 Motor width remains 263.70 mm over 183.70 mm face separation. Raising the
 lower shaft saves 40 mm at the rear. The lift motor still sets the lower
@@ -226,19 +226,18 @@ second upright. Support the arm and restrain and unload all springs before
 removing pins. Verify tool access, pulley spacers and pin retention.
 
 The lower eyes sit 134 mm below lift and the returns 156 mm above.
-Shortening each working line by 40 mm preserves the nominal eye spacing
-of 160.9–258.4 mm on lift and 155.5–241.8 mm on the forearm. The coils
+The fitted McMaster lines give nominal eye spacing
+of 155.5–251.2 mm on lift and 155.5–239.7 mm on the forearm. The coils
 clear the new side hardware by at least 5 mm. The fixed cable planes give
 a 22.27 mm axial clearance bound to the nearest side stud. Lift hooks
-have 21.6 mm to the return pitch circle at maximum extension.
+have 28.8 mm to the return pitch circle at maximum extension.
 
-The upper shaft screen applies 284 N per lift lane and 243 N at the
-forearm, 810 N combined, with no credit for the steel stud. Separately,
-applying the larger support reaction (446 N) transversely to a gross
-upright fixed at its top bolt row predicts 0.331 mm tip flex and 54 MPa.
-Sweeping that reaction through in-plane directions gives a 1.30 kN per
-bolt bound and 103 MPa bracket bearing. At 38 mm row spacing the same
-screen gave 196 MPa. These isolated cases exclude lower anchor and front
+The upper shaft screen applies 293 N per lift lane and 261 N at the
+forearm, 846 N combined, with no credit for the steel stud. Separately,
+applying the larger support reaction (469 N) transversely to a gross
+upright fixed at its top bolt row predicts 0.348 mm tip flex and 57 MPa.
+Sweeping that reaction through in-plane directions gives a 1.37 kN per
+bolt bound and 108 MPa bracket bearing. These isolated cases exclude lower anchor and front
 guide reactions, joint compliance, local wall bending, shock and fatigue.
 Verify the coupled frame, stud shear, slip, retention and loaded cord
 clearances before fabrication. The static clearances assume rigid parts.
@@ -260,9 +259,9 @@ channel and stopper pocket at each end. Set half a turn of wrap at
 mid-fold. The shortest wrap at either padded limit is 88.625°.
 The driver turns with the +Y fork. The free shoulder follower turns by
 the same −fold relative to the upper tube. The spring eye tracks lift
-minus fold with a 44° advance. The front sheaves sit on ribs between the
+minus fold with a 44.5° advance. The front sheaves sit on ribs between the
 motor plates, one rib per line. Two lift lines pull extended tabs on both
-straps, so the pair of LE093G11M coils acts as one spring of twice the rate
+straps, so the pair of 5667N15 coils acts as one spring of twice the rate
 with each line carrying one coil’s load. The elbow
 cable pulls the follower flange.
 
@@ -272,10 +271,10 @@ assistance is (A+B/2, B). The total is the sum of absolute residual drive
 torques at the outputs. It measures holding effort, not electrical power.
 At 2:1 reduction ideal motor shaft torques are half these output values.
 
-| Axis | Lee spring | Rate N/m | Post mm | Eye radius mm | Working line mm | Group pull N |
+| Axis | McMaster spring | Rate N/m | Post mm | Eye radius mm | Working line mm | Group pull N |
 |---|---|---:|---:|---:|---:|---:|
-| Lift | 2 × LE093G11M, one per strap | 2698 | 78 | 58 | 310.5 | 54.1–317.1 |
-| Forearm | LE093G11M | 1349 | 80 | 46 | 328.7 | 19.8–136.2 |
+| Lift | 2 × 5667N15, one per strap | 2977.2 | 78 | 57 | 316.9 | 42.3–327.1 |
+| Forearm | 5667N15 | 1488.6 | 80 | 45 | 329.7 | 21.2–146.5 |
 
 The fit uses the mounted three-finger assembly’s first moments. The lift
 and forearm gravity curves separate in absolute coordinates, and a pinch
@@ -284,29 +283,30 @@ the `bias` load in `[split.counterweight]`, 250 g at the pinch. This shares
 the holding effort between empty and 500 g. `mise run split-springs` reports
 the best working line for the installed geometry and screens nearby eye
 radii, guide heights and phases. The tests reject installed lines that
-drift from that fit. The smaller lift pair reduces the peak error at 250 g
-from 1.91 N·m with the original LE125 guides and refitted lines to 0.283 N·m. A 75 mm guide
-interferes with the shoulder strap. The 78 mm guide clears it while
-retaining the 58 mm eye. The forearm line must stay
-1.5 mm off the lift spacer sweep, which forces the eye phase to 44° and
-leaves a peak error of 1.22 N·m at the bias load. Keep wrap, preload at the long free-length corner,
-stroke, clearance to the return and the short, stiff pull limit.
-The assembly report checks the final installed masses and the coupled drives.
+drift from that fit.
+The [McMaster replacement](balance.md) has the same OD and free length
+but higher stiffness. No working line at the original 58 mm lift eye
+keeps both preload and the load limit under the assumed tolerances.
+The 57 mm eye gives 0.900 N·m peak lift error at 250 g, up from
+0.283 N·m. The 45 mm forearm eye and 44.5° phase retain the −98° floor
+and give 1.421 N·m peak forearm error, up from 1.219 N·m.
 
 | Peak output N·m | Lift | Elbow | Total at one pose |
 |---|---:|---:|---:|
-| Empty | 1.97 | 1.81 | 3.77 |
-| 250 g | 0.84 | 1.22 | 1.96 |
-| 500 g | 2.18 | 2.25 | 4.43 |
+| Empty | 2.24 | 2.04 | 4.28 |
+| 250 g | 1.46 | 1.42 | 2.58 |
+| 500 g | 2.55 | 2.25 | 4.80 |
 
-At up to 0.60 m reach with 250 g the median total is 1.41 N·m and the
-maximum is 1.82 N·m, weighting angle pairs equally. Empty they are 2.56
-and 3.17 N·m.
+At up to 0.60 m reach with 250 g the median total is 1.52 N·m and the
+maximum is 2.47 N·m, weighting angle pairs equally. Empty they are 2.64
+and 3.24 N·m.
 
-**HOLD.** At the short, stiff corner with nominal initial tension the lift
-pair reaches 354.76 N of 355.86 N allowed and the forearm spring 152.75 N
-of 177.93 N. That leaves only 0.55 N per lift coil. At the long free-length
-corner only 0.076 mm of forearm extension remains at minimum pull.
+**HOLD.** With the previous ±10% rate and ±3.05 mm free-length screening
+assumptions, nominal initial tension gives 366.50 N against 366.62 N for
+the lift pair and 164.48 N against 183.31 N for the forearm at the short,
+stiff corner. Only 0.06 N remains per lift coil. At the long corner the
+minimum extensions are 0.066 mm and 0.076 mm. These margins cannot cover
+unknown initial tension, hook fit or assembly variation.
 Measure all three springs and trim the lines before testing. The
 spring cable from the follower eye to the front sheave sets the **absolute
 forearm floor** (`crank_min`, lift minus fold): it keeps 1.5 mm (`cable_gap`)
@@ -314,9 +314,9 @@ to the sweep of the lift journal spacers down to −98° and would touch them
 at −101.2°. The retired rod eyes played no part. The floor follows the eye
 phase one degree per degree, so folding deeper at low lift means relocating
 the eye or the sheave and refitting the spring. The tube clears the lift rib
-by 1.65 mm, the lift lines clear the journal plate by 1.79 mm and the upper
+by 1.65 mm, the lift lines clear the journal plate by 1.26 mm and the upper
 reference cord clears the elbow rib by 3 mm. At 85 N preload the stronger
-forearm assistance gives 23–147 N in the two reference runs, so the slack
+forearm assistance gives 19–151 N in the two reference runs, so the slack
 side needs watching. Check line stretch, adjustability, pocket retention
 and creep.
 The shoulder follower inertia rides on the upper arm in Newton. Wrap
@@ -324,7 +324,7 @@ mass is distributed along the straight runs. The CAD eye is at zero fold.
 The inspection poses and live spring line use the ideal 1:1 angle.
 
 Including the new loop preload, the aligned static load estimates are
-1.29 kN at the elbow and 1.52 kN at lift with 1 kg. The prior 0.62
+1.29 kN at the elbow and 1.53 kN at lift with 1 kg. The prior 0.62
 and 1.24 kN estimates omitted the passive drive pull and second spring.
 These are different load cases. Confirm actual bearing load sharing.
 
@@ -353,7 +353,7 @@ subtracts half the spacing between cord samples. The remaining 0.37 mm
 is too small to establish clearance under sag, flex or tolerance.
 
 With both links horizontal and zero roll, the fixed springs and 15 N·m
-continuous drive limits give 2.38 kg at lift and 2.93 kg at the elbow.
+continuous drive limits give 2.40 kg at lift and 2.94 kg at the elbow.
 The straight wrist limits the static point load to 2.19 kg in that pose.
 The lowest sampled wrist limit is 0.596 kg at −80° pitch, zero deviation
 and −76° roll. These figures exclude object slip, grip and acceleration.

@@ -46,9 +46,14 @@ class SplitSpringsTest(unittest.TestCase):
             self.assertLess(best.tension[1], installed.max_load)
         lift, fore = self.groups
         # The 78 mm guide clears the strap with the smaller pair.
-        self.assertLess(springs.fit(self.arm, lift).peak, 0.29)
+        self.assertAlmostEqual(springs.fit(self.arm, lift).peak, 0.900, places=3)
+        # The former 58 mm eye exceeds the McMaster stroke at the assumed corners.
+        with self.assertRaisesRegex(spec.SpecError, "no working line"):
+            springs.fit(springs.geometry(self.arm, lift, 0.058, 0.078, 0), lift)
         pair, _, high = next(balance.stock_ranges(self.arm))
-        self.assertGreater(pair.max_load - pair.high_pull(high.length), 0.9)
+        self.assertAlmostEqual(
+            (pair.max_load - pair.high_pull(high.length)) / pair.count, 0.059, places=3
+        )
         # The forearm line stays clear of the lift spacer sweep, which costs fit.
         self.assertLess(springs.fit(self.arm, fore).peak, 1.5)
 
@@ -76,14 +81,14 @@ class SplitSpringsTest(unittest.TestCase):
         rows = springs.screen(self.arm, lift)
         self.assertGreater(len(rows), 10)
         self.assertLessEqual(rows[0][0], springs.fit(self.arm, lift).peak + 1e-9)
-        trial = springs.geometry(self.arm, lift, 0.058, 0.085, 0.0)
+        trial = springs.geometry(self.arm, lift, 0.057, 0.085, 0.0)
         self.assertEqual(balance.slides(trial)[0].height, 0.085)
         loads = check.tie_loads(self.arm)
         self.assertAlmostEqual(
             loads["Upper tie total return load (N)"],
             sum(high.return_load for _, _, high in balance.stock_ranges(self.arm)),
         )
-        self.assertAlmostEqual(loads["Upper tie deflection (mm)"], 0.356, places=3)
+        self.assertAlmostEqual(loads["Upper tie deflection (mm)"], 0.371, places=3)
         self.assertLess(loads["Upright tip flex under transverse reaction (mm)"], 0.35)
         self.assertLess(loads["Bridge bearing from returns (MPa)"], 110)
         self.assertLess(loads["Upper tie bending stress (MPa)"], 200)

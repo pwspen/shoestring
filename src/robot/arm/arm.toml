@@ -262,22 +262,22 @@ beam_depth = 0.020
 rail_ties = [0.110, 0.214] # outside the moving cheek travel
 beam_width = 0.010
 carriage_mass = 0.14 # kg each incl. travelling beam and front pulley, estimate
-crank_reference = [496.61, 0.4464] # least-squares fit at the datum, benchmark only
-lift_reference = [1343.41, 0.406895]
+crank_reference = [496.61, 0.44828055] # preserve datum curve with 5667N15 initial pull (benchmark only)
+lift_reference = [1343.41, 0.40689478] # likewise for 5667N328
 
 [balance.lift]
 lane = 0.0287
 minimum = 0.130
 maximum = 0.160 # keep peak extension below stock rating
-part = "LE125JK09M"
-cable = 0.421
+part = "5667N328"
+cable = 0.423
 
 [balance.crank]
 lane = -0.0287
 minimum = 0.130
 maximum = 0.199
-part = "LE093G11M"
-cable = 0.5045
+part = "5667N15"
+cable = 0.5065
 
 [stops] # virtual cushions only, independent of the frame geometry
 pan = [0.052, 0.078]
@@ -712,12 +712,12 @@ journal = 0.020
 bore = 0.017
 eye_lane = 0.057
 flange = "al6061_1_8"
-lift_eye = 0.058 # twin eyes on both straps; 55 mm grazes the journal plate
-elbow_eye = 0.046 # with the phase, keeps the line 1.6 mm off the lift spacer sweep
-phase = 44
+lift_eye = 0.057 # McMaster pair, retain line clearance at the journal
+elbow_eye = 0.045 # with the phase, keeps the line 1.6 mm off the lift spacer sweep
+phase = 44.5
 posts = [0.078,0.080]
-cables = [0.3105,0.3287] # working lines from the bias fit, see split/springs.py
-parts = ["LE093G11M","LE093G11M"] # same stock for both lift lines and the forearm
+cables = [0.3169,0.3297] # working lines from the bias fit, see split/springs.py
+parts = ["5667N15","5667N15"] # same stock for both lift lines and the forearm
 twins = [[-0.0287],[]] # extra coil lanes, each with its own eye, sheaves and line
 bias = [0.25,0.25] # kg at the pinch used to fit each spring group
 

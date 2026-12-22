@@ -649,7 +649,7 @@ def bom(arm: Arm) -> str:
         "",
         "Static estimates. High pull uses short free length and high rate at nominal initial tension with the unadjusted cable. For an overload, extra line returns the peak to nominal. Measure each spring and adjust the cable and stops before use. Confirm hook clearance and fatigue life.",
         "",
-        "| Lee Spring | Guides (mm) | Eye spacing (mm) | Pull (N) | High pull (N) | Extra line (mm) | Catalog max (mm / N) |",
+        "| McMaster | Guides (mm) | Eye spacing (mm) | Pull (N) | High pull (N) | Extra line (mm) | Catalog max (mm / N) |",
         "|---|---|---|---|---|---|---|",
     ]
     for spring, low, high in balance.stock_ranges(arm):

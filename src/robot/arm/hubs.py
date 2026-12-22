@@ -3102,7 +3102,7 @@ def balance_items(arm: Arm) -> list[Item]:
         out.extend(
             [
                 Item(
-                    f"Lee Spring {p.part} extension HOLD {k.rate / 1000:g} N/mm, initial {k.initial:g} N, free {k.free * 1000:g} mm, OD {k.outer * 1000:g} mm, max {k.max_length * 1000:g} mm / {k.max_load:g} N",
+                    f"McMaster {p.part} extension HOLD {k.rate / 1000:g} N/mm, initial {k.initial:g} N, free {k.free * 1000:g} mm, OD {k.outer * 1000:g} mm, max {k.max_length * 1000:g} mm / {k.max_load:g} N",
                     p.count,
                     name,
                 ),

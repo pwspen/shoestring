@@ -384,28 +384,18 @@ wire = 0.00236
 rate = 19610
 mass = 0.0117 # estimate, eight turns of steel wire at mean diameter
 
-# Lee Spring standard extension series, music wire. SI including the hooks.
-[extensions.LE125JK09M]
-outer = 0.02858
-free = 0.1778
-initial = 24.510
-rate = 1559
-rate_tolerance = 155.9
+# McMaster hook-end steel springs. Nominal dimensions and ratings come from
+# mcmaster-extension.tsv. Carry over estimated masses and screening bounds
+# from the same-size Lee parts until measured. No vendor tolerances supplied.
+[extensions.5667N328]
+rate_fraction = 0.10
 free_tolerance = 0.00236
-max_length = 0.33216
-max_load = 265.114
-mass = 0.220 # estimate from close-wound wire plus loops
+mass = 0.220
 
-[extensions.LE093G11M]
-outer = 0.01905
-free = 0.1524
-initial = 15.569
-rate = 1349
-rate_tolerance = 134.9
+[extensions.5667N15]
+rate_fraction = 0.10
 free_tolerance = 0.00305
-max_length = 0.2728
-max_load = 177.929
-mass = 0.095 # estimate
+mass = 0.095
 
 # Thinner US gauges for the isolated fork study. Check actual tolerances.
 [sheets.al6061_3_16]

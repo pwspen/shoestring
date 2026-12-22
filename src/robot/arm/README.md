@@ -15,7 +15,7 @@ catalog.toml ► catalog.py ─┘  (sheet.py)       └─► model.py  Newton 
   hubs and parts, and the joint chain. The only hand-edited layer.
 - `catalog.toml`: the bought parts (bearings, bolts, spacers, rod ends, sheet
   stock, motor bodies and mount patterns) with their stock sizes; `catalog.py`
-  is its schema and picks stock lengths for a stack.
+  loads [McMaster hook springs](mcmaster-extension.tsv) and picks stock lengths.
 - `spec.py`: the TOML's schema as dataclasses and a loader that refuses
   unknown keys and wrong types.
 - `sheet.py`: a flat part as an outline with rounded corners and holes; its
@@ -48,7 +48,7 @@ catalog.toml ► catalog.py ─┘  (sheet.py)       └─► model.py  Newton 
 
 ## Rules
 - A number that describes the arm goes in `arm.toml`, one that describes a
-  part you can buy in `catalog.toml`; code never hard-codes one. Mark
+  part in `catalog.toml` or the linked spring table. Never hard-code one. Mark
   estimates in a comment there.
 - Build hubs in `hubs.py` and its cartridge builder `roll.py` so CAD, cut
   files and simulation share one geometry and mass model.

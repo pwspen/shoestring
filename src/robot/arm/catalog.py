@@ -4,6 +4,7 @@ is cut at, what a bolt weighs). The arm's own numbers stay in arm.toml; this
 file knows nothing about the arm.
 """
 
+import csv
 import functools
 import math
 import tomllib
@@ -257,17 +258,66 @@ class SensorSpring:
     part: str = ""
 
 
+LBF = 4.4482216152605
+INCH = 0.0254
+
+
 @dataclass(frozen=True)
-class Extension:
+class HookSpring:
+    """McMaster spring steel hook ends, SI units except the USD pack price."""
+
     outer: float
     free: float
+    wire: float
     initial: float
     rate: float
-    rate_tolerance: float
-    free_tolerance: float
     max_length: float
     max_load: float
+    pack: int
+    pack_usd: float
+
+
+@functools.cache
+def hook_springs() -> dict[str, HookSpring]:
+    """Full source list. Only characterised parts enter the arm sizing sweep."""
+    springs = {}
+    with DEFAULT.with_name("mcmaster-extension.tsv").open(newline="") as source:
+        for row in csv.DictReader(source, delimiter="\t", quoting=csv.QUOTE_NONE):
+            part = row["part"]
+            if part in springs or not part:
+                raise SpecError(f"missing or duplicate hook spring {part}")
+            rate, unit = row["rate"].split()
+            scale, suffix = {"lbf/in": (INCH, '"'), "lbf/mm": (0.001, " mm")}[unit]
+            dims = []
+            for field_name in ("outer", "free", "wire", "max_length"):
+                value = row[field_name]
+                if not value.endswith(suffix):
+                    raise SpecError(f"{part}: inconsistent dimension {value}")
+                dims.append(float(value.removesuffix(suffix)) * scale)
+            outer, free, wire, maximum = dims
+            springs[part] = HookSpring(
+                outer,
+                free,
+                wire,
+                float(row["initial_lbf"]) * LBF,
+                float(rate) * LBF / scale,
+                maximum,
+                float(row["max_load_lbf"]) * LBF,
+                int(row["pack"]),
+                float(row["pack_usd"]),
+            )
+    return springs
+
+
+@dataclass(frozen=True)
+class Extension(HookSpring):
+    rate_fraction: float
+    free_tolerance: float
     mass: float
+
+    @property
+    def rate_tolerance(self) -> float:
+        return self.rate * self.rate_fraction
 
     def high_pull(self, length: float) -> float:
         """Short, stiff catalog corner at nominal initial tension."""
@@ -411,4 +461,10 @@ def nearest(lengths: tuple[float, ...], needed: float, within: float) -> float:
 @functools.cache
 def load(path: Path = DEFAULT) -> Catalog:
     with path.open("rb") as file:
-        return _build(Catalog, tomllib.load(file), path.name)
+        data = tomllib.load(file)
+    stock = hook_springs()
+    for part, settings in data["extensions"].items():
+        if part not in stock or settings.keys() & vars(stock[part]).keys():
+            raise SpecError(f"{part}: missing or overridden McMaster data")
+        settings.update(vars(stock[part]))
+    return _build(Catalog, data, path.name)

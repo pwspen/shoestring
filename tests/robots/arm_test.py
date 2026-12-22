@@ -291,7 +291,7 @@ class ArmSimTest(unittest.TestCase):
             self.assertEqual(readings[f"stepper_limited/{name}"], 0)
         load = bus.sync_read("Present_Load")
         self.assertEqual(set(load), set(bus.motors))
-        # The shorter split arm holds this pose at about 8.4% of peak.
+        # The shorter split arm holds this pose at about 9% of peak.
         lift = ROBOT.joints[1].actuator
         self.assertAlmostEqual(
             load["shoulder_lift"] * lift.peak / 1000,
@@ -299,7 +299,7 @@ class ArmSimTest(unittest.TestCase):
             delta=0.05 + lift.peak / 1000,
         )
         if ARM.split.enabled:
-            self.assertAlmostEqual(load["shoulder_lift"], 84, delta=3)
+            self.assertAlmostEqual(load["shoulder_lift"], 90, delta=3)
         else:
             self.assertGreater(load["shoulder_lift"], 100)
         self.assertEqual(bus.sync_read("Torque_Limit")["shoulder_lift"], 340)

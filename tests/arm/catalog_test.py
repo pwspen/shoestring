@@ -7,6 +7,26 @@ CAT = catalog.load()
 
 
 class CatalogTest(unittest.TestCase):
+    def test_hook_spring_source_and_installed_ratings(self):
+        stock = catalog.hook_springs()
+        self.assertGreaterEqual(len(stock), 168)
+        for part, s in stock.items():
+            self.assertGreater(s.max_length, s.free, part)
+            self.assertGreater(s.max_load, s.initial, part)
+            self.assertGreater(s.outer, 2 * s.wire, part)
+            self.assertGreater(min(s.pack, s.pack_usd, s.rate), 0, part)
+        metric = stock["7678N404"]
+        self.assertAlmostEqual(metric.free, 0.24)
+        self.assertAlmostEqual(metric.rate, 889.6443, places=3)
+        self.assertAlmostEqual(stock["7383N112"].pack_usd, 16.8)
+        small = CAT.extensions["5667N15"]
+        self.assertEqual((small.pack, small.pack_usd), (2, 18.15))
+        self.assertAlmostEqual(small.rate, 1488.578, places=3)
+        self.assertAlmostEqual(small.max_load, 183.311, places=3)
+        large = CAT.extensions["5667N328"]
+        self.assertAlmostEqual(large.rate, 1558.629, places=3)
+        self.assertAlmostEqual(large.free, 0.1778)
+
     def test_two_bearing_sizes_share_a_housing(self):
         self.assertEqual(CAT.bearings["625"].outer, CAT.bearings["688"].outer)
         self.assertEqual(CAT.bearings["625"].width, CAT.bearings["688"].width)

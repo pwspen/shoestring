@@ -33,15 +33,15 @@ peak torque limits only. They say nothing about allowable duration.
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|
 | Neutral | Unassisted | Rated | 0.5408 | 0.5296 | 0.4092 | 0.3492 | 0.1868 | 0.0760 | 0.0364 |
 | Neutral | Unassisted | Brief | 0.5408 | 0.5408 | 0.5408 | 0.5408 | 0.5408 | 0.5408 | 0.5408 |
-| Neutral | Fixed | Rated | 0.5408 | 0.5408 | 0.5408 | 0.5408 | 0.3000 | 0.1324 | 0.0684 |
+| Neutral | Fixed | Rated | 0.5408 | 0.5408 | 0.5408 | 0.5408 | 0.3000 | 0.1312 | 0.0676 |
 | Neutral | Fixed | Brief | 0.5408 | 0.5408 | 0.5408 | 0.5408 | 0.5408 | 0.5408 | 0.5408 |
-| Neutral | Active | Rated | 0.5408 | 0.5408 | 0.5408 | 0.5408 | 0.3000 | 0.1332 | 0.0704 |
+| Neutral | Active | Rated | 0.5408 | 0.5408 | 0.5408 | 0.5408 | 0.3000 | 0.1332 | 0.0692 |
 | Neutral | Active | Brief | 0.5408 | 0.5408 | 0.5408 | 0.5408 | 0.5408 | 0.5408 | 0.5408 |
 | Downward | Unassisted | Rated | 0.3964 | 0.3964 | 0.3368 | 0.3016 | 0.2796 | 0.2360 | 0.2000 |
 | Downward | Unassisted | Brief | 0.3964 | 0.3964 | 0.3964 | 0.3964 | 0.3964 | 0.3964 | 0.3964 |
-| Downward | Fixed | Rated | 0.3964 | 0.3964 | 0.3964 | 0.3964 | 0.3964 | 0.3720 | 0.2924 |
+| Downward | Fixed | Rated | 0.3964 | 0.3964 | 0.3964 | 0.3964 | 0.3964 | 0.3668 | 0.2892 |
 | Downward | Fixed | Brief | 0.3964 | 0.3964 | 0.3964 | 0.3964 | 0.3964 | 0.3964 | 0.3964 |
-| Downward | Active | Rated | 0.3964 | 0.3964 | 0.3964 | 0.3964 | 0.3964 | 0.3900 | 0.3004 |
+| Downward | Active | Rated | 0.3964 | 0.3964 | 0.3964 | 0.3964 | 0.3964 | 0.3844 | 0.2964 |
 | Downward | Active | Brief | 0.3964 | 0.3964 | 0.3964 | 0.3964 | 0.3964 | 0.3964 | 0.3964 |
 <!-- end -->
 
@@ -87,8 +87,8 @@ the effects of slide motion on inertia.
 | Rear | 1.100 / 0.300 | 1.434 | 1.434 | 1.434 | 4.365 | Wrist pitch |
 | Rear | 1.161 / 0.481 | 1.301 | 1.301 | 1.301 | 3.966 | Wrist pitch |
 | Standard | 0.600 / 0.300 | 1.954 | 1.954 | 1.954 | 5.926 | Wrist pitch |
-| Standard | 1.100 / 0.300 | 1.364 | 1.408 | 1.431 | 4.356 | Wrist pitch |
-| Standard | 1.177 / 0.469 | 1.260 | 1.301 | 1.301 | 3.966 | Wrist pitch |
+| Standard | 1.100 / 0.300 | 1.340 | 1.385 | 1.413 | 4.356 | Lift |
+| Standard | 1.177 / 0.469 | 1.238 | 1.296 | 1.301 | 3.966 | Wrist pitch |
 <!-- end -->
 
 ### Force, acceleration and balance
@@ -133,8 +133,8 @@ guide height. Elbow spring assistance stays zero.
 <!-- benchmark springs -->
 | Layout | Post mm | Lift rate N/m | Lift cable mm | Worst residual N·m |
 |---|---:|---:|---:|---:|
-| Standard | 130 | 1559.0 | 421.0 | 5.225 / 1.805 |
-| Rear as drawn | 130 | 1559.0 | 421.0 | 1.425 / 1.826 |
+| Standard | 130 | 1558.6 | 423.0 | 5.397 / 1.805 |
+| Rear as drawn | 130 | 1558.6 | 423.0 | 1.581 / 1.826 |
 | Rear retuned | 130 | 1397.5 | 406.2 | 0.976 / 1.826 |
 <!-- end -->
 
@@ -155,7 +155,7 @@ centre. Active assistance is chosen separately for each load.
 | Rear drive | Rated | Brief limit | Rated + spring |
 |---|---:|---:|---:|
 | Pan | 7.500 | 22.000 | 7.500 |
-| Lift | 15.000 | 44.000 | 25.479 |
+| Lift | 15.000 | 44.000 | 25.299 |
 | Elbow | 15.000 | 44.000 | 15.000 |
 | Forearm roll | 1.766 | 5.027 | 1.766 |
 | Wrist pitch | 1.962 | 5.884 | 1.962 |
@@ -178,11 +178,11 @@ Values above 100% are overload cases.
 <!-- benchmark hold -->
 | kg | Pan | Lift | Elbow | Forearm roll | Wrist pitch | Wrist roll | Highest use |
 |---:|---:|---:|---:|---:|---:|---:|---|
-| 0 | 0.000 | 0.112 | 1.253 | -0.041 | 0.048 | 0.000 | Elbow 8% |
-| 0.5 | 0.000 | 4.155 | 4.554 | -0.041 | 0.784 | 0.000 | Wrist pitch 40% |
-| 1 | 0.000 | 8.197 | 7.855 | -0.041 | 1.519 | 0.000 | Wrist pitch 77% |
-| 1.5 | 0.000 | 12.240 | 11.156 | -0.041 | 2.255 | 0.000 | Wrist pitch 115% |
-| 2.5 | 0.000 | 20.326 | 17.759 | -0.041 | 3.727 | 0.000 | Wrist pitch 190% |
+| 0 | 0.000 | 0.291 | 1.253 | -0.041 | 0.048 | 0.000 | Elbow 8% |
+| 0.5 | 0.000 | 4.334 | 4.554 | -0.041 | 0.784 | 0.000 | Wrist pitch 40% |
+| 1 | 0.000 | 8.377 | 7.855 | -0.041 | 1.519 | 0.000 | Wrist pitch 77% |
+| 1.5 | 0.000 | 12.420 | 11.156 | -0.041 | 2.255 | 0.000 | Wrist pitch 115% |
+| 2.5 | 0.000 | 20.505 | 17.759 | -0.041 | 3.727 | 0.000 | Wrist pitch 190% |
 <!-- end -->
 
 Each column below gives the centred payload in **kg** at which that drive alone
@@ -193,8 +193,8 @@ reaches its rated torque in this pose. The smallest is the first constraint.
 | Extended | Lift | Elbow | Wrist pitch |
 |---|---:|---:|---:|
 | Unassisted | 0.545 | 2.082 | 1.301 |
-| Fixed | 1.747 | 2.082 | 1.301 |
-| Active | 1.841 | 2.082 | 1.301 |
+| Fixed | 1.725 | 2.082 | 1.301 |
+| Active | 1.819 | 2.082 | 1.301 |
 <!-- end -->
 
 ### Same arm with and without assistance
@@ -206,16 +206,16 @@ differs across arms. The springs have no direct effect on wrist torque.
 <!-- benchmark comparison -->
 | Pose | kg | Unassisted | Fixed | Active | Wrist pitch |
 |---|---:|---:|---:|---:|---:|
-| Extended | 0 | 10.591 / 1.253 | 0.878 / 1.253 | 0.112 / 1.253 | 0.048 |
-| Extended | 0.5 | 14.634 / 4.554 | 4.921 / 4.554 | 4.155 / 4.554 | 0.784 |
-| Extended | 1 | 18.676 / 7.855 | 8.964 / 7.855 | 8.197 / 7.855 | 1.519 |
-| Extended | 1.5 | 22.719 / 11.156 | 13.006 / 11.156 | 12.240 / 11.156 | 2.255 |
-| Extended | 2.5 | 30.805 / 17.759 | 21.092 / 17.759 | 20.326 / 17.759 | 3.727 |
-| Shared point | 0 | 2.185 / 1.825 | 1.071 / 1.825 | 1.042 / 1.825 | 0.032 |
-| Shared point | 0.5 | 3.809 / 4.464 | 2.695 / 4.464 | 2.666 / 4.464 | 0.525 |
-| Shared point | 1 | 5.433 / 7.102 | 4.319 / 7.102 | 4.289 / 7.102 | 1.018 |
-| Shared point | 1.5 | 7.057 / 9.740 | 5.942 / 9.740 | 5.913 / 9.740 | 1.512 |
-| Shared point | 2.5 | 10.304 / 15.017 | 9.190 / 15.017 | 9.161 / 15.017 | 2.498 |
+| Extended | 0 | 10.591 / 1.253 | 1.056 / 1.253 | 0.291 / 1.253 | 0.048 |
+| Extended | 0.5 | 14.634 / 4.554 | 5.099 / 4.554 | 4.334 / 4.554 | 0.784 |
+| Extended | 1 | 18.676 / 7.855 | 9.141 / 7.855 | 8.377 / 7.855 | 1.519 |
+| Extended | 1.5 | 22.719 / 11.156 | 13.184 / 11.156 | 12.420 / 11.156 | 2.255 |
+| Extended | 2.5 | 30.805 / 17.759 | 21.270 / 17.759 | 20.505 / 17.759 | 3.727 |
+| Shared point | 0 | 2.185 / 1.825 | 1.109 / 1.825 | 1.075 / 1.825 | 0.032 |
+| Shared point | 0.5 | 3.809 / 4.464 | 2.733 / 4.464 | 2.699 / 4.464 | 0.525 |
+| Shared point | 1 | 5.433 / 7.102 | 4.357 / 7.102 | 4.323 / 7.102 | 1.018 |
+| Shared point | 1.5 | 7.057 / 9.740 | 5.981 / 9.740 | 5.947 / 9.740 | 1.512 |
+| Shared point | 2.5 | 10.304 / 15.017 | 9.228 / 15.017 | 9.194 / 15.017 | 2.498 |
 <!-- end -->
 
 ### B601 comparison

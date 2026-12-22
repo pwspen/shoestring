@@ -148,48 +148,55 @@ drop to the foot less the working line length give the eye separation.
 Below free length the line goes slack. The model assumes rigid supports
 and frictionless pulleys. Values below include the mid-stroke actuator bank.
 
-| One music-wire extension spring per axis | [Lift LE125JK09M](https://www.leespring.com/node/265701) | [Crank LE093G11M](https://www.leespring.com/node/263321) |
+The [McMaster hook-end spring steel list](../src/robot/arm/mcmaster-extension.tsv)
+is a user-supplied snapshot of 168 parts. Lengths include hooks. The first
+four columns are free length, OD, wire diameter and maximum length.
+Forces are in lbf and the rate carries its own denominator. Prices are
+USD per pack at the time of the snapshot. Use `catalog.hook_springs()` for SI
+values. Keep the source rows intact, including questionable rates such as
+5667N325 (0.5 lbf/in does not reproduce the stated end load). Confirm
+force curves, hook geometry and ratings before qualifying a new part.
+Only entries with mass and tolerance assumptions in `catalog.toml` feed
+the automatic sizing study.
+
+Matching the former Lee free lengths and ODs to 0.01 mm and requiring at
+least their load ratings and installed maximum lengths leaves one match
+each. 5667N328 matches LE125JK09M to rounding in rate and initial pull.
+5667N15 replaces LE093G11M with 10.35% more stiffness. The archived datum
+studies offset the reference cable by the change in initial force divided
+by the reference rate to preserve their original force curves.
+
+| Linkage study, one extension spring per axis | [Lift 5667N328](https://www.mcmaster.com/5667N328/) | [Crank 5667N15](https://www.mcmaster.com/5667N15/) |
 |---|---:|---:|
-| Lee Spring OD × free length, mm | 28.58 × 177.8 | 19.05 × 152.4 |
-| Rate, N/mm | 1.559 | 1.349 |
-| Initial tension, N | 24.510 | 15.569 |
-| Catalog maximum length, mm | 332.16 | 272.80 |
-| Catalog maximum load, N | 265.11 | 177.93 |
-| Nominal working line, mm | 421 | 504.5 |
+| OD × free length, mm | 28.575 × 177.8 | 19.05 × 152.4 |
+| Rate, N/mm | 1.559 | 1.489 |
+| Initial tension, N | 24.510 | 16.503 |
+| Catalog maximum length, mm | 337.57 | 264.41 |
+| Catalog maximum load, N | 272.45 | 183.31 |
+| Nominal working line, mm | 423 | 506.5 |
 | Guide heights, mm | 130–160 | 130–199 |
-| Modeled eye separation, mm | 219.9–321.1 | 158.4–251.9 |
-| Modeled pull, N | 90.2–247.9 | 23.7–149.7 |
-| Peak raising thrust, N | 88 | 83 |
-| Peak motor torque at 50% efficiency, N·m | 0.224 | 0.211 |
-| Peak unloaded error at datum, N·m | 3.314 | 1.152 |
-| Best fit at maximum height relative to gravity | 81% | 161% |
+| Modeled eye separation, mm | 217.9–319.1 | 156.4–249.9 |
+| Modeled pull, N | 87.0–244.7 | 22.5–161.6 |
+| Peak raising thrust, N | 87 | 89 |
+| Peak motor torque at 50% efficiency, N·m | 0.221 | 0.228 |
+| Peak unloaded error at datum, N·m | 3.489 | 1.163 |
+| Best fit at maximum height relative to gravity | 79% | 172% |
 
-The lift spring would apply too much initial force at the crank's short
-setting. The crank spring cannot supply the lift load. Two parallel
-[LEM200HB04M](https://www.leespring.com/node/274201) springs nearly match
-the earlier 1.005 N/mm target but give only 214 N combined catalog capacity
-and need a spreader for two Ø22 bodies. Separate single springs keep the
-anchors in their existing lanes. See the [crank study](../BENCHMARK.md#crank-spring-sizing)
-for adjustment under load. The nominal crank offers 1.42–2.43 N·m with
-the forearm horizontal. Empty demand there is 0.55 N·m with the
-bank counterweight. The crank gravity phase has shifted to 73.60° while
-the eye stays at 39.86°. At maximum height, crank assistance differs from
-the 161% scale fit by up to 1.74 N·m and from gravity by up to 2.27 N·m.
-Horizontal lift needs 13.60 N·m and receives at most 11.29 N·m from the
-spring. Guide travel alone cannot balance
-the empty arm. Revisit spring sizing and eye geometry before fabrication.
+The nominal crank offers 1.45–2.57 N·m with the forearm horizontal.
+Empty demand there is 0.55 N·m with the bank counterweight. At maximum
+height, crank assistance differs from the 172% scale fit by up to
+1.87 N·m and from gravity by up to 2.54 N·m. Horizontal lift needs
+13.60 N·m and receives at most 11.12 N·m. Guide travel alone cannot
+balance the empty arm. Current Standard has only the lift takeoff.
+See [Split](split.md#fixed-gravity-springs) for the fixed three-coil design.
 
-**Allow line adjustment before ordering fixed terminations.** At the short
-free-length tolerance (−2.36 / −3.05 mm) and +10% rate, nominal initial
-tension gives 274.3 / 167.7 N. The lift exceeds its rating. In that case,
-15.4 mm extra working line restores nominal peak lift force. Reserve at
-least 16 mm of adjustable length plus termination stock. The actual
-correction depends on the measured spring. Use the measured free length,
-initial tension and rate with `balance.cable_allowance`, check both stops,
-and rerun the balance sweep with the measured values. A longer cable
-reduces assistance throughout travel. Check minimum tension at the low
-stop and clearance for the termination at the return. Only 7.4 mm remains
-above the nominal lift eye. Keep the adjuster outside the sheave path.
+**HOLD.** The list gives no tolerances. Retain the previous ±2.36 / ±3.05 mm
+free-length and ±10% rate assumptions for screening only. Adding 2 mm to
+each working line keeps the short, stiff estimates at 270.77 / 181.08 N
+with nominal initial tension. Use measured free length, initial tension
+and rate with `balance.cable_allowance` and check preload at both stops.
+There is 9.4 mm above the nominal lift eye. Keep the adjuster outside the
+sheave path.
 
 These are static catalog limits. Obtain cyclic travel and hook ratings,
 confirm tolerances and check spring containment before operating. Check
@@ -206,7 +213,7 @@ assumes the guide stays put on overload and omits acceleration, lost
 steps and uncontrolled backdrive. Verify the curve with the actual
 motor, driver, supply and screw before relying on these figures.
 
-Peak estimated lift return moment about the rear web edge is 76 N·m.
+Peak estimated lift return moment about the rear web edge is 75 N·m.
 Spring masses of 220 and 95 g are estimates. Verify frame stiffness
 and pan inertia with purchased parts.
 

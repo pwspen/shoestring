@@ -197,3 +197,7 @@ env = { PYTHONPATH = "src" }
 [tasks.capstan-bench]
 description = "Generate the compact 2:1 capstan test rig and print pack"
 run = "uv run --frozen python -m robot.arm.capstan_bench"
+
+[tasks.winch]
+description = "Build the two-piece STS3215 horizontal load-cell bench"
+run = "uv run --frozen python -m robot.arm.winch"

@@ -39,6 +39,30 @@ def pin(x, y, z, r, h, quality=96):
     return mf.Manifold.cylinder(h, r, quality=quality).translate((x, y, z))
 
 
+def groove_tool(radius, a, z):
+    """Sweep a round cutter along a sampled helix (column vectors)."""
+    phase = np.arange(20) * tau / 20
+    r = radius + GROOVE * np.cos(phase)
+    vertices = np.stack(
+        [r * np.cos(a), r * np.sin(a), z + GROOVE * np.sin(phase)], axis=-1
+    )
+    i = np.arange((len(a) - 1) * 20)
+    j = i + 1 - 20 * (i % 20 == 19)
+    edges = np.arange(1, 19)
+    caps = np.column_stack([edges * 0, edges, edges + 1])
+    triangles = np.vstack(
+        [
+            np.column_stack([i, j, i + 20]),
+            np.column_stack([j, j + 20, i + 20]),
+            caps,
+            caps + (len(a) - 1) * 20,
+        ]
+    )
+    mesh = trimesh.Trimesh(vertices.reshape(-1, 3), triangles, process=False)
+    mesh.fix_normals()
+    return mf.Manifold(mf.Mesh(mesh.vertices.astype("f"), mesh.faces.astype("uint32")))
+
+
 @dataclass(frozen=True)
 class Track:
     side: int  # upper +1, lower -1
@@ -72,28 +96,7 @@ class Track:
         else:
             t = np.linspace(-LIMIT, self.turns(0), 181)
         a, z = self.point(t[:, None])
-        phase = np.arange(20) * tau / 20
-        r = self.radius + GROOVE * np.cos(phase)
-        vertices = np.stack(
-            [r * np.cos(a), r * np.sin(a), z + GROOVE * np.sin(phase)], axis=-1
-        )
-        i = np.arange((len(t) - 1) * 20)
-        j = i + 1 - 20 * (i % 20 == 19)
-        edges = np.arange(1, 19)
-        caps = np.column_stack([edges * 0, edges, edges + 1])
-        triangles = np.vstack(
-            [
-                np.column_stack([i, j, i + 20]),
-                np.column_stack([j, j + 20, i + 20]),
-                caps,
-                caps + (len(t) - 1) * 20,
-            ]
-        )
-        mesh = trimesh.Trimesh(vertices.reshape(-1, 3), triangles, process=False)
-        mesh.fix_normals()
-        return mf.Manifold(
-            mf.Mesh(mesh.vertices.astype("f"), mesh.faces.astype("uint32"))
-        )
+        return groove_tool(self.radius, a, z)
 
     def port(self):
         a, z = self.point(self.turns(0))

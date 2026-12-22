@@ -23,6 +23,7 @@ the SO-100 follower that the code in `src/robot/` currently drives.
 - [pendulum.md](pendulum.md) covers the unpowered double pendulum fit kit.
 - [bench.md](bench.md) covers the standalone GIM8108 torque fixture and initial checks.
 - [capstan-bench.md](capstan-bench.md) covers the standalone printed 2:1 transmission test.
+- [winch.md](winch.md) covers the two-piece STS3215 horizontal load-cell fixture.
 - [xdrive.md](xdrive.md) covers Rust commissioning on the XDrive Mini with an external MT6701.
 - [bank.md](bank.md) covers the rolling forearm actuators and their fit checks.
 - [datasheets/](datasheets/README.md): vendor PDFs for the motors, servos and drivers.

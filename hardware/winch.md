@@ -3,13 +3,16 @@
 Run `mise run winch` for `build/winch/winch.zip`. Print one mount and one drum
 in mm, flat as supplied. Start with PETG, 0.2 mm layers, four walls and five
 solid layers on each face. Keep supports out of the groove, nut slot and
-rope port. The 137.715 × 38.8 mm foot fits an A1 mini without a brim. The GLB
-shows a flush 34.8 mm servo envelope, horn disc, 55 mm example beam, spacers, rear keeper and cord.
+rope port. The 137.715 × 59 mm foot fits an A1 mini without a brim. The GLB
+shows a flush 34.8 mm servo envelope, horn disc, 75.2 mm beam, spacers, rear keeper and cord.
 It omits the horn and cell screws, knot, clamps, wiring and free-end fitting.
 
 The solid roof bridges 25.43 mm. Set bridge lines across the opening.
 If your PETG sags, use removable support inside the sleeve. Clear the
 entire slide path before fitting the servo. The nominal top gap is 0.57 mm.
+
+Only the tower end extends to 59 mm. Two R10 fillets blend the rear
+edge into the 38.8 mm deep servo side. Keep the clamp on the central flat.
 
 ## Verify the interfaces first
 
@@ -23,10 +26,10 @@ entire slide path before fitting the servo. The nominal top gap is 0.57 mm.
   at the fixed end, 5 and 14.7 mm from the end. Confirm the free end takes
   a centred pull fitting, e.g. a matching threaded eye. Verify both threads
   and available depth. Do not clamp or wrap cord around the sensing section.
-- Use two adjacent vertical slots. The rear pair aligns the example 55 mm
+- Use two adjacent vertical slots. The rear pair aligns the 75.2 mm
   beam with a 5 mm eye offset. Each pair farther forward moves the beam
   9.7 mm forward. With the same eye offset, the middle and front pairs
-  align 45.3 and 35.6 mm bars respectively. Check the pull plane against
+  align 65.5 and 55.8 mm bars respectively. Check the pull plane against
   your assembled horn before printing. Fore-aft placement is indexed.
 
 ## Adjusting for another drum

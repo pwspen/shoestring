@@ -31,9 +31,10 @@ class Winch(unittest.TestCase):
             pin(0, 0, 5, 18, 22).rotate((90, 0, 0)).translate((0, 0, winch.AXIS)),
         ]:
             self.assertTrue((mount ^ tool).is_empty())
-        self.assertEqual(mount.bounding_box()[1:5:3], (-4, 34.8))
+        np.testing.assert_allclose(mount.bounding_box()[1:5:3], (-4, 55))
         case = box(0, winch.CASE[1] / 2, 10, *winch.CASE)
-        self.assertAlmostEqual(case.bounding_box()[4], mount.bounding_box()[4])
+        sleeve = mount ^ box(0, 20, 10, 45, 80, 55)
+        self.assertAlmostEqual(case.bounding_box()[4], sleeve.bounding_box()[4])
         parts = winch.keeper()
         for part in parts.values():
             self.assertLess(abs((part ^ mount).volume()), 1e-6)
@@ -84,7 +85,7 @@ class Winch(unittest.TestCase):
 
     def test_flush_rib_slopes_and_inside_rounds(self):
         mount = winch.mount()
-        for edge, direction in [(-4, 1), (34.8, -1)]:
+        for edge, direction in [(-4, 1), (55, -1)]:
             # Probe near both endpoints as well as the centre of the diagonal.
             for run in (0.25, 10.5, 20.75):
                 z = 45.73 - 35.73 * run / 21
@@ -132,11 +133,24 @@ class Winch(unittest.TestCase):
         self.assertAlmostEqual(cos(angle), 0)
         self.assertAlmostEqual(sin(angle), 1)
 
+    def test_rear_step(self):
+        foot = winch.foot()
+        for x, y in [
+            (-100, 55),
+            (-70, 45 + np.sqrt(75)),
+            (-60, 44.8 - np.sqrt(75)),
+            (0, 34.8),
+        ]:
+            self.assertTrue((box(x, y + 0.1, 1, 0.02, 0.02, 8) ^ foot).is_empty())
+            self.assertTrue((box(x, y - 0.1, 1, 0.02, 0.02, 8) - foot).is_empty())
+        self.assertAlmostEqual(winch.SLOTS[-1] + 4, winch.TOWER_BACK)
+        self.assertAlmostEqual(winch.SLOTS[-1] + 5 - 75.2 + 5, winch.LOAD_Y)
+
     def test_load_cell(self):
         tower = winch.pillar()
         self.assertAlmostEqual(winch.SLOT_HIGH - winch.SLOT_LOW, 15)
-        self.assertAlmostEqual(winch.SLOTS[-1], 30.8)
-        self.assertAlmostEqual(winch.SLOTS[-2], 21.1)
+        self.assertAlmostEqual(winch.SLOTS[-1], 51)
+        self.assertAlmostEqual(winch.SLOTS[-2], 41.3)
         for z in (winch.SLOT_LOW, winch.LOAD_Z, winch.SLOT_HIGH):
             for y in winch.SLOTS:
                 bolt = pin(0, 0, 0, 2, 20).rotate((0, 90, 0)).translate((-119, y, z))

@@ -75,10 +75,11 @@ SLOT_HIGH = AXIS + 25
 SLOT_RADIUS = 2.3
 OFFSET = 5
 SPACING = 9.7
-EXAMPLE_LENGTH = 55
-# Centre the last pair on the fixed holes of the example beam.
-LAST_SLOT = LOAD_Y + EXAMPLE_LENGTH - 2 * OFFSET
+CELL_LENGTH = 75.2
+# Centre the last pair on the fixed holes of the measured beam.
+LAST_SLOT = LOAD_Y + CELL_LENGTH - 2 * OFFSET
 SLOTS = tuple(LAST_SLOT - i * SPACING for i in reversed(range(4)))
+TOWER_BACK = LAST_SLOT + 4  # Support the entire Ø8 washer.
 CEILING = 55.8
 KEEPER_X = -18.5
 KEEPER_Z = 22
@@ -98,10 +99,10 @@ def pillar():
     # Continuous top and bottom rails connect the posts between vertical slots.
     body = box(
         WALL - TOWER / 2,
-        MID,
+        (FRONT + TOWER_BACK) / 2,
         FLOOR - 1,
         TOWER,
-        DEPTH,
+        TOWER_BACK - FRONT,
         79 - (FLOOR - 1),
     )
     for y in SLOTS:
@@ -112,7 +113,7 @@ def pillar():
             for z in (SLOT_LOW, SLOT_HIGH)
         ]
         body -= (ends[0] + ends[1]).hull()
-    for edge, inward in ((FRONT, 1), (BACK, -1)):
+    for edge, inward in ((FRONT, 1), (TOWER_BACK, -1)):
         body += brace(edge, inward)
     return body
 
@@ -172,8 +173,35 @@ def keeper(contact=BACK):
     return {"M4x12": screw, "retaining washer": washer, "captured nut": nut}
 
 
+def foot():
+    """Extend only the tower end, rounding both corners of the rear step."""
+    step = -65
+    radius = 10
+    plate = box((LEFT + RIGHT) / 2, MID, 0, RIGHT - LEFT, DEPTH, FLOOR)
+    extension = box(
+        (LEFT + step) / 2,
+        (BACK + TOWER_BACK) / 2,
+        0,
+        step - LEFT,
+        TOWER_BACK - BACK,
+        FLOOR,
+    )
+    for side, y in ((-1, TOWER_BACK - radius), (1, BACK + radius)):
+        corner = box(
+            step + side * radius / 2, y - side * radius / 2, 0, radius, radius, FLOOR
+        )
+        outside = corner - pin(
+            step + side * radius, y, -1, radius, FLOOR + 2, quality=256
+        )
+        if side < 0:
+            extension -= outside
+        else:
+            plate += outside
+    return plate + extension
+
+
 def mount():
-    base = box((LEFT + RIGHT) / 2, MID, 0, RIGHT - LEFT, DEPTH, FLOOR) + pillar()
+    base = foot() + pillar()
     base += cheek(-1, PULL_WALL, 14) + cheek(1, OTHER_WALL, 0)
     base += box(0, MID, CEILING, 26, DEPTH, 65 - CEILING)
     for y, direction in ((FRONT + 4, -1), (BACK - 4, 1)):
@@ -222,20 +250,20 @@ def assembly(parts):
 
     add("horn", place(mesh("horn", pin(0, 0, -2.5, 9.975, 2.5))), "#bac6d0")
     add("drum", place(parts["drum"].copy()), "#ef9939")
-    # Example only. The free-end hardware depends on the user's bar.
-    end = LOAD_Y - OFFSET + EXAMPLE_LENGTH
+    # The beam envelope omits the free-end fitting.
+    end = LOAD_Y - OFFSET + CELL_LENGTH
     bar = box(
         LOAD_X - BAR / 2,
-        end - EXAMPLE_LENGTH / 2,
+        end - CELL_LENGTH / 2,
         LOAD_Z - BAR / 2,
         BAR,
-        EXAMPLE_LENGTH,
+        CELL_LENGTH,
         BAR,
     )
     for y in (end - OFFSET, end - OFFSET - SPACING):
         spacer = pin(0, 0, 0, 4, SPACER).rotate((0, 90, 0)).translate((WALL, y, LOAD_Z))
         add(f"spacer {y:g}", mesh("spacer", spacer), "#8995a1")
-    add("example bar", mesh("bar", bar), "#bac6d0")
+    add("75.2 mm bar", mesh("bar", bar), "#bac6d0")
     # The free tangent leaves horizontally toward the cell.
     a, z = path(np.linspace(0, NEUTRAL, 240))
     points = np.column_stack([RADIUS * np.cos(a), RADIUS * np.sin(a), z])

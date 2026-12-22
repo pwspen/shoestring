@@ -3,8 +3,8 @@
 Run `mise run winch` for `build/winch/winch.zip`. Print one mount and one drum
 in mm, flat as supplied. Start with PETG, 0.2 mm layers, four walls and five
 solid layers on each face. Keep supports out of the groove, nut slot and
-rope port. The 145 × 54 mm foot fits an A1 mini without a brim. The GLB
-shows a nominal servo, horn disc, 60 mm example beam, spacers, rear keeper and cord.
+rope port. The 137.715 × 39.8 mm foot fits an A1 mini without a brim. The GLB
+shows a nominal servo, horn disc, 55 mm example beam, spacers, rear keeper and cord.
 It omits the horn and cell screws, knot, clamps, wiring and free-end fitting.
 
 The solid roof bridges 25.43 mm. Set bridge lines across the opening.
@@ -23,10 +23,10 @@ entire slide path before fitting the servo. The nominal top gap is 0.57 mm.
   at the fixed end, 5 and 14.7 mm from the end. Confirm the free end takes
   a centred pull fitting, e.g. a matching threaded eye. Verify both threads
   and available depth. Do not clamp or wrap cord around the sensing section.
-- Use two adjacent vertical slots. The rear pair aligns the example 60 mm
+- Use two adjacent vertical slots. The rear pair aligns the example 55 mm
   beam with a 5 mm eye offset. Each pair farther forward moves the beam
   9.7 mm forward. With the same eye offset, the middle and front pairs
-  align 50.3 and 40.6 mm bars respectively. Check the pull plane against
+  align 45.3 and 35.6 mm bars respectively. Check the pull plane against
   your assembled horn before printing. Fore-aft placement is indexed.
 
 ## Adjusting for another drum
@@ -39,8 +39,8 @@ each drum separately for horn, screw, rope and spring clearance. Small
 diameters can put the groove through the screw wells.
 
 The 12 mm tower has 5.1 mm posts between round-ended slots, a continuous
-top rail and two braces. At the bottom setting there is only 0.65 mm
-nominal vertical clearance above the brace tips. Check for contact over
+top rail and two edge braces with R3 roots. The slopes meet the wall 0.65 mm
+below the lowest nominal beam underside. Check for contact over
 the full deflection range, including wires. No stiffness rating is implied.
 
 ## Assemble unpowered
@@ -48,7 +48,8 @@ the full deflection range, including wires. No stiffness rating is implied.
 1. Clear the vertical slots. Clamp on the central flat between the two
    supports. Keep the jaws clear of the tendon and the servo nut pocket.
 2. Remove the horn and unplug the servo. Slide it in from the rear,
-   shaft high and facing forward, until it meets the low front stop.
+   shaft high and facing forward, until it seats against the integral front face.
+   Centre the spline in the Ø25 mm opening.
    The sleeve opening is 25.43 × 45.8 mm. Check for rocking and shim if
    needed. Slide a plain M4 nut (7 mm across flats, 3.2 mm thick) into
    the left side slot with flats horizontal. From the rear, install one

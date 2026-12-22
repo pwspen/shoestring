@@ -28,10 +28,10 @@ class Winch(unittest.TestCase):
             box(0, 40, 10, 24.73, 80, 45.23),
             pin(0, 0, -4, 3, 84).rotate((-90, 0, 0)).translate((0, 0, winch.AXIS)),
             box(0, 40, 29, 22, 20, 10),
-            pin(0, 0, 0, 18, 22).rotate((90, 0, 0)).translate((0, 0, winch.AXIS)),
+            pin(0, 0, 5, 18, 22).rotate((90, 0, 0)).translate((0, 0, winch.AXIS)),
         ]:
             self.assertTrue((mount ^ tool).is_empty())
-        self.assertEqual(mount.bounding_box()[1:5:3], (-5, 49))
+        self.assertEqual(mount.bounding_box()[1:5:3], (-4, 35.8))
         case = box(0, 17.9, 10, *winch.CASE)
         parts = winch.keeper()
         for part in parts.values():
@@ -49,9 +49,35 @@ class Winch(unittest.TestCase):
         roof = box(0, 18, 55.8, 26, 26, 9.2)
         self.assertLess(abs((roof - mount).volume()), 1e-6)
 
+    def test_integrated_front_face(self):
+        mount = winch.mount()
+        face = box(0, -2, 10, 32, 4, 50)
+        bore = pin(0, 0, -5, 12.51, 6).rotate((-90, 0, 0)).translate((0, 0, winch.AXIS))
+        self.assertLess((face - bore - mount).volume(), 1e-6)
+        horn = (
+            pin(0, 0, -5, 9.975, 2.5).rotate((-90, 0, 0)).translate((0, 0, winch.AXIS))
+        )
+        self.assertTrue((horn ^ mount).is_empty())
+
+    def test_flush_rib_slopes_and_inside_rounds(self):
+        mount = winch.mount()
+        for edge, direction in [(-4, 1), (35.8, -1)]:
+            # Probe near both endpoints as well as the centre of the diagonal.
+            for run in (0.25, 10.5, 20.75):
+                z = 45.73 - 35.73 * run / 21
+                x = -106 + run
+                y = edge + direction * 0.1
+                self.assertTrue((box(x, y, z + 0.1, 0.05, 0.2, 1) ^ mount).is_empty())
+                self.assertLess(
+                    (box(x, y, z - 0.2, 0.05, 0.2, 0.1) - mount).volume(), 1e-6
+                )
+            y = edge + direction * 6.5
+            for root in [box(-96, y, 10, 2, 0.5, 0.8), box(-105.6, y, 25, 0.8, 0.5, 2)]:
+                self.assertLess((root - mount).volume(), 1e-6)
+
     def test_clamps_and_roots(self):
         mount = winch.mount()
-        self.assertEqual(mount.bounding_box()[0:4:3], (-120, 25))
+        np.testing.assert_allclose(mount.bounding_box()[0:4:3], (-118, 19.715))
         pad = box(-60, 15, 9, 38, 30, 1)
         self.assertTrue((pad - mount).is_empty())
         # At 1 mm above the floor R14 adds almost 9 mm of root width.
@@ -86,8 +112,8 @@ class Winch(unittest.TestCase):
     def test_load_cell(self):
         tower = winch.pillar()
         self.assertAlmostEqual(winch.SLOT_HIGH - winch.SLOT_LOW, 15)
-        self.assertAlmostEqual(winch.SLOTS[-1], 35.8)
-        self.assertAlmostEqual(winch.SLOTS[-2], 26.1)
+        self.assertAlmostEqual(winch.SLOTS[-1], 30.8)
+        self.assertAlmostEqual(winch.SLOTS[-2], 21.1)
         for z in (winch.SLOT_LOW, winch.LOAD_Z, winch.SLOT_HIGH):
             for y in winch.SLOTS:
                 bolt = pin(0, 0, 0, 2, 20).rotate((0, 90, 0)).translate((-119, y, z))

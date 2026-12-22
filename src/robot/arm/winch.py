@@ -64,18 +64,20 @@ LOAD_X = WALL + SPACER + BAR
 LOAD_Z = AXIS + RADIUS
 NEUTRAL = 2.125
 LOAD_Y = HORN_FACE - path(NEUTRAL)[1]
-BACK = 49  # rear edge of the second rib
+FRONT = -4
+BACK = 35.8
+DEPTH = BACK - FRONT
+MID = (BACK + FRONT) / 2
 TOWER = 12
 SLOT_LOW = AXIS + 10
 SLOT_HIGH = AXIS + 25
 SLOT_RADIUS = 2.3
 OFFSET = 5
 SPACING = 9.7
-EXAMPLE_LENGTH = 60
+EXAMPLE_LENGTH = 55
 # Centre the last pair on the fixed holes of the example beam.
 LAST_SLOT = LOAD_Y + EXAMPLE_LENGTH - 2 * OFFSET
 SLOTS = tuple(LAST_SLOT - i * SPACING for i in reversed(range(4)))
-REAR = 35.8
 CEILING = 55.8
 KEEPER_X = -18.5
 KEEPER_Z = 22
@@ -83,12 +85,21 @@ WASHER = 1.5
 HALF = CASE[0] / 2 + 0.35
 PULL_WALL = 10
 OTHER_WALL = 7
+LEFT = WALL - TOWER
+RIGHT = HALF + OTHER_WALL
+RIB = 6
+ROOT = 3
 
 
 def pillar():
     # Continuous top and bottom rails connect the posts between vertical slots.
     body = box(
-        WALL - TOWER / 2, (BACK - 5) / 2, FLOOR - 1, TOWER, BACK + 5, 79 - (FLOOR - 1)
+        WALL - TOWER / 2,
+        MID,
+        FLOOR - 1,
+        TOWER,
+        DEPTH,
+        79 - (FLOOR - 1),
     )
     for y in SLOTS:
         ends = [
@@ -98,24 +109,44 @@ def pillar():
             for z in (SLOT_LOW, SLOT_HIGH)
         ]
         body -= (ends[0] + ends[1]).hull()
-    for y in (10, BACK - 3):
-        foot = box(WALL + 10, y, FLOOR - 1, 22, 6, 2)
-        top = box(WALL, y, LOAD_Z - 14, 2, 6, 2)
-        body += (foot + top).hull()
+    for edge, inward in ((FRONT, 1), (BACK, -1)):
+        body += brace(edge, inward)
     return body
+
+
+def brace(edge, inward):
+    """Flush outer face, with quarter-round roots on the inside face."""
+    y = edge + inward * RIB / 2
+    high = LOAD_Z - 12
+    # Build the root rounds on full lands, then trim through them in one plane.
+    foot = box(WALL + 10, y, FLOOR - 1, 22, RIB, 4.5)
+    top = box(WALL + 1.25, y, high - 2, 4.5, RIB, 2)
+    rib = (foot + top).hull()
+    center = edge + inward * (RIB + ROOT)
+    strip = center - inward * ROOT / 2
+    toe = box(WALL + 10, strip, FLOOR - 1, 22, ROOT, ROOT + 1)
+    roll = pin(0, 0, 0, ROOT, 24).rotate((0, 90, 0))
+    rib += toe - roll.translate((WALL - 2, center, FLOOR + ROOT))
+    heel = box(
+        WALL + (ROOT - 1) / 2, strip, FLOOR - 1, ROOT + 1, ROOT, high - FLOOR + 1
+    )
+    rib += heel - pin(WALL + ROOT, center, FLOOR - 2, ROOT, high - FLOOR + 3)
+    # The exposed slope meets the wall at high and the foot 21 mm away.
+    normal = np.array([FLOOR - high, 0.0, -21.0])
+    normal /= np.linalg.norm(normal)
+    return rib.trim_by_plane(normal, normal @ [WALL, 0, high])
 
 
 def cheek(side, thickness, radius):
     """Full-height servo wall with a concave root and rounded top corners."""
     outer = side * (HALF + thickness)
-    mid = (REAR + 0.5) / 2
-    wall = box(side * (HALF + thickness / 2), mid, FLOOR - 1, thickness, REAR - 0.5, 56)
+    wall = box(side * (HALF + thickness / 2), MID, FLOOR - 1, thickness, DEPTH, 56)
+    if not radius:
+        return wall
     # Fill the material outside a tangent cylinder at the wall/foot joint.
-    root = box(
-        outer + side * radius / 2, mid, FLOOR - 1, radius, REAR - 0.5, radius + 1
-    )
-    arc = pin(0, 0, 0, radius, 36, quality=256).rotate((-90, 0, 0))
-    wall += root - arc.translate((outer + side * radius, 0, FLOOR + radius))
+    root = box(outer + side * radius / 2, MID, FLOOR - 1, radius, DEPTH, radius + 1)
+    arc = pin(0, 0, 0, radius, DEPTH + 2, quality=256).rotate((-90, 0, 0))
+    wall += root - arc.translate((outer + side * radius, FRONT - 1, FLOOR + radius))
     return wall
 
 
@@ -129,22 +160,28 @@ def keeper_pin(y, radius, length, quality=96):
 
 def keeper():
     """Screw, broad retaining washer and slide-in M4 hex nut."""
-    head = REAR + WASHER
+    head = BACK + WASHER
     screw = keeper_pin(head - 12, 2, 12) + keeper_pin(head, 3.5, 4)
-    washer = keeper_pin(REAR, 9, WASHER) - keeper_pin(REAR - 1, 2.2, WASHER + 2)
+    washer = keeper_pin(BACK, 9, WASHER) - keeper_pin(BACK - 1, 2.2, WASHER + 2)
     nut = keeper_pin(28, 7 / np.sqrt(3), 3.2, quality=6) - keeper_pin(27, 2.1, 5)
     return {"M4x12": screw, "retaining washer": washer, "captured nut": nut}
 
 
 def mount():
-    base = box(-47.5, (BACK - 5) / 2, 0, 145, BACK + 5, FLOOR) + pillar()
-    base += cheek(-1, PULL_WALL, 14) + cheek(1, OTHER_WALL, 5)
-    base += box(0, (REAR + 0.5) / 2, CEILING, 26, REAR - 0.5, 65 - CEILING)
-    for y, direction in ((4.5, -1), (REAR - 4, 1)):
+    base = box((LEFT + RIGHT) / 2, MID, 0, RIGHT - LEFT, DEPTH, FLOOR) + pillar()
+    base += cheek(-1, PULL_WALL, 14) + cheek(1, OTHER_WALL, 0)
+    base += box(0, MID, CEILING, 26, DEPTH, 65 - CEILING)
+    for y, direction in ((FRONT + 4, -1), (BACK - 4, 1)):
         corner = box(0, y + direction * 2, 61, 55, 4, 5)
         round_tool = pin(0, 0, 0, 4, 60).rotate((0, 90, 0)).translate((-30, y, 61))
         base -= corner - round_tool
-    base += box(0, -2, FLOOR - 1, 34, 4, 11)
+    # Close the sleeve at the front, leaving the spline and horn accessible.
+    base += box(0, FRONT / 2, FLOOR - 1, 26, -FRONT, 50)
+    base -= (
+        pin(0, 0, FRONT - 1, 12.5, 6, quality=256)
+        .rotate((-90, 0, 0))
+        .translate((0, 0, AXIS))
+    )
     base -= keeper_pin(21, 2.25, 16)
     # Nut slides in from the left, flats horizontal.
     base -= box(KEEPER_X + 4.2 - 8, 29.4, KEEPER_Z - 3.65, 16, 3.6, 7.3)

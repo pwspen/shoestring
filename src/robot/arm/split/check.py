@@ -17,11 +17,12 @@ from robot.arm import (
     metrics,
     parts,
     routing,
+    spec,
     tripod,
     wide_wrist,
 )
 from robot.arm.bank.detail import strand
-from robot.arm.split import bank, layout, pulley, takeoff, wrist
+from robot.arm.split import bank, layout, pulley, shoulder, takeoff, wrist
 
 
 def frames(arm, hinges, lift=0, fold=0, pitch=0, side=0, roll=0):
@@ -111,18 +112,10 @@ def measures(arm, lift=18, fold=18, pitch=0):
 
 
 def tie_loads(arm):
-    """Upper cross tube between the cheeks under both peak return loads.
-
-    Simply supported aluminium tube over the stud, no credit for the steel
-    rod. Static estimate only, HOLD.
-    """
+    """Simply supported shaft under simultaneous nominal return loads only."""
     box = arm.split.shoulder
     stock = catalog.load()
-    layout = hubs.layout(arm)
-    boss = stock.motors["gim8108"].boss
-    assert boss
-    left = layout.elbow_face - boss[1] + layout.tb
-    right = layout.lift_face + boss[1] - layout.tb
+    left, right = shoulder.supports(arm, hubs.layout(arm))
     span = right - left
     inertia = math.pi / 64 * (box.shaft**4 - stock.bolts["m6"].clearance ** 4)
     young = arm.frame_study.young_6061
@@ -130,23 +123,52 @@ def tie_loads(arm):
     deflection = np.zeros_like(x)
     moment = np.zeros_like(x)
     total = 0.0
+    reactions = np.zeros(2)
     for spring, _, high in balance.stock_ranges(arm):
-        a = spring.lane - left
-        b = span - a
-        load = high.return_load
-        total += load
-        near = x <= a
-        deflection += np.where(
-            near,
-            load * b * x * (span**2 - b**2 - x**2),
-            load * a * (span - x) * (2 * span * b - b**2 - (span - x) ** 2),
-        ) / (6 * young * inertia * span)
-        moment += np.where(near, load * b * x, load * a * (span - x)) / span
+        load = high.return_load / spring.count
+        for lane in spring.lanes:
+            a = lane - left
+            b = span - a
+            if min(a, b) <= arm.balance.beam_width / 2 + box.running:
+                raise spec.SpecError("return pulley outside supports")
+            total += load
+            reactions += load * np.array([b, a]) / span
+            near = x <= a
+            deflection += np.where(
+                near,
+                load * b * x * (span**2 - b**2 - x**2),
+                load * a * (span**2 - a**2 - (span - x) ** 2) * (span - x),
+            ) / (6 * young * inertia * span)
+            moment += np.where(near, load * b * x, load * a * (span - x)) / span
+    # Isolated upper cantilever, fully fixed at nearest row. Apply the
+    # entire larger support reaction transversely as a bending screen.
+    depth, width, wall = box.upright
+    section = (width * depth**3 - (width - 2 * wall) * (depth - 2 * wall) ** 3) / 12
+    length = box.top - max(box.rows)
+    force = max(reactions)
+    lever = box.top - sum(box.rows) / 2
+    # Same point load swept through all in-plane directions at either bolt
+    # group. Bound direct shear plus the moment couple, ignoring friction.
+    reach = max(abs(shoulder.axes(arm)[0][0] + box.mount_back), arm.balance.pulley / 2)
+    bolt = force * (0.5 + math.hypot(lever, reach) / abs(box.rows[0] - box.rows[1]))
+    bearing = bolt / (stock.bolts["m4"].diameter * stock.sheets[box.bridge].thickness)
     return {
-        "Upper tie span between cheeks (mm)": span * 1000,
+        "Upper tie span between uprights (mm)": span * 1000,
         "Upper tie total return load (N)": total,
         "Upper tie deflection (mm)": deflection.max() * 1000,
         "Upper tie bending stress (MPa)": moment.max() * box.shaft / 2 / inertia / 1e6,
+        "Peak upright reaction from returns (N)": force,
+        "Upright tip flex under transverse reaction (mm)": 1000
+        * force
+        * length**3
+        / (3 * young * section),
+        "Upright gross bending stress (MPa)": force
+        * length
+        * depth
+        / (2 * section)
+        / 1e6,
+        "Bridge bolt load bound from returns (N)": bolt,
+        "Bridge bearing from returns (MPa)": bearing / 1e6,
     }
 
 
@@ -301,11 +323,29 @@ def shoulder_gaps(arm, bodies, hinges, upper_mesh, turret_pose, turret):
             coils, [p for p in turret if p[0].endswith(("_rib", "_return", "_pulley"))]
         ),
     )
+    frame = [p for p in turret if p[0].startswith(("upright", "bridge_"))]
+    update("Spring envelopes to uprights and brackets", gap(coils, frame))
+    # The entire balance line stays in one Y plane, including both wraps.
+    # Bound every angle against the new hardware in the turret's local frame.
+    for name, solid in shapes(bodies["turret"]):
+        if name.startswith(("upright", "bridge_")) or name in ("side+", "side-"):
+            _, start, _, _, stop, _ = solid.bounding_box()
+            for spring in (arm.balance.lift, arm.balance.crank):
+                for lane in spring.lanes:
+                    update(
+                        "Balance lines to side hardware, axial bound",
+                        (
+                            max(start - lane, lane - stop) - arm.balance.cable_radius,
+                            f"line at {lane * 1000:g} mm",
+                            name,
+                        ),
+                    )
+
     update(
         "Spring envelopes to cheeks",
         gap(coils, [p for p in turret if p[0] in ("side+", "side-")]),
     )
-    posts = [
+    posts = frame + [
         p
         for p in turret
         if p[0].endswith(("_rib", "_axle", "_pulley", "_return", "_lug"))

@@ -176,40 +176,72 @@ one-piece RH grooved print for **fit only**. Do not tension printed
 journals or rely on their creep strength. The metal pinion in the Standard
 study is excluded.
 
-| Measure | Previous Split | Direct drums, twin lift springs |
+| Measure | Extended plates | Tube uprights |
 |---|---:|---:|
-| Overall width at motors (mm) | 282.35 | 263.70 |
-| Motor face separation (mm) | 202.35 | 183.70 |
-| Elbow cable offset (mm) | 80 | 61.35 |
-| Shoulder return discs | 6 | 2 |
-| Independent tube clamp rails | 2 | 0 |
-| Elbow drive spacers | 6 × 26.65 mm | 0 |
-| Turret solids | 88 | 96 |
-| Turret mass (kg) | 4.077 | 3.917 |
-| Pan inertia (kg m²) | 0.04562 | 0.04077 |
-| Moving mass beyond turret (kg) | 3.395 | 3.422 |
+| Shaft spacing (mm) | 344 | 304 |
+| Turret solids including fastener envelopes | 96 | 132 |
+| Turret mass (kg) | 3.917 | 3.973 |
+| Pan inertia (kg m²) | 0.04077 | 0.04300 |
+| Moving mass beyond turret (kg) | 3.422 | 3.422 |
+| Upper shaft flex, rigid supports (mm) | 0.678 | 0.356 |
+| Upper shaft bending stress (MPa) | 97.5 | 72.9 |
 
-Counts include new fastener envelopes. Much of the turret saving comes
-from using polymer for fit checks. Both side plates extend to two Ø14 mm
-cross tubes. The upper tube carries both return pulleys and the lower
-carries both spring anchors. Two ribs support the front pulley pins.
+Motor width remains 263.70 mm over 183.70 mm face separation. Raising the
+lower shaft saves 40 mm at the rear. The lift motor still sets the lower
+edge and the elbow strand passes within 2.08 mm of the upper shaft at
+108° lift. Both shaft estimates distribute lift pull over the actual
+±28.7 mm lanes and forearm pull at +57 mm.
 
-Fit the ribs, anchor lugs and return pulleys before closing the second
-side plate. The rear stays open for access to both lower pins without
-reaching under the old deck. Support the arm and fully unload and restrain
-the springs before removing pins. Return pulley service requires freeing
-a shaft end. Verify tool access and the spring hook fit on a mock-up.
+### Frame fabrication study · HOLD
 
-The spring anchors sit 174 mm below lift. The return shaft sits 156 mm
-above lift, leaving 2.08 mm to the elbow strand at 108° lift. Nominal eye spacing runs from
-160.9 to 258.4 mm on each lift coil and 155.5 to 241.8 mm on the forearm.
-At full stretch the lift hooks have 61.6 mm to the return pitch circle. The
-upper tube carries peak return loads of 284 N at each lift lane and 243 N
-at the forearm lane, 810 N in all. Treated as a simply supported Ø14 mm
-aluminium tube over its M6 stud, with no credit for the stud, it deflects
-an estimated 0.730 mm at 123 MPa. Verify tube deflection, end nuts,
-axial spacers, pin retention, lug and plate fatigue before fabrication,
-and consider a steel tube or a third support.
+Inspect `build/split/shoulder.glb` after `mise run split`. Blue 30 × 20 ×
+1.5 mm rectangular aluminium tubes run vertically with their outer faces
+flush to the motor plates. Orange 3.175 mm flat brackets bridge the joint
+with two rows of M4 studs 76 mm apart. The lift and elbow plates now fit
+122 × 256 and 122 × 127 mm blanks, down from 189 × 371 and 189 × 368.
+The three 2 mm pulley ribs remain, shortened from 368 to 328 mm.
+
+| Affected sheet profiles | Old nest cm² | New nest cm² | Old cut m | New cut m |
+|---|---:|---:|---:|---:|
+| 4.763 mm motor plates | 1210 | 489 | 2.599 | 1.755 |
+| 3.175 mm brackets | — | 159 | — | 0.626 |
+| 2 mm ribs | 1077 | 982 | 2.934 | 2.694 |
+| Total | 2287 | 1630 | 5.533 | 5.075 |
+
+Estimates from installed outlines including holes in cut travel. Nest each
+gauge separately on a 1 mm grid with 1.8 mm profile padding. Place each
+successive outline at the smallest combined rectangular area over quarter
+turns and translations, lift side first. No allowances for lead-ins, sheet
+sizes or minimum charges. The 29% sheet and 8% cut reductions have to pay
+for the extra gauge, sawing, drilling, sleeves, studs and assembly.
+
+`HOLD_upright_drill.dxf` shows the 328 mm broad face from the rear bottom
+corner, +X forward. The upper and lower M6 holes take Ø10 mm sleeves in
+Ø10.1 mm bores through both walls. Bracket studs take Ø8 mm sleeves in
+Ø8.1 mm bores. Check corner radii, drill alignment, the 4.95 mm minimum
+edge ligament, actual sleeve length against tube width and seating under
+preload. The Ø14 mm cross tubes seat between the inner faces, 153.3 mm
+apart. Assemble ribs, return pulleys and anchor lugs before closing the
+second upright. Support the arm and restrain and unload all springs before
+removing pins. Verify tool access, pulley spacers and pin retention.
+
+The lower eyes sit 134 mm below lift and the returns 156 mm above.
+Shortening each working line by 40 mm preserves the nominal eye spacing
+of 160.9–258.4 mm on lift and 155.5–241.8 mm on the forearm. The coils
+clear the new side hardware by at least 5 mm. The fixed cable planes give
+a 22.27 mm axial clearance bound to the nearest side stud. Lift hooks
+have 21.6 mm to the return pitch circle at maximum extension.
+
+The upper shaft screen applies 284 N per lift lane and 243 N at the
+forearm, 810 N combined, with no credit for the steel stud. Separately,
+applying the larger support reaction (446 N) transversely to a gross
+upright fixed at its top bolt row predicts 0.331 mm tip flex and 54 MPa.
+Sweeping that reaction through in-plane directions gives a 1.30 kN per
+bolt bound and 103 MPa bracket bearing. At 38 mm row spacing the same
+screen gave 196 MPa. These isolated cases exclude lower anchor and front
+guide reactions, joint compliance, local wall bending, shock and fatigue.
+Verify the coupled frame, stud shear, slip, retention and loaded cord
+clearances before fabrication. The static clearances assume rigid parts.
 
 ## Fixed gravity springs
 
@@ -242,8 +274,8 @@ At 2:1 reduction ideal motor shaft torques are half these output values.
 
 | Axis | Lee spring | Rate N/m | Post mm | Eye radius mm | Working line mm | Group pull N |
 |---|---|---:|---:|---:|---:|---:|
-| Lift | 2 × LE093G11M, one per strap | 2698 | 78 | 58 | 350.5 | 54.1–317.1 |
-| Forearm | LE093G11M | 1349 | 80 | 46 | 368.7 | 19.8–136.2 |
+| Lift | 2 × LE093G11M, one per strap | 2698 | 78 | 58 | 310.5 | 54.1–317.1 |
+| Forearm | LE093G11M | 1349 | 80 | 46 | 328.7 | 19.8–136.2 |
 
 The fit uses the mounted three-finger assembly’s first moments. The lift
 and forearm gravity curves separate in absolute coordinates, and a pinch

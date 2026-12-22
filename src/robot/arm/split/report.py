@@ -83,7 +83,17 @@ def report(arm, rows):
     count, sheets, mass, inertia, back = check.turret_metrics(arm)
     yield f"Turret only, excluding links and pedestal. {count} modeled solids including {sheets} sheets, {mass:.3f} kg, {inertia:.5f} kg m² about pan, {back * 1000:.1f} mm rear projection including coils."
     yield ""
-    yield "Spring access from the open rear. Verify axial retention, cross-shaft bending and the rib seats before loading."
+    box = arm.split.shoulder
+    depth, width, wall = box.upright
+    spacing = box.top - box.bottom
+    hook = (
+        spacing
+        - box.eye
+        - arm.balance.pulley
+        - max(high.length for _, _, high in balance.stock_ranges(arm))
+    )
+    yield f"Uprights {depth * 1000:g} × {width * 1000:g} × {wall * 1000:g} mm, length {(spacing + 2 * box.land) * 1000:g} mm. Shaft spacing {spacing * 1000:g} mm. Shortest full-stretch hook clearance to pitch circle {hook * 1000:.2f} mm."
+    yield "See shoulder.glb and HOLD_upright_drill.dxf. Verify sleeve seating, axial retention and the rib seats before loading."
     yield ""
     yield "## Fixed spring screen · HOLD"
     yield ""
@@ -97,6 +107,9 @@ def report(arm, rows):
     yield f"Lines are fitted to {bias[0] * 1000:.0f} g (lift) and {bias[1] * 1000:.0f} g (forearm) at the pinch, using the installed point masses. Twin lift coils hang on their own lines from both straps. The forearm line keeps clear of the lift spacer sweep, which limits how closely it can follow its load."
     yield ""
     yield from springs.lines(arm)
+    yield ""
+    yield "Isolated static return loads only. Rigid shaft supports, separate gross-section cantilever fixed at the top bolt row, frictionless two-bolt groups. Excludes guide and lower anchor reactions, joint slip, local wall deformation and dynamic loads."
+    yield ""
     for label, value in check.tie_loads(arm).items():
         yield f"- {label} = {value:.3f}"
     yield ""

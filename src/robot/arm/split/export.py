@@ -8,7 +8,7 @@ import trimesh
 
 from robot.arm import bowden, cad, mesh, routing, sheet
 from robot.arm.bank.detail import strand
-from robot.arm.split import bank, check, pulley, wrist
+from robot.arm.split import bank, check, pulley, shoulder, wrist
 
 
 def surface(obj, hexcolor):
@@ -48,11 +48,30 @@ def bank_views(arm, forearm, folder):
         scene.export(folder / f"{name}.glb")
 
 
+def frame_view(arm, turret, folder):
+    """Colour the new load path separately from the retained shaft and rib stack."""
+    frame = trimesh.Scene()
+    for part in turret:
+        if part.name.startswith("bridge_"):
+            colour = "#ee9935"
+        elif part.name.startswith("upright") and part.wall:
+            colour = "#2782ad"
+        else:
+            colour = arm.materials[part.material].color
+        frame.add_geometry(surface(mesh._solid(part), colour), node_name=part.name)
+    frame.apply_transform(trimesh.transformations.rotation_matrix(-np.pi / 2, bank.X))
+    frame.export(folder / "shoulder.glb")
+
+
 def write(arm, folder: Path):
     folder.mkdir(parents=True, exist_ok=True)
     for sub in ("prints", "sheet"):
         (folder / sub).mkdir(exist_ok=True)
     bodies, hinges = cad.assembly(arm, three_finger=True)
+    (folder / "HOLD_upright_drill.dxf").write_text(
+        sheet.dxf(shoulder.drill_drawing(arm))
+    )
+    frame_view(arm, bodies["turret"], folder)
     bank_views(arm, bodies["forearm"], folder)
     # Portable in-app script without machine paths or material library writes.
     preview = cad._components(arm, bodies, hinges, cad.BASE, [], appearances=True)

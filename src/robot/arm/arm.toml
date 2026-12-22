@@ -684,9 +684,16 @@ journal_length = 0.007
 adapter = "al6061_1_8"
 
 [split.shoulder] # Fixed box frame, provisional. Heights from the lift axis.
+upright = [0.030, 0.020, 0.0015] # rectangular aluminium stock X, Y, wall, verify
+bridge = "al6061_1_8"
+mount_back = 0.060 # M4 row behind shoulder
+rows = [0.018, -0.058] # relative to lift
+margin = 0.009 # bolt to edge
+sleeves = [0.010, 0.008] # M6 shaft and M4 bridge sleeve OD
+fit = 0.0001 # diametral sleeve clearance, trial
 back = 0.124 # spring centre behind shoulder
 top = 0.156 # keep the upper return shaft clear of the elbow cord at full lift
-bottom = -0.188 # lower tie carries removable spring anchors
+bottom = -0.148 # cross shaft centre below lift
 eye = 0.014 # lower eye above tie
 shaft = 0.014 # stock aluminium tubes over M6 studs, verify deflection
 land = 0.012 # half width of webs around cross shafts
@@ -709,7 +716,7 @@ lift_eye = 0.058 # twin eyes on both straps; 55 mm grazes the journal plate
 elbow_eye = 0.046 # with the phase, keeps the line 1.6 mm off the lift spacer sweep
 phase = 44
 posts = [0.078,0.080]
-cables = [0.3505,0.3687] # working lines from the bias fit, see split/springs.py
+cables = [0.3105,0.3287] # working lines from the bias fit, see split/springs.py
 parts = ["LE093G11M","LE093G11M"] # same stock for both lift lines and the forearm
 twins = [[-0.0287],[]] # extra coil lanes, each with its own eye, sheaves and line
 bias = [0.25,0.25] # kg at the pinch used to fit each spring group

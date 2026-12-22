@@ -83,9 +83,11 @@ class SplitSpringsTest(unittest.TestCase):
             loads["Upper tie total return load (N)"],
             sum(high.return_load for _, _, high in balance.stock_ranges(self.arm)),
         )
-        self.assertLess(loads["Upper tie deflection (mm)"], 1.0)
+        self.assertAlmostEqual(loads["Upper tie deflection (mm)"], 0.356, places=3)
+        self.assertLess(loads["Upright tip flex under transverse reaction (mm)"], 0.35)
+        self.assertLess(loads["Bridge bearing from returns (MPa)"], 110)
         self.assertLess(loads["Upper tie bending stress (MPa)"], 200)
-        self.assertTrue(math.isfinite(loads["Upper tie span between cheeks (mm)"]))
+        self.assertTrue(math.isfinite(loads["Upper tie span between uprights (mm)"]))
 
 
 if __name__ == "__main__":

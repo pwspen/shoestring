@@ -165,6 +165,21 @@ def _solid_steps(body: str, solid: parts.Solid, origin: Vec) -> list[dict]:
         params = {"length": x, "width": y, "height": z, "center": _mm(centre)}
         steps = [{"command": "solid.box", "params": params | common}]
         depth = solid.size[1]
+        if solid.wall:
+            steps.append(
+                {
+                    "command": "solid.box",
+                    "params": params
+                    | {
+                        "name": f"{body} hollow",
+                        "operation": "cut",
+                        "targets": [body],
+                        "length": x - 2 * solid.wall * MM,
+                        "width": y - 2 * solid.wall * MM,
+                        "height": z + 2,
+                    },
+                }
+            )
         if solid.end_bores:
             radius, h = solid.end_bores
             for sign in (-1, 1):

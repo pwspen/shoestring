@@ -104,6 +104,11 @@ def _solid(s: Solid) -> mf.Manifold:
     if s.shape == "box":
         shape = mf.Manifold.cube(s.size, center=True).translate(s.at)
         depth = s.size[1]
+        if s.wall:
+            x, y, z = s.size
+            shape -= mf.Manifold.cube(
+                (x - 2 * s.wall, y - 2 * s.wall, z * 1.01), center=True
+            ).translate(s.at)
         if s.end_bores:
             r, h = s.end_bores
             x, y, z = s.at

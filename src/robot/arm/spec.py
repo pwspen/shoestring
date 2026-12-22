@@ -830,6 +830,13 @@ class Counterweight:
 
 @dataclass(frozen=True)
 class ShoulderBox:
+    upright: Vec
+    bridge: str
+    mount_back: float
+    rows: tuple[float, float]
+    margin: float
+    sleeves: tuple[float, float]
+    fit: float
     back: float
     top: float
     bottom: float

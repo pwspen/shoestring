@@ -37,11 +37,24 @@ class Solid:
 
     opacity: float = 1.0  # how the simulator draws it; less than 1 is see-through
 
+    wall: float = 0.0  # rectangular hollow section, open along Z
+
     @property
     def volume(self) -> float:
         if self.sheet:
             return self.sheet.sheet.area * self.sheet.sheet.thickness
         if self.shape == "box":
+            if self.wall:
+                x, y, z = self.size
+                t = self.wall
+                return (
+                    2
+                    * t
+                    * (
+                        (x + y - 2 * t) * z
+                        - sum(math.pi * r * r for _, _, r in self.cross_holes)
+                    )
+                )
             radius, depth = self.end_bores or (0, 0)
             return (
                 math.prod(self.size)
@@ -77,6 +90,16 @@ class Solid:
         m = self.mass
         if self.shape == "box":
             x, y, z = self.size
+            if self.wall:
+                # Distribute the small drill losses uniformly along the section.
+                u, v = x - 2 * self.wall, y - 2 * self.wall
+                xx = (x**3 * y - u**3 * v) / (x * y - u * v)
+                yy = (y**3 * x - v**3 * u) / (x * y - u * v)
+                return (
+                    m * (yy + z * z) / 12,
+                    m * (xx + z * z) / 12,
+                    m * (xx + yy) / 12,
+                )
             return (
                 m * (y * y + z * z) / 12,
                 m * (x * x + z * z) / 12,

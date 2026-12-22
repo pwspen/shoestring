@@ -1,9 +1,9 @@
-"""The split shoulder supports both spring routes through the motor cheeks."""
+"""The split shoulder supports both spring routes on sleeved uprights."""
 
 import unittest
 from dataclasses import replace
 
-from robot.arm import balance, hubs, parts, spec, tripod
+from robot.arm import balance, cad, hubs, mesh, parts, spec, tripod
 from robot.arm.split import check, shoulder
 
 
@@ -32,17 +32,17 @@ class ShoulderTest(unittest.TestCase):
             shaft = self.group[key + "_axle"]
             self.assertAlmostEqual(shaft.at[0], x)
             self.assertAlmostEqual(shaft.at[2], z + self.arm.arm.shoulder_height)
-            for name in ("side+", "side-", "lift0_rib", "lift1_rib", "crank_rib"):
+            for name in ("lift0_rib", "lift1_rib", "crank_rib"):
                 plate = self.group[name].sheet
                 holes = [h for h in plate.sheet.holes if h.at == (x, z)]
                 self.assertEqual(len(holes), 1)
-                if name.startswith("side"):
-                    self.assertAlmostEqual(
-                        abs(plate.centre[1] - shaft.at[1]) - plate.sheet.thickness / 2,
-                        shaft.size[2] / 2,
-                    )
-                else:
-                    self.assertAlmostEqual(holes[0].diameter, 2 * shaft.size[0])
+                self.assertAlmostEqual(holes[0].diameter, 2 * shaft.size[0])
+            for sign in ("+1", "-1"):
+                post = self.group["upright" + sign]
+                self.assertAlmostEqual(
+                    abs(post.at[1] - shaft.at[1]) - post.size[1] / 2, shaft.size[2] / 2
+                )
+                self.assertIn(shaft.at[::2], [(x, z) for x, z, _ in post.cross_holes])
             lanes = {"lift0": 0.0287, "lift1": -0.0287, "crank": 0.057}
             for axis, lane in lanes.items():
                 component = self.group[
@@ -60,6 +60,45 @@ class ShoulderTest(unittest.TestCase):
                 self.assertLess(sign * rib.at[1], sign * lanes[tag])
         reference = parts.assembly(spec.load(), mounted=True)[0]["turret"]
         self.assertIn("balance_plate", {p.name for p in reference})
+
+    def test_upright_and_drill_template(self):
+        template = shoulder.drill_drawing(self.arm)
+        for sign in ("+1", "-1"):
+            tag = "upright" + sign
+            post = self.group[tag]
+            solid = mesh._solid(post)
+            self.assertAlmostEqual(
+                solid.volume(), post.volume, delta=post.volume * 0.0002
+            )
+            self.assertEqual(len(cad._solid_steps(tag, post, (0, 0, 0))), 6)
+            self.assertEqual(len(post.cross_holes), 4)
+            for i, ((x, z, r), hole) in enumerate(
+                zip(post.cross_holes, template.holes, strict=True)
+            ):
+                sleeve = self.group[f"{tag}_sleeve{i}"]
+                self.assertEqual(sleeve.at, (x, post.at[1], z))
+                self.assertEqual(sleeve.size[2], post.size[1])
+                self.assertLess(sleeve.size[0], r)
+                self.assertAlmostEqual(hole.diameter, 2 * r)
+                self.assertAlmostEqual(x - post.at[0] + post.size[0] / 2, hole.at[0])
+                self.assertAlmostEqual(z - post.at[2] + post.size[2] / 2, hole.at[1])
+            bridge = self.group["bridge_" + sign].sheet
+            tab = self.group["side" + sign[0]].sheet
+            self.assertEqual(bridge.sheet.holes[2].at, tab.sheet.holes[-2].at)
+            self.assertEqual(bridge.sheet.holes[-1].at, tab.sheet.holes[-1].at)
+            self.assertAlmostEqual(
+                abs(bridge.centre[1] - tab.centre[1]),
+                (bridge.sheet.thickness + tab.sheet.thickness) / 2,
+            )
+
+    def test_frame_intersections(self):
+        solids = check.shapes(self.bodies["turret"])
+        for i, (a, left) in enumerate(solids):
+            for b, right in solids[i + 1 :]:
+                if a.startswith(("upright", "bridge_", "side")) or b.startswith(
+                    ("upright", "bridge_", "side")
+                ):
+                    self.assertLess((left ^ right).volume(), 1e-12, (a, b))
 
     def test_full_stroke_and_lift_clearances(self):
         turret = check.shapes(self.bodies["turret"])

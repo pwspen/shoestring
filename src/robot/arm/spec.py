@@ -880,11 +880,9 @@ class Split:
     stagger: float
     stub: float
     rear: float
-    open_face: Vec
     closed_face: Vec
     landing: float
     backing: float
-    open_height: float
     pinion: float
     centres: float
     lane: float

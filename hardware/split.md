@@ -56,21 +56,23 @@ are staggered ±28° about 89.625° in the local XZ plane with the service
 windows below. Check loaded payout, sector phasing, termination clearances,
 guide lips and the tensioner lock through both extremes before fitting any line.
 
-Command 0–180°. The ideal mechanical limits are −1.75° and 181°. The open
-crossbar meets a saddle 169 mm behind the pivot. The roll floor clears the
-upper tube by 1.06 mm at bottom-out, about 0.56 mm at the bottom of the
-±0.5 mm tension slots. The other extreme leaves only 0.35 mm from winch
-to flange. Check tension range and loaded flex. The open pad clears the
-crossbar by 1.75 mm at 0°. Verify the longer gussets under impact.
+Command 0–180°. Each side has one moving fork plate and a separate fixed
+pivot ear. There is no mechanical stop at extension. **HOLD powered use**
+until overtravel protection is verified. The −1.75° lower bound limits
+the solver and clearance study only. There the roll floor clears the upper
+tube by 1.06 mm, about 0.56 mm at the bottom of the ±0.5 mm tension slots.
+The other slot extreme leaves only 0.35 mm from winch to flange. Check
+tension range and loaded flex.
+
 The closed stop lands on a continuous tapered rim at +191 mm. Six spokes
 pass between the lines to the outboard bearing cup. The rim turns with
 the bank. Its generator meets both axial end rails at 181° for every
 bank angle. Pad clearance at 180° is only 0.251 mm. At 3 rad/s with
 1 kg and continued drive, 3 mm of crush on the 6 mm pad implies 831 N
-mean force and roughly 867 N at the front 6708. The provisional 2 kN
+mean force and roughly 866 N at the front 6708. The provisional 2 kN
 static rating cannot establish impact capacity. Contact starts on a
 line. Check local pressure, off-spoke bending, bearing shock, creep,
-bond strength and tolerance before trusting either stop.
+bond strength and tolerance before trusting the closed stop.
 
 The stop now lands independently of roll. Keep indexing for hand clearance.
 The guide blends roll, deviation and
@@ -255,7 +257,7 @@ study is excluded.
 | Turret solids including fastener envelopes | 96 | 132 |
 | Turret mass (kg) | 3.917 | 3.972 |
 | Pan inertia (kg m²) | 0.04077 | 0.04299 |
-| Moving mass beyond turret (kg) | 3.507 | 3.507 |
+| Moving mass beyond turret (kg) | 3.466 | 3.466 |
 | Upper shaft flex, rigid supports (mm) | 0.678 | 0.368 |
 | Upper shaft bending stress (MPa) | 97.5 | 75.3 |
 
@@ -320,7 +322,7 @@ clearances before fabrication. The static clearances assume rigid parts.
 ![Holding torque over lift and fold](split-holding.svg)
 
 Regenerate with `uv run python -m robot.arm.split.holding`. The grid includes
-whole degrees and both padded travel limits. Grey excludes
+whole degrees and both modeled travel limits. Grey excludes
 lift minus fold below −98°. This is a gravity study with a straight wrist,
 closed pinch and other joints locked. The deep fold guide, contact, friction,
 stops and collision checks are excluded. Dashed lines give distance from
@@ -329,7 +331,7 @@ the shoulder axis to the pinch. The 250 g load is a point at that pinch.
 An open pair of opposed 2 mm cords runs on equal Ø64 mm pitch wheels
 at +43 mm, independent of forearm roll. Each run has its own axial
 channel and stopper pocket at each end. Set half a turn of wrap at
-mid-fold. The shortest wrap at either padded limit is 88.625°.
+mid-fold. The shortest wrap at either modeled limit is 88.625°.
 The driver turns with the +Y fork. The free shoulder follower turns by
 the same −fold relative to the upper tube. The spring eye tracks lift
 minus fold with a 44.5° advance. The front sheaves sit on ribs between the
@@ -363,19 +365,19 @@ keeps both preload and the load limit under the assumed tolerances.
 The previous 57 mm eye and 78 mm post left only 0.059 N per lift coil at the
 stiff corner. Moving the eye to 56.8 mm and the post to 81 mm preserves
 the 1 N per coil fitting reserve and clears the journal plate. The rating
-limits how far we can shorten the line. Peak lift error is 1.306 N·m at
-250 g and 0.894 N·m empty. The 45 mm forearm eye and 44.5° phase retain
-the −98° floor and give 1.327 N·m peak forearm error at 250 g.
+limits how far we can shorten the line. Peak lift error is 1.246 N·m at
+250 g and 1.023 N·m empty. The 45 mm forearm eye and 44.5° phase retain
+the −98° floor and give 1.334 N·m peak forearm error at 250 g.
 
 | Peak output N·m | Lift | Elbow | Total at one pose |
 |---|---:|---:|---:|
-| Empty | 1.85 | 1.91 | 3.76 |
-| 250 g | 1.88 | 1.33 | 3.04 |
-| 500 g | 3.04 | 2.30 | 5.34 |
+| Empty | 1.98 | 1.91 | 3.88 |
+| 250 g | 1.84 | 1.33 | 3.02 |
+| 500 g | 2.97 | 2.32 | 5.30 |
 
-At up to 0.60 m reach with 250 g the median total is 1.71 N·m and the
-maximum is 2.66 N·m, weighting angle pairs equally. Empty they are 2.23
-and 3.36 N·m.
+At up to 0.60 m reach with 250 g the median total is 1.65 N·m and the
+maximum is 2.61 N·m, weighting angle pairs equally. Empty they are 2.26
+and 3.31 N·m.
 
 **HOLD.** With the previous ±10% rate and ±3.05 mm free-length screening
 assumptions, nominal initial tension gives 364.51 N against 366.62 N for
@@ -416,15 +418,15 @@ The 612.1 g bank has 0.001137 kg m² of independent roll inertia.
 Its inertia still loads the tendons during acceleration. The rotating
 carrier and rim use mesh tensors. Both versions below use the internal
 shaft and closed pinch. The passive revision also includes the new
-uprights and McMaster springs. The portable revision has 792 bodies with lines.
+uprights and McMaster springs. The portable revision has 785 bodies with lines.
 
 | Measure | Locked predecessor | Passive |
 |---|---:|---:|
-| CAD bodies excluding tendons | 612 | 655 |
-| Mass beyond turret (kg) | 3.417 | 3.507 |
+| CAD bodies excluding tendons | 612 | 648 |
+| Mass beyond turret (kg) | 3.417 | 3.466 |
 | Shaft roll inertia (kg m²) | 0.000285 | 0.000285 |
-| Elbow inertia (kg m²) | 0.091786 | 0.094003 |
-| Lift inertia (kg m²) | 0.752526 | 0.780632 |
+| Elbow inertia (kg m²) | 0.091786 | 0.093581 |
+| Lift inertia (kg m²) | 0.752526 | 0.777226 |
 
 The swept bank clears the elbow drum by at least 5.93 mm. The straight cord
 screen encloses each bank part and sensor allowance in a full-roll cylinder.
@@ -433,7 +435,7 @@ spacing between cord samples. The remaining 0.445 mm is too small to
 establish clearance under sag, flex or tolerance.
 
 With both links horizontal and zero roll, the fixed springs and 15 N·m
-continuous drive limits give 2.33 kg at lift and 2.92 kg at the elbow.
+continuous drive limits give 2.35 kg at lift and 2.92 kg at the elbow.
 The straight wrist limits the static point load to 2.19 kg in that pose.
 The lowest sampled wrist limit is 0.596 kg at −80° pitch, zero deviation
 and −76° roll for wrist tension alone. Including gravity and tendon

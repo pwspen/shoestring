@@ -1,130 +1,58 @@
-"""Paired trunnions and load-spreading stops. Faces parallel at bottom-out."""
+"""Paired trunnions and the closed stop. Faces parallel at bottom-out."""
 
 import math
 
 import numpy as np
 
 from robot.arm import catalog, hubs, router
-from robot.arm.sheet import Placed, Sheet
 from robot.arm.solid import Solid
 from robot.arm.spec import SpecError
 from robot.arm.split import shaft
 from robot.arm.split.bank import X, Y, Z, block, form
 
 
-def faces(arm, closed):
-    """Moving face centre and local tangent in elbow coordinates at zero flex."""
+def landing(arm):
+    """Project the closed rim contact into the fixed upper-arm frame."""
     s = arm.split
-    radius, length, width = s.closed_face if closed else s.open_face
-    angle = math.radians(s.range[int(closed)])
+    radius, length, width = s.closed_face
+    angle = math.radians(s.range[1])
     u = X * math.cos(angle) + Z * math.sin(angle)
     n = np.cross(u, Y)
-    residual = arm.stops.pad * (1 - arm.stops.compression)
-    point = (
-        radius * X + Z * (s.height - s.landing)
-        if closed
-        else -radius * u + (s.open_height + residual) * n
-    )
+    point = radius * X + Z * (s.height - s.landing)
     # Project the mating plane back into the fixed upper-arm frame.
     fixed = X * (arm.links["upper_arm"].length + point @ u) + Z * (point @ n)
-    return point, u, fixed, length, width
-
-
-def landing(arm, closed):
-    s = arm.split
-    _, _, fixed, length, width = faces(arm, closed)
-    sign = -1 if closed else 1
     pad = arm.stops.pad
-    base = fixed - sign * Z * pad * (1 - arm.stops.compression)
+    base = fixed + Z * pad * (1 - arm.stops.compression)
     depth = abs(base[2]) - arm.tube.outer / 2
     if depth <= 0:
         raise ValueError("landing intersects upper tube")
-    side = "closed" if closed else "open"
     depth += s.backing
-    saddle = block(base - sign * Z * depth / 2, X, Y, (length, width, depth))
+    saddle = block(base + Z * depth / 2, X, Y, (length, width, depth))
     seat = router.cylinder("cut", base * X, Y, X, arm.tube.outer / 2, -length, length)
-    yield form(arm, side + "_pedestal", [saddle, seat], "aluminium")
-    if closed:
-        # The tapered rim touches on its generator, so both hard rails
-        # must cross the centreline. Leave the pad between them.
-        h = pad * (1 - arm.stops.compression)
-        for i in (-1, 1):
-            yield form(
-                arm,
-                f"closed_stop{i}",
-                [
-                    block(
-                        base - Z * h / 2 + i * X * (length - s.backing) / 2,
-                        X,
-                        Y,
-                        (s.backing, width, h),
-                    )
-                ],
-                "aluminium",
-            )
-        yield form(
-            arm,
-            "closed_bumper",
-            [block(base - Z * pad / 2, X, Y, (length - 2 * s.backing, width, pad))],
-            "tpu",
-        )
-        return
-    # Two metal rails flank the replaceable elastomer and set its crush limit.
+    yield form(arm, "closed_pedestal", [saddle, seat], "aluminium")
+    # The tapered rim touches on its generator, so both hard rails
+    # must cross the centreline. Leave the pad between them.
+    h = pad * (1 - arm.stops.compression)
     for i in (-1, 1):
-        h = pad * (1 - arm.stops.compression)
         yield form(
             arm,
-            side + f"_stop{i}",
+            f"closed_stop{i}",
             [
                 block(
-                    base + sign * Z * h / 2 + i * Y * (width - s.backing) / 2,
+                    base - Z * h / 2 + i * X * (length - s.backing) / 2,
                     X,
                     Y,
-                    (length, s.backing, h),
+                    (s.backing, width, h),
                 )
             ],
             "aluminium",
         )
     yield form(
         arm,
-        side + "_bumper",
-        [block(base + sign * Z * pad / 2, X, Y, (length, width - 2 * s.backing, pad))],
+        "closed_bumper",
+        [block(base - Z * pad / 2, X, Y, (length - 2 * s.backing, width, pad))],
         "tpu",
     )
-
-
-def open_strike(arm):
-    s = arm.split
-    point, u, _, length, _ = faces(arm, False)
-    n = np.cross(u, Y)
-    depth = s.backing
-    L = hubs.layout(arm)
-    width = 2 * (L.fork_inner + L.t + depth)
-    yield form(
-        arm,
-        "open_strike",
-        [block(point + n * depth / 2, u, Y, (length, width, depth))],
-        "aluminium",
-    )
-    # Bolt faces outside the web, away from the winding path.
-    stock = arm.materials["aluminium"].density
-    a = point + n * depth
-    tip = point + u * length / 2 + n * depth
-    x = arm.arm.roll_bearings[0]
-    corners = tuple(
-        (v[0], v[2])
-        for v in (
-            a,
-            tip,
-            X * x + Z * (s.open_height + 3 * depth),
-            X * x + Z * (s.open_height + 6 * depth),
-            a + n * 3 * depth,
-        )
-    )
-    cheek = Sheet("landing_cheek", "", depth, stock, corners)
-    for sign in (-1, 1):
-        placed = Placed(cheek, "XZ", sign * (width - depth) / 2 - depth / 2)
-        yield hubs._sheet(f"open_gusset{sign}", placed, stock)
 
 
 def drum_bolts(arm, solids):
@@ -189,11 +117,9 @@ def install(arm, name, solids):
                     axle.density,
                 )
             )
-        for closed in (False, True):
-            solids.extend(landing(arm, closed))
+        solids.extend(landing(arm))
     if name == "elbow_hub":
         solids.extend(drum_bolts(arm, solids))
-        solids.extend(open_strike(arm))
         solids.extend(shaft.fixed(arm))
     if name == "forearm":
         solids.extend(shaft.rotor(arm))

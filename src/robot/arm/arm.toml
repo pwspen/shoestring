@@ -742,7 +742,7 @@ height = 0.0935
 # Reference stations before registering the fork edge at the pivot. The
 # drive, tube rear, bearings and ties translate together before bank_shift.
 bearing_shift = -0.020 # bearings and ties relative to the compact drive
-range = [-1.75,181] # leave the roll winch clear of the upper tube at bottom-out
+range = [-1.75,181] # lower bound for solver and clearance scans only, no physical extension stop
 command = [0,180]
 guide = [139,160]
 pitch = 50
@@ -756,12 +756,10 @@ cable_gap = 0.0015 # cord surface to the swept spacers, HOLD
 stagger = 28 # degrees extra on each independent sector
 stub = 0.018
 rear = 0.071
-# Open crossbar and closed shoulder landing. Centre radius, axial length, transverse width.
-open_face = [0.169,0.028,0.034]
+# Closed shoulder landing. Centre radius, axial length, transverse width.
 closed_face = [0.191,0.016,0.024]
 landing = 0.043 # under roll centreline
 backing = 0.002
-open_height = 0.024
 # Roll cord and independent winding channels
 pinion = 0.016
 centres = 0.0525

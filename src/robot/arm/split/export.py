@@ -125,8 +125,7 @@ def write(arm, folder: Path):
         for part in group:
             name = f"{link}.{part.name}"
             if part.sheet and (
-                part.sheet.sheet.stock
-                or part.sheet.sheet.name.startswith(("split_", "landing_"))
+                part.sheet.sheet.stock or part.sheet.sheet.name.startswith("split_")
             ):
                 profile = part.sheet.sheet
                 (folder / "sheet" / f"HOLD_{profile.name}.dxf").write_text(
@@ -147,6 +146,7 @@ def write(arm, folder: Path):
             )
     for name, body in prints.items():
         body.copy().apply_scale(1000).export(folder / "prints" / f"HOLD_{name}.stl")
+    (folder / "sheet" / "HOLD_landing_cheek.dxf").unlink(missing_ok=True)
     # Remove superseded files from the previous moving carrier.
     for key in (
         "strike_collar",

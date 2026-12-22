@@ -94,25 +94,19 @@ def cushions(arm: Arm) -> tuple[Stop, ...]:
         )
         if arm.split.enabled and len(out) == 2:
             split = arm.split
-            a, w, _ = split.open_face
-            b, v, _ = split.closed_face
-            stroke = s.pad * s.compression
-            stop = Landings(
-                a - w / 2,
-                a,
-                stroke,
+            radius, length, _ = split.closed_face
+            stop = ClosedLanding(
+                radius - length / 2,
+                radius,
+                s.pad * s.compression,
                 stop.low,
                 stop.high,
                 s.stiffness,
                 s.damping,
-                b,
-                b - v / 2,
                 split.command,
             )
-            if (
-                math.degrees(math.asin(stroke / stop.inner)) >= stop.commands[0] - lo
-                or math.degrees(math.asin(stroke / stop.closed_inner))
-                >= hi - stop.commands[1]
+            if math.asin(stop.stroke / stop.inner) >= stop.high - math.radians(
+                stop.commands[1]
             ):
                 raise SpecError("bumper encroaches on commanded fold")
         if stop.commands[0] >= stop.commands[1]:
@@ -124,11 +118,9 @@ def cushions(arm: Arm) -> tuple[Stop, ...]:
 
 
 @dataclass(frozen=True)
-class Landings(Stop):
-    """Independent contact levers on the two ends of the split elbow."""
+class ClosedLanding(Stop):
+    """Split elbow has a solver limit but no cushion at extension."""
 
-    closed_radius: float
-    closed_inner: float
     targets: tuple[float, float]
 
     @property
@@ -136,15 +128,6 @@ class Landings(Stop):
         return self.targets
 
     def torque(self, q, speed):
-        if q < (self.low + self.high) / 2:
-            return super().torque(q, speed)
-        closed = Stop(
-            self.closed_inner,
-            self.closed_radius,
-            self.stroke,
-            self.low,
-            self.high,
-            self.stiffness,
-            self.damping,
-        )
-        return closed.torque(q, speed)
+        if q <= self.high - self.travel:
+            return 0.0
+        return super().torque(q, speed)

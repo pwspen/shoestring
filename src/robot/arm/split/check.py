@@ -564,7 +564,7 @@ def clearance(arm):
     )
     update(
         "Bank to fork",
-        gap(mounted, [p for p in fork if p[0].startswith(("fork_", "open_"))]),
+        gap(mounted, [p for p in fork if p[0].startswith("fork_")]),
     )
     update("Bank to elbow drum", gap(mounted, drum, 0.010))
     for roll in np.linspace(*arm.joints[3].range, 39):
@@ -602,28 +602,13 @@ def clearance(arm):
         "Thrust collar to fixed tube",
         gap([p for p in fore if p[0] == "socket_thrust"], tube),
     )
-    upper_clear = [
-        item for item in fixed if not item[0].startswith(("open_", "closed_"))
-    ]
+    upper_clear = [item for item in fixed if not item[0].startswith("closed_")]
     new_fork = [
-        item
-        for item in fork
-        if item[0].startswith(("open_", "fork_roll_", "fork_core"))
+        item for item in fork if item[0].startswith(("fork_roll_", "fork_core"))
     ]
     ears = [p for p in fork if p[0] in ("fork_fork+", "fork_fork-")]
     clamp = [p for p in fixed if p[0].startswith("elbow_hardware")]
-    update(
-        "Open strike and cheeks to roll drive",
-        gap(
-            [p for p in fork if p[0].startswith("open_")],
-            [p for p in fork if p[0].startswith("fork_roll_")],
-        ),
-    )
-    pads = {
-        side: [item for item in fixed if item[0].startswith(side + "_")]
-        for side in ("open", "closed")
-    }
-    # Check against both saddles until entering the pad compression range.
+    saddle = [item for item in fixed if item[0].startswith("closed_")]
     angles = np.arange(math.ceil(s.range[0]), s.range[1])
     for angle in np.unique(np.r_[s.range, angles, s.command]):
         _, guide = layout.guide(arm, s.lift, angle)
@@ -634,8 +619,7 @@ def clearance(arm):
         hand = [p for k in distal for p in transform(solids[k], pose[k])]
         if s.command[0] <= angle <= s.command[1]:
             assembly = moving + transform(fork, pose["elbow_hub"])
-            for side, saddle in pads.items():
-                update(f"Command range to {side} saddle", gap(assembly, saddle))
+            update("Command range to closed saddle", gap(assembly, saddle))
         update(
             "Fork plates to upper clamp", gap(transform(ears, pose["elbow_hub"]), clamp)
         )
@@ -672,7 +656,7 @@ def clearance(arm):
             ),
         )
         update(
-            "Roll drive and strike to upper arm",
+            "Roll drive and core to upper arm",
             gap(transform(new_fork, pose["elbow_hub"]), upper_clear),
         )
         update("Folding hand to upper arm", gap(hand, fixed))
@@ -869,22 +853,15 @@ def tracking(arm):
     }
 
 
-def impacts(arm, inertia, speed=3):
+def closed_impact(arm, inertia, speed=3):
     stroke = arm.stops.pad * arm.stops.compression
     energy = inertia * speed**2 / 2
     torque = parts.torque_limits(arm, arm.joints[2])[1]
-    for side, (radius, length, width) in zip(
-        ("Open", "Closed"), (arm.split.open_face, arm.split.closed_face), strict=True
-    ):
-        turn = math.asin(stroke / radius)
-        force = (energy + torque * turn) / stroke
-        yield (
-            side,
-            math.degrees(turn),
-            energy,
-            force,
-            force / (length * (width - 2 * arm.split.backing)) / 1e6,
-        )
+    radius, length, width = arm.split.closed_face
+    turn = math.asin(stroke / radius)
+    force = (energy + torque * turn) / stroke
+    area = (length - 2 * arm.split.backing) * width
+    return math.degrees(turn), energy, force, force / area / 1e6
 
 
 def unique(path):

@@ -118,7 +118,7 @@ def configure(arm):
     s = arm.split
     lo, hi = s.command
     if hi - lo < 180 or not s.range[0] < lo < hi < s.range[1]:
-        raise SpecError("need 180 degrees between the padded stops")
+        raise SpecError("need 180 degrees inside the modeled elbow range")
     if not (s.guide[0] < s.guide[1] < hi and s.lift - hi >= s.crank_min):
         raise SpecError("fold conflicts with guide or absolute forearm limit")
     low, high = s.guided_lifts

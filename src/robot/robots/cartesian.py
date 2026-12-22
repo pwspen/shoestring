@@ -28,7 +28,7 @@ SHOULDER = (
 NAMES = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex")
 BOUNDS = np.radians([ROBOT.joints[ROBOT.index[name]].range for name in NAMES])
 # Stay on the elbow-up branch. With an offset hub the wrist reaches
-# maximum extension before the elbow reaches its open stop.
+# maximum extension before the elbow reaches its extension limit.
 BOUNDS[2, 0] = max(BOUNDS[2, 0], atan2(HUB, LOWER))
 BOUNDS[2, 1] = np.radians(ARM.stops.hand_guide[0])
 TOP = PLAY.table[2]

@@ -189,17 +189,18 @@ def report(arm, rows):
     worst = check.measures(arm, pitch=arm.tripod.axis_limits[0])["roll_load"]
     yield f"- Roll gravity at full pitch with 1 kg pinch, worst gravity direction = {worst:.3f} Nm"
     yield ""
-    yield "## Padded contacts"
+    yield "## Elbow stops"
+    yield ""
+    yield f"HOLD powered use. No mechanical extension stop. {s.range[0]:g}° is a simulation and clearance bound only. Command {s.command[0]:g}–{s.command[1]:g}°."
     yield ""
     yield "Illustrative 3 rad/s impact with 1 kg, peak drive continuing into the pad. Mean load only. Excludes gravity and coupled motion."
     yield ""
-    for side, travel, energy, force, pressure in check.impacts(arm, after["loaded"][1]):
-        yield f"- {side} · {travel:.2f}° crush · {energy:.2f} J kinetic · {force:.0f} N · {pressure:.2f} MPa nominal flat area"
-        if side == "Closed":
-            rear, front = passive.stations(arm)
-            race = catalog.load().bearings[s.race]
-            load = force * (s.closed_face[0] - rear - race.width / 2) / (front - rear)
-            yield f"- Front {s.race} mean radial reaction {load:.0f} N vs provisional static {race.static_load:.0f} N. HOLD peak load, line contact, spoke bending and bond strength."
+    travel, energy, force, pressure = check.closed_impact(arm, after["loaded"][1])
+    yield f"- Closed · {travel:.2f}° crush · {energy:.2f} J kinetic · {force:.0f} N · {pressure:.2f} MPa nominal flat area"
+    rear, front = passive.stations(arm)
+    race = catalog.load().bearings[s.race]
+    load = force * (s.closed_face[0] - rear - race.width / 2) / (front - rear)
+    yield f"- Front {s.race} mean radial reaction {load:.0f} N vs provisional static {race.static_load:.0f} N. HOLD peak load, line contact, spoke bending and bond strength."
     yield ""
     yield "## Sampled minimum clearances"
     yield ""

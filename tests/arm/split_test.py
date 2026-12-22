@@ -54,6 +54,7 @@ class SplitTest(unittest.TestCase):
         b, _ = tripod.assembly(self.arm)
         names = {part.name for group in b.values() for part in group}
         self.assertNotIn("elbow_axle", names)
+        self.assertFalse(any(name.startswith("open_") for name in names))
         self.assertEqual(
             {n for n in names if "belt" in n or "idler" in n.lower()},
             set(),
@@ -64,7 +65,8 @@ class SplitTest(unittest.TestCase):
         for part in (
             "trunnion1",
             "trunnion-1",
-            "open_strike",
+            "fork_fork+",
+            "fork_fork-",
             "closed_bumper",
             "fork_roll_winch",
             "socket_roll_drum",
@@ -189,7 +191,7 @@ class SplitTest(unittest.TestCase):
             (a, b): check.measures(self.arm, a, b)
             for a, b in ((-20, 70), (104, 161), (48, 32))
         }
-        for kg, peak in ((0, 3.76), (0.25, 3.04)):
+        for kg, peak in ((0, 3.88), (0.25, 3.02)):
             effort, reach = holding.loads(self.arm, lift, fold, kg)
             self.assertAlmostEqual(abs(effort[valid]).sum(axis=1).max(), peak, places=2)
             for (a, b), measured in samples.items():
@@ -375,10 +377,9 @@ class SplitTest(unittest.TestCase):
         self.assertEqual(stop.commands, (0, 180))
         self.assertEqual(stop.torque(0, -1), 0)
         self.assertEqual(stop.torque(math.pi, 1), 0)
-        self.assertGreater(stop.torque(stop.low, 0), 0)
+        self.assertEqual(stop.torque(stop.low, -1), 0)
         self.assertAlmostEqual(
-            -stop.torque(stop.high, 0) / stop.torque(stop.low, 0),
-            stop.closed_radius / stop.radius,
+            stop.torque(stop.high, 0), -stop.radius * stop.stiffness * stop.stroke
         )
         # Inside the screened lift band only the forearm floor caps the fold.
         s = self.arm.split
@@ -421,44 +422,41 @@ class SplitTest(unittest.TestCase):
         with self.assertRaises(spec.SpecError):
             layout.configure(replace(base, split=replace(base.split, crank_min=-105)))
 
-    def test_open_stop_clears_shifted_drive(self):
+    def test_roll_drive_clears_upper_arm_through_extension(self):
         bodies, hinges = tripod.assembly(self.arm)
         s = self.arm.split
         hub = check.shapes(bodies["elbow_hub"])
         drive_parts = [p for p in hub if p[0].startswith("fork_roll_")]
-        strike = [p for p in hub if p[0].startswith("open_")]
-        self.assertGreater(check.gap(drive_parts, strike)[0], 0)
-        pose = check.frames(self.arm, hinges, s.lift, s.range[0])
         upper = check.shapes(bodies["upper_arm"])
-        clearance = check.gap(
-            check.transform(drive_parts, pose["elbow_hub"]),
-            check.transform(upper, pose["upper_arm"]),
-        )
-        self.assertGreater(clearance[0], self.arm.compact.travel)
+        for fold in np.linspace(s.range[0], s.command[0], 9):
+            pose = check.frames(self.arm, hinges, s.lift, fold)
+            clearance = check.gap(
+                check.transform(drive_parts, pose["elbow_hub"]),
+                check.transform(upper, pose["upper_arm"]),
+            )
+            self.assertGreater(clearance[0], self.arm.compact.travel)
 
-    def test_saddle_contact(self):
+    def test_closed_saddle_contact(self):
         bodies, hinges = tripod.assembly(self.arm)
         s = self.arm.split
-        for i, (side, link) in enumerate((("open", "elbow_hub"), ("closed", "bank"))):
-            strike = check.shapes(
-                [p for p in bodies[link] if p.name == side + "_strike"]
-            )
-            rails = check.shapes(
-                [p for p in bodies["upper_arm"] if p.name.startswith(side + "_stop")]
-            )
-            for fold in (s.range[i], s.command[i]):
-                pose = check.frames(self.arm, hinges, s.lift, fold)
-                for rail in rails:
-                    gap = check.gap(
-                        check.transform(strike, pose[link]),
-                        check.transform([rail], pose["upper_arm"]),
-                    )[0]
-                    if fold == s.range[i]:
-                        self.assertAlmostEqual(gap, 0)
-                    else:
-                        self.assertGreater(
-                            gap, self.arm.stops.pad * self.arm.stops.compression
-                        )
+        strike = check.shapes([p for p in bodies["bank"] if p.name == "closed_strike"])
+        rails = check.shapes(
+            [p for p in bodies["upper_arm"] if p.name.startswith("closed_stop")]
+        )
+        self.assertEqual(len(rails), 2)
+        for fold in (s.range[1], s.command[1]):
+            pose = check.frames(self.arm, hinges, s.lift, fold)
+            for rail in rails:
+                gap = check.gap(
+                    check.transform(strike, pose["bank"]),
+                    check.transform([rail], pose["upper_arm"]),
+                )[0]
+                if fold == s.range[1]:
+                    self.assertAlmostEqual(gap, 0)
+                else:
+                    self.assertGreater(
+                        gap, self.arm.stops.pad * self.arm.stops.compression
+                    )
 
     def test_strike_at_arbitrary_bank_angles(self):
         bodies, hinges = tripod.assembly(self.arm)

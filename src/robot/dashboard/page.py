@@ -32,7 +32,6 @@ import rerun
 
 from robot.dashboard import (
     DASHBOARD_PATH,
-    angle,
     bom,
     motor,
     motor_fit,
@@ -122,12 +121,6 @@ TOOLS = {
         "Compare state estimators on simulated or recorded 1 kHz motion.",
         "angle",
         lambda: (HERE / "observer.html").read_bytes(),
-    ),
-    "/angle": Tool(
-        "Motor angle",
-        "Track the GIM8108 rotor by hand and check the external MT6701 encoder.",
-        "angle",
-        lambda: (HERE / "angle.html").read_bytes(),
     ),
 }
 
@@ -311,9 +304,6 @@ class Page:
                 if self.path in ("/motor/session", "/motor/settings"):
                     self._motor()
                     return
-                if self.path == "/angle/stream":
-                    self._angle()
-                    return
                 if self.path == "/depth/settings":
                     self._depth_settings()
                     return
@@ -392,31 +382,6 @@ class Page:
                     pass
                 finally:
                     page.motor.close(token)
-
-            def _angle(self) -> None:
-                try:
-                    source = angle.connect()
-                except ValueError as error:
-                    self._json({"error": str(error)}, 409)
-                    return
-                except OSError:
-                    self._json(
-                        {
-                            "error": "Cannot open server USB. Check access and other serial monitors."
-                        },
-                        503,
-                    )
-                    return
-                with source:
-                    self.send_response(200)
-                    self.send_header("Content-Type", "text/plain")
-                    self.send_header("Cache-Control", "no-store")
-                    self.end_headers()
-                    try:
-                        for line in angle.lines(source):
-                            self._write(line)
-                    except (OSError, ClientGone):
-                        pass
 
             def _gzip(self) -> bool:
                 encodings = self.headers.get("Accept-Encoding", "").lower()

@@ -39,7 +39,7 @@ Follow the [Rust commissioning checks](../../firmware/rust/rehearsal.md#commissi
 before any powered operation.
 
 Use the paired Linux server with a verified full-flash hash in
-`~/xdrive-backups/last-verified`. Close the motor and angle pages and
+`~/xdrive-backups/last-verified`. Close the motor page and
 serial clients. Run `mise run firmware-rust-check` to build and test offline.
 
 ### Updating Rust

@@ -11,11 +11,6 @@ The homepage links to every tool, even with no run connected.
   rendered by `bom.py`.
 - `/dashboard` opens the live controls. Runs print this direct link.
 - `/motor` runs [supervised motor tests](motor.md) through the server's USB port.
-- `/angle` graphs the external MT6701 on the [XDrive Mini](../../../hardware/xdrive.md).
-  Close other serial clients. This page polls the paired Rust board with
-  `READ` and shows the rotor count, bus voltage and device tick. It only
-  accepts fresh idle reports with gates off. Close it before motor control
-  or flashing. The angle wraps once per rotor turn.
 - `/depth` shows the depth camera plugged into the service's machine, see
   [Depth camera](#depth-camera).
 

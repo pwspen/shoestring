@@ -2,8 +2,8 @@
 
 Open `/motor` from the same robot site as the other tools, using a browser
 at the bench. The server owns the paired USB port. The browser sends
-commands to the same site and needs no USB access. Close the angle page
-and other serial tools first. The [local updater](../xdrive.md) handles
+commands to the same site and needs no USB access. Close other serial
+tools first. The [local updater](../xdrive.md) handles
 installation separately. Only the paired XDrive running the Rust bench
 application can connect. The dashboard verifies the USB identity and
 requires valid RUST1 telemetry before it offers a command.

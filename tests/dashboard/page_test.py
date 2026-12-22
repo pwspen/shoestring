@@ -62,10 +62,10 @@ class PageTest(unittest.TestCase):
     def test_home_links_to_the_tools_without_a_run(self) -> None:
         home = self.get("")
         self.assertNotIn(b"dashboard.js", home)
-        for path in ("dashboard", "parts.html", "bom", "depth", "angle", "motor"):
+        for path in ("dashboard", "parts.html", "bom", "depth", "motor"):
             self.assertIn(f'href="/{path}"'.encode(), home)
         self.assertNotIn(b"gravity", home)
-        for path in ("dashboard.js", "parts.html", "bom", "depth.js", "angle", "motor"):
+        for path in ("dashboard.js", "parts.html", "bom", "depth.js", "motor"):
             self.assertIn(b'href="/"', self.get(path))
         self.assertIn(b"<h1>Bill of materials</h1>", self.get("bom"))
         self.assertIn(b"depth.js", self.get("depth"))
@@ -429,24 +429,6 @@ class PageTest(unittest.TestCase):
             [s["state"] for s in json.loads(body)["runs"][0]["samples"]],
             ["offsets", "idle"],
         )
-
-    def test_angle_uses_server_usb(self):
-        angle = self.get("angle")
-        self.assertIn(b"Connect server USB", angle)
-        self.assertNotIn(b"navigator.serial", angle)
-
-    def test_angle_stream_is_read_only(self):
-        reader = MagicMock()
-        reader.write.side_effect = len
-        reader.read_until.side_effect = [REPORT, OSError()]
-        with patch("robot.dashboard.angle.connect", return_value=reader):
-            request = urllib.request.Request(self.url + "angle/stream", method="POST")
-            with urllib.request.urlopen(request, timeout=3) as response:
-                self.assertEqual(json.load(response)["tick"], 30000)
-        self.assertEqual(
-            [c.args[0] for c in reader.write.call_args_list], [b"READ\n"] * 2
-        )
-        reader.__exit__.assert_called_once()
 
     def test_compressed_viewer_and_live_update(self):
         request = urllib.request.Request(

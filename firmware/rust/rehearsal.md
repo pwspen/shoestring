@@ -65,9 +65,7 @@ boots to a fault. Power and software resets never start a run.
 
 ### PWM and low-side current sensing
 
-[SimpleFOC 2.4.0](https://github.com/simplefoc/Arduino-FOC/blob/v2.4.0/src/BLDCMotor.cpp#L239-L264)
-uses a common offset to pull the lowest phase to zero when
-`modulation_centered` is false. The Mini keeps centered space-vector PWM
+The Mini keeps centered space-vector PWM
 while it fits, then subtracts just enough from all three phases to keep
 the largest compare at 2879. This preserves line voltages and keeps
 the neutral vector at 50%. The timer itself stays center-aligned.
@@ -253,7 +251,7 @@ Never use recorded timestamps for a new run.
 ## Software DFU
 
 Use the [paired USB installer](../../src/robot/xdrive.md#rust-bench-over-usb).
-For routine updates on the secured bare Mini, `mise run flash-rust`
+For routine updates on the secured bare Mini, `mise run flash`
 checks for healthy, stationary idle before and after the update with
 J4 and motor phases connected. Isolate phases for first install and recovery.
 With DTR asserted and gate and bridge outputs low, `DFU?` returns
@@ -279,18 +277,17 @@ An independent double-precision reference checks the FOC rotation for
 every 14-bit rotor count at four electrical offsets. The test reconstructs
 both axes from filtered currents with a known phase input.
 
-The current fixture comes from SERVO7 Controller::run with
-SimpleFOC 2.4.0. Each 16-row group starts with a fresh
+The frozen current reference uses independent numerical results.
+Each 16-row group starts with a fresh
 3 A limit, B/C zeros 2000 and 1961. Columns give equal d/q limit in mV,
 rotor count, B, C, bus, request in mA, filtered d/q in mA, command d/q
 in mV and A/B/C timer counts. Allow one unit of rounding per result.
 
-The motion fixture samples Servo::motion in velocity and position modes.
-It records mode, elapsed ms, request A, estimated rad/s, disturbance
-rad/s² and the archived blocked state. The test checks observer estimates
-for the full 180 ms. Where SERVO7 cut compensation or reset the ramp,
-check the continuous ramp and full compensation separately. Rust leaves
-constraint bit 2 clear.
+The motion fixture records mode, elapsed ms, request A, estimated rad/s
+and disturbance rad/s² for velocity and position control. Expected requests
+include the continuous velocity ramp and full compensation during blockage.
+The test checks both observers and requests over 180 ms and verifies that
+constraint bit 2 stays clear.
 
 Plant tests use a one-tick voltage delay, quantized encoder and noisy
 two-shunt ADC. The provisional motor uses 1 Nm/A at the output and

@@ -436,22 +436,16 @@ class PageTest(unittest.TestCase):
         self.assertNotIn(b"navigator.serial", angle)
 
     def test_angle_stream_is_read_only(self):
-        frame = (
-            b"GATE_OFF frame=0x12F2 status=OK deg=0.09 good=44 invalid=1 magnetic=0\r\n"
-        )
         reader = MagicMock()
-        reader.read_until.side_effect = [
-            b"unrelated\n",
-            frame[:8],
-            b"",
-            frame[8:],
-            OSError(),
-        ]
+        reader.write.side_effect = len
+        reader.read_until.side_effect = [REPORT, OSError()]
         with patch("robot.dashboard.angle.connect", return_value=reader):
             request = urllib.request.Request(self.url + "angle/stream", method="POST")
             with urllib.request.urlopen(request, timeout=3) as response:
-                self.assertEqual(response.read().lstrip(b"\n"), frame)
-        reader.write.assert_not_called()
+                self.assertEqual(json.load(response)["tick"], 30000)
+        self.assertEqual(
+            [c.args[0] for c in reader.write.call_args_list], [b"READ\n"] * 2
+        )
         reader.__exit__.assert_called_once()
 
     def test_compressed_viewer_and_live_update(self):

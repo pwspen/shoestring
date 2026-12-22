@@ -31,16 +31,10 @@
   #state::before { content:""; width:8px; height:8px; border-radius:100%; background:currentColor }
   #state[data-tone=ok] { color:#08735f; background:#def7ed }
   #state[data-tone=warn] { color:#9e480b; background:#fff0dc }
-  #state[data-tone=meter] { color:#265994; background:#e6f0ff }
-  #meter { margin:14px 0 0; color:#265994; font-weight:600 }
-  progress { width:100%; height:9px; display:block; margin-top:6px; accent-color:#265994 }
   #message { margin:18px 0 0; min-height:24px; font-size:14px }
-  #spi { margin-top:12px; font-size:14px; font-weight:600 }
-  #spi.fault { color:#ad4b00 }
   canvas { display:block; width:100%; height:clamp(220px,37vh,405px); margin:12px 0 }
   .stats { gap:clamp(14px,3.4vw,42px); color:#506579; font-size:14px }
   b { display:block; font-size:19px; color:#182f44 }
-  b.fault { color:#ad4b00 }
   footer { margin:18px 2px; color:#506579; font-size:14px }
   [hidden] { display:none }
   @media(max-width:550px) {
@@ -73,26 +67,19 @@
       <span id="state" role="status">Disconnected</span>
     </div>
     <p id="message" aria-live="polite"></p>
-    <div id="meter" hidden>
-      <div class="row"><span id="pin"></span><span id="remaining"></span></div>
-      <progress id="hold" max="5000" aria-label="Time left to measure pin 8"></progress>
-    </div>
     <canvas aria-label="Rotor angle from 0 to 360 degrees over time"></canvas>
     <div class="row">
       <div class="stats">
-        <div>Valid samples<b id="good">—</b></div>
-        <div>Read errors<b id="invalid">—</b></div>
-        <div>Field faults<b id="magnetic">—</b></div>
-        <div id="timing" hidden>Sample rate<b id="rate"></b></div>
+        <div>Rotor count<b id="rotor">—</b></div>
+        <div>Bus voltage<b id="bus">—</b></div>
+        <div>Device tick<b id="tick">—</b></div>
       </div>
       <select id="span" aria-label="Chart duration">
         <option value="5">Last 5 s</option><option selected value="15">Last 15 s</option><option value="60">Last 60 s</option>
       </select>
     </div>
-    <p id="spi" hidden></p>
-    <p id="latency" hidden></p>
   </section>
-  <footer><strong>Read only.</strong> Use the MT6701 encoder firmware. Keep motor phases disconnected and insulated.
+  <footer><strong>Read only.</strong> The paired Rust bench must be idle with gates off. Keep motor phases disconnected and insulated.
     Turn the shaft slowly by hand. Each rotor turn spans 360°.</footer>
 </main>
 <script>
@@ -107,7 +94,6 @@ hint();
 const points = [];
 let lastReport = 0;
 function statusText(label, detail, tone = "") {
-  $("meter").hidden = tone !== "meter";
   $("state").textContent = label;
   $("state").dataset.tone = tone;
   $("message").textContent = detail;
@@ -117,91 +103,25 @@ function statusText(label, detail, tone = "") {
   }
 }
 
-const faults = {
-  SPI_TIMEOUT: "SPI3 exceeded the transfer deadline. The reader stopped. Power down and check wiring.",
-  SPI_ERROR: "SPI3 reported a peripheral fault. The reader stopped. Power down and check the bus.",
-  CLOCK_ERROR: "The board clock check failed. Sampling is disabled.",
-  NO_ACK: "No I²C reply. Check power, SDA, SCL and that CSN is high.",
-  BUS_LOW: "SDA or SCL is held low. Power down and check wiring.",
-  BUS_CONFLICT: "Unexpected pin levels. Power down and check the shared bus.",
-  READ_FAILED: "The encoder did not acknowledge the angle register read.",
-  CHECK_SSI: "Check CS, clock, data and sensor power. Try turning the shaft slightly.",
-  WEAK: "Weak field. Power down and check centring and magnet distance.",
-  STRONG: "Strong field. Power down and check the magnet gap.",
-  TRACK_LOST: "Tracking lost. Check the magnet alignment and turn more slowly.",
-  RESERVED: "Unexpected magnetic field status. Check the sensor and wiring."
-};
-let timingTimeout;
-function clearTiming() {
-  clearTimeout(timingTimeout);
-  $("timing").hidden = $("latency").hidden = $("spi").hidden = true;
-}
 function report(line) {
-  const timing = /^GATE_OFF intervals=1000 us=([1-9]\d{0,9}) gap=([1-9]\d{0,9}) read=([1-9]\d{0,9})(?: spi=(2625000|5250000) target=(1000|5000|20000) work=([1-9]\d{0,9}) overruns=(\d{1,10}))?\r?$/.exec(line);
-  if (timing) {
-    if (!lastReport || performance.now() - lastReport > 1000) return;
-    const [, elapsed, gap, read, clock, target, work, overruns] = timing;
-    clearTiming();
-    $("rate").textContent = (1e9 / Number(elapsed)).toFixed(1) + " Hz";
-    $("latency").textContent = "Last 1,000 intervals · Longest gap " + gap +
-      " µs · Longest read " + read + " µs";
-    if (clock) {
-      $("spi").textContent = "SPI3 · " + Number(clock)/1e6 + " MHz · " +
-        Number(target)/1000 + " kHz target · Peak work " + work + " of 50 µs · " +
-        Number(overruns).toLocaleString() + " overruns";
-      $("spi").classList.toggle("fault", Number(overruns) > 0 || Number(work) >= 50);
-      $("spi").hidden = false;
-    }
-    $("timing").hidden = $("latency").hidden = false;
-    timingTimeout = setTimeout(clearTiming, 2500);
-    return;
-  }
-  const hold = /^GATE_OFF csn=(HIGH|LOW) remaining=([1-9]\d{0,3}) pin=([01])\r?$/.exec(line);
-  if (hold && Number(hold[2]) <= 5000) {
-    const [, level, ms, pin] = hold;
-    lastReport = performance.now();
-    points.push({time:lastReport, angle:null});
-    for (const id of ["good","invalid","magnetic"]) $(id).textContent = "—";
-    const high = level === "HIGH";
-    if (high !== (pin === "1")) {
-      statusText("Pin fault", "PB2 disagrees with the CSN command. Power down and check the wiring.", "warn");
-      return;
-    }
-    statusText("CSN " + level, "Measure MT6701 pin 8 to GND in DC volts. The board reads PB2 only.", "meter");
-    $("pin").textContent = high ? "Expected near 3.27 V · HIGH ≥ 2.29 V" : "Expected near 0 V · LOW ≤ 0.98 V";
-    $("remaining").textContent = (Number(ms)/1000).toFixed(1) + " s left";
-    $("hold").value = Number(ms);
-    return;
-  }
-  const match = /^(?:(?:BENCH )?GATE_OFF frame=0x[\da-fA-F]{1,6}|GATE_OFF i2c=(0x[04]6)) status=([A-Z_]+)(?: deg=(\d+(?:\.\d+)?))? good=(\d+) invalid=(\d+)(?: magnetic=(\d+))?\r?$/.exec(line);
-  if (!match) return;
-  const [, address, state, degrees, good, invalid, magnetic] = match;
-  if (address ? magnetic !== undefined : magnetic === undefined) return;
-  const angle = Number(degrees);
-  if (state === "OK" && !(angle >= 0 && angle < 360)) return;
+  const sample = JSON.parse(line);
+  if (sample.error) throw new Error(sample.error);
   lastReport = performance.now();
-  for (const [id, value] of Object.entries({good, invalid, magnetic})) {
-    $(id).textContent = value === undefined ? "N/A" : Number(value).toLocaleString();
-    $(id).classList.toggle("fault", id !== "good" && Number(value) > 0);
-  }
-  const bus = address ? "I²C " + address : "SSI";
-  if (state !== "OK") {
-    points.push({time:lastReport, angle:null});
-    statusText(bus + " · " + state, faults[state] || "Invalid sensor report.", "warn");
-    return;
-  }
+  const angle = sample.rotor * 360 / 16384;
+  $("rotor").textContent = sample.rotor;
+  $("tick").textContent = sample.tick;
+  $("bus").textContent = (sample.bus * 3.3 * 19 / 4095).toFixed(2) + " V";
   points.push({time:lastReport, angle});
   $("angle").textContent = angle.toFixed(2) + "°";
   $("needle").style.transform = "rotate(" + angle + "deg)";
   $("needle").setAttribute("visibility", "visible");
-  statusText("Live", "Gate off · " + bus + " · Cumulative counts", "ok");
+  statusText("Live", "Rust bench · Idle · Gates off", "ok");
 }
 
 function draw() {
   const now = performance.now();
   if (lastReport && now - lastReport > 1000) {
     lastReport = 0;
-    clearTiming();
     statusText("Signal lost", "No fresh encoder reports. Check power and USB.", "warn");
   }
   while (points.length && now - points[0].time > 60000) points.shift();
@@ -275,9 +195,8 @@ async function connect() {
   button.textContent = "Disconnect";
   points.length = 0;
   draw();
-  for (const id of ["good","invalid","magnetic"]) {
+  for (const id of ["rotor","tick","bus"]) {
     $(id).textContent = "—";
-    $(id).classList.remove("fault");
   }
   statusText("Connecting", "Waiting for USB access…");
   try {
@@ -287,7 +206,7 @@ async function connect() {
     signal.addEventListener("abort", () => reader.cancel().catch(() => {}));
     statusText("Waiting", "USB open. Waiting for MT6701 reports…");
     timer = setTimeout(() => {
-      if (!points.length) statusText("No reports", "Check that the XDrive is running the MT6701 encoder firmware.", "warn");
+      if (!points.length) statusText("No reports", "Check that the XDrive is running the Rust bench firmware.", "warn");
     }, 2500);
     const decoder = new TextDecoder();
     let pending = "";
@@ -305,12 +224,12 @@ async function connect() {
       statusText("Disconnected", error.message, "warn");
   } finally {
     clearTimeout(timer);
-    clearTiming();
     lastReport = 0;
     if (signal.aborted || $("state").textContent === "Connecting") {
       statusText("Disconnected", "");
       hint();
     }
+    reader?.cancel().catch(() => {});
     reader?.releaseLock();
     session = null;
     button.textContent = "Connect server USB";

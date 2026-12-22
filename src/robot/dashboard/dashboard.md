@@ -12,25 +12,10 @@ The homepage links to every tool, even with no run connected.
 - `/dashboard` opens the live controls. Runs print this direct link.
 - `/motor` runs [supervised motor tests](motor.md) through the server's USB port.
 - `/angle` graphs the external MT6701 on the [XDrive Mini](../../../hardware/xdrive.md).
-  Use the USB port on the server. Close other serial monitors first. The reader sends
-  no commands and expects the encoder firmware's 115200 baud gate-off reports.
-  The graph shows one rotor turn, with breaks at wraparound, faults and
-  timeouts. The error counters include samples between USB reports.
-  The fixed 1 kHz SSI diagnostic reports a live sample up to 50 times a
-  second. Sample rate includes failed attempts. The board measures elapsed
-  time, longest gap and longest read over each 1,000 sampling intervals.
-  Timing reports cannot refresh an old angle or keep a lost signal live.
-  The SPI3 diagnostic adds the bus clock, target sample rate, maximum
-  callback work within the 50 µs tick and cumulative timing overruns.
-  Counters restart when the operator changes the firmware test profile.
-  The dashboard stays read-only. Close it before selecting a profile
-  over serial as described in the [SPI3 test](../../../hardware/xdrive.md#spi3-test).
-  The I²C diagnostic reads the two angle registers only. Field faults show
-  as N/A because these registers omit the SSI frame's magnetic status.
-  The CSN diagnostic holds HIGH and LOW for five seconds each, then tests
-  SSI and I²C. The countdown comes from the board. PB2 readback is on the
-  controller side of R35. Use a DC meter at the sensor to check pin 8.
-  Each interface has its own counters, hidden during the two meter holds.
+  Close other serial clients. This page polls the paired Rust board with
+  `READ` and shows the rotor count, bus voltage and device tick. It only
+  accepts fresh idle reports with gates off. Close it before motor control
+  or flashing. The angle wraps once per rotor turn.
 - `/depth` shows the depth camera plugged into the service's machine, see
   [Depth camera](#depth-camera).
 

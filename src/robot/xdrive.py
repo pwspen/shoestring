@@ -1,15 +1,13 @@
-"""Update a paired XDrive Mini V1.0 on Linux. See xdrive.md for phase isolation."""
+"""Pair or inspect a Rust XDrive Mini on Linux. Use mise run flash for updates."""
 
 import argparse
 import fcntl
 import hashlib
 import os
 import re
-import select
 import shutil
 import struct
 import subprocess
-import tempfile
 import termios
 import time
 import tty
@@ -26,7 +24,7 @@ RULE = "70-robot-xdrive.rules"
 FLASH = 1024 * 1024
 SECTORS = 3 * 16384
 MAP = "@InternalFlash/0x08000000/04*016Kg,01*064Kg,07*128Kg"
-MARKER = b"XDRIVE DFU1 GATE_OFF "
+PRODUCT = "XDrive Rust bench"
 CDC = "5740"
 DFU = "df11"
 
@@ -38,46 +36,6 @@ def require(ok, reason):
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
-
-
-CAPABILITIES = {
-    b"timing": (),
-    b"offsets": (b"PHASES DISCONNECTED MEASURE OFFSETS", b"ADC_OFFSET state="),
-    b"pulse": (
-        b"CHECK TIMER B",
-        b"CHECK TIMER C",
-        b"ONE PULSE A TO B",
-        b"ONE PULSE A TO C",
-    ),
-    b"foc": (
-        b"CHECK FOC GATE OFF",
-        b"ONE FOC POSITIVE UNLOADED SECURED",
-        b"ONE FOC NEGATIVE UNLOADED SECURED",
-        b"FOC next=",
-        b"FOC_ZERO",
-        b"FOC_MOTION",
-    ),
-    b"polarity": (
-        b"CHECK POLARITY GATE OFF",
-        b"ONE POLARITY A TO BC UNLOADED SECURED",
-        b"POLARITY next=",
-        b"POLARITY_ZERO",
-        b"POLARITY_MOTION",
-    ),
-    b"align": (
-        b"CHECK ALIGN GATE OFF",
-        b"ONE ALIGN BRAKE UNLOADED SECURED",
-        b"ALIGN next=",
-        b"ALIGN_ROW ",
-        b"ALIGN_ZERO",
-    ),
-    b"pwm": (
-        b"CHECK PWM GATE OFF",
-        b"ONE PWM A TO B UNLOADED SECURED",
-        b"PWM next=",
-        b"PWM_ZERO",
-    ),
-}
 
 
 def validated_payload(blob):
@@ -102,60 +60,6 @@ def validated_payload(blob):
     return raw
 
 
-def validate(
-    blob,
-    offsets=False,
-    *,
-    pulse=False,
-    pwm=False,
-    align=False,
-    polarity=False,
-    foc=False,
-):
-    """Match the requested bench image. Checksum detects damage, not origin."""
-    raw = validated_payload(blob)
-    selected = [
-        key
-        for key, enabled in (
-            (b"offsets", offsets),
-            (b"pulse", pulse),
-            (b"pwm", pwm),
-            (b"align", align),
-            (b"polarity", polarity),
-            (b"foc", foc),
-        )
-        if enabled
-    ]
-    require(len(selected) <= 1, "Conflicting image capabilities")
-    kind = selected[0] if selected else b"timing"
-    require(
-        not any(
-            token in raw
-            for token in (
-                MARKER + b"servo",
-                b"SERVO",
-                b"RUN CONTINUOUS ",
-                b"KEEP ",
-                b"STOP",
-                b"FEEDBACK_LOST",
-            )
-        ),
-        "Unexpected motor control image",
-    )
-    for candidate, tokens in CAPABILITIES.items():
-        require(
-            (MARKER + candidate + b"\0" in raw) == (candidate == kind),
-            "Unexpected image marker",
-        )
-        for token in tokens:
-            require((token in raw) == (candidate == kind), "Image capability mismatch")
-    require(
-        b"ENTER DFU" in raw and b"ADC_RUN n=" in raw and b"UNLOADED TEST" not in raw,
-        "Expected a matching DFU-enabled bench image",
-    )
-    return kind
-
-
 def validate_port(port):
     require(re.fullmatch(r"[0-9]+-[0-9]+(?:\.[0-9]+)*", port), "Invalid USB port")
 
@@ -164,7 +68,6 @@ def validate_port(port):
 class Board:
     port: str
     serial: str
-    product: str = "GENERIC_F405RGTX CDC in FS Mode"
 
     def __post_init__(self):
         validate_port(self.port)
@@ -189,7 +92,7 @@ class Board:
                 f"/dev/bus/usb/{int(get('busnum')):03d}/{int(get('devnum')):03d}"
             )
         require(
-            mode == CDC and get("product") == self.product,
+            mode == CDC and get("product") == PRODUCT,
             "Unexpected USB application",
         )
         ports = [
@@ -226,10 +129,10 @@ def paired():
 
 
 def pair(port):
-    # Allow first enrollment only on the running F405 CDC application.
+    # First install can start in hardware DFU. Check the full memory map.
     validate_port(port)
     board = Board(port, (USB / port / "serial").read_text().strip())
-    board.node(CDC)
+    board.node((USB / port / "idProduct").read_text().strip())
     CONFIG.mkdir(mode=0o700, parents=True, exist_ok=True)
     if (CONFIG / "board").exists():
         require(paired() == board, "A different XDrive is already paired")
@@ -267,63 +170,11 @@ def serial_port(board):
         os.close(fd)
 
 
-def handshake(board, expected=None, manual=False):
-    """Only a fresh gate-off marker can authorize the exact reset line."""
-    with serial_port(board) as fd:
-        end = time.monotonic() + 5
-        pending = b""
-        ready = live = False
-        halt = None
-        while time.monotonic() < end:
-            if not select.select([fd], [], [], 0.2)[0]:
-                continue
-            block = os.read(fd, 4096)
-            require(block, "Serial disconnected")
-            lines = (pending + block).split(b"\n")
-            pending = lines.pop()[-256:]
-            for line in lines:
-                line = line.rstrip(b"\r")
-                if line.startswith(b"ADC_HALT "):
-                    halt = line.decode("ascii", "replace")
-                    if expected and not manual:
-                        raise ValueError(halt)
-                if line.startswith(b"GATE_OFF frame=") and b" status=OK " in line:
-                    live = True
-                if line.startswith(MARKER) and line[len(MARKER) :] in CAPABILITIES:
-                    require(
-                        expected is None or line == MARKER + expected,
-                        "Wrong application after flash",
-                    )
-                    ready = True
-            if ready and expected is None:
-                # Invalidate any truncated command before sending the reset.
-                cmd = b"!\nENTER DFU\n"
-                require(os.write(fd, cmd) == len(cmd), "Incomplete DFU request")
-                # Keep CDC open (DTR asserted) until the firmware has polled
-                # the command. The loader checks the new USB identity next.
-                time.sleep(0.3)
-                return
-            if ready and (live or manual):
-                if halt:
-                    print(halt)
-                print(
-                    "Application returned",
-                    expected.decode(),
-                    "live encoder" if live else "serial only",
-                )
-                return
-        raise ValueError(
-            "Missing gate-off update marker or live telemetry. Check the application and J4."
-        )
-
-
 def tool_path():
     installed = shutil.which("dfu-util")
     if installed:
         return Path(installed)
-    local = Path("build/xdrive-spi/dfu/dfu-util-static").resolve()
-    if not local.is_file():
-        local = CONFIG / "dfu-util-static"
+    local = CONFIG / "dfu-util-static"
     require(
         local.is_file()
         and digest(local.read_bytes())
@@ -426,94 +277,11 @@ def flash(loader, folder, expected, blob):
     loader.read(folder / "start-vector.bin", leave=True)
 
 
-def update(
-    board,
-    path,
-    manual,
-    offsets,
-    expected,
-    *,
-    pulse=False,
-    pwm=False,
-    align=False,
-    polarity=False,
-    foc=False,
-):
-    blob = path.read_bytes()
-    kind = validate(
-        blob,
-        offsets,
-        pulse=pulse,
-        pwm=pwm,
-        align=align,
-        polarity=polarity,
-        foc=foc,
-    )
-    require(not manual or kind == b"timing", "Bootstrap with the timing image")
-    tool = tool_path()
-    print("Selected", kind.decode(), digest(blob), flush=True)
-    BACKUPS.mkdir(mode=0o700, exist_ok=True)
-    with (BACKUPS / "update.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        if not expected:
-            expected = (BACKUPS / "last-verified").read_text().strip()
-        require(
-            re.fullmatch("[0-9a-f]{64}", expected), "Invalid installed flash SHA256"
-        )
-        if not manual:
-            handshake(board)
-        loader = Loader(board, tool)
-        folder = Path(
-            tempfile.mkdtemp(prefix=time.strftime("%Y%m%d-%H%M%S-"), dir=BACKUPS)
-        )
-        flash(loader, folder, expected, blob)
-        handshake(board, kind, manual)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("pair").add_argument("port", help="USB topology, e.g. 1-3")
     commands.add_parser("status")
-    install = commands.add_parser("update")
-    install.add_argument("image", type=Path)
-    install.add_argument(
-        "--manual", action="store_true", help="already in DFU with J4 unplugged"
-    )
-    capability = install.add_mutually_exclusive_group()
-    capability.add_argument(
-        "--offsets",
-        action="store_true",
-        help="explicitly select the offset-capable image",
-    )
-    capability.add_argument(
-        "--pulse",
-        action="store_true",
-        help="select the phase pulse image, with motor leads disconnected for the update",
-    )
-    capability.add_argument(
-        "--pwm",
-        action="store_true",
-        help="select the bounded PWM image, with motor leads disconnected for the update",
-    )
-    capability.add_argument(
-        "--align",
-        action="store_true",
-        help="select the hand-turn alignment image, with motor leads disconnected for the update",
-    )
-    capability.add_argument(
-        "--polarity",
-        action="store_true",
-        help="select the fixed-vector polarity test image",
-    )
-    capability.add_argument(
-        "--foc",
-        action="store_true",
-        help="select the bounded three-phase current test image",
-    )
-    install.add_argument(
-        "--from-sha256", help="known SHA256 of the full installed 1 MiB"
-    )
     args = parser.parse_args()
     os.umask(0o077)
     try:
@@ -522,21 +290,8 @@ def main():
         elif args.command == "status":
             board = paired()
             print("Paired XDrive on", board.port, board.wait(CDC, 2))
-        else:
-            update(
-                paired(),
-                args.image,
-                args.manual,
-                args.offsets,
-                args.from_sha256,
-                pulse=args.pulse,
-                pwm=args.pwm,
-                align=args.align,
-                polarity=args.polarity,
-                foc=args.foc,
-            )
     except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
-        parser.exit(1, f"XDrive update stopped. {exc}\n")
+        parser.exit(1, f"XDrive check stopped. {exc}\n")
 
 
 if __name__ == "__main__":

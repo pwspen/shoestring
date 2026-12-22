@@ -5,11 +5,11 @@ import secrets
 import threading
 import time
 from collections import deque
-from dataclasses import asdict, replace
+from dataclasses import asdict
 
 import serial
 
-from robot import rust_build, xdrive
+from robot import xdrive
 from robot.dashboard import motor_experiment, motor_schema
 from robot.dashboard.gravity import Sweep
 from robot.dashboard.motor_motion import STEP, SnapCycle
@@ -87,7 +87,7 @@ def setpoint(values, limits, schema):
 
 
 def connect(telemetry):
-    board = replace(xdrive.paired(), product=rust_build.PRODUCT)
+    board = xdrive.paired()
     port = serial.Serial(
         str(board.node(xdrive.CDC)),
         115200,

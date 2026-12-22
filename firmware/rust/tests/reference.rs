@@ -77,7 +77,6 @@ fn reference_motion() {
             },
         )
         .unwrap();
-        let mut reference_cut_ramp = false;
         for ms in 0..180 {
             let request = m
                 .step(Feedback {
@@ -103,27 +102,9 @@ fn reference_motion() {
                     .map(|s| s.parse().unwrap())
                     .collect();
                 assert_eq!((mode, ms), (a[0] as i32, a[1] as i32));
-                // The archived controller cuts compensation while
-                // blocked and permanently rebases its velocity ramp.
-                let held = a[5] != 0.;
-                reference_cut_ramp |= mode == 1 && held;
-                if reference_cut_ramp {
-                    let slope = TAU / 2.;
-                    let ramp = |ms| (ms as f32 * 0.001 * slope).min(5. * TAU / 60.);
-                    let v = ramp(ms + 1);
-                    let accel = 1000. * (v - ramp(ms));
-                    let expected = (accel + 7.824 * (v - a[3]) - a[4]) / 148.;
-                    assert!((request - expected).abs() < 0.0001);
-                } else if held {
-                    // In these position rows SERVO7 clipped compensation
-                    // to half its speed-based cap. Restore the missing part.
-                    let old_cap = (TAU / 6.) * (TAU / 6.) * 10. / 148.;
-                    let expected = a[2] - a[4] / 148. - 0.5 * old_cap;
-                    assert!((request - expected).abs() < 0.0001);
-                } else {
-                    assert!((request - a[2]).abs() < 0.0001);
-                }
-                for (actual, expected) in [(m.speed(), a[3]), (m.disturbance(), a[4])] {
+                for (actual, expected) in
+                    [(request, a[2]), (m.speed(), a[3]), (m.disturbance(), a[4])]
+                {
                     assert!(
                         (actual - expected).abs() < 0.0001,
                         "mode {mode} at {ms} ms, got {actual}, expected {expected}"

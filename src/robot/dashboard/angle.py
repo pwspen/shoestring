@@ -1,61 +1,48 @@
-"""Read only the gate-off diagnostic stream from the bench XDrive on Home."""
+"""Read the paired Rust bench's rotor count only while idle with gates off."""
 
-import re
+import json
+import time
 from collections.abc import Iterator
 
 import serial
-from serial.tools import list_ports
 
-STM32_CDC = (0x0483, 0x5740)
-ODRIVE = (0x1209, 0x0D32)
-DFU = (0x0483, 0xDF11)
-REPORT = re.compile(
-    rb"(?:BENCH )?GATE_OFF frame=0x[\da-fA-F]{1,6} status=[A-Z_]+"
-    rb"(?: deg=\d+(?:\.\d+)?)? good=\d+ invalid=\d+ magnetic=\d+\r?\n"
-    rb"|GATE_OFF i2c=0x[04]6 status=[A-Z_]+"
-    rb"(?: deg=\d+(?:\.\d+)?)? good=\d+ invalid=\d+\r?\n"
-    rb"|GATE_OFF csn=(?:HIGH|LOW) remaining=(?:[1-9]\d{0,2}|[1-4]\d{3}|5000) pin=[01]\r?\n"
-    rb"|GATE_OFF intervals=1000 us=[1-9]\d{0,9} gap=[1-9]\d{0,9} read=[1-9]\d{0,9}"
-    rb"(?: spi=(?:2625000|5250000) target=(?:1000|5000|20000)"
-    rb" work=[1-9]\d{0,9} overruns=\d{1,10})?\r?\n"
-)
-
-
-def port() -> str:
-    """Never probe arbitrary ports, including the arms and depth camera."""
-    devices = {(p.device, (p.vid, p.pid)) for p in list_ports.comports()}
-    candidates = [name for name, ids in devices if ids == STM32_CDC]
-    if len(candidates) == 1:
-        return candidates[0]
-    if candidates:
-        raise ValueError(
-            "Several STM32 boards detected. Leave only the XDrive connected."
-        )
-    if any(ids == ODRIVE for _, ids in devices):
-        raise ValueError(
-            "ODrive USB detected. The external MT6701 needs the encoder firmware."
-        )
-    if any(ids == DFU for _, ids in devices):
-        raise ValueError("STM32 in DFU mode. Reset into the encoder firmware.")
-    raise ValueError(
-        "No XDrive detected on the server. Check board power and USB data."
-    )
+from robot.dashboard import motor, motor_schema
+from robot.rust_report import Sample
 
 
 def connect() -> serial.Serial:
-    return serial.Serial(port(), 115200, timeout=0.5, exclusive=True)
+    return motor.connect(motor_schema.load()["telemetry"])
 
 
 def lines(source: serial.Serial) -> Iterator[bytes]:
-    """Keep the HTTP stream responsive even if the board goes silent."""
-    pending = b""
+    """One outstanding READ at a time. Never issue a motor or lease command."""
+    period = 1 / motor_schema.load()["telemetry"]["poll_hz"]
+    previous = None
     while True:
-        chunk = source.read_until(size=256)
-        pending += chunk
-        if pending.endswith(b"\n"):
-            yield pending if REPORT.fullmatch(pending) else b"\n"
-            pending = b""
-        else:
-            if len(pending) > 256:
-                pending = b""
-            yield b"\n"
+        if source.write(b"READ\n") != 5:
+            raise OSError("Incomplete USB request")
+        data = source.read_until(size=512)
+        try:
+            if not data.endswith(b"\n"):
+                raise ValueError("Incomplete encoder report")
+            sample = Sample.parse(data)
+            if sample.state == "fault":
+                raise ValueError(f"Controller fault · {sample.fault}")
+            if sample.state != "idle" or not sample.gate_off:
+                raise ValueError("Idle with gates off required")
+            if (
+                previous is not None
+                and not 0 < (sample.tick - previous) % 2**32 < 2**31
+            ):
+                raise ValueError("Stale encoder report")
+        except ValueError as exc:
+            yield json.dumps({"error": str(exc)}).encode() + b"\n"
+            return
+        previous = sample.tick
+        yield (
+            json.dumps(
+                {"rotor": sample.rotor, "tick": sample.tick, "bus": sample.bus}
+            ).encode()
+            + b"\n"
+        )
+        time.sleep(period)

@@ -21,8 +21,6 @@ class RustBuildTest(unittest.TestCase):
         raw = raw_image()
         blob = rust_build.package(raw)
         self.assertEqual(xdrive.validated_payload(blob), raw)
-        with self.assertRaises(ValueError):
-            xdrive.validate(blob)
         with self.assertRaisesRegex(ValueError, "CRC"):
             rust_build.validate(bytes([blob[0] ^ 1]) + blob[1:])
 
@@ -35,8 +33,8 @@ class RustBuildTest(unittest.TestCase):
             raw[:136] + bytes(4) + raw[140:],
             raw.replace(b"ENTER DFU ", b""),
             raw.replace(b"RUST1", b"RUST0"),
-            raw + b"RUN SERVO7 ",
-            raw + xdrive.MARKER,
+            raw + b"SERVO",
+            raw + b"XDRIVE OTHER GATE_OFF ",
         ):
             with self.assertRaises(ValueError):
                 rust_build.package(bad)

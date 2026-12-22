@@ -5,13 +5,12 @@ import subprocess
 import tempfile
 import unittest
 from contextlib import nullcontext, redirect_stdout
-from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
 from robot import rust_build, rust_flash, xdrive
 from tests.rust_build_test import raw_image
-from tests.xdrive_test import Memory, firmware
+from tests.xdrive_test import Memory
 
 
 class RustFlashTest(unittest.TestCase):
@@ -20,14 +19,13 @@ class RustFlashTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.board = xdrive.Board("1-3", "123456789ABC")
-        self.rust = replace(self.board, product=rust_build.PRODUCT)
         self.loader = Memory()
         self.usb = self.root / self.board.port
         self.usb.mkdir()
         self.pid = self.usb / "idProduct"
         self.pid.write_text(xdrive.CDC)
         self.product = self.usb / "product"
-        self.product.write_text(self.rust.product)
+        self.product.write_text(xdrive.PRODUCT)
         self.last = self.root / "last-verified"
         self.last.write_text(xdrive.digest(self.loader.flash))
         self.blob = rust_build.package(raw_image())
@@ -94,12 +92,12 @@ class RustFlashTest(unittest.TestCase):
         self.product.unlink()
         self.fault = 1  # J4 unplugged for hardware boot
         self.install(isolated=True)
-        self.open_port.assert_called_once_with(self.rust)
+        self.open_port.assert_called_once_with(self.board)
         self.assertFalse(any(cmd.startswith(b"ENTER") for cmd in self.sent))
         self.assertEqual(self.loader.flash[: len(self.blob) - 16], self.blob[:-16])
 
         self.pid.write_text(xdrive.CDC)
-        self.product.write_text(self.rust.product)
+        self.product.write_text(xdrive.PRODUCT)
         self.fault = 0
         updated = rust_build.package(raw_image() + b"v2")
         self.build.return_value = updated
@@ -162,7 +160,7 @@ class RustFlashTest(unittest.TestCase):
         ):
             self.install(isolated=True)
         node.assert_called_once_with(xdrive.CDC)
-        self.open_port.assert_called_once_with(self.rust)
+        self.open_port.assert_called_once_with(self.board)
         self.assertEqual(self.sent.count(b"ENTER DFU 00AB12CD"), 1)
         self.assertFalse(self.loader.programmed)
         self.assertEqual(self.last.read_text(), prior)
@@ -174,7 +172,7 @@ class RustFlashTest(unittest.TestCase):
             self.assertRaisesRegex(ValueError, "DFU timeout"),
         ):
             self.install()
-        self.open_port.assert_called_once_with(self.rust)
+        self.open_port.assert_called_once_with(self.board)
         self.assertFalse(self.loader.programmed)
 
     def test_refuse_unsafe_gate_and_bad_tokens(self):
@@ -185,7 +183,7 @@ class RustFlashTest(unittest.TestCase):
         for self.token in [
             b"ERR disabled\n",
             b"XDRIVE RUST1 GATE_OFF 01\n",
-            b"XDRIVE DFU1 GATE_OFF servo\n",
+            b"XDRIVE UNKNOWN GATE_OFF 00AB12CD\n",
         ]:
             with self.assertRaisesRegex(ValueError, "token"):
                 self.install()
@@ -210,7 +208,7 @@ class RustFlashTest(unittest.TestCase):
         self.assertEqual(self.last.read_text(), xdrive.digest(self.loader.flash))
 
     def test_bad_build_cannot_open_usb(self):
-        self.build.return_value = firmware()
+        self.build.return_value = b"invalid firmware"
         with self.assertRaises(ValueError):
             self.install()
         self.build.side_effect = subprocess.CalledProcessError(1, "cargo")
@@ -229,9 +227,11 @@ class RustFlashTest(unittest.TestCase):
         ):
             (self.usb / key).write_text(value)
         with patch.object(xdrive, "TTY", tty):
+            self.product.write_text("unrelated device")
             with self.assertRaises(ValueError):
                 self.board.node(xdrive.CDC)
-            self.assertEqual(self.rust.node(xdrive.CDC), Path("/dev/ttyACM7"))
+            self.product.write_text(xdrive.PRODUCT)
+            self.assertEqual(self.board.node(xdrive.CDC), Path("/dev/ttyACM7"))
             (self.usb / "serial").write_text("000000000000")
             with self.assertRaises(ValueError):
-                self.rust.node(xdrive.CDC)
+                self.board.node(xdrive.CDC)

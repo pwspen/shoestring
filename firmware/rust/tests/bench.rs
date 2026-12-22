@@ -279,7 +279,7 @@ fn strict_protocol_and_report() {
         RUN.replace("200 60000", "49 60000"),
         RUN.replace("1 250", "0 250"),
         RUN.replace("1 250", "2 10000"),
-        RUN.replace("RUST1", "SERVO7"),
+        RUN.replace("RUST1", "UNKNOWN"),
         RUN.replace("10000", "-2147483648"),
         format!("{RUN} 0"),
     ] {

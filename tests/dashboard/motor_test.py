@@ -152,7 +152,7 @@ class MotorTest(unittest.TestCase):
     def test_non_rust_report_closes_session(self):
         port = self.m.port
         self.m.last_request = time.monotonic()
-        port.read_until.side_effect = [REPORT.replace(b"RUST1", b"SERVO7")]
+        port.read_until.side_effect = [REPORT.replace(b"RUST1", b"UNKNOWN")]
         self.m._reader(port)
         self.assertIn("Invalid Rust report", self.m.error)
         port.write.assert_called_once_with(b"READ\n")

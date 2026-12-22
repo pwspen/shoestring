@@ -10,7 +10,6 @@ from pathlib import Path
 from robot import xdrive
 from robot.xdrive import require
 
-PRODUCT = "XDrive Rust bench"
 MARKER = b"XDRIVE RUST1 GATE_OFF "
 TARGET = "thumbv7em-none-eabihf"
 
@@ -20,9 +19,10 @@ def validate(blob):
     require(
         all(
             tag in raw
-            for tag in (PRODUCT.encode(), MARKER, b"ENTER DFU ", b"RUST off=")
+            for tag in (xdrive.PRODUCT.encode(), MARKER, b"ENTER DFU ", b"RUST off=")
         )
-        and all(tag not in raw for tag in (xdrive.MARKER, b"SERVO")),
+        and b"XDRIVE " not in raw.replace(MARKER, b"")
+        and b"SERVO" not in raw,
         "Expected the USB-updatable Rust bench firmware",
     )
     # Independent reset, ADC, TIM2 and OTG_FS vectors, in application flash.

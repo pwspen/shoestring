@@ -8,7 +8,6 @@ import select
 import subprocess
 import tempfile
 import time
-from dataclasses import replace
 from pathlib import Path
 
 from robot import rust_build, xdrive
@@ -157,7 +156,7 @@ def install(*, isolated=False):
         require(re.fullmatch("[0-9a-f]{64}", prior), "Invalid prior flash digest")
         blob = build()
         rust_build.validate(blob)
-        board = replace(xdrive.paired(), product=rust_build.PRODUCT)
+        board = xdrive.paired()
         usb = xdrive.USB / board.port
         manual = (usb / "idProduct").read_text().strip() == xdrive.DFU
         require(
@@ -166,7 +165,7 @@ def install(*, isolated=False):
             "insulated phases and --isolated. Remove USB and 24 V before wiring.",
         )
         require(
-            manual or (usb / "product").read_text().strip() == board.product,
+            manual or (usb / "product").read_text().strip() == xdrive.PRODUCT,
             "First Rust install requires hardware DFU. See src/robot/xdrive.md for the J4 procedure.",
         )
         tool = xdrive.tool_path()

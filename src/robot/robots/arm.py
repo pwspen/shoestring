@@ -224,7 +224,7 @@ def trim_targets(goal: dict[str, float]) -> tuple[dict[str, float], dict[str, fl
 PLAY = Play(
     collide=("forearm", "carrier", "hand", *fingers.BODIES),
     floor=-0.75,
-    table=(0.8, 0.0, -0.35),
+    table=(0.62, 0.0, -0.25) if ARM.split.enabled else (0.8, 0.0, -0.35),
 )
 
 TWIN_BASE = (0.0, -0.25, 0.0)  # level with the base, to its right

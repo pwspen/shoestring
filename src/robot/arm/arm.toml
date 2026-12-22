@@ -685,7 +685,7 @@ adapter = "al6061_1_8"
 
 [split.shoulder] # Fixed box frame, provisional. Heights from the lift axis.
 back = 0.124 # spring centre behind shoulder
-top = 0.160 # upper tie carries both return sheaves
+top = 0.156 # keep the upper return shaft clear of the elbow cord at full lift
 bottom = -0.188 # lower tie carries removable spring anchors
 eye = 0.014 # lower eye above tie
 shaft = 0.014 # stock aluminium tubes over M6 studs, verify deflection
@@ -708,11 +708,11 @@ flange = "al6061_1_8"
 lift_eye = 0.058 # twin eyes on both straps; 55 mm grazes the journal plate
 elbow_eye = 0.046 # with the phase, keeps the line 1.6 mm off the lift spacer sweep
 phase = 44
-posts = [0.085,0.080]
-cables = [0.3314,0.3673] # working lines from the bias fit, see split/springs.py
-parts = ["LE125JK09M","LE093G11M"] # a second LE125 on the -y strap doubles the lift group
+posts = [0.078,0.080]
+cables = [0.3505,0.3687] # working lines from the bias fit, see split/springs.py
+parts = ["LE093G11M","LE093G11M"] # same stock for both lift lines and the forearm
 twins = [[-0.0287],[]] # extra coil lanes, each with its own eye, sheaves and line
-bias = [0.25,0.25] # kg at the pinch each group cancels exactly; empty and 0.5 kg share the residual
+bias = [0.25,0.25] # kg at the pinch used to fit each spring group
 
 [split] # External-line prototype. All dimensions provisional, HOLD.
 journal_layers = 5 # 4 mm layers from the inner sector face to the fork
@@ -740,7 +740,7 @@ stub = 0.018
 rear = 0.071
 # Open crossbar and closed shoulder landing. Centre radius, axial length, transverse width.
 open_face = [0.130,0.028,0.034]
-closed_face = [0.380,0.028,0.032]
+closed_face = [0.2802,0.028,0.032]
 landing = 0.058 # under roll centreline
 backing = 0.002
 open_height = 0.024

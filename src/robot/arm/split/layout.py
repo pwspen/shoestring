@@ -58,6 +58,27 @@ def check_bank(arm):
         raise SpecError("spring pilots or magnet reach the front plate")
 
 
+def stock_links(arm, split):
+    """Use one full stock tube per link, after the wrist replaces the yoke."""
+    length = arm.tube.length
+    clamps = hubs.layout(arm)
+    upper = length + clamps.shoulder.start + clamps.elbow_clamp.start
+    fore = length - split.rear + arm.tripod.guide + arm.tripod.fan
+
+    def span(name, distance, cut):
+        link = arm.links[name]
+        start, end = link.hubs
+        return replace(
+            link, end=(distance, 0, 0), cut=cut, hubs=(start, replace(end, x=distance))
+        )
+
+    # parts.solids adds the rear socket and distribution.adapt trims the yoke.
+    return {
+        "upper_arm": span("upper_arm", upper, length),
+        "forearm": span("forearm", fore, fore - arm.arm.socket - arm.arm.bracket),
+    }
+
+
 def configure(arm):
     s = arm.split
     lo, hi = s.command
@@ -147,7 +168,9 @@ def configure(arm):
             roll_bearings=tuple(x + bearing_shift for x in arm.arm.roll_bearings),
             roll_core=tuple(x + bearing_shift for x in arm.arm.roll_core),
         ),
-        links=arm.links | {"elbow_hub": replace(link, end=(0, 0, s.height))},
+        links=arm.links
+        | stock_links(arm, s)
+        | {"elbow_hub": replace(link, end=(0, 0, s.height))},
         joints=tuple(
             replace(j, range=s.range, drive=replace(j.drive, crank_min=s.crank_min))
             if j.name == "elbow_flex"

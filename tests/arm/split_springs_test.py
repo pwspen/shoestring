@@ -45,7 +45,10 @@ class SplitSpringsTest(unittest.TestCase):
             self.assertGreater(best.tension[0], 0)
             self.assertLess(best.tension[1], installed.max_load)
         lift, fore = self.groups
-        self.assertLess(springs.fit(self.arm, lift).peak, 0.25)
+        # The 78 mm guide clears the strap with the smaller pair.
+        self.assertLess(springs.fit(self.arm, lift).peak, 0.29)
+        pair, _, high = next(balance.stock_ranges(self.arm))
+        self.assertGreater(pair.max_load - pair.high_pull(high.length), 0.9)
         # The forearm line stays clear of the lift spacer sweep, which costs fit.
         self.assertLess(springs.fit(self.arm, fore).peak, 1.5)
 

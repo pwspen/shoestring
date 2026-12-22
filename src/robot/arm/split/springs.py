@@ -149,7 +149,7 @@ def geometry(arm: Arm, group: Group, radius: float, post: float, phase: float) -
 
 
 def screen(arm: Arm, group: Group, kg=None):
-    """Best line for each nearby radius, guide height and phase, worst first."""
+    """Best line for each nearby radius, guide height and phase, best first."""
     b = arm.balance
     c = arm.split.counterweight
     radius0 = c.lift_eye if group.index == 0 else c.elbow_eye
@@ -182,7 +182,7 @@ def lines(arm: Arm):
             f"- {group.name}: {s.spring.count} × {s.spring.part}, eye {s.radius * 1000:g} mm, "
             f"guide {s.height * 1000:g} mm, line {s.spring.cable * 1000:.1f} mm "
             f"(best {best.cable * 1000:.1f} mm for {bias * 1000:.0f} g, "
-            f"{best.tension[0]:.0f}–{best.tension[1]:.0f} N per line). Peak residual "
+            f"{best.tension[0]:.0f}–{best.tension[1]:.0f} N total). Peak residual "
             + ", ".join(
                 f"{v:.3f} N·m at {kg * 1000:.0f} g" for kg, v in installed.items()
             )

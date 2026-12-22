@@ -9,7 +9,9 @@ for an automatic sweep.
 - The arm on a bench-height pedestal (the floor is 0.75 m below its base), so
   the forearm can fold below the base.
 - A table under the hand's reach at the range centres, with two towers of four
-  6 cm wooden blocks and a foam ball between them.
+  6 cm wooden blocks and a foam ball between them. For the 18 inch split arm
+  the tabletop centre is 62 cm forward and 25 cm below the base. Standard
+  keeps its table 80 cm forward and 35 cm below the base.
 - For scale, an SO-101 on its own pedestal 0.25 m to the arm's right, base
   level with the arm's (below).
 - A numbered target. Touch it with the fingertip (within 4 cm) and the next

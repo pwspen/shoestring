@@ -15,6 +15,27 @@ class SplitTest(unittest.TestCase):
     def setUpClass(cls):
         cls.arm = spec.load(split=True)
 
+    def test_finished_stock_and_stations(self):
+        arm = self.arm
+        for assembly in (tripod.assembly(arm), cad.assembly(arm, three_finger=True)):
+            bodies, _ = assembly
+            for name, span in (("upper_arm", 0.4302), ("forearm", 0.4091)):
+                (tube,) = (part for part in bodies[name] if part.name == "tube")
+                self.assertAlmostEqual(tube.size[2], 18 * 0.0254)
+                self.assertAlmostEqual(arm.links[name].length, span)
+                self.assertAlmostEqual(arm.links[name].hubs[-1].x, span)
+        self.assertAlmostEqual(arm.reach, 0.9893)
+        self.assertAlmostEqual(spec.load().reach, 1.203)
+        radius, width, _ = arm.split.closed_face
+        self.assertLess(radius + width / 2, arm.tube.length - arm.bank.setback)
+
+    def test_horizontal_limits(self):
+        for i, kg in enumerate(holding.horizontal_limits(self.arm)):
+            effort, _ = holding.loads(self.arm, 0, 0, kg)
+            rated, _ = parts.torque_limits(self.arm, self.arm.joints[i + 1])
+            self.assertAlmostEqual(abs(effort[i]), rated)
+            self.assertGreater(kg, 2.2)
+
     def test_installed_parts(self):
         b, _ = tripod.assembly(self.arm)
         names = {part.name for group in b.values() for part in group}
@@ -113,9 +134,12 @@ class SplitTest(unittest.TestCase):
             self.assertLess(spring.high_pull(high.length), spring.max_load)
             self.assertEqual(spring.max_load, spring.count * stock.max_load)
         items = parts.items(self.arm)
-        for spring in (self.arm.balance.lift, self.arm.balance.crank):
+        for axis, spring in (
+            ("lift", self.arm.balance.lift),
+            ("crank", self.arm.balance.crank),
+        ):
             self.assertIn(spring.part, str(items))
-            item = next(i for i in items if spring.part in i.part)
+            item = next(i for i in items if spring.part in i.part and i.where == axis)
             self.assertEqual(item.qty, spring.count)
         self.assertNotIn("stepper", str(items))
         # The twin lift coil has its own line, sheaves and strap eye on -y.
@@ -144,7 +168,7 @@ class SplitTest(unittest.TestCase):
             (a, b): check.measures(self.arm, a, b)
             for a, b in ((-20, 70), (104, 161), (48, 32))
         }
-        for kg, peak in ((0, 4.22), (0.25, 2.46)):
+        for kg, peak in ((0, 3.77), (0.25, 1.96)):
             effort, reach = holding.loads(self.arm, lift, fold, kg)
             self.assertAlmostEqual(abs(effort[valid]).sum(axis=1).max(), peak, places=2)
             for (a, b), measured in samples.items():
@@ -339,5 +363,5 @@ class SplitTest(unittest.TestCase):
         old = check.measures(spec.load())
         new = check.measures(self.arm)
         self.assertLess(new["inertia"][1], old["inertia"][1])
-        self.assertGreater(new["inertia"][0], old["inertia"][0])
+        self.assertLess(new["inertia"][0], old["inertia"][0])
         self.assertGreater(new["gravity"][1], old["gravity"][1])

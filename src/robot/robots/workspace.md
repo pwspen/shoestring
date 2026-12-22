@@ -36,8 +36,8 @@ calibration and leader model. No servo settings are written.
 
 First try tucking, reaching out and returning slowly. The tuck uses
 139° of elbow flexion and −80° of wrist flex. With the trigger halfway at pinch,
-the lowest finger sits at the pan mounting face, 44 cm above the playground
-table. Horizontal extension reaches about 10.8° of elbow flexion on the split
+the lowest finger sits at the pan mounting face, 34 cm above the playground
+table. Horizontal extension reaches about 12.9° of elbow flexion on the split
 arm, where the wrist and elbow align with the shoulder. Standard reaches
 its 18° command limit. **Deep elbow
 flexion deliberately takes priority over desk contact.** Unfold the elbow

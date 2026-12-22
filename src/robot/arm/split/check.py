@@ -275,7 +275,7 @@ def shoulder_gaps(arm, bodies, hinges, upper_mesh, turret_pose, turret):
     for spring, _, high in balance.stock_ranges(arm):
         envelopes = [
             parts.Solid(
-                f"{spring.part}{i}",
+                f"{spring.part} at {lane * 1000:g} mm",
                 "cylinder",
                 (spring.outer / 2, high.length, 0),
                 (
@@ -287,7 +287,7 @@ def shoulder_gaps(arm, bodies, hinges, upper_mesh, turret_pose, turret):
                 "steel",
                 1,
             )
-            for i, lane in enumerate(spring.lanes)
+            for lane in spring.lanes
         ]
         groups.append(transform(shapes(envelopes), turret_pose))
     coils = [c for group in groups for c in group]
@@ -580,6 +580,11 @@ def clearance(arm):
                 ),
             )
     leads = shapes(list(wrist.cords(arm)))
+    stop = [p for p in fore if p[0] in ("strike_collar", "closed_strike")]
+    update("Neutral tendon to closed stop", gap(leads, stop))
+    update(
+        "Closed stop to wrist", gap(stop, [p for p in fore if p[0].startswith("wrist")])
+    )
     update("Neutral tendon to end plates", gap(leads, plates, 0.010))
     for name, m in leads:
         if name.endswith("_0") and name not in (

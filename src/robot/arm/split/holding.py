@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 
-from robot.arm import balance, metrics, spec
+from robot.arm import balance, metrics, parts, spec
 from robot.arm.split import check
 from robot.arm.workspace import Grid, GridMask
 from robot.arm.workspace_maps import COST, Scale, tiles
@@ -39,6 +39,14 @@ def loads(arm, lift, fold, kg):
     fore = (b[0] + 1j * b[2]) * np.exp(-1j * np.radians(fold))
     reach = np.abs(a[0] - b[0] + fore)
     return effort, reach
+
+
+def horizontal_limits(arm):
+    """Continuous drive limits in kg at a straight horizontal pinch."""
+    empty, loaded = (loads(arm, 0, 0, kg)[0] for kg in (0, 1))
+    rated = np.array([parts.torque_limits(arm, j)[0] for j in arm.joints[1:3]])
+    slope = loaded - empty
+    return (rated - np.sign(slope) * empty) / np.abs(slope)
 
 
 def chart(arm):
@@ -115,6 +123,8 @@ def chart(arm):
             for t in (-29, 0, 30, 60, 90, 108):
                 text(left + (t - lift[0, 0] + 0.5) * 330 / cols, top + 366, f"{t}°", 14)
             for radius in (0.4, 0.6, 0.8, 1.0):
+                if radius > reach.max():
+                    continue
                 j = np.argmin(abs(reach[:, 0] - radius))
                 line = y(fold[j, 0])
                 start = left + np.argmax(valid[j]) * 330 / cols

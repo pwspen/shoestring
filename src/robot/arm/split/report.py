@@ -14,7 +14,7 @@ from robot.arm import (
     spec,
     stops,
 )
-from robot.arm.split import check, export, payload, springs
+from robot.arm.split import check, export, holding, payload, springs
 from robot.arm.split import layout as split_layout
 
 
@@ -46,6 +46,12 @@ def report(arm, rows):
     yield ""
     lift, elbow = (parts.torque_limits(arm, j)[0] for j in arm.joints[1:3])
     yield f"Rated drive outputs are {lift:g} Nm lift and {elbow:g} Nm elbow."
+    yield ""
+    upper, fore = (arm.links[key].length for key in ("upper_arm", "forearm"))
+    yield f"Both finished tubes {arm.tube.length * 1000:g} mm. Joint spans {upper * 1000:g} and {fore * 1000:g} mm. Nominal reach {arm.reach * 1000:g} mm."
+    lift_kg, elbow_kg = holding.horizontal_limits(arm)
+    wrist_kg = next(kg for p, d, r, kg in rows if p == d == r == 0)
+    yield f"Horizontal closed pinch, zero roll. Continuous static limits are {lift_kg:.2f} kg at lift, {elbow_kg:.2f} kg at elbow and {wrist_kg:.2f} kg at the wrist. Grip and dynamic loads excluded."
     yield ""
     yield "## Shoulder packaging"
     yield ""
@@ -88,13 +94,13 @@ def report(arm, rows):
         yield f"| {part} | {spring.minimum * 1000:g} | {spring.cable * 1000:g} | {spring.rate:g} | {low.length * 1000:.1f}–{high.length * 1000:.1f} | {low.tension:.1f}–{high.tension:.1f} | {high.return_load:.1f} | {spring.high_pull(high.length):.2f} / {spring.max_load:.2f} |"
     yield ""
     bias = arm.split.counterweight.bias
-    yield f"Lines are fitted to {bias[0] * 1000:.0f} g (lift) and {bias[1] * 1000:.0f} g (forearm) at the pinch, so the empty arm and twice that load share the residual. Twin lift coils hang on their own lines from both straps. The forearm line keeps clear of the lift spacer sweep, which limits how closely it can follow its load."
+    yield f"Lines are fitted to {bias[0] * 1000:.0f} g (lift) and {bias[1] * 1000:.0f} g (forearm) at the pinch, using the installed point masses. Twin lift coils hang on their own lines from both straps. The forearm line keeps clear of the lift spacer sweep, which limits how closely it can follow its load."
     yield ""
     yield from springs.lines(arm)
     for label, value in check.tie_loads(arm).items():
         yield f"- {label} = {value:.3f}"
     yield ""
-    yield "Measure load and trim both lines before use. Stiff corner assumes nominal initial tension. Verify cord tension, terminations, yoke, flange, journal, cross tube and post strength."
+    yield "Measure load and trim all three lines before use. Stiff corner assumes nominal initial tension. Verify cord tension, terminations, yoke, flange, journal, cross tube and post strength."
     yield ""
     bare = replace(arm, split=replace(arm.split, cable_gap=0))
     yield f"Absolute forearm floor {arm.drive.crank_min:g}° lift minus fold. The forearm spring cable keeps {arm.split.cable_gap * 1000:g} mm to the lift spacer sweep down to {split_layout.crank_floor(arm):.1f}° and would touch at {split_layout.crank_floor(bare):.1f}°."

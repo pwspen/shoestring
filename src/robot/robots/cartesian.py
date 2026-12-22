@@ -12,8 +12,8 @@ from robot.robots.arm import ARM, CUSHIONS, PLAY, ROBOT
 from robot.robots.desk import Plane, kinematics
 from robot.robots.robot import point
 
-# Slightly inside the reach ratio (about 1.2 m / 0.45 m) to leave room to
-# descend to the table at extension.
+# Preserve the leader gain across arm sizes. The solver limits unreachable
+# targets and prioritizes height at the installed table.
 SCALE = 2.6
 NEAR, FAR = 0.02, 0.10
 LINKS = ARM.links

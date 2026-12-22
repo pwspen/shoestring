@@ -1,6 +1,8 @@
 # Arm design
 
-Status as of 2026-12-15. Numbers are rough estimates unless marked as
+The default [split arm](split.md) uses two 18 inch tubes for 989.3 mm
+nominal reach. The longer dimensions below describe the Standard reference.
+Numbers are rough estimates unless marked as
 datasheet figures; the point is to show which constraint drove each choice.
 
 ## Goals

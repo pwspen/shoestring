@@ -206,7 +206,7 @@ class PlaygroundTest(unittest.TestCase):
             **{
                 "shoulder_pan.pos": 30.0,
                 "shoulder_lift.pos": 0.0,
-                "elbow_flex.pos": 17.0,  # as straight as it goes
+                "elbow_flex.pos": 17.0,
                 "wrist_flex.pos": 15.0,
             },
         )
@@ -230,7 +230,7 @@ class PlaygroundTest(unittest.TestCase):
         line, length = shown()
         tip = play.tip_at(sim.state.body_q.numpy())
         self.assertAlmostEqual(length, float(np.hypot(*tip[:2])), places=2)
-        self.assertGreater(length, 1.0)
+        self.assertGreater(length, 0.9 * arm.ARM.reach)
         np.testing.assert_allclose(line[:2, 2], 0.0)  # level with the base
         np.testing.assert_allclose(line[2], tip, atol=1e-6)
         heading = np.degrees(np.arctan2(line[1, 1], line[1, 0]))

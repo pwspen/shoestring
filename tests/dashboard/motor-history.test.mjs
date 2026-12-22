@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+	events,
 	historyRows,
 	runCsv,
 } from "../../src/robot/dashboard/motor-history.js";
@@ -50,4 +51,36 @@ test("recorded poll cadence determines whether to bridge a slow report", () => {
 	const slow = historyRows({ ...run, samples, gap_ticks: 1200 });
 	assert.equal(slow[2].accel, 3);
 	assert.equal(historyRows({ ...run, samples, gap_ticks: 600 })[2].accel, null);
+});
+
+test("playground CSV keeps all estimates and the run tuning", () => {
+	const csv = runCsv({
+		...run,
+		settings: { ...run.settings, experiment: 2, observers: { walk_ma: 0.75 } },
+		samples: [{ lab: { estimates: [1, 2, 3, 4, 5], masked: 2000 } }],
+	});
+	assert.match(csv, /set_observers_walk_ma/);
+	assert.match(csv, /lab_estimates_4,lab_masked/);
+	assert.doesNotMatch(csv, /object Object/);
+});
+
+test("reported event survives a clear and retains its final settling time", () => {
+	const samples = [
+		{
+			stream_id: 1,
+			stream_kind: 1,
+			lab: { event: 1, peak: 100, recovery: -1 },
+		},
+		{
+			stream_id: 2,
+			stream_kind: 0,
+			lab: { event: 1, peak: 140, recovery: 80 },
+		},
+		{ lab: null },
+	];
+	assert.deepEqual(events({ samples }).get(1), {
+		kind: 1,
+		peak: 140,
+		recovery: 80,
+	});
 });

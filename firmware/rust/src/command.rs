@@ -8,6 +8,7 @@ use core::f32::consts::TAU;
 
 #[derive(Clone, Copy)]
 pub struct Settings {
+    pub(crate) lab: Option<f32>,
     pub(crate) foc: current::Prepared,
     pub(crate) motion: motion::Config,
     pub(crate) duration: u32,
@@ -19,6 +20,7 @@ pub enum Command {
     Check(u32, Settings),
     Run(u32, Settings),
     Keep(u32, u32),
+    Push(u32, u32, crate::experiment::Input),
     Set(u32, u32, motion::Target),
     Index(u32, u32, f32),
     Stop,
@@ -29,10 +31,60 @@ pub fn parse(bytes: &[u8]) -> Command {
     parse_line(bytes).unwrap_or(Command::Invalid)
 }
 
+/// Parse the opt-in lab packet in USB foreground. Reject the whole frame on
+/// any invalid extra field. Ordinary RUN cannot activate a disturbance.
+pub fn lab(bytes: &[u8]) -> Option<(Command, crate::experiment::Setup)> {
+    let mut fields = core::str::from_utf8(bytes)
+        .ok()?
+        .strip_prefix("LAB RUST1 ")?
+        .split(' ');
+    let tick = fields.next()?.parse().ok()?;
+    let mut v = [0; 17];
+    for x in &mut v {
+        *x = fields.next()?.parse().ok()?;
+    }
+    if !matches!(v[0], 1 | 2)
+        || v[1] != 0
+        || v[2] > 200
+        || v[3] > 3000
+        || v[4] > 1000
+        || !(100..=30000).contains(&v[5])
+        || v[6] > 1000
+        || v[7] > 2000
+        || v[8] > 1000
+        || v[11] > 10000
+        || v[16] > 100
+    {
+        return None;
+    }
+    let mut cfg = settings(v).ok()?;
+    let mut extra = [0; 19];
+    for x in &mut extra {
+        *x = fields.next()?.parse().ok()?;
+    }
+    if fields.next().is_some() {
+        return None;
+    }
+    cfg.lab = Some(v[11] as f32 * TAU / 360000.);
+    Some((
+        Command::Run(tick, cfg),
+        crate::experiment::Setup::parse(cfg.motion, extra)?,
+    ))
+}
+
 fn parse_line(bytes: &[u8]) -> Option<Command> {
     let mut fields = core::str::from_utf8(bytes).ok()?.split(' ');
     let stamp = |s: &str| s.parse::<u32>().ok();
     let result = match fields.next()? {
+        "PUSH" => Command::Push(
+            stamp(fields.next()?)?,
+            stamp(fields.next()?)?,
+            crate::experiment::Input::new(
+                stamp(fields.next()?)?,
+                fields.next()?.parse().ok()?,
+                fields.next()?.parse().ok()?,
+            )?,
+        ),
         "INDEX" => {
             let tick = stamp(fields.next()?)?;
             let run = stamp(fields.next()?)?;
@@ -171,6 +223,7 @@ fn settings(v: [i32; 17]) -> Result<Settings, Fault> {
         electrical_offset: current::Config::PAIRED_OFFSET,
     };
     Ok(Settings {
+        lab: None,
         foc: current::Prepared::new(Motor::BENCH, foc)?,
         motion,
         duration: ms as u32 * 20,
@@ -192,6 +245,7 @@ impl Settings {
 
     fn check() -> Result<Self, Fault> {
         Ok(Self {
+            lab: None,
             // Exercise the shifted PWM range on the pins with EN_GATE low.
             foc: current::Prepared::new(
                 Motor::BENCH,

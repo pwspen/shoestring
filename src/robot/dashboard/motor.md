@@ -38,7 +38,7 @@ on the same load and enter a common output acceleration per amp. The
 training run supplies the initial gain field when configured. The Lab
 fits encoder variance from quiet training data (five counts or less over
 600 ms, last 400 ms used, variance floor 1/12 count²). Without a quiet
-window it uses the floor for training or omits the evaluation noise score.
+window it uses the configured encoder σ for training or omits the evaluation noise score.
 The adaptive filter scales disturbance process variance between 0.1 and
 100 times its tuned value using clipped normalized innovations. It cannot
 separate all sources of error. Coverage compares forecasts with measured
@@ -53,6 +53,49 @@ number. Each reply has up to 32 decimal words. Keep the session connected
 through download. Faults, the planned gravity handoff and older firmware
 do not supply a motion trace. Numeric-only TRACE still reads a complete
 20 kHz probe. Verify interrupt timing on the board after a firmware update.
+
+## Physical playground
+
+This mode moves the real motor. Use matching, separately commissioned
+[firmware](../../../firmware/rust/rehearsal.md#physical-observer-comparison)
+on the secured unloaded fixture. Check the cutoff, current tracking and
+timing first. Keep clear. The playground starts off on page load.
+Select **Velocity** or **Position**, then choose the active observer under
+**Physical playground**. Verify the gain for the installed inertia. The
+target becomes zero speed or the starting position. Review the effective
+limits shown below the selection. They take precedence over larger form
+entries. Velocity also gets a travel guard. Both modes trip on filtered
+overspeed. The normal gate-off check and continuous hold still apply.
+
+Hold Run or Space. While driving, tap either sign, hold and drag across
+the pad, or start a finite sweep, seeded random input or ± pulse pair.
+Use a second finger with a touch hold. **Clear** ends the stimulus only.
+Release Run to stop driving. Repeat the same profile with a new hold and
+a different selection for physical comparisons. Never switch during a run.
+
+All five observers receive identical masked input at 1 kHz. The selected
+one feeds the existing LADRC feedback law. The black disturbance trace is
+the limited current increment, an estimate of the applied disturbance.
+Actual shaft torque and gearbox effects remain unknown. PI control and
+protection see total current. The live graph and Recent runs use device
+snapshots at the configured polling rate. Short transients can be missed.
+Peak displacement or speed and recovery are computed on the board. Recovery
+starts after the input and mask return to zero and requires the configured
+dwell inside the speed tolerance, plus angle tolerance in position mode.
+The CSV includes trial settings, events, estimates in µA and speeds in
+milli-rpm. Offline Observer Lab replays the unmasked measured current.
+
+In [motor.toml](../../../motor-control/motor.toml), the two tuning knobs
+under `[observers]` are `alternate_hz` and `walk_ma`. A larger walk lets
+the Kalman filters follow faster disturbance changes. The three share
+one sensor calibration and one nominal walk. The evolving pair share
+initial uncertainty. Only the adaptive variant uses the innovation cap,
+rate and scale bounds. Use measured quiet encoder σ for the physical
+run. The lab never applies offline fits automatically. Response time
+and gain stay in the ordinary LADRC fields. The 10 Hz production reference
+and firmware protection ceilings are fixed. `[observer_search]` defines
+the offline sweep, scoring and input error. `[playground]` defines
+additional physical limits, patterns and settling criteria.
 
 ## Control settings
 

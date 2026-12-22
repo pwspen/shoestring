@@ -51,6 +51,8 @@ pub struct Report {
 }
 
 struct Loop {
+    lab: Option<f32>,
+    push: Option<crate::experiment::Input>,
     motion: motion::Config,
     duration: u32,
     foc: Foc,
@@ -82,6 +84,8 @@ pub struct Bench {
 pub const PROBE_LEN: u32 = 4096;
 
 pub struct Update {
+    pub lab: bool,
+    pub push: Option<crate::experiment::Input>,
     pub trace: Option<(u32, u32)>,
     pub target: Option<motion::Target>,
     pub duty: [u16; 3],
@@ -113,6 +117,8 @@ impl Bench {
     }
     fn begin(&mut self, cfg: Settings, rotor: u16, zero: [f32; 2]) -> Result<(), Fault> {
         self.control = Some(Loop {
+            lab: cfg.lab,
+            push: None,
             motion: cfg.motion,
             duration: cfg.duration,
             foc: cfg.foc.start(zero)?,
@@ -238,6 +244,7 @@ impl Bench {
             }
             if let Some(
                 Command::Keep(stamp, run)
+                | Command::Push(stamp, run, _)
                 | Command::Set(stamp, run, _)
                 | Command::Index(stamp, run, _),
             ) = cmd
@@ -249,6 +256,13 @@ impl Bench {
                     return Err(Fault::Command);
                 }
                 match (cmd, self.control.as_mut()) {
+                    (Some(Command::Push(_, _, input)), Some(c))
+                        if c.lab.is_some() && c.push.is_none() =>
+                    {
+                        c.push = Some(input);
+                        c.streaming = true;
+                    }
+                    (Some(Command::Push(..)), _) => return Err(Fault::Command),
                     (Some(Command::Set(_, _, target)), Some(c))
                         if matches!(c.motion.goal, Goal::Impedance { .. }) =>
                     {
@@ -306,7 +320,11 @@ impl Bench {
                 return Err(Fault::Encoder);
             }
             s.position += delta;
-            if probe {
+            if let Some(travel) = control.lab {
+                if s.position.abs() as f32 * (RAD_PER_COUNT / 8.) >= travel {
+                    return Err(Fault::Travel);
+                }
+            } else if probe {
                 if s.position.abs() > 127 {
                     return Err(Fault::Travel);
                 }
@@ -381,10 +399,12 @@ impl Bench {
             if !dry {
                 s.speed += (w.counts as f32 * (RAD_PER_COUNT * 125.) - s.speed) * 0.125;
                 if s.speed.abs() > 63. * TAU / 60.
-                    || (matches!(
-                        motion.goal,
-                        Goal::Current(_) | Goal::Impedance { .. } | Goal::Probe
-                    ) && s.speed.abs() > motion.max_speed)
+                    || ((control.lab.is_some()
+                        || matches!(
+                            motion.goal,
+                            Goal::Current(_) | Goal::Impedance { .. } | Goal::Probe
+                        ))
+                        && s.speed.abs() > motion.max_speed)
                 {
                     return Err(Fault::Speed);
                 }
@@ -425,6 +445,12 @@ impl Bench {
             None
         };
         Ok(Some(Update {
+            lab: control.lab.is_some(),
+            push: if window.is_some() {
+                control.push.take()
+            } else {
+                None
+            },
             trace,
             target: if window.is_some() {
                 control.pending.take()

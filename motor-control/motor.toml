@@ -214,3 +214,52 @@ correlation_ms = 200    # residual correlation horizon, extended to at least one
 leg_ms = 2000           # average per traversal
 variation = 0.3         # slow pair takes 30% longer, fast pair 30% less
 max_span_deg = 120      # one-way travel, also capped by the run's limits
+
+# Physical playground. The ordinary LADRC bandwidth, b0 and response time
+# come from fields above. One alternate ESO knob and ONE shared Kalman knob.
+[observers]
+alternate_hz = 20
+walk_ma = 1.0                 # disturbance random walk σ per 1 ms
+# Calibration and initial uncertainty. Same prior for both evolving filters.
+encoder_sigma_counts = 0.6   # rotor counts, use a measured quiet σ
+initial_speed_counts_ms = 0.1
+initial_disturbance_ma = 100
+# Adaptive KF only. Scale Q, never R, with clipped normalized innovations.
+adapt_rate = 0.01
+nis_cap = 9
+min_scale = 0.1
+max_scale = 100
+
+# Offline search only. Evaluation uses a different run.
+[observer_search]
+eso_min_hz = 2
+eso_max_hz = 50
+walk_min_ma = 0.01
+walk_max_ma = 20
+walk_candidates = 9
+quiet_ms = 600
+quiet_counts = 5
+warmup_ms = 200
+fit_ms = [10,25,50]
+step_ma = 50
+step_ms = 300
+detection_fraction = 0.9
+
+# Additional ceilings, never higher than the operator's configured limits.
+[playground]
+peak_ma = 200
+sustained_ma = 100
+speed_mrpm = 3000
+travel_mdeg = 10000
+duration_ms = 30000
+amplitude_ma = 20
+max_ma = 50
+pulse_ms = 100
+pattern_ms = 2000
+sweep_start_hz = 1
+sweep_end_hz = 8
+random_step_ms = 100
+seed = 73
+settle_mdeg = 100
+settle_mrpm = 100
+settle_ms = 100

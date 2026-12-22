@@ -6,16 +6,22 @@ let data;
 const mark = (i) => `<i style="--color:${colors[i]}"></i>`;
 function render(result, source) {
 	data = result;
+	const s = data.search;
+	el("quiet-ms").textContent = s.quiet_ms;
+	el("percent").textContent = `${fmt(100 * s.detection_fraction)}%`;
+	el("step-guide").textContent =
+		`${s.step_ma} mA hidden for ${s.step_ms} ms. Dotted line marks ${fmt(100 * s.detection_fraction)}% recovery.`;
+	el("scrub").min = el("startup").checked ? 0 : s.warmup_ms;
 	el("source").textContent = source;
 	el("results").hidden = false;
 	el("summary").textContent =
 		`${data.velocity.length} ms evaluated · ${fmt(data.gain)} rad/s²/A · ${data.quiet == null ? "No quiet window for noise scoring" : `Noise window starts at ${data.quiet} ms`}`;
 	el("sensor").textContent =
-		`Encoder σ = ${fmt(data.sigma)} rotor counts. ${data.learned ? "Estimated from the first quiet training window with a quantization floor." : "No quiet training window. Using only the quantization floor."} A quiet window spans at most five counts in 600 ms. Only its last 400 ms are scored.`;
+		`Encoder σ = ${fmt(data.sigma)} rotor counts. ${data.learned ? "Estimated from the first quiet training window with a quantization floor." : "No quiet training window. Using the configured sensor noise."} A quiet window spans at most ${s.quiet_counts} counts in ${s.quiet_ms} ms. The first ${s.warmup_ms} ms are excluded.`;
 	el("scores").innerHTML = data.chosen
 		.map((j, i) => {
 			const p = data.points[j];
-			return `<tr><td>${mark(i)}${data.names[i]}</td><td>${p.tuning}</td><td>${fmt(p.noise)}</td><td>${p.delay ?? ">300"}</td>${[10, 25, 50].map((h) => `<td>${fmt(data.prediction[data.horizons.indexOf(h)][i])}</td>`).join("")}</tr>`;
+			return `<tr><td>${mark(i)}${data.names[i]}</td><td>${p.tuning}</td><td>${fmt(p.noise)}</td><td>${p.delay ?? `>${s.step_ms}`}</td>${[10, 25, 50].map((h) => `<td>${fmt(data.prediction[data.horizons.indexOf(h)][i])}</td>`).join("")}</tr>`;
 		})
 		.join("");
 	const base = data.points[data.chosen[0]];
@@ -222,7 +228,15 @@ function chart(
 		describe(j);
 	} else if (scatter)
 		read.textContent = "Point to a setting to see its tuning, delay and noise.";
-	else describe(xs ? xs.indexOf(25) : 84);
+	else
+		describe(
+			xs
+				? xs.indexOf(25)
+				: Math.min(
+						rows.length - 1,
+						(data.points[data.chosen[0]].delay ?? rows.length) - 1,
+					),
+		);
 	canvas.onpointermove = (event) => {
 		if (scatter) {
 			const dist = (p) =>
@@ -260,7 +274,9 @@ function replay() {
 function draw() {
 	if (!data) return;
 	chart("trade", [], "Noise · mA σ", "Delay · ms", { scatter: true });
-	chart("response", data.response, "Recovered mA", "ms", { reference: 45 });
+	chart("response", data.response, "Recovered mA", "ms", {
+		reference: data.search.step_ma * data.search.detection_fraction,
+	});
 	chart("prediction", data.prediction, "RMSE · °", "Horizon · ms", {
 		xs: data.horizons,
 	});
@@ -284,7 +300,7 @@ el("legend").onchange = (e) => {
 	replay();
 };
 el("startup").onchange = () => {
-	el("scrub").min = el("startup").checked ? 0 : 200;
+	el("scrub").min = el("startup").checked ? 0 : data.search.warmup_ms;
 	replay();
 };
 el("scrub").oninput = replay;

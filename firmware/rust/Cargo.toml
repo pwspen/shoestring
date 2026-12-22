@@ -30,5 +30,5 @@ heapless = "0.9.4"
 [profile.release]
 codegen-units = 1
 lto = true
-opt-level = "s"
+opt-level = "z"
 panic = "abort"

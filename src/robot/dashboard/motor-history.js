@@ -18,6 +18,25 @@ function cell(value) {
 	return `"${String(value).replaceAll('"', '""')}"`;
 }
 
+function flatten(obj, prefix = "") {
+	const row = {};
+	for (const [key, value] of Object.entries(obj)) {
+		if (value !== null && typeof value === "object")
+			Object.assign(row, flatten(value, `${prefix}${key}_`));
+		else row[prefix + key] = value;
+	}
+	return row;
+}
+
+function controller(settings) {
+	return [
+		`ESO ${settings.observer} Hz`,
+		`ESO ${settings.observers?.alternate_hz} Hz`,
+		"Steady KF",
+		"Dynamic KF",
+		"Adaptive KF",
+	][settings.experiment];
+}
 export function runCsv(run) {
 	const meta = {
 		start_utc: new Date(run.started * 1000).toISOString(),
@@ -25,17 +44,28 @@ export function runCsv(run) {
 		stop_source: run.stop?.reason,
 		stop_server_s: run.stop?.elapsed,
 		gaps: run.gaps,
-		...Object.fromEntries(
-			Object.entries(run.settings).map(([k, v]) => [`set_${k}`, v]),
-		),
+		...flatten(run.settings, "set_"),
 	};
-	const fields = [...new Set(run.samples.flatMap((s) => Object.keys(s)))];
+	const samples = run.samples.map((s) => (s.lab ? flatten(s) : s));
+	const fields = [...new Set(samples.flatMap((s) => Object.keys(s)))];
 	const lines = [[...Object.keys(meta), ...fields].join(",")];
 	const prefix = Object.values(meta).map(cell).join(",");
-	for (const s of run.samples)
+	for (const s of samples)
 		lines.push([prefix, ...fields.map((k) => cell(s[k]))].join(","));
 	if (!run.samples.length) lines.push(prefix);
 	return `${lines.join("\r\n")}\r\n`;
+}
+
+export function events(run) {
+	const summaries = new Map();
+	for (const s of run.samples) {
+		const lab = s.lab;
+		if (!lab?.event) continue;
+		const previous = summaries.get(lab.event);
+		const kind = s.stream_id === lab.event ? s.stream_kind : previous?.kind;
+		summaries.set(lab.event, { kind, peak: lab.peak, recovery: lab.recovery });
+	}
+	return summaries;
 }
 
 export function historyRows(run) {
@@ -45,7 +75,12 @@ export function historyRows(run) {
 		const prev = rows.at(-1);
 		if (prev) time += ((sample.tick - prev.tick) >>> 0) / 20000;
 		rows.push(
-			historyPoint({ ...sample, time }, prev, run.settings, run.gap_ticks),
+			historyPoint(
+				{ ...sample, time, labUnit: run.settings.mode === 1 ? "rpm" : "°" },
+				prev,
+				run.settings,
+				run.gap_ticks,
+			),
 		);
 	}
 	return rows;
@@ -83,7 +118,7 @@ function review() {
 		]),
 	);
 	function goal(settings) {
-		return `${modes[settings.mode]} · ${target(settings)}`;
+		return `${modes[settings.mode]} · ${controller(settings) ?? target(settings)}`;
 	}
 
 	const maxRuns = history.max_fit_runs;
@@ -94,6 +129,11 @@ function review() {
 		el("sample").textContent = s
 			? `${s.state} · ${s.time.toFixed(3)} s · ${(s.speed / 1000).toFixed(3)} rpm · ${((s.bus * 3.3 * 19) / 4095).toFixed(2)} V · d ${s.q == null ? "—" : s.d} mA · q ${s.q ?? "—"} mA · warnings ${s.warnings} · server +${s.elapsed?.toFixed(3) ?? "—"} s`
 			: "No sample";
+		if (s?.lab) {
+			const l = s.lab;
+			el("sample").textContent +=
+				` · Event ${l.event} · masked ${l.masked / 1000} mA · estimates ${l.estimates.map((x) => x / 1000).join(" / ")} mA · peak ${l.peak / 1000} ${s.labUnit} · recovery ${l.recovery < 0 ? "—" : `${l.recovery} ms`}`;
+		}
 	});
 	let rows = [],
 		request;
@@ -223,19 +263,32 @@ function review() {
 				? `Partial history. Some reports are missing or spaced over ${run.gap_ticks / schema.telemetry.ticks_ms} ms apart.`
 				: "",
 		].join(" ");
+		const results = el("event-results");
+		results.replaceChildren();
+		for (const [id, trial] of events(run)) {
+			const row = document.createElement("p");
+			const kind =
+				["Clear", "Tap", "Drag", "Sweep", "Random", "Pair"][trial.kind] ??
+				"Stimulus";
+			row.textContent = `#${id} ${kind} · peak ${trial.peak / 1000} ${run.settings.mode === 1 ? "rpm" : "°"} · ${trial.recovery < 0 ? "settling unconfirmed" : `recovery ${trial.recovery} ms`}`;
+			results.append(row);
+		}
+		el("events").hidden = !results.childElementCount;
 		el("settings").replaceChildren();
-		for (const [key, value] of Object.entries(run.settings)) {
+		for (const [key, value] of Object.entries(flatten(run.settings))) {
 			const box = document.createElement("div");
 			box.append(document.createElement("dt"), document.createElement("dd"));
 			box.firstChild.textContent = settingLabels[key] ?? key;
 			box.lastChild.textContent =
-				key === "mode"
-					? modes[value]
-					: key === "goal"
-						? target(run.settings)
-						: key === "cp"
-							? value / 1000
-							: value;
+				key === "experiment"
+					? controller(run.settings)
+					: key === "mode"
+						? modes[value]
+						: key === "goal"
+							? target(run.settings)
+							: key === "cp"
+								? value / 1000
+								: value;
 			el("settings").append(box);
 		}
 		const link = el("download");

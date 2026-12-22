@@ -5,6 +5,7 @@ import {
 	motorChart,
 	rodModel,
 } from "./motor-chart.js";
+import { experiment } from "./motor-experiment.js";
 import { Profiles, sharedSettings } from "./motor-settings.js";
 
 const el = (id) => document.getElementById(id);
@@ -30,6 +31,7 @@ const modes = [...document.querySelectorAll("[data-mode]")];
 const schema = JSON.parse(el("motor-schema").textContent);
 const { supervision, telemetry, display } = schema;
 const sweep = schema.gravity.sweep;
+const lab = experiment(schema, update);
 let profiles = new Profiles(schema);
 const spec = (key) => schema.fields[key];
 const input = (key) => el(key === profiles.spec.target ? "target" : key);
@@ -117,6 +119,7 @@ function gravityInfo() {
 function update() {
 	const state = last?.state;
 	const held = heldBy !== null;
+	lab.update(held, state, profiles.command());
 	const idle = state === "idle" && !pending && !held;
 	el("state").textContent = token
 		? labels[state] || "Waiting for USB"
@@ -384,6 +387,14 @@ function liveTarget() {
 	);
 }
 function motionIssue() {
+	if (
+		lab.selected() !== undefined &&
+		(+el("cp").value > 10 ||
+			+el("ci").value > 2000 ||
+			+el("mv").value > 1 ||
+			+el("md").value > 1)
+	)
+		return "Playground requires P ≤ 10, I ≤ 2000 and ≤ 1 V per axis.";
 	const issue = sweepIssue() || snapIssue();
 	if (issue) return issue;
 	const invalid = profiles.spec.active.find(
@@ -440,6 +451,7 @@ function limits() {
 	liveLimits();
 }
 function setMode(name) {
+	lab.mode(name);
 	profiles.data.mode = name;
 	upright = null;
 	const {
@@ -542,13 +554,14 @@ const preferences = sharedSettings(
 );
 for (const container of ["config", "spring", "idle-ma"]) {
 	el(container).addEventListener("input", (event) => {
+		if (event.target.id === "lab-select") return;
 		if (profiles.spec.live?.includes(event.target.id)) {
 			liveLimits();
 			return;
 		}
 		limits();
-		update();
 		preferences.edit();
+		update();
 	});
 }
 window.addEventListener("pagehide", preferences.flush);
@@ -630,6 +643,7 @@ function consume(samples, notice) {
 			last = s;
 			break;
 		}
+		lab.sample(s);
 		historyRows.push(historyPoint(s, last, runCommand, telemetry.gap_ticks));
 		last = s;
 		if (
@@ -720,13 +734,14 @@ function consume(samples, notice) {
 		(settling || ["offsets", "drive"].includes(last.state)) &&
 		(lastKeep == null ||
 			(last.tick - lastKeep) >>> 0 >=
-				(profiles.spec.live || snaps
+				(profiles.spec.live || snaps || lab.selected() !== undefined
 					? 1
 					: supervision.keep_ms * telemetry.ticks_ms))
 	) {
 		lastKeep = last.tick;
 		send("keep", {
 			run: last.run,
+			push: lab.payload(),
 			target: profiles.spec.live ? liveTarget() : undefined,
 		});
 	}
@@ -843,7 +858,8 @@ function run(source) {
 	plot.resume();
 	if (!readForm()) return;
 	heldBy = source;
-	const settings = profiles.command();
+	const settings = lab.settings(profiles.command());
+	lab.reset();
 	runCommand = settings;
 	upright = null;
 	gravity = null;
@@ -857,7 +873,7 @@ function run(source) {
 					up_mrpm: profiles.local["up-speed"],
 					period: profiles.local.period,
 				}
-			: { settings },
+			: { settings, experiment: lab.selected() },
 	);
 }
 function stop() {

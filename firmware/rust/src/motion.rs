@@ -255,6 +255,7 @@ impl Motion {
         step: f32,
         limited: bool,
         cap: f32,
+        observed: bool,
     ) -> Result<(f32, f32), Fault> {
         let c = self.cfg;
         let Feedback { counts, mean_q, .. } = input;
@@ -276,7 +277,9 @@ impl Motion {
             }
             Goal::Current(a) => return Ok((a, Self::SLEW)),
             Goal::Velocity(v) => {
-                self.observe(step, mean_q);
+                if !observed {
+                    self.observe(step, mean_q);
+                }
                 self.velocity_effort(v)
             }
             Goal::Position { .. } | Goal::Indexed(_) => {
@@ -290,7 +293,9 @@ impl Motion {
                     Goal::Position { target, travel } if position.abs() < travel => target,
                     _ => return Err(Fault::Travel),
                 };
-                self.observe(step, mean_q);
+                if !observed {
+                    self.observe(step, mean_q);
+                }
                 let error = target - position - self.offset;
                 let approach = (0.5 * self.wc * error).clamp(-c.max_speed, c.max_speed);
                 2. * self.wc * (approach - self.speed)
@@ -337,6 +342,13 @@ impl Motion {
         self.flags
     }
     pub fn step(&mut self, input: Feedback) -> Result<f32, Fault> {
+        self.step_with(input, None)
+    }
+    pub fn step_with(
+        &mut self,
+        input: Feedback,
+        mut experiment: Option<&mut crate::experiment::Experiment>,
+    ) -> Result<f32, Fault> {
         let Feedback {
             counts,
             mean_q,
@@ -370,13 +382,36 @@ impl Motion {
         };
         let limited = rail_samples >= 10 && mean_q * r > 0. && mean_q.abs() >= 0.25 * r.abs();
         self.flags = (u8::from(limited) << 1) | (u8::from(self.derate) << 3);
-        let (demand, slew) = self.demand(input, step, limited, cap)?;
+        if let Some(lab) = experiment.as_deref_mut() {
+            if self.velocity.abs() > c.max_speed {
+                return Err(Fault::Speed);
+            }
+            [self.offset, self.speed, self.disturbance] = lab.observe(counts, mean_q)?;
+        }
+        let (demand, slew) = self.demand(input, step, limited, cap, experiment.is_some())?;
         if !demand.is_finite() {
             return Err(Fault::Request);
         }
         let capped = demand.clamp(-cap, cap);
         self.request = capped.clamp(r - slew, r + slew);
         self.flags |= u8::from(capped != demand) | (u8::from(self.request != capped) << 5);
+        if let Some(lab) = experiment {
+            let push = lab.demand(self.velocity);
+            if self.flags & (2 | 8 | 16) == 0 && rail_samples == 0 {
+                // Limit the controller alone and the sum independently. Only
+                // their difference can be attributed to the test stimulus.
+                let prev = r - lab.mask();
+                let nominal = capped.clamp(prev - slew, prev + slew);
+                let total = nominal + push;
+                self.request = total.clamp(-cap, cap).clamp(r - slew, r + slew);
+                self.flags = (self.flags & !32)
+                    | u8::from(total.abs() > cap)
+                    | (u8::from(nominal != capped || (total - r).abs() > slew) << 5);
+                lab.applied(self.request - nominal);
+            } else {
+                lab.applied(0.);
+            }
+        }
         Ok(self.request)
     }
 }

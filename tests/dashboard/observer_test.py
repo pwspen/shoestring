@@ -75,3 +75,29 @@ class ObserverTest(unittest.TestCase):
         self.assertIsNone(result["points"][8]["noise"])
         self.assertEqual(result["gain"], 149)
         json.dumps(result, allow_nan=False)
+
+    def test_toml_controls_live_and_offline_covariance(self):
+        from unittest.mock import patch
+
+        from robot.dashboard import motor_experiment, motor_schema
+
+        schema = motor_schema.load()
+        schema["observers"].update(
+            walk_ma=0.3, encoder_sigma_counts=0.7, initial_speed_counts_ms=0.2
+        )
+        schema["observer_search"].update(eso_max_hz=28, walk_candidates=4)
+        motor_experiment.validate(schema)
+        self.assertEqual(motor_experiment.parameters(schema)[1:4], [300, 700, 200])
+        with patch.object(motor_schema, "load", return_value=schema):
+            self.assertEqual(lab.Tuning().hz[-1], 28)
+            self.assertEqual(len(lab.Tuning().walks), 4)
+        for payload in (
+            {"kind": 2, "ma": 51, "id": 1},
+            {"kind": True, "ma": 1, "id": 1},
+            {"kind": 1, "ma": 1, "id": 0},
+        ):
+            with self.assertRaises(ValueError):
+                motor_experiment.push(schema, {"sustain": 100}, payload)
+        schema["observers"]["walk_ma"] = float("nan")
+        with self.assertRaises(ValueError):
+            motor_experiment.validate(schema)

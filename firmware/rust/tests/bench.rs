@@ -66,7 +66,12 @@ fn checked() -> Bench {
 }
 fn start(cmd: &str) -> Bench {
     let mut b = checked();
-    tick(&mut b, SAMPLE, Some(parse(cmd.as_bytes())), 0.).unwrap();
+    let command = if cmd.starts_with("LAB ") {
+        xdrive_control::command::lab(cmd.as_bytes()).unwrap().0
+    } else {
+        parse(cmd.as_bytes())
+    };
+    tick(&mut b, SAMPLE, Some(command), 0.).unwrap();
     assert_eq!(b.report.phase, Phase::Offsets);
     b
 }
@@ -794,4 +799,34 @@ fn motion_trace_preserves_signed_counts_and_current_sum() {
         assert_eq!((word << 23) >> 23, counts);
         assert_eq!(word >> 9, sum);
     }
+}
+
+#[test]
+fn only_a_checked_lab_drive_accepts_fresh_push_frames() {
+    let packet=b"LAB RUST1 50001 1 0 200 3000 480 30000 550 1150 480 160 180 10000 5968 500 10 14900 100 0 20 1000 600 100 100 10000 9 100 100 100 2000 1 8 100 73 100 100 100";
+    let (cmd, _) = xdrive_control::command::lab(packet).unwrap();
+    let mut b = Bench::default();
+    b.report.tick = 30000;
+    wait(&mut b);
+    assert_eq!(tick(&mut b, SAMPLE, Some(cmd), 0.), Err(Fault::Unchecked));
+    let cmd = parse(b"PUSH 52440 50001 1 1 20");
+    let mut ordinary = drive(RUN);
+    assert_eq!(
+        tick(&mut ordinary, SAMPLE, Some(cmd), 0.),
+        Err(Fault::Command)
+    );
+    let mut active = drive(core::str::from_utf8(packet).unwrap());
+    tick(&mut active, SAMPLE, Some(cmd), 0.).unwrap();
+    for _ in 1..19 {
+        tick(&mut active, SAMPLE, None, 0.).unwrap();
+    }
+    let frame = active
+        .step(active.report.tick + 1, SAMPLE, None, 0.)
+        .unwrap()
+        .unwrap();
+    assert!(frame.lab && frame.push.is_some() && frame.window.is_some());
+    assert_eq!(
+        tick(&mut active, SAMPLE, Some(cmd), 0.),
+        Err(Fault::Command)
+    );
 }

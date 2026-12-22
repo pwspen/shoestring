@@ -8,6 +8,13 @@ TICKS_MS = 20  # RUST1 device clock
 TICKS_S = 1000 * TICKS_MS
 
 
+def integer(value, scale):
+    require(type(value) in (float, int) and math.isfinite(value), "Expected a number")
+    n = value * scale
+    require(abs(n - round(n)) < 1e-7, "Cannot represent limit in USB units")
+    return round(n)
+
+
 def section(source, path, integers, numbers="", choices=""):
     table = source
     for name in path.split("."):
@@ -30,7 +37,7 @@ def validate(source):
     for path, keys in (
         (
             "",
-            "default_mode fields modes groups gravity motion telemetry history supervision display identification",
+            "default_mode fields modes groups gravity motion telemetry history supervision display identification observers observer_search playground",
         ),
         ("gravity", "sweep fit"),
         ("motion", "snaps"),

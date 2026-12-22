@@ -2,17 +2,29 @@
 
 import itertools
 from dataclasses import dataclass
-from functools import lru_cache
 
 import numpy as np
 from scipy.linalg import solve_discrete_are
 
+from robot.dashboard import motor_schema
+
 RAD = 2 * np.pi / (16384 * 8)
 F = np.array([[1, 1, 0.5], [0, 1, 1], [0, 0, 1.0]])
 B = np.array([0.5, 1, 0])
-HZ = np.arange(2, 51)
-# Candidate disturbance random walk standard deviations, mA per tick.
-WALKS = np.geomspace(0.01, 20, 9)
+
+
+class Tuning:
+    def __init__(self):
+        schema = motor_schema.load()
+        self.model = schema["observers"]
+        self.search = s = schema["observer_search"]
+        self.hz = np.arange(s["eso_min_hz"], s["eso_max_hz"] + 1)
+        self.baseline = schema["fields"]["observer"]["default"]
+        self.walks = np.geomspace(
+            s["walk_min_ma"], s["walk_max_ma"], s["walk_candidates"]
+        )
+
+
 FAMILIES = ("10 Hz ESO", "Tuned ESO", "Steady KF", "Dynamic KF", "Adaptive KF")
 HORIZONS = (1, 2, 5, 10, 15, 20, 25, 35, 50, 75, 100)
 MIN_SAMPLES = 1000
@@ -68,13 +80,16 @@ def simulate(seed):
     )
 
 
-def quiet(trace):
-    # Require a contiguous low-motion segment, and discard its first 200 ms.
-    spans = np.ptp(np.lib.stride_tricks.sliding_window_view(trace.angle, 600), axis=1)
-    starts = np.flatnonzero(spans <= 5)
+def quiet(trace, tuning=None):
+    s = (tuning or Tuning()).search
+    # Require a contiguous low-motion segment, and discard its warmup.
+    spans = np.ptp(
+        np.lib.stride_tricks.sliding_window_view(trace.angle, s["quiet_ms"]), axis=1
+    )
+    starts = np.flatnonzero(spans <= s["quiet_counts"])
     if starts.size:
         i = int(starts[0])
-        return slice(i + 200, i + 600)
+        return slice(i + s["warmup_ms"], i + s["quiet_ms"])
     return None
 
 
@@ -92,11 +107,14 @@ class Replay:
     variance: float
 
 
-def replay(trace, variance, hide=False):
+def replay(trace, variance, hide=False, *, tuning=None):
     """Parallel candidates. Q adds a disturbance increment after each motion step."""
-    q = (WALKS * trace.scale / 1000) ** 2
+    tuning = tuning or Tuning()
+    o = tuning.model
+    search = tuning.search
+    q = (tuning.walks * trace.scale / 1000) ** 2
     m = len(q)
-    fixed = eso_gains(HZ)
+    fixed = eso_gains(tuning.hz)
     prior = np.array(
         [
             solve_discrete_are(F.T, np.eye(3, 1), np.diag([0, 0, value]), [[variance]])
@@ -106,7 +124,16 @@ def replay(trace, variance, hide=False):
     steady = prior[:, :, 0] / (prior[:, 0, 0, None] + variance)
     gains = np.vstack([fixed, steady, steady, steady])
     # Dynamic and adaptive start near rest with uncertain acceleration.
-    cov = np.tile(np.diag([variance, 0.01, (0.1 * trace.scale) ** 2]), (2 * m, 1, 1))
+    cov = np.tile(
+        np.diag(
+            [
+                variance,
+                o["initial_speed_counts_ms"] ** 2,
+                (o["initial_disturbance_ma"] * trace.scale / 1000) ** 2,
+            ]
+        ),
+        (2 * m, 1, 1),
+    )
     x = np.zeros_like(gains)
     n = len(trace.angle)
     states = np.empty((n, len(x), 3))
@@ -115,7 +142,7 @@ def replay(trace, variance, hide=False):
     multiplier = np.ones(m)
     u = trace.current.copy()
     if hide:
-        u[n // 2 : n // 2 + 300] -= 0.05
+        u[n // 2 : n // 2 + search["step_ms"]] -= search["step_ma"] / 1000
     for i, (position, amp) in enumerate(zip(trace.angle, u, strict=True)):
         x = x @ F.T + B * (amp * trace.scale)
         error = position - x[:, 0]
@@ -133,7 +160,9 @@ def replay(trace, variance, hide=False):
         # Bounded innovation matching heuristic. Keep sensor R fixed.
         nis = error[-m:] ** 2 / s[-m:]
         multiplier = np.clip(
-            multiplier * np.exp(0.01 * (np.minimum(nis, 9) - 1)), 0.1, 100
+            multiplier * np.exp(o["adapt_rate"] * (np.minimum(nis, o["nis_cap"]) - 1)),
+            o["min_scale"],
+            o["max_scale"],
         )
     return Replay(states, history, walks, variance)
 
@@ -147,13 +176,22 @@ def errors(trace, states, horizon):
     return (trace.angle[h:] - displacement)[:, None] - predicted
 
 
-def choose(trace, run):
+def choose(trace, run, tuning):
+    search = tuning.search
     scores = sum(
-        np.mean(errors(trace, run.states, h)[200:] ** 2, axis=0) / h**2
-        for h in (10, 25, 50)
+        np.mean(errors(trace, run.states, h)[search["warmup_ms"] :] ** 2, axis=0) / h**2
+        for h in search["fit_ms"]
     )
-    starts = [0, len(HZ), len(HZ) + len(WALKS), len(HZ) + 2 * len(WALKS), len(scores)]
-    return [8] + [int(a + scores[a:b].argmin()) for a, b in itertools.pairwise(starts)]
+    starts = [
+        0,
+        len(tuning.hz),
+        len(tuning.hz) + len(tuning.walks),
+        len(tuning.hz) + 2 * len(tuning.walks),
+        len(scores),
+    ]
+    return [int(tuning.baseline - tuning.hz[0])] + [
+        int(a + scores[a:b].argmin()) for a, b in itertools.pairwise(starts)
+    ]
 
 
 def forecast(run, columns, horizon):
@@ -173,39 +211,49 @@ def rms(x):
 
 
 def analyze(train, test):
-    segment = quiet(train)
-    variance = max(1 / 12, float(np.var(train.angle[segment]))) if segment else 1 / 12
-    chosen = choose(train, replay(train, variance))
-    run = replay(test, variance)
-    hidden = replay(test, variance, True)
+    tuning = Tuning()
+    search = tuning.search
+    segment = quiet(train, tuning)
+    variance = (
+        max(1 / 12, float(np.var(train.angle[segment])))
+        if segment
+        else tuning.model["encoder_sigma_counts"] ** 2
+    )
+    chosen = choose(train, replay(train, variance, tuning=tuning), tuning)
+    run = replay(test, variance, tuning=tuning)
+    hidden = replay(test, variance, True, tuning=tuning)
     n = len(test.angle)
     ma = 1000 / test.scale
     response = (
-        hidden.states[n // 2 : n // 2 + 300, :, 2]
-        - run.states[n // 2 : n // 2 + 300, :, 2]
+        hidden.states[n // 2 : n // 2 + search["step_ms"], :, 2]
+        - run.states[n // 2 : n // 2 + search["step_ms"], :, 2]
     ) * ma
-    segment = quiet(test)
+    segment = quiet(test, tuning)
     noise = np.std(run.states[segment, :, 2], axis=0) * ma if segment else None
     points = []
     for j, series in enumerate(response.T):
-        crossings = np.flatnonzero(series >= 45)
+        crossings = np.flatnonzero(
+            series >= search["step_ma"] * search["detection_fraction"]
+        )
         points.append(
             {
                 "delay": int(crossings[0] + 1) if crossings.size else None,
                 "noise": float(noise[j]) if segment else None,
-                "tuning": f"{HZ[j]} Hz"
-                if j < len(HZ)
-                else f"{WALKS[(j - len(HZ)) % len(WALKS)]:.3g} mA",
-                "family": 1 if j < len(HZ) else 2 + (j - len(HZ)) // len(WALKS),
+                "tuning": f"{tuning.hz[j]} Hz"
+                if j < len(tuning.hz)
+                else f"{tuning.walks[(j - len(tuning.hz)) % len(tuning.walks)]:.3g} mA",
+                "family": 1
+                if j < len(tuning.hz)
+                else 2 + (j - len(tuning.hz)) // len(tuning.walks),
             }
         )
     selected = run.states[:, chosen]
-    cols = np.array(chosen[2:]) - len(HZ)
+    cols = np.array(chosen[2:]) - len(tuning.hz)
     prediction, coverage = [], []
     for h in HORIZONS:
-        err = errors(test, selected, h)[200:]
+        err = errors(test, selected, h)[search["warmup_ms"] :]
         prediction.append((rms(err) * RAD * 180 / np.pi).tolist())
-        sd = np.sqrt(forecast(run, cols, h)[200:])
+        sd = np.sqrt(forecast(run, cols, h)[search["warmup_ms"] :])
         coverage.append(
             [np.mean(abs(err[:, 2:]) <= z * sd, axis=0).tolist() for z in (1, 2, 3)]
         )
@@ -213,6 +261,7 @@ def analyze(train, test):
     bands = np.sqrt(run.covariance[:, cols, 2, 2]) * ma
     return {
         "points": points,
+        "search": search,
         "chosen": chosen,
         "names": FAMILIES,
         "horizons": HORIZONS,
@@ -220,7 +269,7 @@ def analyze(train, test):
         "coverage": coverage,
         "gain": test.gain,
         "sigma": variance**0.5,
-        "learned": quiet(train) is not None,
+        "learned": quiet(train, tuning) is not None,
         "quiet": segment.start if segment else None,
         "velocity": (selected[:, :, 1] * rpm).round(5).tolist(),
         "disturbance": (selected[:, :, 2] * ma).round(4).tolist(),
@@ -229,7 +278,6 @@ def analyze(train, test):
     }
 
 
-@lru_cache(maxsize=1)
 def demo():
     return analyze(simulate(41), simulate(73))
 

@@ -19,9 +19,10 @@ use xdrive_control::{
     command::{Command, parse},
     current::Sample,
     encoder::Startup,
+    experiment::{Experiment, Input, Reading, Setup},
     model::Motor,
     motion::{Config, Feedback, Motion, Target},
-    telemetry::Frame,
+    telemetry::{Frame, decimal},
     timing,
 };
 
@@ -36,7 +37,15 @@ static TICKS: AtomicU32 = AtomicU32::new(0);
 static FAULT: AtomicU32 = AtomicU32::new(0);
 static REQUESTED: AtomicBool = AtomicBool::new(false);
 static SNAPSHOT: Slot<Frame> = Slot::new();
-type Window = (Feedback, Option<Config>, Option<Target>);
+static SETUP: Slot<Setup> = Slot::new();
+static LIVE: Slot<(u32, Reading)> = Slot::new();
+type Window = (
+    Feedback,
+    Option<Config>,
+    Option<Target>,
+    Option<Input>,
+    Option<u32>,
+);
 static WINDOW: Slot<Window> = Slot::new();
 static TRACE: [AtomicU32; PROBE_LEN as usize] = [const { AtomicU32::new(0) }; PROBE_LEN as usize];
 static RECORDED: AtomicU32 = AtomicU32::new(0);
@@ -62,7 +71,8 @@ pub fn trace(index: &[u8], reply: &mut impl Write) {
         && let Some(chunk) = TRACE[..len as usize].chunks(32).nth(i)
     {
         for x in chunk {
-            write!(reply, "{} ", x.load(Relaxed)).unwrap();
+            decimal(reply, x.load(Relaxed)).unwrap();
+            reply.write_char(' ').unwrap();
         }
     }
     writeln!(reply).unwrap();
@@ -96,7 +106,18 @@ pub fn off() -> bool {
 }
 
 pub fn command(bytes: &[u8]) {
-    let cmd = parse(bytes);
+    let cmd = if bytes.starts_with(b"LAB ") && off() {
+        let _ = SETUP.take();
+        if let Some((cmd, setup)) = xdrive_control::command::lab(bytes)
+            && SETUP.send(setup)
+        {
+            cmd
+        } else {
+            Command::Invalid
+        }
+    } else {
+        parse(bytes)
+    };
     if matches!(cmd, Command::Stop) {
         STOP.store(true, Release);
     } else if !COMMAND.send(cmd) {
@@ -107,29 +128,29 @@ fn latch(f: Fault) {
     let _ = FAULT.compare_exchange(0, f as u32 + 1, Relaxed, Relaxed);
 }
 pub fn report(reply: &mut impl Write) {
-    writeln!(
-        reply,
-        concat!(
-            "RUST off={} ticks={} fault={} compute_max={} total_max={}",
-            " motion_max={} foc_ticks={} motion_ticks={} fault_tick={} encoder_word={}"
-        ),
-        u8::from(off()),
-        TICKS.load(Relaxed),
-        FAULT.load(Relaxed),
-        COMPUTE.load(Relaxed),
-        WORST.load(Relaxed),
-        MOTION_MAX.load(Relaxed),
-        FOC_TICKS.load(Relaxed),
-        MOTION_TICKS.load(Relaxed),
-        BAD_TICK.load(Relaxed),
-        LAST_WORD.load(Relaxed)
-    )
-    .unwrap();
+    reply.write_str("RUST off=").unwrap();
+    decimal(reply, u32::from(off())).unwrap();
+    for (name, value) in [
+        (" ticks=", &TICKS),
+        (" fault=", &FAULT),
+        (" compute_max=", &COMPUTE),
+        (" total_max=", &WORST),
+        (" motion_max=", &MOTION_MAX),
+        (" foc_ticks=", &FOC_TICKS),
+        (" motion_ticks=", &MOTION_TICKS),
+        (" fault_tick=", &BAD_TICK),
+        (" encoder_word=", &LAST_WORD),
+    ] {
+        reply.write_str(name).unwrap();
+        decimal(reply, value.load(Relaxed)).unwrap();
+    }
+    reply.write_char('\n').unwrap();
 }
 
 fn snapshot(sample: Report) -> Frame {
     Frame {
         sample,
+        lab: None,
         worst: WORST.load(Relaxed).max(COMPUTE.load(Relaxed)),
         disturbance: DISTURBANCE.load(Relaxed) as i32,
         ramp: RAMP.load(Relaxed) as i32,
@@ -140,7 +161,7 @@ fn snapshot(sample: Report) -> Frame {
 }
 
 pub fn read(reply: &mut impl Write) {
-    let frame = if STARTED.load(Acquire) {
+    let mut frame = if STARTED.load(Acquire) {
         REQUESTED.store(true, Release);
         loop {
             if let Some(frame) = SNAPSHOT.take() {
@@ -154,6 +175,12 @@ pub fn read(reply: &mut impl Write) {
             ..Report::default()
         })
     };
+    if let Some((run, reading)) = LIVE.take()
+        && frame.sample.phase == Phase::Drive
+        && frame.sample.run == run
+    {
+        frame.lab = Some(reading);
+    }
     frame.write(reply).unwrap();
 }
 
@@ -182,20 +209,33 @@ pub fn start(watchdog_reset: bool) {
 
 #[cortex_m_rt::interrupt]
 fn TIM2() {
+    static mut LAB: Option<Experiment> = None;
     static mut CONTROL: Option<Motion> = None;
     let start = DWT::cycle_count();
-    let Some((input, cfg, target)) = WINDOW.take() else {
+    let Some((input, cfg, target, push, run)) = WINDOW.take() else {
         return;
     };
     let result = (|| {
         if let Some(c) = cfg {
             *CONTROL = Some(Motion::new(Motor::BENCH, c)?);
+            *LAB = if run.is_some() {
+                Some(Experiment::new(SETUP.take().ok_or(Fault::Config)?))
+            } else {
+                None
+            };
         }
         let control = CONTROL.as_mut().ok_or(Fault::Config)?;
         if let Some(t) = target {
             control.set_target(t)?;
         }
-        let q = control.step(input)?;
+        if let Some(p) = push {
+            LAB.as_mut().ok_or(Fault::Command)?.update(p)?;
+        }
+        let q = control.step_with(input, LAB.as_mut())?;
+        if let Some(run) = run {
+            let _ = LIVE.take();
+            LIVE.send((run, LAB.as_ref().ok_or(Fault::Config)?.reading));
+        }
         DISTURBANCE.store((control.disturbance() * 1000.) as i32 as u32, Relaxed);
         RAMP.store(
             (control.ramp() * (60000. / core::f32::consts::TAU)) as i32 as u32,
@@ -310,7 +350,15 @@ fn cycle(
                     RECORDED.store(MECHANICAL | (idx + 1), Release);
                 }
             }
-            if BUSY.swap(true, Acquire) || !WINDOW.send((window.0, window.1, update.target)) {
+            if BUSY.swap(true, Acquire)
+                || !WINDOW.send((
+                    window.0,
+                    window.1,
+                    update.target,
+                    update.push,
+                    update.lab.then_some(bench.report.run),
+                ))
+            {
                 return Err(Fault::Stale);
             }
             interrupt::TIM2.pend();

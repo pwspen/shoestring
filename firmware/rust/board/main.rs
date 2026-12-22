@@ -91,7 +91,7 @@ async fn main(_spawner: Spawner) {
         },
         async {
             let mut bytes = [0; 64];
-            let mut line = heapless::Vec::<u8, 128>::new();
+            let mut line = heapless::Vec::<u8, 256>::new();
             'connect: loop {
                 rx.wait_connection().await;
                 line.clear();
@@ -128,12 +128,11 @@ async fn main(_spawner: Spawner) {
                                 TIM5.ccr(0)
                                     .write_value(now.wrapping_add(xdrive_control::dfu::EXPIRY));
                                 TIM5.sr().write(|w| w.0 = 0);
-                                writeln!(
-                                    reply,
-                                    "XDRIVE RUST1 GATE_OFF {}",
-                                    core::str::from_utf8(&token).unwrap()
-                                )
-                                .unwrap();
+                                reply.write_str("XDRIVE RUST1 GATE_OFF ").unwrap();
+                                reply
+                                    .write_str(core::str::from_utf8(&token).unwrap())
+                                    .unwrap();
+                                reply.write_char('\n').unwrap();
                             }
                             Action::Reset => {
                                 dfu::reset();

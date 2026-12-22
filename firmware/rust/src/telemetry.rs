@@ -5,8 +5,31 @@ use core::{
     fmt::{self, Write},
 };
 
+// Avoid pulling general integer formatting into the three-sector image.
+pub fn decimal(out: &mut impl Write, mut n: u32) -> fmt::Result {
+    let mut digits = [0; 10];
+    let mut i = digits.len();
+    loop {
+        i -= 1;
+        digits[i] = b'0' + (n % 10) as u8;
+        n /= 10;
+        if n == 0 {
+            break;
+        }
+    }
+    for &digit in &digits[i..] {
+        out.write_char(char::from(digit))?;
+    }
+    Ok(())
+}
+fn field(out: &mut impl Write, n: i32) -> fmt::Result {
+    out.write_str(if n < 0 { " -" } else { " " })?;
+    decimal(out, n.unsigned_abs())
+}
+
 #[derive(Default, Clone, Copy)]
 pub struct Frame {
+    pub lab: Option<crate::experiment::Reading>,
     pub sample: Report,
     pub worst: u32,
     pub disturbance: i32,
@@ -20,7 +43,8 @@ impl Frame {
         let s = self.sample;
         let real = matches!(s.phase, Phase::Drive | Phase::Stopping | Phase::Halt);
         let milli = |x: f32| if real { (x * 1000.) as i32 } else { 0 };
-        write!(reply, "RUST1 {}", s.tick)?;
+        reply.write_str("RUST1 ")?;
+        decimal(reply, s.tick)?;
         for n in [
             s.phase as i32,
             i32::from(s.ready),
@@ -34,9 +58,10 @@ impl Frame {
             i32::from(s.bus),
             self.worst as i32,
         ] {
-            write!(reply, " {n}")?;
+            field(reply, n)?;
         }
-        write!(reply, " {}", s.run)?;
+        reply.write_char(' ')?;
+        decimal(reply, s.run)?;
         for n in [
             i32::from(s.warnings),
             milli(s.voltage.d),
@@ -51,8 +76,21 @@ impl Frame {
             i32::from(self.off),
             self.fault as i32,
         ] {
-            write!(reply, " {n}")?;
+            field(reply, n)?;
         }
-        writeln!(reply)
+        if let Some(lab) = self.lab {
+            reply.write_str(" LAB ")?;
+            decimal(reply, lab.tick)?;
+            reply.write_char(' ')?;
+            decimal(reply, lab.event)?;
+            for n in [lab.requested, lab.masked, lab.peak, lab.recovery]
+                .into_iter()
+                .chain(lab.estimates)
+                .chain(lab.speeds)
+            {
+                field(reply, n)?;
+            }
+        }
+        reply.write_char('\n')
     }
 }

@@ -2,13 +2,13 @@
 
 import hashlib
 import json
-import math
 import tomllib
 from html import escape
 from pathlib import Path
 
-from robot.dashboard import motor_policy
+from robot.dashboard import motor_experiment, motor_policy
 from robot.dashboard.motor_motion import STEP
+from robot.dashboard.motor_policy import integer
 from robot.rust_report import MAX_AXIS_MV
 from robot.xdrive import require
 
@@ -67,15 +67,9 @@ def usb_scale(key):
     return 100 if key == "b0" else 1000
 
 
-def integer(value, scale):
-    require(type(value) in (float, int) and math.isfinite(value), "Expected a number")
-    n = value * scale
-    require(abs(n - round(n)) < 1e-7, "Cannot represent limit in USB units")
-    return round(n)
-
-
 def compile_schema(source):
     motor_policy.validate(source)
+    motor_experiment.validate(source)
     fields, modes, groups = source["fields"], source["modes"], source["groups"]
     require(set(modes) == {*MODES, "gravity"}, "Invalid dashboard modes")
     for key, field in fields.items():

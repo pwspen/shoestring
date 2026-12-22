@@ -10,7 +10,7 @@ from dataclasses import asdict, replace
 import serial
 
 from robot import rust_build, xdrive
-from robot.dashboard import motor_schema
+from robot.dashboard import motor_experiment, motor_schema
 from robot.dashboard.gravity import Sweep
 from robot.dashboard.motor_motion import STEP, SnapCycle
 from robot.dashboard.motor_policy import TICKS_MS, TICKS_S
@@ -121,6 +121,7 @@ class Motor:
         self.echo = None
         self.notice = ""
         self.config = None
+        self.experiment = None
         self.live = None
         self.capture = None
         self.sweep = self.snaps = None
@@ -304,7 +305,7 @@ class Motor:
                             return
                         self._write("READ")
                     next_read = time.monotonic() + 1 / self.telemetry["poll_hz"]
-                pending += port.read_until(size=256)
+                pending += port.read_until(size=512)
                 now = time.monotonic()
                 with self.lock:
                     if self.port is not port:
@@ -324,7 +325,7 @@ class Motor:
                         / 1000,
                         "Missing Rust telemetry. Check firmware and USB.",
                     )
-                    require(len(pending) <= 256, "Oversized USB report")
+                    require(len(pending) <= 512, "Oversized USB report")
                     if not pending.endswith(b"\n"):
                         continue
                     line, pending = pending, b""
@@ -405,6 +406,12 @@ class Motor:
                         )
                         if action == "start" and self.log:
                             logged = self.config
+                            if self.experiment is not None:
+                                logged = logged | {
+                                    "experiment": self.experiment,
+                                    "observers": self.schema["observers"],
+                                    "playground": self.schema["playground"],
+                                }
                             if self.snaps:
                                 logged = logged | {
                                     "period": self.period,
@@ -485,6 +492,11 @@ class Motor:
                 "Run was not acknowledged",
             )
             self.echo = stamp
+            if self.experiment is not None and echoed.state == "drive":
+                payload = data.get("push")
+                fields = motor_experiment.push(self.schema, self.config, payload)
+                self.live = payload.copy()
+                return f"PUSH {stamp} {self.run} {fields}"
             if self.snaps and echoed.state == "drive":
                 target = self.snaps.command(stamp)
                 self.live = {"angle": target}
@@ -511,6 +523,12 @@ class Motor:
             "Complete the gate-off check",
         )
         require(23 <= s.bus * 3.3 * 19 / 4095 <= 25, "Expected 24 V supply")
+        self.experiment = data.get("experiment")
+        if self.experiment is not None:
+            require(
+                data.get("gravity") is None,
+                "No gravity sequence during a playground run",
+            )
         if continuing:
             require(
                 self.sweep
@@ -565,4 +583,7 @@ class Motor:
         self.config = self.config.copy()
         self.live = {"angle": self.snaps.target} if self.snaps else None
         self.run = self.echo = s.tick
+        if self.experiment is not None:
+            extra = motor_experiment.start(self.schema, self.config, self.experiment)
+            return f"LAB RUST1 {s.tick} {config} {extra}"
         return f"RUN RUST1 {s.tick} {config}"

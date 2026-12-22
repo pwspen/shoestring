@@ -7,7 +7,7 @@ result is `firmware/rust/target/thumbv7em-none-eabihf/release/bench`,
 a hard-float ELF. The adjacent `bench.bin` carries the DFU suffix.
 The build checks the 48 KiB application boundary, vectors, capability
 markers and checksum without opening USB. The release uses optimization
-level `s` to fit the existing three-sector update region.
+level `z` to fit the existing three-sector update region.
 
 Cargo also links build scripts, procedural macros and tests for the host.
 Both firmware tasks prefer the system `cc`. If it is absent, uv downloads
@@ -108,7 +108,7 @@ bad phase, ADC overlap, invalid feedback and independent protection trips
 disable the bridge and latch the first fault. Release ramps down at 400 A/s
 and requires a quiet current tail within 30 ms.
 
-The observer uses measured q current through saturation and at rest.
+Ordinary runs use measured q current through saturation and at rest.
 Sustained current sets the excess I²t baseline and thermal derating only.
 A stalled motor may reach peak current. Select limits for the fixture and
 release Run before removing a restraint. Stored settings may allow peak
@@ -134,6 +134,41 @@ filtered speed. Both speed guards set constraint bit 4. Fast changes up to
 400 A/s may only remove outward current toward zero. Normal changes stay
 at 4 A/s. The independent raw and filtered overspeed trips remain active.
 The ramp and target cannot guarantee a maximum physical speed.
+
+## Physical observer comparison
+
+The [playground](../../src/robot/dashboard/motor.md#physical-playground)
+requires a matching board build. Verify the changed release optimization,
+worst ADC work, PWM timing and maximum TIM2 cycles on the secured fixture
+before relying on these results. The ordinary gate-off check exercises the
+normal motion loop. It does not validate five concurrent observers.
+
+`LAB` replaces the `RUN` verb and appends 19 unsigned fields. In order these
+are active index (baseline, alternate, steady, dynamic, adaptive), alternate
+Hz, walk µA per step, encoder σ in millicounts, prior speed σ in
+millicounts/ms, prior disturbance σ in mA, adaptation rate in millionths,
+innovation cap, minimum scale in thousandths, maximum scale, pulse and
+pattern ms, initial and final sweep Hz, random step ms, seed, settling
+millidegrees, milli-rpm and dwell ms. USB computes the steady gain with
+2048 covariance iterations before submitting the checked command.
+The physical bounds remain independent of host tuning. The 10 Hz reference
+remains fixed. TIM2 uses relative rotor counts and ms for numerical scaling.
+
+`PUSH tick run event kind signed_mA` replaces KEEP during drive. Kinds
+0–5 clear the input, tap, drag, sweep, randomize or issue a bipolar pair.
+Repeated event IDs only refresh the same stimulus, with varying strength
+allowed for drag. An input expires after 120 ms without renewal. STOP and
+all existing shutdown paths bypass the stimulus. At the next observer step,
+subtract the previous limited command minus its separately slew-limited
+controller component. Rail samples, thermal derating and speed intervention
+suppress injection. This approximation ignores lag in the measured q path.
+
+A drive report can append `LAB`, elapsed ms, event, next requested µA,
+previous masked µA, peak excursion, recovery ms (−1 pending), five
+equivalent µA estimates and five milli-rpm estimates. Peak units are
+millidegrees in position mode and milli-rpm in velocity mode. The latest
+complete observer frame has its own time and can be absent. The stored
+1 kHz motion words still contain total measured q current and displacement.
 
 ## USB protocol
 

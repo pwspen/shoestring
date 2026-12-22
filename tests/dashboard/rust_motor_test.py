@@ -215,3 +215,47 @@ class RustMotorTest(unittest.TestCase):
         m._collect(m.port)
         self.assertIsNone(m.capture)
         m.log.capture.assert_called_once()
+
+    def test_playground_start_push_and_stop(self):
+        m = self.motor
+        m.samples.append(Sample.parse(IDLE))
+        values = dict(RUN, mode=2, goal=0, mrpm=3000, ms=30000)
+        self.request("start", settings=values, experiment=0)
+        packet = m.port.write.call_args.args[0]
+        self.assertTrue(packet.startswith(b"LAB RUST1 50001 2 0 200 3000 "))
+        self.assertLess(len(packet), 256)
+        self.assertEqual(len(packet.split()), 39)
+        self.assertEqual(packet.split()[20], b"0")
+        m.samples.append(Sample.parse(DRIVE))
+        self.request("keep", run=50001, push={"id": 1, "kind": 1, "ma": -10})
+        m.port.write.assert_called_with(b"PUSH 53001 50001 1 1 -10\n")
+        self.request("stop")
+        m.port.write.assert_called_with(b"STOP\n")
+        self.request("keep", run=50001, push={"id": 2, "kind": 2, "ma": 10})
+        self.assertEqual(m.port.write.call_count, 3)
+
+    def test_physical_lab_rejects_normal_nonzero_drive(self):
+        self.motor.samples.append(Sample.parse(IDLE))
+        port = self.motor.port
+        with self.assertRaisesRegex(ValueError, "zero target"):
+            self.request("start", settings=RUN, experiment=1)
+        self.assertFalse(
+            any(args.args[0].startswith(b"LAB") for args in port.write.call_args_list)
+        )
+
+    def test_lab_telemetry(self):
+        line = (
+            DRIVE.rstrip()
+            + b" LAB 150 1 -20000 -14000 85 -1 1 2 3 4 5 -1 -2 -3 -4 -5\n"
+        )
+        lab = Sample.parse(line).lab
+        self.assertEqual(lab["estimates"], [1, 2, 3, 4, 5])
+        self.assertEqual(lab["speeds"], [-1, -2, -3, -4, -5])
+        self.assertEqual(lab["masked"], -14000)
+        for bad in (
+            line.replace(b"-14000", b"-60000"),
+            line + b" 0",
+            line.replace(b"53001 3", b"53001 2"),
+        ):
+            with self.assertRaises(ValueError):
+                Sample.parse(bad)

@@ -160,6 +160,22 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 @media (pointer:coarse){
 .tuning input[type=number],#power input[type=number]{font-size:16px;padding-inline:3px}
 }
+#lab-mode{display:grid;gap:4px;margin:12px 0;color:#135b55;font-size:13px;font-weight:650}
+#lab-mode select{width:100%;font-size:13px}
+#lab-mode[hidden],#playground[hidden]{display:none}
+#playground{border:1px solid #b4d8d3;border-radius:12px;background:#f7fcfb;padding:12px;margin:10px 0}
+#playground fieldset{border:0;margin:0;padding:0;min-width:0}
+#playground .row{flex-wrap:wrap;gap:6px;margin:6px 0}
+#playground button{flex:1;min-width:66px;padding:0 8px;background:#e0f1ee;color:#07594f;touch-action:none;user-select:none}
+#playground button:active{background:#096e63;color:white}
+#playground input{accent-color:var(--green);flex:1;width:100px;padding:0;height:30px;touch-action:none}
+#lab-pad{background:#e3eff7;touch-action:none;border-radius:7px;cursor:ew-resize;text-align:center;line-height:40px;font-weight:650;user-select:none}
+#playground fieldset:disabled #lab-pad{opacity:.5;pointer-events:none}
+#lab-plot{display:block;width:100%;height:150px}
+#lab-lines{display:flex;flex-wrap:wrap;gap:3px 12px;font-size:12px;font-weight:650}
+#lab-lines label{display:inline-flex;align-items:center}
+#lab-lines input{width:auto;height:auto}
+#lab-stats{font-variant-numeric:tabular-nums;font-size:13px}
 </style>
 <main>
 <header>
@@ -206,6 +222,19 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div><span>Output · °</span><strong id="pos">—</strong></div>
 <div><span>Speed · rpm</span><strong id="speed">—</strong></div>
 <div><span>q current · mA</span><strong id="amps">—</strong></div>
+</div>
+<div id="playground" hidden>
+<div class="row"><h2>Physical playground</h2><select id="lab-axis" aria-label="Observer trace"><option>Disturbance · mA</option><option>Speed · rpm</option></select></div>
+<small id="lab-instructions"></small>
+<fieldset id="lab-controls" disabled>
+<div class="row"><button data-stim="1" data-sign="-1">− Tap</button><button data-stim="1">+ Tap</button><button data-stim="3">Sweep</button><button data-stim="4">Random</button><button data-stim="5">± Pair</button><button data-stim="0">Clear</button></div>
+<div id="lab-pad">← Hold or drag to push →</div>
+</fieldset>
+<div class="row"><label for="lab-ma">Strength</label><input type="range" id="lab-ma" min="1" step="1"><output id="lab-level" for="lab-ma"></output></div>
+<div id="lab-lines"></div>
+<canvas id="lab-plot" aria-label="Live estimates from the five observers"></canvas>
+<div id="lab-stats">Waiting for a physical run</div>
+<small>Black shows the limited command increment hidden from the observers. It approximates the disturbance. Actual shaft torque is unmeasured. All protection uses total current.</small>
 </div>
 <!-- plots -->
 <div class="row info"><span class="duplicate">Bus <strong id="volts">—</strong></span><span>Rotor <strong id="rotor">—</strong></span><span class="duplicate">d current <strong id="direct">—</strong></span><span>Peak loop <strong id="work">—</strong></span></div>
@@ -349,6 +378,9 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div class="setpoints">
 <script type="application/json" id="motor-schema">{{schema}}</script>
 {{buttons}}
+<label id="lab-mode" hidden>Physical playground
+<select id="lab-select"><option value="">Off · ordinary drive</option></select>
+<small id="lab-limits"></small></label>
 <small id="gravity-info" role="status" hidden></small>
 <small id="probe-info" hidden>Powered test · Secure the unloaded motor. Hold Run through the 205 ms bipolar steps at ±80 and ±180 mA. Movement can occur. Fixed limits of 200 mA peak, 100 mA sustained, 1 V per axis and 3 rpm. Review the current gain limits below. Open Recent runs after download.</small>
 <div class="control">

@@ -202,6 +202,7 @@ class Page:
                     "/dashboard.js",
                     "/depth.js",
                     "/motor.js",
+                    "/motor-experiment.js",
                     "/observer.js",
                     "/motor-settings.js",
                     "/motor-chart.js",

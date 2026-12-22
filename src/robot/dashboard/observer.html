@@ -54,7 +54,7 @@ details p{margin-top:10px}
 <button id="compare" disabled>Compare</button><button id="demo" type="button">Reset to simulation</button>
 </form>
 <p id="available"></p>
-<p>Use two runs with the same load and a common motor gain. Include 600 ms at rest in each for noise estimates. After gate-off, keep the dashboard connected until the 1 kHz trace arrives. Reload this page to see new captures.</p>
+<p>Use two runs with the same load and a common motor gain. Include <span id="quiet-ms"></span> ms at rest in each for noise estimates. After gate-off, keep the dashboard connected until the 1 kHz trace arrives. Reload this page to see new captures.</p>
 </details>
 <p role="status" id="status"></p>
 <div id="results" hidden>
@@ -62,14 +62,14 @@ details p{margin-top:10px}
 <h2>Held-out results</h2>
 <p id="summary"></p>
 <div class="scroll"><table>
-<thead><tr><th>Observer</th><th>Tuning</th><th>Noise · mA σ</th><th>90% rise · ms</th><th>10 ms RMSE · °</th><th>25 ms · °</th><th>50 ms · °</th></tr></thead><tbody id="scores"></tbody>
+<thead><tr><th>Observer</th><th>Tuning</th><th>Noise · mA σ</th><th><span id="percent"></span> rise · ms</th><th>10 ms RMSE · °</th><th>25 ms · °</th><th>50 ms · °</th></tr></thead><tbody id="scores"></tbody>
 </table></div>
 <p id="goal"></p>
 </section>
 <div class="grid">
 <section><h2>Noise vs. detection time</h2><p>Lower left is better. Rings mark selections. The line connects the Pareto frontier on log axes.</p>
 <canvas id="trade" aria-label="Noise and delay sweep"></canvas><div class="readout"></div></section>
-<section><h2>Simulated input error</h2><p>50 mA hidden in one replay. Dotted line marks 90% recovery.</p>
+<section><h2>Simulated input error</h2><p id="step-guide"></p>
 <canvas id="response" aria-label="Paired replay difference"></canvas><div class="readout"></div></section>
 <section><h2>Position prediction error</h2><p>Output angle RMSE given the measured current over each horizon.</p>
 <canvas id="prediction" aria-label="Prediction errors"></canvas><div class="readout"></div></section>
@@ -77,18 +77,18 @@ details p{margin-top:10px}
 <p id="expected"></p><canvas id="coverage" aria-label="Prediction interval coverage"></canvas><div class="readout"></div></section>
 </div>
 <section>
-<div class="row"><h2>Synchronized replay</h2><label><input id="startup" type="checkbox" style="width:auto;display:inline"> Include first 200 ms</label><label>±2σ band <select id="band"><option>Steady KF</option><option>Dynamic KF</option><option selected>Adaptive KF</option></select></label></div>
+<div class="row"><h2>Synchronized replay</h2><label><input id="startup" type="checkbox" style="width:auto;display:inline"> Include startup</label><label>±2σ band <select id="band"><option>Steady KF</option><option>Dynamic KF</option><option selected>Adaptive KF</option></select></label></div>
 <p>Original input. Select series to compare overlapping curves. Drag the time slider to inspect both estimates.</p>
 <div id="legend"></div>
 <canvas id="velocity" aria-label="Estimated output speed"></canvas><div class="readout"></div>
 <canvas id="disturbance" aria-label="Estimated disturbance with uncertainty"></canvas><div class="readout"></div>
-<input id="scrub" type="range" min="200" aria-label="Replay time">
+<input id="scrub" type="range" min="0" aria-label="Replay time">
 </section>
 <details style="margin-top:14px"><summary>How the comparison works</summary>
-<p>All observers use the same position, speed and disturbance model. The ESO sweep covers 2–50 Hz in 1 Hz increments. Kalman settings give the standard deviation of the disturbance change per millisecond in equivalent mA. The adaptive version varies that process variance using recent prediction errors.</p>
-<p>Each family minimizes mean squared position error divided by horizon squared at 10, 25 and 50 ms on the training run. The first 200 ms are excluded. Steady and dynamic gains can converge, so their curves may coincide.</p>
+<p>All observers use the same position, speed and disturbance model. The ESO sweep uses 1 Hz increments. Kalman settings give the standard deviation of the disturbance change per millisecond in equivalent mA. The adaptive version varies that process variance using recent prediction errors.</p>
+<p>Each family minimizes mean squared position error divided by horizon squared at the configured training horizons. Startup is excluded. Steady and dynamic gains can converge, so their curves may coincide.</p>
 <p id="sensor"></p>
-<p>Noise measures variation in estimated disturbance during a quiet encoder window. It can include real torque changes. Detection time measures the first 45 mA crossing after subtracting 50 mA from the reported current for 300 ms at mid-run. This tests a simulated input error, not physical shaft torque or closed-loop tracking.</p>
+<p>Noise measures variation in estimated disturbance during a quiet encoder window. It can include real torque changes. Detection time measures the first threshold crossing after subtracting the test step from the reported current at mid-run. This tests a simulated input error, not physical shaft torque or closed-loop tracking.</p>
 <p>Prediction intervals include encoder variance and assume the current input is known. The shaded band shows uncertainty in the disturbance state alone. Confidence assumes a Gaussian model and may be optimistic with correlated noise, backlash or friction.</p>
 </details>
 </div>

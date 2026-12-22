@@ -8,6 +8,7 @@ pub mod current;
 pub mod dfu;
 pub mod driver;
 pub mod encoder;
+pub mod experiment;
 pub use encoder::encoder;
 pub mod model;
 pub mod motion;

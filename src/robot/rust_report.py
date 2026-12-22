@@ -73,10 +73,38 @@ class Sample:
     constraints: int
     reference_mrpm: int
     gate_off: bool
+    lab: dict | None = None
 
     @classmethod
     def parse(cls, line):
         fields = line.split()
+        lab = None
+        if len(fields) == 43 and fields[26] == b"LAB":
+            tick, event, requested, masked, peak, recovery, *estimates = map(
+                int, fields[27:]
+            )
+            require(
+                fields[2] == b"3"
+                and 0 < tick <= 30000
+                and 0 <= event < 2**31
+                and abs(requested) <= 50001
+                and abs(masked) <= 50001
+                and 0 <= peak <= 10001
+                and -1 <= recovery <= 30000
+                and all(-(2**31) <= x < 2**31 for x in estimates),
+                "Invalid playground telemetry",
+            )
+            lab = {
+                "ms": tick,
+                "event": event,
+                "requested": requested,
+                "masked": masked,
+                "peak": peak,
+                "recovery": recovery,
+                "estimates": estimates[:5],
+                "speeds": estimates[5:],
+            }
+            fields = fields[:26]
         require(len(fields) == 26 and fields[0] == b"RUST1", "Invalid Rust report")
         tick, state, *base, disturbance, headroom, exposure, flags, ramp, off, code = (
             map(int, fields[1:])
@@ -105,6 +133,7 @@ class Sample:
             constraints=flags,
             reference_mrpm=ramp,
             gate_off=bool(off),
+            lab=lab,
         )
         require(
             0 <= sample.tick < 2**32

@@ -9,7 +9,7 @@ from robot.arm.finger import strap_cad as cad
 A = (cad.LIP + cad.ROUND) / 1000
 B = (cad.OFFSET + cad.BORE + cad.ROUND) / 1000
 R = (cad.ROUND + cad.CORD) / 1000
-BACK = (cad.SPOOL + 0.6) / 1000
+BACK = cad.BACK / 1000
 
 
 def span(angle):
@@ -37,5 +37,5 @@ def path(angle):
 
 
 def extension(angle, length, rest):
-    # Approximate engineering strain between barrel centres, excluding bending.
+    # Approximate engineering strain between clamp mouths, excluding bending.
     return (length + BACK * angle) / rest - 1

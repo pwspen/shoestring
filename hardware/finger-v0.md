@@ -1,105 +1,118 @@
-# V0 · hand-pulled finger
+# Bench finger · raw TPU revision
 
-Start with the PETG fit coupon. This is an untested bench prototype for light
-manual pulls only. Wear eye protection, keep fingers clear of the closing
-gaps and keep the line out of the plane of your face. Stop for cracking,
-loose pins, binding, fraying or a migrating knot. No servo or hanging load.
+This hand-pulled prototype curls parallel to the table. Print the clamp
+coupon first. The original barrel-ended strap parts and 7 mm pivot bushes
+do not fit this revision. The installed hand and powered controls are unchanged.
 
-The sectional drawing shows the two returns in orange and the closing line in
-yellow. The GLBs show example poses in metres. Use only the **mm STLs** to
-print. The grey cylinder in wrap.glb represents a 40 mm test object.
+**Light manual testing only.** Wear eye protection. Clamp the foot before pulling.
+Keep fingers clear of the stops and stay out of line with stretched filament.
+Stop for fraying, clamp slip, cracking, binding or pin migration.
 
-## What to have ready
+## Print list
 
-- Two fully threaded M3×16 socket screws and two ordinary 5.5 mm AF × 2.4 mm
-  nuts. The shanks clamp printed spacers inside the links. No washers.
-- Two M2×14 socket screws and two ordinary 4 mm AF × 1.6 mm nuts for the pads.
-  Check your heads fit the 4.5 mm counterbores. The head and nut sit below
-  the side faces. Do not crush the TPU to expose more thread.
-- About 400 mm of 2 mm UHMWPE braid for the closing line, PETG, 95A TPU,
-  calipers, a small file and a spring scale if available.
+Use the mm STLs at 100%. The GLBs are assemblies in metres. The drawing
+overlays the foot, the central section and both return lanes. Orange is raw
+1.75 mm 95A filament, yellow is 2 mm UHMWPE. The finger bends toward the braid.
 
-## Print order
+| Material | Files | Qty for one finger |
+|---|---|---|
+| PETG | foot, root-fork, proximal, distal | 1 each |
+| PETG | bushing, stop | 2 each |
+| PETG | clamp-cap | 4 identical |
+| TPU 95A | proximal-pad, distal-pad | 1 each |
 
-1. PETG, one each of coupon/block and coupon/lever, PETG/bushing and PETG/stop.
-   Use the supplied orientations at 100%. As a starting point use a 0.4 mm
-   nozzle, 0.16–0.20 mm layers and four walls. Support the fork roof and
-   raised undersides, keeping support out of bores and nut pockets. Check
-   slicer previews for blocked slots. Print small pins solid with a brim.
-2. Clear the block. Feed braid through the 3 mm tunnel, seat both nuts and
-   check the screws. Insert the 5.2 mm OD × 7 mm bushing in the lever's
-   5.7 mm hole. Slide both into the fork together. Snug the M3 screw.
-   The lever should swing freely with 0.6 mm total side play. If it binds,
-   check support residue, gap and bushing length before proceeding.
-   Test just the end of the 2.8 mm stop pin in the 2.76 mm hole. It needs
-   a firm push fit. Dress the pin lightly if tight. Reprint if loose.
-3. PETG, one base, one proximal, one distal. The finished finger needs **two
-   bushings and two stops total**. Reuse undamaged coupon parts. The forks
-   print on the head side with nut pockets up. Remove support from between
-   the cheeks and smooth every braid exit, especially the curved lower lip.
-4. TPU, one of each pad and one each of root-1 and tip-1. Print pads on the
-   flat gripping faces with the open channels up. Print straps solid in the
-   supplied orientation, barrels vertical. Verify continuous paths down the
-   1.2 mm web. Use brim tabs at the ends if needed. Keep sharp tools away
-   from the web. Check actual strap lengths and label variants as you go.
+Also print the three PETG coupon parts for fit tests. Reuse the cap,
+bushing and stop if undamaged. Start with a 0.4 mm nozzle, 0.16–0.20 mm
+layers and four walls. Print small pins and bushings solid. Use the supplied
+orientations. Support fork roofs and raised undersides. Keep support out of
+the filament grooves, nut slots and tunnels. Inspect sliced paths, especially
+the thin web between each clamp bolt and the grooves. Deburr the slots
+and polish the two rounded lips at each joint. Keep the flat jaw stops intact.
+
+## Hardware
+
+- Eight M3×16 socket screws, fully threaded OK, and eight ordinary M3 nuts
+  (5.5 mm across flats × 2.4 mm). Two mount the fork, two form the pivots and
+  four secure the filament caps. No washers in these stacks.
+- Two M2×14 socket screws and two M2 nuts (4 mm across flats × 1.6 mm)
+  retain the pads. Check for heads under 4.5 mm diameter.
+- About 400 mm of 2 mm braid and unprinted 1.75 mm TPU. Start with 130 mm
+  for the root and 100 mm for the tip, leaving excess for adjustment.
+- A small bench clamp or two M4 fasteners with washers appropriate to your
+  support. A small spring scale and calipers help with testing.
+
+## Fit tests
+
+1. Slide an M3 nut edgewise into the rectangular slot of coupon/clamp.
+   Its hole should align with the central screw. Lay two scrap strands
+   along the grooves, fit a cap grooves down and snug an M3×16 by hand.
+   The opposed channels close to a nominal 1.55 mm throat. Check the cap
+   sits flat. Repeat with a single strand. Mark the exit, pull gently and
+   inspect after a minute. Reject slipping, cutting or a tilted cap. Do not
+   try to fix a loose grip by crushing the plastic. Check the braid still
+   slides through the separate bore under the screw.
+2. Check braid, nuts and screws in coupon/block. Fit the 5.2 mm OD × 8.2 mm
+   bushing in the lever's 5.7 mm hole and slide both into the fork. Snug the
+   M3 pivot. The lever should move freely with 0.6 mm total axial play.
+   Try just the end of the 2.8 mm stop in the 2.76 mm hole. It needs a
+   firm push fit. Lightly dress a tight pin and reprint a loose one.
 
 ## Assembly
 
-1. Set the base and links straight with the strap seats up and braid tunnels
-   down. The proximal fork faces the tip. Fit both bushings and M3 pivots
-   like the coupon. Insert nuts into the hex recesses first.
-2. Through the curved slots push each stop across the moving tongue until
-   centred, about 0.2 mm below each cheek face. Support the opposite cheek.
-   Check that both ends track freely and meet both stops. Unloaded travel
-   starts straight and curls 95° at the root and 90° at the tip.
-3. With both joints straight slide the round TPU ends sideways into the
-   keyhole seats, web exiting toward its joint. The long strap connects
-   the base to the nearer proximal seat. The short strap connects the
-   other proximal seat to the tip. Centre each on the back of its pivot.
-   The base end is a sliding fit. Watch it for sideways drift.
-4. Feed the braid from the back through all three tunnels, below both
-   pivots. Thread it out through the loose tip pad nose before tying a
-   bulky stopper. Test against the 3 mm PETG exit with gentle pulls. The
-   knot must fit inside the 7.3 mm pocket without sticking out. UHMWPE
-   can slip. Leave a witness mark, keep a tail and check frequently.
-5. Bring the U-shaped sleeves up from below. The relief on the short sleeve
-   faces the distal fork. Seat the knot, align the holes and install each
-   M2 nut and screw. Check the sleeves clear the joints and retain the
-   barrels. Never pull against a jam.
+1. The 53 × 48 mm foot has a raised central pedestal. Insert the two
+   mount nuts from below into its deep hex pockets. Push them to the roof.
+   Fit the root fork flat on top, axle overhanging the short end, using
+   two M3×16 screws from above. Keep the rear braid exit unobstructed.
+   Clamp a flange or use the 4.7 mm wide slots, 34 mm apart. Keep hardware
+   clear of the swept finger. The finger centre plane is 20 mm above the bench.
+2. Fit both links straight, the proximal fork facing the tip. Put the M3
+   nuts into the underside hex pockets. Install the bushes and pivot screws
+   as on the coupon. Push each stop through the arc and moving tongue until
+   centred, about 0.2 mm below each cheek face. Support the far cheek.
+   Check free motion through the slots, 95° at the root and 90° at the tip.
+3. With the flat foot underneath, slide four nuts down into the exposed
+   rectangular slots **before fitting the pads**. Set the four caps loosely
+   with M3×16 screws from the back of the finger. The two grooves flank each
+   screw. Keep the filament on its own side of the central rib around the pivot.
+4. Run the long strand in the lower lane from the rear fork clamp to the
+   first clamp on the proximal link. Run the short strand in the upper lane
+   from the second proximal clamp to the distal clamp. The short return moves
+   with the proximal link, so root curl leaves its length unchanged. Secure
+   the two middle ends first. Trim each middle tail to about 0.3 mm outside
+   its jaw so the tails cannot cross the 1.5 mm gap. Leave accessible tails
+   at the rear and tip for adjustment, clear of moving parts.
+5. With the finger straight, take up slack at the outer caps. Start with
+   very little tension. For about 2% initial strain, mark 60.3 mm and
+   32.8 mm on relaxed root and tip strands respectively and stretch the
+   marks to the facing jaw edges (61.5 and 33.5 mm). Tighten only enough
+   to seat the caps evenly. Check each end against a witness mark.
+6. Thread the braid through all three lower tunnels and out of the loose
+   tip pad nose. Tie a bulky stopper. Check it cannot pull through the 3 mm
+   exit, fits the 7.3 mm recess and leaves a tail. UHMWPE can slip.
+   Bring the U-shaped pads up from the gripping side. The short pad's
+   relief faces the distal fork. Fit the M2 bolts and captive nuts without
+   crushing the TPU. Verify all four clamps remain accessible.
 
-## Hand test and tuning
+## Tune by hand
 
-Hold the rear block clear of the strap and line. Pull slowly along the
-tunnel axis. Measure travel and force as each link starts and on release.
-Try ten short strokes first. Check return to straight, movement of the
-stop pins and any slack or abrasion. Then block the proximal pad with a
-smooth 40 mm cylinder and let the tip wrap. Try blocking the tip first.
-The illustrated 38°/65° pose gives two nominal pad contacts with about
-4.3 mm to the taut cord. Small edges can enter the exposed joint gaps.
-Keep slight line tension during release and inspect for snagging.
+Pull along the rear bore. Log pull and release force, sequence and any lag
+over ten gentle cycles. Try blocking each link in turn. A smooth 40 mm rod
+can seat on both pads near the illustrated 38°/65° example with about 4.3 mm
+clearance to the taut braid. Small edges can catch a free span. Maintain
+slight braid tension during release. Nominal closing travel is 35.3 mm.
 
-| Strap | Barrel spacing × width, mm | Try when |
-|---|---|---|
-| root-1 | 64 × 3 | Start here for easier root motion |
-| root-2 | 64 × 4.8 | Root curls too far before tip moves |
-| root-3 | 62 × 3 | Root needs more initial return |
-| tip-1 | 40 × 4.8 | Start here to delay tip motion |
-| tip-2 | 40 × 3 | Tip resists wrapping |
-| tip-3 | 39 × 4.8 | Tip needs more initial return |
+If the tip curls too early, try a second tip strand in the lower lane of
+the same two tip clamps, with matched initial strain. This increases force
+without reducing strain. Recheck the short tails and the stop pins.
 
-Change one strap at a time. The first pair has estimated centreline strains
-of 3% and 5% open, 16% and 25% fully curled. Local bending and end strains
-can be higher. Recheck after a hold and after resting. Return force,
-sequence, wear, creep and fatigue life need physical measurements.
+The estimated axial strain at 2% preload is about 17% root and 28% tip at
+full curl, using 5.375 mm return radius. Local bending adds strain. The
+CAD shows uncompressed round stock, with intentional squeeze at each jaw.
+Check recovery after a minute at partial curl and again after resting open.
+Moving witness marks indicate slip. If the marks stay fixed but return
+weakens, investigate relaxation or set before adding preload. No fatigue,
+grip-force or creep rating has been established. Store straight.
 
-Each free span runs between opposed 3 mm radius lips. In the seated taut
-model their centres are 14 mm along each link and 10.7 mm below the axis.
-For curl θ in radians the straight span is 2(14 cos(θ/2) − 10.7 sin(θ/2))
-mm. Add 4θ mm for both contact arcs. Leverage grows from 6.7 to about
-13.5 mm. Nominal pull is 18.2 mm at the root plus 17.1 mm at the tip.
-The 4 mm cord centreline bend radius is tight. Sliding friction, slack
-and braid flattening can change this result. No durability rating.
-
-Regenerate with `mise run finger-v0` from the repo root. The kit lives in
-`build/finger-v0/`. While present, the preview serves `/finger-v0.zip`
-and `/finger-v0.svg`. The installed hand, BOM and control loop are separate.
+Regenerate with `mise run finger-v0`. The current kit is
+`build/finger-v0/finger-v0.zip`. The preview serves `/finger-v0.zip`
+and `/finger-v0.svg` when these artifacts exist.

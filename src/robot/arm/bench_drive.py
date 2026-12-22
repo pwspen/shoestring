@@ -13,11 +13,16 @@ LINE = 1000 * bench.spec.load().capstan.cord
 RADIUS = 25
 DISTANCE = 180
 SPAN = sqrt(DISTANCE**2 - RADIUS**2)
-LEAD = 2.5
+LEAD = 2.7
 ANGLE = acos(-RADIUS / DISTANCE)
 LENGTH = 40
 REAR = 8
-FACE = 30
+FACE = 38
+MID = (REAR + FACE) / 2
+# Upper and lower tangents meet on the far side after two full turns each.
+HALF_WRAP = 2 + (pi - ANGLE) / tau
+LIMIT = 0.28  # Beyond the widest mechanical stops
+GROOVE = 1.1
 AXIS = 66
 M4 = bench.STOCK.bolts["m4"]
 CLEAR = M4.clearance * 1000
@@ -30,8 +35,8 @@ def box(x, y, z, w, h, d):
     return mf.Manifold.cube((w, h, d)).translate((x - w / 2, y - h / 2, z))
 
 
-def pin(x, y, z, r, h):
-    return mf.Manifold.cylinder(h, r, quality=96).translate((x, y, z))
+def pin(x, y, z, r, h, quality=96):
+    return mf.Manifold.cylinder(h, r, quality=quality).translate((x, y, z))
 
 
 @dataclass(frozen=True)
@@ -50,28 +55,27 @@ class Track:
     def turns(self, output):
         """Output in revolutions CCW. Positive rotation winds the top pinion."""
         return (
-            2.5 if self.wheel == 1 else 0.5
+            HALF_WRAP if self.wheel == 1 else 0.5
         ) + self.direction * output * 2 / self.wheel
 
     def point(self, turns):
         # Phase the drum groove so the span continues at the helix slope.
         drop = (self.wheel - 1) * SPAN * LEAD / (tau * RADIUS)
-        z = LENGTH / 2 + self.side * (6 - drop)
+        z = MID - self.side * (HALF_WRAP * LEAD + drop)
         angle = self.side * ANGLE + self.direction * tau * turns
         return angle, z + self.direction * LEAD * self.wheel * turns
 
     def groove(self):
-        # Sweep radial/axial circles from beyond the limit to the cord port.
-        t = np.linspace(
-            self.turns(-self.direction * 0.28),
-            self.turns(0),
-            481 if self.wheel == 1 else 181,
-        )
+        if self.wheel == 1:
+            # Continue past the midpoint to the opposite moving tangent.
+            t = np.linspace(-2 * LIMIT, 2 * (HALF_WRAP + LIMIT), 1001)
+        else:
+            t = np.linspace(-LIMIT, self.turns(0), 181)
         a, z = self.point(t[:, None])
         phase = np.arange(20) * tau / 20
-        r = self.radius + 1.1 * np.cos(phase)
+        r = self.radius + GROOVE * np.cos(phase)
         vertices = np.stack(
-            [r * np.cos(a), r * np.sin(a), z + 1.1 * np.sin(phase)], axis=-1
+            [r * np.cos(a), r * np.sin(a), z + GROOVE * np.sin(phase)], axis=-1
         )
         i = np.arange((len(t) - 1) * 20)
         j = i + 1 - 20 * (i % 20 == 19)
@@ -93,11 +97,11 @@ class Track:
 
     def port(self):
         a, z = self.point(self.turns(0))
-        r = self.radius - (4.8 if self.wheel == 1 else 6)
+        r = self.radius - 6
         # Thread from groove to axial passage. Stopper bears against the
         # floor of the counterbore and stays below the flat end face.
         tool = pin(0, 0, r - 0.5, 1.35, 9).rotate((0, 90, 0)).translate((0, 0, z))
-        lo, hi = (0, LENGTH) if self.wheel == 1 else (REAR, FACE)
+        lo, hi = REAR, FACE
         low = z - 1 if self.side > 0 else lo - 1
         high = hi + 1 if self.side > 0 else z + 1
         tool += pin(r, 0, low, 1.4, high - low)
@@ -105,20 +109,26 @@ class Track:
         return tool.rotate((0, 0, degrees(a)))
 
 
-def wheel(index):
-    low, high = (0, LENGTH) if index == 1 else (REAR, FACE)
-    body = mf.Manifold.cylinder(high - low, index * RADIUS, quality=360).translate(
-        (0, 0, low)
-    )
-    for side in (-1, 1):
-        track = Track(side, index)
-        body -= track.groove()
-        body -= track.port()
-    return body
+def pinion_blank():
+    # Rounded outer lips and 45 degree ramps print motor face down.
+    profile = [(0, 0)]
+
+    def round_lip(z, start, end):
+        for angle in np.deg2rad(np.linspace(start, end, 9)):
+            profile.append((RADIUS + 2 + cos(angle), z + sin(angle)))
+
+    round_lip(1, -90, 0)
+    round_lip(MID - 14, 0, 45)
+    offset = 14 - 2 - sqrt(2)
+    profile.extend([(RADIUS, MID - offset), (RADIUS, MID + offset)])
+    round_lip(MID + 14, -45, 0)
+    round_lip(LENGTH - 1, 0, 90)
+    profile.append((0, LENGTH))
+    return mf.Manifold.revolve(mf.CrossSection([np.array(profile)]), quality=360)
 
 
 def pinion():
-    body = wheel(1)
+    body = pinion_blank() - Track(1, 1).groove()
     pattern = bench.MOTOR.output_holes
     r = pattern.circle * 500
     for x, y in bench.circle(pattern.count, r):
@@ -153,15 +163,19 @@ def clamp(cap):
 
 
 def drum():
-    body = wheel(2)
+    body = pin(0, 0, REAR, 2 * RADIUS, FACE - REAR, quality=360)
+    for side in (-1, 1):
+        track = Track(side, 2)
+        body -= track.groove()
+        body -= track.port()
     # Access window for the sliding axle nut and relief around the web.
-    body -= pin(0, 15, REAR - 1, 8, 25)
+    body -= pin(0, 15, REAR - 1, 8, FACE - REAR + 2)
     body -= box(0, 6, REAR + 3, SLOT, 21, DEPTH)
     body -= pin(0, 0, REAR - 1, CLEAR / 2, 11)
     for s in (-1, 1):
         body -= pin(s * 37 * cos(pi / 9), 37 * sin(pi / 9), REAR - 1, 4.45, 15)
         for y in (-25, 25):
-            body -= pin(s * 18, y, REAR - 1, 9, 25)
+            body -= pin(s * 18, y, REAR - 1, 9, FACE - REAR + 2)
         body -= pin(s * 23, 0, REAR - 1, 9, 19)
     # Ticks along the front rim, long marks every 15 degrees.
     for degree in range(-95, 96, 5):

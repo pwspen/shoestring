@@ -22,8 +22,8 @@ class Transmission(unittest.TestCase):
                 contact = []
                 for track in (small, large):
                     wrap = track.turns(output)
-                    self.assertGreaterEqual(wrap, 2 if track == small else 0.25)
-                    # Fixed anchor minus wound turns gives the moving tangent
+                    self.assertGreaterEqual(wrap, 1.7 if track == small else 0.25)
+                    # Measure from the pinion midpoint or drum anchor.
                     angle, z = track.point(track.turns(0) - wrap)
                     angle += tau * output * 2 / track.wheel
                     self.assertAlmostEqual(angle, side * drive.ANGLE)
@@ -37,33 +37,42 @@ class Transmission(unittest.TestCase):
                     dz / drive.SPAN, side * drive.LEAD / (tau * small.radius)
                 )
                 self.assertAlmostEqual(
-                    small.turns(output) + 2 * large.turns(output), 3.5
+                    small.turns(output) + 2 * large.turns(output), drive.HALF_WRAP + 1
                 )
 
+    def test_continuous_helix(self):
+        upper, lower = (drive.Track(side, 1) for side in (1, -1))
+        self.assertGreaterEqual(drive.LEAD - 2 * drive.GROOVE, 0.49)
+        self.assertGreater(drive.GROOVE, drive.LINE / 2)
+        for output in np.linspace(-drive.LIMIT, drive.LIMIT, 101):
+            total = upper.turns(output) + lower.turns(output)
+            self.assertAlmostEqual(total, 2 * drive.HALF_WRAP)
+            # The lower tangent must land on the very same cut as the upper.
+            a, z = upper.point(total - 2 * output)
+            b, w = lower.point(2 * output)
+            self.assertAlmostEqual(a - b, 5 * tau)
+            self.assertAlmostEqual(z, w)
+            self.assertGreater(min(w - drive.MID + 10, drive.MID + 10 - z), drive.LINE)
+        pinion = drive.pinion()
+        for x, y in bench.circle(6, bench.MOTOR.output_holes.circle * 500):
+            self.assertTrue((pinion ^ drive.pin(x, y, -1, 1.5, 42)).is_empty())
+            self.assertTrue((pinion ^ drive.pin(x, y, bench.SEAT, 3.5, 40)).is_empty())
+
     def test_anchor_and_track_spacing(self):
-        for wheel in (1, 2):
-            tracks = []
-            for side in (-1, 1):
-                track = drive.Track(side, wheel)
-                turns = np.linspace(
-                    track.turns(-track.direction * 0.28), track.turns(0), 4001
-                )
-                a, z = track.point(turns)
-                profile = np.column_stack(
-                    [track.radius * np.cos(a), track.radius * np.sin(a), z]
-                )
-                tracks.append(profile)
-                # The port must not cut through the neighbouring turn.
-                earlier = profile[turns < turns[-1] - 0.5]
-                if len(earlier):
-                    self.assertGreater(
-                        np.linalg.norm(earlier - profile[-1], axis=1).min(), 1.35 + 1.1
-                    )
-                low, high = (
-                    (0, drive.LENGTH) if wheel == 1 else (drive.REAR, drive.FACE)
-                )
-                self.assertGreater(min(z[-1] - low, high - z[-1]), 5.2 + 1.35)
-            self.assertGreater(cKDTree(tracks[0]).query(tracks[1])[0].min(), 2.7)
+        tracks = []
+        for side in (-1, 1):
+            track = drive.Track(side, 2)
+            turns = np.linspace(-drive.LIMIT, track.turns(0), 4001)
+            a, z = track.point(turns)
+            tracks.append(
+                np.column_stack([track.radius * np.cos(a), track.radius * np.sin(a), z])
+            )
+            # Leave stock around the radial port, including under the ticks.
+            self.assertGreater(
+                min(z.min() - drive.REAR, drive.FACE - z.max()), 1.35 + 0.7
+            )
+            self.assertGreater(abs(z[-1] - drive.MID), 5.2 + 1.35)
+        self.assertGreater(cKDTree(tracks[0]).query(tracks[1])[0].min(), 2.7)
 
     def test_stack_and_swing(self):
         self.assertIn(mount.SHOULDER / 1000, mount.BOLT.lengths)
@@ -143,5 +152,5 @@ class Transmission(unittest.TestCase):
                 ):
                     self.assertIn(name + ".stl", pack.namelist())
             view = trimesh.load_scene(Path(folder) / "assembly.glb")
-            self.assertIn("cord 1", view.graph.nodes)
+            self.assertIn("cord", view.graph.nodes)
             self.assertIn("lever", view.graph.nodes)

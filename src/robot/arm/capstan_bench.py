@@ -49,13 +49,13 @@ def models():
         yield part.name, part.mesh()
 
 
-def line(side):
+def line():
     points = []
-    for index, x in [(1, 0), (2, D)]:
+    for side, index, x in [(1, 2, D), (1, 1, 0), (-1, 2, D)]:
         path = drive.Track(side, index)
-        count = path.turns(0)
+        count = path.turns(0) * (2 if index == 1 else 1)
         turns = np.linspace(count, 0, int(100 * count) + 1)
-        if index == 2:
+        if index == 1 or side == -1:
             turns = turns[::-1]
         a, z = path.point(turns)
         points.extend(
@@ -98,8 +98,8 @@ def assembly(parts):
     add("pinion", parts["pinion"], GOLD, (0, 0, 0))
     for name, color in [("drum", TEAL), ("cap", TEAL), ("support", DARK)]:
         add(name, parts[name], color)
-    for side, color in ((1, "#fcdf60"), (-1, "#fc6549")):
-        add(f"cord {side}", line(side), color, (0, 0, 0))
+    add("cord", line(), "#fcdf60", (0, 0, 0))
+    for side in (-1, 1):
         add(
             f"lug {side}",
             parts["lug"],

@@ -102,14 +102,15 @@ class RearTest(unittest.TestCase):
         self.assertGreater(rear.fold_gap(ARM, 182), 0)
         self.assertLess(rear.fold_gap(ARM, 183), 0)
         self.assertGreater(min(clearance.roll_balance_gaps(ARM).values()), 0)
-        # Actual closed jaw against the ground disc at the crank limit.
+        # Closed jaw against the current platform and the archived disc.
         bodies, _ = parts.assembly(ARM, closed=True, mounted=True)
         jaw = (
             mesh._solid(bodies["jaw"][0])
             .translate(ARM.claw_hinge(1))
             .rotate((0, 90, 0))
         )
-        disc = mesh._solid(hubs.stationary(ARM)[0])
+        disc = mesh._solid(hubs.stationary(spec.linkage(BASE))[0])
+        platform = [mesh._solid(s) for s in hubs.stationary(ARM)]
         elevation = math.radians(ARM.drive.crank_min)
         shoulder = ARM.arm.shoulder_height + hubs.layout(ARM).t + ARM.frame.pan_rise
         for fold in (180.57, 180.58):
@@ -125,7 +126,9 @@ class RearTest(unittest.TestCase):
                 + ARM.links["forearm"].length * math.sin(elevation)
                 + ARM.rear.offset * math.cos(elevation)
             )
-            self.assertLess((disc ^ jaw.translate((x, 0, z))).volume(), 1e-12)
+            raised = jaw.translate((x, 0, z))
+            for part in platform:
+                self.assertLess((part ^ raised).volume(), 1e-12)
             # Retain the original mesh contact regression without the rise.
             flat = jaw.translate((x, 0, z - ARM.frame.pan_rise))
             self.assertEqual((disc ^ flat).volume() > 1e-12, fold == 180.58)

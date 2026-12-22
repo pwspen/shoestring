@@ -280,8 +280,8 @@ Elbow outward includes the moving fork and its drum.
 |---|---:|---:|---:|---:|---:|
 | B601-DM | 777 | 4.929 | 4.093 | 3.931 | 2.605 |
 | B601-RS | 763 | 6.550 | 5.349 | 4.883 | 2.919 |
-| Rear | 1161 | 9.561 | 8.529 | 2.745 | 1.681 |
-| Standard | 1177 | 10.292 | 9.261 | 3.477 | 2.407 |
+| Rear | 1161 | 8.996 | 8.529 | 2.745 | 1.681 |
+| Standard | 1177 | 9.727 | 9.261 | 3.477 | 2.407 |
 <!-- end -->
 
 Each triple is pan / shoulder / relative elbow inertia in kg·m², with the

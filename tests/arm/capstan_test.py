@@ -88,10 +88,17 @@ class CapstanTest(unittest.TestCase):
             for stem, n in (("arm", 2), ("pinion", 1)):
                 commands = json.loads((folder / f"{stem}.json").read_text())["commands"]
                 self.assertEqual(sum(s["command"] == "solid.coil" for s in commands), n)
+            (folder / "ground.dxf").touch()
             names = {p.stem for p in cad.write_sheets(ARM, folder)}
+            self.assertTrue((folder / "ground.dxf.retired").exists())
+            self.assertNotIn("ground", names)
+            self.assertIn("pan_flange", names)
             self.assertFalse(names & {"crank", "pinion", "turret_u"})
             self.assertIn("drum_adjustable", names)
         bom = cad.bom(ARM)
         self.assertEqual(bom.count("## Shared capstan"), 1)
+        self.assertIn("2040 aluminium extrusion × 70 mm | 4", bom)
+        self.assertIn("button screw with slot-6 slide nut | 8", bom)
+        self.assertNotIn("pedestal tube", bom)
         self.assertIn("1 kN inline tension cell and spliced-eye pin | 4", bom)
         self.assertNotIn("POS6", bom)

@@ -386,7 +386,25 @@ class Capstan:
 
 
 @dataclass(frozen=True)
+class Extrusion:
+    pitch: float
+    slot: float
+    pocket: float
+    lip: float
+    depth: float
+    kg_per_m: float
+    angle: tuple[float, float, float]
+    hole_offset: float
+    button: tuple[float, float]
+    kit_mass: float
+    screw_length: float
+    flat_head: float
+    flat_length: float
+
+
+@dataclass(frozen=True)
 class Catalog:
+    extrusion: Extrusion
     capstan: Capstan
     mt6701_pitch: float  # bench breakout mounting square
     wrist: WristHardware

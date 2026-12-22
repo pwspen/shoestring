@@ -40,14 +40,14 @@ class LiftStudyTest(unittest.TestCase):
             angle = math.degrees(math.atan2(max(offsets), route.tangent))
             self.assertAlmostEqual(angle, arm.lift_study.fleet_limit)
 
-    def test_fixed_disc_and_table(self):
+    def test_mounting_datum_and_table(self):
         for split in (True, False):
             arm = spec.load(split=split)
             low = lift_study.check(arm, 0.150, 0.075)
             high = lift_study.check(arm, 0.150, 0.090)
-            self.assertLess(low.plate, 0)
+            self.assertLess(low.datum, 0)
             self.assertGreater(low.table, 0)
-            self.assertAlmostEqual(high.plate, 0.01215)
+            self.assertAlmostEqual(high.datum, 0.01215)
             self.assertAlmostEqual(high.table, 0.0185)
             gaps = (high.riser, high.floor, high.mount_gap, high.wheel_gap)
             self.assertGreater(min(gaps), 0)
@@ -98,7 +98,7 @@ class LiftStudyTest(unittest.TestCase):
             )
             self.assertAlmostEqual(2 * capstan.lift_track(arm.capstan), 0.0136)
             self.assertEqual(sum(k.startswith("lift_tie_shank") for k in turret), 4)
-            # Axial projection bounds the stationary disc and flange at all pan angles.
+            # Axial projection bounds the stationary rails and flange at all pan angles.
             for name, s in turret.items():
                 if name.startswith(
                     ("lift_pinion", "lift_motor", "lift_tie", "lift_mount", "side+")

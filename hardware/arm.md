@@ -119,7 +119,7 @@ The upper tube ends 6 mm short of the elbow axis. With its 33 mm
 rear overhang this gives **0.53 m axis to axis**. The forearm tube
 starts 90 mm behind the elbow axis, making it **0.523 m** to the wrist.
 With a 0.15 m hand the sum of nominal link lengths is 1.203 m from
-the shoulder. The shoulder lift axis sits 214.85 mm above the ground disc with the [90 mm pedestal](lift-study.md) and deck installed.
+the shoulder. The shoulder lift axis sits 221.20 mm above the bench with the [2040 platform](lift-study.md#slot-6-bench-platform) and deck installed.
 These numbers, the masses and the motor limits live in
 `src/robot/arm/arm.toml`, the bought parts in `catalog.toml` beside it, from
 which [src/robot/arm/](../src/robot/arm/README.md) compiles the CAD, the cut

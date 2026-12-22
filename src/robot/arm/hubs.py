@@ -2944,79 +2944,17 @@ def pan_flange_radius(arm: Arm) -> float:
     ].min_edge
 
 
-def pan_tie_length(arm: Arm) -> float:
-    # Flush head to the tapped flange, leaving one thread below the motor.
-    return arm.frame.pan_rise + layout(arm).t - cat.load().bolts["m6_csk"].pitch
-
-
 def stationary(arm: Arm) -> list[Solid]:
-    f = arm.frame
-    stock = cat.load()
-    tie = stock.bolts["m6_csk"]
-    holes = ()
-    if f.pan_rise:
-        holes = circle_holes(
-            f.pan_ties,
-            f.pan_tie_circle,
-            tie.clearance,
-            note="Countersink underside flush",
+    if not arm.frame.pan_rise:
+        base = replace(
+            _flat(arm, "ground", (), note="HOLD verify bench anchors and countersinks"),
+            disc=2 * arm.frame.base_half,
         )
-    base = replace(
-        _flat(arm, "ground", (), holes, "HOLD verify bench anchors and countersinks"),
-        disc=2 * f.base_half,
-    )
-    out = [_sheet("plate", Placed(base, "XY", -base.thickness), base.density)]
-    if not f.pan_rise:
-        return out
+        return [_sheet("plate", Placed(base, "XY", -base.thickness), base.density)]
 
-    pattern = stock.motors["gim8108"].housing_holes
-    assert pattern
-    motor = circle_holes(pattern.count, pattern.circle, stock.bolts["m3"].clearance)
-    taps = circle_holes(
-        f.pan_ties, f.pan_tie_circle, tie.tap_drill, "tap", "M6 pedestal tie"
-    )
-    flange = replace(
-        _flat(
-            arm, "pan_flange", (), motor + taps, "HOLD verify pan rear mounting pattern"
-        ),
-        disc=2 * pan_flange_radius(arm),
-    )
-    length = f.pan_rise - flange.thickness
-    outer, inner = f.pan_tube
-    if not (
-        f.pan_tie_circle + tie.diameter
-        < inner
-        < outer
-        < pattern.circle - stock.bolts["m3"].head[0]
-        and length > 0
-    ):
-        raise SpecError("invalid pan pedestal")
-    out.append(
-        Solid(
-            "pan_pedestal",
-            "tube",
-            (outer / 2, inner / 2, length),
-            (0, 0, length / 2),
-            "z",
-            "aluminium",
-            flange.density,
-        )
-    )
-    out.append(_sheet("pan_flange", Placed(flange, "XY", length), flange.density))
-    # Model exposed shanks. Countersinks and threaded engagement are
-    # finishing operations, included in the full fastener mass.
-    for i, hole in enumerate(holes):
-        shank = Solid(
-            f"pan_tie{i}",
-            "cylinder",
-            (tie.diameter / 2, length, 0),
-            (*hole.at, length / 2),
-            "z",
-            "steel",
-            _density(arm, "steel"),
-        )
-        out.append(with_mass(shank, tie.mass(pan_tie_length(arm))))
-    return out
+    from robot.arm import platform
+
+    return platform.build(arm)
 
 
 def balance_items(arm: Arm) -> list[Item]:
@@ -3759,25 +3697,9 @@ def capstan_items(arm: Arm):
         "Stock predrilled right angle with M3 hardware", 4, "turret sides to deck HOLD"
     )
     if arm.frame.pan_rise:
-        od, bore = arm.frame.pan_tube
-        length = arm.frame.pan_rise - layout(arm).t
-        yield Item(
-            f"Aluminium pedestal tube Ø{od * 1000:g} × Ø{bore * 1000:g} × {length * 1000:g} mm",
-            1,
-            "Clamp between ground and pan flange HOLD",
-        )
-        yield Item(
-            f"M6 countersunk tie, trim to {pan_tie_length(arm) * 1000:g} mm overall",
-            arm.frame.pan_ties,
-            "pan pedestal HOLD",
-        )
-        pattern = cat.load().motors["gim8108"].housing_holes
-        assert pattern
-        yield Item(
-            "M3 pan housing screw, verify rear pattern and depth",
-            pattern.count,
-            "pan flange HOLD",
-        )
+        from robot.arm import platform
+
+        yield from platform.items(arm)
     for route in routes(arm):
         where = route.name + " capstan HOLD"
         yield Item(

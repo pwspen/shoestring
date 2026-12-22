@@ -16,21 +16,54 @@ the roughly 800 N cable pull. The positive side of the deck ends at
 the cheek. Its angles face inward under the deck, clear of the two
 straight runs. The elbow side keeps its angles above the deck.
 
-The fixed Ø200 ground disc stays on the table. Clamp a square-ended
-Ø76 × Ø66 aluminium sleeve, 83.65 long, between it and a 6.35 flange.
-Four M6 countersunk ties on Ø50 PCD enter from underneath. Trim to
-95.35 overall, leaving one pitch below the pan motor. Countersink flush
-after cutting. CAD represents the exposed shanks. Verify thread strength
-in the tapped flange, preload, bench anchors and pan bearing moment load.
-The Ø92 housing pattern on the flange assumes the same pattern at the rear.
-Confirm that face, driver space, screw access and wiring on the actual motor.
+## Slot-6 bench platform
 
-The shoulder is 214.85 above the disc. The reserved 52.7 radius around
-the pinion clears the disc by 12.15 and the table by 18.5. The nearest
-tie head projects inward to 57.325 from the pan axis. This leaves at least
-3.625 to the Ø107.4 flange throughout pan. The straight runs clear the
-deck by 13.73. The rotating guide has just 2.025 axial clearance to the
-drum support. Verify tolerances, sag, lock travel and leads in a mockup.
+Use the same 70 mm cut of metric 2040 aluminium extrusion for both
+rails and both posts. The footprint is 70 × 80. **Anchor both rails
+from below.** This narrow base cannot stand freely. Confirm the bench
+can take the overturning moment, including impact and payload. Keep
+clamps, wiring and accessories out of the low rotating lift drive.
+
+1. Square and deburr the cuts. Choose one slot-6 system with M5-tappable
+   cores at 20 pitch. Tap both cores at the top of each post for 9.65
+   engagement plus runout. Slide the side nuts into the posts first.
+2. Place the posts side by side to make a 20 × 80 column. Centre the
+   Ø107.4 × 6.35 adapter over them. Countersink the four Ø5.5 holes at
+   x = 0, y = ±10 and ±30 from the **motor side** for flush M5 × 16
+   flat heads. Match the actual 90° heads after cutting. Check rocking
+   and preload in this single row of screws under reversing loads.
+3. With the rails still off, install the motor screws from below.
+   The eight M3 holes on Ø92 PCD assume the rear matches the housing.
+   The closest head has 3.25 nominal space to the post. Verify pattern,
+   depth, cable exit and driver access on the actual unit.
+4. Lay both rails flat along X at y = ±20. Slide nuts into the inner
+   top slots at y = ±10. Seat each post across its rail. Fit one 20 × 20
+   angle on each side of each post, 17 wide with 3 thick legs and holes
+   12 from the corner. Use M5 × 8 button screws and matching slide nuts.
+   Check engagement and bottoming. The outer top slots stay accessible.
+5. Use the underside slots for bench fasteners near both ends of each
+   rail. Size bolts to the bench and slot depth. Verify pullout, slip,
+   bracket stiffness and pan bearing capacity before applying load.
+
+The motor face stays 96.35 above the bench and the shoulder 221.20.
+Model z = 0 stays 6.35 above the bench. The lift envelope clears the
+bench by 18.5, so a long 20-high rail could foul it. The 70-long
+rails reach radius 53.15 at the corners, inside the 53.7 flange radius.
+The nearest tie head reaches radius 57.325, giving 3.625 radial clearance
+throughout pan. The straight runs clear the deck by 13.73. The rotating
+guide has just 2.025 axial clearance to the drum support. Verify
+tolerances, sag, lock travel and leads in a mockup. The [guided fold](split.md)
+can reach below the bench. Keep the hand over free space there.
+
+**Cost and mass estimate.** One custom flat part remains. Compare 0.28 m
+of profile plus kerf, four angles, eight screw/nut sets and four flat
+heads against a Ø200 cut plate, a square-ended Ø76/66 sleeve and four
+trimmed ties. Both need an adapter and motor screws. No supplier prices
+are recorded for those parts. Estimated fixed mass drops from 1.03 kg to
+0.47 kg excluding bench and motor screws. Profile slots and core bores
+are nominal. Weight uses 0.85 kg/m to allow for unmodelled internal voids.
+Angle hardware is represented by its exposed heads with nut and screw mass.
+
 See [close-in work](roll.md#close-in-work) for the effect on table reach.
 
 ## Cable tracking
@@ -54,5 +87,5 @@ Measure groove lead, stack thickness, deflection and tracking under load.
 | 150 | 0.681° | 0.374° | 13.563 | ±0.134 |
 | 160 | 0.638° | 0.349° | 13.575 | ±0.277 |
 
-The sweep reports the minimum rise for 10 mm vertical clearance. Its
-last columns show signed disc gaps at the trial pedestal heights.
+The sweep reports the minimum rise for 10 mm above the model datum. Its
+last columns show signed gaps to the model datum at the trial pedestal heights.

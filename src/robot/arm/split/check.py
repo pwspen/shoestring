@@ -17,6 +17,7 @@ from robot.arm import (
     mesh,
     metrics,
     parts,
+    platform,
     routing,
     spec,
     tripod,
@@ -487,9 +488,14 @@ def clearance(arm):
     solids = {k: shapes(v) for k, v in bodies.items()}
     neutral = frames(arm, hinges, s.lift)
     fixed = transform(solids["upper_arm"], neutral["upper_arm"])
-    turret = transform(solids["turret"], neutral["turret"]) + shapes(
-        hubs.stationary(arm)
+    # Circumscribe the rectangular rails at every pan angle, including
+    # the sector below the mounting datum reached by the folded hand.
+    t = hubs.layout(arm).t
+    r = platform.radius(arm) / math.cos(math.pi / mesh.SEGMENTS)
+    base = mf.Manifold.cylinder(arm.frame.pan_rise + t, r, r, mesh.SEGMENTS).translate(
+        (0, 0, -t)
     )
+    turret = transform(solids["turret"], neutral["turret"]) + [("pan platform", base)]
 
     # Separate the fixed tube subassembly for local clearance tests.
     def on_tube(name):

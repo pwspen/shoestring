@@ -3,7 +3,7 @@
 import math
 from dataclasses import dataclass, replace
 
-from robot.arm import capstan, catalog, hubs, spec
+from robot.arm import capstan, catalog, hubs, platform, spec
 
 
 @dataclass(frozen=True)
@@ -14,18 +14,18 @@ class Fit:
     stock_angle: float
     best_angle: float
     table: float
-    plate: float
+    datum: float
     riser: float
     floor: float
     mount_gap: float
     wheel_gap: float
 
     def required_rise(self, clearance: float) -> float:
-        return max(0.0, clearance - min(self.table, self.plate))
+        return max(0.0, clearance - min(self.table, self.datum))
 
 
 def check(arm: spec.Arm, span: float, rise: float = 0.0) -> Fit:
-    """Raise the pan assembly on a concentric pedestal above the fixed disc.
+    """Sweep the pan height above the arm datum, one deck thickness above the bench.
 
     Distances in metres, angles in degrees. Negative tolerance means even
     perfect centring cannot accommodate groove travel over the lift range.
@@ -43,7 +43,6 @@ def check(arm: spec.Arm, span: float, rise: float = 0.0) -> Fit:
     housing = stock.motors["gim8108"].housing
     assert housing
     pan_radius = housing[0] / 2
-    plate = hubs.stationary(arm)[0]
     shoulder = arm.links["turret"].end[2] + hubs.balance_mount(arm).plate.thickness
     # Reserve a round motor mounting land also around both bearing plates.
     # With the ties pointing down, this bounds the existing hole pads.
@@ -51,10 +50,6 @@ def check(arm: spec.Arm, span: float, rise: float = 0.0) -> Fit:
     inner = carrier - c.lift_washer - stock.bolts["m3"].head[1]
     radius = max(layout.side_half, pan_radius, c.pinion + c.cord / 2)
     bottom = rise + shoulder - span - radius
-    # Bound all projections including the inward screw heads at x=0.
-    # The fixed disc and table are concentric and flat throughout pan.
-    plate_gap = bottom if inner <= plate.size[0] / 2 else math.inf
-
     # Distance normal to either external tangent from the lowest floor
     # corner, in the x-z projection. Floor and shoulder rise together.
     drop = arm.links["turret"].end[2] - layout.base_z
@@ -69,9 +64,9 @@ def check(arm: spec.Arm, span: float, rise: float = 0.0) -> Fit:
         tolerance,
         math.degrees(route.fleet),
         math.degrees(best.fleet),
-        bottom + plate.size[2],
-        plate_gap,
-        inner - max(hubs.pan_flange_radius(arm), pan_radius, arm.frame.pan_tube[0] / 2),
+        bottom + layout.t,
+        bottom,
+        inner - max(platform.radius(arm), pan_radius),
         floor,
         span - drop - radius,
         span - c.drum - c.guide_lip - radius,
@@ -83,7 +78,7 @@ def installed_gaps(arm: spec.Arm):
     fit = check(arm, arm.capstan.lift_span, arm.frame.pan_rise)
     return {
         "lift mount to table": fit.table,
-        "lift mount to ground disc": fit.plate,
+        "lift mount above datum": fit.datum,
         "lift mount to pedestal": fit.riser,
         "lift strands to deck": fit.floor,
         "lift mount to deck": fit.mount_gap,
@@ -96,6 +91,8 @@ def installed_report(arm: spec.Arm):
     lift = next(capstan.routes(arm))
     yield f"Lift motor {1000 * c.lift_span:g} mm below drum, pan rise {1000 * arm.frame.pan_rise:g} mm. HOLD mounting loads, wiring, tolerances and bearing retention."
     yield f"Lane separation {2000 * capstan.lift_track(c):g} mm. Peak fleet angle {math.degrees(lift.fleet):.3f}° (limit {arm.lift_study.fleet_limit:g}°)."
+    e = catalog.load().extrusion
+    yield f"Slot-6 2040 base · {arm.frame.rail_length * 1000:g} mm rails, {(arm.frame.pan_rise - e.pitch) * 1000:g} mm posts. Anchor both rails from below. See hardware/lift-study.md before assembly."
     for name, gap in installed_gaps(arm).items():
         yield f"- {name} = {1000 * gap:.3f} mm"
 
@@ -104,14 +101,14 @@ def report(arm: spec.Arm):
     study = arm.lift_study
     yield from installed_report(arm)
     yield ""
-    yield "HOLD | mm, degrees | plate gaps by pan rise (negative = overlap)"
+    yield "HOLD | mm, degrees | datum gaps by pan rise (negative = overlap)"
     headings = " ".join(f"{r * 1000:6.0f}" for r in study.rises)
     yield (
         " span  stock   best   lanes   ±limit   rise   rope  mount  wheel   " + headings
     )
     for span in study.spans:
         fit = check(arm, span)
-        gaps = " ".join(f"{(fit.plate + r) * 1000:6.2f}" for r in study.rises)
+        gaps = " ".join(f"{(fit.datum + r) * 1000:6.2f}" for r in study.rises)
         limit = f"{fit.tolerance * 1000:.3f}" if fit.tolerance > 0 else "none"
         yield (
             f"{span * 1000:5.0f}  {fit.stock_angle:.3f}  {fit.best_angle:.3f}"

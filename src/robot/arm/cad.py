@@ -24,8 +24,8 @@ from robot.arm import balance, catalog, cut_jig, fasteners, hubs, parts, sheet
 from robot.arm.spec import Arm, Vec
 from robot.arm.turned import Form
 
-BASE = parts.WORLD  # the grounded plate the turret pans on
-# A lime cross on the floor under the plate, 1 m out from the base centre each
+BASE = parts.WORLD  # the fixed pan support
+# A lime cross on the floor under the base, 1 m out from the base centre each
 # way, to judge reach and scale by. Not part of the arm, so not in arm.toml.
 FLOOR_LINE = (2.0, 0.01, 0.001)  # length, width, thickness
 FLOOR_MATERIAL = ("floor line", "#32cd32", 1.0)  # name, colour, g/cm³
@@ -559,6 +559,7 @@ def write_sheets(arm: Arm, folder: Path) -> list[Path]:
         "lift_chock",
         *(
             (
+                "ground",
                 "crank",
                 "crank_ring",
                 "crank_disc",

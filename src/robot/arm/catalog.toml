@@ -511,3 +511,18 @@ break_load = 3500
 line_mass = 0.0025 # kg/m
 # Stock right-angle connector, leg, width, thickness, bolt offset. Verify supplier.
 bracket = [0.020, 0.020, 0.003, 0.010]
+
+[extrusion] # Generic metric slot-6 2040, estimated section and hardware. Verify as one system.
+pitch = 0.020
+slot = 0.006
+pocket = 0.011
+lip = 0.0018
+depth = 0.006
+kg_per_m = 0.85
+angle = [0.020, 0.017, 0.003] # equal legs, width, thickness
+hole_offset = 0.012
+button = [0.0095, 0.00275] # M5 button head
+kit_mass = 0.005 # one button screw and slide nut, kg
+screw_length = 0.008
+flat_head = 0.010 # M5 90 degree countersunk
+flat_length = 0.016

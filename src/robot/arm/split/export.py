@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import trimesh
 
-from robot.arm import bowden, cad, mesh, routing, sheet
+from robot.arm import bowden, cad, mesh, platform, routing, sheet
 from robot.arm.bank.detail import strand
 from robot.arm.split import bank, check, passive, pulley, shoulder, wrist
 
@@ -112,6 +112,10 @@ def write(arm, folder: Path):
         "",
         "One row per installed CAD body. Screw groups, sensors and bought assemblies can be mass envelopes. Sensor spaces are provisional mass envelopes. Carrier includes wiring and retention. No order quantities.",
         "",
+        "Pan platform · "
+        + ", ".join(dict.fromkeys(item.part for item in platform.items(arm)))
+        + ". See hardware/lift-study.md for the assembly order and bench anchors.",
+        "",
         "| Link | Part | Material | g |",
         "|---|---|---|---:|",
     ]
@@ -147,6 +151,7 @@ def write(arm, folder: Path):
     for name, body in prints.items():
         body.copy().apply_scale(1000).export(folder / "prints" / f"HOLD_{name}.stl")
     (folder / "sheet" / "HOLD_landing_cheek.dxf").unlink(missing_ok=True)
+    (folder / "sheet" / "HOLD_ground.dxf").unlink(missing_ok=True)
     # Remove superseded files from the previous moving carrier.
     for key in (
         "strike_collar",

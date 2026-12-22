@@ -353,9 +353,7 @@ class Balance:
 class Frame:
     base_half: float
     pan_rise: float
-    pan_tube: tuple[float, float]
-    pan_tie_circle: float
-    pan_ties: int
+    rail_length: float
     brace_x: float
     foot_y: float
     foot_height: float

@@ -10,7 +10,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from robot.arm import catalog, hubs, parts, stops
+from robot.arm import catalog, hubs, parts, platform, stops
 from robot.arm.solid import Solid
 from robot.arm.spec import Arm
 
@@ -1046,7 +1046,7 @@ def folded_gaps(
         (arm.claw.housing[2] + arm.claw.cheek) / 2,
     )
     top = np.where(aligned, depth, reach)
-    # Only fingers can approach the edge of the ground disc. A single
+    # Only fingers can approach the edge of the base. A single
     # full-depth carrier box down to the fingertips overstates this reach.
     palm = np.where(aligned, arm.links["hand"].length + arm.claw.pivot, reach)
     # At neutral roll the cheek and housing widths span the palm.
@@ -1133,13 +1133,13 @@ def folded_gaps(
         check(
             "pedestal",
             complex(0, -arm.arm.shoulder_height - layout.t - arm.frame.pan_rise / 2),
-            hubs.pan_flange_radius(arm),
+            platform.radius(arm),
             arm.frame.pan_rise / 2,
         )
     check(
         "ground",
         complex(0, -arm.arm.shoulder_height - arm.frame.pan_rise - 1.5 * layout.t),
-        arm.frame.base_half,
+        platform.radius(arm) if arm.frame.pan_rise else arm.frame.base_half,
         layout.t / 2,
     )
     # Project both rod tubes onto the entire deck width, including the
@@ -1349,7 +1349,7 @@ def vertical_grasp(arm: Arm, tip_height: float = 0.0, step: float = 0.1) -> Appr
     )
     gap = (
         radius
-        - max(nose, arm.frame.base_half)
+        - max(nose, platform.radius(arm) if arm.frame.pan_rise else arm.frame.base_half)
         - max(arm.claw.offset + arm.claw.pivot, arm.claw.housing[1] / 2)
     )
     ok = (

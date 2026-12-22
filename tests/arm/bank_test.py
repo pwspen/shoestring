@@ -60,7 +60,7 @@ class BankTest(unittest.TestCase):
                 replace(j, range=(16, 180)) if j.drive else j for j in ARM.joints
             ),
         )
-        # The pedestal raises the hand above the original disc.
+        # The hand must clear the full pan envelope down to the bench.
         full = clearance.folded_gaps(parallel)
         self.assertGreater(full["hand to pan"], 0)
         self.assertGreater(full["hand to ground"], 30)

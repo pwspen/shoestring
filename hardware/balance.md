@@ -99,13 +99,13 @@ pan bearing is assumed. Verify the added overturning load on the pan drive.
 
 ## Assembly and sourcing
 
-- The [pan pedestal](lift-study.md) clamps to the ground disc with
-  four countersunk ties. Confirm the motor rear mounting face, driver
+- The [pan platform](lift-study.md#slot-6-bench-platform) uses 2040 rails
+  bolted down from below. Confirm the motor rear mounting face, driver
   clearance and bench anchors before cutting.
   The deck ends at the forward edge of the U.
 - Sandwich the deck between the boss and the U with six M3×16 screws and
   1 mm of washers each. Nominal engagement is 3.887 mm. Verify thread depth,
-  pan bearing moment capacity and clamp slip. The shoulder axis is 214.85 mm above the ground disc.
+  pan bearing moment capacity and clamp slip. The shoulder axis is 221.20 mm above the bench.
 - Bend the four identical web angles at the marked
   lines. Pair the web plates and fasten the toe through both the U floor
   and the deck. Fasten the heel through the deck beside the spring feet.

@@ -171,7 +171,7 @@ through full roll. The wiring loops, fabrication errors and deflection
 need separate clearance checks.
 
 With the [pan pedestal](lift-study.md), the nearest sampled vertical
-closed grasp at ground disc height is 300.2 mm from the pan axis.
+closed grasp at the model datum (6.35 mm above the bench) is 300.2 mm from the pan axis.
 At 61.10° lift, 156.1° fold and +5° wrist pitch the −95° forearm
 command limit binds. Raising the work by 25 mm gives 248.6 mm radius.
 Raising it by 90 mm restores 143.3 mm at 174° fold. The tripod wrist has a separate, shorter sweep.

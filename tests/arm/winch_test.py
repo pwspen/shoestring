@@ -21,32 +21,46 @@ class Winch(unittest.TestCase):
         self.assertEqual(6 - winch.SEAT, 2)
         self.assertTrue((drum ^ pin(7, 0, 3, 2.75, 0.9)).volume() > 10)
 
-    def test_case_keepers_and_clamps(self):
+    def test_rear_insertion_and_keeper(self):
         mount = winch.mount()
         for tool in [
-            box(0, 17.9, 10, 24.73, 35, 60),
+            # Entire rear insertion path, including the bare output spline.
+            box(0, 40, 10, 24.73, 80, 45.23),
+            pin(0, 0, -4, 3, 84).rotate((-90, 0, 0)).translate((0, 0, winch.AXIS)),
             box(0, 40, 29, 22, 20, 10),
             pin(0, 0, 0, 18, 22).rotate((90, 0, 0)).translate((0, 0, winch.AXIS)),
         ]:
             self.assertTrue((mount ^ tool).is_empty())
         self.assertEqual(mount.bounding_box()[1:5:3], (-5, 49))
         case = box(0, 17.9, 10, *winch.CASE)
-        for y in winch.KEEPERS:
-            keeper = winch.keeper(y)
-            self.assertTrue((keeper ^ mount).is_empty())
-            self.assertTrue((keeper ^ case).is_empty())
-            self.assertAlmostEqual(
-                keeper.bounding_box()[2] + 2 - case.bounding_box()[5], 0.77
-            )
-            # Feed each screw from the right without disturbing the cell.
-            insertion = pin(0, 0, 0, 2, 100).rotate((0, 90, 0)).translate((-30, y, 58))
-            self.assertTrue((insertion ^ mount).is_empty())
+        parts = winch.keeper()
+        for part in parts.values():
+            self.assertLess(abs((part ^ mount).volume()), 1e-6)
+            self.assertTrue((part ^ case).is_empty())
+            self.assertTrue((part ^ box(0, 40, 29, 18, 20, 10)).is_empty())
+        # Only the removable washer blocks extraction. The nut can stay.
+        moving = case.translate((0, 2, 0))
+        self.assertGreater((parts["retaining washer"] ^ moving).volume(), 10)
+        self.assertTrue((parts["captured nut"] ^ moving).is_empty())
+        nut_path = box(-25, 29.6, 18.5, 21, 3.2, 7)
+        self.assertLess(abs((nut_path ^ mount).volume()), 1e-6)
+        self.assertTrue((winch.keeper_pin(25.3, 2, 50) ^ mount).is_empty())
+        self.assertTrue((winch.keeper_pin(36, 3.5, 45) ^ mount).is_empty())
+        roof = box(0, 18, 55.8, 26, 26, 9.2)
+        self.assertLess(abs((roof - mount).volume()), 1e-6)
+
+    def test_clamps_and_roots(self):
+        mount = winch.mount()
         for x in (-60, 36.5):
             pad = box(x, 15, 9, 22, 30, 1)
             self.assertTrue((pad - mount).is_empty())
         # At 1 mm above the floor R14 adds almost 9 mm of root width.
         self.assertTrue((box(-26.7, 18, 10, 8, 32, 1) - mount).is_empty())
-        self.assertTrue((box(-17.7, 18, 11, 9.9, 32, 42) - mount).is_empty())
+        # Preserve the full pull wall except for the rear keeper and nut.
+        wall = box(-17.7, 18, 11, 9.9, 32, 42)
+        relief = box(-18, 28, 18.3, 10, 14, 7.4)
+        self.assertTrue((wall - relief - mount).is_empty())
+        self.assertTrue((box(-13.5, 29.4, 18.5, 1.5, 3.6, 7) - mount).is_empty())
 
     def test_tangent_and_lands(self):
         drum = winch.drum()

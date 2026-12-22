@@ -70,8 +70,11 @@ SLOT_END = BACK - 6
 OFFSET = 5
 SPACING = 9.7
 EXAMPLE_LENGTH = 60
-KEEPERS = (9, 27)
-KEEPER_Z = 58
+REAR = 35.8
+CEILING = 55.8
+KEEPER_X = -18.5
+KEEPER_Z = 22
+WASHER = 1.5
 HALF = CASE[0] / 2 + 0.35
 PULL_WALL = 10
 OTHER_WALL = 7
@@ -102,35 +105,46 @@ def pillar(*, webs=True):
 def cheek(side, thickness, radius):
     """Full-height servo wall with a concave root and rounded top corners."""
     outer = side * (HALF + thickness)
-    wall = box(side * (HALF + thickness / 2), 17.9, FLOOR - 1, thickness, 34.8, 56)
+    mid = (REAR + 0.5) / 2
+    wall = box(side * (HALF + thickness / 2), mid, FLOOR - 1, thickness, REAR - 0.5, 56)
     # Fill the material outside a tangent cylinder at the wall/foot joint.
-    root = box(outer + side * radius / 2, 17.9, FLOOR - 1, radius, 34.8, radius + 1)
+    root = box(
+        outer + side * radius / 2, mid, FLOOR - 1, radius, REAR - 0.5, radius + 1
+    )
     arc = pin(0, 0, 0, radius, 36, quality=256).rotate((-90, 0, 0))
     wall += root - arc.translate((outer + side * radius, 0, FLOOR + radius))
-    for y, direction in ((4.5, -1), (31.3, 1)):
-        corner = box(0, y + direction * 2, 61, 55, 4, 5)
-        round_tool = pin(0, 0, 0, 4, 60).rotate((0, 90, 0)).translate((-30, y, 61))
-        wall -= corner - round_tool
-    for y in KEEPERS:
-        wall -= pin(0, 0, 0, 2.25, 60).rotate((0, 90, 0)).translate((-30, y, KEEPER_Z))
     return wall
 
 
-def keeper(y):
-    """M4x50 envelope, two washers and a round approximation of the nut."""
-    head = HALF + OTHER_WALL + 0.8
-    left = -HALF - PULL_WALL
-    screw = pin(0, 0, head - 50, 2, 50) + pin(0, 0, head, 3.5, 4)
-    screw += pin(0, 0, head - 0.8, 4, 0.8) + pin(0, 0, left - 4.8, 4, 4.8)
-    return screw.rotate((0, 90, 0)).translate((0, y, KEEPER_Z))
+def keeper_pin(y, radius, length, quality=96):
+    return (
+        pin(0, 0, y, radius, length, quality=quality)
+        .rotate((-90, 0, 0))
+        .translate((KEEPER_X, 0, KEEPER_Z))
+    )
+
+
+def keeper():
+    """Screw, broad retaining washer and slide-in M4 hex nut."""
+    head = REAR + WASHER
+    screw = keeper_pin(head - 12, 2, 12) + keeper_pin(head, 3.5, 4)
+    washer = keeper_pin(REAR, 9, WASHER) - keeper_pin(REAR - 1, 2.2, WASHER + 2)
+    nut = keeper_pin(28, 7 / np.sqrt(3), 3.2, quality=6) - keeper_pin(27, 2.1, 5)
+    return {"M4x12": screw, "retaining washer": washer, "captured nut": nut}
 
 
 def mount():
-    depth = CASE[1] + 0.8
     base = box(-36, (BACK - 5) / 2, 0, 168, BACK + 5, FLOOR) + pillar()
     base += cheek(-1, PULL_WALL, 14) + cheek(1, OTHER_WALL, 5)
-    for y in (-2, depth + 2):
-        base += box(0, y, FLOOR - 1, 34, 4, 11)
+    base += box(0, (REAR + 0.5) / 2, CEILING, 26, REAR - 0.5, 65 - CEILING)
+    for y, direction in ((4.5, -1), (REAR - 4, 1)):
+        corner = box(0, y + direction * 2, 61, 55, 4, 5)
+        round_tool = pin(0, 0, 0, 4, 60).rotate((0, 90, 0)).translate((-30, y, 61))
+        base -= corner - round_tool
+    base += box(0, -2, FLOOR - 1, 34, 4, 11)
+    base -= keeper_pin(21, 2.25, 16)
+    # Nut slides in from the left, flats horizontal.
+    base -= box(KEEPER_X + 4.2 - 8, 29.4, KEEPER_Z - 3.65, 16, 3.6, 7.3)
     return base
 
 
@@ -150,8 +164,8 @@ def assembly(parts):
     add("mount", parts["mount"].copy(), "#24857c")
     add("servo envelope", mesh("servo", box(0, 17.9, FLOOR, *CASE)), "#34435b")
 
-    for y in KEEPERS:
-        add(f"M4 keeper {y}", mesh("keeper", keeper(y)), "#abb8c2")
+    for name, solid in keeper().items():
+        add(name, mesh(name, solid), "#abb8c2")
 
     def place(model):
         model.apply_transform(

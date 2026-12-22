@@ -2,10 +2,14 @@
 
 Run `mise run winch` for `build/winch/winch.zip`. Print one mount and one drum
 in mm, flat as supplied. Start with PETG, 0.2 mm layers, four walls and five
-solid layers on each face. Keep supports out of the groove, bolt bores and
+solid layers on each face. Keep supports out of the groove, nut slot and
 rope port. The 168 × 54 mm foot fits an A1 mini without a brim. The GLB
-shows a nominal servo, horn disc, 60 mm example beam, spacers, two cross-bolts and cord.
+shows a nominal servo, horn disc, 60 mm example beam, spacers, rear keeper and cord.
 It omits the horn and cell screws, knot, clamps, wiring and free-end fitting.
+
+The solid roof bridges 25.43 mm. Set bridge lines across the opening.
+If your PETG sags, use removable support inside the sleeve. Clear the
+entire slide path before fitting the servo. The nominal top gap is 0.57 mm.
 
 ## Verify the interfaces first
 
@@ -32,13 +36,16 @@ It omits the horn and cell screws, knot, clamps, wiring and free-end fitting.
 1. Clip out all three thin webs across the horizontal tower slot after
    printing. File it clean. Clamp the foot down on clear flats, away
    from the cord, electronics, slot and bolt heads. Keep the front accessible.
-2. Drop the servo between the walls with the shaft high and facing forward.
-   Seat it against the thicker left wall. Connect the rear cable. The pocket
-   is 25.43 × 35.8 mm. Insert two M4×50 socket screws from the right across
-   the top, with Ø8 × 0.8 washers on both sides and M4 locking nuts on
-   the left (4 mm high). Snug them without bending the walls. The nominal
-   gap below the shanks is 0.77 mm. Shim above and on the right as needed
-   for a snug fit. Check for rocking, cable clearance and case distortion.
+2. Remove the horn and unplug the servo. Slide it in from the rear,
+   shaft high and facing forward, until it meets the low front stop.
+   The sleeve opening is 25.43 × 45.8 mm. Check for rocking and shim if
+   needed. Slide a plain M4 nut (7 mm across flats, 3.2 mm thick) into
+   the left side slot with flats horizontal. From the rear, install one
+   M4×12 socket screw with a Ø18 × 1.5 mm washer (Ø4.4 bore). Snug the
+   washer against the wall. It must overlap the case and prevent withdrawal
+   without pressing on the cable. Check retention before connecting power.
+   To remove the servo, unplug it and remove the drum, horn and rear screw
+   with its washer. Leave the nut in its slot.
 3. Seat the horn and its original screw first. Fit the flat drum back
    against it with four M3×6 socket screws (Ø5.5 heads) using a long
    2.5 mm driver. The 4 mm floor leaves 2 mm nominal engagement. Check

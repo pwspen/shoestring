@@ -20,6 +20,7 @@ the SO-100 follower that the code in `src/robot/` currently drives.
 - [tool.md](tool.md) defines the moving plate, cable handoff and tool change.
 - [wrist.md](wrist.md) keeps the two-loop pitch and roll reference.
 - [tendon.md](tendon.md) covers the standalone tension sensor bench fixture and its calibration.
+- [pendulum.md](pendulum.md) covers the unpowered double pendulum fit kit.
 - [bench.md](bench.md) covers the standalone GIM8108 torque fixture and initial checks.
 - [capstan-bench.md](capstan-bench.md) covers the standalone printed 2:1 transmission test.
 - [xdrive.md](xdrive.md) covers Rust commissioning on the XDrive Mini with an external MT6701.

@@ -88,6 +88,7 @@ class PageTest(unittest.TestCase):
             self.assertIn(b"/pendulum.js", self.get("motor/pendulum"))
             self.assertIn(b"/pendulum.json", self.get("pendulum.js"))
             self.assertTrue(json.loads(self.get("pendulum.json"))["results"])
+            self.assertTrue(self.get("motor/pendulum/pendulum.zip").startswith(b"PK"))
             usb.assert_not_called()
 
     def test_serves_the_page_and_the_viewer(self) -> None:

@@ -141,6 +141,10 @@ description = "Simulate the split arm with the guided folding sweep"
 env.ROBOT_SPLIT = "1"
 run = "uv run --frozen main sim --robot arm --no-leader"
 
+[tasks.pendulum-prints]
+description = "Build the unpowered double pendulum fit kit, STLs and assembly"
+run = "uv run --frozen python -m robot.arm.pendulum"
+
 [tasks.pendulum]
 description = "Rebuild the offline double pendulum balance maps"
 env.OPENBLAS_NUM_THREADS = "1"

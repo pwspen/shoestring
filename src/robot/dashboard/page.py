@@ -224,6 +224,10 @@ class Page:
                     "/motor-history.js",
                 ):
                     self._send((HERE / url.path[1:]).read_bytes(), TYPES[".js"])
+                elif url.path == "/motor/pendulum/pendulum.zip":
+                    from robot.arm.pendulum import kit
+
+                    self._send(kit(), "application/zip")
                 elif url.path == "/pendulum.json":
                     self._send(
                         (HERE / "pendulum.json").read_bytes(), "application/json"

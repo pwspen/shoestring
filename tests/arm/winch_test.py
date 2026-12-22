@@ -32,7 +32,8 @@ class Winch(unittest.TestCase):
         ]:
             self.assertTrue((mount ^ tool).is_empty())
         self.assertEqual(mount.bounding_box()[1:5:3], (-4, 34.8))
-        case = box(0, 16, 10, 24.73, 32, 45.23)
+        case = box(0, winch.CASE[1] / 2, 10, *winch.CASE)
+        self.assertAlmostEqual(case.bounding_box()[4], mount.bounding_box()[4])
         parts = winch.keeper()
         for part in parts.values():
             self.assertLess(abs((part ^ mount).volume()), 1e-6)
@@ -51,14 +52,25 @@ class Winch(unittest.TestCase):
 
     def test_washer_clamps_before_bottoming(self):
         mount = winch.mount()
-        washer = winch.keeper()["retaining washer"]
-        self.assertAlmostEqual(washer.bounding_box()[1], 32)
-        self.assertTrue((washer.translate((0, -0.49, 0)) ^ mount).is_empty())
-        self.assertGreater((washer.translate((0, -0.51, 0)) ^ mount).volume(), 0.1)
-        # The 12 mm screw must engage the nut even at the outer envelope.
-        nut = winch.keeper()["captured nut"]
-        self.assertGreaterEqual(nut.bounding_box()[1], 35 + 1.5 - 12)
-        self.assertGreaterEqual(31.5 - nut.bounding_box()[4], 3.5)
+        self.assertAlmostEqual(
+            winch.keeper()["retaining washer"].bounding_box()[1], 34.8
+        )
+        for contact in (32, 34.8, 35):
+            parts = winch.keeper(contact)
+            washer = parts["retaining washer"]
+            self.assertAlmostEqual(washer.bounding_box()[1], contact)
+            travel = contact - 31.5
+            self.assertTrue(
+                (washer.translate((0, -travel + 0.01, 0)) ^ mount).is_empty()
+            )
+            self.assertGreater(
+                (washer.translate((0, -travel - 0.01, 0)) ^ mount).volume(), 0.1
+            )
+            nut = parts["captured nut"]
+            self.assertGreaterEqual(
+                nut.bounding_box()[1], parts["M4x12"].bounding_box()[1]
+            )
+            self.assertGreaterEqual(31.5 - nut.bounding_box()[4], 3.5)
 
     def test_integrated_front_face(self):
         mount = winch.mount()

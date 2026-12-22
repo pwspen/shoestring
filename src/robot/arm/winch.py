@@ -13,8 +13,9 @@ from robot.arm.bench_cad import Part
 from robot.arm.bench_drive import box, groove_tool, pin
 
 # Feetech ST3215-C047 pp. 6–7. Servo stands shaft end up, facing -Y.
-# Use the main case at the washer, excluding the rear protrusions.
-CASE = (24.73, 32, 45.23)
+# Show the case seated flush. Keep relief independent of this envelope.
+BACK = 34.8
+CASE = (24.73, BACK, 45.23)
 FLOOR = 10
 AXIS = FLOOR + CASE[2] - 12.5
 HORN_FACE = -5  # illustrative assembled position
@@ -66,7 +67,6 @@ LOAD_Z = AXIS + RADIUS
 NEUTRAL = 2.125
 LOAD_Y = HORN_FACE - path(NEUTRAL)[1]
 FRONT = -4
-BACK = 34.8
 DEPTH = BACK - FRONT
 MID = (BACK + FRONT) / 2
 TOWER = 12
@@ -83,7 +83,7 @@ CEILING = 55.8
 KEEPER_X = -18.5
 KEEPER_Z = 22
 WASHER = 1.5
-SEAT_Y = CASE[1] - 0.5
+SEAT_Y = 31.5  # 0.5 mm below the 32 mm case section
 NUT_Y = 24.5
 HALF = CASE[0] / 2 + 0.35
 PULL_WALL = 10
@@ -161,11 +161,11 @@ def keeper_pin(y, radius, length, quality=96):
     )
 
 
-def keeper():
+def keeper(contact=BACK):
     """Screw, broad retaining washer and slide-in M4 hex nut."""
-    head = CASE[1] + WASHER
+    head = contact + WASHER
     screw = keeper_pin(head - 12, 2, 12) + keeper_pin(head, 3.5, 4)
-    washer = keeper_pin(CASE[1], 9, WASHER) - keeper_pin(CASE[1] - 1, 2.2, WASHER + 2)
+    washer = keeper_pin(contact, 9, WASHER) - keeper_pin(contact - 1, 2.2, WASHER + 2)
     nut = keeper_pin(NUT_Y, 7 / np.sqrt(3), 3.2, quality=6) - keeper_pin(
         NUT_Y - 1, 2.1, 5
     )

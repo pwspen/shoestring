@@ -21,20 +21,32 @@ class Winch(unittest.TestCase):
         self.assertEqual(6 - winch.SEAT, 2)
         self.assertTrue((drum ^ pin(7, 0, 3, 2.75, 0.9)).volume() > 10)
 
-    def test_case_tie_and_clamps(self):
+    def test_case_keepers_and_clamps(self):
         mount = winch.mount()
         for tool in [
             box(0, 17.9, 10, 24.73, 35, 60),
-            box(0, 17, 4, 45, 4.8, 1.6),
             box(0, 40, 29, 22, 20, 10),
             pin(0, 0, 0, 18, 22).rotate((90, 0, 0)).translate((0, 0, winch.AXIS)),
         ]:
             self.assertTrue((mount ^ tool).is_empty())
-        for side in (-1, 1):
-            strap = box(side * 22, 17, 4, 1.6, 4.8, 60)
-            self.assertTrue((mount ^ strap).is_empty())
-            pad = box(side * 36.5, 15, 9, 22, 30, 1)
+        self.assertEqual(mount.bounding_box()[1:5:3], (-5, 49))
+        case = box(0, 17.9, 10, *winch.CASE)
+        for y in winch.KEEPERS:
+            keeper = winch.keeper(y)
+            self.assertTrue((keeper ^ mount).is_empty())
+            self.assertTrue((keeper ^ case).is_empty())
+            self.assertAlmostEqual(
+                keeper.bounding_box()[2] + 2 - case.bounding_box()[5], 0.77
+            )
+            # Feed each screw from the right without disturbing the cell.
+            insertion = pin(0, 0, 0, 2, 100).rotate((0, 90, 0)).translate((-30, y, 58))
+            self.assertTrue((insertion ^ mount).is_empty())
+        for x in (-60, 36.5):
+            pad = box(x, 15, 9, 22, 30, 1)
             self.assertTrue((pad - mount).is_empty())
+        # At 1 mm above the floor R14 adds almost 9 mm of root width.
+        self.assertTrue((box(-26.7, 18, 10, 8, 32, 1) - mount).is_empty())
+        self.assertTrue((box(-17.7, 18, 11, 9.9, 32, 42) - mount).is_empty())
 
     def test_tangent_and_lands(self):
         drum = winch.drum()
@@ -59,7 +71,7 @@ class Winch(unittest.TestCase):
 
     def test_load_cell(self):
         tower = winch.pillar(webs=False)
-        for length in (50, winch.EXAMPLE_LENGTH, 100):
+        for length in (44, winch.EXAMPLE_LENGTH, 67):
             end = winch.LOAD_Y - 5 + length
             for y in (end - 5, end - 14.7):
                 bolt = (
@@ -68,6 +80,15 @@ class Winch(unittest.TestCase):
                     .translate((winch.WALL - 11, y, winch.LOAD_Z))
                 )
                 self.assertTrue((tower ^ bolt).is_empty())
+                # A clear path beyond the end of the rail would also miss.
+                self.assertLessEqual(winch.SLOT_START, y)
+                self.assertLessEqual(y, winch.SLOT_END)
+                washer = (
+                    pin(0, 0, 0, 4, 1)
+                    .rotate((0, 90, 0))
+                    .translate((winch.WALL - 1, y, winch.LOAD_Z))
+                )
+                self.assertGreater((washer ^ tower).volume(), 12)
             # The beam and gauge area clear the tower and gussets.
             bar = box(
                 winch.LOAD_X - 6.35,

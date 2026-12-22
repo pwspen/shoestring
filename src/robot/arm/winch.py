@@ -64,38 +64,71 @@ LOAD_X = WALL + SPACER + BAR
 LOAD_Z = AXIS + RADIUS
 NEUTRAL = 2.125
 LOAD_Y = HORN_FACE - path(NEUTRAL)[1]
-SLOT_START = 12
-SLOT_END = 80
+BACK = 49  # rear edge of the second rib
+SLOT_START = 10
+SLOT_END = BACK - 6
 OFFSET = 5
 SPACING = 9.7
-EXAMPLE_LENGTH = 80
+EXAMPLE_LENGTH = 60
+KEEPERS = (9, 27)
+KEEPER_Z = 58
+HALF = CASE[0] / 2 + 0.35
+PULL_WALL = 10
+OTHER_WALL = 7
 
 
 def pillar(*, webs=True):
     # Align the cell continuously. Thin, removable print bridges divide the
     # long horizontal slot into short spans for printing the roof.
-    body = box(WALL - 5, 46, FLOOR - 1, 10, 84, LOAD_Z + 12 - FLOOR)
-    slot = box(WALL - 5, 46, LOAD_Z - 2.4, 12, SLOT_END - SLOT_START + 4.8, 4.8)
+    body = box(WALL - 5, (4 + BACK) / 2, FLOOR - 1, 10, BACK - 4, LOAD_Z + 12 - FLOOR)
+    slot = box(
+        WALL - 5,
+        (SLOT_START + SLOT_END) / 2,
+        LOAD_Z - 2.4,
+        12,
+        SLOT_END - SLOT_START + 4.8,
+        4.8,
+    )
     if webs:
-        for y in range(20, 80, 10):
+        for y in range(20, SLOT_END, 10):
             slot -= box(WALL - 5, y, LOAD_Z - 3, 14, 0.45, 6)
-    for y in (10, 46, 82):
+    for y in (10, BACK - 3):
         foot = box(WALL + 10, y, FLOOR - 1, 22, 6, 2)
         top = box(WALL, y, LOAD_Z - 14, 2, 6, 2)
         body += (foot + top).hull()
     return body - slot
 
 
+def cheek(side, thickness, radius):
+    """Full-height servo wall with a concave root and rounded top corners."""
+    outer = side * (HALF + thickness)
+    wall = box(side * (HALF + thickness / 2), 17.9, FLOOR - 1, thickness, 34.8, 56)
+    # Fill the material outside a tangent cylinder at the wall/foot joint.
+    root = box(outer + side * radius / 2, 17.9, FLOOR - 1, radius, 34.8, radius + 1)
+    arc = pin(0, 0, 0, radius, 36, quality=256).rotate((-90, 0, 0))
+    wall += root - arc.translate((outer + side * radius, 0, FLOOR + radius))
+    for y, direction in ((4.5, -1), (31.3, 1)):
+        corner = box(0, y + direction * 2, 61, 55, 4, 5)
+        round_tool = pin(0, 0, 0, 4, 60).rotate((0, 90, 0)).translate((-30, y, 61))
+        wall -= corner - round_tool
+    for y in KEEPERS:
+        wall -= pin(0, 0, 0, 2.25, 60).rotate((0, 90, 0)).translate((-30, y, KEEPER_Z))
+    return wall
+
+
+def keeper(y):
+    """M4x50 envelope, two washers and a round approximation of the nut."""
+    head = HALF + OTHER_WALL + 0.8
+    left = -HALF - PULL_WALL
+    screw = pin(0, 0, head - 50, 2, 50) + pin(0, 0, head, 3.5, 4)
+    screw += pin(0, 0, head - 0.8, 4, 0.8) + pin(0, 0, left - 4.8, 4, 4.8)
+    return screw.rotate((0, 90, 0)).translate((0, y, KEEPER_Z))
+
+
 def mount():
-    half = CASE[0] / 2 + 0.35
     depth = CASE[1] + 0.8
-    base = box(-36, 43, 0, 168, 96, FLOOR) + pillar()
-    for sign in (-1, 1):
-        # Cheeks resist motor reaction. Keep clear of both end faces.
-        base += box(sign * (half + 3), 17, FLOOR - 1, 6, 28, 40)
-        # Turn the transverse tie tunnel up through the foot at each cheek.
-        base -= box(sign * 22, 17, 3, 6, 7, FLOOR)
-    base -= box(0, 17, 3, 45, 7, 3.5)
+    base = box(-36, (BACK - 5) / 2, 0, 168, BACK + 5, FLOOR) + pillar()
+    base += cheek(-1, PULL_WALL, 14) + cheek(1, OTHER_WALL, 5)
     for y in (-2, depth + 2):
         base += box(0, y, FLOOR - 1, 34, 4, 11)
     return base
@@ -116,6 +149,9 @@ def assembly(parts):
 
     add("mount", parts["mount"].copy(), "#24857c")
     add("servo envelope", mesh("servo", box(0, 17.9, FLOOR, *CASE)), "#34435b")
+
+    for y in KEEPERS:
+        add(f"M4 keeper {y}", mesh("keeper", keeper(y)), "#abb8c2")
 
     def place(model):
         model.apply_transform(

@@ -2,10 +2,10 @@
 
 Run `mise run winch` for `build/winch/winch.zip`. Print one mount and one drum
 in mm, flat as supplied. Start with PETG, 0.2 mm layers, four walls and five
-solid layers on each face. Keep supports out of the groove, tie tunnel and
-rope port. The 168 × 96 mm foot fits an A1 mini without a brim. The GLB
-shows a nominal servo, horn disc, 80 mm example beam, spacers and cord.
-It omits the tie, screws, knot, clamps, wiring and free-end fitting.
+solid layers on each face. Keep supports out of the groove, bolt bores and
+rope port. The 168 × 54 mm foot fits an A1 mini without a brim. The GLB
+shows a nominal servo, horn disc, 60 mm example beam, spacers, two cross-bolts and cord.
+It omits the horn and cell screws, knot, clamps, wiring and free-end fitting.
 
 ## Verify the interfaces first
 
@@ -21,21 +21,24 @@ It omits the tie, screws, knot, clamps, wiring and free-end fitting.
   and available depth. Do not clamp or wrap cord around the sensing section.
 - With the drum facing you the top tangent runs left, 57.73 mm above the
   table and nominally 9.2 mm forward of the base. The slot accepts a distance
-  of 26.2–84.5 mm from the pull centre to the nearer fixed hole, provided
-  both screws fit. A 5 mm free-end offset gives about 46–104 mm overall
-  bar length. Check against your assembled horn and actual pull centre.
+  of 24.2–47.5 mm from the pull centre to the nearer fixed hole, provided
+  both screws fit. A 5 mm free-end offset gives about 44–67 mm overall
+  bar length. An 80 mm bar with those offsets will not align. Check against
+  your assembled horn and actual pull centre before printing. The two
+  bolts together have 23.3 mm of adjustment after web removal.
 
 ## Assemble unpowered
 
-1. Clip out all six thin webs across the horizontal tower slot after
+1. Clip out all three thin webs across the horizontal tower slot after
    printing. File it clean. Clamp the foot down on clear flats, away
-   from the cord, electronics, slot and strap. Keep the front accessible.
-2. Thread a 4.8 × 200 mm cable tie through the two foot slots below the
-   servo, guiding the tip up from the transverse tunnel. Drop the servo
-   between the cheeks with shaft high and facing forward. The pocket is
-   25.43 × 35.8 mm. Connect the rear cable. Cinch the tie up the outside
-   of both cheeks and across the top with its buckle to one side. Reject
-   rocking, a pinched cable or case distortion.
+   from the cord, electronics, slot and bolt heads. Keep the front accessible.
+2. Drop the servo between the walls with the shaft high and facing forward.
+   Seat it against the thicker left wall. Connect the rear cable. The pocket
+   is 25.43 × 35.8 mm. Insert two M4×50 socket screws from the right across
+   the top, with Ø8 × 0.8 washers on both sides and M4 locking nuts on
+   the left (4 mm high). Snug them without bending the walls. The nominal
+   gap below the shanks is 0.77 mm. Shim above and on the right as needed
+   for a snug fit. Check for rocking, cable clearance and case distortion.
 3. Seat the horn and its original screw first. Fit the flat drum back
    against it with four M3×6 socket screws (Ø5.5 heads) using a long
    2.5 mm driver. The 4 mm floor leaves 2 mm nominal engagement. Check

@@ -65,11 +65,16 @@ LOAD_Z = AXIS + RADIUS
 NEUTRAL = 2.125
 LOAD_Y = HORN_FACE - path(NEUTRAL)[1]
 BACK = 49  # rear edge of the second rib
-SLOT_START = 10
-SLOT_END = BACK - 6
+TOWER = 12
+SLOT_LOW = AXIS + 10
+SLOT_HIGH = AXIS + 25
+SLOT_RADIUS = 2.3
 OFFSET = 5
 SPACING = 9.7
 EXAMPLE_LENGTH = 60
+# Centre the last pair on the fixed holes of the example beam.
+LAST_SLOT = LOAD_Y + EXAMPLE_LENGTH - 2 * OFFSET
+SLOTS = tuple(LAST_SLOT - i * SPACING for i in reversed(range(4)))
 REAR = 35.8
 CEILING = 55.8
 KEEPER_X = -18.5
@@ -80,26 +85,24 @@ PULL_WALL = 10
 OTHER_WALL = 7
 
 
-def pillar(*, webs=True):
-    # Align the cell continuously. Thin, removable print bridges divide the
-    # long horizontal slot into short spans for printing the roof.
-    body = box(WALL - 5, (4 + BACK) / 2, FLOOR - 1, 10, BACK - 4, LOAD_Z + 12 - FLOOR)
-    slot = box(
-        WALL - 5,
-        (SLOT_START + SLOT_END) / 2,
-        LOAD_Z - 2.4,
-        12,
-        SLOT_END - SLOT_START + 4.8,
-        4.8,
+def pillar():
+    # Continuous top and bottom rails connect the posts between vertical slots.
+    body = box(
+        WALL - TOWER / 2, (BACK - 5) / 2, FLOOR - 1, TOWER, BACK + 5, 79 - (FLOOR - 1)
     )
-    if webs:
-        for y in range(20, SLOT_END, 10):
-            slot -= box(WALL - 5, y, LOAD_Z - 3, 14, 0.45, 6)
+    for y in SLOTS:
+        ends = [
+            pin(0, 0, 0, SLOT_RADIUS, TOWER + 2)
+            .rotate((0, 90, 0))
+            .translate((WALL - TOWER - 1, y, z))
+            for z in (SLOT_LOW, SLOT_HIGH)
+        ]
+        body -= (ends[0] + ends[1]).hull()
     for y in (10, BACK - 3):
         foot = box(WALL + 10, y, FLOOR - 1, 22, 6, 2)
         top = box(WALL, y, LOAD_Z - 14, 2, 6, 2)
         body += (foot + top).hull()
-    return body - slot
+    return body
 
 
 def cheek(side, thickness, radius):
@@ -134,7 +137,7 @@ def keeper():
 
 
 def mount():
-    base = box(-36, (BACK - 5) / 2, 0, 168, BACK + 5, FLOOR) + pillar()
+    base = box(-47.5, (BACK - 5) / 2, 0, 145, BACK + 5, FLOOR) + pillar()
     base += cheek(-1, PULL_WALL, 14) + cheek(1, OTHER_WALL, 5)
     base += box(0, (REAR + 0.5) / 2, CEILING, 26, REAR - 0.5, 65 - CEILING)
     for y, direction in ((4.5, -1), (REAR - 4, 1)):

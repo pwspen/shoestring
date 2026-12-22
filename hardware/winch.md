@@ -3,7 +3,7 @@
 Run `mise run winch` for `build/winch/winch.zip`. Print one mount and one drum
 in mm, flat as supplied. Start with PETG, 0.2 mm layers, four walls and five
 solid layers on each face. Keep supports out of the groove, nut slot and
-rope port. The 168 × 54 mm foot fits an A1 mini without a brim. The GLB
+rope port. The 145 × 54 mm foot fits an A1 mini without a brim. The GLB
 shows a nominal servo, horn disc, 60 mm example beam, spacers, rear keeper and cord.
 It omits the horn and cell screws, knot, clamps, wiring and free-end fitting.
 
@@ -23,19 +23,30 @@ entire slide path before fitting the servo. The nominal top gap is 0.57 mm.
   at the fixed end, 5 and 14.7 mm from the end. Confirm the free end takes
   a centred pull fitting, e.g. a matching threaded eye. Verify both threads
   and available depth. Do not clamp or wrap cord around the sensing section.
-- With the drum facing you the top tangent runs left, 57.73 mm above the
-  table and nominally 9.2 mm forward of the base. The slot accepts a distance
-  of 24.2–47.5 mm from the pull centre to the nearer fixed hole, provided
-  both screws fit. A 5 mm free-end offset gives about 44–67 mm overall
-  bar length. An 80 mm bar with those offsets will not align. Check against
-  your assembled horn and actual pull centre before printing. The two
-  bolts together have 23.3 mm of adjustment after web removal.
+- Use two adjacent vertical slots. The rear pair aligns the example 60 mm
+  beam with a 5 mm eye offset. Each pair farther forward moves the beam
+  9.7 mm forward. With the same eye offset, the middle and front pairs
+  align 50.3 and 40.6 mm bars respectively. Check the pull plane against
+  your assembled horn before printing. Fore-aft placement is indexed.
+
+## Adjusting for another drum
+
+Set both screw centres at the shaft height (42.73 mm from the table)
+plus the winding radius **at the cord centre**. The slots run from
+52.73 to 67.73 mm at their centres, including the current 57.73 mm.
+This covers tangent heights for Ø20–50 mm winding diameters. Check
+each drum separately for horn, screw, rope and spring clearance. Small
+diameters can put the groove through the screw wells.
+
+The 12 mm tower has 5.1 mm posts between round-ended slots, a continuous
+top rail and two braces. At the bottom setting there is only 0.65 mm
+nominal vertical clearance above the brace tips. Check for contact over
+the full deflection range, including wires. No stiffness rating is implied.
 
 ## Assemble unpowered
 
-1. Clip out all three thin webs across the horizontal tower slot after
-   printing. File it clean. Clamp the foot down on clear flats, away
-   from the cord, electronics, slot and bolt heads. Keep the front accessible.
+1. Clear the vertical slots. Clamp on the central flat between the two
+   supports. Keep the jaws clear of the tendon and the servo nut pocket.
 2. Remove the horn and unplug the servo. Slide it in from the rear,
    shaft high and facing forward, until it meets the low front stop.
    The sleeve opening is 25.43 × 45.8 mm. Check for rocking and shim if
@@ -52,10 +63,11 @@ entire slide path before fitting the servo. The nominal top gap is 0.57 mm.
    actual engagement, no bottoming, no tips scraping the case, and no
    wobble or flange contact through rotation.
 4. Put the bar on the servo side of the tower with its free end forward.
-   From the left use two M4 screws with wide washers, the 10 mm tower,
+   From the left use two M4 screws with Ø8 mm washers, the 12 mm tower,
    then equal 3 mm rigid spacers (Ø8 mm) against the fixed end only.
-   M4×20 with 1 mm washers gives 6 mm engagement if thread depth allows.
-   Slide to align the eye with the cord at mid travel. Tighten both screws.
+   M4×20 with 1 mm washers gives 4 mm engagement if thread depth allows.
+   Level the beam, align the eye at mid travel and tighten both screws.
+   Mark the position and check for slip after loading. Re-tare after moves.
    Verify the entire flexing section and its wires stay clear under load.
 5. Deburr the drum port. Fish 2 mm UHMWPE from the groove through the
    bend to the small offset hole on the outer face. Tie and secure a

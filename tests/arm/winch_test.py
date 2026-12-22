@@ -51,9 +51,9 @@ class Winch(unittest.TestCase):
 
     def test_clamps_and_roots(self):
         mount = winch.mount()
-        for x in (-60, 36.5):
-            pad = box(x, 15, 9, 22, 30, 1)
-            self.assertTrue((pad - mount).is_empty())
+        self.assertEqual(mount.bounding_box()[0:4:3], (-120, 25))
+        pad = box(-60, 15, 9, 38, 30, 1)
+        self.assertTrue((pad - mount).is_empty())
         # At 1 mm above the floor R14 adds almost 9 mm of root width.
         self.assertTrue((box(-26.7, 18, 10, 8, 32, 1) - mount).is_empty())
         # Preserve the full pull wall except for the rear keeper and nut.
@@ -84,35 +84,34 @@ class Winch(unittest.TestCase):
         self.assertAlmostEqual(sin(angle), 1)
 
     def test_load_cell(self):
-        tower = winch.pillar(webs=False)
-        for length in (44, winch.EXAMPLE_LENGTH, 67):
-            end = winch.LOAD_Y - 5 + length
-            for y in (end - 5, end - 14.7):
-                bolt = (
-                    pin(0, 0, 0, 2, 20)
-                    .rotate((0, 90, 0))
-                    .translate((winch.WALL - 11, y, winch.LOAD_Z))
-                )
+        tower = winch.pillar()
+        self.assertAlmostEqual(winch.SLOT_HIGH - winch.SLOT_LOW, 15)
+        self.assertAlmostEqual(winch.SLOTS[-1], 35.8)
+        self.assertAlmostEqual(winch.SLOTS[-2], 26.1)
+        for z in (winch.SLOT_LOW, winch.LOAD_Z, winch.SLOT_HIGH):
+            for y in winch.SLOTS:
+                bolt = pin(0, 0, 0, 2, 20).rotate((0, 90, 0)).translate((-119, y, z))
                 self.assertTrue((tower ^ bolt).is_empty())
-                # A clear path beyond the end of the rail would also miss.
-                self.assertLessEqual(winch.SLOT_START, y)
-                self.assertLessEqual(y, winch.SLOT_END)
-                washer = (
-                    pin(0, 0, 0, 4, 1)
-                    .rotate((0, 90, 0))
-                    .translate((winch.WALL - 1, y, winch.LOAD_Z))
+                # Bearing area for the 8 mm OD spacer and washer on each face.
+                for x in (-118, -107):
+                    ring = pin(0, 0, 0, 4, 1).rotate((0, 90, 0)).translate((x, y, z))
+                    self.assertGreater((ring ^ tower).volume(), 14)
+            for y in winch.SLOTS[1:]:
+                end = y + 5
+                length = end - (winch.LOAD_Y - 5)
+                bar = box(
+                    winch.LOAD_X - 6.35, end - length / 2, z - 6.35, 12.7, length, 12.7
                 )
-                self.assertGreater((washer ^ tower).volume(), 12)
-            # The beam and gauge area clear the tower and gussets.
-            bar = box(
-                winch.LOAD_X - 6.35,
-                end - length / 2,
-                winch.LOAD_Z - 6.35,
-                12.7,
-                length,
-                12.7,
-            )
-            self.assertTrue((winch.mount() ^ bar).is_empty())
+                self.assertTrue((tower ^ bar).is_empty())
+
+    def test_slot_posts(self):
+        tower = winch.pillar()
+        for a, b in zip(winch.SLOTS[:-1], winch.SLOTS[1:], strict=True):
+            self.assertAlmostEqual(b - a, 9.7)
+            web = box(-112, (a + b) / 2, 50, 12, 5, 21)
+            self.assertTrue((web - tower).is_empty())
+
+    def test_spring_space(self):
         self.assertGreater(-winch.LOAD_X - 18, 50.8 + 20)
         spring = (
             pin(0, 0, 0, 7, 51)

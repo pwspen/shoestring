@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Double pendulum · Balance maps</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f5f7;color:#142c40;font:15px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1170px,95%);margin:25px auto 64px}
+nav,.bar,.scale{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+nav{font-size:14px} a{color:#18696d} nav span{margin-left:auto;color:#526676}
+h1{font-size:clamp(29px,4vw,45px);letter-spacing:-.05em;line-height:1.1;margin:26px 0 10px}
+h2{font-size:21px;margin:0;letter-spacing:-.03em}
+p{color:#456073;margin:6px 0 14px} label{font-size:13px;font-weight:650;flex:auto}
+select{display:block;width:100%;border:1px solid #b3c5cf;border-radius:7px;margin-top:5px;padding:10px;font:inherit;font-size:15px;color:inherit;background:white}
+article,section,details{padding:20px;background:white;border:1px solid #dae2e8;border-radius:15px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}
+.grid{display:grid;grid-template-columns:38px repeat(7,1fr);gap:4px;align-items:center;text-align:center;font-size:13px;color:#526676}
+button{cursor:pointer;border:0;border-radius:6px;height:42px;font:600 14px system-ui;font-variant-numeric:tabular-nums}
+button[aria-pressed=true]{outline:2px solid #12283a;outline-offset:1px;box-shadow:inset 0 0 0 2px white}
+button:focus-visible,button:hover{outline:3px solid #da731f;outline-offset:0}
+.scale{font-size:13px;color:#41576c;gap:9px;margin-top:14px}
+.ramp{width:140px;height:10px;border-radius:5px;background:linear-gradient(90deg,#f6e2cc,#f3c382,#98d0bf,#34988d,#085058)}
+.axis{text-align:center;font-size:13px;color:#526676;margin-top:7px}
+section{display:grid;grid-template-columns:190px 1fr;gap:18px;align-items:center}
+svg{width:100%;max-height:210px}
+table{border-collapse:collapse;width:100%;text-align:right;font-size:14px}
+td,th{padding:8px 3px;border-bottom:1px solid #e7edf1}
+td:first-child,th:first-child{text-align:left}
+tr.active{background:#e6f5f1}
+small{display:block;color:#526676;margin-top:10px}
+details{margin-top:14px}summary{cursor:pointer;font-weight:650}
+@media(max-width:850px){.pair,section{grid-template-columns:1fr}section{gap:5px}svg{height:155px}article,section,details{padding:12px}td,th{font-size:12px}button{font-size:12px;padding:0;height:36px}.grid{font-size:11px;gap:4px;grid-template-columns:30px repeat(7,1fr)}nav{gap:8px}.bar{gap:8px}}
+</style>
+<main>
+<nav><a href="/">All tools</a><a href="/motor">Motor control</a><span>Offline simulation · No USB</span></nav>
+<h1>Double pendulum balance</h1>
+<p id="intro">Loading balance maps…</p>
+<div class="bar">
+<label>Sensing &amp; estimation<select id="method"><option>Motor only · measured current</option><option selected>Motor only · blended current</option><option>Motor + hinge encoder</option></select></label>
+<label>Upper tip ballast<select id="mass"></select></label>
+<label>Test conditions<select id="condition"></select></label>
+</div>
+<div class="scale">0% <span class="ramp"></span> 100% <span>· Success per cell · Tap a cell to compare all methods</span></div>
+<div class="pair">
+<article><h2 id="survival"></h2><p id="limit"></p><div class="grid" id="held"></div><div class="axis">Motor to hinge (mm) →</div></article>
+<article><h2>Settled near upright</h2><p id="rule"></p><div class="grid" id="settled"></div><div class="axis">Motor to hinge (mm) →</div></article>
+</div>
+<section>
+<svg id="drawing" viewBox="0 0 200 210" role="img" aria-label="Pivot placement on two intact tubes"></svg>
+<div aria-live="polite">
+<h2 id="selection"></h2><p id="description"></p>
+<table><thead><tr><th>Feedback</th><th>Upright</th><th>Settled</th><th>Peak Iq</th><th>Upper error</th></tr></thead><tbody id="comparison"></tbody></table>
+<small id="note"></small><p id="check"></p>
+</div>
+</section>
+<details open><summary>Noise and model assumptions</summary><p id="noise"></p><p id="plant"></p><p id="scenario"></p>
+<p>Both links start at rest. A linear quadratic regulator balances a nonlinear plant. The Kalman filter starts with an unknown upper tilt. Blended current corrects a prediction from the motor command with measured Iq. The second encoder measures relative hinge angle and uses raw measured Iq.</p>
+<p>Assumes a calibrated upright reference, rigid gearing and parallel offset tube planes with unrestricted clearance. No backlash, static sticking, collision, thermal or structural checks. These are short simulated catches, not swing-up or hardware validation.</p>
+<a href="/pendulum.json" download>Download settings and results</a></details>
+</main>
+<script type="module" src="/pendulum.js"></script>
+</html>

@@ -11,6 +11,7 @@ The homepage links to every tool, even with no run connected.
   rendered by `bom.py`.
 - `/dashboard` opens the live controls. Runs print this direct link.
 - `/motor` runs [supervised motor tests](motor.md) through the server's USB port.
+- `/motor/pendulum` shows the offline [double pendulum study](../control/pendulum.md).
 - `/depth` shows the depth camera plugged into the service's machine, see
   [Depth camera](#depth-camera).
 

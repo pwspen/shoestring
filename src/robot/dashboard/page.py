@@ -116,6 +116,12 @@ TOOLS = {
         "angle",
         lambda: motor_page("motor.html"),
     ),
+    "/motor/pendulum": Tool(
+        "Double pendulum",
+        "Explore how pivot placement, sensor noise and ballast affect balance.",
+        "pendulum",
+        lambda: (HERE / "pendulum.html").read_bytes(),
+    ),
     "/motor/observer": Tool(
         "Observer Lab",
         "Compare state estimators on simulated or recorded 1 kHz motion.",
@@ -196,12 +202,17 @@ class Page:
                     "/depth.js",
                     "/motor.js",
                     "/motor-experiment.js",
+                    "/pendulum.js",
                     "/observer.js",
                     "/motor-settings.js",
                     "/motor-chart.js",
                     "/motor-history.js",
                 ):
                     self._send((HERE / url.path[1:]).read_bytes(), TYPES[".js"])
+                elif url.path == "/pendulum.json":
+                    self._send(
+                        (HERE / "pendulum.json").read_bytes(), "application/json"
+                    )
                 elif url.path == "/uPlot.min.css":
                     self._send((HERE / "uPlot.min.css").read_bytes(), "text/css")
                 elif url.path == "/uPlot.iife.min.js":

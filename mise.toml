@@ -133,6 +133,11 @@ description = "Simulate the split arm with the guided folding sweep"
 env.ROBOT_SPLIT = "1"
 run = "uv run --frozen main sim --robot arm --no-leader"
 
+[tasks.pendulum]
+description = "Rebuild the offline double pendulum balance maps"
+env.OPENBLAS_NUM_THREADS = "1"
+run = "uv run --frozen python -m robot.control.pendulum"
+
 [tasks.xdrive]
 description = "Pair the XDrive Mini or check its USB status on Linux"
 run = "python -m robot.xdrive"

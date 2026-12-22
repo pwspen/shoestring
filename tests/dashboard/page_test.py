@@ -72,6 +72,14 @@ class PageTest(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError):
             self.get("gravity")
 
+    def test_pendulum_maps_are_offline(self):
+        with patch.object(self.page.motor, "request") as usb:
+            self.assertIn(b'href="/motor/pendulum"', self.get(""))
+            self.assertIn(b"/pendulum.js", self.get("motor/pendulum"))
+            self.assertIn(b"/pendulum.json", self.get("pendulum.js"))
+            self.assertTrue(json.loads(self.get("pendulum.json"))["results"])
+            usb.assert_not_called()
+
     def test_serves_the_page_and_the_viewer(self) -> None:
         self.assertIn(b"dashboard.js", self.get("dashboard"))
         self.assertIn(b"parts.html", self.get("dashboard.js"))

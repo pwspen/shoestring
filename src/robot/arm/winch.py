@@ -13,7 +13,8 @@ from robot.arm.bench_cad import Part
 from robot.arm.bench_drive import box, groove_tool, pin
 
 # Feetech ST3215-C047 pp. 6–7. Servo stands shaft end up, facing -Y.
-CASE = (24.73, 35, 45.23)
+# Use the main case at the washer, excluding the rear protrusions.
+CASE = (24.73, 32, 45.23)
 FLOOR = 10
 AXIS = FLOOR + CASE[2] - 12.5
 HORN_FACE = -5  # illustrative assembled position
@@ -65,7 +66,7 @@ LOAD_Z = AXIS + RADIUS
 NEUTRAL = 2.125
 LOAD_Y = HORN_FACE - path(NEUTRAL)[1]
 FRONT = -4
-BACK = 35.8
+BACK = 34.8
 DEPTH = BACK - FRONT
 MID = (BACK + FRONT) / 2
 TOWER = 12
@@ -82,6 +83,8 @@ CEILING = 55.8
 KEEPER_X = -18.5
 KEEPER_Z = 22
 WASHER = 1.5
+SEAT_Y = CASE[1] - 0.5
+NUT_Y = 24.5
 HALF = CASE[0] / 2 + 0.35
 PULL_WALL = 10
 OTHER_WALL = 7
@@ -160,10 +163,12 @@ def keeper_pin(y, radius, length, quality=96):
 
 def keeper():
     """Screw, broad retaining washer and slide-in M4 hex nut."""
-    head = BACK + WASHER
+    head = CASE[1] + WASHER
     screw = keeper_pin(head - 12, 2, 12) + keeper_pin(head, 3.5, 4)
-    washer = keeper_pin(BACK, 9, WASHER) - keeper_pin(BACK - 1, 2.2, WASHER + 2)
-    nut = keeper_pin(28, 7 / np.sqrt(3), 3.2, quality=6) - keeper_pin(27, 2.1, 5)
+    washer = keeper_pin(CASE[1], 9, WASHER) - keeper_pin(CASE[1] - 1, 2.2, WASHER + 2)
+    nut = keeper_pin(NUT_Y, 7 / np.sqrt(3), 3.2, quality=6) - keeper_pin(
+        NUT_Y - 1, 2.1, 5
+    )
     return {"M4x12": screw, "retaining washer": washer, "captured nut": nut}
 
 
@@ -182,9 +187,11 @@ def mount():
         .rotate((-90, 0, 0))
         .translate((0, 0, AXIS))
     )
-    base -= keeper_pin(21, 2.25, 16)
+    # The washer reaches the case before it bottoms against the sleeve.
+    base -= keeper_pin(SEAT_Y, 10, BACK - SEAT_Y + 1)
+    base -= keeper_pin(19, 2.25, 17)
     # Nut slides in from the left, flats horizontal.
-    base -= box(KEEPER_X + 4.2 - 8, 29.4, KEEPER_Z - 3.65, 16, 3.6, 7.3)
+    base -= box(KEEPER_X + 4.2 - 8, NUT_Y + 1.4, KEEPER_Z - 3.65, 16, 3.6, 7.3)
     return base
 
 
@@ -202,7 +209,7 @@ def assembly(parts):
         scene.add_geometry(model, node_name=name)
 
     add("mount", parts["mount"].copy(), "#24857c")
-    add("servo envelope", mesh("servo", box(0, 17.9, FLOOR, *CASE)), "#34435b")
+    add("servo envelope", mesh("servo", box(0, CASE[1] / 2, FLOOR, *CASE)), "#34435b")
 
     for name, solid in keeper().items():
         add(name, mesh(name, solid), "#abb8c2")

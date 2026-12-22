@@ -3,7 +3,7 @@
 Run `mise run winch` for `build/winch/winch.zip`. Print one mount and one drum
 in mm, flat as supplied. Start with PETG, 0.2 mm layers, four walls and five
 solid layers on each face. Keep supports out of the groove, nut slot and
-rope port. The 137.715 × 39.8 mm foot fits an A1 mini without a brim. The GLB
+rope port. The 137.715 × 38.8 mm foot fits an A1 mini without a brim. The GLB
 shows a nominal servo, horn disc, 55 mm example beam, spacers, rear keeper and cord.
 It omits the horn and cell screws, knot, clamps, wiring and free-end fitting.
 
@@ -54,7 +54,10 @@ the full deflection range, including wires. No stiffness rating is implied.
    needed. Slide a plain M4 nut (7 mm across flats, 3.2 mm thick) into
    the left side slot with flats horizontal. From the rear, install one
    M4×12 socket screw with a Ø18 × 1.5 mm washer (Ø4.4 bore). Snug the
-   washer against the wall. It must overlap the case and prevent withdrawal
+   washer against the case. The recessed seat is 31.5 mm from the front
+   stop, allowing 0.5 mm of take-up for a nominal 32 mm case section.
+   Check that the washer contacts the case before the plastic, clears
+   the connector and stays square. Avoid deforming the case. Verify grip
    without pressing on the cable. Check retention before connecting power.
    To remove the servo, unplug it and remove the drum, horn and rear screw
    with its washer. Leave the nut in its slot.

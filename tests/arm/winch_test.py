@@ -31,8 +31,8 @@ class Winch(unittest.TestCase):
             pin(0, 0, 5, 18, 22).rotate((90, 0, 0)).translate((0, 0, winch.AXIS)),
         ]:
             self.assertTrue((mount ^ tool).is_empty())
-        self.assertEqual(mount.bounding_box()[1:5:3], (-4, 35.8))
-        case = box(0, 17.9, 10, *winch.CASE)
+        self.assertEqual(mount.bounding_box()[1:5:3], (-4, 34.8))
+        case = box(0, 16, 10, 24.73, 32, 45.23)
         parts = winch.keeper()
         for part in parts.values():
             self.assertLess(abs((part ^ mount).volume()), 1e-6)
@@ -42,12 +42,23 @@ class Winch(unittest.TestCase):
         moving = case.translate((0, 2, 0))
         self.assertGreater((parts["retaining washer"] ^ moving).volume(), 10)
         self.assertTrue((parts["captured nut"] ^ moving).is_empty())
-        nut_path = box(-25, 29.6, 18.5, 21, 3.2, 7)
+        nut_path = box(-25, 26.1, 18.5, 21, 3.2, 7)
         self.assertLess(abs((nut_path ^ mount).volume()), 1e-6)
-        self.assertTrue((winch.keeper_pin(25.3, 2, 50) ^ mount).is_empty())
+        self.assertTrue((winch.keeper_pin(21.5, 2, 50) ^ mount).is_empty())
         self.assertTrue((winch.keeper_pin(36, 3.5, 45) ^ mount).is_empty())
-        roof = box(0, 18, 55.8, 26, 26, 9.2)
+        roof = box(0, 17, 55.8, 26, 26, 9.2)
         self.assertLess(abs((roof - mount).volume()), 1e-6)
+
+    def test_washer_clamps_before_bottoming(self):
+        mount = winch.mount()
+        washer = winch.keeper()["retaining washer"]
+        self.assertAlmostEqual(washer.bounding_box()[1], 32)
+        self.assertTrue((washer.translate((0, -0.49, 0)) ^ mount).is_empty())
+        self.assertGreater((washer.translate((0, -0.51, 0)) ^ mount).volume(), 0.1)
+        # The 12 mm screw must engage the nut even at the outer envelope.
+        nut = winch.keeper()["captured nut"]
+        self.assertGreaterEqual(nut.bounding_box()[1], 35 + 1.5 - 12)
+        self.assertGreaterEqual(31.5 - nut.bounding_box()[4], 3.5)
 
     def test_integrated_front_face(self):
         mount = winch.mount()
@@ -61,7 +72,7 @@ class Winch(unittest.TestCase):
 
     def test_flush_rib_slopes_and_inside_rounds(self):
         mount = winch.mount()
-        for edge, direction in [(-4, 1), (35.8, -1)]:
+        for edge, direction in [(-4, 1), (34.8, -1)]:
             # Probe near both endpoints as well as the centre of the diagonal.
             for run in (0.25, 10.5, 20.75):
                 z = 45.73 - 35.73 * run / 21
@@ -84,9 +95,9 @@ class Winch(unittest.TestCase):
         self.assertTrue((box(-26.7, 18, 10, 8, 32, 1) - mount).is_empty())
         # Preserve the full pull wall except for the rear keeper and nut.
         wall = box(-17.7, 18, 11, 9.9, 32, 42)
-        relief = box(-18, 28, 18.3, 10, 14, 7.4)
+        relief = box(-18, 26.5, 18.3, 10, 15, 7.4) + winch.keeper_pin(31.5, 10.01, 5)
         self.assertTrue((wall - relief - mount).is_empty())
-        self.assertTrue((box(-13.5, 29.4, 18.5, 1.5, 3.6, 7) - mount).is_empty())
+        self.assertTrue((box(-13.5, 25.9, 18.5, 1.5, 3.6, 7) - mount).is_empty())
 
     def test_tangent_and_lands(self):
         drum = winch.drum()

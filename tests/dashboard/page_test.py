@@ -59,6 +59,16 @@ class PageTest(unittest.TestCase):
         except urllib.error.HTTPError as error:
             return error.code, json.loads(error.read())
 
+    def test_optional_finger_kit(self):
+        with patch("robot.dashboard.page.FINGER_KIT", self.viewer):
+            with self.assertRaises(urllib.error.HTTPError) as missing:
+                self.get("finger-v0.zip")
+            self.assertEqual(missing.exception.code, 404)
+            (self.viewer / "finger-v0.zip").write_bytes(b"kit")
+            (self.viewer / "section.svg").write_bytes(b"diagram")
+            self.assertEqual(self.get("finger-v0.zip"), b"kit")
+            self.assertEqual(self.get("finger-v0.svg"), b"diagram")
+
     def test_home_links_to_the_tools_without_a_run(self) -> None:
         home = self.get("")
         self.assertNotIn(b"dashboard.js", home)

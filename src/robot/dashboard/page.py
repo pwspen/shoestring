@@ -46,6 +46,7 @@ from robot.dashboard.live import Live
 from robot.depth import a010
 
 HERE = Path(__file__).parent
+FINGER_KIT = Path("build/finger-v0")
 SHELL = (
     b"<!doctype html><meta charset=utf-8><title>Follower dashboard</title>"
     b"<body><script type=module src=/dashboard.js></script>"
@@ -195,6 +196,20 @@ class Page:
                 url = urlsplit(self.path)
                 if url.path == "/":
                     self._send(home(), "text/html; charset=utf-8")
+                elif url.path in ("/finger-v0.zip", "/finger-v0.svg"):
+                    archive = url.path.endswith(".zip")
+                    artifact = FINGER_KIT / (
+                        "finger-v0.zip" if archive else "section.svg"
+                    )
+                    if artifact.is_file():
+                        self._send(
+                            artifact.read_bytes(),
+                            "application/zip" if archive else "image/svg+xml",
+                        )
+                    else:
+                        self.send_error(
+                            404, "Generate the print kit with mise run finger-v0"
+                        )
                 elif tool := TOOLS.get(url.path):
                     self._send(tool.render(), "text/html; charset=utf-8")
                 elif url.path in (

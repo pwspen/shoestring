@@ -14,6 +14,7 @@ the SO-100 follower that the code in `src/robot/` currently drives.
 - [split.md](split.md) covers the split elbow and external tendon prototype.
 - [cut-jig.md](cut-jig.md) covers printing and calibrating the sleeve length gauges.
 - [fingers.md](fingers.md) covers the jointed split-pad tool and force estimates.
+- [finger-v0.md](finger-v0.md) covers the hand-pulled PETG and TPU print kit.
 - [tripod.md](tripod.md) covers the 45° reference, shared shaft stack and sensed fingers.
 - [wide-wrist.md](wide-wrist.md) covers the default six-line wrist and its hardware checks.
 - [tool.md](tool.md) defines the moving plate, cable handoff and tool change.

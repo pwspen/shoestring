@@ -49,7 +49,7 @@ class RunLog:
         self.previous = sample.tick
         self.model = (
             None
-            if settings["mode"] in (4, 7)
+            if settings["mode"] in (4, 7, 8)
             else RodModel(
                 schema,
                 self.current["poll_hz"],
@@ -92,7 +92,7 @@ class RunLog:
         if sample.state == "fault":
             run["outcome"] = f"Fault · {sample.fault}"
         elif sample.state == "idle":
-            if run["settings"]["mode"] == 7:
+            if run["settings"]["mode"] in (7, 8):
                 run["outcome"] = (run["stop"] or {}).get("reason") or (
                     "Moved during setup" if sample.warnings & 8 else "Time limit"
                 )
@@ -230,7 +230,11 @@ class RunLog:
             result = []
             for raw, n in db.execute(query):
                 run = json.loads(raw)
-                if run["version"] != RUST_LOG_VERSION or run["settings"]["mode"] == 4:
+                if run["version"] != RUST_LOG_VERSION or run["settings"]["mode"] in (
+                    4,
+                    7,
+                    8,
+                ):
                     continue
                 key = run["id"]
                 if keys and key not in keys:
@@ -272,7 +276,7 @@ class RunLog:
                     if active and active["id"] == run["id"]:
                         run["outcome"] = "Recording"
                     if key is not None:
-                        if run["settings"]["mode"] == 4:
+                        if run["settings"]["mode"] in (4, 8):
                             trace = db.execute(
                                 "SELECT words FROM probes WHERE id=?", (key,)
                             ).fetchone()

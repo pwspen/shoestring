@@ -51,7 +51,7 @@ def solve(model):
     require(
         len(model.rows) >= limits["min_windows"], "Waiting for more moving samples."
     )
-    ticks, rows = zip(*model.rows)
+    ticks, rows = zip(*model.rows, strict=False)
     data = np.asarray(rows)
     x, y = data[:, :6], data[:, 6]
     angles = np.sort(data[:, 7] % math.tau)
@@ -233,7 +233,7 @@ class RodModel:
 
 def replay(run, schema):
     """Recompute a saved run using its own polling rate and current fit settings."""
-    if run["settings"]["mode"] == 4 or run["outcome"] != "Idle":
+    if run["settings"]["mode"] in (4, 7, 8) or run["outcome"] != "Idle":
         return None
     model = RodModel(
         schema, run["poll_hz"], run["gap_ticks"], run["run"], run["settings"]

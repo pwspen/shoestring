@@ -1,9 +1,12 @@
 import { historyPoint, motorChart, rodModel } from "./motor-chart.js";
 
+import { showPose } from "./pendulum-view.js";
+
 const el = (id) => document.getElementById(id);
 const units = ["mA", "rpm", "°"];
 
 function target({ mode, goal, profile, cycle, alternate }) {
+	if (mode === 8) return "Hanging sweep · dashed upper estimate";
 	if (mode === 7) return "Upright · dashed upper estimate";
 	if (mode === 6)
 		return (
@@ -139,7 +142,9 @@ function review() {
 	const nav = document.querySelector("nav");
 	const article = document.querySelector("article");
 	const seek = el("seek");
+	let poseSettings;
 	const plot = motorChart(el("chart"), display.floors, (s) => {
+		showPose(poseSettings, s, true);
 		el("sample").textContent = s
 			? `${s.state} · ${s.time.toFixed(3)} s · ${(s.speed / 1000).toFixed(3)} rpm · ${((s.bus * 3.3 * 19) / 4095).toFixed(2)} V · d ${s.q == null ? "—" : s.d} mA · q ${s.q ?? "—"} mA · warnings ${s.warnings} · server +${s.elapsed?.toFixed(3) ?? "—"} s`
 			: "No sample";
@@ -167,17 +172,30 @@ function review() {
 	let fitRequest;
 	function fitting(run) {
 		fitRequest?.abort();
+		const learn = run.settings.mode === 8;
+		el("fit-title").textContent = learn
+			? "Two-link model · hanging sweep"
+			: "Installed motor estimates";
+		el("fit-guide").parentElement.hidden = run.settings.mode === 7;
 		const probe = run.settings.mode === 4;
+		const single = probe || learn;
 		el("fit-output").replaceChildren();
 		el("fit-guide").textContent = probe
 			? "Uses the measured q response as a torque proxy. Trial PI gains require a new test. No automatic changes."
 			: "Select unloaded runs with the same installation, varied speeds, acceleration and braking in both directions. Estimates assume constant inertia and load. Kt excludes gearbox losses.";
-		el("include").hidden = el("clear").hidden = probe;
-		el("fit").textContent = probe ? "Fit current loop" : "Fit motion";
+		if (learn)
+			el("fit-guide").textContent =
+				"Two-link fit from measured current and encoder movement. ± shows sensitivity to omitting a 250 ms block. Iq error compares nominal → fitted. The end of the sweep checks prediction. No settings change.";
+		el("include").hidden = el("clear").hidden = single;
+		el("fit").textContent = learn
+			? "Fit links"
+			: probe
+				? "Fit current loop"
+				: "Fit motion";
 		const link = el("raw");
 		if (link.href) URL.revokeObjectURL(link.href);
-		link.hidden = !run.trace;
-		if (run.trace) {
+		link.hidden = !probe || !run.trace;
+		if (probe && run.trace) {
 			const lines = run.trace.map((x, i) =>
 				[
 					i * 50,
@@ -200,10 +218,10 @@ function review() {
 			el("include").textContent = selected.has(run.id)
 				? "Remove run"
 				: "Include run";
-			el("fit-status").textContent = probe
+			el("fit-status").textContent = single
 				? ""
 				: `${selected.size} of ${maxRuns} motion runs selected`;
-			el("fit").disabled = !probe && !selected.size;
+			el("fit").disabled = !single && !selected.size;
 			el("include").disabled =
 				!selected.has(run.id) && selected.size >= maxRuns;
 		}
@@ -224,7 +242,7 @@ function review() {
 			fitRequest = new AbortController();
 			const query = new URLSearchParams();
 			if (vertical) query.set("gravity", "1");
-			for (const id of probe || vertical ? [run.id] : selected)
+			for (const id of single || vertical ? [run.id] : selected)
 				query.append("id", id);
 			refresh();
 			el("fit-status").textContent = "Estimating…";
@@ -238,7 +256,9 @@ function review() {
 					? "Heavy end up · relative to this run only"
 					: probe
 						? "Current test · estimates only"
-						: `${selected.size} runs · estimates only`;
+						: learn
+							? "Hanging sweep · estimates only"
+							: `${selected.size} runs · estimates only`;
 				for (const [k, v] of Object.entries(result)) {
 					const box = document.createElement("div");
 					box.append(
@@ -257,16 +277,21 @@ function review() {
 		el("fit").onclick = () => analyze();
 		el("fit-gravity").hidden = run.settings.mode !== 1;
 		el("fit-gravity").onclick = () => analyze(true);
-		if (probe) analyze();
+		if (single) analyze();
 	}
 	function show(run) {
+		poseSettings = run.settings;
+		showPose(poseSettings, null, true);
 		el("rod-model").hidden = !run.rod;
 		rodModel(run.rod);
 		fitting(run);
 		article.hidden = false;
 		el("title").textContent = goal(run.settings);
 		el("outcome").textContent = run.outcome;
-		el("outcome").classList.toggle("issue", run.outcome !== "Idle");
+		el("outcome").classList.toggle(
+			"issue",
+			!["Idle", "Time limit"].includes(run.outcome),
+		);
 		el("counts").textContent =
 			`Rust · ${run.poll_hz} Hz · Run ${run.run} · ${run.samples.length.toLocaleString()} reports`;
 		el("stop-info").textContent = run.stop
@@ -319,7 +344,10 @@ function review() {
 		el("review").hidden = !rows.length;
 		if (rows.length) {
 			seek.max = rows.length - 1;
-			seek.value = seek.max;
+			const driveEnd = rows.findLastIndex(
+				(s) => s.state === "drive" && s.upper_mdeg != null,
+			);
+			seek.value = driveEnd >= 0 ? driveEnd : seek.max;
 			seek.disabled = rows.length === 1;
 			seek.oninput();
 		}
@@ -365,7 +393,8 @@ function review() {
 				item.children[1].textContent = goal(run.settings);
 				item.lastChild.textContent =
 					run.outcome + (run.gaps ? " · Partial" : "");
-				if (run.outcome !== "Idle") item.lastChild.className = "issue";
+				if (!["Idle", "Time limit"].includes(run.outcome))
+					item.lastChild.className = "issue";
 				item.onclick = () => load(item);
 				nav.append(item);
 			}

@@ -117,12 +117,13 @@ fn parse_line(bytes: &[u8]) -> Option<Command> {
             if op == "TEST" {
                 let mut cfg = Settings::check().ok()?;
                 if let Some(extra) = fields.next() {
-                    if extra != "7" {
+                    if !matches!(extra, "7" | "8") {
                         return None;
                     }
                     cfg.motion.goal = Goal::Balance {
                         zero: 0,
                         rehearsal: true,
+                        learning: extra == "8",
                         travel: TAU / 12.,
                     };
                     cfg.motion.gain = 0.;
@@ -134,7 +135,7 @@ fn parse_line(bytes: &[u8]) -> Option<Command> {
                     *slot = fields.next()?.parse().ok()?;
                 }
                 let mut cycle = [0; 3];
-                if values[0] == 7 {
+                if matches!(values[0], 7 | 8) {
                     cycle[0] = fields.next()?.parse().ok()?;
                     if stamp(fields.next()?)? != crate::balance_coefficients::DESIGN {
                         return None;
@@ -193,6 +194,24 @@ fn settings(v: [i32; 17], cycle: [i32; 3]) -> Result<Settings, Fault> {
     let rpm = |n: i32| n as f32 / 60000. * TAU;
     let angle = |n: i32| n as f32 / 360000. * TAU;
     let goal = match mode {
+        8 if goal == 0
+            && peak == 200
+            && sustained == 100
+            && speed == 10000
+            && ms == 4000
+            && travel == 9000
+            && kp <= 1000
+            && ki <= 2000
+            && q <= 1000
+            && d <= 1000 =>
+        {
+            Goal::Balance {
+                zero: cycle[0],
+                learning: true,
+                rehearsal: false,
+                travel: angle(travel),
+            }
+        }
         7 if goal == 0
             && peak <= 1000
             && sustained <= 500
@@ -207,6 +226,7 @@ fn settings(v: [i32; 17], cycle: [i32; 3]) -> Result<Settings, Fault> {
             Goal::Balance {
                 zero: cycle[0],
                 rehearsal: false,
+                learning: false,
                 travel: angle(travel),
             }
         }

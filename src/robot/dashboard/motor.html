@@ -392,11 +392,12 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <small id="lab-limits"></small></label>
 <small id="gravity-info" role="status" hidden></small>
 <div id="balance" hidden>
-<strong>Near upright · motor encoder only</strong>
+<strong id="balance-heading">Near upright · motor encoder only</strong>
 <small id="balance-geometry"></small>
 <small id="balance-limits"></small>
 <small>Experimental. The upper link can fall undetected. A restrained shaft can cause a false estimate and a rapid rise in torque. All simulated combined stress trials fell. The printed kit has no dynamic rating. Keep drive off until the mount and independent catches for both links have been verified.</small>
-<small>Rehearse with gates off. For a commissioned rig, use a hands-free fixture to set both links upright at rest. Clear the sweep. Feedback starts at Drive after calibration.</small>
+<small id="learning-guide" hidden></small>
+<small id="balance-guide">Rehearse with gates off. For a commissioned rig, use a hands-free fixture to set both links upright at rest. Clear the sweep. Feedback starts at Drive after calibration.</small>
 <button id="mark-zero">Set upright zero</button>
 <small id="balance-status" role="status"></small>
 <small>Solid line shows measured lower angle. Dashed line shows estimated upper angle. <a href="/motor/pendulum">Balance study</a></small>

@@ -95,3 +95,28 @@ double noise, 50% longer lag and 10% less torque per amp. The
 simulation omits the actual current PI, voltage rails, thermal trips,
 support release and mechanical stops. These figures cannot establish
 hardware safety or predict real capture probability.
+
+## Hanging dynamics
+
+[Learn links](../dashboard/motor.md#learn-links) uses a small-angle model
+about the downward equilibrium. Let x and y denote absolute lower and
+upper angles. The mass matrix has diagonal a, d and off-diagonal b.
+Gravity stiffnesses g and h are positive. With relative hinge damping c,
+
+    b x″ + d y″ + h y + c (y′ − x′) = 0
+    a x″ + b y″ + g x + c (x′ − y′) + drag(x′) + bias = Kt Iq
+
+The firmware propagates z = y + (b/d)x with c = 0, starting from rest.
+This avoids differentiating encoder counts twice. The offline fit varies
+c, a, motor drag amplitude and bias, keeping the remaining terms fixed.
+It decodes actual Iq and encoder increments from the motion trace. Gaussian
+smoothing uses σ = 16 ms. Fit every tenth sample with 80 ms margins
+around the split and trace ends. The final second by default tests current
+prediction conditional on measured motion. The passive response carries
+over from the start of the run.
+
+Friction at breakaway, a nonvertical start and errors in the torque
+constant can bias all three reported parameters. Viscous damping here has
+different units from the friction torque in the upright stress study.
+Configure the sweep and fit split in the learning section of pendulum.toml.
+Regenerate the coefficients and study snapshot after changing it.

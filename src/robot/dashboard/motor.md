@@ -62,6 +62,52 @@ angle. Both are absolute from upright. Recent runs and CSV retain these
 angles, Iq, request, settings and stop outcome at dashboard sample rate.
 The upper estimate freezes when feedback stops. No single-rod fit applies.
 
+### State view
+
+Motor Control draws the two links at the reported angles and configured
+lengths. The solid link follows the encoder and the dashed link follows
+the upper estimate. The gray reference shows the zero pose whenever there
+is no active drive sample. Angles are absolute from the mode's vertical,
+positive clockwise in this drawing. Hinge bend is upper minus lower.
+Horizontal tip offset is positive to the right. Lower speed comes from
+the firmware. Upper speed differences consecutive estimates within a
+run and can be noisy. Gaps break the calculation.
+
+The live diagram stays current when the chart is frozen. To inspect a
+past pose, open **Recent runs** and move the chart cursor or time slider.
+Saved pendulum runs open at the last drive sample. Neither the diagram nor
+the estimator can confirm that the upper link is clear of an obstacle.
+
+### Learn links
+
+This separate four-second identification stage assumes both links hang
+freely **downward**. The mechanical checks and isolated commissioning
+above still apply. Verify room below the motor for the entire assembly.
+Do not use this mode on a fixture that prevents free hanging or allows
+the tip to hit the bench. Confirm the starting pose independently.
+
+Select **Learn links** and **Rehearse**. After commissioning, with both
+links settled and gates off, choose **Set hanging zero**. Clear both arcs.
+**Hold to learn** starts calibration and a single 0.45 to 2.8 Hz current
+sweep with centering and damping. Release stops the drive. Limits are
+200 mA peak, 100 mA sustained, 1 V per axis, 10 rpm and 9° motor travel.
+The upper estimate trips at 30° and can miss a fall. The two pendulum
+modes require separate checks and zeros. Neither starts the other.
+
+Wait for the 1 kHz trace download and open **Recent runs**. The fit uses
+4,000 measured current and displacement windows. It rejects incomplete,
+limited or insufficiently varied motion. It fits effective lower inertia,
+motor drag, viscous hinge damping and a constant bias under the configured
+geometry and torque constant. An inferred passive trajectory comes from
+the measured lower motion at each trial damping. No upper measurements
+enter the fit. See [hanging dynamics](../control/pendulum.md#hanging-dynamics).
+
+The displayed ± is sensitivity to leaving out each 250 ms block in the
+linearized fit. Unresolved values may be at a bound or sensitive to the
+part of the sweep used. The Iq error compares the configured model with
+the fit on the reserved end of the sweep. Better agreement on one sweep
+does not validate upright control. The fit never writes tuning or gains.
+
 ## Observer Lab
 
 Open **Observer Lab** at `/motor/observer` for a read-only comparison.

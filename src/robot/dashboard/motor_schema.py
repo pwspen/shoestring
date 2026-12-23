@@ -82,6 +82,7 @@ def compile_schema(source):
         "gravity": 1,
         "oscillate": 6,
         "balance": 7,
+        "learn": 8,
     }
     require(modes.keys() == wires.keys(), "Invalid dashboard modes")
     for key, field in fields.items():
@@ -168,6 +169,8 @@ def compile_schema(source):
     for name, key, edge, limit in (
         ("probe", "cp", "maximum", 1),
         ("probe", "ci", "maximum", 2000),
+        ("learn", "cp", "maximum", 1),
+        ("learn", "ci", "maximum", 2000),
         ("balance", "cp", "maximum", 1),
         ("balance", "ci", "maximum", 2000),
         ("position", "response", "minimum", 186),
@@ -231,6 +234,23 @@ def compile_schema(source):
         fixed=fixed,
         design=zlib.crc32(raw),
         assembly=a | {"joint_g": cfg["tube"]["joint_g"]},
+    )
+    modes["learn"].update(
+        fixed={
+            "ma": 200,
+            "sustain": 100,
+            "ms": 4000,
+            "mrpm": 10000,
+            "mv": 1000,
+            "md": 1000,
+            "travel": 9000,
+        },
+        assembly={
+            key: modes["balance"]["assembly"][key]
+            for key in ("lower_mm", "upper_mm", "lower_overhang_mm", "joint_g")
+        }
+        | cfg["learning"],
+        design=modes["balance"]["design"],
     )
     source["defaults"] = defaults
     validate_preferences(defaults, source)

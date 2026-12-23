@@ -276,4 +276,12 @@ def analyze(log, keys, *, vertical=False):
             "Voltage saturated. Discard this test.",
         )
         return electrical(run["trace"], schema)
+    if len(runs) == 1 and runs[0]["settings"]["mode"] == 8:
+        from robot.dashboard.pendulum_fit import identify
+
+        return identify(runs[0])
+    require(
+        all(run["settings"]["mode"] not in (7, 8) for run in runs),
+        "Use one Learn links trace for a two-link fit.",
+    )
     return mechanical(runs, schema)

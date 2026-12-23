@@ -95,6 +95,13 @@ target = "sweep"
 defaults = { mrpm=15 }
 minimum = { response=186 }
 
+[modes.learn]
+label = "Learn links"
+wire = 8
+groups = ["motor"]
+fields = []
+maximum = { cp=1, ci=2000 }
+
 [modes.balance]
 label = "Double pendulum"
 wire = 7

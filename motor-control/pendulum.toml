@@ -111,3 +111,13 @@ current_limit_a = 1
 sustained_ma = 500
 axis_mv = 3000
 slew_a_ms = 0.1
+
+# Downward system identification. Four seconds from a stationary hanging zero.
+[learning]
+start_hz = 0.45
+end_hz = 2.8
+amplitude_a = 0.16
+centering_a_rad = 1.6
+damping_a_rad_s = 0.19
+min_span_deg = 2
+holdout_ms = 1000

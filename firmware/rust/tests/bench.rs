@@ -1071,9 +1071,18 @@ fn balance_run(zero: i32) -> String {
 }
 
 fn rehearsed() -> Bench {
+    pendulum_check(7)
+}
+fn pendulum_check(mode: u8) -> Bench {
     let mut b = Bench::default();
     wait(&mut b);
-    tick(&mut b, SAMPLE, Some(parse(b"TEST RUST1 20000 7")), 0.).unwrap();
+    tick(
+        &mut b,
+        SAMPLE,
+        Some(parse(format!("TEST RUST1 20000 {mode}").as_bytes())),
+        0.,
+    )
+    .unwrap();
     let mut control = None;
     let mut q = 0.;
     let mut windows = 0;
@@ -1151,4 +1160,57 @@ fn balance_one_shot_release_watchdog_and_measured_travel() {
     calibrate(&mut b);
     b.report.position = 10923;
     assert_eq!(tick(&mut b, SAMPLE, None, 0.), Err(Fault::Capture));
+}
+
+#[test]
+fn hanging_sweep_has_a_separate_gate_check_and_fixed_limits() {
+    let packet = format!(
+        "RUN RUST1 50001 8 0 200 10000 1000 4000 550 1150 1000 160 180 9000 5968 500 10 0 100 0 {}",
+        xdrive_control::balance_coefficients::DESIGN
+    );
+    for invalid in [
+        packet.replace("4000 ", "4001 "),
+        packet.replace("9000 ", "9100 "),
+        packet.replace("200 ", "201 "),
+    ] {
+        assert!(matches!(parse(invalid.as_bytes()), Command::Invalid));
+    }
+    let mut wrong = rehearsed();
+    assert_eq!(
+        tick(&mut wrong, SAMPLE, Some(parse(packet.as_bytes())), 0.),
+        Err(Fault::Unchecked)
+    );
+    let mut b = pendulum_check(8);
+    assert!(b.report.learning);
+    tick(&mut b, SAMPLE, Some(parse(packet.as_bytes())), 0.).unwrap();
+    calibrate(&mut b);
+    let mut q = 0.;
+    let mut controller = None;
+    let mut peak = 0_f32;
+    let mut windows = 0;
+    for _ in 0..80000 {
+        let tick = b.report.tick + 1;
+        let cmd = tick
+            .is_multiple_of(800)
+            .then_some(Command::Keep(tick, b.report.run));
+        if let Some(update) = b.step(tick, SAMPLE, cmd, q).unwrap()
+            && let Some((w, cfg)) = update.window
+        {
+            if let Some(c) = cfg {
+                controller = Some(Motion::new(Motor::BENCH, c).unwrap());
+            }
+            let next = controller.as_mut().unwrap().step(w).unwrap();
+            assert!((next - q).abs() <= 0.004001);
+            peak = peak.max(next.abs());
+            q = next;
+            windows += 1;
+        }
+    }
+    assert_eq!(windows, 4000);
+    assert!((0.12..=0.2).contains(&peak));
+    for _ in 0..50 {
+        tick(&mut b, SAMPLE, None, q).unwrap();
+    }
+    assert_eq!(b.report.phase, Phase::Idle);
+    assert!(!b.report.checked);
 }

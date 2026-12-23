@@ -20,6 +20,7 @@ pub enum Goal {
         zero: i32,
         travel: f32,
         rehearsal: bool,
+        learning: bool,
     },
 }
 
@@ -119,6 +120,7 @@ pub struct Motion {
     cfg: Config,
     radians: f32,
     balance: Option<crate::balance::Balance>,
+    learning: Option<crate::learning::Sweep>,
     wc: f32,
     correction: [f32; 3],
     offset: f32,
@@ -192,9 +194,24 @@ impl Motion {
             h * h * h / (DT * DT),
         ];
         Ok(Self {
+            learning: match cfg.goal {
+                Goal::Balance {
+                    zero,
+                    learning: true,
+                    rehearsal,
+                    ..
+                } => Some(crate::learning::Sweep::new(
+                    zero as f32 * RAD_PER_COUNT / 8.,
+                    rehearsal,
+                )),
+                _ => None,
+            },
             balance: match cfg.goal {
                 Goal::Balance {
-                    zero, rehearsal, ..
+                    zero,
+                    rehearsal,
+                    learning: false,
+                    ..
                 } => Some(crate::balance::Balance::new(
                     zero as f32 * RAD_PER_COUNT / 8.,
                     rehearsal,
@@ -297,6 +314,11 @@ impl Motion {
         let effort = match c.goal {
             Goal::Balance { travel, .. } => {
                 self.position = self.position.checked_add(counts).ok_or(Fault::Travel)?;
+                if let Some(sweep) = &mut self.learning {
+                    let demand =
+                        sweep.step(self.position as f32 * self.radians, self.velocity, travel)?;
+                    return Ok((demand, Self::SLEW));
+                }
                 let demand = self.balance.as_mut().ok_or(Fault::Config)?.step(
                     self.position as f32 * self.radians,
                     mean_q,
@@ -395,7 +417,10 @@ impl Motion {
         self.flags
     }
     pub fn upper(&self) -> Option<f32> {
-        self.balance.as_ref().map(crate::balance::Balance::upper)
+        self.learning
+            .as_ref()
+            .map(|s| s.upper)
+            .or_else(|| self.balance.as_ref().map(crate::balance::Balance::upper))
     }
     pub fn step(&mut self, input: Feedback) -> Result<f32, Fault> {
         self.step_with(input, None)

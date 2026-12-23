@@ -87,7 +87,7 @@ impl Snapshot {
             field(reply, s.teach)?;
         }
         if s.balance && (real || (s.checked && s.phase == Phase::Idle)) {
-            reply.write_str(" BAL ")?;
+            reply.write_str(if s.learning { " LEARN " } else { " BAL " })?;
             decimal(reply, crate::balance_coefficients::DESIGN)?;
             field(reply, self.upper)?;
         }

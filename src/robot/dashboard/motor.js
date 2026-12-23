@@ -7,6 +7,7 @@ import {
 } from "./motor-chart.js";
 import { experiment } from "./motor-experiment.js";
 import { cyclePreview, Profiles, sharedSettings } from "./motor-settings.js";
+import { showPose } from "./pendulum-view.js";
 
 const el = (id) => document.getElementById(id);
 // Some mobile browsers shrink only the visual viewport for the keyboard.
@@ -116,23 +117,46 @@ function gravityInfo() {
 	}
 	if (info.textContent !== text) info.textContent = text;
 }
-const balancing = () => profiles.data.mode === "balance";
+const learning = () => profiles.data.mode === "learn";
+const balancing = () => profiles.data.mode === "balance" || learning();
 function balanceIssue() {
 	if (!balancing())
 		return last?.balance_design != null ? "Run Check for this mode." : "";
-	if (last?.balance_design !== profiles.spec.design)
+	if (
+		last?.balance_design !== profiles.spec.design ||
+		!!last.learning !== learning()
+	)
 		return "Rehearse on matching firmware with the shaft still.";
 	if (marks.zero == null || last.teach == null)
-		return "Set upright zero with gates off.";
+		return learning()
+			? "Set hanging zero with gates off."
+			: "Set upright zero with gates off.";
 	if (Math.abs(last.teach - marks.zero) > 36)
-		return "Return to upright within 0.1°.";
+		return "Return to zero within 0.1°.";
 	return "";
 }
 function balancePanel(idle) {
 	const panel = el("balance");
-	panel.hidden = !balancing();
+	const active = balancing();
+	showPose(
+		active ? { mode: profiles.spec.wire, ...profiles.spec.assembly } : null,
+		last?.state === "drive" ? historyRows.at(-1) : null,
+	);
+	el("rod-model").hidden = active;
+	panel.hidden = !active;
 	if (panel.hidden) return;
 	const { assembly: a, fixed: v } = profiles.spec;
+	el("balance-heading").textContent = learning()
+		? "Learn links · hanging down"
+		: "Near upright · motor encoder only";
+	el("mark-zero").textContent = learning()
+		? "Set hanging zero"
+		: "Set upright zero";
+	el("balance-guide").hidden = learning();
+	el("learning-guide").hidden = !learning();
+	if (learning())
+		el("learning-guide").textContent =
+			`After gate-off rehearsal, let both links hang still. Set zero and clear both arcs. Hold to sweep from ${a.start_hz} to ${a.end_hz} Hz. After trace download, open Recent runs for the two-link fit. No automatic gain changes.`;
 	el("balance-geometry").textContent =
 		`Base to hinge ${a.lower_mm} mm · hinge to tip ${a.upper_mm} mm · hinge ${a.joint_g} g assumed · no ballast`;
 	el("balance-limits").textContent =
@@ -142,10 +166,11 @@ function balancePanel(idle) {
 		last.ready &&
 		last.gate_off &&
 		last.teach != null &&
-		last.balance_design === profiles.spec.design
+		last.balance_design === profiles.spec.design &&
+		!!last.learning === learning()
 	);
 	el("balance-status").textContent =
-		last?.upper_mdeg != null
+		last?.state === "drive" && last?.upper_mdeg != null
 			? `Lower ${(last.position / 1000).toFixed(2)}° · upper estimate ${(last.upper_mdeg / 1000).toFixed(2)}°`
 			: last?.state === "test"
 				? "Rehearsing with gates off…"
@@ -206,7 +231,9 @@ function update() {
 		: profiles.sweeping
 			? "Hold to sweep"
 			: balancing()
-				? "Hold to balance"
+				? learning()
+					? "Hold to learn"
+					: "Hold to balance"
 				: "Hold to run";
 	el("stop").disabled = !token || state === "fault";
 	const physical = state === "drive" || state === "stopping";
@@ -948,7 +975,7 @@ function begin(action, more) {
 }
 el("test").onclick = () => {
 	upright = null;
-	begin("test", { balance: balancing() });
+	begin("test", { balance: balancing(), learn: learning() });
 };
 function run(source) {
 	if (heldBy !== null || hold.disabled || document.hidden || motionIssue())

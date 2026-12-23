@@ -36,6 +36,19 @@ travel on the carrier and both state estimates in TIM2. CAPTURE and
 ESTIMATE latch shutdown like the other faults. The release path uses
 the ordinary current decay. See [supervision](../../src/robot/dashboard/motor.md#double-pendulum).
 
+## Hanging sweep
+
+`TEST RUST1 tick 8` runs the gate-off PWM workload with a synthetic 0.01 rad
+base sine at 1 Hz. The matching mode 8 RUN has the same zero and design
+fields as mode 7. Only mode 8 accepts this check. Its telemetry tag is
+`LEARN`. The sweep phase in turns is f₀t + (f₁−f₀)t²/8 with t in seconds.
+Fade in and out over 250 ms and subtract a spring and damper term using
+the measured base position and filtered speed. The ordinary 4 A/s slew,
+current and thermal protections, hold deadlines and release still apply.
+Only the travel trip uses the inferred upper state. The [learning
+procedure](../../src/robot/dashboard/motor.md#learn-links) requires the
+free hanging pose. Do not infer physical clearance from a passed check.
+
 ## Commissioning
 
 This image can energize the bridge. It is specific to the paired Mini V1.0,

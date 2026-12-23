@@ -1,3 +1,27 @@
+<div id="link-state" hidden>
+<svg viewBox="0 0 240 220" role="img" aria-label="Two-link pose from the motor encoder and estimated upper angle">
+<defs><pattern id="pose-dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r="1" fill="#cfdae3"/></pattern></defs>
+<rect width="240" height="220" fill="url(#pose-dots)"/>
+<path d="M120 4V216" stroke="#7a92a3" stroke-dasharray="4 4"/>
+<g stroke-linecap="round" stroke-width="10" fill="none">
+<path id="link-leg" stroke="#096e63"/><path id="link-arm" stroke="#bc571a" stroke-dasharray="7 13"/>
+</g>
+<circle id="link-base" cx="120" r="10" stroke="#17394e" stroke-width="6" fill="white"/>
+<circle id="link-hinge" r="7" stroke="#17394e" stroke-width="3" fill="white"/>
+<circle id="link-tip" r="5" stroke="#bc571a" stroke-width="3" fill="white"/>
+</svg>
+<div><h3>Double pendulum</h3><small id="link-origin"></small>
+<dl>
+<div><dt>Lower · encoder</dt><dd id="link-lower"></dd></div>
+<div><dt>Upper · estimate</dt><dd id="link-upper"></dd></div>
+<div><dt>Lower speed</dt><dd id="link-v"></dd></div>
+<div><dt>Upper speed</dt><dd id="link-w"></dd></div>
+<div><dt>Hinge bend</dt><dd id="link-bend"></dd></div>
+<div><dt>Tip offset · X</dt><dd id="link-tip-x"></dd></div>
+</dl>
+<small id="link-note"></small>
+</div>
+</div>
 <div id="identification" hidden>
 <div class="row"><h3>Live estimates</h3><small>Read only · fixed LADRC gain</small></div>
 <label>Output torque per amp · N·m/A <input id="output-kt" type="number" min="0" step="any" placeholder="Optional"></label>

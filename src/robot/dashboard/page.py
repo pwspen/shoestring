@@ -228,6 +228,7 @@ class Page:
                     "/force.js",
                     "/motor-experiment.js",
                     "/pendulum.js",
+                    "/pendulum-view.js",
                     "/observer.js",
                     "/motor-settings.js",
                     "/motor-chart.js",

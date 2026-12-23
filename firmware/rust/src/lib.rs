@@ -12,6 +12,7 @@ pub mod driver;
 pub mod encoder;
 pub mod experiment;
 pub use encoder::encoder;
+pub mod learning;
 pub mod model;
 pub mod motion;
 pub mod oscillation;

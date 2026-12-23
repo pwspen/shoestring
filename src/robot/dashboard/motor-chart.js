@@ -79,6 +79,13 @@ export function historyPoint(
 	if (!previous || previous.run !== p.run || p.state === "fault") return p;
 	const dt = ((p.tick - previous.tick) >>> 0) / 20000;
 	if (!dt || gap(p, previous)) return p;
+	if (
+		p.state === "drive" &&
+		previous.state === "drive" &&
+		p.upper_mdeg != null &&
+		previous.upper_mdeg != null
+	)
+		p.upperRate = (p.upper_mdeg - previous.upper_mdeg) / (1000 * dt);
 	p.accel = ((p.speed - previous.speed) * degreesPerSecond) / dt;
 	if (p.state === "drive" && previous.state === "drive" && command?.mode === 1)
 		p.accelError =

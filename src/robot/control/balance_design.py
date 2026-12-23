@@ -48,7 +48,23 @@ def source(raw):
     m, o = cfg["motor"], cfg["observer"]
     _, measurement, process, prior = p.covariances(cfg, u[None], j[None], False)
     q, r = process[0], measurement[0, 0]
+    learn = cfg["learning"]
+    if not (
+        0.1 <= learn["start_hz"] < learn["end_hz"] <= 4
+        and 0 < learn["amplitude_a"] <= 0.18
+        and 0 < learn["centering_a_rad"] <= 3
+        and 0 < learn["damping_a_rad_s"] <= 0.4
+    ):
+        raise ValueError("Invalid hanging sweep")
+    _, cross, inertia, _, gravity = params
     values = {
+        "COUPLING": cross / inertia,
+        "FREQUENCY_SQ": gravity / inertia,
+        "START_HZ": learn["start_hz"],
+        "END_HZ": learn["end_hz"],
+        "AMPLITUDE": learn["amplitude_a"],
+        "CENTERING": learn["centering_a_rad"],
+        "DAMPING": learn["damping_a_rad_s"],
         "K": k,
         "F": f,
         "U": u,

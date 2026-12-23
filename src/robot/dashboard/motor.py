@@ -47,7 +47,7 @@ def wire_settings(values, *, indexed=False, oscillate=False, balance=False):
     """Enforce the immutable firmware envelope, including derived commands."""
     bounds = INDEX_BOUNDS if indexed else BOUNDS
     if balance:
-        bounds = BOUNDS | {"mode": (7, 7)}
+        bounds = BOUNDS | {"mode": (7, 8)}
     if oscillate:
         bounds = BOUNDS | {"mode": (6, 6)}
     validate_fields(values, bounds)
@@ -68,7 +68,7 @@ def wire_settings(values, *, indexed=False, oscillate=False, balance=False):
             "Probe limits exceeded",
         )
     travel = values["travel"] - 1
-    limit = (values["ma"], values["mrpm"], travel, 0, 0, travel, travel, 0)[
+    limit = (values["ma"], values["mrpm"], travel, 0, 0, travel, travel, 0, 0)[
         values["mode"]
     ]
     require(abs(values["goal"]) <= limit, "Target exceeds the selected limit")
@@ -84,7 +84,8 @@ def settings(values, schema=None):
 
 
 def balance(schema, values, mark, sample):
-    spec = schema["modes"]["balance"]
+    name = "learn" if sample.learning else "balance"
+    spec = schema["modes"][name]
     require(
         isinstance(mark, dict)
         and type(mark.get("zero")) is int
@@ -95,10 +96,10 @@ def balance(schema, values, mark, sample):
         and sample.gate_off
         and sample.balance_design == spec["design"]
         and abs(mark["zero"] - sample.teach) <= 36,
-        "Rehearse and set upright on matching firmware",
+        "Rehearse and set the reference for this mode on matching firmware",
     )
     packet = wire_settings(values, balance=True)
-    motor_schema.check_run(schema, values, "balance")
+    motor_schema.check_run(schema, values, name)
     require(
         all(values[k] == v for k, v in spec["fixed"].items())
         and values["cp"] <= 1000
@@ -607,6 +608,8 @@ class Motor:
         self.notice = ""
         if action == "test":
             self.sweep = None
+            if data.get("learn") is True:
+                return f"TEST RUST1 {s.tick} 8"
             return f"TEST RUST1 {s.tick}" + (
                 " 7" if data.get("balance") is True else ""
             )

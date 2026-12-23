@@ -22,7 +22,7 @@ class Link:
     def feed(self, raw, pos="981", status="0", count=10):
         for _ in range(count):
             self.time += 92000
-            self.lines.append(f"S {self.time} {raw} 1 {pos} {status}\n".encode())
+            self.lines.append(f"S {self.time} {raw} 1 {pos} {status} -135 0\n".encode())
 
     @property
     def in_waiting(self):
@@ -63,37 +63,63 @@ class ForceTest(unittest.TestCase):
     def test_only_current_owner_can_jog(self):
         for data in (
             {"action": "connect"},
-            {"action": "poll", "step": 3},
+            {"action": "poll", "speed": 30},
             {
                 "action": "poll",
                 "token": self.session["token"],
                 "sequence": 0,
-                "step": 3,
+                "speed": 30,
             },
         ):
             with self.assertRaises(ValueError):
                 self.bench.request(data)
-        self.assertTrue(self.send(step=1)["message"])
+        self.assertTrue(self.send(speed=10)["message"])
         self.link.feed(123)
-        self.assertEqual(len(self.send(step=-4)["rows"]), 10)
+        self.assertEqual(len(self.send(speed=-40)["rows"]), 10)
         self.send()
         self.send("off")
-        self.assertEqual(self.link.sent, [b"watch 1\n", b"jog 1 -4\n", b"off 1\n"])
+        self.assertEqual(
+            self.link.sent,
+            [b"watch 1\n", b"bench 1\n", b"drive 1 -40\n", b"hold 1\n", b"off 1\n"],
+        )
         self.send("disconnect")
         self.assertTrue(self.link.closed)
 
     def test_limits_and_missing_feedback(self):
         self.link.feed(30, "-", "-")
-        self.assertTrue(self.send(step=2)["message"])
+        self.assertTrue(self.send(speed=20)["message"])
         self.link.feed(30, status="2")
-        self.assertTrue(self.send(step=2)["message"])
+        self.assertTrue(self.send(speed=20)["message"])
         self.link.feed(30)
         self.bench.last -= 1
-        self.assertTrue(self.send(step=2)["message"])
+        self.assertTrue(self.send(speed=20)["message"])
         with self.assertRaises(ValueError):
-            self.send(step=11)
-        self.assertEqual(self.link.sent, [b"watch 1\n"])
+            self.send(speed=101)
+        self.assertEqual(self.link.sent, [b"watch 1\n", b"bench 1\n"])
         self.assertTrue(self.link.closed)
+
+    def test_load_and_speed_renewal(self):
+        self.link.feed(123)
+        self.assertEqual(self.send(speed=10)["rows"][-1][-1], -13.5)
+        self.send(speed=100)
+        self.bench.last -= 0.23
+        self.assertTrue(self.send(speed=100)["message"])
+        self.assertEqual(
+            self.link.sent[-3:], [b"drive 1 10\n", b"renew 1 100\n", b"hold 1\n"]
+        )
+
+    def test_legacy_board_disables_drive(self):
+        self.link.lines.append(b"S 123 123 1 981 0\n")
+        reply = self.send(speed=100)
+        self.assertFalse(reply["extended"])
+        self.assertTrue(reply["message"])
+        self.assertEqual(self.link.sent[-1], b"bench 1\n")
+
+    def test_disconnect_holds_before_close(self):
+        self.link.feed(123)
+        self.send(speed=-35)
+        self.send("disconnect")
+        self.assertEqual(self.link.sent[-1], b"hold 1\n")
 
     def test_expiry(self):
         self.bench.last -= 4
@@ -119,7 +145,7 @@ class ForceTest(unittest.TestCase):
         self.assertEqual(force.load(), updated)
         self.assertEqual(self.send("remove", index=2)["scale"], scale)
         self.assertNotIn("zero", self.send("remove", index=0)["scale"])
-        self.assertEqual(self.link.sent, [b"watch 1\n"])
+        self.assertEqual(self.link.sent, [b"watch 1\n", b"bench 1\n"])
 
     def test_reject_noise_and_duplicate_weights(self):
         for points in ([[1, 0, 5], [20, 500, 1]], [[1, 20, 0], [500, 20, 0]]):

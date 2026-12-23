@@ -10,13 +10,15 @@ A page without a connection can still inspect saved calibration points.
 
 Support the mechanism, keep clear and have a physical cutoff in reach.
 Hold Left to decrease encoder position or Right to increase it. The slider
-selects 1–10 ticks per step. The panel sends up to ten steps per second
-while held. The servo uses its existing 100 ticks/s setting for each
-individual jog. Network delay, acceleration, deadband and load affect
-actual speed. The encoder range does not account for mechanical stops.
+sets the servo profile speed, 10–100 encoder ticks/s (about 0.9–8.8°/s).
+The KB2040 keeps the position goal at most 40 ticks ahead so the servo
+can move through its deadband. Actual speed depends on load and friction.
+The encoder range does not account for mechanical stops.
 
-Releasing, losing focus or leaving the page ends new requests. A pending
-step can finish. The servo holds position, even after disconnect. Choose
+Release or focus loss asks the servo to hold its measured position.
+The board also requests a hold on USB loss or 250 ms without renewal.
+A failed stop can leave the last goal active. Allow at least 3.5° extra
+clearance plus mechanical overshoot. Torque remains enabled. Choose
 **Release torque** before disconnecting if safe to do so. Check feedback
 and cut power if release cannot be confirmed. There is no force cutoff.
 
@@ -24,6 +26,15 @@ Only one request can be in flight from the panel. Each step requires
 a current session, matching sequence and recent fault-free servo reading.
 The server closes the port after three seconds of inactivity. Freezing
 the plot leaves the controls and live numerical readings active.
+
+## Servo torque estimate
+
+The middle trace uses the STS3215 internal load register, signed by direction
+in percent of maximum. It is an estimate, independent of HX711 calibration.
+All traces use the same conversion timestamps. Update the KB2040 firmware
+if jogging is disabled and the torque trace is missing. A jog that makes
+less than two ticks of forward progress in 1.5 seconds stops renewing.
+Check for a jam or an endpoint before trying again.
 
 ## Calibration
 

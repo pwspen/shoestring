@@ -14,7 +14,7 @@ aside{position:sticky;top:12px}
 #chart{--row:clamp(108px,14vh,176px);--key:112px}
 .trace b{font-size:16px}
 .numbers strong{font-size:clamp(20px,2.3vw,32px)}
-.numbers{margin:16px 0}
+.numbers{margin:16px 0;grid-template-columns:repeat(4,1fr)}
 h2+small,form small,aside small{display:block}
 #notice{margin:14px 0 0;background:#eff5f9;padding:9px 12px;border-radius:8px;font-size:13px;color:var(--muted)}
 #notice.bad{color:#a2271d;background:#fff2ef}
@@ -54,7 +54,7 @@ section{display: flex;flex-direction:column;align-items:stretch}
 header{flex-wrap:wrap;gap:7px}h1{font-size:21px}#connect{padding:0 9px}
 .card{padding:14px}.directions{margin-top:8px}.motion{margin-top:10px;padding-top:10px}
 #chart{--key:79px;--row:108px}.trace b{font-size:14px}.numbers strong{font-size:19px}
-.numbers span{font-size:10px}#state{font-size:12px;padding:5px 8px}
+.numbers{grid-template-columns:repeat(2,1fr)}.numbers div:nth-child(3){border:0;padding:0}.numbers span{font-size:10px}#state{font-size:12px;padding:5px 8px}
 }
 </style>
 <main>
@@ -71,15 +71,18 @@ header{flex-wrap:wrap;gap:7px}h1{font-size:21px}#connect{padding:0 9px}
 <select id="window" aria-label="Time window"><option value="5">5 s</option><option value="15" selected>15 s</option><option value="30">30 s</option><option value="60">60 s</option></select></div>
 <div class="numbers">
 <div><span>Position</span><strong id="angle">—</strong></div>
+<div><span>Est. torque</span><strong id="effort">—</strong></div>
 <div><span>Force</span><strong id="force">—</strong></div>
 <div><span>Raw counts</span><strong id="raw">—</strong></div>
 </div>
-<div id="chart" tabindex="0" role="group" aria-label="Position and load history. Drag to inspect or step with arrow keys. Escape resumes.">
+<div id="chart" tabindex="0" role="group" aria-label="Position, servo torque and load cell history. Drag to inspect or step with arrow keys. Escape resumes.">
 <div class="group"><b>Servo &amp; load cell</b><small id="rate">Waiting for samples</small></div>
 <div class="trace" style="--line:#11776a"><div><b>Position</b><small>Degrees</small><strong id="plot-angle">—</strong></div><div class="plot"></div></div>
+<div class="trace" style="--line:#b6590f"><div><b>Torque</b><small>STS load (%)</small><strong id="plot-effort">—</strong></div><div class="plot"></div></div>
 <div class="trace axis" style="--line:#376ac6"><div><b id="quantity">Load cell</b><small id="units">Counts</small><strong id="plot-load">—</strong></div><div class="plot"></div></div>
 </div>
 <div class="row" id="inspect"><small id="cursor-time">Hover or drag to inspect</small><button id="freeze" disabled aria-pressed="false">Freeze plot</button></div>
+<small id="chart-key">Torque is the servo’s signed load estimate as a percentage of maximum. Force comes from the load cell.</small>
 </article>
 <article class="card" id="fit-card">
 <div class="row"><h2>Calibration curve</h2><small id="count">0 points</small></div>
@@ -96,11 +99,11 @@ header{flex-wrap:wrap;gap:7px}h1{font-size:21px}#connect{padding:0 9px}
 <div id="notice" role="status">Connect server USB to read the bench. Connecting sends no motion command.</div>
 <div class="motion">
 <div class="row"><label for="speed"><b>Jog speed</b></label><output id="speed-label" for="speed"></output></div>
-<input id="speed" type="range" min="1" max="10" value="4">
+<input id="speed" type="range" min="10" max="100" value="40">
 <div class="row"><small>Slow</small><small>Fast</small></div>
 <div class="directions"><button class="primary" id="left" disabled>← Left</button><button class="primary" id="right" disabled>Right →</button></div>
 <button id="stop" disabled>Release torque</button>
-<small>Hold to jog. Let go to finish the current step and hold position. Speed is approximate. Keep clear and have the power cutoff within reach.</small>
+<small>Hold to jog. Release to hold position. The servo sets the speed. Allow up to 3.5° of extra travel if communication fails. Keep clear and have the power cutoff within reach.</small>
 </div>
 </article>
 <article class="card" id="capture">

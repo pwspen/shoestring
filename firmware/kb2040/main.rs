@@ -21,7 +21,7 @@ use embassy_usb::{
 };
 use embedded_hal_nb::serial::Read;
 use heapless::{String, Vec};
-use kb2040::{decode, packet, parse, signed, Action};
+use kb2040::{decode, goal_bytes, packet, parse, signed, Action, Motion, State as Servo};
 use panic_halt as _;
 
 bind_interrupts!(struct Irqs {
@@ -45,16 +45,16 @@ impl Bus {
     }
 
     fn state(&mut self, id: u8) -> Option<kb2040::State> {
-        if !self.send(id, 2, &[33, 25]) {
+        if !self.send(id, 2, &[33, 29]) {
             return None;
         }
-        let mut frame = [0; 31];
+        let mut frame = [0; 35];
         let deadline = Instant::now() + Duration::from_millis(3);
         while Instant::now() < deadline {
             if let Ok(byte) = self.0.read() {
                 // Some adapters echo the request.
                 frame.rotate_left(1);
-                frame[30] = byte;
+                frame[34] = byte;
                 if let Some(s) = decode(id, &frame) {
                     return Some(s);
                 }
@@ -71,28 +71,105 @@ impl Bus {
         self.state(id)
     }
 
-    async fn command(&mut self, id: u8, action: Action) -> Option<kb2040::State> {
+    async fn target(&mut self, id: u8, goal: u16, speed: u16, enable: bool) -> Option<Servo> {
+        let check = |s: &Servo| {
+            s.valid() && s.goal == goal && s.speed == speed && s.pos.abs_diff(goal) <= 64
+        };
+        let s = self
+            .write(id, &goal_bytes(goal, speed))
+            .await
+            .filter(check)?;
+        if s.torque == 1 {
+            return Some(s);
+        }
+        if !enable {
+            return None;
+        }
+        self.write(id, &[40, 1])
+            .await
+            .filter(check)
+            .filter(|s| s.torque == 1)
+    }
+
+    // A stop must never re-enable torque, even after a servo reset.
+    async fn hold(&mut self, id: u8) -> Option<Servo> {
+        let s = self.state(id)?;
+        if s.torque == 0 {
+            return Some(s);
+        }
+        if !s.valid() {
+            return None;
+        }
+        self.write(id, &goal_bytes(s.pos, 100))
+            .await
+            .filter(|r| r.valid() && r.goal == s.pos)
+    }
+
+    async fn command(
+        &mut self,
+        id: u8,
+        action: Action,
+        active: &mut Option<Motion>,
+    ) -> Option<Servo> {
+        if let Some(m) = active.as_ref() {
+            if id != m.id
+                || !matches!(
+                    action,
+                    Action::Drive(_) | Action::Renew(_) | Action::Off | Action::Hold
+                )
+            {
+                let old = active.take()?;
+                self.hold(old.id).await?;
+            }
+        }
         match action {
-            Action::Watch => self.state(id),
-            Action::Off => self.write(id, &[40, 0]).await.filter(|s| s.torque == 0),
-            Action::Jog(delta) => {
-                let args = self.state(id)?.jog(delta)?;
-                let goal = u16::from_le_bytes([args[2], args[3]]);
-                let check = |s: &kb2040::State| {
-                    s.error == 0
-                        && s.mode == 0
-                        && s.goal == goal
-                        && s.speed == 100
-                        && s.pos.abs_diff(goal) <= 64
-                };
-                let s = self.write(id, &args).await.filter(check)?;
-                if s.torque == 1 {
-                    return Some(s);
+            Action::Bench | Action::Watch => self.state(id),
+            Action::Off => {
+                *active = None;
+                self.write(id, &[40, 0]).await.filter(|s| s.torque == 0)
+            }
+            Action::Hold => {
+                if active.take().is_some() {
+                    self.hold(id).await
+                } else {
+                    self.state(id)
                 }
-                self.write(id, &[40, 1])
-                    .await
-                    .filter(check)
-                    .filter(|s| s.torque == 1)
+            }
+            Action::Jog(delta) => {
+                let goal = self.state(id)?.jog(delta)?;
+                self.target(id, goal, 100, true).await
+            }
+            Action::Drive(speed) | Action::Renew(speed) => {
+                let start = matches!(action, Action::Drive(_));
+                if !start && active.is_none() {
+                    return None;
+                }
+                let s = self.state(id)?;
+                let goal = s.drive(speed)?;
+                let now = Instant::now().as_millis();
+                if let Some(m) = active.as_mut() {
+                    if s.torque != 1 || m.expired(now) || m.stalled(now, s.pos) {
+                        return None;
+                    }
+                }
+                if active
+                    .as_ref()
+                    .is_none_or(|m| m.direction != speed.signum())
+                {
+                    *active = Some(Motion {
+                        id,
+                        renewed: now,
+                        anchor: s.pos,
+                        moved: now,
+                        direction: speed.signum(),
+                    });
+                }
+                active.as_mut()?.renewed = now;
+                if s.goal == goal && s.speed == speed.unsigned_abs() && s.torque == 1 {
+                    Some(s)
+                } else {
+                    self.target(id, goal, speed.unsigned_abs(), start).await
+                }
             }
         }
     }
@@ -150,8 +227,18 @@ async fn main(_spawner: Spawner) {
         loop {
             cdc.wait_connection().await;
             line.clear();
+            let mut extended = false;
             let mut overflow = false;
+            let mut active: Option<Motion> = None;
             loop {
+                if active
+                    .as_ref()
+                    .is_some_and(|m| !cdc.dtr() || m.expired(Instant::now().as_millis()))
+                {
+                    if let Some(m) = active.take() {
+                        bus.hold(m.id).await;
+                    }
+                }
                 let mut out = String::<64>::new();
                 match select(cdc.read_packet(&mut buf), Timer::after_micros(250)).await {
                     Either::First(Err(_)) => break,
@@ -162,9 +249,18 @@ async fn main(_spawner: Spawner) {
                                 continue;
                             }
                             out.clear();
-                            if let Some((target, action)) = parse(&line).filter(|_| !overflow) {
+                            if let Some((target, action)) = parse(&line).filter(|(_, a)| {
+                                !overflow
+                                    && (!matches!(a, Action::Drive(_) | Action::Renew(_))
+                                        || cdc.dtr())
+                            }) {
                                 id = target;
-                                if let Some(s) = bus.command(id, action).await {
+                                match action {
+                                    Action::Bench => extended = true,
+                                    Action::Watch => extended = false,
+                                    _ => {}
+                                }
+                                if let Some(s) = bus.command(id, action, &mut active).await {
                                     let _ = writeln!(
                                         out,
                                         "OK {id} {} {} {} {}",
@@ -175,6 +271,9 @@ async fn main(_spawner: Spawner) {
                             line.clear();
                             overflow = false;
                             if out.is_empty() {
+                                if let Some(m) = active.take() {
+                                    bus.hold(m.id).await;
+                                }
                                 let _ = out.push_str("ERR\n");
                             }
                             let _ = with_timeout(
@@ -205,9 +304,13 @@ async fn main(_spawner: Spawner) {
                 }
                 let _ = write!(out, "{id} ");
                 if let Some(s) = bus.state(id) {
-                    let _ = writeln!(out, "{} {}", s.pos, s.error);
+                    if extended {
+                        let _ = writeln!(out, "{} {} {} {}", s.pos, s.error, s.load, s.torque);
+                    } else {
+                        let _ = writeln!(out, "{} {}", s.pos, s.error);
+                    }
                 } else {
-                    let _ = out.push_str("- -\n");
+                    let _ = out.push_str(if extended { "- - - -\n" } else { "- -\n" });
                 }
                 if matches!(
                     with_timeout(Duration::from_millis(10), cdc.write_packet(out.as_bytes())).await,
@@ -215,6 +318,9 @@ async fn main(_spawner: Spawner) {
                 ) {
                     break;
                 }
+            }
+            if let Some(m) = active.take() {
+                bus.hold(m.id).await;
             }
         }
     };

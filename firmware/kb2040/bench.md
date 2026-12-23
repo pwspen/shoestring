@@ -47,9 +47,24 @@ The force reading is telemetry only. There is no force cutoff.
 ## USB CDC
 
 Send ASCII lines ending in LF. Commands are `watch ID`, `jog ID DELTA`
-and `off ID`. Replies are `OK ID POSITION MODE TORQUE ERROR` or `ERR`.
+and `off ID`. For continuous motion, `drive ID SPEED` starts a jog with
+signed speed in encoder ticks/s (10–100 in either direction). Keep DTR
+asserted and send `renew ID SPEED` every 100 ms. Renewals can change the
+speed but cannot restart an expired drive. `hold ID` requests a stop at
+the measured position. The firmware attempts the same stop after 250 ms
+without renewal, loss of DTR or USB, or less than two ticks of directional
+progress over 1.5 seconds. The STS3215 runs its position profile at the
+requested speed. The board extends the goal up to 40 ticks ahead when
+less than 22 remain. It never switches to continuous rotation mode.
+
+Replies are `OK ID POSITION MODE TORQUE ERROR` or `ERR`.
 The last addressed ID (initially 1) is polled with each conversion.
 Scan sends watch for IDs 0–253. Sample lines are
 `S MICROSECONDS RAW ID POSITION ERROR` with boot-relative time, signed
 counts, encoder ticks and the servo status byte. A dash marks unavailable
 data. With no HX711 conversions the board reports every 500 ms.
+
+`bench ID` selects extended samples. It appends signed Present_Load in
+tenths of a percent and torque enable (0 or 1). Registers 60–61 use bit 10
+for direction, as in [Feetech ReadLoad](https://github.com/ftservo/FTServo_Arduino/blob/main/src/SMS_STS.cpp).
+`watch ID` restores the original sample format.

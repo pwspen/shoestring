@@ -1,9 +1,10 @@
 import { motorChart } from "./motor-chart.js";
 
 const el = (id) => document.getElementById(id);
-const floors = { angle: 0.1, load: 1 };
+const floors = { angle: 0.1, load: 1, effort: 1 };
 const chart = motorChart(el("chart"), floors, null, [
 	{ key: "angle", digits: 2 },
+	{ key: "effort", digits: 1 },
 	{ key: "load", digits: 4 },
 ]);
 let scale = {},
@@ -16,7 +17,6 @@ let history = [],
 	pending = null,
 	timer;
 let held = null,
-	lastJog = -Infinity,
 	movable = false,
 	ready = false;
 const connected = () => token !== null;
@@ -118,6 +118,8 @@ function draw() {
 	el("angle").textContent =
 		last?.angle == null ? "—" : `${last.angle.toFixed(2)}°`;
 	el("raw").textContent = last?.raw ?? "—";
+	el("effort").textContent =
+		last?.effort == null ? "—" : `${last.effort.toFixed(1)}%`;
 	el("force").textContent =
 		calibrated() && last?.load != null ? `${last.load.toFixed(3)} N` : "—";
 	const start = history.at(-20) ?? history[0];
@@ -134,6 +136,10 @@ function notice(text, tone = "") {
 function release() {
 	held?.button.removeAttribute("data-held");
 	held = null;
+}
+function stopJog() {
+	if (!held) return;
+	queue({ action: "poll" });
 }
 let saving = false;
 function controls() {
@@ -154,7 +160,7 @@ function update(reply, action) {
 	token = reply.token;
 	sequence = reply.sequence;
 	applyScale(reply.scale);
-	for (const [tick, raw, ticks, error] of reply.rows) {
+	for (const [tick, raw, ticks, error, effort] of reply.rows) {
 		history.push({
 			tick,
 			time: tick / 1e6,
@@ -162,6 +168,7 @@ function update(reply, action) {
 			angle: ticks == null ? null : (ticks * 360) / 4096,
 			raw,
 			error,
+			effort,
 			load: load(raw),
 		});
 	}
@@ -169,7 +176,8 @@ function update(reply, action) {
 	while (history.length && last.time - history[0].time > 61) history.shift();
 	draw();
 	ready = reply.ready;
-	movable = reply.fresh && last?.angle != null && last.error === 0;
+	movable =
+		reply.extended && reply.fresh && last?.angle != null && last.error === 0;
 	if (!movable || reply.message) release();
 	el("torque").textContent =
 		"ID 1 · Torque " +
@@ -178,6 +186,11 @@ function update(reply, action) {
 		commandWarning = reply.message;
 	if (commandWarning) notice(commandWarning, "bad");
 	else if (!reply.fresh) notice("Waiting for fresh telemetry…");
+	else if (!reply.extended)
+		notice(
+			"Update KB2040 firmware for speed control and torque feedback.",
+			"bad",
+		);
 	else if (!movable)
 		notice(
 			last.error == null
@@ -232,11 +245,9 @@ async function exchange(first) {
 	const start = performance.now();
 	const data = first ?? pending ?? { action: "poll" };
 	pending = null;
-	if (data.action === "poll" && held && start - lastJog >= 95) {
-		data.step = held.sign * Number(el("speed").value);
-		lastJog = start;
-	}
-	if (data.step || data.action === "off" || data.action === "connect")
+	if (data.action === "poll" && held)
+		data.speed = held.sign * Number(el("speed").value);
+	if (data.speed || data.action === "off" || data.action === "connect")
 		commandWarning = "";
 	busy = true;
 	saving = ["add", "remove"].includes(data.action);
@@ -279,7 +290,7 @@ el("add").onsubmit = (event) => {
 		queue({ action: "add", grams: el("weight").valueAsNumber });
 };
 function speed() {
-	const value = ((Number(el("speed").value) * 10 * 360) / 4096).toFixed(1);
+	const value = ((Number(el("speed").value) * 360) / 4096).toFixed(1);
 	el("speed-label").textContent = `≈ ${value}°/s`;
 	el("speed").setAttribute("aria-valuetext", `${value} degrees per second`);
 }
@@ -295,7 +306,7 @@ for (const [id, sign] of [
 		held = { sign, button };
 		button.dataset.held = "";
 		controls();
-		if (!busy && performance.now() - lastJog >= 100) exchange();
+		if (!busy) exchange();
 	}
 	button.onpointerdown = (event) => {
 		if (event.button !== 0 || !event.isPrimary) return;
@@ -305,7 +316,7 @@ for (const [id, sign] of [
 	button.onpointerup =
 		button.onpointercancel =
 		button.onlostpointercapture =
-			release;
+			stopJog;
 	button.oncontextmenu = (e) => e.preventDefault();
 	button.onkeydown = (e) => {
 		if (e.code === "Space" || e.code === "Enter") {
@@ -313,10 +324,10 @@ for (const [id, sign] of [
 			if (!e.repeat) press();
 		}
 	};
-	button.onkeyup = button.onblur = release;
+	button.onkeyup = button.onblur = stopJog;
 }
-window.addEventListener("blur", release);
-document.addEventListener("visibilitychange", release);
+window.addEventListener("blur", stopJog);
+document.addEventListener("visibilitychange", stopJog);
 window.addEventListener("pagehide", () => {
 	release();
 	if (token) request({ action: "disconnect", token }, true).catch(() => {});

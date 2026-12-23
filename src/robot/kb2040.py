@@ -41,8 +41,16 @@ def command(link, text, on_sample=None):
 
 
 def parse_sample(line):
-    _, us, raw, servo, pos, error = line.split()
-    return int(us), None if raw == "-" else int(raw), servo, pos, error
+    _, us, raw, servo, pos, error, *extra = line.split()
+    sample = (int(us), None if raw == "-" else int(raw), servo, pos, error)
+    if not extra:
+        return sample
+    load, torque = extra
+    return (
+        *sample,
+        None if load == "-" else int(load) / 10,
+        None if torque == "-" else int(torque) == 1,
+    )
 
 
 def samples(link):
@@ -116,12 +124,14 @@ def run(args, link):
         return
     if not command(link, f"watch {args.id}"):
         print("Servo unavailable. Continuing with HX711.")
+    command(link, f"bench {args.id}")
     scale = json.loads(SCALE.read_text()) if SCALE.exists() else {}
     stream = samples(link)
     if args.action == "stream":
-        for us, raw, servo, pos, error in stream:
+        for us, raw, servo, pos, error, *extra in stream:
+            load = extra[0] if extra else None
             print(
-                f"{us} us raw={raw} force={reading(scale, raw)} id={servo} ticks={pos} error={error}",
+                f"{us} us raw={raw} force={reading(scale, raw)} id={servo} ticks={pos} error={error} load_pct={load}",
                 flush=True,
             )
     else:

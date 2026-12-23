@@ -54,6 +54,7 @@ class Bench:
         self.link = None
         self.token = None
         self.timer = None
+        self.driving = False
         self.last = 0
         self.window = deque(maxlen=10)
 
@@ -65,6 +66,12 @@ class Bench:
         if self.timer:
             self.timer.cancel()
         if self.link:
+            if self.driving:
+                try:
+                    kb.command(self.link, "hold 1")
+                except (OSError, ValueError):
+                    pass  # The board also times out the hold independently.
+                self.driving = False
             self.link.close()
         self.link = self.token = None
 
@@ -106,7 +113,8 @@ class Bench:
                 self.token = secrets.token_urlsafe(24)
                 self.window.clear()
                 self.latest = None
-                self.last_move = -math.inf
+                self.extended = False
+                self.torque = None
                 self.sequence = 0
                 self.last = now
                 self._schedule(3)
@@ -132,7 +140,7 @@ class Bench:
         rows = []
 
         def record(sample):
-            us, raw, servo, pos, error = sample
+            us, raw, servo, pos, error, *extra = sample
             if servo != "1":
                 return
             ticks = None if pos == "-" else int(pos)
@@ -143,13 +151,16 @@ class Bench:
                 self.window.clear()
             if kb.valid(raw):
                 self.window.append(raw)
-            self.latest = [us, raw, ticks, status]
+            self.extended = bool(extra)
+            load, self.torque = extra if extra else (None, None)
+            self.latest = [us, raw, ticks, status, load]
             rows.append(self.latest)
             self.sample_at = time.monotonic()
 
         if action == "connect":
             self.link.reset_input_buffer()
-            self.report = kb.command(self.link, "watch 1", record)
+            kb.command(self.link, "watch 1", record)
+            kb.command(self.link, "bench 1", record)
         else:
             for _ in range(128):
                 if not self.link.in_waiting:
@@ -161,28 +172,43 @@ class Bench:
                 raise ValueError("Telemetry backlog. Reconnect.")
         fresh = self.latest is not None and now - self.sample_at < 0.35
         message = None
-        step = data.get("step", 0)
+        speed = data.get("speed", 0)
+        if type(speed) is not int or (speed and not 10 <= abs(speed) <= 100):
+            raise ValueError("Invalid servo speed")
+        moving = action == "poll" and speed != 0
+        if moving and (
+            not self.extended
+            or not fresh
+            or self.latest[3] != 0
+            or self.latest[2] is None
+            or now - self.last > 0.22
+        ):
+            moving = False
+            message = "Jog paused. Check firmware and fresh servo feedback."
         if action == "off":
-            self.report = kb.command(self.link, "off 1", record)
+            report = kb.command(self.link, "off 1", record)
             self.window.clear()
-            if not self.report:
+            self.driving = False
+            self.torque = False if report else None
+            if not report:
                 message = "Torque release unconfirmed. Check servo power."
-        elif action == "poll" and step:
-            if type(step) is not int or not 1 <= abs(step) <= 10:
-                raise ValueError("Invalid step")
-            if (
-                not fresh
-                or self.latest[3] != 0
-                or self.latest[2] is None
-                or now - self.last > 0.35
-            ):
-                message = "Jog paused. Wait for fresh servo feedback."
-            elif now - self.last_move >= 0.08:
-                self.report = kb.command(self.link, f"jog 1 {step}", record)
-                self.last_move = now
-                self.window.clear()
-                if not self.report:
-                    message = "Jog unconfirmed. Check position limits and servo power."
+        elif moving:
+            verb = "renew" if self.driving else "drive"
+            self.driving = True
+            self.window.clear()
+            report = kb.command(self.link, f"{verb} 1 {speed}", record)
+            if not report:
+                self.driving = False
+                message = "Jog stopped. Check travel, stall, servo mode and power."
+            else:
+                self.torque = True
+        elif self.driving:
+            self.driving = False
+            self.window.clear()
+            if not kb.command(self.link, "hold 1", record):
+                message = "Hold unconfirmed. Check servo power."
+            elif action in ("add", "remove"):
+                message = "Wait for the servo to stop before editing calibration."
         elif action in ("add", "remove"):
             try:
                 self._calibrate(action, data, fresh)
@@ -196,7 +222,8 @@ class Bench:
             "message": message,
             "fresh": fresh,
             "ready": fresh and len(self.window) == 10,
-            "torque": None if not self.report else "torque=1" in self.report,
+            "torque": self.torque,
+            "extended": self.extended,
         }
 
     def _calibrate(self, action, data, fresh):

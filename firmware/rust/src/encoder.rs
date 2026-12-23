@@ -3,11 +3,12 @@ use crate::{Fault, HZ};
 
 /// 18 payload bits followed by CRC6 (x⁶ + x + 1).
 pub fn encoder(word: u32) -> Result<u16, Fault> {
-    let mut crc = 0;
-    for bit in (6..24).rev() {
-        let high = ((crc >> 5) ^ (word >> bit)) & 1;
-        crc = ((crc << 1) & 63) ^ (high * 3);
-    }
+    // Fold one six-bit group at a time. Multiplying by x^6 modulo
+    // x^6 + x + 1 is a shift and XOR, with at most one carry to reduce.
+    let fold = |v: u32| (v << 1) ^ v ^ ((v >> 5) * 0x43);
+    let high = fold((word >> 18) & 63);
+    let mid = fold(high ^ ((word >> 12) & 63));
+    let crc = fold(mid ^ ((word >> 6) & 63));
     if word >= 0xffffff || word & 63 != crc || (word >> 6) & 11 != 0 {
         return Err(Fault::Encoder);
     }

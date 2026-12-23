@@ -29,6 +29,11 @@ impl<T: Copy> Slot<T> {
         self.state.load(Acquire) == EMPTY
     }
     pub fn send(&self, value: T) -> bool {
+        self.send_with(|| value)
+    }
+    // Construct large snapshots directly in the reserved slot.
+    #[inline(always)]
+    pub fn send_with(&self, make: impl FnOnce() -> T) -> bool {
         if self
             .state
             .compare_exchange(EMPTY, LOCKED, Acquire, Relaxed)
@@ -38,7 +43,7 @@ impl<T: Copy> Slot<T> {
         }
         // SAFETY: this writer holds LOCKED until it publishes FULL.
         unsafe {
-            (*self.value.get()).write(value);
+            (*self.value.get()).write(make());
         }
         self.state.store(FULL, Release);
         true

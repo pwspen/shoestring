@@ -22,7 +22,7 @@ use xdrive_control::{
     experiment::{Experiment, Input, Reading, Setup},
     model::Motor,
     motion::{Config, Feedback, Motion, Target},
-    telemetry::{Frame, decimal},
+    telemetry::{Snapshot, decimal},
     timing,
 };
 
@@ -36,7 +36,7 @@ static OFF: AtomicBool = AtomicBool::new(true);
 static TICKS: AtomicU32 = AtomicU32::new(0);
 static FAULT: AtomicU32 = AtomicU32::new(0);
 static REQUESTED: AtomicBool = AtomicBool::new(false);
-static SNAPSHOT: Slot<Frame> = Slot::new();
+static SNAPSHOT: Slot<Snapshot> = Slot::new();
 static SETUP: Slot<Setup> = Slot::new();
 static LIVE: Slot<(u32, Reading)> = Slot::new();
 type Window = (
@@ -147,10 +147,10 @@ pub fn report(reply: &mut impl Write) {
     reply.write_char('\n').unwrap();
 }
 
-fn snapshot(sample: Report) -> Frame {
-    Frame {
-        sample,
-        lab: None,
+#[inline(always)]
+fn snapshot(sample: &Report) -> Snapshot {
+    Snapshot {
+        sample: *sample,
         worst: WORST.load(Relaxed).max(COMPUTE.load(Relaxed)),
         disturbance: DISTURBANCE.load(Relaxed) as i32,
         ramp: RAMP.load(Relaxed) as i32,
@@ -160,8 +160,13 @@ fn snapshot(sample: Report) -> Frame {
     }
 }
 
+#[inline(never)]
+fn publish(sample: &Report) {
+    SNAPSHOT.send_with(|| snapshot(sample));
+}
+
 pub fn read(reply: &mut impl Write) {
-    let mut frame = if STARTED.load(Acquire) {
+    let frame = if STARTED.load(Acquire) {
         REQUESTED.store(true, Release);
         loop {
             if let Some(frame) = SNAPSHOT.take() {
@@ -170,18 +175,12 @@ pub fn read(reply: &mut impl Write) {
             core::hint::spin_loop();
         }
     } else {
-        snapshot(Report {
+        snapshot(&Report {
             phase: Phase::Halt,
             ..Report::default()
         })
     };
-    if let Some((run, reading)) = LIVE.take()
-        && frame.sample.phase == Phase::Drive
-        && frame.sample.run == run
-    {
-        frame.lab = Some(reading);
-    }
-    frame.write(reply).unwrap();
+    frame.write(reply, LIVE.take()).unwrap();
 }
 
 pub fn start(watchdog_reset: bool) {
@@ -412,8 +411,11 @@ fn ADC() {
             }
             let delay = timing::latency(down, count)?;
             cycle(bench, startup, tick, sample, start, delay)?;
-            if REQUESTED.swap(false, Acquire) {
-                SNAPSHOT.send(snapshot(bench.report));
+            // Leave READ pending on motion dispatch and while TIM2 updates
+            // its fields. USB cannot issue another READ until we reply.
+            if REQUESTED.load(Acquire) && !BUSY.load(Acquire) {
+                REQUESTED.store(false, Relaxed);
+                publish(&bench.report);
             }
             if (ADC1.sr().read().0 | ADC2.sr().read().0) & 4 != 0 {
                 return Err(Fault::Deadline);
@@ -438,7 +440,7 @@ fn ADC() {
         COMMAND.take();
         OFF.store(hardware::disabled(), Release);
         if REQUESTED.swap(false, Acquire) {
-            SNAPSHOT.send(snapshot(bench.report));
+            publish(&bench.report);
         }
         if !hardware::disabled() {
             return;

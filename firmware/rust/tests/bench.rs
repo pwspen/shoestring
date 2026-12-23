@@ -6,7 +6,7 @@ use xdrive_control::{
     driver::Calibration,
     model::Motor,
     motion::Motion,
-    telemetry::Frame,
+    telemetry::Snapshot,
 };
 
 const REPLIES: [u16; 13] = [
@@ -295,7 +295,7 @@ fn strict_protocol_and_report() {
     ] {
         assert!(matches!(parse(s.as_bytes()), Command::Run(..)));
     }
-    let frame = Frame {
+    let frame = Snapshot {
         sample: Report {
             tick: 50001,
             ready: true,
@@ -307,11 +307,60 @@ fn strict_protocol_and_report() {
         },
         worst: 5600,
         off: true,
-        ..Frame::default()
+        ..Snapshot::default()
     };
     let mut line = String::new();
-    frame.write(&mut line).unwrap();
+    frame.write(&mut line, None).unwrap();
     assert_eq!(line, include_str!("rust1.txt"));
+}
+
+#[test]
+fn read_keeps_fault_tick_and_only_joins_matching_drive_data() {
+    use xdrive_control::experiment::Reading;
+    let mut snapshot = Snapshot {
+        sample: Report {
+            tick: 1660164,
+            run: 1659763,
+            phase: Phase::Test,
+            ..Report::default()
+        },
+        worst: 7709,
+        ..Snapshot::default()
+    };
+    let render = |s: &Snapshot, run| {
+        let mut line = String::new();
+        let reading = Reading {
+            tick: 13,
+            event: 2,
+            ..Reading::default()
+        };
+        s.write(&mut line, Some((run, reading))).unwrap();
+        line
+    };
+    let run = snapshot.sample.run;
+    let first = render(&snapshot, run);
+    assert_eq!(first.split_whitespace().count(), 26);
+    assert!(first.starts_with("RUST1 1660164 1 "));
+    snapshot.sample.phase = Phase::Halt;
+    snapshot.worst = 8001;
+    snapshot.off = true;
+    snapshot.fault = Fault::Late as u32 + 1;
+    let fault = render(&snapshot, run);
+    assert!(fault.starts_with("RUST1 1660164 5 "));
+    assert!(fault.contains(" 8001 1659763 "));
+    assert!(fault.ends_with(" 1 17\n"));
+    let drive = Snapshot {
+        sample: Report {
+            run,
+            phase: Phase::Drive,
+            ..Report::default()
+        },
+        ..Snapshot::default()
+    };
+    assert_eq!(render(&drive, run - 1).split_whitespace().count(), 26);
+    let live = render(&drive, run);
+    assert!(live.contains(" LAB 13 2 "));
+    assert_eq!(live.split_whitespace().count(), 43);
 }
 
 #[test]
@@ -829,4 +878,33 @@ fn only_a_checked_lab_drive_accepts_fresh_push_frames() {
         tick(&mut active, SAMPLE, Some(cmd), 0.),
         Err(Fault::Command)
     );
+}
+
+#[path = "../board/slot.rs"]
+mod slot;
+
+#[test]
+fn pending_snapshot_cannot_be_overwritten_or_read_mid_copy() {
+    let slot = slot::Slot::new();
+    let mut report = Report {
+        tick: 41,
+        ..Report::default()
+    };
+    assert!(slot.send_with(|| {
+        assert!(slot.take().is_none());
+        assert!(!slot.send(Snapshot::default()));
+        Snapshot {
+            sample: report,
+            ..Snapshot::default()
+        }
+    }));
+    report.tick += 1;
+    assert!(!slot.send_with(|| panic!("slot still full")));
+    assert_eq!(slot.take().unwrap().sample.tick, 41);
+    assert!(slot.empty());
+    assert!(slot.send(Snapshot {
+        sample: report,
+        ..Snapshot::default()
+    }));
+    assert_eq!(slot.take().unwrap().sample.tick, 42);
 }

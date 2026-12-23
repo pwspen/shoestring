@@ -175,6 +175,11 @@ Only the USB foreground parses commands and formats telemetry. DTR must
 stay asserted. Timestamps are wrapping unsigned 20 kHz device ticks.
 
 - `READ` requests one snapshot. Polling cannot renew motion.
+  The ADC leaves a normal request pending while TIM2 is busy. It copies
+  the report and status directly to the USB slot on the next free cycle.
+  Halted reports bypass that wait. USB adds a matching run's optional
+  observer data only in Drive. A timing fault after snapshot publication
+  appears on the next read and can share the previous sample's tick.
 - `TEST RUST1 tick` requests the gate-off check. Movement cancels setup.
 - `RUN RUST1 tick mode goal ma mrpm mv ms cp ci md qe de travel accel response observer b0 sustain`
   uses the dashboard integer settings in that order. Modes 0, 1 and 2

@@ -28,8 +28,7 @@ fn field(out: &mut impl Write, n: i32) -> fmt::Result {
 }
 
 #[derive(Default, Clone, Copy)]
-pub struct Frame {
-    pub lab: Option<crate::experiment::Reading>,
+pub struct Snapshot {
     pub sample: Report,
     pub worst: u32,
     pub disturbance: i32,
@@ -38,8 +37,13 @@ pub struct Frame {
     pub off: bool,
     pub fault: u32,
 }
-impl Frame {
-    pub fn write(&self, reply: &mut impl Write) -> fmt::Result {
+impl Snapshot {
+    /// Join the independently published observer reading only in USB foreground.
+    pub fn write(
+        &self,
+        reply: &mut impl Write,
+        live: Option<(u32, crate::experiment::Reading)>,
+    ) -> fmt::Result {
         let s = self.sample;
         let real = matches!(s.phase, Phase::Drive | Phase::Stopping | Phase::Halt);
         let milli = |x: f32| if real { (x * 1000.) as i32 } else { 0 };
@@ -78,7 +82,10 @@ impl Frame {
         ] {
             field(reply, n)?;
         }
-        if let Some(lab) = self.lab {
+        if let Some((run, lab)) = live
+            && s.phase == Phase::Drive
+            && s.run == run
+        {
             reply.write_str(" LAB ")?;
             decimal(reply, lab.tick)?;
             reply.write_char(' ')?;

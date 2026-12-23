@@ -9,7 +9,15 @@ uv = "0.13.13"
 # src/robot/viewer.md.
 [tasks.rerun]
 description = "dashboard on $HOST:$PORT, rerun's SDK stream on $GRPC_PORT"
-run = "uv run main rerun"
+run = '''
+# A long-lived Linux user manager can predate the account joining dialout.
+# Restore the primary group before launching so new files keep their group.
+if command -v sg >/dev/null && ! id -nG | grep -qw dialout &&
+    id -nG "$(id -un)" | grep -qw dialout; then
+    exec sg dialout -c 'exec sg "$(id -gn "$(id -un)")" -c "exec uv run main rerun"'
+fi
+exec uv run main rerun
+'''
 
 [tasks.lift-study]
 description = "Screen under-drum lift mounting and cable tracking"

@@ -23,6 +23,7 @@ from robot.arm.split import (
     payload,
     shaft,
     springs,
+    tension,
     wrist,
 )
 from robot.arm.split import layout as split_layout
@@ -66,6 +67,9 @@ def report(arm, rows):
     installed = sum(p.material != "tendon" for group in bodies.values() for p in group)
     yield f"Installed CAD bodies excluding tendon segments {installed}. Includes mass allowances and grouped hardware."
     yield ""
+    yield from tension.report(
+        arm, check.loads(arm)["Reference slack side at nominal peak (N)"]
+    )
     yield "## Shoulder packaging"
     yield ""
     layout = hubs.layout(arm)

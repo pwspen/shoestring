@@ -24,7 +24,16 @@ from robot.arm import (
     wide_wrist,
 )
 from robot.arm.bank.detail import strand
-from robot.arm.split import bank, layout, pulley, shaft, shoulder, takeoff, wrist
+from robot.arm.split import (
+    bank,
+    layout,
+    pulley,
+    shaft,
+    shoulder,
+    takeoff,
+    tension,
+    wrist,
+)
 
 
 def frames(arm, hinges, lift=0, fold=0, pitch=0, side=0, roll=0, bank_angle=0):
@@ -321,6 +330,100 @@ def gap(left, right, cap=0.005):
     return result
 
 
+def service_parts(group):
+    return [
+        p
+        for p in group
+        if p[0].startswith("service_") and p[0] not in ("service_lock", "service_nut")
+    ]
+
+
+def service_gaps(arm, solids, hinges):
+    """Full axial sweep of each sleeve with both joints held at zero."""
+    result = {}
+    pose = frames(arm, hinges)
+    for lift, body, joint in (
+        (True, "turret", "upper_arm"),
+        (False, "upper_arm", "elbow_hub"),
+    ):
+        label = "Lift" if lift else "Elbow"
+        installed = solids[body]
+        moving = transform(solids[joint], pose[joint])
+        near = [p for p in installed if not p[0].startswith("service_")]
+        for name, shape in service_parts(installed):
+            # Bond faces intentionally touch the tube or turret cheek.
+            contact = (
+                ("side+" if lift else "tube")
+                if name.endswith(("mount", "guide"))
+                else None
+            )
+            key = label + " service drive to surroundings"
+            result[key] = min(
+                result.get(key, (math.inf, "", "")),
+                gap([(name, shape)], [p for p in near if p[0] != contact]),
+            )
+        route = next(r for r in capstan.routes(arm) if r.name == label.lower())
+        runs = [
+            (
+                route.name,
+                strand(capstan.strand(arm, route, sign, f), arm.capstan.cord / 2),
+            )
+            for sign in (-1, 1)
+            for f in (0, 1)
+        ]
+        result[label + " service drive to helix extremes"] = gap(
+            service_parts(installed), runs
+        )
+        if not lift:
+            t = arm.split.tension
+            tool = shapes(
+                p for p in tension.drive(arm, False) if p.name in tension.REMOVABLE
+            )
+            # Raise the tool from below the drum, then slide into the motor socket.
+            # The socket bore and open guide are intentional fits.
+            shift = (t.socket + t.fit) * bank.X
+            drop = (arm.capstan.drum + arm.capstan.guide_lip) * bank.Z
+            path = []
+            for name, obj in tool:
+                raised = obj.translate(shift)
+                path.append(
+                    (name, mf.Manifold.batch_hull([raised, raised.translate(-drop)]))
+                )
+                path.append((name, mf.Manifold.batch_hull([raised, obj])))
+            obstacles = transform(near + runs, pose[body]) + moving
+            result["Elbow tool insertion at zero fold"] = gap(
+                transform(path, pose[body]), obstacles
+            )
+        sleeves = [
+            p
+            for engaged in (False, True)
+            for p in tension.drive(arm, lift, engaged)
+            if p.name == "service_sleeve"
+        ]
+        lo, hi = sorted(p.at[0] for p in sleeves)
+        part = sleeves[0]
+        sweep = (
+            mf.Manifold.cylinder(
+                hi - lo + part.size[2],
+                part.size[0],
+                part.size[0],
+                mesh.SEGMENTS,
+                center=True,
+            )
+            .rotate((0, 90, 0))
+            .translate(((lo + hi) / 2, *part.at[1:]))
+        )
+        obstacles = transform(
+            [p for p in installed if p[0] not in ("service_sleeve", "service_shaft")],
+            pose[body],
+        )
+        result[label + " sleeve during engagement"] = gap(
+            transform([("sleeve", sweep)], pose[body]),
+            obstacles + [p for p in moving if p[0] != "tension_screw"],
+        )
+    return result
+
+
 def shoulder_gaps(arm, bodies, hinges, upper_mesh, turret_pose, turret):
     """Include the occupied coil volume even where the live mesh shows a hook."""
     gaps = {}
@@ -393,6 +496,8 @@ def shoulder_gaps(arm, bodies, hinges, upper_mesh, turret_pose, turret):
     for angle in np.arange(arm.joints[1].range[0], arm.joints[1].range[1] + 1):
         origin, rotation = frames(arm, hinges, angle)["upper_arm"]
         upper = transform(upper_mesh, (origin, rotation))
+        update("Parked lift drive to upper arm", gap(service_parts(turret), upper))
+        update("Parked elbow drive to turret", gap(service_parts(upper), turret))
         update("Upper arm to fixed balance hardware", gap(upper, posts))
         update(
             "Elbow lines to cross shafts",
@@ -529,6 +634,7 @@ def clearance(arm):
         arm, bodies, hinges, solids["upper_arm"], neutral["turret"], turret
     )
     gaps.update(shoulder_clearances)
+    gaps.update(service_gaps(arm, solids, hinges))
     stations = [
         [p for p in envelope if p[0].startswith(f"bank{i + 1}_")]
         for i in range(arm.bank.count)
@@ -648,6 +754,10 @@ def clearance(arm):
                 ),
                 carriers,
             ),
+        )
+        update(
+            "Parked elbow drive to fork and drum",
+            gap(service_parts(fixed), transform(fork, pose["elbow_hub"])),
         )
         update("Forearm to upper arm", gap(moving, upper_clear))
         update("Reference loop to forearm", gap(moving, reference))

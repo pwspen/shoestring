@@ -42,6 +42,54 @@ the same inspection files under `build/split/` without invoking SolidCraft.
   positions. Live wrist lines approximate the moving spans from their
   resting shapes. The inspection models use the solved routing.
 
+## Capstan adjustment
+
+Open `service.glb` to see both sockets engaged at zero lift and fold.
+The motion views, installed CAD and Newton carry the parked hardware.
+The elbow extension and sliding sleeve appear separately in the mass ledger.
+The Split layout supersedes the shared [drum motor arrangement](elbow.md).
+See `[split.tension]` for the trial dimensions.
+
+The M4 × 0.7 screw supplies linear travel directly. A cam would need a
+second lock and a changing lever ratio. Use the printed PETG cheek mount,
+tube saddles and open guide as fit samples. Keep the screw, nut, jam nut
+and sleeves steel. Each screw reacts about 519 N at preload and could see
+926 N unlocked. The 0.231 N·m estimate excludes thrust friction. Confirm
+continuous N20 output at the actual voltage before choosing a gearbox.
+The estimated elastic travel is 6.0 mm for lift and 7.9 mm for elbow.
+Start toward the loose end of the 14 mm slots. Half travel is insufficient
+for the elbow. Check both sectors with actual splice lengths and creep.
+
+- Support both links, isolate the main drives and unload the springs.
+  The lift N20 sits on the turret. The elbow N20 sits 92 mm forward of
+  lift on the upper arm. A permanent straight shaft crossed the folded
+  servo bank. Removing the Ø4 mm aluminium extension after setup saves
+  carrying it through that sweep. The installed layout saves about
+  0.00235 kg m² about lift with both links horizontal.
+- For a dry fit, lift the extension into the open guide from below, then
+  slide into the motor socket. Slide each sleeve 41 mm toward its screw
+  for 5 mm overlap at each end. The model assumes an axially fixed screw
+  and traveling sector nut. Verify the socket flats, thrust support,
+  nut carrier, access and alignment over travel. Round coupling and nut
+  envelopes omit keying and hex corners. Check the sleeve's 0.30 mm
+  elbow clearance and 1.10 mm lift clearance by hand. The screen covers
+  nominal insertion and sliding, not tools, deflection or hand access.
+- Use independent tension measurement. Provide positive sector locking,
+  retract and retain the lift sleeve and remove the elbow tool before
+  allowing joint motion. Check the mount bonds, lock and interlock.
+  **HOLD fabrication and powered adjustment.** Neither round envelopes
+  nor the fit prints establish a torque rating.
+
+The +Y passive pair uses separate steel shim stacks behind captive cord
+stops. Fit before closing the follower over its journal. The two `trim`
+values are in negative then positive channel order. Equal changes tune
+preload, differential changes shift angular registration. At the assumed
+cord stiffness a 0.05 mm step on both sides changes each by about 7 N.
+Only 0.136 mm of equal permanent stretch would consume the 19.5 N slack
+reserve at peak. Verify 85 N per cord and phase after bedding and cycling.
+Check swage slip, braid damage, seat strength and journal access. The
+stops are envelopes and the adjustment requires unloading and disassembly.
+
 ## Pivot and stops
 
 Two 18 mm trunnions replace the continuous axle in the opposed ears. The
@@ -254,10 +302,10 @@ study is excluded.
 | Measure | Extended plates | Tube uprights |
 |---|---:|---:|
 | Shaft spacing (mm) | 344 | 304 |
-| Turret solids including fastener envelopes | 96 | 132 |
-| Turret mass (kg) | 3.917 | 3.972 |
-| Pan inertia (kg m²) | 0.04077 | 0.04299 |
-| Moving mass beyond turret (kg) | 3.466 | 3.466 |
+| Turret solids including fastener envelopes | 96 | 137 |
+| Turret mass (kg) | 3.917 | 3.998 |
+| Pan inertia (kg m²) | 0.04077 | 0.04342 |
+| Moving mass beyond turret (kg) | 3.466 | 3.459 |
 | Upper shaft flex, rigid supports (mm) | 0.678 | 0.368 |
 | Upper shaft bending stress (MPa) | 97.5 | 75.3 |
 
@@ -365,19 +413,19 @@ keeps both preload and the load limit under the assumed tolerances.
 The previous 57 mm eye and 78 mm post left only 0.059 N per lift coil at the
 stiff corner. Moving the eye to 56.8 mm and the post to 81 mm preserves
 the 1 N per coil fitting reserve and clears the journal plate. The rating
-limits how far we can shorten the line. Peak lift error is 1.246 N·m at
-250 g and 1.023 N·m empty. The 45 mm forearm eye and 44.5° phase retain
-the −98° floor and give 1.334 N·m peak forearm error at 250 g.
+limits how far we can shorten the line. Peak lift error is 1.232 N·m at
+250 g and 1.061 N·m empty. The 45 mm forearm eye and 44.5° phase retain
+the −98° floor and give 1.328 N·m peak forearm error at 250 g.
 
 | Peak output N·m | Lift | Elbow | Total at one pose |
 |---|---:|---:|---:|
-| Empty | 1.98 | 1.91 | 3.88 |
-| 250 g | 1.84 | 1.33 | 3.02 |
-| 500 g | 2.97 | 2.32 | 5.30 |
+| Empty | 2.01 | 1.90 | 3.91 |
+| 250 g | 1.82 | 1.33 | 3.00 |
+| 500 g | 2.95 | 2.32 | 5.27 |
 
-At up to 0.60 m reach with 250 g the median total is 1.65 N·m and the
-maximum is 2.61 N·m, weighting angle pairs equally. Empty they are 2.26
-and 3.31 N·m.
+At up to 0.60 m reach with 250 g the median total is 1.63 N·m and the
+maximum is 2.59 N·m, weighting angle pairs equally. Empty they are 2.27
+and 3.29 N·m.
 
 **HOLD.** With the previous ±10% rate and ±3.05 mm free-length screening
 assumptions, nominal initial tension gives 364.51 N against 366.62 N for
@@ -418,15 +466,15 @@ The 612.1 g bank has 0.001137 kg m² of independent roll inertia.
 Its inertia still loads the tendons during acceleration. The rotating
 carrier and rim use mesh tensors. Both versions below use the internal
 shaft and closed pinch. The passive revision also includes the new
-uprights and McMaster springs. The portable revision has 785 bodies with lines.
+uprights and McMaster springs. The portable revision has 814 bodies with lines.
 
 | Measure | Locked predecessor | Passive |
 |---|---:|---:|
-| CAD bodies excluding tendons | 612 | 648 |
-| Mass beyond turret (kg) | 3.417 | 3.466 |
+| CAD bodies excluding tendons | 612 | 677 |
+| Mass beyond turret (kg) | 3.417 | 3.459 |
 | Shaft roll inertia (kg m²) | 0.000285 | 0.000285 |
-| Elbow inertia (kg m²) | 0.091786 | 0.093581 |
-| Lift inertia (kg m²) | 0.752526 | 0.777226 |
+| Elbow inertia (kg m²) | 0.091786 | 0.093556 |
+| Lift inertia (kg m²) | 0.752526 | 0.775027 |
 
 The swept bank clears the elbow drum by at least 5.93 mm. The straight cord
 screen encloses each bank part and sensor allowance in a full-roll cylinder.
@@ -435,7 +483,7 @@ spacing between cord samples. The remaining 0.445 mm is too small to
 establish clearance under sag, flex or tolerance.
 
 With both links horizontal and zero roll, the fixed springs and 15 N·m
-continuous drive limits give 2.35 kg at lift and 2.92 kg at the elbow.
+continuous drive limits give 2.36 kg at lift and 2.92 kg at the elbow.
 The straight wrist limits the static point load to 2.19 kg in that pose.
 The lowest sampled wrist limit is 0.596 kg at −80° pitch, zero deviation
 and −76° roll for wrist tension alone. Including gravity and tendon

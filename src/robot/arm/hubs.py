@@ -3658,22 +3658,23 @@ def capstan_drum(arm: Arm, side: int):
             Solid(f"termination{i}", "box", cell.cell, at, "x", "steel", 0),
             cell.cell_mass,
         )
-    yield with_mass(
-        Solid(
-            "tensioner",
-            "box",
-            cell.n20,
-            (
+    if not arm.split.enabled:
+        yield with_mass(
+            Solid(
+                "tensioner",
+                "box",
+                cell.n20,
+                (
+                    0,
+                    side * plane,
+                    -c.window_radius if side > 0 else c.window_radius,
+                ),
+                "x",
+                "motor",
                 0,
-                side * plane,
-                -c.window_radius if side > 0 or arm.split.enabled else c.window_radius,
             ),
-            "x",
-            "motor",
-            0,
-        ),
-        cell.n20_mass,
-    )
+            cell.n20_mass,
+        )
     yield Solid(
         "tension_screw",
         "cylinder",
@@ -3730,7 +3731,10 @@ def capstan_items(arm: Arm):
         else:
             yield Item("Stock M3 output spacer and shoulder shim stack", 6, where)
         yield Item("M3 drum support through tie and spacer", 3, where)
-        yield Item("Parallel shaft tensioner spur pair and screw lock", 1, where)
+        if arm.split.enabled:
+            yield Item("Sliding service sleeve, shaft and screw lock", 1, where)
+        else:
+            yield Item("Parallel shaft tensioner spur pair and screw lock", 1, where)
         if route.name == "lift":
             pattern = cat.load().motors["gim8108"].housing_holes
             assert pattern

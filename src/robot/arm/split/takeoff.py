@@ -23,6 +23,36 @@ def fasteners(arm):
     )
 
 
+def pockets(arm):
+    c = arm.split.counterweight
+    mid = math.radians(sum(arm.split.range) / 2)
+    radial = math.sin(mid) * X - math.cos(mid) * Z
+    root = c.radius - arm.capstan.cord / 2
+    for sign in (-1, 1):
+        yield sign, sign * radial, sign * c.channel, (c.journal + root) / 2
+
+
+def trims(arm):
+    """Captive steel spacers between each swaged end and its shoulder."""
+    c, t = arm.split.counterweight, arm.split.tension
+    outer = c.channel - t.fit
+    bore = arm.capstan.groove_radius
+    for sign, n, y, seat in pockets(arm):
+        thickness = t.trim[0 if sign < 0 else 1]
+        face = (c.lane + y) * Y + seat * n
+        if not (
+            0 < t.shim_step <= thickness
+            and bore < outer
+            and seat - thickness - t.stopper > c.journal
+        ):
+            raise SpecError("reference trim cannot seat")
+        back = face - thickness * n
+        yield rod(arm, f"reference_trim{sign}", back, face, outer, bore=bore)
+        yield rod(
+            arm, f"reference_stop{sign}", back - t.stopper * n, back, outer, bore=bore
+        )
+
+
 def wheel(arm, driver):
     c = arm.split.counterweight
     origin = c.lane * Y
@@ -36,10 +66,7 @@ def wheel(arm, driver):
     cuts = []
     # At mid-fold the top run ends on the underside of each wheel.
     # At zero fold the ports are advanced by half travel about -Y.
-    mid = math.radians(sum(arm.split.range) / 2)
-    radial = math.sin(mid) * X - math.cos(mid) * Z
-    for sign in (-1, 1):
-        y = sign * c.channel
+    for sign, n, y, seat in pockets(arm):
         points.extend(
             (
                 (outer, y - groove),
@@ -48,11 +75,15 @@ def wheel(arm, driver):
                 (outer, y + groove),
             )
         )
-        n = sign * radial
-        seat = (c.journal + root) / 2
         cuts.append(
             router.cylinder("cut", origin + y * Y, Y, n, groove, seat, outer + groove)
         )
+        if not driver:
+            # Counterbore up to a flat radial seat. Install before the journal.
+            cuts.append(
+                router.cylinder("cut", origin + y * Y, Y, n, c.channel, 0, seat)
+            )
+            continue
         cuts.append(
             router.cylinder(
                 "cut",
@@ -129,6 +160,7 @@ def solids(arm, name):
         arm.materials["acetal"].density,
     )
     yield wheel(arm, False)
+    yield from trims(arm)
     phase = math.radians(c.phase)
     eye = Hole(
         (c.elbow_eye * math.cos(phase), c.elbow_eye * math.sin(phase)),

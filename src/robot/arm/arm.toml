@@ -835,3 +835,18 @@ stop = 0.0073 # pitch radius
 dowel = 0.0018 # stop pin diameter
 cap = 0.0012 # axial head and push-on collar
 anchor = 0.005 # stopper knot counterbore diameter
+
+[split.tension] # Zero lift and fold. Trial dimensions in metres
+motor_x = [0.108, 0.092] # lift, elbow
+shaft_radius = 0.002
+sleeve_radius = 0.0027
+fit = 0.00015 # radial play
+park = 0.032 # shaft tip from drum centre
+sleeve_back = 0.018 # extra sleeve retraction
+overlap = 0.005
+socket = 0.009
+web = 0.003
+guide_back = 0.270 # from elbow
+trim = [0.0005, 0.0005] # nominal shim stack per stopper
+stopper = 0.003 # swaged cord stop envelope, verify retention
+shim_step = 0.00005

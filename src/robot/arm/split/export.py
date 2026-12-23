@@ -8,7 +8,16 @@ import trimesh
 
 from robot.arm import bowden, cad, mesh, platform, routing, sheet
 from robot.arm.bank.detail import strand
-from robot.arm.split import bank, check, passive, pulley, shoulder, wrist
+from robot.arm.split import (
+    bank,
+    check,
+    passive,
+    pulley,
+    shoulder,
+    takeoff,
+    tension,
+    wrist,
+)
 
 
 def surface(obj, hexcolor, opacity=1):
@@ -169,19 +178,45 @@ def write(arm, folder: Path):
         *(f"{i}_{part}" for i in range(1, 7) for part in ("carriage", "winder")),
     ):
         (folder / "prints" / f"HOLD_forearm.slide{label}.stl").unlink(missing_ok=True)
+    tool = [p for p in tension.drive(arm, False, True) if p.name in tension.REMOVABLE]
+    for p in tool:
+        ledger.append(
+            f"| removable service tool | {p.name} | {p.material} | {p.mass * 1000:.2f} |"
+        )
     (folder / "bom.md").write_text("\n".join(ledger) + "\n")
     for name, lift, fold, pitch in (
         ("extended", 0, 0, 0),
+        ("service", 0, 0, 0),
         ("folded", arm.split.lift, arm.split.command[1], arm.split.pitch),
     ):
         scene = assembly.copy()
+        if name == "service":
+            scene.graph.update(
+                frame_from="turret",
+                frame_to="turret.service_sleeve",
+                matrix=trimesh.transformations.translation_matrix(
+                    -tension.travel(arm) * bank.X
+                ),
+            )
+            for p in tool:
+                key = f"upper_arm.{p.name}"
+                scene.add_geometry(
+                    surface(mesh._solid(p), arm.materials[p.material].color),
+                    node_name=key,
+                    geom_name=key,
+                    parent_node_name="upper_arm",
+                )
         for link, (pos, rot) in check.frames(arm, hinges, lift, fold, pitch).items():
             mat = np.eye(4)
             mat[:3, :3] = rot.as_matrix()
             mat[:3, 3] = pos
             scene.graph.update(frame_to=link, matrix=mat)
         # The free follower and its eye turn with the elbow relative to lift.
-        for part in ("reference_follower", "reference_flange"):
+        for part in (
+            "reference_follower",
+            "reference_flange",
+            *(p.name for p in takeoff.trims(arm)),
+        ):
             scene.graph.update(
                 frame_from="upper_arm",
                 frame_to=f"upper_arm.{part}",

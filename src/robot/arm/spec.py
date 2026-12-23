@@ -848,7 +848,25 @@ class ShoulderBox:
 
 
 @dataclass(frozen=True)
+class Tension:
+    motor_x: tuple[float, float]
+    shaft_radius: float
+    sleeve_radius: float
+    fit: float
+    park: float
+    sleeve_back: float
+    overlap: float
+    socket: float
+    web: float
+    guide_back: float
+    trim: tuple[float, float]
+    stopper: float
+    shim_step: float
+
+
+@dataclass(frozen=True)
 class Split:
+    tension: Tension
     shaft: tuple[float, float]
     shear_modulus: float
     bearing: str

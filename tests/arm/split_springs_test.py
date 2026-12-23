@@ -43,7 +43,7 @@ class SplitSpringsTest(unittest.TestCase):
             # unconstrained optimum. The forearm still favours the bias.
             if group.index == 0:
                 self.assertAlmostEqual(
-                    springs.residual(self.arm, group, 0), 1.023, places=3
+                    springs.residual(self.arm, group, 0), 1.061, places=3
                 )
             else:
                 self.assertLess(best.peak, springs.residual(self.arm, group, 0))
@@ -52,7 +52,7 @@ class SplitSpringsTest(unittest.TestCase):
             self.assertLess(best.tension[1], installed.max_load)
         lift, fore = self.groups
         # The 81 mm guide clears the strap with the smaller pair.
-        self.assertAlmostEqual(springs.fit(self.arm, lift).peak, 1.246, places=3)
+        self.assertAlmostEqual(springs.fit(self.arm, lift).peak, 1.232, places=3)
         # The former 58 mm eye exceeds the McMaster stroke at the assumed corners.
         with self.assertRaisesRegex(spec.SpecError, "no working line"):
             springs.fit(springs.geometry(self.arm, lift, 0.058, 0.078, 0), lift)

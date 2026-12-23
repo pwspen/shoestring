@@ -122,10 +122,11 @@ def solids(arm: Arm, link: Link, *, mounted: bool = False) -> list[Solid | BankP
         elif name == "elbow_hub":
             out.extend(hubs.capstan_drum(arm, -1))
     if arm.split.enabled:
-        from robot.arm.split import elbow, takeoff
+        from robot.arm.split import elbow, takeoff, tension
 
         out = elbow.install(arm, name, out)
         out.extend(takeoff.solids(arm, name))
+        out.extend(tension.solids(arm, name))
     elif name == "forearm" and arm.bank.enabled:
         out.extend(arm.bank_model.components)
     return out

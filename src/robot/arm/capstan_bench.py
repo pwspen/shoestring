@@ -11,6 +11,7 @@ import trimesh
 from robot.arm import bench
 from robot.arm import bench_drive as drive
 from robot.arm import bench_support as mount
+from robot.arm.bench_axle import AXLE
 from robot.arm.bench_cad import Part
 
 D = drive.DISTANCE
@@ -25,6 +26,10 @@ def models():
     for name, solid in [
         ("pinion", drive.pinion()),
         ("drum", drive.drum()),
+        ("drum-two-line", drive.drum(True)),
+        ("pinion-two-line", drive.pinion(True)),
+        ("bearing-gauge", mount.bearing_gauge()),
+        ("shaft-gauge", mount.shaft_gauge()),
         ("cap", drive.clamp(True)),
         ("support", mount.support()),
         ("spacer", mount.spacer()),
@@ -49,27 +54,35 @@ def models():
         yield part.name, part.mesh()
 
 
-def line():
+def line(two_line=False):
     points = []
-    for side, index, x in [(1, 2, D), (1, 1, 0), (-1, 2, D)]:
-        path = drive.Track(side, index)
-        count = path.turns(0) * (2 if index == 1 else 1)
+    runs = [(1, 2, D), (1, 1, 0), (-1, 2, D)]
+    if two_line:
+        runs.insert(2, (-1, 1, 0))
+    segments = []
+    for side, index, x in runs:
+        if two_line and index == 1 and side == -1:
+            segments.extend(itertools.pairwise(points))
+            points = []
+        path = drive.Track(side, index, two_line)
+        count = path.turns(0) * (2 if index == 1 and not two_line else 1)
         turns = np.linspace(count, 0, int(100 * count) + 1)
-        if index == 1 or side == -1:
+        if (index == 1 and side == 1) or (index == 2 and side == -1):
             turns = turns[::-1]
         a, z = path.point(turns)
         points.extend(
             np.column_stack([x + path.radius * np.cos(a), path.radius * np.sin(a), z])
         )
+    segments.extend(itertools.pairwise(points))
     return trimesh.util.concatenate(
         [
             trimesh.creation.cylinder(drive.LINE / 2, segment=[a, b], sections=10)
-            for a, b in itertools.pairwise(points)
+            for a, b in segments
         ]
     )
 
 
-def assembly(parts):
+def assembly(parts, two_line=False):
     scene = trimesh.Scene()
 
     def add(name, mesh, color, xyz=(D, 0, 0), rotation=None):
@@ -80,7 +93,7 @@ def assembly(parts):
             )
         mesh.apply_translation(xyz)
         mesh.visual.face_colors = trimesh.visual.color.hex_to_rgba(color)
-        scene.add_geometry(mesh, node_name=name)
+        scene.add_geometry(mesh, node_name=name, geom_name=name)
 
     def cylinder(name, r, h, z, x=D, y=0, color=METAL):
         add(
@@ -95,10 +108,11 @@ def assembly(parts):
     stand = parts["stand"].copy()
     stand.apply_transform(trimesh.transformations.rotation_matrix(pi, (0, 1, 0)))
     add("stand", stand, DARK, (0, 0, rear))
-    add("pinion", parts["pinion"], GOLD, (0, 0, 0))
-    for name, color in [("drum", TEAL), ("cap", TEAL), ("support", DARK)]:
+    suffix = "-two-line" if two_line else ""
+    add("pinion", parts["pinion" + suffix], GOLD, (0, 0, 0))
+    for name, color in [("drum" + suffix, TEAL), ("cap", TEAL), ("support", DARK)]:
         add(name, parts[name], color)
-    add("cord", line(), "#fcdf60", (0, 0, 0))
+    add("cord", line(two_line), "#fcdf60", (0, 0, 0))
     for side in (-1, 1):
         add(
             f"lug {side}",
@@ -110,25 +124,32 @@ def assembly(parts):
                 drive.REAR - 7,
             ),
         )
-    for i in range(2):
-        cylinder(
-            f"625 {i}",
-            mount.BEARING.outer * 500,
-            mount.WIDTH,
-            drive.REAR - mount.SPACER - (i + 1) * mount.WIDTH,
-        )
-        add(
-            f"spacer {i}",
-            parts["spacer"],
-            GOLD,
-            (D, 0, drive.REAR - mount.SPACER - i * (mount.SHOULDER - mount.SPACER)),
-        )
     cylinder(
-        "axle head",
-        mount.BOLT.head[0] * 500,
-        mount.BOLT.head[1] * 1000,
-        drive.REAR - mount.SHOULDER - mount.BOLT.head[1] * 1000,
+        "4138N79 fixed shaft",
+        AXLE.diameter / 2,
+        AXLE.length,
+        drive.SHAFT_END - AXLE.length,
     )
+
+    def ring(name, outer, width, z):
+        mesh = trimesh.creation.annulus(
+            AXLE.diameter / 2, outer / 2, height=width, sections=96
+        )
+        add(name, mesh, METAL, (D, 0, z + width / 2))
+
+    for i, z in enumerate((drive.REAR, drive.FACE - AXLE.width)):
+        ring(f"608 {i}", AXLE.bearing, AXLE.width, z)
+    for i, z in enumerate((drive.REAR - AXLE.spacer, drive.FACE)):
+        add(f"spacer {i}", parts["spacer"], GOLD, (D, 0, z))
+    ring("shaft collar", AXLE.collar_od, AXLE.collar, drive.COLLAR_START)
+    for i, z in enumerate(AXLE.screws):
+        add(
+            f"pinch screw {i}",
+            trimesh.creation.cylinder(2, 30),
+            METAL,
+            (D + 3, AXLE.screw_height, z),
+            (0, 1, 0),
+        )
     add("stop", parts["stop-11"], GOLD, (D, -mount.STOP, -1))
     tube = bench.spec.load().tube
     add(
@@ -149,14 +170,55 @@ def assembly(parts):
     return scene
 
 
+def cutaway(scene):
+    """Look along +X toward the collar keyway and both race shoulders."""
+    view = trimesh.Scene()
+    # Take a small window through the hub, retaining the far half.
+    window = trimesh.creation.box((0.04, 0.065, 0.13))
+    window.apply_translation((D / 1000 + 0.02, 0, 0.01))
+    for name, color in [
+        ("support", DARK),
+        ("drum", TEAL),
+        ("4138N79 fixed shaft", "#657c94"),
+        ("608 0", METAL),
+        ("608 1", METAL),
+        ("spacer 0", GOLD),
+        ("spacer 1", GOLD),
+        ("shaft collar", "#ee6948"),
+        ("lever", METAL),
+    ]:
+        mesh = scene.geometry[name].copy()
+        mesh.apply_transform(scene.graph[name][0])
+        section = mesh.intersection(window, engine="manifold")
+        if not section.is_volume:
+            raise ValueError(f"Missing axle section for {name}")
+        section.apply_translation((-D / 1000, 0, 0))
+        section.apply_transform(
+            trimesh.transformations.rotation_matrix(pi / 2, (0, 1, 0))
+        )
+        section.visual.face_colors = trimesh.visual.color.hex_to_rgba(color)
+        view.add_geometry(section, node_name=name)
+    return view
+
+
 def write(folder):
     folder.mkdir(parents=True, exist_ok=True)
     archive = folder / "capstan-bench.zip"
     parts = dict(models())
-    assembly(parts).export(folder / "assembly.glb")
+
     with ZipFile(archive, "w", ZIP_DEFLATED) as pack:
+        for two_line, filename in [
+            (False, "assembly.glb"),
+            (True, "assembly-two-line.glb"),
+        ]:
+            scene = assembly(parts, two_line)
+            if not two_line:
+                cutaway(scene).export(folder / "axle-section.glb")
+                pack.write(folder / "axle-section.glb", "axle-section.glb")
+            scene.export(folder / filename)
+            pack.write(folder / filename, filename)
         for name, mesh in parts.items():
-            if name == "support":
+            if name in ("support", "shaft-gauge"):
                 mesh.apply_transform(
                     trimesh.transformations.rotation_matrix(pi / 2, (1, 0, 0))
                 )
@@ -173,7 +235,6 @@ def write(folder):
             if not check.is_volume or check.body_count != 1:
                 raise ValueError(f"Invalid STL {name}")
             pack.write(path, path.name)
-        pack.write(folder / "assembly.glb", "assembly.glb")
         for doc in ("bench", "capstan-bench"):
             pack.write(f"hardware/{doc}.md", f"{doc}.md")
     return archive

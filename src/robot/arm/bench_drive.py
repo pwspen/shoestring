@@ -8,6 +8,7 @@ import numpy as np
 import trimesh
 
 from robot.arm import bench
+from robot.arm.bench_axle import AXLE
 
 LINE = 1000 * bench.spec.load().capstan.cord
 RADIUS = 25
@@ -23,7 +24,9 @@ MID = (REAR + FACE) / 2
 HALF_WRAP = 2 + (pi - ANGLE) / tau
 LIMIT = 0.28  # Beyond the widest mechanical stops
 GROOVE = 1.1
-AXIS = 66
+COLLAR_START = FACE + AXLE.spacer
+SHAFT_END = COLLAR_START + AXLE.collar + 0.5
+AXIS = 69
 M4 = bench.STOCK.bolts["m4"]
 CLEAR = M4.clearance * 1000
 SLOT = M4.nut[0] * 1000 + 0.3
@@ -68,6 +71,12 @@ class Track:
     side: int  # upper +1, lower -1
     wheel: int  # 1 pinion, 2 drum
 
+    two_line: bool = False
+
+    @property
+    def lead(self):
+        return 2.5 if self.two_line else LEAD
+
     @property
     def radius(self):
         return RADIUS * self.wheel
@@ -79,18 +88,22 @@ class Track:
     def turns(self, output):
         """Output in revolutions CCW. Positive rotation winds the top pinion."""
         return (
-            HALF_WRAP if self.wheel == 1 else 0.5
+            (2.5 if self.two_line else HALF_WRAP) if self.wheel == 1 else 0.5
         ) + self.direction * output * 2 / self.wheel
 
     def point(self, turns):
         # Phase the drum groove so the span continues at the helix slope.
-        drop = (self.wheel - 1) * SPAN * LEAD / (tau * RADIUS)
+        drop = (self.wheel - 1) * SPAN * self.lead / (tau * RADIUS)
         z = MID - self.side * (HALF_WRAP * LEAD + drop)
+        if self.two_line:
+            z = LENGTH / 2 + self.side * (6 - drop)
         angle = self.side * ANGLE + self.direction * tau * turns
-        return angle, z + self.direction * LEAD * self.wheel * turns
+        return angle, z + self.direction * self.lead * self.wheel * turns
 
     def groove(self):
-        if self.wheel == 1:
+        if self.two_line and self.wheel == 1:
+            t = np.linspace(-2 * LIMIT, 2.5, 481)
+        elif self.wheel == 1:
             # Continue past the midpoint to the opposite moving tangent.
             t = np.linspace(-2 * LIMIT, 2 * (HALF_WRAP + LIMIT), 1001)
         else:
@@ -100,11 +113,11 @@ class Track:
 
     def port(self):
         a, z = self.point(self.turns(0))
-        r = self.radius - 6
+        r = self.radius - (4.8 if self.wheel == 1 else 6)
         # Thread from groove to axial passage. Stopper bears against the
         # floor of the counterbore and stays below the flat end face.
         tool = pin(0, 0, r - 0.5, 1.35, 9).rotate((0, 90, 0)).translate((0, 0, z))
-        lo, hi = REAR, FACE
+        lo, hi = (0, LENGTH) if self.wheel == 1 else (REAR, FACE)
         low = z - 1 if self.side > 0 else lo - 1
         high = hi + 1 if self.side > 0 else z + 1
         tool += pin(r, 0, low, 1.4, high - low)
@@ -130,8 +143,15 @@ def pinion_blank():
     return mf.Manifold.revolve(mf.CrossSection([np.array(profile)]), quality=360)
 
 
-def pinion():
-    body = pinion_blank() - Track(1, 1).groove()
+def pinion(two_line=False):
+    if two_line:
+        body = pin(0, 0, 0, RADIUS, LENGTH, quality=360)
+        for side in (-1, 1):
+            track = Track(side, 1, True)
+            body -= track.groove()
+            body -= track.port()
+    else:
+        body = pinion_blank() - Track(1, 1).groove()
     pattern = bench.MOTOR.output_holes
     r = pattern.circle * 500
     for x, y in bench.circle(pattern.count, r):
@@ -165,16 +185,27 @@ def clamp(cap):
     return body - tube
 
 
-def drum():
+def collar_access():
+    # Radial hex key from the top before installing the lever.
+    return (
+        pin(0, 0, 0, 2.75, 25)
+        .rotate((-90, 0, 0))
+        .translate((0, 0, COLLAR_START + AXLE.collar / 2))
+    )
+
+
+def drum(two_line=False):
     body = pin(0, 0, REAR, 2 * RADIUS, FACE - REAR, quality=360)
     for side in (-1, 1):
-        track = Track(side, 2)
+        track = Track(side, 2, two_line)
         body -= track.groove()
         body -= track.port()
-    # Access window for the sliding axle nut and relief around the web.
-    body -= pin(0, 15, REAR - 1, 8, FACE - REAR + 2)
-    body -= box(0, 6, REAR + 3, SLOT, 21, DEPTH)
-    body -= pin(0, 0, REAR - 1, CLEAR / 2, 11)
+    # Opposed outer race shoulders. Insert the front bearing via the open saddle.
+    body += clamp(False)
+    body -= pin(0, 0, REAR - 1, AXLE.seat, AXLE.width + 1)
+    body -= pin(0, 0, REAR, 9, FACE - REAR)
+    body -= pin(0, 0, FACE - AXLE.width, AXLE.seat, AXIS)
+    body -= collar_access()
     for s in (-1, 1):
         body -= pin(s * 37 * cos(pi / 9), 37 * sin(pi / 9), REAR - 1, 4.45, 15)
         for y in (-25, 25):
@@ -187,4 +218,4 @@ def drum():
             (0, 0, degree)
         )
     # Witness for a longitudinal ink line on the tube.
-    return body + clamp(False) - box(19.5, -19, AXIS - 1.2, 4, 2.5, 2)
+    return body - box(19.5, -19, AXIS - 1.2, 4, 2.5, 2)

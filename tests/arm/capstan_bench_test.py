@@ -11,6 +11,7 @@ from scipy.spatial import cKDTree
 from robot.arm import bench, capstan_bench
 from robot.arm import bench_drive as drive
 from robot.arm import bench_support as mount
+from robot.arm.bench_axle import AXLE
 
 
 class Transmission(unittest.TestCase):
@@ -75,10 +76,10 @@ class Transmission(unittest.TestCase):
         self.assertGreater(cKDTree(tracks[0]).query(tracks[1])[0].min(), 2.7)
 
     def test_stack_and_swing(self):
-        self.assertIn(mount.SHOULDER / 1000, mount.BOLT.lengths)
-        self.assertEqual(mount.BEARING.bore, mount.BOLT.shoulder)
-        self.assertEqual(mount.SPACER, 1)
-        self.assertGreater(mount.BOLT.thread_length * 1000, 3 + drive.DEPTH)
+        self.assertIn(0.030, drive.M4.lengths)
+        self.assertGreaterEqual(30 - AXLE.clamp_width, drive.M4.nut[1] * 1000 + 1.6)
+        self.assertGreater(drive.AXIS - bench.BORE / 2 - drive.SHAFT_END, 1)
+        self.assertEqual(drive.FACE - drive.REAR - AXLE.width, 23)
         self.assertIn(0.016, drive.M4.lengths)
         self.assertGreater(drive.AXIS - bench.BORE / 2, drive.LENGTH)
         # Rear envelope of the existing tie clamp also clears the motor.
@@ -113,9 +114,41 @@ class Transmission(unittest.TestCase):
                 foot = drive.box(x, -68, -58, width, depth * 2, 36)
                 self.assertTrue((upright - support).is_empty())
                 self.assertTrue((foot - support).is_empty())
-            for y in (-8.5, 8.5):
-                slot = drive.box(side * 16, y, -8.8, 19, 4, 1.6)
-                self.assertTrue((slot ^ support).is_empty())
+
+    def test_fixed_shaft(self):
+        shaft = drive.pin(0, 0, drive.SHAFT_END - 100, 4, 100)
+        for bracket in (mount.support(), mount.shaft_gauge()):
+            self.assertTrue((shaft ^ bracket).is_empty())
+            for z in AXLE.screws:
+                screw = (
+                    drive.pin(0, 0, -12, 2, 30).rotate((0, 90, 0)).translate((0, 11, z))
+                )
+                self.assertTrue((bracket ^ screw).is_empty())
+                self.assertTrue((shaft ^ screw).is_empty())
+        for two_line in (False, True):
+            drum = drive.drum(two_line)
+            self.assertTrue((drum ^ shaft).is_empty())
+            # Push both bearings in from opposite ends and stop at the shoulders.
+            for start, depth, sign in [(0, 15, 1), (31, 43, -1)]:
+                plug = drive.pin(0, 0, start, 11, depth)
+                self.assertTrue((drum ^ plug).is_empty())
+                self.assertGreater((drum ^ plug.translate((0, 0, sign))).volume(), 100)
+            collar = drive.pin(0, 0, drive.COLLAR_START, 8, 8)
+            key = drive.pin(0, 0, 8, 2, 70).rotate((-90, 0, 0)).translate((0, 0, 44))
+            self.assertTrue((drum ^ (collar + key)).is_empty())
+
+    def test_two_line_tracking(self):
+        for side in (-1, 1):
+            small, large = [drive.Track(side, index, True) for index in (1, 2)]
+            for angle in range(-90, 91):
+                output = angle / 360
+                a, z = small.point(2.5 - small.turns(output))
+                b, w = large.point(0.5 - large.turns(output))
+                self.assertAlmostEqual(a + 2 * tau * output, side * drive.ANGLE)
+                self.assertAlmostEqual(b + tau * output, side * drive.ANGLE)
+                self.assertAlmostEqual(z, 20 + side * 6 - 5 * output)
+                self.assertAlmostEqual((z - w) / drive.SPAN, side * 2.5 / (tau * 25))
+                self.assertTrue(11.5 < w < 34.5)
 
     def test_sliding_nuts_and_tube(self):
         saddle = drive.clamp(False)
@@ -132,6 +165,8 @@ class Transmission(unittest.TestCase):
                 self.assertTrue((slot ^ saddle).is_empty())
                 bolt = drive.pin(x, y, drive.AXIS + 6 - 16, drive.M4.diameter * 500, 16)
                 self.assertTrue((bolt ^ (saddle + cap)).is_empty())
+        stop = drive.pin(0, -mount.STOP, -17, 2, 16)
+        self.assertTrue((mount.support() ^ stop).is_empty())
         stop_slot = drive.box(13, -mount.STOP, -9.3, 34.2, flat, height)
         self.assertTrue((mount.support() ^ stop_slot).is_empty())
 
@@ -139,7 +174,12 @@ class Transmission(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             with ZipFile(capstan_bench.write(Path(folder))) as pack:
                 self.assertIsNone(pack.testzip())
+                self.assertIn("assembly-two-line.glb", pack.namelist())
                 for name in (
+                    "bearing-gauge",
+                    "shaft-gauge",
+                    "pinion-two-line",
+                    "drum-two-line",
                     "pinion",
                     "drum",
                     "support",
@@ -151,6 +191,9 @@ class Transmission(unittest.TestCase):
                     "stand",
                 ):
                     self.assertIn(name + ".stl", pack.namelist())
+            section = trimesh.load_scene(Path(folder) / "axle-section.glb")
+            for name in ("608 0", "608 1", "shaft collar", "4138N79 fixed shaft"):
+                self.assertIn(name, section.graph.nodes)
             view = trimesh.load_scene(Path(folder) / "assembly.glb")
             self.assertIn("cord", view.graph.nodes)
             self.assertIn("lever", view.graph.nodes)

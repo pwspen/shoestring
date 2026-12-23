@@ -4,14 +4,9 @@ from math import asin, cos, degrees, pi, sin
 
 import manifold3d as mf
 
-from robot.arm import bench
+from robot.arm.bench_axle import AXLE
 from robot.arm.bench_drive import CLEAR, DEPTH, M4, REAR, SLOT, box, pin
 
-BEARING = bench.STOCK.bearings["625"]
-BOLT = bench.STOCK.shoulder_bolts["s5"]
-SHOULDER = 12
-WIDTH = BEARING.width * 1000
-SPACER = (SHOULDER - 2 * WIDTH) / 2
 STOP = 37
 SLEEVES = (11, 15)
 
@@ -21,9 +16,35 @@ def limit(diameter):
 
 
 def spacer():
-    return pin(0, 0, 0, 4, SPACER) - pin(
-        0, 0, -1, BEARING.bore * 500 + 0.12, SPACER + 2
-    )
+    return pin(0, 0, 0, 5.5, AXLE.spacer) - pin(0, 0, -1, 4.15, AXLE.spacer + 2)
+
+
+def bearing_gauge():
+    return pin(0, 0, 0, 15, 9) - pin(0, 0, 2, AXLE.seat, 8) - pin(0, 0, -1, 9, 11)
+
+
+def shaft_clamp(body):
+    # Rear ears flex independently above the bore. Roof relief for horizontal printing.
+    body += box(0, 3, -38, AXLE.clamp_width, 28, 27)
+    body -= box(0, 10, -39, 1.4, 20, 27)
+    # Isolate the two flexing lips from the upright at their front ends.
+    body -= box(0, 10, -14, 26, 20, 2)
+    for z in AXLE.screws:
+        body -= (
+            pin(0, 0, -16, CLEAR / 2, 32)
+            .rotate((0, 90, 0))
+            .translate((0, AXLE.screw_height, z))
+        )
+    r = AXLE.bore
+    body -= pin(0, 0, -39, r, 48)
+    roof = mf.CrossSection(
+        [(-r / 2**0.5, r / 2**0.5), (r / 2**0.5, r / 2**0.5), (0, 2**0.5 * r)]
+    ).extrude(48)
+    return body - roof.translate((0, 0, -39))
+
+
+def shaft_gauge():
+    return shaft_clamp(box(0, 3, -12, AXLE.clamp_width, 28, 3))
 
 
 def sleeve(diameter):
@@ -54,28 +75,14 @@ def support():
     web = rib()
     for s in (-1, 1):
         body += web.translate((s * 14.5, 0, 0))
+    # Carry the clamp into both ribs without a suspended flat underside.
+    gusset = mf.CrossSection([(-36, -11), (-10, -38), (-10, -11)]).extrude(24)
+    body += gusset.transform(((0, 0, 1, -12), (1, 0, 0, 0), (0, 1, 0, 0)))
     # Narrow stop screw head bears on the lugs. Feed its nut from the side.
-    body -= pin(0, -STOP, -13, CLEAR / 2, 14)
+    body -= pin(0, -STOP, -18, CLEAR / 2, 19)
     body -= box(13, -STOP, -9.5, 35, SLOT, DEPTH)
-    # Rear bolt access and optional breakout. Keep the slots behind both races.
-    front = REAR - SPACER
-    back = front - 2 * WIDTH
-    body += pin(0, 0, -2, 17, front + 2)
-    body -= pin(0, 0, -13, 6.5, back + 13)
-    body -= pin(0, 0, back, BEARING.outer * 500 + 0.05, front - back + 1)
-    pitch = bench.STOCK.mt6701_pitch * 500
-    screw = bench.STOCK.bolts["m2"]
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            body -= pin(sx * pitch, sy * pitch, -13, screw.clearance * 500, 9)
-            body -= box(
-                sx * 14,
-                sy * pitch,
-                -9,
-                16,
-                screw.nut[0] * 1000 + 0.3,
-                screw.nut[1] * 1000 + 0.4,
-            )
+    body += pin(0, 0, -2, 12, REAR - AXLE.spacer + 2)
+    body = shaft_clamp(body)
     body += box(0, 58, -2, 8, 8, 33)
     return body + box(0, 54, 28, 1.2, 5, 3)
 

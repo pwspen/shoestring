@@ -54,6 +54,7 @@ pub struct Report {
 }
 
 struct Loop {
+    recorder: crate::learning::Recorder,
     lab: Option<f32>,
     push: Option<crate::experiment::Input>,
     motion: motion::Config,
@@ -71,6 +72,7 @@ struct Loop {
 
 #[derive(Default)]
 pub struct Bench {
+    rehearsal: Option<crate::learning::Parameters>,
     pub report: Report,
     stable: u32,
     last_speed_rotor: u16,
@@ -93,6 +95,7 @@ pub struct Update {
     pub trace: Option<(u32, u32)>,
     pub target: Option<motion::Target>,
     pub duty: Option<[u16; 3]>,
+    pub mechanical: Option<u32>,
     pub window: Option<(Feedback, Option<motion::Config>)>,
 }
 
@@ -129,6 +132,7 @@ impl Bench {
     }
     fn begin(&mut self, cfg: Settings, rotor: u16, zero: [f32; 2]) -> Result<(), Fault> {
         self.control = Some(Loop {
+            recorder: Default::default(),
             lab: cfg.lab,
             push: None,
             motion: cfg.motion,
@@ -182,10 +186,14 @@ impl Bench {
         s.warnings = 0;
         s.current = Dq::default();
         s.voltage = Dq::default();
-        let learning = matches!(cfg.motion.goal, Goal::Balance { learning: true, .. });
+        let params = match cfg.motion.goal {
+            Goal::Balance { learning, .. } => learning,
+            _ => None,
+        };
+        let learning = params.is_some();
         if matches!(cmd, Some(Command::Run(..))) {
             if !s.checked
-                || s.learning != learning
+                || self.rehearsal != params
                 || s.balance != matches!(cfg.motion.goal, Goal::Balance { .. })
             {
                 return Err(Fault::Unchecked);
@@ -208,6 +216,7 @@ impl Bench {
             s.phase = Phase::Offsets;
         } else {
             s.checked = false;
+            self.rehearsal = params;
             s.learning = learning;
             s.balance = matches!(cfg.motion.goal, Goal::Balance { .. });
             s.phase = Phase::Test;
@@ -442,6 +451,7 @@ impl Bench {
             }
         }
         let mut window = None;
+        let mut mechanical = None;
         if let Some(w) = control
             .window
             .sample(input.rotor, &output, heat.fraction())?
@@ -478,6 +488,13 @@ impl Bench {
                 } else {
                     w
                 };
+                mechanical = match motion.goal {
+                    Goal::Balance {
+                        learning: Some(params),
+                        ..
+                    } => control.recorder.push(w, params.divider),
+                    _ => Some(w.trace_word()),
+                };
                 window = Some((w, core::mem::take(&mut control.first).then_some(motion)));
             }
         }
@@ -513,6 +530,7 @@ impl Bench {
             None
         };
         Ok(Some(Update {
+            mechanical,
             lab: control.lab.is_some(),
             push: if window.is_some() {
                 control.push.take()

@@ -4,6 +4,7 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import numpy as np
 
@@ -47,6 +48,13 @@ def synthetic():
 
 class LearningTest(unittest.TestCase):
     def setUp(self):
+        folder = self.enterContext(TemporaryDirectory())
+        self.enterContext(
+            patch(
+                "robot.dashboard.learning_settings.CONFIG",
+                Path(folder) / "learning.toml",
+            )
+        )
         self.schema = motor_schema.load()
         spec = self.schema["modes"]["learn"]
         self.design = spec["design"]
@@ -58,15 +66,31 @@ class LearningTest(unittest.TestCase):
         }
 
     def test_gate_check_must_match(self):
-        idle = Sample.parse(IDLE.strip() + f" LEARN {self.design} 0".encode())
+        idle = Sample.parse(IDLE.strip() + f" LEARN2 {self.design} 0".encode())
         mark = {"zero": 0, "run": idle.run}
         self.assertTrue(idle.learning)
+        with self.assertRaisesRegex(ValueError, "Update the XDrive"):
+            motor.balance(
+                self.schema, self.settings, mark, replace(idle, tunable=False)
+            )
         _, packet = motor.balance(self.schema, self.settings, mark, idle)
         self.assertTrue(packet.startswith("8 0 200 10000 1000 4000 "))
         with self.assertRaises(ValueError):
             motor.balance(self.schema, dict(self.settings, mode=7), mark, idle)
         with self.assertRaises(ValueError):
             motor.balance(self.schema, dict(self.settings, ma=250), mark, idle)
+
+    def test_downsampled_identification(self):
+        raw = np.asarray(synthetic(), dtype=np.uint32).reshape(-1, 10)
+        counts = (((raw.astype(np.int64) + 256) & 511) - 256).sum(axis=1)
+        current = np.rint((raw.view(np.int32) >> 9).mean(axis=1)).astype(np.int64)
+        words = (((current << 12) | (counts & 4095)) & 0xFFFFFFFF).tolist()
+        self.run["settings"].update(sample_hz=100, holdout_ms=800, min_span_deg=1)
+        result = pendulum_fit.identify(self.run | {"trace": words})
+        self.assertIn("Improved", result["Assessment"])
+        self.assertAlmostEqual(
+            float(result["Lower inertia · kg·m²"].split()[0]), 0.04, delta=0.005
+        )
 
     def test_identification(self):
         idle = Sample.parse(IDLE)

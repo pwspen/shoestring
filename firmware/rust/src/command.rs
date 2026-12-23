@@ -1,6 +1,7 @@
 //! Integer USB commands. Parse and validate before publishing to the ADC.
 use crate::{
     Fault, current,
+    learning::Parameters,
     model::Motor,
     motion::{self, Goal},
 };
@@ -57,7 +58,7 @@ pub fn lab(bytes: &[u8]) -> Option<(Command, crate::experiment::Setup)> {
     {
         return None;
     }
-    let mut cfg = settings(v, [0; 3]).ok()?;
+    let mut cfg = settings(v, [0; 3], None).ok()?;
     let mut extra = [0; 19];
     for x in &mut extra {
         *x = fields.next()?.parse().ok()?;
@@ -123,7 +124,12 @@ fn parse_line(bytes: &[u8]) -> Option<Command> {
                     cfg.motion.goal = Goal::Balance {
                         zero: 0,
                         rehearsal: true,
-                        learning: extra == "8",
+                        learning: if extra == "8" {
+                            let ms = fields.next()?.parse().ok()?;
+                            Some(Parameters::parse(ms, &mut fields)?)
+                        } else {
+                            None
+                        },
                         travel: TAU / 12.,
                     };
                     cfg.motion.gain = 0.;
@@ -145,7 +151,12 @@ fn parse_line(bytes: &[u8]) -> Option<Command> {
                         *slot = fields.next()?.parse().ok()?;
                     }
                 }
-                Command::Run(tick, settings(values, cycle).ok()?)
+                let learn = if values[0] == 8 {
+                    Some(Parameters::parse(values[5], &mut fields)?)
+                } else {
+                    None
+                };
+                Command::Run(tick, settings(values, cycle, learn).ok()?)
             }
         }
         _ => return None,
@@ -153,7 +164,7 @@ fn parse_line(bytes: &[u8]) -> Option<Command> {
     fields.next().is_none().then_some(result)
 }
 
-fn settings(v: [i32; 17], cycle: [i32; 3]) -> Result<Settings, Fault> {
+fn settings(v: [i32; 17], cycle: [i32; 3], learn: Option<Parameters>) -> Result<Settings, Fault> {
     let [
         mode,
         goal,
@@ -195,11 +206,11 @@ fn settings(v: [i32; 17], cycle: [i32; 3]) -> Result<Settings, Fault> {
     let angle = |n: i32| n as f32 / 360000. * TAU;
     let goal = match mode {
         8 if goal == 0
-            && peak == 200
-            && sustained == 100
-            && speed == 10000
-            && ms == 4000
-            && travel == 9000
+            && peak <= 200
+            && learn.is_some_and(|p| i32::from(p.amplitude) <= peak)
+            && sustained <= 100
+            && speed <= 10000
+            && travel <= 9000
             && kp <= 1000
             && ki <= 2000
             && q <= 1000
@@ -207,7 +218,7 @@ fn settings(v: [i32; 17], cycle: [i32; 3]) -> Result<Settings, Fault> {
         {
             Goal::Balance {
                 zero: cycle[0],
-                learning: true,
+                learning: learn,
                 rehearsal: false,
                 travel: angle(travel),
             }
@@ -226,7 +237,7 @@ fn settings(v: [i32; 17], cycle: [i32; 3]) -> Result<Settings, Fault> {
             Goal::Balance {
                 zero: cycle[0],
                 rehearsal: false,
-                learning: false,
+                learning: None,
                 travel: angle(travel),
             }
         }

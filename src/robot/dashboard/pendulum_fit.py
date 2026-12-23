@@ -11,16 +11,14 @@ from robot.control.balance_design import assembly
 from robot.dashboard import motor_schema, observer
 from robot.xdrive import require
 
-DT = 0.001
 
-
-def hinge(x, coupling, frequency_sq, decay):
+def hinge(x, coupling, frequency_sq, decay, dt):
     """Passive small-angle hinge response from rest. Both angles from down."""
     # z=y+coupling*x eliminates x''. Integrate velocity then angle, as
     # in the firmware. The damping term opposes relative velocity.
-    drive = frequency_sq * coupling * x + decay * (1 + coupling) * np.gradient(x, DT)
+    drive = frequency_sq * coupling * x + decay * (1 + coupling) * np.gradient(x, dt)
     z = lfilter(
-        [0, DT**2], [1, decay * DT + frequency_sq * DT**2 - 2, 1 - decay * DT], drive
+        [0, dt**2], [1, decay * dt + frequency_sq * dt**2 - 2, 1 - decay * dt], drive
     )
     return z - coupling * x
 
@@ -31,19 +29,41 @@ def identify(run):
         run["settings"]["balance_design"] == zlib.crc32(raw),
         "Model changed since recording.",
     )
+    settings = run["settings"]
+    hz = settings.get("sample_hz", 1000)
+    duration = settings["ms"]
     require(
-        run["outcome"] == "Time limit" and len(run.get("trace", [])) == 4000,
-        "Need a complete four-second sweep. Wait for the trace download, then refresh.",
+        hz in (100, 200, 250, 500, 1000)
+        and 2000 <= duration <= 40000
+        and run["outcome"] == "Time limit"
+        and len(run.get("trace", [])) * 1000 == duration * hz,
+        "Need a complete sweep. Wait for trace download, then refresh.",
     )
+    dt = 1 / hz
     require(
         not any(s["warnings"] & 64 or s["constraints"] & 10 for s in run["samples"]),
         "Voltage or thermal limiting. Discard this sweep.",
     )
     cfg, params = assembly(raw)
-    trace = observer.decode({"words": run["trace"]}, 0)
-    x = trace.angle * observer.RAD
+    if "sample_hz" in settings:
+        words = np.asarray(run["trace"], dtype=np.int64)
+        counts = ((words + 2048) & 4095) - 2048
+        current = (words.astype(np.int32) >> 12) / 20000.0
+        require(
+            len(words) <= 4096
+            and np.max(abs(counts)) <= 141 * (1000 // hz)
+            and np.max(abs(current)) <= 7,
+            "Invalid Learn links trace.",
+        )
+        x = np.cumsum(counts) * observer.RAD
+        # Interval averages are centered half a sample before each position.
+        current = (current + np.r_[current[1:], current[-1]]) / 2
+    else:
+        trace = observer.decode({"words": run["trace"]}, 0)
+        x, current = trace.angle * observer.RAD, trace.current
     require(
-        np.ptp(x) >= np.deg2rad(cfg["learning"]["min_span_deg"])
+        np.ptp(x)
+        >= np.deg2rad(settings.get("min_span_deg", cfg["learning"]["min_span_deg"]))
         and x.min() < 0 < x.max(),
         "Insufficient motion in both directions to identify the links.",
     )
@@ -53,25 +73,28 @@ def identify(run):
     # Smooth both sides of the torque equation before comparing them.
     # A local slope is far less noisy than raw count differences.
     def smooth(values):
-        return gaussian_filter1d(values, 16)
+        return gaussian_filter1d(values, 0.016 * hz)
 
     x = smooth(x)
-    v = np.gradient(x, DT)
-    accel = np.gradient(v, DT)
+    v = np.gradient(x, dt)
+    accel = np.gradient(v, dt)
     drag = smooth(np.tanh(v / motor["transition_rad_s"]))
-    torque = smooth(trace.current) * motor["nm_a"]
-    hold = cfg["learning"]["holdout_ms"]
-    require(500 <= hold <= 1500, "Check learning holdout length.")
-    train = np.arange(80, len(x) - hold - 80, 10)
-    test = np.arange(len(x) - hold + 80, len(x) - 80, 10)
+    torque = smooth(current) * motor["nm_a"]
+    hold = settings.get("holdout_ms", cfg["learning"]["holdout_ms"])
+    require(500 <= hold <= duration - 1500, "Check learning holdout length.")
+    split = (duration - hold) * hz // 1000
+    margin = round(0.08 * hz)
+    stride = max(1, round(0.01 * hz))
+    train = np.arange(margin, split - margin, stride)
+    test = np.arange(split + margin, len(x) - margin, stride)
 
     def residual(p):
         inertia, friction, damping, bias = p
-        y = hinge(x, b / d, h / d, damping / d)
-        w = np.gradient(y, DT)
+        y = hinge(x, b / d, h / d, damping / d, dt)
+        w = np.gradient(y, dt)
         return (
             inertia * accel
-            + b * np.gradient(w, DT)
+            + b * np.gradient(w, dt)
             + g * x
             + friction * drag
             + damping * (v - w)
@@ -94,8 +117,8 @@ def identify(run):
     # A block of adjacent filtered points is not independent. Refit the
     # linearized residual after deleting each successive 250 ms block.
     shifts = []
-    for block in np.unique(train // 250):
-        keep = train // 250 != block
+    for block in np.unique(train * 4 // hz):
+        keep = train * 4 // hz != block
         delta, _, rank, _ = np.linalg.lstsq(fit.jac[keep], -fit.fun[keep], rcond=1e-6)
         require(rank == 4, "Cannot separate parameters from this motion.")
         shifts.append(delta)

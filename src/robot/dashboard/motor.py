@@ -11,7 +11,7 @@ from dataclasses import asdict
 import serial
 
 from robot import xdrive
-from robot.dashboard import motor_experiment, motor_schema
+from robot.dashboard import learning_settings, motor_experiment, motor_schema
 from robot.dashboard.gravity import Sweep
 from robot.dashboard.motor_motion import STEP, SnapCycle
 from robot.dashboard.motor_policy import TICKS_MS, TICKS_S
@@ -111,7 +111,12 @@ def balance(schema, values, mark, sample):
         "balance_design": spec["design"],
         **spec["assembly"],
     }
-    return config, f"{packet} {mark['zero']} {spec['design']}"
+    packet = f"{packet} {mark['zero']} {spec['design']}"
+    if sample.learning:
+        require(sample.tunable, "Update the XDrive for configurable sweeps.")
+        config.update(spec["values"])
+        packet += " " + spec["suffix"]
+    return config, packet
 
 
 def oscillation(schema, values, marks, sample):
@@ -219,6 +224,7 @@ class Motor:
     def _configure(self):
         # Freeze policy for the entire connection, including the gates-off pause.
         self.schema = motor_schema.load()
+        self.learn_checked = None
         self.supervision = self.schema["supervision"]
         self.telemetry = self.schema["telemetry"]
         self.samples = deque(maxlen=self.telemetry["buffer_samples"])
@@ -377,7 +383,10 @@ class Motor:
                     if not motion:
                         self.notice = "Probe saved. Open Recent runs for the fit."
                     elif not self.notice:
-                        self.notice = f"1 kHz trace received · {len(words)} ms."
+                        hz = (self.config or {}).get("sample_hz", 1000)
+                        self.notice = (
+                            f"Trace received · {hz} Hz · {len(words) * 1000 // hz} ms."
+                        )
 
     def _reader(self, port):
         pending = b""
@@ -547,6 +556,21 @@ class Motor:
                 motor_schema.revision() == self.schema["revision"],
                 "Motor settings changed. Reload the page.",
             )
+        if (action == "test" and data.get("learn") is True) or (
+            action == "start" and self.samples and self.samples[-1].learning
+        ):
+            spec = self.schema["modes"]["learn"]
+            profile = learning_settings.load(spec["defaults_learn"])
+            require(
+                profile["version"] == data.get("learn_version"),
+                "Learn links settings changed. Reload the page.",
+            )
+            if action == "start":
+                require(
+                    self.learn_checked == profile["version"],
+                    "Rehearse the saved sweep before starting.",
+                )
+            spec.update(profile)
         age = time.monotonic() - self.received
         if action == "keep" and age >= self.supervision["silence_ms"] / 1000:
             return self._delayed_stop()
@@ -609,7 +633,8 @@ class Motor:
         if action == "test":
             self.sweep = None
             if data.get("learn") is True:
-                return f"TEST RUST1 {s.tick} 8"
+                self.learn_checked = spec["version"]
+                return f"TEST RUST1 {s.tick} 8 {spec['fixed']['ms']} {spec['suffix']}"
             return f"TEST RUST1 {s.tick}" + (
                 " 7" if data.get("balance") is True else ""
             )

@@ -20,7 +20,7 @@ pub enum Goal {
         zero: i32,
         travel: f32,
         rehearsal: bool,
-        learning: bool,
+        learning: Option<crate::learning::Parameters>,
     },
 }
 
@@ -197,12 +197,13 @@ impl Motion {
             learning: match cfg.goal {
                 Goal::Balance {
                     zero,
-                    learning: true,
+                    learning: Some(params),
                     rehearsal,
                     ..
                 } => Some(crate::learning::Sweep::new(
                     zero as f32 * RAD_PER_COUNT / 8.,
                     rehearsal,
+                    params,
                 )),
                 _ => None,
             },
@@ -210,7 +211,7 @@ impl Motion {
                 Goal::Balance {
                     zero,
                     rehearsal,
-                    learning: false,
+                    learning: None,
                     ..
                 } => Some(crate::balance::Balance::new(
                     zero as f32 * RAD_PER_COUNT / 8.,

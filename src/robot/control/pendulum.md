@@ -110,7 +110,7 @@ The firmware propagates z = y + (b/d)x with c = 0, starting from rest.
 This avoids differentiating encoder counts twice. The offline fit varies
 c, a, motor drag amplitude and bias, keeping the remaining terms fixed.
 It decodes actual Iq and encoder increments from the motion trace. Gaussian
-smoothing uses σ = 16 ms. Fit every tenth sample with 80 ms margins
+smoothing uses σ = 16 ms. Fit roughly every 10 ms with 80 ms margins
 around the split and trace ends. The final second by default tests current
 prediction conditional on measured motion. The passive response carries
 over from the start of the run.
@@ -118,5 +118,6 @@ over from the start of the run.
 Friction at breakaway, a nonvertical start and errors in the torque
 constant can bias all three reported parameters. Viscous damping here has
 different units from the friction torque in the upright stress study.
-Configure the sweep and fit split in the learning section of pendulum.toml.
-Regenerate the coefficients and study snapshot after changing it.
+Set sweep and fit parameters in Learn links. Each recording retains its
+own settings. The dashboard saves edits in `motor-control/learning.toml`
+separately from the compiled assembly design in `pendulum.toml`.

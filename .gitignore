@@ -17,6 +17,7 @@ ports.json
 
 # Server-local motor settings
 /motor-control/config.json
+/motor-control/learning.toml
 /motor-control/.settings-*
 /motor-control/runs.sqlite3*
 /firmware/rust/target/

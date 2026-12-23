@@ -364,8 +364,10 @@ fn cycle(
         if let Some(window) = update.window {
             if matches!(after, Phase::Drive | Phase::Test) {
                 let idx = RECORDED.load(Relaxed) & !MECHANICAL;
-                if idx < PROBE_LEN {
-                    TRACE[idx as usize].store(window.0.trace_word(), Relaxed);
+                if idx < PROBE_LEN
+                    && let Some(word) = update.mechanical
+                {
+                    TRACE[idx as usize].store(word, Relaxed);
                     if after == Phase::Drive {
                         RECORDED.store(MECHANICAL | (idx + 1), Release);
                     }

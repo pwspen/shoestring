@@ -34,6 +34,7 @@ from robot.dashboard import (
     DASHBOARD_PATH,
     bom,
     force,
+    learning_settings,
     motor,
     motor_fit,
     motor_model,
@@ -230,6 +231,7 @@ class Page:
                     "/pendulum.js",
                     "/pendulum-view.js",
                     "/observer.js",
+                    "/motor-learning.js",
                     "/motor-settings.js",
                     "/motor-chart.js",
                     "/motor-history.js",
@@ -343,6 +345,7 @@ class Page:
 
             def do_POST(self) -> None:
                 if self.path in (
+                    "/motor/learning",
                     "/motor/session",
                     "/motor/settings",
                     "/motor/force/session",
@@ -397,6 +400,12 @@ class Page:
                     if not 0 < size <= limit:
                         raise ValueError("Invalid request size")
                     data = json.loads(self.rfile.read(size))
+                    if self.path == "/motor/learning":
+                        defaults = motor_schema.load()["modes"]["learn"][
+                            "defaults_learn"
+                        ]
+                        self._json(learning_settings.save(data, defaults))
+                        return
                     if self.path == "/motor/settings":
                         motor_settings.save(data)
                         self._json({"saved": True})

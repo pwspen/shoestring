@@ -7,7 +7,7 @@ import zlib
 from html import escape
 from pathlib import Path
 
-from robot.dashboard import motor_experiment, motor_policy
+from robot.dashboard import learning_settings, motor_experiment, motor_policy
 from robot.dashboard.motor_motion import STEP
 from robot.dashboard.motor_policy import integer
 from robot.rust_report import MAX_AXIS_MV
@@ -235,21 +235,27 @@ def compile_schema(source):
         design=zlib.crc32(raw),
         assembly=a | {"joint_g": cfg["tube"]["joint_g"]},
     )
+    defaults_learn = {
+        "duration_ms": 4000,
+        "sample_hz": 1000,
+        "fade_ms": 250,
+        "peak_ma": 200,
+        "sustained_ma": 100,
+        "axis_v": 1,
+        "speed_rpm": 10,
+        "travel_deg": 9,
+        **cfg["learning"],
+    }
+    sweep = learning_settings.load(defaults_learn)
     modes["learn"].update(
-        fixed={
-            "ma": 200,
-            "sustain": 100,
-            "ms": 4000,
-            "mrpm": 10000,
-            "mv": 1000,
-            "md": 1000,
-            "travel": 9000,
-        },
+        **sweep,
+        fields_learn=learning_settings.FIELDS,
+        rates=learning_settings.RATES,
+        defaults_learn=defaults_learn,
         assembly={
             key: modes["balance"]["assembly"][key]
             for key in ("lower_mm", "upper_mm", "lower_overhang_mm", "joint_g")
-        }
-        | cfg["learning"],
+        },
         design=modes["balance"]["design"],
     )
     source["defaults"] = defaults

@@ -6,6 +6,7 @@ import {
 	rodModel,
 } from "./motor-chart.js";
 import { experiment } from "./motor-experiment.js";
+import { learningEditor } from "./motor-learning.js";
 import { cyclePreview, Profiles, sharedSettings } from "./motor-settings.js";
 import { showPose } from "./pendulum-view.js";
 
@@ -119,7 +120,23 @@ function gravityInfo() {
 }
 const learning = () => profiles.data.mode === "learn";
 const balancing = () => profiles.data.mode === "balance" || learning();
+let rehearsedVersion;
+const editor = learningEditor(schema.modes.learn, display, () => {
+	delete marks.zero;
+	rehearsedVersion = null;
+	update();
+});
+function learnIssue() {
+	if (!learning()) return "";
+	if (editor.dirty) return "Save valid sweep settings before rehearsal.";
+	if (last?.learning && !last.tunable)
+		return "Update the XDrive for configurable sweeps.";
+	if (rehearsedVersion !== profiles.spec.version)
+		return "Rehearse the saved sweep.";
+	return "";
+}
 function balanceIssue() {
+	if (learnIssue()) return learnIssue();
 	if (!balancing())
 		return last?.balance_design != null ? "Run Check for this mode." : "";
 	if (
@@ -143,6 +160,7 @@ function balancePanel(idle) {
 		last?.state === "drive" ? historyRows.at(-1) : null,
 	);
 	el("rod-model").hidden = active;
+	el("learn-editor").hidden = el("learn-editor").disabled = !learning();
 	panel.hidden = !active;
 	if (panel.hidden) return;
 	const { assembly: a, fixed: v } = profiles.spec;
@@ -156,7 +174,7 @@ function balancePanel(idle) {
 	el("learning-guide").hidden = !learning();
 	if (learning())
 		el("learning-guide").textContent =
-			`After gate-off rehearsal, let both links hang still. Set zero and clear both arcs. Hold to sweep from ${a.start_hz} to ${a.end_hz} Hz. After trace download, open Recent runs for the two-link fit. No automatic gain changes.`;
+			`After gate-off rehearsal, let both links hang still. Set zero and clear both arcs. Hold to sweep from ${profiles.spec.values.start_hz} to ${profiles.spec.values.end_hz} Hz. After trace download, open Recent runs for the two-link fit. No automatic gain changes.`;
 	el("balance-geometry").textContent =
 		`Base to hinge ${a.lower_mm} mm · hinge to tip ${a.upper_mm} mm · hinge ${a.joint_g} g assumed · no ballast`;
 	el("balance-limits").textContent =
@@ -165,6 +183,7 @@ function balancePanel(idle) {
 		idle &&
 		last.ready &&
 		last.gate_off &&
+		!learnIssue() &&
 		last.teach != null &&
 		last.balance_design === profiles.spec.design &&
 		!!last.learning === learning()
@@ -213,7 +232,7 @@ function update() {
 		loading || !profiles.spec.live || (!!token && !idle && !held);
 	for (const input of el("spring").querySelectorAll("input[type=number]"))
 		input.disabled = held;
-	el("test").disabled = !(idle && last.ready);
+	el("test").disabled = !(idle && last.ready) || (learning() && editor.dirty);
 	el("test").textContent = balancing()
 		? "Rehearse"
 		: last?.checked
@@ -718,6 +737,7 @@ function post(action, more = {}) {
 	});
 }
 function closeLink(note) {
+	rehearsedVersion = null;
 	marks = {};
 	rodModel(null);
 	upright = null;
@@ -791,7 +811,7 @@ function consume(samples, notice) {
 	);
 	if (!last) return;
 	warnings(last.warnings);
-	if (notice && (!holdWarning || !notice.startsWith("1 kHz trace")))
+	if (notice && (!holdWarning || !notice.startsWith("Trace received")))
 		holdWarning = notice;
 	if (confirmed || last.state === "fault" || notice) clearTimeout(ackTimer);
 	// Keep the same input held through the planned STOP only. The server
@@ -835,7 +855,7 @@ function consume(samples, notice) {
 		message(
 			holdWarning + (last.state === "idle" ? " Gates off." : ""),
 			!holdWarning.startsWith("Probe saved") &&
-				!holdWarning.startsWith("1 kHz trace"),
+				!holdWarning.startsWith("Trace received"),
 		);
 	} else if (settling && !upright) {
 		message(
@@ -971,10 +991,12 @@ function begin(action, more) {
 		supervision.browser_ack_ms,
 	);
 	update();
+	if (learning()) more.learn_version = profiles.spec.version;
 	send(action, more);
 }
 el("test").onclick = () => {
 	upright = null;
+	rehearsedVersion = learning() ? profiles.spec.version : null;
 	begin("test", { balance: balancing(), learn: learning() });
 };
 function run(source) {

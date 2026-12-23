@@ -80,22 +80,35 @@ the estimator can confirm that the upper link is clear of an obstacle.
 
 ### Learn links
 
-This separate four-second identification stage assumes both links hang
+This identification stage assumes both links hang
 freely **downward**. The mechanical checks and isolated commissioning
 above still apply. Verify room below the motor for the entire assembly.
 Do not use this mode on a fixture that prevents free hanging or allows
 the tip to hit the bench. Confirm the starting pose independently.
 
-Select **Learn links** and **Rehearse**. After commissioning, with both
+Select **Learn links**. Valid sweep, limit and fit edits save automatically
+to the local `motor-control/learning.toml` without USB. The first edit
+creates the file. Wait for the save confirmation. Conflicting edits from
+another page require a reload. Rehearse and set zero again after edits.
+The XDrive needs firmware supporting `LEARN2` once for runtime settings.
+
+The default is 4 s at 1000 Hz, with 250 ms fades. For 30 s choose 100 Hz
+(3000 samples). Duration ranges from 2 to 40 s in 100 ms steps. Choose
+100, 200, 250, 500 or 1000 Hz to stay within 4096 samples. Each sample
+stores total encoder movement and mean Iq. Control stays at 1 kHz.
+The fit uses the saved minimum peak-to-peak excursion and reserves the
+final validation interval, leaving at least 1.5 s for fitting.
+
+Choose **Rehearse**. After commissioning, with both
 links settled and gates off, choose **Set hanging zero**. Clear both arcs.
-**Hold to learn** starts calibration and a single 0.45 to 2.8 Hz current
-sweep with centering and damping. Release stops the drive. Limits are
+**Hold to learn** starts calibration and a single linear current sweep
+(default 0.45 to 2.8 Hz, 160 mA) with centering and damping. Release
+stops the drive. Firmware ceilings are
 200 mA peak, 100 mA sustained, 1 V per axis, 10 rpm and 9° motor travel.
 The upper estimate trips at 30° and can miss a fall. The two pendulum
 modes require separate checks and zeros. Neither starts the other.
 
-Wait for the 1 kHz trace download and open **Recent runs**. The fit uses
-4,000 measured current and displacement windows. It rejects incomplete,
+Wait for trace download and open **Recent runs**. The fit rejects incomplete,
 limited or insufficiently varied motion. It fits effective lower inertia,
 motor drag, viscous hinge damping and a constant bias under the configured
 geometry and torque constant. An inferred passive trajectory comes from

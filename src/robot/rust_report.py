@@ -79,15 +79,18 @@ class Sample:
     teach: int | None = None
     balance_design: int | None = None
     learning: bool = False
+    tunable: bool = False
     upper_mdeg: int | None = None
 
     @classmethod
     def parse(cls, line):
         fields = line.split()
         lab = teach = design = upper = None
+        tunable = False
         learning = False
-        if len(fields) in (29, 30) and fields[-3] in (b"BAL", b"LEARN"):
-            learning = fields[-3] == b"LEARN"
+        if len(fields) in (29, 30) and fields[-3] in (b"BAL", b"LEARN", b"LEARN2"):
+            learning = fields[-3] in (b"LEARN", b"LEARN2")
+            tunable = fields[-3] == b"LEARN2"
             design, angle = map(int, fields[-2:])
             require(
                 0 <= design < 2**32
@@ -162,6 +165,7 @@ class Sample:
             teach=teach,
             balance_design=design,
             learning=learning,
+            tunable=tunable,
             upper_mdeg=upper,
         )
         require(

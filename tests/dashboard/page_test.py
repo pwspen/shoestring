@@ -250,7 +250,11 @@ class PageTest(unittest.TestCase):
 
     def test_motor_percentages_keep_physical_inputs(self):
         html = self.get("motor")
-        controls = html.split(b'<fieldset id="config">')[1].split(b"</fieldset>")[0]
+        # Learn links has its own nested fieldset within the configuration.
+        panel = html.split(b'<fieldset id="config">')[1].split(b'<div id="meter"')[0]
+        controls = panel.rsplit(b"</fieldset>", 1)[0]
+        self.assertIn(b'<fieldset id="learn-editor" hidden disabled>', controls)
+        self.assertIn(b'id="learn-save"', controls)
         self.assertNotIn(b"<details", controls)
         self.assertIn(b'id="sweep"', controls)
         self.assertIn(b'id="up-speed"', controls)

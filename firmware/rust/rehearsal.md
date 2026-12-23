@@ -38,11 +38,14 @@ the ordinary current decay. See [supervision](../../src/robot/dashboard/motor.md
 
 ## Hanging sweep
 
-`TEST RUST1 tick 8` runs the gate-off PWM workload with a synthetic 0.01 rad
+`TEST RUST1 tick 8 duration_ms sweep` runs the gate-off PWM workload with a synthetic 0.01 rad
 base sine at 1 Hz. The matching mode 8 RUN has the same zero and design
-fields as mode 7. Only mode 8 accepts this check. Its telemetry tag is
-`LEARN`. The sweep phase in turns is f₀t + (f₁−f₀)t²/8 with t in seconds.
-Fade in and out over 250 ms and subtract a spring and damper term using
+fields as mode 7 followed by the same sweep integers in order of start
+and end mHz, amplitude mA, centering mA/rad, damping mA·s/rad,
+fade ms and recording Hz. Only mode 8 accepts this check. Its telemetry
+tag is `LEARN2`. The sweep phase in turns is f₀t + (f₁−f₀)t²/(2T) for
+duration T in seconds. Apply equal linear fades at both ends and
+subtract a spring and damper term using
 the measured base position and filtered speed. The ordinary 4 A/s slew,
 current and thermal protections, hold deadlines and release still apply.
 Only the travel trip uses the inferred upper state. The [learning

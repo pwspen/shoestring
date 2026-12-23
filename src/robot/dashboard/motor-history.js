@@ -3,7 +3,17 @@ import { historyPoint, motorChart, rodModel } from "./motor-chart.js";
 const el = (id) => document.getElementById(id);
 const units = ["mA", "rpm", "°"];
 
-function target({ mode, goal }) {
+function target({ mode, goal, profile, cycle, alternate }) {
+	if (mode === 6)
+		return (
+			profile +
+			" · " +
+			goal / 1000 +
+			"° · " +
+			cycle +
+			(alternate ? ` / ${alternate}` : "") +
+			" ms"
+		);
 	if (mode === 3) return "Live";
 	if (mode === 4) return "205 ms";
 	if (mode === 5) return `Up ${goal / 1000}° · repeating 90°`;
@@ -89,6 +99,9 @@ export function historyRows(run) {
 const settingLabels = {
 	mode: "Mode",
 	period: "Snap period · ms",
+	cycle: "Round trip · ms",
+	alternate: "Second period · ms",
+	profile: "Profile",
 	tracking_mdeg: "Snap tracking limit · m°",
 	goal: "Target",
 	ma: "Current · mA",

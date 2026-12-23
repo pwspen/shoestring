@@ -36,9 +36,11 @@ BOUNDS = {
 }
 
 
-# Only these names have hardware commands. Gravity is a procedure over two commands.
+# Ordinary 17-field RUN commands. Gravity and oscillation use separate validation.
 MODES = ("torque", "velocity", "position", "impedance", "probe")
 EXTRA = {
+    "cycle": (500, 300000),
+    "alternate": (0, 300000),
     "period": (1, 3600000),  # Host timer. The panel range is in motor.toml.
     "up-speed": BOUNDS["mrpm"],
     "stiffness": (0, 20000),
@@ -55,6 +57,8 @@ UNSCALED = {
     "observer",
     "response",
     "ms",
+    "cycle",
+    "alternate",
     "period",
     "torque",
     "feed",
@@ -71,7 +75,8 @@ def compile_schema(source):
     motor_policy.validate(source)
     motor_experiment.validate(source)
     fields, modes, groups = source["fields"], source["modes"], source["groups"]
-    require(set(modes) == {*MODES, "gravity"}, "Invalid dashboard modes")
+    wires = {name: i for i, name in enumerate(MODES)} | {"gravity": 1, "oscillate": 6}
+    require(modes.keys() == wires.keys(), "Invalid dashboard modes")
     for key, field in fields.items():
         scale = field["scale"] = usb_scale(key)
         require(isinstance(field["label"], str), f"Invalid label for {key}")
@@ -124,8 +129,7 @@ def compile_schema(source):
         defaults["shared"][key] = initial(key, {})
     for name, mode in modes.items():
         require(
-            type(mode["wire"]) is int
-            and mode["wire"] == MODES.index("velocity" if name == "gravity" else name),
+            type(mode["wire"]) is int and mode["wire"] == wires[name],
             "Invalid mode number",
         )
         require(isinstance(mode["label"], str), f"Invalid {name} label")
@@ -158,6 +162,7 @@ def compile_schema(source):
         ("probe", "cp", "maximum", 1),
         ("probe", "ci", "maximum", 2000),
         ("position", "response", "minimum", 186),
+        ("oscillate", "response", "minimum", 186),
         ("gravity", "response", "minimum", 186),
     ):
         mode = modes[name]

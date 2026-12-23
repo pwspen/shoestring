@@ -20,6 +20,8 @@ ms       = { label="Drive time · ms", min=100, max=3600000 }
 mrpm     = { label="Speed limit · rpm", min=0.1, max=60, default=1, step=0.01 }
 accel    = { label="Ramp · rpm/s", min=0.1, max=60, default=5.968 }
 travel   = { label="Travel stop · °", min=0.1, max=360, default=10, step=0.01 }
+cycle    = { label="Round trip · ms", min=500, max=300000, default=5000 }
+alternate = { label="Second period · ms", min=0, max=300000, default=0 }
 period   = { label="Snap period · ms", min=300, max=300000, default=1000 }
 up-speed = { label="Snap limit · rpm", min=0.1, max=60, default=1, step=0.01 }
 stiffness = { label="K · A/rad", min=0, max=20, default=0.5 }
@@ -61,6 +63,13 @@ wire = 2
 groups = ["motor", "drive", "ladrc"]
 fields = ["mrpm", "travel"]
 target = "move"
+minimum = { response=186 }
+
+[modes.oscillate]
+label = "Oscillate"
+wire = 6
+groups = ["motor", "drive", "ladrc"]
+fields = ["mrpm", "accel", "travel", "cycle", "alternate"]
 minimum = { response=186 }
 
 [modes.impedance]

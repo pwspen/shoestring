@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from robot.dashboard import motor_shadow
+from robot.dashboard.motor_ekf import GainFilter
 from robot.dashboard.motor_policy import TICKS_MS, TICKS_S
 from robot.xdrive import require
 
@@ -150,9 +151,16 @@ class RodModel:
         self.rows = deque(maxlen=self.policy["memory_s"] * hz)
         self.last_fit = self.previous = None
         self.result = None
+        self.ekf = (
+            GainFilter(settings, self.policy["refresh_ms"])
+            if settings and settings.get("mode") == 6
+            else None
+        )
+        self.slow = deque(maxlen=self.window.maxlen)
 
     def observe(self, s):
         if s.run != self.run or s.state != "drive":
+            self.slow.clear()
             self.window.clear()
             return
         while self.rows and (s.tick - self.rows[0][0]) % 2**32 > self.memory:
@@ -161,6 +169,7 @@ class RodModel:
         if self.previous is not None:
             dt = (s.tick - self.previous.tick) % 2**32
             if not 0 < dt <= self.gap or s.speed * self.previous.speed <= 0:
+                self.slow.clear()
                 self.window.clear()
         self.previous = s
         # Speed limiting and slew change the request. Measured q remains usable.
@@ -168,11 +177,29 @@ class RodModel:
             s.constraints & (1 | 2 | 8)
             or abs(s.d) > limits["max_d_ma"]
             or s.headroom_mv < limits["min_headroom_mv"]
-            or abs(s.speed) * math.pi / 30000 < limits["min_speed_rad_s"]
+            or not s.speed
         ):
+            self.slow.clear()
+            self.window.clear()
+            if self.ekf:
+                self.ekf.record(s)
+            return
+        row = (s.tick, s.position, s.q, s.vq_mv)
+        speed = abs(s.speed) * math.pi / 30000
+        if self.ekf:
+            if speed < 0.01:
+                self.slow.clear()
+            else:
+                self.slow.append(row)
+                if len(self.slow) == self.slow.maxlen:
+                    self.ekf.correct(observation(self.slow, self.half))
+                    self.slow.clear()
+                    self.slow.append(row)
+            self.ekf.record(s)
+        if speed < limits["min_speed_rad_s"]:
             self.window.clear()
             return
-        self.window.append((s.tick, s.position, s.q, s.vq_mv))
+        self.window.append(row)
         if len(self.window) == self.window.maxlen:
             self.rows.append((s.tick, observation(self.window, self.half)))
 
@@ -183,6 +210,9 @@ class RodModel:
             values = {"reason": "Could not separate model coefficients."}
         except ValueError as exc:
             values = {"reason": str(exc)}
+        if self.ekf:
+            values["ekf"] = self.ekf.snapshot()
+        # Publish once. The telemetry stream deduplicates snapshots by identity.
         self.result = {"windows": len(self.rows), **values}
 
     def update(self, sample):
@@ -219,7 +249,7 @@ def replay(run, schema):
     end = samples[start - 1]["tick"]
     while start and (end - samples[start - 1]["tick"]) % 2**32 <= model.memory:
         start -= 1
-    for s in samples[max(0, start - 2 * model.half) :]:
+    for s in samples[0 if model.ekf else max(0, start - 2 * model.half) :]:
         model.observe(SimpleNamespace(**s))
     model.refresh()
     return model.result

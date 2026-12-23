@@ -82,6 +82,9 @@ impl Snapshot {
         ] {
             field(reply, n)?;
         }
+        if s.phase == Phase::Idle && s.checked {
+            field(reply, s.teach)?;
+        }
         if let Some((run, lab)) = live
             && s.phase == Phase::Drive
             && s.run == run

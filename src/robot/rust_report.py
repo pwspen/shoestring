@@ -74,11 +74,15 @@ class Sample:
     reference_mrpm: int
     gate_off: bool
     lab: dict | None = None
+    teach: int | None = None
 
     @classmethod
     def parse(cls, line):
         fields = line.split()
-        lab = None
+        lab = teach = None
+        if len(fields) == 27 and fields[2] == b"0" and fields[4] == b"1":
+            teach = int(fields.pop())
+            require(-(2**31) <= teach < 2**31, "Invalid teaching count")
         if len(fields) == 43 and fields[26] == b"LAB":
             tick, event, requested, masked, peak, recovery, *estimates = map(
                 int, fields[27:]
@@ -134,6 +138,7 @@ class Sample:
             reference_mrpm=ramp,
             gate_off=bool(off),
             lab=lab,
+            teach=teach,
         )
         require(
             0 <= sample.tick < 2**32

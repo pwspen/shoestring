@@ -566,6 +566,7 @@ function shadow(plan) {
 }
 
 export function rodModel(fit) {
+	convergence(fit);
 	const summary = document.getElementById("rod-summary");
 	const status = document.getElementById("rod-status");
 	const values = document.getElementById("rod-values");
@@ -607,4 +608,108 @@ export function rodModel(fit) {
 		scale.onchange = () => matrix(fit.covariance);
 		matrix(fit.covariance);
 	}
+}
+
+// A bounded, full-run view independent of the short scrolling telemetry plots.
+function trend(id, points, color) {
+	const svg = document.getElementById(id);
+	svg.replaceChildren();
+	const add = (name, props) => {
+		const node = document.createElementNS("http://www.w3.org/2000/svg", name);
+		for (const [key, value] of Object.entries(props))
+			node.setAttribute(key, value);
+		svg.append(node);
+		return node;
+	};
+	const start = points[0][0];
+	const end = points.at(-1)[0];
+	const low = Math.min(...points.map((p) => p[2]));
+	const high = Math.max(...points.map((p) => p[3]));
+	const pad = (high - low || 1) * 0.04;
+	const x = (t) => 68 + (468 * (t - start)) / (end - start || 1);
+	const y = (v) => 6 + (82 * (high + pad - v)) / (high - low + 2 * pad);
+	for (const v of new Set([low, high])) {
+		add("line", { x1: 68, x2: 536, y1: y(v), y2: y(v), stroke: "#d4e3e3" });
+		add("text", { x: 62, y: y(v) + 4, "text-anchor": "end" }).textContent =
+			Number(v.toPrecision(3));
+	}
+	const path = (rows, index) =>
+		rows.map((p) => `${x(p[0])},${y(p[index])}`).join(" ");
+	add("polygon", {
+		points: `${path(points, 2)} ${path(points.toReversed(), 3)}`,
+		fill: color,
+		opacity: 0.16,
+	});
+	add("polyline", {
+		points: path(points, 1),
+		stroke: color,
+		"stroke-width": 2,
+		fill: "none",
+	});
+	add("text", { x: 68, y: 106 }).textContent = `${start.toFixed(1)} s`;
+	add("text", {
+		x: 536,
+		y: 106,
+		"text-anchor": "end",
+	}).textContent = `${points.at(-1)[0].toFixed(1)} s`;
+}
+
+function convergence(fit) {
+	const get = (id) => document.getElementById(id);
+	const ekf = fit?.ekf;
+	get("identification").hidden = !ekf?.trace.length;
+	const kt = get("output-kt");
+	kt.oninput = null;
+	if (!ekf?.trace.length) return;
+	const { trace, warning, windows } = ekf;
+	const [, gain, lo] = trace.at(-1);
+	const load = ekf.loads.at(-1)[1];
+	get("gain-note").textContent = warning;
+	get("gain-check").textContent =
+		windows +
+		" accepted windows · " +
+		(fit.gain != null
+			? "Rolling fit " +
+				fit.gain +
+				" rad/s²/A · EKF differs by " +
+				(100 * (gain / fit.gain - 1)).toFixed(1) +
+				"%"
+			: `Rolling fit unavailable. ${fit.reason || ""}`);
+	get("load-readout").textContent =
+		`LADRC disturbance · ${load.toFixed(2)} rad/s²`;
+	trend(
+		"load-trace",
+		ekf.loads.map(([t, v]) => [t, v, v, v]),
+		"#446baa",
+	);
+	function draw() {
+		const k = kt.valueAsNumber;
+		const inertia = k > 0 && Number.isFinite(k / lo);
+		const series = inertia
+			? trace.map(([t, g, l, h]) => [t, k / g, k / h, k / l])
+			: trace;
+		const [, value, lower, upper] = series.at(-1);
+		const label = inertia
+			? "Effective output inertia · kg·m²"
+			: "Output gain · rad/s²/A";
+		const fmt = (v) => Number(v.toPrecision(4));
+		get("gain-readout").textContent =
+			label +
+			" · " +
+			fmt(value) +
+			" (" +
+			fmt(lower) +
+			" – " +
+			fmt(upper) +
+			")" +
+			(windows ? "" : " · prior");
+		// Keep the broad initial prior from flattening the converged band.
+		const visible =
+			series.length > 10 && series[0][3] - series[0][2] > 10 * (upper - lower)
+				? series.slice(1)
+				: series;
+		trend("gain-trace", visible, "#087568");
+	}
+	kt.oninput = draw;
+	draw();
 }

@@ -82,6 +82,7 @@ class MotorSchemaTest(unittest.TestCase):
         schema = motor_schema.load()
         data = deepcopy(schema["defaults"])
         gravity = data["modes"]["gravity"]
+        del data["modes"]["oscillate"]
         del gravity["period"]
         gravity.update(dwell=500, **{"up-speed": 50000})
         with (
@@ -90,6 +91,9 @@ class MotorSchemaTest(unittest.TestCase):
         ):
             motor_settings.CONFIG.write_text(json.dumps(data))
             loaded = motor_settings.load()
+            self.assertEqual(
+                loaded["modes"]["oscillate"], schema["defaults"]["modes"]["oscillate"]
+            )
             profile = loaded["modes"]["gravity"]
             self.assertNotIn("dwell", profile)
             self.assertEqual(profile["period"], 1000)
@@ -98,7 +102,7 @@ class MotorSchemaTest(unittest.TestCase):
             motor_settings.save(loaded)
             self.assertEqual(motor_settings.load(), loaded)
 
-    def test_six_mode_round_trip_without_live_commands(self):
+    def test_mode_round_trip_without_live_commands(self):
         schema = motor_schema.load()
         data = deepcopy(schema["defaults"])
         data["shared"]["b0"] = 14500

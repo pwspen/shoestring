@@ -28,6 +28,10 @@ pub struct Rotation {
     cos: f32,
 }
 impl Rotation {
+    pub(crate) fn pair(angle: f32) -> (f32, f32) {
+        let r = Self::electrical(angle);
+        (r.sin, r.cos)
+    }
     pub(crate) fn bounded_sine(angle: f32) -> f32 {
         Self::electrical(angle).sin
     }

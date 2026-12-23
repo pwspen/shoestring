@@ -1,3 +1,14 @@
+<div id="identification" hidden>
+<div class="row"><h3>Live estimates</h3><small>Read only · fixed LADRC gain</small></div>
+<label>Output torque per amp · N·m/A <input id="output-kt" type="number" min="0" step="any" placeholder="Optional"></label>
+<p id="gain-note"></p>
+<strong id="gain-readout"></strong>
+<svg id="gain-trace" viewBox="0 0 540 112" role="img" aria-label="EKF estimate and approximate 95 percent interval"></svg>
+<strong id="load-readout"></strong>
+<svg id="load-trace" viewBox="0 0 540 112" role="img" aria-label="Sampled LADRC disturbance acceleration"></svg>
+<small id="gain-check"></small>
+<small>Shading shows the approximate 95% interval given the model and starting gain. Torque conversion assumes a known output torque constant. Gearbox losses, backlash and contact can bias the estimate.</small>
+</div>
 <details id="rod-model">
 <summary>Mechanical model · Auto-identify <span id="rod-summary">Waiting for motion</span></summary>
 <small id="rod-status"></small>

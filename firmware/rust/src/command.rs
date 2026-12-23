@@ -57,7 +57,7 @@ pub fn lab(bytes: &[u8]) -> Option<(Command, crate::experiment::Setup)> {
     {
         return None;
     }
-    let mut cfg = settings(v).ok()?;
+    let mut cfg = settings(v, [0; 3]).ok()?;
     let mut extra = [0; 19];
     for x in &mut extra {
         *x = fields.next()?.parse().ok()?;
@@ -121,7 +121,13 @@ fn parse_line(bytes: &[u8]) -> Option<Command> {
                 for slot in &mut values {
                     *slot = fields.next()?.parse().ok()?;
                 }
-                Command::Run(tick, settings(values).ok()?)
+                let mut cycle = [0; 3];
+                if values[0] == 6 {
+                    for slot in &mut cycle {
+                        *slot = fields.next()?.parse().ok()?;
+                    }
+                }
+                Command::Run(tick, settings(values, cycle).ok()?)
             }
         }
         _ => return None,
@@ -129,7 +135,7 @@ fn parse_line(bytes: &[u8]) -> Option<Command> {
     fields.next().is_none().then_some(result)
 }
 
-fn settings(v: [i32; 17]) -> Result<Settings, Fault> {
+fn settings(v: [i32; 17], cycle: [i32; 3]) -> Result<Settings, Fault> {
     let [
         mode,
         goal,
@@ -170,6 +176,13 @@ fn settings(v: [i32; 17]) -> Result<Settings, Fault> {
     let rpm = |n: i32| n as f32 / 60000. * TAU;
     let angle = |n: i32| n as f32 / 360000. * TAU;
     let goal = match mode {
+        6 => Goal::Oscillate(crate::oscillation::Cycle {
+            span: angle(goal),
+            travel: angle(travel),
+            sine: cycle[0] > 0,
+            periods: [cycle[0].unsigned_abs(), cycle[1] as u32],
+            start: cycle[2],
+        }),
         5 if (-180000..180000).contains(&goal) => Goal::Indexed(motion::Index {
             target: angle(goal),
             travel: angle(travel),

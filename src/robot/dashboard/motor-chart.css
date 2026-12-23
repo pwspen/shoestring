@@ -96,3 +96,9 @@ select{height:34px;font-size:13px}
 #rod-analysis th:first-child{text-align:left}
 #rod-options tr:first-child{background:#d8eeea;font-weight:650;color:#07594f}
 #rod-analysis tbody tr:hover{outline:1px solid #91bcb6;outline-offset:-1px}
+#identification{border:1px solid #cfe5df;border-radius:10px;padding:12px 14px;margin:12px 0;background:#f6fbfa;font-size:13px}
+#identification svg{display:block;width:100%;max-height:180px;font:12px system-ui;fill:#526c81}
+#identification strong{display:block;margin-top:10px;color:#134940;font-variant-numeric:tabular-nums}
+#identification label,#identification small{display:block;margin:6px 0}
+#output-kt{width:100px;height:32px}
+#gain-note{color:#904510}

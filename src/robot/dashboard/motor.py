@@ -1,5 +1,6 @@
 """Exclusive, supervised USB session for the XDrive Mini bench controller."""
 
+import math
 import os
 import secrets
 import threading
@@ -34,7 +35,7 @@ def validate_fields(values, bounds):
             type(v) is int and low <= v <= high, f"Outside allowed range for {name}"
         )
     require(values["sustain"] <= values["ma"], "Sustained current exceeds peak limit")
-    if values["mode"] in (1, 2, 5):
+    if values["mode"] in (1, 2, 5, 6):
         minimum = 1246 if values["mode"] == 1 else 1858
         require(
             values["response"] * values["observer"] >= minimum,
@@ -42,10 +43,13 @@ def validate_fields(values, bounds):
         )
 
 
-def wire_settings(values, *, indexed=False):
+def wire_settings(values, *, indexed=False, oscillate=False):
     """Enforce the immutable firmware envelope, including derived commands."""
-    validate_fields(values, INDEX_BOUNDS if indexed else BOUNDS)
-    if values["mode"] in (1, 2, 5):
+    bounds = INDEX_BOUNDS if indexed else BOUNDS
+    if oscillate:
+        bounds = BOUNDS | {"mode": (6, 6)}
+    validate_fields(values, bounds)
+    if values["mode"] in (1, 2, 5, 6):
         require(values["b0"] >= 10, "Enter acceleration per amp for LADRC")
     else:
         require(values["b0"] == 0, "This mode bypasses LADRC")
@@ -62,7 +66,7 @@ def wire_settings(values, *, indexed=False):
             "Probe limits exceeded",
         )
     travel = values["travel"] - 1
-    limit = (values["ma"], values["mrpm"], travel, 0, 0, travel)[values["mode"]]
+    limit = (values["ma"], values["mrpm"], travel, 0, 0, travel, travel)[values["mode"]]
     require(abs(values["goal"]) <= limit, "Target exceeds the selected limit")
     return " ".join(str(values[k]) for k in BOUNDS)
 
@@ -73,6 +77,57 @@ def settings(values, schema=None):
         schema or motor_schema.load(), values, motor_schema.MODES[values["mode"]]
     )
     return command
+
+
+def oscillation(schema, values, marks, sample):
+    """Derive the signed span from a single checked idle interval."""
+    require(
+        isinstance(marks, dict)
+        and sample.teach is not None
+        and sample.gate_off
+        and marks.get("run") == sample.run,
+        "Re-teach on compatible firmware",
+    )
+    a, b = marks.get("a"), marks.get("b")
+    require(
+        all(type(n) is int and -(2**31) <= n < 2**31 for n in (a, b)),
+        "Teach both endpoints",
+    )
+    if abs(sample.teach - b) < abs(sample.teach - a):
+        a, b = b, a
+    require(abs(sample.teach - a) <= 36, "Return to a taught endpoint")
+    require(isinstance(values, dict) and values.get("goal") == 0, "Unexpected target")
+    config = values | {"goal": round((b - a) * 360000 / 131072)}
+    packet = wire_settings(config, oscillate=True)
+    motor_schema.check_run(schema, config, "oscillate")
+    for key in ("cycle", "alternate"):
+        motor_schema.check(schema, key, marks.get(key), config, "oscillate")
+    period = marks["cycle"]
+    second = marks["alternate"] or period
+    profile = marks.get("profile")
+    require(
+        profile in ("sine", "constant") and second >= 500,
+        "Check profile and second period",
+    )
+    sine = profile == "sine"
+    t = min(period, second) / 1000
+    distance = abs(config["goal"]) / 6  # milli-rpm seconds
+    require(abs(config["goal"]) >= 1000, "Teach at least one degree")
+    speed = distance * (math.pi if sine else 4) / t
+    accel = distance * (2 * math.pi**2 if sine else 16) / t**2
+    require(
+        speed < config["mrpm"] and accel < config["accel"],
+        "Lengthen the round trip for these limits",
+    )
+    require(
+        accel * math.tau / 60 < config["ma"] * config["b0"] / 100,
+        "Acceleration exceeds estimated peak current",
+    )
+    return config | {
+        "cycle": period,
+        "alternate": marks["alternate"],
+        "profile": profile,
+    }, f"{packet} {period if sine else -period} {second} {a}"
 
 
 def setpoint(values, limits, schema):
@@ -551,7 +606,15 @@ class Motor:
             require(data.get("gravity") in (None, "sweep"), "Invalid gravity command")
             self.config = data.get("settings")
             self.sweep = self.snaps = None
-            if data.get("gravity") == "sweep":
+            if "oscillation" in data:
+                require(
+                    data.get("gravity") is None and self.experiment is None,
+                    "Conflicting movement modes",
+                )
+                self.config, config = oscillation(
+                    self.schema, self.config, data["oscillation"], s
+                )
+            elif data.get("gravity") == "sweep":
                 validate_fields(self.config, BOUNDS)
                 require(
                     self.config["travel"] > round(self.schema["snap_margin"] * 1000),

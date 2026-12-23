@@ -52,6 +52,7 @@ def load():
         except KeyError as exc:
             raise ValueError("Incomplete old settings") from exc
     if isinstance(data, dict) and isinstance(data.get("modes"), dict):
+        data["modes"].setdefault("oscillate", schema["defaults"]["modes"]["oscillate"])
         gravity = data["modes"].get("gravity")
         if isinstance(gravity, dict):
             # Old dwell excluded travel time and cannot be used as a period.

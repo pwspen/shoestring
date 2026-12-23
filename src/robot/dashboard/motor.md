@@ -139,6 +139,63 @@ After power-up settling, the controller requires 20 consecutive valid
 encoder frames within 100 ms before beginning the stationary check.
 After that first acquisition a single invalid frame trips the controller.
 
+## Teach and oscillate
+
+Use firmware with mode 6 support. With the load supported and the path clear,
+connect and run **Check**. Confirm gates off before touching the output.
+Select **Oscillate**, move the shaft slowly by hand, pause for the stationary
+indication and press **Set A**. Repeat at **Set B**. The board tracks encoder
+turns during idle. The marks belong to this checked idle interval and clear on
+disconnect, loss of tracking, recheck or run. The motor encoder cannot see
+gearbox backlash or shaft slip.
+
+Leave the shaft within 36 counts (about 0.1°) of either mark. Set **Travel
+stop** beyond the span, with room for tracking error. Keep physical clearance
+beyond both ends for overshoot and free motion after shutdown. Support gravity
+loads independently. Review the gain, drive limits and duration, clear hands
+and hold **Run**. Release to stop. Tracking error over 2° trips the drive.
+The tolerance and travel guard cannot guarantee a physical stopping position.
+
+**Round trip** includes both legs. For a span D in degrees and period T in
+seconds the reference peaks are
+
+| Profile | Speed (rpm) | Acceleration magnitude (rpm/s) |
+| --- | ---: | ---: |
+| Sine | πD / (6T) | 2π²D / (6T²) |
+| Constant acceleration | 4D / (6T) | 16D / (6T²) |
+
+The second profile switches from accelerating to braking halfway through
+each leg. Actual acceleration depends on tracking and current slew. Set
+**Second period** to zero for identical repeats or supply a distinct period
+to alternate at the starting end. The faster cycle must fit below both speed
+and ramp limits. The dashboard also screens ideal peak current using the
+entered gain. Friction, gravity, voltage and heating can still limit motion.
+
+### Watching inertia converge
+
+The live panel and Recent runs show a read-only iterated extended Kalman
+filter (EKF) and the latest 400 LADRC disturbance samples. The EKF starts
+from the entered gain on each run. Enter the effective **output** torque per
+amp to display inertia in kg·m². Inertia equals torque per amp divided by
+gain. Changing this display conversion leaves the drive and estimator alone.
+
+The EKF uses the mechanical model below with log gain as the first state.
+It updates from measured q current and angle using non-overlapping triangular
+windows with shared boundary samples. It accepts speeds from 0.01 rad/s
+for slow sweeps, excludes limiting, gaps and reversals, and discounts previous
+information by 0.999 per window. The starting log gain has unit standard
+deviation. Measurement variance adapts to innovations with a 3 mA standard
+deviation floor. Errors above five predicted standard deviations are skipped.
+The trace retains the latest estimate and thins older points on long runs.
+
+The shaded 95% band is approximate and conditional on this model, noise and
+prior. Repeated cycles can narrow it even with systematic errors. A single
+sine on a short arc can make acceleration almost proportional to gravity.
+Try two periods, compare the rolling fit when its coverage checks pass and
+investigate disagreement. Both use the same sensors. Replay uses the saved
+samples, so missing or truncated history can change the result. LADRC keeps
+the original gain throughout.
+
 ## Gravity sweep and repeating snaps
 
 Only use this after unloaded commissioning. An eccentric load can fall

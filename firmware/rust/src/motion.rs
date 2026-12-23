@@ -8,6 +8,7 @@ pub enum Goal {
     Velocity(f32),
     Position { target: f32, travel: f32 },
     Indexed(Index),
+    Oscillate(crate::oscillation::Cycle),
     Impedance { travel: f32 },
     Probe,
 }
@@ -113,6 +114,7 @@ pub struct Motion {
     speed: f32,
     disturbance: f32,
     position: i32,
+    elapsed: u32,
     velocity: f32,
     request: f32,
     ramp: f32,
@@ -136,6 +138,7 @@ impl Motion {
             Goal::Impedance { travel } => b == 0. && (TAU / 3600.0..=TAU).contains(&travel),
             Goal::Current(a) => b == 0. && a.abs() <= cfg.peak,
             Goal::Velocity(v) => v.abs() <= max,
+            Goal::Oscillate(c) => motor.ratio == 8. && c.valid(max, cfg.acceleration),
             Goal::Indexed(i) => {
                 motor.ratio == 8.
                     && i.origin == 0
@@ -156,7 +159,7 @@ impl Motion {
             || !(2..=50).contains(&cfg.observer_hz)
             || (matches!(
                 cfg.goal,
-                Goal::Velocity(_) | Goal::Position { .. } | Goal::Indexed(_)
+                Goal::Velocity(_) | Goal::Position { .. } | Goal::Indexed(_) | Goal::Oscillate(_)
             ) && (!(0.1..=1000.).contains(&b)
                 || u32::from(cfg.response_ms) * u32::from(cfg.observer_hz)
                     < if speed_mode { 1246 } else { 1858 }))
@@ -180,6 +183,7 @@ impl Motion {
             speed: 0.,
             disturbance: 0.,
             position: 0,
+            elapsed: 0,
             velocity: 0.,
             request: 0.,
             ramp: 0.,
@@ -282,10 +286,22 @@ impl Motion {
                 }
                 self.velocity_effort(v)
             }
-            Goal::Position { .. } | Goal::Indexed(_) => {
+            Goal::Position { .. } | Goal::Indexed(_) | Goal::Oscillate(_) => {
                 self.position = self.position.checked_add(counts).ok_or(Fault::Travel)?;
                 let position = self.position as f32 * self.radians;
+                let mut velocity = 0.;
+                let mut acceleration = 0.;
                 let target = match c.goal {
+                    Goal::Oscillate(cycle) if position.abs() < cycle.travel => {
+                        let [x, v, a] = cycle.reference(self.elapsed);
+                        if (position - x).abs() > TAU / 180. {
+                            return Err(Fault::Travel);
+                        }
+                        self.elapsed = (self.elapsed + 1) % (cycle.periods[0] + cycle.periods[1]);
+                        velocity = v;
+                        acceleration = a;
+                        x
+                    }
                     Goal::Indexed(index) => {
                         index.guard(self.position)?;
                         index.target
@@ -297,8 +313,8 @@ impl Motion {
                     self.observe(step, mean_q);
                 }
                 let error = target - position - self.offset;
-                let approach = (0.5 * self.wc * error).clamp(-c.max_speed, c.max_speed);
-                2. * self.wc * (approach - self.speed)
+                let approach = (velocity + 0.5 * self.wc * error).clamp(-c.max_speed, c.max_speed);
+                acceleration + 2. * self.wc * (approach - self.speed)
             }
         };
         let comp = c.gain * cap;

@@ -38,6 +38,7 @@ pub struct Report {
     pub checked: bool,
     pub rotor: u16,
     pub position: i32,
+    pub teach: i32,
     pub speed: f32,
     pub current: Dq,
     pub voltage: Dq,
@@ -178,6 +179,11 @@ impl Bench {
             if !(1503..=1632).contains(&s.bus) {
                 return Err(Fault::Bus);
             }
+            if let Goal::Oscillate(c) = cfg.motion.goal
+                && s.teach.abs_diff(c.start) > 36
+            {
+                return Err(Fault::Travel);
+            }
             self.settings = Some(cfg);
             self.calibration = Calibration::default();
             s.phase = Phase::Offsets;
@@ -214,6 +220,10 @@ impl Bench {
             if self.stable == 0 {
                 self.last_speed_rotor = s.rotor;
             } else {
+                if delta.abs() > motion::MAX_DELTA {
+                    s.checked = false;
+                }
+                s.teach = s.teach.wrapping_add(delta);
                 s.position = (s.position + delta) % 131072;
                 if tick.is_multiple_of(200) {
                     s.speed = displacement(self.last_speed_rotor, s.rotor) as f32
@@ -342,7 +352,10 @@ impl Bench {
             }
         } else if let Goal::Indexed(index) = motion.goal {
             index.guard(s.position)?;
-        } else if let Goal::Position { travel, .. } | Goal::Impedance { travel } = motion.goal {
+        } else if let Goal::Oscillate(crate::oscillation::Cycle { travel, .. })
+        | Goal::Position { travel, .. }
+        | Goal::Impedance { travel } = motion.goal
+        {
             if s.position.abs() as f32 * (RAD_PER_COUNT / 8.) >= travel {
                 return Err(Fault::Travel);
             }

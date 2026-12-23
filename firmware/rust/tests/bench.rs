@@ -974,3 +974,88 @@ fn both_carriers_enforce_shunts_bus_commands_and_stop() {
         assert_eq!(b.report.request, 0.);
     }
 }
+
+const OSCILLATE: &str = "RUN RUST1 50001 6 60000 200 30000 1000 0 550 1150 480 160 180 70000 60000 500 10 14500 100 2000 3000 0";
+
+#[test]
+fn teach_wrap_loss_and_start_interlock() {
+    let mut b = checked();
+    let mut sample = SAMPLE;
+    for _ in 0..20000 {
+        sample.rotor = sample.rotor.wrapping_sub(8) & 16383;
+        tick(&mut b, sample, None, 0.).unwrap();
+    }
+    assert_eq!(b.report.teach, 160000);
+    assert!(!b.report.ready);
+    sample.rotor += 50;
+    tick(&mut b, sample, None, 0.).unwrap();
+    assert!(!b.report.checked);
+    let mut b = checked();
+    let cmd = parse(format!("{}37", OSCILLATE.trim_end_matches('0')).as_bytes());
+    assert_eq!(tick(&mut b, SAMPLE, Some(cmd), 0.), Err(Fault::Travel));
+    for cmd in [
+        OSCILLATE.replace("2000 3000", "2000 499"),
+        OSCILLATE.replace("2000 3000", "1000 3000"),
+        OSCILLATE.replace("30000", "15000"),
+        OSCILLATE.replace("70000", "60000"),
+        OSCILLATE.replace("2000 3000 0", "2000 3000"),
+    ] {
+        assert!(matches!(parse(cmd.as_bytes()), Command::Invalid), "{cmd}");
+    }
+}
+
+#[test]
+fn repeated_round_trips_follow_both_profiles_and_trip_on_stall() {
+    use std::f32::consts::TAU;
+    use xdrive_control::motion::Feedback;
+    for constant in [true, false] {
+        let run = if constant {
+            OSCILLATE
+                .replace("2000 3000", "-2000 3000")
+                .replace("6 60000", "6 -60000")
+        } else {
+            OSCILLATE.to_owned()
+        };
+        let (_, mut m) = indexed_with(&run);
+        let mut position = 0_f32;
+        let mut speed = 0_f32;
+        let mut counts = 0;
+        let mut current = 0_f32;
+        for ms in 0..10000 {
+            speed += (145. * current - 0.5 * speed) * 0.001;
+            position += speed * 0.001;
+            let next = (position * 131072. / TAU).round() as i32;
+            current = m
+                .step(Feedback {
+                    counts: next - counts,
+                    mean_q: current,
+                    ..Default::default()
+                })
+                .unwrap();
+            counts = next;
+            let tick = ms % 5000;
+            let phase = if tick < 2000 {
+                tick as f32 / 2000.
+            } else {
+                (tick - 2000) as f32 / 3000.
+            };
+            let leg = 2. * phase.min(1. - phase);
+            let expected = if !constant {
+                0.5 * (1. - (TAU * phase).cos())
+            } else if leg < 0.5 {
+                -2. * leg * leg
+            } else {
+                2. * (1. - leg).powi(2) - 1.
+            };
+            assert!(
+                (position - expected * TAU / 6.).abs() < 0.01,
+                "{ms} {position}"
+            );
+        }
+        let (_, mut stalled) = indexed_with(&run);
+        assert_eq!(
+            (0..500).try_for_each(|_| stalled.step(Feedback::default()).map(|_| ())),
+            Err(Fault::Travel)
+        );
+    }
+}

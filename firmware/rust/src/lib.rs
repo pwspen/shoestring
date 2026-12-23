@@ -12,6 +12,7 @@ pub mod experiment;
 pub use encoder::encoder;
 pub mod model;
 pub mod motion;
+pub mod oscillation;
 pub mod protection;
 pub mod rehearsal;
 pub mod telemetry;

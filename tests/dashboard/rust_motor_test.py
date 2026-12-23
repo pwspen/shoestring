@@ -86,6 +86,31 @@ class RustMotorTest(unittest.TestCase):
         self.request("keep", run=50001)
         self.assertEqual(m.port.write.call_count, 4)
 
+    def test_checked_count_and_oscillation_lease(self):
+        m = self.motor
+        self.assertIsNone(Sample.parse(IDLE.rsplit(b" ", 1)[0]).teach)
+        m.samples.append(Sample.parse(IDLE))
+        self.request(
+            "start",
+            settings=RUN | {"mode": 6, "goal": 0},
+            oscillation={
+                "run": 0,
+                "a": 1820,
+                "b": 0,
+                "profile": "constant",
+                "cycle": 5000,
+                "alternate": 7000,
+            },
+        )
+        m.port.write.assert_called_with(
+            b"RUN RUST1 50001 6 4999 200 60000 480 0 550 1150 480 160 180 10000 5968 500 10 14900 100 -5000 7000 0\n"
+        )
+        m.samples.append(Sample.parse(DRIVE))
+        self.request("keep", run=50001)
+        m.port.write.assert_called_with(b"KEEP 53001 50001\n")
+        self.request("stop")
+        m.port.write.assert_called_with(b"STOP\n")
+
     def test_polling_does_not_grant_motion(self):
         m = self.motor
         port = m.port
@@ -137,7 +162,7 @@ class RustMotorTest(unittest.TestCase):
                 settings(RUN | {key: value})
         for line in [
             IDLE[:-5],
-            IDLE.replace(b" 1 0\n", b" 0 0\n"),
+            IDLE.replace(b" 1 0 0\n", b" 0 0 0\n"),
             DRIVE[:-2] + b"14",
             DRIVE.replace(b"250 0 0", b"250 1 0"),
         ]:

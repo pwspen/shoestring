@@ -6,7 +6,7 @@ import {
 	rodModel,
 } from "./motor-chart.js";
 import { experiment } from "./motor-experiment.js";
-import { Profiles, sharedSettings } from "./motor-settings.js";
+import { cyclePreview, Profiles, sharedSettings } from "./motor-settings.js";
 
 const el = (id) => document.getElementById(id);
 // Some mobile browsers shrink only the visual viewport for the keyboard.
@@ -121,6 +121,7 @@ function update() {
 	const held = heldBy !== null;
 	lab.update(held, state, profiles.command());
 	const idle = state === "idle" && !pending && !held;
+	teaching(idle);
 	el("state").textContent = token
 		? labels[state] || "Waiting for USB"
 		: "Disconnected";
@@ -386,6 +387,59 @@ function liveTarget() {
 		]),
 	);
 }
+// Counts belong to one uninterrupted checked, gate-off interval.
+let marks = {};
+for (const key of ["a", "b"]) {
+	el(`mark-${key}`).onclick = () => {
+		if (!last?.ready || last.teach == null || !last.gate_off) return;
+		marks[key] = last.teach;
+		marks.run = last.run;
+		el(`mark-${key}`).blur();
+		update();
+	};
+}
+function cyclePlan() {
+	const plan = {
+		...marks,
+		profile: el("profile").value,
+		cycle: +el("cycle").value,
+		alternate: +el("alternate").value,
+	};
+	return cyclePreview(plan, last, {
+		travel: +el("travel").value,
+		mrpm: +el("mrpm").value,
+		accel: +el("accel").value,
+		b0: +el("b0").value,
+		ma: +el("ma").value,
+	});
+}
+function teaching(idle) {
+	const panel = el("teach");
+	panel.hidden = profiles.data.mode !== "oscillate";
+	if (panel.hidden) return;
+	for (const key of ["a", "b"]) {
+		const button = el(`mark-${key}`);
+		button.disabled = !(
+			idle &&
+			last.ready &&
+			last.gate_off &&
+			last.teach != null
+		);
+		button.textContent = `Set ${key.toUpperCase()}${marks[key] != null ? " ✓" : ""}`;
+	}
+	const { preview, issue } = cyclePlan();
+	const offset =
+		marks.a != null && last?.teach != null
+			? "From A " +
+				(((last.teach - marks.a) * 360) / 131072).toFixed(2) +
+				"° · "
+			: "";
+	el("mark-status").textContent =
+		idle || !token
+			? offset + (issue || "Ready at endpoint")
+			: "Marks locked during motion";
+	el("cycle-preview").textContent = preview || "";
+}
 function motionIssue() {
 	if (
 		lab.selected() !== undefined &&
@@ -395,7 +449,10 @@ function motionIssue() {
 			+el("md").value > 1)
 	)
 		return "Playground requires P ≤ 10, I ≤ 2000 and ≤ 1 V per axis.";
-	const issue = sweepIssue() || snapIssue();
+	const issue =
+		sweepIssue() ||
+		snapIssue() ||
+		(profiles.data.mode === "oscillate" && cyclePlan().issue);
 	if (issue) return issue;
 	const invalid = profiles.spec.active.find(
 		(key) => !input(key).validity.valid,
@@ -587,6 +644,7 @@ function post(action, more = {}) {
 	});
 }
 function closeLink(note) {
+	marks = {};
 	rodModel(null);
 	upright = null;
 	gravity = null;
@@ -622,6 +680,7 @@ function consume(samples, notice) {
 		clearFault();
 	}
 	for (const s of samples) {
+		if (s.teach == null || marks.run !== s.run) marks = {};
 		const ticks = last ? (s.tick - last.tick) >>> 0 : 0;
 		const dt = ticks / 20000;
 		if (last && (!ticks || ticks >= 2 ** 31) && s.state !== "fault") continue;
@@ -873,7 +932,9 @@ function run(source) {
 					up_mrpm: profiles.local["up-speed"],
 					period: profiles.local.period,
 				}
-			: { settings, experiment: lab.selected() },
+			: profiles.data.mode === "oscillate"
+				? { settings, oscillation: cyclePlan().plan }
+				: { settings, experiment: lab.selected() },
 	);
 }
 function stop() {

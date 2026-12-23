@@ -207,6 +207,21 @@ stay asserted. Timestamps are wrapping unsigned 20 kHz device ticks.
   Gain is output rad/s²/A times 100 and must be positive
   for LADRC and zero for torque, impedance and the probe. Observer must be 10. Zero duration still
   requires a live lease.
+- Checked idle reports append the signed teaching count after the fault
+  field. Use differences only within that idle interval. One output turn
+  is 131072 counts. An implausible idle delta clears Check.
+- Mode 6 appends `signed_period_ms second_ms start_count` to RUN. The
+  signed goal gives the relative span from either endpoint, at least
+  1000 millidegrees and strictly inside travel. Positive period selects
+  sine and negative selects piecewise constant acceleration. Both period
+  magnitudes are 500–300000 ms. Repeat the same positive magnitude in the
+  second field for a uniform cadence. The board checks the 36-count start
+  tolerance, generates position, velocity and acceleration at 1 kHz and
+  trips POSITION_TRAVEL for tracking error over 2°. Regular KEEP applies.
+  Native tests use a 145 rad/s²/A plant with viscous drag and alternating
+  2 s and 3 s trips over 60°. Verify interrupt timing and tracking under
+  USB load on hardware before relying on this mode. See
+  [Teach and oscillate](../../src/robot/dashboard/motor.md#teach-and-oscillate).
 - Mode 5 starts indexed position LADRC with an initial goal in
   [−180000, 180000) output millidegrees. `INDEX tick run phase` renews
   this run and selects an absolute phase in the same frame. Plain

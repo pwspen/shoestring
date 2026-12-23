@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+	cyclePreview,
 	Profiles,
 	sharedSettings,
 } from "../../src/robot/dashboard/motor-settings.js";
@@ -124,4 +125,32 @@ test("saved gain and sweep target survive changing modes and reloading", () => {
 	assert.equal(restored.get("rpm"), 2);
 	restored.set("b0", "");
 	assert.equal(restored.data.shared.b0, null);
+});
+
+test("teaching needs a current endpoint and previews the faster round trip", () => {
+	const plan = {
+		a: 0,
+		b: 32768,
+		profile: "sine",
+		cycle: 5000,
+		alternate: 3000,
+	};
+	const limits = { travel: 100, mrpm: 20, accel: 40, b0: 150, ma: 200 };
+	const check = (teach, changes = {}, bounds = {}) =>
+		cyclePreview(
+			{ ...plan, ...changes },
+			{ teach, checked: true },
+			{ ...limits, ...bounds },
+		);
+	assert.match(check(null).issue, /Update/);
+	assert.match(check(37).issue, /Return/);
+	assert.equal(check(36).issue, "");
+	assert.match(check(32768).preview, /15.708 rpm and 32.899 rpm/);
+	assert.match(check(0, { profile: "constant" }).issue, /speed/);
+	assert.match(
+		check(0, { profile: "constant", alternate: 0 }).preview,
+		/12.000 rpm and 9.600 rpm/,
+	);
+	assert.match(check(0, {}, { travel: 90 }).issue, /Travel/);
+	assert.match(check(0, {}, { b0: 1 }).issue, /current/);
 });

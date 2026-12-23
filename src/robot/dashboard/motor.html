@@ -30,6 +30,11 @@ aside h3{font-size:14px;line-height:1.3;letter-spacing:-.015em;font-weight:700}
 #spring small,#probe-info,#gravity-info{display:block;margin-top:8px}
 #spring output{text-align:right;color:var(--green);font-weight:650;font-variant-numeric:tabular-nums}
 #config{padding:0;margin:0;border:0;min-width:0}
+#teach{background:#edf7f5;border-radius:10px;padding:12px;margin:10px 0}
+#teach select{width:100%;margin:5px 0 10px}
+#teach button{margin:6px 4px 6px 0}
+#teach small{display:block;margin:5px 0}
+#cycle-preview{font-weight:600;color:#095e56}
 .modes{background:#edf2f6;border-radius:10px;padding:3px;gap:0;margin:var(--gap) 0}
 .modes button{background:transparent;height:var(--height);border:none;flex:1;padding:0 5px;color:#476278;font-size:13px}
 .modes button[aria-pressed=true]{background:white;color:var(--green);box-shadow:0 1px 4px #132f4920}
@@ -312,7 +317,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <details><summary><span>Stops</span>Motion and encoder</summary>
 <dl>
 <div><dt>SPEED</dt><dd>Reached <a href="#raw-speed">Raw motion trip</a>, exceeded the <a href="#filtered-speed">filtered speed ceiling</a> or exceeded the torque-mode <a href="#mrpm">Speed limit</a>.</dd></div>
-<div><dt>POSITION_TRAVEL</dt><dd>Displacement from the start reached <a href="#travel">Travel stop</a> in position mode or from the last target change during snaps.</dd></div>
+<div><dt>POSITION_TRAVEL</dt><dd>Displacement from the start reached <a href="#travel">Travel stop</a> in position mode or from the last target change during snaps. Oscillation also trips on a start outside the mark tolerance or more than 2° of tracking error.</dd></div>
 <div><dt>ENCODER_PINS</dt><dd>SPI pin checks failed before sampling. Remove USB and supply power before checking J4, encoder power and the clock pull-up.</dd></div>
 <div><dt>ENCODER_START</dt><dd>Failed <a href="#acquisition">Encoder acquisition</a>. Check J4 wiring, encoder supply and magnet alignment with power removed.</dd></div>
 <div><dt>ENCODER</dt><dd>Invalid MT6701 frame, magnetic status error or movement beyond <a href="#jump">Rotor jump</a>. Check J4 and magnet alignment with power removed.</dd></div>
@@ -384,6 +389,18 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <select id="lab-select"><option value="">Off · ordinary drive</option></select>
 <small id="lab-limits"></small></label>
 <small id="gravity-info" role="status" hidden></small>
+<div id="teach" hidden>
+<label for="profile">Motion profile</label>
+<select id="profile"><option value="sine">Sine</option><option value="constant">Constant acceleration</option></select>
+<div class="control"><label for="cycle">{{cycle}}</label><input id="cycle" type="number" {{cycle-bounds}} required></div>
+<div class="control"><label for="alternate">{{alternate}}</label><input id="alternate" type="number" {{alternate-bounds}} required></div>
+<small>Use 0 for one period. A second period alternates each round trip to help separate inertia from gravity.</small>
+<small>After Check, confirm gates off. Move by hand and pause at each end. Leave clearance for overshoot and coasting.</small>
+<button id="mark-a">Set A</button><button id="mark-b">Set B</button>
+<small id="mark-status"></small>
+<small id="cycle-preview"></small>
+<small>Start at either mark. Clear hands before holding Run. A 2° tracking error trips the drive. Teach again after each run.</small>
+</div>
 <small id="probe-info" hidden>Powered test · Secure the unloaded motor. Hold Run through the 205 ms bipolar steps at ±80 and ±180 mA. Movement can occur. Fixed limits of 200 mA peak, 100 mA sustained, 1 V per axis and 3 rpm. Review the current gain limits below. Open Recent runs after download.</small>
 <div class="control">
 <label for="target" id="unit"></label>

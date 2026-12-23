@@ -201,3 +201,7 @@ run = "uv run --frozen python -m robot.arm.capstan_bench"
 [tasks.winch]
 description = "Build the two-piece STS3215 horizontal load-cell bench"
 run = "uv run --frozen python -m robot.arm.winch"
+
+[tasks.arm-batch]
+description = "Time headless split-arm LOX worlds on CUDA"
+run = "uv run --frozen python -m robot.robots.batch"

@@ -21,6 +21,9 @@ of the physical SO-100 pair. Keep [workspace calibration and replay](workspace.m
 separate from the follower solver. Leader geometry converts encoder angles to
 handle measurements before the mapping uses them.
 
+The [headless split-arm simulator](batch/runs.md) runs independent LOX worlds
+without the live loop. Keep its Warp controller consistent with ArmSim.
+
 Rules:
 
 - A robot's numbers live here (or in its spec), never in `sim.py`, `main.py`

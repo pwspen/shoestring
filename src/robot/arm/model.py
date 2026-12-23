@@ -62,9 +62,13 @@ def build(
     *,
     attached: bool = True,
     lock_bank: bool = False,
+    worlds: int | None = None,
 ) -> newton.Model:
     """The arm at its range centres, with `payload` kg at the fingertips;
-    `extra` adds to the builder last, e.g. the sim's playground."""
+    `extra` adds to the builder last, e.g. the sim's playground.
+    With `worlds`, replicate the dynamics without visual meshes or props."""
+    if worlds is not None and (worlds < 1 or extra):
+        raise ValueError("headless replication requires positive worlds and no extras")
     arm = arm or spec.active()
     if payload and not attached:
         raise ValueError("tip payload needs the hand")
@@ -86,7 +90,7 @@ def build(
         mass, com, tensor = parts.mass_properties(solids)
         # Small, dense magnets and concentrated ferrule allowances must
         # keep their own mass properties even when the visuals are fused.
-        shapes = meshes(arm, solids)
+        shapes = meshes(arm, solids) if worlds is None else ()
         ids[name] = builder.add_link(
             mass=mass,
             com=wp.vec3(*com),
@@ -107,7 +111,7 @@ def build(
                 opacity=part.opacity,
                 label=part.material,
             )
-    for part in meshes(arm, hubs.stationary(arm)):
+    for part in meshes(arm, hubs.stationary(arm)) if worlds is None else ():
         builder.add_shape_mesh(
             -1,
             mesh=newton.Mesh(
@@ -185,8 +189,14 @@ def build(
     builder.add_articulation(tree)
     if extra:
         extra(builder)
+    if worlds is not None:
+        template = builder
+        builder = newton.ModelBuilder(up_axis=newton.Axis.Z)
+        if closed:
+            newton.solvers.SolverKamino.register_custom_attributes(builder)
+        builder.replicate(template, copy_count=worlds)
     model = builder.finalize(device=device, skip_validation_joints=closed)
     q = model.joint_q.numpy()
-    q[: len(hinges)] = initial_q(arm, hinges)  # what `extra` added keeps its own
+    q.reshape(worlds or 1, -1)[:, : len(hinges)] = initial_q(arm, hinges)
     model.joint_q.assign(q)
     return model

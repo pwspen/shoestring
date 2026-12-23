@@ -37,12 +37,14 @@ class Inertia:
     current angles. Joint frames in arm.model have identity local rotations.
     """
 
-    def __init__(self, arm: Arm, model: newton.Model, *, closed: bool):
+    def __init__(
+        self, arm: Arm, model: newton.Model, *, closed: bool, joints: int | None = None
+    ):
         # The revolutes of the arm precede any free playground props. Each
         # motor's unit motion propagates through the same loops as FK.
         names = []
         for label, kind in zip(
-            model.joint_label, model.joint_type.numpy(), strict=True
+            model.joint_label[:joints], model.joint_type.numpy()[:joints], strict=True
         ):
             if kind != newton.JointType.REVOLUTE:
                 break

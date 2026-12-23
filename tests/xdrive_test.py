@@ -28,7 +28,8 @@ class Memory:
         assert (path.parent / "before.bin").read_bytes() == self.flash
         self.programmed = True
         raw = path.read_bytes()[:-16]
-        self.flash = raw.ljust(x.SECTORS, b"\xff") + self.flash[x.SECTORS :]
+        span = 49152 if len(raw) <= 49152 else 65536
+        self.flash = raw.ljust(span, b"\xff") + self.flash[span:]
         if self.damage:
             self.flash = self.flash[:-1] + b"?"
 
@@ -91,6 +92,14 @@ class XDriveTest(unittest.TestCase):
             self.board.node(x.DFU)
         with self.assertRaises(ValueError):
             x.pair("../usb")
+
+    def test_four_sector_flash_preserves_remaining_bytes(self):
+        x.BACKUPS.mkdir()
+        raw = raw_image() + b"x" * 12000
+        x.flash(self.loader, self.root, self.expected, rust_build.package(raw))
+        self.assertEqual(
+            self.loader.flash, raw.ljust(65536, b"\xff") + b"F" * (x.FLASH - 65536)
+        )
 
     def test_wrong_or_short_backup_never_writes(self):
         for i, data in enumerate((b"T" * x.FLASH, b"F" * 2048)):

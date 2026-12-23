@@ -60,6 +60,7 @@ export function historyPoint(
 		...sample,
 		gapTicks,
 		angle: sample.position / 1000,
+		upper: sample.upper_mdeg == null ? null : sample.upper_mdeg / 1000,
 		velocity: sample.speed * degreesPerSecond,
 		accel: null,
 		accelError: null,
@@ -156,7 +157,7 @@ export function motorChart(chart, floors, review, channels) {
 	const dashed = { stroke: "#64788d", width: 1.5, dash: [6, 4] };
 	const bound = { stroke: "#a67883", width: 1, dash: [4, 4] };
 	const traces = channels?.map(({ key }) => ({ keys: [key] })) ?? [
-		{ keys: ["angle"] },
+		{ keys: ["upper", "angle"], refs: [{ ...dashed, stroke: "#bb5717" }] },
 		{ keys: ["velocity"] },
 		{ keys: ["accel"] },
 		{ keys: ["accelError"] },

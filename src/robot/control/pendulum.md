@@ -61,4 +61,37 @@ A trial begins at rest with independent uniform tilts. Exceeding either
 tilt limit or the output speed limit permanently fails the trial. Settling
 requires both true tilts and speeds inside their bands continuously over
 the final interval. The short horizon cannot establish indefinite stability.
-The existing motor firmware does not implement this balance controller.
+## Assembled arm
+
+The [Motor Control mode](../dashboard/motor.md#double-pendulum) uses a separate
+design point. Run `mise run balance-design` to simulate the assembly and
+generate the Rust matrices. Also regenerate the map snapshot after TOML edits.
+The fit-kit distances are 392.2 and 444.2 mm. The lower tube extends 13 mm
+past the hinge, so its center is 176.6 mm from the motor axis. Both tubes
+weigh 125 g in the model. The 40 g hinge remains an assumption.
+
+The assembly overrides the map's current cap and current correction. The
+3% correction reduced jitter in the matched development case. It also
+makes a wrong current model more consequential. The firmware uses the
+previous applied request with mean Iq over the elapsed millisecond.
+The filter starts with the measured lower angle and zero upper angle.
+A stuck or externally held lower link can produce a false upper estimate.
+
+Each row below uses 256 three-second simulations, seed 8235, zero ballast,
+a lower start within 36 counts of upright, and an upper start within ±3°.
+The first request is zero. The model limits request changes to 0.1 A/ms.
+Loss includes a true fall or either estimate reaching the tilt limit.
+The settle bands apply continuously over the final 500 ms.
+
+| Condition | Lost | Settled | Median peak A |
+|---|---:|---:|---:|
+| Matched | 0 | 186 | 0.249 |
+| 1 mN·m hinge drag | 0 | 2 | 0.299 |
+| Same drag and double noise | 0 | 0 | 0.364 |
+| Combined stress | 256 | 0 | 1.000 |
+
+Combined stress includes 3 mN·m hinge drag, 20% more motor drag,
+double noise, 50% longer lag and 10% less torque per amp. The
+simulation omits the actual current PI, voltage rails, thermal trips,
+support release and mechanical stops. These figures cannot establish
+hardware safety or predict real capture probability.

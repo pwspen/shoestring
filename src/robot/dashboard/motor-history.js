@@ -4,6 +4,7 @@ const el = (id) => document.getElementById(id);
 const units = ["mA", "rpm", "°"];
 
 function target({ mode, goal, profile, cycle, alternate }) {
+	if (mode === 7) return "Upright · dashed upper estimate";
 	if (mode === 6)
 		return (
 			profile +
@@ -142,6 +143,9 @@ function review() {
 		el("sample").textContent = s
 			? `${s.state} · ${s.time.toFixed(3)} s · ${(s.speed / 1000).toFixed(3)} rpm · ${((s.bus * 3.3 * 19) / 4095).toFixed(2)} V · d ${s.q == null ? "—" : s.d} mA · q ${s.q ?? "—"} mA · warnings ${s.warnings} · server +${s.elapsed?.toFixed(3) ?? "—"} s`
 			: "No sample";
+		if (s?.upper_mdeg != null)
+			el("sample").textContent +=
+				` · lower ${s.angle.toFixed(2)}° · upper estimate ${s.upper.toFixed(2)}°`;
 		if (s?.lab) {
 			const l = s.lab;
 			el("sample").textContent +=

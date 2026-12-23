@@ -25,6 +25,43 @@ the gate low. **Hold to run** raises the gate, calibrates and starts
 driving automatically if the checks pass. Review saved settings first.
 Release stops the drive. A fault requires inspection and a hardware reset.
 
+## Double pendulum
+
+**Use Rehearse only until the mechanical setup and controller are
+commissioned.** The [printed fit kit](../../../hardware/pendulum.md) has no
+dynamic rating. Neither firmware timing nor balance has been checked on the
+assembled rig. The upper angle is inferred from motor feedback and can miss
+a fall. A fault or release leaves both links free to fall.
+
+1. Keep power disconnected. Weigh the completed hinge, measure the two
+   lever distances and verify clearance, bearing friction and slip marks.
+   Check [the assembly model and stress results](../control/pendulum.md#assembled-arm)
+   before relying on the assumed geometry. Verify dynamic capacity of the
+   stand, mount and clamps, independent catches for both links, a clear
+   sweep, a hands-free release fixture and an independent power cutoff.
+2. Follow the [unloaded installation](../xdrive.md) and commissioning
+   procedure separately. On the isolated bench select **Double pendulum**
+   and **Rehearse**. The board runs a synthetic release with EN_GATE low.
+   Wait for checked idle. A mismatched design or ordinary Check cannot arm
+   balance. Rehearsal tests computation and timing only.
+3. For a commissioned rig only, secure both links upright and still with
+   gates off. Use **Set upright zero**. This teaches only the motor axis.
+   The upper link must start aligned by the fixture. Moving the lower
+   link more than 36 counts (about 0.1°) from zero prevents starting.
+4. **Hold to balance** enables the bridge and starts offset calibration.
+   The shaft must stay still throughout calibration. Feedback begins at
+   Drive. Do not restrain a driven link or attempt to catch it by hand.
+   Release or Stop ends the run. Confirm gate-off and recheck before
+   another attempt. There is no swing-up or automatic restart.
+
+The mode uses dedicated limits of 1 A peak, 500 mA sustained, 3 V per
+axis, 60 rpm, 30° capture and 3 seconds. It shares current PI settings
+(P ≤ 1, I ≤ 2000) and warnings. On the position chart the solid line
+is the measured lower angle and the dashed line is the estimated upper
+angle. Both are absolute from upright. Recent runs and CSV retain these
+angles, Iq, request, settings and stop outcome at dashboard sample rate.
+The upper estimate freezes when feedback stops. No single-rod fit applies.
+
 ## Observer Lab
 
 Open **Observer Lab** at `/motor/observer` for a read-only comparison.

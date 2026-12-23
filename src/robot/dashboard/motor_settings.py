@@ -53,6 +53,7 @@ def load():
             raise ValueError("Incomplete old settings") from exc
     if isinstance(data, dict) and isinstance(data.get("modes"), dict):
         data["modes"].setdefault("oscillate", schema["defaults"]["modes"]["oscillate"])
+        data["modes"].setdefault("balance", schema["defaults"]["modes"]["balance"])
         gravity = data["modes"].get("gravity")
         if isinstance(gravity, dict):
             # Old dwell excluded travel time and cannot be used as a period.

@@ -80,6 +80,10 @@ fn start(cmd: &str) -> Bench {
 }
 fn drive(cmd: &str) -> Bench {
     let mut b = start(cmd);
+    calibrate(&mut b);
+    b
+}
+fn calibrate(b: &mut Bench) {
     let mut index = 0;
     for k in 1..=2448 {
         assert!(!b.report.phase.pwm());
@@ -89,11 +93,10 @@ fn drive(cmd: &str) -> Bench {
             b.driver_reply(REPLIES[index]).unwrap();
             index += 1;
         }
-        tick(&mut b, SAMPLE, None, 0.).unwrap();
+        tick(b, SAMPLE, None, 0.).unwrap();
     }
     assert_eq!(index, 13);
     assert_eq!(b.report.phase, Phase::Drive);
-    b
 }
 
 #[test]
@@ -1058,4 +1061,94 @@ fn repeated_round_trips_follow_both_profiles_without_a_tracking_trip() {
             stalled.step(Feedback::default()).unwrap();
         }
     }
+}
+
+fn balance_run(zero: i32) -> String {
+    format!(
+        "RUN RUST1 50001 7 0 1000 60000 3000 3000 550 1150 3000 160 180 30000 5968 500 10 0 500 {zero} {}",
+        xdrive_control::balance_coefficients::DESIGN
+    )
+}
+
+fn rehearsed() -> Bench {
+    let mut b = Bench::default();
+    wait(&mut b);
+    tick(&mut b, SAMPLE, Some(parse(b"TEST RUST1 20000 7")), 0.).unwrap();
+    let mut control = None;
+    let mut q = 0.;
+    let mut windows = 0;
+    for k in 1..=10000 {
+        assert!(!b.report.phase.gate());
+        b.saw_high = true;
+        if let Some(update) = b.step(20001 + k, SAMPLE, None, q).unwrap()
+            && let Some((w, cfg)) = update.window
+        {
+            if let Some(c) = cfg {
+                control = Some(Motion::new(Motor::BENCH, c).unwrap());
+            }
+            let c = control.as_mut().unwrap();
+            q = c.step(w).unwrap();
+            assert!(q.abs() <= 0.2 && c.upper().unwrap().is_finite());
+            windows += 1;
+        }
+    }
+    assert_eq!(windows, 499);
+    wait(&mut b);
+    assert!(b.report.balance && b.report.checked);
+    b
+}
+
+#[test]
+fn balance_requires_specific_rehearsal_zero_and_bounded_packet() {
+    let run = balance_run(0);
+    for invalid in [
+        run.replace("1000 ", "1001 "),
+        run.replace("3000 550", "0 550"),
+        format!("{run}0"),
+        run.replace("30000 ", "30001 "),
+    ] {
+        assert!(matches!(parse(invalid.as_bytes()), Command::Invalid));
+    }
+    for (mut b, cmd) in [
+        (checked(), run),
+        (rehearsed(), RUN.into()),
+        (rehearsed(), balance_run(37)),
+    ] {
+        assert_eq!(
+            tick(&mut b, SAMPLE, Some(parse(cmd.as_bytes())), 0.),
+            Err(Fault::Unchecked)
+        );
+    }
+}
+
+#[test]
+fn balance_one_shot_release_watchdog_and_measured_travel() {
+    let mut b = rehearsed();
+    tick(&mut b, SAMPLE, Some(parse(balance_run(-12).as_bytes())), 0.).unwrap();
+    calibrate(&mut b);
+    assert_eq!(b.report.position, 12);
+    let mut timed = rehearsed();
+    tick(
+        &mut timed,
+        SAMPLE,
+        Some(parse(balance_run(0).as_bytes())),
+        0.,
+    )
+    .unwrap();
+    calibrate(&mut timed);
+    assert_eq!(
+        timed.step(54001, SAMPLE, None, 0.).err(),
+        Some(Fault::Timeout)
+    );
+    tick(&mut b, SAMPLE, Some(Command::Stop), 0.).unwrap();
+    for _ in 0..40 {
+        tick(&mut b, SAMPLE, None, 0.).unwrap();
+    }
+    assert_eq!(b.report.phase, Phase::Idle);
+    assert!(!b.report.checked);
+    let mut b = rehearsed();
+    tick(&mut b, SAMPLE, Some(parse(balance_run(0).as_bytes())), 0.).unwrap();
+    calibrate(&mut b);
+    b.report.position = 10923;
+    assert_eq!(tick(&mut b, SAMPLE, None, 0.), Err(Fault::Capture));
 }

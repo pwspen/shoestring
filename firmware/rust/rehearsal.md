@@ -5,14 +5,36 @@ build needs the pinned Rust toolchain, thumbv7em-none-eabihf target
 and locked crates. The build installs the target if missing. The
 result is `firmware/rust/target/thumbv7em-none-eabihf/release/bench`,
 a hard-float ELF. The adjacent `bench.bin` carries the DFU suffix.
-The build checks the 48 KiB application boundary, vectors, capability
+The build checks the 64 KiB application boundary, vectors, capability
 markers and checksum without opening USB. The release uses optimization
-level `z` to fit the existing three-sector update region.
+level `z`. The updater verifies the full flash including untouched bytes
+beyond the last occupied 16 KiB sector. The balance image uses sector
+four for the first time. Check that region for any data to preserve.
 
 Cargo also links build scripts, procedural macros and tests for the host.
 Both firmware tasks prefer the system `cc`. If it is absent, uv downloads
 and caches Zig 0.15.2 on first use (about 89 MiB on Linux x86-64).
 This requires no system package changes. Rust still links the ARM ELF.
+
+## Pendulum rehearsal
+
+The build checks [generated coefficients](../../src/robot/control/pendulum.md#assembled-arm)
+against the TOML using the project Python environment. `TEST RUST1 tick 7`
+keeps the existing 500 ms gate-off PWM workload and feeds TIM2 a linear
+plant released at 0.01 rad upper tilt. The native reference uses the
+same initial state, nominal smooth drag, lag, zero noise, Python
+double-precision design and time-varying Kalman gains. Compare upper
+angle and requested current through 3000 updates. Mode 7 limits the change
+in q request to 100 mA per millisecond. Never use simulated
+feedback on a RUN. Check ADC and TIM2 timing on the physical board.
+
+Only a matching check allows mode 7. Its RUN adds a signed taught zero
+and unsigned CRC32 of pendulum.toml after the 17 settings. Checked idle
+and active balance reports append `BAL design upper_mdeg`. Ignore the
+upper field in idle. The ID detects version mismatch. Guard measured
+travel on the carrier and both state estimates in TIM2. CAPTURE and
+ESTIMATE latch shutdown like the other faults. The release path uses
+the ordinary current decay. See [supervision](../../src/robot/dashboard/motor.md#double-pendulum).
 
 ## Commissioning
 
@@ -278,7 +300,7 @@ Never use recorded timestamps for a new run.
   timeout, disconnect, travel, speed, current and release checks apply.
 * Mode 4 requires 200 mA peak, at most 100 mA sustained, 3 rpm and
   1 V per axis maximum, P ≤ 1 and I ≤ 2000 with duration field zero.
-  KEEP maintains the lease. The only exception to normal demand slew is
+  KEEP maintains the lease. The probe bypasses normal demand slew for
   the onboard pattern of 80, 180, −80 and −180 mA, 128 samples each,
   repeated eight times. Travel beyond 127 rotor counts trips. STOP can
   interrupt any step. The pattern ends in supervised release after

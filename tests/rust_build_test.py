@@ -28,7 +28,7 @@ class RustBuildTest(unittest.TestCase):
         raw = raw_image()
         for bad in (
             raw[:32768],
-            raw + b"x" * 10000,
+            raw + b"x" * 30000,
             raw[:4] + bytes(4) + raw[8:],
             raw[:136] + bytes(4) + raw[140:],
             raw.replace(b"ENTER DFU ", b""),

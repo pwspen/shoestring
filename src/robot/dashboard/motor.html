@@ -30,10 +30,10 @@ aside h3{font-size:14px;line-height:1.3;letter-spacing:-.015em;font-weight:700}
 #spring small,#probe-info,#gravity-info{display:block;margin-top:8px}
 #spring output{text-align:right;color:var(--green);font-weight:650;font-variant-numeric:tabular-nums}
 #config{padding:0;margin:0;border:0;min-width:0}
-#teach{background:#edf7f5;border-radius:10px;padding:12px;margin:10px 0}
+#balance,#teach{background:#edf7f5;border-radius:10px;padding:12px;margin:10px 0}
 #teach select{width:100%;margin:5px 0 10px}
-#teach button{margin:6px 4px 6px 0}
-#teach small{display:block;margin:5px 0}
+#balance button,#teach button{margin:6px 4px 6px 0}
+#balance small,#teach small{display:block;margin:5px 0}
 #cycle-preview{font-weight:600;color:#095e56}
 .modes{background:#edf2f6;border-radius:10px;padding:3px;gap:0;margin:var(--gap) 0}
 .modes button{background:transparent;height:var(--height);border:none;flex:1;padding:0 5px;color:#476278;font-size:13px}
@@ -317,6 +317,8 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <details><summary><span>Stops</span>Motion and encoder</summary>
 <dl>
 <div><dt>SPEED</dt><dd>Reached <a href="#raw-speed">Raw motion trip</a>, exceeded the <a href="#filtered-speed">filtered speed ceiling</a> or exceeded the torque-mode <a href="#mrpm">Speed limit</a>.</dd></div>
+<div><dt>CAPTURE</dt><dd>Lower measurement or estimated link tilt reached the capture limit. Support both links before reset.</dd></div>
+<div><dt>ESTIMATE</dt><dd>Invalid pendulum state or covariance. Inspect the model and feedback before reset.</dd></div>
 <div><dt>POSITION_TRAVEL</dt><dd>Displacement reached <a href="#travel">Travel stop</a> from the start in position or oscillation mode, or from the last target change during snaps. Oscillation also trips on a start outside the mark tolerance.</dd></div>
 <div><dt>ENCODER_PINS</dt><dd>SPI pin checks failed before sampling. Remove USB and supply power before checking J4, encoder power and the clock pull-up.</dd></div>
 <div><dt>ENCODER_START</dt><dd>Failed <a href="#acquisition">Encoder acquisition</a>. Check J4 wiring, encoder supply and magnet alignment with power removed.</dd></div>
@@ -389,6 +391,16 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <select id="lab-select"><option value="">Off · ordinary drive</option></select>
 <small id="lab-limits"></small></label>
 <small id="gravity-info" role="status" hidden></small>
+<div id="balance" hidden>
+<strong>Near upright · motor encoder only</strong>
+<small id="balance-geometry"></small>
+<small id="balance-limits"></small>
+<small>Experimental. The upper link can fall undetected. A restrained shaft can cause a false estimate and a rapid rise in torque. All simulated combined stress trials fell. The printed kit has no dynamic rating. Keep drive off until the mount and independent catches for both links have been verified.</small>
+<small>Rehearse with gates off. For a commissioned rig, use a hands-free fixture to set both links upright at rest. Clear the sweep. Feedback starts at Drive after calibration.</small>
+<button id="mark-zero">Set upright zero</button>
+<small id="balance-status" role="status"></small>
+<small>Solid line shows measured lower angle. Dashed line shows estimated upper angle. <a href="/motor/pendulum">Balance study</a></small>
+</div>
 <div id="teach" hidden>
 <label for="profile">Motion profile</label>
 <select id="profile"><option value="sine">Sine</option><option value="constant">Constant acceleration</option></select>

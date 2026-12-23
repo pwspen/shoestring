@@ -43,6 +43,8 @@ RUST_FAULTS = (
     "WATCHDOG",
     "ENCODER_START",
     "ENCODER_PINS",
+    "CAPTURE",
+    "ESTIMATE",
 )
 
 
@@ -75,11 +77,27 @@ class Sample:
     gate_off: bool
     lab: dict | None = None
     teach: int | None = None
+    balance_design: int | None = None
+    upper_mdeg: int | None = None
 
     @classmethod
     def parse(cls, line):
         fields = line.split()
-        lab = teach = None
+        lab = teach = design = upper = None
+        if len(fields) in (29, 30) and fields[-3] == b"BAL":
+            design, angle = map(int, fields[-2:])
+            require(
+                0 <= design < 2**32
+                and -(2**31) <= angle < 2**31
+                and (
+                    (len(fields) == 30 and fields[2] == b"0" and fields[4] == b"1")
+                    or (len(fields) == 29 and fields[2] in (b"3", b"4", b"5"))
+                ),
+                "Invalid balance telemetry",
+            )
+            if fields[2] != b"0":
+                upper = angle
+            fields = fields[:-3]
         if len(fields) == 27 and fields[2] == b"0" and fields[4] == b"1":
             teach = int(fields.pop())
             require(-(2**31) <= teach < 2**31, "Invalid teaching count")
@@ -139,6 +157,8 @@ class Sample:
             gate_off=bool(off),
             lab=lab,
             teach=teach,
+            balance_design=design,
+            upper_mdeg=upper,
         )
         require(
             0 <= sample.tick < 2**32

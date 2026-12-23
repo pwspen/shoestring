@@ -5,7 +5,7 @@ use core::{
     fmt::{self, Write},
 };
 
-// Avoid pulling general integer formatting into the three-sector image.
+// Avoid pulling general integer formatting into the flash image.
 pub fn decimal(out: &mut impl Write, mut n: u32) -> fmt::Result {
     let mut digits = [0; 10];
     let mut i = digits.len();
@@ -31,6 +31,7 @@ fn field(out: &mut impl Write, n: i32) -> fmt::Result {
 pub struct Snapshot {
     pub sample: Report,
     pub worst: u32,
+    pub upper: i32,
     pub disturbance: i32,
     pub ramp: i32,
     pub flags: u32,
@@ -84,6 +85,11 @@ impl Snapshot {
         }
         if s.phase == Phase::Idle && s.checked {
             field(reply, s.teach)?;
+        }
+        if s.balance && (real || (s.checked && s.phase == Phase::Idle)) {
+            reply.write_str(" BAL ")?;
+            decimal(reply, crate::balance_coefficients::DESIGN)?;
+            field(reply, self.upper)?;
         }
         if let Some((run, lab)) = live
             && s.phase == Phase::Drive

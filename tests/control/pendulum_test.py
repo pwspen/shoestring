@@ -18,6 +18,14 @@ class PendulumTest(unittest.TestCase):
         self.full = self.cfg["tube"]["length_mm"] / 1000
         self.geometry = p.mechanics(self.cfg, self.full, self.full, 0)
 
+    def test_assembled_design_matches_firmware(self):
+        from robot.control import balance_design as design
+
+        raw = p.CONFIG.read_bytes()
+        self.assertEqual(design.source(raw), design.OUTPUT.read_text())
+        _, params = design.assembly(raw)
+        self.assertAlmostEqual(params[0], 0.03659898, places=7)
+
     def test_full_tubes_and_partial_overhang(self):
         a, b, d, g, h = self.geometry
         length = self.full

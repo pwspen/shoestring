@@ -22,7 +22,7 @@ CONFIG = Path.home() / ".config/robot/xdrive"
 BACKUPS = Path.home() / "xdrive-backups"
 RULE = "70-robot-xdrive.rules"
 FLASH = 1024 * 1024
-SECTORS = 3 * 16384
+SECTOR_SIZE = 16384
 MAP = "@InternalFlash/0x08000000/04*016Kg,01*064Kg,07*128Kg"
 PRODUCT = "XDrive Rust bench"
 CDC = "5740"
@@ -41,7 +41,10 @@ def digest(data):
 def validated_payload(blob):
     """Check the common F405 image bounds, DFU suffix and reset vectors."""
     raw, suffix = blob[:-16], blob[-16:]
-    require(2 * 16384 < len(raw) <= SECTORS, "Expected three flash sectors")
+    require(
+        2 * SECTOR_SIZE < len(raw) <= 4 * SECTOR_SIZE,
+        "Expected three or four flash sectors",
+    )
     require(
         suffix[:12] == bytes.fromhex("ffff11df8304000155464410"), "Wrong DFU target"
     )
@@ -238,6 +241,8 @@ def save(path, data):
 
 
 def flash(loader, folder, expected, blob):
+    raw = validated_payload(blob)
+    span = ((len(raw) + SECTOR_SIZE - 1) // SECTOR_SIZE) * SECTOR_SIZE
     before = folder / "before.bin"
     prior = loader.read(before)
     require(
@@ -263,9 +268,8 @@ def flash(loader, folder, expected, blob):
     print("Verified full backup", folder, flush=True)
     loader.program(image)
     after = loader.read(folder / "verified-flash.bin")
-    raw = blob[:-16]
     require(
-        after == raw.ljust(SECTORS, b"\xff") + prior[SECTORS:],
+        after == raw.ljust(span, b"\xff") + prior[span:],
         "Flash verification failed. Remain in DFU.",
     )
     checksum = digest(after)

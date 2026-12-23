@@ -1,4 +1,4 @@
-# Offline design study. All angles measured from upright, at the output.
+# Design study and bench coefficient source. All angles measured from upright, at the output.
 [tube]
 length_mm = 457.2
 mass_g = 125
@@ -100,3 +100,14 @@ torque_scale = 1
 [validation]
 seed = 8235
 trials = 256
+
+# Fit kit. Distances measured between axes and from hinge to free tip.
+[assembly]
+lower_mm = 392.2
+upper_mm = 444.2
+lower_overhang_mm = 13
+current_correction = 0.03
+current_limit_a = 1
+sustained_ma = 500
+axis_mv = 3000
+slew_a_ms = 0.1

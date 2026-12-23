@@ -85,7 +85,7 @@ Use hardware recovery if the installed firmware cannot enter DFU or the
 board is already in DFU. There is no automatic fallback.
 
 Both paths build the current checkout, verify the paired USB identity
-and back up the entire flash before writing the first three sectors.
+and back up the entire flash before writing the first three or four 16 KiB sectors, according to image size.
 Inspect the backup folder and USB mode on failure. A failed startup
 check can follow a verified write. Never mass erase.
 

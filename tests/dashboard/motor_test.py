@@ -280,3 +280,24 @@ class MotorTest(unittest.TestCase):
         self.assertEqual(list(self.m.samples), [replace(self.s, gate_off=True)])
         self.assertIn("stalled", self.m.error)
         port.close.assert_called_once()
+
+    def test_balance_rehearsal_run_and_keep(self):
+        self.request("test", balance=True)
+        self.m.port.write.assert_called_with(b"TEST RUST1 30000 7\n")
+        spec = self.m.schema["modes"]["balance"]
+        self.m.samples.append(replace(self.s, teach=-15, balance_design=spec["design"]))
+        settings = dict(self.m.schema["packet"], mode=7, **spec["fixed"])
+        self.request(
+            "start",
+            settings=settings,
+            balance={"zero": -15, "run": self.s.run},
+            stream=True,
+        )
+        packet = self.m.port.write.call_args.args[0].decode()
+        self.assertTrue(packet.startswith("RUN RUST1 30000 7 0 1000 "))
+        self.assertTrue(packet.endswith(f" -15 {spec['design']}\n"))
+        self.m.samples.append(motor.Sample.parse(OFFSETS))
+        self.request("keep", run=30000)
+        self.m.port.write.assert_called_with(b"KEEP 30400 30000\n")
+        self.request("stop")
+        self.m.port.write.assert_called_with(b"STOP\n")

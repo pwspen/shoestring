@@ -6,11 +6,21 @@ use core::f32::consts::TAU;
 pub enum Goal {
     Current(f32),
     Velocity(f32),
-    Position { target: f32, travel: f32 },
+    Position {
+        target: f32,
+        travel: f32,
+    },
     Indexed(Index),
     Oscillate(crate::oscillation::Cycle),
-    Impedance { travel: f32 },
+    Impedance {
+        travel: f32,
+    },
     Probe,
+    Balance {
+        zero: i32,
+        travel: f32,
+        rehearsal: bool,
+    },
 }
 
 /// Absolute phases in a bounded coordinate frame. Move the frame only by
@@ -108,6 +118,7 @@ impl Feedback {
 pub struct Motion {
     cfg: Config,
     radians: f32,
+    balance: Option<crate::balance::Balance>,
     wc: f32,
     correction: [f32; 3],
     offset: f32,
@@ -134,6 +145,12 @@ impl Motion {
         let rpm = TAU / 60.;
         let speed_mode = matches!(cfg.goal, Goal::Velocity(_));
         let valid = match cfg.goal {
+            Goal::Balance { travel, .. } => {
+                motor.ratio == 8.
+                    && b == 0.
+                    && cfg.peak <= 1.
+                    && (TAU / 3600.0..=TAU / 12.).contains(&travel)
+            }
             Goal::Probe => b == 0.,
             Goal::Impedance { travel } => b == 0. && (TAU / 3600.0..=TAU).contains(&travel),
             Goal::Current(a) => b == 0. && a.abs() <= cfg.peak,
@@ -175,6 +192,15 @@ impl Motion {
             h * h * h / (DT * DT),
         ];
         Ok(Self {
+            balance: match cfg.goal {
+                Goal::Balance {
+                    zero, rehearsal, ..
+                } => Some(crate::balance::Balance::new(
+                    zero as f32 * RAD_PER_COUNT / 8.,
+                    rehearsal,
+                )),
+                _ => None,
+            },
             cfg,
             radians: RAD_PER_COUNT / motor.ratio,
             wc,
@@ -182,7 +208,11 @@ impl Motion {
             offset: 0.,
             speed: 0.,
             disturbance: 0.,
-            position: 0,
+            position: if let Goal::Balance { zero, .. } = cfg.goal {
+                zero
+            } else {
+                0
+            },
             elapsed: 0,
             velocity: 0.,
             request: 0.,
@@ -265,6 +295,16 @@ impl Motion {
         let Feedback { counts, mean_q, .. } = input;
         let r = self.request;
         let effort = match c.goal {
+            Goal::Balance { travel, .. } => {
+                self.position = self.position.checked_add(counts).ok_or(Fault::Travel)?;
+                let demand = self.balance.as_mut().ok_or(Fault::Config)?.step(
+                    self.position as f32 * self.radians,
+                    mean_q,
+                    r,
+                    travel,
+                )?;
+                return Ok((demand, crate::balance_coefficients::SLEW));
+            }
             Goal::Probe => return Err(Fault::Command),
             Goal::Impedance { travel } => {
                 self.position = self.position.checked_add(counts).ok_or(Fault::Travel)?;
@@ -354,6 +394,9 @@ impl Motion {
     pub fn constraints(&self) -> u8 {
         self.flags
     }
+    pub fn upper(&self) -> Option<f32> {
+        self.balance.as_ref().map(crate::balance::Balance::upper)
+    }
     pub fn step(&mut self, input: Feedback) -> Result<f32, Fault> {
         self.step_with(input, None)
     }
@@ -379,8 +422,10 @@ impl Motion {
         let speed = step / DT;
         self.velocity += (speed - self.velocity) * Self::SPEED_WEIGHT;
         if self.velocity.abs() > 63. * TAU / 60.
-            || (matches!(c.goal, Goal::Current(_) | Goal::Impedance { .. })
-                && self.velocity.abs() > c.max_speed)
+            || (matches!(
+                c.goal,
+                Goal::Current(_) | Goal::Impedance { .. } | Goal::Balance { .. }
+            ) && self.velocity.abs() > c.max_speed)
         {
             return Err(Fault::Speed);
         }

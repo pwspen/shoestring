@@ -14,13 +14,13 @@ CONFIG = Path("motor-control/pendulum.toml")
 OUTPUT = Path(__file__).parents[1] / "dashboard" / "pendulum.json"
 
 
-def mechanics(cfg, lower, upper, tip):
+def mechanics(cfg, lower, upper, tip, lower_overhang=0):
     t, m = cfg["tube"], cfg["motor"]
     length, mass = t["length_mm"] / 1000, t["mass_g"] / 1000
     joint = t["joint_g"] / 1000
-    # Thin-walled tubes. Lower hinge at the end, upper tip ballast at the end.
+    # Lower overhang extends past the hinge. Upper ballast sits at the tip.
     inertia = mass * (length**2 / 12 + (t["od_mm"] / 2000) ** 2 / 2)
-    r, s = lower - length / 2, upper - length / 2
+    r, s = lower + lower_overhang - length / 2, upper - length / 2
     a = (
         inertia
         + mass * r * r
@@ -72,9 +72,8 @@ def measurements(cfg):
     )
 
 
-def gains(cfg, designs, second):
-    """Time-varying Kalman gains shared by trials. Hinge reads relative angle."""
-    _, f, u, j = designs
+def covariances(cfg, u, j, second):
+    """Output model, measurement and process noise, and initial uncertainty."""
     k = cfg["observer"]
     step, sigma, current = measurements(cfg)
     h = np.array([[1.0, 0, 0, 0], [-1, 1, 0, 0]])[: 1 + second]
@@ -90,6 +89,13 @@ def gains(cfg, designs, second):
             *([np.deg2rad(k["initial_rate_deg_s"]) ** 2] * 2),
         ]
     )
+    return h, r, q, p
+
+
+def gains(cfg, designs, second):
+    """Time-varying Kalman gains shared by trials. Hinge reads relative angle."""
+    _, f, u, j = designs
+    h, r, q, p = covariances(cfg, u, j, second)
     while True:
         p = f @ p @ f.transpose(0, 2, 1) + q
         cross = p @ h.T
@@ -114,6 +120,8 @@ def simulate(cfg, geometries, condition, second, designs=None, *, fuse=False):
     rng = np.random.default_rng(s["seed"])
     state = np.zeros((4, len(geometries), n))
     state[:2] = np.deg2rad(rng.uniform(-s["release_deg"], s["release_deg"], (2, 1, n)))
+    if "start_counts" in s:
+        state[0] = rng.uniform(-s["start_counts"], s["start_counts"], n) * step[0]
     estimate = np.zeros_like(state)
     estimate[0] = step[0] * np.rint(
         state[0] / step[0] + rng.normal(size=n) * sigma[0] * condition["noise_scale"]
@@ -136,11 +144,18 @@ def simulate(cfg, geometries, condition, second, designs=None, *, fuse=False):
     lag = 1 - np.exp(-s["dt_ms"] / m["lag_ms"])
     actual_lag = 1 - np.exp(-s["dt_ms"] / (m["lag_ms"] * condition["lag_scale"]))
     filtered = np.zeros_like(x)
+    previous = np.zeros_like(x)
     # Controller predicts nominal smooth gearbox drag from its own velocity estimate.
     for i in range(steps):
         drag = m["drag_nm"] * np.tanh(estimate[2] / transition)
         command = drag / m["nm_a"] - np.einsum("ij,jik->ik", k, estimate)
         command = np.clip(command, -m["current_limit_a"], m["current_limit_a"])
+        if "slew_a_ms" in m:
+            if i == 0:
+                command.fill(0)  # First feedback window precedes the first request.
+            delta = m["slew_a_ms"] * s["dt_ms"]
+            command = np.clip(command, previous - delta, previous + delta)
+            previous = command
         amp += actual_lag * (command - amp)
         actual = amp + m["ripple_ma"] / 1000 * rng.standard_normal(n)
         np.maximum(peak, abs(amp), out=peak, where=~failed)
@@ -175,6 +190,8 @@ def simulate(cfg, geometries, condition, second, designs=None, *, fuse=False):
             relative = step[1] * np.rint((y - x) / step[1] + spread[1] * z2)
             estimate += gain[1] * (relative - estimate[1] + estimate[0])
         estimate += gain[0] * residual
+        if "start_counts" in s:
+            failed |= (abs(estimate[:2]) >= limit).any(axis=0)
         estimate[:, failed] = 0
         if i >= steps - int(s["settle_ms"] / s["dt_ms"]):
             settled &= (

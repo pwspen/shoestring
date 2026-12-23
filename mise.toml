@@ -168,6 +168,7 @@ description = "Build the XDrive Mini Rust bench ELF and DFU package without USB"
 dir = "firmware/rust"
 run = '''
 set -eu
+(cd ../.. && uv run --frozen python -m robot.control.balance_design --check)
 if ! command -v cc >/dev/null; then
     host=$(rustc --print host-tuple | tr '[:lower:]-' '[:upper:]_')
     export "CARGO_TARGET_${host}_LINKER=$PWD/host-cc.sh"
@@ -235,3 +236,7 @@ PYTHONPATH=../../src python -m robot.kb2040_build "target/$target/release/force"
 [tasks.kb2040]
 description = "Read KB2040 force data and jog an STS3215 over USB"
 run = "uv run --frozen python -m robot.kb2040"
+
+[tasks.balance-design]
+description = "Simulate the assembled double pendulum and generate XDrive coefficients"
+run = "uv run --frozen python -m robot.control.balance_design"

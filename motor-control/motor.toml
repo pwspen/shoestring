@@ -95,6 +95,13 @@ target = "sweep"
 defaults = { mrpm=15 }
 minimum = { response=186 }
 
+[modes.balance]
+label = "Double pendulum"
+wire = 7
+groups = ["motor"]
+fields = []
+maximum = { cp=1, ci=2000 }
+
 # Count complete, steady output rotations, after the ramp and settling.
 # Allow extra travel for acceleration and a small overrun to close the last bin.
 [gravity.sweep]

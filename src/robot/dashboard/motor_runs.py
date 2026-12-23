@@ -49,7 +49,7 @@ class RunLog:
         self.previous = sample.tick
         self.model = (
             None
-            if settings["mode"] == 4
+            if settings["mode"] in (4, 7)
             else RodModel(
                 schema,
                 self.current["poll_hz"],
@@ -92,7 +92,14 @@ class RunLog:
         if sample.state == "fault":
             run["outcome"] = f"Fault · {sample.fault}"
         elif sample.state == "idle":
-            run["outcome"] = "Idle" if sample.gate_off else "Idle · gate unconfirmed"
+            if run["settings"]["mode"] == 7:
+                run["outcome"] = (run["stop"] or {}).get("reason") or (
+                    "Moved during setup" if sample.warnings & 8 else "Time limit"
+                )
+            else:
+                run["outcome"] = (
+                    "Idle" if sample.gate_off else "Idle · gate unconfirmed"
+                )
         self._send(sample, target)
         if sample.state in ("idle", "fault"):
             self.current = None

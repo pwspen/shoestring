@@ -2,6 +2,8 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+pub mod balance;
+pub mod balance_coefficients;
 pub mod bench;
 pub mod command;
 pub mod current;
@@ -64,6 +66,8 @@ pub enum Fault {
     Watchdog,
     EncoderStart,
     EncoderPins,
+    Capture,
+    Estimate,
 }
 
 /// The paired motor has negative encoder direction.

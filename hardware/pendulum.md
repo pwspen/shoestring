@@ -8,9 +8,10 @@ clamps in bending. Neither the prints nor the stand have a dynamic rating.
 
 **Keep USB and motor power disconnected. Support both tubes during assembly
 and check movement by hand over a padded surface.** A free joint can fall
-through a full circle. Keep fingers away from the hinge. The controller
-in the balance study runs only in simulation. Do not run the motor with
-these links attached.
+through a full circle. Keep fingers away from the hinge. The [experimental controller](../src/robot/dashboard/motor.md#double-pendulum)
+has no physical validation. Do not power this fit kit. Dynamic mount,
+fastener and clamp capacity and independent fall restraints for both
+links need verification before powered testing.
 
 ## Print
 

@@ -43,9 +43,11 @@ def validate_fields(values, bounds):
         )
 
 
-def wire_settings(values, *, indexed=False, oscillate=False):
+def wire_settings(values, *, indexed=False, oscillate=False, balance=False):
     """Enforce the immutable firmware envelope, including derived commands."""
     bounds = INDEX_BOUNDS if indexed else BOUNDS
+    if balance:
+        bounds = BOUNDS | {"mode": (7, 7)}
     if oscillate:
         bounds = BOUNDS | {"mode": (6, 6)}
     validate_fields(values, bounds)
@@ -66,7 +68,9 @@ def wire_settings(values, *, indexed=False, oscillate=False):
             "Probe limits exceeded",
         )
     travel = values["travel"] - 1
-    limit = (values["ma"], values["mrpm"], travel, 0, 0, travel, travel)[values["mode"]]
+    limit = (values["ma"], values["mrpm"], travel, 0, 0, travel, travel, 0)[
+        values["mode"]
+    ]
     require(abs(values["goal"]) <= limit, "Target exceeds the selected limit")
     return " ".join(str(values[k]) for k in BOUNDS)
 
@@ -77,6 +81,36 @@ def settings(values, schema=None):
         schema or motor_schema.load(), values, motor_schema.MODES[values["mode"]]
     )
     return command
+
+
+def balance(schema, values, mark, sample):
+    spec = schema["modes"]["balance"]
+    require(
+        isinstance(mark, dict)
+        and type(mark.get("zero")) is int
+        and type(mark.get("run")) is int
+        and -(2**31) <= mark["zero"] < 2**31
+        and mark.get("run") == sample.run
+        and sample.teach is not None
+        and sample.gate_off
+        and sample.balance_design == spec["design"]
+        and abs(mark["zero"] - sample.teach) <= 36,
+        "Rehearse and set upright on matching firmware",
+    )
+    packet = wire_settings(values, balance=True)
+    motor_schema.check_run(schema, values, "balance")
+    require(
+        all(values[k] == v for k, v in spec["fixed"].items())
+        and values["cp"] <= 1000
+        and values["ci"] <= 2000,
+        "Invalid balance limits",
+    )
+    config = values | {
+        "zero": mark["zero"],
+        "balance_design": spec["design"],
+        **spec["assembly"],
+    }
+    return config, f"{packet} {mark['zero']} {spec['design']}"
 
 
 def oscillation(schema, values, marks, sample):
@@ -399,6 +433,7 @@ class Motor:
                         recording = self.log.current
                         if (
                             recording
+                            and recording["settings"]["mode"] != 7
                             and recording["run"] == sample.run
                             and self.sweep is None
                             and sample.state == "idle"
@@ -572,12 +607,26 @@ class Motor:
         self.notice = ""
         if action == "test":
             self.sweep = None
-            return f"TEST RUST1 {s.tick}"
+            return f"TEST RUST1 {s.tick}" + (
+                " 7" if data.get("balance") is True else ""
+            )
         require(
             action == "start" and s.checked,
             "Complete the gate-off check",
         )
         require(23 <= s.bus * 3.3 * 19 / 4095 <= 25, "Expected 24 V supply")
+        require(
+            ("balance" in data) == (s.balance_design is not None),
+            "Run Check for this mode",
+        )
+        if "balance" in data:
+            require(
+                not any(
+                    data.get(k) is not None
+                    for k in ("gravity", "oscillation", "experiment")
+                ),
+                "Conflicting balance commands",
+            )
         self.experiment = data.get("experiment")
         if self.experiment is not None:
             require(
@@ -606,7 +655,11 @@ class Motor:
             require(data.get("gravity") in (None, "sweep"), "Invalid gravity command")
             self.config = data.get("settings")
             self.sweep = self.snaps = None
-            if "oscillation" in data:
+            if "balance" in data:
+                self.config, config = balance(
+                    self.schema, self.config, data["balance"], s
+                )
+            elif "oscillation" in data:
                 require(
                     data.get("gravity") is None and self.experiment is None,
                     "Conflicting movement modes",

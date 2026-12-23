@@ -36,6 +36,7 @@ pub struct Report {
     pub phase: Phase,
     pub ready: bool,
     pub checked: bool,
+    pub balance: bool,
     pub rotor: u16,
     pub position: i32,
     pub teach: i32,
@@ -113,6 +114,10 @@ impl Bench {
             && (self.report.phase != Phase::Offsets || self.age + 1 >= driver::START)
     }
     fn off(&mut self) {
+        if self.report.balance && self.report.phase != Phase::Test {
+            self.report.balance = false;
+            self.report.checked = false;
+        }
         self.report.phase = Phase::Idle;
         self.report.ready = false;
         self.report.request = 0.;
@@ -137,7 +142,10 @@ impl Bench {
             streaming: false,
         });
         self.age = 0;
-        self.report.position = 0;
+        self.report.position = match cfg.motion.goal {
+            Goal::Balance { zero, .. } => zero,
+            _ => 0,
+        };
         self.report.speed = 0.;
         self.report.thresholds = cfg.warnings;
         Ok(())
@@ -173,7 +181,7 @@ impl Bench {
         s.current = Dq::default();
         s.voltage = Dq::default();
         if matches!(cmd, Some(Command::Run(..))) {
-            if !s.checked {
+            if !s.checked || s.balance != matches!(cfg.motion.goal, Goal::Balance { .. }) {
                 return Err(Fault::Unchecked);
             }
             if !(1503..=1632).contains(&s.bus) {
@@ -184,11 +192,17 @@ impl Bench {
             {
                 return Err(Fault::Travel);
             }
+            if let Goal::Balance { zero, .. } = cfg.motion.goal
+                && s.teach.abs_diff(zero) > 36
+            {
+                return Err(Fault::Unchecked);
+            }
             self.settings = Some(cfg);
             self.calibration = Calibration::default();
             s.phase = Phase::Offsets;
         } else {
             s.checked = false;
+            s.balance = matches!(cfg.motion.goal, Goal::Balance { .. });
             s.phase = Phase::Test;
             self.saw_high = false;
             self.test_heat = Exposure::default();
@@ -315,7 +329,13 @@ impl Bench {
             if self.age > 400
                 && let Some(zero) = self.calibration.sample([input.b, input.c])?
             {
-                let cfg = self.settings.take().ok_or(Fault::Config)?;
+                let mut cfg = self.settings.take().ok_or(Fault::Config)?;
+                if let Goal::Balance { ref mut zero, .. } = cfg.motion.goal {
+                    *zero = s.teach.wrapping_sub(*zero) + displacement(self.anchor, s.rotor);
+                    if zero.unsigned_abs() > 36 {
+                        return Err(Fault::Travel);
+                    }
+                }
                 s.phase = Phase::Drive;
                 let rotor = s.rotor;
                 self.begin(cfg, rotor, zero)?;
@@ -342,7 +362,11 @@ impl Bench {
             return Err(Fault::Encoder);
         }
         s.position += delta;
-        if let Some(travel) = control.lab {
+        if let Goal::Balance { travel, .. } = motion.goal {
+            if !dry && s.position.abs() as f32 * (RAD_PER_COUNT / 8.) >= travel {
+                return Err(Fault::Capture);
+            }
+        } else if let Some(travel) = control.lab {
             if s.position.abs() as f32 * (RAD_PER_COUNT / 8.) >= travel {
                 return Err(Fault::Travel);
             }
@@ -423,7 +447,10 @@ impl Bench {
                 || ((control.lab.is_some()
                     || matches!(
                         motion.goal,
-                        Goal::Current(_) | Goal::Impedance { .. } | Goal::Probe
+                        Goal::Current(_)
+                            | Goal::Impedance { .. }
+                            | Goal::Probe
+                            | Goal::Balance { .. } if !dry
                     ))
                     && control.speed.abs() > motion.max_speed)
             {
@@ -433,6 +460,17 @@ impl Bench {
                 s.speed = control.speed;
             }
             if s.phase != Phase::Stopping && !probe {
+                // The PWM test rotor spins at 60 rpm. TIM2 supplies its own
+                // simulated pendulum while the gate is held low.
+                let w = if dry && s.balance {
+                    Feedback {
+                        counts: 0,
+                        mean_q: 0.,
+                        ..w
+                    }
+                } else {
+                    w
+                };
                 window = Some((w, core::mem::take(&mut control.first).then_some(motion)));
             }
         }

@@ -26,6 +26,7 @@ use xdrive_control::{
     timing,
 };
 
+static UPPER: AtomicU32 = AtomicU32::new(0);
 static COMMAND: Slot<Command> = Slot::new();
 static STOP: AtomicBool = AtomicBool::new(false);
 static LOST: AtomicBool = AtomicBool::new(false);
@@ -155,6 +156,7 @@ pub fn report(reply: &mut impl Write) {
 fn snapshot(sample: &Report) -> Snapshot {
     Snapshot {
         sample: *sample,
+        upper: UPPER.load(Relaxed) as i32,
         worst: WORST.load(Relaxed).max(COMPUTE.load(Relaxed)),
         disturbance: DISTURBANCE.load(Relaxed) as i32,
         ramp: RAMP.load(Relaxed) as i32,
@@ -234,7 +236,14 @@ fn TIM2() {
         if let Some(p) = push {
             LAB.as_mut().ok_or(Fault::Command)?.update(p)?;
         }
-        let q = control.step_with(input, LAB.as_mut())?;
+        let result = control.step_with(input, LAB.as_mut());
+        if let Some(upper) = control.upper() {
+            UPPER.store(
+                (upper * (360000. / core::f32::consts::TAU)) as i32 as u32,
+                Relaxed,
+            );
+        }
+        let q = result?;
         if let Some(run) = run {
             let _ = LIVE.take();
             LIVE.send((run, LAB.as_ref().ok_or(Fault::Config)?.reading));
@@ -328,6 +337,7 @@ fn cycle(
             OFF.store(false, Release);
             TRACE_RUN.store(bench.report.run, Relaxed);
             RECORDED.store(0, Release);
+            UPPER.store(0, Relaxed);
             REQUEST.store(0, Release);
             DISTURBANCE.store(0, Relaxed);
             RAMP.store(0, Relaxed);

@@ -3,6 +3,7 @@
 import hashlib
 import json
 import tomllib
+import zlib
 from html import escape
 from pathlib import Path
 
@@ -13,6 +14,8 @@ from robot.rust_report import MAX_AXIS_MV
 from robot.xdrive import require
 
 CONFIG_PATH = Path(__file__).resolve().parents[3] / "motor-control/motor.toml"
+
+BALANCE_PATH = CONFIG_PATH.with_name("pendulum.toml")
 
 # Wire units are integers. The MCU enforces these bounds independently.
 BOUNDS = {
@@ -75,7 +78,11 @@ def compile_schema(source):
     motor_policy.validate(source)
     motor_experiment.validate(source)
     fields, modes, groups = source["fields"], source["modes"], source["groups"]
-    wires = {name: i for i, name in enumerate(MODES)} | {"gravity": 1, "oscillate": 6}
+    wires = {name: i for i, name in enumerate(MODES)} | {
+        "gravity": 1,
+        "oscillate": 6,
+        "balance": 7,
+    }
     require(modes.keys() == wires.keys(), "Invalid dashboard modes")
     for key, field in fields.items():
         scale = field["scale"] = usb_scale(key)
@@ -161,6 +168,8 @@ def compile_schema(source):
     for name, key, edge, limit in (
         ("probe", "cp", "maximum", 1),
         ("probe", "ci", "maximum", 2000),
+        ("balance", "cp", "maximum", 1),
+        ("balance", "ci", "maximum", 2000),
         ("position", "response", "minimum", 186),
         ("oscillate", "response", "minimum", 186),
         ("gravity", "response", "minimum", 186),
@@ -191,13 +200,47 @@ def compile_schema(source):
         "md": 1000,
         "travel": 349,
     }
+    raw = BALANCE_PATH.read_bytes()
+    cfg = tomllib.loads(raw.decode())
+    a, m, sim = cfg["assembly"], cfg["motor"], cfg["simulation"]
+    fixed = {
+        "ma": integer(a["current_limit_a"], 1000),
+        "sustain": a["sustained_ma"],
+        "ms": sim["duration_ms"],
+        "mrpm": integer(m["speed_limit_rpm"], 1000),
+        "mv": a["axis_mv"],
+        "md": a["axis_mv"],
+        "travel": integer(sim["fall_deg"], 1000),
+    }
+    for key, cap in {
+        "ma": 1000,
+        "sustain": 500,
+        "ms": 3000,
+        "mrpm": 60000,
+        "mv": 3000,
+        "md": 3000,
+        "travel": 30000,
+    }.items():
+        require(
+            fixed[key] <= cap and fixed[key] > 0,
+            "Balance limits exceed firmware envelope",
+        )
+        check(source, key, fixed[key], fixed)
+    require(fixed["sustain"] <= fixed["ma"], "Balance sustained current exceeds peak")
+    modes["balance"].update(
+        fixed=fixed,
+        design=zlib.crc32(raw),
+        assembly=a | {"joint_g": cfg["tube"]["joint_g"]},
+    )
     source["defaults"] = defaults
     validate_preferences(defaults, source)
     return source
 
 
 def revision(raw=None):
-    return hashlib.sha256(CONFIG_PATH.read_bytes() if raw is None else raw).hexdigest()
+    return hashlib.sha256(
+        (CONFIG_PATH.read_bytes() if raw is None else raw) + BALANCE_PATH.read_bytes()
+    ).hexdigest()
 
 
 def load():
@@ -344,7 +387,7 @@ def render(html, *, history=False):
         )
     rows = "".join(
         '<div class="modes">' + "".join(row) + "</div>"
-        for row in (buttons[:3], buttons[3:5], buttons[5:])
+        for row in (buttons[:3], buttons[3:6], buttons[6:])
     )
     return html.replace("{{buttons}}", rows).replace(
         "{{schema}}", json.dumps(schema, allow_nan=False).replace("<", "\\u003c")

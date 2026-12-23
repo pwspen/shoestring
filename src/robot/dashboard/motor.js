@@ -116,12 +116,50 @@ function gravityInfo() {
 	}
 	if (info.textContent !== text) info.textContent = text;
 }
+const balancing = () => profiles.data.mode === "balance";
+function balanceIssue() {
+	if (!balancing())
+		return last?.balance_design != null ? "Run Check for this mode." : "";
+	if (last?.balance_design !== profiles.spec.design)
+		return "Rehearse on matching firmware with the shaft still.";
+	if (marks.zero == null || last.teach == null)
+		return "Set upright zero with gates off.";
+	if (Math.abs(last.teach - marks.zero) > 36)
+		return "Return to upright within 0.1°.";
+	return "";
+}
+function balancePanel(idle) {
+	const panel = el("balance");
+	panel.hidden = !balancing();
+	if (panel.hidden) return;
+	const { assembly: a, fixed: v } = profiles.spec;
+	el("balance-geometry").textContent =
+		`Base to hinge ${a.lower_mm} mm · hinge to tip ${a.upper_mm} mm · hinge ${a.joint_g} g assumed · no ballast`;
+	el("balance-limits").textContent =
+		`Dedicated limits · ${v.ma} mA peak / ${v.sustain} mA sustained · ${v.mv / 1000} V per axis · ${v.mrpm / 1000} rpm · ±${v.travel / 1000}° · ${v.ms / 1000} s`;
+	el("mark-zero").disabled = !(
+		idle &&
+		last.ready &&
+		last.gate_off &&
+		last.teach != null &&
+		last.balance_design === profiles.spec.design
+	);
+	el("balance-status").textContent =
+		last?.upper_mdeg != null
+			? `Lower ${(last.position / 1000).toFixed(2)}° · upper estimate ${(last.upper_mdeg / 1000).toFixed(2)}°`
+			: last?.state === "test"
+				? "Rehearsing with gates off…"
+				: last?.state === "offsets"
+					? "Calibrating · keep still"
+					: balanceIssue() || "Zero set. Clear the sweep before holding.";
+}
 function update() {
 	const state = last?.state;
 	const held = heldBy !== null;
 	lab.update(held, state, profiles.command());
 	const idle = state === "idle" && !pending && !held;
 	teaching(idle);
+	balancePanel(idle);
 	el("state").textContent = token
 		? labels[state] || "Waiting for USB"
 		: "Disconnected";
@@ -151,7 +189,11 @@ function update() {
 	for (const input of el("spring").querySelectorAll("input[type=number]"))
 		input.disabled = held;
 	el("test").disabled = !(idle && last.ready);
-	el("test").textContent = last?.checked ? "Recheck" : "Check";
+	el("test").textContent = balancing()
+		? "Rehearse"
+		: last?.checked
+			? "Recheck"
+			: "Check";
 	el("test").title = `${el("test").textContent} with gates off`;
 	el("test").setAttribute("aria-label", el("test").title);
 	hold.disabled =
@@ -163,7 +205,9 @@ function update() {
 			: "Release to stop"
 		: profiles.sweeping
 			? "Hold to sweep"
-			: "Hold to run";
+			: balancing()
+				? "Hold to balance"
+				: "Hold to run";
 	el("stop").disabled = !token || state === "fault";
 	const physical = state === "drive" || state === "stopping";
 	el("envelope").hidden = !last;
@@ -389,7 +433,7 @@ function liveTarget() {
 }
 // Counts belong to one uninterrupted checked, gate-off interval.
 let marks = {};
-for (const key of ["a", "b"]) {
+for (const key of ["a", "b", "zero"]) {
 	el(`mark-${key}`).onclick = () => {
 		if (!last?.ready || last.teach == null || !last.gate_off) return;
 		marks[key] = last.teach;
@@ -441,6 +485,8 @@ function teaching(idle) {
 	el("cycle-preview").textContent = preview || "";
 }
 function motionIssue() {
+	const interlock = balanceIssue();
+	if (interlock) return interlock;
 	if (
 		lab.selected() !== undefined &&
 		(+el("cp").value > 10 ||
@@ -508,6 +554,7 @@ function limits() {
 	liveLimits();
 }
 function setMode(name) {
+	if (name !== profiles.data.mode) delete marks.zero;
 	lab.mode(name);
 	profiles.data.mode = name;
 	upright = null;
@@ -901,7 +948,7 @@ function begin(action, more) {
 }
 el("test").onclick = () => {
 	upright = null;
-	begin("test");
+	begin("test", { balance: balancing() });
 };
 function run(source) {
 	if (heldBy !== null || hold.disabled || document.hidden || motionIssue())
@@ -932,9 +979,11 @@ function run(source) {
 					up_mrpm: profiles.local["up-speed"],
 					period: profiles.local.period,
 				}
-			: profiles.data.mode === "oscillate"
-				? { settings, oscillation: cyclePlan().plan }
-				: { settings, experiment: lab.selected() },
+			: balancing()
+				? { settings, balance: { zero: marks.zero, run: marks.run } }
+				: profiles.data.mode === "oscillate"
+					? { settings, oscillation: cyclePlan().plan }
+					: { settings, experiment: lab.selected() },
 	);
 }
 function stop() {

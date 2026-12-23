@@ -205,3 +205,25 @@ run = "uv run --frozen python -m robot.arm.winch"
 [tasks.arm-batch]
 description = "Time headless split-arm LOX worlds on CUDA"
 run = "uv run --frozen python -m robot.robots.batch"
+
+[tasks.kb2040-build]
+description = "Build and test the KB2040 force bench without accessing USB"
+dir = "firmware/kb2040"
+run = '''
+set -eu
+if ! command -v cc >/dev/null; then
+    host=$(rustc --print host-tuple | tr '[:lower:]-' '[:upper:]_')
+    export "CARGO_TARGET_${host}_LINKER=$PWD/../rust/host-cc.sh"
+fi
+target=thumbv6m-none-eabi
+if ! rustup target list --installed | grep -qx "$target"; then
+    rustup target add "$target"
+fi
+cargo test --locked
+cargo build --locked --release --target "$target" --target-dir target --features board
+PYTHONPATH=../../src python -m robot.kb2040_build "target/$target/release/force"
+'''
+
+[tasks.kb2040]
+description = "Read KB2040 force data and jog an STS3215 over USB"
+run = "uv run --frozen python -m robot.kb2040"

@@ -4,3 +4,6 @@ The [Rust controller](rust/README.md) targets the paired XDrive Mini.
 It must boot with the bridge disabled. Keep board builds separate from
 the web service. A build must never open a USB connection, enable a
 driver or start an upload.
+
+The [KB2040 force bench](kb2040/README.md) is independent of XDrive.
+Only explicit USB commands may request motion.

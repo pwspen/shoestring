@@ -20,3 +20,4 @@ ports.json
 /motor-control/.settings-*
 /motor-control/runs.sqlite3*
 /firmware/rust/target/
+/firmware/kb2040/target/

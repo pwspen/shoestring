@@ -43,7 +43,7 @@ def package(raw):
     return blob
 
 
-def publish(elf):
+def flash_bytes(elf):
     root = Path(
         subprocess.check_output(["rustc", "--print", "sysroot"], text=True).strip()
     )
@@ -55,7 +55,11 @@ def publish(elf):
     env["LD_LIBRARY_PATH"] = os.pathsep.join(
         filter(None, [str(root / "lib"), env.get("LD_LIBRARY_PATH")])
     )
-    raw = subprocess.check_output([tool, "-O", "binary", elf, "-"], env=env)
+    return subprocess.check_output([tool, "-O", "binary", elf, "-"], env=env)
+
+
+def publish(elf):
+    raw = flash_bytes(elf)
     blob = package(raw)
     output = elf.with_suffix(".bin")
     output.write_bytes(blob)

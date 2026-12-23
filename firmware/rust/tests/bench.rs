@@ -1005,7 +1005,7 @@ fn teach_wrap_loss_and_start_interlock() {
 }
 
 #[test]
-fn repeated_round_trips_follow_both_profiles_and_trip_on_stall() {
+fn repeated_round_trips_follow_both_profiles_without_a_tracking_trip() {
     use std::f32::consts::TAU;
     use xdrive_control::motion::Feedback;
     for constant in [true, false] {
@@ -1053,9 +1053,9 @@ fn repeated_round_trips_follow_both_profiles_and_trip_on_stall() {
             );
         }
         let (_, mut stalled) = indexed_with(&run);
-        assert_eq!(
-            (0..500).try_for_each(|_| stalled.step(Feedback::default()).map(|_| ())),
-            Err(Fault::Travel)
-        );
+        // Hold measured position at zero through both full 60° excursions.
+        for _ in 0..5000 {
+            stalled.step(Feedback::default()).unwrap();
+        }
     }
 }

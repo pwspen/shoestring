@@ -216,8 +216,9 @@ stay asserted. Timestamps are wrapping unsigned 20 kHz device ticks.
   sine and negative selects piecewise constant acceleration. Both period
   magnitudes are 500–300000 ms. Repeat the same positive magnitude in the
   second field for a uniform cadence. The board checks the 36-count start
-  tolerance, generates position, velocity and acceleration at 1 kHz and
-  trips POSITION_TRAVEL for tracking error over 2°. Regular KEEP applies.
+  tolerance and generates position, velocity and acceleration at 1 kHz.
+  Only measured travel from the start triggers POSITION_TRAVEL during
+  oscillation. Tracking error does not stop motion. Regular KEEP applies.
   Native tests use a 145 rad/s²/A plant with viscous drag and alternating
   2 s and 3 s trips over 60°. Verify interrupt timing and tracking under
   USB load on hardware before relying on this mode. See

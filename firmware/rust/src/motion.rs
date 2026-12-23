@@ -294,9 +294,6 @@ impl Motion {
                 let target = match c.goal {
                     Goal::Oscillate(cycle) if position.abs() < cycle.travel => {
                         let [x, v, a] = cycle.reference(self.elapsed);
-                        if (position - x).abs() > TAU / 180. {
-                            return Err(Fault::Travel);
-                        }
                         self.elapsed = (self.elapsed + 1) % (cycle.periods[0] + cycle.periods[1]);
                         velocity = v;
                         acceleration = a;

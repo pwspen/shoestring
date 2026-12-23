@@ -153,8 +153,9 @@ Leave the shaft within 36 counts (about 0.1°) of either mark. Set **Travel
 stop** beyond the span, with room for tracking error. Keep physical clearance
 beyond both ends for overshoot and free motion after shutdown. Support gravity
 loads independently. Review the gain, drive limits and duration, clear hands
-and hold **Run**. Release to stop. Tracking error over 2° trips the drive.
-The tolerance and travel guard cannot guarantee a physical stopping position.
+and hold **Run**. Release to stop. Tracking error does not trip the drive.
+Release immediately if the shaft stalls or falls behind. The controller
+can keep applying current as the reference moves on.
 
 **Round trip** includes both legs. For a span D in degrees and period T in
 seconds the reference peaks are

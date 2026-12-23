@@ -130,7 +130,7 @@ export function plotSeries(rows, key, averageMs, start = 0) {
 
 // One time scale and cursor for independently scaled plots.
 // Only the view freezes. The USB reader and hold signals keep running.
-export function motorChart(chart, floors, review) {
+export function motorChart(chart, floors, review, channels) {
 	const el = (id) => document.getElementById(id);
 	const windowSize = el("window");
 	const average = el("average");
@@ -155,7 +155,7 @@ export function motorChart(chart, floors, review) {
 	const panels = [...chart.querySelectorAll(".plot")];
 	const dashed = { stroke: "#64788d", width: 1.5, dash: [6, 4] };
 	const bound = { stroke: "#a67883", width: 1, dash: [4, 4] };
-	const traces = [
+	const traces = channels?.map(({ key }) => ({ keys: [key] })) ?? [
 		{ keys: ["angle"] },
 		{ keys: ["velocity"] },
 		{ keys: ["accel"] },
@@ -202,7 +202,7 @@ export function motorChart(chart, floors, review) {
 					y: {
 						range: (_, low, high) => {
 							// Fit position to its local span so small moves remain visible.
-							if (i === 0 && low != null && high != null) {
+							if ((channels || i === 0) && low != null && high != null) {
 								const mid = (high + low) / 2;
 								const half = Math.max(floor, (high - low) * 0.56);
 								return [mid - half, mid + half];
@@ -274,8 +274,8 @@ export function motorChart(chart, floors, review) {
 		const t = x[index];
 		const found =
 			t != null &&
-			position.data[1][index] != null &&
-			(cursor === null || Math.abs(cursor - t) <= 0.04);
+			(channels ? displayed[index] != null : position.data[1][index] != null) &&
+			(cursor === null || Math.abs(cursor - t) <= (channels ? 0.06 : 0.04));
 		for (const plot of plots)
 			plot.setCursor({
 				left: cursor === null ? -10 : plot.valToPos(found ? t : cursor, "x"),
@@ -292,32 +292,36 @@ export function motorChart(chart, floors, review) {
 				el(`sigma-${id}`).textContent =
 					sigma == null ? "" : ` ± ${Number(sigma.toFixed(1))}`;
 		}
-		show("position", "angle", 3);
-		show("speed", "velocity", 3);
-		show("accel", "accel", 1);
-		show("accel-error", "accelError", 1);
-		show("q", "q");
-		show("target", "target");
-		show("error", "error");
-		show("limit", "high");
-		if (series.headroom) {
-			for (const key of ["headroom", "torque"])
-				if (series[key]) show(key, key, key === "torque" ? 4 : 0);
-			el("constraint-label").textContent =
-				sample?.q == null ? "" : constraints(sample.constraints);
-			el("model-note").textContent = sample
-				? `Excess I²t · ${(sample.exposure_permille / 10).toFixed(1)}%`
-				: "—";
+		if (channels) {
+			for (const { key, digits } of channels) show(key, key, digits);
+		} else {
+			show("position", "angle", 3);
+			show("speed", "velocity", 3);
+			show("accel", "accel", 1);
+			show("accel-error", "accelError", 1);
+			show("q", "q");
+			show("target", "target");
+			show("error", "error");
+			show("limit", "high");
+			if (series.headroom) {
+				for (const key of ["headroom", "torque"])
+					if (series[key]) show(key, key, key === "torque" ? 4 : 0);
+				el("constraint-label").textContent =
+					sample?.q == null ? "" : constraints(sample.constraints);
+				el("model-note").textContent = sample
+					? `Excess I²t · ${(sample.exposure_permille / 10).toFixed(1)}%`
+					: "—";
+			}
+			const input = el("idle-ma");
+			const idle =
+				input.validity.valid && input.value !== "" ? input.valueAsNumber : null;
+			const power = dcInput(sample, idle);
+			const label = idle == null ? "Est. bridge input" : "Est. total DC input";
+			el("power-label").textContent =
+				cursor === null ? label : `${label} · cursor`;
+			el("supply-current").textContent = reading(power?.amps, "A");
+			el("supply-power").textContent = reading(power?.watts, "W");
 		}
-		const input = el("idle-ma");
-		const idle =
-			input.validity.valid && input.value !== "" ? input.valueAsNumber : null;
-		const power = dcInput(sample, idle);
-		const label = idle == null ? "Est. bridge input" : "Est. total DC input";
-		el("power-label").textContent =
-			cursor === null ? label : `${label} · cursor`;
-		el("supply-current").textContent = reading(power?.amps, "A");
-		el("supply-power").textContent = reading(power?.watts, "W");
 		const status = review
 			? "Saved run"
 			: fault
@@ -344,7 +348,7 @@ export function motorChart(chart, floors, review) {
 		const end = rows.at(-1).time;
 		// Include the lead-in so changing the time scale doesn't change
 		// the average at the left edge of the plot.
-		const averageMs = Number(average.value);
+		const averageMs = Number(average?.value ?? 0);
 		const points = [];
 		const time = [];
 		let prev;
@@ -406,23 +410,25 @@ export function motorChart(chart, floors, review) {
 	freeze.onclick = () => pin(!frozen);
 	function labelAverage() {
 		const mode = average.selectedOptions[0].text;
-		spread.disabled = !Number(average.value);
+		spread.disabled = !Number(average?.value ?? 0);
 		el("motion-average").textContent = `A & A err · ${mode}`;
 		el("current-average").textContent = mode;
 	}
-	spread.onclick = () => {
-		spread.setAttribute(
-			"aria-pressed",
-			String(spread.getAttribute("aria-pressed") !== "true"),
-		);
-		schedule();
-	};
-	labelAverage();
-	average.onchange = () => {
+	if (!channels) {
+		spread.onclick = () => {
+			spread.setAttribute(
+				"aria-pressed",
+				String(spread.getAttribute("aria-pressed") !== "true"),
+			);
+			schedule();
+		};
 		labelAverage();
-		schedule();
-	};
-	el("idle-ma").oninput = inspect;
+		average.onchange = () => {
+			labelAverage();
+			schedule();
+		};
+		el("idle-ma").oninput = inspect;
+	}
 	windowSize.onchange = () => {
 		seconds = +windowSize.value;
 		cursor = null;

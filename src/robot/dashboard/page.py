@@ -33,6 +33,7 @@ import rerun
 from robot.dashboard import (
     DASHBOARD_PATH,
     bom,
+    force,
     motor,
     motor_fit,
     motor_model,
@@ -117,6 +118,12 @@ TOOLS = {
         "angle",
         lambda: motor_page("motor.html"),
     ),
+    "/motor/force": Tool(
+        "Force bench",
+        "Jog the STS3215, calibrate the load cell and plot position and force.",
+        "angle",
+        lambda: (HERE / "force.html").read_bytes(),
+    ),
     "/motor/pendulum": Tool(
         "Double pendulum",
         "Explore how pivot placement, sensor noise and ballast affect balance.",
@@ -163,6 +170,7 @@ class Page:
         self.live = live
         self.api = api
         self.runs = motor_runs.RunLog(motor_runs.DATABASE)
+        self.force = force.Bench()
         self.motor = motor.Motor(self.runs)
         self.depth = depth or a010.Feed()
         self.viewer = viewer()
@@ -183,6 +191,7 @@ class Page:
     def close(self) -> None:
         self.server.shutdown()
         self.server.server_close()
+        self.force.close()
         self.motor.close()
         self.runs.close()
         self.depth.stop()
@@ -216,6 +225,7 @@ class Page:
                     "/dashboard.js",
                     "/depth.js",
                     "/motor.js",
+                    "/force.js",
                     "/motor-experiment.js",
                     "/pendulum.js",
                     "/observer.js",
@@ -331,7 +341,11 @@ class Page:
                     self.send_error(404)
 
             def do_POST(self) -> None:
-                if self.path in ("/motor/session", "/motor/settings"):
+                if self.path in (
+                    "/motor/session",
+                    "/motor/settings",
+                    "/motor/force/session",
+                ):
                     self._motor()
                     return
                 if self.path == "/depth/settings":
@@ -385,6 +399,9 @@ class Page:
                     if self.path == "/motor/settings":
                         motor_settings.save(data)
                         self._json({"saved": True})
+                        return
+                    if self.path == "/motor/force/session":
+                        self._json(page.force.request(data))
                         return
                     response = page.motor.request(data)
                 except (ValueError, OSError) as exc:
@@ -499,6 +516,7 @@ class Page:
                 if urlsplit(self.path).path in (
                     "/motor",
                     "/motor/history",
+                    "/motor/force",
                     "/motor/observer",
                 ):
                     self.send_header(

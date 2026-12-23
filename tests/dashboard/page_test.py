@@ -207,6 +207,29 @@ class PageTest(unittest.TestCase):
             self.assertEqual(caught.exception.code, 400)
             usb.assert_not_called()
 
+    def test_force_panel_and_same_origin_session(self):
+        self.assertIn(b'href="/motor/force"', self.get(""))
+        self.assertIn(b'href="/motor/force"', self.get("motor"))
+        self.assertIn(b"/force.js", self.get("motor/force"))
+        self.assertIn(b"/motor-chart.js", self.get("force.js"))
+        endpoint = "motor/force/session"
+        with patch.object(
+            self.page.force, "request", return_value={"scale": {}}
+        ) as handler:
+            self.assertEqual(self.post(endpoint, b"{}")[0], 403)
+            handler.assert_not_called()
+            request = urllib.request.Request(
+                self.url + endpoint,
+                b'{"action":"scale"}',
+                headers={
+                    "Origin": self.url.rstrip("/"),
+                    "Content-Type": "application/json",
+                },
+            )
+            with urllib.request.urlopen(request, timeout=5) as response:
+                self.assertEqual(json.load(response), {"scale": {}})
+            handler.assert_called_once_with({"action": "scale"})
+
     def test_motor_page_uses_a_momentary_control(self):
         html = self.get("motor")
         self.assertIn(b"Hold to run", html)

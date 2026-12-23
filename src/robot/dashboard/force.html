@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Force bench · KB2040</title>
+<link rel="stylesheet" href="/uPlot.min.css">
+<link rel="stylesheet" href="/motor-chart.css">
+<style>
+body{overflow:auto}main{position:static;height:auto;max-width:1440px}
+header p{font-variant-numeric:tabular-nums}
+section{grid-template-columns:minmax(0,1fr) clamp(340px,30vw,400px);align-items:start}
+.readings,aside{display:grid;gap:16px;overflow:visible;min-width:0}
+aside{position:sticky;top:12px}
+#chart{--row:clamp(108px,14vh,176px);--key:112px}
+.trace b{font-size:16px}
+.numbers strong{font-size:clamp(20px,2.3vw,32px)}
+.numbers{margin:16px 0}
+h2+small,form small,aside small{display:block}
+#notice{margin:14px 0 0;background:#eff5f9;padding:9px 12px;border-radius:8px;font-size:13px;color:var(--muted)}
+#notice.bad{color:#a2271d;background:#fff2ef}
+#notice.good{background:#ebf7f3;color:var(--green)}
+output{color:var(--green);font-variant-numeric:tabular-nums;font-weight:650}
+.motion{margin-top:20px;border-top:1px solid var(--edge);padding-top:16px}
+input[type=range]{padding:0;width:100%;margin:0;accent-color:var(--green);cursor:pointer}
+.directions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0 10px}
+.directions button{height:56px;font-size:16px;user-select:none;touch-action:none;-webkit-touch-callout:none}
+.directions [data-held]{background:#06473e;box-shadow:inset 0 2px 4px #0004}
+#stop{width:100%;margin-bottom:12px}
+#torque{font-size:13px;color:var(--muted)}
+#weight{width:100%;flex:1}
+form .row{margin:8px 0;gap:8px}
+form label{display:block;margin-top:16px;font-weight:600}
+#save-note{margin-top:10px;color:var(--green)}
+#fit{height:184px;min-width:0}
+#fit:empty{display:grid;place-content:center;text-align:center;background:linear-gradient(#e8eef3 1px,transparent 1px),linear-gradient(90deg,#e8eef3 1px,transparent 1px);background-size:25% 25%;border:1px solid var(--edge);border-radius:8px}
+#fit:empty:after{content:"Save a point to start";padding:6px 10px;background:white;color:var(--muted)}
+.calibration{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(205px,1fr);gap:18px;margin-top:16px}
+#fit-label{display:block;text-align:center;margin-top:5px}
+.table{max-height:218px;overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:right;font-variant-numeric:tabular-nums}
+th,td{padding:6px 4px;border-bottom:1px solid var(--edge)}
+th{color:var(--muted);font-size:12px}
+th:first-child,td:first-child{text-align:left}
+td button{height:27px;font-size:12px;padding:0 6px}
+#empty{margin-top:12px}
+#model{font-size:13px;margin-top:10px}
+#fit-card .row{flex-wrap:wrap;gap:6px}
+#count{color:var(--green);font-weight:600}
+@media(max-width:1030px){.calibration{grid-template-columns:1fr}header p{display:none}.numbers div+div{padding-left:9px}}
+@media(max-width:800px){
+section{display: flex;flex-direction:column;align-items:stretch}
+.readings,aside{display:contents;position:static}
+#control{order:1}#live{order:2}#capture{order:3}#fit-card{order:4}
+header{flex-wrap:wrap;gap:7px}h1{font-size:21px}#connect{padding:0 9px}
+.card{padding:14px}.directions{margin-top:8px}.motion{margin-top:10px;padding-top:10px}
+#chart{--key:79px;--row:108px}.trace b{font-size:14px}.numbers strong{font-size:19px}
+.numbers span{font-size:10px}#state{font-size:12px;padding:5px 8px}
+}
+</style>
+<main>
+<header>
+<a href="/" aria-label="Robot arm tools"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></a>
+<h1>Force bench</h1><p>STS3215 &nbsp; / &nbsp; HX711 &nbsp; / &nbsp; KB2040</p>
+<span id="state" role="status">Disconnected</span>
+<button class="primary" id="connect">Connect server USB</button>
+</header>
+<section>
+<div class="readings">
+<article class="card" id="live">
+<div class="row plot-tools"><h2>Live telemetry</h2><a href="/motor">Motor control ↗</a>
+<select id="window" aria-label="Time window"><option value="5">5 s</option><option value="15" selected>15 s</option><option value="30">30 s</option><option value="60">60 s</option></select></div>
+<div class="numbers">
+<div><span>Position</span><strong id="angle">—</strong></div>
+<div><span>Force</span><strong id="force">—</strong></div>
+<div><span>Raw counts</span><strong id="raw">—</strong></div>
+</div>
+<div id="chart" tabindex="0" role="group" aria-label="Position and load history. Drag to inspect or step with arrow keys. Escape resumes.">
+<div class="group"><b>Servo &amp; load cell</b><small id="rate">Waiting for samples</small></div>
+<div class="trace" style="--line:#11776a"><div><b>Position</b><small>Degrees</small><strong id="plot-angle">—</strong></div><div class="plot"></div></div>
+<div class="trace axis" style="--line:#376ac6"><div><b id="quantity">Load cell</b><small id="units">Counts</small><strong id="plot-load">—</strong></div><div class="plot"></div></div>
+</div>
+<div class="row" id="inspect"><small id="cursor-time">Hover or drag to inspect</small><button id="freeze" disabled aria-pressed="false">Freeze plot</button></div>
+</article>
+<article class="card" id="fit-card">
+<div class="row"><h2>Calibration curve</h2><small id="count">0 points</small></div>
+<div class="calibration">
+<div><div id="fit" role="img" aria-label="Measured weight against HX711 counts and linear fit"></div><small id="fit-label">Raw counts (x) · Weight in grams (y)</small></div>
+<div class="table"><table><thead><tr><th>Counts</th><th>Weight (g)</th><th aria-label="Actions"></th></tr></thead><tbody id="points"></tbody></table><small id="empty">No saved points</small></div>
+</div>
+<p id="model">Save two different weights to fit a line.</p>
+</article>
+</div>
+<aside>
+<article class="card" id="control">
+<div class="row"><h2>Servo control</h2><span id="torque">ID 1</span></div>
+<div id="notice" role="status">Connect server USB to read the bench. Connecting sends no motion command.</div>
+<div class="motion">
+<div class="row"><label for="speed"><b>Jog speed</b></label><output id="speed-label" for="speed"></output></div>
+<input id="speed" type="range" min="1" max="10" value="4">
+<div class="row"><small>Slow</small><small>Fast</small></div>
+<div class="directions"><button class="primary" id="left" disabled>← Left</button><button class="primary" id="right" disabled>Right →</button></div>
+<button id="stop" disabled>Release torque</button>
+<small>Hold to jog. Let go to finish the current step and hold position. Speed is approximate. Keep clear and have the power cutoff within reach.</small>
+</div>
+</article>
+<article class="card" id="capture">
+<h2>Calibrate load cell</h2>
+<p>Start unloaded at 0 g. Hang a known weight, let it settle, then save another point.</p>
+<form id="add">
+<label for="weight">Hanging weight (g)</label>
+<div class="row"><input id="weight" type="number" min="0" max="5000" step="any" inputmode="decimal" placeholder="0" required>
+<button class="primary" id="save" disabled>Save point</button></div>
+<small>Each point uses the median of the last 10 samples. Repeat with other weights to refine the fit.</small>
+</form>
+<small id="save-note" role="status"></small>
+</article>
+</aside>
+</section>
+</main>
+<script src="/uPlot.iife.min.js"></script>
+<script type="module" src="/force.js"></script>
+</html>

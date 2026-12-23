@@ -23,11 +23,13 @@ def port():
     return matches[0]
 
 
-def command(link, text):
+def command(link, text, on_sample=None):
     link.write((text + "\n").encode())
     deadline = time.monotonic() + 1
     while time.monotonic() < deadline:
         line = link.readline().decode().strip()
+        if line.startswith("S ") and on_sample:
+            on_sample(parse_sample(line))
         if line == "ERR":
             return None
         if line.startswith("OK "):
@@ -38,14 +40,18 @@ def command(link, text):
     raise TimeoutError("No KB2040 reply")
 
 
+def parse_sample(line):
+    _, us, raw, servo, pos, error = line.split()
+    return int(us), None if raw == "-" else int(raw), servo, pos, error
+
+
 def samples(link):
     while True:
         line = link.readline()
         if not line:
             raise TimeoutError("No KB2040 telemetry")
         if line.startswith(b"S "):
-            _, us, raw, servo, pos, error = line.decode().split()
-            yield int(us), None if raw == "-" else int(raw), servo, pos, error
+            yield parse_sample(line.decode())
 
 
 def valid(raw):
@@ -58,7 +64,12 @@ def calibrate(scale, values, grams):
     center = statistics.median(values)
     noise = max(values) - min(values)
     if grams is None:
-        return {**scale, "zero": center, "noise": noise}
+        return {
+            **scale,
+            "manual": True,
+            "zero": center,
+            "noise": noise,
+        }
     if "zero" not in scale or not 0 < grams <= 5000:
         raise ValueError("Tare first and supply a mass in (0, 5000] grams")
     span = center - scale["zero"]
@@ -66,7 +77,13 @@ def calibrate(scale, values, grams):
         raise ValueError(
             "Signal too small or unstable. Check wiring, mounting and mass"
         )
-    return {**scale, "newtons_per_count": 0.00980665 * grams / span}
+    return {
+        **scale,
+        "manual": True,
+        "zero": scale["zero"],
+        "noise": scale["noise"],
+        "newtons_per_count": 0.00980665 * grams / span,
+    }
 
 
 def reading(scale, raw):

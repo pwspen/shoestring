@@ -10,4 +10,4 @@ which the supervisor serves.
   it has no build step.
 
 See [dashboard.md](dashboard.md), [motor control and run history](motor.md)
-and the [rerun viewer](../viewer.md).
+the [KB2040 force bench](force.md) and the [rerun viewer](../viewer.md).

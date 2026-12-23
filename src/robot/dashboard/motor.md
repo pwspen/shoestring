@@ -99,7 +99,10 @@ additional physical limits, patterns and settling criteria.
 
 ## Control settings
 
-The current PI runs at 20 kHz in every mode. Current P accepts 0.01 to 100
+With the paired two-stage firmware, PWM, shunt sampling and current
+protection run at 20 kHz. The encoder and current PI run at 10 kHz
+during PWM. Each new duty lasts two carriers. Revalidate gains at low
+current after a firmware change. Current P accepts 0.01 to 100
 and Current I accepts 0 to 10,000. The defaults remain 0.55 and 1,150.
 High gains can cause oscillation and voltage saturation. Check exercises
 fixed gains with synthetic inputs and cannot validate a tuning choice.
@@ -249,6 +252,8 @@ through offset calibration and the short test. Release immediately if
 anything looks wrong. Wait for idle and the download before disconnecting.
 Open **Recent runs** and select the test. **20 kHz CSV** contains raw q,
 the q command, voltage reconstructed from PWM and displacement counts.
+The capture keeps the 20 kHz sample clock. Duty and encoder readings
+update on alternating samples.
 The regular charts are still 50 Hz snapshots and will alias the steps.
 
 The fit averages opposite polarities over seven settled periods, estimates

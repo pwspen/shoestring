@@ -257,7 +257,15 @@ impl Settings {
                     ..current::Config::SYNTHETIC
                 },
             )?,
-            motion: Self::CHECK_MOTION,
+            // Exercise position control and its independent travel guard
+            // during the synthetic half-turn. Never create a Run here.
+            motion: motion::Config {
+                goal: Goal::Position {
+                    target: 0.,
+                    travel: TAU,
+                },
+                ..Self::CHECK_MOTION
+            },
             duration: 0,
             warnings: [160, 180],
         })

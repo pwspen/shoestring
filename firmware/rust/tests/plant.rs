@@ -105,7 +105,7 @@ fn simulate(
     let mut angle: f32 = 0.;
     let mut speed: f32 = 0.;
     let mut i = Dq::default();
-    let mut voltage = Dq::default();
+    let mut duty = [2100; 3];
     let mut request = 0.;
     let mut window = Window::new(0).unwrap();
     let mut noise = 99u32;
@@ -113,13 +113,16 @@ fn simulate(
         noise = noise.wrapping_mul(1664525).wrapping_add(1013904223);
         (2048. + amps * (4095. * 0.04 / 3.3) + (noise >> 16) as f32 / 65536. - 0.5).round() as u16
     };
+    let mut rotor = 0;
     let mut peak_speed = 0_f32;
     let mut release_current = 0.;
     let mut final_error = 0_f32;
     let mut speed_interventions = 0;
     for tick in 0..release + HZ * 6 {
         let rotor_rad = angle * motor.ratio;
-        let rotor = (-(rotor_rad / RAD_PER_COUNT).round() as i32 & 16383) as u16;
+        if foc.needs_angle() {
+            rotor = (-(rotor_rad / RAD_PER_COUNT).round() as i32 & 16383) as u16;
+        }
         let rot = Rotation::new(rotor_rad * f32::from(motor.pairs) - cfg.electrical_offset);
         let [_, b, c_phase] = rot.phases(i);
         let sample = Sample {
@@ -145,8 +148,12 @@ fn simulate(
             }
             assert!(request.abs() <= c.peak);
         }
+        let voltage =
+            rot.park(duty.map(|x| (x as f32 - 2100.) * (1567. * 3.3 * 19. / 4095.) / 4200.));
         i = motor.predict(i, voltage, speed * motor.ratio);
-        voltage = out.applied;
+        if out.updated {
+            duty = out.duty;
+        }
         if tick < release {
             release_current = request;
         } else {
@@ -206,7 +213,11 @@ fn bench_ramp_after_a_long_stall() {
         };
         let result = run(c, tube(), HZ * 6, 0.);
         assert!(result.release_current * sign > c.sustained);
-        assert!(result.peak_speed < 5.5 * RPM);
+        assert!(
+            result.peak_speed < 5.5 * RPM,
+            "peak {} rpm",
+            result.peak_speed / RPM
+        );
         assert!((result.speed - sign * 5. * RPM).abs() < 0.02);
     }
 }
@@ -421,6 +432,83 @@ fn continuous_board_rehearsal_crosses_output_wrap() {
     }
     assert!(clipped);
     assert_eq!(frames, 2000);
-    assert_eq!(displacement, 2 * 8 * 16384);
+    // The last carrier holds the angle acquired 50 us before the wrap.
+    assert_eq!(displacement, 2 * 8 * 16384 - 7);
     assert!((motion.speed() - std::f32::consts::TAU).abs() < 0.01);
+}
+
+#[test]
+fn paired_current_steps_with_motor_uncertainty_and_rotating_pwm() {
+    // Exercise the saved position gains and dashboard defaults. These
+    // brackets are sensitivity cases, not measured motor tolerances.
+    for resistance in [0.25, 0.35, 0.5] {
+        for l in [150e-6, 225e-6, 330e-6] {
+            for rpm in [-50., 0., 50.] {
+                for (kp, ki) in [(0.5, 1000.), (0.55, 1150.)] {
+                    current_steps(resistance, l, rpm, kp, ki);
+                }
+            }
+        }
+    }
+}
+
+fn current_steps(resistance: f32, l: f32, rpm: f32, kp: f32, ki: f32) {
+    let motor = Motor {
+        resistance,
+        inductance: Dq { d: l, q: l },
+        ..Motor::BENCH
+    };
+    let cfg = current::Config {
+        kp,
+        ki,
+        volts: Dq { d: 1., q: 5. },
+        ..bench_pi()
+    };
+    let mut foc = Foc::new(motor, cfg).unwrap();
+    let mut heat = Exposure::default();
+    let mut guard = Guard::default();
+    let mut rotor = 0;
+    let mut angle = 0.;
+    let mut i = Dq::default();
+    let mut duty = [2100; 3];
+    let adc = |x: f32| (2048. + x * 4095. * 0.04 / 3.3).round() as u16;
+    for k in 0..6000 {
+        let speed = rpm * RPM * motor.ratio * (k as f32 / 4000.).min(1.);
+        let rotation = Rotation::new(angle * motor.pairs as f32 - cfg.electrical_offset);
+        if foc.needs_angle() {
+            rotor = (-(angle / RAD_PER_COUNT).round() as i32 & 16383) as u16;
+        }
+        let [_, b, c] = rotation.phases(i);
+        let target = match k {
+            0..4000 => 0.,
+            4000..5000 => 0.4,
+            _ => -0.4,
+        };
+        let out = foc
+            .step(
+                Sample {
+                    rotor,
+                    b: adc(b),
+                    c: adc(c),
+                    bus: 1564,
+                },
+                target,
+            )
+            .unwrap();
+        guard.sample(&mut heat, 3., target, out.current).unwrap();
+        // Prior compares act for this carrier. Hold the phase voltages
+        // in the stator frame, not the rotating d/q frame.
+        let volts = rotation.park(duty.map(|x| (x as f32 - 2100.) * 24. / 4200.));
+        i = motor.predict(i, volts, speed);
+        if out.updated {
+            duty = out.duty;
+        }
+        angle += speed * DT;
+        if k >= 4000 && k % 1000 >= 800 {
+            assert!(
+                (i.q - target).abs() < 0.08 && i.d.abs() < 0.08,
+                "R={resistance}, L={l}, {rpm} rpm, gains {kp}/{ki}, k={k}: {i:?}"
+            );
+        }
+    }
 }

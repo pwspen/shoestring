@@ -19,6 +19,9 @@ pub mod timing;
 
 pub const HZ: u32 = 20_000;
 pub const DT: f32 = 1. / HZ as f32;
+// Device ticks, measurements and protection stay on the PWM carrier.
+pub const FOC_DIV: u32 = 2;
+pub const FOC_DT: f32 = DT * FOC_DIV as f32;
 pub const MOTION_DIV: u32 = 20;
 pub const MOTION_DT: f32 = DT * MOTION_DIV as f32;
 pub const COUNTS: i32 = 16384;

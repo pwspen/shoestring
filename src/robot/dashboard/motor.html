@@ -270,7 +270,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div id="still"><dt>Setup movement</dt><dd>16 counts</dd></div>
 <div id="ready-time"><dt>Stationary time</dt><dd>1 s</dd></div>
 <div id="acquisition"><dt>Encoder acquisition</dt><dd>20 valid frames in 100 ms</dd></div>
-<div id="jump"><dt>Rotor jump</dt><dd>12 counts</dd></div>
+<div id="jump"><dt>Rotor jump</dt><dd>12 counts initially, then 24 per 100 µs</dd></div>
 <div id="spi"><dt>SPI deadline</dt><dd>24 µs</dd></div>
 <div id="check-time"><dt>Gate-off check</dt><dd>Pass the <a href="#check-time">gate-off check</a> with synthetic feedback and driver disabled before running.</dd></div>
 <div id="noise"><dt>Shunt noise</dt><dd>36 counts peak to peak</dd></div>
@@ -331,7 +331,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div><dt>Bench setup</dt><dd>Verify every phase below the <a href="#phase-check">phase preflight ceiling</a>. The controller checks <a href="#start-bus">Start bus</a>.</dd></div>
 <div><dt>Readiness</dt><dd>Valid encoder within <a href="#still">Setup movement</a> for the full <a href="#ready-time">stationary time</a>. Offset calibration needs a usable final sample.</dd></div>
 <div><dt>Command range</dt><dd>Torque within <a href="#ma">Peak current</a>, velocity within <a href="#mrpm">Speed limit</a>, position strictly inside <a href="#travel">Travel stop</a>. Leave room for overshoot.</dd></div>
-<div><dt>Gate-off check</dt><dd>10,000 control cycles (0.5 s) with synthetic feedback and the driver disabled. A passing check is required to run.</dd></div>
+<div><dt>Gate-off check</dt><dd>10,000 PWM samples (0.5 s) with synthetic position and current feedback and the driver disabled. A passing check is required to run.</dd></div>
 </dl></details>
 <details><summary><span>Stops</span>Driver and calibration</summary>
 <dl>
@@ -363,7 +363,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <aside class="card" aria-labelledby="command-title">
 <nav aria-label="Motor settings"><a href="#config">Motion</a><a href="#limits">Limits</a><a href="#warn-settings">Warnings</a><a href="#gains">Gains</a><a href="#fixed">Fixed</a></nav>
 <div class="tuning">
-<div class="row command-heading"><h2 id="command-title">Motion command</h2><small id="firmware">20 kHz / 1 kHz</small></div>
+<div class="row command-heading"><h2 id="command-title">Motion command</h2><small id="firmware">PWM 20 kHz · PI 10 kHz · Motion 1 kHz</small></div>
 <fieldset id="spring" hidden>
 <div class="control"><label for="angle">{{angle}}</label>
 <div class="rail signed"><input type="range" id="angle"></div><output for="angle" id="angle-now">0</output></div>

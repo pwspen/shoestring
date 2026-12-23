@@ -89,8 +89,10 @@ requires a gate-off check, a stationary shaft, offset calibration and
 fresh hold signals. Reset never starts motion.
 
 At 60 output rpm, 8:1 gearing gives 480 rotor rpm, 131.072 encoder counts
-per millisecond and 6.55 counts per current loop. The feedback check allows
-12 counts per loop during drive. One invalid frame after acquisition
+per millisecond and 13.11 counts per 100 µs current update. Reading
+the encoder on alternate PWM carriers leaves time for the PI calculation
+while retaining 20 kHz current protection. The jump check allows 12
+counts on the first 50 µs interval and 24 counts per 100 µs thereafter. One invalid frame after acquisition
 trips ENCODER. The 142-count raw speed trip
 is about 65 rpm. The filtered trip is 63 rpm. Both use the rotor encoder.
 Relative position accumulates through the move in position mode. These limits

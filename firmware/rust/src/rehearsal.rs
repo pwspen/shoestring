@@ -1,4 +1,4 @@
-//! Long-duration host workload using the same settings as the gate-off test.
+//! Long-duration velocity workload using the gate-off current limits.
 use crate::command::Settings;
 use crate::{
     COUNTS, Fault, HZ,
@@ -36,8 +36,12 @@ impl Rehearsal {
     pub fn current(&mut self, request: f32) -> Result<(u16, Output), Fault> {
         self.phase = (self.phase + 1) % HZ;
         let counts_per_turn = COUNTS as u32 * MOTOR.ratio as u32;
-        let rotor =
-            ((self.phase * counts_per_turn / HZ).wrapping_neg() & (COUNTS as u32 - 1)) as u16;
+        let acquired = if self.foc.needs_angle() {
+            self.phase
+        } else {
+            (self.phase + HZ - 1) % HZ
+        };
+        let rotor = ((acquired * counts_per_turn / HZ).wrapping_neg() & (COUNTS as u32 - 1)) as u16;
         let input = core::hint::black_box(Sample {
             b: 2048,
             c: 2048,

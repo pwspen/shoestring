@@ -425,6 +425,8 @@ pub struct Window {
     clipped: u8,
     ticks: u8,
 }
+// Same angular speed bound as 12 counts in one carrier period.
+pub const MAX_DELTA: i32 = 12 * crate::FOC_DIV as i32;
 impl Window {
     pub fn new(rotor: u16) -> Result<Self, Fault> {
         if rotor >= crate::COUNTS as u16 {
@@ -445,7 +447,7 @@ impl Window {
         heat: f32,
     ) -> Result<Option<Feedback>, Fault> {
         let delta = crate::displacement(self.previous, rotor);
-        if rotor >= crate::COUNTS as u16 || delta.abs() > 12 {
+        if rotor >= crate::COUNTS as u16 || delta.abs() > MAX_DELTA {
             return Err(Fault::Encoder);
         }
         if !(-7.0..=7.).contains(&output.current.q) {

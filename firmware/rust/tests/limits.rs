@@ -79,6 +79,7 @@ fn current_gain_bounds_and_voltage_saturation() {
     for (kp, ki) in [(0.01, 0.), (100., 10000.)] {
         let mut foc = Foc::new(Motor::BENCH, Config { kp, ki, ..cfg }).unwrap();
         for target in [0.2, -0.2] {
+            assert!(!foc.step(input, target).unwrap().updated);
             let out = foc.step(input, target).unwrap();
             assert!(out.voltage.q.abs() <= cfg.volts.q);
             assert!(out.voltage.q * target > 0.);
@@ -142,6 +143,7 @@ fn saturated_pi_tracks_bus_and_recovers_applied_voltage() {
                     rotor: bus * 9,
                     bus,
                 };
+                assert!(!foc.step(sample, sign * 0.2).unwrap().updated);
                 let out = foc.step(sample, sign * 0.2).unwrap();
                 assert_eq!(out.q_margin, 0.);
                 assert!((out.voltage.q - sign * limit).abs() < 0.00001);
@@ -176,7 +178,7 @@ fn hard_limits_precede_output() {
     );
     let out = foc.step(input, 0.).unwrap();
     let mut w = Window::new(0).unwrap();
-    assert!(matches!(w.sample(13, &out, 0.), Err(Fault::Encoder)));
+    assert!(matches!(w.sample(25, &out, 0.), Err(Fault::Encoder)));
     for bus in [0., -24., f32::NAN, f32::INFINITY] {
         assert_eq!(
             Rotation::new(0.).modulate(Dq::default(), bus),
@@ -317,4 +319,28 @@ fn encoder_startup_has_a_fixed_deadline_even_with_valid_frames() {
             assert_eq!(boot.sample(0xffffff), Err(Fault::EncoderStart));
         }
     }
+}
+
+#[test]
+fn first_carrier_holds_duty_and_second_uses_fresh_current() {
+    let mut foc = Foc::new(Motor::BENCH, Config::SYNTHETIC).unwrap();
+    let sample = Sample {
+        rotor: 0,
+        b: 2048,
+        c: 2048,
+        bus: 1567,
+    };
+    let first = foc.step(sample, 0.).unwrap();
+    assert!(!first.updated);
+    assert_eq!(first.duty, [2100; 3]);
+    let second = foc.step(Sample { b: 2054, ..sample }, 0.).unwrap();
+    assert!(second.updated);
+    assert_ne!(second.duty, first.duty);
+    let held = foc.step(sample, 0.1).unwrap();
+    assert!(!held.updated);
+    assert_eq!(held.duty, second.duty);
+    assert_ne!(held.current.q, second.current.q);
+    let next = foc.step(sample, 0.1).unwrap();
+    assert!(next.updated);
+    assert_ne!(next.duty, held.duty);
 }

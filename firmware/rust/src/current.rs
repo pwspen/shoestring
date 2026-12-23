@@ -1,5 +1,5 @@
 //! Amplitude-invariant FOC. The only output is a set of checked timer counts.
-use crate::{DT, Fault, RAD_PER_COUNT, model::Motor};
+use crate::{FOC_DT, Fault, RAD_PER_COUNT, model::Motor};
 use core::f32::consts::{FRAC_2_PI, FRAC_PI_2, TAU};
 
 pub const TOP: u16 = 4200;
@@ -106,7 +106,7 @@ struct Pi {
 impl Pi {
     fn step(&mut self, error: f32, c: &Config, limit: f32) -> f32 {
         self.integral =
-            (self.integral + c.ki * DT * 0.5 * (self.last + error)).clamp(-limit, limit);
+            (self.integral + c.ki * FOC_DT * 0.5 * (self.last + error)).clamp(-limit, limit);
         self.last = error;
         (c.kp * error + self.integral).clamp(-limit, limit)
     }
@@ -147,6 +147,7 @@ pub struct Output {
     pub applied: Dq,
     pub q_margin: f32,
     pub duty: [u16; 3],
+    pub updated: bool,
 }
 /// Validated in the command parser. Cannot drive a sample until both
 /// current offsets have been checked and fresh PI state installed.
@@ -160,22 +161,21 @@ pub struct Foc {
     setup: Prepared,
     d: Pi,
     q: Pi,
-    filtered: Dq,
+    output: Output,
+    rotation: Option<Rotation>,
 }
 impl Prepared {
-    pub(crate) fn new(motor: Motor, mut cfg: Config) -> Result<Self, Fault> {
+    pub(crate) fn new(motor: Motor, cfg: Config) -> Result<Self, Fault> {
         motor.gain()?;
         let Dq { d, q } = cfg.volts;
         if !(0.05..=7.).contains(&cfg.peak)
             || !(0.01..=100.).contains(&cfg.kp)
             || !(0.0..=10_000.).contains(&cfg.ki)
             || ![d, q].iter().all(|x| (0.1..=MAX_AXIS_V).contains(x))
-            || !cfg.electrical_offset.is_finite()
+            || !(-TAU..=TAU).contains(&cfg.electrical_offset)
         {
             return Err(Fault::Config);
         }
-        // Reduce once per configuration, never in the sample loop.
-        cfg.electrical_offset %= TAU;
         // Worst-case phase spread over one electrical turn is sqrt(3) * |v|.
         let scale = USABLE_SPAN / (f32::from(TOP) * libm::sqrtf(3. * (d * d + q * q)));
         Ok(Self {
@@ -193,14 +193,33 @@ impl Prepared {
             setup: self,
             d: Pi::default(),
             q: Pi::default(),
-            filtered: Dq::default(),
+            output: Output {
+                raw_q: 0.,
+                current: Dq::default(),
+                voltage: Dq::default(),
+                applied: Dq::default(),
+                q_margin: self.cfg.volts.q,
+                duty: [TOP / 2; 3],
+                updated: false,
+            },
+            rotation: None,
         })
     }
 }
 impl Foc {
-    pub fn new(motor: Motor, cfg: Config) -> Result<Self, Fault> {
+    pub fn new(motor: Motor, mut cfg: Config) -> Result<Self, Fault> {
+        // The board parser only accepts the paired, already reduced offset.
+        // Keep general range reduction out of that three-sector image.
+        cfg.electrical_offset %= TAU;
         Prepared::new(motor, cfg)?.start(cfg.zero)
     }
+    pub fn needs_angle(&self) -> bool {
+        self.rotation.is_none()
+    }
+
+    /// One carrier sample. Acquire the angle on the first carrier. Reuse
+    /// that rotation on the second with the latest filtered current to
+    /// update the preloads. Both carriers check fresh shunts and bus.
     pub fn step(&mut self, input: Sample, request: f32) -> Result<Output, Fault> {
         if !(1372..=1698).contains(&input.bus) {
             return Err(Fault::Bus);
@@ -221,11 +240,14 @@ impl Foc {
         if ia * ia + ib * ib + ic * ic >= 73.5 {
             return Err(Fault::Vector);
         }
-        let count = input.rotor.wrapping_mul(self.setup.pairs).wrapping_neg() & 16383;
-        let rot = Rotation::electrical(f32::from(count) * RAD_PER_COUNT - c.electrical_offset);
+        let previous = self.rotation.take();
+        let rot = previous.unwrap_or_else(|| {
+            let count = input.rotor.wrapping_mul(self.setup.pairs).wrapping_neg() & 16383;
+            Rotation::electrical(f32::from(count) * RAD_PER_COUNT - c.electrical_offset)
+        });
         let raw = rot.park([ia, ib, ic]);
-        // 100 us low-pass on both axes, one 50 us sample per update.
-        let i = &mut self.filtered;
+        // The 100 us filter still receives every 50 us ADC conversion.
+        let i = &mut self.output.current;
         i.d += (raw.d - i.d) / 3.;
         i.q += (raw.q - i.q) / 3.;
         if i.d.abs().max(i.q.abs()) >= (c.peak + 0.25).min(7.) {
@@ -233,6 +255,12 @@ impl Foc {
         }
         if i.d * i.d + i.q * i.q >= 49. {
             return Err(Fault::Vector);
+        }
+        self.output.raw_q = raw.q;
+        self.output.updated = previous.is_some();
+        if previous.is_none() {
+            self.rotation = Some(rot);
+            return Ok(self.output);
         }
         let bus = f32::from(input.bus) * V_PER_COUNT;
         let scale = (bus * self.setup.scale).min(1.);
@@ -249,13 +277,10 @@ impl Foc {
         }
         let duty = rot.modulate(v, bus)?;
         let applied = rot.park(duty.map(|n| (f32::from(n) - MID) * bus / f32::from(TOP)));
-        Ok(Output {
-            raw_q: raw.q,
-            current: *i,
-            voltage: v,
-            applied,
-            q_margin: limits.q - v.q.abs(),
-            duty,
-        })
+        self.output.voltage = v;
+        self.output.applied = applied;
+        self.output.q_margin = limits.q - v.q.abs();
+        self.output.duty = duty;
+        Ok(self.output)
     }
 }

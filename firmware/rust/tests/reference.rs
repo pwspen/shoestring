@@ -26,17 +26,16 @@ fn reference_current() {
                 .split_whitespace()
                 .map(|s| s.parse().unwrap())
                 .collect();
-            let out = foc
-                .step(
-                    Sample {
-                        rotor: a[1] as u16,
-                        b: a[2] as u16,
-                        c: a[3] as u16,
-                        bus: a[4] as u16,
-                    },
-                    a[5] as f32 / 1000.,
-                )
-                .unwrap();
+            let sample = Sample {
+                rotor: a[1] as u16,
+                b: a[2] as u16,
+                c: a[3] as u16,
+                bus: a[4] as u16,
+            };
+            let target = a[5] as f32 / 1000.;
+            assert!(!foc.step(sample, target).unwrap().updated);
+            let out = foc.step(sample, target).unwrap();
+            assert!(out.updated);
             let axes = [out.current.d, out.current.q, out.voltage.d, out.voltage.q]
                 .map(|x| (1000. * x).round() as i32);
             for (result, expected) in axes.into_iter().chain(out.duty.map(i32::from)).zip(&a[6..]) {
@@ -155,7 +154,10 @@ fn every_rotor_count_matches_independent_trig() {
             worst = worst
                 .max((d / alpha - cos).abs())
                 .max((q / alpha + sin).abs());
-            prev = out.current;
+            assert!(!out.updated);
+            let held = foc.step(sample, 0.).unwrap();
+            assert!(held.updated);
+            prev = held.current;
         }
         assert!(worst < 0.000002, "offset {offset}, error {worst}");
     }

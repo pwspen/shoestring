@@ -26,8 +26,13 @@ Follow the [USB installer procedure](../../src/robot/xdrive.md#rust-bench-over-u
 Keep motor phases disconnected and individually insulated for the first
 checks. On the [motor page](../../src/robot/dashboard/motor.md#rust-bench),
 connect, verify bus and encoder, leave the shaft still for one second,
-then use **Check**. This commands 10,000 cycles of synthetic feedback
-at 60 output rpm with real PWM pins and PB12 held low. Check uses a
+then use **Check**. This commands 10,000 carrier samples of synthetic
+feedback at 60 output rpm with real PWM pins and PB12 held low.
+It exercises position control, alternating one-count B shunt noise,
+travel and speed checks, current supervision and trace packing. The real
+rotor must remain still. Synthetic traces are never published. The final
+carrier shuts down instead of writing another duty, so expect 4,999
+duty writes and 499 motion windows. Check uses a
 0.1 V d limit and a 9.69 V q limit so the synthetic current loop sweeps
 into asymmetric modulation. Verify the gate,
 complementary PWM, dead time, sampling window and timing under USB load
@@ -90,14 +95,27 @@ of 1,967–2,031 for B and 1,929–1,993 for C. Enter PWM on a zero vector.
 
 Startup enables the F405 flash instruction and data caches and prefetch,
 retaining five wait states at 168 MHz. The USB command parser validates
-current-loop parameters, reduces the electrical offset and computes the
+current-loop parameters, checks the paired electrical offset and computes the
 voltage scale before publishing Check or Run. At the transition to PWM,
 the ADC handler binds the synthetic or freshly measured shunt offsets
 and resets the PI and feedback state. This transition has the same timing
 limits as every other sample.
 
-The 20 kHz current PI uses measured B and C, reconstructed A and the
-electrical rotor angle. A priority 2 TIM2 interrupt consumes 20 filtered
+TIM1 and the two-shunt ADC stay at 20 kHz. The 10 kHz PI divides
+each 100 µs update between two independently timed carrier interrupts.
+The first reads the MT6701 and computes the electrical rotation. The
+second uses that rotation, the latest filtered current and bus reading,
+and the current request to update all three preloads. The timer holds
+the compares through the following acquisition. The first pair starts
+at neutral duty. A missing carrier trips the interval guard.
+
+Both halves reconstruct A from measured B and C, check phase and vector
+limits, filter d/q at 20 kHz (100 µs time constant), supervise current,
+and honor stop, driver, bus and lease checks. Only the PI integrates at
+100 µs. The held angle can lag by about 3 electrical degrees at 60 output
+rpm. Check the measured axes and stability before increasing speed or
+current. Encoder acquisition and stationary setup retain their original
+timing. A priority 2 TIM2 interrupt consumes 20 filtered
 q readings and unwrapped rotor displacement per 1 ms window. The mechanical
 observer uses output coordinates at 8:1 and 10 Hz bandwidth. A pending
 window at the next handoff trips the drive. USB runs below both interrupts.
@@ -175,8 +193,8 @@ Only the USB foreground parses commands and formats telemetry. DTR must
 stay asserted. Timestamps are wrapping unsigned 20 kHz device ticks.
 
 - `READ` requests one snapshot. Polling cannot renew motion.
-  The ADC leaves a normal request pending while TIM2 is busy. It copies
-  the report and status directly to the USB slot on the next free cycle.
+  During PWM, the ADC defers normal reads to a duty update with TIM2
+  idle, keeping copies off the encoder transfer and motion handoff.
   Halted reports bypass that wait. USB adds a matching run's optional
   observer data only in Drive. A timing fault after snapshot publication
   appears on the next read and can share the previous sample's tick.
@@ -212,7 +230,10 @@ stay asserted. Timestamps are wrapping unsigned 20 kHz device ticks.
   restart on each accepted check or run. Motion timing includes preemption.
   A nonzero compute maximum with a zero total maximum on `LATE` means the
   entry cycle failed before enabling PWM. FOC and motion counts are cumulative
-  since boot. Divide cycle counts by 168 to get microseconds.
+  since boot. FOC counts PI duty writes. The per-run `sense_max` and
+  `control_max` measure completed PWM carriers by stage, including
+  preemption of motion work. The overall maxima also include setup.
+  Divide cycle counts by 168 to get microseconds.
 
 `READ` replies contain `RUST1` then tick, phase (idle/test/offsets/drive/
 stopping/fault numbered from zero), ready, checked, rotor count, output
@@ -284,7 +305,10 @@ both axes from filtered currents with a known phase input.
 
 The frozen current reference uses independent numerical results.
 Each 16-row group starts with a fresh
-3 A limit, B/C zeros 2000 and 1961. Columns give equal d/q limit in mV,
+3 A limit, B/C zeros 2000 and 1961. Each row repeats the inputs for
+two carrier samples. The double-precision reference filters both,
+then advances the trapezoidal PI by 100 µs and centers the phase
+voltages within the compare guards. Columns give equal d/q limit in mV,
 rotor count, B, C, bus, request in mA, filtered d/q in mA, command d/q
 in mV and A/B/C timer counts. Allow one unit of rounding per result.
 
@@ -294,8 +318,10 @@ include the continuous velocity ramp and full compensation during blockage.
 The test checks both observers and requests over 180 ms and verifies that
 constraint bit 2 stays clear.
 
-Plant tests use a one-tick voltage delay, quantized encoder and noisy
-two-shunt ADC. The provisional motor uses 1 Nm/A at the output and
+Plant tests use a one-carrier preload delay, a 10 kHz quantized encoder,
+held phase duties and noisy 20 kHz two-shunt ADC. A separate sensitivity
+sweep tests ±0.4 A steps at 0 and ±50 rpm with 0.25–0.5 Ω, 150–330 µH
+and PI pairs 0.5/1000 and 0.55/1150. These brackets are assumptions. The provisional motor uses 1 Nm/A at the output and
 0.00008 kg m² rotor inertia. The centered 76 g tube adds about
 0.0015925 kg m², excluding the mount and ties. These are estimates.
 
@@ -312,6 +338,6 @@ commands can still take seconds to overcome friction.
 
 **Sudden release is hazardous.** With those settings and peak and sustained
 both 3 A, the frictionless release test held the shaft for six seconds
-then removed the restraint. Speed peaked at about 24.5 rpm with the tube
+then removed the restraint. Speed peaked at about 25 rpm with the tube
 and 28 rpm unloaded. These are simulated results for this model only.
 Keep clear, release Run and confirm gate-off before clearing a restraint.

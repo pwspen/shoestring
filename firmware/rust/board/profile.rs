@@ -85,6 +85,8 @@ static FLAGS: AtomicU32 = AtomicU32::new(0);
 static MOTION_MAX: AtomicU32 = AtomicU32::new(0);
 static MOTION_TICKS: AtomicU32 = AtomicU32::new(0);
 static FOC_TICKS: AtomicU32 = AtomicU32::new(0);
+static SENSE_MAX: AtomicU32 = AtomicU32::new(0);
+static CONTROL_MAX: AtomicU32 = AtomicU32::new(0);
 static COMPUTE: AtomicU32 = AtomicU32::new(0);
 static WORST: AtomicU32 = AtomicU32::new(0);
 static LAST_WORD: AtomicU32 = AtomicU32::new(u32::MAX);
@@ -135,6 +137,8 @@ pub fn report(reply: &mut impl Write) {
         (" fault=", &FAULT),
         (" compute_max=", &COMPUTE),
         (" total_max=", &WORST),
+        (" sense_max=", &SENSE_MAX),
+        (" control_max=", &CONTROL_MAX),
         (" motion_max=", &MOTION_MAX),
         (" foc_ticks=", &FOC_TICKS),
         (" motion_ticks=", &MOTION_TICKS),
@@ -286,7 +290,9 @@ fn cycle(
     }
     // Save the real conversion even if SPI or the first frame fails.
     bench.report.bus = sample.bus;
-    if let Some(word) = bench.driver_command() {
+    if !bench.needs_angle() {
+        sample.rotor = bench.report.rotor;
+    } else if let Some(word) = bench.driver_command() {
         bench.driver_reply(hardware::driver(word).ok_or(Fault::Gain)?)?;
         sample.rotor = bench.report.rotor;
     } else {
@@ -327,6 +333,8 @@ fn cycle(
             RAMP.store(0, Relaxed);
             FLAGS.store(0, Relaxed);
             WORST.store(0, Relaxed);
+            SENSE_MAX.store(0, Relaxed);
+            CONTROL_MAX.store(0, Relaxed);
             COMPUTE.store(0, Relaxed);
         }
     }
@@ -335,18 +343,22 @@ fn cycle(
     }
     check_compute(start, delay)?;
     if let Some(update) = update {
-        hardware::compare(update.duty);
+        if let Some(duty) = update.duty {
+            hardware::compare(duty);
+            FOC_TICKS.fetch_add(1, Relaxed);
+        }
         if let Some((idx, word)) = update.trace {
             TRACE[idx as usize].store(word, Relaxed);
             RECORDED.store(idx + 1, Release);
         }
-        FOC_TICKS.fetch_add(1, Relaxed);
         if let Some(window) = update.window {
-            if after == Phase::Drive {
+            if matches!(after, Phase::Drive | Phase::Test) {
                 let idx = RECORDED.load(Relaxed) & !MECHANICAL;
                 if idx < PROBE_LEN {
                     TRACE[idx as usize].store(window.0.trace_word(), Relaxed);
-                    RECORDED.store(MECHANICAL | (idx + 1), Release);
+                    if after == Phase::Drive {
+                        RECORDED.store(MECHANICAL | (idx + 1), Release);
+                    }
                 }
             }
             if BUSY.swap(true, Acquire)
@@ -410,10 +422,11 @@ fn ADC() {
                 timing::interval(p, stamp)?;
             }
             let delay = timing::latency(down, count)?;
+            let sensing = bench.needs_angle();
             cycle(bench, startup, tick, sample, start, delay)?;
-            // Leave READ pending on motion dispatch and while TIM2 updates
-            // its fields. USB cannot issue another READ until we reply.
-            if REQUESTED.load(Acquire) && !BUSY.load(Acquire) {
+            // Keep USB copies off the SPI carrier and motion handoff.
+            // USB cannot issue another READ until we reply.
+            if REQUESTED.load(Acquire) && !(phase.pwm() && sensing) && !BUSY.load(Acquire) {
                 REQUESTED.store(false, Relaxed);
                 publish(&bench.report);
             }
@@ -421,6 +434,10 @@ fn ADC() {
                 return Err(Fault::Deadline);
             }
             let total = delay + DWT::cycle_count().wrapping_sub(start);
+            if phase.pwm() {
+                let stage = if sensing { &SENSE_MAX } else { &CONTROL_MAX };
+                stage.fetch_max(total, Relaxed);
+            }
             WORST.fetch_max(total, Relaxed);
             timing::budget(0, total)
         })();

@@ -60,6 +60,7 @@ struct Loop {
     guard: Guard,
     release: Release,
     outside: [u16; 2],
+    speed: f32,
     first: bool,
     pending: Option<motion::Target>,
     streaming: bool,
@@ -88,11 +89,14 @@ pub struct Update {
     pub push: Option<crate::experiment::Input>,
     pub trace: Option<(u32, u32)>,
     pub target: Option<motion::Target>,
-    pub duty: [u16; 3],
+    pub duty: Option<[u16; 3]>,
     pub window: Option<(Feedback, Option<motion::Config>)>,
 }
 
 impl Bench {
+    pub fn needs_angle(&self) -> bool {
+        self.control.as_ref().is_none_or(|c| c.foc.needs_angle())
+    }
     pub fn driver_command(&self) -> Option<u16> {
         if self.report.phase == Phase::Offsets {
             self.calibration.command(self.age + 1)
@@ -126,6 +130,7 @@ impl Bench {
             guard: Guard::default(),
             release: Release::default(),
             outside: [0; 2],
+            speed: 0.,
             first: true,
             pending: None,
             streaming: false,
@@ -312,37 +317,43 @@ impl Bench {
         let dry = phase == Phase::Test;
         let probe = matches!(motion.goal, Goal::Probe);
         if dry {
-            input.rotor = ((self.age * 131072 / HZ).wrapping_neg() & 16383) as u16;
-            input.b = 2048;
+            // Repeat each encoder frame across the two carrier samples.
+            // One ADC count of alternating noise exercises nonzero feedback.
+            let sample_age = (self.age - 1) | 1;
+            input.rotor = ((sample_age * 131072 / HZ).wrapping_neg() & 16383) as u16;
+            input.b = if self.age & 1 == 0 { 2047 } else { 2049 };
             input.c = 2048;
+        }
+        // The first acquisition follows the last setup sample by one carrier.
+        // Following acquisitions are separated by two. The held tick has no
+        // displacement. Test uses the real rotor for stationary supervision.
+        let max_delta = if self.age == 1 { 12 } else { motion::MAX_DELTA };
+        if delta.abs() > max_delta {
+            return Err(Fault::Encoder);
+        }
+        s.position += delta;
+        if let Some(travel) = control.lab {
+            if s.position.abs() as f32 * (RAD_PER_COUNT / 8.) >= travel {
+                return Err(Fault::Travel);
+            }
+        } else if probe {
+            if s.position.abs() > 127 {
+                return Err(Fault::Travel);
+            }
+        } else if let Goal::Indexed(index) = motion.goal {
+            index.guard(s.position)?;
+        } else if let Goal::Position { travel, .. } | Goal::Impedance { travel } = motion.goal {
+            if s.position.abs() as f32 * (RAD_PER_COUNT / 8.) >= travel {
+                return Err(Fault::Travel);
+            }
         } else {
-            if delta.abs() > 12 {
-                return Err(Fault::Encoder);
-            }
-            s.position += delta;
-            if let Some(travel) = control.lab {
-                if s.position.abs() as f32 * (RAD_PER_COUNT / 8.) >= travel {
-                    return Err(Fault::Travel);
-                }
-            } else if probe {
-                if s.position.abs() > 127 {
-                    return Err(Fault::Travel);
-                }
-            } else if let Goal::Indexed(index) = motion.goal {
-                index.guard(s.position)?;
-            } else if let Goal::Position { travel, .. } | Goal::Impedance { travel } = motion.goal {
-                if s.position.abs() as f32 * (RAD_PER_COUNT / 8.) >= travel {
-                    return Err(Fault::Travel);
-                }
-            } else {
-                s.position %= 131072;
-            }
-            if stop
-                || (probe && self.age > PROBE_LEN)
-                || (control.duration != 0 && self.age > control.duration)
-            {
-                s.phase = Phase::Stopping;
-            }
+            s.position %= 131072;
+        }
+        if stop
+            || (probe && self.age > PROBE_LEN)
+            || (control.duration != 0 && self.age > control.duration)
+        {
+            s.phase = Phase::Stopping;
         }
         let previous = s.request;
         s.request = if s.phase == Phase::Stopping {
@@ -369,23 +380,21 @@ impl Bench {
             s.exposure = heat.fraction();
         }
         guard?;
-        if !dry {
-            if output.q_margin == 0. {
-                s.warnings |= 64;
-            }
-            for (k, err) in [s.request - s.current.q, s.current.d]
-                .into_iter()
-                .enumerate()
-            {
-                let age = &mut control.outside[k];
-                *age = if (err * 1000.).abs() > s.thresholds[k] as f32 {
-                    age.saturating_add(1)
-                } else {
-                    0
-                };
-                if *age >= 200 {
-                    s.warnings |= 128 << k;
-                }
+        if !dry && output.q_margin == 0. {
+            s.warnings |= 64;
+        }
+        for (k, err) in [s.request - s.current.q, s.current.d]
+            .into_iter()
+            .enumerate()
+        {
+            let age = &mut control.outside[k];
+            *age = if (err * 1000.).abs() > s.thresholds[k] as f32 {
+                age.saturating_add(1)
+            } else {
+                0
+            };
+            if *age >= 200 && !dry {
+                s.warnings |= 128 << k;
             }
         }
         let mut window = None;
@@ -396,18 +405,19 @@ impl Bench {
             if w.counts.abs() >= 142 {
                 return Err(Fault::Speed);
             }
+            control.speed += (w.counts as f32 * (RAD_PER_COUNT * 125.) - control.speed) * 0.125;
+            if control.speed.abs() > 63. * TAU / 60.
+                || ((control.lab.is_some()
+                    || matches!(
+                        motion.goal,
+                        Goal::Current(_) | Goal::Impedance { .. } | Goal::Probe
+                    ))
+                    && control.speed.abs() > motion.max_speed)
+            {
+                return Err(Fault::Speed);
+            }
             if !dry {
-                s.speed += (w.counts as f32 * (RAD_PER_COUNT * 125.) - s.speed) * 0.125;
-                if s.speed.abs() > 63. * TAU / 60.
-                    || ((control.lab.is_some()
-                        || matches!(
-                            motion.goal,
-                            Goal::Current(_) | Goal::Impedance { .. } | Goal::Probe
-                        ))
-                        && s.speed.abs() > motion.max_speed)
-                {
-                    return Err(Fault::Speed);
-                }
+                s.speed = control.speed;
             }
             if s.phase != Phase::Stopping && !probe {
                 window = Some((w, core::mem::take(&mut control.first).then_some(motion)));
@@ -457,7 +467,7 @@ impl Bench {
             } else {
                 None
             },
-            duty: output.duty,
+            duty: output.updated.then_some(output.duty),
             window,
         }))
     }

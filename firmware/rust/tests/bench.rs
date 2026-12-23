@@ -44,9 +44,12 @@ fn checked() -> Bench {
         assert!(!b.report.phase.gate());
         b.saw_high = true;
         if let Some(update) = b.step(20001 + k, SAMPLE, None, q).unwrap() {
-            assert!(update.duty.iter().all(|d| (169..=2879).contains(d)));
-            for (low, count) in lowest.iter_mut().zip(update.duty) {
-                *low = (*low).min(count);
+            assert_eq!(update.duty.is_some(), k % 2 == 0);
+            if let Some(duty) = update.duty {
+                assert!(duty.iter().all(|d| (169..=2879).contains(d)));
+                for (low, count) in lowest.iter_mut().zip(duty) {
+                    *low = (*low).min(count);
+                }
             }
             if let Some((w, config)) = update.window {
                 if let Some(c) = config {
@@ -105,7 +108,7 @@ fn check_setup_is_separate_from_the_first_current_sample() {
     assert!(!b.report.phase.gate());
     assert!(!b.report.checked);
     let first = b.step(86735, SAMPLE, None, 0.).unwrap().unwrap();
-    assert_eq!(first.duty, [2100; 3]);
+    assert!(first.duty.is_none());
     assert!(first.window.is_none());
     tick(&mut b, SAMPLE, Some(Command::Stop), 0.).unwrap();
     assert_eq!(b.report.phase, Phase::Idle);
@@ -121,7 +124,7 @@ fn drive_starts_with_measured_offsets_and_fresh_integrators() {
         .step(b.report.tick + 1, SAMPLE, None, 0.)
         .unwrap()
         .unwrap();
-    assert_eq!(first.duty, [2100; 3]);
+    assert!(first.duty.is_none());
     assert_eq!(b.report.current.d, 0.);
     assert_eq!(b.report.current.q, 0.);
     assert_eq!(b.report.voltage.d, 0.);
@@ -907,4 +910,67 @@ fn pending_snapshot_cannot_be_overwritten_or_read_mid_copy() {
         ..Snapshot::default()
     }));
     assert_eq!(slot.take().unwrap().sample.tick, 42);
+}
+
+#[test]
+fn position_start_pairs_carriers_with_live_keep_and_release() {
+    // Same mode, gains, current, speed and voltage limits as both LATE logs.
+    let mut b = drive(
+        "RUN RUST1 50001 2 500 3000 50000 5000 0 500 1000 1000 160 180 10000 5968 500 10 14900 3000",
+    );
+    let mut frames = 0;
+    let mut motion = None;
+    let mut q = 0.;
+    for k in 1..=4000 {
+        assert_eq!(b.needs_angle(), k % 2 == 1);
+        let keep = (k % 799 == 1).then_some(Command::Keep(b.report.tick, 50001));
+        let input = Sample {
+            b: 2001,
+            c: 1962,
+            ..SAMPLE
+        };
+        let update = b.step(b.report.tick + 1, input, keep, q).unwrap().unwrap();
+        assert_eq!(update.duty.is_some(), k % 2 == 0);
+        assert_eq!(update.window.is_some(), k % 20 == 0);
+        if let Some((feedback, cfg)) = update.window {
+            if let Some(cfg) = cfg {
+                motion = Some(Motion::new(Motor::BENCH, cfg).unwrap());
+            }
+            q = motion.as_mut().unwrap().step(feedback).unwrap();
+            frames += 1;
+        }
+    }
+    assert_eq!(frames, 200);
+    assert_eq!(b.report.phase, Phase::Drive);
+    for k in 0..600 {
+        tick(&mut b, SAMPLE, (k == 0).then_some(Command::Stop), q).unwrap();
+        if b.report.phase == Phase::Idle {
+            break;
+        }
+    }
+    assert_eq!(b.report.phase, Phase::Idle);
+}
+
+#[test]
+fn both_carriers_enforce_shunts_bus_commands_and_stop() {
+    for second in [false, true] {
+        for (sample, cmd, error) in [
+            (Sample { b: 2100, ..SAMPLE }, None, Fault::Phase),
+            (Sample { bus: 0, ..SAMPLE }, None, Fault::Bus),
+            (SAMPLE, Some(Command::Invalid), Fault::Command),
+        ] {
+            let mut b = drive(RUN);
+            if second {
+                tick(&mut b, SAMPLE, None, 0.).unwrap();
+            }
+            assert_eq!(tick(&mut b, sample, cmd, 0.), Err(error));
+        }
+        let mut b = drive(RUN);
+        if second {
+            tick(&mut b, SAMPLE, None, 0.).unwrap();
+        }
+        tick(&mut b, SAMPLE, Some(Command::Stop), 0.2).unwrap();
+        assert_eq!(b.report.phase, Phase::Stopping);
+        assert_eq!(b.report.request, 0.);
+    }
 }

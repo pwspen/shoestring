@@ -8,6 +8,7 @@ import numpy as np
 
 from robot.robots import arm
 from robot.robots.arm import ArmSim
+from tests.robots.physics import cpu_featherstone
 
 ROBOT, ARM = arm.ROBOT, arm.ARM
 CENTRE = {f"{j.name}.pos": j.centre for j in ROBOT.joints}
@@ -280,7 +281,7 @@ class ArmSimTest(unittest.TestCase):
             self.assertAlmostEqual(tau[2], -crank)
 
     def test_holds_centre_at_installed_posts(self):
-        bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver="featherstone")
+        bus = cpu_featherstone(targets=lambda t: CENTRE)
         positions = run(bus, 1.5)
         self.assertEqual(bus.crank_slide.height, ARM.balance.crank.minimum)
         self.assertEqual(bus.lift_slide.height, bus.lift_slide.limits[1])
@@ -306,9 +307,7 @@ class ArmSimTest(unittest.TestCase):
             )
 
     def test_payload_loads_the_lift_motor(self) -> None:
-        bus = ArmSim(
-            ROBOT, payload=1.0, targets=lambda t: CENTRE, solver="featherstone"
-        )
+        bus = cpu_featherstone(payload=1.0, targets=lambda t: CENTRE)
         positions = run(bus, 1.5)
         readings = bus.scalars()
         for joint in ("shoulder_lift.pos", "elbow_flex.pos"):
@@ -387,7 +386,7 @@ class ArmSimTest(unittest.TestCase):
         np.testing.assert_allclose(bus._motors(bus.dt)[:3], [22, 0, 44], atol=1e-5)
 
     def test_series_joints_follow_through_the_spring(self) -> None:
-        bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver="featherstone")
+        bus = cpu_featherstone(targets=lambda t: CENTRE)
         goal = dict(CENTRE, **{"wrist_flex.pos": 10.0, "wrist_deviation.pos": 12.0})
         bus.send(goal)
         positions = run(bus, 1.5)

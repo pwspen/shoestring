@@ -21,11 +21,18 @@ from tests.dashboard.fitting_test import arc
 from tests.dashboard.gravity_test import turns
 from tests.dashboard.motor_fit_test import motion, probe
 from tests.dashboard.motor_test import CONFIG, OFFSETS, REPORT
+from tests.dashboard.server import LocalServer
 from tests.depth.a010_test import FakeSerial, frame
 
 
 class PageTest(unittest.TestCase):
     def setUp(self) -> None:
+        self.enterContext(
+            patch("robot.dashboard.page.ThreadingHTTPServer", LocalServer)
+        )
+        self.enterContext(
+            patch("robot.dashboard.dashboard.ThreadingHTTPServer", LocalServer)
+        )
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.viewer = Path(folder.name)

@@ -15,6 +15,7 @@ from robot.robots.damping import (
     damping_matrix,
 )
 from robot.sim import KP
+from tests.robots.physics import cpu_featherstone
 
 
 class InertiaTest(unittest.TestCase):
@@ -129,7 +130,7 @@ class MotionTest(unittest.TestCase):
         )
 
     def test_lift_settles_with_little_overshoot(self):
-        bus = ArmSim(ROBOT, solver="featherstone")
+        bus = cpu_featherstone()
         goal = {f"{j.name}.pos": j.centre for j in ROBOT.joints}
         goal["shoulder_lift.pos"] += 10
         bus.send(goal)

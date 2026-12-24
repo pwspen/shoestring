@@ -2,9 +2,11 @@ import json
 import unittest
 import urllib.error
 import urllib.request
+from unittest.mock import patch
 
 from robot.control.settings import LiveSettings, Settings
 from robot.dashboard.dashboard import Dashboard
+from tests.dashboard.server import LocalServer
 
 
 def live() -> LiveSettings:
@@ -13,6 +15,9 @@ def live() -> LiveSettings:
 
 class PostTest(unittest.TestCase):
     def setUp(self) -> None:
+        self.enterContext(
+            patch("robot.dashboard.dashboard.ThreadingHTTPServer", LocalServer)
+        )
         self.settings = live()
         self.dashboard = Dashboard(
             0, {"/settings": lambda changes: self.settings.update(changes).to_dict()}

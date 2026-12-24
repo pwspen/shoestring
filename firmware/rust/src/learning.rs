@@ -23,16 +23,16 @@ impl Parameters {
     pub(crate) fn parse(ms: i32, fields: &mut core::str::Split<'_, char>) -> Option<Self> {
         let p: [i32; learn::LEN] = crate::command::read(fields)?;
         let (start, end, amplitude, centering) = (
-            p[learn::START_HZ],
-            p[learn::END_HZ],
-            p[learn::AMPLITUDE_A],
-            p[learn::CENTERING_A_RAD],
+            p[learn::START_FREQUENCY],
+            p[learn::END_FREQUENCY],
+            p[learn::AMPLITUDE],
+            p[learn::CENTERING],
         );
         let (damping, fade, hz, upper) = (
-            p[learn::DAMPING_A_RAD_S],
-            p[learn::FADE_MS],
-            p[learn::SAMPLE_HZ],
-            p[learn::UPPER_STOP_DEG],
+            p[learn::DAMPING],
+            p[learn::FADE],
+            p[learn::SAMPLE_RATE],
+            p[learn::UPPER_STOP],
         );
         // Shape is yours. Only what the sweep and its recording need.
         if ![ms, start, end, fade, upper].iter().all(|&x| x > 0)

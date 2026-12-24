@@ -5,7 +5,7 @@ import { showPose } from "./pendulum-view.js";
 const el = (id) => document.getElementById(id);
 const units = ["mA", "rpm", "°"];
 
-function target({ mode, goal, profile, cycle, alternate }) {
+function target({ mode, goal, profile, period, second_period }) {
 	if (mode === 8) return "Hanging sweep · dashed upper estimate";
 	if (mode === 7) return "Upright · dashed upper estimate";
 	if (mode === 6)
@@ -14,8 +14,8 @@ function target({ mode, goal, profile, cycle, alternate }) {
 			" · " +
 			goal / 1000 +
 			"° · " +
-			cycle +
-			(alternate ? ` / ${alternate}` : "") +
+			period +
+			(second_period ? ` / ${second_period}` : "") +
 			" ms"
 		);
 	if (mode === 3) return "Live";

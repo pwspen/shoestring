@@ -91,7 +91,7 @@ class MotorSchemaTest(unittest.TestCase):
         data = deepcopy(schema["defaults"])
         gravity = data["modes"]["gravity"]
         del data["modes"]["oscillate"]
-        del gravity["period"]
+        del gravity["snap_period"], gravity["snap_speed"]
         gravity.update(dwell=500, **{"up-speed": 50000})
         with (
             tempfile.TemporaryDirectory() as directory,
@@ -104,9 +104,9 @@ class MotorSchemaTest(unittest.TestCase):
             )
             profile = loaded["modes"]["gravity"]
             self.assertNotIn("dwell", profile)
-            self.assertEqual(profile["period"], 1000)
-            self.assertEqual(profile["up-speed"], 50000)
-            profile["period"] = 1300
+            self.assertEqual(profile["snap_period"], 1000)
+            self.assertEqual(profile["snap_speed"], 50000)
+            profile["snap_period"] = 1300
             motor_settings.save(loaded)
             self.assertEqual(motor_settings.load(), loaded)
 
@@ -121,18 +121,16 @@ class MotorSchemaTest(unittest.TestCase):
                 motor_schema.validate_preferences(json.loads(json.dumps(data)), schema),
             )
         for name, bad in (
-            ("gravity", {"sweep": 1999}),
-            ("gravity", {"sweep": -15001}),
-            ("gravity", {"up-speed": 60001}),
+            ("gravity", {"sweep_speed": 1999}),
+            ("gravity", {"sweep_speed": -15001}),
             ("gravity", {"move": 1000}),
-            ("velocity", {"rpm": 60001}),
-            ("velocity", {"mrpm": 3000.0}),
+            ("velocity", {"target_speed": 60001}),
+            ("velocity", {"speed": 3000.0}),
             ("position", {"move": -10000}),
             ("torque", {"torque": -201}),
             ("impedance", {"angle": 100}),
-            ("impedance", {"feed": 0}),
+            ("impedance", {"bias": 0}),
             ("impedance", {"velocity": 2000}),
-            ("impedance", {"stiffness": 20001}),
             ("impedance", {"damping": -1}),
         ):
             with self.subTest(name=name, bad=bad), self.assertRaises(ValueError):
@@ -140,48 +138,42 @@ class MotorSchemaTest(unittest.TestCase):
                 invalid["modes"][name].update(bad)
                 motor_schema.validate_preferences(invalid, schema)
 
-    def test_edit_limits_in_display_units(self):
+    def test_edit_values_in_display_units(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "motor.toml"
             original = motor_schema.CONFIG_PATH.read_text()
-            path.write_text(original)
-            with patch.object(motor_schema, "CONFIG_PATH", path):
-                motor.settings(dict(RUN, cp=5000))
-                changed = (
-                    original.replace("max=100, default=0.55", "max=3, default=0.55")
-                    .replace("min_abs=2, max=15", "min_abs=3, max=22")
-                    .replace("max=20, default=0.5", "max=2, default=0.5")
+            path.write_text(
+                original.replace("current_p = 0.55", "current_p = 3").replace(
+                    "min_speed = 2 ", "min_speed = 3 "
                 )
-                path.write_text(changed)
+            )
+            with patch.object(motor_schema, "CONFIG_PATH", path):
                 schema = motor_schema.load()
-                self.assertIn('max="3"', motor_schema.render("{{cp-bounds}}"))
-                self.assertEqual(schema["fields"]["sweep"]["max"], 22)
+                self.assertEqual(schema["defaults"]["shared"]["current_p"], 3000)
+                self.assertEqual(schema["fields"]["sweep_speed"]["min_abs"], 3)
                 Sweep(1, dict(RUN, goal=20000), 1000, schema)
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, "sweep_speed"):
                     Sweep(1, dict(RUN, goal=2500), 1000, schema)
-                with self.assertRaises(ValueError):
-                    motor.settings(dict(RUN, cp=5000))
+                # Only the hardware ceiling caps a value, and errors name the key.
                 data = deepcopy(schema["defaults"])
-                data["shared"]["cp"] = 5000
-                with self.assertRaises(ValueError):
+                data["shared"]["peak"] = 8000
+                with self.assertRaisesRegex(
+                    ValueError, r"peak = 8000 .*protection\.max_current_ma"
+                ):
                     motor_schema.validate_preferences(data, schema)
                 saved = Path(directory) / "config.json"
                 saved.write_text(json.dumps(data))
                 with patch.object(motor_settings, "CONFIG", saved):
                     result = motor_settings.load()
-                    self.assertIn("Current P", result["review"])
+                    self.assertIn("peak", result["review"])
                     self.assertEqual(result["settings"], data)
                     with self.assertRaises(ValueError):
                         motor_settings.save(data)
-                target = {
-                    "angle": 0,
-                    "velocity": 0,
-                    "feed": 0,
-                    "damping": 0,
-                    "stiffness": 2001,
-                }
-                with self.assertRaises(ValueError):
-                    motor.setpoint(target, RUN, schema)
-                path.write_text(original.replace("max=7000", "max=9000"))
-                with self.assertRaisesRegex(ValueError, "firmware"):
+                path.write_text(original.replace("peak = 200 ", "peak = 9000 ", 1))
+                with self.assertRaisesRegex(ValueError, "max_current_ma"):
+                    motor_schema.load()
+                path.write_text(
+                    original.replace("[defaults]\n", "[defaults]\nmystery = 1\n")
+                )
+                with self.assertRaisesRegex(ValueError, "mystery"):
                     motor_schema.load()

@@ -131,7 +131,7 @@ def rank(model, data, params, cov, information, rms):
     cfg, settings = model.shadow, model.settings
     require(settings, "Run limits unavailable.")
     require(
-        not settings["ms"] or 4 * cfg["leg_ms"] <= settings["ms"],
+        not settings["duration"] or 4 * cfg["leg_ms"] <= settings["duration"],
         "Candidate duration exceeds the run's drive timer.",
     )
     limits = model.limits
@@ -147,8 +147,8 @@ def rank(model, data, params, cov, information, rms):
     # For the quintic, max normalized speed is 15/8 and max acceleration
     # is 10/sqrt(3). Limit excursions even between telemetry samples.
     leg = cfg["leg_ms"] / 1000
-    speed = settings["mrpm"] * math.pi / 30000
-    accel = settings["accel"] * math.pi / 30000
+    speed = settings["speed"] * math.pi / 30000
+    accel = settings["ramp"] * math.pi / 30000
     travel = math.radians(min(cfg["max_span_deg"], (settings["travel"] - 1) / 1000))
     require(travel > 0, "No travel available.")
     start = math.radians(model.previous.position / 1000)
@@ -170,7 +170,7 @@ def rank(model, data, params, cov, information, rms):
             bound = abs(current) + Z95 * np.sqrt(rms**2 + np.maximum(variance, 0))
             peak = float(bound.max())
             # Conservative screen against continuous current even on short legs.
-            if peak > min(settings["ma"], settings["sustain"]):
+            if peak > min(settings["peak"], settings["sustained"]):
                 rejected.add("predicted current above peak or sustained limit")
                 continue
             voltage = float(
@@ -178,7 +178,7 @@ def rank(model, data, params, cov, information, rms):
                 + abs(offset)
                 + Z95 * noise
             )
-            if voltage * 1000 + limits["min_headroom_mv"] >= settings["mv"]:
+            if voltage * 1000 + limits["min_headroom_mv"] >= settings["q_voltage"]:
                 rejected.add("insufficient q voltage margin")
                 continue
             bits = gain_bits(information, design)

@@ -95,7 +95,7 @@
 <small id="chart-key">Filtered values show mean ± one standard deviation. Shading follows the solid line. A uses consecutive velocity samples at 50 Hz. A err estimates commanded minus measured acceleration in velocity mode. q err is target minus measured current. It does not measure external force. Averages can hide peaks. Trip readings stay raw.</small>
 <details id="power">
 <summary><span id="power-label">Est. DC input</span><strong id="supply-current">—</strong><strong id="supply-power">—</strong></summary>
-<label>Measured idle draw · mA (≥ 0)<input type="number" id="idle-ma" min="0" step="any" placeholder="Optional"></label>
+<label>Measured idle draw · mA (≥ 0) <code class="key">idle_current</code><input type="number" id="idle_current" min="0" step="any" placeholder="Optional"></label>
 <small>Estimated from sampled d/q current and PI voltage.</small>
 <small>Enter the supply current with only the XDrive connected and gates off to include idle draw. Negative values indicate estimated energy return. Switching and conduction losses are unmeasured. Use a supply meter to verify.</small>
 </details>

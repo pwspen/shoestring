@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, Mock, patch
 from robot.dashboard import motor, motor_schema
 from tests.dashboard.rust_motor_test import IDLE, RUN
 
-CONFIG = dict(RUN, mrpm=1000, travel=90000)
+CONFIG = dict(RUN, speed=1000, travel=90000)
 REPORT = IDLE.replace(b"50001 0 1 1 1 ", b"30000 0 1 1 1616 ")
 OFFSETS = (
     b"RUST1 30400 2 0 1 1616 0 0 0 0 0 1564 3300 30000 0 0 0 160 180 0 0 0 0 0 0 0\n"
@@ -138,10 +138,10 @@ class MotorTest(unittest.TestCase):
                         mode=mode,
                         b0=14900 if mode else 0,
                         goal=sign * cap,
-                        ma=7000,
-                        mrpm=60000,
-                        mv=3000,
-                        ms=ms,
+                        peak=7000,
+                        speed=60000,
+                        q_voltage=3000,
+                        duration=ms,
                     )
                     self.assertEqual(
                         motor.settings(values),
@@ -149,9 +149,11 @@ class MotorTest(unittest.TestCase):
                     )
                     with self.assertRaises(ValueError):
                         motor.settings(dict(values, goal=sign * (cap + 1)))
-        for ms in (1, 99, 3600001):
-            with self.assertRaises(ValueError):
-                motor.settings(dict(CONFIG, ms=ms))
+        # Any non-negative drive time. 0 means until Stop.
+        for ms in (1, 99, 7200000):
+            motor.settings(dict(CONFIG, duration=ms))
+        with self.assertRaises(ValueError):
+            motor.settings(dict(CONFIG, duration=-1))
 
     def test_non_rust_report_closes_session(self):
         port = self.m.port

@@ -33,8 +33,8 @@ def identify(run):
     settings = run["settings"]
     lim = firmware_limits.load()
     host = motor_schema.load()["learning"]
-    hz = settings.get("sample_hz", max(firmware_limits.learn_rates()))
-    duration = settings["ms"]
+    hz = settings.get("sample_rate", max(firmware_limits.learn_rates()))
+    duration = settings["duration"]
     require(
         firmware_limits.learn_rate(hz)
         and duration > 0
@@ -45,7 +45,7 @@ def identify(run):
     dt = 1 / hz
     limited = any(s["warnings"] & 64 or s["constraints"] & 10 for s in run["samples"])
     cfg, params = assembly(raw)
-    if "sample_hz" in settings:
+    if "sample_rate" in settings:
         words = np.asarray(run["trace"], dtype=np.int64)
         counts = ((words + 2048) & 4095) - 2048
         current = (words.astype(np.int32) >> 12) / 20000.0
@@ -64,7 +64,7 @@ def identify(run):
         x, current = trace.angle * observer.RAD, trace.current
     span = np.rad2deg(np.ptp(x))
     require(span > 0, "No motion recorded.")
-    wanted = settings.get("min_span_deg", cfg["learning"]["min_span_deg"])
+    wanted = settings.get("min_span", cfg["learning"]["min_span_deg"])
     a, b, d, g, h = params
     motor = cfg["motor"]
 
@@ -78,7 +78,7 @@ def identify(run):
     accel = np.gradient(v, dt)
     drag = smooth(np.tanh(v / motor["transition_rad_s"]))
     torque = smooth(current) * motor["nm_a"]
-    hold = settings.get("holdout_ms", cfg["learning"]["holdout_ms"])
+    hold = settings.get("holdout", cfg["learning"]["holdout_ms"])
     require(
         host["min_holdout_ms"] <= hold <= duration - host["min_fit_ms"],
         "Check the holdout against motor.toml learning.min_holdout_ms and min_fit_ms.",

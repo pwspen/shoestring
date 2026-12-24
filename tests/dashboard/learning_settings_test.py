@@ -29,26 +29,26 @@ class LearningSettingsTest(unittest.TestCase):
         )
 
     def test_atomic_settings(self):
-        new = self.save(duration_ms=30000, sample_hz=100, fade_ms=500)
+        new = self.save(duration=30000, sample_rate=100, fade=500)
         self.assertEqual(new, settings.load(self.host))
         before = settings.CONFIG.read_bytes()
         with self.assertRaisesRegex(ValueError, "elsewhere"):
-            self.save(start_hz=0.6)
+            self.save(start_frequency=0.6)
         self.version = new["version"]
         # Hardware ceilings, the recording and the fit's own needs only.
         for changes in [
-            {"sample_hz": 300},
-            {"duration_ms": 30000},
-            {"peak_ma": 7001},
-            {"axis_v": 9.7},
-            {"sustained_ma": 201},
-            {"amplitude_a": -0.1},
-            {"fade_ms": 0},
-            {"holdout_ms": 2600},
-            {"start_hz": 0},
-            {"upper_stop_deg": 0},
-            {"travel_deg": 0.5},
-            {"speed_rpm": True},
+            {"sample_rate": 300},
+            {"duration": 30000},
+            {"peak": 7001},
+            {"axis_voltage": 9.7},
+            {"sustained": 201},
+            {"amplitude": -0.1},
+            {"fade": 0},
+            {"holdout": 2600},
+            {"start_frequency": 0},
+            {"upper_stop": 0},
+            {"travel": 0.5},
+            {"speed": True},
         ]:
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 self.save(**changes)
@@ -56,15 +56,15 @@ class LearningSettingsTest(unittest.TestCase):
 
     def test_no_per_mode_ceilings(self):
         new = self.save(
-            peak_ma=1000,
-            sustained_ma=800,
-            amplitude_a=0.9,
-            travel_deg=90,
-            speed_rpm=60,
-            start_hz=3,
-            end_hz=0.5,
-            fade_ms=4000,
-            upper_stop_deg=60,
+            peak=1000,
+            sustained=800,
+            amplitude=0.9,
+            travel=90,
+            speed=60,
+            start_frequency=3,
+            end_frequency=0.5,
+            fade=4000,
+            upper_stop=60,
         )
         self.assertEqual(new["fixed"]["travel"], 90000)
         self.assertTrue(new["suffix"].endswith(" 60000"))
@@ -72,13 +72,13 @@ class LearningSettingsTest(unittest.TestCase):
     def test_missing_keys_take_defaults(self):
         settings.CONFIG.write_text("[learning]\nduration_ms = 3000\n")
         values = settings.load(self.host)["values"]
-        self.assertEqual(values["duration_ms"], 3000)
-        self.assertEqual(values["upper_stop_deg"], 30)
+        self.assertEqual(values["duration"], 3000)
+        self.assertEqual(values["upper_stop"], 30)
 
     def test_change_while_connected(self):
         m = motor.Motor()
         m._configure()
-        new = self.save(duration_ms=30000, sample_hz=100, fade_ms=500)
+        new = self.save(duration=30000, sample_rate=100, fade=500)
         idle = Sample.parse(IDLE)
         m.samples.append(idle)
         m.received = time.monotonic()
@@ -95,7 +95,7 @@ class LearningSettingsTest(unittest.TestCase):
             balance={"zero": 0, "run": idle.run},
         )
         self.assertTrue(m._command("start", data).endswith(" " + new["suffix"]))
-        self.assertEqual(m.config["sample_hz"], 100)
+        self.assertEqual(m.config["sample_rate"], 100)
         self.version = new["version"]
         self.save()
         with self.assertRaisesRegex(ValueError, "changed"):

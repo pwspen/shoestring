@@ -123,15 +123,8 @@ def electrical(words, schema=None):
         and error < limits["trial_max_flux_error"]
     ):
         p, i = round(inductance * omega, 2), round(resistance * omega)
-        # Suggest gains only if both are usable in the configured probe mode.
-        try:
-            motor_schema.check(schema, "cp", round(p * 1000), {}, "probe")
-            motor_schema.check(schema, "ci", i, {}, "probe")
-        except ValueError:
-            pass
-        else:
-            result[f"Trial P · {hz} Hz"] = p
-            result[f"Trial I · {hz} Hz"] = i
+        result[f"Trial current_p · {hz} Hz"] = p
+        result[f"Trial current_i · {hz} Hz"] = i
     return result
 
 

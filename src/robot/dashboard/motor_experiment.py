@@ -84,11 +84,11 @@ def start(schema, values, selection):
     require(
         values["mode"] in (1, 2)  # unit: velocity or position
         and values["goal"] == 0
-        and values["ma"] <= p["peak_ma"]
-        and values["sustain"] <= p["sustained_ma"]
-        and values["mrpm"] <= p["speed_mrpm"]
+        and values["peak"] <= p["peak_ma"]
+        and values["sustained"] <= p["sustained_ma"]
+        and values["speed"] <= p["speed_mrpm"]
         and values["travel"] <= p["travel_mdeg"]
-        and 0 < values["ms"] <= p["duration_ms"],
+        and 0 < values["duration"] <= p["duration_ms"],
         "Review the zero target and the motor.toml playground limits.",
     )
     return protocol.encode("lab", {"selected": selection, **parameters(schema)})
@@ -101,13 +101,13 @@ def push(schema, limits, payload):
         and all(type(v) is int for v in payload.values()),
         "Expected a complete playground input",
     )
-    num, kind, ma = payload["id"], payload["kind"], payload["ma"]
+    num, kind, ma = payload["id"], payload["kind"], payload["strength"]
     require(
         0 <= num < 2**31
         and 0 <= kind <= KINDS
         and (num or kind == 0)
         and (kind or ma == 0)
-        and abs(ma) <= min(schema["playground"]["max_ma"], limits["sustain"]),
+        and abs(ma) <= min(schema["playground"]["max_ma"], limits["sustained"]),
         "Invalid disturbance",
     )
     return protocol.encode("push", payload)

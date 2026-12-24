@@ -32,9 +32,9 @@ class FirmwareLimitsTest(unittest.TestCase):
     def test_errors_name_the_hardware_key_and_file(self):
         with self.assertRaisesRegex(
             ValueError,
-            r"Peak · mA = 8000 .*protection\.max_current_ma = 7000 in firmware/rust/limits\.toml",
+            r"peak = 8000 .*protection\.max_current_ma = 7000 in firmware/rust/limits\.toml",
         ):
-            self.learn(peak_ma=8000)
+            self.learn(peak=8000)
         with self.assertRaisesRegex(
             ValueError, r"protection\.max_current_ma = 7000 .*limits\.toml"
         ):
@@ -43,17 +43,18 @@ class FirmwareLimitsTest(unittest.TestCase):
             )
 
     def test_modes_have_no_ceilings_of_their_own(self):
-        values = self.learn(peak_ma=1000, sustained_ma=1000, travel_deg=90)
-        self.assertEqual(values["travel_deg"], 90)
-        self.assertEqual(motor_schema.bounds()["mrpm"][0], 1)
+        values = self.learn(peak=1000, sustained=1000, travel=90)
+        self.assertEqual(values["travel"], 90)
+        self.assertEqual(motor_schema.bounds()["speed"][0], 1)
         self.assertGreater(motor_schema.bounds()["travel"][1], 360000)
 
     def test_hardware_ceiling_follows_the_file(self):
-        self.assertEqual(motor_schema.bounds()["ma"], (1, 7000))
-        self.raised("protection", "max_current_ma", 6000)
-        self.assertEqual(motor_schema.bounds()["ma"], (1, 6000))
+        self.assertEqual(motor_schema.bounds()["peak"], (1, 7000))
+        self.raised("protection", "max_current_ma", 150)
+        self.assertEqual(motor_schema.bounds()["peak"], (1, 150))
+        # The motor.toml default of 200 mA now exceeds the ceiling.
         with self.assertRaisesRegex(
-            ValueError, r"fields\.ma .*protection\.max_current_ma"
+            ValueError, r"peak.* = 200 .*protection\.max_current_ma"
         ):
             motor_schema.load()
 

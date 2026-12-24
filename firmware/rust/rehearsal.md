@@ -316,7 +316,7 @@ Never use recorded timestamps for a new run.
   timeout, disconnect, travel, speed, current and release checks apply.
 * Mode 4 requires a peak that covers the largest `[probe]` level in
   [limits.toml](limits.toml) and the duration field zero. The dashboard
-  sends the drive settings in `motor.toml` `modes.probe.fixed`.
+  sends the drive settings in `motor.toml` `[probe]`.
   KEEP maintains the lease. The probe bypasses normal demand slew for
   the onboard pattern of 80, 180, −80 and −180 mA, 128 samples each,
   repeated eight times. Travel beyond 127 rotor counts trips. STOP can

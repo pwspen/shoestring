@@ -1,116 +1,60 @@
-# XDrive dashboard. Edit in display units, disconnect and reload /motor.
-# Edit min, max, default, step and mode overrides here. Keep defaults in range.
-# Every ceiling the firmware enforces is in firmware/rust/limits.toml, which
-# the dashboard reads too. Its errors name the key to raise there.
-# A missing default means an explicit estimate or a blank optional field.
+# XDrive dashboard values, in display units. Disconnect and reload /motor
+# after editing. Each key is the setting's name everywhere: on the page, in
+# firmware/rust/protocol.toml and in errors. Fields and modes are declared in
+# src/robot/dashboard/motor_fields.py. The only ceilings are the hardware
+# ones in firmware/rust/limits.toml.
 default_mode = "velocity"
 
-[fields]
-ma       = { label="Peak current · mA", min=50, max=7000, default=200 }
-sustain  = { label="Sustained · mA", min=1, max=7000, default=100 }
-mv       = { label="q voltage · V", min=0.1, max=9.69, default=0.48 }
-md       = { label="d voltage · V", min=0.1, max=9.69, default=0.48 }
-qe       = { label="q error · mA", min=1, max=250, default=160 }
-de       = { label="d current · mA", min=1, max=250, default=180 }
-cp       = { label="Current P", min=0.01, max=100, default=0.55, step=0.01 }
-ci       = { label="Current I", min=0, max=10000, default=1150 }
-observer = { label="Observer · Hz", min=10, max=10, default=10 }
-response = { label="Response · ms", min=125, max=2000, default=500 }
-b0       = { label="Accel. per amp · rad/s²/A", min=0.1, max=1000 }
-ms       = { label="Drive time · ms", min=100, max=3600000 }
-mrpm     = { label="Speed limit · rpm", min=0.1, max=60, default=1, step=0.01 }
-accel    = { label="Ramp · rpm/s", min=0.1, max=60, default=5.968 }
-travel   = { label="Travel stop · °", min=0.1, max=360, default=10, step=0.01 }
-cycle    = { label="Round trip · ms", min=500, max=300000, default=5000 }
-alternate = { label="Second period · ms", min=0, max=300000, default=0 }
-period   = { label="Snap period · ms", min=300, max=300000, default=1000 }
-up-speed = { label="Snap limit · rpm", min=0.1, max=60, default=1, step=0.01 }
-stiffness = { label="K · A/rad", min=0, max=20, default=0.5 }
-damping   = { label="B · A·s/rad", min=0, max=2, default=0.05 }
+# Starting values until the dashboard saves config.json. Leave b0 out for an
+# explicit estimate. A duration of 0 means no drive timer.
+[defaults]
+peak = 200            # mA
+sustained = 100       # mA
+q_voltage = 0.48      # V
+d_voltage = 0.48      # V
+duration = 0          # ms
+q_warning = 160       # mA
+d_warning = 180       # mA
+current_p = 0.55
+current_i = 1150
+observer = 10         # Hz
+response = 500        # ms
+speed = 1             # rpm
+ramp = 5.968          # rpm/s
+travel = 10           # °
+period = 5000         # ms
+second_period = 0     # ms, 0 repeats the first period
+snap_period = 1000    # ms
+snap_speed = 1        # rpm
+stiffness = 0.5       # A/rad
+damping = 0.05        # A·s/rad
+torque = 100          # mA
+target_speed = 0.25   # rpm
+move = 1              # °
+sweep_speed = 5       # rpm
 
-# Signed targets inherit their limit from the named field. Travel is exclusive.
-torque   = { label="q current · mA", limit="ma", default=100 }
-rpm      = { label="Target · rpm", limit="mrpm", default=0.25, step=0.01 }
-move     = { label="Relative move · °", limit="travel", default=1, step=0.01 }
-sweep    = { label="Sweep · rpm", limit="mrpm", min_abs=2, max=15, default=5, step=0.01 }
-angle    = { label="Rest angle · °", limit="travel", step=0.01 }
-feed     = { label="Bias · mA", limit="ma" }
-velocity = { label="Speed ref · rpm", limit="mrpm" }
+# A mode's own starting values, where they differ.
+[defaults.velocity]
+speed = 60
 
-# Mode fields are saved separately. Groups share a single value across modes.
-[groups]
-motor = ["cp", "ci", "qe", "de"]
-drive = ["ma", "sustain", "mv", "md", "ms"]
-ladrc = ["response", "observer", "b0"]
+[defaults.gravity]
+speed = 15
 
-[modes.torque]
-label = "Torque"
-wire = 0
-groups = ["motor", "drive"]
-fields = ["mrpm"]
-target = "torque"
-
-[modes.velocity]
-label = "Velocity"
-wire = 1
-groups = ["motor", "drive", "ladrc"]
-fields = ["mrpm", "accel"]
-target = "rpm"
-defaults = { mrpm=60 }
-
-[modes.position]
-label = "Position"
-wire = 2
-groups = ["motor", "drive", "ladrc"]
-fields = ["mrpm", "travel"]
-target = "move"
-
-[modes.oscillate]
-label = "Oscillate"
-wire = 6
-groups = ["motor", "drive", "ladrc"]
-fields = ["mrpm", "accel", "travel", "cycle", "alternate"]
-
-[modes.impedance]
-label = "Impedance"
-wire = 3
-groups = ["motor", "drive"]
-fields = ["mrpm", "travel", "stiffness", "damping"]
-live = ["angle", "feed", "velocity"]
-
-[modes.probe]
-label = "Current test"
-wire = 4
-groups = ["motor"]
-fields = []
-# Drive settings for the test, in display units. The peak must cover its 180 mA level.
-fixed = { ma=200, sustain=100, mrpm=3, mv=1, md=1 }
-
-[modes.gravity]
-label = "Gravity sweep → repeating snaps"
-wire = 1
-groups = ["motor", "drive", "ladrc"]
-fields = ["mrpm", "accel", "up-speed", "travel", "period"]
-target = "sweep"
-defaults = { mrpm=15 }
-
-[modes.learn]
-label = "Learn links"
-wire = 8
-groups = ["motor"]
-fields = []
-
-[modes.balance]
-label = "Double pendulum"
-wire = 7
-groups = ["motor"]
-fields = []
+# Drive settings of the current test. The peak must cover its largest level
+# in firmware/rust/limits.toml [probe].
+[probe]
+peak = 200            # mA
+sustained = 100       # mA
+speed = 3             # rpm
+q_voltage = 1         # V
+d_voltage = 1         # V
 
 # Count complete, steady output rotations, after the ramp and settling.
 # Allow extra travel for acceleration and a small overrun to close the last bin.
 [gravity.sweep]
 turns = 3
 extra_turns = 2
+min_speed = 2             # smallest |sweep_speed|, rpm
 overrun_deg = 5
 timeout_ms = 120000
 ramp_tolerance_mrpm = 2
@@ -208,7 +152,7 @@ detection_fraction = 0.9
 min_fit_ms = 1500          # sweep left for fitting before the validation tail
 min_holdout_ms = 500
 min_span_floor_deg = 0.1   # smallest fit-span setting
-defaults = { duration_ms=4000, sample_hz=1000, fade_ms=250, peak_ma=200, sustained_ma=100, axis_v=1.0, speed_rpm=10.0, travel_deg=9.0, upper_stop_deg=30.0 }
+defaults = { duration=4000, sample_rate=1000, fade=250, peak=200, sustained=100, axis_voltage=1.0, speed=10.0, travel=9.0, upper_stop=30.0 }
 # Fit search bounds. A lower-link inertia, drag or bias estimate at its bound
 # fails the fit. Hinge damping at its bound reads Unresolved.
 fit_max = { inertia_ratio=3, drag_nm=0.4, hinge_damping_nm_s=0.05, bias_nm=0.1 }

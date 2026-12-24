@@ -10,10 +10,21 @@ from dataclasses import asdict
 from pathlib import Path
 from uuid import uuid4
 
+from robot.dashboard.motor_fields import renamed
 from robot.dashboard.motor_model import RodModel
 
 RUST_LOG_VERSION = 8
 DATABASE = Path("motor-control/runs.sqlite3")
+
+
+def upgrade(run):
+    """Rename settings recorded before motor_fields.py. The snap period of a
+    gravity sweep (mode 1) was logged as period."""
+    settings = run.get("settings")
+    if isinstance(settings, dict):
+        mode = "gravity" if settings.get("mode") == 1 else None
+        run["settings"] = renamed(settings, mode)
+    return run
 
 
 class RunLog:
@@ -229,7 +240,7 @@ class RunLog:
                        FROM runs JOIN probes USING(id) ORDER BY runs.rowid DESC"""
             result = []
             for raw, n in db.execute(query):
-                run = json.loads(raw)
+                run = upgrade(json.loads(raw))
                 if run["version"] != RUST_LOG_VERSION or run["settings"]["mode"] in (
                     4,
                     7,
@@ -266,7 +277,7 @@ class RunLog:
                 else:
                     records = db.execute(query + " WHERE id=?", (key,))
                 for (raw,) in records:
-                    run = json.loads(raw)
+                    run = upgrade(json.loads(raw))
                     if run["version"] != RUST_LOG_VERSION:
                         continue
                     # RUST1 recordings made before configurable polling.

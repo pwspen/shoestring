@@ -63,14 +63,16 @@ class FitTest(unittest.TestCase):
         self.assertAlmostEqual(result["Lq effective · µH"], 225, delta=20)
         self.assertNotEqual(result["Iq −3 dB bracket · Hz"], "Unresolved")
         trial = electrical(
-            probe(result["Trial P · 250 Hz"], result["Trial I · 250 Hz"])
+            probe(
+                result["Trial current_p · 250 Hz"], result["Trial current_i · 250 Hz"]
+            )
         )
         self.assertLess(trial["Overshoot · %"], result["Overshoot · %"])
 
     def test_configured_trial_and_motion_analysis(self):
         schema = motor_schema.load()
         schema["identification"]["electrical"]["trial_hz"] = 200
-        self.assertIn("Trial P · 200 Hz", electrical(probe(), schema))
+        self.assertIn("Trial current_p · 200 Hz", electrical(probe(), schema))
         runs = [motion(1), motion(-1)]
         runs[0].update(poll_hz=25, gap_ticks=1200, samples=runs[0]["samples"][::2])
         self.assertIn("Installed inertia · kg m²", mechanical(runs, schema))

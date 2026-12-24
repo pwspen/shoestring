@@ -78,14 +78,14 @@ class LearningTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             motor.balance(self.schema, dict(self.settings, mode=7), mark, idle)
         with self.assertRaises(ValueError):
-            motor.balance(self.schema, dict(self.settings, ma=250), mark, idle)
+            motor.balance(self.schema, dict(self.settings, peak=250), mark, idle)
 
     def test_downsampled_identification(self):
         raw = np.asarray(synthetic(), dtype=np.uint32).reshape(-1, 10)
         counts = (((raw.astype(np.int64) + 256) & 511) - 256).sum(axis=1)
         current = np.rint((raw.view(np.int32) >> 9).mean(axis=1)).astype(np.int64)
         words = (((current << 12) | (counts & 4095)) & 0xFFFFFFFF).tolist()
-        self.run["settings"].update(sample_hz=100, holdout_ms=800, min_span_deg=1)
+        self.run["settings"].update(sample_rate=100, holdout=800, min_span=1)
         result = pendulum_fit.identify(self.run | {"trace": words})
         self.assertIn("Improved", result["Assessment"])
         self.assertAlmostEqual(
@@ -135,7 +135,7 @@ class LearningTest(unittest.TestCase):
         counts = (((raw.astype(np.int64) + 256) & 511) - 256).sum(axis=1)
         current = np.rint((raw.view(np.int32) >> 9).mean(axis=1)).astype(np.int64)
         words = (((current << 12) | (counts & 4095)) & 0xFFFFFFFF).tolist()
-        self.run["settings"].update(sample_hz=100, holdout_ms=800, min_span_deg=1)
+        self.run["settings"].update(sample_rate=100, holdout=800, min_span=1)
         limited = self.run | {
             "trace": words,
             "samples": [{"warnings": 64, "constraints": 0}],

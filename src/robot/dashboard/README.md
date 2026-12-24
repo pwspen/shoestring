@@ -6,8 +6,12 @@ and rerun's web viewer. It relays dashboard controls to the run's API,
 which the supervisor serves.
 
 - May import from `control/` and `depth/`, never the other way round.
-- Read XDrive limits through `robot.firmware_limits`. Never restate a firmware
-  number in Python or JS. `robot.limits_audit` and its test enforce this.
+- Read XDrive limits through `robot.firmware_limits` and command fields
+  through `robot.protocol`. Never restate a firmware number in Python or JS.
+  `robot.limits_audit` and its test enforce this.
+- Declare motor settings and modes once in `motor_fields.py`. One name per
+  setting, used by the TOML files, the page, the wire and every error.
+  `motor-form.js` builds the form from the schema.
 - The JS file is served straight from this folder and re-read on each request, so
   it has no build step.
 

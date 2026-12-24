@@ -16,7 +16,9 @@ class ShadowTest(unittest.TestCase):
         self.schema = motor_schema.load()
 
     def recorded(self, **limits):
-        settings = dict(CONFIG, mrpm=60000, ma=900, sustain=600, mv=5000, accel=60000)
+        settings = dict(
+            CONFIG, speed=60000, peak=900, sustained=600, q_voltage=5000, ramp=60000
+        )
         settings.update(limits)
         model = motor_model.RodModel(self.schema, 50, 600, IDLE.tick, settings)
         rng = np.random.default_rng(11)
@@ -89,10 +91,10 @@ class ShadowTest(unittest.TestCase):
 
     def test_infeasible_candidates_do_not_suppress_fit(self):
         for settings, message in (
-            ({"mv": 100}, "voltage"),
-            ({"sustain": 1}, "current"),
-            ({"mrpm": 100}, "speed"),
-            ({"ms": 500}, "timer"),
+            ({"q_voltage": 100}, "voltage"),
+            ({"sustained": 1}, "current"),
+            ({"speed": 100}, "speed"),
+            ({"duration": 500}, "timer"),
         ):
             result = self.recorded(**settings)
             self.assertIn("covariance", result)

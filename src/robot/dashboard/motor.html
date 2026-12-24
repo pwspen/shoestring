@@ -45,6 +45,7 @@ aside h3{font-size:14px;line-height:1.3;letter-spacing:-.015em;font-weight:700}
 .modes button{background:transparent;height:var(--height);border:none;flex:1;padding:0 5px;color:#476278;font-size:13px}
 .modes button[aria-pressed=true]{background:white;color:var(--green);box-shadow:0 1px 4px #132f4920}
 .tuning .group-settings{padding-top:var(--gap);margin-top:var(--gap);border-top:1px solid var(--edge)}
+.key{display:block;font:500 10px ui-monospace,SFMono-Regular,monospace;color:var(--muted);letter-spacing:0}
 
 .control~.control{margin-top:calc(.65 * var(--gap))}
 .tuning input[type=number]{font-size:14px;height:var(--height);padding:0 4px;text-align:right;width:100%;border-radius:7px}
@@ -233,7 +234,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 </details>
 <div class="numbers" id="live">
 <div><span>Output · °</span><strong id="pos">—</strong></div>
-<div><span>Speed · rpm</span><strong id="speed">—</strong></div>
+<div><span>Speed · rpm</span><strong id="live-speed">—</strong></div>
 <div><span>q current · mA</span><strong id="amps">—</strong></div>
 </div>
 <div id="playground" hidden>
@@ -309,24 +310,24 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 </details>
 <details id="guide"><summary>How limits work</summary>
 <small>Motor current can exceed supply current. Continuous operation depends on load and cooling. The controller does not measure winding temperature.</small>
-<small><a href="#sustain">Sustained</a> sets the thermal baseline. It cannot exceed <a href="#ma">Peak current</a>.</small>
+<small><a href="#sustained">Sustained</a> sets the thermal baseline. It cannot exceed <a href="#peak">Peak current</a>.</small>
 <small>The velocity ramp advances even during a stall. The controller uses <a href="#slew">Normal q slew</a> and can reduce current faster at <a href="#release-rate">Stop / overspeed slew</a>.</small>
 </details>
 <details><summary><span>Stops</span>Current and voltage</summary>
 <dl>
 <div><dt>BUS</dt><dd>Outside <a href="#bus-count">Bus ADC</a> or <a href="#start-bus">Start bus</a>.</dd></div>
-<div><dt>PHASE · AXIS · VECTOR</dt><dd>Phase or filtered axis reached <a href="#ma">Peak current</a> plus <a href="#phase-margin">Phase margin</a> or <a href="#axis-margin">Axis margin</a> respectively. The <a href="#rating">vector ceiling</a> caps both and applies to current magnitude.</dd></div>
+<div><dt>PHASE · AXIS · VECTOR</dt><dd>Phase or filtered axis reached <a href="#peak">Peak current</a> plus <a href="#phase-margin">Phase margin</a> or <a href="#axis-margin">Axis margin</a> respectively. The <a href="#rating">vector ceiling</a> caps both and applies to current magnitude.</dd></div>
 <div><dt>VOLTAGE · PWM</dt><dd>Voltage command, duty cycle or timer setup failed validation.</dd></div>
-<div><dt>I2T</dt><dd>Excess measured d² + q² above <a href="#sustain">Sustained</a> squared reached the <a href="#exposure">Excess I²t budget</a>. This estimate survives runs, recovers only at idle and resets at power loss. Inspect and let the motor cool before resetting.</dd></div>
+<div><dt>I2T</dt><dd>Excess measured d² + q² above <a href="#sustained">Sustained</a> squared reached the <a href="#exposure">Excess I²t budget</a>. This estimate survives runs, recovers only at idle and resets at power loss. Inspect and let the motor cool before resetting.</dd></div>
 <div><dt>Q_RESPONSE</dt><dd>With demand at or above the <a href="#response-floor">q demand floor</a> in one direction, mean current in that direction fell below <a href="#response-ratio">Minimum q response</a>. Evaluated in consecutive <a href="#tracking">tracking windows</a>.</dd></div>
 <div><dt>Q_EXCESS</dt><dd>Current beyond the request or in the opposite direction exceeded <a href="#excess">q excess</a> for a full <a href="#tracking">tracking window</a>. At zero demand either direction counts.</dd></div>
 <div><dt>TRACK_D</dt><dd>Absolute filtered d exceeded <a href="#d-stop">d stop</a> for a full <a href="#tracking">tracking window</a>.</dd></div>
-<div><dt>Q_REQUEST</dt><dd>A control loop requested more than <a href="#ma">Peak current</a>.</dd></div>
+<div><dt>Q_REQUEST</dt><dd>A control loop requested more than <a href="#peak">Peak current</a>.</dd></div>
 <div><dt>DECAY</dt><dd>At the <a href="#deadline">gate-off deadline</a>, the final <a href="#settle">settling window</a> included nonzero demand or RMS current magnitude reached <a href="#residual">Residual current</a>. The deadline includes the stop ramp.</dd></div>
 </dl></details>
 <details><summary><span>Stops</span>Motion and encoder</summary>
 <dl>
-<div><dt>SPEED</dt><dd>Reached <a href="#raw-speed">Raw motion trip</a>, exceeded the <a href="#filtered-speed">filtered speed ceiling</a> or exceeded the torque-mode <a href="#mrpm">Speed limit</a>.</dd></div>
+<div><dt>SPEED</dt><dd>Reached <a href="#raw-speed">Raw motion trip</a>, exceeded the <a href="#filtered-speed">filtered speed ceiling</a> or exceeded the torque-mode <a href="#speed">Speed limit</a>.</dd></div>
 <div><dt>CAPTURE</dt><dd>Lower measurement or estimated link tilt reached the capture limit. Support both links before reset.</dd></div>
 <div><dt>ESTIMATE</dt><dd>Invalid pendulum state or covariance. Inspect the model and feedback before reset.</dd></div>
 <div><dt>POSITION_TRAVEL</dt><dd>Displacement reached <a href="#travel">Travel stop</a> from the start in position or oscillation mode, or from the last target change during snaps. Oscillation also trips on a start outside the mark tolerance.</dd></div>
@@ -339,8 +340,8 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <dl>
 <div data-bit="3"><dt>Movement during setup</dt><dd>Start or check refused if the shaft is not ready. Movement above <a href="#still">Setup movement</a> during the check warns, and during offset calibration cancels the start.</dd></div>
 <div data-bit="6"><dt>Voltage saturated</dt><dd>A current controller reached its effective voltage limit at least once in this run. Inspect voltage and current tracking together.</dd></div>
-<div data-bit="7"><dt>TRACK_Q</dt><dd>Absolute q error exceeded <a href="#qe">q error</a> for a full <a href="#tracking">tracking window</a>, independently of d.</dd></div>
-<div data-bit="8"><dt>d outside tolerance</dt><dd>Absolute d exceeded <a href="#de">d current</a> for a full <a href="#tracking">tracking window</a>. Both warnings stay active during Stop.</dd></div>
+<div data-bit="7"><dt>TRACK_Q</dt><dd>Absolute q error exceeded <a href="#q_warning">q error</a> for a full <a href="#tracking">tracking window</a>, independently of d.</dd></div>
+<div data-bit="8"><dt>d outside tolerance</dt><dd>Absolute d exceeded <a href="#d_warning">d current</a> for a full <a href="#tracking">tracking window</a>. Both warnings stay active during Stop.</dd></div>
 <div data-bit="9"><dt>Late settling</dt><dd>At the <a href="#deadline">gate-off deadline</a>, the final <a href="#settle">settling window</a> passed DECAY but |d| + |q| reached <a href="#residual">Residual current</a>. Gates disabled.</dd></div>
 </dl></details>
 <details id="preflight"><summary><span>Start checks</span>Before motion</summary>
@@ -348,7 +349,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div><dt>Rust bench</dt><dd>Keep J4 pin 5 disconnected. Check exercises PWM with the driver disabled. Hold to run enables the driver and starts calibration. Verify the phase wiring and cutoff before running.</dd></div>
 <div><dt>Bench setup</dt><dd>Verify every phase below the <a href="#phase-check">phase preflight ceiling</a>. The controller checks <a href="#start-bus">Start bus</a>.</dd></div>
 <div><dt>Readiness</dt><dd>Valid encoder within <a href="#still">Setup movement</a> for the full <a href="#ready-time">stationary time</a>. Offset calibration needs a usable final sample.</dd></div>
-<div><dt>Command range</dt><dd>Torque within <a href="#ma">Peak current</a>, velocity within <a href="#mrpm">Speed limit</a>, position strictly inside <a href="#travel">Travel stop</a>. Leave room for overshoot.</dd></div>
+<div><dt>Command range</dt><dd>Torque within <a href="#peak">Peak current</a>, velocity within <a href="#speed">Speed limit</a>, position strictly inside <a href="#travel">Travel stop</a>. Leave room for overshoot.</dd></div>
 <div><dt>Gate-off check</dt><dd>{{fw.test_samples}} with synthetic position and current feedback and the driver disabled. A passing check is required to run.</dd></div>
 </dl></details>
 <details><summary><span>Stops</span>Driver and calibration</summary>
@@ -383,20 +384,13 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div class="tuning">
 <div class="row command-heading"><h2 id="command-title">Motion command</h2><small id="firmware">PWM 20 kHz · PI 10 kHz · Motion 1 kHz</small></div>
 <fieldset id="spring" hidden>
-<div class="control"><label for="angle">{{angle}}</label>
-<div class="rail signed"><input type="range" id="angle"></div><output for="angle" id="angle-now">0</output></div>
-<div class="control"><label for="feed">{{feed}}</label>
-<div class="rail signed"><input type="range" id="feed"></div><output for="feed" id="feed-now">0</output></div>
-
-<div class="control"><label for="stiffness">{{stiffness}}</label><input id="stiffness" type="number" {{stiffness-bounds}} required></div>
-<div class="control"><label for="damping">{{damping}}</label><input id="damping" type="number" {{damping-bounds}} required></div>
-<div class="control"><label for="velocity">{{velocity}}</label><input id="velocity" type="number" {{velocity-bounds}} required></div>
+<div id="fields-spring"></div>
 <small>Hold Space and drag to stream. Angles are relative to start. Speed sets the damper reference. Zero K and B for pure current. Release to stop.</small>
 </fieldset>
 <fieldset id="config">
 <div class="setpoints">
 <script type="application/json" id="motor-schema">{{schema}}</script>
-{{buttons}}
+<div id="mode-buttons"></div>
 <label id="lab-mode" hidden>Physical playground
 <select id="lab-select"><option value="">Off · ordinary drive</option></select>
 <small id="lab-limits"></small></label>
@@ -426,8 +420,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div id="teach" hidden>
 <label for="profile">Motion profile</label>
 <select id="profile"><option value="sine">Sine</option><option value="constant">Constant acceleration</option></select>
-<div class="control"><label for="cycle">{{cycle}}</label><input id="cycle" type="number" {{cycle-bounds}} required></div>
-<div class="control"><label for="alternate">{{alternate}}</label><input id="alternate" type="number" {{alternate-bounds}} required></div>
+<div id="fields-teach"></div>
 <small>Use 0 for one period. A second period alternates each round trip to help separate inertia from gravity.</small>
 <small>After Check, confirm gates off. Move by hand and pause at each end. Leave clearance for overshoot and coasting.</small>
 <button id="mark-a">Set A</button><button id="mark-b">Set B</button>
@@ -441,50 +434,25 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div class="rail signed"><input type="range" id="slider" aria-label="Signed target"></div>
 <input type="number" id="target" required>
 </div>
-<div class="control" id="speed-limit"><label for="mrpm">{{mrpm}}</label>
-<div class="rail"><input type="range" id="mrpm-slider" aria-label="Speed limit in rpm"></div>
-<input id="mrpm" type="number" {{mrpm-bounds}} required></div>
+<div id="fields-motion"></div>
 <small id="speed-note"></small>
-<div class="control" id="ramp-limit"><label for="accel">{{accel}}</label>
-<div class="rail"><input type="range" id="accel-slider" aria-label="Ramp in rpm per second"></div>
-<input id="accel" type="number" {{accel-bounds}} required></div>
-<div class="control" id="up-limit" hidden><label for="up-speed">{{up-speed}}</label><input id="up-speed" type="number" {{up-speed-bounds}} required></div>
-<div class="control"><label for="period">{{period}}</label><input id="period" type="number" {{period-bounds}} required></div>
-<div class="control" id="travel-limit" hidden><label for="travel">{{travel}}</label>
-<div class="rail"><input type="range" id="travel-slider" aria-label="Travel stop in degrees"></div>
-<input id="travel" type="number" {{travel-bounds}} required></div>
-<div id="drive-time" class="control"><label for="ms">{{ms}}</label><input id="ms" type="number" {{ms-bounds}} placeholder="Off"></div>
 <small id="time-note">Blank means hold only. Expiry requests Stop. Release to stop sooner.</small>
 <small id="sweep-time" hidden>Sweep stops at {{sweep_cap}} total turns or {{sweep_timeout}}. Use fixed-cadence Rust firmware. Each period includes travel. Missing a target by more than {{snap_tolerance}}° stops the sequence. Travel stop applies per move. Allow up to 180° plus overshoot for the first move. Drive time covers both stages. Blank repeats while held. Reverse sweep RPM to reverse the steps.</small>
 </div>
 <div id="limits" class="group-settings">
 <h3>Drive limits</h3>
-<div class="control" id="current"><label for="ma">{{ma}}</label>
-<div class="rail"><input type="range" id="ma-pct" aria-label="Peak current in percent" min="0" max="100" step="any"></div>
-<input id="ma" type="number" {{ma-bounds}} required></div>
-<div class="control"><label for="sustain">{{sustain}}</label><input id="sustain" required type="number" {{sustain-bounds}}></div>
+<div id="fields-limits"></div>
 <small id="peak-baseline" role="status" hidden>At this baseline, steady peak current adds no excess I²t.</small>
-<div class="control"><label for="mv" id="q-label">{{mv}}</label>
-<div class="rail"><input type="range" id="mv-pct" aria-label="q voltage limit in percent" min="0" max="100" step="any" disabled></div>
-<input id="mv" type="number" {{mv-bounds}} required></div>
-<div class="control"><label for="md">{{md}}</label>
-<div class="rail"><input type="range" id="md-pct" aria-label="d voltage limit in percent" min="0" max="100" step="any" disabled></div>
-<input id="md" type="number" {{md-bounds}} required></div>
 <small id="budget"></small><small id="scaled" hidden></small>
 <small>Voltage sliders follow the bus until Run. Type volts to hold a fixed setting.</small>
 </div>
 <div class="group-settings" id="warn-settings">
 <h3>Warnings only</h3>
-<div class="control"><label for="qe">{{qe}}</label><input id="qe" type="number" {{qe-bounds}} required></div>
-<div class="control"><label for="de">{{de}}</label><input id="de" type="number" {{de-bounds}} required></div>
+<div id="fields-warnings"></div>
 </div>
 <div id="gains" class="group-settings">
 <h3 id="gain-title">Mechanical LADRC · current PI</h3>
-<div class="control"><label for="cp">{{cp}}</label><input id="cp" type="number" {{cp-bounds}} required></div>
-<div class="control"><label for="ci">{{ci}}</label><input id="ci" type="number" {{ci-bounds}} required></div>
-<div class="control"><label for="observer">{{observer}}</label><input id="observer" type="number" {{observer-bounds}} readonly></div>
-<div class="control"><label for="response">{{response}}</label><input id="response" type="number" {{response-bounds}} required></div>
-<div class="control"><label for="b0">{{b0}}</label><input id="b0" type="number" {{b0-bounds}} placeholder="Estimate" autocomplete="off"></div>
+<div id="fields-gains"></div>
 <small id="ladrc-help">Accel. per amp is saved for this setup. Recheck it whenever the load changes.</small>
 <small>High gains can cause oscillation. Check uses fixed gains with the driver off.</small>
 </div>

@@ -320,7 +320,7 @@ export function motorChart(chart, floors, review, channels) {
 					? `Excess I²t · ${(sample.exposure_permille / 10).toFixed(1)}%`
 					: "—";
 			}
-			const input = el("idle-ma");
+			const input = el("idle_current");
 			const idle =
 				input.validity.valid && input.value !== "" ? input.valueAsNumber : null;
 			const power = dcInput(sample, idle);
@@ -435,7 +435,7 @@ export function motorChart(chart, floors, review, channels) {
 			labelAverage();
 			schedule();
 		};
-		el("idle-ma").oninput = inspect;
+		el("idle_current").oninput = inspect;
 	}
 	windowSize.onchange = () => {
 		seconds = +windowSize.value;

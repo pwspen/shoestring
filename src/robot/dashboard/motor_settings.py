@@ -7,6 +7,7 @@ from copy import deepcopy
 from pathlib import Path
 
 from robot.dashboard import motor_schema
+from robot.dashboard.motor_fields import ORDINARY, renamed
 from robot.xdrive import require
 
 CONFIG = Path("motor-control/config.json")
@@ -23,20 +24,32 @@ def migrate(data, schema):
         and len(data["goals"]) == 3,
         "Invalid old mode settings",
     )
-    result["mode"] = motor_schema.MODES[data["mode"]]
-    for key in result["shared"]:
-        if key in data and key != "b0":
-            result["shared"][key] = data[key]
-    for name, goal in zip(motor_schema.MODES[:3], data["goals"], strict=True):
+    result["mode"] = ORDINARY[data["mode"]]
+    for key, value in renamed(data).items():
+        if key in result["shared"] and key != "b0":
+            result["shared"][key] = value
+    for name, goal in zip(ORDINARY[:3], data["goals"], strict=True):
         modes[name][schema["modes"][name]["target"]] = goal
     for name in ("torque", "position", "impedance"):
-        modes[name]["mrpm"] = data["mrpm"]
-    modes["velocity"]["mrpm"] = data.get("velocity_mrpm", modes["velocity"]["mrpm"])
-    modes["velocity"]["accel"] = data["accel"]
+        modes[name]["speed"] = data["mrpm"]
+    modes["velocity"]["speed"] = data.get("velocity_mrpm", modes["velocity"]["speed"])
+    modes["velocity"]["ramp"] = data["accel"]
     for name in ("position", "impedance", "gravity"):
         modes[name]["travel"] = data["travel"]
-    modes["gravity"]["up-speed"] = data["mrpm"]
+    modes["gravity"]["snap_speed"] = data["mrpm"]
     return result
+
+
+def upgrade(data):
+    """Rename settings saved before motor_fields.py declared one name each."""
+    if isinstance(data.get("shared"), dict):
+        data["shared"] = renamed(data["shared"])
+    if isinstance(data.get("modes"), dict):
+        data["modes"] = {
+            name: renamed(values, name) if isinstance(values, dict) else values
+            for name, values in data["modes"].items()
+        }
+    return data
 
 
 def load():
@@ -52,15 +65,15 @@ def load():
         except KeyError as exc:
             raise ValueError("Incomplete old settings") from exc
     if isinstance(data, dict) and isinstance(data.get("modes"), dict):
-        data["modes"].setdefault("oscillate", schema["defaults"]["modes"]["oscillate"])
-        data["modes"].setdefault("learn", schema["defaults"]["modes"]["learn"])
-        data["modes"].setdefault("balance", schema["defaults"]["modes"]["balance"])
+        data = upgrade(data)
+        for name in ("oscillate", "learn", "balance"):
+            data["modes"].setdefault(name, schema["defaults"]["modes"][name])
         gravity = data["modes"].get("gravity")
         if isinstance(gravity, dict):
             # Old dwell excluded travel time and cannot be used as a period.
             gravity.pop("dwell", None)
             gravity.setdefault(
-                "period", schema["defaults"]["modes"]["gravity"]["period"]
+                "snap_period", schema["defaults"]["modes"]["gravity"]["snap_period"]
             )
     review = []
     motor_schema.validate_preferences(data, schema, review)

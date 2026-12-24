@@ -145,7 +145,7 @@ class GravityTest(unittest.TestCase):
         self.assertNotIn("move", result)
 
     def test_validate_both_legs_before_rotation(self):
-        for speed, response in [(0, 500), (60001, 500), (None, 500)]:
+        for speed, response in [(0, 500), (None, 500)]:
             with self.assertRaises(ValueError):
                 gravity.Sweep(1, dict(SWEEP, response=response), speed)
 
@@ -181,10 +181,12 @@ class GravityTest(unittest.TestCase):
             "start",
             settings=dict(SWEEP, **limits),
             gravity="sweep",
-            up_mrpm=50000,
-            period=1000,
+            snap_speed=50000,
+            snap_period=1000,
         )
-        self.assertEqual(m.config["ms"], min(limits.get("ms", 120000), 120000))
+        self.assertEqual(
+            m.config["duration"], min(limits.get("duration", 120000), 120000)
+        )
         for s in turns(amplitude=amplitude):
             m.echo = s.tick
             self.report(m, s)
@@ -226,12 +228,12 @@ class GravityTest(unittest.TestCase):
         move = m.sweep.status(s)["move"]
         self.assertAlmostEqual(move, 23000, delta=2000)
         self.command(m, "start", gravity="up", reference=START.tick)
-        config = dict(SWEEP, mode=5, goal=move, mrpm=50000)
+        config = dict(SWEEP, mode=5, goal=move, speed=50000)
         m.port.write.assert_called_with(
             f"RUN RUST1 {s.tick} {motor.wire_settings(config, indexed=True)}\n".encode()
         )
         m.log.start.assert_called_with(
-            s, config | {"period": 1000, "tracking_mdeg": 2000}, m.schema
+            s, config | {"snap_period": 1000, "tracking_mdeg": 2000}, m.schema
         )
         self.assertIsNone(m.sweep)
         self.command(m, "stop")
@@ -260,10 +262,10 @@ class GravityTest(unittest.TestCase):
             sweep.upright(idle)
 
     def test_timer_budget_shared(self):
-        m = self.sweep(ms=30000)
+        m = self.sweep(duration=30000)
         s = self.pause(m)
         self.command(m, "start", gravity="up", reference=START.tick)
-        self.assertEqual(m.config["ms"], 30000 - (s.tick - START.tick) // 20)
+        self.assertEqual(m.config["duration"], 30000 - (s.tick - START.tick) // 20)
 
     def test_release_timeout_wrong_run_or_early_start_cannot_restart(self):
         for case in ("release", "timeout", "early", "wrong"):
@@ -295,7 +297,7 @@ class GravityTest(unittest.TestCase):
         for limits, reason in [
             ({"amplitude": 2}, "Weak"),
             ({"travel": 100000}, "travel"),
-            ({"ms": 19000}, "expired"),
+            ({"duration": 19000}, "expired"),
             ({}, "settle"),
         ]:
             with self.subTest(reason=reason):
@@ -310,14 +312,24 @@ class GravityTest(unittest.TestCase):
     def test_no_direct_indexed_start_or_sweep_without_clearance(self):
         for fields in (
             {"settings": dict(SWEEP, mode=5)},
-            {"settings": SWEEP, "gravity": "sweep", "up_mrpm": 15000, "period": 1000},
+            {
+                "settings": SWEEP,
+                "gravity": "sweep",
+                "snap_speed": 15000,
+                "snap_period": 1000,
+            },
             {
                 "settings": dict(SWEEP, travel=92000),
                 "gravity": "sweep",
-                "up_mrpm": 50000,
-                "period": 1000,
+                "snap_speed": 50000,
+                "snap_period": 1000,
             },
-            {"settings": SWEEP, "gravity": "sweep", "up_mrpm": 50000, "period": 0},
+            {
+                "settings": SWEEP,
+                "gravity": "sweep",
+                "snap_speed": 50000,
+                "snap_period": 0,
+            },
         ):
             m = motor.Motor()
             m._configure()

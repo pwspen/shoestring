@@ -233,6 +233,7 @@ class Page:
                     "/observer.js",
                     "/motor-learning.js",
                     "/motor-settings.js",
+                    "/motor-form.js",
                     "/motor-chart.js",
                     "/motor-history.js",
                 ):

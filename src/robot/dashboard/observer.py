@@ -22,7 +22,7 @@ class Tuning:
         self.model = schema["observers"]
         self.search = s = schema["observer_search"]
         self.hz = np.arange(s["eso_min_hz"], s["eso_max_hz"] + 1)
-        self.baseline = schema["fields"]["observer"]["default"]
+        self.baseline = schema["defaults"]["shared"]["observer"]
         self.walks = np.geomspace(
             s["walk_min_ma"], s["walk_max_ma"], s["walk_candidates"]
         )

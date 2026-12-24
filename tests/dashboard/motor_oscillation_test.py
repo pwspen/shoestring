@@ -8,13 +8,13 @@ from robot.dashboard import motor, motor_model, motor_schema
 from tests.dashboard.motor_model_test import IDLE
 from tests.dashboard.rust_motor_test import RUN
 
-SETTINGS = RUN | {"mode": 6, "goal": 0, "travel": 130000, "b0": 20000, "accel": 60000}
+SETTINGS = RUN | {"mode": 6, "goal": 0, "travel": 130000, "b0": 20000, "ramp": 60000}
 MARKS = {
     "a": 0,
     "b": 32768,
     "run": IDLE.run,
-    "cycle": 3000,
-    "alternate": 5000,
+    "period": 3000,
+    "second_period": 5000,
     "profile": "sine",
 }
 
@@ -73,8 +73,8 @@ class OscillationTest(unittest.TestCase):
             {"a": None},
             {"b": 0},
             {"run": -1},
-            {"cycle": 500},
-            {"alternate": 600},
+            {"period": 500},
+            {"second_period": 600},
             {"profile": "other"},
         ]:
             with self.assertRaises(ValueError):
@@ -84,8 +84,8 @@ class OscillationTest(unittest.TestCase):
                 motor.oscillation(self.schema, SETTINGS, MARKS, replace(IDLE, **change))
         for change in [
             {"travel": 90000},
-            {"mrpm": 1000},
-            {"accel": 1000},
+            {"speed": 1000},
+            {"ramp": 1000},
             {"b0": 100},
         ]:
             with self.assertRaises(ValueError):
@@ -96,8 +96,8 @@ class OscillationTest(unittest.TestCase):
     def test_learning_and_replay(self):
         settings = SETTINGS | {
             "b0": 5000,
-            "cycle": 3000,
-            "alternate": 5000,
+            "period": 3000,
+            "second_period": 5000,
             "profile": "sine",
         }
         model = motor_model.RodModel(self.schema, 50, 600, IDLE.tick, settings)
@@ -123,7 +123,7 @@ class OscillationTest(unittest.TestCase):
         self.assertEqual(motor_model.replay(run, self.schema)["ekf"], ekf)
 
     def test_single_frequency_and_limited_samples(self):
-        settings = SETTINGS | {"cycle": 3000, "alternate": 0, "profile": "sine"}
+        settings = SETTINGS | {"period": 3000, "second_period": 0, "profile": "sine"}
         model = motor_model.RodModel(self.schema, 50, 600, IDLE.tick, settings)
         for s in cycles([3] * 4):
             model.update(replace(s, constraints=1))

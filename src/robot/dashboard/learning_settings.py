@@ -9,42 +9,18 @@ import tomllib
 from pathlib import Path
 
 from robot import firmware_limits, protocol
+from robot.dashboard.motor_fields import LEARN, describe, renamed
 from robot.dashboard.motor_policy import integer, section
 from robot.xdrive import require
 
 CONFIG = Path("motor-control/learning.toml")
 _LOCK = threading.Lock()
-# Label and USB resolution. Each value only needs to be positive, apart from
-# the hardware ceilings in CEILINGS and the fit's own settings in motor.toml.
-FIELDS = {
-    "duration_ms": ("Duration · ms", 1),
-    "sample_hz": ("Recording · Hz", 1),
-    "start_hz": ("Start · Hz", 0.001),
-    "end_hz": ("End · Hz", 0.001),
-    "fade_ms": ("Fade each end · ms", 1),
-    "amplitude_a": ("Excitation · A", 0.001),
-    "centering_a_rad": ("Centering · A/rad", 0.001),
-    "damping_a_rad_s": ("Damping · A·s/rad", 0.001),
-    "peak_ma": ("Peak · mA", 1),
-    "sustained_ma": ("Sustained · mA", 1),
-    "speed_rpm": ("Speed trip · rpm", 0.001),
-    "travel_deg": ("Travel trip · °", 0.001),
-    "upper_stop_deg": ("Upper link stop · °", 0.001),
-    "axis_v": ("Each axis · V", 0.001),
-    "min_span_deg": ("Fit span · °", 0.01),
-    "holdout_ms": ("Validation · ms", 1),
-}
-ZERO_OK = {"amplitude_a", "centering_a_rad", "damping_a_rad_s"}
-# limits.toml key and its divisor to the setting's display units.
-CEILINGS = {
-    "peak_ma": ("protection.max_current_ma", 1),
-    "sustained_ma": ("protection.max_current_ma", 1),
-    "axis_v": ("protection.max_axis_mv", 1000),
-}
 
 
 def host(motor, pendulum):
-    """Dashboard-side Learn links settings: motor.toml [learning] plus defaults."""
+    """Dashboard-side Learn links settings: motor.toml [learning] plus defaults.
+
+    pendulum.toml keeps its design-study names. They are renamed here."""
     section(
         {"learning": motor},
         "learning",
@@ -58,26 +34,19 @@ def host(motor, pendulum):
         "",
         "inertia_ratio drag_nm hinge_damping_nm_s bias_nm",
     )
-    return motor | {"defaults": motor["defaults"] | pendulum}
+    defaults = renamed(pendulum) | motor["defaults"]
+    unknown = defaults.keys() - set(LEARN)
+    require(not unknown, f"Unknown Learn links defaults {sorted(unknown)}")
+    return motor | {"defaults": {key: defaults[key] for key in LEARN}}
 
 
 def fields(settings):
-    """Label, lowest, highest (None for none) and step, plus the capping key."""
+    """Each Learn links field as the page uses it, with its derived range."""
+    out = {name: describe(name) for name in LEARN}
     rates = firmware_limits.learn_rates()
-    out = {}
-    for key, (label, step) in FIELDS.items():
-        low, high, path = (0 if key in ZERO_OK else step), None, None
-        if key in CEILINGS:
-            path, scale = CEILINGS[key]
-            high = firmware_limits.key(path)
-            high = high / scale if scale != 1 else high
-        elif key == "sample_hz":
-            low, high = min(rates), max(rates)
-        elif key == "min_span_deg":
-            low = settings["min_span_floor_deg"]
-        elif key == "holdout_ms":
-            low = settings["min_holdout_ms"]
-        out[key] = (label, low, high, step, path)
+    out["sample_rate"] |= {"min": min(rates), "max": max(rates), "choices": rates}
+    out["min_span"]["min"] = settings["min_span_floor_deg"]
+    out["holdout"]["min"] = settings["min_holdout_ms"]
     return out
 
 
@@ -88,58 +57,54 @@ def validate(values, settings):
         "Expected a complete Learn links profile.",
     )
     out = {}
-    for key, (label, low, high, step, path) in spec.items():
+    for key, field in spec.items():
         v = values[key]
-        require(type(v) in (int, float), f"Enter a number for {label}.")
-        require(v >= low, f"{label} = {v:g} must be at least {low:g}.")
-        if high is not None:
+        require(type(v) in (int, float), f"Enter a number for {key}.")
+        require(v >= field["min"], f"{key} = {v:g} must be at least {field['min']:g}.")
+        if field["max"] is not None:
             require(
-                v <= high,
-                f"{label} = {v:g} exceeds the hardware limit {path} = {high:g} "
-                f"in {firmware_limits.NAME}.",
+                v <= field["max"],
+                f"{key} = {v:g} exceeds the hardware limit {field['ceiling']} = "
+                f"{field['max']:g} in {firmware_limits.NAME}.",
             )
+        step = field["step"]
         if step >= 1:
-            require(int(v) == v, f"Enter a whole number for {label}.")
+            require(int(v) == v, f"Enter a whole number for {key}.")
             out[key] = int(v)
         else:
-            scale = round(1 / step)
-            out[key] = integer(v, scale) / scale
+            per = round(1 / step)
+            out[key] = integer(v, per) / per
     lim = firmware_limits.load()
-    ms = out["duration_ms"]
+    ms = out["duration"]
     require(
-        firmware_limits.learn_rate(out["sample_hz"]),
-        f"Choose a recording rate from {firmware_limits.learn_rates()} Hz.",
+        firmware_limits.learn_rate(out["sample_rate"]),
+        f"Choose a sample_rate from {firmware_limits.learn_rates()} Hz.",
     )
     require(
-        ms * out["sample_hz"] <= lim["trace"]["samples"] * 1000,
-        "Choose a lower recording rate or shorter duration "
+        ms * out["sample_rate"] <= lim["trace"]["samples"] * 1000,
+        "Choose a lower sample_rate or shorter duration "
         f"({lim['trace']['samples']} trace samples).",
     )
     require(
-        out["holdout_ms"] <= ms - settings["min_fit_ms"],
+        out["holdout"] <= ms - settings["min_fit_ms"],
         f"Leave at least motor.toml learning.min_fit_ms = {settings['min_fit_ms']} ms for fitting.",
     )
-    require(
-        out["min_span_deg"] <= 2 * out["travel_deg"],
-        "Fit span exceeds the full travel range.",
-    )
-    require(
-        out["sustained_ma"] <= out["peak_ma"], "Sustained current must fit the peak."
-    )
+    require(out["min_span"] <= 2 * out["travel"], "min_span exceeds twice travel.")
+    require(out["sustained"] <= out["peak"], "sustained must fit the peak.")
     return out
 
 
 def profile(values, settings):
     v = validate(values, settings)
-    volts = integer(v["axis_v"], 1000)
+    volts = integer(v["axis_voltage"], protocol.scale("q_voltage"))
     fixed = {
-        "ms": v["duration_ms"],
-        "ma": v["peak_ma"],
-        "sustain": v["sustained_ma"],
-        "mrpm": integer(v["speed_rpm"], 1000),
-        "travel": integer(v["travel_deg"], 1000),
-        "mv": volts,
-        "md": volts,
+        "duration": v["duration"],
+        "peak": v["peak"],
+        "sustained": v["sustained"],
+        "speed": integer(v["speed"], protocol.scale("speed")),
+        "travel": integer(v["travel"], protocol.scale("travel")),
+        "q_voltage": volts,
+        "d_voltage": volts,
     }
     wire = {
         key: integer(v[key], protocol.scale(key)) for key in protocol.fields("learn")
@@ -158,9 +123,10 @@ def load(settings):
     except FileNotFoundError:
         return profile(settings["defaults"], settings)
     require(data.keys() == {"learning"}, "Check learning.toml sections.")
-    # Settings added since the file was saved take their defaults.
+    # Older names are renamed. Settings added since the file was saved take
+    # their defaults.
     values = settings["defaults"] | {
-        k: v for k, v in data["learning"].items() if k in FIELDS
+        k: v for k, v in renamed(data["learning"]).items() if k in LEARN
     }
     try:
         return profile(values, settings)

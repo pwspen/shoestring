@@ -99,12 +99,12 @@ class ObserverTest(unittest.TestCase):
             self.assertEqual(lab.Tuning().hz[-1], 28)
             self.assertEqual(len(lab.Tuning().walks), 4)
         for payload in (
-            {"kind": 2, "ma": 51, "id": 1},
-            {"kind": True, "ma": 1, "id": 1},
-            {"kind": 1, "ma": 1, "id": 0},
+            {"kind": 2, "strength": 51, "id": 1},
+            {"kind": True, "strength": 1, "id": 1},
+            {"kind": 1, "strength": 1, "id": 0},
         ):
             with self.assertRaises(ValueError):
-                motor_experiment.push(schema, {"sustain": 100}, payload)
+                motor_experiment.push(schema, {"sustained": 100}, payload)
         schema["observers"]["walk_ma"] = float("nan")
         with self.assertRaises(ValueError):
             motor_experiment.validate(schema)

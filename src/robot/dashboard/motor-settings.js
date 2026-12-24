@@ -95,7 +95,7 @@ export class Profiles {
 	}
 	get(key) {
 		const value = this.group(key)[key];
-		return value == null || (key === "ms" && value === 0)
+		return value == null || (key === "duration" && value === 0)
 			? ""
 			: value / this.schema.fields[key].scale;
 	}
@@ -103,12 +103,12 @@ export class Profiles {
 		const group = this.group(key);
 		group[key] =
 			display === ""
-				? key === "ms"
+				? key === "duration"
 					? 0
 					: null
 				: Math.round(display * this.schema.fields[key].scale);
 		// Never restore a torque request above a subsequently lowered peak.
-		if (key === "ma" && Math.abs(this.data.modes.torque.torque) > group.ma)
+		if (key === "peak" && Math.abs(this.data.modes.torque.torque) > group.peak)
 			this.data.modes.torque.torque = 0;
 	}
 	command() {
@@ -131,10 +131,10 @@ const DEG_PER_COUNT = 360 / 131072;
 export function cyclePreview(
 	plan,
 	sample,
-	{ travel, mrpm, accel, b0, ma },
+	{ travel, speed, ramp: rampLimit, b0, peak },
 	{ oscillate },
 ) {
-	const { a, b, cycle, alternate, profile } = plan;
+	const { a, b, period, second_period, profile } = plan;
 	if (sample?.teach == null)
 		return {
 			issue: sample?.checked
@@ -144,7 +144,7 @@ export function cyclePreview(
 	if (a == null || b == null) return { issue: "Set both endpoints." };
 	const arc = Math.round((Math.abs(a - b) * 360000) / 131072) / 1000;
 	if (!arc) return { issue: "Teach two different endpoints." };
-	const t = Math.min(cycle, alternate || cycle) / 1000;
+	const t = Math.min(period, second_period || period) / 1000;
 	if (!(t > 0)) return { issue: "Set both periods." };
 	const sine = profile === "sine";
 	const rpm = (arc * (sine ? Math.PI : 4)) / (6 * t);
@@ -160,12 +160,12 @@ export function cyclePreview(
 	const near = oscillate.start_counts;
 	if (Math.min(Math.abs(sample.teach - a), Math.abs(sample.teach - b)) > near)
 		issue = `Return to A or B within ${(near * DEG_PER_COUNT).toFixed(1)}°.`;
-	else if (arc >= travel) issue = "Span must be below Travel stop.";
-	else if (rpm >= mrpm || ramp >= accel)
-		issue = "Increase the period to stay below speed and ramp limits.";
+	else if (arc >= travel) issue = "Span must be below travel.";
+	else if (rpm >= speed || ramp >= rampLimit)
+		issue = "Increase period to stay below speed and ramp.";
 	const rampRad = (ramp * Math.PI) / 30;
 	if (issue) return { plan, preview, issue };
-	if (b0 && rampRad >= (ma / 1000) * b0)
-		issue = "Lengthen the period for the estimated peak current.";
+	if (b0 && rampRad >= (peak / 1000) * b0)
+		issue = "Lengthen period for the estimated peak current.";
 	return { plan, preview, issue };
 }

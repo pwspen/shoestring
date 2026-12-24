@@ -8,7 +8,7 @@ export function experiment(schema, changed) {
 		pad = el("lab-pad"),
 		strength = el("lab-ma");
 	const labels = [
-		`ESO ${schema.fields.observer.default} Hz`,
+		`ESO ${schema.defaults.shared.observer} Hz`,
 		`ESO ${tune.alternate_hz} Hz`,
 		"Steady KF",
 		"Dynamic KF",
@@ -23,21 +23,21 @@ export function experiment(schema, changed) {
 		"#152232",
 	];
 	const samples = [];
-	let push = { id: 0, kind: 0, ma: 0 },
+	let push = { id: 0, kind: 0, strength: 0 },
 		pointer = null,
 		position = true;
 	function selected() {
 		return choice.value === "" ? undefined : Number(choice.value);
 	}
 	function reset() {
-		push = { id: 0, kind: 0, ma: 0 };
+		push = { id: 0, kind: 0, strength: 0 };
 		pointer = null;
 		samples.length = 0;
 		el("lab-stats").textContent = "Waiting for a physical run";
 		draw();
 	}
 	function stimulus(kind, ma) {
-		push = { id: push.id + 1, kind, ma };
+		push = { id: push.id + 1, kind, strength: ma };
 	}
 	const toggles = labels.map((name, index) => {
 		choice.add(new Option(name, String(index)));
@@ -54,14 +54,14 @@ export function experiment(schema, changed) {
 	function drag(e) {
 		if (controls.disabled || pointer !== e.pointerId) return;
 		const rect = pad.getBoundingClientRect();
-		push.ma = Math.round(
+		push.strength = Math.round(
 			Number(strength.value) *
 				Math.max(
 					-1,
 					Math.min(1, (2 * (e.clientX - rect.left)) / rect.width - 1),
 				),
 		);
-		pad.textContent = `${push.ma} mA · release to clear`;
+		pad.textContent = `${push.strength} mA · release to clear`;
 	}
 	function clear() {
 		pointer = null;
@@ -118,14 +118,14 @@ export function experiment(schema, changed) {
 		return {
 			...values,
 			goal: 0,
-			ma: Math.min(values.ma, cfg.peak_ma),
-			sustain: Math.min(values.sustain, cfg.sustained_ma),
-			mrpm: Math.min(values.mrpm, cfg.speed_mrpm),
+			peak: Math.min(values.peak, cfg.peak_ma),
+			sustained: Math.min(values.sustained, cfg.sustained_ma),
+			speed: Math.min(values.speed, cfg.speed_mrpm),
 			travel:
 				values.mode === 1
 					? cfg.travel_mdeg
 					: Math.min(values.travel, cfg.travel_mdeg),
-			ms: Math.min(values.ms || cfg.duration_ms, cfg.duration_ms),
+			duration: Math.min(values.duration || cfg.duration_ms, cfg.duration_ms),
 		};
 	}
 	function draw() {
@@ -191,10 +191,10 @@ export function experiment(schema, changed) {
 			if (controls.disabled && (pointer !== null || push.kind)) clear();
 			strength.disabled = held;
 			if (!held) {
-				strength.max = Math.min(cfg.max_ma, v.sustain);
+				strength.max = Math.min(cfg.max_ma, v.sustained);
 				strength.oninput();
 				el("lab-limits").textContent =
-					`Zero target · effective limits override larger entries below · ${v.ma}/${v.sustain} mA peak/sustained · ${v.mrpm / 1000} rpm trip · ±${v.travel / 1000}° · ${v.ms} ms max. KF walk σ ${tune.walk_ma} mA per step · encoder σ ${tune.encoder_sigma_counts} counts. Use playground firmware with the unloaded bench.`;
+					`Zero target · effective limits override larger entries below · peak ${v.peak} / sustained ${v.sustained} mA · speed ${v.speed / 1000} rpm · travel ±${v.travel / 1000}° · duration ${v.duration} ms max. KF walk σ ${tune.walk_ma} mA per step · encoder σ ${tune.encoder_sigma_counts} counts. Use playground firmware with the unloaded bench.`;
 			}
 		},
 		payload() {

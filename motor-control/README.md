@@ -1,7 +1,8 @@
 # Motor control
 
-[motor.toml](motor.toml) is the shared configuration for bench motion,
-operator limits and analysis. [session.toml](session.toml) holds session
+[motor.toml](motor.toml) holds starting values and analysis settings for
+bench motion. Settings and modes are declared in
+[motor_fields.py](../src/robot/dashboard/motor_fields.py), one name each. [session.toml](session.toml) holds session
 supervision, telemetry, history and display tuning. The
 firmware's hardware protections are in
 [firmware/rust/limits.toml](../firmware/rust/limits.toml), which the

@@ -186,8 +186,8 @@ class Sweep:
         )
         self.goal = config["goal"]
         motor_schema.check_run(schema, config, "gravity")
-        motor_schema.check(schema, "up-speed", up_speed, config, "gravity")
-        self.position = dict(config, mode=5, mrpm=up_speed)
+        motor_schema.check(schema, "snap_speed", up_speed, config, "gravity")
+        self.position = dict(config, mode=5, speed=up_speed)
         self.run = run
         self.rows = []
         self.steady = None
@@ -201,7 +201,7 @@ class Sweep:
 
     def remaining(self, tick):
         # A user timer covers both phases, including coast-down. Never restart it.
-        return self.position["ms"] - (tick - self.run) % 2**32 // TICKS_MS
+        return self.position["duration"] - (tick - self.run) % 2**32 // TICKS_MS
 
     def sample(self, s):
         if self.error:
@@ -243,7 +243,7 @@ class Sweep:
         return self.waiting or bool(self.error)
 
     def settle(self, s):
-        if self.position["ms"] and self.remaining(s.tick) < 100:
+        if self.position["duration"] and self.remaining(s.tick) < 100:
             self.error = "Drive time expired before the upright move."
         elif s.state == "idle" and s.gate_off:
             if self.idle_tick is None:
@@ -281,8 +281,8 @@ class Sweep:
 
     def upright(self, s):
         require(self.ready(s), "Wait for the shaft to settle.")
-        duration = self.remaining(s.tick) if self.position["ms"] else 0
-        return dict(self.position, goal=self.move(s), ms=duration)
+        duration = self.remaining(s.tick) if self.position["duration"] else 0
+        return dict(self.position, goal=self.move(s), duration=duration)
 
     def status(self, s):
         response = dict(

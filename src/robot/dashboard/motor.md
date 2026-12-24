@@ -558,15 +558,20 @@ Edit [motor-control/motor.toml](../../../motor-control/motor.toml) in
 the robot project while disconnected. Reload the motor page before
 connecting. A stale page or connection cannot start another run. Active
 motion keeps its original settings through the gates-off pause and snaps.
-No restart or reflash is needed. Use the units printed on the control. For example, change `max` on the `sweep` line to adjust
-the maximum sweep target magnitude. The sweep's own **Speed limit**
-also applies. `min_abs` excludes the dead zone around zero. Review the
-fixture before using any wider range.
+No restart or reflash is needed. Use the units printed on the control.
 
-- `[fields]` defines shared bounds, steps and defaults. `limit` refers
-  to the live peak current, speed limit or exclusive travel stop.
-- `[modes.*]` sets mode defaults and tighter minimum or maximum values.
-  Keep defaults in range. Defaults only apply to unsaved values.
+Every setting has one name, shown under its label on the page. The same
+name is the key in `motor.toml`, `config.json`, `learning.toml` and
+`firmware/rust/protocol.toml`, and every error uses it. Fields, their
+units and the modes are declared in [motor_fields.py](motor_fields.py).
+Only the hardware ceilings in `firmware/rust/limits.toml` cap a value.
+Everything else needs to be positive, or zero where that means off.
+
+- `[defaults]` holds starting values for unsaved settings and
+  `[defaults.<mode>]` a mode's own where they differ.
+- `[probe]` holds the current test's drive settings.
+- `[gravity.sweep] min_speed` is the smallest `sweep_speed`. The sweep's
+  own `speed` also applies.
 - In `[gravity.sweep]`, set `turns = 4` for four steady output rotations.
   The total cap becomes four plus `extra_turns`. Allow at least
   `60 × turns / |rpm|` seconds plus ramp, settling and overrun within

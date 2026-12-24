@@ -39,7 +39,7 @@ def validate(source):
     for path, keys in (
         (
             "",
-            "default_mode fields modes groups gravity motion telemetry history supervision display identification observers observer_search learning playground",
+            "default_mode defaults probe gravity motion telemetry history supervision display identification observers observer_search learning playground",
         ),
         ("gravity", "sweep fit"),
         ("motion", "snaps"),
@@ -105,7 +105,7 @@ def validate_motion(source):
         source,
         "gravity.sweep",
         "turns extra_turns timeout_ms ramp_tolerance_mrpm settle_ms pause_ms settle_timeout_ms",
-        "overrun_deg",
+        "overrun_deg min_speed",
     )
     fit = section(
         source,
@@ -122,7 +122,7 @@ def validate_motion(source):
         and sweep["timeout_ms"] < 2**32 / TICKS_MS
         and sweep["settle_ms"] < sweep["timeout_ms"]
         and still <= sweep["pause_ms"] < sweep["settle_timeout_ms"] < 2**31 / TICKS_MS
-        and sweep["ramp_tolerance_mrpm"] < source["fields"]["sweep"]["min_abs"] * 1000,
+        and sweep["ramp_tolerance_mrpm"] < sweep["min_speed"] * 1000,
         "Check gravity turn count, ramp and settling times against "
         f"session.stationary_ticks in {firmware_limits.NAME}",
     )

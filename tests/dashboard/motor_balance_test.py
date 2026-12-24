@@ -26,8 +26,8 @@ class BalanceTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             motor.settings(self.config, self.schema)
         for fields, mark, idle in [
-            ({"ma": 1001}, {}, {}),
-            ({"ms": 0}, {}, {}),
+            ({"peak": 1001}, {}, {}),
+            ({"duration": 0}, {}, {}),
             ({"goal": 1}, {}, {}),
             ({}, {"zero": 37}, {}),
             ({}, {"run": 1}, {}),

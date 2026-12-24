@@ -14,21 +14,21 @@ IDLE = (
 RUN = {
     "mode": 1,
     "goal": 250,
-    "ma": 200,
-    "mrpm": 60000,
-    "mv": 480,
-    "ms": 0,
-    "cp": 550,
-    "ci": 1150,
-    "md": 480,
-    "qe": 160,
-    "de": 180,
+    "peak": 200,
+    "speed": 60000,
+    "q_voltage": 480,
+    "duration": 0,
+    "current_p": 550,
+    "current_i": 1150,
+    "d_voltage": 480,
+    "q_warning": 160,
+    "d_warning": 180,
     "travel": 10000,
-    "accel": 5968,
+    "ramp": 5968,
     "response": 500,
     "observer": 10,
     "b0": 14900,
-    "sustain": 100,
+    "sustained": 100,
 }
 DRIVE = b"RUST1 53001 3 0 1 16383 6 125 -90 5 -100 1564 6300 50001 0 11 -42 160 180 -3500 438 20 4 250 0 0\n"
 
@@ -98,8 +98,8 @@ class RustMotorTest(unittest.TestCase):
                 "a": 1820,
                 "b": 0,
                 "profile": "constant",
-                "cycle": 5000,
-                "alternate": 7000,
+                "period": 5000,
+                "second_period": 7000,
             },
         )
         m.port.write.assert_called_with(
@@ -129,21 +129,21 @@ class RustMotorTest(unittest.TestCase):
         )
 
     def test_velocity_limit_and_drive_time_on_wire(self):
-        timed = dict(RUN, mrpm=2500, ms=500)
+        timed = dict(RUN, speed=2500, duration=500)
         self.assertEqual(settings(timed).split()[3:6], ["2500", "480", "500"])
-        for bad in ({"goal": -2501}, {"goal": 2501}, {"ms": 99}):
+        for bad in ({"goal": -2501}, {"goal": 2501}, {"duration": -1}):
             with self.assertRaises(ValueError):
                 settings(timed | bad)
 
     def test_current_gain_wire_limits(self):
         for cp, ci in [(10, 0), (100000, 10000)]:
-            packet = settings(dict(RUN, cp=cp, ci=ci))
+            packet = settings(dict(RUN, current_p=cp, current_i=ci))
             self.assertEqual(packet.split()[6:8], [str(cp), str(ci)])
 
     def test_asymmetric_pwm_wire_limits(self):
-        packet = settings(dict(RUN, mv=9690, md=9690))
+        packet = settings(dict(RUN, q_voltage=9690, d_voltage=9690))
         self.assertEqual(packet.split()[4:9:4], ["9690", "9690"])
-        for axis in ("mv", "md"):
+        for axis in ("q_voltage", "d_voltage"):
             with self.assertRaises(ValueError):
                 settings(RUN | {axis: 9691})
         report = DRIVE.replace(b" 438 ", b" 8900 ")
@@ -153,10 +153,10 @@ class RustMotorTest(unittest.TestCase):
 
     def test_invalid_settings_and_inconsistent_gate_or_fault(self):
         for key, value in [
-            ("observer", 20),
-            ("sustain", 201),
+            ("observer", 0),
+            ("sustained", 201),
             ("b0", 0),
-            ("response", 124),
+            ("response", 0),
         ]:
             with self.assertRaises(ValueError):
                 settings(RUN | {key: value})
@@ -181,7 +181,7 @@ class RustMotorTest(unittest.TestCase):
             "velocity": -400,
             "stiffness": 500,
             "damping": 80,
-            "feed": 100,
+            "bias": 100,
         }
         self.request("keep", run=50001, target=target)
         m.port.write.assert_called_with(b"SET 53001 50001 5000 -400 500 80 100\n")
@@ -206,7 +206,7 @@ class RustMotorTest(unittest.TestCase):
                     "velocity": 0,
                     "stiffness": 500,
                     "damping": 80,
-                    "feed": 100,
+                    "bias": 100,
                 },
             )
         port.write.assert_called_with(b"STOP\n")
@@ -244,7 +244,7 @@ class RustMotorTest(unittest.TestCase):
     def test_playground_start_push_and_stop(self):
         m = self.motor
         m.samples.append(Sample.parse(IDLE))
-        values = dict(RUN, mode=2, goal=0, mrpm=3000, ms=30000)
+        values = dict(RUN, mode=2, goal=0, speed=3000, duration=30000)
         self.request("start", settings=values, experiment=0)
         packet = m.port.write.call_args.args[0]
         self.assertTrue(packet.startswith(b"LAB RUST1 50001 2 0 200 3000 "))
@@ -252,11 +252,11 @@ class RustMotorTest(unittest.TestCase):
         self.assertEqual(len(packet.split()), 39)
         self.assertEqual(packet.split()[20], b"0")
         m.samples.append(Sample.parse(DRIVE))
-        self.request("keep", run=50001, push={"id": 1, "kind": 1, "ma": -10})
+        self.request("keep", run=50001, push={"id": 1, "kind": 1, "strength": -10})
         m.port.write.assert_called_with(b"PUSH 53001 50001 1 1 -10\n")
         self.request("stop")
         m.port.write.assert_called_with(b"STOP\n")
-        self.request("keep", run=50001, push={"id": 2, "kind": 2, "ma": 10})
+        self.request("keep", run=50001, push={"id": 2, "kind": 2, "strength": 10})
         self.assertEqual(m.port.write.call_count, 3)
 
     def test_physical_lab_rejects_normal_nonzero_drive(self):

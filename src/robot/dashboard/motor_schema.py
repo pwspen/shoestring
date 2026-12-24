@@ -1,4 +1,9 @@
-"""Compile the bench limits in display units into the form and USB validation rules."""
+"""Compile the declared fields and modes with motor.toml values into one schema.
+
+motor_fields.py declares every setting and mode. motor.toml holds only
+values. The schema carries both to the page, which builds its form from it,
+and to the server, which checks every request against it.
+"""
 
 import hashlib
 import json
@@ -10,15 +15,26 @@ from pathlib import Path
 
 from robot import firmware_limits, protocol
 from robot.dashboard import learning_settings, motor_experiment, motor_policy
+from robot.dashboard.motor_fields import (
+    FIELDS,
+    GROUPS,
+    LAYOUT,
+    MODES,
+    ORDINARY,
+    describe,
+)
+from robot.dashboard.motor_fields import ceiling as field_ceiling
 from robot.dashboard.motor_motion import STEP, TURN
 from robot.dashboard.motor_policy import integer
 from robot.firmware_limits import OUTPUT_COUNTS
 from robot.xdrive import require
 
 CONFIG_PATH = Path(__file__).resolve().parents[3] / "motor-control/motor.toml"
-
 BALANCE_PATH = CONFIG_PATH.with_name("pendulum.toml")
 SESSION_PATH = CONFIG_PATH.with_name("session.toml")
+BIG = 2**31 - 1
+# Fields the probe and pendulum modes take from their own settings.
+DRIVE = ("peak", "sustained", "speed", "q_voltage", "d_voltage")
 
 
 def source(raw=None):
@@ -30,191 +46,117 @@ def source(raw=None):
     return motor | session
 
 
-# Ordinary 17-field RUN commands. Gravity and oscillation use separate validation.
-MODES = ("torque", "velocity", "position", "impedance", "probe")
-BIG = 2**31 - 1
-# Hardware ceilings from limits.toml. Every other field only needs to be
-# positive, or non-negative where zero means off.
-CEILINGS = {
-    "ma": "max_current_ma",
-    "sustain": "max_current_ma",
-    "mv": "max_axis_mv",
-    "md": "max_axis_mv",
-}
-ZERO_OK = {"ms", "ci", "b0", "alternate", "stiffness", "damping"}
+def scale(key):
+    return protocol.scale(key)
+
+
+def wire_range(key):
+    """Integer wire range: the hardware ceiling, else positive. Zero means off
+    or, for a blank field such as b0, unused."""
+    field = FIELDS[key]
+    high, path = field_ceiling(key)
+    low = 0 if field.zero or field.blank else 1
+    return (low, BIG if high is None else round(high * scale(key))), path
 
 
 def bounds():
-    """Integer wire ranges. The MCU enforces the same hardware ceilings."""
-    out = {key: field_range(key)[0] for key in protocol.fields("run")}
-    return out | {"mode": (0, len(MODES) - 1), "goal": (-BIG, BIG)}
-
-
-def field_range(key):
-    """Wire range a field may span, with the limits.toml key that caps it."""
-    if key in CEILINGS:
-        path = f"protection.{CEILINGS[key]}"
-        return (1, firmware_limits.key(path)), path
-    return (0 if key in ZERO_OK else 1, BIG), None
-
-
-def usb_scale(key):
-    """Wire integers per display unit, from protocol.toml."""
-    return protocol.scale(key.replace("-", "_"))
+    """Integer wire ranges of every RUN field. The MCU enforces the same ceilings."""
+    out = {key: wire_range(key)[0] for key in protocol.fields("run") if key in FIELDS}
+    return out | {"mode": (0, len(ORDINARY) - 1), "goal": (-BIG, BIG)}
 
 
 def compile_schema(source):
     motor_policy.validate(source)
     motor_experiment.validate(source)
-    fields, modes, groups = source["fields"], source["modes"], source["groups"]
-    wires = {name: i for i, name in enumerate(MODES)} | {
-        "gravity": 1,
-        "oscillate": 6,
-        "balance": 7,
-        "learn": 8,
-    }
-    require(modes.keys() == wires.keys(), "Invalid dashboard modes")
-    for key, field in fields.items():
-        scale = field["scale"] = usb_scale(key)
-        require(isinstance(field["label"], str), f"Invalid label for {key}")
-        step = integer(field.setdefault("step", 1 / scale), scale)
-        require(step > 0, f"Invalid step for {key}")
-        if "limit" in field:
-            bound = field["limit"]
-            require(
-                bound in ("ma", "mrpm", "travel") and usb_scale(bound) == scale,
-                "Invalid target reference",
-            )
-            field.setdefault("max", fields[bound]["max"])
-            require(integer(field["max"], scale) > 0, f"Invalid maximum for {key}")
-            field["min"] = -field["max"]
-            require(
-                0 <= field.get("min_abs", 0) <= field["max"], "Invalid target range"
-            )
-            integer(field.get("min_abs", 0), scale)
-            continue
-        (low, high), path = field_range(key)
-        require(
-            low <= integer(field["min"], scale) <= integer(field["max"], scale) <= high,
-            f"motor.toml fields.{key} = [{field['min']}, {field['max']}] exceeds "
-            + (
-                f"the firmware range {path} = [{low / scale:g}, {high / scale:g}] in "
-                f"{firmware_limits.NAME}. Change it there, rebuild and flash."
-                if path
-                else f"[{low / scale:g}, {high / scale:g}]."
-            ),
-        )
-    require(
-        set(modes["impedance"]["live"]) == {"angle", "feed", "velocity"},
-        "Invalid live targets",
-    )
-    shared = [key for group in groups.values() for key in group]
+    lim = firmware_limits.load()
+    table = source["defaults"]
+    values = {k: v for k, v in table.items() if not isinstance(v, dict)}
+    overrides = {k: v for k, v in table.items() if isinstance(v, dict)}
+    unknown = (values.keys() - FIELDS.keys()) | (overrides.keys() - MODES.keys())
+    require(not unknown, f"Unknown motor.toml [defaults] keys {sorted(unknown)}")
+    require(source["default_mode"] in MODES, "Unknown motor.toml default_mode")
+
+    def initial(key, given):
+        value = given.get(key)
+        if value is None:
+            return 0 if key == "duration" else None
+        return integer(value, scale(key))
+
+    fields = {name: describe(name) for name in FIELDS}
+    fields["sweep_speed"]["min_abs"] = source["gravity"]["sweep"]["min_speed"]
+    modes = {}
     defaults = {
         "mode": source["default_mode"],
-        "shared": {"idle_ma": None},
+        "shared": {"idle_current": None}
+        | {key: initial(key, values) for group in GROUPS.values() for key in group},
         "modes": {},
     }
-
-    def initial(key, overrides):
-        field = fields[key]
-        value = overrides.get(key, field.get("default"))
-        if value is None:
-            return 0 if key == "ms" else None
-        return integer(value, field["scale"])
-
-    for key in shared:
-        defaults["shared"][key] = initial(key, {})
-    for name, mode in modes.items():
+    for name, mode in MODES.items():
+        local = list(mode.fields) + ([mode.target] if mode.target else [])
+        unknown = overrides.get(name, {}).keys() - set(local)
         require(
-            type(mode["wire"]) is int and mode["wire"] == wires[name],
-            "Invalid mode number",
-        )
-        require(isinstance(mode["label"], str), f"Invalid {name} label")
-        active = [k for group in mode["groups"] for k in groups[group]]
-        local = mode["fields"].copy()
-        if "target" in mode:
-            local.append(mode["target"])
-            fields[mode["target"]]["target"] = True
-        mode["active"] = active + local + mode.get("live", [])
-        require(
-            len(set(mode["active"])) == len(mode["active"])
-            and set(mode["active"]) <= fields.keys(),
-            "Invalid field list",
+            not unknown, f"Unknown motor.toml [defaults.{name}] keys {sorted(unknown)}"
         )
         defaults["modes"][name] = {
-            key: initial(key, mode.get("defaults", {})) for key in local
+            key: initial(key, values | overrides.get(name, {})) for key in local
         }
-        require(
-            mode.get("defaults", {}).keys() <= set(local), f"Unknown {name} default"
-        )
-        for group in ("minimum", "maximum"):
-            for key, value in mode.get(group, {}).items():
-                field = fields[key]
-                require(
-                    key in mode["active"] and field["min"] <= value <= field["max"],
-                    f"Invalid {name} {key} override",
-                )
-                integer(value, field["scale"])
-    lim = firmware_limits.load()
-    # Unused wire fields still need legal values. The powered test runs at
-    # its own drive settings from motor.toml.
+        active = [key for group in mode.groups for key in GROUPS[group]]
+        modes[name] = {
+            "label": mode.label,
+            "wire": mode.wire,
+            "groups": list(mode.groups),
+            "fields": list(mode.fields),
+            "target": mode.target or None,
+            "live": list(mode.live),
+            "check": mode.check,
+            "hold": mode.hold,
+            "active": active + local + list(mode.live),
+        }
+        if mode.target:
+            fields[mode.target]["target"] = True
+    source.update(fields=fields, modes=modes, groups=GROUPS, layout=LAYOUT)
+    # Unused wire fields still need legal values.
     base = defaults["shared"] | defaults["modes"]["position"]
-    base.update(b0=0, accel=defaults["modes"]["velocity"]["accel"])
+    base.update(b0=0, ramp=defaults["modes"]["velocity"]["ramp"])
     source["packet"] = {key: base.get(key, 0) for key in protocol.fields("run")}
     source["stream"] = protocol.fields("set")
-    source["rated_ma"] = lim["protection"]["max_current_ma"]
+    source["rated_current"] = lim["protection"]["max_current_ma"]
     source["firmware"] = lim
     tolerance = integer(source["motion"]["snaps"]["position_tolerance_deg"], 1000)
     source["snap_step"] = STEP / 1000
     source["snap_margin"] = (STEP + tolerance) / 1000
-    drive = modes["probe"].get("fixed", {})
-    require(
-        drive.keys() == {"ma", "sustain", "mrpm", "mv", "md"},
-        "Set motor.toml modes.probe.fixed to ma, sustain, mrpm, mv and md",
-    )
-    probe = {key: integer(value, fields[key]["scale"]) for key, value in drive.items()}
+    probe = drive(source, source["probe"], "motor.toml [probe]")
     level = firmware_limits.probe_level()
     require(
-        probe["ma"] >= level,
-        f"motor.toml modes.probe.fixed.ma must cover the {level} mA probe level",
+        probe["peak"] >= level,
+        f"motor.toml [probe] peak must cover the {level} mA level in "
+        f"{firmware_limits.NAME} [probe]",
     )
     modes["probe"]["fixed"] = probe | {
-        "ms": 0,
+        "duration": 0,
         # The firmware's own guard, in counts, shown as the field it replaces.
         "travel": math.ceil(lim["probe"]["travel_counts"] * TURN / OUTPUT_COUNTS),
     }
-    for key, value in probe.items():
-        low, high = field_range(key)[0]
-        require(low <= value <= high, f"Check motor.toml modes.probe.fixed.{key}")
-    require(probe["sustain"] <= probe["ma"], "Probe sustained current exceeds peak")
     raw = BALANCE_PATH.read_bytes()
     cfg = tomllib.loads(raw.decode())
     a, m, sim = cfg["assembly"], cfg["motor"], cfg["simulation"]
-    fixed = {
-        "ma": integer(a["current_limit_a"], 1000),
-        "sustain": a["sustained_ma"],
-        "ms": sim["duration_ms"],
-        "mrpm": integer(m["speed_limit_rpm"], 1000),
-        "mv": a["axis_mv"],
-        "md": a["axis_mv"],
-        "travel": integer(sim["fall_deg"], 1000),
+    fixed = drive(
+        source,
+        {
+            "peak": a["current_limit_a"] * 1000,
+            "sustained": a["sustained_ma"],
+            "speed": m["speed_limit_rpm"],
+            "q_voltage": a["axis_mv"] / 1000,
+            "d_voltage": a["axis_mv"] / 1000,
+        },
+        "pendulum.toml [assembly] and [motor]",
+    )
+    fixed |= {
+        "duration": sim["duration_ms"],
+        "travel": integer(sim["fall_deg"], scale("travel")),
     }
-    for key, setting in (
-        ("ma", "assembly.current_limit_a"),
-        ("sustain", "assembly.sustained_ma"),
-        ("ms", "simulation.duration_ms"),
-        ("mrpm", "motor.speed_limit_rpm"),
-        ("mv", "assembly.axis_mv"),
-        ("md", "assembly.axis_mv"),
-        ("travel", "simulation.fall_deg"),
-    ):
-        low, high = field_range(key)[0]
-        require(
-            max(low, 1) <= fixed[key] <= high,
-            f"pendulum.toml {setting} must be positive and within the hardware limits",
-        )
+    for key in ("duration", "travel"):
         check(source, key, fixed[key], fixed)
-    require(fixed["sustain"] <= fixed["ma"], "Balance sustained current exceeds peak")
     modes["balance"].update(
         fixed=fixed,
         design=zlib.crc32(raw),
@@ -225,7 +167,6 @@ def compile_schema(source):
     modes["learn"].update(
         **sweep,
         fields_learn=learning_settings.fields(host),
-        rates=firmware_limits.learn_rates(),
         trace_samples=lim["trace"]["samples"],
         defaults_learn=host,
         assembly={
@@ -237,6 +178,16 @@ def compile_schema(source):
     source["defaults"] = defaults
     validate_preferences(defaults, source)
     return source
+
+
+def drive(schema, given, where):
+    """Wire drive settings of a mode that brings its own, checked like any field."""
+    require(given.keys() == set(DRIVE), f"Set {where} to {', '.join(DRIVE)}")
+    values = {key: integer(given[key], scale(key)) for key in DRIVE}
+    for key, value in values.items():
+        check(schema, key, value, values)
+    require(values["sustained"] <= values["peak"], f"{where}: sustained exceeds peak")
+    return values
 
 
 def revision(raw=None):
@@ -259,25 +210,38 @@ def load():
         ) from exc
 
 
+def describe_range(key, low, high, path, limit):
+    field = FIELDS[key]
+    s = scale(key)
+    text = f"{low / s:g} to {high / s:g}" if high < BIG else f"at least {low / s:g}"
+    if path:
+        text += f", capped by {path} in {firmware_limits.NAME}"
+    if limit:
+        text += f", bounded by {limit}"
+    return f"{text} {field.unit}".rstrip()
+
+
 def check(schema, key, value, values, mode=None):
-    field = schema["fields"][key]
-    scale = field["scale"]
-    spec = schema["modes"][mode] if mode else {}
-    minimum = spec.get("minimum", {}).get(key, field["min"])
-    maximum = spec.get("maximum", {}).get(key, field["max"])
-    low, high = integer(minimum, scale), integer(maximum, scale)
-    require(type(value) is int, f"Invalid {key}")
-    if key == "ms" and value == 0:
+    """Require a wire value inside its range. Errors name the setting's key."""
+    field = FIELDS[key]
+    require(type(value) is int, f"{key} must be a whole number of wire units")
+    if key == "duration" and value == 0:
         return
-    if "limit" in field:
-        limit = field["limit"]
+    (low, high), path = wire_range(key)
+    # A saved or sent value is positive unless zero is a declared setting.
+    low = low if field.zero else max(low, 1)
+    if field.limit:
+        limit = field.limit
         high = min(high, values[limit] - (limit == "travel"))
-        low = integer(field.get("min_abs", 0), scale)
+        low = integer(schema["fields"][key].get("min_abs", 0), scale(key))
         value = abs(value)
-    label = field["label"]
-    if mode:
-        label = f"{spec['label']} · {label}"
-    require(low <= value <= high, f"Outside configured range for {label}")
+        path = ""
+    where = f" for {MODES[mode].label}" if mode else ""
+    require(
+        low <= value <= high,
+        f"{key} = {value / scale(key):g}{where} is outside "
+        + describe_range(key, low, high, path, field.limit),
+    )
 
 
 def validate_preferences(data, schema, review=None):
@@ -309,15 +273,15 @@ def validate_preferences(data, schema, review=None):
         "Invalid profiles",
     )
     for key, value in shared.items():
-        if key == "idle_ma":
+        if key == "idle_current":
             require(
                 value is None
                 or (type(value) in (float, int) and 0 <= value < float("inf")),
-                "Invalid idle current",
+                "Invalid idle_current",
             )
         elif key != "b0" or value is not None:
             validate(key, value, shared)
-    require(shared["sustain"] <= shared["ma"], "Sustained current exceeds peak")
+    require(shared["sustained"] <= shared["peak"], "sustained exceeds peak")
     for name, profile in profiles.items():
         require(
             isinstance(profile, dict)
@@ -386,23 +350,9 @@ def render(html, *, history=False):
     probe = schema["modes"]["probe"]["fixed"]
     html = html.replace(
         "{{probe_drive}}",
-        f"{probe['ma']} mA peak, {probe['sustain']} mA sustained, "
-        f"{probe['mv'] / 1000:g} V per axis and {probe['mrpm'] / 1000:g} rpm",
+        f"{probe['peak']} mA peak, {probe['sustained']} mA sustained, "
+        f"{probe['q_voltage'] / 1000:g} V per axis and {probe['speed'] / 1000:g} rpm",
     )
-    for key, field in schema["fields"].items():
-        html = html.replace("{{" + key + "}}", escape(field["label"]))
-        bounds = " ".join(f'{attr}="{field[attr]}"' for attr in ("min", "max", "step"))
-        html = html.replace("{{" + key + "-bounds}}", bounds)
-    buttons = []
-    for name, mode in schema["modes"].items():
-        anchor = ' id="sweep"' if name == "gravity" else ""
-        buttons.append(
-            f'<button{anchor} data-mode="{escape(name)}" aria-pressed="false">{escape(mode["label"])}</button>'
-        )
-    rows = "".join(
-        '<div class="modes">' + "".join(row) + "</div>"
-        for row in (buttons[:3], buttons[3:6], buttons[6:])
-    )
-    return html.replace("{{buttons}}", rows).replace(
+    return html.replace(
         "{{schema}}", json.dumps(schema, allow_nan=False).replace("<", "\\u003c")
     )

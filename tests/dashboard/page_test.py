@@ -14,6 +14,7 @@ from robot.control.settings import LiveSettings, Settings
 from robot.dashboard import motor_schema, rrd, web_viewer
 from robot.dashboard.dashboard import Dashboard
 from robot.dashboard.live import Live
+from robot.dashboard.motor_fields import LAYOUT
 from robot.dashboard.page import Page
 from robot.depth import a010
 from tests.dashboard.gravity_test import turns
@@ -103,8 +104,25 @@ class PageTest(unittest.TestCase):
             self.get(config["viewer"].replace("index.js", "secrets").lstrip("/"))
 
     def test_shared_motor_defaults_are_independent_of_usb(self):
-        values = dict(CONFIG, cp=10, ci=0, goals=[50, -5500, 2000], idle_ma=12.5)
-        del values["goal"], values["ms"], values["b0"]
+        # A file from before profiles existed, with the names of that time.
+        values = {
+            "mode": 0,
+            "ma": 200,
+            "sustain": 100,
+            "mv": 480,
+            "md": 480,
+            "qe": 160,
+            "de": 180,
+            "cp": 10,
+            "ci": 0,
+            "response": 500,
+            "observer": 10,
+            "mrpm": 1000,
+            "accel": 5968,
+            "travel": 90000,
+            "goals": [50, -5500, 2000],
+            "idle_ma": 12.5,
+        }
         path = self.viewer / "config.json"
 
         def save(data):
@@ -128,33 +146,33 @@ class PageTest(unittest.TestCase):
             self.assertIsNone(shared["b0"])
             self.assertEqual(profiles["torque"]["torque"], 50)
             self.assertEqual(
-                profiles["velocity"], {"rpm": -5500, "mrpm": 5500, "accel": 5968}
+                profiles["velocity"],
+                {"target_speed": -5500, "speed": 5500, "ramp": 5968},
             )
             self.assertEqual(profiles["position"]["move"], 2000)
             self.assertEqual(profiles["gravity"]["travel"], 90000)
-            self.assertEqual(profiles["gravity"]["up-speed"], 1000)
-            profiles["gravity"].update(sweep=-8000, accel=4500)
+            self.assertEqual(profiles["gravity"]["snap_speed"], 1000)
+            profiles["gravity"].update(sweep_speed=-8000, ramp=4500)
             profiles["impedance"].update(stiffness=650, damping=60)
-            shared.update(cp=100000, ci=10000, b0=14500)
+            shared.update(current_p=100000, current_i=10000, b0=14500)
             for mode in profiles:
                 values["mode"] = mode
                 self.assertEqual(save(values), {"saved": True})
                 self.assertEqual(json.loads(path.read_text()), values)
                 self.assertEqual(json.loads(self.get("motor/settings")), values)
             for bad in (
-                {"sustain": 201},
+                {"sustained": 201},
+                {"peak": 7001},
                 {"b0": 0},
                 {"b0": True},
-                {"response": 99},
-                {"observer": 51},
+                {"response": 0},
+                {"observer": 0},
                 {"vp": 160},
-                {"cp": 9},
-                {"cp": 100001},
-                {"ci": 10001},
-                {"ms": 50},
-                {"ms": 3600001},
-                {"ms": False},
-                {"idle_ma": -1},
+                {"current_p": 0},
+                {"current_i": -1},
+                {"duration": -1},
+                {"duration": False},
+                {"idle_current": -1},
             ):
                 with self.assertRaises(urllib.error.HTTPError) as caught:
                     save(dict(values, shared=shared | bad))
@@ -169,7 +187,7 @@ class PageTest(unittest.TestCase):
                     save(values | bad)
             self.assertEqual(json.loads(self.get("motor/settings")), values)
             for duration in (0, 100, 3600000):
-                shared["ms"] = duration
+                shared["duration"] = duration
                 self.assertEqual(save(values), {"saved": True})
                 self.assertEqual(json.loads(self.get("motor/settings")), values)
             usb.assert_not_called()
@@ -235,17 +253,24 @@ class PageTest(unittest.TestCase):
         self.assertIn(b"Hold to run", html)
         self.assertIn(b'aria-keyshortcuts="Space"', html)
         self.assertNotIn(b'type="checkbox"', html)
-        self.assertIn(b'id="ms" type="number" min="100" max="3600000"', html)
+        # The form is built from the schema, with each field's key.
+        schema = json.loads(html.split(b'id="motor-schema">')[1].split(b"</script>")[0])
+        self.assertEqual(schema["fields"]["duration"]["min"], 0)
+        self.assertIsNone(schema["fields"]["duration"]["max"])
+        self.assertEqual(schema["fields"]["peak"]["max"], 7000)
 
     def test_motor_references_point_to_unique_rows(self):
         html = self.get("motor")
         ids = re.findall(rb' id="([^"]+)"', html)
         self.assertEqual(len(ids), len(set(ids)))
+        # Field rows are built by motor-form.js with the field's key as id.
+        rows = {name.encode() for names in LAYOUT.values() for name in names}
+        self.assertFalse(rows & set(ids), "A static id collides with a field")
         for anchor in re.findall(rb'href="#([^"]+)"', html):
-            self.assertIn(anchor, ids)
+            self.assertIn(anchor, set(ids) | rows)
         rules = html.split(b'<details id="guide">')[1].split(b"</footer>")[0]
         self.assertIn(b'href="#excess"', rules)
-        self.assertIn(b'href="#ma"', rules)
+        self.assertIn(b'href="#peak"', rules)
         self.assertNotIn(b"250 mA", rules)
 
     def test_motor_percentages_keep_physical_inputs(self):
@@ -256,15 +281,13 @@ class PageTest(unittest.TestCase):
         self.assertIn(b'<fieldset id="learn-editor" hidden disabled>', controls)
         self.assertIn(b'id="learn-save"', controls)
         self.assertNotIn(b"<details", controls)
-        self.assertIn(b'id="sweep"', controls)
-        self.assertIn(b'id="up-speed"', controls)
         self.assertNotIn(b'id="point-up"', controls)
         self.assertIn(b'id="target"', controls)
         self.assertIn(b'type="range" id="slider"', controls)
-        for field in ("ma", "mv", "md", "mrpm", "travel", "accel"):
-            suffix = "pct" if field in ("ma", "mv", "md") else "slider"
-            self.assertIn(f'id="{field}" type="number"'.encode(), controls)
-            self.assertIn(f'type="range" id="{field}-{suffix}"'.encode(), controls)
+        self.assertIn(b'id="mode-buttons"', controls)
+        for section in LAYOUT:
+            if not section.startswith("learn"):
+                self.assertIn(f'id="fields-{section}"'.encode(), html)
         actions = html.split(b'<div class="actions">')[1].split(b"</aside>")[0]
         for button in ("test", "hold", "stop"):
             self.assertIn(f'id="{button}"'.encode(), actions)
@@ -391,7 +414,7 @@ class PageTest(unittest.TestCase):
         with patch.object(self.page.motor, "request") as usb:
             self.assertIn(b"/motor/history", self.get("motor"))
             html = self.get("motor/history")
-            self.assertNotIn(b"Hold to run", html)
+            self.assertNotIn(b'id="hold"', html)
             self.assertNotIn(b"/motor.js", html)
             self.assertIn(b"Download CSV", html)
             self.assertIn(b"motorChart", self.get("motor-history.js"))

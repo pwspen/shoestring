@@ -13,6 +13,7 @@ import serial
 from robot import firmware_limits, protocol, xdrive
 from robot.dashboard import learning_settings, motor_experiment, motor_schema
 from robot.dashboard.gravity import Sweep
+from robot.dashboard.motor_fields import ORDINARY
 from robot.dashboard.motor_motion import STEP, TURN, SnapCycle
 from robot.dashboard.motor_policy import TICKS_MS, TICKS_S
 from robot.firmware_limits import OUTPUT_COUNTS
@@ -42,7 +43,7 @@ def validate_fields(values, bounds):
         require(
             type(v) is int and low <= v <= high, f"Outside allowed range for {name}"
         )
-    require(values["sustain"] <= values["ma"], "Sustained current exceeds peak limit")
+    require(values["sustained"] <= values["peak"], "sustained exceeds peak")
 
 
 def wire_settings(values, *, indexed=False, oscillate=False, balance=False):
@@ -62,11 +63,11 @@ def wire_settings(values, *, indexed=False, oscillate=False, balance=False):
     if values["mode"] == PROBE:
         level = firmware_limits.probe_level()
         require(
-            values["ma"] >= level and not values["ms"],
-            f"The current test needs a peak of at least {level} mA and no duration",
+            values["peak"] >= level and not values["duration"],
+            f"The current test needs peak of at least {level} mA and no duration",
         )
     travel = values["travel"] - 1
-    limit = (values["ma"], values["mrpm"], travel, 0, 0, travel, travel, 0, 0)[
+    limit = (values["peak"], values["speed"], travel, 0, 0, travel, travel, 0, 0)[
         values["mode"]
     ]
     require(abs(values["goal"]) <= limit, "Target exceeds the selected limit")
@@ -76,7 +77,7 @@ def wire_settings(values, *, indexed=False, oscillate=False, balance=False):
 def settings(values, schema=None):
     command = wire_settings(values)
     motor_schema.check_run(
-        schema or motor_schema.load(), values, motor_schema.MODES[values["mode"]]
+        schema or motor_schema.load(), values, ORDINARY[values["mode"]]
     )
     return command
 
@@ -140,10 +141,10 @@ def oscillation(schema, values, marks, sample):
     config = values | {"goal": round((b - a) * TURN / OUTPUT_COUNTS)}
     packet = wire_settings(config, oscillate=True)
     motor_schema.check_run(schema, config, "oscillate")
-    for key in ("cycle", "alternate"):
+    for key in ("period", "second_period"):
         motor_schema.check(schema, key, marks.get(key), config, "oscillate")
-    period = marks["cycle"]
-    second = marks["alternate"] or period
+    period = marks["period"]
+    second = marks["second_period"] or period
     profile = marks.get("profile")
     require(
         profile in ("sine", "constant") and second > 0,
@@ -156,16 +157,17 @@ def oscillation(schema, values, marks, sample):
     speed = distance * (math.pi if sine else 4) / t
     accel = distance * (2 * math.pi**2 if sine else 16) / t**2
     require(
-        speed < config["mrpm"] and accel < config["accel"],
+        speed < config["speed"] and accel < config["ramp"],
         "Lengthen the round trip for these limits",
     )
     require(
-        accel * math.tau / 60 < config["ma"] * config["b0"] / 100,
+        # Both sides in milli units: mrad/s².
+        accel * math.tau / 60 < config["peak"] * config["b0"] / protocol.scale("b0"),
         "Acceleration exceeds estimated peak current",
     )
     return config | {
-        "cycle": period,
-        "alternate": marks["alternate"],
+        "period": period,
+        "second_period": marks["second_period"],
         "profile": profile,
     }, packet + " " + protocol.encode(
         "oscillate",
@@ -526,7 +528,7 @@ class Motor:
                                 }
                             if self.snaps:
                                 logged = logged | {
-                                    "period": self.period,
+                                    "snap_period": self.period,
                                     "tracking_mdeg": self.snaps.tolerance,
                                 }
                             self.log.start(self.samples[-1], logged, self.schema)
@@ -651,7 +653,7 @@ class Motor:
             self.sweep = None
             if data.get("learn") is True:
                 self.learn_checked = spec["version"]
-                return f"TEST RUST1 {s.tick} 8 {spec['fixed']['ms']} {spec['suffix']}"
+                return f"TEST RUST1 {s.tick} 8 {spec['fixed']['duration']} {spec['suffix']}"
             return f"TEST RUST1 {s.tick}" + (
                 " 7" if data.get("balance") is True else ""
             )
@@ -723,21 +725,21 @@ class Motor:
                     self.config["travel"] > round(self.schema["snap_margin"] * 1000),
                     "Snap travel must exceed the quarter turn and tracking tolerance",
                 )
-                self.period = data.get("period")
+                self.period = data.get("snap_period")
                 motor_schema.check(
-                    self.schema, "period", self.period, self.config, "gravity"
+                    self.schema, "snap_period", self.period, self.config, "gravity"
                 )
                 self.sweep = Sweep(
-                    s.tick, self.config, data.get("up_mrpm"), self.schema
+                    s.tick, self.config, data.get("snap_speed"), self.schema
                 )
                 require(
-                    self.sweep.position["mrpm"] * 6 * self.period > STEP * 1000,
+                    self.sweep.position["speed"] * 6 * self.period > STEP * 1000,
                     "Snap period too short for a quarter turn at the selected speed limit",
                 )
                 self.config = dict(
                     self.config,
-                    ms=min(
-                        self.config["ms"] or self.sweep.timeout_ms,
+                    duration=min(
+                        self.config["duration"] or self.sweep.timeout_ms,
                         self.sweep.timeout_ms,
                     ),
                 )

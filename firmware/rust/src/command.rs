@@ -113,7 +113,7 @@ fn parse_line(bytes: &[u8]) -> Option<Command> {
                 crate::experiment::Input::new(
                     p[push::ID].try_into().ok()?,
                     p[push::KIND].try_into().ok()?,
-                    p[push::MA].try_into().ok()?,
+                    p[push::STRENGTH].try_into().ok()?,
                 )?,
             )
         }
@@ -139,7 +139,7 @@ fn parse_line(bytes: &[u8]) -> Option<Command> {
                     velocity: f(set::VELOCITY) / 60000. * TAU,
                     stiffness: f(set::STIFFNESS) / 1000.,
                     damping: f(set::DAMPING) / 1000.,
-                    feed: f(set::FEED) / 1000.,
+                    feed: f(set::BIAS) / 1000.,
                 },
             )
         }
@@ -183,7 +183,7 @@ fn parse_line(bytes: &[u8]) -> Option<Command> {
                     Extra::None
                 };
                 let learning = if mode == LEARN {
-                    Some(Parameters::parse(values[run::MS], &mut fields)?)
+                    Some(Parameters::parse(values[run::DURATION], &mut fields)?)
                 } else {
                     None
                 };
@@ -203,25 +203,25 @@ fn settings(
     let (mode, goal, peak, speed, q, ms) = (
         v[run::MODE],
         v[run::GOAL],
-        v[run::MA],
-        v[run::MRPM],
-        v[run::MV],
-        v[run::MS],
+        v[run::PEAK],
+        v[run::SPEED],
+        v[run::Q_VOLTAGE],
+        v[run::DURATION],
     );
     let (kp, ki, d, qe, de, travel) = (
-        v[run::CP],
-        v[run::CI],
-        v[run::MD],
-        v[run::QE],
-        v[run::DE],
+        v[run::CURRENT_P],
+        v[run::CURRENT_I],
+        v[run::D_VOLTAGE],
+        v[run::Q_WARNING],
+        v[run::D_WARNING],
         v[run::TRAVEL],
     );
     let (accel, response, observer, gain, sustained) = (
-        v[run::ACCEL],
+        v[run::RAMP],
         v[run::RESPONSE],
         v[run::OBSERVER],
         v[run::B0],
-        v[run::SUSTAIN],
+        v[run::SUSTAINED],
     );
     let zero = match extra {
         Extra::Pendulum(zero) => zero,

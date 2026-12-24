@@ -16,19 +16,28 @@ from robot.rust_report import Sample
 from robot.xdrive import require
 
 REPORT_BYTES = 512  # unit: longest USB reply, board/main.rs
+TARGET_DIR = Path.home() / ".cache/robot/xdrive-flash-target"
 
 
-def build():
-    # Use a private target directory. A previous executable or another build
-    # in the same checkout can never become this invocation's flash input.
-    with tempfile.TemporaryDirectory() as folder:
-        subprocess.run(
-            ["mise", "run", "firmware-rust"],
-            cwd=Path(__file__).resolve().parents[2],
-            env={**os.environ, "CARGO_TARGET_DIR": folder},
-            check=True,
-        )
-        return (Path(folder) / rust_build.TARGET / "release/bench.bin").read_bytes()
+def build(target_dir=TARGET_DIR):
+    # Build in a target directory that only this installer uses, so no other
+    # build or checkout can leave an executable here, while cargo reuses the
+    # dependencies it compiled for the previous flash.
+    target_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    require(
+        target_dir.is_dir() and not target_dir.is_symlink(),
+        "Flash build directory is not a directory",
+    )
+    target_dir.chmod(0o700)
+    output = target_dir / rust_build.TARGET / "release/bench.bin"
+    output.unlink(missing_ok=True)
+    subprocess.run(
+        ["mise", "run", "firmware-rust"],
+        cwd=Path(__file__).resolve().parents[2],
+        env={**os.environ, "CARGO_TARGET_DIR": str(target_dir)},
+        check=True,
+    )
+    return output.read_bytes()
 
 
 def send(fd, command):

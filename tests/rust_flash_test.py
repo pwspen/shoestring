@@ -236,3 +236,41 @@ class RustFlashTest(unittest.TestCase):
             (self.usb / "serial").write_text("000000000000")
             with self.assertRaises(ValueError):
                 self.board.node(xdrive.CDC)
+
+
+class BuildTest(unittest.TestCase):
+    def test_build_reuses_a_private_target_directory(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        target = Path(tmp.name) / "cache" / "target"
+        output = target / rust_build.TARGET / "release/bench.bin"
+        output.parent.mkdir(parents=True)
+        output.write_bytes(b"stale")
+
+        def fake_build(args, *, cwd, env, check):
+            self.assertEqual(args, ["mise", "run", "firmware-rust"])
+            self.assertEqual(env["CARGO_TARGET_DIR"], str(target))
+            self.assertTrue(check)
+            self.assertFalse(output.exists(), "stale output must be removed first")
+            output.write_bytes(b"fresh")
+
+        with patch.object(subprocess, "run", side_effect=fake_build) as run:
+            self.assertEqual(rust_flash.build(target), b"fresh")
+            self.assertEqual(rust_flash.build(target), b"fresh")
+        self.assertEqual(run.call_count, 2)
+        self.assertEqual(target.stat().st_mode & 0o777, 0o700)
+
+    def test_failed_build_leaves_no_image(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        target = Path(tmp.name) / "target"
+        output = target / rust_build.TARGET / "release/bench.bin"
+        output.parent.mkdir(parents=True)
+        output.write_bytes(b"stale")
+        error = subprocess.CalledProcessError(1, "cargo")
+        with (
+            patch.object(subprocess, "run", side_effect=error),
+            self.assertRaises(subprocess.CalledProcessError),
+        ):
+            rust_flash.build(target)
+        self.assertFalse(output.exists())

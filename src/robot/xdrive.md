@@ -86,6 +86,9 @@ board is already in DFU. There is no automatic fallback.
 
 Both paths build the current checkout, verify the paired USB identity
 and back up the entire flash before writing the first three or four 16 KiB sectors, according to image size.
+The build runs in `~/.cache/robot/xdrive-flash-target`, a directory only
+the installer uses, so routine flashes rebuild just what changed. Delete
+it to force a cold build; the image is validated and its digest logged either way.
 Inspect the backup folder and USB mode on failure. A failed startup
 check can follow a verified write. Never mass erase.
 

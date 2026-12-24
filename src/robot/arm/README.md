@@ -26,7 +26,7 @@ catalog.toml ► catalog.py ─┘  (sheet.py)       └─► model.py  Newton 
   turn a hub kind into sheets, hardware and BOM lines. See the
   [metal roll joint](../../../hardware/roll.md) for the fork and drive.
 - The [six-line tool interface](../../../hardware/tool.md) belongs to the wrist.
-  Keep the two-finger manufacturing outputs and benchmark separate.
+  Keep the [paddle study](paddle/README.md), two-finger outputs and benchmark separate.
 - `parts.py`: each body's solids (`solid.py`) and the hinges between them
   (`assembly`); mass, centre and inertia summed from the solids, the sheet
   parts used, the items to buy, and the gravity-balance torques.

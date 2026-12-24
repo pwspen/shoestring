@@ -143,6 +143,10 @@ run = "uv run --frozen python -m robot.arm.finger.strap_print"
 description = "Build the wearable TPU fingertip STL"
 run = "uv run --frozen python -m robot.arm.finger.fingertip"
 
+[tasks.paddle]
+description = "Study the two-paddle compliant hand, palm and grasp clearances"
+run = "uv run --frozen python -m robot.arm.paddle"
+
 [tasks.hand]
 description = "Inspect the split-pad hand, pinch, open and fixed dowel wrap"
 run = "uv run --frozen python -m robot.arm.hand_study"

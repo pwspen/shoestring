@@ -688,6 +688,36 @@ class Compact:
 
 
 @dataclass(frozen=True)
+class Paddle:
+    advance: float
+    compare: float
+    catch_mass: float
+    catch_speed: float
+    sweep: tuple[float, ...]
+    spread: float
+    close: tuple[float, float]
+    drum: float
+    rail: float
+    heel: float
+    lateral: Vec
+    flex: Vec
+    shoulder: float
+    pad_start: float
+    skin: float
+    cup: Vec
+    rise: float
+    membrane: float
+    roll: float
+    seat: float
+    sag: float
+    return_band: tuple[float, float]
+    lever: tuple[float, float]
+    wrap: float
+    blocked: float
+    modulus: float
+
+
+@dataclass(frozen=True)
 class FingerTrial:
     mean: float
     single: tuple[float, float]
@@ -989,6 +1019,7 @@ class Arm:
     vision: Vision
     split: Split
     capstan: Capstan
+    paddle: Paddle
     finger_trial: FingerTrial
     fingers: Fingers
     compact: Compact

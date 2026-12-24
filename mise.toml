@@ -20,7 +20,7 @@ exec uv run main rerun
 '''
 
 [tasks.showcase]
-description = "Render the looping split-arm README video with CUDA"
+description = "Render the looping split-arm README video with headless Rerun"
 run = "uv run --frozen --with imageio-ffmpeg==0.6.0 python -m robot.showcase"
 
 [tasks.showcase-media]
@@ -28,8 +28,9 @@ description = "Refresh the README animation and MP4 from build/showcase.mp4"
 run = '''
 set -eu
 ffmpeg=$(uv run --frozen --with imageio-ffmpeg==0.6.0 python -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')
+# Encode complete WebP frames. Delta rectangles left trails in the README.
 "$ffmpeg" -y -loglevel error -i build/showcase.mp4 -an \
-    -vf "fps=15,scale=896:504:flags=lanczos" -c:v libwebp_anim -quality 78 -loop 0 build/showcase.webp
+    -vf "fps=15,scale=896:504:flags=lanczos" -c:v libwebp -quality 80 -loop 0 build/showcase.webp
 cp build/showcase.mp4 build/showcase.webp media/
 '''
 

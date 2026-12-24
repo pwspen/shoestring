@@ -1,22 +1,20 @@
 """Render a seamless, silent GitHub attachment from simulation time."""
 
 import subprocess
+from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import warp as wp
-
 from robot.robots.arm import ARM
 from robot.showcase import MOVIE
+from robot.showcase.capture import frames, headless
 from robot.showcase.motion import DURATION
-from robot.showcase.scene import Scene
-from robot.showcase.studio import frame
+from robot.showcase.scene import FPS
 
-FPS = 30
 LIMIT = 9_500_000
 
 
-def encode(scene: Scene, path: Path):
+def encode(path: Path):
     from imageio_ffmpeg import get_ffmpeg_exe
 
     # Cap peak bitrate plus one buffer below the attachment budget. Check
@@ -52,12 +50,16 @@ def encode(scene: Scene, path: Path):
         "+faststart",
         str(path),
     ]
-    with subprocess.Popen(cmd, stdin=subprocess.PIPE) as encoder:
+    with (
+        headless() as client,
+        subprocess.Popen(cmd, stdin=subprocess.PIPE) as encoder,
+        closing(frames(client)) as images,
+    ):
         assert encoder.stdin
-        for i in range(FPS * DURATION):
+        for i, image in enumerate(images):
             if i % FPS == 0:
                 print(f"Rendering second {1 + i // FPS} of {DURATION}", flush=True)
-            encoder.stdin.write(frame(scene, i / FPS, shutter=0.22 / FPS).tobytes())
+            encoder.stdin.write(image.tobytes())
     if encoder.returncode:
         raise subprocess.CalledProcessError(encoder.returncode, cmd)
     if path.stat().st_size >= LIMIT:
@@ -68,12 +70,9 @@ def main():
     if not ARM.split.enabled:
         raise SystemExit("The showcase requires the split arm. Unset ROBOT_SPLIT.")
     MOVIE.parent.mkdir(exist_ok=True)
-    with (
-        TemporaryDirectory(dir=MOVIE.parent) as staging,
-        wp.ScopedDevice(wp.get_preferred_device()),
-    ):
+    with TemporaryDirectory(dir=MOVIE.parent) as staging:
         movie = Path(staging) / MOVIE.name
-        encode(Scene(), movie)
+        encode(movie)
         movie.replace(MOVIE)
     print(f"{MOVIE} ({MOVIE.stat().st_size:,} bytes)")
 

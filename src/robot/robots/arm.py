@@ -344,8 +344,6 @@ class ArmSim(SimBus):
             self._zone_selection = selection
 
     def _draw_extras(self) -> None:
-        from robot.robots.balance_view import draw
-
         q = self.state.joint_q.numpy()
         self.leader_view.frame(self.time, q)
         if self.workspace_view:
@@ -353,6 +351,11 @@ class ArmSim(SimBus):
                 self.time, self.state.body_q.numpy(), self.leader_view.enabled
             )
             self.viewer.log_scalar("workspace/error_mm", error)
+        self.draw_balance(q)
+
+    def draw_balance(self, q: np.ndarray) -> None:
+        from robot.robots.balance_view import draw
+
         draw(
             self.arm,
             (self.lift_slide, self.crank_slide),

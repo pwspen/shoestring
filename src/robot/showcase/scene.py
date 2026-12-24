@@ -1,114 +1,105 @@
-"""Pack both Newton models into one world-space triangle mesh for ray queries."""
+"""Record the simulator's own Rerun meshes, overlays and poses in frame order."""
 
+import math
+
+import newton
 import numpy as np
-import warp as wp
+import rerun as rr
+import rerun.blueprint as rrb
 from scipy.spatial.transform import Rotation
 
 from robot.play.twin import Twin
 from robot.robots.arm import ROBOT, ArmSim
-from robot.showcase.lines import Lines
-from robot.showcase.motion import LEADER, Routine
+from robot.robots.cable_view import CableView
+from robot.robots.hand_demo import ease
+from robot.showcase.motion import DURATION, LEADER, REACH, RETURN, Routine
+from robot.stream import Bodies
+
+FPS = 30
+FRAMES = DURATION * FPS
+VIEW = "Split arm"
+BACKGROUND = (21, 30, 43)
+VIEWER_EYE = (1, 0, 0)
 
 
-@wp.kernel
-def transform(
-    bodies: wp.array(dtype=wp.transform),
-    owners: wp.array(dtype=int),
-    vertices: wp.array(dtype=wp.vec3),
-    normals: wp.array(dtype=wp.vec3),
-    points: wp.array(dtype=wp.vec3),
-    shading: wp.array(dtype=wp.vec3),
-):
-    i = wp.tid()
-    pose = bodies[owners[i]]
-    points[i] = wp.transform_point(pose, vertices[i])
-    shading[i] = wp.transform_vector(pose, normals[i])
+def camera(t: float):
+    """Eye, scaled forward vector, right and up in the simulator's world frame."""
+    t %= DURATION
+    weight = ease(
+        max(0.0, min(1.0, (t - 1.1) / (REACH - 1.1), (RETURN + 1.6 - t) / 1.8))
+    )
+    eye = np.array([1.78, -0.22, 0.76]) + weight * np.array([-0.62, -0.06, -0.23])
+    target = np.array([0.18, 0.016, 0.36]) + weight * np.array([0.62, -0.04, 0.042])
+    target[1] += 0.42 * weight * (1 - weight)
+    follow = ease(max(0.0, min(1.0, (t - 5.0) / 1.6, (8.2 - t) / 1.4)))
+    target[2] += 0.063 * follow
+    target[1] -= 0.015 * follow
+    front = target - eye
+    front /= np.linalg.norm(front)
+    right = np.cross(front, [0, 0, 1])
+    right /= np.linalg.norm(right)
+    up = np.cross(right, front)
+    return (
+        eye,
+        front / math.tan(math.radians(18.5 + 4 * weight + 3.5 * weight * (1 - weight))),
+        right,
+        up,
+    )
 
 
-class Scene:
-    def __init__(self):
-        self.routine = Routine({j.name: j.range for j in ROBOT.joints})
-        self.arm = ArmSim(ROBOT, solver="kinematic", targets=self.routine)
-        self.leader = Twin(LEADER)
-        vertices, normals, owners, faces, colors = [], [], [], [], []
-        start = 0
-        self.bases = []
-        for model, offset in [
-            (self.arm.model, 0),
-            (self.leader.model, self.arm.model.body_count),
-        ]:
-            poses = model.shape_transform.numpy()
-            scales = model.shape_scale.numpy()
-            rgb = model.shape_color.numpy()
-            bodies = model.shape_body.numpy()
-            first = len(vertices)
-            for i, mesh in enumerate(model.shape_source):
-                rotation = Rotation.from_quat(poses[i, 3:])
-                p = rotation.apply(mesh.vertices * scales[i]) + poses[i, :3]
-                vertices.append(p)
-                normals.append(rotation.apply(mesh.normals / scales[i]))
-                owners.append(np.full(len(p), offset + int(bodies[i]) + 1))
-                faces.append(mesh.indices + start)
-                colors.append(np.tile(rgb[i], (len(mesh.indices) // 3, 1)))
-                start += len(p)
-            # Support each robot at the bottom face of its own base plate.
-            base = -1 if offset == 0 else 0
-            self.bases.append(
-                -min(
-                    vertices[first + i][:, 2].min()
-                    for i in np.flatnonzero(bodies == base)
-                )
-            )
-        self.lines = Lines(self.arm)
-        self.line_start = start
-        points, shading = self.lines.mesh()
-        vertices.append(points)
-        normals.append(shading)
-        colors.append(self.lines.colors)
-        faces.append(self.lines.faces + start)
-        owners.append(self.lines.owners)
-        self.vertices = wp.array(np.concatenate(vertices), dtype=wp.vec3)
-        self.normals = wp.array(np.concatenate(normals), dtype=wp.vec3)
-        self.owners = wp.array(np.concatenate(owners), dtype=int)
-        self.colors = wp.array(np.concatenate(colors), dtype=wp.vec3)
-        self.points = wp.empty_like(self.vertices)
-        self.shading = wp.empty_like(self.normals)
-        self.place(0)
-        # Use the mesh velocity channel for barycentric interpolation of
-        # split vertex normals. Movement comes from fresh FK at each sample.
-        self.mesh = wp.Mesh(
-            self.points,
-            wp.array(np.concatenate(faces), dtype=int),
-            velocities=self.shading,
-        )
+def blueprint():
+    view = rrb.Spatial3DView(
+        name=VIEW,
+        contents="/model/**",
+        titlebar=False,
+        line_grid=False,
+        background=BACKGROUND,
+        eye_controls=rrb.EyeControls3D(
+            position=VIEWER_EYE, look_target=(0, 0, 0), eye_up=(0, 0, 1)
+        ),
+    )
+    return rrb.Blueprint(view, collapse_panels=True)
 
-    def place(self, t: float):
-        arm = self.arm
-        arm.send(self.routine(t))
+
+def record(viewer: newton.viewer.ViewerRerun):
+    """Record the take before seeking so capture speed never affects motion."""
+    routine = Routine({j.name: j.range for j in ROBOT.joints})
+    arm = ArmSim(ROBOT, solver="kinematic", targets=routine)
+    twin = Twin(LEADER)
+    cables = CableView(arm.arm, arm.dof)
+    viewer.set_model(arm.model)
+    # Newton initializes a wall-clock timeline. Only the frame index is used here.
+    rr.reset_time()
+    rr.log("/", rr.ViewCoordinates.RIGHT_HAND_Z_UP, static=True)
+    bodies = Bodies(viewer)
+    bodies.send_meshes()
+    twin.send()
+    stream = rr.get_global_data_recording()
+    assert stream is not None
+    for i in range(FRAMES):
+        t = i / FPS
+        rr.set_time("frame", sequence=i)
+        arm.send(routine(t))
         arm.pose()
-        pose = self.leader.from_sim(ROBOT, arm.goal)
-        a = np.vstack(([0, 0, 0, 0, 0, 0, 1], arm.state.body_q.numpy()))
-        b = self.leader.pose(pose).copy()
-        a[:, 2] += self.bases[0]
-        b[:, :3] += self.leader.at
-        b[:, 2] += self.bases[1]
-        points, shading = self.lines.mesh()
-        wp.copy(
-            self.vertices, wp.array(points, dtype=wp.vec3), dest_offset=self.line_start
+        bodies.log(arm.state)
+        cables.draw(arm.state, i == 0)
+        arm.draw_balance(arm.state.joint_q.numpy())
+        twin.draw(twin.from_sim(ROBOT, arm.goal))
+
+        # Move both robots together relative to a fixed eye. This avoids
+        # the interactive viewer's time-dependent camera smoothing.
+        eye, front, right, up = camera(t)
+        axes = Rotation.from_matrix(
+            np.vstack((-front / np.linalg.norm(front), right, up))
         )
-        wp.copy(
-            self.normals, wp.array(shading, dtype=wp.vec3), dest_offset=self.line_start
+        rr.log(
+            "/model",
+            rr.Transform3D(
+                translation=VIEWER_EYE - axes.apply(eye),
+                quaternion=rr.Quaternion(xyzw=axes.as_quat()),
+            ),
         )
-        transforms = wp.array(np.vstack((a, b)), dtype=wp.transform)
-        wp.launch(
-            transform,
-            len(self.vertices),
-            inputs=[
-                transforms,
-                self.owners,
-                self.vertices,
-                self.normals,
-                self.points,
-                self.shading,
-            ],
-        )
+        # Rerun can retain views of Newton's mutable pose arrays until flush.
+        stream.flush(timeout_sec=15)
+    rr.send_blueprint(blueprint())
+    stream.flush(timeout_sec=15)

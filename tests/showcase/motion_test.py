@@ -5,7 +5,7 @@ import numpy as np
 from robot.robots import hand_demo
 from robot.robots.arm import ROBOT
 from robot.showcase.motion import DURATION, REACH, RETURN, Routine
-from robot.showcase.studio import camera
+from robot.showcase.scene import camera
 
 
 class MotionTest(unittest.TestCase):
@@ -17,7 +17,7 @@ class MotionTest(unittest.TestCase):
         start = self.routine(REACH)
         demo = hand_demo.HandDemo(REACH, start, self.ranges)
         self.assertEqual(RETURN - REACH, hand_demo.PERIOD)
-        # Shutter samples may come out of order.
+        # Sampling motion backwards must give the same poses as playback.
         for t in np.linspace(RETURN, REACH, 151):
             expected = start.copy()
             demo.apply(expected, t)

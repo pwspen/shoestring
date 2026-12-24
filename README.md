@@ -1,7 +1,9 @@
+[![The simulated split arm reaches toward the camera and flexes its three fingers beside an SO-101 leader](media/showcase.webp)](media/showcase.mp4?raw=true)
+
 # robot
 
 Teleoperate an SO-100 follower arm from an SO-100 leader arm with [LeRobot](https://github.com/huggingface/lerobot).
-[Split-arm video guide](src/robot/showcase/video.md) · [Licenses](LICENSE.md)
+[Full demo (1080p MP4)](media/showcase.mp4?raw=true) · [Video guide](src/robot/showcase/video.md) · [Licenses](LICENSE.md)
 
 ```bash
 uv run main setup      # once: unplug the leader when asked, ports are saved to ports.json
@@ -53,8 +55,6 @@ In a standalone clone run `mise run install-benchmark-hook` once, or add
 `mise run benchmark-staged` to an existing pre-commit hook.
 Use `mise run benchmark` to preview the working tree figures.
 
-Design notes for the next, force-controlled 6-DOF arm live in [hardware/](hardware/README.md);
-its numbers and Newton model in [src/robot/arm/](src/robot/arm/README.md). Runs stream
-to the rerun server running on the machine by themselves (else `--rerun ADDRESS`);
-`mise run rerun` is that server and the dashboard, which exo also runs as the
-project's service (`exo.json`), see [viewer.md](src/robot/viewer.md).
+See [hardware/](hardware/README.md) for the force-controlled 6-DOF arm's design
+and [src/robot/arm/](src/robot/arm/README.md) for its numbers and Newton model.
+Runs stream to the local Exo rerun service by default. Use `--rerun ADDRESS` to send them elsewhere.

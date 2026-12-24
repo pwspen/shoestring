@@ -8,10 +8,13 @@ The first run also caches the [SO-101 leader](../robots/leader.md) meshes.
 Leave `ROBOT_SPLIT` unset. No USB connection or display is needed.
 
 The robot site serves the finished clip at `/showcase.mp4` and offers it
-as a download at `/showcase.mp4?download`. The file stays out of Git. Upload
-it in GitHub's Markdown editor and put the resulting attachment URL on its
-own line near the top of the README. The task replaces the previous clip
-only after encoding succeeds and the file is under 9,500,000 bytes.
+as a download at `/showcase.mp4?download`. The render replaces the previous
+clip only after encoding succeeds and the file is under 9,500,000 bytes.
+
+After reviewing the render, run `mise run showcase-media` and commit both
+files in [media/](../../../media/README.md). The README shows the full
+12-second loop as an animated WebP. Clicking it opens the original MP4.
+Both links are relative to the repository, so no separate upload is needed.
 
 ## Changing the shot
 

@@ -7,7 +7,6 @@ import numpy as np
 import trimesh
 
 from robot.arm import winch
-from robot.arm.bench_drive import pin
 from robot.arm.winch import mesh
 from robot.arm.wrist_rig import base, drive, route
 
@@ -43,6 +42,7 @@ def cord(d):
     tangents /= np.linalg.norm(tangents, axis=1)[:, None]
     tangent = np.vstack((tangents[0], tangents)) + np.vstack((tangents, tangents[-1]))
     tangent /= np.linalg.norm(tangent, axis=1)[:, None]
+    tangent[0] = [0, 0, 1]
     sides = np.tile([0, 1, 0], (len(x), 1))
     return sweep(points, np.cross(sides, tangent), sides, 1)
 
@@ -117,11 +117,9 @@ def check(frame_parts, mounts, fixed, moving, spring):
         for name, part in station(mounts, angle).items():
             shared[f"{angle} {name}"] = part
         for name, part in fixed.items():
-            shared[f"{angle} {name}"] = base.turn(part, angle)
-        if angle % 120:
-            shared[f"{angle} extension line"] = base.turn(
-                pin(base.EYE, 0, 8 - base.DROP, 1, base.DROP), angle
-            )
+            shared[f"{angle} {name}"] = base.turn(base.raise_module(part), angle)
+        drop = base.DROP if angle % 120 else 0
+        shared[f"{angle} lead"] = base.turn(drive.lead(winch.NEUTRAL, drop), angle)
     check_pairs(combinations(shared.items(), 2))
     # A full swept envelope checks all drum phases against external hardware.
     # The centerline, horn and screws rotate with the drum or meet its groove.
@@ -140,29 +138,38 @@ def check(frame_parts, mounts, fixed, moving, spring):
     gap = shared["tower"].min_gap(mounts["beam"], 2)
     if gap < 0.8:
         raise ValueError(f"Beam clearance {gap} mm")
+    # Check both lead lengths against the matching drum phase and neighbours.
+    for angle in (0, 60) if extra else (0,):
+        drop = base.DROP if angle else 0
+        obstacles = [
+            (n, m)
+            for n, m in shared.items()
+            if n not in (f"{angle} lead", f"{angle} drum")
+        ]
+        for turns in np.linspace(
+            winch.NEUTRAL - drive.SWING, winch.NEUTRAL + drive.SWING, 9
+        ):
+            line = base.turn(drive.lead(turns, drop), angle)
+            drum = base.turn(drive.drum_pose(drive.drum(), turns), angle).translate(
+                (0, 0, -drop)
+            )
+            check_pairs(product([("lead", line)], [("drum", drum), *obstacles]))
     if extra:
-        # Also check the unrotated module against the lower beam station.
-        for name, part in station(mounts, 60).items():
-            shared[f"lower {name}"] = base.turn(part, -60)
-    for turns in np.linspace(
-        winch.NEUTRAL - drive.SWING, winch.NEUTRAL + drive.SWING, 9
-    ):
-        line = drive.lead(turns)
-        drum = drive.drum_pose(drive.drum(), turns)
-        check_pairs(
-            [
-                (("lead", line), ("drum", drum)),
-                (("lead", line), ("cradle", mounts["cradle"])),
-            ]
-        )
+        # Bring the lower drive into the spring sweep's local sector.
+        for name, part in mounts.items():
+            shared[f"lower {name}"] = part.translate((0, 0, -base.DROP))
+        shared["lower lead"] = drive.lead(winch.NEUTRAL, base.DROP)
     for d in np.linspace(0, route.STROKE, 25):
-        shifted = slide(moving, d)
+        shifted = {n: base.raise_module(m) for n, m in slide(moving, d).items()}
         length = route.installed(d)
         envelope = base.radial(0, route.MID, route.SEAT, spring.outer / 2, length)
         envelope -= base.radial(
             0, route.MID, route.SEAT - 1, spring.outer / 2 - spring.wire, length + 2
         )
-        flexible = {"spring OD": envelope, "line": cord(d)}
+        flexible = {
+            "spring OD": base.raise_module(envelope),
+            "line": base.raise_module(cord(d)),
+        }
         # Disjoint sectors also rule out moving-to-moving interference
         # for stations at different displacements.
         for name, part in {**shifted, **flexible}.items():
@@ -179,7 +186,7 @@ def check(frame_parts, mounts, fixed, moving, spring):
 
 
 def color(name):
-    if name in ("foot", "column", "backer", "back", "front", "STS3215"):
+    if name in ("foot", "backer", "back", "front", "STS3215"):
         return "#26394c"
     if name in ("tower", "saddle", "cradle", "second plate", "spacer tube"):
         return "#208984"
@@ -189,7 +196,7 @@ def color(name):
         return "#eab452"
     if name == "carrier":
         return "#206454"
-    if name in ("line", "lead", "wrap", "extension line"):
+    if name in ("line", "lead", "wrap"):
         return "#f44950"
     if name == "spring":
         return "#77c1dc"
@@ -227,12 +234,9 @@ def scene(frame_parts, mounts, fixed, moving, spring, *, view):
             add(n, m, base.STATIONS)
             if view == "six":
                 add(n, m.translate((0, 0, -base.DROP)), base.ALL[1::2])
+        add("lead", drive.lead(winch.NEUTRAL), base.STATIONS)
         if view == "six":
-            add(
-                "extension line",
-                pin(base.EYE, 0, 8 - base.DROP, 1, base.DROP),
-                base.ALL[1::2],
-            )
+            add("lead", drive.lead(winch.NEUTRAL, base.DROP), base.ALL[1::2])
     if view != "bare":
         d = route.STROKE / 2
         parts = {
@@ -244,7 +248,7 @@ def scene(frame_parts, mounts, fixed, moving, spring, *, view):
         if view == "cutaway":
             del parts["back"]
         for n, m in parts.items():
-            add(n, m, [0] if view == "cutaway" else angles)
+            add(n, base.raise_module(m), [0] if view == "cutaway" else angles)
     # glTF uses metres and Y up. Keep the print files Z up in mm.
     result.apply_transform(
         trimesh.transformations.rotation_matrix(-np.pi / 2, [1, 0, 0])

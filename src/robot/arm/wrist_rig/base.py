@@ -18,7 +18,9 @@ BACK = 6
 ALL = tuple(range(0, 360, 60))
 TIE_R = 20
 DROP = 40
-STAND = 85
+HUB = 10
+# The spring geometry stays in its original local frame.
+LIFT = 45
 FOOT = 8
 FLAT = 23
 MOUNTS = [(y, z) for y in (-5, 5) for z in (41, 84)]
@@ -73,8 +75,12 @@ def rod_holes(part):
     return part
 
 
+def raise_module(solid):
+    return solid.translate((0, 0, LIFT))
+
+
 def tower():
-    body = pin(0, 0, 0, 37.5, PLATE, 192) + pin(0, 0, PLATE, 25, 100, 192)
+    body = pin(0, 0, 0, 37.5, PLATE, 192) + pin(0, 0, PLATE, 25, 100 + LIFT, 192)
     # R2.5 root below the beam underside. Clear the fixed-end spacers.
     arc = [
         (27.5 - 2.5 * sin(i * pi / 32), PLATE + 2.5 - 2.5 * cos(i * pi / 32))
@@ -82,7 +88,7 @@ def tower():
     ]
     root = mf.CrossSection([(24, PLATE), *arc, (24, PLATE + 2.5)])
     body += mf.Manifold.revolve(root, quality=192)
-    body -= pin(0, 0, -1, 15, 107, 144)
+    body -= pin(0, 0, -1, 15, 107 + LIFT, 144)
     for angle in STATIONS:
         body -= turn(bolt_pattern(2.25, -1, 7), angle)
         ties = pin(TIE_R, 0, -1, 2.25, 14, 48)
@@ -97,8 +103,8 @@ def tower():
         (20, 0, 0)
     )
     for angle in ALL:
-        body -= turn(cuts, angle)
-        body -= turn(wrist, angle + 30)
+        body -= turn(raise_module(cuts), angle)
+        body -= turn(raise_module(wrist), angle + 30)
     return body
 
 
@@ -137,23 +143,26 @@ def load_stack():
         yield f"M4x20 {i}", at_pair(screw)
 
 
-def column(z, h):
+def spacer_tube(z, h):
     return rod_holes(pin(0, 0, z, 25, h, 144) - pin(0, 0, z - 1, 15, h + 2))
 
 
 def foot():
     height = FOOT + 6
-    z = -BACK - STAND - height
+    z = -BACK - HUB - height
     pad = pin(0, 0, z, 32, height)
     for angle in STATIONS:
         toe = pin(73, 0, z, 10, height)
         toe = (toe + pin(16, 0, z, 17, height)).hull() - pin(
             73, 0, z - 1, 2.8, height + 2
         )
+        # Insert a plain M5 nut from the toe for mounting from below the bench.
+        toe -= slot(8, z + 6, 4.5, 15).translate((73, 0, 0))
         pad += turn(toe, angle)
     for angle in STATIONS:
         pad -= turn(pin(TIE_R, 0, z - 1, 5.25, 7), angle)
-    return rod_holes(pad - pin(0, 0, z - 1, 12, height + 2))
+    pad += pin(0, 0, -BACK - HUB, 25, HUB, 144)
+    return rod_holes(pad - pin(0, 0, z - 1, 12, height + HUB + 2))
 
 
 def extension():
@@ -161,21 +170,25 @@ def extension():
     plate = pin(0, 0, top - 11, 37.5, 11, 192) - pin(0, 0, top - 12, 15, 13)
     for angle in STATIONS:
         plate -= turn(bolt_pattern(2.25, top - 12, 13), angle + 60)
-    return {"second plate": rod_holes(plate), "spacer tube": column(top, -BACK - top)}
+    return {
+        "second plate": rod_holes(plate),
+        "spacer tube": spacer_tube(top, -BACK - top),
+    }
 
 
 def pedestal(extra):
     """The same stand and foot fit either stack, with longer ties for six."""
     shift = DROP if extra else 0
-    z = -BACK - STAND - shift
-    yield "column", column(z, STAND)
+    z = -BACK - HUB - shift
     yield "foot", foot().translate((0, 0, -shift))
     bottom = z - FOOT - 1
     for angle in STATIONS:
-        screw = pin(TIE_R, 0, bottom, 2, 110 + shift) + pin(
-            TIE_R, 0, bottom - 4, 3.5, 4
-        )
+        screw = pin(TIE_R, 0, bottom, 2, 35 + shift) + pin(TIE_R, 0, bottom - 4, 3.5, 4)
         washer = pin(TIE_R, 0, bottom, 4.5, 1) - pin(TIE_R, 0, bottom - 1, 2.2, 3)
+        yield (
+            f"bench nut {angle}",
+            turn(nut(8, z - 8, 4, 2.6).translate((73, 0, 0)), angle),
+        )
         yield f"tie {angle}", turn(screw, angle)
         yield f"tie washer {angle}", turn(washer, angle)
         yield (
@@ -185,5 +198,5 @@ def pedestal(extra):
     for angle in ALL:
         yield (
             f"wrist nut {angle}",
-            turn(nut(5.5, 98.3, 2.4, 1.55).translate((20, 0, 0)), angle + 30),
+            turn(nut(5.5, 98.3 + LIFT, 2.4, 1.55).translate((20, 0, 0)), angle + 30),
         )

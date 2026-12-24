@@ -20,9 +20,9 @@ class WristRigTest(unittest.TestCase):
     def test_tower_and_tools(self):
         tower = base.tower()
         np.testing.assert_allclose(
-            tower.bounding_box(), [-37.5, -37.5, 0, 37.5, 37.5, 105]
+            tower.bounding_box(), [-37.5, -37.5, 0, 37.5, 37.5, 150]
         )
-        self.assertTrue((pin(0, 0, -1, 14.95, 108) ^ tower).is_empty())
+        self.assertTrue((pin(0, 0, -1, 14.95, 152) ^ tower).is_empty())
         self.assertAlmostEqual(tower.min_gap(base.cell(), 2), 0.85, places=3)
         ring = pin(0, 0, 14, 24.95, 6) - pin(0, 0, 13, 15.05, 8)
         self.assertLess((ring - tower).volume(), 1e-6)
@@ -30,29 +30,28 @@ class WristRigTest(unittest.TestCase):
             ((tower ^ box(0, 0, 10, 60, 60, 10)) - pin(0, 0, 9, 25.05, 12)).is_empty()
         )
         # Check the nut insertion sweep including neighboring cheeks.
-        cheek = cassette.cheek(cassette.Hall())
+        cheek = base.raise_module(cassette.cheek(cassette.Hall()))
         for angle in range(30, 360, 60):
-            path = base.hexagon(5.5, 98.5, 2.4)
+            path = base.hexagon(5.5, 143.5, 2.4)
             path = base.turn(
                 (path.translate((20, 0, 0)) + path.translate((50, 0, 0))).hull(), angle
             )
             self.assertTrue((path ^ tower).is_empty())
             for side, sign in [(cheek, -30), (cheek.mirror((0, 1, 0)), 30)]:
                 self.assertTrue((path ^ base.turn(side, angle + sign)).is_empty())
-            pilot = base.turn(pin(20, 0, 96, 1.55, 10), angle)
+            pilot = base.turn(pin(20, 0, 141, 1.55, 10), angle)
             self.assertTrue((pilot ^ tower).is_empty())
-            bottom = base.turn(pin(20, 0, 94, 1.55, 1), angle)
+            bottom = base.turn(pin(20, 0, 139, 1.55, 1), angle)
             self.assertLess((bottom - tower).volume(), 1e-6)
 
     def test_three_pairs_and_driver_access(self):
-        column, backer, tower = base.column(-91, 85), base.backer(), base.tower()
+        backer, tower = base.backer(), base.tower()
         for angle in base.STATIONS:
             for y in (-4.85, 4.85):
 
                 def tool(z, r, h, y=y, angle=angle):
                     return base.turn(pin(32.2, y, z, r, h), angle + base.CLOCK)
 
-                self.assertTrue((tool(-50, 4.5, 39) ^ column).is_empty())
                 self.assertTrue((tool(-10, 2.2, 17) ^ tower).is_empty())
                 self.assertTrue((tool(-10, 2.2, 17) ^ backer).is_empty())
                 land = tool(-6, 4, 11) - tool(-7, 2.3, 13)
@@ -65,8 +64,14 @@ class WristRigTest(unittest.TestCase):
         for extra in (False, True):
             frame = assembly.frame(extra)
             floor = frame["foot"].bounding_box()[2]
-            self.assertEqual(floor, -145 if extra else -105)
+            self.assertEqual(floor, -70 if extra else -30)
+            self.assertNotIn("column", frame)
             for angle in base.STATIONS:
+                toe = frame[f"bench nut {angle}"]
+                opening = base.turn(
+                    base.hexagon(8, floor + 6, 4).translate((90, 0, 0)), angle
+                )
+                self.assertLess(((opening + toe).hull() ^ frame["foot"]).volume(), 1e-5)
                 tie = frame[f"tie {angle}"]
                 self.assertEqual(tie.bounding_box()[2], floor + 1)
                 self.assertEqual(tie.bounding_box()[5], 10)
@@ -85,18 +90,22 @@ class WristRigTest(unittest.TestCase):
         for y, z in base.MOUNTS:
             nut = base.radial_nut(y, z)
             entry = (nut + nut.translate((-17, 0, 0))).hull()
-            self.assertLess((entry ^ frame["tower"]).volume(), 1e-5)
+            self.assertLess((base.raise_module(entry) ^ frame["tower"]).volume(), 1e-5)
 
-    def test_hanging_servo_access_and_tangent(self):
+    def test_top_servo_access_and_tangent(self):
         parts = dict(drive.hardware())
         cradle = parts["cradle"]
-        for x in drive.BOLTS:
-            blank = base.hexagon(5.5, -1.6, 2.4)
-            slide = drive.clamp_pose(
-                (blank.translate((x, 0, 0)) + blank.translate((2 * x, 0, 0))).hull()
-            )
-            self.assertLess((slide ^ cradle).volume(), 1e-5)
-        for name, offset in (("captured nut", (0, 20, 0)), ("STS3215", (55, 0, 0))):
+        # Bolt down the empty cradle with a straight driver before fitting the drum.
+        self.assertTrue((cradle ^ pin(base.EYE, 0, 26.7, 4, 75)).is_empty())
+        seat = pin(base.EYE, 0, 20.7, 4.5, 6) - pin(base.EYE, 0, 20.6, 2.3, 7)
+        self.assertLess((seat - cradle).volume(), 1e-5)
+        self.assertAlmostEqual(parts["cell screw"].bounding_box()[2], 16.7)
+        self.assertGreater(parts["drum"].min_gap(parts["cell screw"], 10), 4)
+        self.assertGreaterEqual(parts["drum"].bounding_box()[2], 31)
+        np.testing.assert_allclose(
+            parts["STS3215"].bounding_box()[2::3], [36.635, 61.365]
+        )
+        for name, offset in (("captured nut", (0, 0, 20)), ("STS3215", (55, 0, 0))):
             obj = parts[name]
             self.assertLess(
                 ((obj + obj.translate(offset)).hull() ^ cradle).volume(), 1e-5
@@ -105,8 +114,13 @@ class WristRigTest(unittest.TestCase):
         self.assertAlmostEqual(drive.tangent(2)[0], base.EYE - 0.4)
         self.assertAlmostEqual(drive.tangent(2.25)[0], base.EYE + 0.4)
         self.assertLess((parts["drum"] ^ assembly.wrap()).volume(), 1e-5)
-        for component in (parts["strap"], base.cell(), cradle):
-            self.assertTrue((pin(base.EYE, 0, -6, 1.5, 32) ^ component).is_empty())
+        for drop in (0, 40):
+            line = drive.lead(2.125, drop)
+            self.assertAlmostEqual(line.bounding_box()[2], 49 - drop)
+            self.assertAlmostEqual(line.bounding_box()[5], 83)
+            self.assertGreater(line.bounding_box()[2], 20.7 - drop)
+        rim = dict(cassette.fixed(cassette.Hall()))["38 rim"]
+        self.assertAlmostEqual(cradle.min_gap(base.raise_module(rim), 5), 3)
 
     def test_adjustable_mount_and_stops(self):
         hall = cassette.Hall(pitch=30, disc=6, depth=3)
@@ -141,10 +155,10 @@ class WristRigTest(unittest.TestCase):
             self.assertAlmostEqual(ratio, gradient, places=7)
             self.assertAlmostEqual(line * gradient, force, places=7)
             points = route.path(d)
-            np.testing.assert_allclose(points[[0, 1, -2, -1], 0], base.EYE)
+            np.testing.assert_allclose(points[[0, -2, -1], 0], base.EYE)
             np.testing.assert_allclose(
                 np.linalg.norm(np.diff(points, axis=0), axis=1).sum(),
-                route.length(d) + 30 + 20,
+                route.length(d) + 20,
                 atol=0.01,
             )
         self.assertAlmostEqual(last, 7.88947, places=4)
@@ -156,10 +170,11 @@ class WristRigTest(unittest.TestCase):
             with ZipFile(write(folder)) as pack:
                 self.assertIsNone(pack.testzip())
                 self.assertEqual(
-                    len([n for n in pack.namelist() if n.endswith(".stl")]), 15
+                    len([n for n in pack.namelist() if n.endswith(".stl")]), 13
                 )
                 self.assertIn("cutaway.glb", pack.namelist())
-                self.assertNotIn("deck.stl", pack.namelist())
+                for removed in ("deck.stl", "strap.stl", "column.stl"):
+                    self.assertNotIn(removed, pack.namelist())
                 self.assertIn("wrist-rig.md", pack.namelist())
             for path in folder.glob("*.stl"):
                 model = trimesh.load_mesh(path)
@@ -171,7 +186,7 @@ class WristRigTest(unittest.TestCase):
             self.assertIn("120 beam", bare.graph.nodes)
             self.assertNotIn("0 moving slider", bare.graph.nodes)
             scene = trimesh.load_scene(folder / "assembly.glb")
-            self.assertAlmostEqual(scene.bounds[1, 1], 0.112)
+            self.assertAlmostEqual(scene.bounds[1, 1], 0.157)
             for angle in base.STATIONS:
                 for name in ("line", "moving slider", "beam", "carrier", "spring"):
                     self.assertIn(f"{angle} {name}", scene.graph.nodes)

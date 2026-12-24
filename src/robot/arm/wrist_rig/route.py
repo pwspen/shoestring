@@ -68,7 +68,7 @@ def calibration(travel, spring):
 
 
 def path(travel):
-    """Include true contacts and both vertical tails, from eye to test piece."""
+    """From the first guide contact to the vertical test-piece tail."""
     a = angle(travel)
 
     def arc(x, z, start, stop, side):
@@ -77,7 +77,6 @@ def path(travel):
 
     return np.vstack(
         (
-            (EYE, 8),
             arc(FIXED, MID - SPAN, 0, a, -1),
             arc(HOME - travel, MID, -a, a, 1),
             arc(FIXED, MID + SPAN, -a, 0, -1),

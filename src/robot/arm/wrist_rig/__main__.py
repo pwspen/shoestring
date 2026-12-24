@@ -11,12 +11,11 @@ from robot.arm.wrist_rig import assembly, cassette, drive, route
 
 
 def print_parts(frame, mounts, fixed, moving):
-    for name in ("tower", "backer", "column", "second plate", "spacer tube"):
+    for name in ("tower", "backer", "second plate", "spacer tube"):
         yield name, frame[name]
-    yield "foot", frame["foot"].rotate((180, 0, 0))
+    yield "foot", frame["foot"]
     yield "drum", drive.drum()
-    yield "strap", mounts["strap"]
-    yield "cradle", mounts["cradle"].rotate((180, 0, 0))
+    yield "cradle", mounts["cradle"]
     yield "saddle", fixed["saddle"].rotate((0, -90, 0))
     yield "nut cheek", fixed["front"].rotate((90, 0, 0))
     yield "head cheek", fixed["back"].rotate((-90, 0, 0))

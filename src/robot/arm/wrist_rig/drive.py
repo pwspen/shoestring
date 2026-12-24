@@ -1,4 +1,4 @@
-"""Single-ended hanging STS3215 drive. The beam carries the entire winch."""
+"""Tangential STS3215 sleeve on top of the sensing end. Dimensions in mm."""
 
 from functools import lru_cache
 from math import atan2, degrees, hypot
@@ -7,70 +7,70 @@ import manifold3d as mf
 
 from robot.arm import winch
 from robot.arm.bench_drive import box, pin
-from robot.arm.wrist_rig import base
+from robot.arm.wrist_rig import base, route
 
-Z = -28
+Z = 49
 Y = winch.RADIUS
-# With 2 1/8 turns on the drum the upper tangent is under the sensing bore.
+# At 2 1/8 turns the vertical tangent passes through the free-end screw axis.
 FRONT = base.EYE - winch.LOAD_Y
-CAP = base.PLATE + winch.SPACER + winch.BAR
-BOLTS = (-11, 11)
+SEAT = base.PLATE + winch.SPACER + winch.BAR
+PAD = 6
 SWING = 0.125
 
 
-def clamp_pose(solid):
-    return base.turn(solid, base.CLOCK).translate((base.EYE, 0, 0))
-
-
-def bridge(z, height):
-    ends = [pin(x, 0, z, 5, height, 48) for x in BOLTS]
-    return mf.Manifold.batch_hull(ends)
-
-
-def strap():
-    body = bridge(CAP, 4) - pin(0, 0, CAP - 1, 2.6, 6)
-    for x in BOLTS:
-        body -= pin(x, 0, CAP - 1, 1.7, 6)
-    return clamp_pose(body)
-
-
-def hanger():
-    root = box(FRONT + 4, Y, -5, 16, 36, 13)
-    body = mf.Manifold.batch_hull([clamp_pose(bridge(-5, 13)), root])
-    for x in BOLTS:
-        pocket = base.turn(base.slot(5.5, -2, 2.8, 15), 180 if x < 0 else 0)
-        body -= clamp_pose((pin(0, 0, -6, 1.7, 15) + pocket).translate((x, 0, 0)))
-    # A flared throat leads to the lined through bore in the cell.
-    body -= pin(base.EYE, 0, -6, 2.5, 16)
-    body -= mf.Manifold.cylinder(6, 4.5, 2.5, quality=64).translate((base.EYE, 0, -5))
-    return body
-
-
 def case_pose(solid):
-    # Map the bench winch's local X to -Y, case depth to +X.
-    return base.turn(solid, -90).translate((FRONT, Y, Z - winch.AXIS))
+    # Bench X becomes height, Y points radially outward, Z runs along the tangent.
+    return solid.transform(((0, 1, 0, FRONT), (0, 0, 1, Y - winch.AXIS), (1, 0, 0, Z)))
+
+
+def keeper_pose(solid):
+    return case_pose(solid.mirror((1, 0, 0)))
 
 
 def cradle():
-    # Same case clearances and rear keeper as the bench winch.
     x0 = FRONT + winch.FRONT
     back = FRONT + winch.SEAT_Y
-    floor = Z - (winch.AXIS - winch.FLOOR) - 0.35
-    mouth = Z + winch.CEILING - winch.AXIS
-    shell = box((x0 + back) / 2, Y + 3, floor - 5, back - x0, 42, mouth - floor + 10)
-    # Chamfer the two main corners of the transition to the hanger.
-    shell += mf.Manifold.batch_hull(
+    lo = Y - (winch.AXIS - winch.FLOOR) - 0.35
+    hi = Y + winch.CEILING - winch.AXIS
+    bottom = SEAT - 3
+    mid = (lo + hi) / 2
+    # Flat printing base. The channel straddles the last 10 mm of the beam.
+    pad = base.turn(box(0, 0, bottom, 20, 10, 3 + PAD), base.CLOCK).translate(
+        (base.EYE, 0, 0)
+    )
+    root = box(x0 + 5, mid, bottom, 10, hi - lo + 10, 3 + PAD)
+    pad = mf.Manifold.batch_hull([pad, root])
+    channel = base.turn(box(0, 0, bottom - 1, winch.BAR + 0.5, 25, 4), base.CLOCK)
+    pad -= channel.translate((base.EYE, 0, 0))
+    pad -= pin(base.EYE, 0, bottom - 1, 2.25, 14)
+    # Rounded crown. The case slides in from the outer end of the sleeve.
+    top = Z + 18.5
+    outer = mf.Manifold.batch_hull(
         [
-            box(FRONT + 4, Y, -6, 16, 36, 14),
-            box((x0 + back) / 2, Y + 3, mouth, back - x0, 42, 4),
+            box((x0 + back) / 2, mid, bottom, back - x0, hi - lo + 10, 5),
+            *[base.radial(y, top - 5, x0, 5, back - x0) for y in (lo, hi)],
         ]
     )
-    shell += hanger()
-    shell -= box(FRONT + 21, Y, floor, 42, 2 * winch.HALF, mouth - floor)
+    # Slope the underside into a 5 mm floor underneath the case.
+    floor = Z - winch.HALF - 5
+    relief = mf.CrossSection(
+        [
+            (x0 + 10, bottom),
+            (x0 + 10 + floor - bottom, floor),
+            (back + 1, floor),
+            (back + 1, bottom - 1),
+            (x0 + 10, bottom - 1),
+        ][::-1]
+    )
+    outer -= relief.extrude(70).rotate((90, 0, 0)).translate((0, 40, 0))
+    # Keep the high keeper boss behind the lower spring pulley.
+    outer += box(FRONT + 24, Y + winch.KEEPER_Z - winch.AXIS, top - 3, 15, 14, 8.5)
+    shell = pad + outer
+    shell -= box(FRONT + 21, mid, Z - winch.HALF, 42, hi - lo, 2 * winch.HALF)
     shell -= base.radial(Y, Z, x0 - 1, 12.5, 6)
-    shell -= case_pose(winch.keeper_pin(winch.SEAT_Y, 10, winch.BACK + 2))
-    shell -= case_pose(winch.keeper_pin(19, 2.25, 17))
-    shell -= case_pose(
+    shell -= keeper_pose(winch.keeper_pin(winch.SEAT_Y, 10, winch.BACK + 2))
+    shell -= keeper_pose(winch.keeper_pin(19, 2.25, 17))
+    shell -= keeper_pose(
         box(
             winch.KEEPER_X + 4.2 - 8,
             winch.NUT_Y + 1.4,
@@ -97,18 +97,15 @@ def drum():
 
 def hardware():
     yield "cradle", cradle()
-    yield "strap", strap()
-    for x in BOLTS:
-        head = CAP + 4
-        screw = pin(x, 0, head, 2.75, 3) + pin(x, 0, head - 30, 1.5, 30)
-        yield f"clamp screw {x}", clamp_pose(screw)
-        yield (
-            f"clamp nut {x}",
-            clamp_pose(base.nut(5.5, -1.6, 2.4, 1.55).translate((x, 0, 0))),
-        )
+    head = SEAT + PAD
+    yield (
+        "cell screw",
+        base.at_pair(pin(base.TANGENT, base.ARM, head - 10, 2, 10, 48))
+        + pin(base.EYE, 0, head, 3.8, 2.2, 48),
+    )
     yield "STS3215", case_pose(box(0, winch.BACK / 2, winch.FLOOR, *winch.CASE))
     for name, part in winch.keeper().items():
-        yield name, case_pose(part)
+        yield name, keeper_pose(part)
     horn = pin(0, 0, -2.5, 9.975, 2.5)
     for angle in range(0, 360, 90):
         horn -= base.turn(pin(winch.PCD / 2, 0, -3, 1.5, 4, 48), angle)
@@ -117,7 +114,6 @@ def hardware():
         )
         yield f"horn screw {angle}", drum_pose(base.turn(screw, angle), winch.NEUTRAL)
     yield "horn", drum_pose(horn, winch.NEUTRAL)
-    yield "lead", lead(winch.NEUTRAL)
     yield "drum", drum_pose(drum(), winch.NEUTRAL)
 
 
@@ -126,11 +122,12 @@ def tangent(turns):
     return FRONT + winch.HORN_FACE - winch.path(turns)[1], 0, Z
 
 
-def lead(turns):
-    """Straight 2 mm line between live wrap and entrance to cell."""
+def lead(turns, drop=0):
+    """Live segment ending at the vertical tangent of the bottom guide."""
     x, _, z = tangent(turns)
+    z -= drop
     dx = base.EYE - x
-    dz = 8 - z
+    dz = route.MID - route.SPAN + base.LIFT - z
     return (
         pin(0, 0, 0, 1, hypot(dx, dz), 32)
         .rotate((0, degrees(atan2(dx, dz)), 0))

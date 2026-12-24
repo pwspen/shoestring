@@ -80,14 +80,14 @@ class FitTest(unittest.TestCase):
 
     def test_bad_traces(self):
         words = probe()
-        for data in [
-            words[:80],
-            [0] * 4096,
-            words[:-1] + [20 << 24],
-            words[:-1] + [1000 << 12],
-        ]:
+        for data in [words[:80], [0] * 4096]:
             with self.assertRaises(ValueError):
                 electrical(data)
+        # A moving rotor or a voltage rail is reported, not refused.
+        moved = electrical(words[:-1] + [20 << 24])
+        self.assertGreaterEqual(moved["Rotor travel · counts"], 20)
+        railed = electrical(words[:-1] + [1000 << 12])
+        self.assertGreaterEqual(railed["Peak q voltage · mV"], 1000)
 
     def test_loaded_inertia_and_friction(self):
         result = mechanical([motion(1), motion(-1)])
@@ -100,14 +100,18 @@ class FitTest(unittest.TestCase):
         )
         self.assertAlmostEqual(result["Acceleration · rad/s²/A"], 143, delta=2)
 
-    def test_reject_ambiguous(self):
-        with self.assertRaises(ValueError):
-            mechanical([motion(1)])
+    def test_report_ambiguous(self):
+        # One direction cannot separate friction from bias. The fit says so
+        # through its condition number instead of refusing.
+        one = mechanical([motion(1)])
+        both = mechanical([motion(1), motion(-1)])
+        self.assertGreater(one["Motion condition"], 100 * both["Motion condition"])
         blocked = motion(-1)
         for row in blocked["samples"]:
             row["headroom_mv"] = 0
-        with self.assertRaises(ValueError):
-            mechanical([motion(1), blocked])
+        self.assertEqual(
+            mechanical([motion(1), blocked])["Usable windows"], one["Usable windows"]
+        )
 
     def test_acceleration_gain_does_not_require_torque_constant(self):
         runs = [motion(1), motion(-1)]

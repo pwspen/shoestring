@@ -136,12 +136,12 @@ def rank(model, data, params, cov, information, rms):
     )
     limits = model.limits
     q = data[:, 6] / 1000
-    (ke, resistance, offset, bias), noise = regression(
-        [data[:, 1], q, np.sign(q)], data[:, 8] / 1000, limits
+    (ke, resistance, offset, bias), noise, _, _ = regression(
+        [data[:, 1], q, np.sign(q)], data[:, 8] / 1000
     )
+    # Candidates move the motor, so they still need a plausible plant.
     require(
-        limits["min_kt_nm_a"] < 1.5 * ke < limits["max_kt_nm_a"]
-        and 0 < resistance < model.max_resistance,
+        limits["min_kt_nm_a"] < 1.5 * ke < limits["max_kt_nm_a"] and resistance > 0,
         "Need a clearer voltage response to speed and current.",
     )
     # For the quintic, max normalized speed is 15/8 and max acceleration

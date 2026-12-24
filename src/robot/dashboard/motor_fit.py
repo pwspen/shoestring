@@ -8,6 +8,7 @@ from robot.dashboard.motor_policy import TICKS_S
 from robot.xdrive import require
 
 DT = 1 / TICKS_S
+TERMS = 4  # unit: regression columns including the constant
 PROBE = 4  # unit: mode number
 LEARN = 8  # unit: mode number
 
@@ -40,14 +41,6 @@ def electrical(words, schema=None):
     discard = limits["discard_periods"]
     level_ma, step, periods = waveform()
     target, q, v, position = unpack(words)
-    require(
-        np.ptp(position) <= limits["max_rotor_counts"],
-        "Rotor moved. Back EMF would bias this fit.",
-    )
-    require(
-        np.max(abs(v)) < limits["voltage_rail_mv"],
-        "Voltage rail reached. Discard this test.",
-    )
 
     # Average periods after startup, then fold both polarities together.
     def fold(a):
@@ -62,17 +55,9 @@ def electrical(words, schema=None):
         return a.reshape(2, step)[:, -limits["plateau_samples"] :].mean(axis=1)
 
     i0, i1 = levels(amps)
-    require(
-        np.max(abs(np.array([i0, i1]) * 1000 - level_ma[:2])) < limits["level_error_ma"]
-        and (i1 - i0) * 1000 > limits["min_step_ma"],
-        "Current did not settle at both test levels.",
-    )
+    require(i1 != i0, "The current never stepped between levels.")
     v0, v1 = levels(volts)
     resistance = (v1 - v0) / (i1 - i0)
-    require(
-        limits["min_resistance_ohm"] < resistance < limits["max_resistance_ohm"],
-        "Unreliable voltage difference between levels.",
-    )
     # Integrate the voltage increment after the 80 -> 180 mA step.
     # The next timer preload takes effect at the following apex. Approximate
     # the centered pulse by its mean, delayed 1 + 600/8400 sample periods.
@@ -91,11 +76,6 @@ def electrical(words, schema=None):
     ]
     flux -= drift * t
     error = np.linalg.norm(flux - inductance * delta) / max(1e-10, np.linalg.norm(flux))
-    require(
-        limits["min_inductance_uh"] < inductance * 1e6 < limits["max_inductance_uh"]
-        and error < limits["max_flux_error"],
-        "Inductance fit is inconsistent. Check noise and settling.",
-    )
     response = (amps[step:] - i0) / (i1 - i0)
     rise = (
         np.argmax(response >= 0.9)  # unit: 10 to 90 % rise time
@@ -113,10 +93,17 @@ def electrical(words, schema=None):
     crossing = np.flatnonzero(
         (ratio[:-1] >= 1 / np.sqrt(2)) & (ratio[1:] < 1 / np.sqrt(2))
     )
+    # Quality is reported, not judged. A moving rotor, a voltage rail or
+    # unsettled levels bias the estimates.
+    level_error = np.max(abs(np.array([i0, i1]) * 1000 - level_ma[:2]))
     result = {
         "R effective · Ω": resistance,
         "Lq effective · µH": inductance * 1e6,
         "Flux fit error · %": 100 * error,
+        "Flux fit R²": 1 - error**2,
+        "Rotor travel · counts": int(np.ptp(position)),
+        "Peak q voltage · mV": int(np.max(abs(v))),
+        "Level error · mA": float(level_error),
         "Iq rise 10–90% · ms": rise * 1000,
         "Overshoot · %": overshoot * 100,
     }
@@ -148,28 +135,22 @@ def electrical(words, schema=None):
     return result
 
 
-def regression(columns, y, limits):
+def regression(columns, y):
+    """Least squares with its R² and condition number. Never refuses a fit."""
     x = np.column_stack(columns + [np.ones_like(y)])
     scale = np.linalg.norm(x, axis=0)
-    require(
-        np.all(scale > 0) and np.linalg.cond(x / scale) < limits["max_condition"],
-        "Need independent changes of speed and current.",
-    )
+    require(np.all(scale > 0) and np.var(y) > 0, "A fitted quantity never varied.")
     fit = np.linalg.lstsq(x / scale, y, rcond=None)[0] / scale
     residual = y - x @ fit
-    require(
-        np.std(y) > 1e-5  # unit: numerical floor
-        and np.std(residual) < limits["max_residual_fraction"] * np.std(y),
-        "Poor fit. Use smooth unloaded runs in both directions.",
-    )
-    return fit, float(np.std(residual))
+    spread = np.var(y)
+    r2 = 1 - np.var(residual) / spread if spread > 0 else float("nan")
+    return fit, float(np.std(residual)), float(r2), float(np.linalg.cond(x / scale))
 
 
 def mechanical(runs, schema=None):
     """Use unwrapped short windows, excluding reversals, trips and saturation."""
     schema = schema or motor_schema.load()
     limits = schema["identification"]["mechanical"]
-    electrical_limits = schema["identification"]["electrical"]
     blocks = []
     for run in runs:
         require(
@@ -213,45 +194,43 @@ def mechanical(runs, schema=None):
                     mean(np.sign(q)),
                 )
             )
+    # More windows than the four fitted terms, or nothing can be solved.
     require(
-        len(blocks) >= limits["min_windows"],
+        len(blocks) > TERMS,
         f"Need more motion above {limits['min_speed_rad_s'] * 30 / np.pi:.2f} rpm with voltage headroom.",
     )
     w, a, i, v, sign = np.array(blocks).T
-    require(
-        min(-min(w), max(w)) > limits["min_bidirectional_rad_s"]
-        and np.std(a) > limits["min_accel_std_rad_s2"],
-        "Include acceleration and braking in both directions.",
-    )
-    result = {"Usable windows": len(blocks)}
+    result = {
+        "Usable windows": len(blocks),
+        "Speed range · rad/s": f"{min(w):.3g} to {max(w):.3g}",
+        "Acceleration spread · rad/s²": float(np.std(a)),
+    }
     # These two regressions are independent. The acceleration gain is
     # observable directly in A and rad/s², even if Kt cannot be resolved.
+    kt = None
     try:
-        (ke, r, _, _), verr = regression([w, i, sign], v, limits)
-        require(
-            limits["min_kt_nm_a"] < 1.5 * ke < limits["max_kt_nm_a"]
-            and 0 < r < electrical_limits["max_resistance_ohm"],
-            "Vary the ramp rate and speed.",
-        )
+        (ke, r, _, _), verr, vr2, vcond = regression([w, i, sign], v)
     except ValueError as exc:
-        kt = None
         result["Back EMF fit"] = str(exc)
     else:
         # Amplitude-invariant dq with gearbox output speed.
         kt = 1.5 * ke
         result["Ideal output Kt · Nm/A"] = kt
+        result["Back EMF R · Ω"] = r
         result["Voltage residual · V"] = verr
+        result["Back EMF fit R²"] = vr2
+        result["Back EMF condition"] = vcond
     try:
-        (inv_gain, fc, viscous, bias), err = regression([a, np.sign(w), w], i, limits)
-        require(
-            inv_gain > 0 and fc >= 0 and viscous >= 0 and err < np.std(inv_gain * a),
-            "Inertia or friction unresolved. Try stronger acceleration variation.",
+        (inv_gain, fc, viscous, bias), err, ir2, icond = regression(
+            [a, np.sign(w), w], i
         )
     except ValueError as exc:
         result["Motion fit"] = str(exc)
     else:
         result["Acceleration · rad/s²/A"] = 1 / inv_gain
         result["Current residual · mA"] = 1000 * err
+        result["Motion fit R²"] = ir2
+        result["Motion condition"] = icond
         if kt is not None:
             result.update(
                 {

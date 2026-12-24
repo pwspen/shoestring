@@ -3,7 +3,6 @@
 import math
 import random
 import time
-import tomllib
 import unittest
 from dataclasses import asdict, replace
 from unittest.mock import Mock
@@ -49,7 +48,7 @@ def turns(goal=GOAL, up=28, amplitude=42, observer_error=0, rotations=3):
 class GravityTest(unittest.TestCase):
     def test_turn_count_drives_stop_progress_and_fit(self):
         for count in (1, 2, 4):
-            source = tomllib.loads(motor_schema.CONFIG_PATH.read_text())
+            source = motor_schema.source()
             source["gravity"]["sweep"].update(turns=count, pause_ms=1500, settle_ms=700)
             schema = motor_schema.compile_schema(source)
             sweep = gravity.Sweep(START.tick, SWEEP, 1500, schema)

@@ -112,8 +112,9 @@ current and voltage at the hardware limits in
 stop (default 30°) can miss a fall. The two pendulum
 modes require separate checks and zeros. Neither starts the other.
 
-Wait for trace download and open **Recent runs**. The fit rejects incomplete,
-limited or insufficiently varied motion. It fits effective lower inertia,
+Wait for trace download and open **Recent runs**. The fit needs a complete
+trace with some motion. It reports held-out R², motion span and any voltage
+or thermal limiting instead of refusing weak sweeps. It fits effective lower inertia,
 motor drag, viscous hinge damping and a constant bias under the configured
 geometry and torque constant. An inferred passive trajectory comes from
 the measured lower motion at each trial damping. No upper measurements
@@ -418,8 +419,9 @@ The fit averages opposite polarities over seven settled periods, estimates
 effective resistance from the change in steady voltage and current, then
 integrates voltage minus resistive drop for q inductance. PWM delay is
 approximate. Dead time, ADC bias, heating and inverter drop can skew
-both estimates. Excess motion, saturation, poor settling or inconsistent
-flux prevent a fit. Review the raw capture if rejected.
+both estimates. The result reports rotor travel, peak q voltage, level
+error and flux fit R². Excess motion, saturation, poor settling or
+inconsistent flux bias the estimates without hiding them.
 
 Compare measured 10–90% rise, overshoot and the first −3 dB crossing
 bracket on excited harmonics. These describe electromagnetic torque
@@ -514,9 +516,9 @@ In **Recent runs**, choose **Include run** on completed unloaded runs
 from one setup, then **Fit motion**. Use several different speeds and
 ramps in both directions, including deceleration while still driving.
 Exclude contact, hand assistance, hard stops, changing gravity loads
-and changes to the mounted inertia. The fit uses at least 30 short
-windows above 1.15 rpm. It rejects reversals within a window, gaps,
-high d current and low q voltage margin.
+and changes to the mounted inertia. The fit uses short windows above
+1.15 rpm. It skips windows with reversals, gaps, high d current and low
+q voltage margin, and reports each regression's R² and condition number.
 
 One regression fits q current against acceleration, velocity, sliding
 direction and constant load. Acceleration per amp is available independently
@@ -576,9 +578,10 @@ fixture before using any wider range.
   between turns. The Iq and LADRC phases must still agree.
 - `[motion.snaps]` sets the tracking tolerance at each deadline.
   The travel minimum follows the position tolerance.
-- `[supervision]` and `[telemetry]` control hold timing, polling and gap
-  detection. Changing polling also changes live impedance update cadence.
-- `[history]` sets retention and fit selection limits. Lowering retention
+- `session.toml` holds `[supervision]` and `[telemetry]`, which control
+  hold timing, polling and gap detection, and `[display]`. Changing polling
+  also changes live impedance update cadence.
+- `[history]`, also in `session.toml`, sets retention and fit selection limits. Lowering retention
   can discard saved data on the next run. Export important runs first.
   `[identification.*]` sets offline fit criteria. Reanalysis uses current
   thresholds and the recording's original polling cadence.

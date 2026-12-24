@@ -1,0 +1,53 @@
+# Dashboard session, telemetry, history and display tuning. The server reads
+# this with motor.toml. Edit, disconnect and reload /motor.
+
+[telemetry]
+poll_hz = 50
+gap_periods = 1.5        # plot breaks and history gap flag
+buffer_ms = 400         # recent reports available for echo validation
+serial_read_ms = 80
+serial_write_ms = 30
+first_report_ms = 1200
+
+[history]
+max_runs = 50
+max_samples = 30000     # latest reports per run
+max_fit_runs = 8
+
+# The host must leave headroom within the firmware's session.command_age_ticks
+# and session.keep_timeout_ticks (firmware/rust/limits.toml). Impedance sends
+# on every fresh report.
+[supervision]
+keep_ms = 40
+echo_ms = 80
+silence_ms = 90
+feedback_age_ms = 100
+hold_ms = 160
+session_gap_ms = 200
+session_silence_ms = 250
+session_idle_ms = 2000
+browser_ack_ms = 350
+browser_stream_ms = 1000
+browser_connect_ms = 3000
+request_ms = 500
+
+[display]
+windows_s = [3, 10, 30]
+window_s = 10
+averages_ms = [0, 100, 250, 500, 1000]
+live_average_ms = 1000
+history_average_ms = 0
+save_delay_ms = 350
+saved_notice_ms = 1800
+settings_request_ms = 5000
+
+# Minimum chart ranges in the units shown on each plot.
+[display.floors]
+angle = 0.1
+velocity = 1.5
+accel = 6
+accelError = 6
+q = 250
+error = 50
+headroom = 100
+torque = 0.01

@@ -592,7 +592,7 @@ export function rodModel(fit) {
 		return;
 	}
 	summary.textContent = `${fit.gain} rad/s²/A · ${fit.rms} mA RMS error`;
-	status.textContent = `${fit.windows} overlapping windows · ${fit.arc}° of angular coverage`;
+	status.textContent = `${fit.windows} overlapping windows · ${fit.arc}° of angular coverage · R² ${fit.r2 ?? "—"} · condition ${fit.condition}`;
 	for (const [i, [key, label, , unit]] of rodTerms.entries()) {
 		const cell = document.createElement("div");
 		const term = document.createElement("dt");

@@ -18,6 +18,17 @@ from robot.xdrive import require
 CONFIG_PATH = Path(__file__).resolve().parents[3] / "motor-control/motor.toml"
 
 BALANCE_PATH = CONFIG_PATH.with_name("pendulum.toml")
+SESSION_PATH = CONFIG_PATH.with_name("session.toml")
+
+
+def source(raw=None):
+    """motor.toml and session.toml as one table. Their sections never overlap."""
+    motor = tomllib.loads((CONFIG_PATH.read_bytes() if raw is None else raw).decode())
+    session = tomllib.loads(SESSION_PATH.read_text())
+    overlap = motor.keys() & session.keys()
+    require(not overlap, f"Sections in both motor.toml and session.toml: {overlap}")
+    return motor | session
+
 
 # Ordinary 17-field RUN commands. Gravity and oscillation use separate validation.
 MODES = ("torque", "velocity", "position", "impedance", "probe")
@@ -269,20 +280,23 @@ def compile_schema(source):
 
 
 def revision(raw=None):
-    return hashlib.sha256(
-        (CONFIG_PATH.read_bytes() if raw is None else raw) + BALANCE_PATH.read_bytes()
-    ).hexdigest()
+    files = (CONFIG_PATH.read_bytes() if raw is None else raw) + b"".join(
+        path.read_bytes() for path in (SESSION_PATH, BALANCE_PATH)
+    )
+    return hashlib.sha256(files).hexdigest()
 
 
 def load():
     # Snapshot before USB connect. Never read disk while streaming setpoints.
     try:
         raw = CONFIG_PATH.read_bytes()
-        schema = compile_schema(tomllib.loads(raw.decode()))
+        schema = compile_schema(source(raw))
         schema["revision"] = revision(raw)
         return schema
     except (KeyError, TypeError, AttributeError, ArithmeticError, ValueError) as exc:
-        raise ValueError(f"Invalid settings in {CONFIG_PATH.name}: {exc}") from exc
+        raise ValueError(
+            f"Invalid settings in motor.toml or session.toml: {exc}"
+        ) from exc
 
 
 def check(schema, key, value, values, mode=None):

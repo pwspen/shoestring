@@ -11,6 +11,8 @@ from robot.dashboard.motor_ekf import GainFilter
 from robot.dashboard.motor_policy import TICKS_MS, TICKS_S
 from robot.xdrive import require
 
+TERMS = 6  # unit: fitted terms in the rod equation
+
 
 def observation(rows, half):
     """Integrate the equation of motion against a triangular time window.
@@ -46,54 +48,34 @@ def observation(rows, half):
 
 
 def solve(model):
-    """Fit Iq = a α + b ω + c sign(ω) + d sin(θ) + e cos(θ) + f."""
-    limits, policy = model.limits, model.policy
-    require(
-        len(model.rows) >= limits["min_windows"], "Waiting for more moving samples."
-    )
+    """Fit Iq = a α + b ω + c sign(ω) + d sin(θ) + e cos(θ) + f.
+
+    Fit quality is reported as R², condition number and angular coverage.
+    Only motion that cannot determine all six terms is refused.
+    """
+    policy = model.policy
+    require(len(model.rows) > TERMS, "Waiting for moving samples.")
     ticks, rows = zip(*model.rows, strict=False)
     data = np.asarray(rows)
     x, y = data[:, :6], data[:, 6]
     angles = np.sort(data[:, 7] % math.tau)
     coverage = 360 - np.rad2deg(np.diff(angles, append=angles[0] + math.tau).max())
-    require(coverage >= policy["min_arc_deg"], "Need a wider range of angles.")
-    speed = x[:, 1]
-    for sign in (-1, 1):
-        count = np.count_nonzero(speed * sign >= limits["min_bidirectional_rad_s"])
-        require(
-            count * 1000 >= model.hz * policy["min_direction_ms"],
-            "Need motion in both directions to separate friction from bias.",
-        )
-    require(
-        np.std(x[:, 0]) >= limits["min_accel_std_rad_s2"],
-        "Need acceleration and braking.",
-    )
 
     # A second fit limits the influence of isolated load spikes. Evaluate the
-    # residual on ALL windows so sustained disturbances still reject the fit.
+    # residual on ALL windows so sustained disturbances show in the RMS.
     def fit(matrix, current):
         scale = np.linalg.norm(matrix, axis=0)
-        require(np.all(scale > 0), "Need more varied motion.")
+        require(np.all(scale > 0), "Need motion that varies every term.")
         coeff, _, rank, singular = np.linalg.lstsq(matrix / scale, current, rcond=None)
-        require(
-            rank == len(scale) and singular[0] < limits["max_condition"] * singular[-1],
-            "Need more independent changes in speed and angle.",
-        )
-        return coeff / scale
+        require(rank == len(scale), "Motion does not separate all six terms.")
+        return coeff / scale, singular[0] / singular[-1]
 
-    residual = abs(x @ fit(x, y) - y)
+    residual = abs(x @ fit(x, y)[0] - y)
     weights = np.sqrt(policy["outlier_ma"] / np.maximum(residual, policy["outlier_ma"]))
-    params = fit(x * weights[:, None], y * weights)
+    params, condition = fit(x * weights[:, None], y * weights)
     a, b, c, d, e, f = params
     rms = math.sqrt(np.mean((x @ params - y) ** 2))
-    require(
-        a > 0 and b >= 0 and c >= 0 and rms < np.std(x[:, 0] * a),
-        "Inertia or friction unresolved. Need varied acceleration.",
-    )
-    require(
-        rms < limits["max_residual_fraction"] * np.std(y),
-        "Poor fit. Check for contact or a changing load.",
-    )
+    spread = np.var(y)
     amplitude = math.hypot(d, e)
     # Counter-gravity current is -A sin(theta - up), as in gravity.fit.
     up = (
@@ -102,13 +84,15 @@ def solve(model):
         else None
     )
     result = {
-        "gain": round(float(1000 / a), 2),
+        "gain": round(float(1000 / a), 2) if a else None,
         "viscous": round(float(b), 2),
         "coulomb": round(float(c), 2),
         "gravity": round(amplitude, 2),
         "up": up,
         "bias": round(float(f), 2),
         "rms": round(rms, 2),
+        "r2": round(float(1 - rms**2 / spread), 3) if spread > 0 else None,
+        "condition": round(float(condition), 1),
         "arc": round(float(coverage), 1),
     }
     try:
@@ -140,9 +124,6 @@ class RodModel:
         self.limits = schema["identification"]["mechanical"]
         self.policy = schema["identification"]["rod"]
         self.shadow = schema["identification"]["shadow"]
-        self.max_resistance = schema["identification"]["electrical"][
-            "max_resistance_ohm"
-        ]
         self.settings = settings
         self.signal_ma = schema["gravity"]["fit"]["min_signal_ma"]
         self.half = max(1, math.ceil(self.limits["window_ms"] * hz / 2000))

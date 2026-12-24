@@ -91,6 +91,5 @@ motor.toml.
 | [dashboard/motor_experiment.py](../../src/robot/dashboard/motor_experiment.py) | offline quiet window | `and h + s["warmup_ms"] < 1000` |
 | [dashboard/motor_policy.py](../../src/robot/dashboard/motor_policy.py) | four bins to one per mdeg | `4 <= fit["angle_bins"] <= 360000` |
 | [dashboard/motor_policy.py](../../src/robot/dashboard/motor_policy.py) | three points for the step fit | `and 3 <= e["step_samples"] <= level` |
-| [dashboard/motor_policy.py](../../src/robot/dashboard/motor_policy.py) | more windows than fitted terms | `m["min_windows"] > 4` |
 | [dashboard/motor_policy.py](../../src/robot/dashboard/motor_policy.py) | shadow model sample budget | `<= 1_000_000,` |
 | [dashboard/observer.py](../../src/robot/dashboard/observer.py) | the offline benchmark needs one second of trace | `MIN_SAMPLES = 1000` |

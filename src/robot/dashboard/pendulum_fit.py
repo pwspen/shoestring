@@ -43,10 +43,7 @@ def identify(run):
         "Need a complete sweep. Wait for trace download, then refresh.",
     )
     dt = 1 / hz
-    require(
-        not any(s["warnings"] & 64 or s["constraints"] & 10 for s in run["samples"]),
-        "Voltage or thermal limiting. Discard this sweep.",
-    )
+    limited = any(s["warnings"] & 64 or s["constraints"] & 10 for s in run["samples"])
     cfg, params = assembly(raw)
     if "sample_hz" in settings:
         words = np.asarray(run["trace"], dtype=np.int64)
@@ -65,12 +62,9 @@ def identify(run):
     else:
         trace = observer.decode({"words": run["trace"]}, 0)
         x, current = trace.angle * observer.RAD, trace.current
-    require(
-        np.ptp(x)
-        >= np.deg2rad(settings.get("min_span_deg", cfg["learning"]["min_span_deg"]))
-        and x.min() < 0 < x.max(),
-        "Insufficient motion in both directions to identify the links.",
-    )
+    span = np.rad2deg(np.ptp(x))
+    require(span > 0, "No motion recorded.")
+    wanted = settings.get("min_span_deg", cfg["learning"]["min_span_deg"])
     a, b, d, g, h = params
     motor = cfg["motor"]
 
@@ -126,19 +120,17 @@ def identify(run):
         x_scale="jac",
         max_nfev=60,
     )
-    require(
-        fit.success and not np.any(fit.active_mask[[0, 1, 3]]),
-        "Fit hit a physical bound. Check geometry, friction and zero.",
-    )
+    # Estimates at a bound read Unresolved below. The fit is still shown.
     # A block of adjacent filtered points is not independent. Refit the
     # linearized residual after deleting each successive 250 ms block.
     shifts = []
     for block in np.unique(train * 4 // hz):
         keep = train * 4 // hz != block
         delta, _, rank, _ = np.linalg.lstsq(fit.jac[keep], -fit.fun[keep], rcond=1e-6)
-        require(rank == len(initial), "Cannot separate parameters from this motion.")
-        shifts.append(delta)
-    spread = np.max(np.abs(shifts), axis=0)
+        # A block whose removal leaves a parameter undetermined has unbounded
+        # sensitivity, which reads Unresolved.
+        shifts.append(delta if rank == len(initial) else np.full(len(initial), np.inf))
+    spread = np.max(np.abs(shifts), axis=0) if shifts else np.full(len(initial), np.inf)
 
     def rms(p):
         return float(np.sqrt(np.mean(residual(p)[test] ** 2)) * 1000 / motor["nm_a"])
@@ -151,11 +143,25 @@ def identify(run):
             return "Unresolved"
         return f"{scale * value:.4g} ± {scale * spread[i]:.2g}"
 
+    held = torque[test]
+    r2 = (
+        1 - np.mean(residual(fit.x)[test] ** 2) / np.var(held) if np.var(held) else None
+    )
     return {
         "Lower inertia · kg·m²": estimate(0),
         "Motor drag · N·m": estimate(1),
         "Hinge damping · mN·m·s/rad": estimate(2, 1000),
         "Held-out Iq RMS · mA": f"{before:.2f} → {after:.2f}",
+        "Held-out R²": "—" if r2 is None else f"{r2:.3f}",
+        "Motion span · °": f"{span:.2f}"
+        + (
+            ""
+            if span >= wanted and x.min() < 0 < x.max()
+            else " · below fit span or one-sided"
+        ),
+        "Limiting": "Voltage or thermal limiting during the sweep"
+        if limited
+        else "None",
         "Assessment": "No held-out improvement"
         if after >= before
         else "Improved on held-out motion",

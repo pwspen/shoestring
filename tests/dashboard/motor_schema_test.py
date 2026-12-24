@@ -2,7 +2,6 @@
 
 import json
 import tempfile
-import tomllib
 import unittest
 from copy import deepcopy
 from pathlib import Path
@@ -15,7 +14,7 @@ from tests.dashboard.rust_motor_test import RUN
 
 class MotorSchemaTest(unittest.TestCase):
     def test_invalid_policy_fails_before_opening_usb(self):
-        original = tomllib.loads(motor_schema.CONFIG_PATH.read_text())
+        original = motor_schema.source()
         for path, value in [
             ("gravity.sweep.turns", True),
             ("gravity.sweep.turns", 0),
@@ -52,12 +51,22 @@ class MotorSchemaTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "motor.toml"
             path.write_text(
-                original.replace("poll_hz = 50", "poll_hz = 25")
+                original.replace(
+                    "position_tolerance_deg = 2", "position_tolerance_deg = 1.5"
+                )
+            )
+            original_session = motor_schema.SESSION_PATH.read_text()
+            session_file = Path(directory) / "session.toml"
+            session_file.write_text(
+                motor_schema.SESSION_PATH.read_text()
+                .replace("poll_hz = 50", "poll_hz = 25")
                 .replace("hold_ms = 160", "hold_ms = 150")
-                .replace("position_tolerance_deg = 2", "position_tolerance_deg = 1.5")
                 .replace("window_s = 10", "window_s = 3")
             )
-            with patch.object(motor_schema, "CONFIG_PATH", path):
+            with (
+                patch.object(motor_schema, "CONFIG_PATH", path),
+                patch.object(motor_schema, "SESSION_PATH", session_file),
+            ):
                 session = motor.Motor()
                 session._configure()
                 self.assertEqual(session.samples.maxlen, 10)
@@ -72,7 +81,7 @@ class MotorSchemaTest(unittest.TestCase):
                         'value="0" selected' if history else 'value="1000" selected',
                         page,
                     )
-                path.write_text(original)
+                session_file.write_text(original_session)
                 self.assertEqual(session.supervision["hold_ms"], 150)
                 session._configure()
                 self.assertEqual(session.supervision["hold_ms"], 160)

@@ -174,8 +174,8 @@ def validate_identification(source):
     e = section(
         source,
         "identification.electrical",
-        "max_rotor_counts voltage_rail_mv discard_periods plateau_samples step_samples trial_hz",
-        "level_error_ma min_step_ma min_resistance_ohm max_resistance_ohm min_inductance_uh max_inductance_uh max_flux_error min_harmonic_fraction min_low_frequency_gain trial_max_overshoot trial_max_flux_error",
+        "discard_periods plateau_samples step_samples trial_hz",
+        "min_harmonic_fraction min_low_frequency_gain trial_max_overshoot trial_max_flux_error",
     )
     probe = firmware_limits.load()["probe"]
     level = probe["level_samples"]
@@ -186,8 +186,6 @@ def validate_identification(source):
         e["discard_periods"] < periods
         and e["plateau_samples"] <= level
         and 3 <= e["step_samples"] <= level  # fixed: three points for the step fit
-        and e["min_resistance_ohm"] < e["max_resistance_ohm"]
-        and e["min_inductance_uh"] < e["max_inductance_uh"]
         and e["min_harmonic_fraction"] < 1
         and e["trial_hz"] < TICKS_S / 2,
         "Invalid current probe analysis settings",
@@ -195,28 +193,15 @@ def validate_identification(source):
     m = section(
         source,
         "identification.mechanical",
-        "window_ms min_windows",
-        "min_speed_rad_s min_bidirectional_rad_s min_accel_std_rad_s2 max_d_ma min_headroom_mv max_condition max_residual_fraction min_kt_nm_a max_kt_nm_a",
+        "window_ms",
+        "min_speed_rad_s max_d_ma min_headroom_mv min_kt_nm_a max_kt_nm_a",
     )
+    require(m["min_kt_nm_a"] < m["max_kt_nm_a"], "Invalid motion analysis settings")
+    rod = section(source, "identification.rod", "memory_s refresh_ms", "outlier_ma")
     require(
-        m["min_windows"] > 4  # fixed: more windows than fitted terms
-        and m["min_kt_nm_a"] < m["max_kt_nm_a"]
-        and m["max_residual_fraction"] < 1,
-        "Invalid motion analysis settings",
-    )
-
-    rod = section(
-        source,
-        "identification.rod",
-        "memory_s refresh_ms min_direction_ms",
-        "min_arc_deg outlier_ma",
-    )
-    require(
-        rod["min_arc_deg"] < 360
-        and rod["memory_s"] * TICKS_S < 2**31
-        and max(rod["refresh_ms"], m["window_ms"] + 2 * rod["min_direction_ms"])
-        < rod["memory_s"] * 1000,
-        "Invalid rod model coverage or timing",
+        rod["memory_s"] * TICKS_S < 2**31
+        and max(rod["refresh_ms"], m["window_ms"]) < rod["memory_s"] * 1000,
+        "Invalid rod model timing",
     )
     shadow = section(
         source,

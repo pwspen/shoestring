@@ -125,11 +125,21 @@ class LearningTest(unittest.TestCase):
             self.assertAlmostEqual(float(value.split()[0]), expected, delta=delta)
         self.assertIn("Improved", result["Assessment"])
 
-    def test_rejects_still_incomplete_and_limited(self):
-        for values in [
-            {"trace": [0] * 4000},
-            {"trace": [0] * 3500},
-            {"trace": [0] * 4000, "samples": [{"warnings": 64}]},
-        ]:
+    def test_rejects_still_and_incomplete(self):
+        for values in [{"trace": [0] * 4000}, {"trace": [0] * 3500}]:
             with self.assertRaises(ValueError):
                 pendulum_fit.identify(self.run | values)
+
+    def test_reports_limiting_instead_of_refusing(self):
+        raw = np.asarray(synthetic(), dtype=np.uint32).reshape(-1, 10)
+        counts = (((raw.astype(np.int64) + 256) & 511) - 256).sum(axis=1)
+        current = np.rint((raw.view(np.int32) >> 9).mean(axis=1)).astype(np.int64)
+        words = (((current << 12) | (counts & 4095)) & 0xFFFFFFFF).tolist()
+        self.run["settings"].update(sample_hz=100, holdout_ms=800, min_span_deg=1)
+        limited = self.run | {
+            "trace": words,
+            "samples": [{"warnings": 64, "constraints": 0}],
+        }
+        result = pendulum_fit.identify(limited)
+        self.assertIn("limiting", result["Limiting"])
+        self.assertIn("Held-out R²", result)

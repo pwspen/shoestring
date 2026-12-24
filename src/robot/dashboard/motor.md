@@ -536,16 +536,28 @@ The page loads shared defaults from the server on open. Valid edits save
 automatically after a short pause. **Saved** confirms the server wrote
 `motor-control/config.json` in the project root. Reload other browsers to
 pick up changes. The latest successful save replaces the whole form.
-Current PI, warnings, current and voltage limits, the timer, LADRC
-settings and measured idle draw are shared. The selected mode and each
-mode's targets, speeds, ramps and travel limits are saved separately.
+
+The mode buttons stay above the shared settings. Current PI, warnings
+and idle draw come first, followed by drive limits (including drive time),
+LADRC and Ramp. Inactive groups stay visible and disabled. **Motion ↓**
+jumps to the selected mode's limits, targets and procedure.
+
+Velocity and Gravity sweep use one **Ramp** in rpm/s for both acceleration
+and deceleration of the speed reference. Oscillate checks its profile's
+peak acceleration against the same value. Position moves, gravity snaps
+and the safety stop are independent of Ramp. When loading older profiles,
+the page takes Velocity's saved ramp and flags any different Gravity sweep
+or Oscillate values for review. The next valid save stores one shared ramp.
+
+The selected mode and each mode's targets, speeds and travel limits
+are saved separately.
 Gravity sweep remembers its signed speed, snap speed limit and period.
 Old dwell settings are discarded because they excluded travel time.
 Impedance remembers stiffness and damping. Rest angle, bias, speed
 reference, hold state and fitted gravity references are transient.
 The fixed current test uses its own drive limits without overwriting
 the shared limits. The dashboard imports the previous three targets
-and limits on read. The next valid edit saves all six profiles.
+and limits on read.
 
 A speed limit trips in torque and impedance modes. In velocity and
 position modes it limits accelerating current and cannot prevent overshoot.

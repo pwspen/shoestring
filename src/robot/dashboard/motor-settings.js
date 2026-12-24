@@ -47,10 +47,8 @@ export function sharedSettings(display, read, restore, notify) {
 				});
 				if (!res.ok) throw Error();
 				const data = await res.json();
-				if (data?.review) {
-					restore(data.settings);
-					notify(data.review, true);
-				} else if (data) restore(data);
+				if (data?.review) restore(data.settings, data.review);
+				else if (data) restore(data);
 			} catch {
 				notify(
 					"Could not load saved settings. Review defaults before running.",

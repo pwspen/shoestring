@@ -40,9 +40,11 @@ let profiles = new Profiles(schema);
 const spec = (key) => schema.fields[key];
 const input = (key) => el(key === profiles.spec.target ? "target" : key);
 const idleDraw = el("idle_current");
-const meterRow = idleDraw.closest("label");
-meterRow.className = "control";
-el("meter").querySelector("h3").after(meterRow);
+const meterLabel = idleDraw.closest("label");
+meterLabel.htmlFor = idleDraw.id;
+meterLabel.replaceChildren(...fieldLabel(idleDraw.id, spec(idleDraw.id)));
+el("meter").querySelector(".control").append(meterLabel, idleDraw);
+showBounds(idleDraw.id);
 let upright = null;
 let snaps = null;
 const points = ["Up", "Left", "Down", "Right"];
@@ -237,7 +239,7 @@ function update() {
 	gravityInfo();
 	el("config").disabled = loading || (!!token && !idle);
 	el("spring").disabled =
-		loading || !profiles.spec.live || (!!token && !idle && !held);
+		loading || el("spring").hidden || (!!token && !idle && !held);
 	for (const input of el("spring").querySelectorAll("input[type=number]"))
 		input.disabled = held || !profiles.spec.active.includes(input.id);
 	el("test").disabled = !(idle && last.ready) || (learning() && editor.dirty);
@@ -456,7 +458,8 @@ function voltageBudget(idle) {
 	if (idle) {
 		for (const id of ["q_voltage", "d_voltage"]) {
 			el(`${id}-pct`).disabled = false;
-			percentSlider(id, full, percentVoltages.has(id));
+			const follow = !el("limits").disabled && percentVoltages.has(id);
+			percentSlider(id, full, follow);
 		}
 	}
 	const label = `Combined voltage · ${full.toFixed(3)} V`;
@@ -580,22 +583,28 @@ function liveLimits() {
 }
 function limits() {
 	const { active, target } = profiles.spec;
-	if (active.includes("peak")) {
-		const peak = el("peak");
-		const sustained = el("sustained");
-		sustained.max = Math.min(spec("sustained").max, +peak.value);
-		if (+sustained.value > +sustained.max && peak.validity.valid)
-			sustained.value = sustained.max;
-		el("peak-baseline").hidden = sustained.valueAsNumber !== peak.valueAsNumber;
-		percentSlider("peak", maxCurrent);
-	}
+	const peak = el("peak");
+	const sustained = el("sustained");
+	sustained.max = Math.min(spec("sustained").max, +peak.value);
+	if (
+		active.includes("peak") &&
+		+sustained.value > +sustained.max &&
+		peak.validity.valid
+	)
+		sustained.value = sustained.max;
+	el("peak-baseline").hidden = sustained.valueAsNumber !== peak.valueAsNumber;
+	percentSlider("peak", maxCurrent);
 	if (target) {
 		signedLimits(target);
 		physicalSlider("target", el("slider"));
 	}
-	for (const key of profiles.keys) {
-		if (key !== target && !["peak", "q_voltage", "d_voltage"].includes(key))
-			showBounds(key);
+	for (const key of formKeys) {
+		if (
+			spec(key).slider ||
+			!(key in profiles.data.shared || key in profiles.local)
+		)
+			continue;
+		showBounds(key);
 	}
 	liveLimits();
 }
@@ -607,15 +616,18 @@ function setMode(name) {
 	const { active, target, groups, live = [] } = profiles.spec;
 	for (const btn of modes)
 		btn.setAttribute("aria-pressed", String(btn.dataset.mode === name));
+	el("mode-title").textContent = profiles.spec.label;
+	for (const section of document.querySelectorAll("#config [data-group]"))
+		section.disabled = !groups.includes(section.dataset.group);
 	for (const key of formKeys) {
 		const def = spec(key);
 		const field = el(key);
-		field.closest(".control").hidden = field.disabled = !active.includes(key);
+		const visible = key in profiles.data.shared || active.includes(key);
+		field.closest(".control").hidden = field.disabled = !visible;
 		field.min = def.min ?? "";
 		field.max = def.max ?? "";
 		field.step = def.step;
-		if (active.includes(key))
-			field.value = live.includes(key) ? 0 : profiles.get(key);
+		if (visible) field.value = live.includes(key) ? 0 : profiles.get(key);
 	}
 	el("target").closest(".control").hidden = el("target").disabled = !target;
 	if (target) {
@@ -624,17 +636,11 @@ function setMode(name) {
 	}
 	el("spring").hidden = !live.length;
 	el("probe-info").hidden = name !== "probe";
-	el("limits").hidden = !groups.includes("drive");
-	el("time-note").hidden = !active.includes("duration") || profiles.sweeping;
 	el("sweep-time").hidden = !profiles.sweeping;
 	el("speed-note").hidden = !active.includes("speed");
 	el("speed-note").textContent = groups.includes("ladrc")
 		? "Limits accelerating current. Overshoot is possible."
 		: "Trips on overspeed.";
-	el("gain-title").textContent = groups.includes("ladrc")
-		? "Mechanical LADRC · current PI"
-		: "Current PI";
-	el("ladrc-help").hidden = !groups.includes("ladrc");
 	limits();
 	update();
 }
@@ -678,8 +684,9 @@ function readForm() {
 		el("idle_current").value === "" ? null : el("idle_current").valueAsNumber;
 	return profiles.data;
 }
-function restorePreferences(data) {
+function restorePreferences(data, review = "") {
 	profiles = new Profiles(schema, data);
+	el("settings-review").textContent = review;
 	el("idle_current").value = data.shared.idle_current ?? "";
 	setMode(data.mode);
 }
@@ -692,7 +699,7 @@ const preferences = sharedSettings(
 		el("save-error").textContent = error ? text : "";
 	},
 );
-for (const container of ["config", "spring", "idle_current"]) {
+for (const container of ["config", "spring"]) {
 	el(container).addEventListener("input", (event) => {
 		if (event.target.id === "lab-select") return;
 		if (profiles.spec.live?.includes(event.target.id)) {

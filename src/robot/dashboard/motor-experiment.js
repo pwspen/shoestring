@@ -194,7 +194,7 @@ export function experiment(schema, changed) {
 				strength.max = Math.min(cfg.max_ma, v.sustained);
 				strength.oninput();
 				el("lab-limits").textContent =
-					`Zero target · effective limits override larger entries below · peak ${v.peak} / sustained ${v.sustained} mA · speed ${v.speed / 1000} rpm · travel ±${v.travel / 1000}° · duration ${v.duration} ms max. KF walk σ ${tune.walk_ma} mA per step · encoder σ ${tune.encoder_sigma_counts} counts. Use playground firmware with the unloaded bench.`;
+					`Zero target · effective limits override larger entries · peak ${v.peak} / sustained ${v.sustained} mA · speed ${v.speed / 1000} rpm · travel ±${v.travel / 1000}° · duration ${v.duration} ms max. KF walk σ ${tune.walk_ma} mA per step · encoder σ ${tune.encoder_sigma_counts} counts. Use playground firmware with the unloaded bench.`;
 			}
 		},
 		payload() {

@@ -144,15 +144,17 @@ class PageTest(unittest.TestCase):
             values = json.loads(self.get("motor/settings"))
             shared, profiles = values["shared"], values["modes"]
             self.assertIsNone(shared["b0"])
+            self.assertEqual(shared["ramp"], 5968)
             self.assertEqual(profiles["torque"]["torque"], 50)
             self.assertEqual(
                 profiles["velocity"],
-                {"target_speed": -5500, "speed": 5500, "ramp": 5968},
+                {"target_speed": -5500, "speed": 5500},
             )
             self.assertEqual(profiles["position"]["move"], 2000)
             self.assertEqual(profiles["gravity"]["travel"], 90000)
             self.assertEqual(profiles["gravity"]["snap_speed"], 1000)
-            profiles["gravity"].update(sweep_speed=-8000, ramp=4500)
+            profiles["gravity"]["sweep_speed"] = -8000
+            shared["ramp"] = 4500
             profiles["impedance"].update(stiffness=650, damping=60)
             shared.update(current_p=100000, current_i=10000, b0=14500)
             for mode in profiles:
@@ -167,6 +169,7 @@ class PageTest(unittest.TestCase):
                 {"b0": True},
                 {"response": 0},
                 {"observer": 0},
+                {"ramp": 0},
                 {"vp": 160},
                 {"current_p": 0},
                 {"current_i": -1},
@@ -276,7 +279,9 @@ class PageTest(unittest.TestCase):
     def test_motor_percentages_keep_physical_inputs(self):
         html = self.get("motor")
         # Learn links has its own nested fieldset within the configuration.
-        panel = html.split(b'<fieldset id="config">')[1].split(b'<div id="meter"')[0]
+        panel = html.split(b'<fieldset id="config">')[1].split(
+            b'<fieldset id="spring"'
+        )[0]
         controls = panel.rsplit(b"</fieldset>", 1)[0]
         self.assertIn(b'<fieldset id="learn-editor" hidden disabled>', controls)
         self.assertIn(b'id="learn-save"', controls)
@@ -285,6 +290,25 @@ class PageTest(unittest.TestCase):
         self.assertIn(b'id="target"', controls)
         self.assertIn(b'type="range" id="slider"', controls)
         self.assertIn(b'id="mode-buttons"', controls)
+        self.assertIn(b'href="#motion"', html)
+        order = (
+            "mode-buttons",
+            "fields-gains",
+            "fields-warnings",
+            "meter",
+            "fields-limits",
+            "fields-ladrc",
+            "fields-ramp",
+            "motion",
+            "fields-motion",
+            "target",
+            "fields-snaps",
+            "teach",
+            "learn-editor",
+            "spring",
+        )
+        positions = [html.index(f'id="{name}"'.encode()) for name in order]
+        self.assertEqual(positions, sorted(positions))
         for section in LAYOUT:
             if not section.startswith("learn"):
                 self.assertIn(f'id="fields-{section}"'.encode(), html)

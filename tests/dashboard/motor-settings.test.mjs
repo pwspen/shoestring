@@ -127,6 +127,37 @@ test("saved gain and sweep target survive changing modes and reloading", () => {
 	assert.equal(restored.data.shared.b0, null);
 });
 
+test("one ramp follows velocity, sweep and oscillation through edits and reloads", () => {
+	const schema = {
+		packet: { ramp: 1000 },
+		fields: { ramp: { scale: 1000 } },
+		defaults: {
+			mode: "velocity",
+			shared: { ramp: 1000 },
+			modes: { gravity: {}, velocity: {}, oscillate: {}, position: {} },
+		},
+		modes: {
+			velocity: { wire: 1, active: ["ramp"] },
+			gravity: { wire: 1, active: ["ramp"] },
+			oscillate: { wire: 6, active: ["ramp"] },
+			position: { wire: 2, active: [] },
+		},
+	};
+	const first = new Profiles(schema);
+	first.set("ramp", "3.125");
+	first.data.mode = "gravity";
+	assert.equal(first.command().ramp, 3125);
+	first.set("ramp", "2.75");
+	const restored = new Profiles(schema, first.data);
+	for (const mode of ["oscillate", "velocity", "gravity"]) {
+		restored.data.mode = mode;
+		assert.equal(restored.get("ramp"), 2.75);
+		assert.equal(restored.command().ramp, 2750);
+	}
+	restored.data.mode = "position";
+	assert.equal(restored.command().ramp, schema.packet.ramp);
+});
+
 test("teaching needs a current endpoint and previews the faster round trip", () => {
 	const plan = {
 		a: 0,

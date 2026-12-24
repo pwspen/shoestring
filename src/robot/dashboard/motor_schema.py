@@ -117,7 +117,7 @@ def compile_schema(source):
     source.update(fields=fields, modes=modes, groups=GROUPS, layout=LAYOUT)
     # Unused wire fields still need legal values.
     base = defaults["shared"] | defaults["modes"]["position"]
-    base.update(b0=0, ramp=defaults["modes"]["velocity"]["ramp"])
+    base["b0"] = 0
     source["packet"] = {key: base.get(key, 0) for key in protocol.fields("run")}
     source["stream"] = protocol.fields("set")
     source["rated_current"] = lim["protection"]["max_current_ma"]

@@ -84,6 +84,7 @@ GROUPS = {
     "motor": ("current_p", "current_i", "q_warning", "d_warning"),
     "drive": ("peak", "sustained", "q_voltage", "d_voltage", "duration"),
     "ladrc": ("response", "observer", "b0"),
+    "ramp": ("ramp",),
 }
 
 
@@ -104,8 +105,8 @@ MODES = {
     "velocity": Mode(
         "Velocity",
         1,
-        ("motor", "drive", "ladrc"),
-        ("speed", "ramp"),
+        ("motor", "drive", "ladrc", "ramp"),
+        ("speed",),
         "target_speed",
     ),
     "position": Mode(
@@ -114,8 +115,8 @@ MODES = {
     "oscillate": Mode(
         "Oscillate",
         6,
-        ("motor", "drive", "ladrc"),
-        ("speed", "ramp", "travel", "period", "second_period"),
+        ("motor", "drive", "ladrc", "ramp"),
+        ("speed", "travel", "period", "second_period"),
     ),
     "impedance": Mode(
         "Impedance",
@@ -128,8 +129,8 @@ MODES = {
     "gravity": Mode(
         "Gravity sweep → repeating snaps",
         1,
-        ("motor", "drive", "ladrc"),
-        ("speed", "ramp", "snap_speed", "travel", "snap_period"),
+        ("motor", "drive", "ladrc", "ramp"),
+        ("speed", "travel", "snap_speed", "snap_period"),
         "sweep_speed",
         hold="Hold to sweep",
     ),
@@ -141,11 +142,14 @@ ORDINARY = ("torque", "velocity", "position", "impedance", "probe")
 
 # Form layout: which fields each section of the page shows, in order.
 LAYOUT = {
-    "motion": ("speed", "ramp", "snap_speed", "snap_period", "travel", "duration"),
-    "limits": ("peak", "sustained", "q_voltage", "d_voltage"),
+    "gains": ("current_p", "current_i"),
     "warnings": ("q_warning", "d_warning"),
-    "gains": ("current_p", "current_i", "observer", "response", "b0"),
-    "spring": ("angle", "bias", "stiffness", "damping", "velocity"),
+    "limits": GROUPS["drive"],
+    "ladrc": GROUPS["ladrc"],
+    "ramp": GROUPS["ramp"],
+    "motion": ("speed", "travel"),
+    "snaps": ("snap_speed", "snap_period"),
+    "spring": ("stiffness", "damping", "angle", "bias", "velocity"),
     "teach": ("period", "second_period"),
     "learn-sweep": (
         "duration",

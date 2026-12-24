@@ -1,16 +1,14 @@
 //! 1 kHz mechanical LADRC. All goals and estimates use output radians and seconds.
-use crate::limits::{
-    self, MAX_A, balance, encoder, impedance, index, ladrc, learn, mdeg_rad, milli, milli_range,
-    motion as m, mrpm_rad_s, mrpm_range, run,
-};
+use crate::limits::{self, MAX_A, encoder, milli, motion as m, mrpm_rad_s};
 use crate::{Fault, MOTION_DT as DT, RAD_PER_COUNT, model::Motor, protection::Release};
 use core::f32::consts::TAU;
 
 /// Output counts, observer gains and the snap geometry assume this gearbox.
 pub(crate) const GEAR: f32 = 8.; // unit: GIM8108-8 reduction
+const RAIL_SHARE: f32 = 4.; // unit: limited if measured q reaches a quarter of the request
 
-fn travel_range(max_mdeg: i32) -> core::ops::RangeInclusive<f32> {
-    mdeg_rad(run::TRAVEL_MDEG[0])..=mdeg_rad(max_mdeg)
+fn positive(x: f32) -> bool {
+    x.is_finite() && x > 0.
 }
 
 #[derive(Clone, Copy)]
@@ -50,9 +48,7 @@ impl Index {
         if next == self.target {
             return Ok(()); // heartbeat, never reset the travel guard
         }
-        if !(next.abs() <= TAU / 2.
-            && (self.target - *position as f32 * Self::RAD).abs() <= mdeg_rad(index::REARM_MDEG))
-        {
+        if next.abs() > TAU / 2. {
             return Err(Fault::Command);
         }
         let delta = next - self.target;
@@ -157,23 +153,9 @@ impl Motion {
         let max = cfg.max_speed;
         let speed_mode = matches!(cfg.goal, Goal::Velocity(_));
         let valid = match cfg.goal {
-            Goal::Balance {
-                travel, learning, ..
-            } => {
-                let (peak, cap) = if learning.is_some() {
-                    (learn::PEAK_MA, learn::TRAVEL_MDEG)
-                } else {
-                    (balance::PEAK_MA, balance::TRAVEL_MDEG)
-                };
-                motor.ratio == GEAR
-                    && b == 0.
-                    && cfg.peak <= milli(peak)
-                    && travel_range(cap).contains(&travel)
-            }
+            Goal::Balance { travel, .. } => motor.ratio == GEAR && b == 0. && positive(travel),
             Goal::Probe => b == 0.,
-            Goal::Impedance { travel } => {
-                b == 0. && travel_range(run::TRAVEL_MDEG[1]).contains(&travel)
-            }
+            Goal::Impedance { travel } => b == 0. && positive(travel),
             Goal::Current(a) => b == 0. && a.abs() <= cfg.peak,
             Goal::Velocity(v) => v.abs() <= max,
             Goal::Oscillate(c) => motor.ratio == GEAR && c.valid(max, cfg.acceleration),
@@ -181,30 +163,22 @@ impl Motion {
                 motor.ratio == GEAR
                     && i.origin == 0
                     && i.target.abs() <= TAU / 2.
-                    && travel_range(run::TRAVEL_MDEG[1]).contains(&i.travel)
                     && i.target.abs() < i.travel
             }
-            Goal::Position { target, travel } => {
-                travel_range(run::TRAVEL_MDEG[1]).contains(&travel) && target.abs() < travel
-            }
+            Goal::Position { target, travel } => target.abs() < travel,
         };
-        let bandwidth = if speed_mode {
-            ladrc::VELOCITY_MIN_MS_HZ
-        } else {
-            ladrc::POSITION_MIN_MS_HZ
-        };
+        // Hardware protections and positive settings. LADRC divides by b0.
         if !valid
-            || !milli_range(run::PEAK_MA).contains(&cfg.peak)
-            || !(milli(run::SUSTAINED_MA[0])..=cfg.peak).contains(&cfg.sustained)
-            || !mrpm_range(run::SPEED_MRPM).contains(&max)
-            || !mrpm_range(run::ACCEL_MRPM_S).contains(&cfg.acceleration)
-            || !limits::within(cfg.response_ms, run::RESPONSE_MS)
-            || !limits::within(cfg.observer_hz, ladrc::OBSERVER_HZ)
+            || !(positive(cfg.peak) && cfg.peak <= MAX_A)
+            || !(positive(cfg.sustained) && cfg.sustained <= cfg.peak)
+            || !positive(max)
+            || !positive(cfg.acceleration)
+            || cfg.response_ms == 0
+            || cfg.observer_hz == 0
             || (matches!(
                 cfg.goal,
                 Goal::Velocity(_) | Goal::Position { .. } | Goal::Indexed(_) | Goal::Oscillate(_)
-            ) && (!limits::centi_range(ladrc::GAIN_CENTI).contains(&b)
-                || u64::from(cfg.response_ms) * u64::from(cfg.observer_hz) < bandwidth as u64))
+            ) && !positive(b))
         {
             return Err(Fault::Config);
         }
@@ -273,8 +247,8 @@ impl Motion {
         if !(t.angle.abs() < travel
             && t.velocity.abs() <= self.cfg.max_speed
             && t.feed.abs() <= self.cfg.peak
-            && milli_range(impedance::STIFFNESS_MA_RAD).contains(&t.stiffness)
-            && milli_range(impedance::DAMPING_MA_S_RAD).contains(&t.damping))
+            && t.stiffness.is_finite()
+            && t.damping.is_finite())
         {
             return Err(Fault::Command);
         }
@@ -466,7 +440,7 @@ impl Motion {
         {
             return Err(Fault::Request);
         }
-        if !limits::within(counts.unsigned_abs(), [0, m::WINDOW_COUNTS - 1]) {
+        if !limits::within(counts.unsigned_abs(), [0, limits::window_counts() - 1]) {
             return Err(Fault::Speed);
         }
         let c = self.cfg;
@@ -491,9 +465,11 @@ impl Motion {
         } else {
             c.peak
         };
-        let limited = i32::from(rail_samples) >= m::RAIL_SAMPLES
+        // A window mostly on the voltage rail, still delivering current in
+        // the requested direction, holds the request instead of winding up.
+        let limited = u32::from(rail_samples) * 2 >= crate::MOTION_DIV
             && mean_q * r > 0.
-            && mean_q.abs() >= milli(m::RAIL_CURRENT_PERMILLE) * r.abs();
+            && mean_q.abs() >= r.abs() / RAIL_SHARE;
         self.flags = (u8::from(limited) << 1) | (u8::from(self.derate) << 3);
         if let Some(lab) = experiment.as_deref_mut() {
             if self.velocity.abs() > c.max_speed {

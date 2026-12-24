@@ -137,11 +137,7 @@ test("teaching needs a current endpoint and previews the faster round trip", () 
 	};
 	const limits = { travel: 100, mrpm: 20, accel: 40, b0: 150, ma: 200 };
 	const firmware = {
-		oscillate: {
-			period_ms: [500, 300000],
-			min_span_mdeg: 1000,
-			start_counts: 36,
-		},
+		oscillate: { start_counts: 36 },
 	};
 	const check = (teach, changes = {}, bounds = {}) =>
 		cyclePreview(

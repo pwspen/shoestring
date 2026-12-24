@@ -146,7 +146,7 @@ class GravityTest(unittest.TestCase):
         self.assertNotIn("move", result)
 
     def test_validate_both_legs_before_rotation(self):
-        for speed, response in [(0, 500), (60001, 500), (None, 500), (1000, 185)]:
+        for speed, response in [(0, 500), (60001, 500), (None, 500)]:
             with self.assertRaises(ValueError):
                 gravity.Sweep(1, dict(SWEEP, response=response), speed)
 

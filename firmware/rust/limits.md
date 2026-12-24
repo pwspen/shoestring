@@ -31,8 +31,8 @@ Changing one of these needs a code change, not just a TOML edit.
 | [src/lib.rs](src/lib.rs) | current loop on every second carrier, 10 kHz | `pub const FOC_DIV: u32 = 2;` |
 | [src/lib.rs](src/lib.rs) | motion loop at 1 kHz | `pub const MOTION_DIV: u32 = 20;` |
 | [src/lib.rs](src/lib.rs) | MT6701 14-bit rotor encoder | `pub const COUNTS: i32 = 16384;` |
-| [src/limits.rs](src/limits.rs) | 26 V × usable PWM span / (TOP × √3), current.rs | `run::AXIS_MV[1] <= 9690,` |
-| [src/limits.rs](src/limits.rs) | 12-bit trace field | `(1000 / rate) * (motion::WINDOW_COUNTS - 1) < 2048,` |
+| [src/limits.rs](src/limits.rs) | 12-bit trace field | `hz > 0 && 1000 % hz == 0 && (1000 / hz) * (window_counts() - 1) < 2048` |
+| [src/limits.rs](src/limits.rs) | 26 V × usable PWM span / (TOP × √3), current.rs | `protection::MAX_AXIS_MV <= 9690,` |
 | [board/hardware.rs](board/hardware.rs) | SPI exchange times out after 24 µs | `if sr & 0x170 != 0 \|\| DWT::cycle_count().wrapping_sub(start) >= 24 * MHZ {` |
 | [board/hardware.rs](board/hardware.rs) | watchdog resets the MCU about 4 ms after the last carrier | `IWDG.rlr().write(\|w\| w.0 = 31);` |
 
@@ -45,6 +45,8 @@ Unit conversions, hardware facts and waveform shapes.
 | [src/balance.rs](src/balance.rs) | lower and upper angles and their rates | `const N: usize = 4;` |
 | [src/command.rs](src/command.rs) | wire mode number | `const OSCILLATE: i32 = 6;` |
 | [src/command.rs](src/command.rs) | wire mode number | `const LEARN: i32 = 8;` |
+| [src/command.rs](src/command.rs) | half an output turn | `const HALF_TURN_MDEG: i32 = 180_000;` |
+| [src/command.rs](src/command.rs) | 30° | `const REHEARSAL_TRAVEL: f32 = TAU / 12.;` |
 | [src/current.rs](src/current.rs) | PWM period in timer ticks, 168 MHz / 2 / 20 kHz | `pub const TOP: u16 = 4200;` |
 | [src/current.rs](src/current.rs) | 3.3 V ADC behind a 19:1 divider | `const V_PER_COUNT: f32 = 3.3 * 19. / 4095.;` |
 | [src/current.rs](src/current.rs) | 40 mV/A current sense | `const A_PER_COUNT: f32 = 3.3 / (4095. * 0.04);` |
@@ -55,10 +57,12 @@ Unit conversions, hardware facts and waveform shapes.
 | [src/experiment.rs](src/experiment.rs) | estimator index | `const EVOLVING: usize = 3;` |
 | [src/experiment.rs](src/experiment.rs) | estimator index | `const ADAPTIVE: usize = 4;` |
 | [src/experiment.rs](src/experiment.rs) | iterations to converge the steady Kalman gain | `const SETTLE_STEPS: usize = 2048;` |
-| [src/experiment.rs](src/experiment.rs) | number of estimators | `if selected >= 5` |
+| [src/experiment.rs](src/experiment.rs) | two fixed ESOs, the steady KF, the KF and the adaptive KF | `const ESTIMATORS: u32 = 5;` |
+| [src/experiment.rs](src/experiment.rs) | pulse, step, sweep, random and doublet disturbances | `const KINDS: u8 = 5;` |
 | [src/learning.rs](src/learning.rs) | gate-off rehearsal moves a simulated shaft 0.01 rad at 1 Hz | `0.01 * crate::current::Rotation::bounded_sine(TAU * t)` |
-| [src/limits.rs](src/limits.rs) | centi scale | `low as f32 / 100.0..=high as f32 / 100.0` |
+| [src/limits.rs](src/limits.rs) | mrpm to revolutions per ms | `let per_minute = 60_000_000;` |
 | [src/motion.rs](src/motion.rs) | GIM8108-8 reduction | `pub(crate) const GEAR: f32 = 8.;` |
+| [src/motion.rs](src/motion.rs) | limited if measured q reaches a quarter of the request | `const RAIL_SHARE: f32 = 4.;` |
 | [src/motion.rs](src/motion.rs) | speed filter weight per millisecond | `const SPEED_WEIGHT: f32 = 0.125;` |
 | [src/oscillation.rs](src/oscillation.rs) | trapezoid legs switch acceleration each quarter period | `const QUARTER: f32 = 0.25;` |
 | [src/protection.rs](src/protection.rs) | carriers summed before updating the budget | `const BLOCK: u8 = 20;` |

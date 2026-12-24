@@ -64,7 +64,8 @@ fn both_current_offsets_are_required_to_start() {
 #[test]
 fn current_gain_bounds_and_voltage_saturation() {
     let cfg = Config::SYNTHETIC;
-    for (kp, ki) in [(0.009, 0.), (100.001, 0.), (0.01, -1.), (0.01, 10001.)] {
+    // Any positive P and non-negative I. Voltage saturation bounds the output.
+    for (kp, ki) in [(0., 0.), (f32::NAN, 0.), (0.01, -1.), (0.01, f32::INFINITY)] {
         assert!(matches!(
             Foc::new(Motor::BENCH, Config { kp, ki, ..cfg }),
             Err(Fault::Config)

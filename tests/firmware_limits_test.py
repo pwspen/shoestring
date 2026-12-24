@@ -29,26 +29,39 @@ class FirmwareLimitsTest(unittest.TestCase):
         values = spec["values"] | changes
         return learning_settings.validate(values, spec["defaults_learn"])
 
-    def test_errors_name_the_firmware_key_and_file(self):
+    def test_errors_name_the_hardware_key_and_file(self):
         with self.assertRaisesRegex(
             ValueError,
-            r"Peak · mA = 1000 .*learn\.peak_ma in firmware/rust/limits\.toml",
+            r"Peak · mA = 8000 .*protection\.max_current_ma = 7000 in firmware/rust/limits\.toml",
         ):
-            self.learn(peak_ma=1000)
-        with self.assertRaisesRegex(ValueError, r"run\.peak_ma = 7000 .*limits\.toml"):
-            firmware_limits.ceiling(8000, "run.peak_ma", "motor.toml fields.ma")
+            self.learn(peak_ma=8000)
+        with self.assertRaisesRegex(
+            ValueError, r"protection\.max_current_ma = 7000 .*limits\.toml"
+        ):
+            firmware_limits.ceiling(
+                8000, "protection.max_current_ma", "motor.toml fields.ma"
+            )
 
-    def test_one_edit_raises_the_dashboard_ceiling(self):
-        self.raised("learn", "peak_ma", 1000)
-        self.raised("learn", "sustained_ma", 500)
-        self.assertEqual(self.learn(peak_ma=1000, sustained_ma=500)["peak_ma"], 1000)
+    def test_modes_have_no_ceilings_of_their_own(self):
+        values = self.learn(peak_ma=1000, sustained_ma=1000, travel_deg=90)
+        self.assertEqual(values["travel_deg"], 90)
+        self.assertEqual(motor_schema.bounds()["mrpm"][0], 1)
+        self.assertGreater(motor_schema.bounds()["travel"][1], 360000)
 
-    def test_run_bounds_follow_the_file(self):
-        self.assertEqual(motor_schema.bounds()["ma"], (50, 7000))
-        self.raised("run", "peak_ma", "[50, 6000]")
-        self.assertEqual(motor_schema.bounds()["ma"], (50, 6000))
-        with self.assertRaisesRegex(ValueError, r"fields\.ma .*run\.peak_ma"):
+    def test_hardware_ceiling_follows_the_file(self):
+        self.assertEqual(motor_schema.bounds()["ma"], (1, 7000))
+        self.raised("protection", "max_current_ma", 6000)
+        self.assertEqual(motor_schema.bounds()["ma"], (1, 6000))
+        with self.assertRaisesRegex(
+            ValueError, r"fields\.ma .*protection\.max_current_ma"
+        ):
             motor_schema.load()
+
+    def test_speed_trip_sets_the_window_trip(self):
+        self.assertEqual(firmware_limits.window_counts(), 142)
+        self.assertEqual(firmware_limits.learn_rates(), [100, 125, 200, 250, 500, 1000])
+        self.raised("motion", "speed_trip_mrpm", 30000)
+        self.assertEqual(firmware_limits.window_counts(), 66)
 
     def test_board_must_report_the_same_limits(self):
         crc = firmware_limits.load()["crc"]

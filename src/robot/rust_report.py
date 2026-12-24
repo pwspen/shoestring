@@ -134,19 +134,16 @@ class Sample:
             tick, event, requested, masked, peak, recovery, *estimates = map(
                 int, fields[BASE + 1 :]
             )
-            p = lim["lab"]
-            longest = p["duration_ms"][1]
-            # Requests are in µA, rounded. Peaks are mdeg or mrpm.
-            push = p["push_ma"] * 1000 + 1
-            reach = max(p["travel_mdeg"], p["speed_mrpm"]) + 1
+            # Requests are in µA, rounded, within the current ceiling.
+            push = lim["protection"]["max_current_ma"] * 1000 + 1
             require(
                 fields[2] == b"3"
-                and 0 < tick <= longest
+                and 0 < tick < 2**31
                 and 0 <= event < 2**31
                 and abs(requested) <= push
                 and abs(masked) <= push
-                and 0 <= peak <= reach
-                and -1 <= recovery <= longest
+                and 0 <= peak < 2**31
+                and -1 <= recovery < 2**31
                 and all(-(2**31) <= x < 2**31 for x in estimates),
                 "Invalid playground telemetry",
             )
@@ -171,10 +168,10 @@ class Sample:
             and (STATES[state] == "fault") == (code != 0)
             and off == int(STATES[state] in ("idle", "fault"))
             and (not base[0] or state == 0)
-            and 0 <= headroom <= lim["run"]["axis_mv"][1]
+            and 0 <= headroom <= lim["protection"]["max_axis_mv"]
             and 0 <= exposure <= 1000 + EXPOSURE_SLACK
             and 0 <= flags < 2**FLAG_BITS
-            and abs(ramp) <= lim["run"]["speed_mrpm"][1],
+            and abs(ramp) < 2**31,
             "Invalid Rust bench status",
         )
         sample = cls(
@@ -202,8 +199,8 @@ class Sample:
             and 0 <= sample.rotor < ROTOR_COUNTS
             and 0 <= sample.warnings < 2**WARNING_BITS
             and -(2**31) <= disturbance < 2**31
-            and in_range(sample.qe, lim["run"]["warn_q_ma"])
-            and in_range(sample.de, lim["run"]["warn_d_ma"])
+            and 1 <= sample.qe < 2**31
+            and 1 <= sample.de < 2**31
             and sample.ready in (0, 1)
             and sample.checked in (0, 1)
             and (

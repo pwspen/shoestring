@@ -1,5 +1,5 @@
 //! Amplitude-invariant FOC. The only output is a set of checked timer counts.
-use crate::limits::{self, MAX_A, MAX_A2, bus, milli, milli_range, offsets, protection, run};
+use crate::limits::{self, MAX_A, MAX_A2, bus, milli, offsets, protection};
 use crate::{COUNTS, FOC_DT, Fault, RAD_PER_COUNT, model::Motor};
 use core::f32::consts::{FRAC_2_PI, FRAC_PI_2, TAU};
 
@@ -11,9 +11,9 @@ pub const DEAD_TICKS: u16 = 84; // fixed: 0.5 µs bridge dead time
 const MIN_COMPARE: u16 = 2 * DEAD_TICKS;
 const MAX_COMPARE: u16 = 2880; // fixed: highest duty that leaves 720 ticks before the ADC trigger
 const USABLE_SPAN: f32 = (MAX_COMPARE - MIN_COMPARE - 2) as f32;
-// limits.rs checks run.axis_mv against 26 V * USABLE_SPAN / (TOP * sqrt(3)).
-pub const MAX_AXIS_MV: i32 = run::AXIS_MV[1];
-pub(crate) const MAX_AXIS_V: f32 = MAX_AXIS_MV as f32 / 1000.;
+// limits.rs checks this against 26 V * USABLE_SPAN / (TOP * sqrt(3)).
+pub const MAX_AXIS_MV: i32 = protection::MAX_AXIS_MV;
+pub(crate) const MAX_AXIS_V: f32 = limits::MAX_AXIS_V;
 const V_PER_COUNT: f32 = 3.3 * 19. / 4095.; // unit: 3.3 V ADC behind a 19:1 divider
 const A_PER_COUNT: f32 = 3.3 / (4095. * 0.04); // unit: 40 mV/A current sense
 // Three balanced phase currents have squares summing to 1.5 |I|².
@@ -176,11 +176,11 @@ impl Prepared {
     pub(crate) fn new(motor: Motor, cfg: Config) -> Result<Self, Fault> {
         motor.gain()?;
         let Dq { d, q } = cfg.volts;
-        let ki = run::CURRENT_I[0] as f32..=run::CURRENT_I[1] as f32;
-        if !milli_range(run::PEAK_MA).contains(&cfg.peak)
-            || !milli_range(run::CURRENT_P_MILLI).contains(&cfg.kp)
-            || !ki.contains(&cfg.ki)
-            || ![d, q].iter().all(|x| milli_range(run::AXIS_MV).contains(x))
+        let positive = |x: f32| x.is_finite() && x > 0.;
+        if !(positive(cfg.peak) && cfg.peak <= MAX_A)
+            || !positive(cfg.kp)
+            || !(cfg.ki.is_finite() && cfg.ki >= 0.)
+            || ![d, q].iter().all(|&x| positive(x) && x <= MAX_AXIS_V)
             || !(-TAU..=TAU).contains(&cfg.electrical_offset)
         {
             return Err(Fault::Config);

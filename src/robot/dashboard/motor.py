@@ -28,6 +28,7 @@ PROBE = 4  # unit: mode number
 IMPEDANCE = 3  # unit: mode number
 BALANCE = 7  # unit: Double pendulum mode number
 TRACE_BLOCK = 32  # unit: words per TRACE reply, profile.rs
+HALF_TURN = 180_000  # unit: snap phases span one output turn, in mdeg
 REPORT_BYTES = 512  # unit: longest USB reply, board/main.rs
 
 
@@ -42,53 +43,27 @@ def validate_fields(values, bounds):
             type(v) is int and low <= v <= high, f"Outside allowed range for {name}"
         )
     require(values["sustain"] <= values["ma"], "Sustained current exceeds peak limit")
-    if values["mode"] in LADRC:
-        ladrc = firmware_limits.load()["ladrc"]
-        velocity = values["mode"] == 1  # unit: velocity mode number
-        minimum = ladrc["velocity_min_ms_hz" if velocity else "position_min_ms_hz"]
-        require(
-            values["response"] * values["observer"] >= minimum,
-            "Increase response time",
-        )
 
 
 def wire_settings(values, *, indexed=False, oscillate=False, balance=False):
-    """Enforce the firmware envelope from limits.toml, including derived commands."""
-    lim = firmware_limits.load()
+    """Enforce the hardware ceilings from limits.toml, including derived commands."""
     bounds = motor_schema.bounds()
     if indexed:
-        bounds |= {
-            "mode": (INDEXED, INDEXED),
-            "goal": tuple(lim["index"]["phase_mdeg"]),
-        }
+        bounds |= {"mode": (INDEXED, INDEXED), "goal": (-HALF_TURN, HALF_TURN - 1)}
     if balance:
         bounds |= {"mode": (min(PENDULUM), max(PENDULUM))}
     if oscillate:
         bounds |= {"mode": (OSCILLATE, OSCILLATE)}
     validate_fields(values, bounds)
     if values["mode"] in LADRC:
-        require(
-            values["b0"] >= lim["ladrc"]["gain_centi"][0],
-            "Enter acceleration per amp for LADRC",
-        )
+        require(values["b0"] > 0, "Enter acceleration per amp for LADRC")
     else:
         require(values["b0"] == 0, "This mode bypasses LADRC")
-    shortest = lim["run"]["duration_ms"][0]
-    require(
-        values["ms"] == 0 or values["ms"] >= shortest,
-        f"Use 0 or at least {shortest} ms",
-    )
     if values["mode"] == PROBE:
-        probe = lim["probe"]
+        level = firmware_limits.probe_level()
         require(
-            values["ma"] == probe["peak_ma"]
-            and values["sustain"] <= probe["sustained_ma"]
-            and values["mrpm"] <= probe["speed_mrpm"]
-            and values["cp"] <= probe["current_p_milli"]
-            and values["ci"] <= probe["current_i"]
-            and max(values["mv"], values["md"]) <= probe["axis_mv"]
-            and not values["ms"],
-            f"Probe limits exceeded, see probe.* in {firmware_limits.NAME}",
+            values["ma"] >= level and not values["ms"],
+            f"The current test needs a peak of at least {level} mA and no duration",
         )
     travel = values["travel"] - 1
     limit = (values["ma"], values["mrpm"], travel, 0, 0, travel, travel, 0, 0)[
@@ -109,7 +84,7 @@ def settings(values, schema=None):
 def balance(schema, values, mark, sample):
     name = "learn" if sample.learning else "balance"
     spec = schema["modes"][name]
-    lim = firmware_limits.load()
+    zero = firmware_limits.load()["pendulum"]["zero_counts"]
     require(
         isinstance(mark, dict)
         and type(mark.get("zero")) is int
@@ -119,16 +94,14 @@ def balance(schema, values, mark, sample):
         and sample.teach is not None
         and sample.gate_off
         and sample.balance_design == spec["design"]
-        and abs(mark["zero"] - sample.teach) <= lim["pendulum"]["zero_counts"],
+        and abs(mark["zero"] - sample.teach) <= zero,
         "Rehearse and set the reference for this mode on matching firmware",
     )
     packet = wire_settings(values, balance=True)
     motor_schema.check_run(schema, values, name)
     require(
-        all(values[k] == v for k, v in spec["fixed"].items())
-        and values["cp"] <= lim[name]["current_p_milli"]
-        and values["ci"] <= lim[name]["current_i"],
-        f"Invalid {name} limits, see {name}.* in {firmware_limits.NAME}",
+        all(values[k] == v for k, v in spec["fixed"].items()),
+        f"Use the saved {name} drive settings",
     )
     config = values | {
         "zero": mark["zero"],
@@ -171,14 +144,13 @@ def oscillation(schema, values, marks, sample):
     second = marks["alternate"] or period
     profile = marks.get("profile")
     require(
-        profile in ("sine", "constant") and second >= osc["period_ms"][0],
+        profile in ("sine", "constant") and second > 0,
         "Check profile and second period",
     )
     sine = profile == "sine"
     t = min(period, second) / 1000
     distance = abs(config["goal"]) / 6  # milli-rpm seconds
-    span = osc["min_span_mdeg"]
-    require(abs(config["goal"]) >= span, f"Teach at least {span / 1000:g}°")
+    require(config["goal"] != 0, "Teach two different endpoints")
     speed = distance * (math.pi if sine else 4) / t
     accel = distance * (2 * math.pi**2 if sine else 16) / t**2
     require(

@@ -460,7 +460,7 @@ impl Bench {
             } else {
                 0
             };
-            if i32::from(*age) >= limits::run::WARN_SAMPLES && !dry {
+            if i32::from(*age) >= limits::protection::PERSIST_SAMPLES && !dry {
                 s.warnings |= 128 << k;
             }
         }
@@ -470,7 +470,7 @@ impl Bench {
             .window
             .sample(input.rotor, &output, heat.fraction())?
         {
-            if w.counts.abs() >= m::WINDOW_COUNTS {
+            if w.counts.abs() >= limits::window_counts() {
                 return Err(Fault::Speed);
             }
             control.speed += (w.counts as f32 * (RAD_PER_COUNT * 125.) - control.speed) * 0.125;

@@ -314,9 +314,9 @@ Never use recorded timestamps for a new run.
   complete update enters the next 1 ms window without resetting state.
   After the first SET, KEEP cannot sustain the target. The same timestamp,
   timeout, disconnect, travel, speed, current and release checks apply.
-* Mode 4 requires the `[probe]` limits in [limits.toml](limits.toml),
-  currently 200 mA peak, at most 100 mA sustained, 3 rpm and
-  1 V per axis maximum, P ≤ 1 and I ≤ 2000 with duration field zero.
+* Mode 4 requires a peak that covers the largest `[probe]` level in
+  [limits.toml](limits.toml) and the duration field zero. The dashboard
+  sends the drive settings in `motor.toml` `modes.probe.fixed`.
   KEEP maintains the lease. The probe bypasses normal demand slew for
   the onboard pattern of 80, 180, −80 and −180 mA, 128 samples each,
   repeated eight times. Travel beyond 127 rotor counts trips. STOP can

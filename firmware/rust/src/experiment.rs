@@ -1,6 +1,6 @@
 //! Opt-in 1 kHz bench comparison. All estimates use rotor counts and ms.
 //! Only an accepted, limited current increment is masked from the observers.
-use crate::limits::{lab as l, within};
+use crate::limits::{session, ticks_per_ms};
 use crate::{Fault, RAD_PER_COUNT, motion::Config};
 use core::f32::consts::TAU;
 
@@ -9,6 +9,10 @@ const RAD: f32 = RAD_PER_COUNT / crate::motion::GEAR;
 const EVOLVING: usize = 3; // unit: estimator index
 const ADAPTIVE: usize = 4; // unit: estimator index
 const SETTLE_STEPS: usize = 2048; // unit: iterations to converge the steady Kalman gain
+const ESTIMATORS: u32 = 5; // unit: two fixed ESOs, the steady KF, the KF and the adaptive KF
+const KINDS: u8 = 5; // unit: pulse, step, sweep, random and doublet disturbances
+/// A disturbance input must be renewed as often as any other command.
+const STALE: u32 = session::COMMAND_AGE_TICKS as u32 / ticks_per_ms();
 const RPM: f32 = RAD * 60000. / TAU;
 
 #[derive(Clone, Copy, Default)]
@@ -19,11 +23,12 @@ pub struct Input {
 }
 impl Input {
     pub fn new(id: u32, kind: u8, ma: i32) -> Option<Self> {
-        (i32::from(kind) <= l::PUSH_KINDS
-            && within(ma, [-l::PUSH_MA, l::PUSH_MA])
-            && (kind != 0 || ma == 0)
-            && (id != 0 || kind == 0))
-            .then_some(Self { id, kind, ma })
+        // The run's sustained current bounds the amplitude in update.
+        (kind <= KINDS && (kind != 0 || ma == 0) && (id != 0 || kind == 0)).then_some(Self {
+            id,
+            kind,
+            ma,
+        })
     }
 }
 
@@ -103,26 +108,12 @@ impl Setup {
             rpm,
             ms,
         ] = fields;
-        // Five estimators: two fixed ESOs, the steady KF, the KF and the adaptive KF.
-        if selected >= 5 // unit: number of estimators
-            || !within(hz, l::ESO_HZ)
-            || !within(walk, l::WALK_MICRO_MA)
-            || !within(sigma, l::ENCODER_SIGMA_MILLI_COUNTS)
-            || !within(speed, l::INITIAL_SPEED_MILLI_COUNTS_MS)
-            || !within(dist, l::INITIAL_DISTURBANCE_MA)
-            || !within(rate, l::ADAPT_RATE_MICRO)
-            || !within(clip, l::NIS_CAP)
-            || !within(min, l::MIN_SCALE_MILLI)
-            || !within(max, l::MAX_SCALE)
-            || !within(pulse, l::PULSE_MS)
-            || !within(period, [2 * pulse as i32, l::PATTERN_MS_MAX])
-            || !within(start, l::SWEEP_START_HZ)
-            || !within(end, [start as i32, l::SWEEP_END_HZ_MAX])
-            || !within(interval, l::RANDOM_STEP_MS)
-            || seed == 0
-            || !within(angle, l::SETTLE_MDEG)
-            || !within(rpm, l::SETTLE_MRPM)
-            || !within(ms, l::SETTLE_MS)
+        // Only what keeps the estimators and the stimulus well defined.
+        // The doublet's second pulse starts half a period in.
+        if selected >= ESTIMATORS
+            || [hz, walk, sigma, min, interval, seed].contains(&0)
+            || min > max * 1000
+            || period < 2 * pulse
         {
             return None;
         }
@@ -143,9 +134,7 @@ impl Setup {
         for _ in 0..SETTLE_STEPS {
             steady = cov.advance(q, r).0;
         }
-        // Reject near-unobservable or overly aggressive steady gains.
-        let [low, high] = l::STEADY_GAIN;
-        if !(low..=high).contains(&steady[0]) || !steady.iter().all(|x| x.is_finite() && *x > 0.) {
+        if !steady.iter().all(|x| x.is_finite() && *x > 0.) {
             return None;
         }
         Some(Self {
@@ -243,7 +232,7 @@ impl Experiment {
             }
         } else if input.kind != self.input.kind
             || (input.kind != 2 && input.ma != self.input.ma)
-            || (self.input.kind != 0 && self.stale >= l::STALE_MS as u32)
+            || (self.input.kind != 0 && self.stale >= STALE)
         {
             return Err(Fault::Command);
         }
@@ -286,7 +275,7 @@ impl Experiment {
     pub fn demand(&mut self, velocity: f32) -> f32 {
         let c = &self.cfg;
         let t = self.age;
-        let level = if self.stale >= l::STALE_MS as u32 {
+        let level = if self.stale >= STALE {
             0.
         } else {
             match self.input.kind {

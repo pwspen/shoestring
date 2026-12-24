@@ -539,20 +539,6 @@ function teaching(idle) {
 function motionIssue() {
 	const interlock = balanceIssue();
 	if (interlock) return interlock;
-	const fw = schema.firmware.lab;
-	const [p, i, v] = [
-		fw.current_p_milli / 1000,
-		fw.current_i,
-		fw.axis_mv / 1000,
-	];
-	if (
-		lab.selected() !== undefined &&
-		(+el("cp").value > p ||
-			+el("ci").value > i ||
-			+el("mv").value > v ||
-			+el("md").value > v)
-	)
-		return `Playground requires P ≤ ${p}, I ≤ ${i} and ≤ ${v} V per axis (lab.* in firmware/rust/limits.toml).`;
 	const issue =
 		sweepIssue() ||
 		snapIssue() ||

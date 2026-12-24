@@ -1,5 +1,5 @@
 //! Independent measured-current supervision at 20 kHz. Inputs in amperes.
-use crate::limits::{MAX_A, MAX_A2, milli, protection as p, run};
+use crate::limits::{MAX_A, MAX_A2, protection as p};
 use crate::{Fault, current::Dq};
 
 fn ma(amps: f32) -> i32 {
@@ -73,9 +73,7 @@ impl Guard {
         request: f32,
         i: Dq,
     ) -> Result<(), Fault> {
-        if !(milli(run::SUSTAINED_MA[0])..=MAX_A).contains(&sustained)
-            || !(-MAX_A..=MAX_A).contains(&request)
-        {
+        if !(sustained > 0. && sustained <= MAX_A) || !(-MAX_A..=MAX_A).contains(&request) {
             return Err(Fault::Request);
         }
         let (q, d) = measured(i)?;

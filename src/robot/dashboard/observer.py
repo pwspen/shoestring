@@ -51,7 +51,7 @@ def decode(item, gain):
     lim = firmware_limits.load()
     if (
         not MIN_SAMPLES <= len(words) <= lim["trace"]["samples"]
-        or np.any(abs(counts) >= lim["motion"]["window_counts"])
+        or np.any(abs(counts) >= firmware_limits.window_counts())
         or np.any(abs(sums) > lim["protection"]["max_current_ma"] * WINDOW)
     ):
         raise ValueError("Need a valid motion trace of at least one second.")
@@ -296,7 +296,6 @@ def benchmark(log, query):
     if len(items) != 2:
         raise ValueError("Recording unavailable.")
     gain = float(query.get("gain", ["0"])[0])
-    low, high = (x / 100 for x in firmware_limits.load()["ladrc"]["gain_centi"])
-    if not low <= gain <= high:
-        raise ValueError(f"Enter a common gain from {low:g} to {high:g} rad/s²/A.")
+    if not gain > 0:
+        raise ValueError("Enter a positive common gain in rad/s²/A.")
     return analyze(*(decode(items[key], gain) for key in keys))

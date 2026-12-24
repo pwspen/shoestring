@@ -64,14 +64,12 @@ wire = 2
 groups = ["motor", "drive", "ladrc"]
 fields = ["mrpm", "travel"]
 target = "move"
-minimum = { response=186 }
 
 [modes.oscillate]
 label = "Oscillate"
 wire = 6
 groups = ["motor", "drive", "ladrc"]
 fields = ["mrpm", "accel", "travel", "cycle", "alternate"]
-minimum = { response=186 }
 
 [modes.impedance]
 label = "Impedance"
@@ -85,7 +83,8 @@ label = "Current test"
 wire = 4
 groups = ["motor"]
 fields = []
-maximum = { cp=1, ci=2000 }
+# Drive settings for the test, in display units. The peak must cover its 180 mA level.
+fixed = { ma=200, sustain=100, mrpm=3, mv=1, md=1 }
 
 [modes.gravity]
 label = "Gravity sweep → repeating snaps"
@@ -94,21 +93,18 @@ groups = ["motor", "drive", "ladrc"]
 fields = ["mrpm", "accel", "up-speed", "travel", "period"]
 target = "sweep"
 defaults = { mrpm=15 }
-minimum = { response=186 }
 
 [modes.learn]
 label = "Learn links"
 wire = 8
 groups = ["motor"]
 fields = []
-maximum = { cp=1, ci=2000 }
 
 [modes.balance]
 label = "Double pendulum"
 wire = 7
 groups = ["motor"]
 fields = []
-maximum = { cp=1, ci=2000 }
 
 # Count complete, steady output rotations, after the ramp and settling.
 # Allow extra travel for acceleration and a small overrun to close the last bin.
@@ -272,13 +268,13 @@ step_ms = 300
 detection_fraction = 0.9
 
 # Learn links. The dashboard saves edits to learning.toml and these seed a
-# fresh one, with the sweep shape from pendulum.toml [learning]. Ceilings
-# come from firmware/rust/limits.toml [learn].
+# fresh one, with the sweep shape from pendulum.toml [learning]. Only
+# current and voltage are capped, by firmware/rust/limits.toml [protection].
 [learning]
 min_fit_ms = 1500          # sweep left for fitting before the validation tail
 min_holdout_ms = 500
 min_span_floor_deg = 0.1   # smallest fit-span setting
-defaults = { duration_ms=4000, sample_hz=1000, fade_ms=250, peak_ma=200, sustained_ma=100, axis_v=1.0, speed_rpm=10.0, travel_deg=9.0 }
+defaults = { duration_ms=4000, sample_hz=1000, fade_ms=250, peak_ma=200, sustained_ma=100, axis_v=1.0, speed_rpm=10.0, travel_deg=9.0, upper_stop_deg=30.0 }
 # Fit search bounds. A lower-link inertia, drag or bias estimate at its bound
 # fails the fit. Hinge damping at its bound reads Unresolved.
 fit_max = { inertia_ratio=3, drag_nm=0.4, hinge_damping_nm_s=0.05, bias_nm=0.1 }

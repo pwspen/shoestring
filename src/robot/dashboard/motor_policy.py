@@ -114,18 +114,17 @@ def validate_motion(source):
         "max_speed_std_fraction max_speed_bias_fraction max_limited_fraction min_signal_ma min_r2 max_turn_deviation_deg max_observer_error_deg",
     )
     lim = firmware_limits.load()
-    shortest, longest = lim["run"]["duration_ms"]
     # The firmware needs this long at rest before it accepts the next run.
     still = lim["session"]["stationary_ticks"] / TICKS_MS
     require(
         fit["minimum_turns"] <= sweep["turns"]
         and 0 < sweep["overrun_deg"] < 360
-        and shortest <= sweep["timeout_ms"] <= longest
+        and sweep["timeout_ms"] < 2**32 / TICKS_MS
         and sweep["settle_ms"] < sweep["timeout_ms"]
         and still <= sweep["pause_ms"] < sweep["settle_timeout_ms"] < 2**31 / TICKS_MS
         and sweep["ramp_tolerance_mrpm"] < source["fields"]["sweep"]["min_abs"] * 1000,
-        "Check gravity turn count, ramp and settling times against run.duration_ms "
-        f"and session.stationary_ticks in {firmware_limits.NAME}",
+        "Check gravity turn count, ramp and settling times against "
+        f"session.stationary_ticks in {firmware_limits.NAME}",
     )
     require(
         4 <= fit["angle_bins"] <= 360000  # fixed: four bins to one per mdeg
@@ -140,13 +139,7 @@ def validate_motion(source):
         and max(fit["max_turn_deviation_deg"], fit["max_observer_error_deg"]) < 180,
         "Invalid gravity fit thresholds",
     )
-    snaps = section(source, "motion.snaps", "", "position_tolerance_deg")
-    rearm = lim["index"]["rearm_mdeg"] / 1000
-    require(
-        snaps["position_tolerance_deg"] < rearm,
-        f"motion.snaps.position_tolerance_deg must be below the firmware's "
-        f"index.rearm_mdeg = {rearm:g}° in {firmware_limits.NAME}",
-    )
+    section(source, "motion.snaps", "", "position_tolerance_deg")
 
 
 def validate_display(source):

@@ -20,6 +20,7 @@ ROTOR_COUNTS = 16384  # unit: MT6701 counts per rotor turn
 OUTPUT_COUNTS = ROTOR_COUNTS * 8  # unit: 8:1 gearbox
 BUS_V_PER_COUNT = 3.3 * 19 / 4095  # unit: ADC behind a 19:1 divider
 CYCLES_PER_US = 168  # unit: core clock
+TRACE_FIELD = 2048  # unit: signed 12-bit Learn links trace displacement
 
 
 @functools.cache
@@ -63,11 +64,28 @@ def span(value, path, setting, scale=1):
     )
 
 
-def min_response_ms(position):
-    """Smallest response time the firmware's LADRC accepts at the wire observer."""
-    lim = load()
-    product = lim["ladrc"]["position_min_ms_hz" if position else "velocity_min_ms_hz"]
-    return math.ceil(product / lim["run"]["observer_hz"][1])
+def window_counts():
+    """Rotor counts in one 1 ms window at the speed trip, as limits.rs rounds."""
+    return math.ceil(load()["motion"]["speed_trip_mrpm"] * OUTPUT_COUNTS / 60_000_000)
+
+
+def learn_rate(hz):
+    """Learn links rates divide 1 kHz and fit the 12-bit trace, as limits.rs."""
+    return (
+        type(hz) is int
+        and 0 < hz <= 1000  # unit: rates divide the 1 kHz motion loop
+        and 1000 % hz == 0
+        and 1000 // hz * (window_counts() - 1) < TRACE_FIELD
+    )
+
+
+def learn_rates():
+    return [hz for hz in range(1, 1001) if learn_rate(hz)]
+
+
+def probe_level():
+    """The probe's largest level, which the run's peak must cover."""
+    return max(abs(x) for x in load()["probe"]["levels_ma"])
 
 
 def bus_volts(adc):
@@ -126,7 +144,7 @@ def display():
         "deadline": ms(p["release_samples"]),
         "settle": ms(p["release_tail_samples"]),
         "residual": f"{p['release_quiet_ma']} mA",
-        "raw_speed": f"{m['window_counts']} counts / ms",
+        "raw_speed": f"{window_counts()} counts / ms",
         "filtered_speed": f"{m['speed_trip_mrpm'] / 1000:g} rpm",
         "still": f"{s['stationary_counts']} counts",
         "ready_time": f"{s['stationary_ticks'] / tick / 1000:g} s",
@@ -140,12 +158,8 @@ def display():
         "compute": us(t["compute_cycles"]),
         "total": us(t["total_cycles"]),
         "test_samples": f"{s['test_ticks']:,} PWM samples ({ms(s['test_ticks'])})",
-        "rearm": f"{lim['index']['rearm_mdeg'] / 1000:g}°",
         "probe_time": ms(lim["trace"]["samples"]),
         "probe_levels": " and ".join(f"±{x}" for x in levels) + " mA",
-        "probe_limits": f"{probe['peak_ma']} mA peak, {probe['sustained_ma']} mA "
-        f"sustained, {probe['axis_mv'] / 1000:g} V per axis and "
-        f"{probe['speed_mrpm'] / 1000:g} rpm",
     }
 
 

@@ -2,7 +2,7 @@
 use crate::{
     Fault, current,
     learning::Parameters,
-    limits::{self, balance, index, lab as l, learn, mdeg_rad, probe, run, within},
+    limits::{self, probe, protection, within},
     model::Motor,
     motion::{self, Goal},
 };
@@ -10,6 +10,25 @@ use core::f32::consts::TAU;
 
 const OSCILLATE: i32 = 6; // unit: wire mode number
 const LEARN: i32 = 8; // unit: wire mode number
+// Snap phases live in one output turn centered on zero.
+const HALF_TURN_MDEG: i32 = 180_000; // unit: half an output turn
+// The gate-off rehearsal's simulated pendulum capture angle.
+const REHEARSAL_TRAVEL: f32 = TAU / 12.; // unit: 30°
+const POSITIVE: [i32; 2] = [1, i32::MAX];
+
+/// The probe's largest level must fit inside the run's peak current.
+const fn probe_level() -> i32 {
+    let mut i = 0;
+    let mut most = 0;
+    while i < probe::LEVELS_MA.len() {
+        let level = probe::LEVELS_MA[i].abs();
+        if level > most {
+            most = level;
+        }
+        i += 1;
+    }
+    most
+}
 
 #[derive(Clone, Copy)]
 pub struct Settings {
@@ -49,18 +68,7 @@ pub fn lab(bytes: &[u8]) -> Option<(Command, crate::experiment::Setup)> {
         *x = fields.next()?.parse().ok()?;
     }
     // Velocity or position only, about a zero target.
-    if !matches!(v[0], 1 | 2)
-        || v[1] != 0
-        || v[2] > l::PEAK_MA
-        || v[3] > l::SPEED_MRPM
-        || v[4] > l::AXIS_MV
-        || !within(v[5], l::DURATION_MS)
-        || v[6] > l::CURRENT_P_MILLI
-        || v[7] > l::CURRENT_I
-        || v[8] > l::AXIS_MV
-        || v[11] > l::TRAVEL_MDEG
-        || v[16] > l::SUSTAINED_MA
-    {
+    if !matches!(v[0], 1 | 2) || v[1] != 0 {
         return None;
     }
     let mut cfg = settings(v, [0; 3], None).ok()?;
@@ -95,7 +103,7 @@ fn parse_line(bytes: &[u8]) -> Option<Command> {
             let tick = stamp(fields.next()?)?;
             let run = stamp(fields.next()?)?;
             let phase = fields.next()?.parse::<i32>().ok()?;
-            if !within(phase, index::PHASE_MDEG) {
+            if !(-HALF_TURN_MDEG..HALF_TURN_MDEG).contains(&phase) {
                 return None;
             }
             Command::Index(tick, run, phase as f32 / 360000. * TAU)
@@ -136,11 +144,7 @@ fn parse_line(bytes: &[u8]) -> Option<Command> {
                         zero: 0,
                         rehearsal: true,
                         learning,
-                        travel: mdeg_rad(if learning.is_some() {
-                            learn::TRAVEL_MDEG
-                        } else {
-                            balance::TRAVEL_MDEG
-                        }),
+                        travel: REHEARSAL_TRAVEL,
                     };
                     cfg.motion.gain = 0.;
                 }
@@ -198,64 +202,38 @@ fn settings(
         gain,
         sustained,
     ] = v;
-    if !within(travel, run::TRAVEL_MDEG)
-        || !within(qe, run::WARN_Q_MA)
-        || !within(de, run::WARN_D_MA)
-        || !within(response, run::RESPONSE_MS)
-        || !within(observer, run::OBSERVER_HZ)
-        || !within(gain, run::LADRC_GAIN_CENTI)
-        || (ms != 0 && !within(ms, run::DURATION_MS))
-        || !within(speed, run::SPEED_MRPM)
-        || !within(accel, run::ACCEL_MRPM_S)
-        || !within(peak, run::PEAK_MA)
-        || !within(
-            sustained,
-            [run::SUSTAINED_MA[0], peak.min(run::SUSTAINED_MA[1])],
-        )
-        || !within(q, run::AXIS_MV)
-        || !within(d, run::AXIS_MV)
-        || !within(kp, run::CURRENT_P_MILLI)
-        || !within(ki, run::CURRENT_I)
+    // Hardware protections only. Everything else needs to be positive.
+    let duration = u32::try_from(ms)
+        .ok()
+        .and_then(|ms| ms.checked_mul(limits::ticks_per_ms()));
+    if ![travel, qe, de, response, observer, speed, accel, kp]
+        .iter()
+        .all(|&x| within(x, POSITIVE))
+        || gain < 0
+        || ki < 0
+        || duration.is_none()
+        || !within(peak, [1, protection::MAX_CURRENT_MA])
+        || !within(sustained, [1, peak])
+        || !within(q, [1, protection::MAX_AXIS_MV])
+        || !within(d, [1, protection::MAX_AXIS_MV])
     {
         return Err(Fault::Config);
     }
     let rpm = |n: i32| n as f32 / 60000. * TAU;
     let angle = |n: i32| n as f32 / 360000. * TAU;
     let goal = match mode {
-        8 if goal == 0
-            && peak <= learn::PEAK_MA
-            && learning.is_some_and(|p| p.amplitude <= peak)
-            && sustained <= learn::SUSTAINED_MA
-            && speed <= learn::SPEED_MRPM
-            && travel <= learn::TRAVEL_MDEG
-            && kp <= learn::CURRENT_P_MILLI
-            && ki <= learn::CURRENT_I
-            && q.max(d) <= learn::AXIS_MV =>
-        {
-            Goal::Balance {
-                zero: cycle[0],
-                learning,
-                rehearsal: false,
-                travel: angle(travel),
-            }
-        }
-        7 if goal == 0
-            && peak <= balance::PEAK_MA
-            && sustained <= balance::SUSTAINED_MA
-            && ms != 0
-            && within(ms, balance::DURATION_MS)
-            && travel <= balance::TRAVEL_MDEG
-            && kp <= balance::CURRENT_P_MILLI
-            && ki <= balance::CURRENT_I
-            && q.max(d) <= balance::AXIS_MV =>
-        {
-            Goal::Balance {
-                zero: cycle[0],
-                rehearsal: false,
-                learning: None,
-                travel: angle(travel),
-            }
-        }
+        8 if goal == 0 && learning.is_some() => Goal::Balance {
+            zero: cycle[0],
+            learning,
+            rehearsal: false,
+            travel: angle(travel),
+        },
+        7 if goal == 0 => Goal::Balance {
+            zero: cycle[0],
+            rehearsal: false,
+            learning: None,
+            travel: angle(travel),
+        },
         6 => Goal::Oscillate(crate::oscillation::Cycle {
             span: angle(goal),
             travel: angle(travel),
@@ -263,7 +241,7 @@ fn settings(
             periods: [cycle[0].unsigned_abs(), cycle[1] as u32],
             start: cycle[2],
         }),
-        5 if within(goal, index::PHASE_MDEG) => Goal::Indexed(motion::Index {
+        5 if (-HALF_TURN_MDEG..HALF_TURN_MDEG).contains(&goal) => Goal::Indexed(motion::Index {
             target: angle(goal),
             travel: angle(travel),
             origin: 0,
@@ -271,18 +249,8 @@ fn settings(
         3 if goal == 0 => Goal::Impedance {
             travel: angle(travel),
         },
-        // Fixed-length test with independent low limits.
-        4 if goal == 0
-            && peak == probe::PEAK_MA
-            && sustained <= probe::SUSTAINED_MA
-            && speed <= probe::SPEED_MRPM
-            && kp <= probe::CURRENT_P_MILLI
-            && ki <= probe::CURRENT_I
-            && q.max(d) <= probe::AXIS_MV
-            && ms == 0 =>
-        {
-            Goal::Probe
-        }
+        // Fixed-length test. The peak must cover its levels.
+        4 if goal == 0 && ms == 0 && peak >= probe_level() => Goal::Probe,
         0 => Goal::Current(goal as f32 / 1000.),
         1 => Goal::Velocity(rpm(goal)),
         2 => Goal::Position {
@@ -318,7 +286,7 @@ fn settings(
         lab: None,
         foc: current::Prepared::new(Motor::BENCH, foc)?,
         motion,
-        duration: ms as u32 * limits::ticks_per_ms(),
+        duration: duration.ok_or(Fault::Config)?,
         warnings: [qe, de],
     })
 }

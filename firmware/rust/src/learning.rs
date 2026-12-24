@@ -1,6 +1,6 @@
 //! Finite identification sweep about the hanging equilibrium. The inferred
 //! upper angle can stop the sweep but never contributes to drive torque.
-use crate::limits::{learn as l, mdeg_rad, trace, within};
+use crate::limits::{learn_rate, mdeg_rad, trace};
 use crate::{Fault, MOTION_DT as DT, balance_coefficients::*};
 use core::f32::consts::TAU;
 
@@ -14,13 +14,15 @@ pub struct Parameters {
     centering: i32,
     damping: i32,
     fade: i32,
+    upper: i32,
     pub(crate) divider: u16,
 }
 
 impl Parameters {
     pub(crate) fn parse(ms: i32, fields: &mut core::str::Split<'_, char>) -> Option<Self> {
         let mut next = || fields.next()?.parse::<i32>().ok();
-        let (start, end, amplitude, centering, damping, fade, hz) = (
+        let (start, end, amplitude, centering, damping, fade, hz, upper) = (
+            next()?,
             next()?,
             next()?,
             next()?,
@@ -29,17 +31,10 @@ impl Parameters {
             next()?,
             next()?,
         );
-        if !within(ms, l::DURATION_MS)
-            || ms % l::DURATION_STEP_MS != 0
-            || !within(start, l::START_MHZ)
-            || !within(end, l::END_MHZ)
-            || start >= end
-            || !within(amplitude, l::AMPLITUDE_MA)
-            || !within(centering, l::CENTERING_MA_RAD)
-            || !within(damping, l::DAMPING_MA_S_RAD)
-            || fade < l::FADE_MS_MIN
-            || fade * 2 > ms
-            || !l::SAMPLE_RATES_HZ.contains(&hz)
+        // Shape is yours. Only what the sweep and its recording need.
+        if ![ms, start, end, fade, upper].iter().all(|&x| x > 0)
+            || [amplitude, centering, damping].iter().any(|&x| x < 0)
+            || !learn_rate(hz)
             || i64::from(ms) * i64::from(hz) > i64::from(trace::SAMPLES) * 1000
         {
             return None;
@@ -52,6 +47,7 @@ impl Parameters {
             centering,
             damping,
             fade,
+            upper,
             divider: (1000 / hz) as u16,
         })
     }
@@ -118,7 +114,7 @@ impl Sweep {
         if !self.upper.is_finite() {
             return Err(Fault::Estimate);
         }
-        if x.abs() >= travel || self.upper.abs() >= mdeg_rad(l::UPPER_CAPTURE_MDEG) {
+        if x.abs() >= travel || self.upper.abs() >= mdeg_rad(self.params.upper) {
             return Err(Fault::Capture);
         }
         let p = self.params;

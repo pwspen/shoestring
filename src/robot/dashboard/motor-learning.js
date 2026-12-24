@@ -19,8 +19,10 @@ export function learningEditor(spec, display, changed) {
 		field.id = `learn-${key}`;
 		if (rate) {
 			for (const hz of spec.rates) field.add(new Option(hz, hz));
-		} else
-			Object.assign(field, { type: "number", min, max, step, required: true });
+		} else {
+			Object.assign(field, { type: "number", min, step, required: true });
+			if (max != null) field.max = max;
+		}
 		field.value = spec.values[key];
 		controls[key] = field;
 		row.append(field);
@@ -29,6 +31,7 @@ export function learningEditor(spec, display, changed) {
 			"sustained_ma",
 			"speed_rpm",
 			"travel_deg",
+			"upper_stop_deg",
 			"axis_v",
 		].includes(key)
 			? "limits"

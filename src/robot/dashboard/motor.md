@@ -54,10 +54,11 @@ a fall. A fault or release leaves both links free to fall.
    Release or Stop ends the run. Confirm gate-off and recheck before
    another attempt. There is no swing-up or automatic restart.
 
-The mode uses the dedicated `[balance]` limits in
-[limits.toml](../../../firmware/rust/limits.toml), currently 1 A peak,
-500 mA sustained, 3 V per axis, 30° capture and 3 seconds at 60 rpm.
-It shares current PI settings (P ≤ 1, I ≤ 2000) and warnings. On the position chart the solid line
+The mode's drive settings come from `pendulum.toml` `[assembly]` and
+`[simulation]`: currently 1 A peak, 500 mA sustained, 3 V per axis, 30°
+capture and 3 seconds at 60 rpm. The firmware only caps them at the
+hardware limits in [limits.toml](../../../firmware/rust/limits.toml).
+It shares current PI settings and warnings. On the position chart the solid line
 is the measured lower angle and the dashed line is the estimated upper
 angle. Both are absolute from upright. Recent runs and CSV retain these
 angles, Iq, request, settings and stop outcome at dashboard sample rate.
@@ -104,11 +105,11 @@ Choose **Rehearse**. After commissioning, with both
 links settled and gates off, choose **Set hanging zero**. Clear both arcs.
 **Hold to learn** starts calibration and a single linear current sweep
 (default 0.45 to 2.8 Hz, 160 mA) with centering and damping. Release
-stops the drive. Firmware ceilings are the `[learn]` keys in
-[limits.toml](../../../firmware/rust/limits.toml), currently 200 mA peak,
-100 mA sustained, 1 V per axis, 10 rpm and 9° motor travel. The editor's
-errors name the key to raise. The upper estimate trips at 30° and can
-miss a fall. The two pendulum
+stops the drive. Peak, sustained, voltage, speed trip, travel trip and
+the upper link stop are all editor settings. The firmware only caps
+current and voltage at the hardware limits in
+[limits.toml](../../../firmware/rust/limits.toml). The upper estimate
+stop (default 30°) can miss a fall. The two pendulum
 modes require separate checks and zeros. Neither starts the other.
 
 Wait for trace download and open **Recent runs**. The fit rejects incomplete,

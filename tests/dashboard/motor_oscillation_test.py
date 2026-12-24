@@ -71,7 +71,7 @@ class OscillationTest(unittest.TestCase):
             self.assertTrue(packet.endswith(f" {period} 5000 {end}"))
         for change in [
             {"a": None},
-            {"b": 300},
+            {"b": 0},
             {"run": -1},
             {"cycle": 500},
             {"alternate": 600},

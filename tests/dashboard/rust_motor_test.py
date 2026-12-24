@@ -278,7 +278,7 @@ class RustMotorTest(unittest.TestCase):
         self.assertEqual(lab["speeds"], [-1, -2, -3, -4, -5])
         self.assertEqual(lab["masked"], -14000)
         for bad in (
-            line.replace(b"-14000", b"-60000"),
+            line.replace(b"-14000", b"-8000000"),
             line + b" 0",
             line.replace(b"53001 3", b"53001 2"),
         ):

@@ -38,21 +38,22 @@ fn lab_is_not_a_run_and_rejects_invalid_envelopes() {
     assert!(matches!(parse(START.as_bytes()), Command::Invalid));
     for line in [
         START.replace("2 0 200", "2 1 200"),
-        START.replace("30000", "0"),
-        START.replace("200 3000", "201 3000"),
         START.replace("100 0 20", "100 5 20"),
         START.replace("1000 600", "1000 0"),
-        START.replace("2000 1 8", "2000 9 8"),
+        START.replace("100 2000 1", "100 150 1"),
         format!("{START} 1"),
     ] {
         assert!(lab(line.as_bytes()).is_none(), "{line}");
     }
-    for s in [
-        "PUSH 1 2 0 1 1",
-        "PUSH 1 2 1 2 -51",
-        "PUSH 1 2 1 0 5",
-        "PUSH 1 2 1 6 1",
+    // No playground ceilings beyond the hardware ones.
+    for line in [
+        START.replace("200 3000", "1000 30000"),
+        START.replace("2000 1 8", "2000 9 8"),
+        START.replace("480 30000", "480 0"),
     ] {
+        assert!(lab(line.as_bytes()).is_some(), "{line}");
+    }
+    for s in ["PUSH 1 2 0 1 1", "PUSH 1 2 1 0 5", "PUSH 1 2 1 6 1"] {
         assert!(matches!(parse(s.as_bytes()), Command::Invalid));
     }
 }

@@ -23,7 +23,6 @@ class MotorSchemaTest(unittest.TestCase):
             ("gravity.fit.minimum_turns", 4),
             ("gravity.sweep.pause_ms", 500),
             ("gravity.fit.min_r2", float("nan")),
-            ("motion.snaps.position_tolerance_deg", 3.5),
             ("motion.snaps.position_tolerance_deg", 0),
             ("telemetry.poll_hz", 0),
             ("supervision.feedback_age_ms", 120),

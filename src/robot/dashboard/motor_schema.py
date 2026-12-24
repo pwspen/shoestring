@@ -21,63 +21,50 @@ BALANCE_PATH = CONFIG_PATH.with_name("pendulum.toml")
 
 # Ordinary 17-field RUN commands. Gravity and oscillation use separate validation.
 MODES = ("torque", "velocity", "position", "impedance", "probe")
-# RUN RUST1 field order and the limits.toml key each field must respect.
-SOURCES = {
-    "mode": None,
-    "goal": None,
-    "ma": "run.peak_ma",
-    "mrpm": "run.speed_mrpm",
-    "mv": "run.axis_mv",
-    "ms": "run.duration_ms",
-    "cp": "run.current_p_milli",
-    "ci": "run.current_i",
-    "md": "run.axis_mv",
-    "qe": "run.warn_q_ma",
-    "de": "run.warn_d_ma",
-    "travel": "run.travel_mdeg",
-    "accel": "run.accel_mrpm_s",
-    "response": "run.response_ms",
-    "observer": "run.observer_hz",
-    "b0": "run.ladrc_gain_centi",
-    "sustain": "run.sustained_ma",
+# RUN RUST1 field order, see command.rs.
+WIRE = [
+    "mode",
+    "goal",
+    "ma",
+    "mrpm",
+    "mv",
+    "ms",
+    "cp",
+    "ci",
+    "md",
+    "qe",
+    "de",
+    "travel",
+    "accel",
+    "response",
+    "observer",
+    "b0",
+    "sustain",
+]
+BIG = 2**31 - 1
+# Hardware ceilings from limits.toml. Every other field only needs to be
+# positive, or non-negative where zero means off.
+CEILINGS = {
+    "ma": "max_current_ma",
+    "sustain": "max_current_ma",
+    "mv": "max_axis_mv",
+    "md": "max_axis_mv",
 }
-# Dashboard fields that are not RUN fields.
-EXTRA = {
-    "cycle": "oscillate.period_ms",
-    "up-speed": "run.speed_mrpm",
-    "stiffness": "impedance.stiffness_ma_rad",
-    "damping": "impedance.damping_ma_s_rad",
-}
+ZERO_OK = {"ms", "ci", "b0", "alternate", "stiffness", "damping"}
 
 
 def bounds():
-    """Integer wire ranges. The MCU enforces the same limits.toml values."""
-    run = firmware_limits.load()["run"]
-    reach = run["travel_mdeg"][1] - 1
-    out = {"mode": (0, len(MODES) - 1), "goal": (-reach, reach)}
-    for key, path in SOURCES.items():
-        if path:
-            out[key] = tuple(firmware_limits.key(path))
-    # Zero duration means until STOP.
-    out["ms"] = (0, out["ms"][1])
-    return out
+    """Integer wire ranges. The MCU enforces the same hardware ceilings."""
+    out = {key: field_range(key)[0] for key in WIRE}
+    return out | {"mode": (0, len(MODES) - 1), "goal": (-BIG, BIG)}
 
 
 def field_range(key):
-    """Wire range an operator field may span, with the key that sets it."""
-    if key in ("alternate", "period"):
-        # A second period of 0 repeats the first. The snap period is a host timer.
-        high = firmware_limits.key(
-            "oscillate.period_ms" if key == "alternate" else "run.duration_ms"
-        )[1]
-        return (0 if key == "alternate" else 1, high), None
-    path = SOURCES.get(key) or EXTRA[key]
-    low, high = firmware_limits.key(path)
-    if key == "b0":
-        low, path = firmware_limits.key("ladrc.gain_centi")[0], "ladrc.gain_centi"
-    if key == "response":
-        low = firmware_limits.min_response_ms(position=False)
-    return (low, high), path
+    """Wire range a field may span, with the limits.toml key that caps it."""
+    if key in CEILINGS:
+        path = f"protection.{CEILINGS[key]}"
+        return (1, firmware_limits.key(path)), path
+    return (0 if key in ZERO_OK else 1, BIG), None
 
 
 LIVE = ("angle", "velocity", "stiffness", "damping", "feed")
@@ -198,49 +185,37 @@ def compile_schema(source):
                 )
                 integer(value, field["scale"])
     lim = firmware_limits.load()
-    for name in ("probe", "learn", "balance"):
-        caps = modes[name].setdefault("maximum", {})
-        for key, limit in (("cp", "current_p_milli"), ("ci", "current_i")):
-            scale = fields[key]["scale"]
-            cap = lim[name][limit] / scale
-            value = caps.setdefault(key, cap)
-            firmware_limits.ceiling(
-                value,
-                f"{name}.{limit}",
-                f"motor.toml modes.{name}.maximum.{key}",
-                1 / scale,
-            )
-    slowest = firmware_limits.min_response_ms(position=True)
-    for name in ("position", "oscillate", "gravity"):
-        value = modes[name].setdefault("minimum", {}).setdefault("response", slowest)
-        require(
-            value >= slowest,
-            f"motor.toml modes.{name}.minimum.response = {value} is below "
-            f"{slowest} ms, the firmware's ladrc.position_min_ms_hz at "
-            f"run.observer_hz in {firmware_limits.NAME}.",
-        )
-    # Unused wire fields still need legal values. The powered test has fixed
-    # hardware ceilings independent of the operator's ordinary drive limits.
+    # Unused wire fields still need legal values. The powered test runs at
+    # its own drive settings from motor.toml.
     base = defaults["shared"] | defaults["modes"]["position"]
     base.update(b0=0, accel=defaults["modes"]["velocity"]["accel"])
-    source["packet"] = {key: base.get(key, 0) for key in SOURCES}
+    source["packet"] = {key: base.get(key, 0) for key in WIRE}
     source["stream"] = LIVE
-    source["rated_ma"] = lim["run"]["peak_ma"][1]
+    source["rated_ma"] = lim["protection"]["max_current_ma"]
     source["firmware"] = lim
     tolerance = integer(source["motion"]["snaps"]["position_tolerance_deg"], 1000)
     source["snap_step"] = STEP / 1000
     source["snap_margin"] = (STEP + tolerance) / 1000
-    probe = lim["probe"]
-    modes["probe"]["fixed"] = {
-        "ma": probe["peak_ma"],
+    drive = modes["probe"].get("fixed", {})
+    require(
+        drive.keys() == {"ma", "sustain", "mrpm", "mv", "md"},
+        "Set motor.toml modes.probe.fixed to ma, sustain, mrpm, mv and md",
+    )
+    probe = {key: integer(value, fields[key]["scale"]) for key, value in drive.items()}
+    level = firmware_limits.probe_level()
+    require(
+        probe["ma"] >= level,
+        f"motor.toml modes.probe.fixed.ma must cover the {level} mA probe level",
+    )
+    modes["probe"]["fixed"] = probe | {
         "ms": 0,
-        "sustain": probe["sustained_ma"],
-        "mrpm": probe["speed_mrpm"],
-        "mv": probe["axis_mv"],
-        "md": probe["axis_mv"],
         # The firmware's own guard, in counts, shown as the field it replaces.
-        "travel": math.ceil(probe["travel_counts"] * TURN / OUTPUT_COUNTS),
+        "travel": math.ceil(lim["probe"]["travel_counts"] * TURN / OUTPUT_COUNTS),
     }
+    for key, value in probe.items():
+        low, high = field_range(key)[0]
+        require(low <= value <= high, f"Check motor.toml modes.probe.fixed.{key}")
+    require(probe["sustain"] <= probe["ma"], "Probe sustained current exceeds peak")
     raw = BALANCE_PATH.read_bytes()
     cfg = tomllib.loads(raw.decode())
     a, m, sim = cfg["assembly"], cfg["motor"], cfg["simulation"]
@@ -253,21 +228,21 @@ def compile_schema(source):
         "md": a["axis_mv"],
         "travel": integer(sim["fall_deg"], 1000),
     }
-    for key, path, setting in (
-        ("ma", "balance.peak_ma", "assembly.current_limit_a in mA"),
-        ("sustain", "balance.sustained_ma", "assembly.sustained_ma"),
-        ("ms", "balance.duration_ms", "simulation.duration_ms"),
-        ("mrpm", "run.speed_mrpm", "motor.speed_limit_rpm in mrpm"),
-        ("mv", "balance.axis_mv", "assembly.axis_mv"),
-        ("md", "balance.axis_mv", "assembly.axis_mv"),
-        ("travel", "balance.travel_mdeg", "simulation.fall_deg in mdeg"),
+    for key, setting in (
+        ("ma", "assembly.current_limit_a"),
+        ("sustain", "assembly.sustained_ma"),
+        ("ms", "simulation.duration_ms"),
+        ("mrpm", "motor.speed_limit_rpm"),
+        ("mv", "assembly.axis_mv"),
+        ("md", "assembly.axis_mv"),
+        ("travel", "simulation.fall_deg"),
     ):
-        require(fixed[key] > 0, f"pendulum.toml {setting} must be positive")
-        firmware_limits.ceiling(fixed[key], path, f"pendulum.toml {setting}")
+        low, high = field_range(key)[0]
+        require(
+            max(low, 1) <= fixed[key] <= high,
+            f"pendulum.toml {setting} must be positive and within the hardware limits",
+        )
         check(source, key, fixed[key], fixed)
-    firmware_limits.span(
-        fixed["ms"], "balance.duration_ms", "pendulum.toml simulation.duration_ms"
-    )
     require(fixed["sustain"] <= fixed["ma"], "Balance sustained current exceeds peak")
     modes["balance"].update(
         fixed=fixed,
@@ -279,7 +254,7 @@ def compile_schema(source):
     modes["learn"].update(
         **sweep,
         fields_learn=learning_settings.fields(host),
-        rates=lim["learn"]["sample_rates_hz"],
+        rates=firmware_limits.learn_rates(),
         trace_samples=lim["trace"]["samples"],
         defaults_learn=host,
         assembly={
@@ -434,6 +409,12 @@ def render(html, *, history=False):
     for key, text in firmware_limits.display().items():
         html = html.replace("{{fw." + key + "}}", escape(text))
     html = html.replace("{{firmware_limits}}", firmware_limits.html())
+    probe = schema["modes"]["probe"]["fixed"]
+    html = html.replace(
+        "{{probe_drive}}",
+        f"{probe['ma']} mA peak, {probe['sustain']} mA sustained, "
+        f"{probe['mv'] / 1000:g} V per axis and {probe['mrpm'] / 1000:g} rpm",
+    )
     for key, field in schema["fields"].items():
         html = html.replace("{{" + key + "}}", escape(field["label"]))
         bounds = " ".join(f'{attr}="{field[attr]}"' for attr in ("min", "max", "step"))

@@ -25,7 +25,7 @@ def assembly(raw):
     if (s["dt_ms"], m["gear"], m["rotor_counts"]) != (1, 8, 16384):
         raise ValueError("Expected 1 kHz, 8:1 and 14-bit rotor")
     if not (
-        0 < m["slew_a_ms"] <= lim["balance"]["slew_ma_per_ms"] / 1000
+        0 < m["slew_a_ms"]
         and 0 <= a["current_correction"] <= 1
         and m["nm_a"] > 0
         and m["transition_rad_s"] > 0
@@ -51,24 +51,12 @@ def source(raw):
     _, measurement, process, prior = p.covariances(cfg, u[None], j[None], False)
     q, r = process[0], measurement[0, 0]
     learn = cfg["learning"]
-    lim = firmware_limits.load()["learn"]
-
-    def within(value, key):
-        low, high = lim[key]
-        return low / 1000 <= value <= high / 1000
-
     if not (
-        learn["start_hz"] < learn["end_hz"]
-        and within(learn["start_hz"], "start_mhz")
-        and within(learn["end_hz"], "end_mhz")
-        and within(learn["amplitude_a"], "amplitude_ma")
-        and within(learn["centering_a_rad"], "centering_ma_rad")
-        and within(learn["damping_a_rad_s"], "damping_ma_s_rad")
+        min(learn["start_hz"], learn["end_hz"]) > 0
+        and min(learn[k] for k in ("amplitude_a", "centering_a_rad", "damping_a_rad_s"))
+        >= 0
     ):
-        raise ValueError(
-            f"Invalid hanging sweep in pendulum.toml [learning], see learn.* in "
-            f"{firmware_limits.NAME}"
-        )
+        raise ValueError("Invalid hanging sweep in pendulum.toml [learning]")
     _, cross, inertia, _, gravity = params
     values = {
         "COUPLING": cross / inertia,

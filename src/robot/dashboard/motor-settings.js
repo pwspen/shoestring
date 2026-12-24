@@ -126,7 +126,7 @@ export class Profiles {
 }
 
 // Display units. The server derives the signed command independently.
-// Output counts to degrees. limits.toml [oscillate] sets the bounds.
+// Output counts to degrees. limits.toml [oscillate] sets the start tolerance.
 const DEG_PER_COUNT = 360 / 131072;
 export function cyclePreview(
 	plan,
@@ -135,8 +135,6 @@ export function cyclePreview(
 	{ oscillate },
 ) {
 	const { a, b, cycle, alternate, profile } = plan;
-	const span = oscillate.min_span_mdeg / 1000;
-	const shortest = oscillate.period_ms[0];
 	if (sample?.teach == null)
 		return {
 			issue: sample?.checked
@@ -145,10 +143,9 @@ export function cyclePreview(
 		};
 	if (a == null || b == null) return { issue: "Set both endpoints." };
 	const arc = Math.round((Math.abs(a - b) * 360000) / 131072) / 1000;
-	if (arc < span) return { issue: `Teach at least ${span}° of travel.` };
+	if (!arc) return { issue: "Teach two different endpoints." };
 	const t = Math.min(cycle, alternate || cycle) / 1000;
-	if (!(t >= shortest / 1000))
-		return { issue: `Each period needs at least ${shortest} ms.` };
+	if (!(t > 0)) return { issue: "Set both periods." };
 	const sine = profile === "sine";
 	const rpm = (arc * (sine ? Math.PI : 4)) / (6 * t);
 	const ramp = (arc * (sine ? 2 * Math.PI ** 2 : 16)) / (6 * t * t);

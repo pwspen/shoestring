@@ -32,14 +32,12 @@ def identify(run):
     )
     settings = run["settings"]
     lim = firmware_limits.load()
-    learn = lim["learn"]
     host = motor_schema.load()["learning"]
-    hz = settings.get("sample_hz", max(learn["sample_rates_hz"]))
+    hz = settings.get("sample_hz", max(firmware_limits.learn_rates()))
     duration = settings["ms"]
-    shortest, longest = learn["duration_ms"]
     require(
-        hz in learn["sample_rates_hz"]
-        and shortest <= duration <= longest
+        firmware_limits.learn_rate(hz)
+        and duration > 0
         and run["outcome"] == "Time limit"
         and len(run.get("trace", [])) * 1000 == duration * hz,
         "Need a complete sweep. Wait for trace download, then refresh.",
@@ -54,7 +52,7 @@ def identify(run):
         words = np.asarray(run["trace"], dtype=np.int64)
         counts = ((words + 2048) & 4095) - 2048
         current = (words.astype(np.int32) >> 12) / 20000.0
-        fastest = lim["motion"]["window_counts"] - 1
+        fastest = firmware_limits.window_counts() - 1
         require(
             len(words) <= lim["trace"]["samples"]
             and np.max(abs(counts)) <= fastest * (1000 // hz)

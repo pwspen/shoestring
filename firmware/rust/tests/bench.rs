@@ -274,15 +274,16 @@ fn lease_expiry_replay_and_independent_trips() {
 #[test]
 fn strict_protocol_and_report() {
     for s in [
+        // Hardware ceilings and positive settings only.
         RUN.replace("480 0", "9691 0"),
         RUN.replace("480 160", "9691 160"),
-        RUN.replace("550 1150", "9 0"),
-        RUN.replace("550 1150", "100001 0"),
+        RUN.replace("550 1150", "0 0"),
         RUN.replace("550 1150", "10 -1"),
-        RUN.replace("550 1150", "10 10001"),
         RUN.replace("14900", "0"),
-        RUN.replace("10 14900", "11 14900"),
-        RUN.replace("200 60000", "49 60000"),
+        RUN.replace("10 14900", "0 14900"),
+        RUN.replace("200 60000", "7001 60000"),
+        RUN.replace("200 60000", "200 0"),
+        RUN.replace("14900 100", "14900 201"),
         RUN.replace("1 250", "0 250"),
         RUN.replace("1 250", "2 10000"),
         RUN.replace("RUST1", "UNKNOWN"),
@@ -296,10 +297,17 @@ fn strict_protocol_and_report() {
         RUN.replace("480", "9690"),
         RUN.replace("550 1150", "10 0"),
         RUN.replace("550 1150", "100000 10000"),
+        RUN.replace("550 1150", "9 0"),
+        RUN.replace("550 1150", "100001 10001"),
+        RUN.replace("10 14900", "11 14900"),
+        RUN.replace("200 60000", "49 60000")
+            .replace("14900 100", "14900 40"),
+        RUN.replace("200 60000", "7000 90000")
+            .replace("10000 5968", "720000 90000"),
         RUN.replace("1 250", "2 -1000"),
         RUN.replace("1 250", "0 -100").replace("14900", "0"),
     ] {
-        assert!(matches!(parse(s.as_bytes()), Command::Run(..)));
+        assert!(matches!(parse(s.as_bytes()), Command::Run(..)), "{s}");
     }
     let frame = Snapshot {
         sample: Report {
@@ -579,7 +587,7 @@ fn spring_and_damper_use_relative_output_motion_and_validate_limits() {
             ..Target::default()
         },
         Target {
-            damping: -1.,
+            damping: f32::INFINITY,
             ..Target::default()
         },
         Target {
@@ -611,12 +619,18 @@ fn spring_and_damper_use_relative_output_motion_and_validate_limits() {
 #[test]
 fn current_probe_is_finite_balanced_and_interruptible() {
     for s in [
-        PROBE.replace("200 3000", "201 3000"),
-        PROBE.replace("550 1150", "1001 1150"),
-        PROBE.replace("1000 0", "1001 0"),
-        PROBE.replace("550 1150", "550 2001"),
+        // The peak must cover the 180 mA level. The test has a fixed length.
+        PROBE.replace("200 3000", "179 3000"),
+        PROBE.replace("1000 0 550", "1000 5 550"),
+        PROBE.replace("4 0 200", "4 1 200"),
     ] {
         assert!(matches!(parse(s.as_bytes()), Command::Invalid));
+    }
+    for s in [
+        PROBE.replace("200 3000", "1000 30000"),
+        PROBE.replace("550 1150", "2000 5000"),
+    ] {
+        assert!(matches!(parse(s.as_bytes()), Command::Run(..)));
     }
     let mut b = drive(PROBE);
     let mut sum = 0.;
@@ -776,6 +790,8 @@ fn index_requires_fresh_lease_and_adjacent_tracked_target() {
     for _ in 0..20 {
         tick(&mut b, SAMPLE, None, 0.).unwrap();
     }
+    // The host decides when the previous snap is close enough. A shaft that
+    // never followed still meets the travel guard.
     assert_eq!(
         tick(
             &mut b,
@@ -783,7 +799,7 @@ fn index_requires_fresh_lease_and_adjacent_tracked_target() {
             Some(parse(b"INDEX 52490 50001 -180000")),
             0.
         ),
-        Err(Fault::Command)
+        Err(Fault::Travel)
     );
     let (mut b, _) = indexed_controller();
     tick(&mut b, SAMPLE, Some(parse(b"INDEX 52469 50001 0")), 0.).unwrap();
@@ -797,7 +813,7 @@ fn cadence_allows_motion_within_speed_and_position_guards() {
     for (rpm, error_deg, accepted) in [
         (1.05, 0.9, true),
         (-5.52, -1.5, true),
-        (0., 3.1, false),
+        (0., 3.1, true),
         (15.1, 0., false),
     ] {
         let (mut b, _) = indexed_controller();
@@ -1074,7 +1090,7 @@ fn rehearsed() -> Bench {
     pendulum_check(7)
 }
 fn pendulum_check(mode: u8) -> Bench {
-    checked_sweep(mode, " 4000 450 2800 160 1600 190 250 1000")
+    checked_sweep(mode, " 4000 450 2800 160 1600 190 250 1000 30000")
 }
 fn checked_sweep(mode: u8, sweep: &str) -> Bench {
     let mut b = Bench::default();
@@ -1119,13 +1135,19 @@ fn checked_sweep(mode: u8, sweep: &str) -> Bench {
 #[test]
 fn balance_requires_specific_rehearsal_zero_and_bounded_packet() {
     let run = balance_run(0);
-    for invalid in [
-        run.replace("1000 ", "1001 "),
-        run.replace("3000 550", "0 550"),
-        format!("{run}0"),
-        run.replace("30000 ", "30001 "),
-    ] {
+    for invalid in [format!("{run}0"), run.replace("1000 60000", "7001 60000")] {
         assert!(matches!(parse(invalid.as_bytes()), Command::Invalid));
+    }
+    // No Double pendulum ceilings beyond the hardware ones.
+    for valid in [
+        run.replace("1000 60000", "3000 60000"),
+        run.replace("3000 3000 550", "3000 0 550"),
+        run.replace("30000 ", "90000 "),
+    ] {
+        assert!(
+            matches!(parse(valid.as_bytes()), Command::Run(..)),
+            "{valid}"
+        );
     }
     for (mut b, cmd) in [
         (checked(), run),
@@ -1174,21 +1196,37 @@ fn balance_one_shot_release_watchdog_and_measured_travel() {
 #[test]
 fn hanging_sweep_has_a_separate_gate_check_and_fixed_limits() {
     let packet = format!(
-        "RUN RUST1 50001 8 0 200 10000 1000 4000 550 1150 1000 160 180 9000 5968 500 10 0 100 0 {} 450 2800 160 1600 190 250 1000",
+        "RUN RUST1 50001 8 0 200 10000 1000 4000 550 1150 1000 160 180 9000 5968 500 10 0 100 0 {} 450 2800 160 1600 190 250 1000 30000",
         xdrive_control::balance_coefficients::DESIGN
     );
+    // Only what the sweep and its recording need.
     for invalid in [
-        packet.replace("4000 ", "4001 "),
-        packet.replace("4000 ", "4200 "),
-        packet.replace("450 2800", "450 450"),
-        packet.replace("1600 190", "1600 401"),
-        packet.replace("250 1000", "2001 1000"),
-        packet.replace("250 1000", "250 400"),
-        packet.replace("160 1600", "181 1600"),
-        packet.replace("9000 ", "9100 "),
-        packet.replace("200 ", "201 "),
+        packet.replace("1000 4000 550", "1000 0 550"),
+        packet.replace("1000 4000 550", "1000 5000 550"),
+        packet.replace("250 1000 30000", "250 300 30000"),
+        packet.replace("250 1000 30000", "250 50 30000"),
+        packet.replace("190 250 1000", "190 0 1000"),
+        packet.replace("1000 30000", "1000 0"),
+        packet.replace("2800 160 1600", "2800 -1 1600"),
+        packet.replace("450 2800", "0 2800"),
     ] {
-        assert!(matches!(parse(invalid.as_bytes()), Command::Invalid));
+        assert!(
+            matches!(parse(invalid.as_bytes()), Command::Invalid),
+            "{invalid}"
+        );
+    }
+    // No per-mode current, speed, travel or shape ceilings.
+    for valid in [
+        packet.replace("0 200 10000", "0 2000 30000"),
+        packet.replace(" 9000 5968", " 90000 5968"),
+        packet.replace("2800 160 1600", "2800 1800 1600"),
+        packet.replace("450 2800", "2800 450"),
+        packet.replace("190 250 1000", "190 3000 1000"),
+    ] {
+        assert!(
+            matches!(parse(valid.as_bytes()), Command::Run(..)),
+            "{valid}"
+        );
     }
     let mut wrong = rehearsed();
     assert_eq!(
@@ -1232,9 +1270,9 @@ fn hanging_sweep_has_a_separate_gate_check_and_fixed_limits() {
 
 #[test]
 fn hanging_long_sweep_records_only_complete_intervals() {
-    let sweep = " 30000 350 2000 120 1400 180 500 100";
+    let sweep = " 30000 350 2000 120 1400 180 500 100 30000";
     let packet = format!(
-        "RUN RUST1 50001 8 0 180 9000 800 30000 550 1150 800 160 180 8000 5968 500 10 0 90 0 {} 350 2000 120 1400 180 500 100",
+        "RUN RUST1 50001 8 0 180 9000 800 30000 550 1150 800 160 180 8000 5968 500 10 0 90 0 {} 350 2000 120 1400 180 500 100 30000",
         xdrive_control::balance_coefficients::DESIGN
     );
     let mut wrong = pendulum_check(8);

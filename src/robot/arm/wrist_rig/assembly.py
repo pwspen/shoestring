@@ -62,8 +62,8 @@ def coil(d, spring):
 def frame(extra):
     parts = {
         "tower": base.tower(),
-        "backer": base.backer(),
-        **dict(base.pedestal(extra)),
+        "backer": base.support_plate(),
+        **dict(base.wrist_nuts()),
     }
     if extra:
         parts.update(base.extension())
@@ -186,7 +186,7 @@ def check(frame_parts, mounts, fixed, moving, spring):
 
 
 def color(name):
-    if name in ("foot", "backer", "back", "front", "STS3215"):
+    if name in ("backer", "back", "front", "STS3215"):
         return "#26394c"
     if name in ("tower", "saddle", "cradle", "second plate", "spacer tube"):
         return "#208984"

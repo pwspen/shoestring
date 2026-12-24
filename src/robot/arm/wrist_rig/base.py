@@ -11,6 +11,7 @@ STATIONS = (0, 120, 240)
 TANGENT = 32.2
 PAIR = (-SPACING / 2, SPACING / 2)
 ARM = CELL_LENGTH - 2 * OFFSET - SPACING / 2
+FREE_PAIR = (ARM, ARM - SPACING)
 EYE = hypot(TANGENT, ARM)
 CLOCK = -degrees(atan2(ARM, TANGENT))
 PLATE = 5
@@ -18,10 +19,10 @@ BACK = 6
 ALL = tuple(range(0, 360, 60))
 TIE_R = 20
 DROP = 40
-HUB = 10
+RECESS = 6  # Ø8 washer and socket head, with 1 mm below the head
+LOWER_LAND = 2  # extra thickness under the extension ties
 # The spring geometry stays in its original local frame.
 LIFT = 45
-FOOT = 8
 FLAT = 23
 MOUNTS = [(y, z) for y in (-5, 5) for z in (41, 84)]
 
@@ -108,23 +109,38 @@ def tower():
     return body
 
 
-def backer():
-    # Continuous inner hoop, mounting spokes and full-depth washer lands.
-    body = pin(0, 0, -BACK, 25, BACK, 144)
-    spokes = at_pair(box(27, 0, -BACK, 22, 21, BACK))
+def support_plate(*, lower=False):
+    """The lowest plate rests on its flat annulus, clear of the screw heads."""
+    # Preserve the 11 mm combined grip under every cell on both tiers.
+    top = PLATE - DROP if lower else 0
+    seat = -BACK - (DROP if lower else 0)
+    bottom = seat - RECESS - (LOWER_LAND if lower else 0)
+    body = pin(0, 0, bottom, 37.5, top - bottom, 192)
+    body -= pin(0, 0, bottom - 1, 15, top - bottom + 2, 144)
+    # Open each recess to the edge rather than leaving a thin outer skin.
+    pocket = mf.Manifold.batch_hull(
+        [
+            pin(x, y, bottom - 1, 4.6, seat - bottom + 1, 48)
+            for x in (TANGENT, 40)
+            for y in PAIR
+        ]
+    )
+    holes = at_pair(pocket) + bolt_pattern(2.25, bottom - 1, top - bottom + 2)
     for angle in STATIONS:
-        body += turn(spokes, angle)
-    body ^= pin(0, 0, -BACK, 37.5, BACK, 192)
-    body -= pin(0, 0, -7, 15, 8)
-    for angle in STATIONS:
-        body -= turn(bolt_pattern(2.25, -7, 8), angle)
+        body -= turn(holes, angle + (60 if lower else 0))
+        if lower:
+            # Clear the stack washers to the central bore.
+            recess = mf.Manifold.batch_hull(
+                [pin(x, 0, bottom - 1, 5.1, RECESS + 1, 48) for x in (12, TIE_R)]
+            )
+            body -= turn(recess, angle)
     return rod_holes(body)
 
 
 def cell():
     z = PLATE + SPACER
     bar = box(TANGENT, (ARM + PAIR[0]) / 2, z, BAR, CELL_LENGTH, BAR)
-    for y in (*PAIR, ARM):
+    for y in (*PAIR, *FREE_PAIR):
         bar -= pin(TANGENT, y, z - 1, 2, BAR + 2, 48)
     return at_pair(bar)
 
@@ -147,54 +163,24 @@ def spacer_tube(z, h):
     return rod_holes(pin(0, 0, z, 25, h, 144) - pin(0, 0, z - 1, 15, h + 2))
 
 
-def foot():
-    height = FOOT + 6
-    z = -BACK - HUB - height
-    pad = pin(0, 0, z, 32, height)
-    for angle in STATIONS:
-        toe = pin(73, 0, z, 10, height)
-        toe = (toe + pin(16, 0, z, 17, height)).hull() - pin(
-            73, 0, z - 1, 2.8, height + 2
-        )
-        # Insert a plain M5 nut from the toe for mounting from below the bench.
-        toe -= slot(8, z + 6, 4.5, 15).translate((73, 0, 0))
-        pad += turn(toe, angle)
-    for angle in STATIONS:
-        pad -= turn(pin(TIE_R, 0, z - 1, 5.25, 7), angle)
-    pad += pin(0, 0, -BACK - HUB, 25, HUB, 144)
-    return rod_holes(pad - pin(0, 0, z - 1, 12, height + HUB + 2))
-
-
 def extension():
+    """Only the six-drive version needs ties through the two plates."""
     top = PLATE - DROP
-    plate = pin(0, 0, top - 11, 37.5, 11, 192) - pin(0, 0, top - 12, 15, 13)
+    yield "second plate", support_plate(lower=True)
+    yield "spacer tube", spacer_tube(top, -BACK - RECESS - top)
+    bottom = -DROP - BACK - LOWER_LAND - 1
     for angle in STATIONS:
-        plate -= turn(bolt_pattern(2.25, top - 12, 13), angle + 60)
-    return {
-        "second plate": rod_holes(plate),
-        "spacer tube": spacer_tube(top, -BACK - top),
-    }
-
-
-def pedestal(extra):
-    """The same stand and foot fit either stack, with longer ties for six."""
-    shift = DROP if extra else 0
-    z = -BACK - HUB - shift
-    yield "foot", foot().translate((0, 0, -shift))
-    bottom = z - FOOT - 1
-    for angle in STATIONS:
-        screw = pin(TIE_R, 0, bottom, 2, 35 + shift) + pin(TIE_R, 0, bottom - 4, 3.5, 4)
+        screw = pin(TIE_R, 0, bottom, 2, 60) + pin(TIE_R, 0, bottom - 4, 3.5, 4)
         washer = pin(TIE_R, 0, bottom, 4.5, 1) - pin(TIE_R, 0, bottom - 1, 2.2, 3)
-        yield (
-            f"bench nut {angle}",
-            turn(nut(8, z - 8, 4, 2.6).translate((73, 0, 0)), angle),
-        )
         yield f"tie {angle}", turn(screw, angle)
         yield f"tie washer {angle}", turn(washer, angle)
         yield (
             f"anchor {angle}",
             turn(nut(7, 5.6, 3.2, 2.1).translate((TIE_R, 0, 0)), angle),
         )
+
+
+def wrist_nuts():
     for angle in ALL:
         yield (
             f"wrist nut {angle}",

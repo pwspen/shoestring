@@ -11,7 +11,7 @@ from robot.arm.wrist_rig import base, route
 
 Z = 49
 Y = winch.RADIUS
-# At 2 1/8 turns the vertical tangent passes through the free-end screw axis.
+# At 2 1/8 turns the vertical tangent passes through the outer screw axis.
 FRONT = base.EYE - winch.LOAD_Y
 SEAT = base.PLATE + winch.SPACER + winch.BAR
 PAD = 6
@@ -34,15 +34,17 @@ def cradle():
     hi = Y + winch.CEILING - winch.AXIS
     bottom = SEAT - 3
     mid = (lo + hi) / 2
-    # Flat printing base. The channel straddles the last 10 mm of the beam.
-    pad = base.turn(box(0, 0, bottom, 20, 10, 3 + PAD), base.CLOCK).translate(
-        (base.EYE, 0, 0)
-    )
+    # Both pairs use the same local beam frame. Keep the live tangent on
+    # the outer bolt, extending the seat back toward the second thread.
+    center = sum(base.FREE_PAIR) / 2
+    length = winch.SPACING + 2 * winch.OFFSET
+    pad = base.at_pair(box(base.TANGENT, center, bottom, 20, length, 3 + PAD))
     root = box(x0 + 5, mid, bottom, 10, hi - lo + 10, 3 + PAD)
     pad = mf.Manifold.batch_hull([pad, root])
-    channel = base.turn(box(0, 0, bottom - 1, winch.BAR + 0.5, 25, 4), base.CLOCK)
-    pad -= channel.translate((base.EYE, 0, 0))
-    pad -= pin(base.EYE, 0, bottom - 1, 2.25, 14)
+    channel = box(base.TANGENT, center, bottom - 1, winch.BAR + 0.5, length + 2, 4)
+    pad -= base.at_pair(channel)
+    for y in base.FREE_PAIR:
+        pad -= base.at_pair(pin(base.TANGENT, y, bottom - 1, 2.25, 14))
     # Rounded crown. The case slides in from the outer end of the sleeve.
     top = Z + 18.5
     outer = mf.Manifold.batch_hull(
@@ -98,11 +100,11 @@ def drum():
 def hardware():
     yield "cradle", cradle()
     head = SEAT + PAD
-    yield (
-        "cell screw",
-        base.at_pair(pin(base.TANGENT, base.ARM, head - 10, 2, 10, 48))
-        + pin(base.EYE, 0, head, 3.8, 2.2, 48),
-    )
+    for i, y in enumerate(base.FREE_PAIR):
+        screw = pin(base.TANGENT, y, head - 10, 2, 10, 48) + pin(
+            base.TANGENT, y, head, 3.8, 2.2, 48
+        )
+        yield f"cell screw {i}", base.at_pair(screw)
     yield "STS3215", case_pose(box(0, winch.BACK / 2, winch.FLOOR, *winch.CASE))
     for name, part in winch.keeper().items():
         yield name, keeper_pose(part)

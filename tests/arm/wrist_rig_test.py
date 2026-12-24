@@ -45,7 +45,7 @@ class WristRigTest(unittest.TestCase):
             self.assertLess((bottom - tower).volume(), 1e-6)
 
     def test_three_pairs_and_driver_access(self):
-        backer, tower = base.backer(), base.tower()
+        backer, tower = base.support_plate(), base.tower()
         for angle in base.STATIONS:
             for y in (-4.85, 4.85):
 
@@ -60,21 +60,25 @@ class WristRigTest(unittest.TestCase):
             eye = base.turn(pin(hypot(32.2, 60.35), 0, 7, 1.9, 15), angle)
             self.assertTrue((eye ^ beam).is_empty())
 
-    def test_stack_nuts_and_clearance_under_foot(self):
+    def test_flat_support_and_extension_ties(self):
         for extra in (False, True):
             frame = assembly.frame(extra)
-            floor = frame["foot"].bounding_box()[2]
-            self.assertEqual(floor, -70 if extra else -30)
+            self.assertNotIn("foot", frame)
             self.assertNotIn("column", frame)
+            plate = frame["second plate" if extra else "backer"]
+            floor = -54 if extra else -12
+            self.assertEqual(plate.bounding_box()[2], floor)
+            self.assertGreater(plate.slice(floor + 0.1).area(), 2800)
+            for angle in base.ALL if extra else base.STATIONS:
+                for part in assembly.station(dict(base.load_stack()), angle).values():
+                    self.assertGreaterEqual(part.bounding_box()[2], floor + 1)
             for angle in base.STATIONS:
-                toe = frame[f"bench nut {angle}"]
-                opening = base.turn(
-                    base.hexagon(8, floor + 6, 4).translate((90, 0, 0)), angle
-                )
-                self.assertLess(((opening + toe).hull() ^ frame["foot"]).volume(), 1e-5)
+                if not extra:
+                    self.assertNotIn(f"tie {angle}", frame)
+                    continue
                 tie = frame[f"tie {angle}"]
                 self.assertEqual(tie.bounding_box()[2], floor + 1)
-                self.assertEqual(tie.bounding_box()[5], 10)
+                self.assertEqual(tie.bounding_box()[5], 11)
                 nut = frame[f"anchor {angle}"]
                 entry = (
                     nut
@@ -87,6 +91,11 @@ class WristRigTest(unittest.TestCase):
                     )
                 ).hull()
                 self.assertLess((frame["tower"] ^ entry).volume(), 1e-5)
+                self.assertTrue(
+                    (
+                        base.turn(pin(20, 0, floor - 1, 4.8, 6.9), angle) ^ plate
+                    ).is_empty()
+                )
         for y, z in base.MOUNTS:
             nut = base.radial_nut(y, z)
             entry = (nut + nut.translate((-17, 0, 0))).hull()
@@ -95,12 +104,16 @@ class WristRigTest(unittest.TestCase):
     def test_top_servo_access_and_tangent(self):
         parts = dict(drive.hardware())
         cradle = parts["cradle"]
-        # Bolt down the empty cradle with a straight driver before fitting the drum.
-        self.assertTrue((cradle ^ pin(base.EYE, 0, 26.7, 4, 75)).is_empty())
-        seat = pin(base.EYE, 0, 20.7, 4.5, 6) - pin(base.EYE, 0, 20.6, 2.3, 7)
-        self.assertLess((seat - cradle).volume(), 1e-5)
-        self.assertAlmostEqual(parts["cell screw"].bounding_box()[2], 16.7)
-        self.assertGreater(parts["drum"].min_gap(parts["cell screw"], 10), 4)
+        # Both heads sit flat and have driver access before installing the drum.
+        for i, y in enumerate((60.35, 50.65)):
+            axis = base.at_pair(pin(32.2, y, 26.7, 4, 75))
+            self.assertTrue((cradle ^ axis).is_empty())
+            seat = pin(32.2, y, 20.7, 4.5, 6) - pin(32.2, y, 20.6, 2.3, 7)
+            self.assertLess((base.at_pair(seat) - cradle).volume(), 1e-6)
+            screw = parts[f"cell screw {i}"]
+            self.assertAlmostEqual(screw.bounding_box()[2], 16.7)
+            self.assertLess((screw ^ base.cell()).volume(), 1e-5)
+            self.assertGreater(parts["drum"].min_gap(screw, 10), 4)
         self.assertGreaterEqual(parts["drum"].bounding_box()[2], 31)
         np.testing.assert_allclose(
             parts["STS3215"].bounding_box()[2::3], [36.635, 61.365]
@@ -170,10 +183,10 @@ class WristRigTest(unittest.TestCase):
             with ZipFile(write(folder)) as pack:
                 self.assertIsNone(pack.testzip())
                 self.assertEqual(
-                    len([n for n in pack.namelist() if n.endswith(".stl")]), 13
+                    len([n for n in pack.namelist() if n.endswith(".stl")]), 12
                 )
                 self.assertIn("cutaway.glb", pack.namelist())
-                for removed in ("deck.stl", "strap.stl", "column.stl"):
+                for removed in ("deck.stl", "strap.stl", "column.stl", "foot.stl"):
                     self.assertNotIn(removed, pack.namelist())
                 self.assertIn("wrist-rig.md", pack.namelist())
             for path in folder.glob("*.stl"):
@@ -193,9 +206,21 @@ class WristRigTest(unittest.TestCase):
             six = trimesh.load_scene(folder / "six.glb")
             for view in (scene, six, bare):
                 self.assertEqual(len(view.geometry), len(view.graph.nodes_geometry))
-                self.assertIn("0 tie washer 0", view.graph.nodes)
+                self.assertNotIn("0 foot", view.graph.nodes)
+                self.assertEqual("0 tie washer 0" in view.graph.nodes, view is six)
+                self.assertAlmostEqual(
+                    view.bounds[0, 1], -0.054 if view is six else -0.012
+                )
             for angle in base.ALL:
-                for n in ("drum", "cradle", "STS3215", "beam", "moving slider"):
+                for n in (
+                    "drum",
+                    "cradle",
+                    "STS3215",
+                    "beam",
+                    "moving slider",
+                    "cell screw 0",
+                    "cell screw 1",
+                ):
                     name = f"{angle} {n}"
                     self.assertIn(name, six.graph.nodes)
                     self.assertEqual(name in scene.graph.nodes, angle in base.STATIONS)

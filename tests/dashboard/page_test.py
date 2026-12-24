@@ -221,6 +221,40 @@ class PageTest(unittest.TestCase):
                 self.assertEqual(json.loads(self.get("motor/settings")), values)
             usb.assert_not_called()
 
+    def test_rig_and_evidence_are_offline(self):
+        with (
+            patch("robot.dashboard.rig_settings.CONFIG", self.viewer / "rig.json"),
+            patch.object(self.page.motor, "request") as usb,
+        ):
+            rig = motor_schema.load()["rig"]
+            rig["values"]["lower_mass_g"] += 15
+            request = urllib.request.Request(
+                self.url + "motor/rig",
+                json.dumps(
+                    {
+                        "version": rig["version"],
+                        "values": rig["values"],
+                        "measured": ["lower_mass_g"],
+                    }
+                ).encode(),
+                headers={"Content-Type": "application/json", "Origin": self.url[:-1]},
+            )
+            with (
+                patch.object(self.page.motor, "port", object()),
+                self.assertRaises(urllib.error.HTTPError) as error,
+            ):
+                urllib.request.urlopen(request, timeout=5)
+            self.assertEqual(error.exception.code, 400)
+            with urllib.request.urlopen(request, timeout=5) as result:
+                changed = json.load(result)
+            self.assertFalse(changed["matches"])
+            evidence = json.loads(self.get("motor/evidence"))
+            self.assertEqual(evidence["version"], changed["version"])
+            self.assertEqual(evidence["estimates"], {})
+            self.assertIn("Reconcile", evidence["next"])
+            self.assertIn(b"workspace", self.get("motor-pendulum.js"))
+            usb.assert_not_called()
+
     def test_motor_fit_reads_saved_runs_without_usb(self):
         runs = {
             "probe": {

@@ -1,6 +1,6 @@
 """Read-only inverse dynamics fit for the hanging two-link sweep."""
 
-import zlib
+from dataclasses import dataclass
 
 import numpy as np
 from scipy.ndimage import gaussian_filter1d
@@ -8,7 +8,7 @@ from scipy.optimize import least_squares
 from scipy.signal import lfilter
 
 from robot import firmware_limits
-from robot.control.balance_design import assembly
+from robot.control import pendulum_rig
 from robot.dashboard import motor_schema, observer
 from robot.xdrive import require
 
@@ -24,15 +24,39 @@ def hinge(x, coupling, frequency_sq, decay, dt):
     return z - coupling * x
 
 
-def identify(run):
-    raw = motor_schema.BALANCE_PATH.read_bytes()
+KEYS = ("inertia_kg_m2", "drag_nm", "hinge_damping_nm_s", "bias_nm")
+
+
+@dataclass
+class Fit:
+    nominal: dict
+    estimates: dict
+    issues: list
+    before: float
+    after: float
+    r2: float | None
+    span: float
+    holdout: int
+    duration: int
+    motion: list
+    comparison: dict | None
+
+
+def recorded(run, schema):
+    """New records are self-contained. Old traces need the original design."""
+    settings = run["settings"]
+    if "rig" in settings:
+        return settings["rig"]["values"]
     require(
-        run["settings"]["balance_design"] == zlib.crc32(raw),
+        settings.get("balance_design") == schema["modes"]["learn"]["design"],
         "Model changed since recording.",
     )
+    return schema["rig"]["design"]
+
+
+def fit_trace(run, rig, host, *, previous=None):
     settings = run["settings"]
     lim = firmware_limits.load()
-    host = motor_schema.load()["learning"]
     hz = settings.get("sample_rate", max(firmware_limits.learn_rates()))
     duration = settings["duration"]
     require(
@@ -44,7 +68,8 @@ def identify(run):
     )
     dt = 1 / hz
     limited = any(s["warnings"] & 64 or s["constraints"] & 10 for s in run["samples"])
-    cfg, params = assembly(raw)
+    params = pendulum_rig.mechanics(rig)
+    rad = 2 * np.pi / (rig["rotor_counts"] * rig["gear"])
     if "sample_rate" in settings:
         words = np.asarray(run["trace"], dtype=np.int64)
         counts = ((words + 2048) & 4095) - 2048
@@ -56,29 +81,31 @@ def identify(run):
             and np.max(abs(current)) <= lim["protection"]["max_current_ma"] / 1000,
             "Invalid Learn links trace.",
         )
-        x = np.cumsum(counts) * observer.RAD
+        x = np.cumsum(counts) * rad
         # Interval averages are centered half a sample before each position.
         current = (current + np.r_[current[1:], current[-1]]) / 2
     else:
         trace = observer.decode({"words": run["trace"]}, 0)
-        x, current = trace.angle * observer.RAD, trace.current
+        x, current = trace.angle * rad, trace.current
     span = np.rad2deg(np.ptp(x))
     require(span > 0, "No motion recorded.")
-    wanted = settings.get("min_span", cfg["learning"]["min_span_deg"])
+    wanted = settings.get("min_span", host["defaults"]["min_span"])
     a, b, d, g, h = params
-    motor = cfg["motor"]
+    motor = rig
 
     # Smooth both sides of the torque equation before comparing them.
     # A local slope is far less noisy than raw count differences.
     def smooth(values):
         return gaussian_filter1d(values, 0.016 * hz)
 
+    # A compact encoder trace for the workspace, in degrees.
+    motion = np.rad2deg(x[:: max(1, len(x) // 400)]).round(4).tolist()
     x = smooth(x)
     v = np.gradient(x, dt)
     accel = np.gradient(v, dt)
     drag = smooth(np.tanh(v / motor["transition_rad_s"]))
     torque = smooth(current) * motor["nm_a"]
-    hold = settings.get("holdout", cfg["learning"]["holdout_ms"])
+    hold = settings.get("holdout", host["defaults"]["holdout"])
     require(
         host["min_holdout_ms"] <= hold <= duration - host["min_fit_ms"],
         "Check the holdout against motor.toml learning.min_holdout_ms and min_fit_ms.",
@@ -103,20 +130,20 @@ def identify(run):
             - torque
         )
 
-    initial = np.array([a, motor["drag_nm"], 0.0, 0.0])
+    initial = np.array([a, rig["drag_nm"], rig["hinge_damping_nm_s"], rig["bias_nm"]])
     bounds = host["fit_max"]
+    # A user-supplied reference may lie outside the search box.
+    low = [b * b / d, 0, 0, -bounds["bias_nm"]]
+    high = [
+        bounds["inertia_ratio"] * a,
+        bounds["drag_nm"],
+        bounds["hinge_damping_nm_s"],
+        bounds["bias_nm"],
+    ]
     fit = least_squares(
         lambda p: residual(p)[train],
-        initial,
-        bounds=(
-            [b * b / d, 0.0, 0.0, -bounds["bias_nm"]],
-            [
-                bounds["inertia_ratio"] * a,
-                bounds["drag_nm"],
-                bounds["hinge_damping_nm_s"],
-                bounds["bias_nm"],
-            ],
-        ),
+        np.clip(initial, low, high),
+        bounds=(low, high),
         x_scale="jac",
         max_nfev=60,
     )
@@ -137,32 +164,100 @@ def identify(run):
 
     before, after = rms(initial), rms(fit.x)
 
-    def estimate(i, scale=1):
-        value = fit.x[i]
-        if fit.active_mask[i] or spread[i] >= abs(value):
-            return "Unresolved"
-        return f"{scale * value:.4g} ± {scale * spread[i]:.2g}"
+    estimates = {}
+    for i, key in enumerate(KEYS):
+        if fit.active_mask[i] or spread[i] >= abs(fit.x[i]):
+            estimates[key] = None
+        else:
+            estimates[key] = {"value": float(fit.x[i]), "sensitivity": float(spread[i])}
 
     held = torque[test]
     r2 = (
-        1 - np.mean(residual(fit.x)[test] ** 2) / np.var(held) if np.var(held) else None
+        float(1 - np.mean(residual(fit.x)[test] ** 2) / np.var(held))
+        if np.var(held)
+        else None
     )
+    issues = []
+    if limited:
+        issues.append("Voltage or thermal limiting during the sweep")
+    if run.get("gaps") or not run["samples"]:
+        issues.append("Telemetry incomplete. Limiting cannot be ruled out.")
+    if span < wanted or not x.min() < 0 < x.max():
+        issues.append("Motion below fit span or one-sided")
+    if not fit.success:
+        issues.append("Fit did not converge")
+    if after >= before:
+        issues.append("No held-out improvement")
+    if r2 is None or r2 <= 0:
+        issues.append("No predictive gain over mean current")
+    comparison = None
+    nominal = dict(zip(KEYS, initial.tolist(), strict=True))
+    if previous:
+        # The entire sweep is unseen by the earlier estimates. Reconstruct
+        # passive motion from rest using only this sweep's measured input.
+        def whole(p):
+            error = residual(p)[margin:-margin]
+            return float(np.sqrt(np.mean(error**2)) * 1000 / rig["nm_a"])
+
+        comparison = {
+            "nominal_ma": whole(initial),
+            "prior_ma": whole([previous.get(k, v) for k, v in nominal.items()]),
+        }
+    require(
+        all(
+            np.isfinite(value)
+            for value in [before, after, span, *fit.x, *((comparison or {}).values())]
+        )
+        and (r2 is None or np.isfinite(r2)),
+        "Unstable fit. Check the rig parameters and sampling rate.",
+    )
+    return Fit(
+        nominal,
+        estimates,
+        issues,
+        before,
+        after,
+        r2,
+        float(span),
+        hold,
+        duration,
+        motion,
+        comparison,
+    )
+
+
+def identify(run):
+    schema = motor_schema.load()
+    fit = fit_trace(
+        run, recorded(run, schema), schema["modes"]["learn"]["defaults_learn"]
+    )
+
+    def estimate(i, scale=1):
+        e = fit.estimates[KEYS[i]]
+        return (
+            f"{e['value'] * scale:.4g} ± {e['sensitivity'] * scale:.2g}"
+            if e
+            else "Unresolved"
+        )
+
     return {
         "Lower inertia · kg·m²": estimate(0),
         "Motor drag · N·m": estimate(1),
         "Hinge damping · mN·m·s/rad": estimate(2, 1000),
-        "Held-out Iq RMS · mA": f"{before:.2f} → {after:.2f}",
-        "Held-out R²": "—" if r2 is None else f"{r2:.3f}",
-        "Motion span · °": f"{span:.2f}"
+        "Torque bias · N·m": estimate(3),
+        "Held-out Iq RMS · mA": f"{fit.before:.2f} → {fit.after:.2f}",
+        "Held-out R²": "—" if fit.r2 is None else f"{fit.r2:.3f}",
+        "Motion span · °": f"{fit.span:.2f}"
         + (
-            ""
-            if span >= wanted and x.min() < 0 < x.max()
-            else " · below fit span or one-sided"
+            " · below fit span or one-sided"
+            if any("span" in s for s in fit.issues)
+            else ""
         ),
-        "Limiting": "Voltage or thermal limiting during the sweep"
-        if limited
-        else "None",
+        "Limiting": next(
+            (s for s in fit.issues if "limiting" in s or "Telemetry" in s), "None"
+        ),
         "Assessment": "No held-out improvement"
-        if after >= before
+        if fit.after >= fit.before
         else "Improved on held-out motion",
+        "Quality": " · ".join(fit.issues) or "No warnings",
     }

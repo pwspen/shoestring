@@ -36,6 +36,7 @@ class RunLog:
         self.current = None
         self.model = None
         self.warning = ""
+        self.last_capture = None
         self.worker = threading.Thread(target=self._writer, daemon=True)
         self.worker.start()
 
@@ -169,6 +170,7 @@ class RunLog:
                                 "INSERT INTO probes VALUES (?,?)",
                                 (item[0], json.dumps(item[1])),
                             )
+                        self.last_capture = item[0]
                         continue
                     run, elapsed, sample, target, model = item
                     with db:

@@ -33,6 +33,21 @@ dynamic rating. Neither firmware timing nor balance has been checked on the
 assembled rig. The upper angle is inferred from motor feedback and can miss
 a fall. A fault or release leaves both links free to fall.
 
+With USB disconnected, open **Double pendulum → Edit rig**. Enter each
+tube’s stock dimensions and mass separately, pivot distances, hinge mass
+and tip load. Review gravity, drive and sensing values, drag, damping and
+bias. Mark the inputs you actually measured. **Save rig** writes the shared
+profile to local `motor-control/rig.json`. **Use design values** loads the
+design as an unsaved set of assumptions. Changing the profile never
+regenerates gains, flashes firmware or changes existing recordings.
+
+**Learn links** and **Balance upright** share this profile. A difference
+from the compiled design blocks powered operation in both stages. A gate-off
+rehearsal still exercises the firmware's own design. Check the differences
+shown and [review the design separately](../control/pendulum.md#assembled-arm).
+Never discard a real measurement just to clear a mismatch. Neither a fit
+nor a successful rehearsal establishes that the mechanism can balance.
+
 1. Keep power disconnected. Weigh the completed hinge, measure the two
    lever distances and verify clearance, bearing friction and slip marks.
    Check [the assembly model and stress results](../control/pendulum.md#assembled-arm)
@@ -40,7 +55,7 @@ a fall. A fault or release leaves both links free to fall.
    stand, mount and clamps, independent catches for both links, a clear
    sweep, a hands-free release fixture and an independent power cutoff.
 2. Follow the [unloaded installation](../xdrive.md) and commissioning
-   procedure separately. On the isolated bench select **Double pendulum**
+   procedure separately. On the isolated bench select **Balance upright**
    and **Rehearse**. The board runs a synthetic release with EN_GATE low.
    Wait for checked idle. A mismatched design or ordinary Check cannot arm
    balance. Rehearsal tests computation and timing only.
@@ -112,7 +127,13 @@ current and voltage at the hardware limits in
 stop (default 30°) can miss a fall. The two pendulum
 modes require separate checks and zeros. Neither starts the other.
 
-Wait for trace download and open **Recent runs**. The fit needs a complete
+**Warn below peak-to-peak motion** flags a small shaft excursion. Motion
+must also cross zero to avoid a warning. **Final test interval** reserves
+the tail for checking predicted current. With the defaults the plot splits
+at 3 s and reserves the final second. Neither setting changes the drive.
+
+Calibration updates when the trace is saved. **Recent runs** also lets
+you inspect each recording at its original settings. The fit needs a complete
 trace with some motion. It reports held-out R², motion span and any voltage
 or thermal limiting instead of refusing weak sweeps. It fits effective lower inertia,
 motor drag, viscous hinge damping and a constant bias under the configured
@@ -125,6 +146,33 @@ linearized fit. Unresolved values may be at a bound or sensitive to the
 part of the sweep used. The Iq error compares the configured model with
 the fit on the reserved end of the sweep. Better agreement on one sweep
 does not validate upright control. The fit never writes tuning or gains.
+
+### Refining estimates
+
+The dashboard recomputes separate medians for inertia, drag, viscous
+hinge damping and bias using up to `history.max_fit_runs` recent matching
+time-limit sweeps. New records carry all physical values and their sources.
+Matching compares physical values, allowing different sweep settings and
+measurement labels. Legacy recordings need the same design checksum.
+History retention bounds the evidence. An estimate can change when an
+old recording expires.
+
+Incomplete traces, gaps in telemetry, limiting, small or one-sided motion,
+failed convergence, nonpositive held-out R² and lack of held-out improvement
+exclude a sweep. Unresolved terms never contribute. Each term has its own
+count and source runs. An asterisk marks non-overlapping sensitivity ranges.
+The independent check predicts current over the latest usable recording
+from measured motion using only earlier medians, falling back to configured
+values for missing terms. It compares this with the configured model.
+Different releases give a stronger repeatability check than repeating an
+identical test. Upper motion and breakaway friction still need independent
+measurement.
+
+**Compare & replay** reanalyzes one recording with the saved rig and
+current fit settings. This comparison stays separate from the aggregate.
+The read-only `/motor/evidence` response carries numeric SI model terms,
+per-sweep results, contributing run IDs, and rig and learning revisions.
+It has no connection to command generation or live ADRC updates.
 
 ## Observer Lab
 

@@ -85,6 +85,11 @@ def settings(values, schema=None):
 def balance(schema, values, mark, sample):
     name = "learn" if sample.learning else "balance"
     spec = schema["modes"][name]
+    rig = schema["rig"]
+    require(
+        rig["matches"],
+        "Rig differs from the firmware design. Powered pendulum modes are blocked.",
+    )
     zero = firmware_limits.load()["pendulum"]["zero_counts"]
     require(
         isinstance(mark, dict)
@@ -108,6 +113,7 @@ def balance(schema, values, mark, sample):
         "zero": mark["zero"],
         "balance_design": spec["design"],
         **spec["assembly"],
+        "rig": {k: rig[k] for k in ("values", "measured", "version")},
     }
     packet += " " + protocol.encode(
         "pendulum", {"zero": mark["zero"], "design": spec["design"]}
@@ -271,6 +277,7 @@ class Motor:
     def stream(self, token):
         """Deliver only new reports. Never renew a run on the browser's behalf."""
         previous = last_model = None
+        saved = self.log.last_capture if self.log else None
         while True:
             with self.lock:
                 self.lock.wait_for(
@@ -299,6 +306,9 @@ class Motor:
                         event["snaps"] = self.snaps.status()
                     if self.log:
                         event["logWarning"] = self.log.warning
+                        if self.log.last_capture != saved:
+                            saved = self.log.last_capture
+                            event["traceSaved"] = saved
                         model = self.log.model
                         snapshot = (
                             model.result
@@ -397,7 +407,8 @@ class Motor:
                     if not motion:
                         self.notice = "Probe saved. Open Recent runs for the fit."
                     elif not self.notice:
-                        hz = (self.config or {}).get("sample_hz", 1000)
+                        config = self.config or {}
+                        hz = config.get("sample_rate", config.get("sample_hz", 1000))
                         self.notice = (
                             f"Trace received · {hz} Hz · {len(words) * 1000 // hz} ms."
                         )
@@ -715,6 +726,10 @@ class Motor:
             self.config = data.get("settings")
             self.sweep = self.snaps = None
             if "balance" in data:
+                require(
+                    data.get("rig_version") == self.schema["rig"]["version"],
+                    "Rig changed. Reload before starting.",
+                )
                 self.config, config = balance(
                     self.schema, self.config, data["balance"], s
                 )

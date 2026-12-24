@@ -8,6 +8,7 @@ import {
 import { experiment } from "./motor-experiment.js";
 import { fieldLabel, formFields, renderForm } from "./motor-form.js";
 import { learningEditor } from "./motor-learning.js";
+import { workspace } from "./motor-pendulum.js";
 import { cyclePreview, Profiles, sharedSettings } from "./motor-settings.js";
 import { showPose } from "./pendulum-view.js";
 
@@ -135,6 +136,15 @@ const editor = learningEditor(
 		update();
 	},
 );
+const calibration = workspace(
+	schema.rig,
+	() => {
+		delete marks.zero;
+		rehearsedVersion = null;
+		update();
+	},
+	() => (editor.dirty ? null : schema.modes.learn.version),
+);
 function learnIssue() {
 	if (!learning()) return "";
 	if (editor.dirty) return "Save valid sweep settings before rehearsal.";
@@ -145,9 +155,12 @@ function learnIssue() {
 	return "";
 }
 function balanceIssue() {
-	if (learnIssue()) return learnIssue();
 	if (!balancing())
 		return last?.balance_design != null ? "Run Check for this mode." : "";
+	if (calibration.dirty) return "Save or cancel the rig edits.";
+	if (!schema.rig.matches)
+		return "Rig differs from the controller design. Powered pendulum modes blocked.";
+	if (learnIssue()) return learnIssue();
 	if (
 		last?.balance_design !== profiles.spec.design ||
 		!!last.learning !== learning()
@@ -166,14 +179,16 @@ function balancePanel(idle) {
 	const panel = el("balance");
 	const active = balancing();
 	showPose(
-		active ? { mode: profiles.spec.wire, ...profiles.spec.assembly } : null,
+		active ? { mode: profiles.spec.wire, ...schema.rig.values } : null,
 		last?.state === "drive" ? historyRows.at(-1) : null,
 	);
 	el("rod-model").hidden = active;
 	el("learn-editor").hidden = el("learn-editor").disabled = !learning();
 	panel.hidden = !active;
+	el("pendulum").hidden = !active;
+	calibration.lock(!!token);
 	if (panel.hidden) return;
-	const { assembly: a, fixed: v } = profiles.spec;
+	const { fixed: v } = profiles.spec;
 	el("balance-heading").textContent = learning()
 		? "Learn links · hanging down"
 		: "Near upright · motor encoder only";
@@ -184,15 +199,15 @@ function balancePanel(idle) {
 	el("learning-guide").hidden = !learning();
 	if (learning())
 		el("learning-guide").textContent =
-			`After gate-off rehearsal, let both links hang still. Set zero and clear both arcs. Hold to sweep from ${profiles.spec.values.start_frequency} to ${profiles.spec.values.end_frequency} Hz. After trace download, open Recent runs for the two-link fit. No automatic gain changes.`;
-	el("balance-geometry").textContent =
-		`Base to hinge ${a.lower_mm} mm · hinge to tip ${a.upper_mm} mm · hinge ${a.joint_g} g assumed · no ballast`;
+			`After gate-off rehearsal, let both links hang still. Set zero and clear both arcs. Hold to sweep from ${profiles.spec.values.start_frequency} to ${profiles.spec.values.end_frequency} Hz. Calibration updates here after download. No automatic gain changes.`;
 	el("balance-limits").textContent =
 		`Drive · peak ${v.peak} mA / sustained ${v.sustained} mA · ${v.q_voltage / 1000} V per axis · speed ${v.speed / 1000} rpm · travel ±${v.travel / 1000}° · duration ${v.duration / 1000} s`;
 	el("mark-zero").disabled = !(
 		idle &&
 		last.ready &&
 		last.gate_off &&
+		!calibration.dirty &&
+		schema.rig.matches &&
 		!learnIssue() &&
 		last.teach != null &&
 		last.balance_design === profiles.spec.design &&
@@ -237,6 +252,8 @@ function update() {
 	}
 	el("connect").textContent = token ? "Disconnect" : "Connect server USB";
 	gravityInfo();
+	if (!token && !connection)
+		el("connect").disabled = loading || (balancing() && calibration.dirty);
 	el("config").disabled = loading || (!!token && !idle);
 	el("spring").disabled =
 		loading || el("spring").hidden || (!!token && !idle && !held);
@@ -609,6 +626,7 @@ function limits() {
 	liveLimits();
 }
 function setMode(name) {
+	const entering = !balancing() || el("pendulum").hidden;
 	if (name !== profiles.data.mode) delete marks.zero;
 	lab.mode(name);
 	profiles.data.mode = name;
@@ -617,6 +635,18 @@ function setMode(name) {
 	for (const btn of modes)
 		btn.setAttribute("aria-pressed", String(btn.dataset.mode === name));
 	el("mode-title").textContent = profiles.spec.label;
+	el("pendulum-button").setAttribute("aria-pressed", String(balancing()));
+	if (balancing() && entering) calibration.refresh();
+	for (const [id, defaultLabel, stage, label] of [
+		["limits", "Limits", "evidence", "Evidence"],
+		["ladrc", "LADRC", "balance", "Zero"],
+		["motion", "Motion ↓", "learn-editor", "Sweep ↓"],
+	]) {
+		const link = el(`nav-${id}`);
+		link.hidden = id === "motion" && name === "balance";
+		link.href = `#${balancing() ? stage : id}`;
+		link.textContent = balancing() ? label : defaultLabel;
+	}
 	for (const section of document.querySelectorAll("#config [data-group]"))
 		section.disabled = !groups.includes(section.dataset.group);
 	for (const key of formKeys) {
@@ -958,6 +988,7 @@ el("connect").onclick = async () => {
 					plot.reset();
 				} else {
 					samples.push(...data.samples);
+					if (data.traceSaved && balancing()) calibration.refresh();
 					if (data.logWarning) el("log-warning").textContent = data.logWarning;
 					notice ||= data.notice;
 				}
@@ -986,6 +1017,7 @@ function begin(action, more) {
 		supervision.browser_ack_ms,
 	);
 	update();
+	if (balancing()) more.rig_version = schema.rig.version;
 	if (learning()) more.learn_version = profiles.spec.version;
 	send(action, more);
 }

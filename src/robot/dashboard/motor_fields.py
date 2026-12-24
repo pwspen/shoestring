@@ -71,8 +71,8 @@ FIELDS = {
     "centering": Field("Centering", "A/rad", 0.001, zero=True),
     "upper_stop": Field("Upper link stop", "°", 0.001),
     "axis_voltage": Field("Each axis", "V", 0.001, ceiling="max_axis_mv"),
-    "min_span": Field("Fit span", "°", 0.01),
-    "holdout": Field("Validation", "ms"),
+    "min_span": Field("Warn below peak-to-peak motion", "°", 0.01),
+    "holdout": Field("Final test interval", "ms"),
     # Power meter, saved with the shared settings.
     "idle_current": Field(
         "Measured idle draw", "mA", 0.001, zero=True, blank="Optional"
@@ -261,3 +261,39 @@ def describe(name):
         "max": high,
         "ceiling": path,
     }
+
+
+# Assembly inputs are engineering units, never RUN packet fields.
+RIG = {
+    "Assembly": {
+        "lower_mm": ("Base to hinge", "mm"),
+        "upper_mm": ("Hinge to tip", "mm"),
+        "joint_g": ("Hinge mass", "g"),
+        "tip_g": ("Tip ballast", "g"),
+        "lower_overhang_mm": ("Past lower hinge", "mm"),
+        "gravity": ("Gravity", "m/s²"),
+    },
+    "Tube stock": {
+        f"{side}_{key}": (f"{side.title()} {label}", unit)
+        for key, label, unit in (
+            ("length_mm", "length", "mm"),
+            ("mass_g", "mass", "g"),
+            ("od_mm", "outside diameter", "mm"),
+        )
+        for side in ("lower", "upper")
+    },
+    "Drive and sensing": {
+        "gear": ("Gear ratio", "×"),
+        "rotor_counts": ("Rotor encoder", "counts/rev"),
+        "rotor_kg_m2": ("Rotor inertia", "kg·m²"),
+        "nm_a": ("Output torque", "N·m/A"),
+        "lag_ms": ("Current lag", "ms"),
+        "ripple_ma": ("Current ripple", "mA"),
+    },
+    "Resistance and bias": {
+        "drag_nm": ("Motor drag", "N·m"),
+        "transition_rad_s": ("Drag transition", "rad/s"),
+        "hinge_damping_nm_s": ("Hinge damping", "N·m·s/rad"),
+        "bias_nm": ("Torque bias", "N·m"),
+    },
+}

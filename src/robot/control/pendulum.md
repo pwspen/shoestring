@@ -70,6 +70,21 @@ The fit-kit distances are 392.2 and 444.2 mm. The lower tube extends 13 mm
 past the hinge, so its center is 176.6 mm from the motor axis. Both tubes
 weigh 125 g in the model. The 40 g hinge remains an assumption.
 
+The shared model accepts independent `lower_` and `upper_` overrides
+for `length_mm`, `mass_g` and `od_mm` in `[assembly]`, with defaults from
+`[tube]`. Assembly `tip_g` defaults to zero. The design maps continue to
+use common stock. The optional assembly inputs `hinge_damping_nm_s` and
+`bias_nm` are hanging fit references only. The upright controller and
+hanging firmware observer still omit those torques. Gear ratio and
+encoder resolution are fixed by the firmware implementation. Changing
+them offline cannot make the board support different hardware.
+
+The [dashboard rig](../dashboard/motor.md#double-pendulum) is local.
+After reviewing a physical change, update the design source separately,
+regenerate the coefficients and maps, review simulations, and use the
+[bench commissioning procedure](../xdrive.md) for any firmware change.
+The results below apply only to the original fit kit.
+
 The assembly overrides the map's current cap and current correction. The
 3% correction reduced jitter in the matched development case. It also
 makes a wrong current model more consequential. The firmware uses the

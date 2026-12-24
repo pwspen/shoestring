@@ -68,12 +68,30 @@ export function renderForm(schema) {
 	});
 	const host = document.getElementById("mode-buttons");
 	host.replaceChildren();
-	for (let i = 0; i < buttons.length; i += 3) {
+	const stages = document.getElementById("pendulum-stages");
+	const main = buttons.filter(
+		(b) => !["learn", "balance"].includes(b.dataset.mode),
+	);
+	for (const b of buttons) {
+		if (main.includes(b)) continue;
+		b.textContent =
+			b.dataset.mode === "learn"
+				? "1 · Learn links ↓"
+				: "2 · Balance upright ↑";
+		stages.append(b);
+	}
+	const rig = make("button", {
+		id: "pendulum-button",
+		textContent: "Double pendulum",
+	});
+	rig.dataset.mode = "learn";
+	main.push(rig);
+	for (let i = 0; i < main.length; i += 3) {
 		const group = make("div", { className: "modes" });
-		group.append(...buttons.slice(i, i + 3));
+		group.append(...main.slice(i, i + 3));
 		host.append(group);
 	}
-	return buttons;
+	return [...buttons, rig];
 }
 
 // Names of the fields that have a row in the main form.

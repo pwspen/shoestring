@@ -29,6 +29,31 @@ aside h3{font-size:14px;line-height:1.3;letter-spacing:-.015em;font-weight:700}
 #spring{padding:0;border:0;margin:var(--gap) 0 0;min-width:0}
 #spring small,#probe-info,#gravity-info{display:block;margin-top:8px}
 #spring output{text-align:right;color:var(--green);font-weight:650;font-variant-numeric:tabular-nums}
+#pendulum{font-size:13px;border-top:1px solid var(--edge);padding-top:12px}
+#pendulum h3{font-size:16px;margin:0}
+#pendulum .row{justify-content:space-between;gap:5px;flex-wrap:wrap}
+#pendulum button{font-size:12px;height:auto;min-height:28px;padding:5px 9px}
+#pendulum .modes button{font-size:13px;min-height:34px}
+#pendulum small{color:#466077;margin:5px 0;line-height:1.45}
+#pendulum :is(.caution,#rig-status){color:#9a431b;font-weight:600}
+#rig-inputs{border:0;padding:0;min-width:0;margin:0}
+#rig-inputs h4{margin:12px 0 6px}
+#rig-inputs .entry{display:grid;grid-template-columns:minmax(0,1fr) 23% 30%;align-items:center;gap:5px;margin-block:5px}
+#rig-inputs select,#replay-run{width:100%;min-width:0;font-size:12px;height:var(--height);padding:0 3px}
+#rig-inputs label{font-size:12px}
+#evidence{margin-top:10px;border-top:1px solid var(--edge);padding-top:10px}
+#measure{border-left:3px solid var(--green);padding:7px 10px;background:#f0f8f6;margin:9px 0}
+#measure small{margin:3px 0 0}
+#pendulum table{width:100%;font-size:12px;border-collapse:collapse;font-variant-numeric:tabular-nums}
+#pendulum :is(td,th){text-align:right;padding:6px 3px;border-bottom:1px solid var(--edge);overflow-wrap:normal}
+#pendulum :is(td,th):first-child{text-align:left;padding-left:0}
+#pendulum :is(td,th){white-space:pre-line}
+#estimate-table,#fit-history,#replay-fit{overflow-x:auto}
+#pendulum svg{width:100%;display:block;height:70px}
+#pendulum .split{display:flex;justify-content:space-between;color:#09695f;font-size:11px;margin-bottom:8px}
+#pendulum .split span+span{color:#a04b20}
+#recordings button{margin:5px 0}
+#config:has(#pendulum:not([hidden])) :is([data-group]:disabled,#mode-title){display:none}
 #learn-editor{border:0;padding:0;margin:12px 0;min-width:0}
 #learn-editor section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0 14px}
 #learn-editor label{font-size:12px;color:#476278}
@@ -93,7 +118,7 @@ aside h3{font-size:14px;line-height:1.3;letter-spacing:-.015em;font-weight:700}
 #hold[data-held]{background:#06473e;box-shadow:inset 0 2px 4px #0004}
 kbd{font:600 11px system-ui;border:1px solid #fffa;border-bottom-width:2px;padding:1px 4px;border-radius:4px;margin-left:6px}
 #axis-report{margin-top:10px;font-variant-numeric:tabular-nums;font-size:13px}
-#notice{margin-top:14px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+#notice{margin-top:14px;color:var(--muted);font-size:13px;overflow-wrap:normal}
 #notice.error,#peak-baseline{color:#b32832}
 #warning{margin-top:12px;padding:9px 12px;border-radius:8px;color:#834406;background:#fff2d9;font-size:13px}
 #snapshot{margin:16px 0;padding:14px 16px;background:#fff6f5;border:1px solid #f3ceca;border-radius:12px}
@@ -113,7 +138,7 @@ kbd{font:600 11px system-ui;border:1px solid #fffa;border-bottom-width:2px;paddi
 #protections #preflight summary span{background:#edf2f6;color:var(--muted)}
 #protections dl{margin:10px 0 0;font-size:13px}
 #protections dl div{display:grid;grid-template-columns:30% 1fr;gap:14px;padding:8px 10px;border-radius:6px}
-#protections dt{font-weight:600;overflow-wrap:anywhere}
+#protections dt{font-weight:600;overflow-wrap:normal}
 #protections dd{margin:0;color:#415b71}
 #protections dl div:nth-child(odd){background:#f6f9fb}
 #protections dl div.trip{background:#fff0ef;color:#a52a31}
@@ -207,7 +232,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <article class="card">
 <div class="row plot-tools"><h2 id="telemetry">Live telemetry</h2>
 <a href="/motor/force" style="font-size:13px">Force bench ↗</a>
-<a href="/motor/pendulum" target="_blank" rel="noopener" style="font-size:13px">Double pendulum ↗</a>
+<a href="/motor/pendulum" target="_blank" rel="noopener" style="font-size:13px">Balance maps ↗</a>
 <a href="/motor/observer" target="_blank" rel="noopener" style="font-size:13px">Observer Lab ↗</a>
 <a href="/motor/history" target="_blank" rel="noopener" style="font-size:13px;margin-right:6px">Recent runs ↗</a>
 <button id="spread" aria-pressed="true" aria-label="Shade one standard deviation around the mean" title="Toggle shading for mean ± one standard deviation">±1σ</button>
@@ -382,12 +407,55 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <footer>Secure and unload the motor. Use a fused, current-limited <a href="#supply">rated supply</a>. Verify the <a href="#phase-check">phase preflight ceiling</a>, remove probes and keep the cutoff in reach. Keep clear.</footer>
 </div>
 <aside class="card" aria-labelledby="command-title">
-<nav aria-label="Motor settings"><a href="#config">Modes</a><a href="#gains">Shared</a><a href="#limits">Limits</a><a href="#ladrc">LADRC</a><a href="#motion">Motion ↓</a><a href="#fixed">Fixed</a></nav>
+<nav aria-label="Motor settings"><a href="#config">Modes</a><a href="#gains">Shared</a><a id="nav-limits" href="#limits">Limits</a><a id="nav-ladrc" href="#ladrc">LADRC</a><a id="nav-motion" href="#motion">Motion ↓</a><a href="#fixed">Fixed</a></nav>
 <div class="tuning">
 <div class="row command-heading"><h2 id="command-title">Motion command</h2><small id="firmware">PWM 20 kHz · PI 10 kHz · Motion 1 kHz</small></div>
 <fieldset id="config">
 <script type="application/json" id="motor-schema">{{schema}}</script>
 <div id="mode-buttons"></div>
+<div id="pendulum" hidden>
+<div class="row"><h3>Double pendulum</h3><a href="/motor/pendulum" target="_blank" rel="noopener">Balance maps ↗</a></div>
+<div class="modes" id="pendulum-stages" aria-label="Double pendulum stage"></div>
+<div class="row"><strong>Physical rig</strong><button id="edit-rig" aria-expanded="false" aria-controls="rig-editor">Edit rig</button></div>
+<small id="balance-geometry"></small>
+<small id="rig-match"></small>
+<div id="rig-editor" hidden>
+<small>Mark measurements explicitly. Other inputs remain assumptions. Both tubes are uniform. The hinge and tip load are point masses. Current lag and ripple describe the drive model. The fit uses recorded current directly.</small>
+<fieldset id="rig-inputs"></fieldset>
+<div class="row"><button id="save-rig" class="primary">Save rig</button><button id="reset-rig">Use design values</button><button id="cancel-rig">Cancel</button></div>
+<small id="rig-status" role="status"></small>
+</div>
+<div id="evidence">
+<div class="row"><strong>Calibration</strong><button id="refresh-fit">Refresh</button></div>
+<small id="evidence-status" role="status"></small>
+<div id="evidence-body" hidden>
+<small id="derived"></small>
+<div id="latest-fit"></div>
+<div id="estimate-table"></div>
+<small id="comparison"></small>
+<div id="measure"><strong>What to measure next</strong><small id="next-step"></small></div>
+<small>Only shaft motion and current are measured in a sweep. The upper angle is inferred. In the reference simulation, 1 mN·m of hinge drag cut settling from 186 to 2 of 256 releases. Viscous damping measures a different effect.</small>
+<div id="recordings" hidden>
+<button id="review-runs" aria-expanded="false" aria-controls="replay-panel">Compare &amp; replay</button>
+<div id="replay-panel" hidden>
+<div id="fit-history"></div>
+<small>Replay with the saved physical rig and current fit settings. Different setups are for comparison only. Replay never changes recorded data or the running estimate.</small>
+<select id="replay-run" aria-label="Recorded sweep"></select>
+<button id="replay">Reanalyze</button>
+<div id="replay-fit" role="status"></div>
+</div></div>
+</div></div>
+<div id="balance" hidden>
+<strong id="balance-heading">Near upright · motor encoder only</strong>
+<small id="balance-limits"></small>
+<small>Experimental. The upper link can fall undetected. A restrained shaft can cause a false estimate and a rapid rise in torque. All simulated combined stress trials fell. The printed kit has no dynamic rating. Keep drive off until the mount and independent catches for both links have been verified.</small>
+<small id="learning-guide" hidden></small>
+<small id="balance-guide">Rehearse with gates off. For a commissioned rig, use a hands-free fixture to set both links upright at rest. Clear the sweep. Feedback starts at Drive after calibration.</small>
+<button id="mark-zero">Set upright zero</button>
+<small id="balance-status" role="status"></small>
+<small>Solid line shows measured lower angle. Dashed line shows estimated upper angle. <a href="/motor/pendulum">Balance study</a></small>
+</div>
+</div>
 <div id="settings-review" role="status"></div>
 <div id="gains" class="group-settings">
 <h3>Current PI</h3>
@@ -456,20 +524,10 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <small id="learn-save" role="status">Edits save automatically to learning.toml</small>
 <section id="learn-sweep"></section>
 <strong>Fit and validation</strong>
-<small>Minimum measured motion and final interval reserved for validation.</small>
+<small>The motion threshold flags small sweeps. The final interval checks predicted current against measured current. Both apply to offline replay. Neither changes the drive.</small>
 <section id="learn-fit"></section>
 </fieldset>
-<div id="balance" hidden>
-<strong id="balance-heading">Near upright · motor encoder only</strong>
-<small id="balance-geometry"></small>
-<small id="balance-limits"></small>
-<small>Experimental. The upper link can fall undetected. A restrained shaft can cause a false estimate and a rapid rise in torque. All simulated combined stress trials fell. The printed kit has no dynamic rating. Keep drive off until the mount and independent catches for both links have been verified.</small>
-<small id="learning-guide" hidden></small>
-<small id="balance-guide">Rehearse with gates off. For a commissioned rig, use a hands-free fixture to set both links upright at rest. Clear the sweep. Feedback starts at Drive after calibration.</small>
-<button id="mark-zero">Set upright zero</button>
-<small id="balance-status" role="status"></small>
-<small>Solid line shows measured lower angle. Dashed line shows estimated upper angle. <a href="/motor/pendulum">Balance study</a></small>
-</div>
+
 </div>
 </fieldset>
 <fieldset id="spring" hidden>

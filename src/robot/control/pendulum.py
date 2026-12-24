@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 from scipy.linalg import solve_discrete_are
 
+from robot.control import pendulum_rig
 from robot.control.pendulum_noise import measure
 
 CONFIG = Path("motor-control/pendulum.toml")
@@ -15,30 +16,19 @@ OUTPUT = Path(__file__).parents[1] / "dashboard" / "pendulum.json"
 
 
 def mechanics(cfg, lower, upper, tip, lower_overhang=0):
-    t, m = cfg["tube"], cfg["motor"]
-    length, mass = t["length_mm"] / 1000, t["mass_g"] / 1000
-    joint = t["joint_g"] / 1000
-    # Lower overhang extends past the hinge. Upper ballast sits at the tip.
-    inertia = mass * (length**2 / 12 + (t["od_mm"] / 2000) ** 2 / 2)
-    r, s = lower + lower_overhang - length / 2, upper - length / 2
-    a = (
-        inertia
-        + mass * r * r
-        + (joint + mass + tip) * lower**2
-        + m["rotor_kg_m2"] * m["gear"] ** 2
+    # The map uses the common tube stock, independent of assembly overrides.
+    v = pendulum_rig.physical(
+        cfg
+        | {
+            "assembly": {
+                "lower_mm": lower * 1000,
+                "upper_mm": upper * 1000,
+                "tip_g": tip * 1000,
+                "lower_overhang_mm": lower_overhang * 1000,
+            }
+        }
     )
-    b = lower * (mass * s + tip * upper)
-    d = inertia + mass * s * s + tip * upper**2
-    g = cfg["simulation"]["gravity"]
-    return np.array(
-        [
-            a,
-            b,
-            d,
-            g * (mass * r + (joint + mass + tip) * lower),
-            g * (mass * s + tip * upper),
-        ]
-    )
+    return pendulum_rig.mechanics(v)
 
 
 def design(cfg, params):

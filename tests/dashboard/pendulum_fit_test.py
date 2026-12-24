@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import numpy as np
 
+from robot.control.balance_design import assembly
 from robot.dashboard import (
     motor,
     motor_fit,
@@ -20,15 +21,15 @@ from robot.rust_report import Sample
 from tests.dashboard.rust_motor_test import IDLE
 
 
-def synthetic():
+def synthetic(seed=17):
     # Integrate the two simultaneous equations with a different inertia and
     # friction from the nominal controller. Only counts and mean Iq reach fit.
-    _, (_, b, d, g, h) = pendulum_fit.assembly(motor_schema.BALANCE_PATH.read_bytes())
+    _, (_, b, d, g, h) = assembly(motor_schema.BALANCE_PATH.read_bytes())
     a = 0.04
     x = y = v = w = 0.0
     counts = 0
     words = []
-    rng = np.random.default_rng(17)
+    rng = np.random.default_rng(seed)
     for i in range(4000):
         t = i / 1000
         iq = 0.16 * np.sin(2 * np.pi * t * (0.45 + 0.30 * t)) - 1.6 * x - 0.19 * v

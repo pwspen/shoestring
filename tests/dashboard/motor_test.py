@@ -296,6 +296,7 @@ class MotorTest(unittest.TestCase):
         self.request(
             "start",
             settings=settings,
+            rig_version=self.m.schema["rig"]["version"],
             balance={"zero": -15, "run": self.s.run},
             stream=True,
         )

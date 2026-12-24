@@ -43,6 +43,8 @@ from robot.dashboard import (
     motor_schema,
     motor_settings,
     observer,
+    pendulum_evidence,
+    rig_settings,
     web_viewer,
 )
 from robot.dashboard.live import Live
@@ -236,6 +238,7 @@ class Page:
                     "/pendulum-view.js",
                     "/observer.js",
                     "/motor-learning.js",
+                    "/motor-pendulum.js",
                     "/motor-settings.js",
                     "/motor-form.js",
                     "/motor-chart.js",
@@ -282,6 +285,14 @@ class Page:
                     self._send(
                         motor_page("motor-history.html"), "text/html; charset=utf-8"
                     )
+                elif url.path == "/motor/evidence":
+                    try:
+                        replay = parse_qs(url.query).get("replay", [None])[0]
+                        self._json(pendulum_evidence.snapshot(page.runs, replay))
+                    except (ValueError, ArithmeticError) as exc:
+                        self._json({"error": str(exc)}, 400)
+                    except (OSError, sqlite3.Error):
+                        self._json({"error": "Cannot read calibration history."}, 500)
                 elif url.path == "/motor/fit":
                     try:
                         self._json(
@@ -351,6 +362,7 @@ class Page:
             def do_POST(self) -> None:
                 if self.path in (
                     "/motor/learning",
+                    "/motor/rig",
                     "/motor/session",
                     "/motor/settings",
                     "/motor/force/session",
@@ -401,10 +413,21 @@ class Page:
                     return
                 try:
                     size = int(self.headers.get("Content-Length", "0"))
-                    limit = 4096 if self.path == "/motor/settings" else 1024
+                    limit = (
+                        4096 if self.path in ("/motor/settings", "/motor/rig") else 1024
+                    )
                     if not 0 < size <= limit:
                         raise ValueError("Invalid request size")
                     data = json.loads(self.rfile.read(size))
+                    if self.path == "/motor/rig":
+                        with page.motor.lock:
+                            if page.motor.port is not None:
+                                raise ValueError(
+                                    "Disconnect USB before changing the physical rig."
+                                )
+                            saved = rig_settings.save(data, motor_schema.load()["rig"])
+                        self._json(saved)
+                        return
                     if self.path == "/motor/learning":
                         defaults = motor_schema.load()["modes"]["learn"][
                             "defaults_learn"

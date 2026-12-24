@@ -14,7 +14,12 @@ from html import escape
 from pathlib import Path
 
 from robot import firmware_limits, protocol
-from robot.dashboard import learning_settings, motor_experiment, motor_policy
+from robot.dashboard import (
+    learning_settings,
+    motor_experiment,
+    motor_policy,
+    rig_settings,
+)
 from robot.dashboard.motor_fields import (
     FIELDS,
     GROUPS,
@@ -139,6 +144,7 @@ def compile_schema(source):
     }
     raw = BALANCE_PATH.read_bytes()
     cfg = tomllib.loads(raw.decode())
+    source["rig"] = rig_settings.load(cfg)
     a, m, sim = cfg["assembly"], cfg["motor"], cfg["simulation"]
     fixed = drive(
         source,

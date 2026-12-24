@@ -26,6 +26,25 @@ class PendulumTest(unittest.TestCase):
         _, params = design.assembly(raw)
         self.assertAlmostEqual(params[0], 0.03659898, places=7)
 
+    def test_assembly_supports_unequal_tubes_and_tip_load(self):
+        from robot.control import balance_design as design
+
+        raw = p.CONFIG.read_bytes()
+        _, original = design.assembly(raw)
+        _, changed = design.assembly(
+            raw.replace(b"[assembly]", b"[assembly]\nlower_mass_g = 140\ntip_g = 25")
+        )
+        lower, upper = 0.3922, 0.4442
+        self.assertAlmostEqual(changed[1] - original[1], 0.025 * lower * upper)
+        self.assertAlmostEqual(changed[2] - original[2], 0.025 * upper**2)
+        self.assertGreater(changed[0] - original[0], 0.025 * lower**2)
+        self.assertNotEqual(
+            design.source(raw.replace(b"[assembly]", b"[assembly]\ntip_g = 25")).split(
+                "COUPLING:"
+            )[1],
+            design.source(raw).split("COUPLING:")[1],
+        )
+
     def test_full_tubes_and_partial_overhang(self):
         a, b, d, g, h = self.geometry
         length = self.full

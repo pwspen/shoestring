@@ -9,6 +9,7 @@ import numpy as np
 
 from robot import firmware_limits
 from robot.control import pendulum as p
+from robot.control import pendulum_rig
 
 OUTPUT = Path("firmware/rust/src/balance_coefficients.rs")
 
@@ -32,16 +33,9 @@ def assembly(raw):
         and m["lag_ms"] > 0
     ):
         raise ValueError("Invalid balance tuning")
-    dims = [a[k] / 1000 for k in ("lower_mm", "upper_mm", "lower_overhang_mm")]
-    lower, upper, over = dims
-    length = cfg["tube"]["length_mm"] / 1000
-    if not (
-        0 < lower <= lower + over <= length
-        and length / 2 < upper <= length
-        and cfg["tube"]["joint_g"] > 0
-    ):
-        raise ValueError("Check assembled tube dimensions and hinge mass")
-    return cfg, p.mechanics(cfg, lower, upper, 0, over)
+    rig = pendulum_rig.physical(cfg)
+    pendulum_rig.validate(rig)
+    return cfg, pendulum_rig.mechanics(rig)
 
 
 def source(raw):

@@ -34,6 +34,7 @@ import rerun
 from robot.dashboard import (
     DASHBOARD_PATH,
     bom,
+    controller,
     force,
     learning_settings,
     motor,
@@ -44,7 +45,6 @@ from robot.dashboard import (
     motor_settings,
     observer,
     pendulum_evidence,
-    rig_settings,
     web_viewer,
 )
 from robot.dashboard.live import Live
@@ -177,6 +177,7 @@ class Page:
         self.runs = motor_runs.RunLog(motor_runs.DATABASE)
         self.force = force.Bench()
         self.motor = motor.Motor(self.runs)
+        self.controller = controller.Controller(self.motor)
         self.depth = depth or a010.Feed()
         self.viewer = viewer()
         self.compressed = {
@@ -285,6 +286,8 @@ class Page:
                     self._send(
                         motor_page("motor-history.html"), "text/html; charset=utf-8"
                     )
+                elif url.path == "/motor/controller":
+                    self._json(page.controller.state)
                 elif url.path == "/motor/evidence":
                     try:
                         replay = parse_qs(url.query).get("replay", [None])[0]
@@ -363,6 +366,7 @@ class Page:
                 if self.path in (
                     "/motor/learning",
                     "/motor/rig",
+                    "/motor/controller",
                     "/motor/session",
                     "/motor/settings",
                     "/motor/force/session",
@@ -419,14 +423,12 @@ class Page:
                     if not 0 < size <= limit:
                         raise ValueError("Invalid request size")
                     data = json.loads(self.rfile.read(size))
-                    if self.path == "/motor/rig":
-                        with page.motor.lock:
-                            if page.motor.port is not None:
-                                raise ValueError(
-                                    "Disconnect USB before changing the physical rig."
-                                )
-                            saved = rig_settings.save(data, motor_schema.load()["rig"])
-                        self._json(saved)
+                    if self.path in ("/motor/rig", "/motor/controller"):
+                        self._json(
+                            page.controller.request(
+                                data, save=self.path == "/motor/rig"
+                            )
+                        )
                         return
                     if self.path == "/motor/learning":
                         defaults = motor_schema.load()["modes"]["learn"][

@@ -48,7 +48,7 @@ def recorded(run, schema):
     if "rig" in settings:
         return settings["rig"]["values"]
     require(
-        settings.get("balance_design") == schema["modes"]["learn"]["design"],
+        settings.get("balance_design") == schema["rig"]["default_design"],
         "Model changed since recording.",
     )
     return schema["rig"]["design"]

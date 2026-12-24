@@ -154,6 +154,15 @@ pub fn report(reply: &mut impl Write) {
     // protocol.toml.
     reply.write_str(" config=").unwrap();
     decimal(reply, xdrive_control::limits::CRC).unwrap();
+    use xdrive_control::balance_coefficients::{DESIGN, LOWER_UM, UPPER_UM};
+    for (name, value) in [
+        (" design=", DESIGN),
+        (" lower_um=", LOWER_UM),
+        (" upper_um=", UPPER_UM),
+    ] {
+        reply.write_str(name).unwrap();
+        decimal(reply, value).unwrap();
+    }
     reply.write_char('\n').unwrap();
 }
 

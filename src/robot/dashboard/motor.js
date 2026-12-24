@@ -137,10 +137,12 @@ const editor = learningEditor(
 	},
 );
 const calibration = workspace(
-	schema.rig,
-	() => {
-		delete marks.zero;
-		rehearsedVersion = null;
+	schema,
+	(reset = true) => {
+		if (reset) {
+			delete marks.zero;
+			rehearsedVersion = null;
+		}
 		update();
 	},
 	() => (editor.dirty ? null : schema.modes.learn.version),
@@ -186,7 +188,7 @@ function balancePanel(idle) {
 	el("learn-editor").hidden = el("learn-editor").disabled = !learning();
 	panel.hidden = !active;
 	el("pendulum").hidden = !active;
-	calibration.lock(!!token);
+	calibration.lock(!!connection, last?.balance_design);
 	if (panel.hidden) return;
 	const { fixed: v } = profiles.spec;
 	el("balance-heading").textContent = learning()
@@ -253,7 +255,8 @@ function update() {
 	el("connect").textContent = token ? "Disconnect" : "Connect server USB";
 	gravityInfo();
 	if (!token && !connection)
-		el("connect").disabled = loading || (balancing() && calibration.dirty);
+		el("connect").disabled =
+			loading || calibration.deploying || (balancing() && calibration.dirty);
 	el("config").disabled = loading || (!!token && !idle);
 	el("spring").disabled =
 		loading || el("spring").hidden || (!!token && !idle && !held);
@@ -979,6 +982,7 @@ el("connect").onclick = async () => {
 				if (data.token) {
 					holdWarning = "";
 					token = data.token;
+					calibration.board(data.board);
 					runCommand = null;
 					historyRows = [];
 					el("connect").blur();

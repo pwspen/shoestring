@@ -4,7 +4,7 @@ Open `/motor` from the same robot site as the other tools, using a browser
 at the bench. The server owns the paired USB port. The browser sends
 commands to the same site and needs no USB access. Close other serial
 tools first. The [local updater](../xdrive.md) handles
-installation separately. Only the paired XDrive running the Rust bench
+first installation and recovery separately. Only the paired XDrive running the Rust bench
 application can connect. The dashboard verifies the USB identity and
 requires valid RUST1 telemetry before it offers a command.
 
@@ -33,20 +33,33 @@ dynamic rating. Neither firmware timing nor balance has been checked on the
 assembled rig. The upper angle is inferred from motor feedback and can miss
 a fall. A fault or release leaves both links free to fall.
 
-With USB disconnected, open **Double pendulum → Edit rig**. Enter each
-tube’s stock dimensions and mass separately, pivot distances, hinge mass
-and tip load. Review gravity, drive and sensing values, drag, damping and
-bias. Mark the inputs you actually measured. **Save rig** writes the shared
-profile to local `motor-control/rig.json`. **Use design values** loads the
-design as an unsaved set of assumptions. Changing the profile never
-regenerates gains, flashes firmware or changes existing recordings.
+End the dashboard USB session and open **Double pendulum → Edit rig**.
+Enter the two tube lengths, masses and diameters separately, pivot distances,
+hinge mass and tip load. Mark measured inputs for provenance. **Use defaults**
+loads the reference design as unsaved assumptions. **Save rig** writes
+`motor-control/rig.json` locally, then computes coefficients, simulates
+the saved assembly and builds a private image. It never opens USB.
+**Prepare** repeats this for an existing profile, including after a server
+restart. The image stays in memory until replacement, deployment or restart.
 
-**Learn links** and **Balance upright** share this profile. A difference
-from the compiled design blocks powered operation in both stages. A gate-off
-rehearsal still exercises the firmware's own design. Check the differences
-shown and [review the design separately](../control/pendulum.md#assembled-arm).
-Never discard a real measurement just to clear a mismatch. Neither a fit
-nor a successful rehearsal establishes that the mechanism can balance.
+Review all four cases. The matched simulation must lose no releases and
+settle at least one. The drag, noise and stress cases show sensitivity.
+Even the reference rig loses every combined stress trial. These tests
+cannot establish safe balance. Nonzero bias and hinge damping are for
+offline replay only. Preparation rejects them and unsupported gearing
+or encoder resolution. Preserve real measurements if a check fails.
+
+**Deploy to board** is only for the [paired, unloaded bench](../xdrive.md#software-dfu-on-the-paired-unloaded-bench).
+Remove the links, secure the bare motor, verify the supply, keep the cutoff
+in reach and leave USB attached. Confirm only while present and clear.
+Anyone with site access can request an update. Keep the site restricted.
+The installer checks stationary idle, writes and reads back the prepared
+image and checks the design ID after reboot. An interrupted or failed installation keeps powered pendulum modes blocked
+until a verified deployment. There is no automatic retry.
+Recommission before using the assembly. **Learn links** and **Balance
+upright** both require matching firmware and their own gate-off rehearsal.
+The board reports its lengths on connection. Older versions may need a
+rehearsal to identify a known design. Existing recordings stay unchanged.
 
 1. Keep power disconnected. Weigh the completed hinge, measure the two
    lever distances and verify clearance, bearing friction and slip marks.

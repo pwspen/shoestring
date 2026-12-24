@@ -225,6 +225,7 @@ class PageTest(unittest.TestCase):
         with (
             patch("robot.dashboard.rig_settings.CONFIG", self.viewer / "rig.json"),
             patch.object(self.page.motor, "request") as usb,
+            patch.object(self.page.controller, "prepare"),
         ):
             rig = motor_schema.load()["rig"]
             rig["values"]["lower_mass_g"] += 15
@@ -248,6 +249,9 @@ class PageTest(unittest.TestCase):
             with urllib.request.urlopen(request, timeout=5) as result:
                 changed = json.load(result)
             self.assertFalse(changed["matches"])
+            status = json.loads(self.get("motor/controller"))
+            self.assertEqual(status["version"], changed["version"])
+            self.assertEqual(status["phase"], "preparing")
             evidence = json.loads(self.get("motor/evidence"))
             self.assertEqual(evidence["version"], changed["version"])
             self.assertEqual(evidence["estimates"], {})
@@ -421,7 +425,7 @@ class PageTest(unittest.TestCase):
             {"Origin": self.url[:-1], "Content-Type": "application/json"},
         )
         with (
-            patch("robot.dashboard.motor.connect", return_value=(port, None)),
+            patch("robot.dashboard.motor.connect", return_value=(port, None, {})),
             urllib.request.urlopen(request, timeout=3) as stream,
         ):
             token = json.loads(stream.readline().removeprefix(b"data: "))["token"]
@@ -523,7 +527,7 @@ class PageTest(unittest.TestCase):
             return urllib.request.urlopen(request, timeout=3)
 
         with (
-            patch("robot.dashboard.motor.connect", return_value=(port, None)),
+            patch("robot.dashboard.motor.connect", return_value=(port, None, {})),
             send("connect", revision=motor_schema.load()["revision"]) as stream,
         ):
 

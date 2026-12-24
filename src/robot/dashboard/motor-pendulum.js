@@ -1,4 +1,4 @@
-// Read-only evidence and local rig inputs. No motor session or wire commands.
+// Pendulum evidence, local rig inputs and supervised firmware updates.
 const el = (id) => document.getElementById(id);
 const fmt = (x) => Number(x.toPrecision(4)).toString();
 const date = (s) => new Date(s * 1000).toLocaleString();
@@ -188,7 +188,8 @@ function render(data) {
 	}
 }
 
-export function workspace(rig, changed, sweepVersion) {
+export function workspace(schema, changed, sweepVersion) {
+	const rig = schema.rig;
 	let dirty = false,
 		saving = false,
 		request;
@@ -229,15 +230,10 @@ export function workspace(rig, changed, sweepVersion) {
 		const a = rig.values;
 		el("balance-geometry").textContent =
 			`Base to hinge ${a.lower_mm} mm · Hinge to tip ${a.upper_mm} mm · Hinge ${a.joint_g} g · Ballast ${a.tip_g} g`;
-		const differences = Object.entries(controls)
-			.filter(([k]) => a[k] !== rig.design[k])
-			.map(
-				([k, c]) => `${c.name.textContent} ${a[k]} (design ${rig.design[k]})`,
-			);
 		el("rig-match").className = rig.matches ? "" : "caution";
 		const note = rig.matches
-			? "Matches controller design. Rehearse to check the board."
-			: `Powered modes blocked. Review and rebuild the controller design. ${differences.join(" · ")}`;
+			? "Rehearse on matching firmware before powered use."
+			: "Saved locally. Powered modes blocked until matching firmware is verified.";
 		el("rig-match").textContent =
 			`${rig.measured.length} measured · ${Object.keys(a).length - rig.measured.length} assumed · ${note}`;
 	}
@@ -290,6 +286,8 @@ export function workspace(rig, changed, sweepVersion) {
 			const data = await res.json();
 			if (!res.ok) throw Error(data.error);
 			Object.assign(rig, data);
+			schema.modes.learn.design = schema.modes.balance.design = rig.controller;
+			poll();
 			dirty = false;
 			status.textContent = "";
 			summary();
@@ -349,19 +347,154 @@ export function workspace(rig, changed, sweepVersion) {
 				"Save or cancel pending edits before replay.";
 		else refresh(true);
 	};
+	let job = {},
+		board,
+		timer,
+		epoch = 0,
+		pending = false;
+	const deploy = el("deploy-controller");
+	const prepare = el("prepare-controller");
+	const progress = el("controller-status");
+	const results = el("controller-results");
+	function showJob(data) {
+		job = data;
+		const stale = data.version && data.version !== rig.version;
+		progress.className = stale || job.phase === "failed" ? "caution" : "";
+		progress.textContent = stale
+			? "Rig changed. Reload this page."
+			: job.message ||
+				"Save edits or prepare the saved rig to run simulations and build firmware.";
+		results.replaceChildren();
+		if (!stale && job.results) {
+			const rows = Object.entries(job.results).map(([name, r]) => [
+				name,
+				r.lost,
+				r.wins,
+				r.peak,
+			]);
+			const note = node(
+				"small",
+				`Each case uses ${job.trials} releases. The matched case must have zero losses and at least one settled release. Simulation cannot establish hardware safety.`,
+			);
+			if (rows.some((row) => row[1])) note.className = "caution";
+			results.append(
+				table(["Case", "Lost", "Settled", "Peak A¹"], rows),
+				node("small", "¹ Median peak current"),
+				note,
+			);
+		}
+		deploy.hidden = stale || job.phase !== "ready";
+		if (!stale && (job.phase === "deploying" || job.unverified)) {
+			rig.matches = false;
+			summary();
+		}
+		if (
+			job.phase === "verified" &&
+			!stale &&
+			(!rig.matches || rig.controller !== job.design)
+		) {
+			rig.matches = true;
+			rig.controller =
+				schema.modes.learn.design =
+				schema.modes.balance.design =
+					job.design;
+			summary();
+			refresh();
+		}
+		changed(false);
+	}
+	async function poll(action) {
+		clearTimeout(timer);
+		const requestId = ++epoch;
+		pending = true;
+		if (action) prepare.disabled = deploy.disabled = true;
+		try {
+			const res = await fetch(
+				"/motor/controller",
+				action
+					? {
+							method: "POST",
+							headers: { "Content-Type": "application/json" },
+							body: JSON.stringify({
+								action,
+								version: rig.version,
+								ticket: job.ticket,
+								unloaded: action === "deploy",
+							}),
+						}
+					: {},
+			);
+			const data = await res.json();
+			if (requestId !== epoch) return;
+			if (!res.ok) throw Error(data.error);
+			pending = false;
+			showJob(data);
+			if (["preparing", "deploying"].includes(job.phase))
+				timer = setTimeout(() => poll(), 800);
+		} catch (err) {
+			if (requestId !== epoch) return;
+			pending = false;
+			showJob({
+				phase: "failed",
+				message: `${err.message} Reload to check status.`,
+			});
+		}
+	}
+	prepare.onclick = () => poll("prepare");
+	deploy.onclick = () => {
+		if (
+			confirm(`Install firmware for ${rig.values.lower_mm} / ${rig.values.upper_mm} mm?
+
+I reviewed the simulation results. The paired bare motor is unloaded, secured and stationary, with stable power and the cutoff in reach. I will keep clear throughout reset.`)
+		)
+			poll("deploy");
+	};
 	summary();
 	load();
+	poll();
 	return {
 		refresh,
 		get dirty() {
 			return dirty || saving;
 		},
-		lock(connected) {
+		board(report) {
+			board = report;
+		},
+		get deploying() {
+			return job.phase === "deploying";
+		},
+		lock(connected, design) {
+			if (!connected) board = null;
+			const blocked =
+				connected ||
+				saving ||
+				dirty ||
+				pending ||
+				["preparing", "deploying"].includes(job.phase);
+			prepare.disabled = deploy.disabled = blocked;
+			const busy = ["preparing", "deploying"].includes(job.phase);
+			const id = board?.design ?? design;
+			const geometry =
+				board?.lower_um != null && board?.upper_um != null
+					? [board.lower_um / 1000, board.upper_um / 1000]
+					: id === rig.default_design
+						? [rig.design.lower_mm, rig.design.upper_mm]
+						: id != null && id === rig.controller && rig.matches
+							? [rig.values.lower_mm, rig.values.upper_mm]
+							: null;
+			const label = !connected
+				? "USB session closed. Leave the cable attached for deployment."
+				: geometry
+					? `Board · ${geometry[0]} / ${geometry[1]} mm · ${rig.matches && id === rig.controller ? "matches" : "different design"}`
+					: "Board geometry unknown. Older firmware may need gate-off rehearsal to identify it.";
+			if (el("board-rig").textContent !== label)
+				el("board-rig").textContent = label;
 			inputs.disabled = connected || saving;
-			el("save-rig").disabled = connected || saving || !dirty;
+			el("save-rig").disabled = connected || saving || !dirty || busy;
 			el("reset-rig").disabled = connected || saving;
 			el("cancel-rig").disabled = saving;
-			if (connected) status.textContent = "Disconnect USB to edit the rig.";
+			if (connected)
+				status.textContent = "End the dashboard USB session to edit the rig.";
 			else if (!dirty && !saving) status.textContent = "";
 		},
 	};

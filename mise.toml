@@ -192,16 +192,9 @@ dir = "firmware/rust"
 run = '''
 set -eu
 (cd ../.. && uv run --frozen python -m robot.control.balance_design --check)
-if ! command -v cc >/dev/null; then
-    host=$(rustc --print host-tuple | tr '[:lower:]-' '[:upper:]_')
-    export "CARGO_TARGET_${host}_LINKER=$PWD/host-cc.sh"
-fi
-target=thumbv7em-none-eabihf
-if ! rustup target list --installed | grep -qx "$target"; then
-    rustup target add "$target"
-fi
+sh build-board.sh
 out=${CARGO_TARGET_DIR:-target}
-cargo build --locked --release --target "$target" --target-dir "$out" --features board --bin bench
+target=thumbv7em-none-eabihf
 PYTHONPATH=../../src python -m robot.rust_build "$out/$target/release/bench"
 '''
 

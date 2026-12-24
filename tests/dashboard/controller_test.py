@@ -1,0 +1,136 @@
+"""Offline controller preparation, deployment leases and postflight state."""
+
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from robot.control import balance_design
+from robot.dashboard import controller, motor, motor_schema, rig_settings
+
+
+class ControllerTest(unittest.TestCase):
+    def setUp(self):
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(
+            patch.object(rig_settings, "CONFIG", Path(folder) / "rig.json")
+        )
+        self.job = controller.Controller(motor.Motor())
+        self.original = motor_schema.load()["rig"]
+        self.rig = self.original | {
+            "values": self.original["values"] | {"lower_mm": 297, "upper_mm": 457}
+        }
+        self.flash = self.enterContext(patch.object(controller.rust_flash, "install"))
+        self.build = self.enterContext(
+            patch.object(controller, "build", return_value=b"image")
+        )
+        self.sim = self.enterContext(
+            patch.object(
+                controller.pendulum, "simulate", return_value=[{"lost": 0, "wins": 58}]
+            )
+        )
+        self.thread = self.enterContext(patch.object(controller.threading, "Thread"))
+
+    def finish(self):
+        opts = self.thread.call_args.kwargs
+        opts["target"](*opts["args"])
+
+    def ready(self):
+        saved = self.job.request(self.rig, save=True)
+        self.assertFalse(saved["matches"])
+        self.finish()
+        self.assertEqual(self.job.state["phase"], "ready")
+        self.flash.assert_not_called()
+        return {
+            "action": "deploy",
+            "version": saved["version"],
+            "ticket": self.job.state["ticket"],
+            "unloaded": True,
+        }
+
+    def test_save_generates_private_coefficients_then_verified_install(self):
+        request = self.ready()
+        source = self.build.call_args.args[1]
+        self.assertIn("LOWER_UM: u32 = 297000", source)
+        self.assertIn("UPPER_UM: u32 = 457000", source)
+        self.assertNotEqual(
+            source.split("COUPLING:")[1],
+            balance_design.OUTPUT.read_text().split("COUPLING:")[1],
+        )
+        self.assertEqual(len(self.job.state["results"]), self.sim.call_count)
+        self.job.request(request)
+        with self.assertRaisesRegex(ValueError, "deployment"):
+            self.job.motor.request({"action": "connect"})
+        with self.assertRaisesRegex(ValueError, "busy"):
+            self.job.request(request)
+        self.finish()
+        self.assertFalse(self.job.motor.deploying)
+        schema = motor_schema.load()
+        design = self.job.state["design"]
+        self.flash.assert_called_once_with(prepared=(b"image", design))
+        self.assertTrue(schema["rig"]["matches"])
+        for mode in ("learn", "balance"):
+            self.assertEqual(schema["modes"][mode]["design"], design)
+            self.assertEqual(schema["modes"][mode]["assembly"]["lower_mm"], 297)
+        with self.assertRaises(ValueError):
+            self.job.request(request)
+
+    def test_invalid_authorization_and_stale_inputs_never_flash(self):
+        request = self.ready()
+        for changed in ({"unloaded": False}, {"ticket": "old"}, {"version": "old"}):
+            with self.assertRaises(ValueError):
+                self.job.request(request | changed)
+        with (
+            patch.object(controller, "inputs", return_value=(None, None, "different")),
+            self.assertRaisesRegex(ValueError, "changed"),
+        ):
+            self.job.request(request)
+        rig_settings.save(
+            self.original | {"version": request["version"]}, motor_schema.load()["rig"]
+        )
+        with self.assertRaisesRegex(ValueError, "changed"):
+            self.job.request(request)
+        self.flash.assert_not_called()
+
+    def test_failed_validation_and_failed_install_keep_interlock(self):
+        self.sim.return_value = [{"lost": 1, "wins": 58}]
+        saved = self.job.request(self.rig, save=True)
+        with self.assertLogs(level="ERROR"):
+            self.finish()
+        self.assertEqual(self.job.state["phase"], "failed")
+        self.build.assert_not_called()
+        self.sim.return_value = [{"lost": 0, "wins": 58}]
+        self.rig = saved
+        self.job.request(self.ready())
+        self.flash.side_effect = ValueError("readback failed")
+        with self.assertLogs(level="ERROR"):
+            self.finish()
+        self.assertIn("readback failed", self.job.state["message"])
+        self.assertFalse(self.job.motor.deploying)
+        self.assertFalse(motor_schema.load()["rig"]["matches"])
+
+    def test_interrupted_default_deployment_blocks_even_after_restart(self):
+        self.rig = self.original
+        saved = self.job.request(self.rig, save=True)
+        self.finish()
+        self.job.request(
+            {
+                "action": "deploy",
+                "version": saved["version"],
+                "ticket": self.job.state["ticket"],
+                "unloaded": True,
+            }
+        )
+        self.assertFalse(motor_schema.load()["rig"]["matches"])
+        self.finish()
+        self.assertTrue(motor_schema.load()["rig"]["matches"])
+
+    def test_unsupported_hardware_and_replay_only_values(self):
+        for change in ({"gear": 7}, {"bias_nm": 0.1}):
+            with self.assertRaises(ValueError):
+                controller.simulate(
+                    motor_schema.BALANCE_PATH.read_bytes(),
+                    self.rig["values"] | change,
+                    self.job.progress,
+                )
+        self.sim.assert_not_called()

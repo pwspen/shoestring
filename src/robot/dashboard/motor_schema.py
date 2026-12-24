@@ -9,11 +9,11 @@ import hashlib
 import json
 import math
 import tomllib
-import zlib
 from html import escape
 from pathlib import Path
 
 from robot import firmware_limits, protocol
+from robot.control import balance_design
 from robot.dashboard import (
     learning_settings,
     motor_experiment,
@@ -144,7 +144,17 @@ def compile_schema(source):
     }
     raw = BALANCE_PATH.read_bytes()
     cfg = tomllib.loads(raw.decode())
-    source["rig"] = rig_settings.load(cfg)
+    rig = source["rig"] = rig_settings.load(cfg)
+    design = rig["default_design"] = balance_design.identity(raw)
+    if not rig["matches"]:
+        custom = balance_design.identity(raw, rig["values"])
+        if rig["verified"] == custom:
+            rig["matches"] = True
+            design = custom
+            cfg, _ = balance_design.assembly(raw, rig["values"])
+    if rig["verified"] == "pending":
+        rig["matches"] = False
+    rig["controller"] = design
     a, m, sim = cfg["assembly"], cfg["motor"], cfg["simulation"]
     fixed = drive(
         source,
@@ -165,7 +175,7 @@ def compile_schema(source):
         check(source, key, fixed[key], fixed)
     modes["balance"].update(
         fixed=fixed,
-        design=zlib.crc32(raw),
+        design=design,
         assembly=a | {"joint_g": cfg["tube"]["joint_g"]},
     )
     host = learning_settings.host(source["learning"], cfg["learning"])

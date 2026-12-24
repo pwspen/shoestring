@@ -79,11 +79,11 @@ hanging firmware observer still omit those torques. Gear ratio and
 encoder resolution are fixed by the firmware implementation. Changing
 them offline cannot make the board support different hardware.
 
-The [dashboard rig](../dashboard/motor.md#double-pendulum) is local.
-After reviewing a physical change, update the design source separately,
-regenerate the coefficients and maps, review simulations, and use the
-[bench commissioning procedure](../xdrive.md) for any firmware change.
-The results below apply only to the original fit kit.
+The [dashboard rig](../dashboard/motor.md#double-pendulum) overrides the
+assembly locally. Save prepares a private firmware build with a design ID
+derived from the reference TOML and physical values. Only an explicit
+confirmed deployment runs the [bench installer](../xdrive.md). Repository
+coefficients, maps and the results below describe the original fit kit.
 
 The assembly overrides the map's current cap and current correction. The
 3% correction reduced jitter in the matched development case. It also

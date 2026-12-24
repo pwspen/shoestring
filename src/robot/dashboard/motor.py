@@ -193,7 +193,7 @@ def setpoint(values, limits, schema):
 
 
 def connect(telemetry):
-    """Open the paired XDrive. Also return why its limits differ, or None."""
+    """Open the paired XDrive and read the limits check and installed geometry."""
     board = xdrive.paired()
     port = serial.Serial(
         str(board.node(xdrive.CDC)),
@@ -214,7 +214,13 @@ def connect(telemetry):
             line.startswith(b"RUST ") and line.endswith(b"\n"),
             "Missing XDrive profile. Check firmware and USB.",
         )
-        return port, firmware_limits.check_profile(line)
+        fields = dict(item.split(b"=", 1) for item in line.split() if b"=" in item)
+        geometry = {
+            key: int(fields[key.encode()])
+            for key in ("design", "lower_um", "upper_um")
+            if key.encode() in fields
+        }
+        return port, firmware_limits.check_profile(line), geometry
     except Exception:
         port.close()
         raise
@@ -226,6 +232,7 @@ class Motor:
     def __init__(self, log=None):
         self.log = log
         self.lock = threading.Condition()
+        self.deploying = False
         self.port = None
         self.token = None
         self.error = "Connect to the paired controller."
@@ -491,13 +498,14 @@ class Motor:
         with self.lock:
             action = data.get("action")
             if action == "connect":
+                require(not self.deploying, "Firmware deployment in progress.")
                 require(self.port is None, "Motor already in use")
                 self._configure()
                 require(
                     data.get("revision") == self.schema["revision"],
                     "Motor settings changed. Reload the page.",
                 )
-                self.port, self.limits_issue = connect(self.telemetry)
+                self.port, self.limits_issue, board = connect(self.telemetry)
                 self.token = secrets.token_urlsafe(24)
                 self.capture = None
                 self.seq = 0
@@ -507,7 +515,7 @@ class Motor:
                 threading.Thread(
                     target=self._reader, args=(self.port,), daemon=True
                 ).start()
-                return {"token": self.token}
+                return {"token": self.token, "board": board}
             require(
                 self.token and data.get("token") == self.token, "Invalid motor session"
             )

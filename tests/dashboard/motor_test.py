@@ -40,11 +40,32 @@ class MotorTest(unittest.TestCase):
             )
         )
 
+    def test_connected_geometry_comes_from_board_and_legacy_is_unknown(self):
+        with (
+            patch.object(motor.xdrive, "paired"),
+            patch.object(motor.serial, "Serial") as serial,
+            patch.object(motor.os, "fstat"),
+            patch.object(motor.os.path, "samestat", return_value=True),
+        ):
+            port = serial.return_value
+            crc = self.m.schema["firmware"]["crc"]
+            body = f"RUST off=1 config={crc}".encode()
+            port.read_until.side_effect = [
+                body + b" design=678 lower_um=297000 upper_um=457000\n",
+                body + b"\n",
+            ]
+            self.assertEqual(
+                motor.connect(self.m.telemetry)[2],
+                {"design": 678, "lower_um": 297000, "upper_um": 457000},
+            )
+            self.assertEqual(motor.connect(self.m.telemetry)[2], {})
+            port.write.assert_called_with(b"PROFILE\n")
+
     def test_exclusive_connect_and_old_stream_cannot_close_new_session(self):
         self.m.close()
         port = MagicMock()
         with (
-            patch.object(motor, "connect", return_value=(port, None)) as usb,
+            patch.object(motor, "connect", return_value=(port, None, {})) as usb,
             patch.object(threading, "Thread"),
         ):
             token = self.m.request(

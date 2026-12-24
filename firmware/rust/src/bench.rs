@@ -43,6 +43,8 @@ pub struct Report {
     pub rotor: u16,
     pub position: i32,
     pub teach: i32,
+    pub epoch: u32,
+    pub drive_origin: i32,
     pub speed: f32,
     pub current: Dq,
     pub voltage: Dq,
@@ -176,6 +178,7 @@ impl Bench {
         });
         self.age = 0;
         if self.report.phase == Phase::Drive {
+            self.report.drive_origin = self.report.teach;
             self.report.position = cfg.motion.start_position();
         }
         self.report.thresholds = cfg.warnings;
@@ -276,6 +279,7 @@ impl Bench {
                     return Err(Fault::Encoder);
                 }
                 s.checked = false;
+                s.epoch = s.epoch.wrapping_add(1);
             }
             s.teach = s.teach.wrapping_add(delta);
             s.position = (s.position + delta) % OUTPUT_COUNTS;
@@ -431,6 +435,9 @@ impl Bench {
             if delta.abs() > max_delta {
                 return Err(Fault::Encoder);
             }
+            // Track the physical shaft through drive and coast, independent of
+            // run-relative targets, modulo position and synthetic rehearsal.
+            s.teach = s.teach.wrapping_add(delta);
             s.position += delta;
             s.position
         };

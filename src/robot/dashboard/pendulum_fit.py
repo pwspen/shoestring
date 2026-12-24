@@ -54,7 +54,7 @@ def recorded(run, schema):
     return schema["rig"]["design"]
 
 
-def fit_trace(run, rig, host, *, previous=None):
+def decode(run, rig):
     settings = run["settings"]
     lim = firmware_limits.load()
     hz = settings.get("sample_rate", max(firmware_limits.learn_rates()))
@@ -66,9 +66,7 @@ def fit_trace(run, rig, host, *, previous=None):
         and len(run.get("trace", [])) * 1000 == duration * hz,
         "Need a complete sweep. Wait for trace download, then refresh.",
     )
-    dt = 1 / hz
     limited = any(s["warnings"] & 64 or s["constraints"] & 10 for s in run["samples"])
-    params = pendulum_rig.mechanics(rig)
     rad = 2 * np.pi / (rig["rotor_counts"] * rig["gear"])
     if "sample_rate" in settings:
         words = np.asarray(run["trace"], dtype=np.int64)
@@ -87,6 +85,15 @@ def fit_trace(run, rig, host, *, previous=None):
     else:
         trace = observer.decode({"words": run["trace"]}, 0)
         x, current = trace.angle * rad, trace.current
+    return x, current, hz, limited
+
+
+def fit_trace(run, rig, host, *, previous=None):
+    x, current, hz, limited = decode(run, rig)
+    settings = run["settings"]
+    duration = settings["duration"]
+    params = pendulum_rig.mechanics(rig)
+    dt = 1 / hz
     span = np.rad2deg(np.ptp(x))
     require(span > 0, "No motion recorded.")
     wanted = settings.get("min_span", host["defaults"]["min_span"])

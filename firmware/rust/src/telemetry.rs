@@ -107,6 +107,18 @@ impl Snapshot {
                 field(reply, n)?;
             }
         }
+        if s.checked && matches!(s.phase, Phase::Idle | Phase::Drive) && live.is_none() {
+            reply.write_str(" REF ")?;
+            decimal(reply, s.epoch)?;
+            field(
+                reply,
+                if s.phase == Phase::Idle {
+                    s.teach
+                } else {
+                    s.drive_origin
+                },
+            )?;
+        }
         reply.write_char('\n')
     }
 }

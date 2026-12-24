@@ -159,6 +159,8 @@ function render(data) {
 		),
 	);
 	if (runs.some((r) => r.id === selected)) selector.value = selected;
+	el("replay-models").href =
+		`/motor/fitting?id=${encodeURIComponent(selector.value)}`;
 	el("fit-history").replaceChildren();
 	if (history.length)
 		el("fit-history").append(
@@ -337,6 +339,8 @@ export function workspace(schema, changed, sweepVersion) {
 		el("review-runs").setAttribute("aria-expanded", String(!panel.hidden));
 	};
 	el("replay-run").oninput = (e) => {
+		el("replay-models").href =
+			`/motor/fitting?id=${encodeURIComponent(e.target.value)}`;
 		e.stopPropagation();
 		el("replay-fit").replaceChildren();
 	};

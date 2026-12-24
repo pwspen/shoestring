@@ -12,7 +12,7 @@ import serial
 
 from robot import firmware_limits, protocol, xdrive
 from robot.dashboard import learning_settings, motor_experiment, motor_schema
-from robot.dashboard.gravity import Sweep
+from robot.dashboard.gravity import Calibration, Sweep
 from robot.dashboard.motor_fields import ORDINARY
 from robot.dashboard.motor_motion import STEP, TURN, SnapCycle
 from robot.dashboard.motor_policy import TICKS_MS, TICKS_S
@@ -245,11 +245,14 @@ class Motor:
         self.live = None
         self.capture = None
         self.sweep = self.snaps = None
+        self.calibration = None
         self.limits_issue = None
 
     def _configure(self):
         # Freeze policy for the entire connection, including the gates-off pause.
         self.schema = motor_schema.load()
+        # Never persist the browser lease token. Reconnecting starts a new frame.
+        self.frame = secrets.token_hex()
         self.learn_checked = None
         self.supervision = self.schema["supervision"]
         self.telemetry = self.schema["telemetry"]
@@ -350,6 +353,9 @@ class Motor:
         ] * TICKS_MS:
             # Keep the browser lease through the planned gates-off pause.
             self._write(self._delayed_stop())
+        elif self.calibration and self.calibration.stop(sample):
+            self.run = None
+            self._write("STOP", "Calibration travel")
         elif self.sweep:
             if self.sweep.sample(sample):
                 self._write("STOP", "Gravity sweep")
@@ -515,7 +521,7 @@ class Motor:
                 threading.Thread(
                     target=self._reader, args=(self.port,), daemon=True
                 ).start()
-                return {"token": self.token, "board": board}
+                return {"token": self.token, "board": board, "frame": self.frame}
             require(
                 self.token and data.get("token") == self.token, "Invalid motor session"
             )
@@ -545,12 +551,19 @@ class Motor:
                                     "observers": self.schema["observers"],
                                     "playground": self.schema["playground"],
                                 }
+                            if self.calibration:
+                                logged = logged | {"calibration": self.calibration.leg}
                             if self.snaps:
                                 logged = logged | {
                                     "snap_period": self.period,
                                     "tracking_mdeg": self.snaps.tolerance,
                                 }
-                            self.log.start(self.samples[-1], logged, self.schema)
+                            sample = self.samples[-1]
+                            if sample.epoch is not None:
+                                logged = logged | {
+                                    "encoder_frame": f"{self.frame}.{sample.epoch}"
+                                }
+                            self.log.start(sample, logged, self.schema)
             except (OSError, ValueError) as exc:
                 self._close(str(exc) or "Motor session stopped")
                 raise
@@ -707,6 +720,15 @@ class Motor:
                 data.get("gravity") is None,
                 "No gravity sequence during a playground run",
             )
+        self.calibration = None
+        if "calibration" in data:
+            require(
+                data.get("gravity") is None
+                and self.experiment is None
+                and "balance" not in data,
+                "Calibration cannot restart or run an experiment.",
+            )
+            self.calibration = Calibration(self.schema, data, s)
         if continuing:
             require(
                 self.sweep

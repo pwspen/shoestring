@@ -36,6 +36,78 @@ const modes = renderForm(schema);
 const formKeys = formFields(schema);
 const { supervision, telemetry, display } = schema;
 const sweep = schema.gravity.sweep;
+const guide = schema.gravity.calibration;
+const leg = el("leg");
+let encoderFrame, measuredDown;
+for (let n = 1; n <= guide.levels; n++) {
+	for (const sign of [1, -1]) {
+		const rpm = n * sign * sweep.min_speed;
+		leg.add(
+			new Option(
+				`${leg.options.length} · Full turn at ${rpm} rpm`,
+				String(n * sign),
+			),
+		);
+	}
+}
+function readDown() {
+	try {
+		measuredDown = JSON.parse(localStorage.getItem("shaft-down"));
+	} catch {
+		measuredDown = null;
+	}
+}
+readDown();
+window.addEventListener("storage", readDown);
+function calibrationPlan() {
+	const rpm = Number(leg.value) * sweep.min_speed;
+	const duration = rpm
+		? Math.ceil(
+				(Math.abs(rpm) * 1000) / el("ramp").valueAsNumber +
+					sweep.settle_ms +
+					((360 + sweep.overrun_deg) * 1000) / (6 * Math.abs(rpm)),
+			)
+		: guide.arc_ms;
+	return { rpm, duration };
+}
+function calibrationIssue() {
+	if (!leg.value) return "";
+	if (last?.epoch == null)
+		return "Run Check. If the reference is missing, update firmware from Double pendulum.";
+	if (!el("leg-clear").value)
+		return "Confirm clearance for this calibration step.";
+	const { rpm, duration } = calibrationPlan();
+	if (!Number.isFinite(duration) || duration > sweep.timeout_ms)
+		return "Check calibration ramp and timing.";
+	if (Math.abs(rpm) > +el("speed").value)
+		return "Step exceeds the selected speed limit.";
+	if (+el("duration").value && +el("duration").value < duration)
+		return "Drive timer is shorter than this step.";
+	return "";
+}
+function showCalibration() {
+	let label = "";
+	if (
+		measuredDown?.frame === `${encoderFrame}.${last?.epoch}` &&
+		measuredDown.version === schema.rig.version &&
+		Number.isFinite(measuredDown.angle) &&
+		last?.teach != null &&
+		last.gate_off
+	) {
+		const offset = (last.teach * 360) / 131072 - measuredDown.angle;
+		label = `Shaft relative to fitted down · ${(offset - 360 * Math.round(offset / 360)).toFixed(2)}°. Verify both links before manually setting zero.`;
+	}
+	for (const key of ["down-guide", "down-offset"])
+		if (el(key).textContent !== label) el(key).textContent = label;
+	if (!leg.value) return;
+	const { rpm, duration } = calibrationPlan();
+	const text =
+		(rpm
+			? `Velocity ${rpm} rpm · ramp, settle and one turn plus overrun`
+			: "One sine cycle between A and B") +
+		` · ${duration} ms. No upright move.`;
+	if (el("leg-plan").textContent !== text) el("leg-plan").textContent = text;
+}
 const lab = experiment(schema, update);
 let profiles = new Profiles(schema);
 const spec = (key) => schema.fields[key];
@@ -229,6 +301,7 @@ function update() {
 	const held = heldBy !== null;
 	lab.update(held, state, profiles.command());
 	const idle = state === "idle" && !pending && !held;
+	showCalibration();
 	teaching(idle);
 	balancePanel(idle);
 	el("state").textContent = token
@@ -275,7 +348,9 @@ function update() {
 		? paused
 			? "Release to cancel"
 			: "Release to stop"
-		: profiles.spec.hold;
+		: leg.value
+			? "Hold to calibrate"
+			: profiles.spec.hold;
 	el("stop").disabled = !token || state === "fault";
 	const physical = state === "drive" || state === "stopping";
 	el("envelope").hidden = !last;
@@ -522,6 +597,12 @@ function cyclePlan() {
 		period: +el("period").value,
 		second_period: +el("second_period").value,
 	};
+	if (leg.value === "0")
+		Object.assign(plan, {
+			profile: "sine",
+			period: guide.arc_ms,
+			second_period: 0,
+		});
 	return cyclePreview(
 		plan,
 		last,
@@ -562,8 +643,13 @@ function teaching(idle) {
 			: "Marks locked during motion";
 	el("cycle-preview").textContent = preview || "";
 }
+function stepUses(key) {
+	return (
+		!leg.value || !["target_speed", "period", "second_period"].includes(key)
+	);
+}
 function motionIssue() {
-	const interlock = balanceIssue();
+	const interlock = balanceIssue() || calibrationIssue();
 	if (interlock) return interlock;
 	const issue =
 		sweepIssue() ||
@@ -571,7 +657,7 @@ function motionIssue() {
 		(profiles.data.mode === "oscillate" && cyclePlan().issue);
 	if (issue) return issue;
 	const invalid = profiles.spec.active.find(
-		(key) => !input(key).validity.valid,
+		(key) => stepUses(key) && !input(key).validity.valid,
 	);
 	if (invalid)
 		return `Check ${invalid} (${spec(invalid).label}) for ${profiles.spec.label}.`;
@@ -628,7 +714,15 @@ function limits() {
 	}
 	liveLimits();
 }
-function setMode(name) {
+function setMode(name, calibrating = false) {
+	if (!calibrating) leg.value = "";
+	el("leg-info").hidden = !calibrating;
+	el("leg-clear").value = "";
+	el("clear-label").textContent =
+		leg.value === "0"
+			? "Verify both arcs and clearance."
+			: "Verify full rotation, cable routing and coast-down clearance.";
+
 	const entering = !balancing() || el("pendulum").hidden;
 	if (name !== profiles.data.mode) delete marks.zero;
 	lab.mode(name);
@@ -674,9 +768,33 @@ function setMode(name) {
 	el("speed-note").textContent = groups.includes("ladrc")
 		? "Limits accelerating current. Overshoot is possible."
 		: "Trips on overspeed.";
+	if (calibrating) {
+		el("lab-mode").hidden = true;
+		el("target").closest(".control").hidden = true;
+	}
+	el("period-note").hidden =
+		el("fields-teach").hidden =
+		el("profile").hidden =
+		el("profile").labels[0].hidden =
+			calibrating;
 	limits();
 	update();
 }
+leg.oninput = (event) => {
+	event.stopPropagation();
+	setMode(
+		leg.value
+			? leg.value === "0"
+				? "oscillate"
+				: "velocity"
+			: profiles.data.mode,
+		!!leg.value,
+	);
+};
+el("leg-clear").oninput = (event) => {
+	event.stopPropagation();
+	update();
+};
 for (const b of modes)
 	b.onclick = () => {
 		setMode(b.dataset.mode);
@@ -704,15 +822,18 @@ function readForm() {
 	if (
 		!el("idle_current").validity.valid ||
 		sweepIssue() ||
-		!profiles.keys.every(
-			(key) =>
-				input(key).validity.valid ||
-				(key in profiles.data.shared &&
-					input(key).valueAsNumber === profiles.get(key)),
-		)
+		!profiles.keys
+			.filter(stepUses)
+			.every(
+				(key) =>
+					input(key).validity.valid ||
+					(key in profiles.data.shared &&
+						input(key).valueAsNumber === profiles.get(key)),
+			)
 	)
 		return null;
-	for (const key of profiles.keys) profiles.set(key, input(key).value);
+	for (const key of profiles.keys.filter(stepUses))
+		profiles.set(key, input(key).value);
 	profiles.data.shared.idle_current =
 		el("idle_current").value === "" ? null : el("idle_current").valueAsNumber;
 	return profiles.data;
@@ -778,6 +899,8 @@ function closeLink(note) {
 	if (token) post("disconnect").catch(() => {});
 	connection?.abort();
 	connection = null;
+	encoderFrame = undefined;
+	el("leg-clear").value = "";
 	token = "";
 	pending = "";
 	last = null;
@@ -982,6 +1105,7 @@ el("connect").onclick = async () => {
 				if (data.token) {
 					holdWarning = "";
 					token = data.token;
+					encoderFrame = data.frame;
 					calibration.board(data.board);
 					runCommand = null;
 					historyRows = [];
@@ -1054,6 +1178,11 @@ function run(source) {
 	}
 	heldBy = source;
 	const settings = lab.settings(profiles.command());
+	if (leg.value) {
+		const { rpm, duration } = calibrationPlan();
+		settings.duration = duration;
+		settings.goal = Math.round(rpm * spec("target_speed").scale);
+	}
 	lab.reset();
 	runCommand = settings;
 	upright = null;
@@ -1061,22 +1190,31 @@ function run(source) {
 	snaps = null;
 	begin(
 		"start",
-		profiles.sweeping
+		leg.value
 			? {
 					settings,
-					gravity: "sweep",
-					snap_speed: profiles.local.snap_speed,
-					snap_period: profiles.local.snap_period,
+					calibration: Number(leg.value),
+					clearance: el("leg-clear").value === "yes",
+					...(leg.value === "0" ? { oscillation: cyclePlan().plan } : {}),
 				}
-			: balancing()
-				? { settings, balance: { zero: marks.zero, run: marks.run } }
-				: profiles.data.mode === "oscillate"
-					? { settings, oscillation: cyclePlan().plan }
-					: { settings, experiment: lab.selected() },
+			: profiles.sweeping
+				? {
+						settings,
+						gravity: "sweep",
+						snap_speed: profiles.local.snap_speed,
+						snap_period: profiles.local.snap_period,
+					}
+				: balancing()
+					? { settings, balance: { zero: marks.zero, run: marks.run } }
+					: profiles.data.mode === "oscillate"
+						? { settings, oscillation: cyclePlan().plan }
+						: { settings, experiment: lab.selected() },
 	);
+	el("leg-clear").value = "";
 }
 function stop() {
 	if (!token) return;
+	el("leg-clear").value = "";
 	clearTimeout(ackTimer);
 	heldBy = null;
 	pending = "";

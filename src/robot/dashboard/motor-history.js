@@ -179,19 +179,22 @@ function review() {
 		el("fit-guide").parentElement.hidden = run.settings.mode === 7;
 		const probe = run.settings.mode === 4;
 		const single = probe || learn;
+		const linkToFit = el("workspace");
+		linkToFit.hidden = ![1, 2, 6].includes(run.settings.mode);
+
 		el("fit-output").replaceChildren();
 		el("fit-guide").textContent = probe
 			? "Uses the measured q response as a torque proxy. Trial PI gains require a new test. No automatic changes."
 			: "Select unloaded runs with the same installation, varied speeds, acceleration and braking in both directions. Estimates assume constant inertia and load. Kt excludes gearbox losses.";
 		if (learn)
 			el("fit-guide").textContent =
-				"Two-link fit from measured current and encoder movement. ± shows sensitivity to omitting a 250 ms block. Iq error compares nominal → fitted. The end of the sweep checks prediction. No settings change.";
+				"Open the fit workspace to compare gravity, drag and hinge models using this recording. Your saved rig supplies the starting values.";
 		el("include").hidden = el("clear").hidden = single;
 		el("fit").textContent = learn
-			? "Fit links"
+			? "Fit links ↗"
 			: probe
 				? "Fit current loop"
-				: "Fit motion";
+				: "Quick motor estimates";
 		const link = el("raw");
 		if (link.href) URL.revokeObjectURL(link.href);
 		link.hidden = !probe || !run.trace;
@@ -214,6 +217,10 @@ function review() {
 			link.download = `current-${run.id}.csv`;
 		}
 		function refresh() {
+			const query = new URLSearchParams();
+			for (const id of single || !selected.size ? [run.id] : selected)
+				query.append("id", id);
+			linkToFit.href = `/motor/fitting?${query}`;
 			el("fit-output").replaceChildren();
 			el("include").textContent = selected.has(run.id)
 				? "Remove run"
@@ -274,10 +281,11 @@ function review() {
 				if (e.name !== "AbortError") el("fit-status").textContent = e.message;
 			}
 		}
-		el("fit").onclick = () => analyze();
+		el("fit").onclick = () =>
+			learn ? location.assign(linkToFit.href) : analyze();
 		el("fit-gravity").hidden = run.settings.mode !== 1;
 		el("fit-gravity").onclick = () => analyze(true);
-		if (single) analyze();
+		if (probe) analyze();
 	}
 	function show(run) {
 		poseSettings = run.settings;

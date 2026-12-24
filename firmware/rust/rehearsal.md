@@ -309,7 +309,15 @@ tick, warnings, d/q mV, q/d warning thresholds, disturbance mrad/s², q
 headroom mV, exposure per mille, constraint flags, ramp milli-rpm, fully
 disabled flag and fault number (zero or one-based Fault enum). Full
 shutdown requires both gate and bridge pins low and timer outputs disabled.
-The shared fixture is `tests/rust1.txt`.
+The base fixture is `tests/rust1.txt`. Checked idle and ordinary checked
+drive reports append `REF epoch origin` after any link fields. The signed
+origin is the current teaching count at idle and the count after offset
+calibration at drive start. Real encoder movement is accumulated through
+drive and stopping independently of run-relative position. Synthetic
+rehearsal motion contributes nothing. An implausible idle delta changes
+the epoch. The host also scopes epochs to a single USB connection. Only
+the fitting workspace uses this cross-run reference. Teaching still
+requires a fresh mark within one checked idle interval.
 
 ### Stream and probe
 

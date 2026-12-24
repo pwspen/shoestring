@@ -25,6 +25,65 @@ the gate low. **Hold to run** raises the gate, calibrates and starts
 driving automatically if the checks pass. Review saved settings first.
 Release stops the drive. A fault requires inspection and a hardware reset.
 
+## Gravity calibration and fit workspace
+
+Open **Gravity calibration** above the rig controls after commissioning.
+The new firmware reports a continuous shaft reference. Older firmware
+needs an [unloaded update](../xdrive.md) for this workflow. A printed fit
+kit has no dynamic rating. Confirm support capacity, guards, wiring, swept
+volume and an independent cutoff before powering any load.
+
+1. Choose **Slow arc out and back**. Run Check, then teach A and B with the
+   gates off under Motion. Review speed, travel, gains and current limits.
+   Use as wide a safe arc as possible. A 120° span over a 30 s sine cycle
+   peaks around 2.1 rpm. The guide never raises the configured limits.
+   Start from a mark with the upper link still and hanging. Confirm
+   clearance and hold through one cycle. Release to stop sooner.
+2. Inspect the recording in **Fit motion**. For a fixture rated for free
+   rotation only, collect the signed speed pairs in order. Defaults are
+   ±2, ±4 and ±6 rpm. Each needs a separate clearance confirmation and
+   hold. The timer allows ramp, settling, a turn and a little overrun.
+   Actual travel depends on tracking and coast-down. Velocity mode has
+   no position stop. Guard the whole circle including cables and both
+   links. This sequence never commands an upright move or repeating snaps.
+3. Keep the USB session and installation unchanged. Open **Fit workspace**
+   from Calibration or Recent runs. Choose Train for the slow arc and
+   Validate for a different speed. Without a validation run the last
+   quarter of each run is reserved, with a gap for filtering. Different
+   encoder frames cannot be combined. Reconnects and lost tracking start
+   new frames. A legacy run can be fitted alone relative to its own start.
+4. Compare rigid, linearized and nonlinear link models on the same data.
+   The saved rig initializes the parameters. Fixed holds one value, Fit
+   searches within bounds and Sweep enumerates an inclusive grid. A zero
+   start for free down uses a sine and cosine estimate when possible.
+   Up to 32 model and grid combinations are scored on training current.
+   Inspect prediction RMS, residuals by angle and speed, and per-run R².
+   Parameter errors are local linear estimates. Filtering, correlated
+   samples and missing physics can make those estimates optimistic.
+
+Angles are signed about the shaft. For a rigid load the gravity term is
+`G sin(angle − down)`. Down locates the rotating center of mass, which can
+differ from the link axis. A periodic cable load can mimic gravity.
+The two-link models infer the unmeasured upper link from rest at down.
+The nonlinear model integrates its passive equation using measured lower
+motion. The linear model cannot separate a constant bias from a shift
+in down. Short arcs, one direction, weak gravity, poor conditioning,
+active bounds and poor validation can also prevent a reliable result.
+
+**Fix down for next fit** keeps the angle in the workspace. A resolved
+nonlinear fit can show the shaft offset on the motor page in the same
+browser, rig and encoder session while checked and gates off. Verify
+alignment independently and mark zero manually. No fit can authorize
+motion. The existing quick hanging replay assumes the recording started
+at down. Use the workspace to test that assumption.
+
+Only drag, drag transition speed and torque per amp map directly to
+supported rig inputs. Select estimates to adopt, disconnect the dashboard
+USB session and confirm the save. This clears measured flags on those
+terms and runs the normal offline preparation. Deployment remains a
+separate step. Effective inertias and gravity moments do not uniquely
+identify tube dimensions or masses. Runs are never rewritten by a fit.
+
 ## Double pendulum
 
 **Use Rehearse only until the mechanical setup and controller are

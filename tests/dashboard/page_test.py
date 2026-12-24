@@ -17,6 +17,7 @@ from robot.dashboard.live import Live
 from robot.dashboard.motor_fields import LAYOUT
 from robot.dashboard.page import Page
 from robot.depth import a010
+from tests.dashboard.fitting_test import arc
 from tests.dashboard.gravity_test import turns
 from tests.dashboard.motor_fit_test import motion, probe
 from tests.dashboard.motor_test import CONFIG, OFFSETS, REPORT
@@ -258,6 +259,34 @@ class PageTest(unittest.TestCase):
             self.assertIn("Reconcile", evidence["next"])
             self.assertIn(b"workspace", self.get("motor-pendulum.js"))
             usb.assert_not_called()
+
+    def test_fit_workspace_is_read_only_and_uses_current_rig(self):
+        config = json.loads(self.get("motor/fitting/config"))
+        self.assertIn(b"/motor-fitting.js", self.get("motor/fitting"))
+        self.assertIn(b"/motor/fitting", self.get("motor/history"))
+        self.assertIn(b"/motor/fitting", self.get("motor"))
+        body = {
+            "train": ["slow"],
+            "test": [],
+            "models": ["rigid"],
+            "version": config["rig"]["version"],
+        }
+        request = urllib.request.Request(
+            self.url + "motor/fitting",
+            json.dumps(body).encode(),
+            headers={"Content-Type": "application/json", "Origin": self.url[:-1]},
+        )
+        with (
+            patch.object(self.page.runs, "read", return_value={"runs": [arc("slow")]}),
+            patch.object(self.page.controller, "request") as deployment,
+            patch.object(self.page.motor, "request") as usb,
+            urllib.request.urlopen(request, timeout=5) as response,
+        ):
+            results = json.load(response)["results"]
+            self.assertAlmostEqual(results[0]["values"]["down_deg"], 37, delta=1)
+            deployment.assert_not_called()
+            usb.assert_not_called()
+        self.assertEqual(self.post("motor/fitting", json.dumps(body).encode())[0], 403)
 
     def test_motor_fit_reads_saved_runs_without_usb(self):
         runs = {

@@ -438,7 +438,10 @@ fn strict_protocol_and_report() {
     };
     let mut line = String::new();
     frame.write(&mut line, None).unwrap();
-    assert_eq!(line, include_str!("rust1.txt"));
+    assert_eq!(
+        line,
+        format!("{} REF 0 0\n", include_str!("rust1.txt").trim_end())
+    );
 }
 
 #[test]
@@ -1148,10 +1151,12 @@ fn teach_wrap_loss_and_start_interlock() {
         tick(&mut b, sample, None, 0.).unwrap();
     }
     assert_eq!(b.report.teach, 160000);
+    assert_eq!(b.report.epoch, 0);
     assert!(b.report.ready);
     sample.rotor += 50;
     tick(&mut b, sample, None, 0.).unwrap();
     assert!(!b.report.checked);
+    assert_eq!(b.report.epoch, 1);
     let mut b = checked();
     let cmd = parse(format!("{}37", OSCILLATE.trim_end_matches('0')).as_bytes());
     assert_eq!(tick(&mut b, SAMPLE, Some(cmd), 0.), Err(Fault::Travel));
@@ -1439,4 +1444,22 @@ fn hanging_long_sweep_records_only_complete_intervals() {
         }
     }
     assert_eq!((windows, recorded), (30000, 3000));
+}
+
+#[test]
+fn drive_reports_coast_origin_and_keeps_tracking_after_start() {
+    let mut b = start(RUN);
+    coast(&mut b, 1).unwrap();
+    let rotor = b.report.rotor - 1;
+    tick(&mut b, Sample { rotor, ..SAMPLE }, None, 0.).unwrap();
+    assert_eq!(b.report.drive_origin, 2448);
+    assert_eq!(b.report.teach, 2449);
+    let mut line = String::new();
+    Snapshot {
+        sample: b.report,
+        ..Snapshot::default()
+    }
+    .write(&mut line, None)
+    .unwrap();
+    assert!(line.ends_with(" REF 0 2448\n"));
 }

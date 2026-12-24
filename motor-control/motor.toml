@@ -49,8 +49,13 @@ speed = 3             # rpm
 q_voltage = 1         # V
 d_voltage = 1         # V
 
-# Count complete, steady output rotations, after the ramp and settling.
-# Allow extra travel for acceleration and a small overrun to close the last bin.
+# Finite gravity calibration. Each leg needs its own supervised hold.
+[gravity.calibration]
+arc_ms = 30000
+levels = 3  # pairs at ±1, ±2, ±3 times the minimum sweep speed
+
+# Count complete steady rotations after ramp and settling.
+# Allow extra travel for acceleration and overrun to close the last bin.
 [gravity.sweep]
 turns = 3
 extra_turns = 2
@@ -101,7 +106,7 @@ min_kt_nm_a = 0.1
 max_kt_nm_a = 3             # Kt range the shadow candidates need, since they move the motor
 
 # Passive rod model. Uses the mechanical window and sample filters above.
-# Only the current RUN shares an angular zero. No estimate controls motion.
+# This live estimate stays relative to its own RUN. No estimate controls motion.
 [identification.rod]
 memory_s = 30
 refresh_ms = 500

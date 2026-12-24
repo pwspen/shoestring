@@ -295,3 +295,61 @@ class Sweep:
         if self.ready(s):
             response["move"] = self.move(s)
         return response
+
+
+class Calibration:
+    """One finite, explicitly held leg. No transition to snaps or another RUN."""
+
+    def __init__(self, schema, data, sample):
+        self.policy = schema["gravity"]["sweep"]
+        guide = schema["gravity"]["calibration"]
+        values = data.get("settings")
+        self.leg = data["calibration"]
+        require(
+            sample.epoch is not None and data.get("clearance") is True,
+            "Confirm clearance on firmware with continuous shaft tracking.",
+        )
+        require(
+            isinstance(values, dict)
+            and type(self.leg) is int
+            and abs(self.leg) <= guide["levels"],
+            "Check calibration selection.",
+        )
+        self.last = 0
+        self.distance = 0
+        if self.leg == 0:
+            arc = data.get("oscillation")
+            require(
+                isinstance(arc, dict)
+                and arc.get("profile") == "sine"
+                and arc.get("period") == values.get("duration") == guide["arc_ms"]
+                and arc.get("second_period") == 0,
+                "Use one slow round trip.",
+            )
+            return
+        rpm = self.leg * self.policy["min_speed"]
+        ramp = values.get("ramp")
+        require(
+            "oscillation" not in data
+            and values.get("mode") == schema["modes"]["velocity"]["wire"]
+            and values.get("goal") == round(rpm * 1000)
+            and type(ramp) is int
+            and ramp > 0,
+            "Check signed calibration speed.",
+        )
+        duration = math.ceil(
+            abs(rpm) * 1000000 / ramp
+            + self.policy["settle_ms"]
+            + (360 + self.policy["overrun_deg"]) * 1000 / (6 * abs(rpm))
+        )
+        require(
+            values.get("duration") == duration <= self.policy["timeout_ms"],
+            "Check the finite calibration timer.",
+        )
+
+    def stop(self, sample):
+        if not self.leg or sample.state != "drive":
+            return False
+        self.distance += abs(wrap(sample.position - self.last))
+        self.last = sample.position
+        return self.distance >= (1 + self.policy["extra_turns"]) * TURN

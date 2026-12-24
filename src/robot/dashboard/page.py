@@ -35,6 +35,7 @@ from robot.dashboard import (
     DASHBOARD_PATH,
     bom,
     controller,
+    fitting,
     force,
     learning_settings,
     motor,
@@ -123,6 +124,12 @@ TOOLS = {
         "angle",
         lambda: motor_page("motor.html"),
     ),
+    "/motor/fitting": Tool(
+        "Fit motion",
+        "Locate down and compare load models on recorded runs.",
+        "angle",
+        lambda: (HERE / "motor-fitting.html").read_bytes(),
+    ),
     "/motor/force": Tool(
         "Force bench",
         "Jog the STS3215, calibrate the load cell and plot position and force.",
@@ -178,6 +185,7 @@ class Page:
         self.force = force.Bench()
         self.motor = motor.Motor(self.runs)
         self.controller = controller.Controller(self.motor)
+        self.fit_lock = threading.Lock()
         self.depth = depth or a010.Feed()
         self.viewer = viewer()
         self.compressed = {
@@ -244,6 +252,7 @@ class Page:
                     "/motor-form.js",
                     "/motor-chart.js",
                     "/motor-history.js",
+                    "/motor-fitting.js",
                 ):
                     self._send((HERE / url.path[1:]).read_bytes(), TYPES[".js"])
                 elif url.path == "/motor/pendulum/pendulum.zip":
@@ -286,6 +295,11 @@ class Page:
                     self._send(
                         motor_page("motor-history.html"), "text/html; charset=utf-8"
                     )
+                elif url.path == "/motor/fitting/config":
+                    try:
+                        self._json(fitting.options(motor_schema.load()))
+                    except (OSError, ValueError) as exc:
+                        self._json({"error": str(exc)}, 400)
                 elif url.path == "/motor/controller":
                     self._json(page.controller.state)
                 elif url.path == "/motor/evidence":
@@ -364,6 +378,7 @@ class Page:
 
             def do_POST(self) -> None:
                 if self.path in (
+                    "/motor/fitting",
                     "/motor/learning",
                     "/motor/rig",
                     "/motor/controller",
@@ -420,9 +435,29 @@ class Page:
                     limit = (
                         4096 if self.path in ("/motor/settings", "/motor/rig") else 1024
                     )
+                    if self.path == "/motor/fitting":
+                        limit = 16384
                     if not 0 < size <= limit:
                         raise ValueError("Invalid request size")
                     data = json.loads(self.rfile.read(size))
+                    if self.path == "/motor/fitting":
+                        if not page.fit_lock.acquire(blocking=False):
+                            raise ValueError("A fit is already running.")
+                        try:
+                            result = fitting.analyze(
+                                page.runs, motor_schema.load(), data
+                            )
+                            self._send(
+                                json.dumps(result, allow_nan=False).encode(),
+                                "application/json",
+                            )
+                        except (ArithmeticError, sqlite3.Error) as exc:
+                            raise ValueError(
+                                "Check recordings and parameter bounds."
+                            ) from exc
+                        finally:
+                            page.fit_lock.release()
+                        return
                     if self.path in ("/motor/rig", "/motor/controller"):
                         self._json(
                             page.controller.request(
@@ -589,6 +624,7 @@ class Page:
                 if urlsplit(self.path).path in (
                     "/motor",
                     "/motor/history",
+                    "/motor/fitting",
                     "/motor/force",
                     "/motor/observer",
                 ):

@@ -91,6 +91,8 @@ class Sample:
     gate_off: bool
     lab: dict | None = None
     teach: int | None = None
+    epoch: int | None = None
+    origin: int | None = None
     balance_design: int | None = None
     learning: bool = False
     tunable: bool = False
@@ -99,7 +101,18 @@ class Sample:
     @classmethod
     def parse(cls, line):
         fields = line.split()
-        lab = teach = design = upper = None
+        lab = teach = design = upper = epoch = origin = None
+        if fields[-3:-2] == [b"REF"]:
+            epoch, origin = map(int, fields[-2:])
+            fields = fields[:-3]
+            require(
+                len(fields) >= BASE
+                and fields[2] in (b"0", b"3")
+                and fields[4] == b"1"
+                and 0 <= epoch < 2**32
+                and -(2**31) <= origin < 2**31,
+                "Invalid encoder reference",
+            )
         tunable = False
         learning = False
         if len(fields) in (BASE + 3, TEACH + 3) and fields[-3] in (
@@ -188,6 +201,8 @@ class Sample:
             gate_off=bool(off),
             lab=lab,
             teach=teach,
+            epoch=epoch,
+            origin=origin,
             balance_design=design,
             learning=learning,
             tunable=tunable,

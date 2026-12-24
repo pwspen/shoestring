@@ -41,7 +41,7 @@ def validate(source):
             "",
             "default_mode defaults probe gravity motion telemetry history supervision display identification observers observer_search learning playground",
         ),
-        ("gravity", "sweep fit"),
+        ("gravity", "sweep fit calibration"),
         ("motion", "snaps"),
         ("identification", "electrical mechanical rod shadow"),
     ):
@@ -106,6 +106,13 @@ def validate_motion(source):
         "gravity.sweep",
         "turns extra_turns timeout_ms ramp_tolerance_mrpm settle_ms restart_timeout_ms",
         "overrun_deg min_speed",
+    )
+    guide = section(source, "gravity.calibration", "arc_ms levels")
+    require(
+        guide["arc_ms"] <= sweep["timeout_ms"]
+        and guide["levels"] * sweep["min_speed"] * 1000
+        <= firmware_limits.load()["motion"]["speed_trip_mrpm"],
+        "Check gravity calibration duration and speed levels.",
     )
     fit = section(
         source,

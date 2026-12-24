@@ -1008,6 +1008,9 @@ class Split:
 
 @dataclass(frozen=True)
 class CameraSocket:
+    flat: float
+    barrel: float
+    ear: float
     vent: float
     coupons: tuple[float, ...]
     seat: float
@@ -1020,9 +1023,9 @@ class CameraSocket:
     allowance: float
     nut_play: float
     hand_start: Vec
-    hand_length: float
+    hand_end: Vec
     depth_start: Vec
-    depth_length: float
+    depth_end: Vec
 
 
 @dataclass(frozen=True)
@@ -1031,7 +1034,6 @@ class Vision:
     yaw: float
     bows: tuple[Vec, Vec, Vec]
     focus: tuple[float, ...]
-    slide: tuple[float, float]
     working: float
     patch: float
     approach: float

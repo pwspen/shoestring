@@ -91,16 +91,3 @@ class Harness:
                     (f"{name} tie{j}", bar(knot - X * v.web, knot + X * v.web, v.rib))
                 )
         return runs
-
-    def support(self):
-        """Tie comb outside the moving wrist fairleads."""
-        a, b, _ = self.ties
-        root = np.mean(self.study.heads, axis=0) + 2 * self.study.v.rib * Z
-        width = self.study.v.rib
-        v_offset = a[2] * Z
-        return [
-            ("tie rail", bar(a, b, width)),
-            ("tie stay", bar(root, a, width)),
-            ("USB stay", bar(root, self.ties[2] + v_offset, width)),
-            ("USB drop", bar(self.ties[2] + v_offset, self.ties[2], width)),
-        ]

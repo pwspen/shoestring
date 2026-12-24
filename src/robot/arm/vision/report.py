@@ -19,7 +19,8 @@ def optics(study):
     yield f"""
 Each lens points at the closed pinch, hand XYZ {mm(study.pinch)}. Both axes
 turn {v.yaw:g}° together about Z through the pinch. Positions use barrel fronts.
-The mechanical slide covers {mm(v.slide)}. Longer settings are optical comparisons only.
+The two fixed printed ends are sized for the selected focus. Other settings
+are optical comparisons and require new prints and new mechanical checks.
 
 Cells count clear rays out of 81 shared by both views on a {v.patch * 1000:g} mm square.
 Opening is fraction of root travel from pinch. Approach moves the square

@@ -22,7 +22,7 @@ def additions(f, loom):
     ]
     return (
         check.transform(hand, f["hand"]),
-        check.transform(cams[2].shapes() + loom.support(), f["forearm"]),
+        check.transform(cams[2].shapes(), f["forearm"]),
         loom.geometry(f),
     )
 

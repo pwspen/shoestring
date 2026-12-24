@@ -29,7 +29,7 @@ def along_x(diameter, length, start):
 @cache
 def clamp(s):
     """Tube bottoms at X=0. Outer cheek on +Y captures a standard hex nut."""
-    bolt = catalog.load().bolts["m3"]
+    bolt = catalog.load().bolts["m2"]
     tube = catalog.load().cameras
     bore = tube.tube_od + s.allowance
     head, height = bolt.head
@@ -51,7 +51,12 @@ def clamp(s):
         raise SpecError("camera socket: check bolt length, nut clearance and wall")
     depth = s.seat + s.stop
     middle = (s.seat - s.stop) / 2
-    body = block([depth, w, s.top + s.base], [middle, 0, (s.top - s.base) / 2])
+    if not bore < s.barrel <= 2 * s.base or s.ear <= 2 * radius:
+        raise SpecError("camera socket wall or ear too small")
+    # Wrap the bore in a continuous shell, with a wide flat and local pinch ears.
+    land = block([depth, s.flat, s.base / 2], [middle, 0, -s.base * 0.75])
+    body = M.batch_hull([along_x(s.barrel, depth, -s.stop), land])
+    body += block([s.ear, w, s.top - bore / 2], [s.seat / 2, 0, (s.top + bore / 2) / 2])
     body -= along_x(bore, depth, 0)
     # Full length slit opens into the bore and the smaller vent through the end stop.
     body -= along_x(s.vent, depth * 2, -depth)
@@ -83,7 +88,11 @@ class Pair:
     head_side: int
 
     @classmethod
-    def between(cls, s, start, direction, up, length, head_side=-1):
+    def between(cls, s, start, end, up, head_side=-1):
+        direction = np.subtract(end, start)
+        length = round(
+            np.linalg.norm(direction), 3
+        )  # choose stock cuts to the nearest mm
         if length <= 2 * s.seat:
             raise SpecError("camera tube must span two socket depths")
         x = unit(np.asarray(direction))
@@ -105,6 +114,12 @@ class Pair:
     def bench(self, m):
         r = self.rotation.T
         return m.transform(np.column_stack((r, -r @ self.start + self.socket.base * Z)))
+
+    def shoulder(self, tip):
+        s = self.socket
+        x = self.length if tip else -s.stop
+        # A full annular landing behind each stop, integral with its flange.
+        return self.world(along_x(s.barrel, s.stop, x))
 
     def parts(self, root, tip):
         """The print at each end includes its arm or camera attachment."""
@@ -130,6 +145,15 @@ class Pair:
                     m = m.mirror(X).translate(self.length * X)
                 m = self.world(m)
                 if name == "socket":
-                    m += attachment
+                    # The gussets meet the socket at its stop. Keep both the seating
+                    # bore and flexure split free of material from the union.
+                    s = self.socket
+                    cutter = along_x(tube.tube_od + s.allowance, s.seat, 0)
+                    cutter += block(
+                        [s.seat + 2 * s.stop, s.slit, s.top * 2], [s.seat / 2, 0, s.top]
+                    )
+                    if side == "tip":
+                        cutter = cutter.mirror(X).translate(self.length * X)
+                    m += attachment - self.world(cutter)
                 parts[f"{side} {name}"] = (m, color if name == "socket" else "ccd6de")
         return parts

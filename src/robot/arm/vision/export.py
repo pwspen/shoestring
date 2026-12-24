@@ -5,7 +5,7 @@ import trimesh
 
 from robot.arm.split.export import surface
 from robot.arm.vision.model import Pose, guided, point
-from robot.arm.vision.mounts import FRAME, GLASS, METAL, SLED, X, bar
+from robot.arm.vision.mounts import GLASS, METAL, X, bar
 from robot.arm.vision.sweep import additions
 
 
@@ -36,25 +36,26 @@ def scene(study, loom, pose, detail=False):
         add(k, m, cam.parts[part][1])
     depth = loom.cams[2]
     for k, m in boom:
-        add("A010 " + k, m, depth.parts[k][1] if k in depth.parts else FRAME)
+        add("A010 " + k, m, depth.parts[k][1])
     colors = {"upper": "d75a74", "lower": "58cfb9", "depth": "589aff"}
-    for k, m in usb:
-        if detail and not k.endswith(("wrist", "tie0")):
-            continue
+    # Keep the mounted inspection free of speculative USB routes and sightlines.
+    for k, m in [] if detail else usb:
         add(k, m, METAL if "tie" in k else colors[k.split()[0]])
-    if detail:
-        for i, cam in enumerate(loom.cams):
-            start = point(f["hand" if i < 2 else "forearm"], cam.eye)
-            end = point(
-                f["hand"], study.pinch + (study.v.approach if i == 2 else 0) * X
-            )
-            add(
-                f"optical axis {i}",
-                bar(start, end, study.v.pad),
-                GLASS if i < 2 else SLED,
-            )
-    result.apply_transform(trimesh.transformations.rotation_matrix(-np.pi / 2, X))
     return result
+
+
+def add_axes(result, study, loom, pose):
+    f = study.frames(pose)
+    for i, cam in enumerate(loom.cams):
+        start = point(f["hand" if i < 2 else "forearm"], cam.eye)
+        end = point(f["hand"], study.pinch + (study.v.approach if i == 2 else 0) * X)
+        axis = surface(bar(start, end, study.v.pad), GLASS if i < 2 else "ef893c")
+        result.add_geometry(axis, node_name=f"optical axis {i}")
+
+
+def save(result, path):
+    result.apply_transform(trimesh.transformations.rotation_matrix(-np.pi / 2, X))
+    result.export(path)
 
 
 def write(study, loom, folder):
@@ -64,4 +65,9 @@ def write(study, loom, folder):
         ("detail", Pose(opening=0.5)),
         ("folded", guided(study.arm, s.lift, s.command[1])),
     ]:
-        scene(study, loom, pose, name == "detail").export(folder / f"{name}.glb")
+        model = scene(study, loom, pose, name == "detail")
+        if name == "detail":
+            axes = model.copy()
+            add_axes(axes, study, loom, pose)
+            save(axes, folder / "optics.glb")
+        save(model, folder / f"{name}.glb")

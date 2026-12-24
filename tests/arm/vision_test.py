@@ -22,7 +22,7 @@ class VisionTest(unittest.TestCase):
         v = cls.study.v
         cls.poses, cls.loom = installed(cls.study, v.working, v.stations[v.station])
 
-    def test_slide_preserves_target_and_angle(self):
+    def test_focus_options_preserve_target_and_angle(self):
         s = self.study
         for d in s.v.focus:
             a, b = s.pair(d)
@@ -31,15 +31,25 @@ class VisionTest(unittest.TestCase):
             for cam in (a, b):
                 np.testing.assert_allclose(cam.eye + cam.axis * d, s.pinch, atol=1e-12)
                 self.assertAlmostEqual(cam.axis @ cam.lead, 0)
-                if s.v.slide[0] <= d <= s.v.slide[1]:
-                    parts = dict(cam.shapes())
-                    self.assertAlmostEqual(
-                        parts["lock"].min_gap(parts["tip socket"], 0.01), 0
-                    )
-                    self.assertLess(
-                        (parts["tray"] ^ parts["tip socket"]).volume(), 1e-12
-                    )
-                    self.assertGreater(parts["board"].volume(), 0)
+
+    def test_direct_mounts(self):
+        mass = 0
+        for cam in self.loom.cams:
+            parts = dict(cam.shapes())
+            sockets = [k for k in parts if k.endswith("socket")]
+            self.assertEqual(sockets, ["root socket", "tip socket"])
+            self.assertFalse({"tray", "rail", "lock", "spine", "mast"} & parts.keys())
+            for key in sockets:
+                mass += parts[key].volume() * self.study.arm.materials["petg"].density
+                for k, shape in parts.items():
+                    if k != key:
+                        self.assertLess((parts[key] ^ shape).volume(), 1e-12, (key, k))
+            contact = "bond" if cam.lead is not None else "ears"
+            self.assertAlmostEqual(
+                parts[contact].min_gap(parts["tip socket"], 0.001), 0
+            )
+        # Keep all six printed ends below 30 g even at solid PETG density.
+        self.assertLess(mass, 0.030)
 
     def test_socket_flats_stops_and_bolt_access(self):
         for cam in self.loom.cams:
@@ -49,12 +59,12 @@ class VisionTest(unittest.TestCase):
             tube = shapes["tube"][0]
             np.testing.assert_allclose(
                 tube.bounding_box(),
-                [0, -0.004, 0.003, pair.length, 0.004, 0.011],
+                [0, -0.004, 0.0026, pair.length, 0.004, 0.0106],
                 atol=1e-8,
             )
             for side, stop, direction in (("root", 0, 1), ("tip", pair.length, -1)):
                 body = shapes[side + " socket"][0]
-                self.assertAlmostEqual(bench.footprint(body) * 1e6, 304, places=4)
+                self.assertAlmostEqual(bench.footprint(body) * 1e6, 171, places=4)
                 # Approach along a line through the end wall of the nominal tube.
                 hits = body.ray_cast(
                     [stop + direction * 0.025, 0.0035, s.base],
@@ -144,14 +154,19 @@ class VisionTest(unittest.TestCase):
                 path = bow(a, b, f["forearm"][1].apply(s.v.bows[i]), budget)
                 self.assertAlmostEqual(length(path), budget)
                 np.testing.assert_allclose(path[[0, -1]], [a, b], atol=1e-12)
-        checks = sweep(s, [folded, Pose(pitch=-60, opening=0.5)], self.loom)
+        checks = sweep(
+            s,
+            [folded, Pose(pitch=-60, opening=0.5), Pose(pitch=80, opening=0.5)],
+            self.loom,
+        )
         for label, rows in checks.items():
             self.assertGreater(min(rows)[0], 0, label)
 
     def test_inspection_mesh(self):
         scene = export.scene(self.study, self.loom, Pose(opening=0.5), detail=True)
         self.assertTrue(
-            {"top board", "bottom barrel", "A010 case", "optical axis 2"}
+            {"top board", "bottom barrel", "A010 case", "A010 tube"}
             <= scene.geometry.keys()
         )
+        self.assertNotIn("optical axis 2", scene.geometry)
         self.assertTrue(scene.export(file_type="glb").startswith(b"glTF"))

@@ -35,7 +35,7 @@ def on_table(cam):
             raise SpecError(f"{key} lifts a camera socket off the table")
         if key.endswith("socket") and (
             len(part.decompose()) != 1
-            or footprint(part) < s.width * (s.seat + s.stop) - 1e-10
+            or footprint(part) < s.flat * (s.seat + s.stop) - 1e-10
         ):
             raise SpecError(f"{key} has a disconnected print or incomplete base")
         shapes[key] = (part, color)
@@ -78,7 +78,7 @@ def report(loom):
 
 Assemble without boards on a flat plate as in alignment.glb. Both ends contact
 Z=0, axes {1000 * s.base:g} above it. Press the tube ends against the shoulders.
-Hold the flats down while taking up both M3 × {1000 * s.width:g} screws evenly.
+Hold the flats down while taking up both M2 × {1000 * s.width:g} screws evenly.
 Leave the split open. Stop at any sign of ovalisation. No torque is qualified.
 
 Nominal tube OD {1000 * od:g}, trial bore {1000 * (od + s.allowance):g}, insertion {1000 * s.seat:g}

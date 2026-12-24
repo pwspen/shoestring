@@ -11,8 +11,6 @@ from robot.arm.routing import unit
 from robot.arm.vision.sockets import Pair
 
 X, Y, Z = np.eye(3)
-FRAME = "218b9c"
-SLED = "ef893c"
 DARK = "243549"
 GLASS = "45d7ff"
 METAL = "ccd6de"
@@ -45,7 +43,7 @@ class Mount:
 
 
 def uvc(arm, pinch, sign, distance):
-    """Slide along a fixed 45° axis. Barrel front is the provisional optical centre."""
+    """Size a direct tube and one-piece camera shoe for each optical trial."""
     v = arm.vision
     c = catalog.load().cameras
     w, h, t = c.pcb
@@ -57,8 +55,6 @@ def uvc(arm, pinch, sign, distance):
     eye = pinch - distance * n
     # Viewed from the lens, the plug exits towards hand -Y before yaw.
     rot = np.column_stack((np.cross(n, Y), -Y, n))
-    pcb = eye - height * n
-    mat = np.column_stack((rot, pcb))
     center = np.array([u, h / 2 - top, -t / 2])
     board = box(center, c.pcb)
     for x, y in c.holes:
@@ -66,93 +62,65 @@ def uvc(arm, pinch, sign, distance):
     _, cy, cz = c.connector
     plug = np.array([u, h - top - cy / 2, cz / 2])
     back = -t - v.pad
-    # A tab overlaps the slotted cheek at the short end of the backing plate.
+    # A window through the PCB saddle leaves a perimeter for the bonding pad.
     web, r = v.web, v.rib
-    tab = -top - web
     sled = box([u, h / 2 - top + r / 2, back - web / 2], [w, h + r, web])
-    sled += box([0, tab, back - web / 2], [w, 2 * web, r])
+    opening = box([u, h / 2 - top, back], [w - 2 * web, h - 2 * r, 4 * web])
+    sled -= opening
+    # Deep edge ribs carry cable loads around the open back into the socket.
+    for side in (-1, 1):
+        offset = u + side * (w - web) / 2
+        sled += box([offset, h / 2 - top, back - 1.5 * web], [web, h, web])
     sled += box([u, h - top + r / 2, back / 2], [r, r, -back])
     wire = np.array([u, h - top + r / 2, cz / 2])
-    # Relief sleeve envelope, hole follows the wire.
-    relief = (
-        (disk([0, 0, 0], r, r) - disk([0, 0, 0], v.lead_od, 2 * r))
-        .rotate([90, 0, 0])
-        .translate(wire)
-    )
+    # Open trough and two pass-throughs for lacing. The plug need not pass a closed ring.
+    relief = box(wire, [r, r, cz])
+    relief += sled
+    relief -= box(wire + cz * Z / 2, [v.lead_od + v.pad, 2 * r, 2 * cz + v.pad])
+    for side in (-1, 1):
+        relief -= box(wire + side * (r / 2 + web / 2) * X, [web, r - web, 4 * r])
     parts = {
         "board": (board, "1b2637"),
         "plug": (box(plug, c.connector), "f2ead5"),
         "barrel": (disk(height * Z / 2, diameter, height), DARK),
         "glass": (disk(height * Z, diameter * 0.77, t / 4), GLASS),
-        "bond": (box(center - (t + v.pad) / 2 * Z, [w, h, v.pad]), METAL),
-        "tray": (sled, SLED),
-        "relief": (relief, METAL),
+        "bond": (box(center - (t + v.pad) / 2 * Z, [w, h, v.pad]) - opening, METAL),
     }
+    yaw = Rotation.from_euler("z", v.yaw, degrees=True)
+    eye = pinch + yaw.apply(eye - pinch)
+    pcb = eye - height * yaw.apply(n)
+    rot = yaw.as_matrix() @ rot
+    mat = np.column_stack((rot, pcb))
     parts = {k: (m.transform(mat), color) for k, (m, color) in parts.items()}
-    # Rail in XZ, cut along n. End centres allow the full slide.
-    y = top + 2 * web + web / 2
-
-    def stud(d):
-        return pinch - (d + height - back + web / 2) * n + y * Y
-
-    a, b = map(stud, v.slide)
-    bolt = catalog.load().bolts["m3"]
-
-    def slot(d, thickness):
-        return M.batch_hull(
-            [
-                disk([0, 0, 0], d, thickness).rotate([90, 0, 0]).translate(p)
-                for p in (a, b)
-            ]
-        )
-
-    rail = slot(r * 1.5, web) - slot(bolt.clearance, web * 2)
-    screw = (
-        disk([0, 0, 0], r, web).rotate([90, 0, 0]).translate(stud(distance) + web * Y)
-    )
+    s = v.socket
+    start = np.array(s.hand_start) * [1, 1, sign]
+    end = eye + rot @ np.array(s.hand_end)
+    tube = Pair.between(s, start, end, -Y, head_side=sign)
     half = arm.tripod.pattern / 2
     plate = tool.face(arm.tripod) + arm.fingers.plate
-    at = np.array([plate + web / 2, -half, sign * half])
-    foot = box(at + sign * r * Z + v.pad / 2 * Y, [web, r, 3 * r]) - disk(
-        [0, 0, 0], bolt.clearance, 2 * web
-    ).rotate([0, 90, 0]).translate(at)
-    start = at + sign * r * 2 * Z + v.pad * Y
-    # Stay on the back side of the slot, clear of the moving screw.
-    end = b - n * r * 2
-    yaw = Rotation.from_euler("z", v.yaw, degrees=True)
+    rim = half + (arm.tripod.waist if sign > 0 else arm.tripod.socket_od / 2)
+    head = np.array([plate + web / 2, -half, sign * half])
+    # Seat a return lip on the palm edge to react rotation around the M3.
+    pad = head + [0, r / 2, sign * web]
+    foot = box(pad, [web, r * 2 - v.pad, r * 2])
+    ledge = np.array([plate - web, pad[1], sign * (rim + web * 0.6)])
+    lip = box(ledge, [web * 3, r * 2 - v.pad, web])
+    root = foot + lip + M.batch_hull([lip, tube.shoulder(False)])
+    root -= bolt_path(head, v)
+    saddle = relief.transform(mat)
+    # Spread the load directly into the board's short edge.
+    rib = box([u, r / 2 - top, back - web / 2], [w, r, web]).transform(mat)
+    tip = saddle + M.batch_hull([rib, tube.shoulder(True)])
+    parts.update(tube.parts(root, tip))
+    return Mount(eye, yaw.apply(n), pcb + rot @ wire, parts, tube, yaw.apply(-Y))
 
-    def turn(p):
-        return pinch + yaw.apply(p - pinch)
 
-    transform = np.column_stack((yaw.as_matrix(), turn(np.zeros(3))))
-    pin = (
-        disk([0, 0, 0], bolt.diameter, web * 2)
-        .rotate([90, 0, 0])
-        .translate(stud(distance) - Y * web / 2)
-    )
-    parts["lock"] = (screw + pin, METAL)
-    parts = {k: (m.transform(transform), color) for k, (m, color) in parts.items()}
-    s = v.socket
-    tube = Pair.between(
-        s,
-        np.array(s.hand_start) * [1, 1, sign],
-        sign * Z,
-        -Y,
-        s.hand_length,
-        head_side=sign,
-    )
-    root = tube.at(-s.stop, 0, -s.stop)
-    tip = tube.at(tube.length + s.stop, 0, -s.stop)
-    anchor = foot + bar(start, root, r - v.pad)
-    slide = (
-        rail.transform(transform)
-        + bar(tip, turn(end), r)
-        + bar(turn(end), turn(b - n * r * 0.87), r - v.pad)
-    )
-    parts.update(tube.parts(anchor, slide))
-    return Mount(
-        turn(eye), yaw.apply(n), turn(pcb + rot @ wire), parts, tube, yaw.apply(-Y)
-    )
+def bolt_path(head, v):
+    bolt = catalog.load().bolts["m3"]
+    bore = disk(0 * X, bolt.clearance, 3 * v.web).rotate([0, 90, 0]).translate(head)
+    # Clear both the screw head and the tool approaching from +X.
+    recess = disk(0 * X, bolt.head[0] + v.pad, 4 * v.rib).rotate([0, 90, 0])
+    return bore + recess.translate(head + X * (v.web / 2 + 2 * v.rib))
 
 
 def depth(arm, pinch, station, heads):
@@ -172,11 +140,15 @@ def depth(arm, pinch, station, heads):
     first, pitch, d1, d2 = c.depth_ports
     # Assume the second window is the receiver. Confirm on the module.
     top = first + pitch
-    ears = box([0, top - h / 2, -t + v.web / 2], [w, h, v.web])
-    tray = box([0, top - h / 2, -t - v.web / 2], [w, h, v.web])
+    ears = M()
+    # Use only the ear strip. Leave the display, case and plug unobstructed.
+    tray = box([0, top - h + edge, -t - v.web / 2], [w, 2 * edge, v.web])
     for sign in (-1, 1):
         centre = [sign * spacing / 2, top - h + edge, -t]
-        ears -= disk(centre, bore, 5 * v.web)
+        lug = box(
+            np.array(centre) + edge * Y / 2 + v.web * Z / 2, [2 * edge, 3 * edge, v.web]
+        )
+        ears += lug - disk(centre, bore, 5 * v.web)
         tray -= disk(centre, catalog.load().bolts["m3"].clearance, 5 * v.web)
     case = box([0, top - h / 2 + edge, -t / 2], [w, h - 2 * edge, t])
     parts = {
@@ -186,27 +158,43 @@ def depth(arm, pinch, station, heads):
         "receiver": (disk(0 * Z, d2, v.pad), GLASS),
     }
     parts = {k: (m.transform(mat), color) for k, (m, color) in parts.items()}
-    # Two guide shoe tabs share the existing upper station screws.
     web, width = v.web, v.rib
-    root = np.mean(heads, axis=0) + Z * width * 2
-    shoe = M()
-    for head in heads:
-        foot = head + X * web / 2
-        shoe += box(foot + Z * width, [web, width - v.pad, 3 * width]) - disk(
-            0 * X, catalog.load().bolts["m3"].clearance, web * 2
-        ).rotate([0, 90, 0]).translate(foot)
-        shoe += bar(foot + Z * 2 * width, root, width)
-    back = eye - (t + web + width) * axis + (top + width * 1.5) * up
     s = v.socket
     start = np.array(s.depth_start)
-    direction = back + width * (3 * X + Y + Z) - start
-    tube = Pair.between(s, start, direction, np.cross(Z, direction), s.depth_length)
-    anchor = shoe + bar(root, tube.at(-s.stop, 0, -s.stop), width)
+    end = eye + mat[:, :3] @ np.array(s.depth_end)
+    tube = Pair.between(s, start, end, Y)
+    root = np.mean(heads, axis=0) + X * web / 2
+    span = np.ptp(np.array(heads)[:, 1])
+    cross = box(root + Z * width * 1.5, [web, span + width - v.pad, width])
+    shoe = M.batch_hull([cross, tube.shoulder(False)])
+    for head in heads:
+        centre = head + X * web / 2
+        # Keep the inner edge clear of the flare. Flange the feet back to
+        # the bridge above the head to stiffen the guide feet against bending.
+        lug = centre + Z * width / 2
+        shoe += box(lug, [web, width - v.pad, 2 * width])
+        shoulder = lug + Z * width
+        shoe += box(shoulder - X * web / 2, [2 * web, width - v.pad, width])
+        shoe -= bolt_path(centre, v)
+    # Relieve the back of the wedge over the guide plate, up to the top edge.
+    shoe -= box(
+        root - X * (width + web / 2) + Z * web / 2,
+        [width * 2, span + 4 * width, 2 * width],
+    )
     shelf = tray.transform(mat)
-    tip = tube.at(tube.length + s.stop, 0, -s.stop)
-    attach = back - 2 * width * up + (width - web) * axis
-    shelf += bar(tip, back, width) + bar(back, attach, width)
-    parts.update(tube.parts(anchor, shelf))
+    pad = box(
+        [0, top - h + edge, -t - web / 2], [spacing - width, 2 * edge, web]
+    ).transform(mat)
+    shelf += M.batch_hull([pad, tube.shoulder(True)])
+    # Keep the ear landing flush. Clear the screw access above and behind it.
+    shelf -= box(
+        [0, top - h + edge, -t + width], [2 * w, 4 * width, 2 * width]
+    ).transform(mat)
+    for side in (-1, 1):
+        shelf -= disk(
+            [side * spacing / 2, top - h + edge, -t - web - width], width, 2 * width
+        ).transform(mat)
+    parts.update(tube.parts(shoe, shelf))
     plug = eye + right * (w / 2 + width / 2) - t / 2 * axis
     parts["USB envelope"] = (
         box([w / 2 + width / 2, 0, -t / 2], [width] * 3).transform(mat),

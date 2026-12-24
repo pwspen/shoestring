@@ -84,19 +84,133 @@ fn drive(cmd: &str) -> Bench {
     b
 }
 fn calibrate(b: &mut Bench) {
+    coast(b, 0).unwrap();
+    assert_eq!(b.report.phase, Phase::Drive);
+}
+
+// Signed output counts per 50 µs. Model the missing encoder frames during
+// driver setup, including the full displacement on the next acquisition.
+fn coast(b: &mut Bench, rate: i32) -> Result<(), Fault> {
     let mut index = 0;
+    let start = i32::from(b.report.rotor);
     for k in 1..=2448 {
         assert!(!b.report.phase.pwm());
         assert!(b.report.phase.gate());
-        if b.driver_command().is_some() {
-            assert_eq!(k, 240 + index);
-            b.driver_reply(REPLIES[index]).unwrap();
+        let rotor = if b.driver_command().is_some() {
+            assert_eq!(k as usize, 240 + index);
+            b.driver_reply(REPLIES[index])?;
             index += 1;
-        }
-        tick(b, SAMPLE, None, 0.).unwrap();
+            b.report.rotor
+        } else {
+            ((start - rate * k) & 16383) as u16
+        };
+        tick(b, Sample { rotor, ..SAMPLE }, None, 0.)?;
     }
     assert_eq!(index, 13);
-    assert_eq!(b.report.phase, Phase::Drive);
+    Ok(())
+}
+
+#[test]
+fn moving_check_run_release_and_immediate_restart() {
+    let mut b = Bench::default();
+    let mut sample = SAMPLE;
+    tick(&mut b, sample, None, 0.).unwrap();
+    for _ in 0..200 {
+        sample.rotor = sample.rotor.wrapping_sub(2) & 16383;
+        tick(&mut b, sample, None, 0.).unwrap();
+        assert!(b.report.ready);
+    }
+    assert!(b.report.speed > 1.);
+    tick(&mut b, sample, Some(parse(b"TEST RUST1 201")), 0.).unwrap();
+    for _ in 0..10000 {
+        assert_eq!(b.report.phase, Phase::Test);
+        assert!(!b.report.phase.gate());
+        b.saw_high = true;
+        if b.needs_angle() {
+            sample.rotor = sample.rotor.wrapping_sub(4) & 16383;
+        }
+        tick(&mut b, sample, None, 0.).unwrap();
+    }
+    assert!(b.report.checked);
+    assert_eq!(b.report.position, 20400);
+    for _ in 0..2 {
+        sample.rotor = sample.rotor.wrapping_sub(2) & 16383;
+        tick(&mut b, sample, None, 0.).unwrap();
+        assert!(b.report.ready && b.report.checked);
+        let cmd = parse(RUN.replace("50001", &b.report.tick.to_string()).as_bytes());
+        tick(&mut b, sample, Some(cmd), 0.).unwrap();
+        coast(&mut b, 2).unwrap();
+        assert_eq!(b.report.phase, Phase::Drive);
+        assert_eq!(b.report.position, 0);
+        assert_eq!(b.report.warnings, 0);
+        let speed = 40000. * std::f32::consts::TAU / 131072.;
+        assert!((b.report.speed - speed).abs() < 0.001);
+        sample.rotor = b.report.rotor;
+        for k in 1..=20 {
+            sample.rotor = sample.rotor.wrapping_sub(2) & 16383;
+            let u = b
+                .step(b.report.tick + 1, sample, None, 0.)
+                .unwrap()
+                .unwrap();
+            if k == 20 {
+                let (w, cfg) = u.window.unwrap();
+                let mut motion = Motion::new(Motor::BENCH, cfg.unwrap()).unwrap();
+                assert!((motion.speed() - speed).abs() < 0.001);
+                assert!((motion.ramp() - speed).abs() < 0.001);
+                motion.step(w).unwrap();
+                assert!(motion.disturbance().abs() < 0.01);
+            }
+        }
+        for k in 0..60 {
+            sample.rotor = sample.rotor.wrapping_sub(2) & 16383;
+            tick(&mut b, sample, (k == 0).then_some(Command::Stop), 0.).unwrap();
+            if b.report.phase == Phase::Idle {
+                break;
+            }
+        }
+        assert_eq!(b.report.phase, Phase::Idle);
+    }
+}
+
+#[test]
+fn moving_offsets_preserve_protections_and_stop() {
+    let mut b = start(RUN);
+    assert_eq!(coast(&mut b, -8), Err(Fault::Speed));
+    assert!(!b.report.phase.pwm());
+    let mut b = start(STREAM);
+    assert_eq!(coast(&mut b, 1), Err(Fault::Speed));
+    assert!(!b.report.phase.pwm());
+    let mut b = start(RUN);
+    for rotor in 2..100 {
+        tick(&mut b, Sample { rotor, ..SAMPLE }, None, 0.).unwrap();
+    }
+    tick(
+        &mut b,
+        Sample {
+            rotor: 100,
+            ..SAMPLE
+        },
+        Some(Command::Stop),
+        0.,
+    )
+    .unwrap();
+    assert_eq!(b.report.phase, Phase::Idle);
+    assert!(!b.report.phase.gate());
+}
+
+#[test]
+fn upright_accounts_for_coast_before_and_during_calibration() {
+    let mut b = checked();
+    // The server took its reference at -90°. Advance another 100 counts
+    // before the command, then cross the rotor wrap during calibration.
+    b.report.position = -32768 + 100;
+    let cmd = parse(format!("{}-90000", INDEXED.trim_end_matches('0')).as_bytes());
+    tick(&mut b, SAMPLE, Some(cmd), 0.).unwrap();
+    coast(&mut b, 3).unwrap();
+    assert_eq!(b.report.position, 100 + 3 * 2448);
+    let mut b = start(&INDEXED.replace("110000", "1000"));
+    assert_eq!(coast(&mut b, -1), Err(Fault::Travel));
+    assert!(!b.report.phase.pwm());
 }
 
 #[test]
@@ -137,10 +251,9 @@ fn drive_starts_with_measured_offsets_and_fresh_integrators() {
 #[test]
 fn check_required_and_never_queued() {
     let mut b = Bench::default();
-    tick(&mut b, SAMPLE, Some(parse(RUN.as_bytes())), 0.).unwrap();
-    wait(&mut b);
-    assert_eq!(b.report.phase, Phase::Idle);
-    let run = RUN.replace("50001", "20001");
+    tick(&mut b, SAMPLE, None, 0.).unwrap();
+    assert!(b.report.ready);
+    let run = RUN.replace("50001", "1");
     assert_eq!(
         tick(&mut b, SAMPLE, Some(parse(run.as_bytes())), 0.),
         Err(Fault::Unchecked)
@@ -182,18 +295,18 @@ fn only_verified_driver_and_quiet_offsets_pass() {
         assert_eq!(result, Err(fault));
     }
     let mut b = start(RUN);
-    tick(
-        &mut b,
-        Sample {
-            rotor: 18,
-            ..SAMPLE
-        },
-        None,
-        0.,
-    )
-    .unwrap();
-    assert_eq!(b.report.phase, Phase::Idle);
-    assert!(!b.report.ready);
+    assert_eq!(
+        tick(
+            &mut b,
+            Sample {
+                rotor: 18,
+                ..SAMPLE
+            },
+            None,
+            0.
+        ),
+        Err(Fault::Encoder)
+    );
     let mut b = start(RUN);
     tick(&mut b, SAMPLE, Some(Command::Stop), 0.).unwrap();
     assert_eq!(b.report.phase, Phase::Idle);
@@ -226,7 +339,7 @@ fn measured_window_wrap_and_release() {
         assert!(b.report.request <= q);
     }
     assert_eq!(b.report.phase, Phase::Idle);
-    assert!(!b.report.ready);
+    assert!(b.report.ready);
 }
 
 #[test]
@@ -680,7 +793,7 @@ fn current_probe_is_finite_balanced_and_interruptible() {
 }
 
 const INDEXED: &str =
-    "RUN RUST1 50001 5 0 200 15000 480 0 550 1150 480 160 180 110000 5968 500 10 14500 100";
+    "RUN RUST1 50001 5 0 200 15000 480 0 550 1150 480 160 180 110000 5968 500 10 14500 100 0";
 
 fn indexed_controller() -> (Bench, Motion) {
     indexed_with(INDEXED)
@@ -706,7 +819,7 @@ fn indexed_ladrc_repeats_in_both_directions_with_gravity() {
     for (run, period_ms, peak) in [
         (INDEXED, 3000, 0.2),
         (
-            "RUN RUST1 50001 5 0 3000 50000 3000 0 500 1000 1000 160 180 110000 5968 500 10 14500 100",
+            "RUN RUST1 50001 5 0 3000 50000 3000 0 500 1000 1000 160 180 110000 5968 500 10 14500 100 0",
             1000,
             3.,
         ),
@@ -997,6 +1110,36 @@ fn both_carriers_enforce_shunts_bus_commands_and_stop() {
 const OSCILLATE: &str = "RUN RUST1 50001 6 60000 200 30000 1000 0 550 1150 480 160 180 70000 60000 500 10 14500 100 2000 3000 0";
 
 #[test]
+fn moving_calibration_preserves_taught_endpoints_and_travel() {
+    use xdrive_control::motion::Goal;
+    let mut b = start(OSCILLATE);
+    coast(&mut b, 1).unwrap();
+    assert_eq!(b.report.position, 0);
+    let sample = Sample {
+        rotor: b.report.rotor,
+        ..SAMPLE
+    };
+    for _ in 0..19 {
+        tick(&mut b, sample, None, 0.).unwrap();
+    }
+    let u = b
+        .step(b.report.tick + 1, sample, None, 0.)
+        .unwrap()
+        .unwrap();
+    let Goal::Oscillate(cycle) = u.window.unwrap().1.unwrap().goal else {
+        panic!()
+    };
+    let coast_angle = 2448. * std::f32::consts::TAU / 131072.;
+    assert!((cycle.reference(0)[0] + coast_angle).abs() < 1e-6);
+    assert!((cycle.reference(1000)[0] + coast_angle - 60_f32.to_radians()).abs() < 1e-6);
+
+    // Opposite coast puts the far endpoint past the 70 degree travel stop.
+    let mut b = start(OSCILLATE);
+    assert_eq!(coast(&mut b, -2), Err(Fault::Travel));
+    assert!(!b.report.phase.pwm());
+}
+
+#[test]
 fn teach_wrap_loss_and_start_interlock() {
     let mut b = checked();
     let mut sample = SAMPLE;
@@ -1005,7 +1148,7 @@ fn teach_wrap_loss_and_start_interlock() {
         tick(&mut b, sample, None, 0.).unwrap();
     }
     assert_eq!(b.report.teach, 160000);
-    assert!(!b.report.ready);
+    assert!(b.report.ready);
     sample.rotor += 50;
     tick(&mut b, sample, None, 0.).unwrap();
     assert!(!b.report.checked);

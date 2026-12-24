@@ -76,9 +76,8 @@ struct Loop {
 pub struct Bench {
     rehearsal: Option<crate::learning::Parameters>,
     pub report: Report,
-    stable: u32,
+    tracking: bool,
     last_speed_rotor: u16,
-    anchor: u16,
     age: u32,
     stamp: u32,
     calibration: Calibration,
@@ -101,6 +100,30 @@ pub struct Update {
     pub duty: Option<[u16; 3]>,
     pub mechanical: Option<u32>,
     pub window: Option<(Feedback, Option<motion::Config>)>,
+}
+
+fn filter_speed(speed: &mut f32, counts: i32) -> Result<(), Fault> {
+    if counts.abs() >= limits::window_counts() {
+        return Err(Fault::Speed);
+    }
+    *speed += (counts as f32 * (RAD_PER_OUTPUT_COUNT / crate::MOTION_DT) - *speed) * 0.125;
+    if speed.abs() > mrpm_rad_s(m::SPEED_TRIP_MRPM) {
+        return Err(Fault::Speed);
+    }
+    Ok(())
+}
+
+fn check_speed(motion: motion::Config, lab: bool, speed: f32) -> Result<(), Fault> {
+    if (lab
+        || matches!(
+            motion.goal,
+            Goal::Current(_) | Goal::Impedance { .. } | Goal::Probe | Goal::Balance { .. }
+        ))
+        && speed.abs() > motion.max_speed
+    {
+        return Err(Fault::Speed);
+    }
+    Ok(())
 }
 
 impl Bench {
@@ -130,8 +153,8 @@ impl Bench {
         self.report.phase = Phase::Idle;
         self.report.ready = false;
         self.report.request = 0.;
-        self.report.speed = 0.;
-        self.stable = 0;
+        self.last_speed_rotor = self.report.rotor;
+        self.settings = None;
         self.control = None;
     }
     fn begin(&mut self, cfg: Settings, rotor: u16, zero: [f32; 2]) -> Result<(), Fault> {
@@ -146,17 +169,15 @@ impl Bench {
             guard: Guard::default(),
             release: Release::default(),
             outside: [0; 2],
-            speed: 0.,
+            speed: cfg.motion.initial_speed,
             first: true,
             pending: None,
             streaming: false,
         });
         self.age = 0;
-        self.report.position = match cfg.motion.goal {
-            Goal::Balance { zero, .. } => zero,
-            _ => 0,
-        };
-        self.report.speed = 0.;
+        if self.report.phase == Phase::Drive {
+            self.report.position = cfg.motion.start_position();
+        }
         self.report.thresholds = cfg.warnings;
         Ok(())
     }
@@ -165,29 +186,16 @@ impl Bench {
         self.heat.idle();
         let s = &mut self.report;
         s.exposure = self.heat.fraction();
-        let still = session::STATIONARY_TICKS as u32;
-        if self.stable == 0 || displacement(self.anchor, s.rotor).abs() > session::STATIONARY_COUNTS
-        {
-            self.anchor = s.rotor;
-            self.stable = 0;
-        }
-        self.stable = (self.stable + 1).min(still);
-        s.ready = self.stable == still;
+        s.ready = true;
         let Some(Command::Check(tick, cfg) | Command::Run(tick, cfg)) = cmd else {
             return Ok(());
         };
         s.run = tick;
-        if !s.ready {
-            s.warnings |= 8;
-            return Ok(());
-        }
         if s.tick.wrapping_sub(tick) > session::COMMAND_AGE_TICKS as u32 {
             return Err(Fault::Command);
         }
         self.stamp = tick;
         self.age = 0;
-        self.anchor = s.rotor;
-        self.stable = 0;
         s.ready = false;
         s.warnings = 0;
         s.current = Dq::default();
@@ -252,22 +260,33 @@ impl Bench {
         let delta = displacement(s.rotor, input.rotor);
         s.rotor = input.rotor;
         let phase = s.phase;
-        if phase == Phase::Idle {
-            if self.stable == 0 {
-                self.last_speed_rotor = s.rotor;
-            } else {
-                if delta.abs() > motion::MAX_DELTA {
-                    s.checked = false;
+        if !self.tracking {
+            self.tracking = true;
+            self.last_speed_rotor = s.rotor;
+        } else if matches!(phase, Phase::Idle | Phase::Test | Phase::Offsets) {
+            let jump = match phase {
+                Phase::Offsets => {
+                    encoder::MAX_COUNTS_PER_CARRIER * Calibration::angle_interval(self.age + 1)
                 }
-                s.teach = s.teach.wrapping_add(delta);
-                s.position = (s.position + delta) % OUTPUT_COUNTS;
-                // Idle speed over 10 ms windows, in output rad/s.
-                if tick.is_multiple_of(200) {
-                    s.speed = displacement(self.last_speed_rotor, s.rotor) as f32
-                        * (RAD_PER_COUNT * 12.5);
-                    self.last_speed_rotor = s.rotor;
+                Phase::Test if self.age == 0 => encoder::MAX_COUNTS_PER_CARRIER,
+                _ => motion::MAX_DELTA,
+            };
+            if delta.abs() > jump {
+                if phase != Phase::Idle {
+                    return Err(Fault::Encoder);
                 }
+                s.checked = false;
             }
+            s.teach = s.teach.wrapping_add(delta);
+            s.position = (s.position + delta) % OUTPUT_COUNTS;
+            if phase != Phase::Offsets && tick.is_multiple_of(200) {
+                // Idle and gate-off Check use real 10 ms encoder windows.
+                s.speed =
+                    displacement(self.last_speed_rotor, s.rotor) as f32 * (RAD_PER_COUNT * 12.5);
+                self.last_speed_rotor = s.rotor;
+            }
+        }
+        if phase == Phase::Idle {
             self.idle(cmd)?;
             return Ok(None);
         }
@@ -281,12 +300,7 @@ impl Bench {
             return Err(Fault::Command);
         }
         let stop = matches!(cmd, Some(Command::Stop));
-        if matches!(phase, Phase::Offsets | Phase::Test)
-            && (stop || displacement(self.anchor, s.rotor).abs() > session::STATIONARY_COUNTS)
-        {
-            if !stop {
-                s.warnings |= 8;
-            }
+        if stop && matches!(phase, Phase::Offsets | Phase::Test) {
             self.off();
             return Ok(None);
         }
@@ -350,15 +364,44 @@ impl Bench {
         }
         self.age = self.age.wrapping_add(1);
         if phase == Phase::Offsets {
-            if self.age > limits::offsets::SETTLE_SAMPLES as u32
+            // Align measured 1 ms windows to end exactly at PWM enable.
+            // Start after the driver has returned SPI to the encoder.
+            let settle = limits::offsets::SETTLE_SAMPLES as u32;
+            let remaining = settle + limits::offsets::SAMPLES as u32 - self.age;
+            if self.age >= settle && remaining.is_multiple_of(crate::MOTION_DIV) {
+                if self.age < settle + crate::MOTION_DIV {
+                    s.speed = 0.;
+                } else {
+                    let counts = displacement(self.last_speed_rotor, s.rotor);
+                    filter_speed(&mut s.speed, counts)?;
+                }
+                self.last_speed_rotor = s.rotor;
+            }
+            if self.age > settle
                 && let Some(zero) = self.calibration.sample([input.b, input.c])?
             {
                 let mut cfg = self.settings.take().ok_or(Fault::Config)?;
-                if let Goal::Balance { ref mut zero, .. } = cfg.motion.goal {
-                    *zero = s.teach.wrapping_sub(*zero) + displacement(self.anchor, s.rotor);
-                    if zero.unsigned_abs() > pendulum::ZERO_COUNTS as u32 {
-                        return Err(Fault::Travel);
+                cfg.motion.initial_speed = s.speed;
+                check_speed(cfg.motion, cfg.lab.is_some(), s.speed)?;
+                match &mut cfg.motion.goal {
+                    Goal::Balance { zero, travel, .. } => {
+                        *zero = s.teach.wrapping_sub(*zero);
+                        if zero.unsigned_abs() > pendulum::ZERO_COUNTS as u32 {
+                            return Err(Fault::Travel);
+                        }
+                        if zero.abs() as f32 * RAD_PER_OUTPUT_COUNT >= *travel {
+                            return Err(Fault::Capture);
+                        }
                     }
+                    Goal::Oscillate(c) => {
+                        // Keep both taught endpoints fixed while coasting.
+                        c.offset = c.start.wrapping_sub(s.teach) as f32 * RAD_PER_OUTPUT_COUNT;
+                        if !c.valid(cfg.motion.max_speed, cfg.motion.acceleration) {
+                            return Err(Fault::Travel);
+                        }
+                    }
+                    Goal::Indexed(index) => index.start(s.position)?,
+                    _ => (),
                 }
                 s.phase = Phase::Drive;
                 let rotor = s.rotor;
@@ -370,45 +413,46 @@ impl Bench {
         let motion = control.motion;
         let dry = phase == Phase::Test;
         let probe = matches!(motion.goal, Goal::Probe);
-        if dry {
+        let position = if dry {
             // Repeat each encoder frame across the two carrier samples.
             // One ADC count of alternating noise exercises nonzero feedback.
             let sample_age = (self.age - 1) | 1;
-            input.rotor = ((sample_age * OUTPUT_COUNTS as u32 / HZ).wrapping_neg() & 16383) as u16;
+            let simulated = sample_age * OUTPUT_COUNTS as u32 / HZ;
+            input.rotor = (simulated.wrapping_neg() & 16383) as u16;
             input.b = if self.age & 1 == 0 { 2047 } else { 2049 };
             input.c = 2048;
-        }
-        // The first acquisition follows the last setup sample by one carrier.
-        // Following acquisitions are separated by two. The held tick has no
-        // displacement. Test uses the real rotor for stationary supervision.
-        let max_delta = if self.age == 1 {
-            encoder::MAX_COUNTS_PER_CARRIER
+            simulated as i32
         } else {
-            motion::MAX_DELTA
+            let max_delta = if self.age == 1 {
+                encoder::MAX_COUNTS_PER_CARRIER
+            } else {
+                motion::MAX_DELTA
+            };
+            if delta.abs() > max_delta {
+                return Err(Fault::Encoder);
+            }
+            s.position += delta;
+            s.position
         };
-        if delta.abs() > max_delta {
-            return Err(Fault::Encoder);
-        }
-        s.position += delta;
         if let Goal::Balance { travel, .. } = motion.goal {
-            if !dry && s.position.abs() as f32 * RAD_PER_OUTPUT_COUNT >= travel {
+            if !dry && position.abs() as f32 * RAD_PER_OUTPUT_COUNT >= travel {
                 return Err(Fault::Capture);
             }
         } else if let Some(travel) = control.lab {
-            if s.position.abs() as f32 * RAD_PER_OUTPUT_COUNT >= travel {
+            if position.abs() as f32 * RAD_PER_OUTPUT_COUNT >= travel {
                 return Err(Fault::Travel);
             }
         } else if probe {
-            if s.position.abs() > probe::TRAVEL_COUNTS {
+            if position.abs() > probe::TRAVEL_COUNTS {
                 return Err(Fault::Travel);
             }
         } else if let Goal::Indexed(index) = motion.goal {
-            index.guard(s.position)?;
+            index.guard(position)?;
         } else if let Goal::Oscillate(crate::oscillation::Cycle { travel, .. })
         | Goal::Position { travel, .. }
         | Goal::Impedance { travel } = motion.goal
         {
-            if s.position.abs() as f32 * RAD_PER_OUTPUT_COUNT >= travel {
+            if position.abs() as f32 * RAD_PER_OUTPUT_COUNT >= travel {
                 return Err(Fault::Travel);
             }
         } else {
@@ -470,24 +514,9 @@ impl Bench {
             .window
             .sample(input.rotor, &output, heat.fraction())?
         {
-            if w.counts.abs() >= limits::window_counts() {
-                return Err(Fault::Speed);
-            }
-            control.speed += (w.counts as f32 * (RAD_PER_COUNT * 125.) - control.speed) * 0.125;
-            if control.speed.abs() > mrpm_rad_s(m::SPEED_TRIP_MRPM)
-                || ((control.lab.is_some()
-                    || matches!(
-                        motion.goal,
-                        Goal::Current(_)
-                            | Goal::Impedance { .. }
-                            | Goal::Probe
-                            | Goal::Balance { .. } if !dry
-                    ))
-                    && control.speed.abs() > motion.max_speed)
-            {
-                return Err(Fault::Speed);
-            }
+            filter_speed(&mut control.speed, w.counts)?;
             if !dry {
+                check_speed(motion, control.lab.is_some(), control.speed)?;
                 s.speed = control.speed;
             }
             if s.phase != Phase::Stopping && !probe {

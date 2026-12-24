@@ -5,7 +5,7 @@ use xdrive_control::{Fault, balance::Balance};
 // Sample number (ms), estimated absolute upper radians and q command (A).
 #[test]
 fn matches_python_rehearsal() {
-    let mut controller = Balance::new(0., true);
+    let mut controller = Balance::new(0., 0., true);
     let mut q = 0.;
     let mut ms = 0;
     for (end, upper, command) in [
@@ -34,11 +34,11 @@ fn matches_python_rehearsal() {
 fn invalid_estimate_and_inferred_fall_abort() {
     for (angle, iq) in [(f32::NAN, 0.), (0., f32::INFINITY)] {
         assert_eq!(
-            Balance::new(0., false).step(angle, iq, 0., 0.52),
+            Balance::new(0., 0., false).step(angle, iq, 0., 0.52),
             Err(Fault::Estimate)
         );
     }
-    let mut controller = Balance::new(0., false);
+    let mut controller = Balance::new(0., 0., false);
     // Encoder step still inside travel but inconsistent with passive dynamics.
     assert_eq!(controller.step(0.03, 0., 0., 0.52), Err(Fault::Capture));
 }
@@ -46,7 +46,7 @@ fn invalid_estimate_and_inferred_fall_abort() {
 #[test]
 fn measured_feedback_tracks_python_with_encoder_jitter() {
     let rad = xdrive_control::RAD_PER_COUNT / 8.;
-    let mut controller = Balance::new(12. * rad, false);
+    let mut controller = Balance::new(12. * rad, 0., false);
     let mut q = 0.;
     // Replay the f64 reference with alternating 12/13 counts and ±36 mA.
     for ms in 1..=12 {

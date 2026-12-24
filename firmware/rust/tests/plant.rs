@@ -17,6 +17,7 @@ fn settings(goal: Goal) -> Config {
         max_speed: 1.5,
         acceleration: 3.,
         response_ms: 400,
+        initial_speed: 0.,
         observer_hz: 12,
         gain: 148.,
     }
@@ -207,6 +208,7 @@ fn bench_ramp_after_a_long_stall() {
             max_speed: 60. * RPM,
             acceleration: RPM,
             response_ms: 500,
+            initial_speed: 0.,
             observer_hz: 10,
             gain: 145.,
             goal: Goal::Velocity(sign * 5. * RPM),
@@ -296,6 +298,7 @@ fn bench_velocity(rpm: f32) -> Config {
         max_speed: 60. * RPM,
         acceleration: 4.327 * RPM,
         response_ms: 500,
+        initial_speed: 0.,
         observer_hz: 10,
         gain: 145.,
     }

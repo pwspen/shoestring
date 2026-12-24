@@ -10,7 +10,7 @@ const START: &str = "LAB RUST1 50001 2 0 200 3000 480 30000 550 1150 480 160 180
 
 fn setup(which: u32) -> Experiment {
     let line = START.replace("100 0 20", &format!("100 {which} 20"));
-    Experiment::new(lab(line.as_bytes()).unwrap().1)
+    Experiment::new(lab(line.as_bytes()).unwrap().1, 0.)
 }
 
 fn controller() -> Motion {
@@ -26,6 +26,7 @@ fn controller() -> Motion {
             max_speed: 0.314,
             acceleration: 0.5,
             response_ms: 500,
+            initial_speed: 0.,
             observer_hz: 10,
             gain: 149.,
         },

@@ -149,8 +149,6 @@ def display():
         "residual": f"{p['release_quiet_ma']} mA",
         "raw_speed": f"{window_counts()} counts / ms",
         "filtered_speed": f"{m['speed_trip_mrpm'] / 1000:g} rpm",
-        "still": f"{s['stationary_counts']} counts",
-        "ready_time": f"{s['stationary_ticks'] / tick / 1000:g} s",
         "acquisition": f"{e['startup_clean_ticks']} valid frames in {ms(e['startup_deadline_ticks'])}",
         "jump": f"{e['max_counts_per_carrier']} counts initially, then "
         f"{2 * e['max_counts_per_carrier']} per 100 µs",

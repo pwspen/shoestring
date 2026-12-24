@@ -52,8 +52,6 @@ mean_c_adc = [1929, 1993]
 [session]                       # USB supervision (bench.rs)
 command_age_ticks = 2400        # 120 ms, a command's tick may trail the board's by this
 keep_timeout_ticks = 4000       # 200 ms without KEEP, SET, INDEX or PUSH → TIMEOUT
-stationary_counts = 16          # shaft movement allowed while idle, testing or zeroing offsets
-stationary_ticks = 20000        # 1 s still before READY
 test_ticks = 10000              # gate-off check, 500 ms
 
 [encoder]                       # MT6701 (encoder.rs, motion.rs)

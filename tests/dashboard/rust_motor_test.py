@@ -2,6 +2,7 @@
 
 import time
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -69,9 +70,9 @@ class RustMotorTest(unittest.TestCase):
             self.assertTrue(s.gate_off)
             self.assertFalse(s.ready)
 
-    def test_lease_and_stop(self):
+    def test_moving_check_lease_and_stop(self):
         m = self.motor
-        m.samples.append(Sample.parse(IDLE))
+        m.samples.append(replace(Sample.parse(IDLE), speed=-12000))
         self.request("test")
         m.port.write.assert_called_with(b"TEST RUST1 50001\n")
         self.request("start", settings=RUN)

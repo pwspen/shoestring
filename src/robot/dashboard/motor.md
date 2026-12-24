@@ -49,7 +49,7 @@ a fall. A fault or release leaves both links free to fall.
    The upper link must start aligned by the fixture. Moving the lower
    link more than 36 counts (about 0.1°) from zero prevents starting.
 4. **Hold to balance** enables the bridge and starts offset calibration.
-   The shaft must stay still throughout calibration. Feedback begins at
+   The board checks the zero tolerance again when feedback begins at
    Drive. Do not restrain a driven link or attempt to catch it by hand.
    Release or Stop ends the run. Confirm gate-off and recheck before
    another attempt. There is no swing-up or automatic restart.
@@ -237,21 +237,28 @@ stall. See the [release simulations](../../../firmware/rust/rehearsal.md#native-
 before choosing limits. Never release a restraint while driving.
 
 After power-up settling, the controller requires 20 consecutive valid
-encoder frames within 100 ms before beginning the stationary check.
-After that first acquisition a single invalid frame trips the controller.
+encoder frames within 100 ms. Check and Run can start as soon as the
+controller reports ready, even while the shaft is moving. A single invalid
+frame after acquisition trips the controller. Current offset calibration
+still runs before every powered start. The board tracks position through
+calibration and starts the controller with measured speed. Speed and
+travel limits apply even if the shaft is already moving. The USB firmware
+installer separately requires a stationary shaft.
 
 ## Teach and oscillate
 
 Use firmware with mode 6 support. With the load supported and the path clear,
 connect and run **Check**. Confirm gates off before touching the output.
-Select **Oscillate**, move the shaft slowly by hand, pause for the stationary
-indication and press **Set A**. Repeat at **Set B**. The board tracks encoder
+Select **Oscillate**, move the shaft slowly by hand and press **Set A**
+at the desired position. Repeat at **Set B**. The board tracks encoder
 turns during idle. The marks belong to this checked idle interval and clear on
 disconnect, loss of tracking, recheck or run. The motor encoder cannot see
 gearbox backlash or shaft slip.
 
-Leave the shaft within 36 counts (about 0.1°) of either mark. Set **Travel
-stop** beyond the span, with room for tracking error. Keep physical clearance
+Start within 36 counts (about 0.1°) of either mark. Set **Travel
+stop** beyond the span, with room for coasting and tracking error.
+The firmware accounts for movement during calibration and checks that
+both endpoints remain inside the travel stop at drive start. Keep physical clearance
 beyond both ends for overshoot and free motion after shutdown. Support gravity
 loads independently. Review the gain, drive limits and duration, clear hands
 and hold **Run**. Release to stop. Tracking error does not trip the drive.
@@ -325,8 +332,9 @@ full turns. Keep the hardware cutoff accessible.
    Allow room for overshoot within the guarded space. The stop applies
    separately from the start of each move. It cannot limit total turns.
 3. Hold through the configured steady turns (three by default). The server requests STOP, fits gravity
-   after gate-off and waits about one second for stillness. The rod can
-   swing freely during this pause. **The motor restarts while held.**
+   after gate-off and requests the upright move as soon as the fit and
+   controller are ready. **The motor can restart while the rod is swinging
+   if you keep holding.** Release to cancel.
 4. Position LADRC moves the heavy end to the nearest upright, then steps
    through left, down, right and up repeatedly for positive sweep RPM.
    Left assumes positive rotation looks counterclockwise from your side
@@ -347,17 +355,18 @@ are no catch-up steps. If a step falls behind, try a longer period.
 The controller independently checks tracking within 3°, the snap speed
 limit, adjacent quarter turns and the travel stop.
 
-The browser must keep sending fresh hold reports through the pause.
-The server sends no USB hold commands during the pause. Losing the hold,
-an early stop, a failed fit, a move reaching the travel stop, or failure
-to settle within five seconds of gate-off cancels the upright move.
+The browser must keep sending fresh hold reports through the switch.
+The server sends no USB hold commands while the gates are off. Losing
+the hold, an early stop, a failed fit, a move reaching the travel stop or
+a restart delay of five seconds after gate-off cancels the upright move.
 The default sweep allows five total turns and 120 seconds. A shorter
 **Drive time** can stop it early. The position run gets only the time
-remaining after the sweep and pause, or runs while held if left blank.
+remaining after the sweep and switch, or runs while held if left blank.
 The two stages appear as separate runs in history. The snap run logs
 the period and tracking limit in settings. Each `stream_angle` is the
-requested phase in millidegrees from the start of
-position control. The position display may shift by a whole revolution
+requested phase in millidegrees relative to the shaft angle used to
+compute the initial move. The controller accounts for movement since
+that reading, including during current offset calibration. The position display may shift by a whole revolution
 when a new target crosses the wrap boundary. There is no absolute output
 encoder.
 
@@ -620,10 +629,10 @@ the motor down with nothing on the shaft. Use a fused, current-limited
 24 V supply and a separate, reachable cutoff. Keep clear. Use the cutoff
 for unexpected movement, heating, sound or loss of supervision.
 
-1. Connect and keep the shaft still. Run the gate-off check. It exercises
+1. Connect and run the gate-off check. It exercises
    the PWM logic and current controller with synthetic feedback for half a second.
    Check the timing margin. The check cannot verify the power MOSFETs.
-2. Select torque, velocity or position and set the signed target while stopped.
+2. Select torque, velocity or position and set the signed target with gates off.
    Torque uses q current in mA. Velocity uses output rpm. Position uses
    output degrees relative to the start of this run. The rotor encoder
    and nominal 8:1 ratio give an estimate, subject to gearbox backlash.
@@ -633,7 +642,7 @@ for unexpected movement, heating, sound or loss of supervision.
    Start with low settings, verify tracking and stopping, and check the
    motor temperature independently.
 3. Before each run, verify all three phase voltages below 8.5 V relative
-   to DC negative at rest. Remove probes and keep clear.
+   to DC negative. Remove probes and keep clear.
    Hold the Run button or hold Space with the page or Run button focused.
    Space leaves other controls alone. Click a blank area after editing.
    A new enable measures offsets for about 122 ms before applying PWM.

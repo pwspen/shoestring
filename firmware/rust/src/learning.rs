@@ -89,13 +89,13 @@ pub struct Sweep {
 }
 
 impl Sweep {
-    pub fn new(lower: f32, rehearsal: bool, params: Parameters) -> Self {
+    pub fn new(lower: f32, speed: f32, rehearsal: bool, params: Parameters) -> Self {
         Self {
             params,
             ms: 0,
             rehearsal,
             z: COUPLING * lower,
-            rate: 0.,
+            rate: COUPLING * speed,
             upper: 0.,
         }
     }

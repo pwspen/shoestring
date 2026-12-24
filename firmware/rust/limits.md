@@ -43,6 +43,7 @@ Unit conversions, hardware facts and waveform shapes.
 | File | Meaning | Code |
 |---|---|---|
 | [src/balance.rs](src/balance.rs) | lower and upper angles and their rates | `const N: usize = 4;` |
+| [src/command.rs](src/command.rs) | wire mode number | `const INDEXED: i32 = 5;` |
 | [src/command.rs](src/command.rs) | wire mode number | `const OSCILLATE: i32 = 6;` |
 | [src/command.rs](src/command.rs) | wire mode number | `const LEARN: i32 = 8;` |
 | [src/command.rs](src/command.rs) | half an output turn | `const HALF_TURN_MDEG: i32 = 180_000;` |
@@ -82,6 +83,7 @@ motor.toml.
 |---|---|---|
 | [rust_flash.py](../../src/robot/rust_flash.py) | preflight polls at least 1.6 s | `if count >= 80 and sample.ready:` |
 | [rust_flash.py](../../src/robot/rust_flash.py) | preflight reports at most 100 ms apart | `<= 2000,` |
+| [rust_flash.py](../../src/robot/rust_flash.py) | USB installer rotor tolerance | `INSTALL_MOVEMENT_COUNTS = 16` |
 | [dashboard/motor_experiment.py](../../src/robot/dashboard/motor_experiment.py) | offline search grid size | `2 <= s["walk_candidates"] <= 32` |
 | [dashboard/motor_experiment.py](../../src/robot/dashboard/motor_experiment.py) | offline quiet window | `and s["warmup_ms"] < s["quiet_ms"] <= 1000` |
 | [dashboard/motor_experiment.py](../../src/robot/dashboard/motor_experiment.py) | offline step length | `and s["step_ms"] <= 500` |

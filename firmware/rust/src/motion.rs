@@ -39,11 +39,34 @@ pub enum Goal {
 pub struct Index {
     pub(crate) target: f32,
     pub(crate) travel: f32,
-    pub(crate) origin: i32,
+    origin: i32,
+    reference: i32,
 }
 
 impl Index {
     const RAD: f32 = RAD_PER_COUNT / GEAR;
+
+    pub(crate) fn new(target: f32, travel: f32, reference: f32) -> Self {
+        Self {
+            target,
+            travel,
+            origin: 0,
+            reference: libm::roundf(reference / Self::RAD) as i32,
+        }
+    }
+
+    /// Retain the sweep's physical upright through USB latency and shunt
+    /// calibration. Start in the equivalent turn nearest the first target.
+    pub(crate) fn start(&mut self, phase: i32) -> Result<(), Fault> {
+        let turn = crate::COUNTS * GEAR as i32;
+        let target = libm::roundf(self.target / Self::RAD) as i32;
+        self.origin =
+            (phase - self.reference - target + turn / 2).rem_euclid(turn) - turn / 2 + target;
+        if (self.target - self.origin as f32 * Self::RAD).abs() >= self.travel {
+            return Err(Fault::Travel);
+        }
+        Ok(())
+    }
     pub(crate) fn advance(&mut self, position: &mut i32, next: f32) -> Result<(), Fault> {
         if next == self.target {
             return Ok(()); // heartbeat, never reset the travel guard
@@ -102,6 +125,8 @@ pub struct Config {
     pub sustained: f32,
     pub max_speed: f32,
     pub acceleration: f32,
+    /// Measured output rad/s at PWM enable. Zero for synthetic tests.
+    pub initial_speed: f32,
     pub response_ms: u32,
     pub observer_hz: u32,
     /// Explicit output rad/s² per amp. Zero for direct current, impedance and the probe.
@@ -120,6 +145,16 @@ impl Feedback {
     pub fn trace_word(self) -> u32 {
         let sum = libm::roundf(self.mean_q * 20000.) as i32;
         (self.counts as u32 & 511) | ((sum as u32) << 9)
+    }
+}
+
+impl Config {
+    pub(crate) fn start_position(self) -> i32 {
+        match self.goal {
+            Goal::Balance { zero, .. } => zero,
+            Goal::Indexed(index) => index.origin,
+            _ => 0,
+        }
     }
 }
 
@@ -161,14 +196,15 @@ impl Motion {
             Goal::Oscillate(c) => motor.ratio == GEAR && c.valid(max, cfg.acceleration),
             Goal::Indexed(i) => {
                 motor.ratio == GEAR
-                    && i.origin == 0
+                    && (i.target - i.origin as f32 * Index::RAD).abs() < i.travel
                     && i.target.abs() <= TAU / 2.
-                    && i.target.abs() < i.travel
             }
             Goal::Position { target, travel } => target.abs() < travel,
         };
         // Hardware protections and positive settings. LADRC divides by b0.
         if !valid
+            || !cfg.initial_speed.is_finite()
+            || cfg.initial_speed.abs() > mrpm_rad_s(m::SPEED_TRIP_MRPM)
             || !(positive(cfg.peak) && cfg.peak <= MAX_A)
             || !(positive(cfg.sustained) && cfg.sustained <= cfg.peak)
             || !positive(max)
@@ -199,6 +235,7 @@ impl Motion {
                     ..
                 } => Some(crate::learning::Sweep::new(
                     zero as f32 * RAD_PER_COUNT / GEAR,
+                    cfg.initial_speed,
                     rehearsal,
                     params,
                 )),
@@ -212,6 +249,7 @@ impl Motion {
                     ..
                 } => Some(crate::balance::Balance::new(
                     zero as f32 * RAD_PER_COUNT / GEAR,
+                    cfg.initial_speed,
                     rehearsal,
                 )),
                 _ => None,
@@ -221,17 +259,17 @@ impl Motion {
             wc,
             correction,
             offset: 0.,
-            speed: 0.,
+            speed: cfg.initial_speed,
             disturbance: 0.,
-            position: if let Goal::Balance { zero, .. } = cfg.goal {
-                zero
-            } else {
-                0
-            },
+            position: cfg.start_position(),
             elapsed: 0,
-            velocity: 0.,
+            velocity: cfg.initial_speed,
             request: 0.,
-            ramp: 0.,
+            ramp: if speed_mode {
+                cfg.initial_speed.clamp(-max, max)
+            } else {
+                0.
+            },
             derate: false,
             flags: 0,
             target: Target::default(),

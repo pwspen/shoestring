@@ -5,10 +5,11 @@ use crate::{
     limits::{self, probe, protection, within},
     model::Motor,
     motion::{self, Goal},
-    protocol::{oscillate, pendulum, push, run, set},
+    protocol::{indexed, oscillate, pendulum, push, run, set},
 };
 use core::f32::consts::TAU;
 
+const INDEXED: i32 = 5; // unit: wire mode number
 const OSCILLATE: i32 = 6; // unit: wire mode number
 const LEARN: i32 = 8; // unit: wire mode number
 // Snap phases live in one output turn centered on zero.
@@ -68,6 +69,7 @@ pub(crate) fn read<T: TryFrom<i64> + Copy + Default, const N: usize>(
 enum Extra {
     None,
     Pendulum(i32),
+    Indexed(i32),
     Oscillate([i32; oscillate::LEN]),
 }
 
@@ -177,6 +179,9 @@ fn parse_line(bytes: &[u8]) -> Option<Command> {
                         return None;
                     }
                     Extra::Pendulum(p[pendulum::ZERO].try_into().ok()?)
+                } else if mode == INDEXED {
+                    let fields: [i32; indexed::LEN] = read(&mut fields)?;
+                    Extra::Indexed(fields[indexed::REFERENCE_MDEG])
                 } else if mode == OSCILLATE {
                     Extra::Oscillate(read(&mut fields)?)
                 } else {
@@ -266,6 +271,7 @@ fn settings(
             let period = c[oscillate::PERIOD];
             Goal::Oscillate(crate::oscillation::Cycle {
                 span: angle(goal),
+                offset: 0.,
                 travel: angle(travel),
                 sine: period > 0,
                 periods: [
@@ -275,11 +281,19 @@ fn settings(
                 start: c[oscillate::START],
             })
         }
-        5 if (-HALF_TURN_MDEG..HALF_TURN_MDEG).contains(&goal) => Goal::Indexed(motion::Index {
-            target: angle(goal),
-            travel: angle(travel),
-            origin: 0,
-        }),
+        INDEXED if (-HALF_TURN_MDEG..HALF_TURN_MDEG).contains(&goal) => {
+            let Extra::Indexed(reference) = extra else {
+                return Err(Fault::Config);
+            };
+            if reference.unsigned_abs() > (2 * HALF_TURN_MDEG) as u32 {
+                return Err(Fault::Config);
+            }
+            Goal::Indexed(motion::Index::new(
+                angle(goal),
+                angle(travel),
+                angle(reference),
+            ))
+        }
         3 if goal == 0 => Goal::Impedance {
             travel: angle(travel),
         },
@@ -300,6 +314,7 @@ fn settings(
         max_speed: rpm(speed),
         acceleration: rpm(accel),
         response_ms: response as u32,
+        initial_speed: 0.,
         observer_hz: observer as u32,
         gain: gain as f32 / 100.,
     };
@@ -334,6 +349,7 @@ impl Settings {
         max_speed: TAU,
         acceleration: TAU,
         response_ms: 500,
+        initial_speed: 0.,
         observer_hz: 10,
         gain: 195.3125,
     };

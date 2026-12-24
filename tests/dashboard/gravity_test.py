@@ -49,7 +49,7 @@ class GravityTest(unittest.TestCase):
     def test_turn_count_drives_stop_progress_and_fit(self):
         for count in (1, 2, 4):
             source = motor_schema.source()
-            source["gravity"]["sweep"].update(turns=count, pause_ms=1500, settle_ms=700)
+            source["gravity"]["sweep"].update(turns=count, settle_ms=700)
             schema = motor_schema.compile_schema(source)
             sweep = gravity.Sweep(START.tick, SWEEP, 1500, schema)
             for sample in turns(rotations=count):
@@ -68,8 +68,7 @@ class GravityTest(unittest.TestCase):
             sweep.sample(idle)
             self.assertEqual(sweep.result["turns"], count)
             self.assertEqual(sweep.result["spread"] is None, count == 1)
-            self.assertFalse(sweep.ready(replace(idle, tick=idle.tick + 20000)))
-            self.assertTrue(sweep.ready(replace(idle, tick=idle.tick + 30000)))
+            self.assertTrue(sweep.ready(idle))
 
     def test_fit_thresholds_and_live_minimum(self):
         schema = motor_schema.load()
@@ -220,17 +219,22 @@ class GravityTest(unittest.TestCase):
         self.assertEqual(m.port.write.call_count, 2)
         return m.samples[-1]
 
-    def test_upright_after_continuous_hold_uses_settled_angle(self):
+    def test_upright_uses_first_ready_angle_while_moving(self):
         m = self.sweep()
-        s = self.pause(m, 49)
-        self.assertNotIn("move", m.sweep.status(s))
-        s = self.pause(m, 1)
+        s = replace(
+            m.samples[-1],
+            tick=m.samples[-1].tick + 400,
+            ready=True,
+            position=5000,
+            speed=9500,
+        )
+        self.report(m, s)
         move = m.sweep.status(s)["move"]
         self.assertAlmostEqual(move, 23000, delta=2000)
         self.command(m, "start", gravity="up", reference=START.tick)
         config = dict(SWEEP, mode=5, goal=move, speed=50000)
         m.port.write.assert_called_with(
-            f"RUN RUST1 {s.tick} {motor.wire_settings(config, indexed=True)}\n".encode()
+            f"RUN RUST1 {s.tick} {motor.wire_settings(config, indexed=True)} 5000\n".encode()
         )
         m.log.start.assert_called_with(
             s, config | {"snap_period": 1000, "tracking_mdeg": 2000}, m.schema
@@ -239,7 +243,7 @@ class GravityTest(unittest.TestCase):
         self.command(m, "stop")
         m.port.write.assert_called_with(b"STOP\n")
 
-    def test_settling_requires_continuous_gate_off_and_ready(self):
+    def test_restart_requires_continuous_gate_off_and_ready(self):
         m = self.sweep()
         s = self.pause(m, 55, ready=False)
         self.assertNotIn("move", m.sweep.status(s))
@@ -271,7 +275,7 @@ class GravityTest(unittest.TestCase):
         for case in ("release", "timeout", "early", "wrong"):
             with self.subTest(case=case):
                 m = self.sweep()
-                s = self.pause(m, 49 if case == "early" else 50)
+                s = self.pause(m, 1, ready=case != "early")
                 port = m.port
                 if case == "release":
                     self.command(m, "stop")
@@ -293,12 +297,12 @@ class GravityTest(unittest.TestCase):
                     1,
                 )
 
-    def test_refuse_weak_fit_excess_travel_timeout_and_moving_shaft(self):
+    def test_refuse_weak_fit_excess_travel_and_timeouts(self):
         for limits, reason in [
             ({"amplitude": 2}, "Weak"),
             ({"travel": 100000}, "travel"),
             ({"duration": 19000}, "expired"),
-            ({}, "settle"),
+            ({}, "did not start"),
         ]:
             with self.subTest(reason=reason):
                 m = self.sweep(**limits)

@@ -229,7 +229,10 @@ fn TIM2() {
         if let Some(c) = cfg {
             *CONTROL = Some(Motion::new(Motor::BENCH, c)?);
             *LAB = if run.is_some() {
-                Some(Experiment::new(SETUP.take().ok_or(Fault::Config)?))
+                Some(Experiment::new(
+                    SETUP.take().ok_or(Fault::Config)?,
+                    c.initial_speed,
+                ))
             } else {
                 None
             };
@@ -313,8 +316,7 @@ fn cycle(
         let word = hardware::rotor_word()?;
         LAST_WORD.store(word, Relaxed);
         let Some(angle) = startup.sample(word)? else {
-            // No command reaches Bench until acquisition completes. The
-            // regular one-second stationary check starts with the first angle.
+            // No command reaches Bench until acquisition completes.
             if before != Phase::Idle || !hardware::disabled() {
                 return Err(Fault::Gate);
             }

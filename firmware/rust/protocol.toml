@@ -12,6 +12,9 @@ fields = [
     "response", "observer", "b0", "sustained",
 ]
 
+[indexed]       # after [run] for mode 5, sweep position at the goal calculation
+fields = ["reference_mdeg"]
+
 [oscillate]     # after [run] for mode 6. The sign of period selects a sine
 fields = ["period", "second_period", "start"]
 

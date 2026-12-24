@@ -112,13 +112,13 @@ function gravityInfo() {
 	} else if (g?.error) text = g.error;
 	else if (heldBy !== null) {
 		text = g?.waiting
-			? "Stopping and settling. Motor will restart toward upright when still. Release to cancel."
-			: `Steady turns · ${g?.progress ?? 0} / ${g?.target_turns ?? sweep.turns}. Keep holding through the pause for repeating snaps.`;
+			? "Motor will restart toward upright after gate-off, even while moving. Release to cancel."
+			: `Steady turns · ${g?.progress ?? 0} / ${g?.target_turns ?? sweep.turns}. Keep holding for repeating snaps.`;
 	} else {
 		text =
 			sweepIssue() ||
 			snapIssue() ||
-			`Clear the full vertical circle for continuous turns. After ${sweep.turns} steady ${sweep.turns === 1 ? "turn" : "turns"} and at least ${sweep.pause_ms / 1000} s with gates off, the motor moves up and repeats 90° steps in the sweep direction. Release removes torque.`;
+			`Clear the full vertical circle for continuous turns. After ${sweep.turns} steady ${sweep.turns === 1 ? "turn" : "turns"}, the motor switches off, then moves up without waiting for rest and repeats 90° steps in the sweep direction. Release removes torque.`;
 	}
 	if (info.textContent !== text) info.textContent = text;
 }
@@ -152,7 +152,7 @@ function balanceIssue() {
 		last?.balance_design !== profiles.spec.design ||
 		!!last.learning !== learning()
 	)
-		return "Rehearse on matching firmware with the shaft still.";
+		return "Rehearse on matching firmware with gates off.";
 	if (marks.zero == null || last.teach == null)
 		return learning()
 			? "Set hanging zero with gates off."
@@ -204,7 +204,7 @@ function balancePanel(idle) {
 			: last?.state === "test"
 				? "Rehearsing with gates off…"
 				: last?.state === "offsets"
-					? "Calibrating · keep still"
+					? "Measuring current offsets"
 					: balanceIssue() || "Zero set. Clear the sweep before holding.";
 }
 function update() {
@@ -242,14 +242,14 @@ function update() {
 		loading || el("spring").hidden || (!!token && !idle && !held);
 	for (const input of el("spring").querySelectorAll("input[type=number]"))
 		input.disabled = held || !profiles.spec.active.includes(input.id);
-	el("test").disabled = !(idle && last.ready) || (learning() && editor.dirty);
+	const ready = idle && last.ready && last.gate_off;
+	el("test").disabled = !ready || (learning() && editor.dirty);
 	const check = profiles.spec.check;
 	el("test").textContent =
 		check === "Check" && last?.checked ? "Recheck" : check;
 	el("test").title = `${el("test").textContent} with gates off`;
 	el("test").setAttribute("aria-label", el("test").title);
-	hold.disabled =
-		!held && !(idle && last.checked && last.ready && !motionIssue());
+	hold.disabled = !held && !(ready && last.checked && !motionIssue());
 	hold.toggleAttribute("data-held", held);
 	el("hold-label").textContent = held
 		? paused
@@ -813,7 +813,7 @@ function consume(samples, notice) {
 	if (confirmed || last.state === "fault" || notice) clearTimeout(ackTimer);
 	// Keep the same input held through the planned STOP only. The server
 	// requires fresh echoes even with the gates off, and derives the target.
-	const settling =
+	const restarting =
 		profiles.sweeping &&
 		!upright &&
 		heldBy !== null &&
@@ -823,7 +823,7 @@ function consume(samples, notice) {
 		!notice &&
 		last.state !== "fault";
 	if (
-		settling &&
+		restarting &&
 		last.state === "idle" &&
 		last.gate_off &&
 		last.ready &&
@@ -837,7 +837,7 @@ function consume(samples, notice) {
 	if (
 		last.state === "fault" ||
 		notice ||
-		(confirmed && last.state === "idle" && !settling)
+		(confirmed && last.state === "idle" && !restarting)
 	) {
 		heldBy = null;
 		pending = "";
@@ -854,10 +854,8 @@ function consume(samples, notice) {
 			!holdWarning.startsWith("Probe saved") &&
 				!holdWarning.startsWith("Trace received"),
 		);
-	} else if (settling && !upright) {
-		message(
-			"Waiting for a stationary shaft before moving upright. Release to cancel.",
-		);
+	} else if (restarting && !upright) {
+		message("Moving upright after gate-off. Release to cancel.");
 	} else if (last.state !== "idle") {
 		message(
 			last.state === "test"
@@ -869,11 +867,11 @@ function consume(samples, notice) {
 	} else if (!pending) {
 		message(
 			!last.ready
-				? "Keep the shaft still until the controller is ready."
+				? "Waiting for valid encoder feedback."
 				: last.checked
 					? motionIssue() ||
 						"Hold the Run button or Space to move. Release to stop."
-					: "Keep the shaft still, then run the gate-off check.",
+					: "Run the gate-off check.",
 		);
 	}
 	// Send from fresh device reports, independent of rendering and POST
@@ -881,7 +879,7 @@ function consume(samples, notice) {
 	if (
 		heldBy !== null &&
 		confirmed &&
-		(settling || ["offsets", "drive"].includes(last.state)) &&
+		(restarting || ["offsets", "drive"].includes(last.state)) &&
 		(lastKeep == null ||
 			(last.tick - lastKeep) >>> 0 >=
 				(profiles.spec.live || snaps || lab.selected() !== undefined

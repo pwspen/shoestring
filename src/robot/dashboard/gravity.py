@@ -210,7 +210,7 @@ class Sweep:
             self.error = "Sweep reference lost."
             return False
         if self.waiting:
-            self.settle(s)
+            self.prepare_restart(s)
             return False
         if s.state in ("stopping", "idle"):
             self.error = f"Sweep stopped before {self.turns} steady turns."
@@ -242,7 +242,7 @@ class Sweep:
             self.waiting = True
         return self.waiting or bool(self.error)
 
-    def settle(self, s):
+    def prepare_restart(self, s):
         if self.position["duration"] and self.remaining(s.tick) < 100:
             self.error = "Drive time expired before the upright move."
         elif s.state == "idle" and s.gate_off:
@@ -254,10 +254,10 @@ class Sweep:
                     self.error = str(exc)
                 self.rows.clear()
             elif (s.tick - self.idle_tick) % 2**32 >= self.policy[
-                "settle_timeout_ms"
+                "restart_timeout_ms"
             ] * TICKS_MS:
-                self.error = f"Shaft did not settle within {self.policy['settle_timeout_ms'] / 1000:g} seconds."
-            elif self.ready(s) and abs(self.move(s)) >= self.position["travel"]:
+                self.error = f"Upright move did not start within {self.policy['restart_timeout_ms'] / 1000:g} seconds."
+            if self.ready(s) and abs(self.move(s)) >= self.position["travel"]:
                 self.error = f"Upright move of {self.move(s) / 1000:.2f}° exceeds the travel stop."
         elif self.idle_tick is not None:
             self.error = "Lost gates-off confirmation."
@@ -267,9 +267,8 @@ class Sweep:
             self.waiting
             and not self.error
             and self.idle_tick is not None
-            and self.policy["pause_ms"] * TICKS_MS
-            <= (s.tick - self.idle_tick) % 2**32
-            < self.policy["settle_timeout_ms"] * TICKS_MS
+            and (s.tick - self.idle_tick) % 2**32
+            < self.policy["restart_timeout_ms"] * TICKS_MS
             and s.run == self.run
             and s.state == "idle"
             and s.gate_off
@@ -280,7 +279,7 @@ class Sweep:
         return wrap(self.result["up"] - s.position)
 
     def upright(self, s):
-        require(self.ready(s), "Wait for the shaft to settle.")
+        require(self.ready(s), "Wait for gates-off confirmation.")
         duration = self.remaining(s.tick) if self.position["duration"] else 0
         return dict(self.position, goal=self.move(s), duration=duration)
 

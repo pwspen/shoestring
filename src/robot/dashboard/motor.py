@@ -645,8 +645,11 @@ class Motor:
         require(fresh, "Stale browser command. Check the connection.")
         continuing = action == "start" and data.get("gravity") == "up"
         require(
-            s.ready and s.state == "idle" and (continuing or self.run is None),
-            "Wait for a stationary shaft",
+            s.ready
+            and s.gate_off
+            and s.state == "idle"
+            and (continuing or self.run is None),
+            "Wait for the controller to be ready with gates off",
         )
         self.notice = ""
         if action == "test":
@@ -695,7 +698,11 @@ class Motor:
                 "No active sweep hold",
             )
             self.config = self.sweep.upright(s)
-            config = wire_settings(self.config, indexed=True)
+            config = (
+                wire_settings(self.config, indexed=True)
+                + " "
+                + protocol.encode("indexed", {"reference_mdeg": s.position})
+            )
             self.snaps = SnapCycle(
                 self.config["goal"],
                 1 if self.sweep.goal > 0 else -1,

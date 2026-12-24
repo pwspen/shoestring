@@ -202,10 +202,13 @@ pub struct Experiment {
     pub reading: Reading,
 }
 impl Experiment {
-    pub fn new(cfg: Setup) -> Self {
+    pub fn new(cfg: Setup, speed: f32) -> Self {
         Self {
             cfg,
-            states: [State::default(); 5],
+            states: [State {
+                speed: speed * crate::MOTION_DT / RAD,
+                ..State::default()
+            }; 5],
             cov: [cfg.initial; 2],
             factor: 1.,
             input: Input::default(),

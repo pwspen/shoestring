@@ -59,8 +59,7 @@ overrun_deg = 5
 timeout_ms = 120000
 ramp_tolerance_mrpm = 2
 settle_ms = 500
-pause_ms = 1000           # minimum time with gates off before restarting
-settle_timeout_ms = 5000  # measured from the same gates-off confirmation
+restart_timeout_ms = 5000 # cancel a delayed upright restart after gate-off
 
 # Live motion needs every requested turn. History can fit shorter recordings.
 [gravity.fit]

@@ -64,13 +64,13 @@ or wiring requires revalidating alignment, phase order and current polarity.
 Follow the [USB installer procedure](../../src/robot/xdrive.md#rust-bench-over-usb).
 Keep motor phases disconnected and individually insulated for the first
 checks. On the [motor page](../../src/robot/dashboard/motor.md#rust-bench),
-connect, verify bus and encoder, leave the shaft still for one second,
-then use **Check**. This commands 10,000 carrier samples of synthetic
-feedback at 60 output rpm with real PWM pins and PB12 held low.
+connect, verify bus and encoder, then use **Check**. This commands 10,000
+carrier samples of synthetic feedback at 60 output rpm with real PWM
+pins and PB12 held low.
 It exercises position control, alternating one-count B shunt noise,
 travel and speed checks, current supervision and trace packing. The real
-rotor must remain still. Synthetic traces are never published. The final
-carrier shuts down instead of writing another duty, so expect 4,999
+encoder keeps tracking independently. Synthetic traces are never published.
+The final carrier shuts down instead of writing another duty, so expect 4,999
 duty writes and 499 motion windows. Check uses a
 0.1 V d limit and a 9.69 V q limit so the synthetic current loop sweeps
 into asymmetric modulation. Verify the gate,
@@ -95,7 +95,7 @@ before testing the J4 clock pull-up and SPI pins. A failed pin check reports
 frames with valid CRC and magnetic status. A rejected frame resets the streak.
 No command can start a check or raise the gate during acquisition. Failure
 to acquire reports `ENCODER_START`. After acquisition a single invalid frame
-latches `ENCODER`, including during the one-second stationary check.
+latches `ENCODER`, including during idle and Check.
 SPI transfer faults, bus voltage and deadline checks remain active throughout
 sampling. Inspect J4 with both supplies removed before retrying.
 
@@ -128,9 +128,17 @@ Reject invalid compares instead of clipping individual phases.
 A valid run wakes the driver with all six inputs low. Starting at 12 ms,
 13 SPI transfers replace encoder reads to verify reset state, latched
 60 mV overcurrent protection and 80× gain. PD2 monitors driver faults.
-After 20 ms settling, collect 2,048 stationary offset pairs. Both must
+After 20 ms settling, collect 2,048 shunt offset pairs. Both must
 stay within 1,792–2,304 counts and span at most 36 counts. Require means
 of 1,967–2,031 for B and 1,929–1,993 for C. Enter PWM on a zero vector.
+
+Idle is ready as soon as encoder acquisition succeeds. Check and Run allow
+motion. Track signed displacement through setup, allowing for the 13
+encoder reads skipped for driver SPI. During offset collection, apply
+the raw and filtered speed trips in 1 ms windows aligned to PWM start.
+Seed the speed filters, observers and velocity ramp from the measured
+output speed. Relative moves start at PWM enable. Recheck the pendulum
+zero and travel limits there. STOP cancels setup immediately.
 
 Startup enables the F405 flash instruction and data caches and prefetch,
 retaining five wait states at 168 MHz. The USB command parser validates
@@ -153,8 +161,7 @@ limits, filter d/q at 20 kHz (100 µs time constant), supervise current,
 and honor stop, driver, bus and lease checks. Only the PI integrates at
 100 µs. The held angle can lag by about 3 electrical degrees at 60 output
 rpm. Check the measured axes and stability before increasing speed or
-current. Encoder acquisition and stationary setup retain their original
-timing. A priority 2 TIM2 interrupt consumes 20 filtered
+current. A priority 2 TIM2 interrupt consumes 20 filtered
 q readings and unwrapped rotor displacement per 1 ms window. The mechanical
 observer uses output coordinates at 8:1 and 10 Hz bandwidth. A pending
 window at the next handoff trips the drive. USB runs below both interrupts.
@@ -237,7 +244,7 @@ stay asserted. Timestamps are wrapping unsigned 20 kHz device ticks.
   Halted reports bypass that wait. USB adds a matching run's optional
   observer data only in Drive. A timing fault after snapshot publication
   appears on the next read and can share the previous sample's tick.
-- `TEST RUST1 tick` requests the gate-off check. Movement cancels setup.
+- `TEST RUST1 tick` requests the gate-off check. The real shaft may be moving.
 - `RUN RUST1 tick mode goal ma mrpm mv ms cp ci md qe de travel accel response observer b0 sustain`
   uses the dashboard integer settings in that order. Modes 0, 1 and 2
   command q mA, output milli-rpm and relative millidegrees. Voltage is mV,
@@ -255,15 +262,20 @@ stay asserted. Timestamps are wrapping unsigned 20 kHz device ticks.
   sine and negative selects piecewise constant acceleration. Both period
   magnitudes are 500–300000 ms. Repeat the same positive magnitude in the
   second field for a uniform cadence. The board checks the 36-count start
-  tolerance and generates position, velocity and acceleration at 1 kHz.
-  Only measured travel from the start triggers POSITION_TRAVEL during
-  oscillation. Tracking error does not stop motion. Regular KEEP applies.
+  tolerance at command acceptance. It compensates for coasting through
+  calibration and verifies both taught endpoints still fit inside travel.
+  Position, velocity and acceleration references update at 1 kHz.
+  Measured travel is relative to PWM start. Tracking error does not
+  stop motion. Regular KEEP applies.
   Native tests use a 145 rad/s²/A plant with viscous drag and alternating
   2 s and 3 s trips over 60°. Verify interrupt timing and tracking under
   USB load on hardware before relying on this mode. See
   [Teach and oscillate](../../src/robot/dashboard/motor.md#teach-and-oscillate).
 - Mode 5 starts indexed position LADRC with an initial goal in
-  [−180000, 180000) output millidegrees. `INDEX tick run phase` renews
+  [−180000, 180000) output millidegrees. Append `reference_mdeg`, the
+  sweep position used to compute the goal. At PWM start the board uses
+  the current position to select the nearest equivalent turn and checks
+  the move against travel. `INDEX tick run phase` renews
   this run and selects an absolute phase in the same frame. Plain
   `KEEP` is rejected once streaming. Repeated phases retain the travel
   origin. The server schedules a quarter turn per period using controller
@@ -303,7 +315,7 @@ The shared fixture is `tests/rust1.txt`.
 
 The [motor dashboard](../../src/robot/dashboard/motor.md#impedance-and-driver-only-identification)
 uses RUN modes 3 and 4 with zero goal and zero acceleration gain.
-Both require Check, stationary offsets, an active lease and hold-to-run.
+Both require Check, valid offsets, an active lease and hold-to-run.
 Never use recorded timestamps for a new run.
 
 * Mode 3 starts at zero q. Send KEEP during offsets. In drive, send

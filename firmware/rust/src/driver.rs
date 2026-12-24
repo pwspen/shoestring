@@ -21,6 +21,16 @@ pub struct Calibration {
 }
 
 impl Calibration {
+    /// Encoder and driver share SPI. The first angle after configuration
+    /// spans all the skipped conversions plus the current carrier.
+    pub fn angle_interval(age: u32) -> i32 {
+        if age == START + WORDS.len() as u32 {
+            WORDS.len() as i32 + 1
+        } else {
+            1
+        }
+    }
+
     pub fn command(&self, age: u32) -> Option<u16> {
         if age == START + self.index as u32 {
             WORDS.get(self.index).copied()

@@ -19,9 +19,9 @@ fn dot(a: State, b: State) -> f32 {
 }
 
 impl Balance {
-    pub fn new(lower: f32, rehearsal: bool) -> Self {
+    pub fn new(lower: f32, speed: f32, rehearsal: bool) -> Self {
         Self {
-            state: [lower, 0., 0., 0.],
+            state: [lower, 0., speed, 0.],
             covariance: PRIOR,
             iq: 0.,
             drag: 0.,

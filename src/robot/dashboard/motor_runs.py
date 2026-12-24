@@ -104,9 +104,7 @@ class RunLog:
             run["outcome"] = f"Fault · {sample.fault}"
         elif sample.state == "idle":
             if run["settings"]["mode"] in (7, 8):
-                run["outcome"] = (run["stop"] or {}).get("reason") or (
-                    "Moved during setup" if sample.warnings & 8 else "Time limit"
-                )
+                run["outcome"] = (run["stop"] or {}).get("reason") or "Time limit"
             else:
                 run["outcome"] = (
                     "Idle" if sample.gate_off else "Idle · gate unconfirmed"

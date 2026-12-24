@@ -71,6 +71,7 @@ fn reference_motion() {
                 max_speed: TAU / 6.,
                 acceleration: TAU / 2.,
                 response_ms: 500,
+                initial_speed: 0.,
                 observer_hz: 10,
                 gain: 148.,
             },

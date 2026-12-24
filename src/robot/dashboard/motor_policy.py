@@ -104,7 +104,7 @@ def validate_motion(source):
     sweep = section(
         source,
         "gravity.sweep",
-        "turns extra_turns timeout_ms ramp_tolerance_mrpm settle_ms pause_ms settle_timeout_ms",
+        "turns extra_turns timeout_ms ramp_tolerance_mrpm settle_ms restart_timeout_ms",
         "overrun_deg min_speed",
     )
     fit = section(
@@ -113,18 +113,14 @@ def validate_motion(source):
         "minimum_turns min_samples max_gap_ms angle_bins",
         "max_speed_std_fraction max_speed_bias_fraction max_limited_fraction min_signal_ma min_r2 max_turn_deviation_deg max_observer_error_deg",
     )
-    lim = firmware_limits.load()
-    # The firmware needs this long at rest before it accepts the next run.
-    still = lim["session"]["stationary_ticks"] / TICKS_MS
     require(
         fit["minimum_turns"] <= sweep["turns"]
         and 0 < sweep["overrun_deg"] < 360
         and sweep["timeout_ms"] < 2**32 / TICKS_MS
         and sweep["settle_ms"] < sweep["timeout_ms"]
-        and still <= sweep["pause_ms"] < sweep["settle_timeout_ms"] < 2**31 / TICKS_MS
+        and sweep["restart_timeout_ms"] < 2**31 / TICKS_MS
         and sweep["ramp_tolerance_mrpm"] < sweep["min_speed"] * 1000,
-        "Check gravity turn count, ramp and settling times against "
-        f"session.stationary_ticks in {firmware_limits.NAME}",
+        "Check gravity turn count, ramp and timing settings",
     )
     require(
         4 <= fit["angle_bins"] <= 360000  # fixed: four bins to one per mdeg

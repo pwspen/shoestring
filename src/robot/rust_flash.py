@@ -15,6 +15,7 @@ from robot.rust_report import Sample
 from robot.xdrive import require
 
 REPORT_BYTES = 512  # unit: longest USB reply, board/main.rs
+INSTALL_MOVEMENT_COUNTS = 16  # fixed: USB installer rotor tolerance
 TARGET_DIR = Path.home() / ".cache/robot/xdrive-flash-target"
 
 
@@ -114,7 +115,7 @@ def stationary(fd, log, *, installed=False):
         require(low <= sample.bus <= high, "Unexpected supply")
         half = ROTOR_COUNTS // 2
         moved = abs((sample.rotor - first.rotor + half) % ROTOR_COUNTS - half)
-        require(moved <= lim["session"]["stationary_counts"], "Rotor moved")
+        require(moved <= INSTALL_MOVEMENT_COUNTS, "Rotor moved")
         if count >= 80 and sample.ready:  # fixed: preflight polls at least 1.6 s
             print(f"Gates off, stationary, bus {volts:.3f} V", flush=True)
             return

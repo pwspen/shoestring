@@ -1,5 +1,5 @@
-//! Round trips from rest, in output radians. The sign of the first
-//! period on the wire selects the waveform. Alternate only at rest.
+//! Round trips in output radians. The sign of the first period on the
+//! wire selects the waveform. Alternate at zero reference velocity.
 use crate::current::Rotation;
 use core::f32::consts::TAU;
 
@@ -8,6 +8,7 @@ const QUARTER: f32 = 0.25; // unit: trapezoid legs switch acceleration each quar
 #[derive(Clone, Copy)]
 pub struct Cycle {
     pub(crate) span: f32,
+    pub(crate) offset: f32,
     pub(crate) travel: f32,
     pub(crate) start: i32,
     pub(crate) periods: [u32; 2],
@@ -23,7 +24,8 @@ impl Cycle {
         a > 0
             && b > 0
             && span > 0.
-            && span < self.travel
+            && self.offset.abs() < self.travel
+            && (self.offset + self.span).abs() < self.travel
             && span * if self.sine { TAU / 2. } else { 4. } < speed * t
             && span * if self.sine { TAU * TAU / 2. } else { 16. } < accel * t * t
     }
@@ -38,7 +40,11 @@ impl Cycle {
         if self.sine {
             let (s, c) = Rotation::pair(TAU * x);
             let w = TAU * rate;
-            [0.5 * d * (1. - c), 0.5 * d * w * s, 0.5 * d * w * w * c]
+            [
+                self.offset + 0.5 * d * (1. - c),
+                0.5 * d * w * s,
+                0.5 * d * w * w * c,
+            ]
         } else {
             // Time from nearest reversal, signed. Switch acceleration
             // halfway through each leg.
@@ -52,7 +58,7 @@ impl Cycle {
             };
             let k = if middle { -16. * d } else { 16. * d };
             [
-                (if middle { d } else { 0. }) + 0.5 * k * u * u,
+                self.offset + (if middle { d } else { 0. }) + 0.5 * k * u * u,
                 k * u * rate,
                 k * rate * rate,
             ]

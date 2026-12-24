@@ -64,8 +64,8 @@ const _: () = {
         "release windows must end before the release deadline"
     );
     assert!(
-        offsets::SAMPLES as i64 <= u16::MAX as i64,
-        "offsets.samples must fit u16"
+        offsets::SAMPLES >= crate::MOTION_DIV as i32 && offsets::SAMPLES as i64 <= u16::MAX as i64,
+        "offsets.samples must cover a speed window and fit u16"
     );
     assert!(
         session::KEEP_TIMEOUT_TICKS > session::COMMAND_AGE_TICKS,

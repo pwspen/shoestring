@@ -6,8 +6,10 @@ import manifold3d as mf
 import numpy as np
 import trimesh
 
+from robot.arm import winch
+from robot.arm.bench_drive import pin
 from robot.arm.winch import mesh
-from robot.arm.wrist_rig import base, route
+from robot.arm.wrist_rig import base, drive, route
 
 
 def sweep(points, normals, sides, radius):
@@ -57,17 +59,39 @@ def coil(d, spring):
     return sweep(points, normal, np.tile([-1, 0, 0], (len(x), 1)), spring.wire / 2)
 
 
-def frame():
-    return {
+def frame(extra):
+    parts = {
         "tower": base.tower(),
         "backer": base.backer(),
-        "deck": base.deck(),
-        **dict(base.boards()),
+        **dict(base.pedestal(extra)),
     }
+    if extra:
+        parts.update(base.extension())
+    return parts
 
 
 def mounts():
-    return dict([*base.load_stack(), *base.hold_down()])
+    return dict([*base.load_stack(), *drive.hardware()])
+
+
+def station(parts, angle):
+    """Only the drives and load cells in odd sectors sit on the lower tier."""
+    dz = -base.DROP if angle % 120 else 0
+    return {
+        name: base.turn(part, angle).translate((0, 0, dz))
+        for name, part in parts.items()
+    }
+
+
+def wrap():
+    t = np.linspace(0, winch.NEUTRAL, 300)
+    phase, depth = winch.path(t)
+    phase -= winch.path(winch.NEUTRAL)[0]
+    normal = np.column_stack((t * 0, -np.cos(phase), np.sin(phase)))
+    points = normal * winch.RADIUS + np.column_stack(
+        (drive.FRONT + winch.HORN_FACE - depth, t * 0 + drive.Y, t * 0 + drive.Z)
+    )
+    return sweep(points, normal, np.tile([1, 0, 0], (len(t), 1)), 1)
 
 
 def slide(parts, d):
@@ -85,23 +109,52 @@ def check_pairs(pairs):
 
 
 def check(frame_parts, mounts, fixed, moving, spring):
-    """Check the full fixed assembly and sweep one module in its own 120° sector."""
+    """Check each fixed assembly. Modules repeat in independent 60° sectors."""
     spring.check()
     shared = dict(frame_parts)
-    for angle in base.STATIONS:
-        for name, part in {**mounts, **fixed}.items():
+    extra = "second plate" in shared
+    for angle in base.ALL if extra else base.STATIONS:
+        for name, part in station(mounts, angle).items():
+            shared[f"{angle} {name}"] = part
+        for name, part in fixed.items():
             shared[f"{angle} {name}"] = base.turn(part, angle)
+        if angle % 120:
+            shared[f"{angle} extension line"] = base.turn(
+                pin(base.EYE, 0, 8 - base.DROP, 1, base.DROP), angle
+            )
     check_pairs(combinations(shared.items(), 2))
+    # A full swept envelope checks all drum phases against external hardware.
+    # The centerline, horn and screws rotate with the drum or meet its groove.
+    envelope = base.radial(
+        drive.Y, drive.Z, drive.FRONT + winch.HORN_FACE - winch.HEIGHT, 18, winch.HEIGHT
+    )
+    for angle in base.ALL if extra else base.STATIONS:
+        swept = station({"swept drum": envelope}, angle)["swept drum"]
+        excluded = {f"{angle} {name}" for name in ("lead", "drum", "horn")}
+        check_pairs(
+            ((f"{angle} swept drum", swept), (name, part))
+            for name, part in shared.items()
+            if name not in excluded and not name.startswith(f"{angle} horn screw")
+        )
     check_pairs(combinations(moving.items(), 2))
     gap = shared["tower"].min_gap(mounts["beam"], 2)
     if gap < 0.8:
         raise ValueError(f"Beam clearance {gap} mm")
-    # Bring the asymmetric deck and board envelopes into the other station
-    # frames too. The rest of the assembled hardware repeats every 120°.
-    for angle in base.STATIONS[1:]:
-        for name, part in frame_parts.items():
-            if name not in ("tower", "backer"):
-                shared[f"{angle} {name}"] = base.turn(part, -angle)
+    if extra:
+        # Also check the unrotated module against the lower beam station.
+        for name, part in station(mounts, 60).items():
+            shared[f"lower {name}"] = base.turn(part, -60)
+    for turns in np.linspace(
+        winch.NEUTRAL - drive.SWING, winch.NEUTRAL + drive.SWING, 9
+    ):
+        line = drive.lead(turns)
+        drum = drive.drum_pose(drive.drum(), turns)
+        check_pairs(
+            [
+                (("lead", line), ("drum", drum)),
+                (("lead", line), ("cradle", mounts["cradle"])),
+            ]
+        )
     for d in np.linspace(0, route.STROKE, 25):
         shifted = slide(moving, d)
         length = route.installed(d)
@@ -114,7 +167,7 @@ def check(frame_parts, mounts, fixed, moving, spring):
         # for stations at different displacements.
         for name, part in {**shifted, **flexible}.items():
             x, y, _, _, ymax, _ = part.bounding_box()
-            if max(abs(y), abs(ymax)) >= np.sqrt(3) * x:
+            if max(abs(y), abs(ymax)) >= x / np.sqrt(3):
                 raise ValueError(f"{name} leaves its station")
         try:
             check_pairs(combinations(flexible.items(), 2))
@@ -126,17 +179,17 @@ def check(frame_parts, mounts, fixed, moving, spring):
 
 
 def color(name):
-    if name in ("deck", "backer", "back", "front"):
+    if name in ("foot", "column", "backer", "back", "front", "STS3215"):
         return "#26394c"
-    if name in ("tower", "saddle"):
+    if name in ("tower", "saddle", "cradle", "second plate", "spacer tube"):
         return "#208984"
     if name in ("moving slider", "moving magnet"):
         return "#ed803b"
-    if name.endswith("rim"):
+    if name.endswith("rim") or name == "drum":
         return "#eab452"
-    if name in ("Waveshare A", "carrier", "protoboard"):
+    if name == "carrier":
         return "#206454"
-    if name == "line":
+    if name in ("line", "lead", "wrap", "extension line"):
         return "#f44950"
     if name == "spring":
         return "#77c1dc"
@@ -160,15 +213,26 @@ def scene(frame_parts, mounts, fixed, moving, spring, *, view):
         for angle in angles:
             pose = trimesh.transformations.rotation_matrix(np.deg2rad(angle), [0, 0, 1])
             label = f"{angle} {name}"
+            if label in result.geometry:
+                raise ValueError(f"Duplicate assembly part {label}")
             result.add_geometry(
                 model.copy(), node_name=label, geom_name=label, transform=pose
             )
 
+    angles = base.ALL if view == "six" else base.STATIONS
     if view != "cutaway":
         for n, m in frame_parts.items():
             add(n, m, [0])
-        for n, m in mounts.items():
+        for n, m in {**mounts, "wrap": wrap()}.items():
             add(n, m, base.STATIONS)
+            if view == "six":
+                add(n, m.translate((0, 0, -base.DROP)), base.ALL[1::2])
+        if view == "six":
+            add(
+                "extension line",
+                pin(base.EYE, 0, 8 - base.DROP, 1, base.DROP),
+                base.ALL[1::2],
+            )
     if view != "bare":
         d = route.STROKE / 2
         parts = {
@@ -180,7 +244,7 @@ def scene(frame_parts, mounts, fixed, moving, spring, *, view):
         if view == "cutaway":
             del parts["back"]
         for n, m in parts.items():
-            add(n, m, [0] if view == "cutaway" else base.STATIONS)
+            add(n, m, [0] if view == "cutaway" else angles)
     # glTF uses metres and Y up. Keep the print files Z up in mm.
     result.apply_transform(
         trimesh.transformations.rotation_matrix(-np.pi / 2, [1, 0, 0])

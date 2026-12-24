@@ -1,89 +1,133 @@
-# Three-cell wrist and finger bench
+# Wrist and finger bench with hanging STS3215 winches
 
 Run `mise run wrist-rig` and unpack `build/wrist-rig/wrist-rig.zip`.
-Open `bare.glb` for the cell mounting layout, `assembly.glb` for the three stations at mid stroke or `cutaway.glb`
-for one with the near cheek hidden. GLBs use metres. Print the STLs in mm
-at 100%, as oriented. Each file holds one piece.
+Open `assembly.glb` for three winches, `six.glb` for the expanded bench,
+`bare.glb` for the three hanging drives without spring modules and
+`cutaway.glb` for one module with its near cheek hidden. The GLBs are
+in metres. Print the STLs in mm, at 100%, as oriented.
 
-**Unpowered prototype for light hand pulls.** Clamp the deck, wear eye
-protection and keep clear of the recoil path. Start below 1 N. Stop for
-cracking, rubbing, slip, zero drift, spring bow or contact with a stop.
-The nominal cell range and ideal force curve give no structural rating.
-No powered test, controller or three-channel firmware is included.
+Each load cell carries its entire winch. A single tendon leaves the drum
+vertically through the free end of the beam. The isolated winch feels
+the upward line force and its own weight. Tare with the servo installed
+and the cable supported with a slack loop. After taring, an ideal static
+1 N pull gives a 1 N change at the cell. Pay out to release. A return
+spring, gravity or another external load has to pull the line back out.
 
-## What to print
+**Unpowered prototype for hand testing.** Bolt the foot down, restrain
+the hanging drives, wear eye protection and stay clear of recoil. Begin
+below 1 N with the servo disconnected. Stop for binding, loose clamps,
+line wear, zero drift, cracks or contact with a travel stop. No stiffness,
+fatigue or powered load rating is established. Before powering, provide
+guards, independent load and travel limits, a safe shutdown and an
+appropriate controller. This kit supplies no electronics or firmware.
 
-| STL | Bare rig | Add per sensing station |
-|---|---:|---:|
-| tower | 1 | |
-| backer | 1 | |
-| deck | 1 | |
-| saddle, slider | | 1 each |
-| cheek, collar | | 2 each |
-| rim | | 3 |
+## Check before printing
 
-Start with one module. Trial PETG, 0.16–0.20 mm layers, five walls and
-six solid layers on each face. Slice the backer, plate, screw lands,
-slider and rims solid. Inspect horizontal pilots and bridge roofs.
-Use removable support where needed under pulley lips. Deburr grooves,
-clean bores and dry-fit one bearing and guide before printing repeats.
-The 162 × 166 deck fits a 180 square bed without a wide brim.
+- These are the winch bench's 75.2 × 12.7 × 12.7 beams. Verify two
+  threaded M4 holes at 5 and 14.7 from the fixed end and the marked
+  sensing direction. The other end must have **a clear through hole 5
+  from the tip**, centred across the width. The drawing assumes Ø4.
+  Check the actual minor diameter, including any liner, against the
+  2 mm braid. Protect the line from threads and sharp edges. A blind
+  hole requires a different route. Do not drill the sensing beam.
+- Confirm the ST3215-C047 case, horn offset and connectors against the
+  actual STS3215. The case envelope is 24.73 × 34.8 × 45.23 with the
+  shaft 12.5 below the top. The horn face is provisionally 5 in front
+  of the case. Check wire exits, strain relief and the centre screw.
+- Try one cradle, strap and drum before duplicating them. Choose ordinary
+  M3 nuts (5.5 across flats × 2.4) and M4 nuts (7 × 3.2). Test their
+  fit in the side slots. Use socket heads unless otherwise specified.
 
-## Geometry and fasteners
+| STL | Quantity |
+|---|---|
+| tower, backer, column, foot | One each for either bench |
+| second-plate, spacer-tube | One each for six drives only |
+| cradle, strap, drum | One each per drive |
+| saddle, nut-cheek, head-cheek, slider | One each per spring module |
+| collar, rim | Two collars and three rims per spring module |
 
-All dimensions below are mm. Z = 0 is the underside of the Ø75 × 5
-plate. The Ø50 × 100 tower has a clear Ø30 bore. The top at Z = 105
-takes six M3 inserts on a Ø40 circle at 30° + 60° increments from the
-first radial station. The pilots are Ø4.1 × 8. Leave room for lines
-exiting at R68.40 and pulleys reaching Z = 104.5. A separate adapter
-would be needed for the arm's square tool pattern.
+Start with PETG, 0.16–0.20 mm layers, five walls, six solid layers on
+each face. Make screw lands, backer, strap, drum, rims and slider solid.
+The cradle prints upside down. Support the sleeve roof, sloping shoulders
+and horizontal bores where needed. Keep supports out of nut traps and
+the groove. Clear all bridges and deburr. The old insert tower and flat
+cheeks cannot take this stack. Use the matching parts from this ZIP.
 
-1. Check insert pilot sizes against your actual inserts on scrap first.
-   The three tube flats at 0°, 120° and 240° take four M3 inserts each
-   in Ø4.1 × 7 pilots at ±5 across the flat and Z = 41, 84. Fit them
-   flush before installing the beams. Leave unused stations empty.
-2. Align the 6 thick ribbed backer under the plate. Each cell uses the
-   close pair of Ø4.5 holes. The centres are 32.2 out along a normal
-   at −61.918° from the corresponding station, then ±4.85 along the
-   tangent. Install the three 75.2 × 12.7 square beams pointing in the
-   same sense around the tower. The two threaded M4 centres must be 5
-   and 14.7 from the fixed end. Check the marked load axis and sign
-   for an upward pull. The nominal beam-to-tube gap is only **0.85**.
-3. From underneath use six M4×20 socket screws, each with an Ø8 × 1
-   steel washer, the backer, plate and an Ø8 × 3 rigid spacer against
-   the fixed end only. This leaves 5 engagement. Verify thread depth.
-   Mark for slip. At a hypothetical 49 N pull the 65.2 lever about the
-   rear screw gives about 329 N at the other screw (49 × 65.2 / 9.7,
-   ideal two-point reaction). The backer and R2.5 root spread that
-   local load. Printed material, creep and fastener preload need testing.
-4. Install three M4 inserts in the deck posts (Ø5.6 × 10 pilots).
-   Use three M4×20 from above at R31.75 between the pairs, Ø8 × 1
-   washers, 8 nominal engagement. Do this before fitting any modules.
-   The deck slots below the cell pairs admit a driver. Secure both rear
-   ears via the Ø5.6 holes and restrain the front edge against tipping.
-   With the deck omitted, provide equivalent rigid support at the three
-   single holes and clearance below the heads.
-5. Put the pull centre 5 from each free end. The view assumes a clear
-   through hole for 2 mm UHMWPE and a smooth Ø8 × 1 stop washer with
-   Ø2.8 hole underneath. Verify the actual bore, protect the line from
-   threads with a smooth liner and proof-test the stopper separately.
-   The liner and knot are omitted. If blind, use a compatible low-profile
-   fitting and recheck clearance under the lower pulley. Keep the flexing
-   section and wires free. Calibrate each bare beam vertically first.
+## Build a drive before fitting the spring module
 
-## Electronics deck
+1. Fit one M4 nut sideways through the slot at the rear keeper. With
+   horn removed, slide the servo in from the open back, shaft high,
+   until the case contacts the front flange. Keep the leads clear.
+   Secure with an M4×12 through an Ø18 × 1.5 washer bearing on the
+   case. Check retention and that the washer reaches the case before
+   touching the housing. Never crush the case.
+2. Fit the splined Ø19.95 horn with its centre screw. Check clearance
+   through the drum's Ø6.8 centre. Seat the drum with four M3×6 screws
+   on the horn's Ø14 bolt circle through the four wells (2 nominal
+   thread engagement). Confirm tip clearance, no rubbing or wobble and
+   full horn seating. The nominal gap from drum to flange is 1.
+3. Thread the 2 mm UHMWPE from the groove out the offset port and secure
+   a stopper on the free face. Check knot retention and clearance. Follow
+   the groove for 2⅛ turns at centre. Lead straight up on the tangent
+   nearest the hole in the cradle. Radius at line centre is 15, pitch
+   3.2. The initial geometric check covers ±⅛ turn (±45°, about ±11.8
+   line travel). The lead moves ±0.4 across the drum. Check the real
+   winding direction, fleet angle, liner and slack by hand.
+4. Slide two M3 nuts into the opposite ends of the cradle bridge.
+   Pass the line through the flared throat, beam and strap. Clamp the
+   last 10 of the beam with two M3×30 screws from above, 22 apart,
+   straddling the beam. Align all centres before tightening evenly.
+   Avoid any clamp contact with the flexing section. Mark for slip.
+   The servo body points outward and the drum faces the tower. Mount
+   the horn before hanging the drive for driver access.
 
-The [Waveshare Bus Servo Adapter (A) drawing](https://www.waveshare.com/img/devkit/accBoard/Bus-Servo-Adapter-A/Bus-Servo-Adapter-A-details-size.jpg)
-shows a 42 × 33 PCB, 37 × 28 centres and Ø2.5 holes. Put the power and
-USB edge toward the front. Use four M2 fasteners. The other side shows
-a trial 90 × 70 perfboard with 84 × 64 centres for the KB2040 and three
-HX711 breakouts. Use the 3.6 wide slots with M3 hardware and washers or
-insulated ties. Allow 6 mm insulating standoffs under both boards and raise
-the deck on equal rigid spacers to clear fasteners underneath. Check the
-real PCB holes, solder joints, populated height and connector exits. Only
-bare board envelopes and standoffs are shown. Strain-relieve cables on
-the deck. Separate bridge leads from servo power. The existing single
-HX711 bench program only reads one channel.
+## Assemble the central stack
+
+Z = 0 is the underside of the Ø75 × 5 upper plate. The Ø50 × 100 tower
+has a Ø30 clear bore. At Z = 105 the wrist face takes six M3 screws on
+a Ø40 circle at 30° + 60° increments from the first radial station.
+Slide plain M3 nuts through the six outside slots under the lip. The
+screws should project about 8 below the mating face (e.g. M3×12 through
+a 4 thick part), less than the 9.5 blind depth. Keep future tools clear
+of the R68.40 lines and pulleys reaching Z = 104.5.
+
+1. Fit the M3 saddle nuts from inside the tower into the hex recesses
+   at ±5 across each working flat and Z = 41 and 84. Use a small dab of
+   adhesive on one flat to retain each if needed. Keep threads clean.
+   Fit three M4 nuts from outside through the slots at the tube root.
+2. Support the drives while bolting the fixed beam ends to the upper
+   plate with the 6 thick backer underneath. Each pair is 32.2 out on
+   a normal at −61.918° to its radial station, then ±4.85 along the
+   tangent. Feed two M4×20 screws per cell from below through Ø8 × 1
+   steel washers, backer, plate and Ø8 × 3 rigid spacers at the fixed
+   end only. Confirm 5 engagement without bottoming. Beam clearance to
+   the tube is only **0.85**. At a hypothetical 49 N pull the 65.2
+   lever about the rear screw gives about 329 N at the other screw
+   (49 × 65.2 / 9.7, ideal two-point reaction). Check creep and slip.
+3. For three drives put the 85 high column below the backer and the
+   three-arm foot below the column. Align the Ø40 tie circle. Use
+   three M4×110 through Ø9 × 1 washers from the recessed underside
+   into the captured M4 nuts. Check that the heads clear the bench.
+   Bolt all three Ø5.6 foot holes to the bench at R73 with M5
+   through fasteners or suitable threaded anchors. Check stability
+   with the actual wrist installed. Keep all moving loads and cables
+   off the fixed structure.
+4. To add three drives, unload and support both sections. Preassemble
+   the second plate with its own three beams and winches using the same
+   M4×20 stacks. Its integral 11 thickness replaces plate plus backer.
+   Remove the three long ties. Between the upper backer and column add
+   the 29 high spacer tube then the second plate, drives at 60°, 180°
+   and 300°. Reassemble with **three M4×150** and the same washers,
+   column and foot. The new beams sit 40 below the originals. Fit
+   additional modules on the three unused flats and repeat calibration.
+
+Leave the servo harnesses loose enough for cell deflection. Never use
+a fixed support under a winch during measurement. Tare each fully wired
+drive and verify scale and sign at multiple wrap positions with known
+vertical pulls. Check cross-talk with the other lines loaded. Weight
+offset, eccentric loading, cable drag, motor acceleration and guide
+friction can all affect readings. The views omit wires, liner, stopper,
+centre screw and bench anchors.
 
 ## Fit one module
 
@@ -103,10 +147,11 @@ magnet response with all steel, springs and neighbouring modules present.
    Fit it to one cheek with two M2.5×10 screws from inside and nuts
    outside. Slots give ±4 radial trim. Position the die toward the window.
    Check the package and solder clear the moving fork and magnet.
-3. Bolt the saddle to the flat with four M3×16 socket screws (6 nominal
-   engagement). Mount both cheeks with four M3×35 through screws and
-   M3 nuts. The two round axle holes sit at Z = 38 and 92. Keep
-   the same orientation as the cutaway. Check the 19 inside spacing.
+3. Assemble cheeks to saddle **off the tower** with four M3×25 screws
+   from the recessed head cheek into the nut cheek's outer hex pockets.
+   Flush ends keep neighbouring modules clear. Check 19 inside spacing.
+   Bolt the saddle to the flat with four M3×20 screws into the captured
+   nuts before fitting wheels. Keep the two fixed axles at Z = 38 and 92.
 4. Trial compression spring per module: OD 13, wire 1, free 22,
    **assumed** 1.5 N/mm and 7 solid. Check the measured rate, ID, ends,
    solid height and allowed working stroke. It spans 21 to 15 installed.

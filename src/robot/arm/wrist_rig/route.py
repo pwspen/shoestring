@@ -77,7 +77,7 @@ def path(travel):
 
     return np.vstack(
         (
-            (EYE, 7),
+            (EYE, 8),
             arc(FIXED, MID - SPAN, 0, a, -1),
             arc(HOME - travel, MID, -a, a, 1),
             arc(FIXED, MID + SPAN, -a, 0, -1),

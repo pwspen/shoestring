@@ -6,7 +6,7 @@ import manifold3d as mf
 
 from robot.arm import catalog
 from robot.arm.bench_drive import box, pin
-from robot.arm.wrist_rig.base import FLAT, MOUNTS, radial
+from robot.arm.wrist_rig.base import FLAT, MOUNTS, hexagon, nut, radial, radial_nut
 from robot.arm.wrist_rig.route import FIXED, HOME, MID, PITCH, SEAT, SHOE, SPAN, STROKE
 
 BEARING = catalog.load().bearings["625"]
@@ -44,32 +44,38 @@ def axle(x, z, y, r, length):
 
 
 def tie(z, y, radius, length):
-    return axle((SEAT + FLAT) / 2, z, y, radius, length)
+    return axle(30.5, z, y, radius, length)
 
 
 def saddle():
     part = box((SEAT + FLAT) / 2, 0, 28, SEAT - FLAT, 2 * INNER, 66)
     part -= radial(0, MID, FLAT - 1, 4.05, 12)
+    for z in (28, 74):
+        part += box(34, 0, z, 2, 2 * INNER, 28 if z == 28 else 20)
     for y, z in MOUNTS:
-        part -= radial(y, z, FLAT - 1, 1.7, 12)
+        part -= radial(y, z, FLAT - 1, 1.7, 14)
     for z in TIES:
         part -= tie(z, -10, 1.7, 20)
     return part
 
 
-def cheek(hall):
-    """Print twice. Both cheeks guide the axle, either can carry a sensor."""
+def cheek(hall, *, nuts=False):
+    """Outer face up. Recess both screw ends inside a 60° sector."""
 
     def hole(x, z, radius):
         return axle(x, z, INNER - 1, radius, 7)
 
     hull = mf.Manifold.batch_hull
     part = hull(
-        [box(28, INNER + 2.5, 28, 10, 5, 66)]
+        [box(30.5, INNER + 2.5, 28, 9, 5, 66)]
         + [axle(FIXED, z, INNER, 8, 5) for z in (*WHEELS, MID)]
     )
     for z in TIES:
         part -= tie(z, INNER - 1, 1.7, 7)
+        if nuts:
+            part -= hexagon(5.85, 11.1, 4).rotate((-90, 0, 0)).translate((30.5, 0, z))
+        else:
+            part -= tie(z, 11.3, 3.1, 4)
     for z in WHEELS:
         part -= hole(FIXED, z, 2.6)
         # Lightening ports either side of the centre rail.
@@ -158,9 +164,8 @@ def moving(hall):
 
 
 def fixed(hall):
-    plate = cheek(hall)
-    yield "front", plate
-    yield "back", plate.mirror((0, 1, 0))
+    yield "front", cheek(hall, nuts=True)
+    yield "back", cheek(hall).mirror((0, 1, 0))
     yield "saddle", saddle()
     yield "carrier", carrier(hall)
     yield "bushing", radial(0, MID, FLAT, 4, 10) - radial(0, MID, FLAT - 1, 2.5, 12)
@@ -169,13 +174,17 @@ def fixed(hall):
         for name, solid in wheel(FIXED, z, INNER):
             yield f"{z} {name}", solid
     for z in TIES:
-        yield f"cross screw {z}", tie(z, -17.5, 2.75, 3) + tie(z, -OUTER, 1.5, 35)
-        yield f"cross nut {z}", tie(z, OUTER, 3.2, 2.4) - tie(z, 14, 1.5, 4)
+        yield f"cross screw {z}", tie(z, -14.3, 2.75, 3) + tie(z, -11.3, 1.5, 25)
+        yield (
+            f"cross nut {z}",
+            nut(5.5, 11.1, 2.4, 1.55).rotate((-90, 0, 0)).translate((30.5, 0, z)),
+        )
     for y, z in MOUNTS:
         yield (
             f"saddle screw {y} {z}",
-            radial(y, z, SEAT - 16, 1.5, 16) + radial(y, z, SEAT, 2.75, 3),
+            radial(y, z, 15, 1.5, 20) + radial(y, z, 35, 2.75, 3),
         )
+        yield f"saddle nut {y} {z}", radial_nut(y, z)
     for z in (MID - hall.pitch / 2, MID + hall.pitch / 2):
         yield (
             f"sensor screw {z}",

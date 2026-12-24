@@ -1,6 +1,6 @@
 """Three tangential beams. Station zero pulls along +Z through (EYE, 0)."""
 
-from math import atan2, cos, degrees, hypot, pi, sin
+from math import atan2, cos, degrees, hypot, pi, sin, sqrt
 
 import manifold3d as mf
 
@@ -15,9 +15,11 @@ EYE = hypot(TANGENT, ARM)
 CLOCK = -degrees(atan2(ARM, TANGENT))
 PLATE = 5
 BACK = 6
-POST = 26
-POST_R = 31.75
-DECK = -BACK - POST
+ALL = tuple(range(0, 360, 60))
+TIE_R = 20
+DROP = 40
+STAND = 85
+FOOT = 8
 FLAT = 23
 MOUNTS = [(y, z) for y in (-5, 5) for z in (41, 84)]
 
@@ -42,6 +44,35 @@ def union(solids):
     return mf.Manifold.batch_boolean(solids, mf.OpType.Add)
 
 
+def hexagon(af, z, height):
+    """Hexagon with flats parallel to X."""
+    return pin(0, 0, z, af / sqrt(3), height, 6)
+
+
+def nut(af, z, height, r):
+    return hexagon(af, z, height) - pin(0, 0, z - 1, r, height + 2, 32)
+
+
+def slot(af, z, height, reach):
+    return hexagon(af + 0.35, z, height) + box(
+        reach / 2, 0, z, reach, af + 0.35, height
+    )
+
+
+def radial_nut(y, z, *, tool=False):
+    if tool:
+        shape = hexagon(5.85, 10, 9.5)
+    else:
+        shape = nut(5.5, 17.1, 2.4, 1.55)
+    return shape.rotate((0, 90, 0)).translate((0, y, z))
+
+
+def rod_holes(part):
+    for angle in STATIONS:
+        part -= turn(pin(TIE_R, 0, -160, 2.25, 161, 48), angle)
+    return part
+
+
 def tower():
     body = pin(0, 0, 0, 37.5, PLATE, 192) + pin(0, 0, PLATE, 25, 100, 192)
     # R2.5 root below the beam underside. Clear the fixed-end spacers.
@@ -52,31 +83,36 @@ def tower():
     root = mf.CrossSection([(24, PLATE), *arc, (24, PLATE + 2.5)])
     body += mf.Manifold.revolve(root, quality=192)
     body -= pin(0, 0, -1, 15, 107, 144)
-    cuts = bolt_pattern(2.25, -1, 7) + pin(POST_R, 0, -1, 2.25, 7)
-    # Flat retains 8 mm of wall on the centre line. M3 insert pilots.
-    cuts += box(28, 0, 26, 10, 30, 69)
+    for angle in STATIONS:
+        body -= turn(bolt_pattern(2.25, -1, 7), angle)
+        ties = pin(TIE_R, 0, -1, 2.25, 14, 48)
+        ties += slot(7, 5.6, 3.6, 10).translate((TIE_R, 0, 0))
+        body -= turn(ties, angle)
+    # All six saddles share the same flats and inward-facing nut traps.
+    cuts = box(FLAT + 5, 0, 26, 10, 30, 69)
     cuts += radial(0, 65, 13, 3.6, 13)
     for y, z in MOUNTS:
-        cuts += radial(y, z, 16, 2.05, 9)
-    for angle in STATIONS:
+        cuts += radial(y, z, 13, 1.7, 12) + radial_nut(y, z, tool=True)
+    wrist = pin(20, 0, 95.5, 1.7, 11, 48) + slot(5.5, 98.3, 2.8, 9).translate(
+        (20, 0, 0)
+    )
+    for angle in ALL:
         body -= turn(cuts, angle)
-    for angle in range(30, 360, 60):
-        body -= turn(pin(20, 0, 97, 2.05, 9, 48), angle)
+        body -= turn(wrist, angle + 30)
     return body
 
 
 def backer():
     # Continuous inner hoop, mounting spokes and full-depth washer lands.
-    body = pin(0, 0, -BACK, 24, BACK, 144)
-    spokes = box(27, 0, -BACK, 22, 13, BACK)
-    spokes += at_pair(box(27, 0, -BACK, 22, 21, BACK))
+    body = pin(0, 0, -BACK, 25, BACK, 144)
+    spokes = at_pair(box(27, 0, -BACK, 22, 21, BACK))
     for angle in STATIONS:
         body += turn(spokes, angle)
     body ^= pin(0, 0, -BACK, 37.5, BACK, 192)
     body -= pin(0, 0, -7, 15, 8)
     for angle in STATIONS:
-        body -= turn(bolt_pattern(2.25, -7, 8) + pin(POST_R, 0, -7, 2.25, 8), angle)
-    return body
+        body -= turn(bolt_pattern(2.25, -7, 8), angle)
+    return rod_holes(body)
 
 
 def cell():
@@ -90,7 +126,6 @@ def cell():
 def load_stack():
     """One cell, the two stand-offs and the screw stack under each."""
     yield "beam", cell()
-    yield "stop washer", pin(EYE, 0, 7, 4, 1) - pin(EYE, 0, 6, 1.4, 3)
     for i, y in enumerate(PAIR):
         spacer = pin(TANGENT, y, PLATE, 4, SPACER, 48)
         washer = pin(TANGENT, y, -BACK - 1, 4, 1, 48)
@@ -102,54 +137,53 @@ def load_stack():
         yield f"M4x20 {i}", at_pair(screw)
 
 
-ADAPTER = [(x, y) for x in (31, 68) for y in (-110, -82)]
-PROTO = [(x, y) for x in (-71, 13) for y in (-115.5, -51.5)]
+def column(z, h):
+    return rod_holes(pin(0, 0, z, 25, h, 144) - pin(0, 0, z - 1, 15, h + 2))
 
 
-def boards():
-    """PCB envelopes only, with holes and 6 mm insulating supports."""
-    for name, points, width, depth, r in (
-        ("Waveshare A", ADAPTER, 42, 33, 1.25),
-        ("protoboard", PROTO, 90, 70, 1.6),
-    ):
-        (left, bottom), (right, top) = points[0], points[-1]
-        board = box((left + right) / 2, (top + bottom) / 2, DECK + 6, width, depth, 1.6)
-        for i, (x, y) in enumerate(points):
-            tool = pin(x, y, DECK - 1, r, 10, 32)
-            board -= tool
-            yield f"{name} post {i}", pin(x, y, DECK, 2.5, 6, 32) - tool
-        yield name, board
-
-
-def deck():
-    z = DECK - 5
-
-    def pad(x, y, r):
-        return pin(x, y, z, r, 5, 48)
-
-    hull = mf.Manifold.batch_hull
-    # Clamping ears, narrow neck and two banks of through slots for standoffs.
-    tray = hull([pad(x, y, 8) for x in (-73, 73) for y in (-114, -53)])
-    tray += hull([pad(0, 0, 44), pad(0, -57, 42), pad(-49, 21, 9), pad(49, 21, 9)])
-    tray -= pin(0, 0, z - 1, 15, 7)
-    for x in (-49, 49):
-        tray -= pin(x, 21, z - 1, 2.8, 7, 48)
-    for x, y in ADAPTER:
-        tray -= pin(x, y, z - 1, 1.25, 7, 32)
-    for x in (-71, -61, -51, -41, -17, -7, 3, 13):
-        for y in (-103, -64):
-            tray -= hull([pin(x, y + dy, z - 1, 1.8, 7, 32) for dy in (-13, 13)])
-    post = pin(POST_R, 0, DECK, 5.7, POST) - pin(POST_R, 0, -16, 2.8, 11, 48)
-    access = at_pair(hull([pin(TANGENT, y, z - 1, 5, 7) for y in PAIR]))
+def foot():
+    height = FOOT + 6
+    z = -BACK - STAND - height
+    pad = pin(0, 0, z, 32, height)
     for angle in STATIONS:
-        tray += turn(post, angle)
-        tray -= turn(access, angle)
-    return tray
+        toe = pin(73, 0, z, 10, height)
+        toe = (toe + pin(16, 0, z, 17, height)).hull() - pin(
+            73, 0, z - 1, 2.8, height + 2
+        )
+        pad += turn(toe, angle)
+    for angle in STATIONS:
+        pad -= turn(pin(TIE_R, 0, z - 1, 5.25, 7), angle)
+    return rod_holes(pad - pin(0, 0, z - 1, 12, height + 2))
 
 
-def hold_down():
-    yield "post washer", pin(POST_R, 0, PLATE, 4, 1) - pin(POST_R, 0, PLATE - 1, 2.2, 3)
-    yield (
-        "post screw",
-        pin(POST_R, 0, PLATE + 1, 3.5, 4) + pin(POST_R, 0, PLATE - 19, 2, 20),
-    )
+def extension():
+    top = PLATE - DROP
+    plate = pin(0, 0, top - 11, 37.5, 11, 192) - pin(0, 0, top - 12, 15, 13)
+    for angle in STATIONS:
+        plate -= turn(bolt_pattern(2.25, top - 12, 13), angle + 60)
+    return {"second plate": rod_holes(plate), "spacer tube": column(top, -BACK - top)}
+
+
+def pedestal(extra):
+    """The same stand and foot fit either stack, with longer ties for six."""
+    shift = DROP if extra else 0
+    z = -BACK - STAND - shift
+    yield "column", column(z, STAND)
+    yield "foot", foot().translate((0, 0, -shift))
+    bottom = z - FOOT - 1
+    for angle in STATIONS:
+        screw = pin(TIE_R, 0, bottom, 2, 110 + shift) + pin(
+            TIE_R, 0, bottom - 4, 3.5, 4
+        )
+        washer = pin(TIE_R, 0, bottom, 4.5, 1) - pin(TIE_R, 0, bottom - 1, 2.2, 3)
+        yield f"tie {angle}", turn(screw, angle)
+        yield f"tie washer {angle}", turn(washer, angle)
+        yield (
+            f"anchor {angle}",
+            turn(nut(7, 5.6, 3.2, 2.1).translate((TIE_R, 0, 0)), angle),
+        )
+    for angle in ALL:
+        yield (
+            f"wrist nut {angle}",
+            turn(nut(5.5, 98.3, 2.4, 1.55).translate((20, 0, 0)), angle + 30),
+        )

@@ -12,7 +12,7 @@ import numpy as np
 import trimesh
 
 from robot.arm.bench_drive import box, pin
-from robot.arm.wrist_rig import assembly, base, cassette, route
+from robot.arm.wrist_rig import assembly, base, cassette, drive, route
 from robot.arm.wrist_rig.__main__ import write
 
 
@@ -24,36 +24,89 @@ class WristRigTest(unittest.TestCase):
         )
         self.assertTrue((pin(0, 0, -1, 14.95, 108) ^ tower).is_empty())
         self.assertAlmostEqual(tower.min_gap(base.cell(), 2), 0.85, places=3)
-        ring = pin(0, 0, 10, 24.95, 10) - pin(0, 0, 9, 15.05, 12)
+        ring = pin(0, 0, 14, 24.95, 6) - pin(0, 0, 13, 15.05, 8)
         self.assertLess((ring - tower).volume(), 1e-6)
         self.assertTrue(
             ((tower ^ box(0, 0, 10, 60, 60, 10)) - pin(0, 0, 9, 25.05, 12)).is_empty()
         )
+        # Check the nut insertion sweep including neighboring cheeks.
+        cheek = cassette.cheek(cassette.Hall())
         for angle in range(30, 360, 60):
-            pilot = base.turn(pin(20, 0, 97.1, 2, 9), angle)
+            path = base.hexagon(5.5, 98.5, 2.4)
+            path = base.turn(
+                (path.translate((20, 0, 0)) + path.translate((50, 0, 0))).hull(), angle
+            )
+            self.assertTrue((path ^ tower).is_empty())
+            for side, sign in [(cheek, -30), (cheek.mirror((0, 1, 0)), 30)]:
+                self.assertTrue((path ^ base.turn(side, angle + sign)).is_empty())
+            pilot = base.turn(pin(20, 0, 96, 1.55, 10), angle)
             self.assertTrue((pilot ^ tower).is_empty())
-            bottom = base.turn(pin(20, 0, 96, 2, 1), angle)
+            bottom = base.turn(pin(20, 0, 94, 1.55, 1), angle)
             self.assertLess((bottom - tower).volume(), 1e-6)
 
     def test_three_pairs_and_driver_access(self):
-        deck, backer, tower = base.deck(), base.backer(), base.tower()
+        column, backer, tower = base.column(-91, 85), base.backer(), base.tower()
         for angle in base.STATIONS:
             for y in (-4.85, 4.85):
 
                 def tool(z, r, h, y=y, angle=angle):
                     return base.turn(pin(32.2, y, z, r, h), angle + base.CLOCK)
 
-                self.assertTrue((tool(-50, 4.5, 39) ^ deck).is_empty())
+                self.assertTrue((tool(-50, 4.5, 39) ^ column).is_empty())
                 self.assertTrue((tool(-10, 2.2, 17) ^ tower).is_empty())
                 self.assertTrue((tool(-10, 2.2, 17) ^ backer).is_empty())
                 land = tool(-6, 4, 11) - tool(-7, 2.3, 13)
                 self.assertLess((land - tower - backer).volume(), 1e-6)
             beam = base.turn(base.cell(), angle)
-            for other in base.STATIONS:
-                driver = base.turn(pin(31.75, 0, 10, 4, 104), other)
-                self.assertTrue((driver ^ beam).is_empty())
             eye = base.turn(pin(hypot(32.2, 60.35), 0, 7, 1.9, 15), angle)
             self.assertTrue((eye ^ beam).is_empty())
+
+    def test_stack_nuts_and_clearance_under_foot(self):
+        for extra in (False, True):
+            frame = assembly.frame(extra)
+            floor = frame["foot"].bounding_box()[2]
+            self.assertEqual(floor, -145 if extra else -105)
+            for angle in base.STATIONS:
+                tie = frame[f"tie {angle}"]
+                self.assertEqual(tie.bounding_box()[2], floor + 1)
+                self.assertEqual(tie.bounding_box()[5], 10)
+                nut = frame[f"anchor {angle}"]
+                entry = (
+                    nut
+                    + nut.translate(
+                        (
+                            12 * np.cos(np.deg2rad(angle)),
+                            12 * np.sin(np.deg2rad(angle)),
+                            0,
+                        )
+                    )
+                ).hull()
+                self.assertLess((frame["tower"] ^ entry).volume(), 1e-5)
+        for y, z in base.MOUNTS:
+            nut = base.radial_nut(y, z)
+            entry = (nut + nut.translate((-17, 0, 0))).hull()
+            self.assertLess((entry ^ frame["tower"]).volume(), 1e-5)
+
+    def test_hanging_servo_access_and_tangent(self):
+        parts = dict(drive.hardware())
+        cradle = parts["cradle"]
+        for x in drive.BOLTS:
+            blank = base.hexagon(5.5, -1.6, 2.4)
+            slide = drive.clamp_pose(
+                (blank.translate((x, 0, 0)) + blank.translate((2 * x, 0, 0))).hull()
+            )
+            self.assertLess((slide ^ cradle).volume(), 1e-5)
+        for name, offset in (("captured nut", (0, 20, 0)), ("STS3215", (55, 0, 0))):
+            obj = parts[name]
+            self.assertLess(
+                ((obj + obj.translate(offset)).hull() ^ cradle).volume(), 1e-5
+            )
+        self.assertAlmostEqual(drive.tangent(2.125)[0], base.EYE)
+        self.assertAlmostEqual(drive.tangent(2)[0], base.EYE - 0.4)
+        self.assertAlmostEqual(drive.tangent(2.25)[0], base.EYE + 0.4)
+        self.assertLess((parts["drum"] ^ assembly.wrap()).volume(), 1e-5)
+        for component in (parts["strap"], base.cell(), cradle):
+            self.assertTrue((pin(base.EYE, 0, -6, 1.5, 32) ^ component).is_empty())
 
     def test_adjustable_mount_and_stops(self):
         hall = cassette.Hall(pitch=30, disc=6, depth=3)
@@ -91,7 +144,7 @@ class WristRigTest(unittest.TestCase):
             np.testing.assert_allclose(points[[0, 1, -2, -1], 0], base.EYE)
             np.testing.assert_allclose(
                 np.linalg.norm(np.diff(points, axis=0), axis=1).sum(),
-                route.length(d) + 31 + 20,
+                route.length(d) + 30 + 20,
                 atol=0.01,
             )
         self.assertAlmostEqual(last, 7.88947, places=4)
@@ -103,9 +156,10 @@ class WristRigTest(unittest.TestCase):
             with ZipFile(write(folder)) as pack:
                 self.assertIsNone(pack.testzip())
                 self.assertEqual(
-                    len([n for n in pack.namelist() if n.endswith(".stl")]), 8
+                    len([n for n in pack.namelist() if n.endswith(".stl")]), 15
                 )
                 self.assertIn("cutaway.glb", pack.namelist())
+                self.assertNotIn("deck.stl", pack.namelist())
                 self.assertIn("wrist-rig.md", pack.namelist())
             for path in folder.glob("*.stl"):
                 model = trimesh.load_mesh(path)
@@ -121,5 +175,14 @@ class WristRigTest(unittest.TestCase):
             for angle in base.STATIONS:
                 for name in ("line", "moving slider", "beam", "carrier", "spring"):
                     self.assertIn(f"{angle} {name}", scene.graph.nodes)
+            six = trimesh.load_scene(folder / "six.glb")
+            for view in (scene, six, bare):
+                self.assertEqual(len(view.geometry), len(view.graph.nodes_geometry))
+                self.assertIn("0 tie washer 0", view.graph.nodes)
+            for angle in base.ALL:
+                for n in ("drum", "cradle", "STS3215", "beam", "moving slider"):
+                    name = f"{angle} {n}"
+                    self.assertIn(name, six.graph.nodes)
+                    self.assertEqual(name in scene.graph.nodes, angle in base.STATIONS)
             with (folder / "calibration.csv").open() as data:
                 self.assertEqual(len(list(csv.DictReader(data))), 25)

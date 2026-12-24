@@ -231,7 +231,7 @@ description = "Generate the compact 2:1 capstan test rig and print pack"
 run = "uv run --frozen python -m robot.arm.capstan_bench"
 
 [tasks.wrist-rig]
-description = "Generate the three-cell wrist rig, radial spring modules and calibration table"
+description = "Build three- and six-winch wrist benches and radial spring modules"
 run = "uv run --frozen python -m robot.arm.wrist_rig"
 
 [tasks.winch]

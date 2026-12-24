@@ -527,7 +527,7 @@ screw_length = 0.008
 flat_head = 0.010 # M5 90 degree countersunk
 flat_length = 0.016
 
-[cameras] # Trial optics only. UVC measurements, front view with plug at bottom.
+[cameras] # Split optics. UVC measurements, front view with plug at bottom.
 pcb = [0.0149, 0.0351, 0.001]
 lens_inset = [0.006, 0.006] # right, top. Approximate
 barrel = [0.010, 0.0122] # diameter, height above board
@@ -536,10 +536,11 @@ holes = [[0.002, 0.002], [0.00875, 0.0225]] # approximate from left/top, verify
 hole_diameter = 0.002 # visual estimate only
 module_mass = 0.002
 lead_mass = 0.017
+depth_mass = 0.010 # kg, provisional A010 module including LCD. Weigh without cable.
 depth = [0.02325, 0.04070, 0.0105] # A010 datasheet rev 1.0 pp. 5, 8
 depth_ear = [0.01725, 0.003, 0.003] # pitch, end inset, bore
 depth_ports = [0.0051, 0.010, 0.0035, 0.004] # first inset, spacing, diameters
 depth_range = [0.2, 2.5]
-# Owner's stock for the camera supports. Assume 8 mm OD, ID for display only.
+# Owner's stock for the camera supports. Assume 8 mm OD, provisional 6 mm ID for mass and rendering.
 tube_od = 0.008
 tube_id = 0.006

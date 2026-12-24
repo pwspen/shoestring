@@ -8,8 +8,10 @@ import numpy as np
 import trimesh
 from manifold3d import Manifold as M
 
-from robot.arm import spec
-from robot.arm.vision import bench, export, sight
+from robot.arm import cad, catalog, mesh, spec, tripod
+from robot.arm.split import check
+from robot.arm.turned import _geometry
+from robot.arm.vision import bench, export, inertia, install, profiles, sight
 from robot.arm.vision.harness import bow, length
 from robot.arm.vision.model import Pose, Study, guided
 from robot.arm.vision.sweep import installed, sweep
@@ -21,6 +23,68 @@ class VisionTest(unittest.TestCase):
         cls.study = Study(spec.load(split=True))
         v = cls.study.v
         cls.poses, cls.loom = installed(cls.study, v.working, v.stations[v.station])
+
+    def test_main_arm_uses_the_trial_geometry_once(self):
+        arm = self.study.arm
+        bodies, _ = cad.assembly(arm, three_finger=True)
+        bare, _ = tripod.assembly(arm, cameras=False)
+        standard, _ = tripod.assembly(spec.load())
+        for group in (bare, standard, self.study.bodies):
+            self.assertFalse(
+                any(
+                    isinstance(p, install.CameraPart) for g in group.values() for p in g
+                )
+            )
+        for link, prefix, cam in zip(
+            ("hand", "hand", "forearm"),
+            ("uvc_upper_", "uvc_lower_", "a010_"),
+            self.loom.cams,
+            strict=True,
+        ):
+            pieces = [p for p in bodies[link] if p.name.startswith(prefix)]
+            self.assertEqual(sum(p.printed for p in pieces), 2)
+            for p in pieces:
+                key = p.name.removeprefix(prefix).replace("_", " ")
+                if not key.startswith("ears"):
+                    self.assertIs(mesh._solid(p), cam.parts[key][0])
+                # Portable profiles and detailed printable meshes have equal volume.
+                proxy = _geometry(tuple(profiles.profiles(p)))
+                self.assertAlmostEqual(proxy.volume(), p.volume, delta=p.volume * 0.002)
+            if link == "hand":
+                board = {"board", "plug", "barrel", "glass"}
+                mass = sum(
+                    p.mass for p in pieces if p.name.removeprefix(prefix) in board
+                )
+                self.assertAlmostEqual(mass, catalog.load().cameras.module_mass)
+        for link, count in (("hand", 2), ("forearm", 2)):
+            lengths = {
+                p.name: p.size[1] for p in bare[link] if p.name.endswith("_shank")
+            }
+            extra = [
+                p.size[1] - lengths[p.name]
+                for p in bodies[link]
+                if p.name in lengths and p.size[1] != lengths[p.name]
+            ]
+            np.testing.assert_allclose(extra, [arm.vision.web] * count)
+
+    def test_installed_inertia_and_supported_leads(self):
+        arm = self.study.arm
+        for lift, fold, pitch in ((0, 0, 0), (18, 18, 0), (80, 150, -40)):
+            before, changes = inertia.comparison(arm, lift=lift, fold=fold, pitch=pitch)
+            hand, fore = changes["hand"], changes["forearm"]
+            if pitch == 0:
+                self.assertLess(before[3], 0.00031)
+            self.assertAlmostEqual(hand[0] + fore[0], 0.05715, places=5)
+            self.assertTrue((hand[1] > 0).all())
+            np.testing.assert_array_equal(fore[1][4:], [0, 0])
+            after = before + hand[1] + fore[1]
+            np.testing.assert_allclose(
+                after[1:4], check.measures(arm, lift, fold, pitch)["inertia"]
+            )
+        leads = list(inertia.supported(self.loom, self.study.frames(Pose()), range(3)))
+        hand_load = sum(m for link, m, *_ in leads if link == "hand")
+        self.assertAlmostEqual(hand_load, 0.00468, places=5)
+        self.assertAlmostEqual(sum(m for _, m, *_ in leads), 0.03785, places=5)
 
     def test_focus_options_preserve_target_and_angle(self):
         s = self.study

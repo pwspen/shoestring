@@ -4,7 +4,7 @@ import numpy as np
 
 from robot.arm import catalog
 from robot.arm.spec import SpecError
-from robot.arm.vision import bench, sight
+from robot.arm.vision import bench, inertia, sight
 from robot.arm.vision.model import Pose
 from robot.arm.vision.mounts import X
 
@@ -121,6 +121,7 @@ shaft frame {mm(loom.cams[2].eye)}. See hardware/vision.md for assumptions.
     yield from bench.report(loom)
     yield from optics(study)
     yield from harness(loom)
+    yield from inertia.report(study.arm, loom)
     yield f"""
 ## Interference at the selected setting
 

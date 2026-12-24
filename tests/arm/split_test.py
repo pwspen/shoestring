@@ -191,7 +191,7 @@ class SplitTest(unittest.TestCase):
             (a, b): check.measures(self.arm, a, b)
             for a, b in ((-20, 70), (104, 161), (48, 32))
         }
-        for kg, peak in ((0, 3.91), (0.25, 3.00)):
+        for kg, peak in ((0, 3.51), (0.25, 3.29)):
             effort, reach = holding.loads(self.arm, lift, fold, kg)
             self.assertAlmostEqual(abs(effort[valid]).sum(axis=1).max(), peak, places=2)
             for (a, b), measured in samples.items():
@@ -329,7 +329,7 @@ class SplitTest(unittest.TestCase):
                 for p in fore
             )
         )
-        self.assertLess(check.measures(a)["inertia"][2], 0.00031)
+        self.assertAlmostEqual(check.measures(a)["inertia"][2], 0.000668, places=6)
         self.assertLess(roll(fore), check.measures(a)["inertia"][2])
         tube = next(p for p in fore if p.name == "torque_tube")
         np.testing.assert_allclose(tube.size[:2], (0.010, 0.009))
@@ -513,7 +513,7 @@ class SplitTest(unittest.TestCase):
                 for row, wrist_only in zip(combined, poses, strict=True)
             )
         )
-        self.assertAlmostEqual(min(kg for *_, kg in combined), 0.356, places=3)
+        self.assertAlmostEqual(min(kg for *_, kg in combined), 0.353, places=3)
         self.assertGreater(min(kg for _, _, roll, kg in poses if roll == 0), 1)
 
     def test_tradeoff(self):

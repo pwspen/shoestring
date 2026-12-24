@@ -414,6 +414,7 @@ class Cameras:
     hole_diameter: float
     module_mass: float
     lead_mass: float
+    depth_mass: float
     depth: tuple[float, float, float]
     depth_ear: tuple[float, float, float]
     depth_ports: tuple[float, float, float, float]

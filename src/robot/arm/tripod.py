@@ -194,7 +194,7 @@ def pulls(arm: Arm, flex, deviation, openings, torque=(0.0, 0.0)):
     return line, tension
 
 
-def assembly(arm: Arm, closed=True, *, attached=True, reference=False):
+def assembly(arm: Arm, closed=True, *, attached=True, reference=False, cameras=True):
     """Replace the old pitch/roll and mirrored claw downstream of the yoke."""
     if not arm.bank.enabled or arm.bank.count != 6:
         raise SpecError("tripod needs an enabled six-station bank")
@@ -236,6 +236,10 @@ def assembly(arm: Arm, closed=True, *, attached=True, reference=False):
     else:
         palm.extend(tool.parked(arm))
     hinges[wrist : arm.index["gripper"] + 2] = distal
+    if cameras and arm.split.enabled and attached and not reference:
+        from robot.arm.vision import install
+
+        install.fit(arm, bodies, hinges)
     if "bank" in bodies:
         bodies["bank"] = bodies.pop("bank")
     return bodies, hinges

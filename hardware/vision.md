@@ -1,4 +1,4 @@
-# Split camera trial
+# Split arm cameras
 
 **HOLD fabrication and powered motion.** Each support is a printed arm socket,
 one straight 8 mm carbon tube and a printed camera socket. The socket bodies
@@ -12,7 +12,43 @@ paths on the complete arm. Teal marks the bases and orange the camera ends.
 The red and green wires are UVC, blue is depth. Change the study in
 [arm.toml](../src/robot/arm/arm.toml) under `[vision]` and bought part dimensions
 in [catalog.toml](../src/robot/arm/catalog.toml) under `[cameras]`.
-The installed [split arm](split.md), simulation and BOM stay unchanged.
+The default [split arm](split.md) includes the selected rigid hardware in
+Newton, the CAD assembly and the parts ledger. The placement study starts
+without that hardware so each candidate appears once. Only the study draws
+the flexible USB leads. No live camera or controller changes are required.
+
+## Inertia at horizontal extension
+
+Compare the same Split arm with and without the mounts, including the
+extra 2 mm of grip on four existing M3 screws. Close the pinch, leave it
+empty, centre the wrist and lock the other joints. Use each link’s full
+inertia tensor and the perpendicular distance to each axis. Exclude motor
+reflection. Recompute with `mise run vision` or `mise run split`.
+
+| Axis | Bare kg m² | Added kg m² | Increase |
+|---|---:|---:|---:|
+| Shoulder pan | 0.774220 | 0.037661 | 4.9% |
+| Shoulder lift | 0.740782 | 0.038775 | 5.2% |
+| Elbow flex | 0.093556 | 0.009799 | 10.5% |
+| Forearm roll | 0.000285 | 0.000383 | 134.4% |
+| Wrist flex | 0.000923 | 0.000220 | 23.8% |
+| Wrist deviation | 0.000967 | 0.000131 | 13.6% |
+
+The hand carries 29.87 g and the rolling forearm 27.28 g. The total of
+57.15 g includes the two measured 2 g UVC modules, a provisional **10 g**
+A010 including its screen, solid PETG, 8 mm OD × 6 mm ID carbon tubes,
+adhesive pads and steel hardware. The A010 and its support contribute
+0.000236 kg m² of the roll increase. Each gram of error in the bare A010
+mass shifts roll inertia by about 0.0000143 kg m² at the modeled position.
+Weigh the module and enter `depth_mass` in kg before tuning. Check the actual
+tube wall and weigh each assembled mount.
+
+At 17 g/m, sharing the free spans equally between supports through the upper
+tie puts 4.68 g on the hand and adds 26.53 g to the arm for both UVC cables
+together. The same assumed linear density adds another 11.32 g for the depth
+lead. Combined with the rigid hardware this gives an illustrative roll
+increase of 0.000632 kg m². Newton uses the rigid estimate until the ties,
+lead weights and moving loops are known.
 
 ## Aligning the 8 mm carbon supports
 
@@ -101,7 +137,9 @@ All five fixed radial posts crossed a tendon during roll. The root socket
 spreads into two 2 mm feet under the upper guide screws at X 363.1, Y ±9,
 Z 25. The 140 mm carbon tube reaches the sensor directly. Its other socket
 ends in a 23.25 × 6 mm strip bolted through both A010 ears on the 17.25 mm
-pattern. Keep the screen exposed. Verify ear thickness, washer and nut
+pattern. The model allows two M3 × 8 socket screws and nuts. The nominal
+3 mm ear holes leave no clearance allowance for M3. Check the actual fit.
+Keep the screen exposed. Verify ear thickness, washer and nut
 access, screw lengths, twisting under cable pull and flex of the stock guide.
 Changing the clock angle requires new ends. Only the +40° and +30° candidates
 pass the common-plane check.

@@ -27,6 +27,7 @@ from robot.arm.split import (
     wrist,
 )
 from robot.arm.split import layout as split_layout
+from robot.arm.vision import inertia as camera_inertia
 
 
 def report(arm, rows):
@@ -212,6 +213,8 @@ def report(arm, rows):
     for label, (distance, a, b) in gaps.items():
         detail = f" ({a} / {b})" if a else " or more"
         yield f"- {label} = {distance * 1000:.3f} mm{detail}"
+    yield ""
+    yield from camera_inertia.report(arm)
     yield ""
     yield "See hardware/split.md for coverage and limitations. Hold all cutting, ordering and powered motion."
 

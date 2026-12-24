@@ -35,7 +35,7 @@ catalog.toml ► catalog.py ─┘  (sheet.py)       └─► model.py  Newton 
   BOM. `build` runs the script with `solidcraft-cli` and checks body count and volume (`cad_tolerance`).
 - [Structural studies](fea/README.md) compare trial sheets independently of the manufacturing BOM.
 - [bank/](bank/README.md) shares the rolling forearm's actuator geometry and inertia.
-- [split/](split/README.md) keeps the external-line prototype separate from Standard. Its [camera trials](vision/README.md) stay outside the BOM.
+- [split/](split/README.md) keeps the external-line prototype separate from Standard. Its [camera mounts](vision/README.md) follow the hand and rolling forearm.
 - Keep [wrist tooling](wrist_rig/README.md), the [capstan bench](../../../hardware/capstan-bench.md), [motor bench](../../../hardware/bench.md), [pendulum](../../../hardware/pendulum.md) and [tendon rig](../../../hardware/tendon.md)
   separate from the simulated arm and its BOM.
 - The [cutting jig](../../../hardware/cut-jig.md) is separate tooling. Keep it out

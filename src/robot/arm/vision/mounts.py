@@ -1,6 +1,7 @@
 """Trial hardware. PCB measurements start at top left as viewed from the lens."""
 
 from dataclasses import dataclass
+from functools import lru_cache
 
 import numpy as np
 from manifold3d import Manifold as M
@@ -44,7 +45,12 @@ class Mount:
 
 def uvc(arm, pinch, sign, distance):
     """Size a direct tube and one-piece camera shoe for each optical trial."""
-    v = arm.vision
+    return _uvc(arm.vision, arm.tripod, arm.fingers.plate, tuple(pinch), sign, distance)
+
+
+@lru_cache(maxsize=32)
+def _uvc(v, tripod, thickness, pinch, sign, distance):
+    pinch = np.asarray(pinch)
     c = catalog.load().cameras
     w, h, t = c.pcb
     diameter, height = c.barrel
@@ -79,10 +85,11 @@ def uvc(arm, pinch, sign, distance):
     relief -= box(wire + cz * Z / 2, [v.lead_od + v.pad, 2 * r, 2 * cz + v.pad])
     for side in (-1, 1):
         relief -= box(wire + side * (r / 2 + web / 2) * X, [web, r - web, 4 * r])
+    barrel = height - t / 8  # cap glass sits flush on the barrel
     parts = {
         "board": (board, "1b2637"),
         "plug": (box(plug, c.connector), "f2ead5"),
-        "barrel": (disk(height * Z / 2, diameter, height), DARK),
+        "barrel": (disk(barrel * Z / 2, diameter, barrel), DARK),
         "glass": (disk(height * Z, diameter * 0.77, t / 4), GLASS),
         "bond": (box(center - (t + v.pad) / 2 * Z, [w, h, v.pad]) - opening, METAL),
     }
@@ -96,9 +103,9 @@ def uvc(arm, pinch, sign, distance):
     start = np.array(s.hand_start) * [1, 1, sign]
     end = eye + rot @ np.array(s.hand_end)
     tube = Pair.between(s, start, end, -Y, head_side=sign)
-    half = arm.tripod.pattern / 2
-    plate = tool.face(arm.tripod) + arm.fingers.plate
-    rim = half + (arm.tripod.waist if sign > 0 else arm.tripod.socket_od / 2)
+    half = tripod.pattern / 2
+    plate = tool.face(tripod) + thickness
+    rim = half + (tripod.waist if sign > 0 else tripod.socket_od / 2)
     head = np.array([plate + web / 2, -half, sign * half])
     # Seat a return lip on the palm edge to react rotation around the M3.
     pad = head + [0, r / 2, sign * web]
@@ -125,13 +132,23 @@ def bolt_path(head, v):
 
 def depth(arm, pinch, station, heads):
     """Guide-mounted return boom. Origin on the shaft axis at elbow X."""
-    v = arm.vision
+    return _depth(
+        arm.vision,
+        arm.links["forearm"].length,
+        tuple(pinch),
+        tuple(station),
+        tuple(map(tuple, heads)),
+    )
+
+
+@lru_cache(maxsize=16)
+def _depth(v, length, pinch, station, heads):
     c = catalog.load().cameras
     x, r, clock = station
     phi = np.radians(clock)
     radial = np.cos(phi) * Z + np.sin(phi) * Y
     eye = x * X + r * radial
-    axis = unit(pinch + (arm.links["forearm"].length + v.approach) * X - eye)
+    axis = unit(pinch + (length + v.approach) * X - eye)
     right = unit(np.cross(radial, axis))
     up = np.cross(axis, right)
     mat = np.column_stack((right, up, axis, eye))
@@ -140,22 +157,33 @@ def depth(arm, pinch, station, heads):
     first, pitch, d1, d2 = c.depth_ports
     # Assume the second window is the receiver. Confirm on the module.
     top = first + pitch
+    bolt = catalog.load().bolts["m3"]
+    head, height = bolt.head
+    flat, thick = bolt.nut
+    grip = next(d for d in bolt.lengths if d >= v.web * 2 + thick + bolt.pitch)
     ears = M()
+    fixings = {}
     # Use only the ear strip. Leave the display, case and plug unobstructed.
     tray = box([0, top - h + edge, -t - v.web / 2], [w, 2 * edge, v.web])
     for sign in (-1, 1):
         centre = [sign * spacing / 2, top - h + edge, -t]
-        lug = box(
-            np.array(centre) + edge * Y / 2 + v.web * Z / 2, [2 * edge, 3 * edge, v.web]
-        )
+        lug = box(np.array(centre) + v.web * Z / 2, [2 * edge, 2 * edge, v.web])
         ears += lug - disk(centre, bore, 5 * v.web)
-        tray -= disk(centre, catalog.load().bolts["m3"].clearance, 5 * v.web)
+        tray -= disk(centre, bolt.clearance, 5 * v.web)
+        shank = disk(centre + (v.web - grip / 2) * Z, bolt.diameter, grip)
+        cap = disk(centre + (v.web + height / 2) * Z, head, height)
+        nut = M.cylinder(thick, flat / np.sqrt(3), quality=6).translate(
+            centre - (v.web + thick) * Z
+        )
+        fixings[f"ear{sign} bolt"] = (cap + shank, METAL)
+        fixings[f"ear{sign} nut"] = (nut - shank, METAL)
     case = box([0, top - h / 2 + edge, -t / 2], [w, h - 2 * edge, t])
     parts = {
+        **fixings,
         "case": (case, DARK),
         "ears": (ears, METAL),
-        "emitter": (disk(pitch * Y, d1, v.pad), GLASS),
-        "receiver": (disk(0 * Z, d2, v.pad), GLASS),
+        "emitter": (disk(pitch * Y + v.pad / 4 * Z, d1, v.pad / 2), GLASS),
+        "receiver": (disk(v.pad / 4 * Z, d2, v.pad / 2), GLASS),
     }
     parts = {k: (m.transform(mat), color) for k, (m, color) in parts.items()}
     web, width = v.web, v.rib
@@ -192,7 +220,9 @@ def depth(arm, pinch, station, heads):
     ).transform(mat)
     for side in (-1, 1):
         shelf -= disk(
-            [side * spacing / 2, top - h + edge, -t - web - width], width, 2 * width
+            [side * spacing / 2, top - h + edge, -t - web - width],
+            2 * flat / np.sqrt(3) + v.pad,
+            2 * width,
         ).transform(mat)
     parts.update(tube.parts(shoe, shelf))
     plug = eye + right * (w / 2 + width / 2) - t / 2 * axis

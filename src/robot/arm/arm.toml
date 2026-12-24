@@ -54,6 +54,7 @@ cad_tolerance = 0.005 # the SolidCraft build's volume against the solids' sum; t
 [materials]  # density kg/m³ and the colour the CAD shows
 tpu = { density = 1200, color = "#1aa99e" } # trial printed elastomer
 pcb = { density = 1850, color = "#157866" }
+optics = { density = 2500, color = "#45d7ff" } # optical windows, module mass sets effective density
 magnet = { density = 7500, color = "#ae3475" }
 belt = { density = 1200, color = "#252535" }
 aluminium = { density = 2700, color = "#b8bcc0" }  # 6061-T6
@@ -714,7 +715,7 @@ lift_eye = 0.0568 # McMaster pair, retain line clearance at the journal
 elbow_eye = 0.045 # with the phase, keeps the line 1.6 mm off the lift spacer sweep
 phase = 44.5
 posts = [0.081,0.080]
-cables = [0.3183,0.3297] # working lines from the bias fit, see split/springs.py
+cables = [0.3183,0.3288] # working lines from the bias fit, see split/springs.py
 parts = ["5667N15","5667N15"] # same stock for both lift lines and the forearm
 twins = [[-0.0287],[]] # extra coil lanes, each with its own eye, sheaves and line
 load_reserve = 1.0 # N per coil under stiff tolerance, trial only
@@ -890,7 +891,7 @@ trim = [0.0005, 0.0005] # nominal shim stack per stopper
 stopper = 0.003 # swaged cord stop envelope, verify retention
 shim_step = 0.00005
 
-[vision] # Independent trial, all mount/cable dimensions estimates. HOLD.
+[vision] # Installed on Split. Mount/cable dimensions provisional. HOLD.
 focus = [0.080, 0.095, 0.110, 0.150] # lens face to pinch, last is a long-focus comparison
 working = 0.095
 patch = 0.040 # square at pinch and on approach

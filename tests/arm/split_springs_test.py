@@ -43,7 +43,7 @@ class SplitSpringsTest(unittest.TestCase):
             # unconstrained optimum. The forearm still favours the bias.
             if group.index == 0:
                 self.assertAlmostEqual(
-                    springs.residual(self.arm, group, 0), 1.061, places=3
+                    springs.residual(self.arm, group, 0), 0.891, places=3
                 )
             else:
                 self.assertLess(best.peak, springs.residual(self.arm, group, 0))
@@ -52,7 +52,7 @@ class SplitSpringsTest(unittest.TestCase):
             self.assertLess(best.tension[1], installed.max_load)
         lift, fore = self.groups
         # The 81 mm guide clears the strap with the smaller pair.
-        self.assertAlmostEqual(springs.fit(self.arm, lift).peak, 1.232, places=3)
+        self.assertAlmostEqual(springs.fit(self.arm, lift).peak, 1.347, places=3)
         # The former 58 mm eye exceeds the McMaster stroke at the assumed corners.
         with self.assertRaisesRegex(spec.SpecError, "no working line"):
             springs.fit(springs.geometry(self.arm, lift, 0.058, 0.078, 0), lift)
@@ -101,7 +101,7 @@ class SplitSpringsTest(unittest.TestCase):
             loads["Upper tie total return load (N)"],
             sum(high.return_load for _, _, high in balance.stock_ranges(self.arm)),
         )
-        self.assertAlmostEqual(loads["Upper tie deflection (mm)"], 0.368, places=3)
+        self.assertAlmostEqual(loads["Upper tie deflection (mm)"], 0.369, places=3)
         self.assertLess(loads["Upright tip flex under transverse reaction (mm)"], 0.35)
         self.assertLess(loads["Bridge bearing from returns (MPa)"], 110)
         self.assertLess(loads["Upper tie bending stress (MPa)"], 200)

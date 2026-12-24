@@ -23,6 +23,7 @@ from pathlib import Path
 from robot.arm import balance, catalog, cut_jig, fasteners, hubs, parts, sheet
 from robot.arm.spec import Arm, Vec
 from robot.arm.turned import Form
+from robot.arm.vision.install import CameraPart
 
 BASE = parts.WORLD  # the fixed pan support
 # A lime cross on the floor under the base, 1 m out from the base centre each
@@ -333,7 +334,9 @@ def _components(arm, bodies, hinges, root, floor, *, appearances=False):
             )
             assigned[component].append((body, material))
             volume += solid.volume
-            if solid.printed:
+            # Split exports the original socket meshes. Never print the
+            # simplified profiles used in the editable command script.
+            if solid.printed and not isinstance(solid, CameraPart):
                 printed.append(body)
     if arm.bank.enabled and not arm.split.enabled and "forearm" in bodies:
         bank = arm.bank_model

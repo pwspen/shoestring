@@ -292,8 +292,8 @@ class ArmSimTest(unittest.TestCase):
         np.testing.assert_allclose(bus.torque[1:3], [lift, -crank], atol=0.01)
         for key, goal in CENTRE.items():
             if key == "wrist_flex.pos" and ARM.split.enabled:
-                # Static sag of the extended hand on the pitch spring.
-                self.assertAlmostEqual(positions[key], goal - 0.61, delta=0.02)
+                # Static sag with both UVC assemblies on the extended hand.
+                self.assertAlmostEqual(positions[key], goal - 0.71, delta=0.02)
                 continue
             self.assertAlmostEqual(
                 positions[key],
@@ -333,7 +333,7 @@ class ArmSimTest(unittest.TestCase):
             delta=0.05 + lift.peak / 1000,
         )
         if ARM.split.enabled:
-            self.assertAlmostEqual(load["shoulder_lift"], 101, delta=3)
+            self.assertAlmostEqual(load["shoulder_lift"], 105, delta=3)
         else:
             self.assertGreater(load["shoulder_lift"], 100)
         self.assertEqual(bus.sync_read("Torque_Limit")["shoulder_lift"], 340)

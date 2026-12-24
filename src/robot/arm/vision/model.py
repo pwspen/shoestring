@@ -8,7 +8,7 @@ import numpy as np
 from robot.arm import bowden, grasp, mesh, routing, tripod, wide_wrist
 from robot.arm.bank.detail import strand
 from robot.arm.split import check, layout, pulley, takeoff, wrist
-from robot.arm.vision import mounts
+from robot.arm.vision import install, mounts
 from robot.arm.vision.mounts import X
 
 
@@ -56,17 +56,12 @@ class Study:
     def __init__(self, arm):
         self.arm = arm
         self.v = arm.vision
-        self.bodies, self.hinges = tripod.assembly(arm)
+        self.bodies, self.hinges = tripod.assembly(arm, cameras=False)
         self.drive = grasp.Drive(arm)
         self.digits = [h for h in self.hinges if h.name in grasp.AXES]
         self.hand = ["hand", *(h.child for h in self.digits)]
-        thumb = self.fingers(Pose())["thumb"]
-        self.pinch = point(thumb, grasp.tip(arm.fingers))
-        self.heads = [
-            np.array(p.at) - p.size[1] / 2 * X
-            for p in self.bodies["forearm"]
-            if p.name.startswith("wrist_station0_") and p.name.endswith("_head")
-        ]
+        self.pinch, self.heads = install.references(arm, self.bodies, self.hinges)
+        install.extend_screws(self.bodies, self.v.web)
         self.leads = list(wrist.leads(arm))
         self.follower = {
             "reference_follower",
@@ -82,16 +77,7 @@ class Study:
             for p in group:
                 if p.name.startswith("external_"):
                     continue
-                shape = mesh._solid(p)
-                # Sandwich new tabs under these heads, extending the screw grip.
-                if p.name.startswith(("mount0_", "mount1_", "wrist_station0_")):
-                    if p.name.endswith("_head"):
-                        shape = shape.translate(self.v.web * X)
-                    elif p.name.endswith("_shank"):
-                        shape = shape.batch_hull(
-                            [shape, shape.translate(self.v.web * X)]
-                        )
-                parts.append((p.name, shape))
+                parts.append((p.name, mesh._solid(p)))
             result[link] = parts
         return result
 

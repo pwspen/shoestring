@@ -26,8 +26,6 @@ class RustFlashTest(unittest.TestCase):
         self.pid.write_text(xdrive.CDC)
         self.product = self.usb / "product"
         self.product.write_text(xdrive.PRODUCT)
-        self.last = self.root / "last-verified"
-        self.last.write_text(xdrive.digest(self.loader.flash))
         self.blob = rust_build.package(raw_image())
         self.sent = []
         self.pending = []
@@ -108,9 +106,11 @@ class RustFlashTest(unittest.TestCase):
         self.assertEqual(
             set(self.sent), {b"!", b"READ", b"PROFILE", b"DFU?", b"ENTER DFU 00AB12CD"}
         )
-        self.assertEqual(self.last.read_text(), xdrive.digest(self.loader.flash))
+        self.assertEqual(len(list(self.root.glob("*/verified.log"))), 2)
         self.assertEqual(self.loader.flash[: len(updated) - 16], updated[:-16])
-        self.assertEqual(len(list(self.root.glob("*/before.bin"))), 2)
+        self.assertEqual(self.loader.reads, [(49152, False), (2048, True)] * 2)
+        self.assertFalse(list(self.root.rglob("*.bin")))
+        self.assertFalse((self.root / "last-verified").exists())
 
     def test_connected_update_refuses_existing_dfu(self):
         self.pid.write_text(xdrive.DFU)
@@ -150,7 +150,6 @@ class RustFlashTest(unittest.TestCase):
         self.assertFalse(self.loader.programmed)
 
     def test_reboot_back_to_rust_stops_before_writing(self):
-        prior = self.last.read_text()
         self.fault = 2
         with (
             patch.object(xdrive, "Loader", side_effect=ValueError("DFU timeout")),
@@ -164,7 +163,7 @@ class RustFlashTest(unittest.TestCase):
         self.open_port.assert_called_once_with(self.board)
         self.assertEqual(self.sent.count(b"ENTER DFU 00AB12CD"), 1)
         self.assertFalse(self.loader.programmed)
-        self.assertEqual(self.last.read_text(), prior)
+        self.assertFalse(list(self.root.glob("*/verified.log")))
 
     def test_other_device_after_reset_preserves_original_dfu_error(self):
         with (
@@ -192,12 +191,11 @@ class RustFlashTest(unittest.TestCase):
         self.assertFalse(self.loader.programmed)
 
     def test_bad_readback_never_reboots_or_marks_verified(self):
-        self.loader.damage = True
-        prior = self.last.read_text()
+        self.loader.damage_at = 0
         with self.assertRaisesRegex(ValueError, "verification failed"):
             self.install()
         self.assertFalse(self.loader.left)
-        self.assertEqual(self.last.read_text(), prior)
+        self.assertFalse(list(self.root.glob("*/verified.log")))
         self.assertEqual(self.open_port.call_count, 1)
 
     def test_isolated_fault_recovery_still_checks_postflight(self):
@@ -206,7 +204,7 @@ class RustFlashTest(unittest.TestCase):
             self.install(isolated=True)
         self.assertTrue(self.loader.left)
         self.assertIn(b"ENTER DFU 00AB12CD", self.sent)
-        self.assertEqual(self.last.read_text(), xdrive.digest(self.loader.flash))
+        self.assertTrue(list(self.root.glob("*/verified.log")))
 
     def test_bad_build_cannot_open_usb(self):
         self.build.return_value = b"invalid firmware"

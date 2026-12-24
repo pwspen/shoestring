@@ -26,11 +26,21 @@ enumeration. Pairing persists in ~/.config/robot/xdrive. Verify the board
 before replacing this binding. Remove the installed rule and reload udev
 to revoke access on future connections.
 
-Before the first update, put the lowercase SHA256 of a trusted, verified
-full 1 MiB readback of this board in `~/xdrive-backups/last-verified`.
-The installer independently reads flash and compares the digest before
-writing. Stop and investigate any mismatch. Never replace the trusted hash
-just to make the check pass.
+## Optional full backup
+
+Keep one trusted factory backup off the bench machine. If the board still
+has its original firmware, capture it before the first write. Follow the
+[isolation and hardware DFU procedure](#first-install-or-recovery) up to
+the point where the paired board appears in DFU, then run
+
+```sh
+mise run xdrive -- backup
+```
+
+This reads the current 1 MiB into a new `~/xdrive-backups/backup-…/flash.bin`
+with `SHA256SUMS` and leaves the board in DFU. The digest checks file
+integrity only. A later backup cannot recover overwritten factory bytes.
+Keep the phases isolated for any subsequent hardware DFU install.
 
 ## Rust bench over USB
 
@@ -38,8 +48,7 @@ This build can energize the motor. The product is `XDrive Rust bench`.
 Follow the [Rust commissioning checks](../../firmware/rust/rehearsal.md#commissioning)
 before any powered operation.
 
-Use the paired Linux server with a verified full-flash hash in
-`~/xdrive-backups/last-verified`. Close the motor page and
+Use the paired Linux server. Close the motor page and
 serial clients. Run `mise run firmware-rust-check` to build and test offline.
 
 ### Updating Rust
@@ -74,7 +83,7 @@ one second. Confirm STM32 DFU (0483:df11) and run
 mise run flash -- --isolated
 ```
 
-The installer checks the full readback and gate-off USB handshake.
+The installer checks the programmed sectors and gate-off USB handshake.
 Sampling can be halted while J4 is disconnected. After verification,
 remove board power and USB again, reconnect J4 and start normally with
 BOOT released.
@@ -84,19 +93,27 @@ recovery of a Rust application whose fault prevents live idle reports.
 Use hardware recovery if the installed firmware cannot enter DFU or the
 board is already in DFU. There is no automatic fallback.
 
-Both paths build the current checkout, verify the paired USB identity
-and back up the entire flash before writing the first three or four 16 KiB sectors, according to image size.
+Both paths build the current checkout and verify the paired USB identity.
+They overwrite the first three or four 16 KiB sectors without reading the
+old firmware. Before reboot, the installer compares those sectors with the
+payload and erased padding. A mismatch leaves the board in DFU. No check
+covers changes outside those sectors or the identity of the previous
+image. Existing backups and `last-verified` are left alone.
+
+Only logs survive a routine flash in its new `~/xdrive-backups/` subfolder.
+`verified.log` records the package digest and the verified span and digest.
+
 The build runs in `~/.cache/robot/xdrive-flash-target`, a directory only
 the installer uses, so routine flashes rebuild just what changed. Delete
 it to force a cold build; the image is validated and its digest logged either way.
-Inspect the backup folder and USB mode on failure. A failed startup
+Inspect the log folder and USB mode on failure. A failed startup
 check can follow a verified write. Never mass erase.
 
 ## Software DFU on the paired unloaded bench
 
 On the verified Mini V1.0, the secured bare motor can stay connected
 during supervised Rust-to-Rust updates from healthy idle. Require a stable supply, cutoff,
-fresh gate-off reports, known previous full flash and verified image.
+fresh gate-off reports and a verified new image.
 Keep clear throughout reset. Always isolate for manual DFU or recovery.
 
 The [schematic](../../hardware/datasheets/makerbase-xdrive-mini-schematic-v1.0.pdf)

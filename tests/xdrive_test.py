@@ -16,22 +16,27 @@ class Memory:
         self.flash = b"F" * x.FLASH
         self.programmed = False
         self.left = False
-        self.damage = False
+        self.damage_at = None
+        self.reads = []
 
-    def read(self, path, leave=False):
+    def read(self, path, size, *, leave=False):
+        self.reads.append((size, leave))
         self.left = leave
-        data = self.flash[:2048] if leave else self.flash
+        data = self.flash[:size]
         path.write_bytes(data)
         return data
 
     def program(self, path):
-        assert (path.parent / "before.bin").read_bytes() == self.flash
+        self.left = False
         self.programmed = True
         raw = path.read_bytes()[:-16]
         span = 49152 if len(raw) <= 49152 else 65536
         self.flash = raw.ljust(span, b"\xff") + self.flash[span:]
-        if self.damage:
-            self.flash = self.flash[:-1] + b"?"
+        if self.damage_at is not None:
+            i = self.damage_at
+            self.flash = (
+                self.flash[:i] + bytes([self.flash[i] ^ 1]) + self.flash[i + 1 :]
+            )
 
 
 class XDriveTest(unittest.TestCase):
@@ -43,7 +48,6 @@ class XDriveTest(unittest.TestCase):
             self.enterContext(patch.object(x, name, self.root / name))
         self.board = x.Board("1-3", "123456789ABC")
         self.loader = Memory()
-        self.expected = x.digest(self.loader.flash)
 
     def test_binding_and_rules(self):
         usb = x.USB / self.board.port
@@ -96,27 +100,57 @@ class XDriveTest(unittest.TestCase):
     def test_four_sector_flash_preserves_remaining_bytes(self):
         x.BACKUPS.mkdir()
         raw = raw_image() + b"x" * 12000
-        x.flash(self.loader, self.root, self.expected, rust_build.package(raw))
+        x.flash(self.loader, self.root, rust_build.package(raw))
         self.assertEqual(
             self.loader.flash, raw.ljust(65536, b"\xff") + b"F" * (x.FLASH - 65536)
         )
 
-    def test_wrong_or_short_backup_never_writes(self):
-        for i, data in enumerate((b"T" * x.FLASH, b"F" * 2048)):
-            self.loader.flash = data
-            folder = self.root / str(i)
-            folder.mkdir()
-            with self.assertRaises(ValueError):
-                x.flash(
-                    self.loader, folder, self.expected, rust_build.package(raw_image())
-                )
-            self.assertFalse(self.loader.programmed)
+        self.assertEqual(self.loader.reads, [(65536, False), (2048, True)])
 
-    def test_corrupted_tail_stays_in_dfu(self):
-        self.loader.damage = True
+    def test_corrupted_padding_stays_in_dfu(self):
+        self.loader.damage_at = 49151
         with self.assertRaisesRegex(ValueError, "verification failed"):
-            x.flash(
-                self.loader, self.root, self.expected, rust_build.package(raw_image())
-            )
+            x.flash(self.loader, self.root, rust_build.package(raw_image()))
         self.assertFalse(self.loader.left)
-        self.assertFalse((x.BACKUPS / "last-verified").exists())
+
+    def test_explicit_backup_only_reads_and_stays_in_dfu(self):
+        with (
+            patch.object(x, "paired", return_value=self.board),
+            patch.object(x.Board, "node") as node,
+            patch.object(x, "tool_path"),
+            patch.object(x, "Loader", return_value=self.loader),
+        ):
+            x.backup()
+        node.assert_called_once_with(x.DFU)
+        self.assertEqual(self.loader.reads, [(x.FLASH, False)])
+        self.assertFalse(self.loader.programmed)
+        (backup,) = x.BACKUPS.glob("backup-*/flash.bin")
+        self.assertEqual(backup.read_bytes(), self.loader.flash)
+        self.assertEqual(
+            (backup.parent / "SHA256SUMS").read_text(),
+            f"{x.digest(self.loader.flash)}  flash.bin\n",
+        )
+
+    def test_backup_refuses_running_application(self):
+        with (
+            patch.object(x, "paired", return_value=self.board),
+            patch.object(
+                x.Board, "node", side_effect=ValueError("Unexpected USB mode")
+            ),
+            patch.object(x, "Loader") as loader,
+            self.assertRaisesRegex(ValueError, "USB mode"),
+        ):
+            x.backup()
+        loader.assert_not_called()
+
+    def test_short_dfu_upload_is_rejected(self):
+        with (
+            patch.object(x.Board, "wait"),
+            patch.object(x.Loader, "run", return_value="alt=0 " + x.MAP) as run,
+        ):
+            loader = x.Loader(self.board, "dfu-util")
+            path = self.root / "partial"
+            path.write_bytes(bytes(2048))
+            with self.assertRaisesRegex(ValueError, "Incomplete"):
+                loader.read(path, 49152)
+            run.assert_called_with("-a", "0", "-s", "0x08000000:49152", "-U", str(path))

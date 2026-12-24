@@ -1,4 +1,4 @@
-"""Pair or inspect a Rust XDrive Mini on Linux. Use mise run flash for updates."""
+"""Pair, inspect or back up an XDrive Mini on Linux. Use mise run flash for updates."""
 
 import argparse
 import fcntl
@@ -8,6 +8,7 @@ import re
 import shutil
 import struct
 import subprocess
+import tempfile
 import termios
 import time
 import tty
@@ -215,8 +216,7 @@ class Loader:
         require(proc.returncode == 0, log[-1000:])
         return log
 
-    def read(self, path, leave=False):
-        size = 2048 if leave else FLASH
+    def read(self, path, size, *, leave=False):
         self.run(
             "-a",
             "0",
@@ -240,45 +240,53 @@ def save(path, data):
         os.fsync(f.fileno())
 
 
-def flash(loader, folder, expected, blob):
+@contextmanager
+def update_lock():
+    BACKUPS.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (BACKUPS / "update.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+
+
+def backup():
+    """Read a paired board already in hardware DFU without starting the app."""
+    with update_lock():
+        board = paired()
+        board.node(DFU)
+        loader = Loader(board, tool_path())
+        folder = Path(
+            tempfile.mkdtemp(prefix=time.strftime("backup-%Y%m%d-%H%M%S-"), dir=BACKUPS)
+        )
+        partial = folder / "flash.partial"
+        data = loader.read(partial, FLASH)
+        checksum = digest(data)
+        with partial.open("rb") as f:
+            os.fsync(f.fileno())
+        partial.rename(folder / "flash.bin")
+        save(folder / "SHA256SUMS", f"{checksum}  flash.bin\n".encode())
+        print("Full backup", folder, "SHA256", checksum, "Board remains in DFU.")
+
+
+def flash(loader, folder, blob):
     raw = validated_payload(blob)
     span = ((len(raw) + SECTOR_SIZE - 1) // SECTOR_SIZE) * SECTOR_SIZE
-    before = folder / "before.bin"
-    prior = loader.read(before)
-    require(
-        len(prior) == FLASH and digest(prior) == expected,
-        "Unexpected installed firmware. No write.",
-    )
-    image = folder / "image.bin"
-    save(image, blob)
-    save(
-        folder / "SHA256SUMS",
-        f"{expected}  before.bin\n{digest(blob)}  image.bin\n".encode(),
-    )
-    for path in (before, folder, folder.parent):
-        fd = os.open(path, os.O_RDONLY)
-        try:
-            os.fsync(fd)
-        finally:
-            os.close(fd)
-    require(
-        before.read_bytes() == prior and image.read_bytes() == blob,
-        "Backup verification failed",
-    )
-    print("Verified full backup", folder, flush=True)
-    loader.program(image)
-    after = loader.read(folder / "verified-flash.bin")
-    require(
-        after == raw.ljust(span, b"\xff") + prior[span:],
-        "Flash verification failed. Remain in DFU.",
-    )
-    checksum = digest(after)
-    with (folder / "SHA256SUMS").open("a") as f:
-        print(checksum, " verified-flash.bin", file=f)
-    save(folder / "next", checksum.encode())
-    (folder / "next").replace(BACKUPS / "last-verified")
-    print("Readback verified", checksum, flush=True)
-    loader.read(folder / "start-vector.bin", leave=True)
+    with tempfile.TemporaryDirectory(dir=folder) as tmp:
+        work = Path(tmp)
+        image = work / "image.bin"
+        image.write_bytes(blob)
+        require(image.read_bytes() == blob, "Staged image verification failed")
+        loader.program(image)
+        after = loader.read(work / "sectors.bin", span)
+        require(
+            after == raw.ljust(span, b"\xff"),
+            "Flash verification failed. Remain in DFU.",
+        )
+        save(
+            folder / "verified.log",
+            f"Image SHA256 {digest(blob)}\nVerified {span} bytes SHA256 {digest(after)}\n".encode(),
+        )
+        print("Verified", span, "bytes", flush=True)
+        loader.read(work / "start-vector.bin", 2048, leave=True)
 
 
 def main():
@@ -286,11 +294,17 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("pair").add_argument("port", help="USB topology, e.g. 1-3")
     commands.add_parser("status")
+    commands.add_parser(
+        "backup",
+        help="save all 1 MiB from an isolated board already in DFU and leave it in DFU",
+    )
     args = parser.parse_args()
     os.umask(0o077)
     try:
         if args.command == "pair":
             pair(args.port)
+        elif args.command == "backup":
+            backup()
         elif args.command == "status":
             board = paired()
             print("Paired XDrive on", board.port, board.wait(CDC, 2))

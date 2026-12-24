@@ -1,7 +1,6 @@
 """USB update for the paired, secured, unloaded XDrive. Keep the cutoff in reach."""
 
 import argparse
-import fcntl
 import os
 import re
 import select
@@ -170,11 +169,7 @@ def verify(board, folder, *, manual):
 
 
 def install(*, isolated=False):
-    root = xdrive.BACKUPS
-    with (root / "update.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        prior = (root / "last-verified").read_text().strip()
-        require(re.fullmatch("[0-9a-f]{64}", prior), "Invalid prior flash digest")
+    with xdrive.update_lock():
         blob = build()
         rust_build.validate(blob)
         board = xdrive.paired()
@@ -191,7 +186,7 @@ def install(*, isolated=False):
         )
         tool = xdrive.tool_path()
         folder = Path(
-            tempfile.mkdtemp(prefix=time.strftime("%Y%m%d-%H%M%S-"), dir=root)
+            tempfile.mkdtemp(prefix=time.strftime("%Y%m%d-%H%M%S-"), dir=xdrive.BACKUPS)
         )
         print("Image SHA256", xdrive.digest(blob), "log directory", folder, flush=True)
         if not manual:
@@ -212,7 +207,7 @@ def install(*, isolated=False):
                 "No flash written. For hardware DFU see src/robot/xdrive.md. Remove USB "
                 "and 24 V before isolating the motor phases and unplugging J4."
             ) from exc
-        xdrive.flash(loader, folder, prior, blob)
+        xdrive.flash(loader, folder, blob)
         verify(board, folder, manual=manual)
 
 

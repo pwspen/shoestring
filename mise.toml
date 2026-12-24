@@ -163,7 +163,7 @@ env.OPENBLAS_NUM_THREADS = "1"
 run = "uv run --frozen python -m robot.control.pendulum"
 
 [tasks.xdrive]
-description = "Pair the XDrive Mini or check its USB status on Linux"
+description = "Pair, inspect or back up the XDrive Mini on Linux"
 run = "python -m robot.xdrive"
 env = { PYTHONPATH = "src" }
 

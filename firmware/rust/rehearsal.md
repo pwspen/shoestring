@@ -7,8 +7,9 @@ result is `firmware/rust/target/thumbv7em-none-eabihf/release/bench`,
 a hard-float ELF. The adjacent `bench.bin` carries the DFU suffix.
 The build checks the 64 KiB application boundary, vectors, capability
 markers and checksum without opening USB. The release uses optimization
-level `z`. The updater verifies the full flash including untouched bytes
-beyond the last occupied 16 KiB sector. The balance image uses sector
+level `z`. The updater verifies only the occupied 16 KiB sectors,
+including erased padding. It takes no automatic backup. See the
+[optional full backup](../../src/robot/xdrive.md#optional-full-backup). The balance image uses sector
 four for the first time. Check that region for any data to preserve.
 
 Cargo also links build scripts, procedural macros and tests for the host.

@@ -93,6 +93,7 @@ fn spi_init() -> bool {
 fn wait(start: u32, mask: u32, wanted: u32) -> Option<()> {
     loop {
         let sr = SPI3.sr().read().0;
+        // fixed: SPI exchange times out after 24 µs
         if sr & 0x170 != 0 || DWT::cycle_count().wrapping_sub(start) >= 24 * MHZ {
             return None;
         }
@@ -110,6 +111,7 @@ fn transfer() -> Option<u32> {
     }
     let mut word = 0;
     let dr = SPI3.dr().as_ptr().cast::<u8>();
+    // unit: three bytes per MT6701 frame
     for _ in 0..3 {
         wait(start, 2, 2)?;
         // SAFETY: only ADC accesses SPI3. This part requires byte-wide DR accesses.
@@ -149,6 +151,7 @@ pub fn init() -> Result<(), Fault> {
     cortex_m::asm::dsb();
     cortex_m::asm::isb();
     let acr = FLASH.acr().read();
+    // unit: five flash wait states at 168 MHz
     if !acr.icen() || !acr.dcen() || !acr.prften() || acr.latency().to_bits() != 5 {
         return Err(Fault::Config);
     }
@@ -340,7 +343,7 @@ pub fn watchdog() {
     IWDG.kr().write(|w| w.0 = 0xcccc);
     IWDG.kr().write(|w| w.0 = 0x5555);
     IWDG.pr().write(|w| w.0 = 0);
-    IWDG.rlr().write(|w| w.0 = 31);
+    IWDG.rlr().write(|w| w.0 = 31); // fixed: watchdog resets the MCU about 4 ms after the last carrier
     while IWDG.sr().read().0 != 0 {}
     feed();
 }

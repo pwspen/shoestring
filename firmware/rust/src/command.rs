@@ -2,10 +2,14 @@
 use crate::{
     Fault, current,
     learning::Parameters,
+    limits::{self, balance, index, lab as l, learn, mdeg_rad, probe, run, within},
     model::Motor,
     motion::{self, Goal},
 };
 use core::f32::consts::TAU;
+
+const OSCILLATE: i32 = 6; // unit: wire mode number
+const LEARN: i32 = 8; // unit: wire mode number
 
 #[derive(Clone, Copy)]
 pub struct Settings {
@@ -44,17 +48,18 @@ pub fn lab(bytes: &[u8]) -> Option<(Command, crate::experiment::Setup)> {
     for x in &mut v {
         *x = fields.next()?.parse().ok()?;
     }
+    // Velocity or position only, about a zero target.
     if !matches!(v[0], 1 | 2)
         || v[1] != 0
-        || v[2] > 200
-        || v[3] > 3000
-        || v[4] > 1000
-        || !(100..=30000).contains(&v[5])
-        || v[6] > 1000
-        || v[7] > 2000
-        || v[8] > 1000
-        || v[11] > 10000
-        || v[16] > 100
+        || v[2] > l::PEAK_MA
+        || v[3] > l::SPEED_MRPM
+        || v[4] > l::AXIS_MV
+        || !within(v[5], l::DURATION_MS)
+        || v[6] > l::CURRENT_P_MILLI
+        || v[7] > l::CURRENT_I
+        || v[8] > l::AXIS_MV
+        || v[11] > l::TRAVEL_MDEG
+        || v[16] > l::SUSTAINED_MA
     {
         return None;
     }
@@ -90,7 +95,7 @@ fn parse_line(bytes: &[u8]) -> Option<Command> {
             let tick = stamp(fields.next()?)?;
             let run = stamp(fields.next()?)?;
             let phase = fields.next()?.parse::<i32>().ok()?;
-            if !(-180000..180000).contains(&phase) {
+            if !within(phase, index::PHASE_MDEG) {
                 return None;
             }
             Command::Index(tick, run, phase as f32 / 360000. * TAU)
@@ -121,16 +126,21 @@ fn parse_line(bytes: &[u8]) -> Option<Command> {
                     if !matches!(extra, "7" | "8") {
                         return None;
                     }
+                    let learning = if extra == "8" {
+                        let ms = fields.next()?.parse().ok()?;
+                        Some(Parameters::parse(ms, &mut fields)?)
+                    } else {
+                        None
+                    };
                     cfg.motion.goal = Goal::Balance {
                         zero: 0,
                         rehearsal: true,
-                        learning: if extra == "8" {
-                            let ms = fields.next()?.parse().ok()?;
-                            Some(Parameters::parse(ms, &mut fields)?)
+                        learning,
+                        travel: mdeg_rad(if learning.is_some() {
+                            learn::TRAVEL_MDEG
                         } else {
-                            None
-                        },
-                        travel: TAU / 12.,
+                            balance::TRAVEL_MDEG
+                        }),
                     };
                     cfg.motion.gain = 0.;
                 }
@@ -146,17 +156,17 @@ fn parse_line(bytes: &[u8]) -> Option<Command> {
                     if stamp(fields.next()?)? != crate::balance_coefficients::DESIGN {
                         return None;
                     }
-                } else if values[0] == 6 {
+                } else if values[0] == OSCILLATE {
                     for slot in &mut cycle {
                         *slot = fields.next()?.parse().ok()?;
                     }
                 }
-                let learn = if values[0] == 8 {
+                let learning = if values[0] == LEARN {
                     Some(Parameters::parse(values[5], &mut fields)?)
                 } else {
                     None
                 };
-                Command::Run(tick, settings(values, cycle, learn).ok()?)
+                Command::Run(tick, settings(values, cycle, learning).ok()?)
             }
         }
         _ => return None,
@@ -164,7 +174,11 @@ fn parse_line(bytes: &[u8]) -> Option<Command> {
     fields.next().is_none().then_some(result)
 }
 
-fn settings(v: [i32; 17], cycle: [i32; 3], learn: Option<Parameters>) -> Result<Settings, Fault> {
+fn settings(
+    v: [i32; 17],
+    cycle: [i32; 3],
+    learning: Option<Parameters>,
+) -> Result<Settings, Fault> {
     let [
         mode,
         goal,
@@ -184,21 +198,24 @@ fn settings(v: [i32; 17], cycle: [i32; 3], learn: Option<Parameters>) -> Result<
         gain,
         sustained,
     ] = v;
-    if !(100..=360000).contains(&travel)
-        || !(1..=250).contains(&qe)
-        || !(1..=250).contains(&de)
-        || !(100..=2000).contains(&response)
-        || observer != 10
-        || !(0..=100000).contains(&gain)
-        || (ms != 0 && !(100..=3600000).contains(&ms))
-        || !(100..=60000).contains(&speed)
-        || !(100..=60000).contains(&accel)
-        || !(50..=7000).contains(&peak)
-        || !(1..=peak).contains(&sustained)
-        || !(100..=current::MAX_AXIS_MV).contains(&q)
-        || !(100..=current::MAX_AXIS_MV).contains(&d)
-        || !(10..=100_000).contains(&kp)
-        || !(0..=10_000).contains(&ki)
+    if !within(travel, run::TRAVEL_MDEG)
+        || !within(qe, run::WARN_Q_MA)
+        || !within(de, run::WARN_D_MA)
+        || !within(response, run::RESPONSE_MS)
+        || !within(observer, run::OBSERVER_HZ)
+        || !within(gain, run::LADRC_GAIN_CENTI)
+        || (ms != 0 && !within(ms, run::DURATION_MS))
+        || !within(speed, run::SPEED_MRPM)
+        || !within(accel, run::ACCEL_MRPM_S)
+        || !within(peak, run::PEAK_MA)
+        || !within(
+            sustained,
+            [run::SUSTAINED_MA[0], peak.min(run::SUSTAINED_MA[1])],
+        )
+        || !within(q, run::AXIS_MV)
+        || !within(d, run::AXIS_MV)
+        || !within(kp, run::CURRENT_P_MILLI)
+        || !within(ki, run::CURRENT_I)
     {
         return Err(Fault::Config);
     }
@@ -206,33 +223,31 @@ fn settings(v: [i32; 17], cycle: [i32; 3], learn: Option<Parameters>) -> Result<
     let angle = |n: i32| n as f32 / 360000. * TAU;
     let goal = match mode {
         8 if goal == 0
-            && peak <= 200
-            && learn.is_some_and(|p| i32::from(p.amplitude) <= peak)
-            && sustained <= 100
-            && speed <= 10000
-            && travel <= 9000
-            && kp <= 1000
-            && ki <= 2000
-            && q <= 1000
-            && d <= 1000 =>
+            && peak <= learn::PEAK_MA
+            && learning.is_some_and(|p| p.amplitude <= peak)
+            && sustained <= learn::SUSTAINED_MA
+            && speed <= learn::SPEED_MRPM
+            && travel <= learn::TRAVEL_MDEG
+            && kp <= learn::CURRENT_P_MILLI
+            && ki <= learn::CURRENT_I
+            && q.max(d) <= learn::AXIS_MV =>
         {
             Goal::Balance {
                 zero: cycle[0],
-                learning: learn,
+                learning,
                 rehearsal: false,
                 travel: angle(travel),
             }
         }
         7 if goal == 0
-            && peak <= 1000
-            && sustained <= 500
+            && peak <= balance::PEAK_MA
+            && sustained <= balance::SUSTAINED_MA
             && ms != 0
-            && ms <= 3000
-            && travel <= 30000
-            && kp <= 1000
-            && ki <= 2000
-            && q <= 3000
-            && d <= 3000 =>
+            && within(ms, balance::DURATION_MS)
+            && travel <= balance::TRAVEL_MDEG
+            && kp <= balance::CURRENT_P_MILLI
+            && ki <= balance::CURRENT_I
+            && q.max(d) <= balance::AXIS_MV =>
         {
             Goal::Balance {
                 zero: cycle[0],
@@ -248,7 +263,7 @@ fn settings(v: [i32; 17], cycle: [i32; 3], learn: Option<Parameters>) -> Result<
             periods: [cycle[0].unsigned_abs(), cycle[1] as u32],
             start: cycle[2],
         }),
-        5 if (-180000..180000).contains(&goal) => Goal::Indexed(motion::Index {
+        5 if within(goal, index::PHASE_MDEG) => Goal::Indexed(motion::Index {
             target: angle(goal),
             travel: angle(travel),
             origin: 0,
@@ -256,15 +271,14 @@ fn settings(v: [i32; 17], cycle: [i32; 3], learn: Option<Parameters>) -> Result<
         3 if goal == 0 => Goal::Impedance {
             travel: angle(travel),
         },
-        // Fixed 204.8 ms test with independent low limits.
+        // Fixed-length test with independent low limits.
         4 if goal == 0
-            && peak == 200
-            && sustained <= 100
-            && speed <= 3000
-            && kp <= 1000
-            && ki <= 2000
-            && q <= 1000
-            && d <= 1000
+            && peak == probe::PEAK_MA
+            && sustained <= probe::SUSTAINED_MA
+            && speed <= probe::SPEED_MRPM
+            && kp <= probe::CURRENT_P_MILLI
+            && ki <= probe::CURRENT_I
+            && q.max(d) <= probe::AXIS_MV
             && ms == 0 =>
         {
             Goal::Probe
@@ -283,8 +297,8 @@ fn settings(v: [i32; 17], cycle: [i32; 3], learn: Option<Parameters>) -> Result<
         sustained: sustained as f32 / 1000.,
         max_speed: rpm(speed),
         acceleration: rpm(accel),
-        response_ms: response as u16,
-        observer_hz: 10,
+        response_ms: response as u32,
+        observer_hz: observer as u32,
         gain: gain as f32 / 100.,
     };
     motion::Motion::new(Motor::BENCH, motion)?;
@@ -304,12 +318,13 @@ fn settings(v: [i32; 17], cycle: [i32; 3], learn: Option<Parameters>) -> Result<
         lab: None,
         foc: current::Prepared::new(Motor::BENCH, foc)?,
         motion,
-        duration: ms as u32 * 20,
+        duration: ms as u32 * limits::ticks_per_ms(),
         warnings: [qe, de],
     })
 }
 
 impl Settings {
+    // fixed: gate-off check: 60 rpm velocity at 200 mA peak, 100 mA sustained
     pub(crate) const CHECK_MOTION: motion::Config = motion::Config {
         goal: Goal::Velocity(TAU),
         peak: 0.2,

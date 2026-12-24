@@ -1,7 +1,10 @@
 //! Round trips from rest, in output radians. The sign of the first
 //! period on the wire selects the waveform. Alternate only at rest.
 use crate::current::Rotation;
+use crate::limits::{mdeg_rad, oscillate, within};
 use core::f32::consts::TAU;
+
+const QUARTER: f32 = 0.25; // unit: trapezoid legs switch acceleration each quarter period
 
 #[derive(Clone, Copy)]
 pub struct Cycle {
@@ -17,9 +20,9 @@ impl Cycle {
         let [a, b] = self.periods;
         let t = a.min(b) as f32 * 0.001;
         let span = self.span.abs();
-        (500..=300000).contains(&a)
-            && (500..=300000).contains(&b)
-            && span >= TAU / 360.
+        within(a, oscillate::PERIOD_MS)
+            && within(b, oscillate::PERIOD_MS)
+            && span >= mdeg_rad(oscillate::MIN_SPAN_MDEG)
             && span < self.travel
             && self.travel <= TAU
             && span * if self.sine { TAU / 2. } else { 4. } < speed * t
@@ -40,10 +43,10 @@ impl Cycle {
         } else {
             // Time from nearest reversal, signed. Switch acceleration
             // halfway through each leg.
-            let middle = (0.25..0.75).contains(&x);
+            let middle = (QUARTER..1. - QUARTER).contains(&x);
             let u = if middle {
                 x - 0.5
-            } else if x < 0.25 {
+            } else if x < QUARTER {
                 x
             } else {
                 x - 1.

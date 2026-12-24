@@ -6,9 +6,12 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.linalg import solve_discrete_are
 
+from robot import firmware_limits
 from robot.dashboard import motor_schema
+from robot.firmware_limits import OUTPUT_COUNTS
 
-RAD = 2 * np.pi / (16384 * 8)
+RAD = 2 * np.pi / OUTPUT_COUNTS
+WINDOW = 20  # unit: carriers summed in each 1 ms motion sample
 F = np.array([[1, 1, 0.5], [0, 1, 1], [0, 0, 1.0]])
 B = np.array([0.5, 1, 0])
 
@@ -27,7 +30,7 @@ class Tuning:
 
 FAMILIES = ("10 Hz ESO", "Tuned ESO", "Steady KF", "Dynamic KF", "Adaptive KF")
 HORIZONS = (1, 2, 5, 10, 15, 20, 25, 35, 50, 75, 100)
-MIN_SAMPLES = 1000
+MIN_SAMPLES = 1000  # fixed: the offline benchmark needs one second of trace
 
 
 @dataclass
@@ -45,13 +48,14 @@ def decode(item, gain):
     words = np.asarray(item["words"], dtype=np.int64)
     counts = ((words + 256) & 511) - 256
     sums = words.astype(np.int32) >> 9
+    lim = firmware_limits.load()
     if (
-        not MIN_SAMPLES <= len(words) <= 4096
-        or np.any(abs(counts) > 141)
-        or np.any(abs(sums) > 140000)
+        not MIN_SAMPLES <= len(words) <= lim["trace"]["samples"]
+        or np.any(abs(counts) >= lim["motion"]["window_counts"])
+        or np.any(abs(sums) > lim["protection"]["max_current_ma"] * WINDOW)
     ):
         raise ValueError("Need a valid motion trace of at least one second.")
-    return Trace(counts.cumsum(), sums / 20000.0, gain)
+    return Trace(counts.cumsum(), sums / (WINDOW * 1000.0), gain)
 
 
 def simulate(seed):
@@ -292,6 +296,7 @@ def benchmark(log, query):
     if len(items) != 2:
         raise ValueError("Recording unavailable.")
     gain = float(query.get("gain", ["0"])[0])
-    if not 0.1 <= gain <= 1000:
-        raise ValueError("Enter a common gain from 0.1 to 1000 rad/s²/A.")
+    low, high = (x / 100 for x in firmware_limits.load()["ladrc"]["gain_centi"])
+    if not low <= gain <= high:
+        raise ValueError(f"Enter a common gain from {low:g} to {high:g} rad/s²/A.")
     return analyze(*(decode(items[key], gain) for key in keys))

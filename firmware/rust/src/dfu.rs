@@ -1,6 +1,6 @@
 //! Gate-off USB update protocol shared with the host-side firmware tests.
 pub const ROM: u32 = 0x1fff0000;
-pub const EXPIRY: u32 = 168_000_000;
+pub const EXPIRY: u32 = 168_000_000; // fixed: an update token expires 2 s after DFU?, counted on the 84 MHz TIM5
 const KEY: u32 = 0x58445231;
 pub const TICKET: [u32; 2] = [KEY, !KEY];
 

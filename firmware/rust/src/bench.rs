@@ -6,10 +6,12 @@ use crate::{
     current::{Config, Dq, Foc, Sample},
     displacement,
     driver::{self, Calibration},
+    limits::{
+        self, bus, encoder, motion as m, mrpm_rad_s, oscillate, pendulum, probe, session, trace,
+    },
     motion::{self, Feedback, Goal, Window},
     protection::{Exposure, Guard, Release, Stop},
 };
-use core::f32::consts::TAU;
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub enum Phase {
@@ -87,7 +89,9 @@ pub struct Bench {
     pub saw_high: bool,
 }
 
-pub const PROBE_LEN: u32 = 4096;
+pub const PROBE_LEN: u32 = trace::SAMPLES as u32;
+const OUTPUT_COUNTS: i32 = crate::COUNTS * crate::motion::GEAR as i32;
+const RAD_PER_OUTPUT_COUNT: f32 = RAD_PER_COUNT / crate::motion::GEAR;
 
 pub struct Update {
     pub lab: bool,
@@ -161,12 +165,14 @@ impl Bench {
         self.heat.idle();
         let s = &mut self.report;
         s.exposure = self.heat.fraction();
-        if self.stable == 0 || displacement(self.anchor, s.rotor).abs() > 16 {
+        let still = session::STATIONARY_TICKS as u32;
+        if self.stable == 0 || displacement(self.anchor, s.rotor).abs() > session::STATIONARY_COUNTS
+        {
             self.anchor = s.rotor;
             self.stable = 0;
         }
-        self.stable = (self.stable + 1).min(HZ);
-        s.ready = self.stable == HZ;
+        self.stable = (self.stable + 1).min(still);
+        s.ready = self.stable == still;
         let Some(Command::Check(tick, cfg) | Command::Run(tick, cfg)) = cmd else {
             return Ok(());
         };
@@ -175,7 +181,7 @@ impl Bench {
             s.warnings |= 8;
             return Ok(());
         }
-        if s.tick.wrapping_sub(tick) > 2400 {
+        if s.tick.wrapping_sub(tick) > session::COMMAND_AGE_TICKS as u32 {
             return Err(Fault::Command);
         }
         self.stamp = tick;
@@ -198,16 +204,16 @@ impl Bench {
             {
                 return Err(Fault::Unchecked);
             }
-            if !(1503..=1632).contains(&s.bus) {
+            if !limits::within(s.bus, bus::START_ADC) {
                 return Err(Fault::Bus);
             }
             if let Goal::Oscillate(c) = cfg.motion.goal
-                && s.teach.abs_diff(c.start) > 36
+                && s.teach.abs_diff(c.start) > oscillate::START_COUNTS as u32
             {
                 return Err(Fault::Travel);
             }
             if let Goal::Balance { zero, .. } = cfg.motion.goal
-                && s.teach.abs_diff(zero) > 36
+                && s.teach.abs_diff(zero) > pendulum::ZERO_COUNTS as u32
             {
                 return Err(Fault::Unchecked);
             }
@@ -237,10 +243,10 @@ impl Bench {
         let s = &mut self.report;
         s.tick = tick;
         s.bus = input.bus;
-        if !(1372..=1698).contains(&s.bus) {
+        if !limits::within(s.bus, bus::RUNNING_ADC) {
             return Err(Fault::Bus);
         }
-        if input.rotor >= 16384 {
+        if i32::from(input.rotor) >= crate::COUNTS {
             return Err(Fault::Encoder);
         }
         let delta = displacement(s.rotor, input.rotor);
@@ -254,7 +260,8 @@ impl Bench {
                     s.checked = false;
                 }
                 s.teach = s.teach.wrapping_add(delta);
-                s.position = (s.position + delta) % 131072;
+                s.position = (s.position + delta) % OUTPUT_COUNTS;
+                // Idle speed over 10 ms windows, in output rad/s.
                 if tick.is_multiple_of(200) {
                     s.speed = displacement(self.last_speed_rotor, s.rotor) as f32
                         * (RAD_PER_COUNT * 12.5);
@@ -275,7 +282,7 @@ impl Bench {
         }
         let stop = matches!(cmd, Some(Command::Stop));
         if matches!(phase, Phase::Offsets | Phase::Test)
-            && (stop || displacement(self.anchor, s.rotor).abs() > 16)
+            && (stop || displacement(self.anchor, s.rotor).abs() > session::STATIONARY_COUNTS)
         {
             if !stop {
                 s.warnings |= 8;
@@ -284,7 +291,8 @@ impl Bench {
             return Ok(None);
         }
         if matches!(phase, Phase::Offsets | Phase::Drive) {
-            if tick.wrapping_sub(self.stamp) >= 4000 {
+            let timeout = session::KEEP_TIMEOUT_TICKS as u32;
+            if tick.wrapping_sub(self.stamp) >= timeout {
                 return Err(Fault::Timeout);
             }
             if let Some(
@@ -295,8 +303,8 @@ impl Bench {
             ) = cmd
             {
                 if run != s.run
-                    || tick.wrapping_sub(stamp) > 2400
-                    || !(1..4000).contains(&stamp.wrapping_sub(self.stamp))
+                    || tick.wrapping_sub(stamp) > session::COMMAND_AGE_TICKS as u32
+                    || !(1..timeout).contains(&stamp.wrapping_sub(self.stamp))
                 {
                     return Err(Fault::Command);
                 }
@@ -342,13 +350,13 @@ impl Bench {
         }
         self.age = self.age.wrapping_add(1);
         if phase == Phase::Offsets {
-            if self.age > 400
+            if self.age > limits::offsets::SETTLE_SAMPLES as u32
                 && let Some(zero) = self.calibration.sample([input.b, input.c])?
             {
                 let mut cfg = self.settings.take().ok_or(Fault::Config)?;
                 if let Goal::Balance { ref mut zero, .. } = cfg.motion.goal {
                     *zero = s.teach.wrapping_sub(*zero) + displacement(self.anchor, s.rotor);
-                    if zero.unsigned_abs() > 36 {
+                    if zero.unsigned_abs() > pendulum::ZERO_COUNTS as u32 {
                         return Err(Fault::Travel);
                     }
                 }
@@ -366,28 +374,32 @@ impl Bench {
             // Repeat each encoder frame across the two carrier samples.
             // One ADC count of alternating noise exercises nonzero feedback.
             let sample_age = (self.age - 1) | 1;
-            input.rotor = ((sample_age * 131072 / HZ).wrapping_neg() & 16383) as u16;
+            input.rotor = ((sample_age * OUTPUT_COUNTS as u32 / HZ).wrapping_neg() & 16383) as u16;
             input.b = if self.age & 1 == 0 { 2047 } else { 2049 };
             input.c = 2048;
         }
         // The first acquisition follows the last setup sample by one carrier.
         // Following acquisitions are separated by two. The held tick has no
         // displacement. Test uses the real rotor for stationary supervision.
-        let max_delta = if self.age == 1 { 12 } else { motion::MAX_DELTA };
+        let max_delta = if self.age == 1 {
+            encoder::MAX_COUNTS_PER_CARRIER
+        } else {
+            motion::MAX_DELTA
+        };
         if delta.abs() > max_delta {
             return Err(Fault::Encoder);
         }
         s.position += delta;
         if let Goal::Balance { travel, .. } = motion.goal {
-            if !dry && s.position.abs() as f32 * (RAD_PER_COUNT / 8.) >= travel {
+            if !dry && s.position.abs() as f32 * RAD_PER_OUTPUT_COUNT >= travel {
                 return Err(Fault::Capture);
             }
         } else if let Some(travel) = control.lab {
-            if s.position.abs() as f32 * (RAD_PER_COUNT / 8.) >= travel {
+            if s.position.abs() as f32 * RAD_PER_OUTPUT_COUNT >= travel {
                 return Err(Fault::Travel);
             }
         } else if probe {
-            if s.position.abs() > 127 {
+            if s.position.abs() > probe::TRAVEL_COUNTS {
                 return Err(Fault::Travel);
             }
         } else if let Goal::Indexed(index) = motion.goal {
@@ -396,11 +408,11 @@ impl Bench {
         | Goal::Position { travel, .. }
         | Goal::Impedance { travel } = motion.goal
         {
-            if s.position.abs() as f32 * (RAD_PER_COUNT / 8.) >= travel {
+            if s.position.abs() as f32 * RAD_PER_OUTPUT_COUNT >= travel {
                 return Err(Fault::Travel);
             }
         } else {
-            s.position %= 131072;
+            s.position %= OUTPUT_COUNTS;
         }
         if stop
             || (probe && self.age > PROBE_LEN)
@@ -412,8 +424,10 @@ impl Bench {
         s.request = if s.phase == Phase::Stopping {
             Release::next(previous)
         } else if probe {
-            // Bipolar steps, 6.4 ms per level, no net command over a period.
-            [0.08, 0.18, -0.08, -0.18][((self.age - 1) / 128 % 4) as usize]
+            // Bipolar steps, no net command over a period.
+            let levels = probe::LEVELS_MA;
+            let level = (self.age - 1) / probe::LEVEL_SAMPLES as u32 % levels.len() as u32;
+            limits::milli(levels[level as usize])
         } else {
             request
         };
@@ -446,7 +460,7 @@ impl Bench {
             } else {
                 0
             };
-            if *age >= 200 && !dry {
+            if i32::from(*age) >= limits::run::WARN_SAMPLES && !dry {
                 s.warnings |= 128 << k;
             }
         }
@@ -456,11 +470,11 @@ impl Bench {
             .window
             .sample(input.rotor, &output, heat.fraction())?
         {
-            if w.counts.abs() >= 142 {
+            if w.counts.abs() >= m::WINDOW_COUNTS {
                 return Err(Fault::Speed);
             }
             control.speed += (w.counts as f32 * (RAD_PER_COUNT * 125.) - control.speed) * 0.125;
-            if control.speed.abs() > 63. * TAU / 60.
+            if control.speed.abs() > mrpm_rad_s(m::SPEED_TRIP_MRPM)
                 || ((control.lab.is_some()
                     || matches!(
                         motion.goal,
@@ -510,7 +524,7 @@ impl Bench {
                 }
             }
         }
-        if dry && self.age == 10000 {
+        if dry && self.age == session::TEST_TICKS as u32 {
             if !self.saw_high {
                 return Err(Fault::NoHigh);
             }

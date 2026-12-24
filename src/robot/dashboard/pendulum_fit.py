@@ -7,6 +7,7 @@ from scipy.ndimage import gaussian_filter1d
 from scipy.optimize import least_squares
 from scipy.signal import lfilter
 
+from robot import firmware_limits
 from robot.control.balance_design import assembly
 from robot.dashboard import motor_schema, observer
 from robot.xdrive import require
@@ -30,11 +31,15 @@ def identify(run):
         "Model changed since recording.",
     )
     settings = run["settings"]
-    hz = settings.get("sample_hz", 1000)
+    lim = firmware_limits.load()
+    learn = lim["learn"]
+    host = motor_schema.load()["learning"]
+    hz = settings.get("sample_hz", max(learn["sample_rates_hz"]))
     duration = settings["ms"]
+    shortest, longest = learn["duration_ms"]
     require(
-        hz in (100, 200, 250, 500, 1000)
-        and 2000 <= duration <= 40000
+        hz in learn["sample_rates_hz"]
+        and shortest <= duration <= longest
         and run["outcome"] == "Time limit"
         and len(run.get("trace", [])) * 1000 == duration * hz,
         "Need a complete sweep. Wait for trace download, then refresh.",
@@ -49,10 +54,11 @@ def identify(run):
         words = np.asarray(run["trace"], dtype=np.int64)
         counts = ((words + 2048) & 4095) - 2048
         current = (words.astype(np.int32) >> 12) / 20000.0
+        fastest = lim["motion"]["window_counts"] - 1
         require(
-            len(words) <= 4096
-            and np.max(abs(counts)) <= 141 * (1000 // hz)
-            and np.max(abs(current)) <= 7,
+            len(words) <= lim["trace"]["samples"]
+            and np.max(abs(counts)) <= fastest * (1000 // hz)
+            and np.max(abs(current)) <= lim["protection"]["max_current_ma"] / 1000,
             "Invalid Learn links trace.",
         )
         x = np.cumsum(counts) * observer.RAD
@@ -81,7 +87,10 @@ def identify(run):
     drag = smooth(np.tanh(v / motor["transition_rad_s"]))
     torque = smooth(current) * motor["nm_a"]
     hold = settings.get("holdout_ms", cfg["learning"]["holdout_ms"])
-    require(500 <= hold <= duration - 1500, "Check learning holdout length.")
+    require(
+        host["min_holdout_ms"] <= hold <= duration - host["min_fit_ms"],
+        "Check the holdout against motor.toml learning.min_holdout_ms and min_fit_ms.",
+    )
     split = (duration - hold) * hz // 1000
     margin = round(0.08 * hz)
     stride = max(1, round(0.01 * hz))
@@ -103,10 +112,19 @@ def identify(run):
         )
 
     initial = np.array([a, motor["drag_nm"], 0.0, 0.0])
+    bounds = host["fit_max"]
     fit = least_squares(
         lambda p: residual(p)[train],
         initial,
-        bounds=([b * b / d, 0.0, 0.0, -0.1], [3 * a, 0.4, 0.05, 0.1]),
+        bounds=(
+            [b * b / d, 0.0, 0.0, -bounds["bias_nm"]],
+            [
+                bounds["inertia_ratio"] * a,
+                bounds["drag_nm"],
+                bounds["hinge_damping_nm_s"],
+                bounds["bias_nm"],
+            ],
+        ),
         x_scale="jac",
         max_nfev=60,
     )
@@ -120,7 +138,7 @@ def identify(run):
     for block in np.unique(train * 4 // hz):
         keep = train * 4 // hz != block
         delta, _, rank, _ = np.linalg.lstsq(fit.jac[keep], -fit.fun[keep], rcond=1e-6)
-        require(rank == 4, "Cannot separate parameters from this motion.")
+        require(rank == len(initial), "Cannot separate parameters from this motion.")
         shifts.append(delta)
     spread = np.max(np.abs(shifts), axis=0)
 

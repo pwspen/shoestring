@@ -1,8 +1,10 @@
 //! DRV8301 register sequence, one exchange per carrier. The reply belongs
 //! to the previous transaction. Require reset defaults before either write.
 use crate::Fault;
+use crate::limits::{offsets as o, within};
 
-pub const START: u32 = 240;
+pub const START: u32 = 240; // unit: carriers before the first DRV8301 exchange
+// fixed: DRV8301 gain 80 V/V and latched overcurrent at 60 mV VDS
 const WORDS: [u16; 13] = [
     0x8000, 0x8800, 0x9000, 0x9800, 0x8000, 0x1010, 0x180c, 0x9800, 0x9000, 0x8800, 0x9800, 0x8000,
     0x8000,
@@ -39,7 +41,7 @@ impl Calibration {
             8 | 11 => reply == 0x180c, // gain 80
             9 => reply == 0x1010,      // latched OCP, 60 mV
             10 => reply == self.device,
-            1 | 5..=7 | 12 => reply == 0,
+            1 | 5..=7 | 12 => reply == 0, // unit: register sequence positions
             _ => false,
         };
         if !valid {
@@ -57,22 +59,23 @@ impl Calibration {
             self.lo = pair;
         }
         for (i, x) in pair.into_iter().enumerate() {
-            if !(1792..=2304).contains(&x) {
+            if !within(x, o::ADC) {
                 return Err(Fault::Offset);
             }
             self.lo[i] = self.lo[i].min(x);
             self.hi[i] = self.hi[i].max(x);
-            if self.hi[i] - self.lo[i] > 36 {
+            if i32::from(self.hi[i] - self.lo[i]) > o::NOISE_ADC {
                 return Err(Fault::Noise);
             }
             self.sums[i] += u32::from(x);
         }
         self.count += 1;
-        if self.count != 2048 {
+        if i32::from(self.count) != o::SAMPLES {
             return Ok(None);
         }
-        let [b, c] = self.sums.map(|n| n as f32 / 2048.);
-        if !(1967.0..=2031.).contains(&b) || !(1929.0..=1993.).contains(&c) {
+        let [b, c] = self.sums.map(|n| n as f32 / o::SAMPLES as f32);
+        let mean = |[low, high]: [i32; 2]| low as f32..=high as f32;
+        if !mean(o::MEAN_B_ADC).contains(&b) || !mean(o::MEAN_C_ADC).contains(&c) {
             return Err(Fault::Offset);
         }
         Ok(Some([b, c]))

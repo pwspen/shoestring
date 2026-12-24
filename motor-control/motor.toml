@@ -1,6 +1,7 @@
 # XDrive dashboard. Edit in display units, disconnect and reload /motor.
 # Edit min, max, default, step and mode overrides here. Keep defaults in range.
-# Firmware protections and protocol units are independent of this file.
+# Every ceiling the firmware enforces is in firmware/rust/limits.toml, which
+# the dashboard reads too. Its errors name the key to raise there.
 # A missing default means an explicit estimate or a blank optional field.
 default_mode = "velocity"
 
@@ -135,7 +136,8 @@ min_r2 = 0.7
 max_turn_deviation_deg = 6
 max_observer_error_deg = 8
 
-# Maximum tracking error at each fixed deadline. Rust independently checks 3°.
+# Maximum tracking error at each fixed deadline. Keep it below the firmware's
+# index.rearm_mdeg.
 [motion.snaps]
 position_tolerance_deg = 2
 
@@ -189,7 +191,8 @@ error = 50
 headroom = 100
 torque = 0.01
 
-# Offline identification only. Probe waveform and sampling are fixed in Rust.
+# Offline identification only. The probe waveform and sampling come from
+# firmware/rust/limits.toml [probe].
 [identification.electrical]
 max_rotor_counts = 8
 voltage_rail_mv = 990
@@ -268,7 +271,20 @@ step_ma = 50
 step_ms = 300
 detection_fraction = 0.9
 
-# Additional ceilings, never higher than the operator's configured limits.
+# Learn links. The dashboard saves edits to learning.toml and these seed a
+# fresh one, with the sweep shape from pendulum.toml [learning]. Ceilings
+# come from firmware/rust/limits.toml [learn].
+[learning]
+min_fit_ms = 1500          # sweep left for fitting before the validation tail
+min_holdout_ms = 500
+min_span_floor_deg = 0.1   # smallest fit-span setting
+defaults = { duration_ms=4000, sample_hz=1000, fade_ms=250, peak_ma=200, sustained_ma=100, axis_v=1.0, speed_rpm=10.0, travel_deg=9.0 }
+# Fit search bounds. A lower-link inertia, drag or bias estimate at its bound
+# fails the fit. Hinge damping at its bound reads Unresolved.
+fit_max = { inertia_ratio=3, drag_nm=0.4, hinge_damping_nm_s=0.05, bias_nm=0.1 }
+
+# Additional ceilings below firmware/rust/limits.toml [lab] and the
+# operator's configured limits.
 [playground]
 peak_ma = 200
 sustained_ma = 100

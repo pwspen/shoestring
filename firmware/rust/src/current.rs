@@ -1,20 +1,23 @@
 //! Amplitude-invariant FOC. The only output is a set of checked timer counts.
-use crate::{FOC_DT, Fault, RAD_PER_COUNT, model::Motor};
+use crate::limits::{self, MAX_A, MAX_A2, bus, milli, milli_range, offsets, protection, run};
+use crate::{COUNTS, FOC_DT, Fault, RAD_PER_COUNT, model::Motor};
 use core::f32::consts::{FRAC_2_PI, FRAC_PI_2, TAU};
 
-pub const TOP: u16 = 4200;
+pub const TOP: u16 = 4200; // unit: PWM period in timer ticks, 168 MHz / 2 / 20 kHz
 const MID: f32 = TOP as f32 / 2.;
-pub const DEAD_TICKS: u16 = 84;
+pub const DEAD_TICKS: u16 = 84; // fixed: 0.5 µs bridge dead time
 // Center-aligned high pulses last 2 * CCR ticks before dead time. Keep
 // at least 2 us commanded and the existing 720 ticks to the ADC trigger.
 const MIN_COMPARE: u16 = 2 * DEAD_TICKS;
-const MAX_COMPARE: u16 = 2880;
+const MAX_COMPARE: u16 = 2880; // fixed: highest duty that leaves 720 ticks before the ADC trigger
 const USABLE_SPAN: f32 = (MAX_COMPARE - MIN_COMPARE - 2) as f32;
-// 26 V * USABLE_SPAN / (TOP * sqrt(3)), rounded up to 10 mV.
-pub const MAX_AXIS_MV: i32 = 9690;
+// limits.rs checks run.axis_mv against 26 V * USABLE_SPAN / (TOP * sqrt(3)).
+pub const MAX_AXIS_MV: i32 = run::AXIS_MV[1];
 pub(crate) const MAX_AXIS_V: f32 = MAX_AXIS_MV as f32 / 1000.;
-const V_PER_COUNT: f32 = 3.3 * 19. / 4095.;
-const A_PER_COUNT: f32 = 3.3 / (4095. * 0.04);
+const V_PER_COUNT: f32 = 3.3 * 19. / 4095.; // unit: 3.3 V ADC behind a 19:1 divider
+const A_PER_COUNT: f32 = 3.3 / (4095. * 0.04); // unit: 40 mV/A current sense
+// Three balanced phase currents have squares summing to 1.5 |I|².
+const PHASE_SQUARES: f32 = 1.5; // unit: Clarke transform identity
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Dq {
@@ -125,7 +128,8 @@ pub struct Config {
     pub electrical_offset: f32,
 }
 impl Config {
-    pub const PAIRED_OFFSET: f32 = 4.143_551_3;
+    pub const PAIRED_OFFSET: f32 = 4.143_551_3; // unit: measured electrical offset of the paired motor
+    // fixed: gate-off check and tests run 200 mA peak, 0.48 V, P 0.55, I 1150
     pub const SYNTHETIC: Self = Self {
         peak: 0.2,
         volts: Dq { d: 0.48, q: 0.48 },
@@ -172,10 +176,11 @@ impl Prepared {
     pub(crate) fn new(motor: Motor, cfg: Config) -> Result<Self, Fault> {
         motor.gain()?;
         let Dq { d, q } = cfg.volts;
-        if !(0.05..=7.).contains(&cfg.peak)
-            || !(0.01..=100.).contains(&cfg.kp)
-            || !(0.0..=10_000.).contains(&cfg.ki)
-            || ![d, q].iter().all(|x| (0.1..=MAX_AXIS_V).contains(x))
+        let ki = run::CURRENT_I[0] as f32..=run::CURRENT_I[1] as f32;
+        if !milli_range(run::PEAK_MA).contains(&cfg.peak)
+            || !milli_range(run::CURRENT_P_MILLI).contains(&cfg.kp)
+            || !ki.contains(&cfg.ki)
+            || ![d, q].iter().all(|x| milli_range(run::AXIS_MV).contains(x))
             || !(-TAU..=TAU).contains(&cfg.electrical_offset)
         {
             return Err(Fault::Config);
@@ -189,7 +194,8 @@ impl Prepared {
         })
     }
     pub(crate) fn start(mut self, zero: [f32; 2]) -> Result<Foc, Fault> {
-        if !zero.iter().all(|x| (1792.0..=2304.).contains(x)) {
+        let valid = offsets::ADC[0] as f32..=offsets::ADC[1] as f32;
+        if !zero.iter().all(|x| valid.contains(x)) {
             return Err(Fault::Config);
         }
         self.cfg.zero = zero;
@@ -225,10 +231,10 @@ impl Foc {
     /// that rotation on the second with the latest filtered current to
     /// update the preloads. Both carriers check fresh shunts and bus.
     pub fn step(&mut self, input: Sample, request: f32) -> Result<Output, Fault> {
-        if !(1372..=1698).contains(&input.bus) {
+        if !limits::within(input.bus, bus::RUNNING_ADC) {
             return Err(Fault::Bus);
         }
-        if input.rotor >= 16384 {
+        if i32::from(input.rotor) >= COUNTS {
             return Err(Fault::Encoder);
         }
         let c = &self.setup.cfg;
@@ -238,10 +244,12 @@ impl Foc {
         let ib = (f32::from(input.b) - c.zero[0]) * A_PER_COUNT;
         let ic = (f32::from(input.c) - c.zero[1]) * A_PER_COUNT;
         let ia = -ib - ic;
-        if ia.abs().max(ib.abs()).max(ic.abs()) >= (c.peak + 0.45).min(7.) {
+        if ia.abs().max(ib.abs()).max(ic.abs())
+            >= (c.peak + milli(protection::PHASE_MARGIN_MA)).min(MAX_A)
+        {
             return Err(Fault::Phase);
         }
-        if ia * ia + ib * ib + ic * ic >= 73.5 {
+        if ia * ia + ib * ib + ic * ic >= PHASE_SQUARES * MAX_A2 {
             return Err(Fault::Vector);
         }
         let previous = self.rotation.take();
@@ -254,10 +262,10 @@ impl Foc {
         let i = &mut self.output.current;
         i.d += (raw.d - i.d) / 3.;
         i.q += (raw.q - i.q) / 3.;
-        if i.d.abs().max(i.q.abs()) >= (c.peak + 0.25).min(7.) {
+        if i.d.abs().max(i.q.abs()) >= (c.peak + milli(protection::AXIS_MARGIN_MA)).min(MAX_A) {
             return Err(Fault::Axis);
         }
-        if i.d * i.d + i.q * i.q >= 49. {
+        if i.d * i.d + i.q * i.q >= MAX_A2 {
             return Err(Fault::Vector);
         }
         self.output.raw_q = raw.q;

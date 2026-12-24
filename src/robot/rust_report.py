@@ -2,10 +2,24 @@
 
 from dataclasses import dataclass
 
+from robot import firmware_limits
+from robot.firmware_limits import ROTOR_COUNTS
 from robot.xdrive import require
 
-MAX_AXIS_MV = 9690
+
+def in_range(value, bounds):
+    low, high = bounds
+    return low <= value <= high
+
+
 STATES = ("idle", "test", "offsets", "drive", "stopping", "fault")
+# RUST1 report layout, see telemetry.rs.
+BASE = 26  # unit: fields in every report
+TEACH = BASE + 1
+LAB = BASE + 17
+FLAG_BITS = 6  # unit: constraint flags
+WARNING_BITS = 10  # unit: warning flags
+EXPOSURE_SLACK = 50  # unit: per mille the tripping sample may overshoot the I²t budget
 
 RUST_FAULTS = (
     "OK",
@@ -88,7 +102,11 @@ class Sample:
         lab = teach = design = upper = None
         tunable = False
         learning = False
-        if len(fields) in (29, 30) and fields[-3] in (b"BAL", b"LEARN", b"LEARN2"):
+        if len(fields) in (BASE + 3, TEACH + 3) and fields[-3] in (
+            b"BAL",
+            b"LEARN",
+            b"LEARN2",
+        ):
             learning = fields[-3] in (b"LEARN", b"LEARN2")
             tunable = fields[-3] == b"LEARN2"
             design, angle = map(int, fields[-2:])
@@ -96,29 +114,39 @@ class Sample:
                 0 <= design < 2**32
                 and -(2**31) <= angle < 2**31
                 and (
-                    (len(fields) == 30 and fields[2] == b"0" and fields[4] == b"1")
-                    or (len(fields) == 29 and fields[2] in (b"3", b"4", b"5"))
+                    (
+                        len(fields) == TEACH + 3
+                        and fields[2] == b"0"
+                        and fields[4] == b"1"
+                    )
+                    or (len(fields) == BASE + 3 and fields[2] in (b"3", b"4", b"5"))
                 ),
                 "Invalid balance telemetry",
             )
             if fields[2] != b"0":
                 upper = angle
             fields = fields[:-3]
-        if len(fields) == 27 and fields[2] == b"0" and fields[4] == b"1":
+        lim = firmware_limits.load()
+        if len(fields) == TEACH and fields[2] == b"0" and fields[4] == b"1":
             teach = int(fields.pop())
             require(-(2**31) <= teach < 2**31, "Invalid teaching count")
-        if len(fields) == 43 and fields[26] == b"LAB":
+        if len(fields) == LAB and fields[BASE] == b"LAB":
             tick, event, requested, masked, peak, recovery, *estimates = map(
-                int, fields[27:]
+                int, fields[BASE + 1 :]
             )
+            p = lim["lab"]
+            longest = p["duration_ms"][1]
+            # Requests are in µA, rounded. Peaks are mdeg or mrpm.
+            push = p["push_ma"] * 1000 + 1
+            reach = max(p["travel_mdeg"], p["speed_mrpm"]) + 1
             require(
                 fields[2] == b"3"
-                and 0 < tick <= 30000
+                and 0 < tick <= longest
                 and 0 <= event < 2**31
-                and abs(requested) <= 50001
-                and abs(masked) <= 50001
-                and 0 <= peak <= 10001
-                and -1 <= recovery <= 30000
+                and abs(requested) <= push
+                and abs(masked) <= push
+                and 0 <= peak <= reach
+                and -1 <= recovery <= longest
                 and all(-(2**31) <= x < 2**31 for x in estimates),
                 "Invalid playground telemetry",
             )
@@ -132,21 +160,21 @@ class Sample:
                 "estimates": estimates[:5],
                 "speeds": estimates[5:],
             }
-            fields = fields[:26]
-        require(len(fields) == 26 and fields[0] == b"RUST1", "Invalid Rust report")
+            fields = fields[:BASE]
+        require(len(fields) == BASE and fields[0] == b"RUST1", "Invalid Rust report")
         tick, state, *base, disturbance, headroom, exposure, flags, ramp, off, code = (
             map(int, fields[1:])
         )
         require(
             0 <= state < len(STATES)
             and 0 <= code < len(RUST_FAULTS)
-            and (state == 5) == (code != 0)
-            and off == int(state in (0, 5))
+            and (STATES[state] == "fault") == (code != 0)
+            and off == int(STATES[state] in ("idle", "fault"))
             and (not base[0] or state == 0)
-            and 0 <= headroom <= MAX_AXIS_MV
-            and 0 <= exposure <= 1050
-            and 0 <= flags < 64
-            and abs(ramp) <= 60000,
+            and 0 <= headroom <= lim["run"]["axis_mv"][1]
+            and 0 <= exposure <= 1000 + EXPOSURE_SLACK
+            and 0 <= flags < 2**FLAG_BITS
+            and abs(ramp) <= lim["run"]["speed_mrpm"][1],
             "Invalid Rust bench status",
         )
         sample = cls(
@@ -171,14 +199,20 @@ class Sample:
         require(
             0 <= sample.tick < 2**32
             and 0 <= sample.run < 2**32
-            and 0 <= sample.rotor < 16384
-            and 0 <= sample.warnings < 1024
+            and 0 <= sample.rotor < ROTOR_COUNTS
+            and 0 <= sample.warnings < 2**WARNING_BITS
             and -(2**31) <= disturbance < 2**31
-            and 1 <= sample.qe <= 250
-            and 1 <= sample.de <= 250
+            and in_range(sample.qe, lim["run"]["warn_q_ma"])
+            and in_range(sample.de, lim["run"]["warn_d_ma"])
             and sample.ready in (0, 1)
             and sample.checked in (0, 1)
-            and (code or (1372 <= sample.bus <= 1698 and 0 < sample.work < 7728)),
+            and (
+                code
+                or (
+                    in_range(sample.bus, lim["bus"]["running_adc"])
+                    and 0 < sample.work < lim["timing"]["total_cycles"]
+                )
+            ),
             "Invalid Rust feedback",
         )
         return sample

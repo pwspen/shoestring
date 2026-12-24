@@ -126,8 +126,17 @@ export class Profiles {
 }
 
 // Display units. The server derives the signed command independently.
-export function cyclePreview(plan, sample, { travel, mrpm, accel, b0, ma }) {
+// Output counts to degrees. limits.toml [oscillate] sets the bounds.
+const DEG_PER_COUNT = 360 / 131072;
+export function cyclePreview(
+	plan,
+	sample,
+	{ travel, mrpm, accel, b0, ma },
+	{ oscillate },
+) {
 	const { a, b, cycle, alternate, profile } = plan;
+	const span = oscillate.min_span_mdeg / 1000;
+	const shortest = oscillate.period_ms[0];
 	if (sample?.teach == null)
 		return {
 			issue: sample?.checked
@@ -136,9 +145,10 @@ export function cyclePreview(plan, sample, { travel, mrpm, accel, b0, ma }) {
 		};
 	if (a == null || b == null) return { issue: "Set both endpoints." };
 	const arc = Math.round((Math.abs(a - b) * 360000) / 131072) / 1000;
-	if (arc < 1) return { issue: "Teach at least 1° of travel." };
+	if (arc < span) return { issue: `Teach at least ${span}° of travel.` };
 	const t = Math.min(cycle, alternate || cycle) / 1000;
-	if (!(t >= 0.5)) return { issue: "Each period needs at least 500 ms." };
+	if (!(t >= shortest / 1000))
+		return { issue: `Each period needs at least ${shortest} ms.` };
 	const sine = profile === "sine";
 	const rpm = (arc * (sine ? Math.PI : 4)) / (6 * t);
 	const ramp = (arc * (sine ? 2 * Math.PI ** 2 : 16)) / (6 * t * t);
@@ -150,12 +160,15 @@ export function cyclePreview(plan, sample, { travel, mrpm, accel, b0, ma }) {
 		ramp.toFixed(3) +
 		" rpm/s";
 	let issue = "";
-	if (Math.min(Math.abs(sample.teach - a), Math.abs(sample.teach - b)) > 36)
-		issue = "Return to A or B within 0.1°.";
+	const near = oscillate.start_counts;
+	if (Math.min(Math.abs(sample.teach - a), Math.abs(sample.teach - b)) > near)
+		issue = `Return to A or B within ${(near * DEG_PER_COUNT).toFixed(1)}°.`;
 	else if (arc >= travel) issue = "Span must be below Travel stop.";
 	else if (rpm >= mrpm || ramp >= accel)
 		issue = "Increase the period to stay below speed and ramp limits.";
-	else if (b0 && (ramp * Math.PI) / 30 >= (ma / 1000) * b0)
+	const rampRad = (ramp * Math.PI) / 30;
+	if (issue) return { plan, preview, issue };
+	if (b0 && rampRad >= (ma / 1000) * b0)
 		issue = "Lengthen the period for the estimated peak current.";
 	return { plan, preview, issue };
 }

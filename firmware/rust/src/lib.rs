@@ -13,6 +13,7 @@ pub mod encoder;
 pub mod experiment;
 pub use encoder::encoder;
 pub mod learning;
+pub mod limits;
 pub mod model;
 pub mod motion;
 pub mod oscillation;
@@ -21,14 +22,18 @@ pub mod rehearsal;
 pub mod telemetry;
 pub mod timing;
 
-pub const HZ: u32 = 20_000;
+pub const HZ: u32 = limits::clock::TICKS_PER_S as u32;
+const _: () = assert!(
+    timing::MHZ * 1_000_000 / (2 * current::TOP as u32) == HZ,
+    "clock.ticks_per_s is fixed by the PWM timer"
+);
 pub const DT: f32 = 1. / HZ as f32;
 // Device ticks, measurements and protection stay on the PWM carrier.
-pub const FOC_DIV: u32 = 2;
+pub const FOC_DIV: u32 = 2; // fixed: current loop on every second carrier, 10 kHz
 pub const FOC_DT: f32 = DT * FOC_DIV as f32;
-pub const MOTION_DIV: u32 = 20;
+pub const MOTION_DIV: u32 = 20; // fixed: motion loop at 1 kHz
 pub const MOTION_DT: f32 = DT * MOTION_DIV as f32;
-pub const COUNTS: i32 = 16384;
+pub const COUNTS: i32 = 16384; // fixed: MT6701 14-bit rotor encoder
 pub const RAD_PER_COUNT: f32 = core::f32::consts::TAU / COUNTS as f32;
 
 #[derive(Debug, PartialEq, Eq, Copy, Clone)]

@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
+from robot import firmware_limits
 from robot.control import pendulum as p
 
 OUTPUT = Path("firmware/rust/src/balance_coefficients.rs")
@@ -19,11 +20,12 @@ def assembly(raw):
     s = cfg["simulation"]
     m.update(current_limit_a=a["current_limit_a"], slew_a_ms=a["slew_a_ms"])
     cfg["observer"]["current_correction"] = a["current_correction"]
-    s.update(cfg["validation"], start_counts=36)
+    lim = firmware_limits.load()
+    s.update(cfg["validation"], start_counts=lim["pendulum"]["zero_counts"])
     if (s["dt_ms"], m["gear"], m["rotor_counts"]) != (1, 8, 16384):
         raise ValueError("Expected 1 kHz, 8:1 and 14-bit rotor")
     if not (
-        0 < m["slew_a_ms"] <= 0.1
+        0 < m["slew_a_ms"] <= lim["balance"]["slew_ma_per_ms"] / 1000
         and 0 <= a["current_correction"] <= 1
         and m["nm_a"] > 0
         and m["transition_rad_s"] > 0
@@ -49,13 +51,24 @@ def source(raw):
     _, measurement, process, prior = p.covariances(cfg, u[None], j[None], False)
     q, r = process[0], measurement[0, 0]
     learn = cfg["learning"]
+    lim = firmware_limits.load()["learn"]
+
+    def within(value, key):
+        low, high = lim[key]
+        return low / 1000 <= value <= high / 1000
+
     if not (
-        0.1 <= learn["start_hz"] < learn["end_hz"] <= 4
-        and 0 < learn["amplitude_a"] <= 0.18
-        and 0 < learn["centering_a_rad"] <= 3
-        and 0 < learn["damping_a_rad_s"] <= 0.4
+        learn["start_hz"] < learn["end_hz"]
+        and within(learn["start_hz"], "start_mhz")
+        and within(learn["end_hz"], "end_mhz")
+        and within(learn["amplitude_a"], "amplitude_ma")
+        and within(learn["centering_a_rad"], "centering_ma_rad")
+        and within(learn["damping_a_rad_s"], "damping_ma_s_rad")
     ):
-        raise ValueError("Invalid hanging sweep")
+        raise ValueError(
+            f"Invalid hanging sweep in pendulum.toml [learning], see learn.* in "
+            f"{firmware_limits.NAME}"
+        )
     _, cross, inertia, _, gravity = params
     values = {
         "COUPLING": cross / inertia,

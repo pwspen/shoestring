@@ -1,9 +1,14 @@
 //! Opt-in 1 kHz bench comparison. All estimates use rotor counts and ms.
 //! Only an accepted, limited current increment is masked from the observers.
+use crate::limits::{lab as l, within};
 use crate::{Fault, RAD_PER_COUNT, motion::Config};
 use core::f32::consts::TAU;
 
-const RAD: f32 = RAD_PER_COUNT / 8.;
+const RAD: f32 = RAD_PER_COUNT / crate::motion::GEAR;
+// Estimators 0 to 2 use fixed gains. 3 and 4 evolve and 4 also adapts.
+const EVOLVING: usize = 3; // unit: estimator index
+const ADAPTIVE: usize = 4; // unit: estimator index
+const SETTLE_STEPS: usize = 2048; // unit: iterations to converge the steady Kalman gain
 const RPM: f32 = RAD * 60000. / TAU;
 
 #[derive(Clone, Copy, Default)]
@@ -14,7 +19,10 @@ pub struct Input {
 }
 impl Input {
     pub fn new(id: u32, kind: u8, ma: i32) -> Option<Self> {
-        (kind <= 5 && ma.unsigned_abs() <= 50 && (kind != 0 || ma == 0) && (id != 0 || kind == 0))
+        (i32::from(kind) <= l::PUSH_KINDS
+            && within(ma, [-l::PUSH_MA, l::PUSH_MA])
+            && (kind != 0 || ma == 0)
+            && (id != 0 || kind == 0))
             .then_some(Self { id, kind, ma })
     }
 }
@@ -65,8 +73,8 @@ pub struct Setup {
     limit: i32,
 }
 
-fn eso(hz: u16) -> [f32; 3] {
-    let p = libm::expf(-TAU * f32::from(hz) / 1000.);
+fn eso(hz: u32) -> [f32; 3] {
+    let p = libm::expf(-TAU * hz as f32 / 1000.);
     let h = 1. - p;
     [1. - p * p * p, 1.5 * h * h * (1. + p), h * h * h]
 }
@@ -95,25 +103,26 @@ impl Setup {
             rpm,
             ms,
         ] = fields;
-        if selected > 4
-            || !(10..=50).contains(&hz)
-            || !(10..=20000).contains(&walk)
-            || !(250..=5000).contains(&sigma)
-            || !(1..=1000).contains(&speed)
-            || !(1..=200).contains(&dist)
-            || !(1..=50000).contains(&rate)
-            || !(2..=25).contains(&clip)
-            || !(10..=1000).contains(&min)
-            || !(1..=100).contains(&max)
-            || !(20..=500).contains(&pulse)
-            || !(2 * pulse..=5000).contains(&period)
-            || !(1..=20).contains(&start)
-            || !(start..=30).contains(&end)
-            || !(20..=500).contains(&interval)
+        // Five estimators: two fixed ESOs, the steady KF, the KF and the adaptive KF.
+        if selected >= 5 // unit: number of estimators
+            || !within(hz, l::ESO_HZ)
+            || !within(walk, l::WALK_MICRO_MA)
+            || !within(sigma, l::ENCODER_SIGMA_MILLI_COUNTS)
+            || !within(speed, l::INITIAL_SPEED_MILLI_COUNTS_MS)
+            || !within(dist, l::INITIAL_DISTURBANCE_MA)
+            || !within(rate, l::ADAPT_RATE_MICRO)
+            || !within(clip, l::NIS_CAP)
+            || !within(min, l::MIN_SCALE_MILLI)
+            || !within(max, l::MAX_SCALE)
+            || !within(pulse, l::PULSE_MS)
+            || !within(period, [2 * pulse as i32, l::PATTERN_MS_MAX])
+            || !within(start, l::SWEEP_START_HZ)
+            || !within(end, [start as i32, l::SWEEP_END_HZ_MAX])
+            || !within(interval, l::RANDOM_STEP_MS)
             || seed == 0
-            || !(1..=1000).contains(&angle)
-            || !(1..=1000).contains(&rpm)
-            || !(10..=1000).contains(&ms)
+            || !within(angle, l::SETTLE_MDEG)
+            || !within(rpm, l::SETTLE_MRPM)
+            || !within(ms, l::SETTLE_MS)
         {
             return None;
         }
@@ -131,17 +140,18 @@ impl Setup {
         ]);
         let mut cov = initial;
         let mut steady = [0.; 3];
-        for _ in 0..2048 {
+        for _ in 0..SETTLE_STEPS {
             steady = cov.advance(q, r).0;
         }
         // Reject near-unobservable or overly aggressive steady gains.
-        if !(0.01..=0.8).contains(&steady[0]) || !steady.iter().all(|x| x.is_finite() && *x > 0.) {
+        let [low, high] = l::STEADY_GAIN;
+        if !(low..=high).contains(&steady[0]) || !steady.iter().all(|x| x.is_finite() && *x > 0.) {
             return None;
         }
         Some(Self {
             selected: selected as usize,
             scale,
-            fixed: [eso(c.observer_hz), eso(hz as u16), steady],
+            fixed: [eso(c.observer_hz), eso(hz), steady],
             initial,
             q,
             r,
@@ -233,7 +243,7 @@ impl Experiment {
             }
         } else if input.kind != self.input.kind
             || (input.kind != 2 && input.ma != self.input.ma)
-            || (self.input.kind != 0 && self.stale >= 120)
+            || (self.input.kind != 0 && self.stale >= l::STALE_MS as u32)
         {
             return Err(Fault::Command);
         }
@@ -249,12 +259,12 @@ impl Experiment {
         for (i, x) in self.states.iter_mut().enumerate() {
             let a = x.dist + c.scale * (mean - self.mask);
             let error = counts as f32 - x.offset - x.speed - 0.5 * a;
-            let k = if i < 3 {
+            let k = if i < EVOLVING {
                 c.fixed[i]
             } else {
-                let (k, s) =
-                    self.cov[i - 3].advance(c.q * if i == 4 { self.factor } else { 1. }, c.r);
-                if i == 4 {
+                let (k, s) = self.cov[i - EVOLVING]
+                    .advance(c.q * if i == ADAPTIVE { self.factor } else { 1. }, c.r);
+                if i == ADAPTIVE {
                     let nis = (error * error / s).min(c.clip);
                     self.factor =
                         (self.factor * libm::expf(c.rate * (nis - 1.))).clamp(c.min, c.max);
@@ -276,7 +286,7 @@ impl Experiment {
     pub fn demand(&mut self, velocity: f32) -> f32 {
         let c = &self.cfg;
         let t = self.age;
-        let level = if self.stale >= 120 {
+        let level = if self.stale >= l::STALE_MS as u32 {
             0.
         } else {
             match self.input.kind {

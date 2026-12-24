@@ -1,6 +1,17 @@
 //! 1 kHz mechanical LADRC. All goals and estimates use output radians and seconds.
+use crate::limits::{
+    self, MAX_A, balance, encoder, impedance, index, ladrc, learn, mdeg_rad, milli, milli_range,
+    motion as m, mrpm_rad_s, mrpm_range, run,
+};
 use crate::{Fault, MOTION_DT as DT, RAD_PER_COUNT, model::Motor, protection::Release};
 use core::f32::consts::TAU;
+
+/// Output counts, observer gains and the snap geometry assume this gearbox.
+pub(crate) const GEAR: f32 = 8.; // unit: GIM8108-8 reduction
+
+fn travel_range(max_mdeg: i32) -> core::ops::RangeInclusive<f32> {
+    mdeg_rad(run::TRAVEL_MDEG[0])..=mdeg_rad(max_mdeg)
+}
 
 #[derive(Clone, Copy)]
 pub enum Goal {
@@ -34,13 +45,13 @@ pub struct Index {
 }
 
 impl Index {
-    const RAD: f32 = RAD_PER_COUNT / 8.;
+    const RAD: f32 = RAD_PER_COUNT / GEAR;
     pub(crate) fn advance(&mut self, position: &mut i32, next: f32) -> Result<(), Fault> {
         if next == self.target {
             return Ok(()); // heartbeat, never reset the travel guard
         }
         if !(next.abs() <= TAU / 2.
-            && (self.target - *position as f32 * Self::RAD).abs() <= TAU / 120.)
+            && (self.target - *position as f32 * Self::RAD).abs() <= mdeg_rad(index::REARM_MDEG))
         {
             return Err(Fault::Command);
         }
@@ -95,8 +106,8 @@ pub struct Config {
     pub sustained: f32,
     pub max_speed: f32,
     pub acceleration: f32,
-    pub response_ms: u16,
-    pub observer_hz: u16,
+    pub response_ms: u32,
+    pub observer_hz: u32,
     /// Explicit output rad/s² per amp. Zero for direct current, impedance and the probe.
     pub gain: f32,
 }
@@ -137,56 +148,68 @@ pub struct Motion {
 }
 impl Motion {
     // The speed filter follows a constant acceleration seven samples behind.
-    const SPEED_WEIGHT: f32 = 0.125;
+    const SPEED_WEIGHT: f32 = 0.125; // unit: speed filter weight per millisecond
     const FILTER_LAG: f32 = (1. / Self::SPEED_WEIGHT - 1.) * DT;
-    const SLEW: f32 = 0.004; // 4 A/s at 1 kHz
+    const SLEW: f32 = milli(m::SLEW_MA_PER_MS);
     pub fn new(motor: Motor, cfg: Config) -> Result<Self, Fault> {
         motor.gain()?;
         let b = cfg.gain;
         let max = cfg.max_speed;
-        let rpm = TAU / 60.;
         let speed_mode = matches!(cfg.goal, Goal::Velocity(_));
         let valid = match cfg.goal {
-            Goal::Balance { travel, .. } => {
-                motor.ratio == 8.
+            Goal::Balance {
+                travel, learning, ..
+            } => {
+                let (peak, cap) = if learning.is_some() {
+                    (learn::PEAK_MA, learn::TRAVEL_MDEG)
+                } else {
+                    (balance::PEAK_MA, balance::TRAVEL_MDEG)
+                };
+                motor.ratio == GEAR
                     && b == 0.
-                    && cfg.peak <= 1.
-                    && (TAU / 3600.0..=TAU / 12.).contains(&travel)
+                    && cfg.peak <= milli(peak)
+                    && travel_range(cap).contains(&travel)
             }
             Goal::Probe => b == 0.,
-            Goal::Impedance { travel } => b == 0. && (TAU / 3600.0..=TAU).contains(&travel),
+            Goal::Impedance { travel } => {
+                b == 0. && travel_range(run::TRAVEL_MDEG[1]).contains(&travel)
+            }
             Goal::Current(a) => b == 0. && a.abs() <= cfg.peak,
             Goal::Velocity(v) => v.abs() <= max,
-            Goal::Oscillate(c) => motor.ratio == 8. && c.valid(max, cfg.acceleration),
+            Goal::Oscillate(c) => motor.ratio == GEAR && c.valid(max, cfg.acceleration),
             Goal::Indexed(i) => {
-                motor.ratio == 8.
+                motor.ratio == GEAR
                     && i.origin == 0
                     && i.target.abs() <= TAU / 2.
-                    && (TAU / 3600.0..=TAU).contains(&i.travel)
+                    && travel_range(run::TRAVEL_MDEG[1]).contains(&i.travel)
                     && i.target.abs() < i.travel
             }
             Goal::Position { target, travel } => {
-                (TAU / 3600.0..=TAU).contains(&travel) && target.abs() < travel
+                travel_range(run::TRAVEL_MDEG[1]).contains(&travel) && target.abs() < travel
             }
         };
+        let bandwidth = if speed_mode {
+            ladrc::VELOCITY_MIN_MS_HZ
+        } else {
+            ladrc::POSITION_MIN_MS_HZ
+        };
         if !valid
-            || !(0.05..=7.).contains(&cfg.peak)
-            || !(0.001..=cfg.peak).contains(&cfg.sustained)
-            || !(0.1 * rpm..=TAU).contains(&max)
-            || !(0.1 * rpm..=TAU).contains(&cfg.acceleration)
-            || !(100..=2000).contains(&cfg.response_ms)
-            || !(2..=50).contains(&cfg.observer_hz)
+            || !milli_range(run::PEAK_MA).contains(&cfg.peak)
+            || !(milli(run::SUSTAINED_MA[0])..=cfg.peak).contains(&cfg.sustained)
+            || !mrpm_range(run::SPEED_MRPM).contains(&max)
+            || !mrpm_range(run::ACCEL_MRPM_S).contains(&cfg.acceleration)
+            || !limits::within(cfg.response_ms, run::RESPONSE_MS)
+            || !limits::within(cfg.observer_hz, ladrc::OBSERVER_HZ)
             || (matches!(
                 cfg.goal,
                 Goal::Velocity(_) | Goal::Position { .. } | Goal::Indexed(_) | Goal::Oscillate(_)
-            ) && (!(0.1..=1000.).contains(&b)
-                || u32::from(cfg.response_ms) * u32::from(cfg.observer_hz)
-                    < if speed_mode { 1246 } else { 1858 }))
+            ) && (!limits::centi_range(ladrc::GAIN_CENTI).contains(&b)
+                || u64::from(cfg.response_ms) * u64::from(cfg.observer_hz) < bandwidth as u64))
         {
             return Err(Fault::Config);
         }
-        let wc = if speed_mode { 3912. } else { 5834. } / f32::from(cfg.response_ms);
-        let p = libm::expf(-TAU * f32::from(cfg.observer_hz) * DT);
+        let wc = if speed_mode { 3912. } else { 5834. } / cfg.response_ms as f32;
+        let p = libm::expf(-TAU * cfg.observer_hz as f32 * DT);
         let h = 1. - p;
         let correction = [
             1. - p * p * p,
@@ -201,7 +224,7 @@ impl Motion {
                     rehearsal,
                     ..
                 } => Some(crate::learning::Sweep::new(
-                    zero as f32 * RAD_PER_COUNT / 8.,
+                    zero as f32 * RAD_PER_COUNT / GEAR,
                     rehearsal,
                     params,
                 )),
@@ -214,7 +237,7 @@ impl Motion {
                     learning: None,
                     ..
                 } => Some(crate::balance::Balance::new(
-                    zero as f32 * RAD_PER_COUNT / 8.,
+                    zero as f32 * RAD_PER_COUNT / GEAR,
                     rehearsal,
                 )),
                 _ => None,
@@ -250,8 +273,8 @@ impl Motion {
         if !(t.angle.abs() < travel
             && t.velocity.abs() <= self.cfg.max_speed
             && t.feed.abs() <= self.cfg.peak
-            && (0.0..=20.).contains(&t.stiffness)
-            && (0.0..=2.).contains(&t.damping))
+            && milli_range(impedance::STIFFNESS_MA_RAD).contains(&t.stiffness)
+            && milli_range(impedance::DAMPING_MA_S_RAD).contains(&t.damping))
         {
             return Err(Fault::Command);
         }
@@ -437,17 +460,20 @@ impl Motion {
             rail_samples,
             heat,
         } = input;
-        if !(-7.0..=7.).contains(&mean_q) || !(0.0..1.).contains(&heat) || rail_samples > 20 {
+        if !(-MAX_A..=MAX_A).contains(&mean_q)
+            || !(0.0..1.).contains(&heat)
+            || u32::from(rail_samples) > crate::MOTION_DIV
+        {
             return Err(Fault::Request);
         }
-        if counts.unsigned_abs() >= 142 {
+        if !limits::within(counts.unsigned_abs(), [0, m::WINDOW_COUNTS - 1]) {
             return Err(Fault::Speed);
         }
         let c = self.cfg;
         let step = counts as f32 * self.radians;
         let speed = step / DT;
         self.velocity += (speed - self.velocity) * Self::SPEED_WEIGHT;
-        if self.velocity.abs() > 63. * TAU / 60.
+        if self.velocity.abs() > mrpm_rad_s(m::SPEED_TRIP_MRPM)
             || (matches!(
                 c.goal,
                 Goal::Current(_) | Goal::Impedance { .. } | Goal::Balance { .. }
@@ -456,15 +482,18 @@ impl Motion {
             return Err(Fault::Speed);
         }
         let r = self.request;
-        // Reserve I²t for a 4 A/s ramp back down to the sustained current.
+        // Reserve I²t for the slew ramp back down to the sustained current.
         let delta = (r.abs() + Self::SLEW - c.sustained).max(0.);
-        self.derate |= heat + delta * delta * (delta + 3. * c.sustained) / 12. >= 0.8;
+        let reserve = delta * delta * (delta + 3. * c.sustained) / 12.;
+        self.derate |= heat + reserve >= milli(m::DERATE_PERMILLE);
         let cap = if self.derate {
-            0.9 * c.sustained
+            milli(m::DERATED_PERMILLE) * c.sustained
         } else {
             c.peak
         };
-        let limited = rail_samples >= 10 && mean_q * r > 0. && mean_q.abs() >= 0.25 * r.abs();
+        let limited = i32::from(rail_samples) >= m::RAIL_SAMPLES
+            && mean_q * r > 0.
+            && mean_q.abs() >= milli(m::RAIL_CURRENT_PERMILLE) * r.abs();
         self.flags = (u8::from(limited) << 1) | (u8::from(self.derate) << 3);
         if let Some(lab) = experiment.as_deref_mut() {
             if self.velocity.abs() > c.max_speed {
@@ -509,8 +538,8 @@ pub struct Window {
     clipped: u8,
     ticks: u8,
 }
-// Same angular speed bound as 12 counts in one carrier period.
-pub const MAX_DELTA: i32 = 12 * crate::FOC_DIV as i32;
+/// Encoder plausibility between angle acquisitions, two carriers apart.
+pub const MAX_DELTA: i32 = encoder::MAX_COUNTS_PER_CARRIER * crate::FOC_DIV as i32;
 impl Window {
     pub fn new(rotor: u16) -> Result<Self, Fault> {
         if rotor >= crate::COUNTS as u16 {
@@ -534,7 +563,7 @@ impl Window {
         if rotor >= crate::COUNTS as u16 || delta.abs() > MAX_DELTA {
             return Err(Fault::Encoder);
         }
-        if !(-7.0..=7.).contains(&output.current.q) {
+        if !(-MAX_A..=MAX_A).contains(&output.current.q) {
             return Err(Fault::Vector);
         }
         self.counts += delta;

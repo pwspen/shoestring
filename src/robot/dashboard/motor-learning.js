@@ -50,8 +50,8 @@ export function learningEditor(spec, display, changed) {
 		const n = (values.duration_ms * values.sample_hz) / 1000;
 		const cycles =
 			(values.duration_ms * (values.start_hz + values.end_hz)) / 2000;
-		summary.textContent = `${cycles.toFixed(2)} cycles · ${n} / 4096 samples · 1 kHz control`;
-		if (n > 4096) {
+		summary.textContent = `${cycles.toFixed(2)} cycles · ${n} / ${spec.trace_samples} samples · 1 kHz control`;
+		if (n > spec.trace_samples) {
 			status.textContent =
 				"Unsaved · lower the recording rate or shorten the sweep.";
 			return null;

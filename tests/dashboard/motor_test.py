@@ -4,9 +4,9 @@ import threading
 import time
 import unittest
 from dataclasses import replace
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
-from robot.dashboard import motor
+from robot.dashboard import motor, motor_schema
 from tests.dashboard.rust_motor_test import IDLE, RUN
 
 CONFIG = dict(RUN, mrpm=1000, travel=90000)
@@ -42,7 +42,11 @@ class MotorTest(unittest.TestCase):
 
     def test_exclusive_connect_and_old_stream_cannot_close_new_session(self):
         self.m.close()
-        with patch.object(motor, "connect") as usb, patch.object(threading, "Thread"):
+        port = MagicMock()
+        with (
+            patch.object(motor, "connect", return_value=(port, None)) as usb,
+            patch.object(threading, "Thread"),
+        ):
             token = self.m.request(
                 {"action": "connect", "revision": self.m.schema["revision"]}
             )["token"]
@@ -55,7 +59,7 @@ class MotorTest(unittest.TestCase):
                 )
             usb.assert_called_once()
             self.m.close(token)
-            usb.return_value.close.assert_called_once()
+            port.close.assert_called_once()
 
     def test_stream_is_passive_and_stops_before_lease_expires(self):
         events = self.m.stream("owner")
@@ -117,7 +121,7 @@ class MotorTest(unittest.TestCase):
                 motor.settings(
                     dict(CONFIG, mode=mode, b0=14900 if mode else 0, goal=-cap - 1)
                 )
-        for key, (low, high) in motor.BOUNDS.items():
+        for key, (low, high) in motor_schema.bounds().items():
             for value in (True, low - 1, high + 1, "STOP\n", 1.2):
                 with self.assertRaises(ValueError):
                     motor.settings({**CONFIG, key: value})

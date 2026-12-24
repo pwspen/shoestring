@@ -148,8 +148,9 @@ function balanceIssue() {
 		return learning()
 			? "Set hanging zero with gates off."
 			: "Set upright zero with gates off.";
-	if (Math.abs(last.teach - marks.zero) > 36)
-		return "Return to zero within 0.1°.";
+	const near = schema.firmware.pendulum.zero_counts;
+	if (Math.abs(last.teach - marks.zero) > near)
+		return `Return to zero within ${((near * 360) / 131072).toFixed(1)}°.`;
 	return "";
 }
 function balancePanel(idle) {
@@ -427,7 +428,7 @@ function percentSlider(id, full, follow = false) {
 	const field = el(id);
 	const slider = el(`${id}-pct`);
 	slider.min = (100 * Number(field.min)) / full;
-	slider.max = Math.min(100, (100 * Number(field.max)) / full);
+	slider.max = Math.min(100, (100 * Number(field.max)) / full); // unit: percent
 	if (follow) {
 		const units = spec(id).scale;
 		field.value =
@@ -495,13 +496,18 @@ function cyclePlan() {
 		cycle: +el("cycle").value,
 		alternate: +el("alternate").value,
 	};
-	return cyclePreview(plan, last, {
-		travel: +el("travel").value,
-		mrpm: +el("mrpm").value,
-		accel: +el("accel").value,
-		b0: +el("b0").value,
-		ma: +el("ma").value,
-	});
+	return cyclePreview(
+		plan,
+		last,
+		{
+			travel: +el("travel").value,
+			mrpm: +el("mrpm").value,
+			accel: +el("accel").value,
+			b0: +el("b0").value,
+			ma: +el("ma").value,
+		},
+		schema.firmware,
+	);
 }
 function teaching(idle) {
 	const panel = el("teach");
@@ -533,14 +539,20 @@ function teaching(idle) {
 function motionIssue() {
 	const interlock = balanceIssue();
 	if (interlock) return interlock;
+	const fw = schema.firmware.lab;
+	const [p, i, v] = [
+		fw.current_p_milli / 1000,
+		fw.current_i,
+		fw.axis_mv / 1000,
+	];
 	if (
 		lab.selected() !== undefined &&
-		(+el("cp").value > 10 ||
-			+el("ci").value > 2000 ||
-			+el("mv").value > 1 ||
-			+el("md").value > 1)
+		(+el("cp").value > p ||
+			+el("ci").value > i ||
+			+el("mv").value > v ||
+			+el("md").value > v)
 	)
-		return "Playground requires P ≤ 10, I ≤ 2000 and ≤ 1 V per axis.";
+		return `Playground requires P ≤ ${p}, I ≤ ${i} and ≤ ${v} V per axis (lab.* in firmware/rust/limits.toml).`;
 	const issue =
 		sweepIssue() ||
 		snapIssue() ||

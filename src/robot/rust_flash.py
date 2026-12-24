@@ -10,9 +10,12 @@ import tempfile
 import time
 from pathlib import Path
 
-from robot import rust_build, xdrive
+from robot import firmware_limits, rust_build, xdrive
+from robot.firmware_limits import ROTOR_COUNTS
 from robot.rust_report import Sample
 from robot.xdrive import require
+
+REPORT_BYTES = 512  # unit: longest USB reply, board/main.rs
 
 
 def build():
@@ -45,7 +48,7 @@ def reply(fd, log, command):
         require(block, "USB disconnected")
         log.write(block)
         response.extend(block)
-        require(len(response) <= 512, "Oversized Rust response")
+        require(len(response) <= REPORT_BYTES, "Oversized Rust response")
         if b"\n" in response:
             line, tail = response.split(b"\n", 1)
             require(not tail, "Unexpected additional response")
@@ -63,7 +66,7 @@ def profile(fd, log):
     fields = line.split()[1:]
     values = dict(field.split(b"=", 1) for field in fields)
     require(len(values) == len(fields) and b"fault" in values, "Invalid Rust profile")
-    return int(values[b"ticks"]), int(values[b"fault"])
+    return int(values[b"ticks"]), int(values[b"fault"]), line
 
 
 def probe(fd, log):
@@ -78,6 +81,7 @@ def probe(fd, log):
 
 def stationary(fd, log, *, installed=False):
     """Confirm fresh, stationary feedback on the locked update port."""
+    lim = firmware_limits.load()
     first = previous = None
     for count in range(1, 121):
         sample = Sample.parse(reply(fd, log, b"READ"))
@@ -91,15 +95,19 @@ def stationary(fd, log, *, installed=False):
         require(first.run == sample.run, "State changed")
         if previous:
             require(
-                0 < (sample.tick - previous.tick) % 2**32 <= 2000, "Stale telemetry"
+                0
+                < (sample.tick - previous.tick) % 2**32
+                <= 2000,  # fixed: preflight reports at most 100 ms apart
+                "Stale telemetry",
             )
         previous = sample
-        volts = sample.bus * 3.3 * 19 / 4095
-        require(23 <= volts <= 25, "Unexpected supply")
-        require(
-            abs((sample.rotor - first.rotor + 8192) % 16384 - 8192) <= 16, "Rotor moved"
-        )
-        if count >= 80 and sample.ready:
+        volts = sample.bus * firmware_limits.BUS_V_PER_COUNT
+        low, high = lim["bus"]["start_adc"]
+        require(low <= sample.bus <= high, "Unexpected supply")
+        half = ROTOR_COUNTS // 2
+        moved = abs((sample.rotor - first.rotor + half) % ROTOR_COUNTS - half)
+        require(moved <= lim["session"]["stationary_counts"], "Rotor moved")
+        if count >= 80 and sample.ready:  # fixed: preflight polls at least 1.6 s
             print(f"Gates off, stationary, bus {volts:.3f} V", flush=True)
             return
         time.sleep(0.02)
@@ -112,7 +120,7 @@ def enter_dfu(board, folder, *, isolated):
         require(
             reply(fd, log, b"!") == b"ERR disabled", "Unexpected Rust USB application"
         )
-        _, fault = profile(fd, log)
+        _, fault, _ = profile(fd, log)
         if not isolated:
             require(
                 not fault,
@@ -128,14 +136,18 @@ def enter_dfu(board, folder, *, isolated):
 
 def verify(board, folder, *, manual):
     with xdrive.serial_port(board) as fd, (folder / "check.log").open("xb") as log:
-        tick, fault = profile(fd, log)
+        tick, fault, _ = profile(fd, log)
         probe(fd, log)
         # Allow the full 100 ms encoder acquisition deadline after timer start.
         time.sleep(0.15)
-        second, status = profile(fd, log)  # Also cancels the pending reset token.
+        # Also cancels the pending reset token.
+        second, status, line = profile(fd, log)
+        mismatch = firmware_limits.check_profile(line)
+        require(not mismatch, mismatch or "")
         if not manual:
+            second_ticks = firmware_limits.load()["clock"]["ticks_per_s"]
             require(
-                fault == status == 0 and 0 < (second - tick) % 2**32 < 20000,
+                fault == status == 0 and 0 < (second - tick) % 2**32 < second_ticks,
                 "Rust booted without healthy sampling. Inspect the USB profile.",
             )
             stationary(fd, log, installed=True)

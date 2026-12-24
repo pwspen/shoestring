@@ -2,16 +2,18 @@
 
 import math
 
+from robot import firmware_limits
 from robot.xdrive import require
 
-TICKS_MS = 20  # RUST1 device clock
+TICKS_MS = firmware_limits.ticks_per_ms()  # RUST1 device clock
 TICKS_S = 1000 * TICKS_MS
 
 
 def integer(value, scale):
     require(type(value) in (float, int) and math.isfinite(value), "Expected a number")
     n = value * scale
-    require(abs(n - round(n)) < 1e-7, "Cannot represent limit in USB units")
+    exact = abs(n - round(n)) < 1e-7  # unit: float tolerance
+    require(exact, "Cannot represent limit in USB units")
     return round(n)
 
 
@@ -37,7 +39,7 @@ def validate(source):
     for path, keys in (
         (
             "",
-            "default_mode fields modes groups gravity motion telemetry history supervision display identification observers observer_search playground",
+            "default_mode fields modes groups gravity motion telemetry history supervision display identification observers observer_search learning playground",
         ),
         ("gravity", "sweep fit"),
         ("motion", "snaps"),
@@ -69,12 +71,16 @@ def validate_telemetry(source):
         "session_idle_ms browser_ack_ms browser_stream_ms browser_connect_ms request_ms",
     )
     period = 1000 / t["poll_hz"]
+    session = firmware_limits.load()["session"]
+    fresh = session["command_age_ticks"] / TICKS_MS
+    hold = session["keep_timeout_ticks"] / TICKS_MS
     require(
         period >= 1 / TICKS_MS
-        and max(period, s["keep_ms"]) <= s["echo_ms"] < s["feedback_age_ms"] < 120
+        and max(period, s["keep_ms"]) <= s["echo_ms"] < s["feedback_age_ms"] < fresh
         and period < s["silence_ms"] <= s["feedback_age_ms"]
-        and s["feedback_age_ms"] < s["hold_ms"] < 200,
-        "Check poll rate and supervision against firmware freshness and hold deadlines",
+        and s["feedback_age_ms"] < s["hold_ms"] < hold,
+        f"Check poll rate and supervision against the firmware's {fresh:g} ms "
+        f"session.command_age_ticks and {hold:g} ms session.keep_timeout_ticks",
     )
     require(
         1 < t["gap_periods"] < 2
@@ -107,17 +113,22 @@ def validate_motion(source):
         "minimum_turns min_samples max_gap_ms angle_bins",
         "max_speed_std_fraction max_speed_bias_fraction max_limited_fraction min_signal_ma min_r2 max_turn_deviation_deg max_observer_error_deg",
     )
+    lim = firmware_limits.load()
+    shortest, longest = lim["run"]["duration_ms"]
+    # The firmware needs this long at rest before it accepts the next run.
+    still = lim["session"]["stationary_ticks"] / TICKS_MS
     require(
         fit["minimum_turns"] <= sweep["turns"]
         and 0 < sweep["overrun_deg"] < 360
-        and 100 <= sweep["timeout_ms"] <= 3600000
+        and shortest <= sweep["timeout_ms"] <= longest
         and sweep["settle_ms"] < sweep["timeout_ms"]
-        and 1000 <= sweep["pause_ms"] < sweep["settle_timeout_ms"] < 2**31 / TICKS_MS
+        and still <= sweep["pause_ms"] < sweep["settle_timeout_ms"] < 2**31 / TICKS_MS
         and sweep["ramp_tolerance_mrpm"] < source["fields"]["sweep"]["min_abs"] * 1000,
-        "Check gravity turn count, ramp and settling times",
+        "Check gravity turn count, ramp and settling times against run.duration_ms "
+        f"and session.stationary_ticks in {firmware_limits.NAME}",
     )
     require(
-        4 <= fit["angle_bins"] <= 360000
+        4 <= fit["angle_bins"] <= 360000  # fixed: four bins to one per mdeg
         and period <= fit["max_gap_ms"] <= s["session_gap_ms"]
         and max(
             fit["min_r2"],
@@ -130,9 +141,11 @@ def validate_motion(source):
         "Invalid gravity fit thresholds",
     )
     snaps = section(source, "motion.snaps", "", "position_tolerance_deg")
+    rearm = lim["index"]["rearm_mdeg"] / 1000
     require(
-        snaps["position_tolerance_deg"] < 3,
-        "Snap tracking tolerance must be below the firmware limit of 3°",
+        snaps["position_tolerance_deg"] < rearm,
+        f"motion.snaps.position_tolerance_deg must be below the firmware's "
+        f"index.rearm_mdeg = {rearm:g}° in {firmware_limits.NAME}",
     )
 
 
@@ -171,10 +184,15 @@ def validate_identification(source):
         "max_rotor_counts voltage_rail_mv discard_periods plateau_samples step_samples trial_hz",
         "level_error_ma min_step_ma min_resistance_ohm max_resistance_ohm min_inductance_uh max_inductance_uh max_flux_error min_harmonic_fraction min_low_frequency_gain trial_max_overshoot trial_max_flux_error",
     )
+    probe = firmware_limits.load()["probe"]
+    level = probe["level_samples"]
+    periods = firmware_limits.load()["trace"]["samples"] // (
+        level * len(probe["levels_ma"])
+    )
     require(
-        e["discard_periods"] < 8
-        and e["plateau_samples"] <= 128
-        and 3 <= e["step_samples"] <= 128
+        e["discard_periods"] < periods
+        and e["plateau_samples"] <= level
+        and 3 <= e["step_samples"] <= level  # fixed: three points for the step fit
         and e["min_resistance_ohm"] < e["max_resistance_ohm"]
         and e["min_inductance_uh"] < e["max_inductance_uh"]
         and e["min_harmonic_fraction"] < 1
@@ -188,7 +206,7 @@ def validate_identification(source):
         "min_speed_rad_s min_bidirectional_rad_s min_accel_std_rad_s2 max_d_ma min_headroom_mv max_condition max_residual_fraction min_kt_nm_a max_kt_nm_a",
     )
     require(
-        m["min_windows"] > 4
+        m["min_windows"] > 4  # fixed: more windows than fitted terms
         and m["min_kt_nm_a"] < m["max_kt_nm_a"]
         and m["max_residual_fraction"] < 1,
         "Invalid motion analysis settings",
@@ -217,6 +235,7 @@ def validate_identification(source):
         shadow["correlation_ms"] < rod["memory_s"] * 1000
         and shadow["max_span_deg"] <= 360
         and shadow["leg_ms"] * (1 - shadow["variation"]) > m["window_ms"]
-        and shadow["leg_ms"] * source["telemetry"]["poll_hz"] <= 1_000_000,
+        and shadow["leg_ms"] * source["telemetry"]["poll_hz"]
+        <= 1_000_000,  # fixed: shadow model sample budget
         "Invalid shadow model timing or travel",
     )

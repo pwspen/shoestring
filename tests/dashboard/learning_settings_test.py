@@ -21,15 +21,16 @@ class LearningSettingsTest(unittest.TestCase):
         self.spec = motor_schema.load()["modes"]["learn"]
         self.values = self.spec["values"]
         self.version = self.spec["version"]
+        self.host = self.spec["defaults_learn"]
 
     def save(self, **changes):
         return settings.save(
-            {"values": self.values | changes, "version": self.version}, self.values
+            {"values": self.values | changes, "version": self.version}, self.host
         )
 
     def test_atomic_settings(self):
         new = self.save(duration_ms=30000, sample_hz=100, fade_ms=500)
-        self.assertEqual(new, settings.load(self.values))
+        self.assertEqual(new, settings.load(self.host))
         before = settings.CONFIG.read_bytes()
         with self.assertRaisesRegex(ValueError, "elsewhere"):
             self.save(start_hz=0.6)

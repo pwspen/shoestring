@@ -1,5 +1,6 @@
 //! MT6701 framing and one-time acquisition before idle qualification.
-use crate::{Fault, HZ};
+use crate::Fault;
+use crate::limits::encoder::{STARTUP_CLEAN_TICKS, STARTUP_DEADLINE_TICKS};
 
 /// 18 payload bits followed by CRC6 (x⁶ + x + 1).
 pub fn encoder(word: u32) -> Result<u16, Fault> {
@@ -25,7 +26,7 @@ pub struct Startup {
 
 impl Startup {
     pub fn sample(&mut self, word: u32) -> Result<Option<u16>, Fault> {
-        const REQUIRED: u32 = HZ / 1000;
+        const REQUIRED: u32 = STARTUP_CLEAN_TICKS as u32;
         if self.clean == REQUIRED {
             return encoder(word).map(Some);
         }
@@ -39,7 +40,7 @@ impl Startup {
             }
             Err(_) => self.clean = 0,
         }
-        if self.attempts >= HZ / 10 {
+        if self.attempts >= STARTUP_DEADLINE_TICKS as u32 {
             return Err(Fault::EncoderStart);
         }
         Ok(None)

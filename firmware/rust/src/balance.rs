@@ -2,8 +2,9 @@
 use crate::{Fault, balance_coefficients::*};
 use core::array::from_fn;
 
-type State = [f32; 4];
-type Matrix = [State; 4];
+const N: usize = 4; // unit: lower and upper angles and their rates
+type State = [f32; N];
+type Matrix = [State; N];
 
 pub struct Balance {
     state: State,
@@ -56,13 +57,13 @@ impl Balance {
 
         // H = [1,0,0,0]. Retain symmetry in the scalar covariance downdate.
         let fp: Matrix =
-            from_fn(|i| from_fn(|j| (0..4).map(|k| F[i][k] * self.covariance[k][j]).sum()));
+            from_fn(|i| from_fn(|j| (0..N).map(|k| F[i][k] * self.covariance[k][j]).sum()));
         let p: Matrix = from_fn(|i| from_fn(|j| dot(fp[i], F[j]) + Q[i][j]));
         let innovation = p[0][0] + R;
         if !(R..=1.).contains(&innovation) {
             return Err(Fault::Estimate);
         }
-        for i in 0..4 {
+        for i in 0..N {
             let gain = p[i][0] / innovation;
             self.state[i] = predicted[i] + gain * (lower - predicted[0]);
             for (j, row) in p.iter().enumerate().take(i + 1) {

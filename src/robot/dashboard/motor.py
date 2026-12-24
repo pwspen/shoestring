@@ -10,18 +10,25 @@ from dataclasses import asdict
 
 import serial
 
-from robot import xdrive
+from robot import firmware_limits, xdrive
 from robot.dashboard import learning_settings, motor_experiment, motor_schema
 from robot.dashboard.gravity import Sweep
-from robot.dashboard.motor_motion import STEP, SnapCycle
+from robot.dashboard.motor_motion import STEP, TURN, SnapCycle
 from robot.dashboard.motor_policy import TICKS_MS, TICKS_S
-from robot.dashboard.motor_schema import BOUNDS
+from robot.firmware_limits import OUTPUT_COUNTS
 from robot.rust_report import Sample
 from robot.xdrive import require
 
-# Only the completed gravity procedure can start an indexed run. Reject
-# mode 5 from ordinary browser RUN requests.
-INDEX_BOUNDS = BOUNDS | {"mode": (5, 5), "goal": (-180000, 179999)}
+# Wire mode numbers, see command.rs.
+INDEXED = 5  # unit: only the completed gravity procedure starts this mode
+OSCILLATE = 6  # unit: mode number
+PENDULUM = (7, 8)  # unit: Double pendulum and Learn links mode numbers
+LADRC = (1, 2, INDEXED, OSCILLATE)  # unit: modes with the LADRC observer
+PROBE = 4  # unit: mode number
+IMPEDANCE = 3  # unit: mode number
+BALANCE = 7  # unit: Double pendulum mode number
+TRACE_BLOCK = 32  # unit: words per TRACE reply, profile.rs
+REPORT_BYTES = 512  # unit: longest USB reply, board/main.rs
 
 
 def validate_fields(values, bounds):
@@ -35,8 +42,10 @@ def validate_fields(values, bounds):
             type(v) is int and low <= v <= high, f"Outside allowed range for {name}"
         )
     require(values["sustain"] <= values["ma"], "Sustained current exceeds peak limit")
-    if values["mode"] in (1, 2, 5, 6):
-        minimum = 1246 if values["mode"] == 1 else 1858
+    if values["mode"] in LADRC:
+        ladrc = firmware_limits.load()["ladrc"]
+        velocity = values["mode"] == 1  # unit: velocity mode number
+        minimum = ladrc["velocity_min_ms_hz" if velocity else "position_min_ms_hz"]
         require(
             values["response"] * values["observer"] >= minimum,
             "Increase response time",
@@ -44,35 +53,49 @@ def validate_fields(values, bounds):
 
 
 def wire_settings(values, *, indexed=False, oscillate=False, balance=False):
-    """Enforce the immutable firmware envelope, including derived commands."""
-    bounds = INDEX_BOUNDS if indexed else BOUNDS
+    """Enforce the firmware envelope from limits.toml, including derived commands."""
+    lim = firmware_limits.load()
+    bounds = motor_schema.bounds()
+    if indexed:
+        bounds |= {
+            "mode": (INDEXED, INDEXED),
+            "goal": tuple(lim["index"]["phase_mdeg"]),
+        }
     if balance:
-        bounds = BOUNDS | {"mode": (7, 8)}
+        bounds |= {"mode": (min(PENDULUM), max(PENDULUM))}
     if oscillate:
-        bounds = BOUNDS | {"mode": (6, 6)}
+        bounds |= {"mode": (OSCILLATE, OSCILLATE)}
     validate_fields(values, bounds)
-    if values["mode"] in (1, 2, 5, 6):
-        require(values["b0"] >= 10, "Enter acceleration per amp for LADRC")
+    if values["mode"] in LADRC:
+        require(
+            values["b0"] >= lim["ladrc"]["gain_centi"][0],
+            "Enter acceleration per amp for LADRC",
+        )
     else:
         require(values["b0"] == 0, "This mode bypasses LADRC")
-    require(values["ms"] == 0 or values["ms"] >= 100, "Use 0 or at least 100 ms")
-    if values["mode"] == 4:
+    shortest = lim["run"]["duration_ms"][0]
+    require(
+        values["ms"] == 0 or values["ms"] >= shortest,
+        f"Use 0 or at least {shortest} ms",
+    )
+    if values["mode"] == PROBE:
+        probe = lim["probe"]
         require(
-            values["ma"] == 200
-            and values["sustain"] <= 100
-            and values["mrpm"] <= 3000
-            and values["cp"] <= 1000
-            and values["ci"] <= 2000
-            and max(values["mv"], values["md"]) <= 1000
+            values["ma"] == probe["peak_ma"]
+            and values["sustain"] <= probe["sustained_ma"]
+            and values["mrpm"] <= probe["speed_mrpm"]
+            and values["cp"] <= probe["current_p_milli"]
+            and values["ci"] <= probe["current_i"]
+            and max(values["mv"], values["md"]) <= probe["axis_mv"]
             and not values["ms"],
-            "Probe limits exceeded",
+            f"Probe limits exceeded, see probe.* in {firmware_limits.NAME}",
         )
     travel = values["travel"] - 1
     limit = (values["ma"], values["mrpm"], travel, 0, 0, travel, travel, 0, 0)[
         values["mode"]
     ]
     require(abs(values["goal"]) <= limit, "Target exceeds the selected limit")
-    return " ".join(str(values[k]) for k in BOUNDS)
+    return " ".join(str(values[k]) for k in bounds)
 
 
 def settings(values, schema=None):
@@ -86,6 +109,7 @@ def settings(values, schema=None):
 def balance(schema, values, mark, sample):
     name = "learn" if sample.learning else "balance"
     spec = schema["modes"][name]
+    lim = firmware_limits.load()
     require(
         isinstance(mark, dict)
         and type(mark.get("zero")) is int
@@ -95,16 +119,16 @@ def balance(schema, values, mark, sample):
         and sample.teach is not None
         and sample.gate_off
         and sample.balance_design == spec["design"]
-        and abs(mark["zero"] - sample.teach) <= 36,
+        and abs(mark["zero"] - sample.teach) <= lim["pendulum"]["zero_counts"],
         "Rehearse and set the reference for this mode on matching firmware",
     )
     packet = wire_settings(values, balance=True)
     motor_schema.check_run(schema, values, name)
     require(
         all(values[k] == v for k, v in spec["fixed"].items())
-        and values["cp"] <= 1000
-        and values["ci"] <= 2000,
-        "Invalid balance limits",
+        and values["cp"] <= lim[name]["current_p_milli"]
+        and values["ci"] <= lim[name]["current_i"],
+        f"Invalid {name} limits, see {name}.* in {firmware_limits.NAME}",
     )
     config = values | {
         "zero": mark["zero"],
@@ -135,9 +159,10 @@ def oscillation(schema, values, marks, sample):
     )
     if abs(sample.teach - b) < abs(sample.teach - a):
         a, b = b, a
-    require(abs(sample.teach - a) <= 36, "Return to a taught endpoint")
+    osc = firmware_limits.load()["oscillate"]
+    require(abs(sample.teach - a) <= osc["start_counts"], "Return to a taught endpoint")
     require(isinstance(values, dict) and values.get("goal") == 0, "Unexpected target")
-    config = values | {"goal": round((b - a) * 360000 / 131072)}
+    config = values | {"goal": round((b - a) * TURN / OUTPUT_COUNTS)}
     packet = wire_settings(config, oscillate=True)
     motor_schema.check_run(schema, config, "oscillate")
     for key in ("cycle", "alternate"):
@@ -146,13 +171,14 @@ def oscillation(schema, values, marks, sample):
     second = marks["alternate"] or period
     profile = marks.get("profile")
     require(
-        profile in ("sine", "constant") and second >= 500,
+        profile in ("sine", "constant") and second >= osc["period_ms"][0],
         "Check profile and second period",
     )
     sine = profile == "sine"
     t = min(period, second) / 1000
     distance = abs(config["goal"]) / 6  # milli-rpm seconds
-    require(abs(config["goal"]) >= 1000, "Teach at least one degree")
+    span = osc["min_span_mdeg"]
+    require(abs(config["goal"]) >= span, f"Teach at least {span / 1000:g}°")
     speed = distance * (math.pi if sine else 4) / t
     accel = distance * (2 * math.pi**2 if sine else 16) / t**2
     require(
@@ -182,6 +208,7 @@ def setpoint(values, limits, schema):
 
 
 def connect(telemetry):
+    """Open the paired XDrive. Also return why its limits differ, or None."""
     board = xdrive.paired()
     port = serial.Serial(
         str(board.node(xdrive.CDC)),
@@ -196,7 +223,13 @@ def connect(telemetry):
             "USB changed",
         )
         port.reset_input_buffer()
-        return port
+        port.write(b"PROFILE\n")
+        line = port.read_until(size=REPORT_BYTES)
+        require(
+            line.startswith(b"RUST ") and line.endswith(b"\n"),
+            "Missing XDrive profile. Check firmware and USB.",
+        )
+        return port, firmware_limits.check_profile(line)
     except Exception:
         port.close()
         raise
@@ -220,6 +253,7 @@ class Motor:
         self.live = None
         self.capture = None
         self.sweep = self.snaps = None
+        self.limits_issue = None
 
     def _configure(self):
         # Freeze policy for the entire connection, including the gates-off pause.
@@ -352,8 +386,8 @@ class Motor:
             with self.lock:
                 if self.port is not port:
                     return
-                self._write(f"TRACE {prefix}{len(words) // 32}")
-            line = port.read_until(size=384)
+                self._write(f"TRACE {prefix}{len(words) // TRACE_BLOCK}")
+            line = port.read_until(size=TRACE_BLOCK * 12)
             require(line.endswith(b"\n"), "Incomplete trace block")
             if line == b"\n":
                 if motion and words:
@@ -366,12 +400,13 @@ class Motor:
                 return
             chunk = list(map(int, line.split()))
             require(
-                (len(chunk) == 32 or (motion and 0 < len(chunk) < 32))
+                (len(chunk) == TRACE_BLOCK or (motion and 0 < len(chunk) < TRACE_BLOCK))
                 and all(0 <= x < 2**32 for x in chunk),
                 "Invalid trace data",
             )
             words.extend(chunk)
-            if len(chunk) < 32 or len(words) == 4096:
+            full = self.schema["firmware"]["trace"]["samples"]
+            if len(chunk) < TRACE_BLOCK or len(words) == full:
                 break
         else:
             return
@@ -404,7 +439,7 @@ class Motor:
                             return
                         self._write("READ")
                     next_read = time.monotonic() + 1 / self.telemetry["poll_hz"]
-                pending += port.read_until(size=512)
+                pending += port.read_until(size=REPORT_BYTES)
                 now = time.monotonic()
                 with self.lock:
                     if self.port is not port:
@@ -424,7 +459,7 @@ class Motor:
                         / 1000,
                         "Missing Rust telemetry. Check firmware and USB.",
                     )
-                    require(len(pending) <= 512, "Oversized USB report")
+                    require(len(pending) <= REPORT_BYTES, "Oversized USB report")
                     if not pending.endswith(b"\n"):
                         continue
                     line, pending = pending, b""
@@ -443,14 +478,14 @@ class Motor:
                         recording = self.log.current
                         if (
                             recording
-                            and recording["settings"]["mode"] != 7
+                            and recording["settings"]["mode"] != BALANCE
                             and recording["run"] == sample.run
                             and self.sweep is None
                             and sample.state == "idle"
                             and sample.gate_off
                         ):
                             self.capture = (recording["id"], [])
-                            if recording["settings"]["mode"] != 4:
+                            if recording["settings"]["mode"] != PROBE:
                                 self.capture += (sample.run,)
                         self.log.report(sample, self.live)
                     self.samples.append(sample)
@@ -472,11 +507,11 @@ class Motor:
                     data.get("revision") == self.schema["revision"],
                     "Motor settings changed. Reload the page.",
                 )
-                self.port = connect(self.telemetry)
+                self.port, self.limits_issue = connect(self.telemetry)
                 self.token = secrets.token_urlsafe(24)
                 self.capture = None
                 self.seq = 0
-                self.notice = ""
+                self.notice = self.limits_issue or ""
                 self.run = None
                 self.last_request = self.received = time.monotonic()
                 threading.Thread(
@@ -616,13 +651,18 @@ class Motor:
                 target = self.snaps.command(stamp)
                 self.live = {"angle": target}
                 return f"INDEX {stamp} {self.run} {target}"
-            if self.config and self.config["mode"] == 3 and echoed.state == "drive":
+            if (
+                self.config
+                and self.config["mode"] == IMPEDANCE
+                and echoed.state == "drive"
+            ):
                 target = data.get("target")
                 fields = setpoint(target, self.config, self.schema)
                 self.live = target.copy()
                 return f"SET {stamp} {self.run} {fields}"
             return f"KEEP {stamp} {self.run}"
         require(not self.capture, "Reading trace data")
+        require(not self.limits_issue, self.limits_issue or "")
         require(fresh, "Stale browser command. Check the connection.")
         continuing = action == "start" and data.get("gravity") == "up"
         require(
@@ -642,7 +682,12 @@ class Motor:
             action == "start" and s.checked,
             "Complete the gate-off check",
         )
-        require(23 <= s.bus * 3.3 * 19 / 4095 <= 25, "Expected 24 V supply")
+        low, high = self.schema["firmware"]["bus"]["start_adc"]
+        require(
+            low <= s.bus <= high,
+            f"Expected a {firmware_limits.bus_volts(low)}–"
+            f"{firmware_limits.bus_volts(high)} V supply (bus.start_adc)",
+        )
         require(
             ("balance" in data) == (s.balance_design is not None),
             "Run Check for this mode",
@@ -696,7 +741,7 @@ class Motor:
                     self.schema, self.config, data["oscillation"], s
                 )
             elif data.get("gravity") == "sweep":
-                validate_fields(self.config, BOUNDS)
+                validate_fields(self.config, motor_schema.bounds())
                 require(
                     self.config["travel"] > round(self.schema["snap_margin"] * 1000),
                     "Snap travel must exceed the quarter turn and tracking tolerance",

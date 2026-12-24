@@ -45,6 +45,7 @@ test("only the latest saved sweep can be rehearsed", async (t) => {
 	const spec = {
 		version: "first",
 		rates: [500],
+		trace_samples: 4096,
 		fields_learn: {
 			sample_hz: ["Recording", 100, 1000, 1],
 			start_hz: ["Start", 0.1, 4, 0.001],

@@ -8,7 +8,7 @@ from contextlib import nullcontext, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from robot import rust_build, rust_flash, xdrive
+from robot import firmware_limits, rust_build, rust_flash, xdrive
 from tests.rust_build_test import raw_image
 from tests.xdrive_test import Memory
 
@@ -65,7 +65,8 @@ class RustFlashTest(unittest.TestCase):
             answer = b"ERR disabled\n"
         elif command == b"PROFILE":
             self.tick += 1000
-            answer = f"RUST off={self.off} ticks={self.tick} fault={self.fault} compute_max=3720\n".encode()
+            crc = firmware_limits.load()["crc"]
+            answer = f"RUST off={self.off} ticks={self.tick} fault={self.fault} compute_max=3720 limits={crc}\n".encode()
         elif command == b"READ":
             self.tick = (self.tick + self.read_step) % 2**32
             self.rotor = (self.rotor + self.rotor_step) % 16384

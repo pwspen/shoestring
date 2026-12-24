@@ -20,6 +20,7 @@ use xdrive_control::{
     current::Sample,
     encoder::Startup,
     experiment::{Experiment, Input, Reading, Setup},
+    limits,
     model::Motor,
     motion::{Config, Feedback, Motion, Target},
     telemetry::{Snapshot, decimal},
@@ -149,6 +150,9 @@ pub fn report(reply: &mut impl Write) {
         reply.write_str(name).unwrap();
         decimal(reply, value.load(Relaxed)).unwrap();
     }
+    // The dashboard refuses runs unless this matches its limits.toml.
+    reply.write_str(" limits=").unwrap();
+    decimal(reply, xdrive_control::limits::CRC).unwrap();
     reply.write_char('\n').unwrap();
 }
 
@@ -313,7 +317,7 @@ fn cycle(
             if before != Phase::Idle || !hardware::disabled() {
                 return Err(Fault::Gate);
             }
-            if !(1372..=1698).contains(&sample.bus) {
+            if !limits::within(sample.bus, limits::bus::RUNNING_ADC) {
                 return Err(Fault::Bus);
             }
             bench.report.tick = tick;

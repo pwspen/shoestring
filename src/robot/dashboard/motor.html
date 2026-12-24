@@ -258,34 +258,35 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <h2>Protections</h2>
 <p>Adjust command limits while idle. Fixed thresholds apply independently.</p>
 <details id="fixed"><summary>Fixed thresholds and ratings</summary>
+<p>Firmware values come from firmware/rust/limits.toml, listed in full below.</p>
 <dl>
 <div id="supply"><dt>Supply rating</dt><dd>24 V · 350 W · ≈14.6 A DC</dd></div>
 <div id="phase-check"><dt>Phase preflight ceiling</dt><dd>8.5 V to DC negative</dd></div>
-<div id="start-bus"><dt>Start bus</dt><dd>23–25 V</dd></div>
-<div id="bus-count"><dt>Bus ADC</dt><dd>1,372–1,698 counts</dd></div>
-<div id="rating"><dt>Rated current / vector ceiling</dt><dd>100% = 7 A</dd></div>
-<div id="phase-margin"><dt>Phase margin</dt><dd>450 mA</dd></div>
-<div id="axis-margin"><dt>Axis margin</dt><dd>250 mA</dd></div>
-<div id="exposure"><dt>Excess I²t budget</dt><dd>1 A²s</dd></div>
-<div id="tracking"><dt>Tracking window</dt><dd>10 ms</dd></div>
-<div id="response-floor"><dt>q demand floor</dt><dd>250 mA</dd></div>
-<div id="response-ratio"><dt>Minimum q response</dt><dd>25% of mean demand</dd></div>
-<div id="excess"><dt>q excess</dt><dd>250 mA</dd></div>
-<div id="d-stop"><dt>d stop</dt><dd>250 mA</dd></div>
-<div id="slew"><dt>Normal q slew</dt><dd>4 A/s</dd></div>
-<div id="release-rate"><dt>Stop / overspeed slew</dt><dd>400 A/s</dd></div>
-<div id="deadline"><dt>Gate-off deadline</dt><dd>30 ms</dd></div>
-<div id="settle"><dt>Settling window</dt><dd>2 ms</dd></div>
-<div id="residual"><dt>Residual current</dt><dd>150 mA</dd></div>
-<div id="raw-speed"><dt>Raw motion trip</dt><dd>142 counts / ms</dd></div>
-<div id="filtered-speed"><dt>Filtered speed ceiling</dt><dd>63 rpm</dd></div>
-<div id="still"><dt>Setup movement</dt><dd>16 counts</dd></div>
-<div id="ready-time"><dt>Stationary time</dt><dd>1 s</dd></div>
-<div id="acquisition"><dt>Encoder acquisition</dt><dd>20 valid frames in 100 ms</dd></div>
-<div id="jump"><dt>Rotor jump</dt><dd>12 counts initially, then 24 per 100 µs</dd></div>
+<div id="start-bus"><dt>Start bus</dt><dd>{{fw.start_bus}}</dd></div>
+<div id="bus-count"><dt>Bus ADC</dt><dd>{{fw.bus_count}}</dd></div>
+<div id="rating"><dt>Rated current / vector ceiling</dt><dd>{{fw.rating}}</dd></div>
+<div id="phase-margin"><dt>Phase margin</dt><dd>{{fw.phase_margin}}</dd></div>
+<div id="axis-margin"><dt>Axis margin</dt><dd>{{fw.axis_margin}}</dd></div>
+<div id="exposure"><dt>Excess I²t budget</dt><dd>{{fw.exposure}}</dd></div>
+<div id="tracking"><dt>Tracking window</dt><dd>{{fw.tracking}}</dd></div>
+<div id="response-floor"><dt>q demand floor</dt><dd>{{fw.response_floor}}</dd></div>
+<div id="response-ratio"><dt>Minimum q response</dt><dd>{{fw.response_ratio}}</dd></div>
+<div id="excess"><dt>q excess</dt><dd>{{fw.excess}}</dd></div>
+<div id="d-stop"><dt>d stop</dt><dd>{{fw.d_stop}}</dd></div>
+<div id="slew"><dt>Normal q slew</dt><dd>{{fw.slew}}</dd></div>
+<div id="release-rate"><dt>Stop / overspeed slew</dt><dd>{{fw.release_rate}}</dd></div>
+<div id="deadline"><dt>Gate-off deadline</dt><dd>{{fw.deadline}}</dd></div>
+<div id="settle"><dt>Settling window</dt><dd>{{fw.settle}}</dd></div>
+<div id="residual"><dt>Residual current</dt><dd>{{fw.residual}}</dd></div>
+<div id="raw-speed"><dt>Raw motion trip</dt><dd>{{fw.raw_speed}}</dd></div>
+<div id="filtered-speed"><dt>Filtered speed ceiling</dt><dd>{{fw.filtered_speed}}</dd></div>
+<div id="still"><dt>Setup movement</dt><dd>{{fw.still}}</dd></div>
+<div id="ready-time"><dt>Stationary time</dt><dd>{{fw.ready_time}}</dd></div>
+<div id="acquisition"><dt>Encoder acquisition</dt><dd>{{fw.acquisition}}</dd></div>
+<div id="jump"><dt>Rotor jump</dt><dd>{{fw.jump}}</dd></div>
 <div id="spi"><dt>SPI deadline</dt><dd>24 µs</dd></div>
 <div id="check-time"><dt>Gate-off check</dt><dd>Pass the <a href="#check-time">gate-off check</a> with synthetic feedback and driver disabled before running.</dd></div>
-<div id="noise"><dt>Shunt noise</dt><dd>36 counts peak to peak</dd></div>
+<div id="noise"><dt>Shunt noise</dt><dd>{{fw.noise}}</dd></div>
 <div id="gain"><dt>Driver gain</dt><dd>80×</dd></div>
 <div id="latch"><dt>MOSFET latch</dt><dd>60 mV</dd></div>
 <div id="hold-age"><dt>Server hold age</dt><dd>{{hold_ms}}</dd></div>
@@ -297,12 +298,15 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div><dt>Session inactivity</dt><dd>{{session_idle_ms}}</dd></div>
 <div id="browser"><dt>Browser acknowledgement</dt><dd>{{browser_ack_ms}}</dd></div>
 <div><dt>Browser telemetry</dt><dd>{{browser_stream_ms}}</dd></div>
-<div id="renew"><dt>Controller hold age</dt><dd>200 ms</dd></div>
-<div id="aperture"><dt>Sampling delay</dt><dd>12 µs</dd></div>
-<div id="pwm-period"><dt>PWM period</dt><dd>50 µs ± 3 µs</dd></div>
-<div id="timing"><dt>Compute</dt><dd>43 µs</dd></div>
-<div><dt>Total work</dt><dd>46 µs</dd></div>
+<div id="renew"><dt>Controller hold age</dt><dd>{{fw.renew}}</dd></div>
+<div id="aperture"><dt>Sampling delay</dt><dd>{{fw.aperture}}</dd></div>
+<div id="pwm-period"><dt>PWM period</dt><dd>{{fw.pwm_period}}</dd></div>
+<div id="timing"><dt>Compute</dt><dd>{{fw.compute}}</dd></div>
+<div><dt>Total work</dt><dd>{{fw.total}}</dd></div>
 </dl></details>
+<details id="firmware-limits"><summary>All firmware limits</summary>
+{{firmware_limits}}
+</details>
 <details id="guide"><summary>How limits work</summary>
 <small>Motor current can exceed supply current. Continuous operation depends on load and cooling. The controller does not measure winding temperature.</small>
 <small><a href="#sustain">Sustained</a> sets the thermal baseline. It cannot exceed <a href="#ma">Peak current</a>.</small>
@@ -345,7 +349,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div><dt>Bench setup</dt><dd>Verify every phase below the <a href="#phase-check">phase preflight ceiling</a>. The controller checks <a href="#start-bus">Start bus</a>.</dd></div>
 <div><dt>Readiness</dt><dd>Valid encoder within <a href="#still">Setup movement</a> for the full <a href="#ready-time">stationary time</a>. Offset calibration needs a usable final sample.</dd></div>
 <div><dt>Command range</dt><dd>Torque within <a href="#ma">Peak current</a>, velocity within <a href="#mrpm">Speed limit</a>, position strictly inside <a href="#travel">Travel stop</a>. Leave room for overshoot.</dd></div>
-<div><dt>Gate-off check</dt><dd>10,000 PWM samples (0.5 s) with synthetic position and current feedback and the driver disabled. A passing check is required to run.</dd></div>
+<div><dt>Gate-off check</dt><dd>{{fw.test_samples}} with synthetic position and current feedback and the driver disabled. A passing check is required to run.</dd></div>
 </dl></details>
 <details><summary><span>Stops</span>Driver and calibration</summary>
 <dl>
@@ -360,7 +364,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div><dt>Dashboard stop request</dt><dd>Release, lost focus, hidden page, disconnect, expired <a href="#hold-age">server hold age</a> or stale <a href="#fresh">feedback</a>.</dd></div>
 <div><dt>Session loss</dt><dd>The server closes on excessive <a href="#session">session gap, silence or inactivity</a>. The browser disconnects on late <a href="#browser">acknowledgement or telemetry</a>.</dd></div>
 <div><dt>TIMEOUT · USB</dt><dd>Expired <a href="#renew">controller hold age</a> during calibration or drive, or USB DTR lost during an operation.</dd></div>
-<div><dt>COMMAND</dt><dd>Malformed or out-of-range command during an operation, or a second start or check while busy. A snap change also requires the previous target within 3° and speed within the snap limit.</dd></div>
+<div><dt>COMMAND</dt><dd>Malformed or out-of-range command during an operation, or a second start or check while busy. A snap change also requires the previous target within {{fw.rearm}} and speed within the snap limit.</dd></div>
 </dl></details>
 <details><summary><span>Stops</span>PWM and loop timing</summary>
 <dl>
@@ -431,7 +435,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <small id="cycle-preview"></small>
 <small>Start at either mark. Clear hands before holding Run. Release Run if the shaft stalls or falls behind. Teach again after each run.</small>
 </div>
-<small id="probe-info" hidden>Powered test · Secure the unloaded motor. Hold Run through the 205 ms bipolar steps at ±80 and ±180 mA. Movement can occur. Fixed limits of 200 mA peak, 100 mA sustained, 1 V per axis and 3 rpm. Review the current gain limits below. Open Recent runs after download.</small>
+<small id="probe-info" hidden>Powered test · Secure the unloaded motor. Hold Run through the {{fw.probe_time}} bipolar steps at {{fw.probe_levels}}. Movement can occur. Firmware limits of {{fw.probe_limits}}. Review the current gain limits below. Open Recent runs after download.</small>
 <div class="control">
 <label for="target" id="unit"></label>
 <div class="rail signed"><input type="range" id="slider" aria-label="Signed target"></div>

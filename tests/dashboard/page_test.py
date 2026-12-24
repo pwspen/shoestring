@@ -314,7 +314,7 @@ class PageTest(unittest.TestCase):
             {"Origin": self.url[:-1], "Content-Type": "application/json"},
         )
         with (
-            patch("robot.dashboard.motor.connect", return_value=port),
+            patch("robot.dashboard.motor.connect", return_value=(port, None)),
             urllib.request.urlopen(request, timeout=3) as stream,
         ):
             token = json.loads(stream.readline().removeprefix(b"data: "))["token"]
@@ -416,7 +416,7 @@ class PageTest(unittest.TestCase):
             return urllib.request.urlopen(request, timeout=3)
 
         with (
-            patch("robot.dashboard.motor.connect", return_value=port),
+            patch("robot.dashboard.motor.connect", return_value=(port, None)),
             send("connect", revision=motor_schema.load()["revision"]) as stream,
         ):
 

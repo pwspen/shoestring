@@ -2,19 +2,31 @@
 
 import numpy as np
 
+from robot import firmware_limits
 from robot.dashboard import gravity, motor_schema
 from robot.dashboard.motor_policy import TICKS_S
 from robot.xdrive import require
 
 DT = 1 / TICKS_S
-LEVELS = np.array([80, 180, -80, -180])
+PROBE = 4  # unit: mode number
+LEARN = 8  # unit: mode number
+
+
+def waveform():
+    """Probe levels in mA, carriers per level and repeated periods."""
+    lim = firmware_limits.load()
+    probe = lim["probe"]
+    levels = np.array(probe["levels_ma"])
+    step = probe["level_samples"]
+    return levels, step, lim["trace"]["samples"] // (step * len(levels))
 
 
 def unpack(words):
-    require(len(words) == 4096, "Incomplete current test")
+    levels, step, periods = waveform()
+    require(len(words) == periods * step * len(levels), "Incomplete current test")
     packed = np.asarray(words, dtype=np.int64)
     return (
-        np.tile(np.repeat(LEVELS, 128), 8),
+        np.tile(np.repeat(levels, step), periods),
         ((packed & 4095) ^ 2048) - 2048,
         (((packed >> 12) & 4095) ^ 2048) - 2048,
         ((packed >> 24) ^ 128) - 128,
@@ -26,6 +38,7 @@ def electrical(words, schema=None):
     schema = schema or motor_schema.load()
     limits = schema["identification"]["electrical"]
     discard = limits["discard_periods"]
+    level_ma, step, periods = waveform()
     target, q, v, position = unpack(words)
     require(
         np.ptp(position) <= limits["max_rotor_counts"],
@@ -38,18 +51,19 @@ def electrical(words, schema=None):
 
     # Average periods after startup, then fold both polarities together.
     def fold(a):
-        periods = a.reshape(8, 2, 256)[discard:]
-        return np.mean((periods[:, 0] - periods[:, 1]) / 2, axis=0)
+        # Each period is a positive then a negative half of two levels.
+        halves = a.reshape(periods, 2, len(level_ma) // 2 * step)[discard:]
+        return np.mean((halves[:, 0] - halves[:, 1]) / 2, axis=0)
 
     amps = fold(q) / 1000
     volts = fold(v) / 1000
 
     def levels(a):
-        return a.reshape(2, 128)[:, -limits["plateau_samples"] :].mean(axis=1)
+        return a.reshape(2, step)[:, -limits["plateau_samples"] :].mean(axis=1)
 
     i0, i1 = levels(amps)
     require(
-        np.max(abs(np.array([i0, i1]) * 1000 - LEVELS[:2])) < limits["level_error_ma"]
+        np.max(abs(np.array([i0, i1]) * 1000 - level_ma[:2])) < limits["level_error_ma"]
         and (i1 - i0) * 1000 > limits["min_step_ma"],
         "Current did not settle at both test levels.",
     )
@@ -62,7 +76,7 @@ def electrical(words, schema=None):
     # Integrate the voltage increment after the 80 -> 180 mA step.
     # The next timer preload takes effect at the following apex. Approximate
     # the centered pulse by its mean, delayed 1 + 600/8400 sample periods.
-    step_window = slice(128, 128 + limits["step_samples"])
+    step_window = slice(step, step + limits["step_samples"])
     delta = amps[step_window] - i0
     u = volts[step_window] - v0
     delayed = np.interp(
@@ -82,13 +96,16 @@ def electrical(words, schema=None):
         and error < limits["max_flux_error"],
         "Inductance fit is inconsistent. Check noise and settling.",
     )
-    step = (amps[128:] - i0) / (i1 - i0)
-    rise = (np.argmax(step >= 0.9) - np.argmax(step >= 0.1)) * DT
-    overshoot = max(0.0, float(max(step) - 1))
+    response = (amps[step:] - i0) / (i1 - i0)
+    rise = (
+        np.argmax(response >= 0.9)  # unit: 10 to 90 % rise time
+        - np.argmax(response >= 0.1)  # unit: 10 to 90 % rise time
+    ) * DT
+    overshoot = max(0.0, float(max(response) - 1))
 
     # Actual command-to-raw-current transfer on excited harmonics only.
     def spectrum(a):
-        return np.fft.rfft(a.reshape(8, 512)[discard:].mean(axis=0))
+        return np.fft.rfft(a.reshape(periods, -1)[discard:].mean(axis=0))
 
     ref = spectrum(target)
     bins = np.flatnonzero(abs(ref) > np.max(abs(ref)) * limits["min_harmonic_fraction"])
@@ -141,7 +158,7 @@ def regression(columns, y, limits):
     fit = np.linalg.lstsq(x / scale, y, rcond=None)[0] / scale
     residual = y - x @ fit
     require(
-        np.std(y) > 1e-5
+        np.std(y) > 1e-5  # unit: numerical floor
         and np.std(residual) < limits["max_residual_fraction"] * np.std(y),
         "Poor fit. Use smooth unloaded runs in both directions.",
     )
@@ -156,7 +173,7 @@ def mechanical(runs, schema=None):
     blocks = []
     for run in runs:
         require(
-            run["outcome"] == "Idle" and run["settings"]["mode"] != 4,
+            run["outcome"] == "Idle" and run["settings"]["mode"] != PROBE,
             "Select only completed motion runs.",
         )
         rows = [
@@ -265,7 +282,7 @@ def analyze(log, keys, *, vertical=False):
     if vertical:
         require(len(runs) == 1, "Choose one velocity run.")
         return gravity.history(runs[0], schema)
-    if len(runs) == 1 and runs[0]["settings"]["mode"] == 4:
+    if len(runs) == 1 and runs[0]["settings"]["mode"] == PROBE:
         run = runs[0]
         require(
             "trace" in run and run["outcome"] == "Idle",
@@ -276,7 +293,7 @@ def analyze(log, keys, *, vertical=False):
             "Voltage saturated. Discard this test.",
         )
         return electrical(run["trace"], schema)
-    if len(runs) == 1 and runs[0]["settings"]["mode"] == 8:
+    if len(runs) == 1 and runs[0]["settings"]["mode"] == LEARN:
         from robot.dashboard.pendulum_fit import identify
 
         return identify(runs[0])

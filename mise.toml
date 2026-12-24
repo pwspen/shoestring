@@ -198,6 +198,10 @@ cargo clippy --locked --release --features board --target thumbv7em-none-eabihf 
 cargo test --locked
 '''
 
+[tasks.limits-audit]
+description = "Reject restated XDrive thresholds and regenerate firmware/rust/limits.md"
+run = "uv run --frozen python -m robot.limits_audit"
+
 [tasks.flash]
 description = "Update the paired, unloaded Rust XDrive over USB. Use --isolated for first install or recovery"
 run = "python -m robot.rust_flash"

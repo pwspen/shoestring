@@ -1,0 +1,182 @@
+# Every limit the XDrive firmware enforces. build.rs compiles this file into
+# the firmware and the dashboard reads the same file, so neither can drift.
+# Edits take effect on the board only after `mise run firmware-rust` and a
+# flash. The board reports this file's CRC and the dashboard refuses to start
+# a run until they match. Limits still written in Rust are listed in
+# limits.md, each marked `// fixed:` at the line that enforces it.
+#
+# Units are the USB units in each key name. [a, b] is an inclusive range.
+# Ticks are 50 µs ADC periods. Counts are rotor encoder counts, 16384 per
+# rotor turn and 131072 per output turn.
+
+[clock]
+ticks_per_s = 20000             # PWM carrier. Fixed by the timer, the build fails if changed
+
+[run]                           # every RUN command, all modes (command.rs)
+peak_ma = [50, 7000]
+sustained_ma = [1, 7000]        # also at most the run's peak
+speed_mrpm = [100, 60000]       # output speed limit
+accel_mrpm_s = [100, 60000]
+travel_mdeg = [100, 360000]
+duration_ms = [100, 3600000]    # 0 means until STOP
+axis_mv = [100, 9690]           # d and q each. 9690 is the 26 V PWM ceiling, do not raise
+current_p_milli = [10, 100000]  # current loop P × 1000
+current_i = [0, 10000]          # current loop I
+warn_q_ma = [1, 250]            # tracking warnings, not trips
+warn_d_ma = [1, 250]
+warn_samples = 200              # carriers outside a warning threshold before it shows
+response_ms = [100, 2000]
+observer_hz = [10, 10]
+ladrc_gain_centi = [0, 100000]  # b0 × 100. 0 for modes without LADRC
+
+[ladrc]                         # velocity, position, snap and oscillate modes (motion.rs)
+gain_centi = [10, 100000]       # b0 × 100, rad/s² per A
+observer_hz = [2, 50]
+velocity_min_ms_hz = 1246       # response_ms × observer_hz, velocity mode
+position_min_ms_hz = 1858       # response_ms × observer_hz, position modes
+
+[motion]                        # checked every millisecond of a run (motion.rs, bench.rs)
+speed_trip_mrpm = 63000         # filtered output speed, any mode
+window_counts = 142             # rotor counts in one 1 ms window, about 65 rpm output
+slew_ma_per_ms = 4              # current ramp, all modes except balance
+derate_permille = 800           # I²t use that starts derating
+derated_permille = 900          # derated current cap, per mille of sustained
+rail_samples = 10               # of 20 carriers on the voltage rail flags the window as limited
+rail_current_permille = 250     # … if measured q is at least this share of the request
+
+[impedance]                     # mode 3 SET targets
+stiffness_ma_rad = [0, 20000]
+damping_ma_s_rad = [0, 2000]
+
+[index]                         # gravity sweep snaps, mode 5 and INDEX
+phase_mdeg = [-180000, 179999]
+rearm_mdeg = 3000               # previous snap must be this close before the next one
+
+[oscillate]                     # mode 6
+period_ms = [500, 300000]
+min_span_mdeg = 1000
+start_counts = 36               # start this close to the taught endpoint
+
+[probe]                         # mode 4, the fixed current test
+peak_ma = 200                   # exact
+sustained_ma = 100
+speed_mrpm = 3000
+current_p_milli = 1000
+current_i = 2000
+axis_mv = 1000
+travel_counts = 127
+level_samples = 128             # carriers per step level
+levels_ma = [80, 180, -80, -180]
+
+[trace]
+samples = 4096                  # recording RAM shared by the probe and Learn links
+
+[pendulum]                      # shared by Learn links and Double pendulum
+zero_counts = 36                # shaft must be this close to the zero set with gates off
+
+[learn]                         # mode 8, Learn links hanging sweep
+peak_ma = 200
+sustained_ma = 100
+speed_mrpm = 10000
+travel_mdeg = 9000
+current_p_milli = 1000
+current_i = 2000
+axis_mv = 1000
+duration_ms = [2000, 40000]
+duration_step_ms = 100
+start_mhz = [100, 4000]
+end_mhz = [100, 4000]           # also above the start
+amplitude_ma = [1, 180]         # also at most the peak
+centering_ma_rad = [1, 3000]
+damping_ma_s_rad = [1, 400]
+fade_ms_min = 50                # each fade at most half the duration
+sample_rates_hz = [100, 200, 250, 500, 1000]
+upper_capture_mdeg = 30000      # estimated upper link angle that stops the sweep
+
+[balance]                       # mode 7, Double pendulum
+peak_ma = 1000
+sustained_ma = 500
+duration_ms = [1, 3000]
+travel_mdeg = 30000             # lower and estimated upper angle capture
+current_p_milli = 1000
+current_i = 2000
+axis_mv = 3000
+slew_ma_per_ms = 100            # ceiling for pendulum.toml assembly.slew_a_ms
+
+[lab]                           # playground disturbance runs (LAB RUST1, experiment.rs)
+peak_ma = 200
+sustained_ma = 100
+speed_mrpm = 3000
+travel_mdeg = 10000
+duration_ms = [100, 30000]
+current_p_milli = 1000
+current_i = 2000
+axis_mv = 1000
+push_ma = 50
+push_kinds = 5
+stale_ms = 120                  # disturbance input must be renewed within this
+eso_hz = [10, 50]
+walk_micro_ma = [10, 20000]
+encoder_sigma_milli_counts = [250, 5000]
+initial_speed_milli_counts_ms = [1, 1000]
+initial_disturbance_ma = [1, 200]
+adapt_rate_micro = [1, 50000]
+nis_cap = [2, 25]
+min_scale_milli = [10, 1000]
+max_scale = [1, 100]
+pulse_ms = [20, 500]
+pattern_ms_max = 5000           # at least twice the pulse
+sweep_start_hz = [1, 20]
+sweep_end_hz_max = 30           # at least the start
+random_step_ms = [20, 500]
+settle_mdeg = [1, 1000]
+settle_mrpm = [1, 1000]
+settle_ms = [10, 1000]
+steady_gain = [0.01, 0.8]       # Kalman steady position gain
+
+[protection]                    # current supervision at 20 kHz (protection.rs, current.rs)
+max_current_ma = 7000           # absolute phase, axis and vector ceiling
+phase_margin_ma = 450           # phase trip at the run's peak plus this
+axis_margin_ma = 250            # filtered d or q trip at the run's peak plus this
+persist_samples = 200           # carriers a tracking fault must persist, 10 ms
+track_d_ma = 250                # |d| above this persists → TRACK_D
+excess_q_ma = 250               # q beyond the request by this persists → Q_EXCESS
+response_min_ma = 250           # requests at least this large are checked for response
+response_ratio = 4              # mean measured q × this must reach the request
+exposure_budget = 1000000000    # mA² × ms above sustained², 1 A²s → I2T
+exposure_cool_samples = 1200000 # idle carriers to cool a full budget, 60 s
+release_a_per_s = 400           # ramp to zero on STOP or timeout
+release_quiet_ma = 150
+release_quiet_samples = 40      # quiet carriers that end the release
+release_samples = 600           # release deadline
+release_tail_samples = 40       # RMS window before the deadline, must be under quiet
+
+[bus]                           # ADC counts, 15.3 mV each
+running_adc = [1372, 1698]      # about 21.0 to 26.0 V, always → BUS
+start_adc = [1503, 1632]        # about 23.0 to 25.0 V to start a powered run
+
+[offsets]                       # current sensor zero before each powered run (driver.rs)
+settle_samples = 400
+samples = 2048
+adc = [1792, 2304]              # every sample
+noise_adc = 36                  # peak-to-peak
+mean_b_adc = [1967, 2031]
+mean_c_adc = [1929, 1993]
+
+[session]                       # USB supervision (bench.rs)
+command_age_ticks = 2400        # 120 ms, a command's tick may trail the board's by this
+keep_timeout_ticks = 4000       # 200 ms without KEEP, SET, INDEX or PUSH → TIMEOUT
+stationary_counts = 16          # shaft movement allowed while idle, testing or zeroing offsets
+stationary_ticks = 20000        # 1 s still before READY
+test_ticks = 10000              # gate-off check, 500 ms
+
+[encoder]                       # MT6701 (encoder.rs, motion.rs)
+max_counts_per_carrier = 12
+startup_clean_ticks = 20        # consecutive clean frames before the first angle
+startup_deadline_ticks = 2000   # 100 ms to acquire → ENCODER_START
+
+[timing]                        # DWT cycles at 168 MHz within each 50 µs carrier (timing.rs)
+compute_cycles = 7224           # 43 µs
+total_cycles = 7728             # 46 µs
+latency_cycles = 2016           # 12 µs from trigger to handler
+jitter_cycles = 504             # 3 µs between carriers

@@ -1,6 +1,7 @@
 //! Finite identification sweep about the hanging equilibrium. The inferred
 //! upper angle can stop the sweep but never contributes to drive torque.
 use crate::limits::{learn_rate, mdeg_rad, trace};
+use crate::protocol::learn;
 use crate::{Fault, MOTION_DT as DT, balance_coefficients::*};
 use core::f32::consts::TAU;
 
@@ -20,16 +21,18 @@ pub struct Parameters {
 
 impl Parameters {
     pub(crate) fn parse(ms: i32, fields: &mut core::str::Split<'_, char>) -> Option<Self> {
-        let mut next = || fields.next()?.parse::<i32>().ok();
-        let (start, end, amplitude, centering, damping, fade, hz, upper) = (
-            next()?,
-            next()?,
-            next()?,
-            next()?,
-            next()?,
-            next()?,
-            next()?,
-            next()?,
+        let p: [i32; learn::LEN] = crate::command::read(fields)?;
+        let (start, end, amplitude, centering) = (
+            p[learn::START_HZ],
+            p[learn::END_HZ],
+            p[learn::AMPLITUDE_A],
+            p[learn::CENTERING_A_RAD],
+        );
+        let (damping, fade, hz, upper) = (
+            p[learn::DAMPING_A_RAD_S],
+            p[learn::FADE_MS],
+            p[learn::SAMPLE_HZ],
+            p[learn::UPPER_STOP_DEG],
         );
         // Shape is yours. Only what the sweep and its recording need.
         if ![ms, start, end, fade, upper].iter().all(|&x| x > 0)

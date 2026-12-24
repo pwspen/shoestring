@@ -66,7 +66,7 @@ class RustFlashTest(unittest.TestCase):
         elif command == b"PROFILE":
             self.tick += 1000
             crc = firmware_limits.load()["crc"]
-            answer = f"RUST off={self.off} ticks={self.tick} fault={self.fault} compute_max=3720 limits={crc}\n".encode()
+            answer = f"RUST off={self.off} ticks={self.tick} fault={self.fault} compute_max=3720 config={crc}\n".encode()
         elif command == b"READ":
             self.tick = (self.tick + self.read_step) % 2**32
             self.rotor = (self.rotor + self.rotor_step) % 16384

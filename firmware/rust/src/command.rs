@@ -5,6 +5,7 @@ use crate::{
     limits::{self, probe, protection, within},
     model::Motor,
     motion::{self, Goal},
+    protocol::{oscillate, pendulum, push, run, set},
 };
 use core::f32::consts::TAU;
 
@@ -51,6 +52,25 @@ pub enum Command {
     Invalid,
 }
 
+/// The next N integers as T, or None if any is missing or does not fit T.
+pub(crate) fn read<T: TryFrom<i64> + Copy + Default, const N: usize>(
+    fields: &mut core::str::Split<'_, char>,
+) -> Option<[T; N]> {
+    let mut out = [T::default(); N];
+    for slot in &mut out {
+        *slot = T::try_from(fields.next()?.parse::<i64>().ok()?).ok()?;
+    }
+    Some(out)
+}
+
+/// Fields that follow [run] for some modes, in protocol.toml order.
+#[derive(Clone, Copy)]
+enum Extra {
+    None,
+    Pendulum(i32),
+    Oscillate([i32; oscillate::LEN]),
+}
+
 pub fn parse(bytes: &[u8]) -> Command {
     parse_line(bytes).unwrap_or(Command::Invalid)
 }
@@ -63,23 +83,17 @@ pub fn lab(bytes: &[u8]) -> Option<(Command, crate::experiment::Setup)> {
         .strip_prefix("LAB RUST1 ")?
         .split(' ');
     let tick = fields.next()?.parse().ok()?;
-    let mut v = [0; 17];
-    for x in &mut v {
-        *x = fields.next()?.parse().ok()?;
-    }
+    let v: [i32; run::LEN] = read(&mut fields)?;
     // Velocity or position only, about a zero target.
-    if !matches!(v[0], 1 | 2) || v[1] != 0 {
+    if !matches!(v[run::MODE], 1 | 2) || v[run::GOAL] != 0 {
         return None;
     }
-    let mut cfg = settings(v, [0; 3], None).ok()?;
-    let mut extra = [0; 19];
-    for x in &mut extra {
-        *x = fields.next()?.parse().ok()?;
-    }
+    let mut cfg = settings(v, Extra::None, None).ok()?;
+    let extra = read(&mut fields)?;
     if fields.next().is_some() {
         return None;
     }
-    cfg.lab = Some(v[11] as f32 * TAU / 360000.);
+    cfg.lab = Some(v[run::TRAVEL] as f32 * TAU / 360000.);
     Some((
         Command::Run(tick, cfg),
         crate::experiment::Setup::parse(cfg.motion, extra)?,
@@ -90,15 +104,19 @@ fn parse_line(bytes: &[u8]) -> Option<Command> {
     let mut fields = core::str::from_utf8(bytes).ok()?.split(' ');
     let stamp = |s: &str| s.parse::<u32>().ok();
     let result = match fields.next()? {
-        "PUSH" => Command::Push(
-            stamp(fields.next()?)?,
-            stamp(fields.next()?)?,
-            crate::experiment::Input::new(
-                stamp(fields.next()?)?,
-                fields.next()?.parse().ok()?,
-                fields.next()?.parse().ok()?,
-            )?,
-        ),
+        "PUSH" => {
+            let (tick, run) = (stamp(fields.next()?)?, stamp(fields.next()?)?);
+            let p: [i64; push::LEN] = read(&mut fields)?;
+            Command::Push(
+                tick,
+                run,
+                crate::experiment::Input::new(
+                    p[push::ID].try_into().ok()?,
+                    p[push::KIND].try_into().ok()?,
+                    p[push::MA].try_into().ok()?,
+                )?,
+            )
+        }
         "INDEX" => {
             let tick = stamp(fields.next()?)?;
             let run = stamp(fields.next()?)?;
@@ -111,16 +129,17 @@ fn parse_line(bytes: &[u8]) -> Option<Command> {
         "SET" => {
             let tick = stamp(fields.next()?)?;
             let run = stamp(fields.next()?)?;
-            let mut next = || fields.next()?.parse::<i32>().ok().map(|x| x as f32);
+            let t: [i32; set::LEN] = read(&mut fields)?;
+            let f = |i: usize| t[i] as f32;
             Command::Set(
                 tick,
                 run,
                 motion::Target {
-                    angle: next()? / 360000. * TAU,
-                    velocity: next()? / 60000. * TAU,
-                    stiffness: next()? / 1000.,
-                    damping: next()? / 1000.,
-                    feed: next()? / 1000.,
+                    angle: f(set::ANGLE) / 360000. * TAU,
+                    velocity: f(set::VELOCITY) / 60000. * TAU,
+                    stiffness: f(set::STIFFNESS) / 1000.,
+                    damping: f(set::DAMPING) / 1000.,
+                    feed: f(set::FEED) / 1000.,
                 },
             )
         }
@@ -150,27 +169,25 @@ fn parse_line(bytes: &[u8]) -> Option<Command> {
                 }
                 Command::Check(tick, cfg)
             } else {
-                let mut values = [0; 17];
-                for slot in &mut values {
-                    *slot = fields.next()?.parse().ok()?;
-                }
-                let mut cycle = [0; 3];
-                if matches!(values[0], 7 | 8) {
-                    cycle[0] = fields.next()?.parse().ok()?;
-                    if stamp(fields.next()?)? != crate::balance_coefficients::DESIGN {
+                let values: [i32; run::LEN] = read(&mut fields)?;
+                let mode = values[run::MODE];
+                let extra = if matches!(mode, 7 | 8) {
+                    let p: [i64; pendulum::LEN] = read(&mut fields)?;
+                    if p[pendulum::DESIGN] != i64::from(crate::balance_coefficients::DESIGN) {
                         return None;
                     }
-                } else if values[0] == OSCILLATE {
-                    for slot in &mut cycle {
-                        *slot = fields.next()?.parse().ok()?;
-                    }
-                }
-                let learning = if values[0] == LEARN {
-                    Some(Parameters::parse(values[5], &mut fields)?)
+                    Extra::Pendulum(p[pendulum::ZERO].try_into().ok()?)
+                } else if mode == OSCILLATE {
+                    Extra::Oscillate(read(&mut fields)?)
+                } else {
+                    Extra::None
+                };
+                let learning = if mode == LEARN {
+                    Some(Parameters::parse(values[run::MS], &mut fields)?)
                 } else {
                     None
                 };
-                Command::Run(tick, settings(values, cycle, learning).ok()?)
+                Command::Run(tick, settings(values, extra, learning).ok()?)
             }
         }
         _ => return None,
@@ -179,29 +196,37 @@ fn parse_line(bytes: &[u8]) -> Option<Command> {
 }
 
 fn settings(
-    v: [i32; 17],
-    cycle: [i32; 3],
+    v: [i32; run::LEN],
+    extra: Extra,
     learning: Option<Parameters>,
 ) -> Result<Settings, Fault> {
-    let [
-        mode,
-        goal,
-        peak,
-        speed,
-        q,
-        ms,
-        kp,
-        ki,
-        d,
-        qe,
-        de,
-        travel,
-        accel,
-        response,
-        observer,
-        gain,
-        sustained,
-    ] = v;
+    let (mode, goal, peak, speed, q, ms) = (
+        v[run::MODE],
+        v[run::GOAL],
+        v[run::MA],
+        v[run::MRPM],
+        v[run::MV],
+        v[run::MS],
+    );
+    let (kp, ki, d, qe, de, travel) = (
+        v[run::CP],
+        v[run::CI],
+        v[run::MD],
+        v[run::QE],
+        v[run::DE],
+        v[run::TRAVEL],
+    );
+    let (accel, response, observer, gain, sustained) = (
+        v[run::ACCEL],
+        v[run::RESPONSE],
+        v[run::OBSERVER],
+        v[run::B0],
+        v[run::SUSTAIN],
+    );
+    let zero = match extra {
+        Extra::Pendulum(zero) => zero,
+        _ => 0,
+    };
     // Hardware protections only. Everything else needs to be positive.
     let duration = u32::try_from(ms)
         .ok()
@@ -223,24 +248,33 @@ fn settings(
     let angle = |n: i32| n as f32 / 360000. * TAU;
     let goal = match mode {
         8 if goal == 0 && learning.is_some() => Goal::Balance {
-            zero: cycle[0],
+            zero,
             learning,
             rehearsal: false,
             travel: angle(travel),
         },
         7 if goal == 0 => Goal::Balance {
-            zero: cycle[0],
+            zero,
             rehearsal: false,
             learning: None,
             travel: angle(travel),
         },
-        6 => Goal::Oscillate(crate::oscillation::Cycle {
-            span: angle(goal),
-            travel: angle(travel),
-            sine: cycle[0] > 0,
-            periods: [cycle[0].unsigned_abs(), cycle[1] as u32],
-            start: cycle[2],
-        }),
+        6 => {
+            let Extra::Oscillate(c) = extra else {
+                return Err(Fault::Config);
+            };
+            let period = c[oscillate::PERIOD];
+            Goal::Oscillate(crate::oscillation::Cycle {
+                span: angle(goal),
+                travel: angle(travel),
+                sine: period > 0,
+                periods: [
+                    period.unsigned_abs(),
+                    u32::try_from(c[oscillate::SECOND_PERIOD]).map_err(|_| Fault::Config)?,
+                ],
+                start: c[oscillate::START],
+            })
+        }
         5 if (-HALF_TURN_MDEG..HALF_TURN_MDEG).contains(&goal) => Goal::Indexed(motion::Index {
             target: angle(goal),
             travel: angle(travel),

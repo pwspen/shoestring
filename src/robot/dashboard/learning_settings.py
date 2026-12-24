@@ -8,7 +8,7 @@ import threading
 import tomllib
 from pathlib import Path
 
-from robot import firmware_limits
+from robot import firmware_limits, protocol
 from robot.dashboard.motor_policy import integer, section
 from robot.xdrive import require
 
@@ -141,21 +141,13 @@ def profile(values, settings):
         "mv": volts,
         "md": volts,
     }
-    extra = [
-        integer(v[key], 1000)
-        for key in (
-            "start_hz",
-            "end_hz",
-            "amplitude_a",
-            "centering_a_rad",
-            "damping_a_rad_s",
-        )
-    ]
-    extra.extend([v["fade_ms"], v["sample_hz"], integer(v["upper_stop_deg"], 1000)])
+    wire = {
+        key: integer(v[key], protocol.scale(key)) for key in protocol.fields("learn")
+    }
     return {
         "values": v,
         "fixed": fixed,
-        "suffix": " ".join(map(str, extra)),
+        "suffix": protocol.encode("learn", wire),
         "version": hashlib.sha256(json.dumps(v, sort_keys=True).encode()).hexdigest(),
     }
 

@@ -68,11 +68,11 @@ class FirmwareLimitsTest(unittest.TestCase):
         line = b"RUST off=1 ticks=5 fault=0"
         self.assertRegex(firmware_limits.check_profile(line), "predates")
         self.assertRegex(
-            firmware_limits.check_profile(line + f" limits={crc + 1}".encode()),
+            firmware_limits.check_profile(line + f" config={crc + 1}".encode()),
             "different",
         )
         self.assertIsNone(
-            firmware_limits.check_profile(line + f" limits={crc}".encode())
+            firmware_limits.check_profile(line + f" config={crc}".encode())
         )
 
     def test_mismatched_board_cannot_test_or_start(self):

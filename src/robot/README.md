@@ -19,7 +19,8 @@ side of the loop, [dashboard/](dashboard/README.md), the web interface,
 
 The [XDrive updater](xdrive.md) runs locally on the Linux bench server. Keep firmware writes out of the web dashboard.
 `firmware_limits.py` reads the XDrive's limits from `firmware/rust/limits.toml`
-for the dashboard and updater, and `limits_audit.py` rejects restated numbers.
+and `protocol.py` its command fields from `firmware/rust/protocol.toml`, for
+the dashboard and updater. `limits_audit.py` rejects restated numbers.
 
 - Import with absolute `robot.` paths.
 - No tests here; they mirror this tree under `tests/`.

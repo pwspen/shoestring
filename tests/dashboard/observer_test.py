@@ -87,7 +87,14 @@ class ObserverTest(unittest.TestCase):
         )
         schema["observer_search"].update(eso_max_hz=28, walk_candidates=4)
         motor_experiment.validate(schema)
-        self.assertEqual(motor_experiment.parameters(schema)[1:4], [300, 700, 200])
+        wire = motor_experiment.parameters(schema)
+        self.assertEqual(
+            [
+                wire[k]
+                for k in ("walk_ma", "encoder_sigma_counts", "initial_speed_counts_ms")
+            ],
+            [300, 700, 200],
+        )
         with patch.object(motor_schema, "load", return_value=schema):
             self.assertEqual(lab.Tuning().hz[-1], 28)
             self.assertEqual(len(lab.Tuning().walks), 4)

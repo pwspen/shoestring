@@ -150,8 +150,9 @@ pub fn report(reply: &mut impl Write) {
         reply.write_str(name).unwrap();
         decimal(reply, value.load(Relaxed)).unwrap();
     }
-    // The dashboard refuses runs unless this matches its limits.toml.
-    reply.write_str(" limits=").unwrap();
+    // The dashboard refuses runs unless this matches its limits.toml and
+    // protocol.toml.
+    reply.write_str(" config=").unwrap();
     decimal(reply, xdrive_control::limits::CRC).unwrap();
     reply.write_char('\n').unwrap();
 }

@@ -10,7 +10,7 @@ from dataclasses import asdict
 
 import serial
 
-from robot import firmware_limits, xdrive
+from robot import firmware_limits, protocol, xdrive
 from robot.dashboard import learning_settings, motor_experiment, motor_schema
 from robot.dashboard.gravity import Sweep
 from robot.dashboard.motor_motion import STEP, TURN, SnapCycle
@@ -70,7 +70,7 @@ def wire_settings(values, *, indexed=False, oscillate=False, balance=False):
         values["mode"]
     ]
     require(abs(values["goal"]) <= limit, "Target exceeds the selected limit")
-    return " ".join(str(values[k]) for k in bounds)
+    return protocol.encode("run", values)
 
 
 def settings(values, schema=None):
@@ -108,7 +108,9 @@ def balance(schema, values, mark, sample):
         "balance_design": spec["design"],
         **spec["assembly"],
     }
-    packet = f"{packet} {mark['zero']} {spec['design']}"
+    packet += " " + protocol.encode(
+        "pendulum", {"zero": mark["zero"], "design": spec["design"]}
+    )
     if sample.learning:
         require(sample.tunable, "Update the XDrive for configurable sweeps.")
         config.update(spec["values"])
@@ -165,18 +167,21 @@ def oscillation(schema, values, marks, sample):
         "cycle": period,
         "alternate": marks["alternate"],
         "profile": profile,
-    }, f"{packet} {period if sine else -period} {second} {a}"
+    }, packet + " " + protocol.encode(
+        "oscillate",
+        {"period": period if sine else -period, "second_period": second, "start": a},
+    )
 
 
 def setpoint(values, limits, schema):
-    keys = motor_schema.LIVE
+    keys = protocol.fields("set")
     require(
         isinstance(values, dict) and values.keys() == set(keys),
         "Expected a complete stream update",
     )
     for name in keys:
         motor_schema.check(schema, name, values[name], limits, "impedance")
-    return " ".join(str(values[k]) for k in keys)
+    return protocol.encode("set", values)
 
 
 def connect(telemetry):

@@ -18,6 +18,7 @@ pub mod model;
 pub mod motion;
 pub mod oscillation;
 pub mod protection;
+pub mod protocol;
 pub mod rehearsal;
 pub mod telemetry;
 pub mod timing;

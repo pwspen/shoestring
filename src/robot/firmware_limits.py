@@ -11,6 +11,7 @@ import zlib
 from html import escape
 from pathlib import Path
 
+from robot import protocol
 from robot.xdrive import require
 
 PATH = Path(__file__).resolve().parents[2] / "firmware/rust/limits.toml"
@@ -26,13 +27,15 @@ TRACE_FIELD = 2048  # unit: signed 12-bit Learn links trace displacement
 @functools.cache
 def _read(stamp):
     raw = PATH.read_bytes()
-    return {"crc": zlib.crc32(raw), **tomllib.loads(raw.decode())}
+    # The board reports the CRC of both tables it was compiled from.
+    crc = zlib.crc32(raw + protocol.PATH.read_bytes())
+    return {"crc": crc, **tomllib.loads(raw.decode())}
 
 
 def load():
-    """Current limits. Re-read when the file changes."""
-    stat = PATH.stat()
-    return _read((stat.st_mtime_ns, stat.st_size))
+    """Current limits. Re-read when either table changes."""
+    stamps = [(p.stat().st_mtime_ns, p.stat().st_size) for p in (PATH, protocol.PATH)]
+    return _read(tuple(stamps))
 
 
 def ticks_per_ms():
@@ -93,17 +96,17 @@ def bus_volts(adc):
 
 
 def check_profile(line):
-    """Return None if the board was built from this limits.toml, else why not."""
+    """Return None if the board was built from these tables, else why not."""
     fields = dict(f.split(b"=", 1) for f in line.split()[1:] if b"=" in f)
-    if b"limits" not in fields:
+    if b"config" not in fields:
         return (
-            f"This XDrive firmware predates {NAME}. Rebuild and flash before "
-            "running the motor."
+            f"This XDrive firmware predates {NAME} and {protocol.NAME}. Rebuild "
+            "and flash before running the motor."
         )
-    if int(fields[b"limits"]) != load()["crc"]:
+    if int(fields[b"config"]) != load()["crc"]:
         return (
-            f"The XDrive was built from a different {NAME}. Rebuild and flash "
-            "so its limits match the dashboard."
+            f"The XDrive was built from a different {NAME} or {protocol.NAME}. "
+            "Rebuild and flash so it matches the dashboard."
         )
     return None
 
@@ -186,8 +189,8 @@ def html():
         for section, key, value, note in described()
     )
     return (
-        f"<p>Compiled into the firmware from {NAME}, CRC {load()['crc']}. "
-        "The board must report the same CRC before a run. "
+        f"<p>Compiled into the firmware from {NAME}. The board must report "
+        f"CRC {load()['crc']} of this file and {protocol.NAME} before a run. "
         "Limits fixed in code are listed in firmware/rust/limits.md.</p>"
         f"<dl>{rows}</dl>"
     )

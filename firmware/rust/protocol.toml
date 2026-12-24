@@ -1,0 +1,67 @@
+# USB command fields in wire order. build.rs compiles each field's position
+# into the firmware parser and the dashboard builds packets from the same
+# lists, so the order is defined only here. Every field is a decimal integer
+# on the wire: the setting's value in its TOML or dashboard units times its
+# [scale] entry, or times 1 when it has none. Field names are the setting
+# names used in the TOML files, the dashboard and its errors.
+
+[run]           # RUN RUST1 <tick> then these, for every mode
+fields = [
+    "mode", "goal", "ma", "mrpm", "mv", "ms", "cp", "ci", "md", "qe", "de",
+    "travel", "accel", "response", "observer", "b0", "sustain",
+]
+
+[oscillate]     # after [run] for mode 6. The sign of period selects a sine
+fields = ["period", "second_period", "start"]
+
+[pendulum]      # after [run] for modes 7 and 8
+fields = ["zero", "design"]
+
+[learn]         # after [pendulum] for mode 8, and after TEST RUST1 <tick> 8 <ms>
+fields = [
+    "start_hz", "end_hz", "amplitude_a", "centering_a_rad", "damping_a_rad_s",
+    "fade_ms", "sample_hz", "upper_stop_deg",
+]
+
+[lab]           # LAB RUST1 <tick> <[run] fields> then these
+fields = [
+    "selected", "alternate_hz", "walk_ma", "encoder_sigma_counts",
+    "initial_speed_counts_ms", "initial_disturbance_ma", "adapt_rate", "nis_cap",
+    "min_scale", "max_scale", "pulse_ms", "pattern_ms", "sweep_start_hz",
+    "sweep_end_hz", "random_step_ms", "seed", "settle_mdeg", "settle_mrpm",
+    "settle_ms",
+]
+
+[set]           # SET <tick> <run> then these, impedance targets
+fields = ["angle", "velocity", "stiffness", "damping", "feed"]
+
+[push]          # PUSH <tick> <run> then these, playground disturbance
+fields = ["id", "kind", "ma"]
+
+[scale]         # wire integer per unit of each setting
+mrpm = 1000
+mv = 1000
+md = 1000
+cp = 1000
+travel = 1000
+accel = 1000
+b0 = 100
+rpm = 1000
+move = 1000
+sweep = 1000
+up_speed = 1000
+angle = 1000
+velocity = 1000
+stiffness = 1000
+damping = 1000
+start_hz = 1000
+end_hz = 1000
+amplitude_a = 1000
+centering_a_rad = 1000
+damping_a_rad_s = 1000
+upper_stop_deg = 1000
+walk_ma = 1000
+encoder_sigma_counts = 1000
+initial_speed_counts_ms = 1000
+adapt_rate = 1000000
+min_scale = 1000

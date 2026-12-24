@@ -4,65 +4,155 @@ fn main() {
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("none") {
         println!("cargo:rustc-link-arg-bin=bench=-Tlink.x");
     }
-    println!("cargo:rerun-if-changed=limits.toml");
-    let raw = fs::read("limits.toml").expect("read limits.toml");
-    let out = Path::new(&env::var("OUT_DIR").unwrap()).join("limits.rs");
-    fs::write(out, generate(&raw)).unwrap();
+    let out = Path::new(&env::var("OUT_DIR").unwrap()).to_path_buf();
+    let mut tables = Vec::new();
+    for name in ["limits.toml", "protocol.toml"] {
+        println!("cargo:rerun-if-changed={name}");
+        tables.extend(fs::read(name).unwrap_or_else(|e| panic!("read {name}: {e}")));
+    }
+    let limits = fs::read("limits.toml").unwrap();
+    let protocol = fs::read("protocol.toml").unwrap();
+    // The board reports this so the dashboard can refuse a stale build.
+    let mut code = format!("pub const CRC: u32 = {};\n", crc32(&tables));
+    code.push_str(&numbers("limits.toml", &limits));
+    fs::write(out.join("limits.rs"), code).unwrap();
+    fs::write(out.join("protocol.rs"), positions(&protocol)).unwrap();
 }
 
-/// Compile limits.toml into one module per section. Accept only what the
-/// dashboard's TOML reader would read identically: integers, decimals and
-/// single-line arrays of either. Anything else stops the build.
-fn generate(raw: &[u8]) -> String {
-    let text = std::str::from_utf8(raw).expect("limits.toml must be UTF-8");
-    let mut out = format!("pub const CRC: u32 = {};\n", crc32(raw));
-    let mut section: Option<String> = None;
-    let mut sections = BTreeSet::new();
-    let mut keys = BTreeSet::new();
-    for (n, line) in text.lines().enumerate() {
-        let fail = |why: &str| -> ! { panic!("limits.toml line {}: {why}: {line}", n + 1) };
-        let code = line.split('#').next().unwrap().trim();
+enum Value {
+    Number(&'static str, String),
+    Numbers(&'static str, Vec<String>),
+    Names(Vec<String>),
+}
+
+/// Read the TOML subset both files use: [sections] of key = number, a list
+/// of numbers of one kind or a list of quoted names. Lists may span lines.
+/// Anything else stops the build, so the dashboard's TOML reader and this
+/// one can never disagree.
+fn parse(file: &str, raw: &[u8]) -> Vec<(String, Vec<(String, Value)>)> {
+    let text = std::str::from_utf8(raw).unwrap_or_else(|_| panic!("{file} must be UTF-8"));
+    let mut sections: Vec<(String, Vec<(String, Value)>)> = Vec::new();
+    let mut seen = BTreeSet::new();
+    let mut lines = text.lines().enumerate();
+    while let Some((n, line)) = lines.next() {
+        let fail = |why: &str| -> ! { panic!("{file} line {}: {why}: {line}", n + 1) };
+        let code = strip(line);
         if code.is_empty() {
             continue;
         }
         if let Some(name) = code.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
-            if !identifier(name) || !sections.insert(name.to_string()) {
+            if !identifier(name) || !seen.insert(name.to_string()) {
                 fail("expected a new [section]");
             }
-            if section.is_some() {
-                out.push_str("}\n");
-            }
-            writeln!(out, "pub mod {name} {{").unwrap();
-            section = Some(name.to_string());
-            keys.clear();
+            sections.push((name.to_string(), Vec::new()));
             continue;
         }
         let Some((key, value)) = code.split_once('=') else {
             fail("expected key = value")
         };
-        let (key, value) = (key.trim(), value.trim());
-        if section.is_none() || !identifier(key) || !keys.insert(key.to_string()) {
-            fail("expected a new key inside a section");
+        let (key, mut value) = (key.trim().to_string(), value.trim().to_string());
+        let Some((_, entries)) = sections.last_mut() else {
+            fail("expected a [section] first")
+        };
+        if !identifier(&key) || entries.iter().any(|(k, _)| *k == key) {
+            fail("expected a new key");
         }
-        let name = key.to_uppercase();
-        let literal = if let Some(items) = value.strip_prefix('[').and_then(|s| s.strip_suffix(']'))
-        {
-            let items: Vec<_> = items.split(',').map(str::trim).collect();
-            let kind = number(items[0]).unwrap_or_else(|| fail("expected numbers"));
+        if value.starts_with('[') {
+            while !value.ends_with(']') {
+                let Some((_, more)) = lines.next() else {
+                    fail("unterminated list")
+                };
+                value.push(' ');
+                value.push_str(strip(more));
+            }
+            let items: Vec<String> = value[1..value.len() - 1]
+                .split(',')
+                .map(|x| x.trim().to_string())
+                .filter(|x| !x.is_empty())
+                .collect();
+            if items.is_empty() {
+                fail("expected a non-empty list");
+            }
+            let names: Option<Vec<String>> = items
+                .iter()
+                .map(|x| {
+                    x.strip_prefix('"')
+                        .and_then(|x| x.strip_suffix('"'))
+                        .filter(|x| identifier(x))
+                        .map(str::to_string)
+                })
+                .collect();
+            if let Some(names) = names {
+                if names.iter().collect::<BTreeSet<_>>().len() != names.len() {
+                    fail("repeated name");
+                }
+                entries.push((key, Value::Names(names)));
+                continue;
+            }
+            let kind = number(&items[0]).unwrap_or_else(|| fail("expected numbers or names"));
             if items.iter().any(|x| number(x) != Some(kind)) {
                 fail("expected numbers of one kind");
             }
-            format!("[{kind}; {}] = [{}]", items.len(), items.join(", "))
+            entries.push((key, Value::Numbers(kind, items)));
         } else {
-            let kind = number(value).unwrap_or_else(|| fail("expected a number"));
-            format!("{kind} = {value}")
-        };
-        writeln!(out, "    pub const {name}: {literal};").unwrap();
+            let kind = number(&value).unwrap_or_else(|| fail("expected a number"));
+            entries.push((key, Value::Number(kind, value)));
+        }
     }
-    if section.is_some() {
+    sections
+}
+
+/// One module per section with a constant per key.
+fn numbers(file: &str, raw: &[u8]) -> String {
+    let mut out = String::new();
+    for (section, entries) in parse(file, raw) {
+        writeln!(out, "pub mod {section} {{").unwrap();
+        for (key, value) in entries {
+            let name = key.to_uppercase();
+            match value {
+                Value::Number(kind, v) => writeln!(out, "    pub const {name}: {kind} = {v};"),
+                Value::Numbers(kind, v) => writeln!(
+                    out,
+                    "    pub const {name}: [{kind}; {}] = [{}];",
+                    v.len(),
+                    v.join(", ")
+                ),
+                Value::Names(_) => panic!("{file} [{section}] {key}: expected numbers"),
+            }
+            .unwrap();
+        }
         out.push_str("}\n");
     }
     out
+}
+
+/// One module per command section: the position of each named field and
+/// the field count. [scale] is the dashboard's and is not compiled.
+fn positions(raw: &[u8]) -> String {
+    let mut out = String::new();
+    for (section, entries) in parse("protocol.toml", raw) {
+        if section == "scale" {
+            continue;
+        }
+        let [(key, Value::Names(names))] = entries.as_slice() else {
+            panic!("protocol.toml [{section}]: expected only fields = [names]");
+        };
+        assert!(
+            key == "fields",
+            "protocol.toml [{section}]: expected fields"
+        );
+        writeln!(out, "pub mod {section} {{").unwrap();
+        writeln!(out, "    pub const LEN: usize = {};", names.len()).unwrap();
+        for (i, name) in names.iter().enumerate() {
+            writeln!(out, "    pub const {}: usize = {i};", name.to_uppercase()).unwrap();
+        }
+        out.push_str("}\n");
+    }
+    out
+}
+
+fn strip(line: &str) -> &str {
+    line.split('#').next().unwrap().trim()
 }
 
 fn identifier(s: &str) -> bool {

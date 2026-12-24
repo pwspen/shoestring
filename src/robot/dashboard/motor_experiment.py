@@ -1,6 +1,6 @@
 """Host side of the explicitly armed, zero-reference disturbance experiment."""
 
-from robot import firmware_limits
+from robot import firmware_limits, protocol
 from robot.dashboard.motor_policy import integer, section
 from robot.xdrive import require
 
@@ -9,30 +9,13 @@ KINDS = 5  # unit: pulse, step, sweep, random and doublet disturbances
 
 
 def parameters(schema):
-    o = schema["observers"]
-    p = schema["playground"]
-    # Integer units follow Setup::parse. Scaled values must round-trip.
-
-    return [
-        o["alternate_hz"],
-        integer(o["walk_ma"], 1000),
-        integer(o["encoder_sigma_counts"], 1000),
-        integer(o["initial_speed_counts_ms"], 1000),
-        o["initial_disturbance_ma"],
-        integer(o["adapt_rate"], 1000000),
-        o["nis_cap"],
-        integer(o["min_scale"], 1000),
-        o["max_scale"],
-        p["pulse_ms"],
-        p["pattern_ms"],
-        p["sweep_start_hz"],
-        p["sweep_end_hz"],
-        p["random_step_ms"],
-        p["seed"],
-        p["settle_mdeg"],
-        p["settle_mrpm"],
-        p["settle_ms"],
-    ]
+    """Observer and stimulus settings as wire integers, keyed by protocol name."""
+    settings = schema["observers"] | schema["playground"]
+    return {
+        name: integer(settings[name], protocol.scale(name))
+        for name in protocol.fields("lab")
+        if name != "selected"
+    }
 
 
 def validate(schema):
@@ -108,13 +91,13 @@ def start(schema, values, selection):
         and 0 < values["ms"] <= p["duration_ms"],
         "Review the zero target and the motor.toml playground limits.",
     )
-    return " ".join(map(str, [selection, *parameters(schema)]))
+    return protocol.encode("lab", {"selected": selection, **parameters(schema)})
 
 
 def push(schema, limits, payload):
     require(
         isinstance(payload, dict)
-        and payload.keys() == {"id", "kind", "ma"}
+        and payload.keys() == set(protocol.fields("push"))
         and all(type(v) is int for v in payload.values()),
         "Expected a complete playground input",
     )
@@ -127,4 +110,4 @@ def push(schema, limits, payload):
         and abs(ma) <= min(schema["playground"]["max_ma"], limits["sustain"]),
         "Invalid disturbance",
     )
-    return f"{num} {kind} {ma}"
+    return protocol.encode("push", payload)

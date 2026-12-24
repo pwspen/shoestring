@@ -8,7 +8,7 @@ import zlib
 from html import escape
 from pathlib import Path
 
-from robot import firmware_limits
+from robot import firmware_limits, protocol
 from robot.dashboard import learning_settings, motor_experiment, motor_policy
 from robot.dashboard.motor_motion import STEP, TURN
 from robot.dashboard.motor_policy import integer
@@ -32,26 +32,6 @@ def source(raw=None):
 
 # Ordinary 17-field RUN commands. Gravity and oscillation use separate validation.
 MODES = ("torque", "velocity", "position", "impedance", "probe")
-# RUN RUST1 field order, see command.rs.
-WIRE = [
-    "mode",
-    "goal",
-    "ma",
-    "mrpm",
-    "mv",
-    "ms",
-    "cp",
-    "ci",
-    "md",
-    "qe",
-    "de",
-    "travel",
-    "accel",
-    "response",
-    "observer",
-    "b0",
-    "sustain",
-]
 BIG = 2**31 - 1
 # Hardware ceilings from limits.toml. Every other field only needs to be
 # positive, or non-negative where zero means off.
@@ -66,7 +46,7 @@ ZERO_OK = {"ms", "ci", "b0", "alternate", "stiffness", "damping"}
 
 def bounds():
     """Integer wire ranges. The MCU enforces the same hardware ceilings."""
-    out = {key: field_range(key)[0] for key in WIRE}
+    out = {key: field_range(key)[0] for key in protocol.fields("run")}
     return out | {"mode": (0, len(MODES) - 1), "goal": (-BIG, BIG)}
 
 
@@ -78,29 +58,9 @@ def field_range(key):
     return (0 if key in ZERO_OK else 1, BIG), None
 
 
-LIVE = ("angle", "velocity", "stiffness", "damping", "feed")
-# These conversions belong to the Rust protocol. TOML values use panel units.
-UNSCALED = {
-    "ma",
-    "sustain",
-    "qe",
-    "de",
-    "ci",
-    "observer",
-    "response",
-    "ms",
-    "cycle",
-    "alternate",
-    "period",
-    "torque",
-    "feed",
-}
-
-
 def usb_scale(key):
-    if key in UNSCALED:
-        return 1
-    return 100 if key == "b0" else 1000
+    """Wire integers per display unit, from protocol.toml."""
+    return protocol.scale(key.replace("-", "_"))
 
 
 def compile_schema(source):
@@ -200,8 +160,8 @@ def compile_schema(source):
     # its own drive settings from motor.toml.
     base = defaults["shared"] | defaults["modes"]["position"]
     base.update(b0=0, accel=defaults["modes"]["velocity"]["accel"])
-    source["packet"] = {key: base.get(key, 0) for key in WIRE}
-    source["stream"] = LIVE
+    source["packet"] = {key: base.get(key, 0) for key in protocol.fields("run")}
+    source["stream"] = protocol.fields("set")
     source["rated_ma"] = lim["protection"]["max_current_ma"]
     source["firmware"] = lim
     tolerance = integer(source["motion"]["snaps"]["position_tolerance_deg"], 1000)

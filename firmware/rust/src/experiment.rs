@@ -1,6 +1,7 @@
 //! Opt-in 1 kHz bench comparison. All estimates use rotor counts and ms.
 //! Only an accepted, limited current increment is masked from the observers.
 use crate::limits::{session, ticks_per_ms};
+use crate::protocol::lab;
 use crate::{Fault, RAD_PER_COUNT, motion::Config};
 use core::f32::consts::TAU;
 
@@ -86,28 +87,33 @@ fn eso(hz: u32) -> [f32; 3] {
 
 impl Setup {
     // Called only in foreground during LAB parsing, never from an interrupt.
-    pub fn parse(c: Config, fields: [u32; 19]) -> Option<Self> {
-        let [
-            selected,
-            hz,
-            walk,
-            sigma,
-            speed,
-            dist,
-            rate,
-            clip,
-            min,
-            max,
-            pulse,
-            period,
-            start,
-            end,
-            interval,
-            seed,
-            angle,
-            rpm,
-            ms,
-        ] = fields;
+    pub fn parse(c: Config, fields: [u32; lab::LEN]) -> Option<Self> {
+        let f = |i: usize| fields[i];
+        let (selected, hz, walk, sigma, speed, dist, rate) = (
+            f(lab::SELECTED),
+            f(lab::ALTERNATE_HZ),
+            f(lab::WALK_MA),
+            f(lab::ENCODER_SIGMA_COUNTS),
+            f(lab::INITIAL_SPEED_COUNTS_MS),
+            f(lab::INITIAL_DISTURBANCE_MA),
+            f(lab::ADAPT_RATE),
+        );
+        let (clip, min, max, pulse, period, start, end) = (
+            f(lab::NIS_CAP),
+            f(lab::MIN_SCALE),
+            f(lab::MAX_SCALE),
+            f(lab::PULSE_MS),
+            f(lab::PATTERN_MS),
+            f(lab::SWEEP_START_HZ),
+            f(lab::SWEEP_END_HZ),
+        );
+        let (interval, seed, angle, rpm, ms) = (
+            f(lab::RANDOM_STEP_MS),
+            f(lab::SEED),
+            f(lab::SETTLE_MDEG),
+            f(lab::SETTLE_MRPM),
+            f(lab::SETTLE_MS),
+        );
         // Only what keeps the estimators and the stimulus well defined.
         // The doublet's second pulse starts half a period in.
         if selected >= ESTIMATORS

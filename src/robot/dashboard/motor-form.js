@@ -42,7 +42,7 @@ function row(name, def) {
 		host.append(rail);
 	}
 	const input = make("input", { type: "number", id: name, step: def.step });
-	input.min = def.min;
+	if (def.min != null) input.min = def.min;
 	if (def.max != null) input.max = def.max;
 	if (def.blank) {
 		input.placeholder = def.blank;

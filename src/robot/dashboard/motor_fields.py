@@ -246,12 +246,14 @@ def lowest(name):
 
 
 def describe(name):
-    """The field as the page uses it, with its derived range and scale."""
+    """The field as the page uses it, with its derived range and scale. A
+    signed target has no fixed range: its limit field's value bounds it."""
+    field = FIELDS[name]
     high, path = ceiling(name)
-    return asdict(FIELDS[name]) | {
+    return asdict(field) | {
         "name": name,
         "scale": scale(name),
-        "min": lowest(name),
+        "min": None if field.limit else lowest(name),
         "max": high,
         "ceiling": path,
     }

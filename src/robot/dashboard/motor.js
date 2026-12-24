@@ -239,7 +239,7 @@ function update() {
 	el("spring").disabled =
 		loading || !profiles.spec.live || (!!token && !idle && !held);
 	for (const input of el("spring").querySelectorAll("input[type=number]"))
-		input.disabled = held;
+		input.disabled = held || !profiles.spec.active.includes(input.id);
 	el("test").disabled = !(idle && last.ready) || (learning() && editor.dirty);
 	const check = profiles.spec.check;
 	el("test").textContent =
@@ -611,7 +611,7 @@ function setMode(name) {
 		const def = spec(key);
 		const field = el(key);
 		field.closest(".control").hidden = field.disabled = !active.includes(key);
-		field.min = def.min;
+		field.min = def.min ?? "";
 		field.max = def.max ?? "";
 		field.step = def.step;
 		if (active.includes(key))
@@ -992,16 +992,25 @@ el("test").onclick = () => {
 function run(source) {
 	if (heldBy !== null || hold.disabled || document.hidden || motionIssue())
 		return;
+	// Only the fields this mode shows. A hidden field must never block a run.
 	for (const input of document.querySelectorAll(
 		"#config input, #spring input",
 	)) {
+		if (input.disabled || input.closest("[hidden]")) continue;
 		if (!input.checkValidity()) {
+			message(`Check ${input.id}: ${input.validationMessage}`, true);
 			input.reportValidity();
 			return;
 		}
 	}
 	plot.resume();
-	if (!readForm()) return;
+	if (!readForm()) {
+		message(
+			sweepIssue() || "Settings could not be read. Check the fields.",
+			true,
+		);
+		return;
+	}
 	heldBy = source;
 	const settings = lab.settings(profiles.command());
 	lab.reset();

@@ -138,6 +138,17 @@ class MotorSchemaTest(unittest.TestCase):
                 invalid["modes"][name].update(bad)
                 motor_schema.validate_preferences(invalid, schema)
 
+    def test_signed_targets_have_no_form_minimum(self):
+        # A browser blocks Hold on any input below its min, hidden or not,
+        # and every signed target defaults to zero.
+        fields = motor_schema.load()["fields"]
+        for name, field in fields.items():
+            with self.subTest(name):
+                if field["limit"]:
+                    self.assertIsNone(field["min"])
+                else:
+                    self.assertIsNotNone(field["min"])
+
     def test_edit_values_in_display_units(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "motor.toml"

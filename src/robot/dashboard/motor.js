@@ -7,6 +7,7 @@ import {
 } from "./motor-chart.js";
 import { experiment } from "./motor-experiment.js";
 import { fieldLabel, formFields, renderForm } from "./motor-form.js";
+import { formulaEditor } from "./motor-formula.js";
 import { learningEditor } from "./motor-learning.js";
 import { workspace } from "./motor-pendulum.js";
 import { cyclePreview, Profiles, sharedSettings } from "./motor-settings.js";
@@ -208,6 +209,13 @@ const editor = learningEditor(
 		update();
 	},
 );
+const formula = formulaEditor(schema, (edited = true) => {
+	if (edited && learning()) {
+		delete marks.zero;
+		rehearsedVersion = null;
+	}
+	update();
+});
 const calibration = workspace(
 	schema,
 	(reset = true) => {
@@ -221,6 +229,7 @@ const calibration = workspace(
 );
 function learnIssue() {
 	if (!learning()) return "";
+	if (formula.issue(last)) return formula.issue(last);
 	if (editor.dirty) return "Save valid sweep settings before rehearsal.";
 	if (last?.learning && !last.tunable)
 		return "Update the XDrive for configurable sweeps.";
@@ -272,8 +281,9 @@ function balancePanel(idle) {
 	el("balance-guide").hidden = learning();
 	el("learning-guide").hidden = !learning();
 	if (learning())
-		el("learning-guide").textContent =
-			`After gate-off rehearsal, let both links hang still. Set zero and clear both arcs. Hold to sweep from ${profiles.spec.values.start_frequency} to ${profiles.spec.values.end_frequency} Hz. Calibration updates here after download. No automatic gain changes.`;
+		el("learning-guide").textContent = formula.active
+			? "Rehearse the formula, let the links settle and set hanging zero. Clear both arcs before holding Run."
+			: `After gate-off rehearsal, let both links hang still. Set zero and clear both arcs. Hold to sweep from ${profiles.spec.values.start_frequency} to ${profiles.spec.values.end_frequency} Hz. Calibration updates here after download. No automatic gain changes.`;
 	el("balance-limits").textContent =
 		`Drive · peak ${v.peak} mA / sustained ${v.sustained} mA · ${v.q_voltage / 1000} V per axis · speed ${v.speed / 1000} rpm · travel ±${v.travel / 1000}° · duration ${v.duration / 1000} s`;
 	el("mark-zero").disabled = !(
@@ -300,6 +310,11 @@ function update() {
 	const state = last?.state;
 	const held = heldBy !== null;
 	lab.update(held, state, profiles.command());
+	formula.update(
+		profiles,
+		!!leg.value || lab.selected() !== undefined,
+		editor.dirty,
+	);
 	const idle = state === "idle" && !pending && !held;
 	showCalibration();
 	teaching(idle);
@@ -336,7 +351,10 @@ function update() {
 	for (const input of el("spring").querySelectorAll("input[type=number]"))
 		input.disabled = held || !profiles.spec.active.includes(input.id);
 	const ready = idle && last.ready && last.gate_off;
-	el("test").disabled = !ready || (learning() && editor.dirty);
+	el("test").disabled =
+		!ready ||
+		(learning() && editor.dirty) ||
+		(formula.active && !formula.identity);
 	const check = profiles.spec.check;
 	el("test").textContent =
 		check === "Check" && last?.checked ? "Recheck" : check;
@@ -643,13 +661,15 @@ function teaching(idle) {
 			: "Marks locked during motion";
 	el("cycle-preview").textContent = preview || "";
 }
-function stepUses(key) {
+function used(key) {
 	return (
-		!leg.value || !["target_speed", "period", "second_period"].includes(key)
+		(!leg.value ||
+			!["target_speed", "period", "second_period"].includes(key)) &&
+		(!formula.active || (key !== profiles.spec.target && key !== "duration"))
 	);
 }
 function motionIssue() {
-	const interlock = balanceIssue() || calibrationIssue();
+	const interlock = formula.issue(last) || balanceIssue() || calibrationIssue();
 	if (interlock) return interlock;
 	const issue =
 		sweepIssue() ||
@@ -657,7 +677,7 @@ function motionIssue() {
 		(profiles.data.mode === "oscillate" && cyclePlan().issue);
 	if (issue) return issue;
 	const invalid = profiles.spec.active.find(
-		(key) => stepUses(key) && !input(key).validity.valid,
+		(key) => used(key) && !input(key).validity.valid,
 	);
 	if (invalid)
 		return `Check ${invalid} (${spec(invalid).label}) for ${profiles.spec.label}.`;
@@ -737,7 +757,7 @@ function setMode(name, calibrating = false) {
 	for (const [id, defaultLabel, stage, label] of [
 		["limits", "Limits", "evidence", "Evidence"],
 		["ladrc", "LADRC", "balance", "Zero"],
-		["motion", "Motion ↓", "learn-editor", "Sweep ↓"],
+		["motion", "Motion ↓", "formula", "Excitation ↓"],
 	]) {
 		const link = el(`nav-${id}`);
 		link.hidden = id === "motion" && name === "balance";
@@ -823,7 +843,7 @@ function readForm() {
 		!el("idle_current").validity.valid ||
 		sweepIssue() ||
 		!profiles.keys
-			.filter(stepUses)
+			.filter(used)
 			.every(
 				(key) =>
 					input(key).validity.valid ||
@@ -832,7 +852,7 @@ function readForm() {
 			)
 	)
 		return null;
-	for (const key of profiles.keys.filter(stepUses))
+	for (const key of profiles.keys.filter(used))
 		profiles.set(key, input(key).value);
 	profiles.data.shared.idle_current =
 		el("idle_current").value === "" ? null : el("idle_current").valueAsNumber;
@@ -855,7 +875,8 @@ const preferences = sharedSettings(
 );
 for (const container of ["config", "spring"]) {
 	el(container).addEventListener("input", (event) => {
-		if (event.target.id === "lab-select") return;
+		if (event.target.id === "lab-select" || event.target.closest("#formula"))
+			return;
 		if (profiles.spec.live?.includes(event.target.id)) {
 			liveLimits();
 			return;
@@ -884,10 +905,15 @@ function post(action, more = {}) {
 		signal:
 			action === "connect"
 				? connection.signal
-				: AbortSignal.timeout(supervision.request_ms),
+				: AbortSignal.timeout(
+						action === "upload"
+							? display.settings_request_ms
+							: supervision.request_ms,
+					),
 	});
 }
 function closeLink(note) {
+	formula.mark(null);
 	rehearsedVersion = null;
 	marks = {};
 	rodModel(null);
@@ -1147,9 +1173,42 @@ function begin(action, more) {
 	update();
 	if (balancing()) more.rig_version = schema.rig.version;
 	if (learning()) more.learn_version = profiles.spec.version;
+	if (formula.active) more.identity = formula.identity;
 	send(action, more);
 }
-el("test").onclick = () => {
+el("test").onclick = async () => {
+	if (el("test").disabled) return;
+	if (formula.active) {
+		const owner = connection,
+			id = seq + 1,
+			identity = formula.identity;
+		pending = "upload";
+		formula.mark(null);
+		update();
+		message("Loading formula with gates off…");
+		try {
+			const response = await post("upload", {
+				formula: formula.request,
+				identity,
+			});
+			const data = await response.json();
+			if (connection !== owner || seq !== id) return;
+			if (
+				!response.ok ||
+				data.loaded !== identity ||
+				identity !== formula.identity
+			)
+				throw Error(data.error || "Formula changed. Check again.");
+			formula.mark(identity);
+		} catch (error) {
+			if (connection === owner && seq === id) {
+				pending = "";
+				holdWarning = error.message;
+				update();
+			}
+			return;
+		}
+	}
 	upright = null;
 	rehearsedVersion = learning() ? profiles.spec.version : null;
 	begin("test", { balance: balancing(), learn: learning() });
@@ -1177,7 +1236,7 @@ function run(source) {
 		return;
 	}
 	heldBy = source;
-	const settings = lab.settings(profiles.command());
+	const settings = formula.apply(lab.settings(profiles.command()));
 	if (leg.value) {
 		const { rpm, duration } = calibrationPlan();
 		settings.duration = duration;

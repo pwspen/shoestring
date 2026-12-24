@@ -47,6 +47,7 @@ type Window = (
     Option<Target>,
     Option<Input>,
     Option<u32>,
+    Option<i32>,
 );
 static WINDOW: Slot<Window> = Slot::new();
 static TRACE: [AtomicU32; PROBE_LEN as usize] = [const { AtomicU32::new(0) }; PROBE_LEN as usize];
@@ -109,8 +110,19 @@ pub fn off() -> bool {
     OFF.load(Acquire) && COMMAND.empty() && hardware::disabled()
 }
 
-pub fn command(bytes: &[u8]) {
-    let cmd = if bytes.starts_with(b"LAB ") && off() {
+pub fn command(bytes: &[u8], upload: &mut xdrive_control::trajectory::Upload) {
+    let idle = off() && !BUSY.load(Acquire) && FAULT.load(Relaxed) == 0;
+    if let Some(chunk) = bytes.strip_prefix(b"DATA ")
+        && idle
+    {
+        upload.append(chunk);
+        return;
+    }
+    let cmd = if let Some(line) = bytes.strip_prefix(b"PATH ")
+        && idle
+    {
+        upload.command(line).unwrap_or(Command::Invalid)
+    } else if bytes.starts_with(b"LAB ") && off() {
         let _ = SETUP.take();
         if let Some((cmd, setup)) = xdrive_control::command::lab(bytes)
             && SETUP.send(setup)
@@ -231,7 +243,7 @@ fn TIM2() {
     static mut LAB: Option<Experiment> = None;
     static mut CONTROL: Option<Motion> = None;
     let start = DWT::cycle_count();
-    let Some((input, cfg, target, push, run)) = WINDOW.take() else {
+    let Some((input, cfg, target, push, run, reference)) = WINDOW.take() else {
         return;
     };
     let result = (|| {
@@ -247,6 +259,9 @@ fn TIM2() {
             };
         }
         let control = CONTROL.as_mut().ok_or(Fault::Config)?;
+        if let Some(v) = reference {
+            control.reference(v)?;
+        }
         if let Some(t) = target {
             control.set_target(t)?;
         }
@@ -396,6 +411,7 @@ fn cycle(
                     update.target,
                     update.push,
                     update.lab.then_some(bench.report.run),
+                    bench.report.reference,
                 ))
             {
                 return Err(Fault::Stale);

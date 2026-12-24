@@ -11,7 +11,12 @@ from dataclasses import asdict
 import serial
 
 from robot import firmware_limits, protocol, xdrive
-from robot.dashboard import learning_settings, motor_experiment, motor_schema
+from robot.dashboard import (
+    learning_settings,
+    motor_experiment,
+    motor_formula,
+    motor_schema,
+)
 from robot.dashboard.gravity import Calibration, Sweep
 from robot.dashboard.motor_fields import ORDINARY
 from robot.dashboard.motor_motion import STEP, TURN, SnapCycle
@@ -254,6 +259,7 @@ class Motor:
         # Never persist the browser lease token. Reconnecting starts a new frame.
         self.frame = secrets.token_hex()
         self.learn_checked = None
+        self.profile = self.profile_check = None
         self.supervision = self.schema["supervision"]
         self.telemetry = self.schema["telemetry"]
         self.samples = deque(maxlen=self.telemetry["buffer_samples"])
@@ -536,6 +542,8 @@ class Motor:
             if action == "disconnect":
                 self._close("Disconnected")
                 return {}
+            if action == "upload":
+                return self._upload(data)
             try:
                 if action != "poll":
                     command = self._command(action, data)
@@ -587,6 +595,46 @@ class Motor:
                 )
                 require(self.port is not None, self.error)
             return {"samples": [asdict(s) for s in self.samples]}
+
+    def _upload(self, data):
+        """Transfer with gates off. Yield to telemetry and Stop between bursts."""
+
+        def ready():
+            require(
+                self.port and self.token == data["token"] and self.seq == data["seq"],
+                "Upload cancelled.",
+            )
+            require(not self.limits_issue, self.limits_issue or "")
+            require(
+                not self.capture
+                and self.run is None
+                and self.samples
+                and self.samples[-1].state == "idle"
+                and self.samples[-1].ready
+                and self.samples[-1].gate_off
+                and time.monotonic() - self.received
+                < self.supervision["silence_ms"] / 1000,
+                "Wait for fresh idle telemetry with gates off.",
+            )
+
+        ready()
+        self.profile = self.profile_check = None
+        profile, _, _ = motor_formula.compile_profile(self.schema, data.get("formula"))
+        require(
+            data.get("identity") == profile.identity,
+            "Preview changed. Review the formula again.",
+        )
+        try:
+            for i, chunk in enumerate(profile.chunks()):
+                if i and i % 8 == 0:
+                    self.lock.wait(timeout=0.001)
+                ready()
+                self._write(chunk)
+        except OSError as exc:
+            self._close(str(exc))
+            raise
+        self.profile = profile
+        return {"loaded": profile.identity}
 
     def _command(self, action, data):
         if action == "keep" and (
@@ -684,13 +732,34 @@ class Motor:
             "Wait for the controller to be ready with gates off",
         )
         self.notice = ""
+        identity = data.get("identity")
+        prefix = ""
+        if identity is not None:
+            require(
+                self.profile and self.profile.identity == identity,
+                "Load this formula with gates off first.",
+            )
+            require(
+                not any(
+                    data.get(k) is not None
+                    for k in ("gravity", "experiment", "oscillation", "calibration")
+                ),
+                "Formula requires an ordinary drive or Learn links.",
+            )
+            prefix = f"PATH {self.profile.header} "
         if action == "test":
+            self.profile_check = s.tick if prefix else None
             self.sweep = None
             if data.get("learn") is True:
                 self.learn_checked = spec["version"]
-                return f"TEST RUST1 {s.tick} 8 {spec['fixed']['duration']} {spec['suffix']}"
-            return f"TEST RUST1 {s.tick}" + (
-                " 7" if data.get("balance") is True else ""
+                return (
+                    prefix
+                    + f"TEST RUST1 {s.tick} 8 {spec['fixed']['duration']} {spec['suffix']}"
+                )
+            return (
+                prefix
+                + f"TEST RUST1 {s.tick}"
+                + (" 7" if data.get("balance") is True else "")
             )
         require(
             action == "start" and s.checked,
@@ -800,10 +869,19 @@ class Motor:
                 config = wire_settings(self.config)
             else:
                 config = settings(self.config, self.schema)
+        if prefix:
+            require(
+                s.formula_checked and self.profile_check == s.run,
+                "Check this formula before running.",
+            )
+            self.profile.check(self.config)
+            self.config = self.config | {"formula": self.profile.metadata}
+        else:
+            require(not s.formula_checked, "Run Check for a constant target.")
         self.config = self.config.copy()
         self.live = {"angle": self.snaps.target} if self.snaps else None
         self.run = self.echo = s.tick
         if self.experiment is not None:
             extra = motor_experiment.start(self.schema, self.config, self.experiment)
             return f"LAB RUST1 {s.tick} {config} {extra}"
-        return f"RUN RUST1 {s.tick} {config}"
+        return prefix + f"RUN RUST1 {s.tick} {config}"

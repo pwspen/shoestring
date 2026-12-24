@@ -22,6 +22,7 @@ from robot.dashboard import (
 )
 from robot.dashboard.motor_fields import (
     FIELDS,
+    FORMULA_UNITS,
     GROUPS,
     LAYOUT,
     MODES,
@@ -108,6 +109,7 @@ def compile_schema(source):
         active = [key for group in mode.groups for key in GROUPS[group]]
         modes[name] = {
             "label": mode.label,
+            "formula_units": FORMULA_UNITS.get(name),
             "wire": mode.wire,
             "groups": list(mode.groups),
             "fields": list(mode.fields),

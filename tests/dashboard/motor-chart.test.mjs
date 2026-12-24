@@ -191,3 +191,15 @@ test("Rust telemetry uses measured ramp, disturbance gain and voltage margin", (
 	assert.ok(Math.abs(point.accelError - 15) < 1e-6);
 	assert.equal(constraints(18), "q voltage limit · Speed limit");
 });
+
+test("formula overlays keep raw output units and the separate q demand", () => {
+	const s = { ...sample(1, 1000), formula_target: -1500 };
+	const point = (mode) => historyPoint(s, null, { mode });
+	assert.equal(point(1).pathVelocity, -9);
+	assert.equal(point(2).pathAngle, -1.5);
+	for (const mode of [0, 8]) {
+		assert.equal(point(mode).pathCurrent, -1500);
+		assert.equal(point(mode).target, 70);
+	}
+	assert.equal(point(2).pathCurrent, undefined);
+});

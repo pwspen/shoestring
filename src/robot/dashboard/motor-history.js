@@ -5,7 +5,16 @@ import { showPose } from "./pendulum-view.js";
 const el = (id) => document.getElementById(id);
 const units = ["mA", "rpm", "°"];
 
-function target({ mode, goal, profile, period, second_period }) {
+function target({
+	mode,
+	goal,
+	profile,
+	period,
+	second_period,
+	formula,
+	duration,
+}) {
+	if (formula) return `Formula · ${formula.unit} · ${duration / 1000} s`;
 	if (mode === 8) return "Hanging sweep · dashed upper estimate";
 	if (mode === 7) return "Upright · dashed upper estimate";
 	if (mode === 6)
@@ -108,6 +117,13 @@ const settingLabels = {
 	profile: "Profile",
 	tracking_mdeg: "Snap tracking limit · m°",
 	goal: "Target",
+	formula_expression: "Formula",
+	formula_unit: "Formula units",
+	formula_nm_a: "Output N·m/A",
+	formula_measured: "Measured N·m/A",
+	formula_quantum: "Wire units per step",
+	formula_checksum: "Profile CRC",
+	duration: "Duration · ms",
 	ma: "Current · mA",
 	sustain: "Sustained · mA",
 	response: "Response · ms",
@@ -283,7 +299,8 @@ function review() {
 		}
 		el("fit").onclick = () =>
 			learn ? location.assign(linkToFit.href) : analyze();
-		el("fit-gravity").hidden = run.settings.mode !== 1;
+		el("fit-gravity").hidden =
+			run.settings.mode !== 1 || !!run.settings.formula;
 		el("fit-gravity").onclick = () => analyze(true);
 		if (probe) analyze();
 	}
@@ -328,6 +345,7 @@ function review() {
 		for (const [key, value] of Object.entries(flatten(run.settings))) {
 			const box = document.createElement("div");
 			box.append(document.createElement("dt"), document.createElement("dd"));
+			if (key === "formula_expression") box.className = "expression";
 			box.firstChild.textContent = settingLabels[key] ?? key;
 			box.lastChild.textContent =
 				key === "experiment"

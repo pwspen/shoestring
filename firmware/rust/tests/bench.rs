@@ -1463,3 +1463,107 @@ fn drive_reports_coast_origin_and_keeps_tracking_after_start() {
     .unwrap();
     assert!(line.ends_with(" REF 0 2448\n"));
 }
+
+#[test]
+fn finite_profiles_are_bound_to_the_gate_check_and_mechanical_clock() {
+    use xdrive_control::trajectory::Upload;
+    // Signed little-endian [100, -100, 0], CRC from Python zlib.crc32.
+    let mut upload = Upload::default();
+    upload.append(b"0 6400");
+    let test = b"0 3 1 1806272030 TEST RUST1 20000";
+    assert!(upload.command(test).is_none());
+    upload.append(b"1 9cff0000");
+    assert!(
+        upload
+            .command(b"0 3 1 1806272031 TEST RUST1 20000")
+            .is_none()
+    );
+    assert!(upload.command(b"0 3 1 1806272030 STOP").is_none());
+    for mode in [0, 1, 2, 8] {
+        let learn = "450 2800 160 0 0 250 1000 30000";
+        let (gain, check, extra) = match mode {
+            8 => (
+                0,
+                format!(" 8 3 {learn}"),
+                format!(
+                    " 0 {} {learn}",
+                    xdrive_control::balance_coefficients::DESIGN
+                ),
+            ),
+            0 => (0, String::new(), String::new()),
+            _ => (14900, String::new(), String::new()),
+        };
+        let header = format!("{mode} 3 1 1806272030");
+        let run = format!(
+            "{header} RUN RUST1 50001 {mode} 0 200 60000 480 3 550 1150 480 160 180 10000 5968 500 10 {gain} 100{extra}"
+        );
+        assert!(
+            upload
+                .command(run.replace("480 3 550", "480 4 550").as_bytes())
+                .is_none()
+        );
+        assert!(
+            upload
+                .command(
+                    run.replace("3 1 1806272030", "3 1000 1806272030")
+                        .as_bytes()
+                )
+                .is_none()
+        );
+        let cmd = upload.command(run.as_bytes()).unwrap();
+        let mut wrong = checked();
+        assert_eq!(
+            tick(&mut wrong, SAMPLE, Some(cmd), 0.),
+            Err(Fault::Unchecked)
+        );
+        let mut b = Bench::default();
+        wait(&mut b);
+        let cmd_check = upload
+            .command(format!("{header} TEST RUST1 20000{check}").as_bytes())
+            .unwrap();
+        tick(&mut b, SAMPLE, Some(cmd_check), 0.).unwrap();
+        for _ in 0..10000 {
+            b.saw_high = true;
+            assert!(!b.report.phase.gate());
+            tick(&mut b, SAMPLE, None, 0.).unwrap();
+        }
+        wait(&mut b);
+        assert!(b.report.formula_checked);
+        tick(&mut b, SAMPLE, Some(cmd), 0.).unwrap();
+        calibrate(&mut b);
+        let mut controller = None;
+        let mut references = Vec::new();
+        let mut q = 0.;
+        for _ in 0..60 {
+            if let Some(update) = b.step(b.report.tick + 1, SAMPLE, None, q).unwrap()
+                && let Some((w, cfg)) = update.window
+            {
+                if let Some(cfg) = cfg {
+                    controller = Some(Motion::new(Motor::BENCH, cfg).unwrap());
+                }
+                let c = controller.as_mut().unwrap();
+                let target = b.report.reference.unwrap();
+                references.push(target);
+                c.reference(target).unwrap();
+                q = c.step(w).unwrap();
+                if references.len() == 1 {
+                    assert!(q > 0. && q <= 0.004);
+                    if mode == 0 || mode == 8 {
+                        assert_eq!(q, 0.004);
+                    }
+                    if mode == 1 {
+                        assert!((c.ramp() - 0.005968 * std::f32::consts::TAU / 60.).abs() < 1e-8);
+                    }
+                }
+            }
+        }
+        assert_eq!(references, [100, -100, 0]);
+        tick(&mut b, SAMPLE, None, q).unwrap();
+        assert_eq!(b.report.phase, Phase::Stopping);
+    }
+    upload.append(b"5 0000");
+    assert!(upload.command(test).is_none());
+    upload.append(b"0 64009cff0000");
+    upload.append(b"3 ZZ00");
+    assert!(upload.command(test).is_none());
+}

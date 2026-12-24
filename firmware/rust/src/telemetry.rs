@@ -91,6 +91,15 @@ impl Snapshot {
             decimal(reply, crate::balance_coefficients::DESIGN)?;
             field(reply, self.upper)?;
         }
+        if s.phase == Phase::Drive
+            && let Some(v) = s.reference
+        {
+            reply.write_str(" PATH")?;
+            field(reply, v)?;
+        }
+        if s.phase == Phase::Idle && s.checked && s.formula_checked {
+            reply.write_str(" PATH")?;
+        }
         if let Some((run, lab)) = live
             && s.phase == Phase::Drive
             && s.run == run

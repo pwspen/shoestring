@@ -190,7 +190,7 @@ final validation interval, leaving at least 1.5 s for fitting.
 
 Choose **Rehearse**. After commissioning, with both
 links settled and gates off, choose **Set hanging zero**. Clear both arcs.
-**Hold to learn** starts calibration and a single linear current sweep
+With **Saved sweep**, **Hold to learn** starts calibration and a single linear current sweep
 (default 0.45 to 2.8 Hz, 160 mA) with centering and damping. Release
 stops the drive. Peak, sustained, voltage, speed trip, travel trip and
 the upper link stop are all editor settings. The firmware only caps
@@ -317,6 +317,53 @@ and gain stay in the ordinary LADRC fields. The 10 Hz production reference
 and firmware protection ceilings are fixed. `[observer_search]` defines
 the offline sweep, scoring and input error. `[playground]` defines
 additional physical limits, patterns and settling criteria.
+
+## Formula targets
+
+In **Torque**, **Velocity** or **Position**, choose **Formula** beside
+**Constant**. In **Learn links**, choose **Formula** beside **Saved sweep**.
+The editor works disconnected. Formula drafts stay in the tab by mode.
+Recent runs and CSV record the expression, units, duration, sample scale,
+checksum and the torque conversion when used.
+
+| Mode | Formula output | Example |
+| --- | --- | --- |
+| Torque | q current in A or estimated output torque in N·m | `0.05*sin(2*pi*t)` |
+| Velocity | Output rpm, before the velocity ramp | `8*sin(2*pi*0.5*t)` |
+| Position | Degrees relative to the starting shaft angle | `5*sin(2*pi*t/T)` |
+| Learn links | Excitation in A or estimated N·m before feedback | `where(t<T/2,0.01,-0.01)` |
+
+These examples illustrate syntax. Review the fixture, units and limits.
+N·m uses the physical rig’s output torque per amp. The drive measures current
+and rotor motion. Friction, load and gearbox losses affect shaft torque.
+Learn links keeps the saved drive time, trace rate, centering, damping and
+stops. Set centering and damping to zero for excitation alone. Choose
+**Examples → Saved sweep** to copy the saved parameters into a formula.
+Custom formulas include only the fades you write into the expression.
+
+Use `t` for elapsed seconds and `T` for total seconds. The editor accepts
+arithmetic, `^` or `**` for powers, `%`, parentheses, comparisons, `pi`,
+`sin` and `cos` in radians, `abs`, `sqrt`, `exp`, `sign`, two-argument
+`min` and `max`, and `where(condition, yes, no)`. Both branches must
+be defined. The server interprets only these operations. It checks each
+sample from zero through T minus 1 ms. Faster changes can alias or disappear.
+
+The purple preview shows the quantized request. Orange shows current slew
+or the velocity ramp from rest, without feedback, saturation or thermal
+derating. Position sets a new destination each millisecond. Available speed
+and torque determine tracking. The preview cannot predict measured response.
+
+**Check** or **Rehearse** loads the finite profile with gates off on matching
+firmware. The buffer allows up to 40 s. The ordinary check retains its fixed
+synthetic inputs. Learn links exercises the beginning of the excitation
+with simulated feedback. Follow the usual zero and commissioning procedure.
+Playback starts on the first mechanical update after calibration. Keep
+holding Run. Release, Stop, expiry and all independent trips still apply.
+Check again after edits and before another formula run.
+
+In live plots and history, purple dashes show the board’s sampled request
+in mA, °/s or °. Current plots also show the final q request in gray.
+Select Raw to remove averaging. A 50 Hz report can miss short pulses.
 
 ## Control settings
 

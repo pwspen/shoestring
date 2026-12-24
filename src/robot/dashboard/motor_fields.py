@@ -297,3 +297,11 @@ RIG = {
         "bias_nm": ("Torque bias", "N·m"),
     },
 }
+
+# Formula outputs refer to the gearbox output or to quadrature current.
+FORMULA_UNITS = {
+    "torque": ("A", "N·m"),
+    "learn": ("A", "N·m"),
+    "velocity": ("rpm",),
+    "position": ("°",),
+}

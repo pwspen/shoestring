@@ -69,3 +69,8 @@ encoder_sigma_counts = 1000
 initial_speed_counts_ms = 1000
 adapt_rate = 1000000
 min_scale = 1000
+
+# PATH <header> TEST ... or PATH <header> RUN ... after DATA <offset> <hex>.
+# quantum is wire units per signed little-endian 16-bit sample.
+[trajectory]
+fields = ["mode", "duration", "quantum", "checksum"]

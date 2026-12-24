@@ -35,6 +35,8 @@ impl Phase {
 #[derive(Default, Clone, Copy)]
 pub struct Report {
     pub tick: u32,
+    pub reference: Option<i32>,
+    pub formula_checked: bool,
     pub phase: Phase,
     pub ready: bool,
     pub checked: bool,
@@ -76,6 +78,7 @@ struct Loop {
 
 #[derive(Default)]
 pub struct Bench {
+    path: Option<crate::trajectory::Plan>,
     rehearsal: Option<crate::learning::Parameters>,
     pub report: Report,
     tracking: bool,
@@ -147,7 +150,7 @@ impl Bench {
             && (self.report.phase != Phase::Offsets || self.age + 1 >= driver::START)
     }
     fn off(&mut self) {
-        if self.report.balance && self.report.phase != Phase::Test {
+        if (self.report.balance || self.path.is_some()) && self.report.phase != Phase::Test {
             self.report.balance = false;
             self.report.learning = false;
             self.report.checked = false;
@@ -193,6 +196,7 @@ impl Bench {
         let Some(Command::Check(tick, cfg) | Command::Run(tick, cfg)) = cmd else {
             return Ok(());
         };
+        s.reference = None;
         s.run = tick;
         if s.tick.wrapping_sub(tick) > session::COMMAND_AGE_TICKS as u32 {
             return Err(Fault::Command);
@@ -210,6 +214,7 @@ impl Bench {
         let learning = params.is_some();
         if matches!(cmd, Some(Command::Run(..))) {
             if !s.checked
+                || self.path != cfg.path
                 || self.rehearsal != params
                 || s.balance != matches!(cfg.motion.goal, Goal::Balance { .. })
             {
@@ -233,6 +238,8 @@ impl Bench {
             s.phase = Phase::Offsets;
         } else {
             s.checked = false;
+            self.path = cfg.path;
+            s.formula_checked = self.path.is_some();
             self.rehearsal = params;
             s.learning = learning;
             s.balance = matches!(cfg.motion.goal, Goal::Balance { .. });
@@ -538,6 +545,18 @@ impl Bench {
                 } else {
                     w
                 };
+                // Ordinary PWM checks retain the fixed trajectory. Hanging
+                // rehearsal exercises the same feedforward as the powered run.
+                if let Some(p) = self.path
+                    && (!dry || s.learning)
+                {
+                    let ms = self.age / crate::MOTION_DIV - 1;
+                    s.reference = Some(match p.value(ms) {
+                        Some(v) => v,
+                        None if dry => 0,
+                        None => return Err(Fault::Command),
+                    });
+                }
                 mechanical = match motion.goal {
                     Goal::Balance {
                         learning: Some(params),

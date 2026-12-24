@@ -91,19 +91,21 @@ async fn main(_spawner: Spawner) {
         },
         async {
             let mut bytes = [0; 64];
-            let mut line = heapless::Vec::<u8, 256>::new();
+            let mut line = heapless::Vec::<u8, 512>::new();
             'connect: loop {
                 rx.wait_connection().await;
                 line.clear();
                 let mut invalid = false;
                 let mut session = Session::default();
                 let mut epoch = profile::epoch();
+                let mut upload = xdrive_control::trajectory::Upload::default();
                 while let Ok(n) = rx.read_packet(&mut bytes).await {
                     if profile::epoch() != epoch {
                         // Never splice a USB command or DFU token across clients.
                         line.clear();
                         invalid = false;
                         epoch = profile::epoch();
+                        upload = Default::default();
                         session = Session::default();
                     }
                     if !rx.dtr() {
@@ -147,7 +149,7 @@ async fn main(_spawner: Spawner) {
                                 } else if bytes == b"!" && profile::off() {
                                     writeln!(reply, "ERR disabled").unwrap();
                                 } else {
-                                    profile::command(bytes);
+                                    profile::command(bytes, &mut upload);
                                 }
                             }
                         }

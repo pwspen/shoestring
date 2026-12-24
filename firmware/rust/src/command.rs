@@ -34,6 +34,7 @@ const fn probe_level() -> i32 {
 
 #[derive(Clone, Copy)]
 pub struct Settings {
+    pub(crate) path: Option<crate::trajectory::Plan>,
     pub(crate) lab: Option<f32>,
     pub(crate) foc: current::Prepared,
     pub(crate) motion: motion::Config,
@@ -103,9 +104,26 @@ pub fn lab(bytes: &[u8]) -> Option<(Command, crate::experiment::Setup)> {
 }
 
 fn parse_line(bytes: &[u8]) -> Option<Command> {
-    let mut fields = core::str::from_utf8(bytes).ok()?.split(' ');
+    parse_fields(core::str::from_utf8(bytes).ok()?.split(' '), None)
+}
+
+pub(crate) fn planned(
+    fields: core::str::Split<'_, char>,
+    path: crate::trajectory::Plan,
+) -> Option<Command> {
+    parse_fields(fields, Some(path))
+}
+
+fn parse_fields(
+    mut fields: core::str::Split<'_, char>,
+    path: Option<crate::trajectory::Plan>,
+) -> Option<Command> {
     let stamp = |s: &str| s.parse::<u32>().ok();
-    let result = match fields.next()? {
+    let verb = fields.next()?;
+    if path.is_some() && !matches!(verb, "RUN" | "TEST") {
+        return None;
+    }
+    let result = match verb {
         "PUSH" => {
             let (tick, run) = (stamp(fields.next()?)?, stamp(fields.next()?)?);
             let p: [i64; push::LEN] = read(&mut fields)?;
@@ -169,6 +187,20 @@ fn parse_line(bytes: &[u8]) -> Option<Command> {
                     };
                     cfg.motion.gain = 0.;
                 }
+                if let Some(p) = path {
+                    match (p.mode, cfg.motion.goal) {
+                        (0..=2, Goal::Position { .. }) => (),
+                        (
+                            8,
+                            Goal::Balance {
+                                learning: Some(params),
+                                ..
+                            },
+                        ) if params.duration == p.duration as i32 => (),
+                        _ => return None,
+                    }
+                    cfg.path = path;
+                }
                 Command::Check(tick, cfg)
             } else {
                 let values: [i32; run::LEN] = read(&mut fields)?;
@@ -192,7 +224,24 @@ fn parse_line(bytes: &[u8]) -> Option<Command> {
                 } else {
                     None
                 };
-                Command::Run(tick, settings(values, extra, learning).ok()?)
+                let mut cfg = settings(values, extra, learning).ok()?;
+                if let Some(p) = path {
+                    let fits = match mode {
+                        0 | 8 => p.peak <= values[run::PEAK],
+                        1 => p.peak <= values[run::SPEED].min(limits::motion::SPEED_TRIP_MRPM),
+                        2 => p.peak < values[run::TRAVEL],
+                        _ => false,
+                    };
+                    if !fits
+                        || p.mode != mode as u32
+                        || p.duration != values[run::DURATION] as u32
+                        || values[run::GOAL] != 0
+                    {
+                        return None;
+                    }
+                    cfg.path = path;
+                }
+                Command::Run(tick, cfg)
             }
         }
         _ => return None,
@@ -332,6 +381,7 @@ fn settings(
         electrical_offset: current::Config::PAIRED_OFFSET,
     };
     Ok(Settings {
+        path: None,
         lab: None,
         foc: current::Prepared::new(Motor::BENCH, foc)?,
         motion,
@@ -356,6 +406,7 @@ impl Settings {
 
     fn check() -> Result<Self, Fault> {
         Ok(Self {
+            path: None,
             lab: None,
             // Exercise the shifted PWM range on the pins with EN_GATE low.
             foc: current::Prepared::new(

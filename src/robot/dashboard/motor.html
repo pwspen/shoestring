@@ -224,6 +224,19 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 #lab-lines label{display:inline-flex;align-items:center}
 #lab-lines input{width:auto;height:auto}
 #lab-stats{font-variant-numeric:tabular-nums;font-size:13px}
+#formula{margin:10px 0}
+#formula .modes{margin:6px 0}
+#formula-panel{padding:12px;border:1px solid var(--edge);border-radius:10px;background:#f7fafc}
+#formula-panel .row{flex-wrap:wrap;gap:6px}
+#formula-panel :is(input,select,button){height:30px;padding:0 8px;font-size:13px}
+#formula-seconds{width:86px}
+#formula-text{display:block;width:100%;min-height:66px;margin:9px 0;padding:9px;border:1px solid #a5bccc;border-radius:6px;font:14px/1.5 monospace;color:#163b50;resize:vertical}
+#formula-panel small{display:block;margin:5px 0;font-size:12px}
+#formula-help{margin-top:6px;color:#37628b}
+#formula-preview{width:100%;background:white;border-radius:6px;margin-top:8px}
+#formula-status[data-error=true]{color:#a2271d}
+#formula-status{font-weight:600;color:var(--green)}
+#formula-panel code{overflow-wrap:anywhere}
 </style>
 <main>
 <header>
@@ -485,6 +498,37 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <small>Solid line shows measured lower angle. Dashed line shows estimated upper angle. <a href="/motor/pendulum">Balance study</a></small>
 </div>
 </div>
+<div id="formula" hidden>
+<div class="modes" aria-label="Target type">
+<button id="formula-off">Constant</button><button id="formula-on">Formula</button>
+</div>
+<div id="formula-panel" hidden>
+<div class="row">
+<label><span id="formula-label">Target</span> <select id="formula-unit" aria-label="Formula units"></select></label>
+<label id="formula-time">Time · s <input type="number" id="formula-seconds" min="0.001" step="0.001" required></label>
+<span id="formula-learn-time"></span>
+</div>
+<small id="formula-gain"></small>
+<textarea id="formula-text" aria-label="Target as a function of seconds" rows="2" spellcheck="false" maxlength="512"></textarea>
+<div class="row"><small>t in seconds · T is duration</small>
+<select id="formula-preset" aria-label="Load example"><option value="">Examples…</option>
+<option value="sweep">Saved sweep</option><option value="sine">Sine</option><option value="pair">Pulse pair</option><option value="sum">Two frequencies</option></select></div>
+<svg id="formula-preview" viewBox="0 0 340 134" role="img" aria-label="Requested path and estimated ramp from rest" hidden>
+<path stroke="#d9e3ea" d="M52 14H332M52 62H332M52 110H332"/>
+<g fill="#526c81" font-size="11"><text x="46" y="18" text-anchor="end" id="formula-high"></text>
+<text x="46" y="66" text-anchor="end">0</text>
+<text x="46" y="114" text-anchor="end" id="formula-low"></text>
+<text x="52" y="128">0 s</text><text x="332" y="128" text-anchor="end" id="formula-end"></text></g>
+<g fill="none" stroke-width="1.6" stroke-linejoin="round"><polyline id="formula-request" stroke="#6247b3"/><polyline id="formula-ramp" stroke="#b84e00" stroke-dasharray="4 3"/></g>
+</svg>
+<small id="formula-status" role="status"></small>
+<small id="formula-note"></small>
+<button id="formula-help" aria-expanded="false" aria-controls="formula-guide">Formula guide</button>
+<div id="formula-guide" hidden>
+<small>Use + − * / % ^, pi and parentheses. Angles in sin and cos use radians. Also available are abs, sign, sqrt, exp, min(a,b), max(a,b) and comparisons.</small>
+<small><code>where(t &lt; T/2, 0.01, -0.01)</code> changes sign halfway through. Both branches must be defined throughout. Write fades explicitly.</small>
+<small>Each millisecond uses one sample, starting at t = 0. Very fast changes can alias. Release or expiry requests a stop. Review the limits before every run.</small></div>
+</div></div>
 <div id="settings-review" role="status"></div>
 <div id="gains" class="group-settings">
 <h3>Current PI</h3>
@@ -503,7 +547,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <fieldset id="limits" class="group-settings" data-group="drive">
 <h3>Drive limits <span>Inactive</span></h3>
 <div id="fields-limits"></div>
-<small>Blank drive time means hold only. Expiry requests Stop. Release to stop sooner.</small>
+<small id="duration-note">Blank drive time means hold only. Expiry requests Stop. Release to stop sooner.</small>
 <small id="peak-baseline" role="status" hidden>At this baseline, steady peak current adds no excess I²t.</small>
 <small id="budget"></small><small id="scaled" hidden></small>
 <small>Voltage sliders follow the bus until Run. Type volts to hold a fixed setting.</small>
@@ -548,7 +592,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <fieldset id="learn-editor" hidden disabled>
 <strong>Drive limits</strong>
 <section id="learn-limits"></section>
-<strong>Current sweep</strong>
+<strong id="learn-title">Current sweep</strong>
 <small id="learn-summary"></small>
 <small id="learn-save" role="status">Edits save automatically to learning.toml</small>
 <section id="learn-sweep"></section>

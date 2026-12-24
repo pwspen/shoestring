@@ -8,7 +8,7 @@ use core::f32::consts::TAU;
 /// USB integers. Parse in the foreground, never on the carrier.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Parameters {
-    duration: i32,
+    pub(crate) duration: i32,
     start: i32,
     end: i32,
     pub(crate) amplitude: i32,
@@ -86,6 +86,7 @@ pub struct Sweep {
     z: f32,
     rate: f32,
     pub upper: f32,
+    pub(crate) excitation: Option<f32>,
 }
 
 impl Sweep {
@@ -97,6 +98,7 @@ impl Sweep {
             z: COUPLING * lower,
             rate: COUPLING * speed,
             upper: 0.,
+            excitation: None,
         }
     }
 
@@ -121,15 +123,14 @@ impl Sweep {
             return Err(Fault::Capture);
         }
         let p = self.params;
-        let ms = self.ms as f32;
-        let duration = p.duration as f32;
-        let hz = (p.start as f32 + 0.5 * (p.end - p.start) as f32 * ms / duration) * 0.001;
-        let phase = TAU * t * hz;
-        let fade = (ms.min(duration - ms) / p.fade as f32).clamp(0., 1.);
-        Ok(
+        let excitation = self.excitation.take().unwrap_or_else(|| {
+            let ms = self.ms as f32;
+            let duration = p.duration as f32;
+            let hz = (p.start as f32 + 0.5 * (p.end - p.start) as f32 * ms / duration) * 0.001;
+            let phase = TAU * t * hz;
+            let fade = (ms.min(duration - ms) / p.fade as f32).clamp(0., 1.);
             p.amplitude as f32 * 0.001 * fade * crate::current::Rotation::bounded_sine(phase)
-                - p.centering as f32 * 0.001 * x
-                - p.damping as f32 * 0.001 * speed,
-        )
+        });
+        Ok(excitation - p.centering as f32 * 0.001 * x - p.damping as f32 * 0.001 * speed)
     }
 }

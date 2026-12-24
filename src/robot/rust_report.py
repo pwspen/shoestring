@@ -97,6 +97,8 @@ class Sample:
     learning: bool = False
     tunable: bool = False
     upper_mdeg: int | None = None
+    formula_target: int | None = None
+    formula_checked: bool = False
 
     @classmethod
     def parse(cls, line):
@@ -113,6 +115,20 @@ class Sample:
                 and -(2**31) <= origin < 2**31,
                 "Invalid encoder reference",
             )
+        formula_checked = (
+            len(fields) in (TEACH + 1, TEACH + 4) and fields[-1] == b"PATH"
+        )
+        if formula_checked:
+            require(fields[2] == b"0" and fields[4] == b"1", "Invalid formula check")
+            fields.pop()
+        formula_target = None
+        if len(fields) in (BASE + 2, BASE + 5) and fields[-2] == b"PATH":
+            formula_target = int(fields[-1])
+            require(
+                fields[2] == b"3" and abs(formula_target) < 2**31,
+                "Invalid formula target",
+            )
+            fields = fields[:-2]
         tunable = False
         learning = False
         if len(fields) in (BASE + 3, TEACH + 3) and fields[-3] in (
@@ -207,6 +223,8 @@ class Sample:
             learning=learning,
             tunable=tunable,
             upper_mdeg=upper,
+            formula_target=formula_target,
+            formula_checked=formula_checked,
         )
         require(
             0 <= sample.tick < 2**32

@@ -44,6 +44,10 @@ export function currentTrip(sample) {
 }
 
 const degreesPerSecond = 6 / 1000; // per output milli-rpm
+function showFormulaKey(rows) {
+	const key = document.getElementById("formula-key");
+	if (key) key.hidden = !rows.some((p) => p?.formula_target != null);
+}
 function gap(point, previous) {
 	return (point.tick - previous.tick) >>> 0 > point.gapTicks;
 }
@@ -65,6 +69,12 @@ export function historyPoint(
 		accel: null,
 		accelError: null,
 	};
+	if (sample.formula_target != null) {
+		const ref = sample.formula_target;
+		if (command?.mode === 1) p.pathVelocity = ref * degreesPerSecond;
+		else if (command?.mode === 2) p.pathAngle = ref / 1000;
+		else if (command?.mode === 0 || command?.mode === 8) p.pathCurrent = ref;
+	}
 	if (!["drive", "stopping"].includes(p.state) && !currentTrip(p)) {
 		p.q = p.target = null;
 	}
@@ -94,7 +104,14 @@ export function historyPoint(
 	return p;
 }
 
-const averaged = new Set(["accel", "accelError", "q", "target", "error"]);
+const averaged = new Set([
+	"accel",
+	"accelError",
+	"q",
+	"target",
+	"error",
+	"pathCurrent",
+]);
 
 // Keep the history intact for Raw, power estimates and the frozen trip.
 // Use device time so batching reports in the browser doesn't change the mean.
@@ -163,12 +180,16 @@ export function motorChart(chart, floors, review, channels) {
 	const panels = [...chart.querySelectorAll(".plot")];
 	const dashed = { stroke: "#64788d", width: 1.5, dash: [6, 4] };
 	const bound = { stroke: "#a67883", width: 1, dash: [4, 4] };
+	const pathLine = { ...dashed, stroke: "#6247b3", dash: [3, 3] };
 	const traces = channels?.map(({ key }) => ({ keys: [key] })) ?? [
-		{ keys: ["upper", "angle"], refs: [{ ...dashed, stroke: "#bb5717" }] },
-		{ keys: ["velocity"] },
+		{
+			keys: ["pathAngle", "upper", "angle"],
+			refs: [pathLine, { ...dashed, stroke: "#bb5717" }],
+		},
+		{ keys: ["pathVelocity", "velocity"], refs: [pathLine] },
 		{ keys: ["accel"] },
 		{ keys: ["accelError"] },
-		{ keys: ["target", "q"], refs: [dashed] },
+		{ keys: ["pathCurrent", "target", "q"], refs: [pathLine, dashed] },
 		{ keys: ["low", "high", "error"], refs: [bound, bound] },
 		{ keys: ["headroom"] },
 		{ keys: ["torque"] },
@@ -282,7 +303,7 @@ export function motorChart(chart, floors, review, channels) {
 		const t = x[index];
 		const found =
 			t != null &&
-			(channels ? displayed[index] != null : position.data[1][index] != null) &&
+			displayed[index] != null &&
 			(cursor === null || Math.abs(cursor - t) <= (channels ? 0.06 : 0.04));
 		for (const plot of plots)
 			plot.setCursor({
@@ -303,6 +324,15 @@ export function motorChart(chart, floors, review, channels) {
 		if (channels) {
 			for (const { key, digits } of channels) show(key, key, digits);
 		} else {
+			const request = sample?.formula_target;
+			el("formula-value").textContent =
+				request == null
+					? ""
+					: sample.pathVelocity != null
+						? `Requested ${request / 1000} rpm · ${Number(sample.pathVelocity.toFixed(3))} °/s. `
+						: sample.pathAngle != null
+							? `Requested ${request / 1000}°. `
+							: `Excitation ${request} mA. `;
 			show("position", "angle", 3);
 			show("speed", "velocity", 3);
 			show("accel", "accel", 1);
@@ -373,6 +403,7 @@ export function motorChart(chart, floors, review, channels) {
 		const start = time.findIndex((t) => t >= -seconds);
 		time.splice(0, start);
 		displayed = points.slice(start);
+		if (!channels) showFormulaKey(displayed);
 		series = {};
 		for (const { keys } of traces) {
 			for (const key of keys)
@@ -473,7 +504,7 @@ export function motorChart(chart, floors, review, channels) {
 			x = plot.data[0];
 		const step = event.key === "ArrowLeft" ? -1 : 1;
 		let i = plot.valToIdx(cursor ?? 0) + step;
-		if (plot.data[1][i] === null) i += step;
+		if (displayed[i] == null) i += step;
 		cursor = x[Math.max(0, Math.min(x.length - 1, i))];
 		inspect();
 	};

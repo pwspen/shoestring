@@ -232,6 +232,30 @@ millidegrees in position mode and milli-rpm in velocity mode. The latest
 complete observer frame has its own time and can be absent. The stored
 1 kHz motion words still contain total measured q current and displacement.
 
+## Finite formula playback
+
+[Formula targets](../../src/robot/dashboard/motor.md#formula-targets)
+use one signed 16-bit word per millisecond of drive time. A full profile
+occupies 80,000 bytes of SRAM alongside the independent trace. The USB
+foreground accepts `DATA <sample offset> <hex>` only at idle with gates
+off. Offset zero begins a transfer. Subsequent offsets must be contiguous.
+The payload is little-endian. A session change discards the transfer state.
+
+Prefix TEST and RUN with `PATH <mode> <duration> <quantum> <checksum>`
+in [protocol.toml](protocol.toml) order. The board requires the loaded
+length and CRC-32 of all decoded bytes, a positive scale, a matching
+gate-off check and a zero scalar goal. RUN checks peak magnitude after
+scaling against the selected mode’s bounds. Modes 0 and 8 use mA, mode 1
+uses milli-rpm and mode 2 uses millidegrees. The first complete feedback
+window selects sample zero. TIM2 applies the reference before feedback and
+limits. The last window still observes the normal drive deadline. Idle
+reports append `PATH` after a successful profile check. Drive reports append
+`PATH <signed reference>` once the first sample has been selected.
+
+Native tests exercise signed playback in all four modes, check binding,
+checksum rejection, timing and expiry. Verify physical USB throughput,
+stack margin and interrupt timing with gates disabled before commissioning.
+
 ## USB protocol
 
 The paired 0483:5740 CDC application accepts LF or CRLF terminated ASCII.

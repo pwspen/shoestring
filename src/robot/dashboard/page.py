@@ -40,6 +40,7 @@ from robot.dashboard import (
     learning_settings,
     motor,
     motor_fit,
+    motor_formula,
     motor_model,
     motor_runs,
     motor_schema,
@@ -247,6 +248,7 @@ class Page:
                     "/pendulum-view.js",
                     "/observer.js",
                     "/motor-learning.js",
+                    "/motor-formula.js",
                     "/motor-pendulum.js",
                     "/motor-settings.js",
                     "/motor-form.js",
@@ -380,6 +382,7 @@ class Page:
                 if self.path in (
                     "/motor/fitting",
                     "/motor/learning",
+                    "/motor/formula",
                     "/motor/rig",
                     "/motor/controller",
                     "/motor/session",
@@ -433,7 +436,15 @@ class Page:
                 try:
                     size = int(self.headers.get("Content-Length", "0"))
                     limit = (
-                        4096 if self.path in ("/motor/settings", "/motor/rig") else 1024
+                        4096
+                        if self.path
+                        in (
+                            "/motor/settings",
+                            "/motor/rig",
+                            "/motor/formula",
+                            "/motor/session",
+                        )
+                        else 1024
                     )
                     if self.path == "/motor/fitting":
                         limit = 16384
@@ -464,6 +475,9 @@ class Page:
                                 data, save=self.path == "/motor/rig"
                             )
                         )
+                        return
+                    if self.path == "/motor/formula":
+                        self._json(motor_formula.preview(motor_schema.load(), data))
                         return
                     if self.path == "/motor/learning":
                         defaults = motor_schema.load()["modes"]["learn"][

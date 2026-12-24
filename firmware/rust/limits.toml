@@ -78,3 +78,6 @@ zero_counts = 36                # shaft must be this close to the zero set with 
 
 [oscillate]                     # mode 6
 start_counts = 36               # start this close to the taught endpoint
+
+[trajectory]
+samples = 40000                 # one signed 16-bit word per ms in F405 SRAM

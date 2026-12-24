@@ -275,6 +275,21 @@ impl Motion {
             target: Target::default(),
         })
     }
+    /// Change the requested reference before the usual feedback and guards.
+    pub fn reference(&mut self, value: i32) -> Result<(), Fault> {
+        match &mut self.cfg.goal {
+            Goal::Current(a) => *a = limits::milli(value),
+            Goal::Velocity(v) => *v = limits::mrpm_rad_s(value),
+            Goal::Position { target, .. } => *target = limits::mdeg_rad(value),
+            Goal::Balance { .. } => {
+                self.learning.as_mut().ok_or(Fault::Command)?.excitation =
+                    Some(limits::milli(value))
+            }
+            _ => return Err(Fault::Command),
+        }
+        Ok(())
+    }
+
     pub fn set_target(&mut self, t: Target) -> Result<(), Fault> {
         if let Goal::Indexed(ref mut index) = self.cfg.goal {
             return index.advance(&mut self.position, t.angle);

@@ -22,6 +22,7 @@ pub mod protocol;
 pub mod rehearsal;
 pub mod telemetry;
 pub mod timing;
+pub mod trajectory;
 
 pub const HZ: u32 = limits::clock::TICKS_PER_S as u32;
 const _: () = assert!(

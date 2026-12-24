@@ -688,7 +688,21 @@ class Compact:
 
 
 @dataclass(frozen=True)
+class RibbedFinger:
+    depth: tuple[float, float]
+    skin: float
+    web: float
+    count: int
+    lean: float
+    rounding: float
+    guide: float
+    seat: float
+    window: tuple[float, float]
+
+
+@dataclass(frozen=True)
 class Paddle:
+    ribs: RibbedFinger
     advance: float
     compare: float
     catch_mass: float

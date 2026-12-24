@@ -32,9 +32,10 @@ def parts(screen, name, pose):
         )
 
 
-def scene(screen, name, pose, *, guides=False):
+def checked_model(name, parts):
+    """Check the posed parts before material assignment and GLB conversion."""
     model = trimesh.Scene()
-    shapes = list(parts(screen, name, pose))
+    shapes = list(parts)
     for (a, m, _), (b, n, _) in combinations(shapes, 2):
         if (m ^ n).volume() > 1e-12:
             raise ValueError(f"{name}: {a} overlaps {b}")
@@ -49,6 +50,11 @@ def scene(screen, name, pose, *, guides=False):
         )
         mesh.visual = trimesh.visual.TextureVisuals(material=material)
         model.add_geometry(mesh, node_name=label, geom_name=label)
+    return model
+
+
+def scene(screen, name, pose, *, guides=False):
+    model = checked_model(name, parts(screen, name, pose))
     if guides:
         add_guides(screen, model, pose)
     model.apply_transform(trimesh.transformations.rotation_matrix(-np.pi / 2, X))

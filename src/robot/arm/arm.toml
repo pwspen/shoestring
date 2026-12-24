@@ -899,3 +899,14 @@ lever = [0.004, 0.005] # ideal curl and splay offsets across soft webs
 wrap = 0.024 # dowel centre ahead of axle
 blocked = 45 # further bend requested of free tip with its mate held in pinch
 modulus = 20e6 # Pa, illustrative effective TPU bending modulus, unmeasured
+
+[paddle.ribs] # Alternative one-piece fin, trial dimensions in metres
+depth = [0.019, 0.008] # heel and nose depths including both skins
+skin = 0.0016
+web = 0.0012
+count = 4
+lean = 0.36 # forward run per unit depth, from face to spine
+rounding = 0.002
+guide = 0.009 # centreline turn into the straight tendon bore
+seat = 0.054 # axial position of the stopper shoulder from the paddle pin
+window = [0.007, 0.006] # transverse access slot, length and height

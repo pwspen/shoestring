@@ -16,6 +16,7 @@ the SO-100 follower that the code in `src/robot/` currently drives.
 - [cut-jig.md](cut-jig.md) covers printing and calibrating the sleeve length gauges.
 - [fingers.md](fingers.md) covers the jointed split-pad tool and force estimates.
 - [paddle.md](paddle.md) studies a compliant fork, thumb and suspended palm.
+- [ribbed.md](ribbed.md) studies the tapered finger and internal tendon channel.
 - [finger-v0.md](finger-v0.md) covers the hand-pulled PETG and TPU print kit.
 - [tripod.md](tripod.md) covers the 45° reference, shared shaft stack and sensed fingers.
 - [wide-wrist.md](wide-wrist.md) covers the default six-line wrist and its hardware checks.

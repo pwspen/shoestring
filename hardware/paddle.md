@@ -1,5 +1,7 @@
 # One hinge per side, three compliant fingers
 
+See the [ribbed finger alternative](ribbed.md) for the internal tendon and accessible stopper.
+
 **HOLD fabrication and powered motion.** Run `mise run paddle` to regenerate
 [the report](../build/paddle/report.md) and [six poses](../build/paddle/poses.glb).
 The individual GLBs are in metres. Open, pinch and wrap form one row.

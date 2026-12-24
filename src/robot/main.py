@@ -412,13 +412,14 @@ def sim(args: argparse.Namespace) -> None:
             options["balance_mm"] = args.balance_mm
         if args.showcase:
             from robot.robots.arm import ARM
-            from robot.showcase.motion import LEADER, Routine
+            from robot.showcase.motion import LEADER, LEADER_PAN_LIMIT, Routine
 
             if not ARM.split.enabled:
                 sys.exit("The showcase requires the split arm. Unset ROBOT_SPLIT.")
             options.update(
                 targets=Routine({j.name: j.range for j in robot.joints}),
                 twin_base=LEADER,
+                twin_pan_limit=LEADER_PAN_LIMIT,
             )
         viewer = open_viewer(args)
         try:

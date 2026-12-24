@@ -12,7 +12,17 @@ from robot.play.twin import Twin
 from robot.robots.arm import ROBOT, ArmSim
 from robot.robots.cable_view import CableView
 from robot.robots.hand_demo import ease
-from robot.showcase.motion import DURATION, LEADER, REACH, RETURN, Routine
+from robot.showcase.motion import (
+    DURATION,
+    HIGH,
+    LEADER,
+    LEADER_PAN_LIMIT,
+    LOW,
+    LOWERED,
+    REACH,
+    RETURN,
+    Routine,
+)
 from robot.stream import Bodies
 
 FPS = 30
@@ -25,26 +35,38 @@ VIEWER_EYE = (1, 0, 0)
 def camera(t: float):
     """Eye, scaled forward vector, right and up in the simulator's world frame."""
     t %= DURATION
-    weight = ease(
-        max(0.0, min(1.0, (t - 1.1) / (REACH - 1.1), (RETURN + 1.6 - t) / 1.8))
-    )
-    eye = np.array([1.78, -0.22, 0.76]) + weight * np.array([-0.62, -0.06, -0.23])
-    target = np.array([0.18, 0.016, 0.36]) + weight * np.array([0.62, -0.04, 0.042])
-    target[1] += 0.42 * weight * (1 - weight)
-    follow = ease(max(0.0, min(1.0, (t - 5.0) / 1.6, (8.2 - t) / 1.4)))
-    target[2] += 0.063 * follow
-    target[1] -= 0.015 * follow
+
+    def blend(start: float, arrive: float, leave: float, end: float) -> float:
+        """Ease into a view, hold it, then ease back out."""
+        return ease(
+            max(
+                0.0, min(1.0, (t - start) / (arrive - start), (end - t) / (end - leave))
+            )
+        )
+
+    hand = blend(1.1, REACH, RETURN - 0.2, RETURN + 1.6)
+    follow = blend(4.5, 5.65, 6.8, 8.2)
+    rear = blend(9.3, LOW - 0.2, LOWERED - 0.25, 16.25)
+    lift = blend(LOW, HIGH, HIGH, LOWERED)
+
+    # Follow the wrist circle just enough to keep the cable loops in frame.
+    eye = np.array([1.62, -0.28, 0.738]) + hand * np.array([-0.40, 0.065, -0.198])
+    target = np.array([0.18, -0.114, 0.339]) + hand * np.array([0.57, -0.068, 0.087])
+    target[1] -= 0.06 * hand * (1 - hand)
+    target += follow * np.array([0, 0.014, 0.030])
+
+    # Look across the coils at their longest, backing up for the high reach.
+    eye += rear * (np.array([0.94, 0.075, 0.15]) - eye)
+    target += rear * (np.array([0.0, 0.055, 0.19]) - target)
+    eye += lift * np.array([0.33, -0.05, 0.262])
+    target += lift * np.array([0, 0.02, 0.255])
+    half_angle = 19 + 6 * (hand + rear) + 4 * hand * (1 - hand)
     front = target - eye
     front /= np.linalg.norm(front)
     right = np.cross(front, [0, 0, 1])
     right /= np.linalg.norm(right)
     up = np.cross(right, front)
-    return (
-        eye,
-        front / math.tan(math.radians(18.5 + 4 * weight + 3.5 * weight * (1 - weight))),
-        right,
-        up,
-    )
+    return eye, front / math.tan(math.radians(half_angle)), right, up
 
 
 def blueprint():
@@ -61,11 +83,11 @@ def blueprint():
     return rrb.Blueprint(view, collapse_panels=True)
 
 
-def record(viewer: newton.viewer.ViewerRerun):
-    """Record the take before seeking so capture speed never affects motion."""
+def record(viewer: newton.viewer.ViewerRerun, indices: range):
+    """Record the batch before seeking so capture speed never affects motion."""
     routine = Routine({j.name: j.range for j in ROBOT.joints})
     arm = ArmSim(ROBOT, solver="kinematic", targets=routine)
-    twin = Twin(LEADER)
+    twin = Twin(LEADER, pan_limit=LEADER_PAN_LIMIT)
     cables = CableView(arm.arm, arm.dof)
     viewer.set_model(arm.model)
     # Newton initializes a wall-clock timeline. Only the frame index is used here.
@@ -76,13 +98,13 @@ def record(viewer: newton.viewer.ViewerRerun):
     twin.send()
     stream = rr.get_global_data_recording()
     assert stream is not None
-    for i in range(FRAMES):
+    for i in indices:
         t = i / FPS
         rr.set_time("frame", sequence=i)
         arm.send(routine(t))
         arm.pose()
         bodies.log(arm.state)
-        cables.draw(arm.state, i == 0)
+        cables.draw(arm.state, i == indices.start)
         arm.draw_balance(arm.state.joint_q.numpy())
         twin.draw(twin.from_sim(ROBOT, arm.goal))
 

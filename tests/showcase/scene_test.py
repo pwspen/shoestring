@@ -6,7 +6,7 @@ from robot.play.twin import Twin
 from robot.robots.arm import ARM, ROBOT, ArmSim
 from robot.robots.robot import point
 from robot.showcase.capture import crop
-from robot.showcase.motion import LEADER, Routine
+from robot.showcase.motion import HIGH, LEADER, LEADER_PAN_LIMIT, LOW, LOWERED, Routine
 from robot.showcase.scene import FPS, FRAMES, camera
 
 
@@ -37,12 +37,14 @@ class SceneTest(unittest.TestCase):
     @unittest.skipUnless(ARM.split.enabled, "The showcase uses the split model")
     def test_silhouettes_at_extreme_poses(self):
         try:
-            twin = Twin(LEADER)
+            twin = Twin(LEADER, pan_limit=LEADER_PAN_LIMIT)
         except OSError as error:
             self.skipTest(f"no SO-101 model: {error}")
         arm = ArmSim(ROBOT, solver="kinematic")
         routine = Routine({j.name: j.range for j in ROBOT.joints})
-        for t in (0, 2.5, 3.1, 4.5, 6.65, 7.5, 8.5, 10.2):
+        reach = (0, 2.5, 3.1, 4.1, 4.5, 5.45, 6.7, 7.2, 7.5, 8.5)
+        pivot = (8.9, 10.2, LOW, 11.7, HIGH, LOWERED, 15.3, 15.7)
+        for t in (*reach, *pivot):
             with self.subTest(time=t):
                 arm.send(routine(t))
                 arm.pose()
@@ -58,4 +60,5 @@ class SceneTest(unittest.TestCase):
                 y = np.einsum("ij,j->i", q, up) / depth
                 self.assertLess(abs(x).max(), 0.98)
                 self.assertLess(abs(y).max(), 0.98)
-                self.assertLess(x[: len(follower)].max(), x[len(follower) :].min())
+                gap = x[len(follower) :].min() - x[: len(follower)].max()
+                self.assertGreater(gap, 0.04)  # 2% of the picture width

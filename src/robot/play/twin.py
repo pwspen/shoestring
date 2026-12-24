@@ -27,10 +27,13 @@ PEDESTAL = 0.12  # m, square
 
 
 class Twin(so101.Kinematics):
-    def __init__(self, at: tuple[float, float, float]) -> None:
+    def __init__(
+        self, at: tuple[float, float, float], *, pan_limit: float = math.inf
+    ) -> None:
         """Raises OSError if the SO-101's model can't be downloaded."""
         super().__init__()
         self.at = at
+        self.pan_limit = pan_limit
         self.bodies = [f"{ROOT}/{label(name)}" for name in self.model.body_label]
         self.physical = [
             i for i, name in enumerate(self.bodies) if not name.endswith("_frame_link")
@@ -44,6 +47,8 @@ class Twin(so101.Kinematics):
             for name, (sign, offset) in so101.LIKE_ARM.items()
         }
         pose["gripper"] = so101.TRIGGER_OPEN * open_ / 100
+        # A closely spaced pair may have less room to pan toward one another.
+        pose["shoulder_pan"] = min(pose["shoulder_pan"], self.pan_limit)
         for name, (_, low, high) in self.joints.items():
             pose[name] = min(max(pose[name], low), high)
         return pose
@@ -122,8 +127,11 @@ class TwinView:
         at: tuple[float, float, float],
         floor: float | None,
         targets: Callable[[float], dict[str, float]],
+        *,
+        pan_limit: float = math.inf,
     ) -> None:
         self.robot, self.at, self.floor = robot, at, floor
+        self.pan_limit = pan_limit
         self.leader = targets if isinstance(targets, LeaderTargets) else None
         self.enabled = floor is not None
         self.handle = Indicators(ROOT, handle=True)
@@ -185,7 +193,7 @@ class TwinView:
             if self.download.is_alive() or self._failed:
                 return
             try:
-                self.twin = Twin(self.at)
+                self.twin = Twin(self.at, pan_limit=self.pan_limit)
             except OSError as error:
                 self._failed = True
                 print(f"Cannot load the SO-101 model: {error}")

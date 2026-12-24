@@ -7,11 +7,13 @@ from tempfile import TemporaryDirectory
 
 from robot.robots.arm import ARM
 from robot.showcase import MOVIE
-from robot.showcase.capture import frames, headless
+from robot.showcase.capture import frames
 from robot.showcase.motion import DURATION
 from robot.showcase.scene import FPS
 
 LIMIT = 9_500_000
+BUFFER_KBIT = 4800
+CONTAINER_KBIT = 700
 
 
 def encode(path: Path):
@@ -19,6 +21,7 @@ def encode(path: Path):
 
     # Cap peak bitrate plus one buffer below the attachment budget. Check
     # the finished file as well because the container adds overhead.
+    video_kbit = LIMIT * 8 // 1000 - BUFFER_KBIT - CONTAINER_KBIT
     cmd = [
         get_ffmpeg_exe(),
         "-loglevel",
@@ -43,17 +46,16 @@ def encode(path: Path):
         "-crf",
         "16",
         "-maxrate",
-        "5800k",
+        f"{video_kbit // DURATION}k",
         "-bufsize",
-        "4800k",
+        f"{BUFFER_KBIT}k",
         "-movflags",
         "+faststart",
         str(path),
     ]
     with (
-        headless() as client,
         subprocess.Popen(cmd, stdin=subprocess.PIPE) as encoder,
-        closing(frames(client)) as images,
+        closing(frames()) as images,
     ):
         assert encoder.stdin
         for i, image in enumerate(images):

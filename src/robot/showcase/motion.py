@@ -1,13 +1,18 @@
 """A continuous take. The seam falls partway through the reach."""
 
+import math
+
 from scipy.interpolate import CubicSpline
 
 from robot.robots import hand_demo
 
-LEADER = (0.32, 0.78, 0.0)  # metres, on the same surface
-DURATION = 12
+LEADER = (0.16, 0.39, 0.0)  # metres, on the same surface
+# At this spacing the leader handle would sweep through the split arm's base.
+LEADER_PAN_LIMIT = math.radians(25)
+DURATION = 17
 REACH = 3
 RETURN = REACH + hand_demo.PERIOD
+LOW, HIGH, LOWERED = 11.5, 13.2, 14.9
 AXES = ("shoulder_pan", "shoulder_lift", "elbow_flex", "forearm_roll")
 
 
@@ -22,20 +27,27 @@ class Routine:
         self.wiggle.apply(self.exit, RETURN)
         # Keep the elbow moving under the wrist circle. The first and last
         # knots share both velocity and acceleration across the loop.
+        # Time, pan, lift, fold and forearm roll. The roll reversals coincide
+        # with clenching, splaying and the individual finger taps.
+        poses = [
+            (0, -56, 68, 93, -25),
+            (1.3, -38, 52, 66, 4),
+            (REACH, -22, 21, 26, -54),
+            (4.1, -19, 19, 24, 58),
+            (5.45, -20, 25, 26, -56),
+            (6.8, -20, 27, 23, 52),
+            (RETURN, -22, 22, 26, -46),
+            (9.25, -68, 44, 66, 4),
+            (10.8, -127, 23, 35, 37),
+            (LOW, -137, 14, 23, 12),
+            (HIGH, -137, 80, 44, -40),
+            (LOWERED, -132, 16, 24, 35),
+            (16, -84, 47, 70, 16),
+            (DURATION, -56, 68, 93, -25),
+        ]
         self.arm = CubicSpline(
-            [0, 1.3, REACH, 4.0, 5.5, 7.0, RETURN, 9.25, 10.6, DURATION],
-            [
-                (-56, 69, 97, -25),
-                (-29, 54, 68, 8),
-                (-10, 21, 26, 12),
-                (-8, 18, 24, 16),
-                (-8, 23, 26, 25),
-                (-10, 26, 26, 26),
-                (-11, 21, 26, 10),
-                (-25, 39, 58, -52),
-                (-72, 58, 83, -60),
-                (-56, 69, 97, -25),
-            ],
+            [t for t, *_ in poses],
+            [angles for _, *angles in poses],
             bc_type="periodic",
         )
 

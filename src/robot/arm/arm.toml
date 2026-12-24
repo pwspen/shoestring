@@ -850,3 +850,24 @@ guide_back = 0.270 # from elbow
 trim = [0.0005, 0.0005] # nominal shim stack per stopper
 stopper = 0.003 # swaged cord stop envelope, verify retention
 shim_step = 0.00005
+
+[vision] # Independent trial, all mount/cable dimensions estimates. HOLD.
+focus = [0.080, 0.095, 0.110, 0.150] # lens face to pinch, last is a long-focus comparison
+slide = [0.080, 0.110]
+working = 0.095
+patch = 0.040 # square at pinch and on approach
+approach = 0.100
+# Depth receiver X from elbow, radial offset, clock from +Z towards +Y in degrees
+stations = [[0.210, 0.090, 0], [0.250, 0.110, 0], [0.250, 0.110, 40], [0.280, 0.090, -35], [0.250, 0.120, 30]]
+station = 4
+web = 0.002 # plate thickness
+rib = 0.006 # blade width
+pad = 0.001 # adhesive layer
+lead_od = 0.003 # measure jacket and dynamic bend radius
+lead_length = 1.0 # illustrative only for mass sharing
+loop_extra = 0.015 # extra length per free section over sampled longest chord
+wrist_tie = [0.330, -0.105, 0.032] # shaft frame, mirror Z for second lead
+elbow_tie = [0.015, -0.108, 0.035] # hub frame
+upper_tie = [-0.090, -0.108, 0.0] # relative to pivot in upper arm axes
+bows = [[-1, -1, 0], [0, -1, -0.5], [0.55, 1, 0]] # estimated loop directions
+yaw = 30 # rotate the camera pair about the pinch to clear the lower housing

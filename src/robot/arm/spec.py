@@ -963,7 +963,30 @@ class Split:
 
 
 @dataclass(frozen=True)
+class Vision:
+    yaw: float
+    bows: tuple[Vec, Vec, Vec]
+    focus: tuple[float, ...]
+    slide: tuple[float, float]
+    working: float
+    patch: float
+    approach: float
+    stations: tuple[Vec, ...]
+    station: int
+    web: float
+    rib: float
+    pad: float
+    lead_od: float
+    lead_length: float
+    loop_extra: float
+    wrist_tie: Vec
+    elbow_tie: Vec
+    upper_tie: Vec
+
+
+@dataclass(frozen=True)
 class Arm:
+    vision: Vision
     split: Split
     capstan: Capstan
     finger_trial: FingerTrial

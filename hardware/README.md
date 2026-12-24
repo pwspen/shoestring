@@ -12,6 +12,7 @@ the SO-100 follower that the code in `src/robot/` currently drives.
 - [lift-study.md](lift-study.md) screens mounting the lift motor below the drum.
 - [roll.md](roll.md) covers the metal fork, roll drive and folded reach.
 - [split.md](split.md) covers the split elbow and external tendon prototype.
+- [vision.md](vision.md) covers the split arm camera placement and trial brackets.
 - [cut-jig.md](cut-jig.md) covers printing and calibrating the sleeve length gauges.
 - [fingers.md](fingers.md) covers the jointed split-pad tool and force estimates.
 - [finger-v0.md](finger-v0.md) covers the hand-pulled PETG and TPU print kit.

@@ -403,7 +403,24 @@ class Extrusion:
 
 
 @dataclass(frozen=True)
+class Cameras:
+    pcb: tuple[float, float, float]
+    lens_inset: tuple[float, float]
+    barrel: tuple[float, float]
+    connector: tuple[float, float, float]
+    holes: tuple[tuple[float, float], ...]
+    hole_diameter: float
+    module_mass: float
+    lead_mass: float
+    depth: tuple[float, float, float]
+    depth_ear: tuple[float, float, float]
+    depth_ports: tuple[float, float, float, float]
+    depth_range: tuple[float, float]
+
+
+@dataclass(frozen=True)
 class Catalog:
+    cameras: Cameras
     extrusion: Extrusion
     capstan: Capstan
     mt6701_pitch: float  # bench breakout mounting square

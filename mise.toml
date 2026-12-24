@@ -147,6 +147,10 @@ run = "uv run --frozen python -m robot.arm.finger.fingertip"
 description = "Inspect the split-pad hand, pinch, open and fixed dowel wrap"
 run = "uv run --frozen python -m robot.arm.hand_study"
 
+[tasks.vision]
+description = "Compare hand and depth camera placements and export HOLD trial mounts"
+run = "uv run --frozen python -m robot.arm.vision"
+
 [tasks.split]
 description = "Build and screen the HOLD split elbow and external-tendon arm"
 run = "uv run --frozen python -m robot.arm.split"

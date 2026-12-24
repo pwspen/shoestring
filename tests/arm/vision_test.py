@@ -1,0 +1,98 @@
+"""HOLD trials use the actual split frames, including the guided fold."""
+
+import unittest
+
+import numpy as np
+
+from robot.arm import spec
+from robot.arm.vision import export, sight
+from robot.arm.vision.harness import bow, length
+from robot.arm.vision.model import Pose, Study, guided
+from robot.arm.vision.sweep import installed, sweep
+
+
+class VisionTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.study = Study(spec.load(split=True))
+        v = cls.study.v
+        cls.poses, cls.loom = installed(cls.study, v.working, v.stations[v.station])
+
+    def test_slide_preserves_target_and_angle(self):
+        s = self.study
+        for d in s.v.focus:
+            a, b = s.pair(d)
+            self.assertAlmostEqual(a.axis @ b.axis, 0)
+            self.assertAlmostEqual(np.linalg.norm(a.eye - b.eye), d * np.sqrt(2))
+            for cam in (a, b):
+                np.testing.assert_allclose(cam.eye + cam.axis * d, s.pinch, atol=1e-12)
+                self.assertAlmostEqual(cam.axis @ cam.lead, 0)
+                if s.v.slide[0] <= d <= s.v.slide[1]:
+                    parts = dict(cam.shapes())
+                    self.assertAlmostEqual(
+                        parts["lock"].min_gap(parts["rail"], 0.01), 0
+                    )
+                    self.assertLess((parts["tray"] ^ parts["spine"]).volume(), 1e-12)
+                    self.assertGreater(parts["board"].volume(), 0)
+
+    def test_board_orientation_from_lens_side(self):
+        for cam in self.loom.cams[:2]:
+            # With the plug at the bottom, the optical axis is 6 mm
+            # from the right and top edges of the 14.9 by 35.1 mm board.
+            board = dict(cam.shapes())["board"].to_mesh()
+            points = board.vert_properties[:, :3] - cam.eye
+            right = np.cross(-cam.lead, cam.axis)
+            np.testing.assert_allclose(
+                [(points @ right).max(), (points @ cam.lead).min()],
+                [0.006, -0.006],
+                atol=1e-7,
+            )
+
+    def test_visibility_changes_with_fingers_and_pitch(self):
+        s = self.study
+        d = s.v.working
+        self.assertEqual(sight.stereo(s, d, Pose(opening=0.5))[0], 81)
+        self.assertLess(sight.stereo(s, d, Pose())[0], 20)
+        cam = self.loom.cams[2]
+
+        def seen(pitch):
+            return sight.depth_view(
+                s, cam, Pose(pitch=pitch, opening=0.5), s.v.approach
+            )[0]
+
+        self.assertEqual(seen(0), 81)
+        self.assertLess(seen(-40), seen(0))
+
+    def test_fixed_post_crosses_tendons(self):
+        s = self.study
+        fixed, rolling = sight.post_gaps(
+            s, s.v.stations[s.v.station], self.loom.cams[2]
+        )
+        self.assertAlmostEqual(fixed[0], 0)
+        self.assertGreater(rolling[0], 0.004)
+
+    def test_slack_and_fold(self):
+        s = self.study
+        folded = guided(s.arm, s.arm.split.lift, s.arm.split.command[1])
+        self.assertIn(folded, self.poses)
+        self.assertEqual(folded.opening, 0)
+        self.assertEqual(folded.pitch, s.arm.split.pitch)
+        for p in [Pose(), Pose(pitch=-60), folded]:
+            f = s.frames(p)
+            for i in range(3):
+                a, b = self.loom.anchors(f, i)[:2]
+                budget = self.loom.budget[i, 0]
+                path = bow(a, b, f["forearm"][1].apply(s.v.bows[i]), budget)
+                self.assertAlmostEqual(length(path), budget)
+                np.testing.assert_allclose(path[[0, -1]], [a, b], atol=1e-12)
+        checks = sweep(s, [folded, Pose(pitch=-60, opening=0.5)], self.loom)
+        for label, rows in checks.items():
+            self.assertGreater(min(rows)[0], 0, label)
+
+    def test_inspection_mesh(self):
+        scene = export.scene(self.study, self.loom, Pose(opening=0.5), detail=True)
+        self.assertTrue(
+            {"top board", "bottom barrel", "A010 case", "optical axis 2"}
+            <= scene.geometry.keys()
+        )
+        self.assertTrue(scene.export(file_type="glb").startswith(b"glTF"))

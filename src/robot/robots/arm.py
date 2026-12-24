@@ -247,6 +247,7 @@ class ArmSim(SimBus):
         self,
         robot: Robot,
         balance_mm: tuple[float, float] | None = None,
+        twin_base: tuple[float, float, float] = TWIN_BASE,
         **options: Any,
     ) -> None:
         self.arm = ARM
@@ -270,7 +271,7 @@ class ArmSim(SimBus):
             self.viewer.add_overlay(CableView(self.arm, self.dof).draw)
             _benchmark_parts()  # Compute before the first control cycle.
         self.leader_view = TwinView(
-            robot, TWIN_BASE, self.play.place.floor if self.play else None, self.targets
+            robot, twin_base, self.play.place.floor if self.play else None, self.targets
         )
         self.workspace_view = None
         leader = self.leader_view.leader

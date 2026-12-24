@@ -22,6 +22,17 @@ def _arc(x: float, y: float, z: float, r: float, angles: np.ndarray) -> np.ndarr
 
 def draw(arm: Arm, slides: tuple[Slide, Slide], angles: tuple[float, float]) -> None:
     root = "/model/bodies/turret/balance"
+    boxes, sizes, strips, colors, radii = routes(arm, slides, angles)
+    if boxes:
+        rr.log(
+            root + "/guides",
+            rr.Boxes3D(centers=boxes, sizes=sizes, colors=[(135, 148, 166)]),
+        )
+    rr.log(root + "/springs", rr.LineStrips3D(strips, colors=colors, radii=radii))
+
+
+def routes(arm: Arm, slides: tuple[Slide, Slide], angles: tuple[float, float]):
+    """Guide boxes and spring polylines in the turret frame, in metres."""
     b = arm.balance
     tendon = tuple(bytes.fromhex(arm.materials["tendon"].color.lstrip("#")))
     pivot = arm.arm.shoulder_height
@@ -97,9 +108,4 @@ def draw(arm: Arm, slides: tuple[Slide, Slide], angles: tuple[float, float]) -> 
         )
         colors.extend([(122, 138, 155)] * 4)
         radii.extend([b.cable_radius * 2] * 4)
-    if boxes:
-        rr.log(
-            root + "/guides",
-            rr.Boxes3D(centers=boxes, sizes=sizes, colors=[(135, 148, 166)]),
-        )
-    rr.log(root + "/springs", rr.LineStrips3D(strips, colors=colors, radii=radii))
+    return boxes, sizes, strips, colors, radii

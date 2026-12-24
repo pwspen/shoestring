@@ -1,6 +1,7 @@
 # robot
 
-Teleoperate an SO-100 follower arm from an SO-100 leader arm with [LeRobot](https://github.com/huggingface/lerobot). [Licenses](LICENSE.md)
+Teleoperate an SO-100 follower arm from an SO-100 leader arm with [LeRobot](https://github.com/huggingface/lerobot).
+[Split-arm video guide](src/robot/showcase/video.md) · [Licenses](LICENSE.md)
 
 ```bash
 uv run main setup      # once: unplug the leader when asked, ports are saved to ports.json
@@ -40,8 +41,7 @@ The follower gripper can close past its calibrated end so it actually grips, wit
 
 All code is the `robot` package in [src/robot/](src/robot/README.md); no `.py` files
 at the root. `uv run main` is its `main` script (`[project.scripts]` in `pyproject.toml`).
-Tests mirror the package under [tests/](tests/README.md), never next to the code:
-`uv run python -m unittest discover -s tests -p '*_test.py'`.
+Tests mirror the package under [tests/](tests/README.md), never next to the code. `uv run python -m unittest discover -s tests -p '*_test.py'`.
 
 [Explore part mass and inertia](src/robot/dashboard/parts.html) offline or from the dashboard.
 

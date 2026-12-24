@@ -39,6 +39,7 @@ class CableView:
             ]
         faces, contacts, axes = bowden.hand_tangents(arm)
         tails = np.stack((faces - arm.tripod.socket * axes, contacts), axis=1)
+        self.tail_paths = tails
         self.feeds = rr.LineStrips3D(feeds, colors=[lime], radii=radius)
         self.tails = rr.LineStrips3D(tails, colors=[lime], radii=radius)
         self.style = rr.LineStrips3D.from_fields(
@@ -64,6 +65,9 @@ class CableView:
         weights[:3, -2:] = 1
         self.moving = rest * weights[:, :, None]
         self.fixed = origin + rest - self.moving
+
+    def wrist_paths(self, flex: float, side: float) -> np.ndarray:
+        return self.fixed + self.moving @ bowden.rotation(flex, side).T
 
     def draw(self, state, refresh: bool) -> None:
         if refresh:
@@ -93,5 +97,5 @@ class CableView:
             self.previous = (*angles, roll)
             return
         self.previous = (*angles, roll)
-        points = self.fixed + self.moving @ bowden.rotation(*angles).T
+        points = self.wrist_paths(*angles)
         rr.log(WRIST, rr.LineStrips3D.from_fields(strips=points.astype(np.float32)))

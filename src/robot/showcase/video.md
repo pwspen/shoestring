@@ -1,0 +1,34 @@
+# Split-arm README video
+
+Run `mise run showcase` from the repository root. The result is
+`build/showcase.mp4`, a silent 12-second H.264 clip at 1920 × 1080 and 30 fps.
+The renderer uses Warp's preferred device. A CUDA GPU is recommended for
+the full render. The task gets FFmpeg from the pinned imageio-ffmpeg wheel.
+The first run also caches the [SO-101 leader](../robots/leader.md) meshes.
+Leave `ROBOT_SPLIT` unset. No USB connection or display is needed.
+
+The robot site serves the finished clip at `/showcase.mp4` and offers it
+as a download at `/showcase.mp4?download`. The file stays out of Git. Upload
+it in GitHub's Markdown editor and put the resulting attachment URL on its
+own line near the top of the README. The task replaces the previous clip
+only after encoding succeeds and the file is under 9,500,000 bytes.
+
+## Changing the shot
+
+Run `uv run main sim --showcase` to preview the joint motion in Rerun.
+The simulator defaults to kinematic playback for this routine. The offline
+renderer always uses kinematics, including the simulator's wrist limits and
+hand linkage. The SO-101 mirrors the joints it can follow at true scale.
+The video illustrates commanded motion. It doesn't establish physical
+clearances, speed under load or hardware performance.
+
+[The motion profile](motion.py) samples the shoulder, elbow and roll from
+a periodic spline in degrees. The first three seconds bring the open hand
+forward. The [dashboard hand routine](../robots/hand_demo.py) gets a complete
+cycle from 3 to 8 seconds. The arm then rolls and sweeps back through profile.
+Frame 360 would repeat frame 0, so the encoder stops at 359.
+
+[Camera and lighting](studio.py) use metres and the same simulation clock.
+The camera follows the wrist upward to leave room for the housing loops.
+The renderer draws the tube opaque and smooths the viewer's illustrative
+housing paths. Check the full wrist arc and the leader handle after changes.

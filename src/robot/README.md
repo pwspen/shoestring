@@ -15,7 +15,8 @@ description per robot for both modes, [control/](control/README.md), the arm
 side of the loop, [dashboard/](dashboard/README.md), the web interface,
 [depth/](depth/README.md), the depth cameras it shows,
 [arm/](arm/README.md), the next arm's spec and its CAD and Newton models, and
-[play/](play/README.md), the sim's playground.
+[play/](play/README.md), the sim's playground. The offline
+[showcase](showcase/README.md) shares the simulator's motion and geometry.
 
 The [XDrive updater](xdrive.md) runs locally on the Linux bench server. Keep firmware writes out of the web dashboard.
 `firmware_limits.py` reads the XDrive's limits from `firmware/rust/limits.toml`

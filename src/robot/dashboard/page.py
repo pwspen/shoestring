@@ -14,6 +14,7 @@ frames while the page is open and `/depth/settings` changes the depth unit.
 import gzip
 import io
 import json
+import re
 import shutil
 import sqlite3
 import threading
@@ -46,6 +47,7 @@ from robot.dashboard import (
 )
 from robot.dashboard.live import Live
 from robot.depth import a010
+from robot.showcase import MOVIE
 
 HERE = Path(__file__).parent
 FINGER_KIT = Path("build/finger-v0")
@@ -206,6 +208,8 @@ class Page:
                 url = urlsplit(self.path)
                 if url.path == "/":
                     self._send(home(), "text/html; charset=utf-8")
+                elif url.path == "/showcase.mp4":
+                    self._movie(download=url.query == "download")
                 elif url.path in ("/finger-v0.zip", "/finger-v0.svg"):
                     archive = url.path.endswith(".zip")
                     artifact = FINGER_KIT / (
@@ -444,6 +448,39 @@ class Page:
             def _gzip(self) -> bool:
                 encodings = self.headers.get("Accept-Encoding", "").lower()
                 return any(token.strip() == "gzip" for token in encodings.split(","))
+
+            def _movie(self, download: bool) -> None:
+                # Phone browsers request byte ranges even for very short clips.
+                try:
+                    data = MOVIE.read_bytes()
+                except FileNotFoundError:
+                    self.send_error(404, "Render the clip with mise run showcase")
+                    return
+                size = len(data)
+                part = re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
+                if part:
+                    start = int(part[1])
+                    end = min(int(part[2]), size - 1) if part[2] else size - 1
+                    if start > end:
+                        self.send_response(416)
+                        self.send_header("Content-Range", f"bytes */{size}")
+                        self.end_headers()
+                        return
+                    data = data[start : end + 1]
+                    self.send_response(206)
+                    self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+                else:
+                    self.send_response(200)
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Type", "video/mp4")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(data)))
+                if download:
+                    self.send_header(
+                        "Content-Disposition", 'attachment; filename="showcase.mp4"'
+                    )
+                self.end_headers()
+                self.wfile.write(data)
 
             def _viewer(self, name: str) -> None:
                 if name not in web_viewer.FILES:

@@ -19,6 +19,10 @@ fi
 exec uv run main rerun
 '''
 
+[tasks.showcase]
+description = "Render the looping split-arm README video with CUDA"
+run = "uv run --frozen --with imageio-ffmpeg==0.6.0 python -m robot.showcase"
+
 [tasks.lift-study]
 description = "Screen under-drum lift mounting and cable tracking"
 run = "uv run --frozen python -m robot.arm.lift_study"

@@ -48,6 +48,14 @@ class Twin(so101.Kinematics):
             pose[name] = min(max(pose[name], low), high)
         return pose
 
+    def from_sim(self, robot: Robot, q: np.ndarray) -> dict[str, float]:
+        """Map simulated hinge radians and normalized thumb travel to the twin."""
+        angles = {j.name: q[i] for i, j in enumerate(robot.joints)}
+        thumb = robot.joints[robot.index["thumb"]]
+        lo, hi = thumb.range
+        opening = (thumb.to_units(angles["thumb"]) - lo) / (hi - lo)
+        return self.from_arm(angles, 100 * opening)
+
     def send(self, *, clear: bool = False) -> None:
         """Where it stands, and its meshes; static, so sent again now and then."""
         if not clear:
@@ -193,11 +201,7 @@ class TwinView:
         if self.leader:
             pose = self.leader.pose
         else:
-            angles = {j.name: q[i] for i, j in enumerate(self.robot.joints)}
-            thumb = self.robot.joints[self.robot.index["thumb"]]
-            lo, hi = thumb.range
-            opening = (thumb.to_units(angles["thumb"]) - lo) / (hi - lo)
-            pose = twin.from_arm(angles, 100 * opening)
+            pose = twin.from_sim(self.robot, q)
         posed = twin.draw(pose)
         self.handle.trail.add(t, posed[twin.handle, :3].copy())
         cartesian = self.leader.cartesian if self.leader else None

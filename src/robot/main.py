@@ -9,6 +9,7 @@ Usage:
     uv run main            # teleoperate, with the dashboard on the service's page
     uv run main sim        # drive the three-finger arm with an SO-101
     uv run main sim --robot so100  # simulate the SO-100
+    uv run main sim --showcase  # repeat the README motion without USB
     uv run main sim --robot arm --no-leader  # automatic sweep without USB
     uv run main demo       # alias of sim
     uv run main cad [FILE] # compile the next arm's spec to a SolidCraft script (build/arm.json)
@@ -173,6 +174,11 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
             action="store_false",
             help="run the automatic sweep without USB hardware",
         )
+        parser.add_argument(
+            "--showcase",
+            action="store_true",
+            help="repeat the split arm's README motion without USB (defaults to kinematic)",
+        )
         leader_options(parser)
         parser.add_argument(
             "--wrist",
@@ -239,6 +245,11 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
             parser.error("--cartesian and --workspace require sim --robot arm")
         args.wrist = args.wrist or "orientation"
         supports_leader = args.robot == "arm"
+        if args.showcase:
+            if not supports_leader or args.leader:
+                parser.error("--showcase requires sim --robot arm without leader input")
+            args.leader = False
+            args.solver = args.solver or "kinematic"
         if args.leader is None:
             args.leader = supports_leader
         if args.leader and not supports_leader:
@@ -249,7 +260,7 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
 def initial_settings(args: argparse.Namespace) -> Settings:
     leader_arm = None
     if args.robot == "arm" and hasattr(args, "play"):
-        leader_arm = bool(args.play)
+        leader_arm = bool(args.play or args.showcase)
     return Settings(
         args.fps,
         args.load_limit,
@@ -396,6 +407,19 @@ def sim(args: argparse.Namespace) -> None:
                     f"{error}\nFor an automatic sweep without USB, run "
                     f"'uv run main sim --robot {robot.name} --no-leader'."
                 ) from error
+        options: dict[str, Any] = {"targets": targets}
+        if args.balance_mm:
+            options["balance_mm"] = args.balance_mm
+        if args.showcase:
+            from robot.robots.arm import ARM
+            from robot.showcase.motion import LEADER, Routine
+
+            if not ARM.split.enabled:
+                sys.exit("The showcase requires the split arm. Unset ROBOT_SPLIT.")
+            options.update(
+                targets=Routine({j.name: j.range for j in robot.joints}),
+                twin_base=LEADER,
+            )
         viewer = open_viewer(args)
         try:
             simulate = robot.sim or SimBus
@@ -403,10 +427,9 @@ def sim(args: argparse.Namespace) -> None:
             bus = simulate(
                 robot,
                 payload=args.payload,
-                **({"balance_mm": args.balance_mm} if args.balance_mm else {}),
+                **options,
                 viewer=viewer,
                 solver=solver,
-                targets=targets,
                 play=Playground(robot, args.play == "hold", leader=targets)
                 if args.play
                 else None,

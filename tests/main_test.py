@@ -18,6 +18,23 @@ class LoopArgsTest(unittest.TestCase):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             main.loop_args("sim", ["--robot", "toaster"])
 
+    def test_showcase_is_an_offline_arm_simulation(self):
+        args = main.loop_args("sim", ["--showcase"])
+        self.assertFalse(args.leader)
+        self.assertEqual(args.solver, "kinematic")
+        self.assertTrue(main.initial_settings(args).leader_arm)
+        for command, flags in [
+            ("teleop", []),
+            ("sim", ["--leader"]),
+            ("sim", ["--replay-leader", "log"]),
+            ("sim", ["--robot", "so100"]),
+        ]:
+            with (
+                self.assertRaises(SystemExit),
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                main.loop_args(command, ["--showcase", *flags])
+
     def test_balance_heights_for_the_arm_only(self):
         flags = ["--balance-mm", "170", "200"]
         args = main.loop_args("sim", ["--robot", "arm", *flags])

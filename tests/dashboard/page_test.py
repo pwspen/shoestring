@@ -60,6 +60,32 @@ class PageTest(unittest.TestCase):
         except urllib.error.HTTPError as error:
             return error.code, json.loads(error.read())
 
+    def test_showcase_download_and_playback(self):
+        url = self.url + "showcase.mp4"
+        movie = self.viewer / "showcase.mp4"
+        with patch("robot.dashboard.page.MOVIE", movie):
+            with self.assertRaises(urllib.error.HTTPError) as missing:
+                self.get("showcase.mp4")
+            self.assertEqual(missing.exception.code, 404)
+            movie.write_bytes(b"abcdef")
+            with urllib.request.urlopen(url + "?download", timeout=5) as response:
+                self.assertEqual(response.headers.get_filename(), movie.name)
+                self.assertEqual(response.headers.get_content_type(), "video/mp4")
+                self.assertEqual(response.read(), b"abcdef")
+            for requested, expected in [("1-2", b"bc"), ("3-", b"def")]:
+                request = urllib.request.Request(
+                    url, headers={"Range": "bytes=" + requested}
+                )
+                with urllib.request.urlopen(request, timeout=5) as response:
+                    self.assertEqual(response.status, 206)
+                    self.assertEqual(response.read(), expected)
+            with self.assertRaises(urllib.error.HTTPError) as missing:
+                urllib.request.urlopen(
+                    urllib.request.Request(url, headers={"Range": "bytes=6-"}),
+                    timeout=5,
+                )
+            self.assertEqual(missing.exception.code, 416)
+
     def test_optional_finger_kit(self):
         with patch("robot.dashboard.page.FINGER_KIT", self.viewer):
             with self.assertRaises(urllib.error.HTTPError) as missing:

@@ -124,6 +124,10 @@ run = "uv run --frozen python -m robot.arm.encoder_mount"
 description = "Build the hand-pulled PETG and TPU finger print kit"
 run = "uv run --frozen python -m robot.arm.finger.strap_print"
 
+[tasks.fingertip]
+description = "Build the wearable TPU fingertip STL"
+run = "uv run --frozen python -m robot.arm.finger.fingertip"
+
 [tasks.hand]
 description = "Inspect the split-pad hand, pinch, open and fixed dowel wrap"
 run = "uv run --frozen python -m robot.arm.hand_study"

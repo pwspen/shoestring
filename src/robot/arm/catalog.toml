@@ -540,3 +540,6 @@ depth = [0.02325, 0.04070, 0.0105] # A010 datasheet rev 1.0 pp. 5, 8
 depth_ear = [0.01725, 0.003, 0.003] # pitch, end inset, bore
 depth_ports = [0.0051, 0.010, 0.0035, 0.004] # first inset, spacing, diameters
 depth_range = [0.2, 2.5]
+# Owner's stock for the camera supports. Assume 8 mm OD, ID for display only.
+tube_od = 0.008
+tube_id = 0.006

@@ -3,7 +3,8 @@
 import numpy as np
 
 from robot.arm import catalog
-from robot.arm.vision import sight
+from robot.arm.spec import SpecError
+from robot.arm.vision import bench, sight
 from robot.arm.vision.model import Pose
 from robot.arm.vision.mounts import X
 
@@ -41,14 +42,20 @@ at pinch / approach, independent of occlusion. Confirm actual focus and field.
 
 Shaft frame at elbow X. Clock from +Z towards +Y. Aim at the straight approach
 point. Half-open hand, in-range clear rays out of 81. Pitch columns follow the
-approach patch with the hand. No lens crop. Last columns screen a fixed radial
+approach patch with the hand. No lens crop. Gap columns screen a fixed radial
 post and a rolling return boom against six spans at 39 roll samples with bank
 locked. A zero means contact. The spans are numbered from the upper wrist line.
+Flat checks both printed bases against a single assembly plane.
 
-| X / radius / clock ° | Pinch range | Pinch | Approach | −40° | +40° | Post gap / line | Boom gap |
-|---|---:|---:|---:|---:|---:|---|---:|"""
+| X / radius / clock ° | Pinch range | Pinch | Approach | −40° | +40° | Post gap / line | Boom gap | Flat |
+|---|---:|---:|---:|---:|---:|---|---:|---|"""
     for station in v.stations:
         m = study.depth(station)
+        try:
+            bench.on_table(m)
+            flat = "yes"
+        except SpecError:
+            flat = "no"
         gap, rolling = sight.post_gaps(study, station, m)
         d = np.linalg.norm(study.pinch + study.arm.links["forearm"].length * X - m.eye)
         counts = " | ".join(
@@ -60,7 +67,7 @@ locked. A zero means contact. The spans are numbered from the upper wrist line.
                 (40, v.approach),
             )
         )
-        yield f"| {mm(station[:2])} / {station[2]:g} | {d * 1000:.1f} | {counts} | {gap[0] * 1000:.2f} {gap[3]} | {rolling[0] * 1000:.2f} |"
+        yield f"| {mm(station[:2])} / {station[2]:g} | {d * 1000:.1f} | {counts} | {gap[0] * 1000:.2f} {gap[3]} | {rolling[0] * 1000:.2f} | {flat} |"
 
 
 def harness(loom):
@@ -110,6 +117,7 @@ All dimensions in mm. Start at {v.working * 1000:g} focus, lens XYZ in the hand 
 {mm(loom.cams[0].eye)} and {mm(loom.cams[1].eye)}. A010 window XYZ in the rolling
 shaft frame {mm(loom.cams[2].eye)}. See hardware/vision.md for assumptions.
 """
+    yield from bench.report(loom)
     yield from optics(study)
     yield from harness(loom)
     yield f"""

@@ -8,6 +8,7 @@ from scipy.spatial.transform import Rotation
 
 from robot.arm import catalog, tool
 from robot.arm.routing import unit
+from robot.arm.vision.sockets import Pair
 
 X, Y, Z = np.eye(3)
 FRAME = "218b9c"
@@ -35,6 +36,7 @@ class Mount:
     axis: np.ndarray
     exit: np.ndarray
     parts: dict
+    pair: Pair
 
     lead: np.ndarray | None = None
 
@@ -128,15 +130,29 @@ def uvc(arm, pinch, sign, distance):
         .rotate([90, 0, 0])
         .translate(stud(distance) - Y * web / 2)
     )
-    parts.update(rail=(rail, FRAME), lock=(screw + pin, METAL))
+    parts["lock"] = (screw + pin, METAL)
     parts = {k: (m.transform(transform), color) for k, (m, color) in parts.items()}
-    frame = (
-        foot
-        + bar(start, turn(end), r - v.pad)
-        + bar(turn(end), turn(b - n * r * 0.56), web)
+    s = v.socket
+    tube = Pair.between(
+        s,
+        np.array(s.hand_start) * [1, 1, sign],
+        sign * Z,
+        -Y,
+        s.hand_length,
+        head_side=sign,
     )
-    parts["spine"] = (frame, FRAME)
-    return Mount(turn(eye), yaw.apply(n), turn(pcb + rot @ wire), parts, yaw.apply(-Y))
+    root = tube.at(-s.stop, 0, -s.stop)
+    tip = tube.at(tube.length + s.stop, 0, -s.stop)
+    anchor = foot + bar(start, root, r - v.pad)
+    slide = (
+        rail.transform(transform)
+        + bar(tip, turn(end), r)
+        + bar(turn(end), turn(b - n * r * 0.87), r - v.pad)
+    )
+    parts.update(tube.parts(anchor, slide))
+    return Mount(
+        turn(eye), yaw.apply(n), turn(pcb + rot @ wire), parts, tube, yaw.apply(-Y)
+    )
 
 
 def depth(arm, pinch, station, heads):
@@ -157,15 +173,17 @@ def depth(arm, pinch, station, heads):
     # Assume the second window is the receiver. Confirm on the module.
     top = first + pitch
     ears = box([0, top - h / 2, -t + v.web / 2], [w, h, v.web])
-    for s in (-1, 1):
-        ears -= disk([s * spacing / 2, top - h + edge, -t], bore, 5 * v.web)
+    tray = box([0, top - h / 2, -t - v.web / 2], [w, h, v.web])
+    for sign in (-1, 1):
+        centre = [sign * spacing / 2, top - h + edge, -t]
+        ears -= disk(centre, bore, 5 * v.web)
+        tray -= disk(centre, catalog.load().bolts["m3"].clearance, 5 * v.web)
     case = box([0, top - h / 2 + edge, -t / 2], [w, h - 2 * edge, t])
     parts = {
         "case": (case, DARK),
         "ears": (ears, METAL),
         "emitter": (disk(pitch * Y, d1, v.pad), GLASS),
         "receiver": (disk(0 * Z, d2, v.pad), GLASS),
-        "tray": (box([0, top - h / 2, -t - v.web / 2], [w, h, v.web]), SLED),
     }
     parts = {k: (m.transform(mat), color) for k, (m, color) in parts.items()}
     # Two guide shoe tabs share the existing upper station screws.
@@ -179,28 +197,19 @@ def depth(arm, pinch, station, heads):
         ).rotate([0, 90, 0]).translate(foot)
         shoe += bar(foot + Z * 2 * width, root, width)
     back = eye - (t + web + width) * axis + (top + width * 1.5) * up
-    knee = np.array([root[0], back[1], back[2]])
-    # Sliding rod in a square sleeve, two-axis pivot envelope at the tray.
-    mid = (back + knee) / 2
-    outer = box((knee + mid) / 2, [knee[0] - mid[0], width + 2 * web, width + 2 * web])
-    outer -= box(
-        (knee + mid) / 2, [knee[0] - mid[0] + web, width + v.pad, width + v.pad]
-    )
-    # Set screw from outside of the sleeve to the nested boom.
-    at = mid + X * width / 2 + Z * (width + web + v.pad) / 2
-    stud = disk(at, catalog.load().bolts["m3"].diameter, web + v.pad)
-    outer -= stud
-    parts["clamp"] = (stud + disk(at + Z * web, width, web), METAL)
-    parts.update(
-        shoe=(shoe, FRAME),
-        mast=(bar(root, knee, width), FRAME),
-        sleeve=(outer, FRAME),
-        boom=(bar(back, mid + width * X, width), SLED),
-        pivot=(bar(back, back - 2 * width * up + (width - web) * axis, width), METAL),
-    )
+    s = v.socket
+    start = np.array(s.depth_start)
+    direction = back + width * (3 * X + Y + Z) - start
+    tube = Pair.between(s, start, direction, np.cross(Z, direction), s.depth_length)
+    anchor = shoe + bar(root, tube.at(-s.stop, 0, -s.stop), width)
+    shelf = tray.transform(mat)
+    tip = tube.at(tube.length + s.stop, 0, -s.stop)
+    attach = back - 2 * width * up + (width - web) * axis
+    shelf += bar(tip, back, width) + bar(back, attach, width)
+    parts.update(tube.parts(anchor, shelf))
     plug = eye + right * (w / 2 + width / 2) - t / 2 * axis
     parts["USB envelope"] = (
         box([w / 2 + width / 2, 0, -t / 2], [width] * 3).transform(mat),
         METAL,
     )
-    return Mount(eye, axis, plug + width / 2 * right, parts)
+    return Mount(eye, axis, plug + width / 2 * right, parts, tube)

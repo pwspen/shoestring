@@ -1,11 +1,15 @@
 """HOLD trials use the actual split frames, including the guided fold."""
 
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
+import trimesh
+from manifold3d import Manifold as M
 
 from robot.arm import spec
-from robot.arm.vision import export, sight
+from robot.arm.vision import bench, export, sight
 from robot.arm.vision.harness import bow, length
 from robot.arm.vision.model import Pose, Study, guided
 from robot.arm.vision.sweep import installed, sweep
@@ -30,10 +34,65 @@ class VisionTest(unittest.TestCase):
                 if s.v.slide[0] <= d <= s.v.slide[1]:
                     parts = dict(cam.shapes())
                     self.assertAlmostEqual(
-                        parts["lock"].min_gap(parts["rail"], 0.01), 0
+                        parts["lock"].min_gap(parts["tip socket"], 0.01), 0
                     )
-                    self.assertLess((parts["tray"] ^ parts["spine"]).volume(), 1e-12)
+                    self.assertLess(
+                        (parts["tray"] ^ parts["tip socket"]).volume(), 1e-12
+                    )
                     self.assertGreater(parts["board"].volume(), 0)
+
+    def test_socket_flats_stops_and_bolt_access(self):
+        for cam in self.loom.cams:
+            pair = cam.pair
+            s = pair.socket
+            shapes = bench.on_table(cam)
+            tube = shapes["tube"][0]
+            np.testing.assert_allclose(
+                tube.bounding_box(),
+                [0, -0.004, 0.003, pair.length, 0.004, 0.011],
+                atol=1e-8,
+            )
+            for side, stop, direction in (("root", 0, 1), ("tip", pair.length, -1)):
+                body = shapes[side + " socket"][0]
+                self.assertAlmostEqual(bench.footprint(body) * 1e6, 304, places=4)
+                # Approach along a line through the end wall of the nominal tube.
+                hits = body.ray_cast(
+                    [stop + direction * 0.025, 0.0035, s.base],
+                    [stop - direction * 0.02, 0.0035, s.base],
+                )
+                self.assertAlmostEqual(hits[0].position[0], stop)
+                for part in ("socket", "bolt", "nut"):
+                    solid = shapes[side + " " + part][0]
+                    self.assertLess((solid ^ tube).volume(), 1e-12)
+                # Same-side 7 mm driver path at both ends, horizontal above the bench.
+                at = [
+                    stop + direction * s.seat / 2,
+                    pair.head_side * s.width / 2,
+                    s.base + s.bolt_height,
+                ]
+                reach = (
+                    M.cylinder(0.05, 0.0035)
+                    .rotate([-90 * pair.head_side, 0, 0])
+                    .translate(at)
+                )
+                for name, m in cam.shapes():
+                    if name != side + " bolt":
+                        self.assertLess((reach ^ pair.bench(m)).volume(), 1e-12, name)
+
+    def test_socket_exports(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder)
+            bench.write(self.loom, path)
+            self.assertEqual(
+                len(trimesh.load_scene(path / "alignment.glb").geometry), 21
+            )
+            files = list(path.glob("*.stl"))
+            self.assertEqual(len(files), 9)
+            for file in files:
+                part = trimesh.load_mesh(file)
+                self.assertTrue(part.is_volume, file.name)
+                self.assertEqual(part.body_count, 1)
+                self.assertAlmostEqual(part.bounds[0, 2], 0, places=5)
 
     def test_board_orientation_from_lens_side(self):
         for cam in self.loom.cams[:2]:

@@ -404,6 +404,8 @@ class Extrusion:
 
 @dataclass(frozen=True)
 class Cameras:
+    tube_od: float
+    tube_id: float
     pcb: tuple[float, float, float]
     lens_inset: tuple[float, float]
     barrel: tuple[float, float]

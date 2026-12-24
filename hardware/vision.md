@@ -4,14 +4,52 @@
 hand and the A010 on the rolling guide. Use the depth map for the approach and
 the two hand views for final alignment. Test focus before committing the slots.
 
-Run `mise run vision` for `build/vision/report.md` and three metre-scale GLBs.
+Run `mise run vision` for `build/vision/report.md` and four metre-scale GLBs.
 `detail.glb` shows the hand, wrist, mounts and optical axes. `assembly.glb`
 includes the full arm and loom, and `folded.glb` shows the indexed fold.
-Teal marks the fixed bracket portions, orange the adjustable portions. The UVC
+Teal marks the arm ends, orange the camera ends. The UVC
 leads are red and green, the A010 lead blue. Change trial settings in
 [arm.toml](../src/robot/arm/arm.toml) under `[vision]` and bought part dimensions
 in [catalog.toml](../src/robot/arm/catalog.toml) under `[cameras]`.
 The installed [split arm](split.md), simulation and BOM stay unchanged.
+
+## Aligning the 8 mm carbon supports
+
+Use `alignment.glb` to see the three supports on one table before fitting the
+electronics. `HOLD_*_socket.stl` are the six trial prints in mm, exported flat
+down in assembly orientation. Check supports, layers and nut access separately
+before choosing a print orientation. Keep each upper, lower and depth pair
+together. Root is the arm end and tip carries a rail or depth tray.
+
+| Support | Nominal cut | Seated each end | Visible tube | Solid PETG estimate for both ends |
+|---|---:|---:|---:|---:|
+| Upper UVC | 55 mm | 16 mm | 23 mm | 14.6 g |
+| Lower UVC | 55 mm | 16 mm | 23 mm | 14.6 g |
+| A010 | 120 mm | 16 mm | 88 mm | 18.5 g |
+
+Total tube stock is 230 mm plus kerf and squaring. The estimate excludes
+tube, bolts, optics, sliders and cables. Weigh the prints and recheck balance
+before powered use. The model assumes **8 mm outside diameter**. The 6 mm
+inside diameter is illustrative. Confirm wall thickness and crush resistance.
+
+1. Measure the OD at both ends and at several angles.
+   After design release, use the `HOLD_fit_*` coupons (8.10, 8.20, 8.30 mm)
+   to select the smallest bore that slides fully home by hand without binding.
+   Nominal trial is 8.20 mm. The 1.5 mm split provides take-up. Keep the
+   laminate intact and keep bolt tips off the carbon.
+2. Before installing electronics, seat one ordinary M3 hex nut in each
+   5.8 mm across-flats × 2.7 mm pocket. Start one M3 × 16 socket screw per
+   end through the 3.4 mm hole. Both heads on each support face the same side.
+3. Seat the tube against both internal shoulders. Set both 19 × 16 mm flats
+   on a clean, rigid plate. The axis is 7 mm above it at both ends. With the
+   slits up, check for rocking and confirm the exposed length in the table.
+4. Hold both flats down and tighten alternately from the side. Check for
+   twist and axial slip after lifting. Reject a closed slit, a cracked print
+   or any ovalisation. Tightening torque and retention are unqualified.
+
+The bench sets relative rotation and the stops set spacing. The camera slides
+still need matching and calibration. The generator checks the complete printed
+ends for flat contact, and tests check a 7 mm driver path and shoulder depth.
 
 ## Hand dimensions in mm
 
@@ -30,8 +68,8 @@ Both rails run along their optical axes, ±45° to the yawed centreline.
 Match slide settings for a symmetric baseline. The middle setting gives 15 mm
 adjustment either way with a smaller field requirement than 80 mm. A 150 mm
 focus would need new rails and a 212 mm baseline. At 80 and 110 mm a separate
-wrist sweep found at least 10 mm between the rigid hand mounts and both the
-moving lines and return boom, and 4.5 mm to moving digits. Only the middle
+wrist sweep found 4.79 mm to the moving lines, 3.25 mm to the depth support
+and 4.5 mm to moving digits. Only the middle
 setting has the complete mechanical sweep. Rerun it after changing `working`.
 
 - Sandwich 2 mm tabs under the two −Y palm M3 heads at (Y,Z) = (−16,±16).
@@ -60,12 +98,13 @@ which window receives, plug side and space for the actual USB-C overmould.
 
 All five fixed radial posts crossed a tendon during roll. Share the top
 guide screws at X 363.1, Y ±9, Z 25 with two 2 mm tabs. Reach back above the
-six strands with a 6 mm rod sliding inside a 10 mm square sleeve. The clamp
-and aim pivot are envelopes. Verify engagement, retention, flex and screw
-length. Other clock angles need a different mast.
+six strands with the 120 mm diagonal tube. The printed camera end fixes aim
+and has clearance holes on the ear pattern. Check USB clearance, retention,
+flex and screw length. Changing the clock angle requires new printed ends.
+Only the +40° and +30° candidates pass the common-plane check.
 
-At half opening the selected placement sees 66/81 pinch samples versus 35/81
-directly above at radius 110. Both see all 81 on approach. At −40° pitch the
+At half opening the selected placement sees 66/81 pinch samples versus 25/81
+directly above at radius 110. On approach the counts are 81 and 76. At −40° pitch the
 selected view falls to 1/81 on approach. The boom follows roll only. Optical
 counts use ideal rays through modeled solids without lens cropping, USB wires,
 object geometry, reflection or focus effects. Verify with a printed grid at
@@ -89,8 +128,8 @@ bracket mass. The long loose loops need physical snag and fatigue tests.
 
 The 119 sampled configurations cover the tapered wrist, independent roll with
 bank at zero, open and pinching hands, and a guided fold at three lifts. At the
-selected setting the closest spine-to-bearing gap is 0.70 mm, the shoe clears
+selected setting the closest root-to-bearing gap is 0.70 mm, the shoe clears
 the flare by 0.95 mm and two leads pass within 1 mm during folding. Mounts
-clear modeled moving lines by 5.16 mm. Check those locations first on an
+clear modeled moving lines by 4.79 mm. Check those locations first on an
 unpowered fixture. Sampling omits continuous and combined extremes, attachment
 contacts, loop self-contact, surroundings, tolerances and dynamic deflection.

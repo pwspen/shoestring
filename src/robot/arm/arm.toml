@@ -836,42 +836,6 @@ dowel = 0.0018 # stop pin diameter
 cap = 0.0012 # axial head and push-on collar
 anchor = 0.005 # stopper knot counterbore diameter
 
-[split.tension] # Zero lift and fold. Trial dimensions in metres
-motor_x = [0.108, 0.092] # lift, elbow
-shaft_radius = 0.002
-sleeve_radius = 0.0027
-fit = 0.00015 # radial play
-park = 0.032 # shaft tip from drum centre
-sleeve_back = 0.018 # extra sleeve retraction
-overlap = 0.005
-socket = 0.009
-web = 0.003
-guide_back = 0.270 # from elbow
-trim = [0.0005, 0.0005] # nominal shim stack per stopper
-stopper = 0.003 # swaged cord stop envelope, verify retention
-shim_step = 0.00005
-
-[vision] # Independent trial, all mount/cable dimensions estimates. HOLD.
-focus = [0.080, 0.095, 0.110, 0.150] # lens face to pinch, last is a long-focus comparison
-slide = [0.080, 0.110]
-working = 0.095
-patch = 0.040 # square at pinch and on approach
-approach = 0.100
-# Depth receiver X from elbow, radial offset, clock from +Z towards +Y in degrees
-stations = [[0.210, 0.090, 0], [0.250, 0.110, 0], [0.250, 0.110, 40], [0.280, 0.090, -35], [0.250, 0.120, 30]]
-station = 4
-web = 0.002 # plate thickness
-rib = 0.006 # blade width
-pad = 0.001 # adhesive layer
-lead_od = 0.003 # measure jacket and dynamic bend radius
-lead_length = 1.0 # illustrative only for mass sharing
-loop_extra = 0.015 # extra length per free section over sampled longest chord
-wrist_tie = [0.330, -0.105, 0.032] # shaft frame, mirror Z for second lead
-elbow_tie = [0.015, -0.108, 0.035] # hub frame
-upper_tie = [-0.090, -0.108, 0.0] # relative to pivot in upper arm axes
-bows = [[-1, -1, 0], [0, -1, -0.5], [0.55, 1, 0]] # estimated loop directions
-yaw = 30 # rotate the camera pair about the pinch to clear the lower housing
-
 [paddle] # Two-paddle study only. Trial sizes in m, angles in degrees.
 advance = 0.012 # move both pins, keep the straight bend station
 compare = 0.009 # second set of inspection poses
@@ -910,3 +874,56 @@ rounding = 0.002
 guide = 0.009 # centreline turn into the straight tendon bore
 seat = 0.054 # axial position of the stopper shoulder from the paddle pin
 window = [0.007, 0.006] # transverse access slot, length and height
+
+[split.tension] # Zero lift and fold. Trial dimensions in metres
+motor_x = [0.108, 0.092] # lift, elbow
+shaft_radius = 0.002
+sleeve_radius = 0.0027
+fit = 0.00015 # radial play
+park = 0.032 # shaft tip from drum centre
+sleeve_back = 0.018 # extra sleeve retraction
+overlap = 0.005
+socket = 0.009
+web = 0.003
+guide_back = 0.270 # from elbow
+trim = [0.0005, 0.0005] # nominal shim stack per stopper
+stopper = 0.003 # swaged cord stop envelope, verify retention
+shim_step = 0.00005
+
+[vision] # Independent trial, all mount/cable dimensions estimates. HOLD.
+focus = [0.080, 0.095, 0.110, 0.150] # lens face to pinch, last is a long-focus comparison
+slide = [0.080, 0.110]
+working = 0.095
+patch = 0.040 # square at pinch and on approach
+approach = 0.100
+# Depth receiver X from elbow, radial offset, clock from +Z towards +Y in degrees
+stations = [[0.210, 0.090, 0], [0.250, 0.110, 0], [0.250, 0.110, 40], [0.280, 0.090, -35], [0.250, 0.120, 30]]
+station = 4
+web = 0.002 # plate thickness
+rib = 0.006 # blade width
+pad = 0.001 # adhesive layer
+lead_od = 0.003 # measure jacket and dynamic bend radius
+lead_length = 1.0 # illustrative only for mass sharing
+loop_extra = 0.015 # extra length per free section over sampled longest chord
+wrist_tie = [0.330, -0.105, 0.032] # shaft frame, mirror Z for second lead
+elbow_tie = [0.015, -0.108, 0.035] # hub frame
+upper_tie = [-0.090, -0.108, 0.0] # relative to pivot in upper arm axes
+bows = [[-1, -1, 0], [0, -1, -0.5], [0.55, 1, 0]] # estimated loop directions
+yaw = 30 # rotate the camera pair about the pinch to clear the lower housing
+
+[vision.socket] # Split clamps, estimates only. Check OD and a coupon before any cut.
+seat = 0.016 # engagement per end, two diameters on nominal stock
+stop = 0.003 # material behind tube end
+vent = 0.005 # smaller than tube, leave a positive shoulder even if the ID differs
+coupons = [0.0001,0.0002,0.0003] # diametral clearance trials
+base = 0.007 # axis above common assembly plane
+width = 0.016 # also M3 under-head length
+top = 0.014 # above axis
+bolt_height = 0.009 # above axis
+slit = 0.0015
+allowance = 0.0002 # diametral, try 0.1 through 0.3 on coupons
+nut_play = 0.0003 # across flats and depth
+hand_start = [0.043, -0.017, 0.037] # tube shoulder, mirror Z for lower
+hand_length = 0.055
+depth_start = [0.340, 0.026, 0.060]
+depth_length = 0.120

@@ -67,13 +67,12 @@ def sweep(study, poses, loom):
         record("Harness vs arm", usb, fingers + wrist + arm)
         record("Harness vs moving lines", usb, lines)
         record(
-            "Harness vs rails",
+            "Harness vs supports",
             usb,
             [
                 (k, m)
                 for k, m in hand + boom
-                if k.endswith(("rail", "spine", "mast", "boom", "sleeve", "lock"))
-                and k != "tie rail"
+                if k.endswith(("socket", "tube", "bolt", "nut", "lock"))
             ],
         )
         for first, second in combinations(loom.names, 2):

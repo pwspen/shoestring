@@ -1,0 +1,189 @@
+"""Assembled meshes and fit checks, including the spring and wrapped line."""
+
+from itertools import combinations, product
+
+import manifold3d as mf
+import numpy as np
+import trimesh
+
+from robot.arm.winch import mesh
+from robot.arm.wrist_rig import base, route
+
+
+def sweep(points, normals, sides, radius):
+    """Closed wire through oriented rings. No external path mesher needed."""
+    phase = np.arange(16) * np.pi / 8
+    rings = points[:, None, :] + radius * (
+        normals[:, None, :] * np.cos(phase)[None, :, None]
+        + sides[:, None, :] * np.sin(phase)[None, :, None]
+    )
+    i = np.arange(16 * (len(points) - 1))
+    j = i + 1 - 16 * (i % 16 == 15)
+    cap = np.arange(1, 15)
+    a = np.column_stack((cap * 0, cap, cap + 1))
+    faces = np.vstack(
+        (
+            np.column_stack((i, j, i + 16)),
+            np.column_stack((j, j + 16, i + 16)),
+            a[:, ::-1],
+            a + len(i),
+        )
+    )
+    return mf.Manifold(
+        mf.Mesh(rings.reshape(-1, 3).astype(np.float32), faces.astype(np.uint32))
+    )
+
+
+def cord(d):
+    x, z = route.path(d).T
+    points = np.column_stack((x, x * 0, z))
+    tangents = np.diff(points, axis=0)
+    tangents /= np.linalg.norm(tangents, axis=1)[:, None]
+    tangent = np.vstack((tangents[0], tangents)) + np.vstack((tangents, tangents[-1]))
+    tangent /= np.linalg.norm(tangent, axis=1)[:, None]
+    sides = np.tile([0, 1, 0], (len(x), 1))
+    return sweep(points, np.cross(sides, tangent), sides, 1)
+
+
+def coil(d, spring):
+    # Illustrative helix. Clearance is checked with the full annular envelope.
+    t = np.linspace(0, 12 * np.pi, 241)
+    radius = (spring.outer - spring.wire) / 2
+    x = np.linspace(
+        route.SEAT + spring.wire / 2, route.SHOE - d - spring.wire / 2, len(t)
+    )
+    normal = np.column_stack((x * 0, np.cos(t), np.sin(t)))
+    points = normal * radius + np.column_stack((x, x * 0, x * 0 + route.MID))
+    return sweep(points, normal, np.tile([-1, 0, 0], (len(x), 1)), spring.wire / 2)
+
+
+def frame():
+    return {
+        "tower": base.tower(),
+        "backer": base.backer(),
+        "deck": base.deck(),
+        **dict(base.boards()),
+    }
+
+
+def mounts():
+    return dict([*base.load_stack(), *base.hold_down()])
+
+
+def slide(parts, d):
+    return {"moving " + n: m.translate((-d, 0, 0)) for n, m in parts.items()}
+
+
+def check_pairs(pairs):
+    for (a, one), (b, two) in pairs:
+        u, v = one.bounding_box(), two.bounding_box()
+        if any(u[i] >= v[i + 3] or u[i + 3] <= v[i] for i in range(3)):
+            continue
+        overlap = (one ^ two).volume()
+        if overlap > 1e-4:
+            raise ValueError(f"{a} hits {b} by {overlap:.5g} mm³")
+
+
+def check(frame_parts, mounts, fixed, moving, spring):
+    """Check the full fixed assembly and sweep one module in its own 120° sector."""
+    spring.check()
+    shared = dict(frame_parts)
+    for angle in base.STATIONS:
+        for name, part in {**mounts, **fixed}.items():
+            shared[f"{angle} {name}"] = base.turn(part, angle)
+    check_pairs(combinations(shared.items(), 2))
+    check_pairs(combinations(moving.items(), 2))
+    gap = shared["tower"].min_gap(mounts["beam"], 2)
+    if gap < 0.8:
+        raise ValueError(f"Beam clearance {gap} mm")
+    # Bring the asymmetric deck and board envelopes into the other station
+    # frames too. The rest of the assembled hardware repeats every 120°.
+    for angle in base.STATIONS[1:]:
+        for name, part in frame_parts.items():
+            if name not in ("tower", "backer"):
+                shared[f"{angle} {name}"] = base.turn(part, -angle)
+    for d in np.linspace(0, route.STROKE, 25):
+        shifted = slide(moving, d)
+        length = route.installed(d)
+        envelope = base.radial(0, route.MID, route.SEAT, spring.outer / 2, length)
+        envelope -= base.radial(
+            0, route.MID, route.SEAT - 1, spring.outer / 2 - spring.wire, length + 2
+        )
+        flexible = {"spring OD": envelope, "line": cord(d)}
+        # Disjoint sectors also rule out moving-to-moving interference
+        # for stations at different displacements.
+        for name, part in {**shifted, **flexible}.items():
+            x, y, _, _, ymax, _ = part.bounding_box()
+            if max(abs(y), abs(ymax)) >= np.sqrt(3) * x:
+                raise ValueError(f"{name} leaves its station")
+        try:
+            check_pairs(combinations(flexible.items(), 2))
+            check_pairs(product(shifted.items(), shared.items()))
+            check_pairs(product(flexible.items(), {**shared, **shifted}.items()))
+        except ValueError as e:
+            raise ValueError(f"Travel {d:g} mm: {e}") from e
+    return gap
+
+
+def color(name):
+    if name in ("deck", "backer", "back", "front"):
+        return "#26394c"
+    if name in ("tower", "saddle"):
+        return "#208984"
+    if name in ("moving slider", "moving magnet"):
+        return "#ed803b"
+    if name.endswith("rim"):
+        return "#eab452"
+    if name in ("Waveshare A", "carrier", "protoboard"):
+        return "#206454"
+    if name == "line":
+        return "#f44950"
+    if name == "spring":
+        return "#77c1dc"
+    if name == "beam":
+        return "#c8d5df"
+    return "#889ca8"
+
+
+def scene(frame_parts, mounts, fixed, moving, spring, *, view):
+    result = trimesh.Scene()
+
+    def add(name, solid, angles):
+        model = mesh(name, solid)
+        model.visual = trimesh.visual.TextureVisuals(
+            material=trimesh.visual.material.PBRMaterial(
+                baseColorFactor=trimesh.visual.color.hex_to_rgba(color(name)),
+                metallicFactor=0.35 if color(name) in ("#889ca8", "#c8d5df") else 0.04,
+                roughnessFactor=0.56,
+            )
+        )
+        for angle in angles:
+            pose = trimesh.transformations.rotation_matrix(np.deg2rad(angle), [0, 0, 1])
+            label = f"{angle} {name}"
+            result.add_geometry(
+                model.copy(), node_name=label, geom_name=label, transform=pose
+            )
+
+    if view != "cutaway":
+        for n, m in frame_parts.items():
+            add(n, m, [0])
+        for n, m in mounts.items():
+            add(n, m, base.STATIONS)
+    if view != "bare":
+        d = route.STROKE / 2
+        parts = {
+            **fixed,
+            **slide(moving, d),
+            "line": cord(d),
+            "spring": coil(d, spring),
+        }
+        if view == "cutaway":
+            del parts["back"]
+        for n, m in parts.items():
+            add(n, m, [0] if view == "cutaway" else base.STATIONS)
+    # glTF uses metres and Y up. Keep the print files Z up in mm.
+    result.apply_transform(
+        trimesh.transformations.rotation_matrix(-np.pi / 2, [1, 0, 0])
+    )
+    result.apply_scale(0.001)
+    return result

@@ -2,10 +2,10 @@
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 
 from robot import firmware_limits
-from robot.control import balance_design
+from robot.control import balance_design, swing
 from robot.dashboard import hardware
 
 
@@ -13,6 +13,16 @@ from robot.dashboard import hardware
 class Plan:
     seed: int | None = None
     knots: tuple[float, ...] | None = None
+    balance_ms: int | None = None  # absent on original fixed-duration boards
+
+    @property
+    def catch_ms(self):
+        return swing.knot_time(self.knots)
+
+    def duration(self, cfg):
+        if self.balance_ms is None:
+            return cfg["simulation"]["duration_ms"]
+        return self.catch_ms + self.balance_ms
 
 
 class Plans:
@@ -33,14 +43,21 @@ class Plans:
             saved = json.loads(self.path.read_bytes())
             # Retry the first batch once under the corrected search objective.
             # Keep earlier knots so deployed plans can still be identified.
-            if saved.get("search_version") == 2:
+            if saved.get("search_version") == 3:
                 self.next_seed = saved["next_seed"]
             self.winners = [
-                Plan(p["seed"], tuple(p["knots"])) for p in saved["winners"]
+                Plan(
+                    p["seed"],
+                    tuple(p["knots"]) if p["knots"] is not None else None,
+                    p.get("balance_ms"),
+                )
+                for p in saved["winners"]
             ]
 
     def design(self, plan):
-        return balance_design.identity(self.raw, self.values, plan.knots)
+        return balance_design.identity(
+            self.raw, self.values, plan.knots, plan.balance_ms
+        )
 
     @property
     def best(self):
@@ -53,7 +70,7 @@ class Plans:
         return None
 
     def evaluate(self, plan):
-        return balance_design.plan(self.raw, self.values, plan.knots)
+        return balance_design.plan(self.raw, self.values, plan.knots, plan.balance_ms)
 
     def seeds(self):
         # Seed 42 already supplies the original custom build.
@@ -67,8 +84,8 @@ class Plans:
         hardware.write_settings(
             self.path,
             {
-                "search_version": 2,
+                "search_version": 3,
                 "next_seed": self.next_seed,
-                "winners": [{"seed": p.seed, "knots": p.knots} for p in self.winners],
+                "winners": [asdict(p) for p in self.winners],
             },
         )

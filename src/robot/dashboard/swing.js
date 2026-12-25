@@ -176,6 +176,8 @@ time.oninput = () => {
 window.addEventListener("resize", draw);
 function display(data) {
 	plan = data;
+	el("method").textContent =
+		`Optimize swing tries four catch times within ${data.ceiling / 1000} seconds. Each candidate gets ${data.window / 1000} seconds to balance with motor-only feedback.`;
 	el("model").textContent =
 		data.name +
 		" · " +
@@ -194,11 +196,13 @@ function candidates(data) {
 	for (const result of data.attempts) {
 		const row = body.insertRow();
 		const best = data.design != null && result.design === data.design;
+		const label = result.baseline ? "Previous" : result.seed;
 		if (best) row.className = "best";
 		for (const text of [
-			best ? `${result.seed} · Saved` : result.seed,
-			`${data.trials - result.lost}/${data.trials}`,
+			best ? `${label} · Saved` : label,
+			`${result.catch / 1000} s`,
 			`${result.wins}/${data.trials}`,
+			`${data.trials - result.lost}/${data.trials}`,
 			result.reason ? `${result.stop} ms · ${result.reason}` : "Completed",
 		])
 			row.insertCell().textContent = text;
@@ -215,7 +219,7 @@ function compare(data) {
 		results: data.board.results,
 		trials: data.trials,
 	});
-	return `${data.board.verified ? "Last installed" : "Reference"} · ${score.text}. Prepare will use the saved winner.`;
+	return `${data.board.verified ? "Last installed" : "Reference"} · Catch at ${data.board.catch / 1000} s · Total ${data.board.duration / 1000} s · ${score.text}. Prepare will use the saved winner.`;
 }
 async function run(search) {
 	pause();
@@ -241,9 +245,9 @@ async function run(search) {
 					: data.iteration > 50
 						? "Refining trajectory…"
 						: `Search round ${data.iteration || 0}/50`;
-				status.textContent = `Seed ${data.seed} · Candidate ${data.candidate} of ${data.total} · ${stage}`;
+				status.textContent = `Seed ${data.seed} · Catch at ${data.catch / 1000} s · Candidate ${data.candidate} of ${data.total} · ${stage}`;
 				el("summary").textContent =
-					`Best so far · ${data.trials - data.best.lost}/${data.trials} within limits · ${data.best.wins}/${data.trials} settled`;
+					`Best so far · ${data.best.wins}/${data.trials} settled · ${data.trials - data.best.lost}/${data.trials} within limits`;
 			}
 		} catch {
 			// The main request reports errors. A missed progress read is transient.
@@ -257,7 +261,7 @@ async function run(search) {
 		display(data);
 		candidates(data);
 		el("comparison").textContent = compare(data);
-		if (data.improved && "BroadcastChannel" in window) {
+		if (data.changed && "BroadcastChannel" in window) {
 			const channel = new BroadcastChannel("pendulum-swing");
 			channel.postMessage(data.version);
 			channel.close();
@@ -269,8 +273,11 @@ async function run(search) {
 			search
 				? data.improved
 					? "New best saved"
-					: "Previous best retained"
+					: data.changed
+						? "Previous swing saved with new balance timing"
+						: "Previous best retained"
 				: "Best swing",
+			`Catch at ${data.catch / 1000} s · Total ${data.duration / 1000} s`,
 			data.seed == null ? "Original plan" : `Seed ${data.seed}`,
 			score.text,
 			score.warning,
@@ -279,8 +286,8 @@ async function run(search) {
 			.join(" · ");
 		el("summary").textContent =
 			data.trials +
-			" trials per case · Switch at " +
-			data.catch / 1000 +
+			" trials per case · Balance window " +
+			(data.duration - data.catch) / 1000 +
 			" s · Nominal peak " +
 			matched.rpm +
 			" rpm";

@@ -198,7 +198,7 @@ def pendulum_modes(source, raw, cfg, host):
         "pendulum.toml [assembly] and [motor]",
     )
     fixed |= {
-        "duration": sim["duration_ms"],
+        "duration": installed.duration(cfg) if installed else sim["duration_ms"],
         "travel": integer(sim["fall_deg"], scale("travel")),
     }
     for key in ("duration", "travel"):

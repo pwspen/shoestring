@@ -97,3 +97,32 @@ class SwingTest(unittest.TestCase):
         result = swing.validate(cfg, table, cfg["conditions"][0], 4)
         self.assertIsNone(result["stop"])
         self.assertLess(result["rpm"], swing.speed_limit(cfg))
+
+    def test_longest_swing_uses_compact_schedule_and_full_balance_window(self):
+        cfg = swing.timed(self.cfg, 5000)
+        self.assertEqual(cfg["simulation"]["duration_ms"], 7000)
+        self.assertEqual(swing.catch_time(self.cfg), swing.SWING_MS)
+        for ms in [0, 2201, 5100]:
+            with self.assertRaises(ValueError):
+                swing.timed(self.cfg, ms)
+        knots = np.pad(swing.REFERENCE, (28, 0))
+        table = swing.schedule(cfg, knots)
+        stride = swing.schedule_stride(cfg)
+        self.assertEqual((len(table) - 1) * stride, 7000)
+        result = swing.validate(cfg, table, cfg["conditions"][0], 4)
+        self.assertIsNone(result["stop"])
+        self.assertEqual((len(result["frames"]) - 1) * swing.STRIDE, 7000)
+        source = "\n".join(swing.firmware(cfg, self.params, table))
+        self.assertIn("SWING_MS: usize = 5000;", source)
+        self.assertIn("RUN_MS: usize = 7000;", source)
+        self.assertIn("PATH: [[i16; 13]; 201]", source)
+        self.assertIn("HOLD_OBSERVER: [[i16; 4]; 81]", source)
+        with self.assertRaises(ValueError):
+            balance_design.plan(self.raw, None, tuple(knots.tolist()))
+
+    def test_timing_changes_id_even_when_currents_are_unchanged(self):
+        knots = tuple(swing.REFERENCE.tolist())
+        self.assertNotEqual(
+            balance_design.identity(self.raw, None, knots),
+            balance_design.identity(self.raw, None, knots, swing.BALANCE_MS),
+        )

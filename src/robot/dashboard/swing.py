@@ -1,6 +1,8 @@
 """Compare motor-only replays without opening a motor session."""
 
 import threading
+from dataclasses import replace
+from itertools import pairwise
 
 import numpy as np
 
@@ -10,9 +12,18 @@ from robot.dashboard.swing_plans import Plan, Plans
 from robot.xdrive import require
 
 
-def rank(results):
+def rank(results, plan):
     matched = results["Matched"]
-    return -matched["lost"], matched["wins"]
+    return matched["wins"], -matched["lost"], -plan.catch_ms
+
+
+def durations(batch):
+    """Cover short, reference and longer swings, varying the grid on retries."""
+    if batch == 0:
+        return [1800, swing.SWING_MS, 3400, swing.MAX_SWING_MS]
+    rng = np.random.default_rng(batch)
+    bounds = np.linspace(10, swing.MAX_SWING_MS // swing.INTERVAL + 1, 5, dtype=int)
+    return [int(rng.integers(lo, hi)) * swing.INTERVAL for lo, hi in pairwise(bounds)]
 
 
 class Planner:
@@ -51,20 +62,36 @@ class Planner:
             "lower": rig["values"]["lower_mm"],
             "upper": rig["values"]["upper_mm"],
             "stride": swing.STRIDE,
-            "catch": swing.SWING_MS,
+            "ceiling": swing.MAX_SWING_MS,
+            "window": swing.BALANCE_MS,
             "speed": swing.speed_limit(cfg),
             "requestedSpeed": cfg["motor"]["speed_limit_rpm"],
             "trials": cfg["simulation"]["trials"],
             "version": rig["version"],
         }
-        winner = plans.best
+        baseline = (
+            replace(plans.best, balance_ms=swing.BALANCE_MS) if search else plans.best
+        )
+        winner = baseline
         _, results, frames = plans.evaluate(winner)
         attempts = []
         if search:
+            attempts.append(
+                {
+                    "baseline": True,
+                    "seed": baseline.seed,
+                    "catch": baseline.catch_ms,
+                    "design": plans.design(baseline),
+                    **results["Matched"],
+                }
+            )
             seeds = plans.seeds()
-            for index, seed in enumerate(seeds, 1):
+            times = durations((plans.next_seed - 1) // len(seeds))
+            for index, (seed, catch) in enumerate(zip(seeds, times, strict=True), 1):
+                trial = swing.timed(cfg, catch)
                 stage = info | {
                     "candidate": index,
+                    "catch": catch,
                     "total": len(seeds),
                     "seed": seed,
                     "attempts": attempts.copy(),
@@ -72,21 +99,22 @@ class Planner:
                 }
                 self.latest = stage
                 knots = swing.search(
-                    cfg,
+                    trial,
                     lambda i, k, stage=stage: self.progress(cfg, stage, i, k),
                     seed=seed,
                 )
-                candidate = Plan(seed, tuple(knots.tolist()))
+                candidate = Plan(seed, tuple(knots.tolist()), swing.BALANCE_MS)
                 self.latest = stage | {"scoring": True}
                 _, cases, trace = plans.evaluate(candidate)
                 attempts.append(
                     {
                         "seed": seed,
                         "design": plans.design(candidate),
+                        "catch": candidate.catch_ms,
                         **cases["Matched"],
                     }
                 )
-                if rank(cases) > rank(results):
+                if rank(cases, candidate) > rank(results, winner):
                     winner, results, frames = candidate, cases, trace
 
         current = motor_schema.load()["hardware"]
@@ -96,7 +124,7 @@ class Planner:
             == plans.path,
             "Hardware or model changed. Reload the planner.",
         )
-        improved = winner != plans.best
+        changed = winner != plans.best
         if search:
             plans.save(winner)
         board = None
@@ -107,20 +135,30 @@ class Planner:
                     "verified": current["verified"] == current["controller"],
                     "design": current["controller"],
                     "seed": installed.seed,
+                    "catch": installed.catch_ms,
+                    "duration": installed.duration(cfg),
                     "results": plans.evaluate(installed)[1],
                 }
         return info | {
             "design": plans.design(winner),
             "seed": winner.seed,
+            "catch": winner.catch_ms,
+            "duration": winner.duration(cfg),
             "board": board,
             "results": results,
             "frames": frames,
             "attempts": attempts,
-            "improved": improved,
+            "improved": winner != baseline,
+            "changed": changed,
         }
 
     def progress(self, cfg, stage, i, knots):
-        trace = swing.rollout(cfg, knots[None], swing.STRIDE)[:, :, 0]
+        # Display the same integration step used in the search. A single
+        # coarse step per plot sample can diverge for long swings.
+        with np.errstate(over="ignore", invalid="ignore"):
+            trace = swing.rollout(cfg, knots[None], 10)[:: swing.STRIDE // 10, :, 0]
+        if not np.isfinite(trace).all():
+            return
         amps = np.interp(
             np.arange(len(trace)) * swing.STRIDE,
             np.arange(len(knots)) * swing.INTERVAL,

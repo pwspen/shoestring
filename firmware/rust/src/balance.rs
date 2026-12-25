@@ -21,11 +21,25 @@ fn advance([x, y, w, z]: State, iq: f32) -> State {
     [x + MOTION_DT * w, y + MOTION_DT * z, w, z]
 }
 
+// unit: schedule columns are state[4], feedforward, K[4], observer[4]
+const OBSERVER: usize = 9;
+
 fn sample(ms: usize, col: usize) -> f32 {
     let i = ms / STRIDE;
-    let start = PATH[i][col] as f32;
     let weight = (ms % STRIDE) as f32 / STRIDE as f32;
-    SCALE[col] * (start + weight * (PATH[(i + 1).min(PATH.len() - 1)][col] as f32 - start))
+    let (start, end) = if ms < SWING_MS {
+        (PATH[i][col], PATH[i + 1][col])
+    } else if col >= OBSERVER {
+        let j = i - SWING_MS / STRIDE;
+        let gain = col - OBSERVER;
+        (
+            HOLD_OBSERVER[j][gain],
+            HOLD_OBSERVER[(j + 1).min(HOLD_OBSERVER.len() - 1)][gain],
+        )
+    } else {
+        return SCALE[col] * PATH[PATH.len() - 1][col] as f32;
+    };
+    SCALE[col] * (start as f32 + weight * (end as f32 - start as f32))
 }
 
 /// Independent carrier-rate check against the measured base angle.
@@ -87,8 +101,6 @@ impl Balance {
         self.iq += CORRECTION * (measured - self.iq);
         let predicted = advance(self.state, self.iq);
         let innovation = lower - predicted[0];
-        // unit: schedule columns are state[4], feedforward, K[4], observer[4]
-        const OBSERVER: usize = 9;
         const FEED: usize = 4; // unit: state width
         self.state = from_fn(|i| predicted[i] + sample(ms, OBSERVER + i) * innovation);
         if !self.state.iter().all(|v| v.is_finite()) {

@@ -5,10 +5,12 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import numpy as np
+
 from robot.control import swing
 from robot.dashboard import hardware, motor_schema
-from robot.dashboard.swing import Planner
-from robot.dashboard.swing_plans import Plans
+from robot.dashboard.swing import Planner, durations, rank
+from robot.dashboard.swing_plans import Plan, Plans
 
 
 class SwingTest(unittest.TestCase):
@@ -25,9 +27,12 @@ class SwingTest(unittest.TestCase):
 
         def search(cfg, progress, *, seed):
             seeds.append(seed)
-            progress(1, swing.REFERENCE)
+            knots = np.zeros(1 + swing.catch_time(cfg) // swing.INTERVAL)
+            knots[1] = seed / 10
+            progress(1, knots)
             self.assertEqual(planner.latest["seed"], seed)
-            return swing.REFERENCE * (seed / 10)
+            self.assertEqual(planner.latest["catch"], swing.catch_time(cfg))
+            return knots
 
         def evaluate(plans, plan):
             lost, wins = {1: (4, 1), 2: (4, 2), 3: (5, 50), 4: (4, 2)}.get(
@@ -41,7 +46,13 @@ class SwingTest(unittest.TestCase):
         ):
             planner = Planner()
             first = planner.run({"optimize": True})
-            self.assertEqual(first["seed"], 2)
+            self.assertEqual(first["seed"], 3)
+            self.assertEqual(first["catch"], 3400)
+            self.assertEqual(first["duration"], 3400 + swing.BALANCE_MS)
+            self.assertEqual(
+                [item["catch"] for item in first["attempts"]],
+                [2200, 1800, 2200, 3400, 5000],
+            )
             self.assertTrue(first["improved"])
             self.assertNotEqual(first["board"]["design"], first["design"])
             planner = Planner()
@@ -49,7 +60,7 @@ class SwingTest(unittest.TestCase):
             self.assertEqual(seeds, list(range(1, 9)))
             self.assertFalse(second["improved"])
             self.assertEqual(second["design"], first["design"])
-            self.assertEqual(Planner().run({"optimize": False})["frames"], [2])
+            self.assertEqual(Planner().run({"optimize": False})["frames"], [3])
         self.assertEqual(Plans(self.raw, self.rig).seeds(), [9, 10, 11, 12])
         changed = self.rig | {"values": self.rig["values"] | {"lower_mm": 300}}
         for plans in (Plans(self.raw, changed), Plans(self.raw + b"\n", self.rig)):
@@ -73,3 +84,21 @@ class SwingTest(unittest.TestCase):
         reloaded = Plans(self.raw, self.rig)
         self.assertEqual(reloaded.seeds(), [5, 6, 7, 8])
         self.assertEqual(reloaded.find(installed), migrated.best)
+
+    def test_settling_then_survival_then_time(self):
+        short = Plan(1, (0.0,) * 17, swing.BALANCE_MS)
+        long = Plan(2, (0.0,) * 51, swing.BALANCE_MS)
+
+        def score(plan, wins, lost):
+            return rank({"Matched": {"wins": wins, "lost": lost}}, plan)
+
+        self.assertGreater(score(long, 3, 100), score(short, 2, 0))
+        self.assertGreater(score(long, 3, 0), score(short, 3, 1))
+        self.assertGreater(score(short, 3, 0), score(long, 3, 0))
+        self.assertNotEqual(durations(1), durations(2))
+        for batch in range(30):
+            times = durations(batch)
+            self.assertEqual(len(set(times)), 4)
+            self.assertTrue(
+                all(0 < t <= 5000 and t % swing.INTERVAL == 0 for t in times)
+            )

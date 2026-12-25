@@ -85,9 +85,11 @@ rehearsal to identify a known design. Existing recordings stay unchanged.
    another attempt. A missed catch ends the run without retrying.
 
 The [swing-up planner](/motor/swing) replays the plan for the installed
-assembly. **Optimize swing** compares four fresh seeds against the
-previous best and saves any improvement locally. Repeat to try the next
-batch. Balance shows the last verified installation separately from a
+assembly. **Optimize swing** compares four catch times up to five seconds
+against the previous best. Each gets two seconds to balance after the catch.
+The planner favors more settled trials, then more trials within limits and
+then shorter swing time. Repeat to try another batch. The winner and its
+timing are saved locally. Balance shows the last verified installation separately from a
 better saved swing. **Prepare** uses the best swing for the current model.
 Searching cannot alter the board or start a run. See the [planning and validation method](../control/pendulum.md#swing-up).
 Balance shows the matched swing simulation automatically. **Within limits**
@@ -100,7 +102,8 @@ update because they can silently ignore rehearsal on a low score.
 
 The mode's drive settings come from `pendulum.toml` `[assembly]` and
 `[simulation]`: currently 1 A peak, 500 mA sustained, 3 V per axis, 30°
-tracking error and 3 seconds at 60 rpm. The firmware only caps them at the
+tracking error and 60 rpm in the reference configuration. Run and
+rehearsal duration follow the installed plan. The firmware only caps them at the
 hardware limits in [limits.toml](../../../firmware/rust/limits.toml).
 It shares current PI settings and warnings. On the position chart the solid line
 is the measured lower angle and the dashed line is the estimated upper

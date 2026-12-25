@@ -41,8 +41,8 @@ td:first-child,th:first-child{text-align:left}
 <p id="comparison"></p>
 <section id="attempts" hidden>
 <h2>Search results</h2>
-<small>Matched trials · Most within limits wins. More settled trials break a tie.</small>
-<table><thead><tr><th>Seed</th><th>Within limits</th><th>Settled</th><th>Nominal replay</th></tr></thead><tbody id="seeds"></tbody></table>
+<small>The planner favors more settled trials, then more trials within limits, then a faster catch.</small>
+<table><thead><tr><th>Seed</th><th>Catch</th><th>Settled</th><th>Within limits</th><th>Nominal replay</th></tr></thead><tbody id="seeds"></tbody></table>
 </section>
 <div class="grid">
 <section class="stage">
@@ -64,7 +64,7 @@ td:first-child,th:first-child{text-align:left}
 <table><thead><tr><th>Simulation</th><th>Lost</th><th>Settled</th><th>Peak A¹</th></tr></thead><tbody id="results"></tbody></table>
 <small>¹ Median peak request. A loss includes a missed catch or a limit violation. Settled trials stay within the angle and speed bands for the final half second. The replay shows the nominal trial. These simulations cannot establish hardware safety.</small>
 </section>
-<p style="margin-top:14px">Optimize swing tries four new seeds and tests each with motor-only feedback. A better swing is saved on this server for these model settings. Prepare uses the saved winner. Searching never changes the board or moves the motor.</p>
+<p style="margin-top:14px"><span id="method"></span> A better swing is saved on this server for these model settings. Prepare uses the saved winner. Searching never changes the board or moves the motor.</p>
 </main>
 <script type="module" src="/swing.js"></script>
 </html>

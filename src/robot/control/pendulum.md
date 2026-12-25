@@ -140,9 +140,11 @@ separately from the compiled assembly design in `pendulum.toml`.
 ## Swing-up
 
 Open `/motor/swing` to replay the installed geometry from hanging. The
-planner uses absolute angles from down. Positive π is upright. The first
-2.2 seconds cover the approach, leaving 0.8 seconds for balance in the
-three-second run. Mode 8 identification is independent of this plan.
+planner uses absolute angles from down. Positive π is upright. The optimizer
+chooses when to catch within five seconds. Each candidate gets two more
+seconds of balance, including a final half-second settling check. A five-second
+swing therefore runs for seven seconds in simulation, rehearsal and drive.
+Mode 8 identification is independent of this plan.
 
 The cross-entropy search samples 512 piecewise-linear current sequences
 per round, retaining 24 elites for 50 rounds. Endpoints are zero. The
@@ -152,7 +154,10 @@ build uses saved fit-kit knots in `swing.py` for reproducibility. Other
 assemblies retain the original seed 42 trajectory as a baseline so older
 board IDs still refer to the same currents.
 
-**Optimize swing** searches four new seeds per batch, beginning with 1–4.
+**Optimize swing** starts with 1.8, 2.2, 3.4 and 5 second swings using
+seeds 1–4. Later batches sample a new time in each of four bands from
+one to five seconds, in 100 ms steps. Each also replays the previous
+winner with the same two-second balance window.
 Both angles target +π continuously. An extra revolution would create a
 jump when the catch takes over. Even seeds try gentler currents up to
 1 A and speeds up to 60 rpm. Odd seeds explore a wider range. All use
@@ -161,21 +166,24 @@ configured peak current and penalize estimated current exposure before
 derating. The final replay checks exposure at each millisecond.
 
 Replay every candidate and the previous best with the same motor-only
-feedback and fixed trial conditions. Rank by matched trials within limits,
-then matched trials settled. An exact tie keeps the previous winner.
+feedback and fixed trial conditions. Rank by matched trials settled,
+then trials within limits, then shorter swing. Exact ties keep the incumbent.
 The other cases show sensitivity to model error and noise.
 
 The dashboard saves the winning current knots and search position locally
 for the hardware values, pendulum settings and firmware limits. Earlier
 winners remain available to identify the installed firmware. A saved
-sequence contributes to the firmware design ID. Prepare builds that
-sequence and an intervening improvement requires a fresh build.
+sequence and balance window contribute to the firmware design ID.
+Original plans retain their compiled 2.2 s swing and configured total time.
+Prepare builds the saved winner. A change to the winning sequence or
+timing requires a fresh build before deployment.
 
 Linearize along the rollout and solve backwards for tracking gains with
 the upright LQR terminal cost. The forward covariance pass uses six times
 the upright study's hinge torque uncertainty to reduce sensitivity to
-drag. Store references, current, tracking and observer gains every 20 ms
-as scaled signed integers. At 1 kHz the board interpolates, propagates
+drag. Store references, current, tracking and observer gains as scaled
+signed integers every 20 ms (25 ms for swings over four seconds). After
+the catch only observer gains change, so only those columns are stored. At 1 kHz the board interpolates, propagates
 the nonlinear estimate and corrects it from the motor encoder and Iq.
 At handoff both estimated angles must be within 4° and speeds within
 60°/s. The upright LQR keeps the estimate and takes over with drag

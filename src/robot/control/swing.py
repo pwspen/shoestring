@@ -37,7 +37,37 @@ REFERENCE = np.array(
         0.0,
     ]
 )
-SWING_MS = INTERVAL * (len(REFERENCE) - 1)
+SWING_MS = INTERVAL * (len(REFERENCE) - 1)  # original fit-kit firmware
+MAX_SWING_MS = 5000
+BALANCE_MS = 2000
+
+
+def timed(cfg, catch_ms, balance_ms=BALANCE_MS):
+    """Use the same balance window after every candidate's handoff."""
+    if (
+        type(catch_ms) is not int
+        or not 2 * INTERVAL <= catch_ms <= MAX_SWING_MS
+        or catch_ms % INTERVAL
+        or balance_ms != BALANCE_MS
+    ):
+        raise ValueError("Invalid swing timing")
+    return cfg | {
+        "simulation": cfg["simulation"]
+        | {"swing_ms": catch_ms, "duration_ms": catch_ms + balance_ms}
+    }
+
+
+def catch_time(cfg):
+    return cfg["simulation"].get("swing_ms", SWING_MS)
+
+
+def schedule_stride(cfg):
+    # Keep at most 201 full rows in application flash, aligned to current knots.
+    return 25 if catch_time(cfg) > 4000 else STRIDE
+
+
+def knot_time(knots):
+    return SWING_MS if knots is None else (len(knots) - 1) * INTERVAL
 
 
 def advance(params, v, state, iq, dt):
@@ -107,9 +137,9 @@ def search(cfg, progress=None, *, seed=42, legacy=False):
             peak = min(peak, 1.0)
             rpm = min(rpm, 60)
         else:
-            peak = min(peak, 2 * np.sqrt(sustained**2 + budget / SWING_MS))
+            peak = min(peak, 2 * np.sqrt(sustained**2 + budget / catch_time(cfg)))
     speed = rpm * np.pi / 30
-    n = SWING_MS // INTERVAL - 1
+    n = catch_time(cfg) // INTERVAL - 1
     rng = np.random.default_rng(seed)
     mean = np.zeros(n)
     std = np.full(n, peak * 0.65)
@@ -191,8 +221,8 @@ def schedule(cfg, knots):
     end = len(path) - 1
     total = cfg["simulation"]["duration_ms"]
     if (
-        end != SWING_MS
-        or total % STRIDE
+        end != catch_time(cfg)
+        or total % schedule_stride(cfg)
         or total - end < cfg["simulation"]["settle_ms"]
     ):
         raise ValueError(
@@ -243,7 +273,7 @@ def schedule(cfg, knots):
         a, b = f[t], u[t]
         feedback[t] = b @ p @ a / (penalty + b @ p @ b)
         p = cost + a.T @ p @ (a - np.outer(b, feedback[t]))
-    rows = np.column_stack([ref, cmd, feedback, observer])[::STRIDE]
+    rows = np.column_stack([ref, cmd, feedback, observer])[:: schedule_stride(cfg)]
     packed, scale = pack(rows)
     return packed * scale
 
@@ -286,11 +316,13 @@ def validate(cfg, table, condition, n=64):
     sustained = cfg["assembly"]["sustained_ma"] * 0.001
     budget = exposure_budget()
     reason = None
+    catch = catch_time(cfg)
+    stride = schedule_stride(cfg)
     for t in range(1, s["duration_ms"] + 1):
-        i, r = divmod(t, STRIDE)
+        i, r = divmod(t, stride)
         row = table[i].astype(float)
         if r:
-            row += (table[i + 1] - row) * r / STRIDE
+            row += (table[i + 1] - row) * r / stride
         target = row[:4, None]
         iq = iq + actual_lag * (command - iq)
         ripple, encoder, meter = rng.normal(size=(3, n)) * noise
@@ -305,7 +337,7 @@ def validate(cfg, table, condition, n=64):
         est = np.array(advance(params, v, est, filtered, 0.001))
         est += row[9:, None] * (lower - est[0])
         demand = row[4] - row[5:9] @ (est - target)
-        if t >= SWING_MS:
+        if t >= catch:
             demand = -k @ (est - target) + v["drag_nm"] / v["nm_a"] * np.tanh(
                 est[2] / v["transition_rad_s"]
             )
@@ -319,7 +351,7 @@ def validate(cfg, table, condition, n=64):
         ).any(axis=0) | (abs(lower - target[0]) >= np.deg2rad(s["fall_deg"]))
         invalid = ~np.isfinite(state + est).all(axis=0)
         lost |= tracking | invalid | (abs(state[2]) >= vel) | (heat >= budget)
-        if t == SWING_MS:
+        if t == catch:
             near = np.deg2rad(cfg["regulator"]["angle_deg"])
             slow = np.deg2rad(cfg["regulator"]["velocity_deg_s"])
             for positions in (est, state):
@@ -379,6 +411,12 @@ def firmware(cfg, params, table):
     reg = cfg["regulator"]
     m = cfg["motor"]
     packed, scale = pack(table)
+    # Only the four observer gains change after the handoff.
+    end = catch_time(cfg) // schedule_stride(cfg)
+    if not np.all(packed[end:, :9] == packed[end, :9]):
+        raise ValueError("Expected a constant upright target and feedback")
+    hold = packed[end:, 9:]
+    packed = packed[: end + 1]
 
     def literal(x):
         return str(np.float32(x))
@@ -387,8 +425,8 @@ def firmware(cfg, params, table):
         return "[" + ", ".join(map(literal, values)) + "]"
 
     return [
-        f"pub const SWING_MS: usize = {SWING_MS};",
-        f"pub const STRIDE: usize = {STRIDE};",
+        f"pub const SWING_MS: usize = {catch_time(cfg)};",
+        f"pub const STRIDE: usize = {schedule_stride(cfg)};",
         f"pub const RUN_MS: usize = {cfg['simulation']['duration_ms']};",
         f"pub const START_RATE: f32 = {literal(cfg['simulation']['settle_deg_s'])}_f32.to_radians();",
         f"pub const CATCH_ANGLE: f32 = {literal(np.deg2rad(reg['angle_deg']))};",
@@ -399,7 +437,11 @@ def firmware(cfg, params, table):
         "#[rustfmt::skip]",
         f"pub const SCALE: [f32; 13] = {row(scale)};",
         "#[rustfmt::skip]",
-        f"pub static PATH: [[i16; 13]; {len(table)}] = [",
+        f"pub static PATH: [[i16; 13]; {len(packed)}] = [",
         *("    " + str(values.tolist()) + "," for values in packed),
+        "];",
+        "#[rustfmt::skip]",
+        f"pub static HOLD_OBSERVER: [[i16; 4]; {len(hold)}] = [",
+        *("    " + str(values.tolist()) + "," for values in hold),
         "];",
     ]

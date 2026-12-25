@@ -78,7 +78,10 @@ class ControllerTest(unittest.TestCase):
 
     def test_prepare_uses_best_and_rejects_superseded_image(self):
         plans = Plans(motor_schema.BALANCE_PATH.read_bytes(), self.original)
-        winner = Plan(2, tuple((swing.REFERENCE * 0.99).tolist()))
+        winner = Plan(
+            2, (0.0,) * 12 + tuple(swing.REFERENCE.tolist()), swing.BALANCE_MS
+        )
+        original_ms = motor_schema.load()["modes"]["balance"]["fixed"]["duration"]
         plans.save(winner)
         version = self.original["version"]
         self.job.request({"action": "prepare", "version": version})
@@ -86,6 +89,12 @@ class ControllerTest(unittest.TestCase):
         self.assertEqual(self.job.state["design"], plans.design(winner))
         self.assertIn(
             f"DESIGN: u32 = {plans.design(winner)};", self.build.call_args.args[1]
+        )
+        self.assertIn("SWING_MS: usize = 3400;", self.build.call_args.args[1])
+        self.assertIn("RUN_MS: usize = 5400;", self.build.call_args.args[1])
+        self.assertEqual(self.job.state["duration"], 5400)
+        self.assertEqual(
+            motor_schema.load()["modes"]["balance"]["fixed"]["duration"], original_ms
         )
         plans.save(Plan(7, tuple((swing.REFERENCE * 0.98).tolist())))
         with self.assertRaisesRegex(ValueError, "Saved swing changed"):
@@ -99,6 +108,9 @@ class ControllerTest(unittest.TestCase):
             )
         self.flash.assert_not_called()
         hardware.record_board(self.original, plans.design(winner))
+        self.assertEqual(
+            motor_schema.load()["modes"]["balance"]["fixed"]["duration"], 5400
+        )
         self.assertEqual(
             motor_schema.load()["modes"]["balance"]["design"], plans.design(winner)
         )

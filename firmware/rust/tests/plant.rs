@@ -2,12 +2,14 @@
 use xdrive_control::{
     DT, Fault, HZ, MOTION_DT, RAD_PER_COUNT,
     current::{self, Dq, Foc, Rotation, Sample},
+    limits,
     model::Motor,
     motion::{Config, Feedback, Goal, Motion, Window},
     protection::{Exposure, Guard},
 };
 
 const RPM: f32 = std::f32::consts::TAU / 60.;
+const SLEW: f32 = limits::milli(limits::motion::SLEW_MA_PER_MS);
 
 fn settings(goal: Goal) -> Config {
     Config {
@@ -42,7 +44,7 @@ fn units_and_explicit_gain() {
     let mut c = settings(Goal::Current(-0.1));
     c.gain = 0.;
     let mut torque = Motion::new(tube(), c).unwrap();
-    assert_eq!(torque.step(Feedback::default()), Ok(-0.004));
+    assert_eq!(torque.step(Feedback::default()), Ok(-SLEW));
 }
 #[test]
 fn speed_and_travel_limits() {
@@ -145,7 +147,7 @@ fn simulate(
                 assert!((request - previous).abs() <= 0.400001);
                 assert!(request * previous >= 0. && request.abs() <= previous.abs());
             } else {
-                assert!((request - previous).abs() <= 0.004001);
+                assert!((request - previous).abs() <= SLEW + 1e-6);
             }
             assert!(request.abs() <= c.peak);
         }
@@ -186,13 +188,42 @@ fn simulate(
 }
 
 #[test]
+fn encoder_jitter_keeps_the_current_but_a_runaway_cuts_it() {
+    // A held load at 10 rpm, whose 1 ms speeds alternate 2 rpm either way.
+    let count = RAD_PER_COUNT / tube().ratio / MOTION_DT / RPM;
+    let [slow, fast] = [8., 12.].map(|rpm| (rpm / count).round() as i32);
+    let mut motion = Motion::new(tube(), settings(Goal::Velocity(10. * RPM))).unwrap();
+    let mut q = 0.;
+    let mut feed = |counts, load: f32| {
+        let next = motion
+            .step(Feedback {
+                counts,
+                mean_q: load,
+                ..Feedback::default()
+            })
+            .unwrap();
+        let change = next - q;
+        q = next;
+        (q, change, motion.constraints() & 16 != 0)
+    };
+    for ms in 0..3000 {
+        let (q, change, cut) = feed(if ms % 2 == 0 { fast } else { slow }, 0.3);
+        assert!(!cut && change.abs() <= SLEW + 1e-6, "cut at {ms} ms");
+        assert!(ms < 1000 || q > 0.2, "{q} A at {ms} ms");
+    }
+    let (_, change, cut) = feed((20. / count).round() as i32, 0.3);
+    assert!(cut && change < -0.1);
+}
+
+#[test]
 fn velocity_after_release_and_load_step() {
     for motor in [Motor::BENCH, tube()] {
         for sign in [-1., 1.] {
             let c = settings(Goal::Velocity(sign * 0.8));
             let result = run(c, motor, HZ / 2, sign * 0.08);
             assert_eq!(result.release_current, sign * c.peak);
-            assert!(result.peak_speed < 1.0);
+            // The overspeed guard allows 3 rpm, then the current has to fall.
+            assert!(result.peak_speed < 0.8 + 4.5 * RPM);
             assert!((result.speed - sign * 0.8).abs() < 0.05);
             assert!((result.disturbance + sign * 0.088 * 148.).abs() < 1.5);
         }
@@ -216,7 +247,7 @@ fn bench_ramp_after_a_long_stall() {
         let result = run(c, tube(), HZ * 6, 0.);
         assert!(result.release_current * sign > c.sustained);
         assert!(
-            result.peak_speed < 5.5 * RPM,
+            result.peak_speed < 9. * RPM,
             "peak {} rpm",
             result.peak_speed / RPM
         );
@@ -251,7 +282,7 @@ fn thermal_derating_is_independent_of_speed_and_goal() {
                     ..Feedback::default()
                 })
                 .unwrap();
-            assert!((next - q).abs() <= 0.004001);
+            assert!((next - q).abs() <= SLEW + 1e-6);
             assert_eq!(motion.constraints() & 4, 0);
             assert_eq!(motion.constraints() & 8 != 0, ms >= 500);
             q = next;
@@ -282,7 +313,7 @@ fn ramp_runs_on_time_and_breakaway_keeps_torque() {
                 assert!(motion.ramp().abs() < 7. * RAD_PER_COUNT / tube().ratio / MOTION_DT);
             }
             assert_eq!(motion.constraints() & 16, 0);
-            assert!((next - q).abs() <= 0.004001);
+            assert!((next - q).abs() <= SLEW + 1e-6);
             q = next;
             let expected = sign * (ms as f32 * MOTION_DT * 4.327).min(9.63);
             assert!((motion.ramp() / RPM - expected).abs() < 0.001);
@@ -347,7 +378,7 @@ fn high_current_stall_release_can_overshoot() {
             assert_eq!(result.release_current, c.peak * rpm.signum());
             assert!(result.speed_interventions > 0);
             // Regression bound on this simulation, not a hardware guarantee.
-            assert!(result.peak_speed < 30. * RPM);
+            assert!(result.peak_speed < 33. * RPM);
             assert!((result.speed / RPM - rpm).abs() < 0.1);
             assert!(result.final_error < 0.1 * RPM);
         }

@@ -4,11 +4,13 @@ use xdrive_control::{
     command::{Command, parse},
     current::Sample,
     driver::Calibration,
+    limits,
     model::Motor,
     motion::Motion,
     telemetry::Snapshot,
 };
 
+const SLEW: f32 = limits::milli(limits::motion::SLEW_MA_PER_MS);
 const REPLIES: [u16; 13] = [
     0xffff, 0, 0x805, 0x1400, 0x1800, 0, 0, 0, 0x180c, 0x1010, 0x805, 0x180c, 0,
 ];
@@ -328,7 +330,7 @@ fn measured_window_wrap_and_release() {
     assert_eq!(w.counts, 2);
     assert!(w.mean_q.abs() > 0.001);
     let mut motion = Motion::new(Motor::BENCH, cfg.unwrap()).unwrap();
-    assert!(motion.step(w).unwrap().abs() <= 0.004);
+    assert!(motion.step(w).unwrap().abs() <= SLEW);
     assert_ne!(motion.disturbance(), 0.);
     tick(&mut b, SAMPLE, None, 0.1).unwrap();
     tick(&mut b, SAMPLE, Some(Command::Stop), 0.2).unwrap();
@@ -619,7 +621,7 @@ fn live_setpoints_cross_windows_without_restarting_the_controller() {
             }
         }
         assert!(
-            (q - 0.004 * (if window < 4 { window + 1 } else { 7 - window }) as f32).abs() < 1e-6
+            (q - SLEW * (if window < 4 { window + 1 } else { 7 - window }) as f32).abs() < 1e-6
         );
     }
     tick(&mut b, SAMPLE, Some(Command::Stop), q).unwrap();
@@ -1401,7 +1403,7 @@ fn hanging_sweep_has_a_separate_gate_check_and_fixed_limits() {
                 controller = Some(Motion::new(Motor::BENCH, c).unwrap());
             }
             let next = controller.as_mut().unwrap().step(w).unwrap();
-            assert!((next - q).abs() <= 0.004001);
+            assert!((next - q).abs() <= SLEW + 1e-6);
             peak = peak.max(next.abs());
             q = next;
             windows += 1;
@@ -1547,9 +1549,9 @@ fn finite_profiles_are_bound_to_the_gate_check_and_mechanical_clock() {
                 c.reference(target).unwrap();
                 q = c.step(w).unwrap();
                 if references.len() == 1 {
-                    assert!(q > 0. && q <= 0.004);
+                    assert!(q > 0. && q <= SLEW);
                     if mode == 0 || mode == 8 {
-                        assert_eq!(q, 0.004);
+                        assert_eq!(q, SLEW);
                     }
                     if mode == 1 {
                         assert!((c.ramp() - 0.005968 * std::f32::consts::TAU / 60.).abs() < 1e-8);

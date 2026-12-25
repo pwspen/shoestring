@@ -47,7 +47,7 @@ fade ms and recording Hz. Only mode 8 accepts this check. Its telemetry
 tag is `LEARN2`. The sweep phase in turns is f₀t + (f₁−f₀)t²/(2T) for
 duration T in seconds. Apply equal linear fades at both ends and
 subtract a spring and damper term using
-the measured base position and filtered speed. The ordinary 4 A/s slew,
+the measured base position and filtered speed. The ordinary slew,
 current and thermal protections, hold deadlines and release still apply.
 Only the travel trip uses the inferred upper state. The [learning
 procedure](../../src/robot/dashboard/motor.md#identify-links) requires the
@@ -187,14 +187,17 @@ lag ahead. It subtracts one encoder count from the raw 1 ms speed magnitude
 and adds any positive difference above the filtered magnitude. The 1/8
 speed filter lags a constant acceleration by seven samples. The projection
 uses the larger of the absolute final target and two counts/ms (0.92 output
-rpm) to account for quantization. For projected excess speed Δv, reduce
+rpm) to account for quantization, and ignores the first 3 output rpm above
+it. Without that slack, encoder jitter within 1 ms kept cutting the current
+of a moving arm. A suddenly released shaft peaks about 3 rpm higher for it.
+For projected excess speed Δv beyond the slack, reduce
 outward demand by Δv / (0.007 × acceleration per amp) from the previous
 request, bounded at zero. This guard depends on the entered motor gain.
 
 The separate speed ceiling uses raw travel with a one-count allowance and
 filtered speed. Both speed guards set constraint bit 4. Fast changes up to
 400 A/s may only remove outward current toward zero. Normal changes stay
-at 4 A/s. The independent raw and filtered overspeed trips remain active.
+at `slew_ma_per_ms`. The independent raw and filtered overspeed trips remain active.
 The ramp and target cannot guarantee a maximum physical speed.
 
 ## Physical observer comparison

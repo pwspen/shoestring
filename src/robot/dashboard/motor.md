@@ -394,7 +394,8 @@ can accelerate suddenly when resistance disappears.
 The observer keeps estimating disturbances at rest. In velocity mode the
 reference advances at the selected ramp rate until it reaches the signed
 target, including during a stall or voltage saturation. Position mode
-keeps its destination. Normal q current changes are limited to 4 A/s.
+keeps its destination. Normal q current changes are limited to
+`slew_ma_per_ms` in `firmware/rust/limits.toml`.
 Crossing the moving velocity reference alone leaves that limit in place.
 
 **Speed limit** can indicate a projected overshoot of the final velocity
@@ -476,7 +477,7 @@ angle origin resets at each drive start.
 The board computes `Iq = bias + K × (rest − angle) − B × speed`
 at 1 kHz without disturbance cancellation. Multiply K and B by the
 effective Nm/A for stiffness and damping in torque units. Quantization,
-the velocity filter, the 4 A/s slew, saturation and friction all affect
+the velocity filter, the current slew, saturation and friction all affect
 the felt response. High gains can oscillate. History records the most
 recent transmitted target in `stream_` columns. The measured q request
 reflects the local loop and limits.

@@ -2,10 +2,12 @@ use xdrive_control::{
     Fault, RAD_PER_COUNT,
     command::{Command, lab, parse},
     experiment::{Experiment, Input},
+    limits,
     model::Motor,
     motion::{Config, Feedback, Goal, Motion},
 };
 
+const SLEW: f32 = limits::milli(limits::motion::SLEW_MA_PER_MS);
 const START: &str = "LAB RUST1 50001 2 0 200 3000 480 30000 550 1150 480 160 180 10000 5968 500 10 14900 100 0 20 1000 600 100 100 10000 9 100 100 100 2000 1 8 100 73 100 100 100";
 
 fn setup(which: u32) -> Experiment {
@@ -123,11 +125,11 @@ fn masking_follows_slew_and_never_blinds_the_current_guard() {
     x.update(Input::new(1, 1, 50).unwrap()).unwrap();
     let mut w = Feedback::default();
     let a = motion.step_with(w, Some(&mut x)).unwrap();
-    assert!((a - 0.004).abs() < 1e-6);
+    assert!((a - SLEW).abs() < 1e-6);
     w.mean_q = a;
     motion.step_with(w, Some(&mut x)).unwrap();
     assert!(x.reading.estimates.iter().all(|v| *v == 0));
-    assert_eq!(x.reading.masked, 4000);
+    assert_eq!(x.reading.masked, limits::motion::SLEW_MA_PER_MS * 1000);
     w.rail_samples = 1;
     motion.step_with(w, Some(&mut x)).unwrap();
     assert_eq!(x.mask(), 0.);
@@ -155,7 +157,7 @@ fn all_active_observers_close_the_loop_on_an_ideal_inertia() {
             };
             previous = counts;
             let next = motion.step_with(w, Some(&mut x)).unwrap();
-            assert!(next.abs() <= 0.2 && (next - current).abs() < 0.00401);
+            assert!(next.abs() <= 0.2 && (next - current).abs() < SLEW + 1e-5);
             current = next;
         }
         assert!(

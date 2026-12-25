@@ -1,5 +1,6 @@
 """Formula samples, disconnected preview and supervised gate-off upload."""
 
+import math
 import queue
 import threading
 import time
@@ -155,8 +156,9 @@ class FormulaTest(unittest.TestCase):
             "nm_a": 2.0,
         }
         result = formula.preview(self.schema, data)
-        self.assertEqual(result["points"][0], [0, 0.2, 0.008])
-        self.assertEqual(result["limited_ms"], 24)
+        slew = self.schema["firmware"]["motion"]["slew_ma_per_ms"]
+        self.assertEqual(result["points"][0], [0, 0.2, slew * 2 / 1000])
+        self.assertEqual(result["limited_ms"], math.ceil(100 / slew) - 1)
         with self.assertRaises(ValueError):
             formula.preview(self.schema, data | {"nm_a": 1})
 

@@ -182,6 +182,9 @@ impl Motion {
     const SPEED_WEIGHT: f32 = 0.125; // unit: speed filter weight per millisecond
     const FILTER_LAG: f32 = (1. / Self::SPEED_WEIGHT - 1.) * DT;
     const SLEW: f32 = milli(m::SLEW_MA_PER_MS);
+    // fixed: speed over target that the release guard ignores, output mrpm
+    // Encoder jitter within 1 ms must not cut the current of a moving arm.
+    const SHED_SLACK_MRPM: i32 = 3000;
     pub fn new(motor: Motor, cfg: Config) -> Result<Self, Fault> {
         motor.gain()?;
         let b = cfg.gain;
@@ -342,7 +345,8 @@ impl Motion {
         let resolution = self.radians / DT;
         let measured = speed.abs() - resolution;
         let rise = (measured - self.velocity.abs()).max(0.);
-        let over = measured + rise - goal.abs().max(2. * resolution);
+        let slack = mrpm_rad_s(Self::SHED_SLACK_MRPM);
+        let over = measured + rise - goal.abs().max(2. * resolution) - slack;
         if over <= 0. {
             return None;
         }

@@ -213,20 +213,23 @@ fn hard_limits_precede_output() {
 }
 #[test]
 fn current_faults_require_sustained_evidence() {
+    use xdrive_control::limits::{milli, protection as p};
+    let request = 1.6 * milli(p::RESPONSE_MIN_MA);
+    let weak = 0.99 * request / p::RESPONSE_RATIO as f32;
     for (request, q, d, expected) in [
-        (0.4, 0.099, 0., Fault::Response),
-        (-0.4, -0.099, 0., Fault::Response),
-        (0., 0.251, 0., Fault::ExcessQ),
-        (0., 0., -0.251, Fault::TrackD),
+        (request, weak, 0., Fault::Response),
+        (-request, -weak, 0., Fault::Response),
+        (0., milli(p::EXCESS_Q_MA + 1), 0., Fault::ExcessQ),
+        (0., 0., -milli(p::TRACK_D_MA + 1), Fault::TrackD),
     ] {
         let mut guard = Guard::default();
         let mut heat = Exposure::default();
         let mut step = |r, q, d| guard.sample(&mut heat, 0.2, r, Dq { q, d });
-        for _ in 0..199 {
+        for _ in 1..p::PERSIST_SAMPLES {
             step(request, q, d).unwrap();
         }
         step(0., 0., 0.).unwrap();
-        for _ in 0..199 {
+        for _ in 1..p::PERSIST_SAMPLES {
             step(request, q, d).unwrap();
         }
         assert_eq!(step(request, q, d), Err(expected));

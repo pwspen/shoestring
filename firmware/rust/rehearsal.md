@@ -180,6 +180,19 @@ the ADC handler binds the synthetic or freshly measured shunt offsets
 and resets the PI and feedback state. This transition has the same timing
 limits as every other sample.
 
+Every mode stages TIM1 with zero compares behind low GPIO outputs.
+Allow at least one dead time before the handoff. At 40 µs after the ADC
+trigger the handler looks for TIM1 counting up at 1920–2003 ticks.
+The independent DWT deadline closes the window at 40.5 µs. A missed
+window faults with no retry. On success the handler routes both GPIO
+banks, preloads neutral duty and defers USB report copying. Check keeps
+the gate low. The next interrupt still checks all seven pin levels.
+
+PROFILE `pwm_start` records the timer sample just before routing, or zero
+if no handoff completed for that command. It cannot establish the physical
+pin edge. Verify timing in gate-off rehearsal on an unloaded bench and
+check the phase outputs with a scope before powered testing.
+
 TIM1 and the two-shunt ADC stay at 20 kHz. The 10 kHz PI divides
 each 100 µs update between two independently timed carrier interrupts.
 The first reads the MT6701 and computes the electrical rotation. The

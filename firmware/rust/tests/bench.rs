@@ -1674,3 +1674,32 @@ fn aperture_rejects_every_wrong_level_before_shutdown() {
     frame.write(&mut line, None).unwrap();
     assert!(!line.contains("PINS"));
 }
+
+#[test]
+fn velocity_and_balance_start_with_the_same_neutral_carrier_pair() {
+    let mut balance = rehearsed();
+    tick(
+        &mut balance,
+        SAMPLE,
+        Some(parse(balance_run(0).as_bytes())),
+        0.,
+    )
+    .unwrap();
+    for mut bench in [start(RUN), balance] {
+        calibrate(&mut bench);
+        assert!(bench.needs_angle());
+        let first = bench
+            .step(bench.report.tick + 1, SAMPLE, None, 0.)
+            .unwrap()
+            .unwrap();
+        assert!(first.duty.is_none() && first.window.is_none());
+        assert!(!bench.needs_angle());
+        let second = bench
+            .step(bench.report.tick + 1, SAMPLE, None, 0.)
+            .unwrap()
+            .unwrap();
+        assert_eq!(second.duty, Some([2100; 3]));
+        assert!(second.window.is_none());
+        assert!(bench.needs_angle());
+    }
+}

@@ -29,3 +29,31 @@ pub fn budget(compute: u32, total: u32) -> Result<(), Fault> {
         Ok(())
     }
 }
+
+// TIM1 counts down through zero, then back up toward the next ADC trigger.
+// Reserve the last 10 us of that carrier for routing, preloads and sampling.
+const ROUTE_AT: u32 = 40 * MHZ; // unit: 40 us after OC4REF, CNT=1920 rising
+const ROUTE_COUNT: u32 = ROUTE_AT - (PERIOD - TRIGGER);
+const SETTLE: u32 = crate::current::DEAD_TICKS as u32;
+const _: () = assert!(ROUTE_AT + SETTLE < t::COMPUTE_CYCLES as u32);
+
+/// Wait only during PWM startup, with the phase pins still driven low.
+/// The cycle counter bounds the wait independently of TIM1. Never roll a
+/// missed handoff into a later carrier, even if TIM1 stalls or reverses.
+#[inline(always)]
+pub fn pwm_handoff(mut sample: impl FnMut() -> (u32, bool, u32)) -> Result<u32, Fault> {
+    let mut first = true;
+    loop {
+        let (count, down, elapsed) = sample();
+        if elapsed >= ROUTE_AT + SETTLE || (first && elapsed > ROUTE_AT - SETTLE) {
+            return Err(Fault::Late);
+        }
+        first = false;
+        if !down && count >= ROUTE_COUNT {
+            if count >= ROUTE_COUNT + SETTLE || elapsed < ROUTE_AT {
+                return Err(Fault::Deadline);
+            }
+            return Ok(count);
+        }
+    }
+}

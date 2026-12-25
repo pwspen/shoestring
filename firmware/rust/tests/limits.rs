@@ -348,3 +348,44 @@ fn first_carrier_holds_duty_and_second_uses_fresh_current() {
     assert!(next.updated);
     assert_ne!(next.duty, held.duty);
 }
+
+#[test]
+fn pwm_handoff_uses_the_same_rising_window_for_different_setup_costs() {
+    // Vary completion across both slopes and the trough. Simulate different
+    // polling offsets relative to the timer, including DWT read overhead.
+    for ready in 3000u32..=6600 {
+        let mut elapsed = ready;
+        let count = timing::pwm_handoff(|| {
+            let down = elapsed < 4800;
+            let count = elapsed.abs_diff(4800);
+            let sample = (count, down, elapsed + 12);
+            elapsed += 25;
+            sample
+        })
+        .unwrap();
+        assert!((1920..1945).contains(&count));
+    }
+}
+
+#[test]
+fn pwm_handoff_fails_closed_on_missed_window_or_timer_error() {
+    let run = |samples: &[(u32, bool, u32)]| {
+        let mut times = samples.iter().copied();
+        timing::pwm_handoff(|| times.next().expect("must abort within this carrier"))
+    };
+    // Even a good timer position is too late without the initial dead time.
+    assert_eq!(run(&[(1920, false, 6730)]), Err(Fault::Late));
+    let ready = (1500, false, 6310);
+    assert_eq!(run(&[ready, (1920, false, 6730)]), Ok(1920));
+    assert_eq!(
+        run(&[ready, (1920, true, 6730), (1840, true, 6810)]),
+        Err(Fault::Late)
+    );
+    assert_eq!(run(&[ready, (1500, false, 6810)]), Err(Fault::Late));
+    assert_eq!(run(&[ready, (2100, false, 6750)]), Err(Fault::Deadline));
+    assert_eq!(run(&[ready, (1920, false, 6500)]), Err(Fault::Deadline));
+    assert_eq!(
+        run(&[ready, (1920, false, 6720 + PERIOD)]),
+        Err(Fault::Late)
+    );
+}

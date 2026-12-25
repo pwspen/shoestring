@@ -304,18 +304,28 @@ pub fn enable_gate() {
     cortex_m::asm::dsb();
 }
 const MOE_DEAD: u32 = 0x8000 | DEAD_TICKS as u32;
-pub fn enable_pwm() {
-    // CCR1..3 have been zero throughout idle/calibration. Route all
-    // phases on the common low vector, then latch neutral at the apex.
+pub fn enable_pwm(start: u32, latency: u32) -> Result<u32, Fault> {
+    // Stage TIM1 behind the low GPIO outputs. CCR1..3 have been zero
+    // throughout idle/calibration. No phase is routed until the rendezvous.
+    let a = (GPIOA.moder().read().0 & !(63 << 16)) | (42 << 16);
+    let b = (GPIOB.moder().read().0 & !(63 << 26)) | (42 << 26);
     TIM1.ccer().write(|w| w.0 = 0x555);
     TIM1.bdtr().write(|w| w.0 = MOE_DEAD);
-    GPIOA
-        .moder()
-        .modify(|w| w.0 = (w.0 & !(63 << 16)) | (42 << 16));
-    GPIOB
-        .moder()
-        .modify(|w| w.0 = (w.0 & !(63 << 26)) | (42 << 26));
-    compare([2100; 3]);
+    cortex_m::asm::dsb();
+    let count = xdrive_control::timing::pwm_handoff(|| {
+        let count = TIM1.cnt().read().0;
+        let down = TIM1.cr1().read().0 & 16 != 0;
+        (
+            count,
+            down,
+            latency + DWT::cycle_count().wrapping_sub(start),
+        )
+    })?;
+    // Connect the common low vector, then latch neutral at the next apex.
+    GPIOA.moder().write(|w| w.0 = a);
+    GPIOB.moder().write(|w| w.0 = b);
+    compare([TOP / 2; 3]);
+    Ok(count)
 }
 
 pub fn driver_ok() -> bool {

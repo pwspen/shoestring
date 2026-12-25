@@ -75,6 +75,7 @@ Unit conversions, hardware facts and waveform shapes.
 | [src/timing.rs](src/timing.rs) | core clock | `pub const MHZ: u32 = 168;` |
 | [src/timing.rs](src/timing.rs) | one 50 µs carrier in cycles | `pub const PERIOD: u32 = 50 * MHZ;` |
 | [src/timing.rs](src/timing.rs) | ADC trigger compare, timer ticks | `pub const TRIGGER: u32 = 3600;` |
+| [src/timing.rs](src/timing.rs) | 40 us after OC4REF, CNT=1920 rising | `const ROUTE_AT: u32 = 40 * MHZ;` |
 | [board/hardware.rs](board/hardware.rs) | three bytes per MT6701 frame | `for _ in 0..3 {` |
 | [board/hardware.rs](board/hardware.rs) | five flash wait states at 168 MHz | `if !acr.icen() \|\| !acr.dcen() \|\| !acr.prften() \|\| acr.latency().to_bits() != 5 {` |
 

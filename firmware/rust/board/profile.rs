@@ -36,6 +36,7 @@ static EPOCH: AtomicU32 = AtomicU32::new(0);
 static DTR: AtomicBool = AtomicBool::new(false);
 static OFF: AtomicBool = AtomicBool::new(true);
 static TICKS: AtomicU32 = AtomicU32::new(0);
+static PWM_START: AtomicU32 = AtomicU32::new(0);
 static APERTURE: AtomicU32 = AtomicU32::new(0);
 static FAULT: AtomicU32 = AtomicU32::new(0);
 static REQUESTED: AtomicBool = AtomicBool::new(false);
@@ -159,6 +160,7 @@ pub fn report(reply: &mut impl Write) {
         (" motion_ticks=", &MOTION_TICKS),
         (" fault_tick=", &BAD_TICK),
         (" aperture=", &APERTURE),
+        (" pwm_start=", &PWM_START),
         (" encoder_word=", &LAST_WORD),
     ] {
         reply.write_str(name).unwrap();
@@ -378,6 +380,7 @@ fn cycle(
             DISTURBANCE.store(0, Relaxed);
             RAMP.store(0, Relaxed);
             FLAGS.store(0, Relaxed);
+            PWM_START.store(0, Relaxed);
             WORST.store(0, Relaxed);
             SENSE_MAX.store(0, Relaxed);
             CONTROL_MAX.store(0, Relaxed);
@@ -426,7 +429,9 @@ fn cycle(
     } else if before != after {
         match after {
             Phase::Offsets => hardware::enable_gate(),
-            Phase::Drive | Phase::Test => hardware::enable_pwm(),
+            Phase::Drive | Phase::Test => {
+                PWM_START.store(hardware::enable_pwm(start, delay)?, Relaxed);
+            }
             _ => (),
         }
     }
@@ -471,9 +476,12 @@ fn ADC() {
             let delay = timing::latency(down, count)?;
             let sensing = bench.needs_angle();
             cycle(bench, startup, tick, sample, start, delay)?;
-            // Keep USB copies off the SPI carrier and motion handoff.
+            // Keep USB copies off PWM startup, the SPI carrier and motion handoff.
             // USB cannot issue another READ until we reply.
-            if REQUESTED.load(Acquire) && !(phase.pwm() && sensing) && !BUSY.load(Acquire) {
+            if REQUESTED.load(Acquire)
+                && !((phase.pwm() || bench.report.phase.pwm()) && sensing)
+                && !BUSY.load(Acquire)
+            {
                 REQUESTED.store(false, Relaxed);
                 publish(&bench.report);
             }

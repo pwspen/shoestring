@@ -198,6 +198,7 @@ class Motor:
         self.capture = None
         self.driving = None  # tick of the first drive report in this run
         self.limits_issue = None
+        self.board_design = None
         self.loops = False  # the board can repeat a loaded formula
 
     def _configure(self):
@@ -454,6 +455,7 @@ class Motor:
                 )
                 self.port, self.limits_issue, board = connect(self.telemetry)
                 self.loops = bool(board.get("loop"))
+                self.board_design = board.get("design")
                 self.token = secrets.token_urlsafe(24)
                 self.capture = None
                 self.seq = 0
@@ -478,6 +480,19 @@ class Motor:
             if action == "disconnect":
                 self._close("Disconnected")
                 return {}
+            if (
+                action == "test"
+                and data.get("balance") is True
+                and data.get("learn") is not True
+            ):
+                # Older boards silently ignore TEST 7 for low-scoring plans.
+                # Reject before writing to USB and leave the session intact.
+                rig = self.schema["hardware"]
+                require(
+                    rig["matches"]
+                    and self.board_design in (None, rig.get("controller")),
+                    "Update the pendulum firmware before rehearsing Balance.",
+                )
             if action == "upload":
                 return self._upload(data)
             if action == "mark":

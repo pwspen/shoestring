@@ -93,16 +93,10 @@ class ControllerTest(unittest.TestCase):
             self.job.request(request)
         self.flash.assert_not_called()
 
-    def test_failed_validation_and_failed_install_keep_interlock(self):
-        self.sim.return_value = [{"lost": 1, "wins": 58}]
-        saved = self.job.edit({**self.rig, "action": "save"})
-        with self.assertLogs(level="ERROR"):
-            self.finish()
-        self.assertEqual(self.job.state["phase"], "failed")
-        self.build.assert_not_called()
-        self.sim.return_value = [{"lost": 0, "wins": 58}]
-        self.rig = saved
+    def test_zero_settled_is_advisory_but_failed_install_still_blocks(self):
+        self.sim.return_value = [{"lost": 256, "wins": 0}]
         self.job.request(self.ready())
+        self.assertEqual(self.job.state["results"]["Matched"]["wins"], 0)
         self.flash.side_effect = ValueError("readback failed")
         with self.assertLogs(level="ERROR"):
             self.finish()

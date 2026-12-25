@@ -19,7 +19,12 @@ class Planner:
             data in ({"optimize": True}, {"optimize": False}),
             "Choose replay or optimization.",
         )
-        require(self.lock.acquire(blocking=False), "A search is already running.")
+        # Balance can request its score while the planner is open. Wait for
+        # the cached plan on reads, but never queue a second optimization.
+        require(
+            self.lock.acquire(blocking=not data["optimize"]),
+            "A search is already running.",
+        )
         try:
             self.latest = {}
             raw = motor_schema.BALANCE_PATH.read_bytes()
@@ -63,7 +68,7 @@ class Planner:
             return info | {
                 "results": results,
                 "frames": frames,
-                "passed": swing.accepted(results["Matched"]),
+                "version": rig["version"],
             }
         except (ArithmeticError, np.linalg.LinAlgError) as exc:
             raise ValueError("Check the model parameters and drive limits.") from exc

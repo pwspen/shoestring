@@ -1,3 +1,5 @@
+import { loadPlan, swingScore } from "./swing-score.js";
+
 const el = (id) => document.getElementById(id);
 const play = el("play"),
 	time = el("time"),
@@ -212,23 +214,18 @@ async function run(search) {
 	}
 	if (search) setTimeout(poll, 500);
 	try {
-		const res = await fetch(url, {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ optimize: search }),
-		});
-		const data = await res.json();
-		if (!res.ok) throw Error(data.error);
+		const data = await loadPlan(search);
 		display(data);
 		const matched = data.results.Matched;
-		const losses = Object.values(data.results).some((r) => r.lost);
-		status.className = losses || !data.passed ? "warn" : "";
-		status.textContent =
-			(search ? "Search result · " : "Firmware plan · ") +
-			(data.passed
-				? "Matched validation passed. "
-				: "Failed validation. Balance blocked for this plan. ") +
-			(losses ? "Some trials failed. Review the cases below." : "");
+		const score = swingScore(data);
+		status.className = score.warning ? "warn" : "";
+		status.textContent = [
+			search ? "Search result" : "Firmware plan",
+			score.text,
+			score.warning,
+		]
+			.filter(Boolean)
+			.join(" · ");
 		el("summary").textContent =
 			data.trials +
 			" trials per case · Switch at " +

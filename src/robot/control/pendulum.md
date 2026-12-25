@@ -165,8 +165,9 @@ compensation. The 30° guard follows the reference throughout.
 Each case includes a nominal release and randomized releases with up to
 0.2° upper tilt, lower zero tolerance, ripple, encoder and current noise.
 Validation checks both true and estimated capture, base speed and modeled
-current exposure. The nominal matched release must settle and all matched
-trials must stay inside limits. Drag, double noise and combined stress
+current exposure. Report the fraction that stayed within limits and the
+fraction that also settled. Scores are advisory and never enter the
+compiled controller. Drag, double noise and combined stress
 are sensitivity cases. Motor-only inference can miss a real fall.
 The model omits mechanical interference, breakaway, voltage saturation
-and interrupt timing. A passing simulation does not commission the rig.
+and interrupt timing. A simulation does not commission the rig.

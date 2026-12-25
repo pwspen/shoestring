@@ -298,7 +298,17 @@ class MotorTest(unittest.TestCase):
         self.assertIn("stalled", self.m.error)
         port.close.assert_called_once()
 
+    def test_older_firmware_does_not_receive_silent_test_or_lose_usb(self):
+        self.m.board_design = self.m.schema["hardware"]["controller"] ^ 1
+        port = self.m.port
+        with self.assertRaisesRegex(ValueError, "Update the pendulum firmware"):
+            self.request("test", balance=True)
+        port.write.assert_not_called()
+        port.close.assert_not_called()
+        self.assertIs(self.m.port, port)
+
     def test_balance_rehearsal_run_and_keep(self):
+        self.m.board_design = self.m.schema["hardware"]["controller"]
         self.s = replace(self.s, formula_checked=False)
         self.m.samples.append(self.s)
         self.request("test", balance=True)

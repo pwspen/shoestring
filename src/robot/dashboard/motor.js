@@ -190,8 +190,8 @@ function learnIssue() {
 function balanceIssue() {
 	if (!balancing())
 		return last?.balance_design != null ? "Run Check for this mode." : "";
-	if (!schema.hardware.matches)
-		return "Install the pendulum firmware for these links first.";
+	if (!schema.hardware.matches || calibration.updateNeeded)
+		return "Firmware update required. Disconnect USB and use Prepare under Pendulum firmware before rehearsing.";
 	if (learnIssue()) return learnIssue();
 	if (
 		last?.balance_design !== profiles.spec.design ||
@@ -228,6 +228,7 @@ function balancePanel() {
 	if (panel.hidden) return;
 	const { fixed: v } = profiles.spec;
 	el("swing-warning").hidden = learning();
+	el("swing-results").hidden = learning();
 	el("balance-heading").textContent = learning()
 		? "Hanging down"
 		: "Swing up from hanging → Balance · motor encoder only";
@@ -267,6 +268,9 @@ function update() {
 	el("test").disabled =
 		!ready ||
 		(learning() && editor.dirty) ||
+		(balancing() &&
+			!learning() &&
+			(!schema.hardware.matches || calibration.updateNeeded)) ||
 		(formula.active && !formula.identity);
 	const check = profiles.spec.check;
 	el("test").textContent =
@@ -532,6 +536,7 @@ function setMode(name) {
 		);
 	el("probe").setAttribute("aria-pressed", String(name === "probe"));
 	if (balancing() && entering) calibration.refresh();
+	if (name === "balance") calibration.score();
 	for (const section of document.querySelectorAll("#config [data-group]"))
 		section.disabled = !groups.includes(section.dataset.group);
 	for (const key of formKeys) {

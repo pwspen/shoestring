@@ -267,6 +267,7 @@ class Page:
                     "/motor-experiment.js",
                     "/pendulum.js",
                     "/swing.js",
+                    "/swing-score.js",
                     "/mechanism-view.js",
                     "/motor-disturbance.js",
                     "/motor-scale.js",

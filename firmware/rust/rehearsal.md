@@ -30,10 +30,11 @@ and final upper angle. Check ADC and TIM2 timing on the physical board.
 
 Only a matching check allows mode 7. Its RUN adds a signed taught hanging
 zero and unsigned design ID after the 17 settings. The CRC covers a
-swing version tag, pendulum.toml and any installed overrides. Earlier
-upright-only firmware cannot match. A failed matched swing validation
-disables TEST and RUN for mode 7. The duration must match the compiled
-plan. Checked idle and active balance reports append `BAL design upper_mdeg`. Ignore the
+swing version tag, pendulum.toml and any installed overrides. The v2
+tag distinguishes boards that accept TEST and RUN regardless of the
+simulation score. Synthetic capture misses do not interrupt the gate-off
+workload. Live capture guards still stop RUN. The duration must match
+the compiled plan. Checked idle and active balance reports append `BAL design upper_mdeg`. Ignore the
 upper field in idle. The ID detects version mismatch. Guard measured
 deviation from the trajectory on the carrier and both angle estimates in TIM2. CAPTURE and
 ESTIMATE latch shutdown like the other faults. The release path uses

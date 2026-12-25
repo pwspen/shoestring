@@ -132,7 +132,9 @@ class PageTest(unittest.TestCase):
             )
             with urllib.request.urlopen(request, timeout=20) as response:
                 result = json.load(response)
-            self.assertTrue(result["passed"])
+            self.assertNotIn("passed", result)
+            self.assertEqual(result["results"]["Matched"]["lost"], 0)
+            self.assertIn(b"Within limits", self.get("swing-score.js"))
             self.assertEqual(result["frames"][0], [0] * 5)
             self.assertIn("Stress", result["results"])
             usb.assert_not_called()

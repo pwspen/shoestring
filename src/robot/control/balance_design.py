@@ -19,7 +19,7 @@ OUTPUT = Path("firmware/rust/src/balance_coefficients.rs")
 def identity(raw, values=None):
     if values is not None:
         raw += json.dumps(values, sort_keys=True, allow_nan=False).encode()
-    return zlib.crc32(b"swing-v1" + raw)
+    return zlib.crc32(b"swing-v2" + raw)
 
 
 def assembly(raw, values=None):
@@ -112,8 +112,8 @@ def source(raw, rig=None):
         ty = "[f32; 4]" if x.ndim else "f32"
         literal = "[" + ", ".join(map(str, x)) + "]" if x.ndim else str(x)
         lines.append(f"pub const {name}: {ty} = {literal};")
-    table, results, _ = plan(raw, rig)
-    lines.extend(swing.firmware(cfg, params, table, swing.accepted(results["Matched"])))
+    table, _, _ = plan(raw, rig)
+    lines.extend(swing.firmware(cfg, params, table))
     return "\n".join(lines) + "\n"
 
 

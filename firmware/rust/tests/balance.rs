@@ -36,3 +36,15 @@ fn failed_measurement_or_missed_swing_aborts() {
     }
     panic!("Stationary base missed the planned trajectory");
 }
+
+#[test]
+fn synthetic_miss_does_not_bypass_live_capture_checks() {
+    // A deliberately tiny tracking band catches even a one-count error.
+    let band = 1e-6;
+    let mut dry = Balance::new(0., 0., true);
+    for _ in 0..RUN_MS {
+        assert!(dry.step(0., 0., 0., band).unwrap().is_finite());
+    }
+    let mut live = Balance::new(0., 0., false);
+    assert_eq!(live.step(0.01, 0., 0., band), Err(Fault::Capture));
+}

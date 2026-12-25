@@ -71,9 +71,6 @@ impl Balance {
         previous: f32,
         travel: f32,
     ) -> Result<f32, Fault> {
-        if !SWING_READY {
-            return Err(Fault::Config);
-        }
         self.ms = (self.ms + 1).min(RUN_MS);
         let ms = self.ms;
         // Keep the synthetic plant's full current separate from the small
@@ -98,17 +95,21 @@ impl Balance {
             return Err(Fault::Estimate);
         }
         let error: State = from_fn(|i| self.state[i] - sample(ms, i));
-        if (lower - reference(ms)).abs() >= travel
-            || error[0].abs() >= travel
-            || error[1].abs() >= travel
-        {
-            return Err(Fault::Capture);
-        }
-        if ms == SWING_MS
-            && (error[..2].iter().any(|x| x.abs() > CATCH_ANGLE)
-                || error[2..].iter().any(|x| x.abs() > CATCH_RATE))
-        {
-            return Err(Fault::Capture);
+        // A synthetic miss is advisory. Rehearsal still exercises the full
+        // controller and timing checks. RUN always uses the live guards.
+        if self.simulation.is_none() {
+            if (lower - reference(ms)).abs() >= travel
+                || error[0].abs() >= travel
+                || error[1].abs() >= travel
+            {
+                return Err(Fault::Capture);
+            }
+            if ms == SWING_MS
+                && (error[..2].iter().any(|x| x.abs() > CATCH_ANGLE)
+                    || error[2..].iter().any(|x| x.abs() > CATCH_RATE))
+            {
+                return Err(Fault::Capture);
+            }
         }
         let demand = if ms < SWING_MS {
             sample(ms, FEED)

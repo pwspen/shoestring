@@ -1,4 +1,6 @@
 // Pendulum evidence and supervised firmware updates.
+import { loadPlan, swingScore } from "./swing-score.js";
+
 const el = (id) => document.getElementById(id);
 const fmt = (x) => Number(x.toPrecision(4)).toString();
 const date = (s) => new Date(s * 1000).toLocaleString();
@@ -201,6 +203,32 @@ export function workspace(schema, changed, sweepVersion) {
 			deploying: false,
 		};
 	const panel = el("controller");
+	let scoreRequested = false;
+	let haveScore = false;
+	function displayScore(data) {
+		haveScore = true;
+		const score = swingScore(data);
+		el("swing-score").textContent = score.text;
+		el("swing-caution").textContent = score.warning;
+		scoreRequested = true;
+	}
+	async function score() {
+		if (scoreRequested) return;
+		scoreRequested = true;
+		el("swing-score").textContent = "Simulating swing-up…";
+		try {
+			const data = await loadPlan(false);
+			if (data.version !== rig.version)
+				throw Error("Hardware changed. Reload the page.");
+			displayScore(data);
+		} catch (err) {
+			if (!haveScore) {
+				el("swing-score").textContent =
+					`Simulation unavailable. ${err.message}`;
+				scoreRequested = false;
+			}
+		}
+	}
 	let request;
 	function summary() {
 		el("hardware-match").hidden = rig.matches;
@@ -271,6 +299,7 @@ export function workspace(schema, changed, sweepVersion) {
 			: job.message || "";
 		results.replaceChildren();
 		if (!stale && job.swing) {
+			displayScore({ results: job.swing, trials: job.trials });
 			results.append(
 				node("strong", "Swing-up from hanging"),
 				table(
@@ -294,7 +323,7 @@ export function workspace(schema, changed, sweepVersion) {
 			]);
 			const note = node(
 				"small",
-				`Each case uses ${job.trials} releases. The matched case must have zero losses and at least one settled release. Simulation cannot establish hardware safety.`,
+				`Each case uses ${job.trials} releases. Simulation scores are advisory. They cannot establish hardware safety.`,
 			);
 			if (rows.some((row) => row[1])) note.className = "caution";
 			results.append(
@@ -314,6 +343,7 @@ export function workspace(schema, changed, sweepVersion) {
 			!stale &&
 			(!rig.matches || rig.controller !== job.design)
 		) {
+			board = null;
 			rig.matches = true;
 			rig.controller =
 				schema.modes.learn.design =
@@ -375,6 +405,10 @@ I reviewed the simulation results. The paired bare motor is unloaded, secured an
 	poll();
 	return {
 		refresh,
+		score,
+		get updateNeeded() {
+			return board?.design != null && board.design !== rig.controller;
+		},
 		board(report) {
 			board = report;
 		},
@@ -385,10 +419,10 @@ I reviewed the simulation results. The paired bare motor is unloaded, secured an
 			return job.phase === "deploying";
 		},
 		lock(connected, design) {
-			if (!connected) board = null;
 			// Only worth space while editing, building or on a mismatch.
 			panel.hidden =
 				rig.matches &&
+				!this.updateNeeded &&
 				el("hardware-editor").hidden &&
 				[undefined, "idle", "verified"].includes(job.phase);
 			prepare.disabled = deploy.disabled = connected || pending || busy();
@@ -404,7 +438,7 @@ I reviewed the simulation results. The paired bare motor is unloaded, secured an
 			const label = !connected
 				? "Disconnected"
 				: geometry
-					? `Board · ${geometry[0]} / ${geometry[1]} mm · ${rig.matches && id === rig.controller ? "matches" : "different design"}`
+					? `Board · ${geometry[0]} / ${geometry[1]} mm · ${rig.matches && id === rig.controller ? "matches" : "firmware update required"}`
 					: "Board · links unknown until rehearsed";
 			if (el("board-links").textContent !== label)
 				el("board-links").textContent = label;

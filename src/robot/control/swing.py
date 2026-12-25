@@ -318,10 +318,6 @@ def validate(cfg, table, condition, n=64):
     }
 
 
-def accepted(result):
-    return result["nominal"] and not result["lost"] and result["wins"] > 0
-
-
 def evaluate(cfg, knots):
     """Use identical releases for every condition, retaining only the nominal trace."""
     table = schedule(cfg, knots)
@@ -338,7 +334,7 @@ def evaluate(cfg, knots):
     return table, results, frames
 
 
-def firmware(cfg, params, table, ready):
+def firmware(cfg, params, table):
     """Flash-resident reference, feedback and observer gains, one row per stride."""
     reg = cfg["regulator"]
     m = cfg["motor"]
@@ -351,7 +347,6 @@ def firmware(cfg, params, table, ready):
         return "[" + ", ".join(map(literal, values)) + "]"
 
     return [
-        f"pub const SWING_READY: bool = {str(ready).lower()};",
         f"pub const SWING_MS: usize = {SWING_MS};",
         f"pub const STRIDE: usize = {STRIDE};",
         f"pub const RUN_MS: usize = {cfg['simulation']['duration_ms']};",

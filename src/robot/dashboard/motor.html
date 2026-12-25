@@ -404,7 +404,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div id="hardware">
 <div class="row"><select id="hardware-select" aria-label="Installed hardware"></select><button id="edit-hardware" aria-expanded="false" aria-controls="hardware-editor">Edit</button></div>
 <small id="hardware-summary"></small>
-<small id="hardware-match" class="caution" hidden>Board firmware is for other links</small>
+<small id="hardware-match" class="caution" hidden>Update the pendulum firmware for this configuration.</small>
 <div id="hardware-editor" hidden>
 <div class="entry"><label for="hardware-name">Name</label><input id="hardware-name" maxlength="60" required autocomplete="off"></div>
 <div class="entry"><label for="hardware-kind">Kind</label><select id="hardware-kind"></select></div>
@@ -425,6 +425,10 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div id="balance" hidden>
 <strong id="balance-heading">Swing up from hanging → Balance</strong>
 <a href="/motor/swing" target="_blank" rel="noopener">Swing-up planner ↗</a>
+<div id="swing-results" role="status" hidden>
+<strong id="swing-score"></strong>
+<small id="swing-caution" class="caution"></small>
+</div>
 <small id="swing-warning" class="caution">Keep the entire sweep clear. Both links must hang still. Use gate-off rehearsal until commissioned.</small>
 <small id="balance-limits"></small>
 <small id="balance-status" role="status"></small>

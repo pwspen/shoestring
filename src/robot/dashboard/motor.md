@@ -45,8 +45,8 @@ image under **Pendulum firmware**. It never opens USB. **Prepare** repeats
 this, including after a server restart. The image stays in memory until
 replacement, deployment or restart.
 
-Review all four cases. The matched simulation must lose no releases and
-settle at least one. The drag, noise and stress cases show sensitivity.
+Review all four cases. The matched simulation uses the installed model.
+The drag, noise and stress cases show sensitivity.
 Even the reference rig loses every combined stress trial. These tests
 cannot establish safe balance. Nonzero bias and hinge damping are for
 offline replay only. Preparation rejects them and unsupported gearing
@@ -87,8 +87,13 @@ rehearsal to identify a known design. Existing recordings stay unchanged.
 The [swing-up planner](/motor/swing) replays the plan for the installed
 assembly. **Optimize swing** runs a fresh offline search. It cannot alter
 the board or start a run. See the [planning and validation method](../control/pendulum.md#swing-up).
-Review the swing and catch cases separately. A failed matched swing check
-disables mode 7 in that build while leaving Identify links available.
+Balance shows the matched swing simulation automatically. **Within limits**
+counts trials that made the catch and stayed inside the simulated limits.
+**Settled** counts trials that also kept both links within 2° of upright
+and 12°/s throughout the final 500 ms. Both use all trials as the denominator.
+Warnings are advisory, including zero settled trials. The score does not
+control preparation, rehearsal or drive. Older boards need a firmware
+update because they can silently ignore rehearsal on a low score.
 
 The mode's drive settings come from `pendulum.toml` `[assembly]` and
 `[simulation]`: currently 1 A peak, 500 mA sustained, 3 V per axis, 30°

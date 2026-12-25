@@ -10,7 +10,7 @@ import threading
 from pathlib import Path
 
 from robot import rust_build, rust_flash
-from robot.control import balance_design, pendulum, swing
+from robot.control import balance_design, pendulum
 from robot.dashboard import hardware, motor_schema
 from robot.xdrive import require
 
@@ -83,11 +83,6 @@ def simulate(raw, values, progress):
         result = pendulum.simulate(cfg, params[None], condition, False, fuse=True)[0]
         results[name] = result
         progress(results=results.copy(), trials=cfg["simulation"]["trials"])
-    matched = results["Matched"]
-    require(
-        not matched["lost"] and matched["wins"],
-        "Matched simulation needs zero losses and at least one settled release.",
-    )
     return source
 
 
@@ -191,11 +186,7 @@ class Controller:
                     phase="ready",
                     ticket=secrets.token_urlsafe(),
                     design=design,
-                    message=(
-                        "Firmware ready. Review swing-up and catch simulations before deploying."
-                        if swing.accepted(self.state["swing"]["Matched"])
-                        else "Identify links only. Balance is blocked because swing-up failed validation."
-                    ),
+                    message="Firmware ready. Review the swing-up and catch simulations before deploying.",
                 )
         except Exception as exc:
             LOGGER.exception("Controller preparation failed")

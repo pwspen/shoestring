@@ -1,4 +1,4 @@
-"""End-to-end feedback and swing-up interlocks, without hardware."""
+"""End-to-end feedback and swing-up simulation, without hardware."""
 
 import unittest
 
@@ -14,8 +14,9 @@ class SwingTest(unittest.TestCase):
 
     def test_hanging_capture_and_settling(self):
         table, cases, frames = balance_design.plan(self.raw)
-        self.assertTrue(swing.accepted(cases["Matched"]))
-        self.assertFalse(swing.accepted(cases["Stress"]))
+        self.assertEqual(cases["Matched"]["lost"], 0)
+        self.assertGreater(cases["Matched"]["wins"], 0)
+        self.assertGreater(cases["Stress"]["lost"], 0)
         self.assertEqual(frames[0], [0.0] * 5)
         self.assertEqual(
             (len(frames) - 1) * swing.STRIDE, self.cfg["simulation"]["duration_ms"]
@@ -30,16 +31,15 @@ class SwingTest(unittest.TestCase):
         self.assertTrue(np.allclose(trace[-1, :2], np.pi, atol=0.01))
         self.assertTrue(np.allclose(trace[-1, 2:4], 0, atol=0.05))
 
-    def test_stationary_plan_cannot_be_armed(self):
+    def test_missed_catch_is_reported_without_a_firmware_gate(self):
         table = swing.schedule(self.cfg, np.zeros_like(swing.REFERENCE))
         result = swing.validate(self.cfg, table, self.cfg["conditions"][0], 4)
-        self.assertFalse(swing.accepted(result))
+        self.assertEqual(result["lost"], 4)
+        self.assertEqual(result["wins"], 0)
         self.assertLessEqual(result["stop"], swing.SWING_MS)
-        self.assertIn(
-            "pub const SWING_READY: bool = false;",
-            swing.firmware(self.cfg, self.params, table, swing.accepted(result)),
-        )
-        self.assertFalse(swing.accepted({"nominal": True, "lost": 1, "wins": 3}))
+        source = swing.firmware(self.cfg, self.params, table)
+        self.assertNotIn("SWING_READY", "\n".join(source))
+        self.assertTrue(any("pub static PATH" in line for line in source))
 
     def test_no_shortcut_to_catch(self):
         self.cfg["simulation"]["duration_ms"] = swing.SWING_MS

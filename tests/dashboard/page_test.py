@@ -19,6 +19,7 @@ from robot.dashboard.page import Page
 from robot.depth import a010
 from robot.rust_report import Sample
 from tests.dashboard.fitting_test import arc
+from tests.dashboard.friction_test import fixture as friction_fixture
 from tests.dashboard.gravity_test import turns
 from tests.dashboard.motor_fit_test import motion, probe
 from tests.dashboard.motor_test import CONFIG, OFFSETS, REPORT
@@ -292,6 +293,23 @@ class PageTest(unittest.TestCase):
             self.assertAlmostEqual(fit["Acceleration · rad/s²/A"], 143, delta=2)
             with self.assertRaises(urllib.error.HTTPError) as caught:
                 self.get("motor/fit?id=forward&id=forward")
+            self.assertEqual(caught.exception.code, 400)
+            usb.assert_not_called()
+
+    def test_friction_validation_only_reads_saved_runs(self):
+        log, runs = friction_fixture(motor_schema.load())
+        query = "motor/friction?" + "&".join("id=" + k for k in runs)
+        with (
+            patch.object(self.page, "runs", log),
+            patch.object(self.page.motor, "request") as usb,
+        ):
+            self.assertIn(b"Learn friction", self.get("motor/history"))
+            self.assertIn(b"motor/friction?", self.get("motor-friction.js"))
+            result = json.loads(self.get(query))
+            self.assertEqual(len(result["runs"]), len(runs))
+            self.assertIn("sliding", result["scores"])
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.get("motor/friction?id=1&id=1")
             self.assertEqual(caught.exception.code, 400)
             usb.assert_not_called()
 

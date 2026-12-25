@@ -609,6 +609,54 @@ gear efficiency, fast electrical transients and configuration changes.
 Check repeatability and residuals. A direct shaft torque calibration needs
 an independent mechanical reference.
 
+### Learn friction
+
+In **Recent runs → Learn friction**, select short sweeps recorded with the
+same hardware in one encoder session. This analysis only reads saved runs.
+It never applies a fit, changes limits or starts motion. The example is a
+Velocity formula in rpm for a single supervised 3 s run with Loop off.
+Secure the unloaded rig, check travel and stop controls and keep clear
+throughout motion and release. Review both signs before running. An angle
+in the recording guide is an analysis window, not a travel stop.
+
+Mark hanging with the gates off and both links settled. Repeat from the
+same pose within 5° of down, at least three forward starts and three
+reverse starts. Include slow motion below 2 rpm and passes at 4–8 rpm.
+Wait for trace download after each run. Refresh the list and select the
+recordings together. The panel uses up to the first 4096 ms of each trace.
+Missing reports, incomplete runs and incompatible installations cannot
+be combined. Warnings, high d current, low voltage margin and current,
+thermal or speed limiting exclude nearby windows. Normal current slew
+is allowed because the input is measured q current.
+
+**Breakaway** uses one start per recording. After 30 ms of rest it allows
+two counts of dither and requires at least five more counts in each of
+two successive 30 ms intervals. It looks back to the first departure
+from the resting count and measures the largest directional 5 ms mean
+over the preceding 30 ms, omitting the last 5 ms for encoder latency.
+Gravity and bias are subtracted at rest. Each held-out start is compared
+with the median of the other starts in its direction. The report flags
+mean absolute error above 25% of the median. Rotor motion can include
+gearbox play. This estimate cannot establish a safe starting current.
+
+**Sliding** uses continuous 50 ms blocks from 0.5 to 12 rpm within 30°
+of down. A 20 ms Gaussian smoother is applied to angle and current.
+Inverse dynamics subtract gravity, bias, inertia and the simulated reaction
+of the free upper link, assumed at rest initially. The remaining current
+is signed along motion. Negative values remain visible. Each dot represents
+one run's median for that direction and speed band.
+
+For speed magnitude `v` in rpm, the fitted drag in mA is
+`(C + L exp(-(v/2)²)) tanh(v π / (30 transition_rad_s)) + B v`.
+The candidate coefficients are nonnegative. Recorded drag uses the saved
+torque constant and drag with B and L zero. Sliding fits C and B. The
+extra low-speed term L must reduce held-out RMS error by 10% to be
+preferred. Each test holds out a whole run and scores the band medians.
+The reported RMS weights runs equally. Displayed coefficients use all runs.
+Insufficient coverage, unmarked poses or less than 10% improvement over
+recorded drag make the result inconclusive. Fit quality depends on the
+recorded load, motor constants and unmeasured upper-link motion.
+
 ## Shared settings
 
 The page loads shared defaults from the server on open. Valid edits save

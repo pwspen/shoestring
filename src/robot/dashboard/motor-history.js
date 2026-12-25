@@ -1,5 +1,6 @@
 import { showMechanism } from "./mechanism-view.js";
 import { historyPoint, motorChart, rodModel } from "./motor-chart.js";
+import { frictionPanel } from "./motor-friction.js";
 import { describe } from "./motor-hardware.js";
 
 const el = (id) => document.getElementById(id);
@@ -160,6 +161,7 @@ function review() {
 	}
 
 	const maxRuns = history.max_fit_runs;
+	const friction = frictionPanel(maxRuns, goal);
 	const nav = document.querySelector("nav");
 	const article = document.querySelector("article");
 	const seek = el("seek");
@@ -430,6 +432,7 @@ function review() {
 				return;
 			}
 			nav.replaceChildren();
+			friction(runs);
 			nav.hidden = !runs.length;
 			if (!runs.length)
 				el("status").textContent =

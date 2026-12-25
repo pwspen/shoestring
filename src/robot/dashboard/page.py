@@ -37,6 +37,7 @@ from robot.dashboard import (
     controller,
     fitting,
     force,
+    friction,
     learning_settings,
     mechanism,
     motor,
@@ -274,6 +275,7 @@ class Page:
                     "/motor-chart.js",
                     "/motor-history.js",
                     "/motor-fitting.js",
+                    "/motor-friction.js",
                 ):
                     self._send((HERE / url.path[1:]).read_bytes(), TYPES[".js"])
                 elif url.path == "/motor/pendulum/pendulum.zip":
@@ -335,6 +337,16 @@ class Page:
                         self._json({"error": str(exc)}, 400)
                     except (OSError, sqlite3.Error):
                         self._json({"error": "Cannot read calibration history."}, 500)
+                elif url.path == "/motor/friction":
+                    try:
+                        keys = parse_qs(url.query).get("id", [])
+                        self._json(
+                            friction.analyze(page.runs, keys, motor_schema.load())
+                        )
+                    except (ValueError, ArithmeticError) as exc:
+                        self._json({"error": str(exc)}, 400)
+                    except (OSError, sqlite3.Error):
+                        self._json({"error": "Cannot read motion recordings."}, 500)
                 elif url.path == "/motor/fit":
                     try:
                         self._json(

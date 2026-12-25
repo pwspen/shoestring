@@ -10,7 +10,7 @@ import { fieldLabel, formFields, renderForm } from "./motor-form.js";
 import { formulaEditor } from "./motor-formula.js";
 import { learningEditor } from "./motor-learning.js";
 import { workspace } from "./motor-pendulum.js";
-import { cyclePreview, Profiles, sharedSettings } from "./motor-settings.js";
+import { betweenMarks, Profiles, sharedSettings } from "./motor-settings.js";
 import { showPose } from "./pendulum-view.js";
 
 const el = (id) => document.getElementById(id);
@@ -36,7 +36,6 @@ const schema = JSON.parse(el("motor-schema").textContent);
 const modes = renderForm(schema);
 const formKeys = formFields(schema);
 const { supervision, telemetry, display } = schema;
-const sweep = schema.gravity.sweep;
 let encoderFrame, measuredDown;
 function readDown() {
 	try {
@@ -65,17 +64,12 @@ function showCalibration() {
 const lab = experiment(schema, update);
 let profiles = new Profiles(schema);
 const spec = (key) => schema.fields[key];
-const input = (key) => el(key === profiles.spec.target ? "target" : key);
 const idleDraw = el("idle_current");
 const meterLabel = idleDraw.closest("label");
 meterLabel.htmlFor = idleDraw.id;
 meterLabel.replaceChildren(...fieldLabel(idleDraw.id, spec(idleDraw.id)));
 el("meter").querySelector(".control").append(meterLabel, idleDraw);
 showBounds(idleDraw.id);
-let upright = null;
-let snaps = null;
-const points = ["Up", "Left", "Down", "Right"];
-let gravity = null;
 let loading = true;
 let token = "",
 	seq = 0,
@@ -103,52 +97,6 @@ function message(text, error = false) {
 	el("notice").textContent = text;
 	el("notice").className = error ? "error" : "";
 }
-function sweepIssue() {
-	if (!profiles.sweeping) return "";
-	const rpm = Math.abs(el("target").valueAsNumber);
-	const { min_abs } = spec(profiles.spec.target);
-	if (!(rpm >= min_abs))
-		return `Choose at least ${min_abs} rpm of sweep_speed in either direction.`;
-	if (rpm > +el("speed").value) return "sweep_speed exceeds speed.";
-	return "";
-}
-function snapIssue() {
-	if (!profiles.sweeping) return "";
-	if (+el("travel").value <= schema.snap_margin)
-		return `Set travel above ${schema.snap_margin}° for repeating turns. Check clearance before increasing it.`;
-	const speed = el("snap_speed").valueAsNumber;
-	const minimum = (schema.snap_step * 1000) / (6 * speed);
-	if (speed > 0 && el("snap_period").valueAsNumber <= minimum)
-		return `A ${schema.snap_step}° step at ${speed} rpm needs more than ${Math.floor(minimum)} ms. Increase snap_period and allow time to accelerate and brake.`;
-	return "";
-}
-function gravityInfo() {
-	const info = el("gravity-info");
-	info.hidden = !profiles.sweeping;
-	if (!profiles.sweeping) return;
-	const g = gravity;
-	let text;
-	if (upright) {
-		const repeatability =
-			upright.spread == null
-				? "one turn, repeatability unverified"
-				: `max deviation ${upright.spread}°`;
-		text = `Heavy end up at ${(upright.up / 1000).toFixed(2)}° from start. Iq ±${upright.iq_ma} mA · LADRC ±${upright.adrc} rad/s² at ${upright.adrc_up}° · ${repeatability}.`;
-		if (heldBy !== null)
-			text += ` ${points[snaps?.index ?? 0]} · ${snaps?.period_ms ?? profiles.local.snap_period} ms per step. Release removes torque.`;
-	} else if (g?.error) text = g.error;
-	else if (heldBy !== null) {
-		text = g?.waiting
-			? "Motor will restart toward upright after gate-off, even while moving. Release to cancel."
-			: `Steady turns · ${g?.progress ?? 0} / ${g?.target_turns ?? sweep.turns}. Keep holding for repeating snaps.`;
-	} else {
-		text =
-			sweepIssue() ||
-			snapIssue() ||
-			`Clear the full vertical circle for continuous turns. After ${sweep.turns} steady ${sweep.turns === 1 ? "turn" : "turns"}, the motor switches off, then moves up without waiting for rest and repeats 90° steps in the sweep direction. Release removes torque.`;
-	}
-	if (info.textContent !== text) info.textContent = text;
-}
 const learning = () => profiles.data.mode === "learn";
 const balancing = () => profiles.data.mode === "balance" || learning();
 let rehearsedVersion;
@@ -162,12 +110,21 @@ const editor = learningEditor(
 		update();
 	},
 );
-const formula = formulaEditor(schema, (edited = true) => {
-	if (edited && learning()) {
-		delete marks.zero;
-		rehearsedVersion = null;
-	}
-	update();
+const formula = formulaEditor(schema, {
+	changed(edited = true) {
+		if (edited && learning()) {
+			delete marks.zero;
+			rehearsedVersion = null;
+		}
+		update();
+	},
+	save(name, draft) {
+		profiles.data.formulas[name] = draft;
+		preferences.edit();
+	},
+	learn(on) {
+		setMode(on ? "learn" : "torque");
+	},
 });
 const calibration = workspace(
 	schema,
@@ -260,7 +217,7 @@ function update() {
 	formula.update(profiles, lab.selected() !== undefined, editor.dirty);
 	const idle = state === "idle" && !pending && !held;
 	showCalibration();
-	teaching(idle);
+	marking(idle);
 	balancePanel(idle);
 	el("state").textContent = token
 		? labels[state] || "Waiting for USB"
@@ -272,27 +229,11 @@ function update() {
 			: state === "idle"
 				? "good"
 				: "hot";
-	const paused =
-		held &&
-		profiles.sweeping &&
-		state === "idle" &&
-		(gravity?.waiting || upright);
-	if (paused) {
-		el("state").textContent = "Gates off · upright next";
-		el("state").dataset.tone = "hot";
-	} else if (held && upright && state === "drive") {
-		el("state").textContent = `Snap · ${points[snaps?.index ?? 0]}`;
-	}
 	el("connect").textContent = token ? "Disconnect" : "Connect server USB";
-	gravityInfo();
 	if (!token && !connection)
 		el("connect").disabled =
 			loading || calibration.deploying || (balancing() && calibration.dirty);
 	el("config").disabled = loading || (!!token && !idle);
-	el("spring").disabled =
-		loading || el("spring").hidden || (!!token && !idle && !held);
-	for (const input of el("spring").querySelectorAll("input[type=number]"))
-		input.disabled = held || !profiles.spec.active.includes(input.id);
 	const ready = idle && last.ready && last.gate_off;
 	el("test").disabled =
 		!ready ||
@@ -305,11 +246,7 @@ function update() {
 	el("test").setAttribute("aria-label", el("test").title);
 	hold.disabled = !held && !(ready && last.checked && !motionIssue());
 	hold.toggleAttribute("data-held", held);
-	el("hold-label").textContent = held
-		? paused
-			? "Release to cancel"
-			: "Release to stop"
-		: profiles.spec.hold;
+	el("hold-label").textContent = held ? "Release to stop" : profiles.spec.hold;
 	el("stop").disabled = !token || state === "fault";
 	const physical = state === "drive" || state === "stopping";
 	el("envelope").hidden = !last;
@@ -414,16 +351,13 @@ function showFault(sample) {
 	el("snapshot").hidden = false;
 }
 indexTrips();
-// Keep the selected mode unchanged when looking up a position-only limit.
 document.addEventListener("click", (event) => {
 	const link = event.target.closest("a[href^='#']");
 	if (!link) return;
 	const target = el(link.hash.slice(1));
 	if (target === el("travel") && !profiles.spec.active.includes("travel")) {
 		event.preventDefault();
-		const position = modes.find((b) => b.dataset.mode === "position");
-		position.scrollIntoView({ block: "center" });
-		position.focus();
+		modes.find((b) => b.dataset.mode === "position").focus();
 		return;
 	}
 	if (target?.closest("details")) target.closest("details").open = true;
@@ -456,23 +390,6 @@ function showBounds(id, extra = "", slider) {
 			`${100 * (Number.isFinite(level) ? level : 0.5)}%`,
 		);
 	}
-}
-function physicalSlider(id, slider) {
-	const field = el(id);
-	slider.min = field.min;
-	slider.max = field.max;
-	slider.step = field.step;
-	slider.value = field.value;
-	if (id === "target")
-		slider.setAttribute("aria-label", field.labels[0].textContent);
-	const suffix =
-		id === "target" && profiles.sweeping
-			? ` · |rpm| ≥ ${spec(profiles.spec.target).min_abs}`
-			: id === "target" && profiles.spec.target === "torque"
-				? percentHint(field, maxCurrent)
-				: "";
-	slider.setAttribute("aria-valuetext", `${slider.value}${suffix}`);
-	showBounds(id, suffix, slider);
 }
 function percentHint(field, full) {
 	return Number.isFinite(field.valueAsNumber)
@@ -530,14 +447,6 @@ function voltageBudget(idle) {
 			`Effective after scaling · q ${effective("q_voltage")} / d ${effective("d_voltage")} V`;
 	}
 }
-function liveTarget() {
-	return Object.fromEntries(
-		schema.stream.map((key) => [
-			key,
-			Math.round(el(key).valueAsNumber * spec(key).scale),
-		]),
-	);
-}
 // Counts belong to one uninterrupted checked, gate-off interval.
 let marks = {};
 for (const key of ["a", "b", "zero"]) {
@@ -549,99 +458,31 @@ for (const key of ["a", "b", "zero"]) {
 		update();
 	};
 }
-function cyclePlan() {
-	const plan = {
-		...marks,
-		profile: el("profile").value,
-		period: +el("period").value,
-		second_period: +el("second_period").value,
-	};
-	return cyclePreview(
-		plan,
-		last,
-		{
-			travel: +el("travel").value,
-			speed: +el("speed").value,
-			ramp: +el("ramp").value,
-			b0: +el("b0").value,
-			peak: +el("peak").value,
-		},
-		schema.firmware,
-	);
-}
-function teaching(idle) {
-	const panel = el("teach");
-	panel.hidden = profiles.data.mode !== "oscillate";
+el("use-marks").onclick = () => formula.write(betweenMarks(marks, last.teach));
+function marking(idle) {
+	const panel = el("marks");
+	panel.hidden = profiles.data.mode !== "position" || last?.teach == null;
 	if (panel.hidden) return;
 	for (const key of ["a", "b"]) {
-		const button = el(`mark-${key}`);
-		button.disabled = !(
-			idle &&
-			last.ready &&
-			last.gate_off &&
-			last.teach != null
-		);
-		button.textContent = `Set ${key.toUpperCase()}${marks[key] != null ? " ✓" : ""}`;
+		el(`mark-${key}`).disabled = !(idle && last.ready && last.gate_off);
+		el(`mark-${key}`).textContent =
+			`Mark ${key.toUpperCase()}${marks[key] == null ? "" : " ✓"}`;
 	}
-	const { preview, issue } = cyclePlan();
-	const offset =
-		marks.a != null && last?.teach != null
-			? "From A " +
-				(((last.teach - marks.a) * 360) / 131072).toFixed(2) +
-				"° · "
-			: "";
-	el("mark-status").textContent =
-		idle || !token
-			? offset + (issue || "Ready at endpoint")
-			: "Marks locked during motion";
-	el("cycle-preview").textContent = preview || "";
-}
-function used(key) {
-	return (
-		!formula.active || (key !== profiles.spec.target && key !== "duration")
-	);
+	el("use-marks").disabled =
+		!idle || marks.a == null || marks.b == null || marks.a === marks.b;
 }
 function motionIssue() {
 	const interlock = formula.issue(last) || balanceIssue();
 	if (interlock) return interlock;
-	const issue =
-		sweepIssue() ||
-		snapIssue() ||
-		(profiles.data.mode === "oscillate" && cyclePlan().issue);
-	if (issue) return issue;
-	const invalid = profiles.spec.active.find(
-		(key) => used(key) && !input(key).validity.valid,
-	);
+	const invalid = profiles.spec.active.find((key) => !el(key).validity.valid);
 	if (invalid)
 		return `Check ${invalid} (${spec(invalid).label}) for ${profiles.spec.label}.`;
 	if (profiles.spec.active.includes("b0") && el("b0").value === "")
 		return "Enter the output acceleration per amp for this setup.";
 	return "";
 }
-function signedLimits(key) {
-	const field = input(key);
-	const def = spec(key);
-	const cap = +el(def.limit).value - (def.limit === "travel" ? def.step : 0);
-	const max = Math.max(0, cap);
-	field.min = -max.toFixed(6);
-	field.max = max.toFixed(6);
-	field.step = def.step;
-}
-function liveLimits() {
-	for (const key of profiles.spec.live ?? []) {
-		signedLimits(key);
-		const field = el(key);
-		if (field.type === "range") {
-			el(`${key}-now`).textContent = field.value;
-			field.parentElement.style.setProperty(
-				"--level",
-				`${50 + (50 * field.valueAsNumber) / (+field.max || 1)}%`,
-			);
-		} else showBounds(key);
-	}
-}
 function limits() {
-	const { active, target } = profiles.spec;
+	const { active } = profiles.spec;
 	const peak = el("peak");
 	const sustained = el("sustained");
 	sustained.max = Math.min(spec("sustained").max, +peak.value);
@@ -652,10 +493,6 @@ function limits() {
 	)
 		sustained.value = sustained.max;
 	percentSlider("peak", maxCurrent);
-	if (target) {
-		signedLimits(target);
-		physicalSlider("target", el("slider"));
-	}
 	for (const key of formKeys) {
 		if (
 			spec(key).slider ||
@@ -664,19 +501,19 @@ function limits() {
 			continue;
 		showBounds(key);
 	}
-	liveLimits();
 }
 function setMode(name) {
 	const entering = !balancing() || el("pendulum").hidden;
 	if (name !== profiles.data.mode) delete marks.zero;
 	lab.mode(name);
 	profiles.data.mode = name;
-	upright = null;
-	const { active, target, groups, live = [] } = profiles.spec;
+	const { active, groups } = profiles.spec;
 	for (const btn of modes)
-		btn.setAttribute("aria-pressed", String(btn.dataset.mode === name));
-	el("mode-title").textContent = profiles.spec.label;
-	el("pendulum-button").setAttribute("aria-pressed", String(balancing()));
+		btn.setAttribute(
+			"aria-pressed",
+			String(btn.dataset.mode === (learning() ? "torque" : name)),
+		);
+	el("probe").setAttribute("aria-pressed", String(name === "probe"));
 	if (balancing() && entering) calibration.refresh();
 	for (const section of document.querySelectorAll("#config [data-group]"))
 		section.disabled = !groups.includes(section.dataset.group);
@@ -688,27 +525,23 @@ function setMode(name) {
 		field.min = def.min ?? "";
 		field.max = def.max ?? "";
 		field.step = def.step;
-		if (visible) field.value = live.includes(key) ? 0 : profiles.get(key);
+		if (visible) field.value = profiles.get(key);
 	}
-	el("target").closest(".control").hidden = el("target").disabled = !target;
-	if (target) {
-		el("unit").replaceChildren(...fieldLabel(target, spec(target)));
-		el("target").value = profiles.get(target);
-	}
-	el("spring").hidden = !live.length;
+	el("motion").hidden = !active.some((key) => !(key in profiles.data.shared));
 	limits();
 	update();
 }
-for (const b of modes)
-	b.onclick = () => {
-		setMode(b.dataset.mode);
-		b.blur();
+function choose(button, name) {
+	button.onclick = () => {
+		setMode(name);
+		button.blur();
 		// A shared gain may be valid to save but too high for a probe.
 		preferences.edit(profiles.data);
 	};
-el("slider").oninput = () => {
-	el("target").value = el("slider").value;
-};
+}
+for (const b of modes) choose(b, b.dataset.mode);
+choose(el("probe"), "probe");
+choose(el("leave-learn"), "torque");
 el("peak-pct").oninput = () => {
 	percentSlider("peak", maxCurrent, true);
 };
@@ -725,19 +558,15 @@ for (const id of ["q_voltage", "d_voltage"]) {
 function readForm() {
 	if (
 		!el("idle_current").validity.valid ||
-		sweepIssue() ||
-		!profiles.keys
-			.filter(used)
-			.every(
-				(key) =>
-					input(key).validity.valid ||
-					(key in profiles.data.shared &&
-						input(key).valueAsNumber === profiles.get(key)),
-			)
+		!profiles.keys.every(
+			(key) =>
+				el(key).validity.valid ||
+				(key in profiles.data.shared &&
+					el(key).valueAsNumber === profiles.get(key)),
+		)
 	)
 		return null;
-	for (const key of profiles.keys.filter(used))
-		profiles.set(key, input(key).value);
+	for (const key of profiles.keys) profiles.set(key, el(key).value);
 	profiles.data.shared.idle_current =
 		el("idle_current").value === "" ? null : el("idle_current").valueAsNumber;
 	return profiles.data;
@@ -746,6 +575,7 @@ function restorePreferences(data, review = "") {
 	profiles = new Profiles(schema, data);
 	el("settings-review").textContent = review;
 	el("idle_current").value = data.shared.idle_current ?? "";
+	formula.reload();
 	setMode(data.mode);
 }
 const preferences = sharedSettings(
@@ -757,19 +587,13 @@ const preferences = sharedSettings(
 		el("save-error").textContent = error ? text : "";
 	},
 );
-for (const container of ["config", "spring"]) {
-	el(container).addEventListener("input", (event) => {
-		if (event.target.id === "lab-select" || event.target.closest("#formula"))
-			return;
-		if (profiles.spec.live?.includes(event.target.id)) {
-			liveLimits();
-			return;
-		}
-		limits();
-		preferences.edit();
-		update();
-	});
-}
+el("config").addEventListener("input", (event) => {
+	if (event.target.id === "lab-select" || event.target.closest("#formula"))
+		return;
+	limits();
+	preferences.edit();
+	update();
+});
 window.addEventListener("pagehide", preferences.flush);
 const chart = el("chart");
 const plot = motorChart(chart, display.floors);
@@ -801,9 +625,6 @@ function closeLink(note) {
 	rehearsedVersion = null;
 	marks = {};
 	rodModel(null);
-	upright = null;
-	gravity = null;
-	snaps = null;
 	clearTimeout(watchdog);
 	clearTimeout(ackTimer);
 	if (token) post("disconnect").catch(() => {});
@@ -876,33 +697,10 @@ function consume(samples, notice) {
 	if (notice && (!holdWarning || !notice.startsWith("Trace received")))
 		holdWarning = notice;
 	if (confirmed || last.state === "fault" || notice) clearTimeout(ackTimer);
-	// Keep the same input held through the planned STOP only. The server
-	// requires fresh echoes even with the gates off, and derives the target.
-	const restarting =
-		profiles.sweeping &&
-		!upright &&
-		heldBy !== null &&
-		confirmed &&
-		gravity?.waiting &&
-		gravity.run === last.run &&
-		!notice &&
-		last.state !== "fault";
-	if (
-		restarting &&
-		last.state === "idle" &&
-		last.gate_off &&
-		last.ready &&
-		Number.isFinite(gravity.move) &&
-		!document.hidden
-	) {
-		upright = gravity;
-		runCommand = { ...runCommand, mode: 5, goal: upright.move };
-		begin("start", { gravity: "up", reference: upright.run });
-	}
 	if (
 		last.state === "fault" ||
 		notice ||
-		(confirmed && last.state === "idle" && !restarting)
+		(confirmed && last.state === "idle")
 	) {
 		heldBy = null;
 		pending = "";
@@ -919,8 +717,6 @@ function consume(samples, notice) {
 			!holdWarning.startsWith("Probe saved") &&
 				!holdWarning.startsWith("Trace received"),
 		);
-	} else if (restarting && !upright) {
-		message("Moving upright after gate-off. Release to cancel.");
 	} else if (last.state !== "idle") {
 		message(
 			last.state === "test"
@@ -944,10 +740,10 @@ function consume(samples, notice) {
 	if (
 		heldBy !== null &&
 		confirmed &&
-		(restarting || ["offsets", "drive"].includes(last.state)) &&
+		["offsets", "drive"].includes(last.state) &&
 		(lastKeep == null ||
 			(last.tick - lastKeep) >>> 0 >=
-				(profiles.spec.live || snaps || lab.selected() !== undefined
+				(profiles.data.mode === "impedance" || lab.selected() !== undefined
 					? 1
 					: supervision.keep_ms * telemetry.ticks_ms))
 	) {
@@ -955,7 +751,6 @@ function consume(samples, notice) {
 		send("keep", {
 			run: last.run,
 			push: lab.payload(),
-			target: profiles.spec.live ? liveTarget() : undefined,
 		});
 	}
 	update();
@@ -1009,8 +804,6 @@ el("connect").onclick = async () => {
 				const data = JSON.parse(frame.slice(6));
 				if (data.error) throw Error(data.error);
 				if ("rod" in data) rodModel(data.rod);
-				gravity = data.gravity ?? null;
-				snaps = data.snaps ?? null;
 				if (data.token) {
 					holdWarning = "";
 					token = data.token;
@@ -1092,7 +885,6 @@ el("test").onclick = async () => {
 			return;
 		}
 	}
-	upright = null;
 	rehearsedVersion = learning() ? profiles.spec.version : null;
 	begin("test", { balance: balancing(), learn: learning() });
 };
@@ -1100,9 +892,7 @@ function run(source) {
 	if (heldBy !== null || hold.disabled || document.hidden || motionIssue())
 		return;
 	// Only the fields this mode shows. A hidden field must never block a run.
-	for (const input of document.querySelectorAll(
-		"#config input, #spring input",
-	)) {
+	for (const input of document.querySelectorAll("#config input")) {
 		if (input.disabled || input.closest("[hidden]")) continue;
 		if (!input.checkValidity()) {
 			const group = input.closest("details");
@@ -1114,34 +904,27 @@ function run(source) {
 	}
 	plot.resume();
 	if (!readForm()) {
-		message(
-			sweepIssue() || "Settings could not be read. Check the fields.",
-			true,
-		);
+		message("Settings could not be read. Check the fields.", true);
 		return;
 	}
 	heldBy = source;
 	const settings = formula.apply(lab.settings(profiles.command()));
 	lab.reset();
-	runCommand = settings;
-	upright = null;
-	gravity = null;
-	snaps = null;
-	begin(
-		"start",
-		profiles.sweeping
-			? {
-					settings,
-					gravity: "sweep",
-					snap_speed: profiles.local.snap_speed,
-					snap_period: profiles.local.snap_period,
-				}
-			: balancing()
-				? { settings, balance: { zero: marks.zero, run: marks.run } }
-				: profiles.data.mode === "oscillate"
-					? { settings, oscillation: cyclePlan().plan }
-					: { settings, experiment: lab.selected() },
-	);
+	runCommand = formula.active
+		? { ...settings, formula: { unit: formula.request.unit } }
+		: settings;
+	begin("start", {
+		settings,
+		experiment: lab.selected(),
+		balance: balancing() ? { zero: marks.zero, run: marks.run } : undefined,
+		spring:
+			profiles.data.mode === "impedance"
+				? {
+						stiffness: profiles.local.stiffness,
+						damping: profiles.local.damping,
+					}
+				: undefined,
+	});
 }
 function stop() {
 	if (!token) return;
@@ -1174,17 +957,7 @@ hold.onpointerup =
 hold.onpointermove = (e) => {
 	if (!(e.buttons & 1)) releasePointer(e);
 };
-hold.onblur = (event) => {
-	if (heldBy === "Space" && el("spring").contains(event.relatedTarget)) return;
-	release();
-};
-el("spring").onfocusout = (event) => {
-	if (
-		event.relatedTarget !== hold &&
-		!el("spring").contains(event.relatedTarget)
-	)
-		release();
-};
+hold.onblur = release;
 window.addEventListener("keydown", (e) => {
 	if (
 		e.defaultPrevented ||
@@ -1198,12 +971,7 @@ window.addEventListener("keydown", (e) => {
 	const space = e.code === "Space" || e.key === " ";
 	if (e.target === hold) {
 		if (!space && e.key !== "Enter") return;
-	} else if (
-		!space ||
-		(e.target !== document.body &&
-			![el("angle"), el("bias")].includes(e.target))
-	)
-		return;
+	} else if (!space || e.target !== document.body) return;
 	// Disabling Run during shutdown moves focus back to the page. Consume
 	// Space there even while unavailable, without queuing a future run.
 	e.preventDefault();

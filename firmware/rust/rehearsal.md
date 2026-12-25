@@ -50,7 +50,7 @@ subtract a spring and damper term using
 the measured base position and filtered speed. The ordinary 4 A/s slew,
 current and thermal protections, hold deadlines and release still apply.
 Only the travel trip uses the inferred upper state. The [learning
-procedure](../../src/robot/dashboard/motor.md#learn-links) requires the
+procedure](../../src/robot/dashboard/motor.md#identify-links) requires the
 free hanging pose. Do not infer physical clearance from a passed check.
 
 ## Commissioning
@@ -293,8 +293,9 @@ stay asserted. Timestamps are wrapping unsigned 20 kHz device ticks.
   stop motion. Regular KEEP applies.
   Native tests use a 145 rad/s²/A plant with viscous drag and alternating
   2 s and 3 s trips over 60°. Verify interrupt timing and tracking under
-  USB load on hardware before relying on this mode. See
-  [Teach and oscillate](../../src/robot/dashboard/motor.md#teach-and-oscillate).
+  USB load on hardware before relying on this mode. The dashboard no longer
+  sends modes 5 or 6. [Position formulas](../../src/robot/dashboard/motor.md#formula-targets)
+  replace them.
 - Mode 5 starts indexed position LADRC with an initial goal in
   [−180000, 180000) output millidegrees. Append `reference_mdeg`, the
   sweep position used to compute the goal. At PWM start the board uses

@@ -145,11 +145,10 @@ function review() {
 	const schema = JSON.parse(el("motor-schema").textContent);
 	const { history, display } = schema;
 	const modes = Object.fromEntries(
-		Object.entries(schema.modes).map(([name, spec]) => [
-			name === "gravity" ? 5 : spec.wire,
-			spec.label,
-		]),
+		Object.values(schema.modes).map((spec) => [spec.wire, spec.label]),
 	);
+	// Recordings from before the formula became the only target.
+	Object.assign(modes, { 5: "Gravity snaps", 6: "Oscillate" });
 	function goal(settings) {
 		return `${modes[settings.mode]} · ${controller(settings) ?? target(settings)}`;
 	}
@@ -299,8 +298,7 @@ function review() {
 		}
 		el("fit").onclick = () =>
 			learn ? location.assign(linkToFit.href) : analyze();
-		el("fit-gravity").hidden =
-			run.settings.mode !== 1 || !!run.settings.formula;
+		el("fit-gravity").hidden = run.settings.mode !== 1;
 		el("fit-gravity").onclick = () => analyze(true);
 		if (probe) analyze();
 	}

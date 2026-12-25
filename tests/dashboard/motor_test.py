@@ -7,9 +7,9 @@ from dataclasses import replace
 from unittest.mock import MagicMock, Mock, patch
 
 from robot.dashboard import motor, motor_schema
-from tests.dashboard.rust_motor_test import IDLE, RUN
+from tests.dashboard.rust_motor_test import IDLE, RUN, checked
 
-CONFIG = dict(RUN, speed=1000, travel=90000)
+CONFIG = dict(RUN, speed=1000, travel=90000, duration=30000)
 REPORT = IDLE.replace(b"50001 0 1 1 1 ", b"30000 0 1 1 1616 ")
 OFFSETS = (
     b"RUST1 30400 2 0 1 1616 0 0 0 0 0 1564 3300 30000 0 0 0 160 180 0 0 0 0 0 0 0\n"
@@ -25,11 +25,14 @@ class MotorTest(unittest.TestCase):
         self.m.token = "owner"
         self.m.seq = 0
         self.m.received = time.monotonic()
-        self.s = motor.Sample.parse(REPORT)
+        self.s = checked(self.m, CONFIG, motor.Sample.parse(REPORT))
+        self.path = f"PATH {self.m.profile.header} "
         self.m.samples.append(self.s)
         self.addCleanup(self.m.close)
 
     def request(self, action, **kw):
+        if action == "start" and kw.get("settings") == CONFIG:
+            kw["identity"] = self.m.profile.identity
         return self.m.request(
             dict(
                 token="owner",
@@ -130,18 +133,16 @@ class MotorTest(unittest.TestCase):
         self.m.port.write.assert_called_with(b"STOP\n")
         self.assertIsNone(self.m.run)
 
-    def test_typed_commands_and_both_signs(self):
-        for mode, cap in enumerate([200, 1000, 89999]):
-            for goal in [-cap, cap]:
-                self.assertTrue(
-                    motor.settings(
-                        dict(CONFIG, mode=mode, b0=14900 if mode else 0, goal=goal)
-                    ).startswith(f"{mode} {goal} ")
-                )
-            with self.assertRaises(ValueError):
-                motor.settings(
-                    dict(CONFIG, mode=mode, b0=14900 if mode else 0, goal=-cap - 1)
-                )
+    def test_only_a_formula_carries_a_target(self):
+        for mode in range(3):
+            values = dict(CONFIG, mode=mode, b0=14900 if mode else 0)
+            self.assertTrue(motor.settings(values).startswith(f"{mode} 0 "))
+            with self.assertRaisesRegex(ValueError, "as a formula"):
+                motor.settings(dict(values, goal=1))
+        with self.assertRaisesRegex(ValueError, "as a formula"):
+            self.request("start", settings=dict(CONFIG, travel=80000))
+
+    def test_wire_bounds(self):
         for key, (low, high) in motor_schema.bounds().items():
             for value in (True, low - 1, high + 1, "STOP\n", 1.2):
                 with self.assertRaises(ValueError):
@@ -149,30 +150,8 @@ class MotorTest(unittest.TestCase):
         for v in [None, {}, dict(CONFIG, extra=True)]:
             with self.assertRaises(ValueError):
                 motor.settings(v)
-
-    def test_shared_limits_and_optional_auto_stop(self):
-        for sign in (-1, 1):
-            for mode, cap in enumerate([7000, 60000, 89999]):
-                for ms in (0, 100, 20000, 3600000):
-                    values = dict(
-                        CONFIG,
-                        mode=mode,
-                        b0=14900 if mode else 0,
-                        goal=sign * cap,
-                        peak=7000,
-                        speed=60000,
-                        q_voltage=3000,
-                        duration=ms,
-                    )
-                    self.assertEqual(
-                        motor.settings(values),
-                        f"{mode} {sign * cap} 7000 60000 3000 {ms} 550 1150 480 160 180 90000 5968 500 10 {values['b0']} 100",
-                    )
-                    with self.assertRaises(ValueError):
-                        motor.settings(dict(values, goal=sign * (cap + 1)))
-        # Any non-negative drive time. 0 means until Stop.
-        for ms in (1, 99, 7200000):
-            motor.settings(dict(CONFIG, duration=ms))
+        for ms in (0, 1, 7200000):
+            self.assertIn(f" 480 {ms} ", motor.settings(dict(CONFIG, duration=ms)))
         with self.assertRaises(ValueError):
             motor.settings(dict(CONFIG, duration=-1))
 
@@ -200,7 +179,7 @@ class MotorTest(unittest.TestCase):
         port = self.m.port
         self.request("start", settings=CONFIG)
         port.write.assert_called_once_with(
-            f"RUN RUST1 30000 {motor.settings(CONFIG)}\n".encode()
+            f"{self.path}RUN RUST1 30000 {motor.settings(CONFIG)}\n".encode()
         )
         self.m.samples.append(
             replace(self.s, tick=30800, run=30000, state="offsets", ready=0)
@@ -228,7 +207,7 @@ class MotorTest(unittest.TestCase):
             return b""
 
         def write(packet):
-            if packet.startswith(b"RUN "):
+            if b"RUN " in packet:
                 sent.set()
             return len(packet)
 
@@ -304,11 +283,16 @@ class MotorTest(unittest.TestCase):
             REPORT,
         ]
         self.m._reader(port)
-        self.assertEqual(list(self.m.samples), [replace(self.s, gate_off=True)])
+        self.assertEqual(
+            list(self.m.samples),
+            [replace(self.s, gate_off=True, formula_checked=False)],
+        )
         self.assertIn("stalled", self.m.error)
         port.close.assert_called_once()
 
     def test_balance_rehearsal_run_and_keep(self):
+        self.s = replace(self.s, formula_checked=False)
+        self.m.samples.append(self.s)
         self.request("test", balance=True)
         self.m.port.write.assert_called_with(b"TEST RUST1 30000 7\n")
         spec = self.m.schema["modes"]["balance"]

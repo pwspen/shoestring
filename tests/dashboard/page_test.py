@@ -17,10 +17,12 @@ from robot.dashboard.live import Live
 from robot.dashboard.motor_fields import LAYOUT
 from robot.dashboard.page import Page
 from robot.depth import a010
+from robot.rust_report import Sample
 from tests.dashboard.fitting_test import arc
 from tests.dashboard.gravity_test import turns
 from tests.dashboard.motor_fit_test import motion, probe
 from tests.dashboard.motor_test import CONFIG, OFFSETS, REPORT
+from tests.dashboard.rust_motor_test import checked
 from tests.dashboard.server import LocalServer
 from tests.depth.a010_test import FakeSerial, frame
 
@@ -138,25 +140,6 @@ class PageTest(unittest.TestCase):
             self.get(config["viewer"].replace("index.js", "secrets").lstrip("/"))
 
     def test_shared_motor_defaults_are_independent_of_usb(self):
-        # A file from before profiles existed, with the names of that time.
-        values = {
-            "mode": 0,
-            "ma": 200,
-            "sustain": 100,
-            "mv": 480,
-            "md": 480,
-            "qe": 160,
-            "de": 180,
-            "cp": 10,
-            "ci": 0,
-            "response": 500,
-            "observer": 10,
-            "mrpm": 1000,
-            "accel": 5968,
-            "travel": 90000,
-            "goals": [50, -5500, 2000],
-            "idle_ma": 12.5,
-        }
         path = self.viewer / "config.json"
 
         def save(data):
@@ -174,24 +157,15 @@ class PageTest(unittest.TestCase):
         ):
             self.assertIsNone(json.loads(self.get("motor/settings")))
             self.assertEqual(self.post("motor/settings", b"{}")[0], 403)
-            path.write_text(json.dumps(dict(values, velocity_mrpm=5500)))
-            values = json.loads(self.get("motor/settings"))
+            schema = motor_schema.load()
+            values = schema["defaults"]
             shared, profiles = values["shared"], values["modes"]
-            self.assertIsNone(shared["b0"])
-            self.assertEqual(shared["ramp"], 5968)
-            self.assertEqual(profiles["torque"]["torque"], 50)
-            self.assertEqual(
-                profiles["velocity"],
-                {"target_speed": -5500, "speed": 5500},
-            )
-            self.assertEqual(profiles["position"]["move"], 2000)
-            self.assertEqual(profiles["gravity"]["travel"], 90000)
-            self.assertEqual(profiles["gravity"]["snap_speed"], 1000)
-            profiles["gravity"]["sweep_speed"] = -8000
-            shared["ramp"] = 4500
+            shared.update(current_p=100000, current_i=10000, b0=14500, ramp=4500)
             profiles["impedance"].update(stiffness=650, damping=60)
-            shared.update(current_p=100000, current_i=10000, b0=14500)
-            for mode in profiles:
+            # Every draft at its longest still fits in one request.
+            for draft in values["formulas"].values():
+                draft["text"] = "é" * 512
+            for mode in schema["modes"]:
                 values["mode"] = mode
                 self.assertEqual(save(values), {"saved": True})
                 self.assertEqual(json.loads(path.read_text()), values)
@@ -207,8 +181,6 @@ class PageTest(unittest.TestCase):
                 {"vp": 160},
                 {"current_p": 0},
                 {"current_i": -1},
-                {"duration": -1},
-                {"duration": False},
                 {"idle_current": -1},
             ):
                 with self.assertRaises(urllib.error.HTTPError) as caught:
@@ -223,10 +195,6 @@ class PageTest(unittest.TestCase):
                 with self.assertRaises(urllib.error.HTTPError):
                     save(values | bad)
             self.assertEqual(json.loads(self.get("motor/settings")), values)
-            for duration in (0, 100, 3600000):
-                shared["duration"] = duration
-                self.assertEqual(save(values), {"saved": True})
-                self.assertEqual(json.loads(self.get("motor/settings")), values)
             usb.assert_not_called()
 
     def test_rig_and_evidence_are_offline(self):
@@ -378,39 +346,28 @@ class PageTest(unittest.TestCase):
 
     def test_motor_percentages_keep_physical_inputs(self):
         html = self.get("motor")
-        # Learn links has its own nested fieldset within the configuration.
         panel = html.split(b'<fieldset id="config">')[1].split(
-            b'<fieldset id="spring"'
+            b'<div class="actions">'
         )[0]
-        controls = panel.rsplit(b"</fieldset>", 1)[0]
-        self.assertIn(b'<fieldset id="learn-editor" hidden disabled>', controls)
-        self.assertIn(b'id="learn-save"', controls)
         # What rarely changes stays folded away.
-        shown, folded = controls.split(b'<details id="drive-settings">')
+        shown, folded = panel.split(b'<details id="drive-settings">')
         for section in ("gains", "warnings", "limits"):
             self.assertIn(f'id="fields-{section}"'.encode(), folded)
             self.assertNotIn(f'id="fields-{section}"'.encode(), shown)
-        self.assertNotIn(b'id="point-up"', controls)
-        self.assertIn(b'id="target"', controls)
-        self.assertIn(b'type="range" id="slider"', controls)
-        self.assertIn(b'id="mode-buttons"', controls)
+        # A formula is the only target, for every control type.
+        for gone in (b'id="target"', b'id="slider"', b'id="fields-snaps"'):
+            self.assertNotIn(gone, html)
         order = (
             "mode-buttons",
-            "fields-ladrc",
-            "fields-ramp",
+            "formula",
+            "marks",
             "motion",
-            "fields-motion",
-            "target",
-            "fields-snaps",
-            "teach",
+            "ladrc",
+            "fields-ramp",
             "learn-editor",
-            "fields-gains",
-            "fields-warnings",
-            "meter",
-            "fields-limits",
-            "spring",
+            "drive-settings",
         )
-        positions = [html.index(f'id="{name}"'.encode()) for name in order]
+        positions = [panel.index(f'id="{name}"'.encode()) for name in order]
         self.assertEqual(positions, sorted(positions))
         for section in LAYOUT:
             if not section.startswith("learn"):
@@ -551,7 +508,7 @@ class PageTest(unittest.TestCase):
 
     def test_motor_stream_and_commands_share_the_paired_usb_session(self):
         reports = queue.Queue()
-        reports.put(REPORT)
+        reports.put(REPORT.rstrip() + b" PATH\n")
         port = MagicMock()
         port.write.side_effect = len
         port.read_until.side_effect = lambda size: reports.get(timeout=3)
@@ -577,18 +534,19 @@ class PageTest(unittest.TestCase):
 
             token = event()["token"]
             idle = event()["samples"][-1]
+            checked(self.page.motor, CONFIG, Sample(**idle))
             with send(
                 "start",
                 seq=1,
                 token=token,
                 tick=idle["tick"],
                 settings=CONFIG,
+                identity=self.page.motor.profile.identity,
             ) as reply:
                 self.assertEqual(json.load(reply), {})
             self.assertTrue(
                 any(
-                    c.args[0].startswith(b"RUN RUST1 30000 ")
-                    for c in port.write.call_args_list
+                    b" RUN RUST1 30000 " in c.args[0] for c in port.write.call_args_list
                 )
             )
             reports.put(OFFSETS)
@@ -614,7 +572,8 @@ class PageTest(unittest.TestCase):
         self.page.runs.pending.join()
         (summary,) = json.loads(self.get("motor/runs"))["runs"]
         self.assertNotIn("samples", summary)
-        self.assertEqual(summary["settings"], CONFIG)
+        self.assertEqual(summary["settings"] | CONFIG, summary["settings"])
+        self.assertEqual(summary["settings"]["formula"]["expression"], "0.25")
         (trace,) = json.loads(self.get("motor/observer/traces"))
         self.assertEqual((trace["id"], trace["count"]), (summary["id"], 3))
         self.assertEqual(summary["stop"]["reason"], "Dashboard")

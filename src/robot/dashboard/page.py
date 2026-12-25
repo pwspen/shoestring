@@ -439,14 +439,13 @@ class Page:
                         4096
                         if self.path
                         in (
-                            "/motor/settings",
                             "/motor/rig",
                             "/motor/formula",
                             "/motor/session",
                         )
                         else 1024
                     )
-                    if self.path == "/motor/fitting":
+                    if self.path in ("/motor/fitting", "/motor/settings"):
                         limit = 16384
                     if not 0 < size <= limit:
                         raise ValueError("Invalid request size")

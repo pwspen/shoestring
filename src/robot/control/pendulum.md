@@ -113,7 +113,7 @@ hardware safety or predict real capture probability.
 
 ## Hanging dynamics
 
-[Learn links](../dashboard/motor.md#learn-links) uses a small-angle model
+[Identify links](../dashboard/motor.md#identify-links) uses a small-angle model
 about the downward equilibrium. Let x and y denote absolute lower and
 upper angles. The mass matrix has diagonal a, d and off-diagonal b.
 Gravity stiffnesses g and h are positive. With relative hinge damping c,

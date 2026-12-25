@@ -76,45 +76,38 @@ export class Profiles {
 		this.schema = schema;
 		this.data = structuredClone(data);
 	}
-	get sweeping() {
-		return this.data.mode === "gravity";
-	}
 	get spec() {
 		return this.schema.modes[this.data.mode];
 	}
 	get local() {
-		return this.data.modes[this.data.mode];
+		return this.data.modes[this.data.mode] ?? {};
 	}
 	get keys() {
-		return this.spec.active.filter((key) => !this.spec.live?.includes(key));
+		return this.spec.active;
+	}
+	get formula() {
+		return this.data.formulas[this.data.mode];
 	}
 	group(key) {
 		return key in this.local ? this.local : this.data.shared;
 	}
 	get(key) {
 		const value = this.group(key)[key];
-		return value == null || (key === "duration" && value === 0)
-			? ""
-			: value / this.schema.fields[key].scale;
+		return value == null ? "" : value / this.schema.fields[key].scale;
 	}
 	set(key, display) {
 		const group = this.group(key);
 		group[key] =
 			display === ""
-				? key === "duration"
-					? 0
-					: null
+				? null
 				: Math.round(display * this.schema.fields[key].scale);
-		// Never restore a torque request above a subsequently lowered peak.
-		if (key === "peak" && Math.abs(this.data.modes.torque.torque) > group.peak)
-			this.data.modes.torque.torque = 0;
 	}
 	command() {
-		const { wire, target, fixed } = this.spec;
+		const { wire, fixed } = this.spec;
 		const result = {
 			...this.schema.packet,
 			mode: wire,
-			goal: target ? this.local[target] : 0,
+			goal: 0,
 		};
 		for (const key of this.keys) {
 			if (key in result) result[key] = this.group(key)[key];
@@ -123,47 +116,13 @@ export class Profiles {
 	}
 }
 
-// Display units. The server derives the signed command independently.
-// Output counts to degrees. limits.toml [oscillate] sets the start tolerance.
+// A cosine between two hand-marked shaft positions, starting where it is now.
 const DEG_PER_COUNT = 360 / 131072;
-export function cyclePreview(
-	plan,
-	sample,
-	{ travel, speed, ramp: rampLimit, b0, peak },
-	{ oscillate },
-) {
-	const { a, b, period, second_period, profile } = plan;
-	if (sample?.teach == null)
-		return {
-			issue: sample?.checked
-				? "Update the board for teaching."
-				: "Connect and run Check to teach.",
-		};
-	if (a == null || b == null) return { issue: "Set both endpoints." };
-	const arc = Math.round((Math.abs(a - b) * 360000) / 131072) / 1000;
-	if (!arc) return { issue: "Teach two different endpoints." };
-	const t = Math.min(period, second_period || period) / 1000;
-	if (!(t > 0)) return { issue: "Set both periods." };
-	const sine = profile === "sine";
-	const rpm = (arc * (sine ? Math.PI : 4)) / (6 * t);
-	const ramp = (arc * (sine ? 2 * Math.PI ** 2 : 16)) / (6 * t * t);
-	const preview =
-		arc.toFixed(2) +
-		"° span · peaks " +
-		rpm.toFixed(3) +
-		" rpm and " +
-		ramp.toFixed(3) +
-		" rpm/s";
-	let issue = "";
-	const near = oscillate.start_counts;
-	if (Math.min(Math.abs(sample.teach - a), Math.abs(sample.teach - b)) > near)
-		issue = `Return to A or B within ${(near * DEG_PER_COUNT).toFixed(1)}°.`;
-	else if (arc >= travel) issue = "Span must be below travel.";
-	else if (rpm >= speed || ramp >= rampLimit)
-		issue = "Increase period to stay below speed and ramp.";
-	const rampRad = (ramp * Math.PI) / 30;
-	if (issue) return { plan, preview, issue };
-	if (b0 && rampRad >= (peak / 1000) * b0)
-		issue = "Lengthen period for the estimated peak current.";
-	return { plan, preview, issue };
+export function betweenMarks({ a, b }, now) {
+	const nearA = Math.abs(now - a) <= Math.abs(now - b);
+	const [from, to] = nearA ? [a, b] : [b, a];
+	const round = (counts) => Number((counts * DEG_PER_COUNT).toFixed(2));
+	const start = round(from - now);
+	const half = round((to - from) / 2);
+	return `${start ? `${start} + ` : ""}${half}*(1-cos(2*pi*t/T))`;
 }

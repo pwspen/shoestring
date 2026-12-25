@@ -5,13 +5,17 @@ import math
 import numpy as np
 
 from robot.dashboard import motor_schema
-from robot.dashboard.motor_motion import TURN, wrap
 from robot.dashboard.motor_policy import TICKS_MS
+from robot.dashboard.motor_schema import TURN
 from robot.xdrive import require
 
 # Low-frequency group delay of the sampled 10 Hz triple-pole observer,
 # including the half-sample acceleration term. See motion::observe.
 LAG = (0.5 + 3 / math.expm1(2 * math.pi * 10 / 1000)) / 1000
+
+
+def wrap(angle):
+    return (angle + TURN // 2) % TURN - TURN // 2
 
 
 def harmonic(angle, signal):
@@ -25,11 +29,11 @@ def harmonic(angle, signal):
     return phase, amplitude, float(1 - residual / max(np.var(signal), 1e-12))
 
 
-def fit(rows, goal, schema=None, *, complete=False):
+def fit(rows, goal, schema=None):
     """Compare the gravity component of -Iq and the signed LADRC disturbance."""
     gravity = (schema or motor_schema.load())["gravity"]
     sweep, limits = gravity["sweep"], gravity["fit"]
-    minimum = sweep["turns"] if complete else limits["minimum_turns"]
+    minimum = limits["minimum_turns"]
     require(
         goal and len(rows) >= limits["min_samples"], "Too few samples for gravity fit."
     )
@@ -157,7 +161,11 @@ def history(run, schema=None):
         for s in run["samples"]
         if s["state"] == "drive"
     ]
-    result = fit(rows, run["settings"]["goal"], schema)
+    # Older runs commanded a constant goal. A formula shows in its ramp.
+    goal = run["settings"].get("goal")
+    if not goal and rows:
+        goal = float(np.median([row[3] for row in rows]))
+    result = fit(rows, goal, schema)
     return {
         "Up from start · °": result["up"] / 1000,
         "Gravity Iq amplitude · mA": result["iq_ma"],
@@ -170,128 +178,3 @@ def history(run, schema=None):
         "Iq R²": result["r2"],
         "LADRC R²": result["observer_r2"],
     }
-
-
-class Sweep:
-    """One continuous hold. Only a planned stop may lead to a position run."""
-
-    def __init__(self, run, config, up_speed, schema=None):
-        schema = schema or motor_schema.load()
-        self.schema = schema
-        self.policy = schema["gravity"]["sweep"]
-        self.turns = self.policy["turns"]
-        self.timeout_ms = self.policy["timeout_ms"]
-        self.max_rows = (
-            math.ceil(self.timeout_ms * schema["telemetry"]["poll_hz"] / 1000) + 1
-        )
-        self.goal = config["goal"]
-        motor_schema.check_run(schema, config, "gravity")
-        motor_schema.check(schema, "snap_speed", up_speed, config, "gravity")
-        self.position = dict(config, mode=5, speed=up_speed)
-        self.run = run
-        self.rows = []
-        self.steady = None
-        self.sampling = False
-        self.progress = 0
-        self.total = 0
-        self.result = {}
-        self.error = ""
-        self.waiting = False
-        self.idle_tick = None
-
-    def remaining(self, tick):
-        # A user timer covers both phases, including coast-down. Never restart it.
-        return self.position["duration"] - (tick - self.run) % 2**32 // TICKS_MS
-
-    def sample(self, s):
-        if self.error:
-            return False
-        if s.run != self.run or s.state == "fault":
-            self.error = "Sweep reference lost."
-            return False
-        if self.waiting:
-            self.prepare_restart(s)
-            return False
-        if s.state in ("stopping", "idle"):
-            self.error = f"Sweep stopped before {self.turns} steady turns."
-        if s.state != "drive":
-            return False
-        step = wrap(s.position - self.rows[-1][1]) if self.rows else 0
-        self.total += abs(step)
-        self.rows.append(row(s))
-        policy = self.policy
-        if (
-            self.steady is None
-            and abs(s.reference_mrpm - self.goal) <= policy["ramp_tolerance_mrpm"]
-        ):
-            self.steady = s.tick
-        if (
-            self.steady is not None
-            and (s.tick - self.steady) % 2**32 >= policy["settle_ms"] * TICKS_MS
-        ):
-            # Match the fit's origin at the first settled sample.
-            if self.sampling:
-                self.progress += step * (1 if self.goal > 0 else -1)
-            self.sampling = True
-        if (
-            self.total >= (self.turns + policy["extra_turns"]) * TURN
-            or len(self.rows) >= self.max_rows
-        ):
-            self.error = f"Sweep stopped before {self.turns} steady turns."
-        elif self.progress >= self.turns * TURN + policy["overrun_deg"] * 1000:
-            self.waiting = True
-        return self.waiting or bool(self.error)
-
-    def prepare_restart(self, s):
-        if self.position["duration"] and self.remaining(s.tick) < 100:
-            self.error = "Drive time expired before the upright move."
-        elif s.state == "idle" and s.gate_off:
-            if self.idle_tick is None:
-                self.idle_tick = s.tick
-                try:
-                    self.result = fit(self.rows, self.goal, self.schema, complete=True)
-                except ValueError as exc:
-                    self.error = str(exc)
-                self.rows.clear()
-            elif (s.tick - self.idle_tick) % 2**32 >= self.policy[
-                "restart_timeout_ms"
-            ] * TICKS_MS:
-                self.error = f"Upright move did not start within {self.policy['restart_timeout_ms'] / 1000:g} seconds."
-            if self.ready(s) and abs(self.move(s)) >= self.position["travel"]:
-                self.error = f"Upright move of {self.move(s) / 1000:.2f}° exceeds the travel stop."
-        elif self.idle_tick is not None:
-            self.error = "Lost gates-off confirmation."
-
-    def ready(self, s):
-        return (
-            self.waiting
-            and not self.error
-            and self.idle_tick is not None
-            and (s.tick - self.idle_tick) % 2**32
-            < self.policy["restart_timeout_ms"] * TICKS_MS
-            and s.run == self.run
-            and s.state == "idle"
-            and s.gate_off
-            and s.ready
-        )
-
-    def move(self, s):
-        return wrap(self.result["up"] - s.position)
-
-    def upright(self, s):
-        require(self.ready(s), "Wait for gates-off confirmation.")
-        duration = self.remaining(s.tick) if self.position["duration"] else 0
-        return dict(self.position, goal=self.move(s), duration=duration)
-
-    def status(self, s):
-        response = dict(
-            run=self.run,
-            target_turns=self.turns,
-            progress=round(self.progress / TURN, 2),
-            error=self.error,
-            waiting=self.waiting and not self.error,
-            **self.result,
-        )
-        if self.ready(s):
-            response["move"] = self.move(s)
-        return response

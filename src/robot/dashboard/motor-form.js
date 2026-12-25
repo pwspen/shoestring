@@ -14,18 +14,12 @@ export function fieldLabel(name, def) {
 }
 
 // One labelled control. Sliders follow the declared kind: a percent of the
-// hardware ceiling, a share of the bus voltage, or a live signed target.
+// hardware ceiling or a share of the bus voltage.
 function row(name, def) {
 	const host = make("div", { className: "control" });
 	host.dataset.field = name;
 	const label = make("label", { htmlFor: name }, ...fieldLabel(name, def));
 	host.append(label);
-	if (def.slider === "live") {
-		const rail = make("div", { className: "rail signed" });
-		rail.append(make("input", { type: "range", id: name }));
-		host.append(rail, make("output", { id: `${name}-now`, textContent: "0" }));
-		return host;
-	}
 	if (def.slider === "percent" || def.slider === "bus") {
 		const rail = make("div", { className: "rail" });
 		rail.append(
@@ -60,38 +54,18 @@ export function renderForm(schema) {
 			...names.map((name) => row(name, schema.fields[name])),
 		);
 	}
-	const buttons = Object.entries(schema.modes).map(([name, mode]) => {
-		const button = make("button", { textContent: mode.label });
-		button.dataset.mode = name;
-		button.setAttribute("aria-pressed", "false");
-		return button;
-	});
+	// Probe and learn are reached from the gains and the formula examples.
 	const host = document.getElementById("mode-buttons");
-	host.replaceChildren();
-	const stages = document.getElementById("pendulum-stages");
-	const main = buttons.filter(
-		(b) => !["learn", "balance"].includes(b.dataset.mode),
-	);
-	for (const b of buttons) {
-		if (main.includes(b)) continue;
-		b.textContent =
-			b.dataset.mode === "learn"
-				? "1 · Learn links ↓"
-				: "2 · Balance upright ↑";
-		stages.append(b);
-	}
-	const rig = make("button", {
-		id: "pendulum-button",
-		textContent: "Double pendulum",
-	});
-	rig.dataset.mode = "learn";
-	main.push(rig);
-	for (let i = 0; i < main.length; i += 3) {
-		const group = make("div", { className: "modes" });
-		group.append(...main.slice(i, i + 3));
-		host.append(group);
-	}
-	return [...buttons, rig];
+	const buttons = Object.entries(schema.modes)
+		.filter(([name]) => !["probe", "learn"].includes(name))
+		.map(([name, mode]) => {
+			const button = make("button", { textContent: mode.label });
+			button.dataset.mode = name;
+			button.setAttribute("aria-pressed", "false");
+			return button;
+		});
+	host.replaceChildren(...buttons);
+	return buttons;
 }
 
 // Names of the fields that have a row in the main form.

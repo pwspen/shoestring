@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-	cyclePreview,
+	betweenMarks,
 	Profiles,
 	sharedSettings,
 } from "../../src/robot/dashboard/motor-settings.js";
@@ -75,117 +75,75 @@ test("invalid edits and failed saves cannot give a success toast", async (t) => 
 	assert.match(messages.at(-1), /not saved/);
 });
 
-test("saved gain and sweep target survive changing modes and reloading", () => {
-	const schema = {
-		packet: { b0: 0, mrpm: 0 },
-		fields: {
-			b0: { scale: 100 },
-			rpm: { scale: 1000 },
-			sweep: { scale: 1000 },
-			mrpm: { scale: 1000 },
-		},
-		defaults: {
-			mode: "gravity",
-			shared: { b0: null },
-			modes: {
-				gravity: { sweep: 5000, mrpm: 15000 },
-				velocity: { rpm: 250, mrpm: 60000 },
-				impedance: { mrpm: 1000 },
-			},
-		},
-		modes: {
-			gravity: { wire: 1, target: "sweep", active: ["sweep", "b0", "mrpm"] },
-			velocity: { wire: 1, target: "rpm", active: ["rpm", "b0", "mrpm"] },
-			impedance: {
-				wire: 3,
-				active: ["mrpm", "angle", "feed"],
-				live: ["angle", "feed"],
-			},
-		},
-	};
-	const first = new Profiles(schema);
+const modeSchema = {
+	packet: { b0: 0, speed: 0, ramp: 1000 },
+	fields: {
+		b0: { scale: 100 },
+		speed: { scale: 1000 },
+		ramp: { scale: 1000 },
+	},
+	defaults: {
+		mode: "velocity",
+		shared: { b0: null, ramp: 1000 },
+		modes: { velocity: { speed: 60000 }, position: { speed: 1000 } },
+		formulas: { velocity: { text: "8" }, position: { text: "5*t" } },
+	},
+	modes: {
+		velocity: { wire: 1, active: ["b0", "speed", "ramp"] },
+		position: { wire: 2, active: ["b0", "speed"] },
+		balance: { wire: 7, active: [], fixed: { speed: 5 } },
+	},
+};
+
+test("shared gain, own limit and formula survive changing modes and reloading", () => {
+	const first = new Profiles(modeSchema);
 	assert.equal(first.get("b0"), "");
 	first.set("b0", "145.23");
-	first.set("sweep", "-7.5");
-	first.data.mode = "velocity";
-	first.set("rpm", "2");
-	first.data.mode = "impedance";
-	assert.deepEqual(first.keys, ["mrpm"]);
-	assert.equal(first.command().b0, 0);
-	const restored = new Profiles(schema, JSON.parse(JSON.stringify(first.data)));
-	restored.data.mode = "gravity";
+	first.set("ramp", "2.75");
+	first.data.mode = "position";
+	first.set("speed", "2");
+	first.formula.text = "3*t";
+	const restored = new Profiles(
+		modeSchema,
+		JSON.parse(JSON.stringify(first.data)),
+	);
+	assert.equal(restored.formula.text, "3*t");
 	assert.deepEqual(restored.command(), {
-		mode: 1,
-		goal: -7500,
+		mode: 2,
+		goal: 0,
 		b0: 14523,
-		mrpm: 15000,
+		speed: 2000,
+		ramp: 1000,
 	});
 	restored.data.mode = "velocity";
-	assert.equal(restored.get("b0"), 145.23);
-	assert.equal(restored.get("rpm"), 2);
+	assert.equal(restored.formula.text, "8");
+	assert.equal(restored.command().ramp, 2750);
+	assert.equal(restored.command().speed, 60000);
 	restored.set("b0", "");
 	assert.equal(restored.data.shared.b0, null);
+	assert.equal(modeSchema.defaults.shared.ramp, 1000);
 });
 
-test("one ramp follows velocity, sweep and oscillation through edits and reloads", () => {
-	const schema = {
-		packet: { ramp: 1000 },
-		fields: { ramp: { scale: 1000 } },
-		defaults: {
-			mode: "velocity",
-			shared: { ramp: 1000 },
-			modes: { gravity: {}, velocity: {}, oscillate: {}, position: {} },
-		},
-		modes: {
-			velocity: { wire: 1, active: ["ramp"] },
-			gravity: { wire: 1, active: ["ramp"] },
-			oscillate: { wire: 6, active: ["ramp"] },
-			position: { wire: 2, active: [] },
-		},
-	};
-	const first = new Profiles(schema);
-	first.set("ramp", "3.125");
-	first.data.mode = "gravity";
-	assert.equal(first.command().ramp, 3125);
-	first.set("ramp", "2.75");
-	const restored = new Profiles(schema, first.data);
-	for (const mode of ["oscillate", "velocity", "gravity"]) {
-		restored.data.mode = mode;
-		assert.equal(restored.get("ramp"), 2.75);
-		assert.equal(restored.command().ramp, 2750);
-	}
-	restored.data.mode = "position";
-	assert.equal(restored.command().ramp, schema.packet.ramp);
+test("a mode without saved fields still builds its fixed command", () => {
+	const profiles = new Profiles(modeSchema);
+	profiles.data.mode = "balance";
+	assert.equal(profiles.formula, undefined);
+	assert.deepEqual(profiles.command(), {
+		mode: 7,
+		goal: 0,
+		b0: 0,
+		speed: 5,
+		ramp: 1000,
+	});
 });
 
-test("teaching needs a current endpoint and previews the faster round trip", () => {
-	const plan = {
-		a: 0,
-		b: 32768,
-		profile: "sine",
-		period: 5000,
-		second_period: 3000,
-	};
-	const limits = { travel: 100, speed: 20, ramp: 40, b0: 150, peak: 200 };
-	const firmware = {
-		oscillate: { start_counts: 36 },
-	};
-	const check = (teach, changes = {}, bounds = {}) =>
-		cyclePreview(
-			{ ...plan, ...changes },
-			{ teach, checked: true },
-			{ ...limits, ...bounds },
-			firmware,
-		);
-	assert.match(check(null).issue, /Update/);
-	assert.match(check(37).issue, /Return/);
-	assert.equal(check(36).issue, "");
-	assert.match(check(32768).preview, /15.708 rpm and 32.899 rpm/);
-	assert.match(check(0, { profile: "constant" }).issue, /speed/);
-	assert.match(
-		check(0, { profile: "constant", second_period: 0 }).preview,
-		/12.000 rpm and 9.600 rpm/,
+test("marks become one round trip from the nearer end", () => {
+	const quarter = 32768;
+	assert.equal(betweenMarks({ a: 0, b: quarter }, 0), "45*(1-cos(2*pi*t/T))");
+	assert.equal(
+		betweenMarks({ a: 0, b: quarter }, quarter),
+		"-45*(1-cos(2*pi*t/T))",
 	);
-	assert.match(check(0, {}, { travel: 90 }).issue, /travel/);
-	assert.match(check(0, {}, { b0: 1 }).issue, /current/);
+	// Started just past A, so the first move returns to it.
+	assert.match(betweenMarks({ a: 0, b: quarter }, 364), /^-1 \+ 45\*/);
 });

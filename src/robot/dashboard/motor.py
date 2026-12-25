@@ -1,12 +1,11 @@
 """Exclusive, supervised USB session for the XDrive Mini bench controller."""
 
-import math
 import os
 import secrets
 import threading
 import time
 from collections import deque
-from dataclasses import asdict
+from dataclasses import asdict, replace
 
 import serial
 
@@ -17,24 +16,18 @@ from robot.dashboard import (
     motor_formula,
     motor_schema,
 )
-from robot.dashboard.gravity import Sweep
 from robot.dashboard.motor_fields import ORDINARY
-from robot.dashboard.motor_motion import STEP, TURN, SnapCycle
 from robot.dashboard.motor_policy import TICKS_MS, TICKS_S
-from robot.firmware_limits import OUTPUT_COUNTS
 from robot.rust_report import Sample
 from robot.xdrive import require
 
 # Wire mode numbers, see command.rs.
-INDEXED = 5  # unit: only the completed gravity procedure starts this mode
-OSCILLATE = 6  # unit: mode number
-PENDULUM = (7, 8)  # unit: Double pendulum and Learn links mode numbers
-LADRC = (1, 2, INDEXED, OSCILLATE)  # unit: modes with the LADRC observer
+PENDULUM = (7, 8)  # unit: Balance and Identify links mode numbers
+LADRC = (1, 2)  # unit: modes with the LADRC observer
 PROBE = 4  # unit: mode number
 IMPEDANCE = 3  # unit: mode number
-BALANCE = 7  # unit: Double pendulum mode number
+BALANCE = 7  # unit: mode number
 TRACE_BLOCK = 32  # unit: words per TRACE reply, profile.rs
-HALF_TURN = 180_000  # unit: snap phases span one output turn, in mdeg
 REPORT_BYTES = 512  # unit: longest USB reply, board/main.rs
 
 
@@ -51,15 +44,11 @@ def validate_fields(values, bounds):
     require(values["sustained"] <= values["peak"], "sustained exceeds peak")
 
 
-def wire_settings(values, *, indexed=False, oscillate=False, balance=False):
+def wire_settings(values, *, balance=False):
     """Enforce the hardware ceilings from limits.toml, including derived commands."""
     bounds = motor_schema.bounds()
-    if indexed:
-        bounds |= {"mode": (INDEXED, INDEXED), "goal": (-HALF_TURN, HALF_TURN - 1)}
     if balance:
         bounds |= {"mode": (min(PENDULUM), max(PENDULUM))}
-    if oscillate:
-        bounds |= {"mode": (OSCILLATE, OSCILLATE)}
     validate_fields(values, bounds)
     if values["mode"] in LADRC:
         require(values["b0"] > 0, "Enter acceleration per amp for LADRC")
@@ -71,11 +60,7 @@ def wire_settings(values, *, indexed=False, oscillate=False, balance=False):
             values["peak"] >= level and not values["duration"],
             f"The current test needs peak of at least {level} mA and no duration",
         )
-    travel = values["travel"] - 1
-    limit = (values["peak"], values["speed"], travel, 0, 0, travel, travel, 0, 0)[
-        values["mode"]
-    ]
-    require(abs(values["goal"]) <= limit, "Target exceeds the selected limit")
+    require(values["goal"] == 0, "Enter the target as a formula")
     return protocol.encode("run", values)
 
 
@@ -130,71 +115,31 @@ def balance(schema, values, mark, sample):
     return config, packet
 
 
-def oscillation(schema, values, marks, sample):
-    """Derive the signed span from a single checked idle interval."""
-    require(
-        isinstance(marks, dict)
-        and sample.teach is not None
-        and sample.gate_off
-        and marks.get("run") == sample.run,
-        "Re-teach on compatible firmware",
-    )
-    a, b = marks.get("a"), marks.get("b")
-    require(
-        all(type(n) is int and -(2**31) <= n < 2**31 for n in (a, b)),
-        "Teach both endpoints",
-    )
-    if abs(sample.teach - b) < abs(sample.teach - a):
-        a, b = b, a
-    osc = firmware_limits.load()["oscillate"]
-    require(abs(sample.teach - a) <= osc["start_counts"], "Return to a taught endpoint")
-    require(isinstance(values, dict) and values.get("goal") == 0, "Unexpected target")
-    config = values | {"goal": round((b - a) * TURN / OUTPUT_COUNTS)}
-    packet = wire_settings(config, oscillate=True)
-    motor_schema.check_run(schema, config, "oscillate")
-    for key in ("period", "second_period"):
-        motor_schema.check(schema, key, marks.get(key), config, "oscillate")
-    period = marks["period"]
-    second = marks["second_period"] or period
-    profile = marks.get("profile")
-    require(
-        profile in ("sine", "constant") and second > 0,
-        "Check profile and second period",
-    )
-    sine = profile == "sine"
-    t = min(period, second) / 1000
-    distance = abs(config["goal"]) / 6  # milli-rpm seconds
-    require(config["goal"] != 0, "Teach two different endpoints")
-    speed = distance * (math.pi if sine else 4) / t
-    accel = distance * (2 * math.pi**2 if sine else 16) / t**2
-    require(
-        speed < config["speed"] and accel < config["ramp"],
-        "Lengthen the round trip for these limits",
-    )
-    require(
-        # Both sides in milli units: mrad/s².
-        accel * math.tau / 60 < config["peak"] * config["b0"] / protocol.scale("b0"),
-        "Acceleration exceeds estimated peak current",
-    )
-    return config | {
-        "period": period,
-        "second_period": marks["second_period"],
-        "profile": profile,
-    }, packet + " " + protocol.encode(
-        "oscillate",
-        {"period": period if sine else -period, "second_period": second, "start": a},
-    )
-
-
-def setpoint(values, limits, schema):
-    keys = protocol.fields("set")
+def spring(schema, values, config):
+    """Stiffness and damping of an impedance run. They never go in RUN."""
+    keys = ("stiffness", "damping")
     require(
         isinstance(values, dict) and values.keys() == set(keys),
-        "Expected a complete stream update",
+        "Set stiffness and damping",
     )
     for name in keys:
-        motor_schema.check(schema, name, values[name], limits, "impedance")
-    return protocol.encode("set", values)
+        motor_schema.check(schema, name, values[name], config, "impedance")
+    return {name: values[name] for name in keys}
+
+
+def setpoint(profile, ms, config, schema):
+    """The formula's value now, as a rest angle or as current on the spring."""
+    value = profile.at(ms)
+    target = {
+        "angle": value if profile.angular else 0,
+        "bias": 0 if profile.angular else value,
+        "velocity": 0,
+        "stiffness": config["stiffness"],
+        "damping": config["damping"],
+    }
+    for name in protocol.fields("set"):
+        motor_schema.check(schema, name, target[name], config, "impedance")
+    return target
 
 
 def connect(telemetry):
@@ -249,7 +194,7 @@ class Motor:
         self.experiment = None
         self.live = None
         self.capture = None
-        self.sweep = self.snaps = None
+        self.driving = None  # tick of the first drive report in this run
         self.limits_issue = None
 
     def _configure(self):
@@ -264,7 +209,6 @@ class Motor:
         self.samples = deque(maxlen=self.telemetry["buffer_samples"])
 
     def _close(self, reason):
-        self.sweep = self.snaps = None
         port, self.port = self.port, None
         self.error = reason
         pending_run = self.run is not None
@@ -315,10 +259,6 @@ class Motor:
                         batch.append(asdict(sample))
                     previous = self.samples[-1]
                     event = {"samples": batch[::-1], "notice": self.notice}
-                    if self.sweep:
-                        event["gravity"] = self.sweep.status(previous)
-                    if self.snaps:
-                        event["snaps"] = self.snaps.status()
                     if self.log:
                         event["logWarning"] = self.log.warning
                         if self.log.last_capture != saved:
@@ -349,31 +289,25 @@ class Motor:
     def _supervise(self, sample):
         if self.run is None or sample.run != self.run:
             return
-        if sample.state == "fault" or (
-            not self.sweep and sample.state in ("idle", "stopping")
-        ):
-            self.run = self.sweep = self.snaps = None
+        if sample.state in ("fault", "idle", "stopping"):
+            self.run = None
         elif (sample.tick - self.echo) % 2**32 >= self.supervision[
             "hold_ms"
         ] * TICKS_MS:
-            # Keep the browser lease through the planned gates-off pause.
             self._write(self._delayed_stop())
-        elif self.sweep:
-            if self.sweep.sample(sample):
-                self._write("STOP", "Gravity sweep")
-            if self.sweep.error:
-                self.run = None
-        elif (
-            self.snaps
-            and sample.state == "drive"
-            and (reason := self.snaps.observe(sample))
-        ):
-            self.notice = f"{reason}. Stop requested. Try a longer snap period."
-            self.run = self.snaps = None
-            self._write("STOP", reason)
+        elif sample.state == "drive" and self.driving is None:
+            self.driving = sample.tick
+
+    def _overlay(self, sample):
+        """Impedance targets come from here, so the firmware cannot report them."""
+        if not (self.live and sample.run == self.run and sample.state == "drive"):
+            return sample
+        if self.config["mode"] != IMPEDANCE:
+            return sample
+        key = "angle" if self.profile.angular else "bias"
+        return replace(sample, formula_target=self.live[key])
 
     def _delayed_stop(self):
-        self.sweep = self.snaps = None
         self.notice = "Hold signal delayed. Stop requested. Check the connection."
         self.run = None
         return "STOP"
@@ -479,13 +413,13 @@ class Motor:
                             "Controller clock reset or telemetry stalled beyond session gap",
                         )
                     self._supervise(sample)
+                    sample = self._overlay(sample)
                     if self.log:
                         recording = self.log.current
                         if (
                             recording
                             and recording["settings"]["mode"] != BALANCE
                             and recording["run"] == sample.run
-                            and self.sweep is None
                             and sample.state == "idle"
                             and sample.gate_off
                         ):
@@ -555,11 +489,6 @@ class Motor:
                                     "observers": self.schema["observers"],
                                     "playground": self.schema["playground"],
                                 }
-                            if self.snaps:
-                                logged = logged | {
-                                    "snap_period": self.period,
-                                    "tracking_mdeg": self.snaps.tolerance,
-                                }
                             sample = self.samples[-1]
                             if sample.epoch is not None:
                                 logged = logged | {
@@ -619,7 +548,8 @@ class Motor:
             "Preview changed. Review the formula again.",
         )
         try:
-            for i, chunk in enumerate(profile.chunks()):
+            # The server streams an impedance formula. Nothing goes to the board.
+            for i, chunk in enumerate(() if profile.streamed else profile.chunks()):
                 if i and i % 8 == 0:
                     self.lock.wait(timeout=0.001)
                 ready()
@@ -636,7 +566,7 @@ class Motor:
         ):
             return None
         if action == "stop":
-            self.run = self.sweep = self.snaps = None
+            self.run = None
             self.lock.notify_all()
             return "STOP"
         if action == "start" and self.run is None:
@@ -685,11 +615,6 @@ class Motor:
                 >= self.supervision["feedback_age_ms"] * TICKS_MS
             ):
                 return self._delayed_stop()
-            if self.sweep and self.sweep.waiting:
-                # The motor is winding down or off. Renew only the browser hold.
-                require(echoed.run == self.run, "Sweep reference lost")
-                self.echo = stamp
-                return None
             require(
                 echoed.run == self.run and echoed.state in ("drive", "offsets"),
                 "Run was not acknowledged",
@@ -700,29 +625,21 @@ class Motor:
                 fields = motor_experiment.push(self.schema, self.config, payload)
                 self.live = payload.copy()
                 return f"PUSH {stamp} {self.run} {fields}"
-            if self.snaps and echoed.state == "drive":
-                target = self.snaps.command(stamp)
-                self.live = {"angle": target}
-                return f"INDEX {stamp} {self.run} {target}"
             if (
                 self.config
                 and self.config["mode"] == IMPEDANCE
                 and echoed.state == "drive"
             ):
-                target = data.get("target")
-                fields = setpoint(target, self.config, self.schema)
-                self.live = target.copy()
-                return f"SET {stamp} {self.run} {fields}"
+                # Aim for the newest report, which the echo may trail slightly.
+                ms = ((s.tick - self.driving) % 2**32) // TICKS_MS
+                self.live = setpoint(self.profile, ms, self.config, self.schema)
+                return f"SET {stamp} {self.run} {protocol.encode('set', self.live)}"
             return f"KEEP {stamp} {self.run}"
         require(not self.capture, "Reading trace data")
         require(not self.limits_issue, self.limits_issue or "")
         require(fresh, "Stale browser command. Check the connection.")
-        continuing = action == "start" and data.get("gravity") == "up"
         require(
-            s.ready
-            and s.gate_off
-            and s.state == "idle"
-            and (continuing or self.run is None),
+            s.ready and s.gate_off and s.state == "idle" and self.run is None,
             "Wait for the controller to be ready with gates off",
         )
         self.notice = ""
@@ -734,16 +651,13 @@ class Motor:
                 "Load this formula with gates off first.",
             )
             require(
-                not any(
-                    data.get(k) is not None
-                    for k in ("gravity", "experiment", "oscillation")
-                ),
-                "Formula requires an ordinary drive or Learn links.",
+                data.get("experiment") is None,
+                "The playground supplies its own target.",
             )
-            prefix = f"PATH {self.profile.header} "
+            if not self.profile.streamed:
+                prefix = f"PATH {self.profile.header} "
         if action == "test":
-            self.profile_check = s.tick if prefix else None
-            self.sweep = None
+            self.profile_check = s.tick if identity is not None else None
             if data.get("learn") is True:
                 self.learn_checked = spec["version"]
                 return (
@@ -771,100 +685,40 @@ class Motor:
         )
         if "balance" in data:
             require(
-                not any(
-                    data.get(k) is not None
-                    for k in ("gravity", "oscillation", "experiment")
-                ),
+                data.get("experiment") is None,
                 "Conflicting balance commands",
             )
         self.experiment = data.get("experiment")
-        if self.experiment is not None:
+        self.config = data.get("settings")
+        if "balance" in data:
             require(
-                data.get("gravity") is None,
-                "No gravity sequence during a playground run",
+                data.get("rig_version") == self.schema["rig"]["version"],
+                "Rig changed. Reload before starting.",
             )
-        if continuing:
-            require(
-                self.sweep
-                and self.run == self.sweep.run == data.get("reference")
-                and self.sweep.ready(echoed)
-                and (s.tick - self.echo) % 2**32 + age * TICKS_S
-                < self.supervision["hold_ms"] * TICKS_MS,
-                "No active sweep hold",
-            )
-            self.config = self.sweep.upright(s)
-            config = (
-                wire_settings(self.config, indexed=True)
-                + " "
-                + protocol.encode("indexed", {"reference_mdeg": s.position})
-            )
-            self.snaps = SnapCycle(
-                self.config["goal"],
-                1 if self.sweep.goal > 0 else -1,
-                self.period,
-                self.schema["motion"]["snaps"]["position_tolerance_deg"],
-            )
-            self.sweep = None
+            self.config, config = balance(self.schema, self.config, data["balance"], s)
         else:
-            require(data.get("gravity") in (None, "sweep"), "Invalid gravity command")
-            self.config = data.get("settings")
-            self.sweep = self.snaps = None
-            if "balance" in data:
-                require(
-                    data.get("rig_version") == self.schema["rig"]["version"],
-                    "Rig changed. Reload before starting.",
-                )
-                self.config, config = balance(
-                    self.schema, self.config, data["balance"], s
-                )
-            elif "oscillation" in data:
-                require(
-                    data.get("gravity") is None and self.experiment is None,
-                    "Conflicting movement modes",
-                )
-                self.config, config = oscillation(
-                    self.schema, self.config, data["oscillation"], s
-                )
-            elif data.get("gravity") == "sweep":
-                validate_fields(self.config, motor_schema.bounds())
-                require(
-                    self.config["travel"] > round(self.schema["snap_margin"] * 1000),
-                    "Snap travel must exceed the quarter turn and tracking tolerance",
-                )
-                self.period = data.get("snap_period")
-                motor_schema.check(
-                    self.schema, "snap_period", self.period, self.config, "gravity"
-                )
-                self.sweep = Sweep(
-                    s.tick, self.config, data.get("snap_speed"), self.schema
-                )
-                require(
-                    self.sweep.position["speed"] * 6 * self.period > STEP * 1000,
-                    "Snap period too short for a quarter turn at the selected speed limit",
-                )
-                self.config = dict(
-                    self.config,
-                    duration=min(
-                        self.config["duration"] or self.sweep.timeout_ms,
-                        self.sweep.timeout_ms,
-                    ),
-                )
-                # Check the original timer against the form bounds before the sweep
-                # applies its own timeout. Only the remainder goes to position.
-                config = wire_settings(self.config)
-            else:
-                config = settings(self.config, self.schema)
-        if prefix:
-            require(
-                s.formula_checked and self.profile_check == s.run,
-                "Check this formula before running.",
+            config = settings(self.config, self.schema)
+        mode = self.config["mode"]
+        require(
+            identity is not None
+            or self.experiment is not None
+            or mode in (PROBE, *PENDULUM),
+            "Enter the target as a formula",
+        )
+        if mode == IMPEDANCE:
+            self.config = self.config | spring(
+                self.schema, data.get("spring"), self.config
             )
+        require(
+            s.formula_checked == bool(prefix)
+            and (identity is None or self.profile_check == s.run),
+            "Run Check for this command first.",
+        )
+        if identity is not None:
             self.profile.check(self.config)
             self.config = self.config | {"formula": self.profile.metadata}
-        else:
-            require(not s.formula_checked, "Run Check for a constant target.")
         self.config = self.config.copy()
-        self.live = {"angle": self.snaps.target} if self.snaps else None
+        self.live = self.driving = None
         self.run = self.echo = s.tick
         if self.experiment is not None:
             extra = motor_experiment.start(self.schema, self.config, self.experiment)

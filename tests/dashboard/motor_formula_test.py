@@ -157,7 +157,7 @@ class FormulaTest(unittest.TestCase):
         m.samples.append(idle)
         self.assertEqual(send("upload", formula=data)["loaded"], identity)
         m.port.write.assert_called_with(b"DATA 0 64009cff0000\n")
-        with self.assertRaisesRegex(ValueError, "Formula requires"):
+        with self.assertRaisesRegex(ValueError, "playground"):
             m._command(
                 "start", {"tick": idle.tick, "identity": identity, "experiment": 1}
             )

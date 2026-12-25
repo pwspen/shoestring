@@ -106,7 +106,6 @@ export function experiment(schema, changed) {
 	choice.onchange = () => {
 		const on = selected() !== undefined;
 		el("playground").hidden = !on;
-		el("target").closest(".control").hidden = on;
 		reset();
 		changed();
 	};

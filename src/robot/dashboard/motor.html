@@ -22,14 +22,10 @@ aside h3{font-size:14px;line-height:1.3;letter-spacing:-.015em;font-weight:700}
 #scaled{font-size:12px;font-weight:600}
 .tuning,.actions{--pad:clamp(12px,4.6cqw,22px)}
 .tuning{--gap:clamp(6px,1.2cqh,12px);--height:clamp(28px,4cqh,34px);--number:clamp(74px,21cqw,98px);padding:var(--gap) var(--pad);overflow:auto;min-height:0;flex:1;scrollbar-width:thin}
-#spring{padding:0;border:0;margin:var(--gap) 0 0;min-width:0}
-#spring small,#gravity-info{display:block;margin-top:8px}
-#spring output{text-align:right;color:var(--green);font-weight:650;font-variant-numeric:tabular-nums}
 #pendulum{font-size:13px;border-top:1px solid var(--edge);padding-top:12px}
 #pendulum h3{font-size:16px;margin:0}
 #pendulum .row{justify-content:space-between;gap:5px;flex-wrap:wrap}
 #pendulum button{font-size:12px;height:auto;min-height:28px;padding:5px 9px}
-#pendulum .modes button{font-size:13px;min-height:34px}
 #pendulum small{color:#466077;margin:5px 0;line-height:1.45}
 #pendulum :is(.caution,#rig-status){color:#9a431b;font-weight:600}
 #controller{padding:10px;background:#f2f7fa;border-radius:8px;margin:10px 0;overflow-wrap:anywhere}
@@ -51,7 +47,6 @@ aside h3{font-size:14px;line-height:1.3;letter-spacing:-.015em;font-weight:700}
 #pendulum .split{display:flex;justify-content:space-between;color:#09695f;font-size:11px;margin-bottom:8px}
 #pendulum .split span+span{color:#a04b20}
 #recordings button{margin:5px 0}
-#config:has(#pendulum:not([hidden])) #mode-title{display:none}
 #learn-editor{border:0;padding:0;margin:12px 0;min-width:0}
 #learn-editor section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0 14px}
 #learn-editor label{font-size:12px;color:#476278}
@@ -62,23 +57,20 @@ aside h3{font-size:14px;line-height:1.3;letter-spacing:-.015em;font-weight:700}
 [data-group][disabled]{display:none}
 #drive-settings{margin:var(--gap) 0 0;padding:var(--gap) 0 0;border-block:0;border-top:1px solid var(--edge)}
 #config,:where(fieldset[data-group]){padding:0;margin:0;border:0;min-width:0}
-#balance,#teach{background:#edf7f5;border-radius:10px;padding:12px;margin:10px 0}
-#teach select{width:100%;margin:5px 0 10px}
-#balance button,#teach button{margin:6px 4px 6px 0}
-#balance small,#teach small{display:block;margin:5px 0}
-#cycle-preview{font-weight:600;color:#095e56}
+#balance{background:#edf7f5;border-radius:10px;padding:12px;margin:10px 0}
+#balance button{margin:6px 4px 6px 0}
+#balance small{display:block;margin:5px 0}
+.control~.control{margin-top:calc(.65 * var(--gap))}
 .modes{background:#edf2f6;border-radius:10px;padding:3px;gap:0;margin:var(--gap) 0;align-items:stretch}
 .modes button{background:transparent;height:auto;min-height:var(--height);border:none;flex:1;padding:3px 5px;color:#476278;font-size:13px;line-height:1.2}
 .modes button[aria-pressed=true]{background:white;color:var(--green);box-shadow:0 1px 4px #132f4920}
 .tuning .group-settings{padding-top:var(--gap);margin-top:var(--gap);border-top:1px solid var(--edge)}
 /* The range matters while editing or when it is broken. */
 .control:not(:focus-within):not(:has(:invalid)) .bounds{display:none}
-#fields-snaps,.control~.control{margin-top:calc(.65 * var(--gap))}
 .tuning input[type=number]{font-size:14px;height:var(--height);padding:0 4px;text-align:right;width:100%;border-radius:7px}
 .tuning input:focus{border-color:var(--green)}
-.tuning input[type=number]:invalid,.tuning #target:invalid{background:#fff5f4;border-color:#d25c5c}
+.tuning input[type=number]:invalid{background:#fff5f4;border-color:#d25c5c}
 .tuning input:disabled{background:#f5f7f9;color:#536a7f}
-.tuning #target{background:#f0f9f7;border-color:#b5d7d2;color:var(--green);font-weight:700}
 .tuning h3{color:var(--green);margin-bottom:6px}
 .tuning small{display:block;line-height:1.35;margin-top:5px;font-size:12px}
 .control{display:grid;align-items:center;grid-template-columns:minmax(112px,1fr) minmax(52px,1fr) minmax(92px,var(--number));gap:4px 10px}
@@ -195,9 +187,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 @media (pointer:coarse){
 .tuning input[type=number],#power input[type=number]{font-size:16px;padding-inline:3px}
 }
-#lab-mode{display:grid;gap:4px;margin:12px 0;color:#135b55;font-size:13px;font-weight:650}
-#lab-mode select{width:100%;font-size:13px}
-#lab-mode[hidden],#playground[hidden]{display:none}
+#lab-mode select{width:100%;margin-top:6px}
 #playground{border:1px solid #b4d8d3;border-radius:12px;background:#f7fcfb;padding:12px;margin:10px 0}
 #playground fieldset{border:0;margin:0;padding:0;min-width:0}
 #playground .row{flex-wrap:wrap;gap:6px;margin:6px 0}
@@ -211,19 +201,17 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 #lab-lines label{display:inline-flex;align-items:center}
 #lab-lines input{width:auto;height:auto}
 #lab-stats{font-variant-numeric:tabular-nums;font-size:13px}
-#formula{margin:10px 0}
-#formula .modes{margin:6px 0}
-#formula-panel{padding:12px;border:1px solid var(--edge);border-radius:10px;background:#f7fafc}
-#formula-panel .row{flex-wrap:wrap;gap:6px}
-#formula-panel :is(input,select,button){height:30px;padding:0 8px;font-size:13px}
-#formula-seconds{width:86px}
+#formula{margin:var(--gap) 0}
+#formula .row{gap:6px}
+#formula :is(input,select,button){height:30px;padding:0 8px;font-size:13px}
+#formula small{display:block;margin:5px 0;font-size:12px}
+#formula #formula-seconds{width:74px}
+#formula code{font-size:12px;overflow-wrap:anywhere}
+#formula #formula-status{font-weight:600;color:var(--green)}
+#marks button{flex:1}
 #formula-text{display:block;width:100%;min-height:66px;margin:9px 0;padding:9px;border:1px solid #a5bccc;border-radius:6px;font:14px/1.5 monospace;color:#163b50;resize:vertical}
-#formula-panel small{display:block;margin:5px 0;font-size:12px}
-#formula-help{margin-top:6px;color:#37628b}
 #formula-preview{width:100%;background:white;border-radius:6px;margin-top:8px}
-#formula-status[data-error=true]{color:#a2271d}
-#formula-status{font-weight:600;color:var(--green)}
-#formula-panel code{overflow-wrap:anywhere}
+#formula #formula-status[data-error=true]{color:#a2271d}
 </style>
 <main>
 <header>
@@ -361,7 +349,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div><dt>SPEED</dt><dd>Reached <a href="#raw-speed">Raw motion trip</a>, exceeded the <a href="#filtered-speed">filtered speed ceiling</a> or exceeded the torque-mode <a href="#speed">Speed limit</a>.</dd></div>
 <div><dt>CAPTURE</dt><dd>Lower measurement or estimated link tilt reached the capture limit. Support both links before reset.</dd></div>
 <div><dt>ESTIMATE</dt><dd>Invalid pendulum state or covariance. Inspect the model and feedback before reset.</dd></div>
-<div><dt>POSITION_TRAVEL</dt><dd>Displacement reached <a href="#travel">Travel stop</a> from the start in position or oscillation mode, or from the last target change during snaps. Oscillation also checks the start mark. Both taught endpoints and the first snap target must fit their respective travel limits after calibration.</dd></div>
+<div><dt>POSITION_TRAVEL</dt><dd>Displacement from the start reached <a href="#travel">Travel stop</a>.</dd></div>
 <div><dt>ENCODER_PINS</dt><dd>SPI pin checks failed before sampling. Remove USB and supply power before checking J4, encoder power and the clock pull-up.</dd></div>
 <div><dt>ENCODER_START</dt><dd>Failed <a href="#acquisition">Encoder acquisition</a>. Check J4 wiring, encoder supply and magnet alignment with power removed.</dd></div>
 <div><dt>ENCODER</dt><dd>Invalid MT6701 frame, magnetic status error or movement beyond <a href="#jump">Rotor jump</a>. Check J4 and magnet alignment with power removed.</dd></div>
@@ -413,10 +401,9 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <h2 id="command-title" class="command-heading">Motion command</h2>
 <fieldset id="config">
 <script type="application/json" id="motor-schema">{{schema}}</script>
-<div id="mode-buttons"></div>
+<div id="mode-buttons" class="modes" aria-label="Control type"></div>
 <div id="pendulum" hidden>
 <div class="row"><h3>Double pendulum</h3><a href="/motor/pendulum" target="_blank" rel="noopener">Balance maps ↗</a></div>
-<div class="modes" id="pendulum-stages" aria-label="Double pendulum stage"></div>
 <div class="row"><strong>Physical rig</strong><button id="edit-rig" aria-expanded="false" aria-controls="rig-editor">Edit rig</button></div>
 <small id="balance-geometry"></small>
 <small id="rig-match"></small>
@@ -460,20 +447,16 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 </div>
 </div>
 <div id="formula" hidden>
-<div class="modes" aria-label="Target type">
-<button id="formula-off">Constant</button><button id="formula-on">Formula</button>
-</div>
-<div id="formula-panel" hidden>
 <div class="row">
 <label><span id="formula-label">Target</span> <select id="formula-unit" aria-label="Formula units"></select></label>
 <label id="formula-time">Time · s <input type="number" id="formula-seconds" min="0.001" step="0.001" required></label>
-<span id="formula-learn-time"></span>
 </div>
 <small id="formula-gain"></small>
 <textarea id="formula-text" aria-label="Target as a function of seconds" rows="2" spellcheck="false" maxlength="512"></textarea>
 <div class="row">
 <select id="formula-preset" aria-label="Load example"><option value="">Examples…</option>
-<option value="sweep">Saved sweep</option><option value="sine">Sine</option><option value="pair">Pulse pair</option><option value="sum">Two frequencies</option></select></div>
+<option value="constant">Constant</option><option value="sine">Sine</option><option value="steps">Steps</option><option value="pair">Pulse pair</option><option value="sum">Two frequencies</option><option value="links">Identify links</option><option value="sweep">Saved sweep</option></select>
+<button id="formula-help" aria-expanded="false" aria-controls="formula-guide">Syntax</button></div>
 <svg id="formula-preview" viewBox="0 0 340 134" role="img" aria-label="Requested path and estimated ramp from rest" hidden>
 <path stroke="#d9e3ea" d="M52 14H332M52 62H332M52 110H332"/>
 <g fill="#526c81" font-size="11"><text x="46" y="18" text-anchor="end" id="formula-high"></text>
@@ -483,13 +466,16 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <g fill="none" stroke-width="1.6" stroke-linejoin="round"><polyline id="formula-request" stroke="#6247b3"/><polyline id="formula-ramp" stroke="#b84e00" stroke-dasharray="4 3"/></g>
 </svg>
 <small id="formula-status" role="status"></small>
-<button id="formula-help" aria-expanded="false" aria-controls="formula-guide">Formula guide</button>
 <div id="formula-guide" hidden>
-<small>Use + − * / % ^, pi and parentheses. Angles in sin and cos use radians. Also available are abs, sign, sqrt, exp, min(a,b), max(a,b) and comparisons.</small>
-<small><code>where(t &lt; T/2, 0.01, -0.01)</code> changes sign halfway through. Both branches must be defined throughout. Write fades explicitly.</small>
+<code>+ − * / % ^ &lt; &gt; == t T pi sin cos abs sign sqrt exp min(a,b) max(a,b) where(test, yes, no)</code>
 </div>
-</div></div>
+<div class="row" id="marks" hidden><button id="mark-a">Mark A</button><button id="mark-b">Mark B</button><button id="use-marks">Move between</button></div>
+</div>
 <div id="settings-review" role="status"></div>
+<div class="group-settings" id="motion">
+<div id="fields-motion"></div>
+<div id="fields-spring"></div>
+</div>
 <fieldset id="ladrc" class="group-settings" data-group="ladrc">
 <h3>Mechanical LADRC</h3>
 <div id="fields-ladrc"></div>
@@ -498,42 +484,22 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <h3>Velocity ramp</h3>
 <div id="fields-ramp"></div>
 </fieldset>
-<div class="group-settings" id="motion">
-<h3 id="mode-title"></h3>
-<div id="fields-motion"></div>
-<div class="control">
-<label for="target" id="unit"></label>
-<div class="rail signed"><input type="range" id="slider" aria-label="Signed target"></div>
-<input type="number" id="target" required>
-</div>
-<div id="fields-snaps"></div>
-<small id="gravity-info" role="status" hidden></small>
-<label id="lab-mode" hidden>Physical playground
-<select id="lab-select"><option value="">Off · ordinary drive</option></select>
-<small id="lab-limits"></small></label>
-<div id="teach" hidden>
-<label for="profile">Motion profile</label>
-<select id="profile"><option value="sine">Sine</option><option value="constant">Constant acceleration</option></select>
-<div id="fields-teach"></div>
-<button id="mark-a">Set A</button><button id="mark-b">Set B</button>
-<small id="mark-status"></small>
-<small id="cycle-preview"></small>
-</div>
 <fieldset id="learn-editor" hidden disabled>
+<div class="row"><strong>Identify links</strong><button id="leave-learn">Plain torque</button></div>
 <strong>Drive limits</strong>
 <section id="learn-limits"></section>
-<strong id="learn-title">Current sweep</strong>
+<strong>Recording and feedback</strong>
 <small id="learn-summary"></small>
 <small id="learn-save" role="status">Edits save automatically to learning.toml</small>
 <section id="learn-sweep"></section>
 <strong>Fit and validation</strong>
 <section id="learn-fit"></section>
 </fieldset>
-</div>
 <details id="drive-settings"><summary>Drive settings</summary>
 <div id="gains" class="group-settings">
 <h3>Current PI</h3>
 <div id="fields-gains"></div>
+<button id="probe">Current test</button>
 </div>
 <div class="group-settings" id="warn-settings">
 <h3>Warnings only</h3>
@@ -548,10 +514,12 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div id="fields-limits"></div>
 <small id="budget"></small><small id="scaled" hidden></small>
 </fieldset>
+<div class="group-settings" id="lab-mode" hidden>
+<label for="lab-select">Observer playground</label>
+<select id="lab-select"><option value="">Off</option></select>
+<small id="lab-limits"></small>
+</div>
 </details>
-</fieldset>
-<fieldset id="spring" hidden>
-<div id="fields-spring"></div>
 </fieldset>
 <div id="save-error" role="status"></div>
 </div>

@@ -21,10 +21,10 @@ class GainFilter:
         self.p = np.diag([1.0, 100**2, 200**2, 500**2, 500**2, 500**2])
         self.prior = self.x.copy()
         self.precision = np.diag(1 / self.p.diagonal())
-        self.single = settings["profile"] == "sine" and settings["second_period"] in (
-            0,
-            settings["period"],
-        )
+        # Only recordings of the old Oscillate mode name their two periods.
+        self.single = settings.get("profile") == "sine" and settings[
+            "second_period"
+        ] in (0, settings["period"])
         self.interval = refresh_ms * TICKS_S // 1000
         self.origin = None
         self.points = []

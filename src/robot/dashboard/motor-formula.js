@@ -1,4 +1,4 @@
-// The server previews the same integer samples that will be checked for upload.
+// The server previews the same integer samples that will be checked and played.
 const el = (id) => document.getElementById(id);
 const text = el("formula-text"),
 	unit = el("formula-unit"),
@@ -6,16 +6,19 @@ const text = el("formula-text"),
 const preset = el("formula-preset");
 const plot = el("formula-preview"),
 	status = el("formula-status");
+const REST = { rpm: "Speed", "°": "Angle from start" };
 
-function example(which, name, v) {
-	const a = { torque: 0.05, velocity: 8, position: 5, learn: 0.05 }[name];
-	if (which === "sweep")
-		return `${v.amplitude}*min(1,min(t,T-t)/${v.fade / 1000})*sin(2*pi*t*(${v.start_frequency}+(${v.end_frequency}-${v.start_frequency})*t/(2*T)))`;
-	if (which === "pair")
-		return `where(t<T/4,0,where(t<T/2,${a},where(t<3*T/4,-${a},0)))`;
-	if (which === "sum") return `${a / 2}*(sin(2*pi*t)+sin(2*pi*2.5*t))`;
-	return `${a}*sin(2*pi*0.5*t)`;
+function sweep(v) {
+	return `${v.amplitude}*min(1,min(t,T-t)/${v.fade / 1000})*sin(2*pi*t*(${v.start_frequency}+(${v.end_frequency}-${v.start_frequency})*t/(2*T)))`;
 }
+const examples = {
+	constant: (a) => `${a}`,
+	sine: (a) => `${a}*sin(2*pi*0.5*t)`,
+	steps: (a) => `${a}*(t%2-t%1)`,
+	pair: (a) => `where(t<T/4,0,where(t<T/2,${a},where(t<3*T/4,-${a},0)))`,
+	sum: (a) => `${a / 2}*(sin(2*pi*t)+sin(2*pi*2.5*t))`,
+};
+const amplitude = { A: 0.05, N·m: 0.05, rpm: 8, "°": 5 };
 
 function draw(result, duration) {
 	const { points, limited_ms, resolution } = result;
@@ -37,37 +40,34 @@ function draw(result, duration) {
 	el("formula-request").setAttribute("points", line(1));
 	el("formula-ramp").setAttribute("points", limited_ms ? line(2) : "");
 	plot.removeAttribute("hidden");
-	status.textContent =
-		`Purple · request in ${unit.value} · step ${Number(resolution.toPrecision(4))} ${unit.value}` +
-		(limited_ms
-			? ` · Orange · rate limited for ${limited_ms} ms from rest`
-			: "");
+	status.textContent = limited_ms
+		? `Orange · rate limited for ${limited_ms} ms`
+		: "";
 }
 
-export function formulaEditor(schema, changed) {
+// save(name, draft) stores an edit. learn(on) enters or leaves Identify links.
+export function formulaEditor(schema, { changed, save, learn }) {
 	const max = schema.firmware.trajectory.samples;
 	seconds.max = max / 1000;
-	const drafts = new Map();
-	el("formula-help").onclick = () => {
-		const guide = el("formula-guide");
-		guide.hidden = !guide.hidden;
-		el("formula-help").setAttribute("aria-expanded", String(!guide.hidden));
-	};
 	let rendered,
 		name,
-		draft,
 		key,
 		timer,
 		active = false,
 		identity,
 		request,
 		checked;
+	// Identify links keeps its draft in the tab. Its shape comes from learning.toml.
+	let sweepDraft;
+	const draft = (profiles) => profiles.formula ?? sweepDraft;
 	function edit() {
-		Object.assign(draft, {
+		const value = {
 			text: text.value,
 			unit: unit.value,
-			seconds: seconds.value,
-		});
+			seconds: seconds.valueAsNumber,
+		};
+		if (name === "learn") sweepDraft = value;
+		else if (seconds.validity.valid) save(name, value);
 		checked = null;
 		changed();
 	}
@@ -75,20 +75,24 @@ export function formulaEditor(schema, changed) {
 		e.stopPropagation();
 		if (e.target !== preset) edit();
 	};
+	function write(value) {
+		text.value = value;
+		edit();
+	}
 	preset.onchange = () => {
-		if (!preset.value) return;
-		if (preset.value === "sweep") unit.value = "A";
-		text.value = example(preset.value, name, schema.modes.learn.values);
+		const choice = preset.value;
 		preset.value = "";
-		edit();
+		if (!choice) return;
+		if (choice === "links") learn(true);
+		else if (name === "learn" && choice === "sweep") {
+			unit.value = "A";
+			write(sweep(schema.modes.learn.values));
+		} else write(examples[choice](amplitude[unit.value]));
 	};
-	el("formula-on").onclick = () => {
-		draft.on = true;
-		edit();
-	};
-	el("formula-off").onclick = () => {
-		draft.on = false;
-		edit();
+	el("formula-help").onclick = () => {
+		const guide = el("formula-guide");
+		guide.hidden = !guide.hidden;
+		el("formula-help").setAttribute("aria-expanded", String(!guide.hidden));
 	};
 	async function preview(body, expected) {
 		try {
@@ -104,90 +108,64 @@ export function formulaEditor(schema, changed) {
 			identity = result.identity;
 		} catch (error) {
 			if (key !== expected || body !== request) return;
+			plot.setAttribute("hidden", "");
 			status.dataset.error = "true";
 			status.textContent = error.message;
 		}
 		changed(false);
 	}
-	function update(profiles, externalTarget, dirty) {
-		const spec = profiles.spec,
-			next = profiles.data.mode;
-		const learn = next === "learn",
-			units = spec.formula_units;
+	function show(profiles) {
+		const { units, values } = profiles.spec;
+		name = profiles.data.mode;
+		checked = null;
+		if (!units.length) return;
+		if (name === "learn")
+			sweepDraft ??= { text: sweep(values), unit: "A", seconds: 0 };
+		const current = draft(profiles);
+		unit.replaceChildren(...units.map((u) => new Option(u, u)));
+		unit.value = current.unit;
+		unit.disabled = units.length === 1;
+		seconds.value = current.seconds;
+		text.value = current.text;
+		preset.querySelector("[value=links]").hidden = !(
+			name === "torque" && schema.modes.learn
+		);
+		preset.querySelector("[value=sweep]").hidden = name !== "learn";
+	}
+	function update(profiles, playground, dirty) {
 		const command = profiles.command();
-		if (next !== name) {
-			name = next;
-			checked = null;
-			if (units) {
-				if (!drafts.has(name))
-					drafts.set(name, {
-						on: false,
-						unit: units[0],
-						text: example(learn ? "sweep" : "sine", name, spec.values),
-						seconds: command.duration / 1000 || 4,
-					});
-				draft = drafts.get(name);
-				unit.replaceChildren(...units.map((u) => new Option(u, u)));
-				unit.value = draft.unit;
-				seconds.value = draft.seconds;
-				text.value = draft.text;
-				preset.querySelector("[value=sweep]").hidden = !learn;
-				el("formula-off").textContent = learn ? "Saved sweep" : "Constant";
-				el("formula-label").textContent = {
-					position: "From start",
-					velocity: "Velocity",
-					learn: "Excitation",
-					torque: "Torque / Iq",
-				}[name];
-			}
-		}
-		const show = !!units && !externalTarget;
+		const reload = profiles.data.mode !== name;
+		if (reload) show(profiles);
+		const learning = name === "learn";
+		active = !!profiles.spec.units.length && !playground;
 		// Leave controls and selection alone during telemetry refreshes.
 		const renderKey = JSON.stringify([
 			name,
-			show,
-			show && draft,
+			active,
+			active && draft(profiles),
 			dirty,
-			command.duration,
-			command.peak,
-			command.speed,
-			command.travel,
-			command.ramp,
+			command,
 			schema.rig.version,
 			seconds.validity.valid,
 		]);
 		if (renderKey === rendered) return;
 		rendered = renderKey;
-		active = !!(show && draft.on);
-		el("formula").hidden = !show;
-		el("formula-panel").hidden = !active;
-		el("formula-on").setAttribute("aria-pressed", String(active));
-		el("formula-off").setAttribute("aria-pressed", String(!active));
-		el("target").closest(".control").hidden =
-			!spec.target || externalTarget || active;
-		el("duration").closest(".control").hidden = active;
-		for (const id of ["amplitude", "start_frequency", "end_frequency", "fade"])
-			el(`learn-${id}`).parentElement.hidden = active && learn;
-		el("learn-summary").hidden = active && learn;
-		el("learn-title").textContent =
-			active && learn ? "Recording and feedback" : "Current sweep";
+		el("formula").hidden = !active;
+		clearTimeout(timer);
+		identity = checked = null;
 		if (!active) {
-			clearTimeout(timer);
-			key = identity = checked = null;
+			key = null;
 			return;
 		}
-		el("formula-time").hidden = learn;
-		el("formula-learn-time").textContent = learn
-			? `${command.duration / 1000} s · ${(command.duration * spec.values.sample_rate) / 1000} / ${spec.trace_samples} samples ↓`
-			: "";
+		el("formula-label").textContent = REST[unit.value] ?? "Torque";
+		el("formula-time").hidden = learning;
 		el("formula-gain").textContent =
 			unit.value === "N·m"
-				? `Estimated output · ${schema.rig.values.nm_a} N·m/A (${schema.rig.measured.includes("nm_a") ? "measured" : "assumed"})`
+				? `${schema.rig.values.nm_a} N·m/A · ${schema.rig.measured.includes("nm_a") ? "measured" : "assumed"}`
 				: "";
-		const duration = learn
-			? dirty
-				? 0
-				: command.duration
+		const invalid = learning ? dirty : !seconds.validity.valid;
+		const duration = learning
+			? command.duration
 			: Math.round(seconds.valueAsNumber * 1000);
 		const { peak, speed, travel, ramp } = command;
 		request = {
@@ -198,20 +176,17 @@ export function formulaEditor(schema, changed) {
 			nm_a: schema.rig.values.nm_a,
 		};
 		key = renderKey;
-		identity = checked = null;
-		clearTimeout(timer);
-		plot.setAttribute("hidden", "");
-		const invalid = learn ? dirty : !seconds.validity.valid;
 		status.dataset.error = String(invalid);
 		status.textContent = invalid
-			? learn
+			? learning
 				? "Waiting for saved settings."
-				: `Enter a duration up to ${max / 1000} s in 0.001 s steps.`
-			: "Checking the curve…";
+				: `Enter up to ${max / 1000} s in 0.001 s steps.`
+			: "";
 		if (!invalid) timer = setTimeout(() => preview(request, renderKey), 180);
 	}
 	return {
 		update,
+		write,
 		get active() {
 			return active;
 		},
@@ -221,20 +196,20 @@ export function formulaEditor(schema, changed) {
 		get request() {
 			return request;
 		},
+		reload() {
+			name = rendered = null;
+		},
 		mark(id) {
 			checked = id;
 		},
 		issue(last) {
-			if (!active)
-				return last?.formula_checked ? "Run Check for this mode." : "";
-			if (!identity) return status.textContent;
-			return last?.formula_checked && checked === identity
-				? ""
-				: "Check the formula with gates off.";
+			if (!active) return last?.formula_checked ? "Run Check first." : "";
+			if (!identity) return status.textContent || "Reading the formula…";
+			return last?.checked && checked === identity ? "" : "Run Check first.";
 		},
 		apply(settings) {
 			return active
-				? { ...settings, duration: request.settings.duration, goal: 0 }
+				? { ...settings, duration: request.settings.duration }
 				: settings;
 		},
 	};

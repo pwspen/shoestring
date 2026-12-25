@@ -6,13 +6,12 @@
 default_mode = "velocity"
 
 # Starting values until the dashboard saves config.json. Leave b0 out for an
-# explicit estimate. A duration of 0 means no drive timer.
+# explicit estimate.
 [defaults]
 peak = 200            # mA
 sustained = 100       # mA
 q_voltage = 0.48      # V
 d_voltage = 0.48      # V
-duration = 0          # ms
 q_warning = 160       # mA
 d_warning = 180       # mA
 current_p = 0.55
@@ -20,25 +19,22 @@ current_i = 1150
 observer = 10         # Hz
 response = 500        # ms
 speed = 1             # rpm
-ramp = 5.968          # rpm/s shared by velocity, gravity sweep and oscillate
+ramp = 5.968          # rpm/s
 travel = 10           # °
-period = 5000         # ms
-second_period = 0     # ms, 0 repeats the first period
-snap_period = 1000    # ms
-snap_speed = 1        # rpm
 stiffness = 0.5       # A/rad
 damping = 0.05        # A·s/rad
-torque = 100          # mA
-target_speed = 0.25   # rpm
-move = 1              # °
-sweep_speed = 5       # rpm
 
 # A mode's own starting values, where they differ.
 [defaults.velocity]
 speed = 60
 
-[defaults.gravity]
-speed = 15
+# The first formula of each control type, in A, rpm, ° and °.
+[formulas]
+seconds = 4
+torque = "0.05*sin(2*pi*0.5*t)"
+velocity = "8*sin(2*pi*0.5*t)"
+position = "5*sin(2*pi*0.5*t)"
+impedance = "5*sin(2*pi*0.5*t)"
 
 # Drive settings of the current test. The peak must cover its largest level
 # in firmware/rust/limits.toml [probe].
@@ -49,19 +45,12 @@ speed = 3             # rpm
 q_voltage = 1         # V
 d_voltage = 1         # V
 
-# Count complete steady rotations after ramp and settling.
-# Allow extra travel for acceleration and overrun to close the last bin.
+# Which part of a constant-speed run the gravity fit uses.
 [gravity.sweep]
-turns = 3
-extra_turns = 2
-min_speed = 2             # smallest |sweep_speed|, rpm
-overrun_deg = 5
-timeout_ms = 120000
+turns = 3                 # most complete turns averaged
 ramp_tolerance_mrpm = 2
 settle_ms = 500
-restart_timeout_ms = 5000 # cancel a delayed upright restart after gate-off
 
-# Live motion needs every requested turn. History can fit shorter recordings.
 [gravity.fit]
 minimum_turns = 1        # one turn skips the between-turn phase check
 min_samples = 100
@@ -74,10 +63,6 @@ min_signal_ma = 10
 min_r2 = 0.7
 max_turn_deviation_deg = 6
 max_observer_error_deg = 8
-
-# Maximum tracking error at each fixed deadline before the sequence stops.
-[motion.snaps]
-position_tolerance_deg = 2
 
 # Offline identification only. The probe waveform and sampling come from
 # firmware/rust/limits.toml [probe]. Fits report R² and other diagnostics

@@ -6,6 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import Mock
 
+from robot.dashboard import motor_formula
 from robot.dashboard.motor import Motor, settings
 from robot.rust_report import Sample
 
@@ -14,7 +15,7 @@ IDLE = (
 ).read_bytes()
 RUN = {
     "mode": 1,
-    "goal": 250,
+    "goal": 0,
     "peak": 200,
     "speed": 60000,
     "q_voltage": 480,
@@ -32,6 +33,16 @@ RUN = {
     "sustained": 100,
 }
 DRIVE = b"RUST1 53001 3 0 1 16383 6 125 -90 5 -100 1564 6300 50001 0 11 -42 160 180 -3500 438 20 4 250 0 0\n"
+
+
+def checked(m, config, sample, *, mode="velocity", unit="rpm", expression="0.25"):
+    """Pretend the formula was uploaded and its gate-off check just finished."""
+    m.profile, _, _ = motor_formula.compile_profile(
+        m.schema,
+        {"mode": mode, "unit": unit, "expression": expression, "settings": config},
+    )
+    m.profile_check = sample.run
+    return replace(sample, formula_checked=not m.profile.streamed)
 
 
 class RustMotorTest(unittest.TestCase):
@@ -75,9 +86,12 @@ class RustMotorTest(unittest.TestCase):
         m.samples.append(replace(Sample.parse(IDLE), speed=-12000))
         self.request("test")
         m.port.write.assert_called_with(b"TEST RUST1 50001\n")
-        self.request("start", settings=RUN)
+        timed = dict(RUN, duration=2000)
+        m.samples.append(checked(m, timed, Sample.parse(IDLE)))
+        self.request("start", settings=timed, identity=m.profile.identity)
         m.port.write.assert_called_with(
-            b"RUN RUST1 50001 1 250 200 60000 480 0 550 1150 480 160 180 10000 5968 500 10 14900 100\n"
+            f"PATH {m.profile.header} ".encode()
+            + b"RUN RUST1 50001 1 0 200 60000 480 2000 550 1150 480 160 180 10000 5968 500 10 14900 100\n"
         )
         m.samples.append(Sample.parse(DRIVE))
         self.request("keep", run=50001)
@@ -87,30 +101,8 @@ class RustMotorTest(unittest.TestCase):
         self.request("keep", run=50001)
         self.assertEqual(m.port.write.call_count, 4)
 
-    def test_checked_count_and_oscillation_lease(self):
-        m = self.motor
+    def test_teaching_count_needs_a_check(self):
         self.assertIsNone(Sample.parse(IDLE.rsplit(b" ", 1)[0]).teach)
-        m.samples.append(Sample.parse(IDLE))
-        self.request(
-            "start",
-            settings=RUN | {"mode": 6, "goal": 0},
-            oscillation={
-                "run": 0,
-                "a": 1820,
-                "b": 0,
-                "profile": "constant",
-                "period": 5000,
-                "second_period": 7000,
-            },
-        )
-        m.port.write.assert_called_with(
-            b"RUN RUST1 50001 6 4999 200 60000 480 0 550 1150 480 160 180 10000 5968 500 10 14900 100 -5000 7000 0\n"
-        )
-        m.samples.append(Sample.parse(DRIVE))
-        self.request("keep", run=50001)
-        m.port.write.assert_called_with(b"KEEP 53001 50001\n")
-        self.request("stop")
-        m.port.write.assert_called_with(b"STOP\n")
 
     def test_polling_does_not_grant_motion(self):
         m = self.motor
@@ -132,7 +124,7 @@ class RustMotorTest(unittest.TestCase):
     def test_velocity_limit_and_drive_time_on_wire(self):
         timed = dict(RUN, speed=2500, duration=500)
         self.assertEqual(settings(timed).split()[3:6], ["2500", "480", "500"])
-        for bad in ({"goal": -2501}, {"goal": 2501}, {"duration": -1}):
+        for bad in ({"goal": -1}, {"goal": 1}, {"duration": -1}):
             with self.assertRaises(ValueError):
                 settings(timed | bad)
 
@@ -172,45 +164,60 @@ class RustMotorTest(unittest.TestCase):
         fault = DRIVE.replace(b"53001 3", b"53001 5").replace(b"250 0 0", b"250 1 14")
         self.assertEqual(Sample.parse(fault).fault, "Q_RESPONSE")
 
-    def test_impedance_stream_requires_current_run_and_fresh_reports(self):
+    def spring(self, **options):
         m = self.motor
-        m.samples.append(Sample.parse(IDLE))
-        self.request("start", settings=dict(RUN, mode=3, b0=0, goal=0))
-        m.samples.append(Sample.parse(DRIVE))
-        target = {
-            "angle": 5000,
-            "velocity": -400,
-            "stiffness": 500,
-            "damping": 80,
-            "bias": 100,
-        }
-        self.request("keep", run=50001, target=target)
-        m.port.write.assert_called_with(b"SET 53001 50001 5000 -400 500 80 100\n")
-        self.request("keep", run=50001, target=target)
+        config = dict(RUN, mode=3, b0=0, duration=2000)
+        idle = checked(m, config, Sample.parse(IDLE), mode="impedance", **options)
+        m.samples.append(idle)
+        self.request(
+            "start",
+            settings=config,
+            identity=m.profile.identity,
+            spring={"stiffness": 500, "damping": 80},
+        )
+        drive = Sample.parse(DRIVE)
+        m._supervise(drive)
+        m.samples.append(drive)
+        return drive
+
+    def test_impedance_formula_is_streamed_from_the_first_drive_report(self):
+        m = self.motor
+        drive = self.spring(unit="°", expression="5+t")
+        self.assertTrue(m.port.write.call_args.args[0].startswith(b"RUN RUST1 50001 3"))
+        self.request("keep", run=50001)
+        m.port.write.assert_called_with(b"SET 53001 50001 5000 0 500 80 0\n")
+        self.request("keep", run=50001)
         self.assertEqual(m.port.write.call_count, 2)
+        # The board cannot report a target the server supplies.
+        later = replace(drive, tick=drive.tick + 1000)
+        m.samples.append(later)
+        self.request("keep", run=50001)
+        m.port.write.assert_called_with(b"SET 54001 50001 5050 0 500 80 0\n")
+        self.assertEqual(m._overlay(later).formula_target, 5050)
+        self.assertEqual(m.config["stiffness"], 500)
         self.request("stop")
-        self.request("keep", run=50001, target=target)
+        self.request("keep", run=50001)
         m.port.write.assert_called_with(b"STOP\n")
 
-    def test_incomplete_or_excessive_updates_stop(self):
+    def test_impedance_current_formula_rides_on_the_spring(self):
+        self.spring(unit="A", expression="0.1")
+        self.request("keep", run=50001)
+        self.motor.port.write.assert_called_with(b"SET 53001 50001 0 0 500 80 100\n")
+
+    def test_bad_spring_closes_the_session(self):
         m = self.motor
-        m.samples.append(Sample.parse(IDLE))
-        self.request("start", settings=dict(RUN, mode=3, b0=0, goal=0))
-        m.samples.append(Sample.parse(DRIVE))
-        port = m.port
-        with self.assertRaises(ValueError):
+        config = dict(RUN, mode=3, b0=0, duration=2000)
+        idle = checked(
+            m, config, Sample.parse(IDLE), mode="impedance", unit="°", expression="5"
+        )
+        m.samples.append(idle)
+        with self.assertRaisesRegex(ValueError, "damping"):
             self.request(
-                "keep",
-                run=50001,
-                target={
-                    "angle": 10000,
-                    "velocity": 0,
-                    "stiffness": 500,
-                    "damping": 80,
-                    "bias": 100,
-                },
+                "start",
+                settings=config,
+                identity=m.profile.identity,
+                spring={"stiffness": 500, "damping": -1},
             )
-        port.write.assert_called_with(b"STOP\n")
 
     def test_probe_download(self):
         m = self.motor
@@ -263,8 +270,8 @@ class RustMotorTest(unittest.TestCase):
     def test_physical_lab_rejects_normal_nonzero_drive(self):
         self.motor.samples.append(Sample.parse(IDLE))
         port = self.motor.port
-        with self.assertRaisesRegex(ValueError, "zero target"):
-            self.request("start", settings=RUN, experiment=1)
+        with self.assertRaisesRegex(ValueError, "as a formula"):
+            self.request("start", settings=RUN | {"goal": 250}, experiment=1)
         self.assertFalse(
             any(args.args[0].startswith(b"LAB") for args in port.write.call_args_list)
         )

@@ -22,15 +22,14 @@ from robot.dashboard import (
 )
 from robot.dashboard.motor_fields import (
     FIELDS,
-    FORMULA_UNITS,
     GROUPS,
     LAYOUT,
     MODES,
     ORDINARY,
+    SAVED,
     describe,
 )
 from robot.dashboard.motor_fields import ceiling as field_ceiling
-from robot.dashboard.motor_motion import STEP, TURN
 from robot.dashboard.motor_policy import integer
 from robot.firmware_limits import OUTPUT_COUNTS
 from robot.xdrive import require
@@ -39,6 +38,8 @@ CONFIG_PATH = Path(__file__).resolve().parents[3] / "motor-control/motor.toml"
 BALANCE_PATH = CONFIG_PATH.with_name("pendulum.toml")
 SESSION_PATH = CONFIG_PATH.with_name("session.toml")
 BIG = 2**31 - 1
+TURN = 360_000  # unit: millidegrees per output turn
+EXPRESSION = 512  # unit: characters in a formula
 # Fields the probe and pendulum modes take from their own settings.
 DRIVE = ("peak", "sustained", "speed", "q_voltage", "d_voltage")
 
@@ -85,53 +86,58 @@ def compile_schema(source):
     def initial(key, given):
         value = given.get(key)
         if value is None:
-            return 0 if key == "duration" else None
+            return None
         return integer(value, scale(key))
 
+    formulas = source["formulas"]
+    require(
+        formulas.keys() == {"seconds", *SAVED},
+        f"Check motor.toml [formulas] keys {formulas.keys() ^ {'seconds', *SAVED}}",
+    )
     fields = {name: describe(name) for name in FIELDS}
-    fields["sweep_speed"]["min_abs"] = source["gravity"]["sweep"]["min_speed"]
     modes = {}
     defaults = {
         "mode": source["default_mode"],
         "shared": {"idle_current": None}
         | {key: initial(key, values) for group in GROUPS.values() for key in group},
         "modes": {},
+        "formulas": {
+            name: {
+                "text": formulas[name],
+                "unit": MODES[name].units[0],
+                "seconds": formulas["seconds"],
+            }
+            for name in SAVED
+        },
     }
     for name, mode in MODES.items():
-        local = list(mode.fields) + ([mode.target] if mode.target else [])
+        local = list(mode.fields)
         unknown = overrides.get(name, {}).keys() - set(local)
         require(
             not unknown, f"Unknown motor.toml [defaults.{name}] keys {sorted(unknown)}"
         )
-        defaults["modes"][name] = {
-            key: initial(key, values | overrides.get(name, {})) for key in local
-        }
+        if name in SAVED:
+            defaults["modes"][name] = {
+                key: initial(key, values | overrides.get(name, {})) for key in local
+            }
         active = [key for group in mode.groups for key in GROUPS[group]]
         modes[name] = {
             "label": mode.label,
-            "formula_units": FORMULA_UNITS.get(name),
+            "units": list(mode.units),
             "wire": mode.wire,
             "groups": list(mode.groups),
             "fields": list(mode.fields),
-            "target": mode.target or None,
-            "live": list(mode.live),
             "check": mode.check,
             "hold": mode.hold,
-            "active": active + local + list(mode.live),
+            "active": active + local,
         }
-        if mode.target:
-            fields[mode.target]["target"] = True
     source.update(fields=fields, modes=modes, groups=GROUPS, layout=LAYOUT)
     # Unused wire fields still need legal values.
     base = defaults["shared"] | defaults["modes"]["position"]
     base["b0"] = 0
     source["packet"] = {key: base.get(key, 0) for key in protocol.fields("run")}
-    source["stream"] = protocol.fields("set")
     source["rated_current"] = lim["protection"]["max_current_ma"]
     source["firmware"] = lim
-    tolerance = integer(source["motion"]["snaps"]["position_tolerance_deg"], 1000)
-    source["snap_step"] = STEP / 1000
-    source["snap_margin"] = (STEP + tolerance) / 1000
     probe = drive(source, source["probe"], "motor.toml [probe]")
     level = firmware_limits.probe_level()
     require(
@@ -251,7 +257,7 @@ def check(schema, key, value, values, mode=None):
     if field.limit:
         limit = field.limit
         high = min(high, values[limit] - (limit == "travel"))
-        low = integer(schema["fields"][key].get("min_abs", 0), scale(key))
+        low = 0
         value = abs(value)
         path = ""
     where = f" for {MODES[mode].label}" if mode else ""
@@ -260,6 +266,27 @@ def check(schema, key, value, values, mode=None):
         f"{key} = {value / scale(key):g}{where} is outside "
         + describe_range(key, low, high, path, field.limit),
     )
+
+
+def validate_formulas(formulas, schema):
+    """Drafts may not compile yet. Only their shape and bounds matter here."""
+    longest = schema["firmware"]["trajectory"]["samples"] / 1000
+    require(
+        isinstance(formulas, dict)
+        and formulas.keys() == schema["defaults"]["formulas"].keys(),
+        "Invalid formulas",
+    )
+    for name, draft in formulas.items():
+        require(
+            isinstance(draft, dict)
+            and draft.keys() == {"text", "unit", "seconds"}
+            and isinstance(draft["text"], str)
+            and len(draft["text"]) <= EXPRESSION
+            and draft["unit"] in MODES[name].units
+            and type(draft["seconds"]) in (int, float)
+            and 0 < draft["seconds"] <= longest,
+            f"Invalid {name} formula",
+        )
 
 
 def validate_preferences(data, schema, review=None):
@@ -287,9 +314,10 @@ def validate_preferences(data, schema, review=None):
         isinstance(profiles, dict)
         and profiles.keys() == template["modes"].keys()
         and isinstance(selected, str)
-        and selected in profiles,
+        and selected in schema["modes"],
         "Invalid profiles",
     )
+    validate_formulas(data["formulas"], schema)
     for key, value in shared.items():
         if key == "idle_current":
             require(
@@ -316,9 +344,7 @@ def check_run(schema, values, name):
     mode = schema["modes"][name]
     require(values["mode"] == mode["wire"], "Invalid command mode")
     for key in mode["active"]:
-        if key == mode.get("target"):
-            check(schema, key, values["goal"], values, name)
-        elif key in values:
+        if key in values:
             check(schema, key, values[key], values, name)
 
 
@@ -353,24 +379,11 @@ def render(html, *, history=False):
             lambda seconds: f"{prefix}{seconds} s",
         ),
     )
-    sweep = schema["gravity"]["sweep"]
-    html = html.replace("{{sweep_timeout}}", duration(sweep["timeout_ms"])).replace(
-        "{{sweep_cap}}", str(sweep["turns"] + sweep["extra_turns"])
-    )
-    html = html.replace(
-        "{{snap_tolerance}}", str(schema["motion"]["snaps"]["position_tolerance_deg"])
-    )
     for key, value in schema["supervision"].items():
         html = html.replace("{{" + key + "}}", duration(value))
     for key, text in firmware_limits.display().items():
         html = html.replace("{{fw." + key + "}}", escape(text))
     html = html.replace("{{firmware_limits}}", firmware_limits.html())
-    probe = schema["modes"]["probe"]["fixed"]
-    html = html.replace(
-        "{{probe_drive}}",
-        f"{probe['peak']} mA peak, {probe['sustained']} mA sustained, "
-        f"{probe['q_voltage'] / 1000:g} V per axis and {probe['speed'] / 1000:g} rpm",
-    )
     return html.replace(
         "{{schema}}", json.dumps(schema, allow_nan=False).replace("<", "\\u003c")
     )

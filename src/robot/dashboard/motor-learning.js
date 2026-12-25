@@ -1,5 +1,7 @@
 // Only the acknowledged profile may be rehearsed. Serialize writes so a slow
 // response cannot replace a newer draft or re-enable the drive mid-edit.
+// The formula replaces these. learning.toml still seeds its first draft.
+const SHAPE = ["amplitude", "start_frequency", "end_frequency", "fade"];
 export function learningEditor(spec, layout, display, changed) {
 	const editor = document.getElementById("learn-editor");
 	const status = document.getElementById("learn-save");
@@ -14,6 +16,7 @@ export function learningEditor(spec, layout, display, changed) {
 			const def = spec.fields_learn[key];
 			const row = document.createElement("label");
 			row.title = key;
+			row.hidden = SHAPE.includes(key);
 			row.append(def.unit ? `${def.label} · ${def.unit}` : def.label);
 			const field = document.createElement(def.choices ? "select" : "input");
 			field.id = `learn-${key}`;
@@ -45,10 +48,7 @@ export function learningEditor(spec, layout, display, changed) {
 			values[key] = Number(input.value);
 		}
 		const n = (values.duration * values.sample_rate) / 1000;
-		const cycles =
-			(values.duration * (values.start_frequency + values.end_frequency)) /
-			2000;
-		summary.textContent = `${cycles.toFixed(2)} cycles · ${n} / ${spec.trace_samples} samples · 1 kHz control`;
+		summary.textContent = `${n} / ${spec.trace_samples} samples`;
 		if (n > spec.trace_samples) {
 			status.textContent = "Unsaved · lower sample_rate or shorten duration.";
 			return null;

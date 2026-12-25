@@ -19,8 +19,8 @@ class Field:
     zero: bool = False  # zero is allowed, usually meaning off
     ceiling: str = ""  # limits.toml [protection] key capping the value
     blank: str = ""  # placeholder when an empty field is allowed
-    limit: str = ""  # a signed target is bounded by this field's value
-    slider: str = ""  # "percent" of the ceiling, "bus" voltage or "live"
+    limit: str = ""  # a signed setpoint is bounded by this field's value
+    slider: str = ""  # "percent" of the ceiling or "bus" voltage
     hint: str = ""
 
 
@@ -46,18 +46,9 @@ FIELDS = {
     "speed": Field("Speed limit", "rpm", 0.01),
     "ramp": Field("Ramp", "rpm/s", 0.001),
     "travel": Field("Travel stop", "°", 0.01),
-    "snap_speed": Field("Snap limit", "rpm", 0.01),
-    "snap_period": Field("Snap period", "ms"),
-    "period": Field("Round trip", "ms"),
-    "second_period": Field("Second period", "ms", zero=True),
-    # Targets, signed and bounded by another field.
-    "torque": Field("q current", "mA", limit="peak"),
-    "target_speed": Field("Target", "rpm", 0.01, limit="speed"),
-    "move": Field("Relative move", "°", 0.01, limit="travel"),
-    "sweep_speed": Field("Sweep", "rpm", 0.01, limit="speed"),
-    # Impedance targets, streamed while held.
-    "angle": Field("Rest angle", "°", 0.01, limit="travel", slider="live"),
-    "bias": Field("Bias", "mA", limit="peak", slider="live"),
+    # Impedance setpoints, streamed by the server while held.
+    "angle": Field("Rest angle", "°", 0.01, limit="travel"),
+    "bias": Field("Bias", "mA", limit="peak"),
     "velocity": Field("Speed ref", "rpm", 0.01, limit="speed"),
     "stiffness": Field("Stiffness", "A/rad", 0.001, zero=True),
     "damping": Field("Damping", "A·s/rad", 0.001, zero=True),
@@ -82,7 +73,7 @@ FIELDS = {
 # Settings that modes share through config.json "shared".
 GROUPS = {
     "motor": ("current_p", "current_i", "q_warning", "d_warning"),
-    "drive": ("peak", "sustained", "q_voltage", "d_voltage", "duration"),
+    "drive": ("peak", "sustained", "q_voltage", "d_voltage"),
     "ladrc": ("response", "observer", "b0"),
     "ramp": ("ramp",),
 }
@@ -94,51 +85,40 @@ class Mode:
     wire: int  # protocol.toml [run] mode
     groups: tuple = ("motor",)
     fields: tuple = ()
-    target: str = ""
-    live: tuple = ()
+    # What the formula may command: gearbox output units or quadrature current.
+    units: tuple = ()
     check: str = "Check"  # gate-off check button
     hold: str = "Hold to run"
 
 
+# The first four play a formula. Probe is a fixed waveform and the last two
+# need the double pendulum and its firmware design.
 MODES = {
-    "torque": Mode("Torque", 0, ("motor", "drive"), ("speed",), "torque"),
+    "torque": Mode("Torque", 0, ("motor", "drive"), ("speed",), ("A", "N·m")),
     "velocity": Mode(
-        "Velocity",
-        1,
-        ("motor", "drive", "ladrc", "ramp"),
-        ("speed",),
-        "target_speed",
+        "Velocity", 1, ("motor", "drive", "ladrc", "ramp"), ("speed",), ("rpm",)
     ),
     "position": Mode(
-        "Position", 2, ("motor", "drive", "ladrc"), ("speed", "travel"), "move"
-    ),
-    "oscillate": Mode(
-        "Oscillate",
-        6,
-        ("motor", "drive", "ladrc", "ramp"),
-        ("speed", "travel", "period", "second_period"),
+        "Position", 2, ("motor", "drive", "ladrc"), ("speed", "travel"), ("°",)
     ),
     "impedance": Mode(
         "Impedance",
         3,
         ("motor", "drive"),
         ("speed", "travel", "stiffness", "damping"),
-        live=("angle", "bias", "velocity"),
+        ("°", "A", "N·m"),
     ),
-    "probe": Mode("Current test", 4),
-    "gravity": Mode(
-        "Gravity sweep → repeating snaps",
-        1,
-        ("motor", "drive", "ladrc", "ramp"),
-        ("speed", "travel", "snap_speed", "snap_period"),
-        "sweep_speed",
-        hold="Hold to sweep",
+    "probe": Mode("Current test", 4, hold="Hold to test"),
+    "learn": Mode(
+        "Identify links", 8, units=("A", "N·m"), check="Rehearse", hold="Hold to learn"
     ),
-    "learn": Mode("Learn links", 8, check="Rehearse", hold="Hold to learn"),
-    "balance": Mode("Double pendulum", 7, check="Rehearse", hold="Hold to balance"),
+    "balance": Mode("Balance", 7, check="Rehearse", hold="Hold to balance"),
 }
-# Ordinary RUN modes. Gravity, oscillation and the pendulums add their own steps.
+# Ordinary RUN modes by wire number. The pendulum modes add their own fields.
 ORDINARY = ("torque", "velocity", "position", "impedance", "probe")
+FORMULA = tuple(name for name, mode in MODES.items() if mode.units)
+# Modes whose formula and settings are saved with the shared settings.
+SAVED = tuple(name for name in FORMULA if MODES[name].fields)
 
 # Form layout: which fields each section of the page shows, in order.
 LAYOUT = {
@@ -148,9 +128,7 @@ LAYOUT = {
     "ladrc": GROUPS["ladrc"],
     "ramp": GROUPS["ramp"],
     "motion": ("speed", "travel"),
-    "snaps": ("snap_speed", "snap_period"),
-    "spring": ("stiffness", "damping", "angle", "bias", "velocity"),
-    "teach": ("period", "second_period"),
+    "spring": ("stiffness", "damping"),
     "learn-sweep": (
         "duration",
         "sample_rate",
@@ -296,12 +274,4 @@ RIG = {
         "hinge_damping_nm_s": ("Hinge damping", "N·m·s/rad"),
         "bias_nm": ("Torque bias", "N·m"),
     },
-}
-
-# Formula outputs refer to the gearbox output or to quadrature current.
-FORMULA_UNITS = {
-    "torque": ("A", "N·m"),
-    "learn": ("A", "N·m"),
-    "velocity": ("rpm",),
-    "position": ("°",),
 }

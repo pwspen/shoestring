@@ -1,22 +1,14 @@
-"""Checked-interval teaching, physical limits and synthetic oscillation replay."""
+"""Live inertia estimate from repeated position motion, old and new recordings."""
 
 import math
 import unittest
 from dataclasses import asdict, replace
 
-from robot.dashboard import motor, motor_model, motor_schema
+from robot.dashboard import motor_model, motor_schema
 from tests.dashboard.motor_model_test import IDLE
 from tests.dashboard.rust_motor_test import RUN
 
 SETTINGS = RUN | {"mode": 6, "goal": 0, "travel": 130000, "b0": 20000, "ramp": 60000}
-MARKS = {
-    "a": 0,
-    "b": 32768,
-    "run": IDLE.run,
-    "period": 3000,
-    "second_period": 5000,
-    "profile": "sine",
-}
 
 
 def cycles(periods):
@@ -52,46 +44,16 @@ def cycles(periods):
             t += 1
 
 
-class OscillationTest(unittest.TestCase):
+class GainFilterTest(unittest.TestCase):
     def setUp(self):
         self.schema = motor_schema.load()
 
-    def test_endpoints_profiles_and_limits(self):
-        for end, span, profile, period in [
-            (0, 90000, "sine", 3000),
-            (32768, -90000, "constant", -3000),
-        ]:
-            config, packet = motor.oscillation(
-                self.schema,
-                SETTINGS,
-                MARKS | {"profile": profile},
-                replace(IDLE, teach=end),
-            )
-            self.assertEqual(config["goal"], span)
-            self.assertTrue(packet.endswith(f" {period} 5000 {end}"))
-        for change in [
-            {"a": None},
-            {"b": 0},
-            {"run": -1},
-            {"period": 500},
-            {"second_period": 600},
-            {"profile": "other"},
-        ]:
-            with self.assertRaises(ValueError):
-                motor.oscillation(self.schema, SETTINGS, MARKS | change, IDLE)
-        for change in [{"teach": None}, {"teach": 37}, {"gate_off": False}]:
-            with self.assertRaises(ValueError):
-                motor.oscillation(self.schema, SETTINGS, MARKS, replace(IDLE, **change))
-        for change in [
-            {"travel": 90000},
-            {"speed": 1000},
-            {"ramp": 1000},
-            {"b0": 100},
-        ]:
-            with self.assertRaises(ValueError):
-                motor.oscillation(self.schema, SETTINGS | change, MARKS, IDLE)
-        with self.assertRaises(ValueError):
-            motor.settings(SETTINGS, self.schema)
+    def test_position_formula_converges_without_named_periods(self):
+        settings = SETTINGS | {"mode": 2, "b0": 5000}
+        model = motor_model.RodModel(self.schema, 50, 600, IDLE.tick, settings)
+        for sample in cycles([3, 5] * 6):
+            model.update(sample)
+        self.assertAlmostEqual(model.result["ekf"]["trace"][-1][1], 125, delta=2)
 
     def test_learning_and_replay(self):
         settings = SETTINGS | {

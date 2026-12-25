@@ -99,7 +99,7 @@ Anyone with site access can request an update. Keep the site restricted.
 The installer checks stationary idle, writes and reads back the prepared
 image and checks the design ID after reboot. An interrupted or failed installation keeps powered pendulum modes blocked
 until a verified deployment. There is no automatic retry.
-Recommission before using the assembly. **Learn links** and **Balance
+Recommission before using the assembly. **Identify links** and **Balance
 upright** both require matching firmware and their own gate-off rehearsal.
 The board reports its lengths on connection. Older versions may need a
 rehearsal to identify a known design. Existing recordings stay unchanged.
@@ -151,7 +151,7 @@ past pose, open **Recent runs** and move the chart cursor or time slider.
 Saved pendulum runs open at the last drive sample. Neither the diagram nor
 the estimator can confirm that the upper link is clear of an obstacle.
 
-### Learn links
+### Identify links
 
 This identification stage assumes both links hang
 freely **downward**. The mechanical checks and isolated commissioning
@@ -159,7 +159,7 @@ above still apply. Verify room below the motor for the entire assembly.
 Do not use this mode on a fixture that prevents free hanging or allows
 the tip to hit the bench. Confirm the starting pose independently.
 
-Select **Learn links**. Valid sweep, limit and fit edits save automatically
+Under **Torque**, choose **Examples → Identify links**. Valid sweep, limit and fit edits save automatically
 to the local `motor-control/learning.toml` without USB. The first edit
 creates the file. Wait for the save confirmation. Conflicting edits from
 another page require a reload. Rehearse and set zero again after edits.
@@ -174,7 +174,7 @@ final validation interval, leaving at least 1.5 s for fitting.
 
 Choose **Rehearse**. After commissioning, with both
 links settled and gates off, choose **Set hanging zero**. Clear both arcs.
-With **Saved sweep**, **Hold to learn** starts calibration and a single linear current sweep
+**Hold to learn** starts calibration and a single linear current sweep
 (default 0.45 to 2.8 Hz, 160 mA) with centering and damping. Release
 stops the drive. Peak, sustained, voltage, speed trip, travel trip and
 the upper link stop are all editor settings. The firmware only caps
@@ -304,26 +304,34 @@ additional physical limits, patterns and settling criteria.
 
 ## Formula targets
 
-In **Torque**, **Velocity** or **Position**, choose **Formula** beside
-**Constant**. In **Learn links**, choose **Formula** beside **Saved sweep**.
-The editor works disconnected. Formula drafts stay in the tab by mode.
-Recent runs and CSV record the expression, units, duration, sample scale,
-checksum and the torque conversion when used.
+A formula is the only way to enter a target. Pick what it controls, write
+it, then **Check** and **Hold to run**. A constant is a formula such as `8`.
+**Examples** fills in constants, sines, steps, pulses and sweeps. The
+editor works disconnected, and each control type keeps its own formula,
+unit and time in the saved settings. Recent runs and CSV record the
+expression, units, duration, sample scale, checksum and the torque
+conversion when used.
 
-| Mode | Formula output | Example |
+| Control | Formula output | Example |
 | --- | --- | --- |
 | Torque | q current in A or estimated output torque in N·m | `0.05*sin(2*pi*t)` |
 | Velocity | Output rpm, before the velocity ramp | `8*sin(2*pi*0.5*t)` |
 | Position | Degrees relative to the starting shaft angle | `5*sin(2*pi*t/T)` |
-| Learn links | Excitation in A or estimated N·m before feedback | `where(t<T/2,0.01,-0.01)` |
+| Impedance | Rest angle in degrees, or a bias in A or N·m on the spring | `5*sin(2*pi*t/T)` |
+| Identify links | Excitation in A or N·m before feedback | `where(t<T/2,0.01,-0.01)` |
 
-These examples illustrate syntax. Review the fixture, units and limits.
-N·m uses the physical rig’s output torque per amp. The drive measures current
+N·m uses the rig's output torque per amp. The drive measures current
 and rotor motion. Friction, load and gearbox losses affect shaft torque.
-Learn links keeps the saved drive time, trace rate, centering, damping and
-stops. Set centering and damping to zero for excitation alone. Choose
-**Examples → Saved sweep** to copy the saved parameters into a formula.
-Custom formulas include only the fades you write into the expression.
+**Identify links** is a torque example with its own drive time, trace rate,
+centering, damping and stops. Set centering and damping to zero for
+excitation alone. **Saved sweep** copies its saved sweep into a formula.
+Formulas include only the fades you write into the expression.
+
+For a position move between two places, press **Mark A** and **Mark B**
+with the shaft held there, gates off after a Check. **Move between** writes a
+round trip that starts at the nearer mark. Later edits are ordinary
+formula edits. Marks clear on disconnect, a recheck or a run, and cannot
+see gearbox backlash or shaft slip.
 
 Use `t` for elapsed seconds and `T` for total seconds. The editor accepts
 arithmetic, `^` or `**` for powers, `%`, parentheses, comparisons, `pi`,
@@ -337,13 +345,17 @@ or the velocity ramp from rest, without feedback, saturation or thermal
 derating. Position sets a new destination each millisecond. Available speed
 and torque determine tracking. The preview cannot predict measured response.
 
-**Check** or **Rehearse** loads the finite profile with gates off on matching
-firmware. The buffer allows up to 40 s. The ordinary check retains its fixed
-synthetic inputs. Learn links exercises the beginning of the excitation
-with simulated feedback. Follow the usual zero and commissioning procedure.
-Playback starts on the first mechanical update after calibration. Keep
-holding Run. Release, Stop, expiry and all independent trips still apply.
+**Check** or **Rehearse** loads the profile with gates off. The buffer
+allows up to 40 s. The ordinary check retains its fixed synthetic inputs.
+Identify links exercises the beginning of the excitation with simulated
+feedback. Playback starts on the first mechanical update after calibration.
 Check again after edits and before another formula run.
+
+An impedance formula is not loaded. The board's profile player covers
+torque, velocity and position, so the server evaluates the formula at the
+drive's elapsed time and sends it with each held report, about 50 times
+a second. The spring itself still closes at 1 kHz on the board. A report
+that arrives late delays the target, so keep impedance formulas slow.
 
 In live plots and history, purple dashes show the board’s sampled request
 in mA, °/s or °. Current plots also show the final q request in gray.
@@ -361,7 +373,7 @@ fixed gains with synthetic inputs and cannot validate a tuning choice.
 
 The mechanical controller runs at 1 kHz. For velocity or position, enter
 the estimated output acceleration per amp in rad/s²/A. This value is
-shared with the gravity sweep and survives reconnects. It starts blank.
+shared by both and survives reconnects. It starts blank.
 **Review it whenever the installed inertia changes.** Clearing the field
 disables LADRC motion until a new estimate is entered. The observer
 bandwidth is fixed at 10 Hz.
@@ -396,42 +408,7 @@ calibration and starts the controller with measured speed. Speed and
 travel limits apply even if the shaft is already moving. The USB firmware
 installer separately requires a stationary shaft.
 
-## Teach and oscillate
-
-Use firmware with mode 6 support. With the load supported and the path clear,
-connect and run **Check**. Confirm gates off before touching the output.
-Select **Oscillate**, move the shaft slowly by hand and press **Set A**
-at the desired position. Repeat at **Set B**. The board tracks encoder
-turns during idle. The marks belong to this checked idle interval and clear on
-disconnect, loss of tracking, recheck or run. The motor encoder cannot see
-gearbox backlash or shaft slip.
-
-Start within 36 counts (about 0.1°) of either mark. Set **Travel
-stop** beyond the span, with room for coasting and tracking error.
-The firmware accounts for movement during calibration and checks that
-both endpoints remain inside the travel stop at drive start. Keep physical clearance
-beyond both ends for overshoot and free motion after shutdown. Support gravity
-loads independently. Review the gain, drive limits and duration, clear hands
-and hold **Run**. Release to stop. Tracking error does not trip the drive.
-Release immediately if the shaft stalls or falls behind. The controller
-can keep applying current as the reference moves on.
-
-**Round trip** includes both legs. For a span D in degrees and period T in
-seconds the reference peaks are
-
-| Profile | Speed (rpm) | Acceleration magnitude (rpm/s) |
-| --- | ---: | ---: |
-| Sine | πD / (6T) | 2π²D / (6T²) |
-| Constant acceleration | 4D / (6T) | 16D / (6T²) |
-
-The second profile switches from accelerating to braking halfway through
-each leg. Actual acceleration depends on tracking and current slew. Set
-**Second period** to zero for identical repeats or supply a distinct period
-to alternate at the starting end. The faster cycle must fit below both speed
-and ramp limits. The dashboard also screens ideal peak current using the
-entered gain. Friction, gravity, voltage and heating can still limit motion.
-
-### Watching inertia converge
+## Watching inertia converge
 
 The live panel and Recent runs show a read-only iterated extended Kalman
 filter (EKF) and the latest 400 LADRC disturbance samples. The EKF starts
@@ -456,70 +433,12 @@ investigate disagreement. Both use the same sensors. Replay uses the saved
 samples, so missing or truncated history can change the result. LADRC keeps
 the original gain throughout.
 
-## Gravity sweep and repeating snaps
+## Gravity fit
 
-Only use this after unloaded commissioning. An eccentric load can fall
-or swing after a stop. Secure the load against slipping, guard the full
-swept circle including coast-down and keep the cutoff within reach. A
-horizontal motor axis lets the rod turn in a vertical plane. Up refers
-to the center of mass of the whole rotating assembly. Cable drag or
-another load repeating once a turn can mimic gravity.
-
-Install the fixed-cadence Rust firmware before using this sequence.
-Earlier indexed firmware can trip COMMAND above 1 rpm. Guard **unlimited rotation** in the sweep direction.
-Check that wires, fasteners and the fixture can accommodate repeated
-full turns. Keep the hardware cutoff accessible.
-
-1. Choose **Gravity sweep → repeating snaps**. Review the current, voltage
-   and LADRC settings for the installed inertia. The signed sweep speed
-   (2–15 rpm by default) sets the direction for the repeating steps.
-   **Snap limit** sets the position speed limit for all moves. A quarter
-   turn at 1 rpm takes at least 15 seconds. The dashboard rejects periods
-   too short even for ideal motion. Allow extra time for acceleration,
-   braking and the potentially longer first move. **Response** controls approach
-   to the target and must be at least 186 ms.
-2. With the default tolerances, set **Travel stop** above 92° for the 90° steps and their tracking
-   tolerance. The first move can be up to 180° in either direction.
-   Allow room for overshoot within the guarded space. The stop applies
-   separately from the start of each move. It cannot limit total turns.
-3. Hold through the configured steady turns (three by default). The server requests STOP, fits gravity
-   after gate-off and requests the upright move as soon as the fit and
-   controller are ready. **The motor can restart while the rod is swinging
-   if you keep holding.** Release to cancel.
-4. Position LADRC moves the heavy end to the nearest upright, then steps
-   through left, down, right and up repeatedly for positive sweep RPM.
-   Left assumes positive rotation looks counterclockwise from your side
-   of the fixture. Gravity alone cannot distinguish the two viewpoints.
-   Reverse the signed sweep RPM to reverse the steps.
-5. **Snap period** includes travel. The first position drive report
-   starts the clock. At the default 1,000 ms, the target is Up at 0 s,
-   Left at 1 s, Down at 2 s, Right at 3 s and Up at 4 s. Arriving early
-   holds position until the next deadline. There is no extra pause per lap.
-   Release at any time to stop and remove torque.
-
-The server schedules against controller ticks and advances only on a
-fresh browser hold at or after each deadline. Telemetry and USB latency
-can shift individual commands slightly. Later deadlines stay on the
-original schedule. At a deadline, missing the previous target by more
-than 2° by default requests Stop, as does missing a whole period. There
-are no catch-up steps. If a step falls behind, try a longer period.
-The controller independently checks tracking within 3°, the snap speed
-limit, adjacent quarter turns and the travel stop.
-
-The browser must keep sending fresh hold reports through the switch.
-The server sends no USB hold commands while the gates are off. Losing
-the hold, an early stop, a failed fit, a move reaching the travel stop or
-a restart delay of five seconds after gate-off cancels the upright move.
-The default sweep allows five total turns and 120 seconds. A shorter
-**Drive time** can stop it early. The position run gets only the time
-remaining after the sweep and switch, or runs while held if left blank.
-The two stages appear as separate runs in history. The snap run logs
-the period and tracking limit in settings. Each `stream_angle` is the
-requested phase in millidegrees relative to the shaft angle used to
-compute the initial move. The controller accounts for movement since
-that reading, including during current offset calibration. The position display may shift by a whole revolution
-when a new target crosses the wrap boundary. There is no absolute output
-encoder.
+Turn an eccentric load through whole turns with a constant velocity
+formula, such as `8` for 30 s. The motor axis must be horizontal. Up
+refers to the center of mass of the whole rotating assembly. Cable drag
+or another load repeating once a turn can mimic gravity.
 
 For a completed velocity run, **Recent runs → Fit gravity** gives a
 read-only estimate in that run's coordinate frame. The server skips
@@ -547,28 +466,23 @@ and gearing. They cannot validate the electrical safety of the installation.
 
 ### Impedance
 
-Set current, travel and speed limits while idle. Choose K in A/rad and B
-in A·s/rad at the gearbox output, then hold Space and drag **Rest angle**
-or **Bias**. Release to stop. Review both sliders before every start. The
-angle origin resets at each drive start. A nonzero speed reference biases
-the damper. It does not advance the rest angle.
+Choose K in A/rad and B in A·s/rad at the gearbox output. The formula
+moves the rest angle, or adds a bias when its unit is A or N·m. The
+angle origin resets at each drive start.
 
-The board computes `Iq = bias + K × (rest − angle) + B × (reference − speed)`
-at 1 kHz without disturbance cancellation. Set K and B to zero for streamed
-q current. Multiply them by the effective Nm/A to estimate stiffness and
-damping in torque units. Quantization, the velocity filter, the 4 A/s slew,
-saturation and friction all affect the felt response. High gains can
-oscillate. The local loop continues between messages. The browser sends
-one target per fresh report batch (up to about 50 Hz) while held.
-History records the most recent transmitted target in `stream_` columns.
-The measured q request reflects the local loop and limits.
+The board computes `Iq = bias + K × (rest − angle) − B × speed`
+at 1 kHz without disturbance cancellation. Multiply K and B by the
+effective Nm/A for stiffness and damping in torque units. Quantization,
+the velocity filter, the 4 A/s slew, saturation and friction all affect
+the felt response. High gains can oscillate. History records the most
+recent transmitted target in `stream_` columns. The measured q request
+reflects the local loop and limits.
 
 ### Current test
 
-After Check, select **Current test**. This is powered and can move the shaft.
-Use previously verified current gains within the test range. Hold Run
-through offset calibration and the short test. Release immediately if
-anything looks wrong. Wait for idle and the download before disconnecting.
+Open **Drive settings → Current test**, beside the current gains, then
+Check and hold. This is powered and can move the shaft. Wait for idle and
+the download before disconnecting.
 Open **Recent runs** and select the test. **20 kHz CSV** contains raw q,
 the q command, voltage reconstructed from PWM and displacement counts.
 The capture keeps the 20 kHz sample clock. Duty and encoder readings
@@ -599,7 +513,7 @@ The server uses measured q current and rotor-derived output position. It
 starts fresh on each enable because the output angle resets. It also
 recomputes the final fit for completed runs using the current fit settings.
 The current test is excluded. These estimates never write drive settings,
-change LADRC or replace the gravity sweep used to start snaps.
+change LADRC.
 
 For one rigid, offset load, with output angle θ in radians, the model is
 
@@ -697,39 +611,25 @@ automatically after a short pause. **Saved** confirms the server wrote
 `motor-control/config.json` in the project root. Reload other browsers to
 pick up changes. The latest successful save replaces the whole form.
 
-The mode buttons stay above the shared settings. Current PI, warnings
-and idle draw come first, followed by drive limits (including drive time),
-LADRC and Ramp. Inactive groups stay visible and disabled. **Motion ↓**
-jumps to the selected mode's limits, targets and procedure.
+Accel. per amp, gains, warnings, limits and **Ramp** are shared by every
+control type. Each type keeps its own formula, speed limit, travel stop
+and, for impedance, its spring. **Ramp** sets how fast the velocity
+reference changes and applies to velocity only.
 
-Velocity and Gravity sweep use one **Ramp** in rpm/s for both acceleration
-and deceleration of the speed reference. Oscillate checks its profile's
-peak acceleration against the same value. Position moves, gravity snaps
-and the safety stop are independent of Ramp. When loading older profiles,
-the page takes Velocity's saved ramp and flags any different Gravity sweep
-or Oscillate values for review. The next valid save stores one shared ramp.
-
-The selected mode and each mode's targets, speeds and travel limits
-are saved separately.
-Gravity sweep remembers its signed speed, snap speed limit and period.
-Old dwell settings are discarded because they excluded travel time.
-Impedance remembers stiffness and damping. Rest angle, bias, speed
-reference, hold state and fitted gravity references are transient.
-The fixed current test uses its own drive limits without overwriting
-the shared limits. The dashboard imports the previous three targets
-and limits on read.
+Settings saved before formulas load on the current shape: a saved torque,
+speed or move becomes a constant formula, and values of removed modes are
+dropped with the next save.
 
 A speed limit trips in torque and impedance modes. In velocity and
 position modes it limits accelerating current and cannot prevent overshoot.
-Lowering peak current below an inactive torque target resets that target
-to zero. The file stores integer USB units and optional idle draw in mA.
+The file stores integer USB units and optional idle draw in mA.
 
 ### Configuring the bench
 
 Edit [motor-control/motor.toml](../../../motor-control/motor.toml) in
 the robot project while disconnected. Reload the motor page before
 connecting. A stale page or connection cannot start another run. Active
-motion keeps its original settings through the gates-off pause and snaps.
+motion keeps its original settings.
 No restart or reflash is needed. Use the units printed on the control.
 
 Every setting has one name, shown under its label on the page. The same
@@ -742,19 +642,12 @@ Everything else needs to be positive, or zero where that means off.
 - `[defaults]` holds starting values for unsaved settings and
   `[defaults.<mode>]` a mode's own where they differ.
 - `[probe]` holds the current test's drive settings.
-- `[gravity.sweep] min_speed` is the smallest `sweep_speed`. The sweep's
-  own `speed` also applies.
-- In `[gravity.sweep]`, set `turns = 4` for four steady output rotations.
-  The total cap becomes four plus `extra_turns`. Allow at least
-  `60 × turns / |rpm|` seconds plus ramp, settling and overrun within
-  `timeout_ms`. A shorter drive timer still stops the run.
-- `[gravity.fit]` controls signal, speed, coverage and phase checks.
-  Live motion needs all requested turns. History fits can use fewer
-  down to `minimum_turns` (default 1). For a single live rotation set
-  `turns = 1` in `[gravity.sweep]`. A one-turn fit skips the comparison
-  between turns. The Iq and LADRC phases must still agree.
-- `[motion.snaps]` sets the tracking tolerance at each deadline.
-  The travel minimum follows the position tolerance.
+- `[formulas]` holds the first formula of each control type.
+- `[gravity.sweep]` selects the part of a constant-speed run to fit. It
+  averages up to `turns` complete turns after `settle_ms` at speed.
+- `[gravity.fit]` controls signal, speed, coverage and phase checks. A
+  one-turn fit skips the comparison between turns. The Iq and LADRC
+  phases must still agree.
 - `session.toml` holds `[supervision]` and `[telemetry]`, which control
   hold timing, polling and gap detection, and `[display]`. Changing polling
   also changes live impedance update cadence.
@@ -807,11 +700,9 @@ for unexpected movement, heating, sound or loss of supervision.
 ## Percentage settings
 
 While idle, drag a dot or edit its exact value. The end ticks mark the
-available slider range. Each row shows its bounds. The
+available slider range. A row shows its bounds while you edit it. The
 current and voltage sliders also show the percentage there. Voltage
-sliders become available with live bus telemetry. The signed target
-slider spans the active mode's limits and shows percent of rated current
-in torque mode.
+sliders become available with live bus telemetry.
 
 The active command, limits and gains share a pane. Telemetry scrolls
 independently. On very short screens the settings can scroll above
@@ -820,10 +711,10 @@ voltage budget and effective values when scaled. **Fixed** opens the
 independent protection thresholds. Changing warning levels cannot move
 a fault threshold.
 
-Both the signed torque target and the current limit use 7 A as 100%,
+The current limit uses 7 A as 100%,
 matching the motor's rated current and
-the controller's q command ceiling. The target must fit inside the
-selected current limit. The 350 W, 24 V supply provides about 14.6 A
+the controller's q command ceiling. A torque formula must fit inside
+the selected current limit. The 350 W, 24 V supply provides about 14.6 A
 DC at rated power. This does not establish a safe continuous phase
 current or guarantee protection against current peaks.
 
@@ -868,7 +759,7 @@ idle draw to include it. Use a supply meter to verify actual power.
 By default the browser receives about 50 samples per second over one telemetry
 stream. While Run is held, it echoes a new device timestamp about every
 40 ms, starting with the first acknowledged offset or drive sample.
-During snaps and impedance control it sends on each fresh report batch.
+During impedance control it sends on each fresh report batch.
 It can send the next echo while the previous HTTP reply is in flight.
 Reading telemetry alone cannot keep the motor running. Reconnecting
 never starts motion or clears a controller fault.

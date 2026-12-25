@@ -11,7 +11,7 @@ import numpy as np
 
 from robot import protocol
 from robot.dashboard import motor_schema
-from robot.dashboard.motor_fields import FORMULA_UNITS, MODES
+from robot.dashboard.motor_fields import MODES
 from robot.xdrive import require
 
 BINARY = {
@@ -44,8 +44,8 @@ FUNCTIONS = {
 def evaluate(expression, ms):
     """Only visit explicitly allowed nodes. No eval, Python objects or user code."""
     require(
-        isinstance(expression, str) and 0 < len(expression) <= 512,
-        "Enter a formula up to 512 characters.",
+        isinstance(expression, str) and 0 < len(expression) <= motor_schema.EXPRESSION,
+        f"Enter a formula up to {motor_schema.EXPRESSION} characters.",
     )
     t = np.arange(ms, dtype=float) / 1000
     names = {"t": t, "T": ms / 1000, "pi": math.pi}
@@ -108,6 +108,14 @@ class Profile:
     raw: bytes
     header: str
     identity: str
+    words: np.ndarray
+    streamed: bool  # the server sends each value, for impedance
+    angular: bool  # degrees, not current or speed
+
+    def at(self, ms):
+        """Wire value at a time since drive began. The last one holds."""
+        index = min(ms, len(self.words) - 1)
+        return int(self.words[index]) * self.metadata["quantum"]
 
     def chunks(self):
         # A DATA line fits in the foreground USB line buffer including the index.
@@ -124,14 +132,14 @@ class Profile:
 def compile_profile(schema, data):
     require(isinstance(data, dict), "Expected a formula.")
     name = data.get("mode")
-    require(isinstance(name, str) and name in FORMULA_UNITS, "Select a formula mode.")
+    require(isinstance(name, str) and name in MODES, "Select a formula mode.")
     unit = data.get("unit")
-    require(unit in FORMULA_UNITS[name], "Check formula units.")
+    require(unit in MODES[name].units, "Check formula units.")
     values = data.get("settings")
     require(isinstance(values, dict), "Expected drive settings.")
     mode = MODES[name].wire
-    current = name in ("learn", "torque")
-    limit_key = "peak" if current else "speed" if name == "velocity" else "travel"
+    limit_key = {"°": "travel", "rpm": "speed"}.get(unit, "peak")
+    angular = unit == "°"
     keys = ["duration", limit_key]
     if name == "velocity":
         keys.append("ramp")
@@ -159,7 +167,7 @@ def compile_profile(schema, data):
         requested = evaluate(expression, ms) * factor
     peak = float(np.max(np.abs(requested)))
     require(
-        peak < limit if name == "position" else peak <= limit,
+        peak < limit if angular else peak <= limit,
         f"Target reaches {peak / factor:g} {unit}. Check {limit_key} ({limit / factor:g} {unit}).",
     )
     quantum = max(1, math.ceil(peak / np.iinfo(np.int16).max))
@@ -167,7 +175,7 @@ def compile_profile(schema, data):
     actual = words.astype(float) * quantum
     top = np.max(np.abs(actual))
     require(
-        top < limit if name == "position" else top <= limit,
+        top < limit if angular else top <= limit,
         "Rounded targets exceed the selected limit.",
     )
     raw = words.tobytes()
@@ -177,14 +185,17 @@ def compile_profile(schema, data):
     identity = hashlib.sha256(
         json.dumps([settings, info], sort_keys=True).encode()
     ).hexdigest()
-    return Profile(info, settings, raw, header, identity), actual, factor
+    profile = Profile(
+        info, settings, raw, header, identity, words, name == "impedance", angular
+    )
+    return profile, actual, factor
 
 
 def preview(schema, data):
     profile, actual, factor = compile_profile(schema, data)
     name = data["mode"]
     limited = actual.copy()
-    if name != "position":
+    if not profile.angular:
         delta = (
             profile.settings["ramp"] / 1000
             if name == "velocity"

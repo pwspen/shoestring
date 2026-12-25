@@ -73,7 +73,9 @@ export function historyPoint(
 		const ref = sample.formula_target;
 		if (command?.mode === 1) p.pathVelocity = ref * degreesPerSecond;
 		else if (command?.mode === 2) p.pathAngle = ref / 1000;
-		else if (command?.mode === 0 || command?.mode === 8) p.pathCurrent = ref;
+		else if (command?.mode === 3 && command.formula?.unit === "°")
+			p.pathAngle = ref / 1000;
+		else p.pathCurrent = ref;
 	}
 	if (!["drive", "stopping"].includes(p.state) && !currentTrip(p)) {
 		p.q = p.target = null;

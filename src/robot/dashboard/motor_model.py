@@ -134,7 +134,7 @@ class RodModel:
         self.result = None
         self.ekf = (
             GainFilter(settings, self.policy["refresh_ms"])
-            if settings and settings.get("mode") == 6
+            if settings and settings.get("mode") in (2, 6)
             else None
         )
         self.slow = deque(maxlen=self.window.maxlen)

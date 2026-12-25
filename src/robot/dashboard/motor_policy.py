@@ -39,10 +39,9 @@ def validate(source):
     for path, keys in (
         (
             "",
-            "default_mode defaults probe gravity motion telemetry history supervision display identification observers observer_search learning playground",
+            "default_mode defaults formulas probe gravity telemetry history supervision display identification observers observer_search learning playground",
         ),
         ("gravity", "sweep fit"),
-        ("motion", "snaps"),
         ("identification", "electrical mechanical rod shadow"),
     ):
         table = source[path] if path else source
@@ -104,8 +103,7 @@ def validate_motion(source):
     sweep = section(
         source,
         "gravity.sweep",
-        "turns extra_turns timeout_ms ramp_tolerance_mrpm settle_ms restart_timeout_ms",
-        "overrun_deg min_speed",
+        "turns ramp_tolerance_mrpm settle_ms",
     )
     fit = section(
         source,
@@ -115,11 +113,7 @@ def validate_motion(source):
     )
     require(
         fit["minimum_turns"] <= sweep["turns"]
-        and 0 < sweep["overrun_deg"] < 360
-        and sweep["timeout_ms"] < 2**32 / TICKS_MS
-        and sweep["settle_ms"] < sweep["timeout_ms"]
-        and sweep["restart_timeout_ms"] < 2**31 / TICKS_MS
-        and sweep["ramp_tolerance_mrpm"] < sweep["min_speed"] * 1000,
+        and sweep["settle_ms"] < 2**31 / TICKS_MS,
         "Check gravity turn count, ramp and timing settings",
     )
     require(
@@ -135,7 +129,6 @@ def validate_motion(source):
         and max(fit["max_turn_deviation_deg"], fit["max_observer_error_deg"]) < 180,
         "Invalid gravity fit thresholds",
     )
-    section(source, "motion.snaps", "", "position_tolerance_deg")
 
 
 def validate_display(source):

@@ -6,6 +6,10 @@ import unittest
 from robot import protocol
 from robot.dashboard import motor_schema
 
+# Settings the dashboard dropped. Editing protocol.toml changes the checksum the
+# board reports, so their scales leave with the next firmware change.
+RETIRED = {"target_speed", "move", "sweep_speed", "snap_speed"}
+
 
 class ProtocolTest(unittest.TestCase):
     def test_every_scale_names_a_field_or_setting(self):
@@ -16,7 +20,7 @@ class ProtocolTest(unittest.TestCase):
         settings = {key.replace("-", "_") for key in motor_schema.load()["fields"]}
         for name in table["scale"]:
             with self.subTest(name):
-                self.assertIn(name, wire | settings)
+                self.assertIn(name, wire | settings | RETIRED)
 
     def test_encode_follows_the_file(self):
         values = {name: i for i, name in enumerate(protocol.fields("push"))}

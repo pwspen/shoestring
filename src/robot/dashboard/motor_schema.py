@@ -38,11 +38,10 @@ def scale(key):
 
 
 def wire_range(key):
-    """Integer wire range: the hardware ceiling, else positive. Zero means off
-    or, for a blank field such as b0, unused."""
+    """Integer wire range: the hardware ceiling, else positive. Zero means off."""
     field = FIELDS[key]
     high, path = field_ceiling(key)
-    low = 0 if field.zero or field.blank else 1
+    low = 0 if field.zero else 1
     return (low, BIG if high is None else round(high * scale(key))), path
 
 
@@ -111,24 +110,23 @@ def compile_schema(source):
     source.update(fields=fields, modes=modes, groups=GROUPS, layout=LAYOUT)
     # Unused wire fields still need legal values.
     base = defaults["shared"] | defaults["modes"]["position"]
-    base["b0"] = 0
     source["packet"] = {key: base.get(key, 0) for key in protocol.fields("run")}
     source["rated_current"] = lim["protection"]["max_current_ma"]
     source["firmware"] = lim
-    installed = source["hardware"] = hardware.installed()
-    gain = max(1, round(installed["gain"] * scale("b0")))
-    for mode in modes.values():
-        if "ladrc" in mode["groups"]:
-            mode["fixed"] = {"b0": gain}
+    source["hardware"] = hardware.installed()
     source["defaults"] = defaults
     validate_preferences(defaults, source)
     return source
 
 
 def revision(raw, installed):
-    """Changes whenever an open page or session no longer matches the files."""
+    """Changes whenever an open page or session no longer matches the files.
+    Learning does not change it, so a run may follow the last one at once."""
     files = raw + SESSION_PATH.read_bytes()
-    return hashlib.sha256(files + installed["version"].encode()).hexdigest()
+    fixed = {k: installed[k] for k in ("id", "name", "kind", "values", "measured")}
+    return hashlib.sha256(
+        files + json.dumps(fixed, sort_keys=True).encode()
+    ).hexdigest()
 
 
 def load():
@@ -162,8 +160,6 @@ def check(schema, key, value, values, mode=None):
     if key == "duration" and value == 0:
         return
     (low, high), path = wire_range(key)
-    # A saved or sent value is positive unless zero is a declared setting.
-    low = low if field.zero else max(low, 1)
     if field.limit:
         limit = field.limit
         high = min(high, values[limit] - (limit == "travel"))
@@ -236,7 +232,7 @@ def validate_preferences(data, schema, review=None):
                 or (type(value) in (float, int) and 0 <= value < float("inf")),
                 "Invalid idle_current",
             )
-        elif key != "b0" or value is not None:
+        else:
             validate(key, value, shared)
     require(shared["sustained"] <= shared["peak"], "sustained exceeds peak")
     for name, profile in profiles.items():

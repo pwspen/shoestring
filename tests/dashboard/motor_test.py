@@ -7,7 +7,15 @@ from dataclasses import replace
 from unittest.mock import MagicMock, patch
 
 from robot.dashboard import motor, motor_schema
-from tests.dashboard.rust_motor_test import IDLE, POLL, RUN, board, checked, settings
+from tests.dashboard.rust_motor_test import (
+    IDLE,
+    MODEL,
+    POLL,
+    RUN,
+    board,
+    checked,
+    settings,
+)
 
 CONFIG = dict(RUN, speed=1000, travel=90000, duration=30000)
 REPORT = IDLE.replace(b"50001 0 1 1 1 ", b"30000 0 1 1 1616 ")
@@ -89,6 +97,11 @@ class MotorTest(unittest.TestCase):
             self.m.samples.append(sample)
             event = next(events)
             self.assertEqual([s["tick"] for s in event["samples"]], [tick])
+            if tick == 30400:
+                self.assertEqual(event["command"], self.m.config)
+                self.assertGreater(event["command"]["b0"], 0)
+            else:
+                self.assertNotIn("command", event)
             if tick < 33200:
                 self.assertEqual(self.m.port.write.call_count, 1)
                 self.assertFalse(event["notice"])
@@ -129,7 +142,7 @@ class MotorTest(unittest.TestCase):
 
     def test_only_a_formula_carries_a_target(self):
         for mode in range(3):
-            values = dict(CONFIG, mode=mode, b0=CONFIG["b0"] if mode else 0)
+            values = dict(CONFIG, mode=mode)
             self.assertTrue(settings(values).startswith(f"{mode} 0 "))
             with self.assertRaisesRegex(ValueError, "as a formula"):
                 settings(dict(values, goal=1))
@@ -175,7 +188,7 @@ class MotorTest(unittest.TestCase):
         port = self.m.port
         self.request("start", settings=CONFIG)
         port.write.assert_called_once_with(
-            f"{self.path}RUN RUST1 30000 {settings(CONFIG)}\n".encode()
+            f"{self.path}RUN RUST1 30000 {settings(CONFIG)} {MODEL}\n".encode()
         )
         self.m.samples.append(
             replace(self.s, tick=30800, run=30000, state="offsets", ready=0)

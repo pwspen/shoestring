@@ -70,4 +70,3 @@ motor.toml.
 | [rust_flash.py](../../src/robot/rust_flash.py) | preflight polls at least 1.6 s | `if count >= 80 and sample.ready:` |
 | [rust_flash.py](../../src/robot/rust_flash.py) | preflight reports at most 100 ms apart | `<= 2000,` |
 | [rust_flash.py](../../src/robot/rust_flash.py) | USB installer rotor tolerance | `INSTALL_MOVEMENT_COUNTS = 16` |
-| [dashboard/motor_policy.py](../../src/robot/dashboard/motor_policy.py) | shadow model sample budget | `<= 1_000_000,` |

@@ -442,7 +442,7 @@ function adoption(result, box) {
 	box.append(
 		node(
 			"p",
-			"Disconnect USB first. Terms fitted together belong together. Inertia, gravity, bias and viscous drag are kept beside the dimensions and feed the disturbance split, not the controller gain.",
+			"Disconnect USB first. Saving overrides the automatic fit. Velocity and position use the saved inertia, gravity, drag and bias on the next run.",
 		),
 		area,
 		apply,

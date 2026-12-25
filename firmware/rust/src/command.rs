@@ -4,7 +4,7 @@ use crate::{
     limits::{self, protection, within},
     model::Motor,
     motion::{self, Goal},
-    protocol::{run, set},
+    protocol::{model, run, scale, set},
 };
 use core::f32::consts::TAU;
 
@@ -99,7 +99,7 @@ fn parse_fields(
             } else {
                 let values: [i32; run::LEN] = read(&mut fields)?;
                 let mode = values[run::MODE];
-                let mut cfg = settings(values).ok()?;
+                let mut cfg = settings(values, read(&mut fields)?).ok()?;
                 if let Some(p) = path {
                     let fits = match mode {
                         0 => p.peak <= values[run::PEAK],
@@ -126,7 +126,7 @@ fn parse_fields(
     fields.next().is_none().then_some(result)
 }
 
-fn settings(v: [i32; run::LEN]) -> Result<Settings, Fault> {
+fn settings(v: [i32; run::LEN], learned: [i32; model::LEN]) -> Result<Settings, Fault> {
     let (mode, goal, peak, speed, q, ms) = (
         v[run::MODE],
         v[run::GOAL],
@@ -143,13 +143,14 @@ fn settings(v: [i32; run::LEN]) -> Result<Settings, Fault> {
         v[run::D_WARNING],
         v[run::TRAVEL],
     );
-    let (accel, response, observer, gain, sustained) = (
+    let (accel, response, observer, sustained) = (
         v[run::RAMP],
         v[run::RESPONSE],
         v[run::OBSERVER],
-        v[run::B0],
         v[run::SUSTAINED],
     );
+    let gain = learned[model::B0];
+    let value = |field: usize, units: f32| learned[field] as f32 / units;
     // Hardware protections only. Everything else needs to be positive.
     let duration = u32::try_from(ms)
         .ok()
@@ -158,6 +159,7 @@ fn settings(v: [i32; run::LEN]) -> Result<Settings, Fault> {
         .iter()
         .all(|&x| within(x, POSITIVE))
         || gain < 0
+        || (gain == 0 && learned != [0; model::LEN])
         || ki < 0
         || duration.is_none()
         || !within(peak, [1, protection::MAX_CURRENT_MA])
@@ -190,7 +192,22 @@ fn settings(v: [i32; run::LEN]) -> Result<Settings, Fault> {
         response_ms: response as u32,
         initial_speed: 0.,
         observer_hz: observer as u32,
-        gain: gain as f32 / 100.,
+        gain: value(model::B0, scale::B0),
+        model: if gain == 0 {
+            motion::Model::NONE
+        } else {
+            motion::Model::new(
+                value(model::GRAVITY, scale::GRAVITY),
+                [
+                    value(model::SLIDING, scale::SLIDING),
+                    value(model::LOW_SPEED, scale::LOW_SPEED),
+                    value(model::TRANSITION, scale::TRANSITION),
+                    value(model::VISCOUS, scale::VISCOUS),
+                ],
+                value(model::OFFSET, scale::OFFSET),
+                learned[model::DOWN],
+            )
+        },
     };
     motion::Motion::new(Motor::BENCH, motion)?;
     let foc = current::Config {
@@ -226,6 +243,8 @@ impl Settings {
         initial_speed: 0.,
         observer_hz: 10,
         gain: 195.3125,
+        // Small, but takes the time of a full model.
+        model: motion::Model::new(0.01, [0.01, 0.01, 0.1, 0.001], 0.001, 0),
     };
 
     fn check() -> Result<Self, Fault> {

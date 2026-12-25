@@ -4,7 +4,7 @@ use xdrive_control::{
     current::Dq,
     limits::stream,
     model::Motor,
-    motion::{Config, Feedback, Goal, Motion},
+    motion::{Config, Feedback, Goal, Model, Motion},
     protocol::record as at,
     record::{Carrier, Record, Ring},
 };
@@ -72,6 +72,7 @@ fn the_record_matches_the_dashboard_fixture() {
         response_ms: 300,
         observer_hz: 10,
         gain: 40.,
+        model: Model::new(0.5, [0.1, 0.02, 0.1, 0.03], 0.01, 16384),
     };
     let input = Feedback {
         counts: 12,
@@ -116,6 +117,7 @@ fn the_record_matches_the_dashboard_fixture() {
             "reference" => f64::from(real(at::REFERENCE)),
             "speed" => f64::from(real(at::SPEED)),
             "disturbance" => f64::from(real(at::DISTURBANCE)),
+            "model" => f64::from(real(at::MODEL)),
             _ => panic!("{name} is not in the record"),
         };
         assert!((found - value).abs() < 1e-4, "{name}: {found}");

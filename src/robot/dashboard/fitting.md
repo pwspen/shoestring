@@ -1,7 +1,8 @@
 # Fit workspace
 
-`/motor/fitting` is the one place that turns saved motion into mechanical
-parameters. It fits one equation to measured q current:
+The automatic fit after a run and the manual workspace at `/motor/fitting`
+use the same solver and [shared physics](../../../firmware/python/README.md).
+They fit one equation to measured q current.
 
 ```
 torque = inertia · accel + gravity · sin(angle − down) + link reaction
@@ -13,7 +14,36 @@ current = torque / torque constant
 The terms are fitted together because an error in one lands in the others.
 A 10° zero error looks like 110 mA of friction on the pendulum.
 
-## Using it
+## Automatic fitting
+
+Every mode supplies data. After gates are confirmed off and the last USB
+block reaches the log, the server fits the load in a separate worker.
+It uses the 1 kHz recording, smoothed before sampling at the report rate.
+The pendulum uses swinging links. A rod or bare motor uses the rigid model.
+Torque per amp, transition, extra low-speed drag and link geometry stay fixed.
+
+The solver uses up to three previous usable motions in this encoder session
+plus the start of this run. It holds back the last quarter of this run's
+usable motion (at least one second), with a smoothing gap. A marked down
+anchors the previous model. Otherwise it gets its own zero from training
+only. Neither model sees validation current during fitting.
+
+A fault, gap, inconclusive fit, short arc with gravity, one-way training
+or a changed setup leaves the old terms in place. Unresolved terms stay
+fixed. Acceleration per amp and gravity can each move up to 10% per fit
+and must stay within 25% of the values from dimensions. Sliding drag and
+bias can change by up to 50 mA each, viscous drag by 50 mA per rad/s.
+The bounded candidate must meet the fit quality thresholds and lower
+held-out RMS current error by at least 2%. These checks measure current
+prediction. They cannot establish closed-loop stability.
+
+**Motor control** and **Recent runs** show the decision and changes.
+Accepted values are saved in the installed hardware. The next RUN takes
+the latest completed fit. Starting before fitting finishes uses the
+previous model for that whole run. The fitted down count lives only in
+the encoder session. No fit sends a motion command.
+
+## Manual fitting
 
 1. In **Recent runs** add runs and press **Fit these runs**, or press
    **Select all of this load** in the workspace. Any Torque, Velocity,
@@ -64,13 +94,14 @@ gearbox play, so it does not establish a safe starting current.
 
 ## Saving
 
-Disconnect USB first. Drag, transition and torque per amp become the motor's
-values. Inertia, gravity, bias, viscous and extra drag are kept beside
+Disconnect USB first. Manual saving overrides the automatic fit without
+its acceptance checks. Transition and torque per amp become the motor's
+values. Inertia, gravity, bias and drag terms are kept beside
 the dimensions, see [hardware](hardware.md#fitted-terms). A rigid fit of the
 pendulum cannot save inertia, since it lumps in the free link. Recorded runs
 never change.
 
 **Show down on motor page** shares the zero of the newest encoder session.
-Verify it and mark zero by hand. No fit starts motion or changes a gain.
+Verify it and mark zero by hand. Saving inertia changes the next run’s gain.
 
 Warning thresholds are in `[identification.fit]` of `motor-control/motor.toml`.

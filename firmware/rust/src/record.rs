@@ -49,6 +49,7 @@ impl Carrier {
             (at::REFERENCE, control.tracked()),
             (at::SPEED, control.speed()),
             (at::DISTURBANCE, control.disturbance()),
+            (at::MODEL, control.feed()),
         ] {
             self.words[at] = value.to_bits();
         }

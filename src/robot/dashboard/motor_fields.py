@@ -41,8 +41,6 @@ FIELDS = {
     "current_i": Field("Current I", zero=True),
     "observer": Field("Observer", "Hz"),
     "response": Field("Response", "ms"),
-    # Supplied by the installed hardware, never entered.
-    "b0": Field("Accel. per amp", "rad/s²/A", 0.01, blank="Hardware"),
     # Motion.
     "speed": Field("Speed limit", "rpm", 0.01),
     "ramp": Field("Ramp", "rpm/s", 0.001),
@@ -57,6 +55,15 @@ FIELDS = {
     "idle_current": Field(
         "Measured idle draw", "mA", 0.001, zero=True, blank="Optional"
     ),
+    # The learned [model] that the server adds to a run. Never entered.
+    "b0": Field("Accel. per amp", "rad/s²/A", 0.01),
+    "down": Field("Shaft count hanging down"),
+    "gravity": Field("Gravity at horizontal", "A"),
+    "sliding": Field("Sliding drag", "A"),
+    "low_speed": Field("Extra low-speed drag", "A"),
+    "transition": Field("Drag transition", "rad/s"),
+    "viscous": Field("Viscous drag", "A·s/rad"),
+    "offset": Field("Constant bias", "A"),
 }
 
 # Settings that modes share through config.json "shared".
@@ -153,18 +160,18 @@ MOTOR = {
     }
 }
 
-# Optional results of the fit workspace. The load terms replace what the
-# dimensions predict. The motor terms are zero until fitted, except a bias
-# entered by hand.
+# What runs have taught, see learning.py. The load terms replace what the
+# dimensions predict and go with that load. The motor terms are shared.
 FITTED = {
     "load": {
-        "inertia": ("Fitted inertia", "kg·m²"),
-        "gravity_nm": ("Fitted gravity torque", "N·m"),
+        "inertia": ("Inertia", "kg·m²"),
+        "gravity_nm": ("Gravity at horizontal", "N·m"),
     },
     "motor": {
+        "drag_nm": ("Sliding drag", "N·m"),
         "viscous": ("Viscous drag", "N·m·s/rad"),
+        "bias_nm": ("Constant bias", "N·m"),
         "low_speed_nm": ("Extra low-speed drag", "N·m"),
-        "bias_nm": ("Fitted bias", "N·m"),
     },
 }
 

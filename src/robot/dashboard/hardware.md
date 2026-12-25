@@ -21,12 +21,12 @@ opened before the change cannot connect or start a run. They are saved in
 
 ## Fitted terms
 
-The [fit workspace](fitting.md) can store inertia, gravity torque, bias,
-viscous drag and extra low-speed drag beside the entered values. Inertia and
+[Automatic and manual fits](fitting.md) store inertia, gravity torque, bias
+and drag terms beside the entered values. Inertia and
 gravity replace what the dimensions predict and belong to the load. Changing
-a dimension clears them. The others belong to the motor. They feed the
-[disturbance split](disturbance.md) and later fits, never the controller's
-gain. Empty a field in the editor to drop one.
+a dimension clears them. The others belong to the motor. Velocity and Position take the resulting gain, drag, bias and
+gravity into the next run. The [disturbance split](disturbance.md) and
+later fits use the same values. Empty a fitted field to restore its default.
 
 ## Acceleration per amp
 

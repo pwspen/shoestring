@@ -20,15 +20,19 @@ class Mechanism:
     """Angles are absolute from hanging down once marked, in radians."""
 
     def __init__(self, setup):
-        terms = hardware.dynamics(setup)
-        floor = 2 * SETTLE * math.sqrt(terms["upper_gravity"] * terms["upper_inertia"])
-        self.damping = max(terms["hinge_damping_nm_s"], floor)
-        self.load = hardware.load(terms | {"hinge_damping_nm_s": self.damping})
+        self.use(setup)
         self.shaft = self.link = 0.0
         self.speed = self.momentum = 0.0
         self.marked = False
         self.last = None
         self.split = None  # parts of the disturbance estimate during a run
+
+    def use(self, setup):
+        """Take the terms of this hardware, or what a run has changed in them."""
+        terms = hardware.dynamics(setup)
+        floor = 2 * SETTLE * math.sqrt(terms["upper_gravity"] * terms["upper_inertia"])
+        self.damping = max(terms["hinge_damping_nm_s"], floor)
+        self.load = hardware.load(terms | {"hinge_damping_nm_s": self.damping})
 
     def mark(self, angle):
         """Everything rests in one line at this angle from hanging down."""
@@ -44,12 +48,7 @@ class Mechanism:
         # A latched fault can repeat an old clock. Hold the last pose.
         if last is not None and "fault" not in (sample.state, last.state):
             dt = (sample.tick - last.tick) % 2**32 / TICKS_S
-            driving = self.split and sample.state == "drive"
-            self.advance(
-                self.travel(last, sample, dt),
-                dt,
-                (last.q + sample.q) / 2000 if driving else None,
-            )
+            self.advance(self.travel(last, sample, dt), dt, sample.state == "drive")
         return {
             "shaft_mdeg": round(self.shaft * MDEG),
             "link_mdeg": round(self.link * MDEG) if self.load.linked else None,
@@ -67,7 +66,7 @@ class Mechanism:
         moved += round((expected - moved) / ROTOR_COUNTS) * ROTOR_COUNTS
         return moved / OUTPUT_COUNTS * math.tau
 
-    def advance(self, moved, dt, amps=None):
+    def advance(self, moved, dt, driving=False):
         start = self.shaft
         self.shaft += moved
         if dt == 0 or not (self.load.linked or self.split):
@@ -82,8 +81,8 @@ class Mechanism:
                 self.link, self.momentum = self.load.follow(
                     shaft, speed, self.link, self.momentum, step
                 )
-            if amps is not None:
+            if self.split and driving:
                 shaft += speed * step
                 rate = self.load.rate(shaft, speed, self.link, self.momentum)
-                self.split.step(shaft, speed, accel, self.link, rate, amps, step)
+                self.split.step(shaft, speed, accel, self.link, rate, step)
         self.speed = speed

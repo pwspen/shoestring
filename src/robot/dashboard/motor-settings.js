@@ -103,7 +103,7 @@ export class Profiles {
 				: Math.round(display * this.schema.fields[key].scale);
 	}
 	command() {
-		const { wire, fixed } = this.spec;
+		const { wire } = this.spec;
 		const result = {
 			...this.schema.packet,
 			mode: wire,
@@ -112,7 +112,7 @@ export class Profiles {
 		for (const key of this.keys) {
 			if (key in result) result[key] = this.group(key)[key];
 		}
-		return Object.assign(result, fixed);
+		return result;
 	}
 }
 

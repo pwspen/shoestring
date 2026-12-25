@@ -20,8 +20,9 @@ const SAMPLE: Sample = Sample {
     bus: 1564,
     rotor: 1,
 };
-const RUN: &str =
-    "RUN RUST1 50001 1 250 200 60000 480 0 550 1150 480 160 180 10000 5968 500 10 14900 100";
+const BYPASS: &str = "0 0 0 0 0 0 0 0";
+const TRACK: &str = "14900 0 0 0 0 1000000 0 0";
+const RUN: &str = "RUN RUST1 50001 1 250 200 60000 480 0 550 1150 480 160 180 10000 5968 500 10 100 14900 0 0 0 0 1000000 0 0";
 
 fn tick(b: &mut Bench, sample: Sample, cmd: Option<Command>, request: f32) -> Result<(), Fault> {
     b.step(b.report.tick.wrapping_add(1), sample, cmd, request)
@@ -165,7 +166,12 @@ fn moving_check_run_release_and_immediate_restart() {
         sample.rotor = sample.rotor.wrapping_sub(2) & 16383;
         tick(&mut b, sample, None, 0.).unwrap();
         assert!(b.report.ready && b.report.checked);
-        let cmd = parse(RUN.replace("50001", &b.report.tick.to_string()).as_bytes());
+        // The load hangs down 1000 counts into the travel since power-up.
+        let run = RUN.replace("50001", &b.report.tick.to_string());
+        let cmd = parse(
+            run.replace(TRACK, "14900 1000 500000 120000 5000 20000 30000 -10000")
+                .as_bytes(),
+        );
         tick(&mut b, sample, Some(cmd), 0.).unwrap();
         coast(&mut b, 2).unwrap();
         assert_eq!(b.report.phase, Phase::Drive);
@@ -182,7 +188,15 @@ fn moving_check_run_release_and_immediate_restart() {
                 .unwrap();
             if k == 20 {
                 let (w, cfg) = u.window.unwrap();
-                let mut motion = Motion::new(Motor::BENCH, cfg.unwrap()).unwrap();
+                let cfg = cfg.unwrap();
+                assert_eq!(cfg.model.turned, b.report.drive_origin - 1000);
+                assert_eq!(cfg.model.load.gravity, 0.5);
+                assert_eq!(cfg.model.drag.sliding, 0.12);
+                assert_eq!(cfg.model.drag.low_speed, 0.005);
+                assert_eq!(cfg.model.drag.transition, 0.02);
+                assert_eq!(cfg.model.drag.viscous, 0.03);
+                assert_eq!(cfg.model.bias, -0.01);
+                let mut motion = Motion::new(Motor::BENCH, cfg).unwrap();
                 assert!((motion.speed() - speed).abs() < 0.001);
                 assert!((motion.ramp() - speed).abs() < 0.001);
                 motion.step(w).unwrap();
@@ -407,11 +421,16 @@ fn strict_protocol_and_report() {
         RUN.replace("550 1150", "0 0"),
         RUN.replace("550 1150", "10 -1"),
         RUN.replace("14900", "0"),
-        RUN.replace("10 14900", "0 14900"),
+        RUN.replace("500 10 100", "500 0 100"),
         RUN.replace("200 60000", "7001 60000"),
         RUN.replace("200 60000", "200 0"),
-        RUN.replace("14900 100", "14900 201"),
+        RUN.replace("10 100 14900", "10 201 14900"),
+        // A model with friction that never reverses, too much weight or push.
+        RUN.replace("1000000", "0"),
+        RUN.replace("14900 0 0", "14900 0 7000001"),
+        RUN.replace("14900 0 0 0", "14900 0 0 -1"),
         RUN.replace("1 250", "0 250"),
+        RUN.replace("1 250", "0 100").replace("14900", "0"),
         RUN.replace("1 250", "2 10000"),
         RUN.replace("RUST1", "UNKNOWN"),
         RUN.replace("10000", "-2147483648"),
@@ -426,13 +445,13 @@ fn strict_protocol_and_report() {
         RUN.replace("550 1150", "100000 10000"),
         RUN.replace("550 1150", "9 0"),
         RUN.replace("550 1150", "100001 10001"),
-        RUN.replace("10 14900", "11 14900"),
+        RUN.replace("500 10 100", "500 11 100"),
         RUN.replace("200 60000", "49 60000")
-            .replace("14900 100", "14900 40"),
+            .replace("10 100 14900", "10 40 14900"),
         RUN.replace("200 60000", "7000 90000")
             .replace("10000 5968", "720000 90000"),
         RUN.replace("1 250", "2 -1000"),
-        RUN.replace("1 250", "0 -100").replace("14900", "0"),
+        RUN.replace("1 250", "0 -100").replace(TRACK, BYPASS),
     ] {
         assert!(matches!(parse(s.as_bytes()), Command::Run(..)), "{s}");
     }
@@ -536,7 +555,7 @@ fn position_and_speed_guards_also_apply_during_release() {
     );
     let torque = RUN
         .replace("1 250", "0 -50")
-        .replace("14900", "0")
+        .replace(TRACK, BYPASS)
         .replace("60000", "100");
     let mut b = drive(&torque);
     for i in 1..20 {
@@ -584,7 +603,7 @@ fn timed_run_still_needs_hold_and_releases() {
 }
 
 const STREAM: &str =
-    "RUN RUST1 50001 3 0 200 3000 480 0 550 1150 480 160 180 10000 5968 500 10 0 100";
+    "RUN RUST1 50001 3 0 200 3000 480 0 550 1150 480 160 180 10000 5968 500 10 100 0 0 0 0 0 0 0 0";
 #[test]
 fn live_setpoints_cross_windows_without_restarting_the_controller() {
     let mut b = drive(STREAM);
@@ -757,7 +776,7 @@ fn pending_snapshot_cannot_be_overwritten_or_read_mid_copy() {
 fn position_start_pairs_carriers_with_live_keep_and_release() {
     // Same mode, gains, current, speed and voltage limits as both LATE logs.
     let mut b = drive(
-        "RUN RUST1 50001 2 500 3000 50000 5000 0 500 1000 1000 160 180 10000 5968 500 10 14900 3000",
+        "RUN RUST1 50001 2 500 3000 50000 5000 0 500 1000 1000 160 180 10000 5968 500 10 3000 14900 0 0 0 0 1000000 0 0",
     );
     let mut frames = 0;
     let mut motion = None;
@@ -867,10 +886,10 @@ fn finite_profiles_are_bound_to_the_gate_check_and_mechanical_clock() {
     );
     assert!(upload.command(b"0 3 1 1806272030 STOP").is_none());
     for mode in [0, 1, 2] {
-        let gain = if mode == 0 { 0 } else { 14900 };
+        let model = if mode == 0 { BYPASS } else { TRACK };
         let header = format!("{mode} 3 1 1806272030");
         let run = format!(
-            "{header} RUN RUST1 50001 {mode} 0 200 60000 480 3 550 1150 480 160 180 10000 5968 500 10 {gain} 100"
+            "{header} RUN RUST1 50001 {mode} 0 200 60000 480 3 550 1150 480 160 180 10000 5968 500 10 100 {model}"
         );
         assert!(
             upload
@@ -948,15 +967,15 @@ fn a_plan_without_a_time_limit_repeats_until_stop() {
     use xdrive_control::trajectory::Upload;
     let mut upload = Upload::default();
     upload.append(b"0 64009cff0000");
-    let run = |mode: u32, gain: u32| {
+    let run = |mode: u32, model: &str| {
         upload.command(
             format!(
-                "{mode} 3 1 1806272030 RUN RUST1 50001 {mode} 0 200 60000 480 0 550 1150 480 160 180 10000 5968 500 10 {gain} 100"
+                "{mode} 3 1 1806272030 RUN RUST1 50001 {mode} 0 200 60000 480 0 550 1150 480 160 180 10000 5968 500 10 100 {model}"
             )
             .as_bytes(),
         )
     };
-    for (mode, gain) in [(0, 0), (1, 14900), (2, 14900)] {
+    for (mode, model) in [(0, BYPASS), (1, TRACK), (2, TRACK)] {
         let mut b = Bench::default();
         wait(&mut b);
         let check = format!("{mode} 3 1 1806272030 TEST RUST1 20000");
@@ -966,7 +985,7 @@ fn a_plan_without_a_time_limit_repeats_until_stop() {
             tick(&mut b, SAMPLE, None, 0.).unwrap();
         }
         wait(&mut b);
-        let start = run(mode, gain);
+        let start = run(mode, model);
         assert!(start.is_some());
         tick(&mut b, SAMPLE, start, 0.).unwrap();
         calibrate(&mut b);

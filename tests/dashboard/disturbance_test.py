@@ -102,7 +102,7 @@ class DisturbanceTest(unittest.TestCase):
 
     def test_pendulum_parts_add_up_to_the_firmware_estimate(self):
         setup = hardware.snapshot(motor_schema.load()["hardware"])
-        gain = hardware.gain(setup["kind"], setup["values"])
+        gain = hardware.gain(setup)
         self.check(setup, gain, {"gravity", "link", "friction"})
 
     def test_fitted_terms_are_used(self):
@@ -116,23 +116,16 @@ class DisturbanceTest(unittest.TestCase):
             "bias_nm": 0.04,
         }
         gain = setup["values"]["nm_a"] / (1.1 * a - b * b / d)
-        self.check(setup, gain, {"gravity", "link", "friction", "motor"})
-
-    def test_a_wrong_gain_and_bias_show_as_motor_mismatch(self):
-        setup = hardware.snapshot(motor_schema.load()["hardware"])
-        gain = hardware.gain(setup["kind"], setup["values"])
-        setup["values"] = setup["values"] | {"bias_nm": 0.05}
-        parts = self.check(setup, 1.3 * gain, {"gravity", "link", "friction", "motor"})
-        self.assertGreater(max(abs(p["motor"]) for p in parts), 1000)
+        self.check(setup, gain, {"gravity", "link", "friction", "bias"})
 
     def test_a_bare_motor_has_only_friction(self):
         setup = hardware.snapshot(bare()["hardware"])
-        gain = hardware.gain(setup["kind"], setup["values"])
+        gain = hardware.gain(setup)
         self.check(setup, gain, {"friction"})
 
     def test_only_modes_with_the_observer_are_split(self):
         setup = hardware.snapshot(bare()["hardware"])
         config = {"mode": 1, "b0": 100, "observer": 10}
         self.assertIsNotNone(disturbance.split(setup, config))
-        for change in ({"mode": 0}, {"mode": 3}, {"mode": 7}, {"b0": 0}):
+        for change in ({"mode": 0}, {"mode": 3}, {"mode": 7}):
             self.assertIsNone(disturbance.split(setup, config | change))

@@ -32,9 +32,9 @@ def parameters(setup):
         "inertia": ("Inertia · kg·m²", a, 0, 3 * a, "fit"),
         "drag_nm": (
             "Motor drag · N·m",
-            rig["drag_nm"],
+            p["drag_nm"],
             0,
-            max(0.5, rig["drag_nm"] * 3),
+            max(0.5, 3 * p["drag_nm"]),
             "fit",
         ),
         "viscous": (

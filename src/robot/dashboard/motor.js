@@ -75,6 +75,14 @@ function mechanismPanel(idle) {
 				? "Zero is where USB connected"
 				: "Assumes it hung still when USB connected";
 	showMechanism(schema.hardware, last ?? resting, { note, stale: !last });
+	const gravity =
+		last?.state === "drive" ? runCommand?.gravity : last?.pose_marked;
+	el("compensation").textContent =
+		kind === "motor"
+			? "Drag compensation"
+			: gravity
+				? "Gravity and drag compensation"
+				: "Drag only · Mark hanging or wait for a validated fit";
 	const button = el("mark-pose");
 	const label = kind === "motor" ? "Mark zero" : "Mark hanging";
 	if (button.textContent !== label) button.textContent = label;
@@ -708,6 +716,7 @@ el("connect").onclick = async () => {
 					holdWarning = "";
 					token = data.token;
 					encoderFrame = data.frame;
+					hardware.refresh(data.hardware);
 					runCommand = null;
 					historyRows = [];
 					el("connect").blur();
@@ -716,6 +725,9 @@ el("connect").onclick = async () => {
 					update();
 					plot.reset();
 				} else {
+					if (data.command)
+						runCommand = { ...data.command, nm_a: schema.hardware.values.nm_a };
+					if (data.lesson) hardware.refresh(data.lesson.hardware, data.lesson);
 					samples.push(...data.samples);
 					if (data.logWarning) el("log-warning").textContent = data.logWarning;
 					notice ||= data.notice;
@@ -800,11 +812,6 @@ function run(source) {
 	}
 	heldBy = source;
 	const settings = formula.apply(profiles.command());
-	runCommand = {
-		...settings,
-		nm_a: schema.hardware.values.nm_a,
-		formula: { unit: formula.request.unit },
-	};
 	begin("start", {
 		settings,
 		spring:

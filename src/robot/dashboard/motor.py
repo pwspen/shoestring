@@ -21,6 +21,7 @@ from robot.dashboard import (
 from robot.dashboard.mechanism import Mechanism
 from robot.dashboard.motor_fields import MODES
 from robot.dashboard.motor_policy import TICKS_MS, TICKS_S
+from robot.firmware_limits import OUTPUT_COUNTS
 from robot.rust_report import Sample
 from robot.xdrive import require
 
@@ -44,13 +45,8 @@ def validate_fields(values, bounds):
 def settings(values, schema):
     """RUN fields within the limits.toml ceilings and the mode's own ranges."""
     validate_fields(values, motor_schema.bounds())
-    name = list(MODES)[values["mode"]]
-    if "ladrc" in MODES[name].groups:
-        require(values["b0"] > 0, "Enter acceleration per amp for LADRC")
-    else:
-        require(values["b0"] == 0, "This mode bypasses LADRC")
     require(values["goal"] == 0, "Enter the target as a formula")
-    motor_schema.check_run(schema, values, name)
+    motor_schema.check_run(schema, values, list(MODES)[values["mode"]])
     return protocol.encode("run", values)
 
 
@@ -123,6 +119,7 @@ class Motor:
         self.echo = None
         self.notice = ""
         self.config = None
+        self.lesson = None  # the last one taken from the log
         self.live = None
         self.recorded = None  # log key that the drive's records belong to
         self.driving = None  # tick of the first drive report in this run
@@ -133,8 +130,10 @@ class Motor:
         self.schema = motor_schema.load()
         # Never persist the browser lease token. Reconnecting starts a new frame.
         self.frame = secrets.token_hex()
-        self.profile = self.profile_check = None
+        self.lesson = self.log.lesson if self.log else None
+        self.profile = self.profile_check = self.config = None
         self.mechanism = Mechanism(self.schema["hardware"])
+        self.down = None  # persistent teaching count within this encoder frame
         self.supervision = self.schema["supervision"]
         self.telemetry = self.schema["telemetry"]
         self.samples = deque(maxlen=self.telemetry["buffer_samples"])
@@ -166,7 +165,8 @@ class Motor:
 
     def stream(self, token):
         """Deliver only new reports. Never renew a run on the browser's behalf."""
-        previous = None
+        previous = command = None
+        lesson = self.lesson
         while True:
             with self.lock:
                 self.lock.wait_for(
@@ -189,8 +189,12 @@ class Motor:
                         batch.append(asdict(sample))
                     previous = self.samples[-1]
                     event = {"samples": batch[::-1], "notice": self.notice}
+                    if self.config is not command:
+                        event["command"] = command = self.config
                     if self.log:
                         event["logWarning"] = self.log.warning
+                        if self.log.lesson is not lesson:
+                            event["lesson"] = lesson = self.log.lesson
                     self.notice = ""
             yield event
             if "error" in event:
@@ -214,6 +218,45 @@ class Motor:
             self._write(self._delayed_stop())
         elif sample.state == "drive" and self.driving is None:
             self.driving = sample.tick
+
+    def _adopt(self, schema):
+        """Use what the runs so far have taught, never in the middle of one."""
+        require(
+            schema["revision"] == self.schema["revision"],
+            "Motor settings changed. Reload the page.",
+        )
+        self.schema = schema
+        self.mechanism.use(schema["hardware"])
+
+    def _learned(self, sample):
+        """Correct the pose with where gravity pulled during the last run."""
+        lesson = self.log.lesson
+        if not lesson or lesson is self.lesson or self.run is not None:
+            return
+        self.lesson = lesson
+        if (
+            sample.origin is not None
+            and lesson.get("frame") == f"{self.frame}.{sample.epoch}"
+        ):
+            self.down = lesson["down"]
+            turned = math.remainder(sample.origin - self.down, OUTPUT_COUNTS)
+            self.mechanism.mark(turned * math.tau / OUTPUT_COUNTS)
+
+    def _reference(self, sample):
+        """Anchor a manual mark once, as soon as Check provides a teaching count."""
+        if self.down is None and self.mechanism.marked and sample.origin is not None:
+            self.down = (
+                sample.origin - round(self.mechanism.shaft / math.tau * OUTPUT_COUNTS)
+            ) % OUTPUT_COUNTS
+
+    def _model(self, sample):
+        """What the board gets to know about the load, all zero in the modes
+        that take their current from the operator."""
+        if self.config["mode"] not in disturbance.TRACKING:
+            return dict.fromkeys(protocol.fields("model"), 0)
+        return hardware.model(
+            self.schema["hardware"], self.down if sample.origin is not None else None
+        )
 
     def _overlay(self, sample):
         """Impedance targets come from here, so the firmware cannot report them."""
@@ -242,7 +285,7 @@ class Motor:
             return data
 
         block = read(read(1)[0] * recording.layout().itemsize)
-        if block and key:
+        if key:
             self.log.record(key, block)
 
     def _reader(self, port):
@@ -297,7 +340,20 @@ class Motor:
                         )
                     self._supervise(sample)
                     sample = self._overlay(sample)
-                    sample = replace(sample, **self.mechanism.update(sample))
+                    if (
+                        sample.state == "idle"
+                        and self.samples
+                        and self.samples[-1].checked
+                        and not sample.checked
+                    ):
+                        self.mechanism.marked = False
+                        self.down = None
+                    pose = self.mechanism.update(sample)
+                    if sample.state == "idle":
+                        if self.log:
+                            self._learned(sample)
+                        self._reference(sample)
+                    sample = replace(sample, **pose)
                     if self.log:
                         if (
                             sample.restart
@@ -306,6 +362,8 @@ class Motor:
                         ):
                             self.log.restart(sample, self.schema["history"]["max_runs"])
                         self.log.report(sample, self.live)
+                        if self.log.current is None and key == self.recorded:
+                            self.recorded = None
                     self.samples.append(sample)
                     self.received = now
                     self.lock.notify_all()
@@ -337,7 +395,11 @@ class Motor:
                 threading.Thread(
                     target=self._reader, args=(self.port,), daemon=True
                 ).start()
-                return {"token": self.token, "frame": self.frame}
+                return {
+                    "token": self.token,
+                    "frame": self.frame,
+                    "hardware": hardware.snapshot(self.schema["hardware"]),
+                }
             require(
                 self.token and data.get("token") == self.token, "Invalid motor session"
             )
@@ -370,6 +432,8 @@ class Motor:
                                 logged = logged | {
                                     "encoder_frame": f"{self.frame}.{sample.epoch}"
                                 }
+                                if self.down is not None:
+                                    logged["marked_down"] = self.down
                             self.recorded = self.log.start(sample, logged, self.schema)
             except (OSError, ValueError) as exc:
                 self._close(str(exc) or "Motor session stopped")
@@ -464,6 +528,8 @@ class Motor:
             self.samples and self.samples[-1].state == "idle", "Mark it with gates off."
         )
         self.mechanism.mark(math.radians(degrees))
+        self.down = None
+        self._reference(self.samples[-1])
         return {}
 
     def _command(self, action, data):
@@ -476,10 +542,9 @@ class Motor:
             self.lock.notify_all()
             return "STOP"
         if action == "start" and self.run is None:
-            require(
-                motor_schema.load()["revision"] == self.schema["revision"],
-                "Motor settings changed. Reload the page.",
-            )
+            self._adopt(motor_schema.load())
+            if self.log and self.samples:
+                self._learned(self.samples[-1])
         age = time.monotonic() - self.received
         if action == "keep" and age >= self.supervision["silence_ms"] / 1000:
             return self._delayed_stop()
@@ -549,13 +614,8 @@ class Motor:
         )
         self.config = data.get("settings")
         config = settings(self.config, self.schema)
-        mode = self.config["mode"]
-        gain = self.schema["modes"][list(MODES)[mode]].get("fixed", {})
-        require(
-            all(self.config[key] == value for key, value in gain.items()),
-            "Hardware changed. Reload the page.",
-        )
-        if mode == IMPEDANCE:
+        learned = self._model(s)
+        if self.config["mode"] == IMPEDANCE:
             self.config = self.config | spring(
                 self.schema, data.get("spring"), self.config
             )
@@ -564,8 +624,9 @@ class Motor:
             "Run Check for this command first.",
         )
         self.profile.check(self.config)
-        self.config = self.config | {"formula": self.profile.metadata}
+        self.config = self.config | learned | {"formula": self.profile.metadata}
         self.live = self.driving = None
         self.mechanism.split = disturbance.split(self.schema["hardware"], self.config)
         self.run = self.echo = s.tick
-        return prefix + f"RUN RUST1 {s.tick} {config}"
+        model = protocol.encode("model", learned)
+        return prefix + f"RUN RUST1 {s.tick} {config} {model}"

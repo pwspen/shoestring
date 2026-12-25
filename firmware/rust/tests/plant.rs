@@ -4,7 +4,7 @@ use xdrive_control::{
     current::{self, Dq, Foc, Rotation, Sample},
     limits,
     model::Motor,
-    motion::{Config, Feedback, Goal, Motion, Window},
+    motion::{Config, Feedback, Goal, Model, Motion, Window},
     protection::{Exposure, Guard},
 };
 
@@ -22,6 +22,7 @@ fn settings(goal: Goal) -> Config {
         initial_speed: 0.,
         observer_hz: 12,
         gain: 148.,
+        model: Model::NONE,
     }
 }
 fn tube() -> Motor {
@@ -243,6 +244,7 @@ fn bench_ramp_after_a_long_stall() {
             initial_speed: 0.,
             observer_hz: 10,
             gain: 145.,
+            model: Model::NONE,
             goal: Goal::Velocity(sign * 5. * RPM),
         };
         let result = run(c, tube(), HZ * 6, 0.);
@@ -333,6 +335,7 @@ fn bench_velocity(rpm: f32) -> Config {
         initial_speed: 0.,
         observer_hz: 10,
         gain: 145.,
+        model: Model::NONE,
     }
 }
 

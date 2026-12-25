@@ -354,6 +354,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div id="hardware">
 <div class="row"><select id="hardware-select" aria-label="Installed hardware"></select><button id="edit-hardware" aria-expanded="false" aria-controls="hardware-editor">Edit</button></div>
 <small id="hardware-summary"></small>
+<small id="fit-result" role="status"></small>
 <div id="hardware-editor" hidden>
 <div class="entry"><label for="hardware-name">Name</label><input id="hardware-name" maxlength="60" required autocomplete="off"></div>
 <div class="entry"><label for="hardware-kind">Kind</label><select id="hardware-kind"></select></div>
@@ -400,6 +401,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 </div>
 <fieldset id="ladrc" class="group-settings" data-group="ladrc">
 <h3>Mechanical LADRC</h3>
+<small id="compensation"></small>
 <div id="fields-ladrc"></div>
 </fieldset>
 <fieldset class="group-settings" data-group="ramp">

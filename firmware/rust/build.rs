@@ -127,15 +127,26 @@ fn numbers(file: &str, raw: &[u8]) -> String {
 }
 
 /// One module per section: the position of each named field, counted through
-/// all of the section's lists, and their total. [scale] is the dashboard's
-/// and is not compiled.
+/// all of the section's lists, and their total. Compile the wire scales too.
 fn positions(raw: &[u8]) -> String {
     let mut out = String::new();
     for (section, entries) in parse("protocol.toml", raw) {
+        writeln!(out, "pub mod {section} {{").unwrap();
         if section == "scale" {
+            for (key, value) in entries {
+                let Value::Number(_, scale) = value else {
+                    panic!("protocol.toml [scale] {key}: expected a number");
+                };
+                writeln!(
+                    out,
+                    "    pub const {}: f32 = {scale}_f32;",
+                    key.to_uppercase()
+                )
+                .unwrap();
+            }
+            out.push_str("}\n");
             continue;
         }
-        writeln!(out, "pub mod {section} {{").unwrap();
         let mut len = 0;
         for (key, value) in entries {
             let Value::Names(names) = value else {

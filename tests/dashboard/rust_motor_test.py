@@ -6,7 +6,8 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import Mock
 
-from robot.dashboard import motor, motor_formula, motor_schema, recording
+from robot import protocol
+from robot.dashboard import hardware, motor, motor_formula, motor_schema, recording
 from robot.dashboard.motor import Motor
 from robot.rust_report import Sample
 
@@ -14,7 +15,7 @@ IDLE = (
     Path(__file__).resolve().parents[2] / "firmware/rust/tests/rust1.txt"
 ).read_bytes()
 SCHEMA = motor_schema.load()
-GAIN = SCHEMA["modes"]["velocity"]["fixed"]["b0"]
+MODEL = protocol.encode("model", hardware.model(SCHEMA["hardware"], None))
 RUN = {
     "mode": 1,
     "goal": 0,
@@ -31,7 +32,6 @@ RUN = {
     "ramp": 5968,
     "response": 500,
     "observer": 10,
-    "b0": GAIN,
     "sustained": 100,
 }
 DRIVE = b"RUST1 53001 3 0 1 16383 6 125 -90 5 -100 1564 6300 50001 0 11 -42 160 180 -3500 438 20 4 250 0 0\n"
@@ -110,8 +110,8 @@ class RustMotorTest(unittest.TestCase):
         self.request("start", settings=timed, identity=m.profile.identity)
         m.port.write.assert_called_with(
             path
-            + b"RUN RUST1 50001 1 0 200 60000 480 2000 550 1150 480 160 180 10000 5968 500 10 %d 100\n"
-            % GAIN
+            + b"RUN RUST1 50001 1 0 200 60000 480 2000 550 1150 480 160 180 10000 5968 500 10 100 %s\n"
+            % MODEL.encode()
         )
         m.samples.append(Sample.parse(DRIVE))
         self.request("keep", run=50001)
@@ -123,9 +123,9 @@ class RustMotorTest(unittest.TestCase):
 
     def test_a_gain_from_other_hardware_is_refused(self):
         m = self.motor
-        config = dict(RUN, duration=2000, b0=GAIN + 1)
+        config = dict(RUN, duration=2000, b0=1)
         m.samples.append(checked(m, config, Sample.parse(IDLE)))
-        with self.assertRaisesRegex(ValueError, "Hardware changed"):
+        with self.assertRaisesRegex(ValueError, "Missing motor settings"):
             self.request("start", settings=config, identity=m.profile.identity)
 
     def test_marking_the_pose_needs_gates_off_and_moves_nothing(self):
@@ -208,7 +208,7 @@ class RustMotorTest(unittest.TestCase):
 
     def spring(self, **options):
         m = self.motor
-        config = dict(RUN, mode=3, b0=0, duration=2000)
+        config = dict(RUN, mode=3, duration=2000)
         idle = checked(m, config, Sample.parse(IDLE), mode="impedance", **options)
         m.samples.append(idle)
         self.request(
@@ -248,7 +248,7 @@ class RustMotorTest(unittest.TestCase):
 
     def test_bad_spring_closes_the_session(self):
         m = self.motor
-        config = dict(RUN, mode=3, b0=0, duration=2000)
+        config = dict(RUN, mode=3, duration=2000)
         idle = checked(
             m, config, Sample.parse(IDLE), mode="impedance", unit="°", expression="5"
         )

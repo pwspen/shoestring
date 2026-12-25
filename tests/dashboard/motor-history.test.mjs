@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { fitSummary } from "../../src/robot/dashboard/motor-hardware.js";
 import {
 	historyRows,
 	runCsv,
@@ -75,4 +76,30 @@ test("CSV preserves raw aperture levels and timing", () => {
 		/aperture_phase,aperture_count,aperture_direction,aperture_actual_PA9,aperture_expected_PA9/,
 	);
 	assert.match(csv, /"drive","3176","down","1","0"/);
+});
+
+test("automatic fit reports the held-out error and only adopted terms", () => {
+	const fields = {
+		drag_nm: ["Sliding drag", "N·m"],
+		inertia: ["Inertia", "kg·m²"],
+	};
+	const result = {
+		before: 25,
+		after: 16,
+		previous_gain: 38,
+		hardware: { gain: 36.8 },
+		from: { drag_nm: 0.12, inertia: 0.04 },
+		terms: { drag_nm: 0.105, inertia: 0.042 },
+		down: 0,
+	};
+	const summary = fitSummary(result, fields);
+	assert.match(summary, /25.00 → 16.00 mA RMS/);
+	assert.match(summary, /Sliding drag 0.12 → 0.105 N·m/);
+	assert.match(summary, /b0 38 → 36.8/);
+	assert.match(summary, /Down located/);
+	assert.equal(
+		fitSummary({ reason: "Recording has gaps." }, fields),
+		"Model kept · Recording has gaps.",
+	);
+	assert.equal(fitSummary(undefined, fields), "");
 });

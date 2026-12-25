@@ -51,7 +51,7 @@ fn reference_current() {
 #[test]
 fn reference_motion() {
     use std::f32::consts::TAU;
-    use xdrive_control::motion::{Config, Feedback, Goal, Motion};
+    use xdrive_control::motion::{Config, Feedback, Goal, Model, Motion};
     let mut rows = include_str!("motion.txt").lines();
     for mode in [1, 2] {
         let goal = if mode == 1 {
@@ -74,6 +74,7 @@ fn reference_motion() {
                 initial_speed: 0.,
                 observer_hz: 10,
                 gain: 148.,
+                model: Model::NONE,
             },
         )
         .unwrap();

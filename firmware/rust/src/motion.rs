@@ -1,10 +1,16 @@
 //! 1 kHz mechanical LADRC. All goals and estimates use output radians and seconds.
 use crate::limits::{self, MAX_A, encoder, milli, motion as m, mrpm_rad_s};
-use crate::{Fault, MOTION_DT as DT, RAD_PER_COUNT, model::Motor, protection::Release};
+use crate::{
+    Fault, MOTION_DT as DT, RAD_PER_COUNT,
+    model::Motor,
+    physics::{Drag, Load},
+    protection::Release,
+};
 use core::f32::consts::TAU;
 
 /// Output counts, observer gains and the snap geometry assume this gearbox.
 pub(crate) const GEAR: f32 = 8.; // unit: GIM8108-8 reduction
+pub(crate) const OUTPUT_COUNTS: i32 = crate::COUNTS * GEAR as i32;
 const RAIL_SHARE: f32 = 4.; // unit: limited if measured q reaches a quarter of the request
 
 fn positive(x: f32) -> bool {
@@ -29,6 +35,54 @@ pub struct Target {
     pub damping: f32,
     pub feed: f32,
 }
+/// The learned load and friction, with every torque as the output current
+/// that makes it. The free link stays with the observer.
+#[derive(Clone, Copy)]
+pub struct Model {
+    pub load: Load<f32>,
+    pub drag: Drag<f32>,
+    pub bias: f32,
+    /// Shaft counts from hanging down at the first window.
+    pub turned: i32,
+}
+impl Model {
+    pub const NONE: Self = Self::new(0., [0., 0., 1., 0.], 0., 0);
+
+    pub const fn new(gravity: f32, drag: [f32; 4], bias: f32, turned: i32) -> Self {
+        let [sliding, low_speed, transition, viscous] = drag;
+        Self {
+            load: Load {
+                inertia: 0.,
+                gravity,
+                coupling: 0.,
+                link_inertia: 0.,
+                link_gravity: 0.,
+                hinge: 0.,
+            },
+            drag: Drag {
+                sliding,
+                low_speed,
+                transition,
+                viscous,
+            },
+            bias,
+            turned,
+        }
+    }
+    fn valid(&self) -> bool {
+        let d = &self.drag;
+        positive(d.transition)
+            && [self.load.gravity, d.sliding, d.low_speed, d.viscous]
+                .iter()
+                .all(|x| (0.0..=MAX_A).contains(x))
+            && self.bias.abs() <= MAX_A
+    }
+    /// Current that keeps this speed at this angle from hanging down.
+    fn current(&self, angle: f32, speed: f32) -> f32 {
+        self.load.weight(angle) + self.drag.torque(speed) + self.bias
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Config {
     pub goal: Goal,
@@ -43,6 +97,7 @@ pub struct Config {
     pub observer_hz: u32,
     /// Explicit output rad/s² per amp. Zero for direct current and impedance.
     pub gain: f32,
+    pub model: Model,
 }
 #[derive(Default, Clone, Copy)]
 pub struct Feedback {
@@ -59,7 +114,15 @@ pub struct Motion {
     correction: [f32; 3],
     offset: f32,
     speed: f32,
-    disturbance: f32,
+    /// Acceleration that neither the current nor the model explains.
+    residual: f32,
+    /// Counts from hanging down, within a turn.
+    turned: i32,
+    /// Current from the model in the last request.
+    feed: f32,
+    /// The model's acceleration, as late as the observer would have found it.
+    modeled: [f32; 3],
+    pole: f32,
     position: i32,
     velocity: f32,
     request: f32,
@@ -97,6 +160,7 @@ impl Motion {
             || !positive(cfg.acceleration)
             || cfg.response_ms == 0
             || cfg.observer_hz == 0
+            || !cfg.model.valid()
             || (matches!(cfg.goal, Goal::Velocity(_) | Goal::Position { .. }) && !positive(b))
         {
             return Err(Fault::Config);
@@ -116,7 +180,11 @@ impl Motion {
             correction,
             offset: 0.,
             speed: cfg.initial_speed,
-            disturbance: 0.,
+            residual: 0.,
+            turned: cfg.model.turned,
+            feed: 0.,
+            modeled: [0.; 3],
+            pole: p,
             position: 0,
             velocity: cfg.initial_speed,
             request: 0.,
@@ -168,16 +236,32 @@ impl Motion {
     pub fn speed(&self) -> f32 {
         self.speed
     }
+    /// Everything that turns the shaft besides the measured current, with or
+    /// without a model.
     pub fn disturbance(&self) -> f32 {
-        self.disturbance
+        self.residual + self.modeled[2]
     }
+    /// Acceleration that the observer still has to estimate, in rad/s².
+    pub fn residual(&self) -> f32 {
+        self.residual
+    }
+    /// Current from the model in the last request.
+    pub fn feed(&self) -> f32 {
+        self.feed
+    }
+    /// Look for what the model left out. An exact model leaves nothing.
     fn observe(&mut self, step: f32, mean: f32) {
-        let a = self.disturbance + self.cfg.gain * mean;
+        let mut value = -self.cfg.gain * self.feed;
+        for lag in &mut self.modeled {
+            *lag = value + self.pole * (*lag - value);
+            value = *lag;
+        }
+        let a = self.residual + self.cfg.gain * (mean - self.feed);
         let innovation = step - self.offset - DT * (self.speed + 0.5 * DT * a);
         let [kp, kv, ka] = self.correction;
         self.offset = (kp - 1.) * innovation;
         self.speed += DT * a + kv * innovation;
-        self.disturbance += ka * innovation;
+        self.residual += ka * innovation;
     }
     fn velocity_effort(&mut self, target: f32) -> f32 {
         // Advance on the 1 kHz clock, even at rest or on the voltage rail.
@@ -219,7 +303,9 @@ impl Motion {
         let c = self.cfg;
         let Feedback { counts, mean_q, .. } = input;
         let r = self.request;
-        let effort = match c.goal {
+        // The friction of the speed asked for, not of the measured one, whose
+        // noise would flip its sign near rest.
+        let (effort, speed) = match c.goal {
             Goal::Impedance { travel } => {
                 self.position = self.position.checked_add(counts).ok_or(Fault::Travel)?;
                 let angle = self.position as f32 * self.radians;
@@ -236,7 +322,7 @@ impl Motion {
             Goal::Current(a) => return Ok((a, Self::SLEW)),
             Goal::Velocity(v) => {
                 self.observe(step, mean_q);
-                self.velocity_effort(v)
+                (self.velocity_effort(v), self.ramp)
             }
             Goal::Position { target, travel } => {
                 self.position = self.position.checked_add(counts).ok_or(Fault::Travel)?;
@@ -247,11 +333,15 @@ impl Motion {
                 self.observe(step, mean_q);
                 let error = target - position - self.offset;
                 let approach = (0.5 * self.wc * error).clamp(-c.max_speed, c.max_speed);
-                2. * self.wc * (approach - self.speed)
+                (2. * self.wc * (approach - self.speed), approach)
             }
         };
         let comp = c.gain * cap;
-        let demand = (effort - self.disturbance.clamp(-comp, comp)) / c.gain;
+        self.feed = c.model.current(self.turned as f32 * self.radians, speed);
+        // Limit total compensation. Even a model larger than the current
+        // limit must be fully cancellable by the residual observer.
+        let load = (self.residual - c.gain * self.feed).clamp(-comp, comp);
+        let demand = (effort - load) / c.gain;
         // The absolute speed limit is independent of the trajectory.
         let excess = if step.abs() > c.max_speed * DT + self.radians {
             step
@@ -307,6 +397,7 @@ impl Motion {
             return Err(Fault::Speed);
         }
         let c = self.cfg;
+        self.turned = (self.turned + counts) % OUTPUT_COUNTS;
         let step = counts as f32 * self.radians;
         let speed = step / DT;
         self.velocity += (speed - self.velocity) * Self::SPEED_WEIGHT;

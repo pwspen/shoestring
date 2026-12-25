@@ -1,16 +1,19 @@
 """Bounded history of dashboard RUN commands, separate from the USB loop."""
 
 import json
+import logging
 import queue
 import sqlite3
 import threading
 import time
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from dataclasses import asdict
 from pathlib import Path
 from uuid import uuid4
 
-from robot.dashboard import hardware, recording
+from robot.dashboard import hardware, learning, motor_schema, recording
 
 RUST_LOG_VERSION = 8
 DATABASE = Path("motor-control/runs.sqlite3")
@@ -24,6 +27,10 @@ class RunLog:
         self.pending = queue.Queue(maxsize=512)
         self.current = None
         self.warning = ""
+        self.lesson = None
+        # Filtered motions belong to the single fit worker.
+        self.recent = deque(maxlen=3)
+        self.fitter = ThreadPoolExecutor(max_workers=1, thread_name_prefix="motor-fit")
         self.worker = threading.Thread(target=self._writer, daemon=True)
         self.worker.start()
 
@@ -125,7 +132,7 @@ class RunLog:
             pass
 
     def _writer(self):
-        db = None
+        db = ended = None
         try:
             while (item := self.pending.get()) is not None:
                 try:
@@ -160,12 +167,21 @@ class RunLog:
                             )
                         continue
                     if len(item) == 2:
-                        with db:
-                            db.execute("INSERT INTO records VALUES (?,?)", item)
+                        key, block = item
+                        if block:
+                            with db:
+                                db.execute("INSERT INTO records VALUES (?,?)", item)
+                        # LOG follows READ and drains the ring, even if the
+                        # final READ already saw gates off. Wait for both.
+                        if key == ended:
+                            self.fitter.submit(self._learn, key)
+                            ended = None
                         continue
                     run, elapsed, sample, target = item
                     with db:
                         self._store(db, run, elapsed, sample, target)
+                    if sample and sample.state in ("idle", "fault"):
+                        ended = run["id"]
                 except (OSError, sqlite3.Error):
                     self.warning = "Cannot save run data. Check server storage."
                     if db:
@@ -176,6 +192,34 @@ class RunLog:
         finally:
             if db:
                 db.close()
+            self.fitter.shutdown()
+
+    def _learn(self, key):
+        """No USB or writer lock. A failed fit cannot interrupt logging."""
+        try:
+            runs = self.read(key, with_records=True)["runs"]
+            if not runs:
+                return
+            run = runs[0]
+            result = learning.learn(
+                run, motor_schema.load(), run.pop("stream", None), self.recent
+            )
+        except ValueError as exc:
+            result = {"reason": str(exc)}
+        except Exception:
+            logging.getLogger(__name__).exception(
+                "Automatic motor fit failed for %s", key
+            )
+            result = {"reason": "Automatic fit failed. Check the server log."}
+        self.lesson = result | {"id": key}
+        try:
+            with closing(sqlite3.connect(self.path)) as db, db:
+                db.execute(
+                    "UPDATE runs SET summary=json_set(summary, '$.lesson', json(?)) WHERE id=?",
+                    (json.dumps(self.lesson, allow_nan=False), key),
+                )
+        except (sqlite3.Error, ValueError):
+            self.warning = "Cannot save fit result in history."
 
     @staticmethod
     def _store(db, run, elapsed, sample, target):
@@ -233,7 +277,7 @@ class RunLog:
         )
         return recording.decode([block for (block,) in blocks], fields)
 
-    def read(self, key=None):
+    def read(self, key=None, *, with_records=False):
         """Snapshot from a separate HTTP thread. No motor lock or session."""
         rows = []
         if self.path.exists():
@@ -265,5 +309,7 @@ class RunLog:
                         if records is not None and len(records):
                             run["records"] = len(records)
                             run["lost"] = recording.lost(records)
+                            if with_records:
+                                run["stream"] = records
                     rows.append(run)
         return {"runs": rows, "warning": self.warning}

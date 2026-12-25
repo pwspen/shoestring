@@ -5,7 +5,7 @@ import {
 	motorChart,
 	restartDetail,
 } from "./motor-chart.js";
-import { describe } from "./motor-hardware.js";
+import { describe, fitSummary } from "./motor-hardware.js";
 
 const el = (id) => document.getElementById(id);
 
@@ -74,6 +74,7 @@ export function historyRows(run) {
 
 const settingLabels = {
 	mode: "Mode",
+	marked_down: "Down reference · counts",
 	formula_expression: "Formula",
 	formula_unit: "Formula units",
 	formula_nm_a: "Output N·m/A",
@@ -143,6 +144,10 @@ function review() {
 	function show(run) {
 		const { hardware } = run;
 		setupOf = hardware;
+		el("fit-result").textContent = fitSummary(
+			run.lesson,
+			schema.hardware.fitted_fields,
+		);
 		el("setup").textContent = `${hardware.name} · ${describe(hardware)}`;
 		showMechanism(setupOf, null, {});
 		fitting(run);

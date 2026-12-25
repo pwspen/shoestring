@@ -5,8 +5,7 @@
 # ones in firmware/rust/limits.toml.
 default_mode = "velocity"
 
-# Starting values until the dashboard saves config.json. Leave b0 out for an
-# explicit estimate.
+# Starting values until the dashboard saves config.json.
 [defaults]
 peak = 200            # mA
 sustained = 100       # mA
@@ -42,7 +41,7 @@ min_speed_rad_s = 0.12
 max_d_ma = 100
 min_headroom_mv = 30
 
-# When the fit workspace warns. It never withholds a result.
+# Warnings for manual fits. Automatic fits require these checks to pass.
 [identification.fit]
 min_signal_ma = 10       # gravity amplitude needed to locate down
 min_r2 = 0.7             # prediction of motion the fit has not seen

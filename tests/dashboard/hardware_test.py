@@ -21,8 +21,7 @@ class HardwareTest(unittest.TestCase):
         motor = edit(action="install", id="motor")
         self.assertAlmostEqual(motor["gain"], 1 / (8e-5 * 64))
         schema = motor_schema.load()
-        for name in ("velocity", "position"):
-            self.assertEqual(schema["modes"][name]["fixed"], {"b0": 19531})
+        self.assertEqual(hardware.model(schema["hardware"], None)["b0"], 19531)
         back = edit(action="install", id="pendulum")
         self.assertEqual(back["version"], self.first["version"])
 
@@ -65,7 +64,7 @@ class HardwareTest(unittest.TestCase):
         self.assertEqual(motor["measured"], ["nm_a"])
         self.assertNotIn("tip_g", motor["values"])
 
-    def test_fitted_terms_replace_dimensions_but_not_the_controller_gain(self):
+    def test_fitted_terms_replace_dimensions_and_update_the_controller_gain(self):
         first = self.first
         save = {"action": "save", "id": first["id"], "kind": first["kind"]}
         save |= {"name": first["name"], "values": first["values"], "measured": []}
@@ -74,7 +73,7 @@ class HardwareTest(unittest.TestCase):
         done = edit(**save, fitted=fitted)
         self.assertEqual(done["fitted"], fitted)
         self.assertNotEqual(done["version"], first["version"])
-        self.assertEqual(done["gain"], first["gain"])
+        self.assertNotEqual(done["gain"], first["gain"])
         terms = hardware.dynamics(hardware.snapshot(done))
         self.assertEqual({k: terms[k] for k in fitted}, fitted)
         # Motor terms follow the motor. The load's stay with it.

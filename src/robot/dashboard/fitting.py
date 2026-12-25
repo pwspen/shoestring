@@ -27,7 +27,7 @@ POINTS = 2500  # unit: plotted samples
 ZERO = "down_deg"
 # Terms the hardware can store, among its values or beside them. Link terms
 # stay with the dimensions.
-VALUES = ("drag_nm", "transition_rad_s", "nm_a")
+VALUES = ("transition_rad_s", "nm_a")
 FITTED = tuple(key for fields in motor_fields.FITTED.values() for key in fields)
 
 
@@ -271,12 +271,20 @@ def folds(motions, tests):
             for k in range(count)
         ]
     (m,) = motions
+    train, test = holdout(m)
+    return [([(m, train)], [(m, test)])]
+
+
+def holdout(m, minimum_seconds=0):
+    """Reserve the last quarter, with a gap for smoothing on both sides."""
     index = np.flatnonzero(m.use)
-    cut = index[int(0.75 * len(index))]
+    count = max(math.ceil(len(index) / 4), math.ceil(minimum_seconds / m.dt))
+    require(count < len(index), "Recording too short to hold any back.")
+    cut = index[-count]
     place = np.arange(len(m.x))
     train, test = m.use & (place < cut - m.gap), m.use & (place >= cut)
     require(train.any() and test.any(), "Recording too short to hold any back.")
-    return [([(m, train)], [(m, test)])]
+    return train, test
 
 
 def held_out(model, motions, tests, fixed, free, whole, baseline, deadline):
@@ -330,14 +338,20 @@ def explained(checks):
     return 1 - error / total if total else 0.0
 
 
-def review(model, motions, fit, free, policy, checks):
-    """What to doubt about a fit. Nothing here withholds the result."""
+def motion_warnings(motions, masks, fit, free, policy, model):
+    """Can this motion distinguish the terms of the chosen model?"""
     p, notes = fit.values, []
     angles = np.sort(
-        np.concatenate([np.rad2deg(m.x[m.use]) - at(p, m)[ZERO] for m in motions]) % 360
+        np.concatenate(
+            [
+                np.rad2deg(m.x[u]) - at(p, m)[ZERO]
+                for m, u in zip(motions, masks, strict=True)
+            ]
+        )
+        % 360
     )
     span = 360 - float(np.max(np.diff(angles, append=angles[0] + 360)))
-    speed = np.concatenate([m.v[m.use] for m in motions])
+    speed = np.concatenate([m.v[u] for m, u in zip(motions, masks, strict=True)])
     if model != "rigid" and p["inertia"] * p["upper_inertia"] <= p["coupling"] ** 2:
         notes.append("Inertia matrix is not positive definite.")
     if ZERO in free:
@@ -355,6 +369,13 @@ def review(model, motions, fit, free, policy, checks):
             notes.append("Gravity direction has high uncertainty.")
     if not (np.any(speed > 0) and np.any(speed < 0)):
         notes.append("One direction only. Drag and bias may be indistinguishable.")
+    return span, notes
+
+
+def review(model, motions, fit, free, policy, checks):
+    span, notes = motion_warnings(
+        motions, [m.use for m in motions], fit, free, policy, model
+    )
     if explained(checks) < policy["min_r2"]:
         notes.append("Poor prediction of unseen motion. Review the load model.")
     if all(c["rms"] >= c["before"] for c in checks):

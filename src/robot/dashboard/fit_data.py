@@ -105,7 +105,10 @@ def smooth(run, rows, records, origin, limits):
     for time in times[(flags & LIMITED != 0) | low]:
         drop(time, time)
     use[:pad] = use[len(use) - pad :] = False
-    return x, v, accel, current, dt, use, pad, notes
+    # Validation must not share raw samples with training, including the
+    # Gaussian's full four-sigma support and the two numerical derivatives.
+    gap = 2 * math.ceil((4 * sigma + 2) / stride)
+    return x, v, accel, current, dt, use, gap, notes
 
 
 def motion(run, schema, records=None):
@@ -115,7 +118,7 @@ def motion(run, schema, records=None):
     frame, origin = reference(run, rows)
     start = math.remainder(origin, OUTPUT_COUNTS) * math.tau / OUTPUT_COUNTS
     limits = schema["identification"]["mechanical"]
-    x, v, accel, current, dt, use, pad, notes = smooth(
+    x, v, accel, current, dt, use, gap, notes = smooth(
         run, rows, records, origin, limits
     )
     use &= abs(v) >= MOVING
@@ -130,7 +133,7 @@ def motion(run, schema, records=None):
         accel,
         current,
         use,
-        2 * pad,
+        gap,
         notes,
     )
 

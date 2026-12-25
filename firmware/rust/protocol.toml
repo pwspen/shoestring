@@ -5,11 +5,23 @@
 # [scale] entry, or times 1 when it has none. Field names are the setting
 # names used in the TOML files, the dashboard and its errors.
 
-[run]           # RUN RUST1 <tick> then these, for every mode
+[run]           # RUN RUST1 <tick> then these and [model], for every mode
 fields = [
     "mode", "goal", "peak", "speed", "q_voltage", "duration", "current_p",
     "current_i", "d_voltage", "q_warning", "d_warning", "travel", "ramp",
-    "response", "observer", "b0", "sustained",
+    "response", "observer", "sustained",
+]
+
+# What the PC has learned about the motor and its load, sent with every RUN.
+# Currents at the gearbox output, so none depends on a torque constant. All
+# are zero in the modes that take their current from the operator.
+[model]
+fields = [
+    "b0",               # acceleration per amp
+    "down",             # shaft counts since power-up where the load hangs
+    "gravity",          # current that holds the load at horizontal
+    "sliding", "low_speed", "transition", "viscous", # friction, see Drag in physics.rs
+    "offset",           # constant bias
 ]
 
 [set]           # SET <tick> <run> then these, impedance targets
@@ -23,6 +35,12 @@ current_p = 1000
 travel = 1000             # °, millidegrees
 ramp = 1000               # rpm/s
 b0 = 100                  # rad/s² per A
+gravity = 1000000         # A, µA
+sliding = 1000000
+low_speed = 1000000
+offset = 1000000
+transition = 1000000      # rad/s, µrad/s
+viscous = 1000000         # A·s/rad, µA·s/rad
 angle = 1000
 velocity = 1000
 stiffness = 1000          # A/rad, mA/rad
@@ -47,5 +65,7 @@ floats = [
     "q_voltage", "d_voltage", "headroom", "bus",
     "request",          # q current asked for until the next record
     "reference",        # what the mode tracks: A, rad/s or rad
-    "speed", "disturbance", # observer, rad/s and rad/s²
+    "speed",            # observer, rad/s
+    "disturbance",      # rad/s² that the measured q does not explain
+    "model",            # q current from [model] in the request, A
 ]

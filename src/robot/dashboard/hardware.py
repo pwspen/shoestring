@@ -6,15 +6,18 @@ import math
 import os
 import re
 import tempfile
+import threading
 from pathlib import Path
 from uuid import uuid4
 
 from robot_physics import Drag, Load
 
+from robot import firmware_limits, protocol
 from robot.dashboard.motor_fields import FITTED, HARDWARE, MOTOR
 from robot.xdrive import require
 
 CONFIG = Path("motor-control/hardware.json")
+WRITING = threading.Lock()  # from reading the file to replacing it
 PENDULUM = "pendulum"
 NAME = 60  # unit: characters in a name
 # Terms of the free link, in the order that Load takes them.
@@ -155,14 +158,42 @@ def same_load(one, other):
     return one["kind"] == other["kind"] and dimensions(one) == dimensions(other)
 
 
-def gain(kind, values):
-    """Output acceleration per amp at rest. A free upper link hangs in line.
+def gain(setup):
+    """Output acceleration per amp at rest. A free upper link hangs in line."""
+    terms = dynamics(setup)
+    return terms["nm_a"] / load(terms).resting_inertia
 
-    Always from the dimensions. This sets the controller's gain, which no fit
-    may change.
+
+def model(setup, down):
+    """The [model] fields of a RUN: what this load needs from the controller.
+
+    `down` is the shaft count where it hangs, or None while that is unknown.
+    Gravity then stays with the observer.
     """
-    a, b, d, g, h = mechanics(kind, values)
-    return values["nm_a"] / Load(a, g, b, d, h).resting_inertia
+    p = dynamics(setup)
+    values = {
+        "b0": gain(setup),
+        "down": down or 0,
+        "gravity": 0 if down is None else p["gravity_nm"] / p["nm_a"],
+        "sliding": p["drag_nm"] / p["nm_a"],
+        "low_speed": p["low_speed_nm"] / p["nm_a"],
+        "transition": p["transition_rad_s"],
+        "viscous": p["viscous"] / p["nm_a"],
+        "offset": p["bias_nm"] / p["nm_a"],
+    }
+    maximum = firmware_limits.load()["protection"]["max_current_ma"] / 1000
+    packet = {key: round(x * protocol.scale(key)) for key, x in values.items()}
+    require(
+        all(
+            abs(values[k]) <= maximum
+            for k in ("gravity", "sliding", "low_speed", "viscous", "offset")
+        )
+        and all(-(2**31) <= v < 2**31 for v in packet.values())
+        and packet["b0"] > 0
+        and packet["transition"] > 0,
+        "Hardware model outside firmware range. Check the fitted terms.",
+    )
+    return packet
 
 
 def check_numbers(values):
@@ -217,7 +248,7 @@ def check(kind, values, measured):
                 values["rod_offset_mm"] <= values["rod_length_mm"] / 2,
                 "Mount the rod at or before its middle.",
             )
-        speedup = gain(kind, values)
+        speedup = gain({"kind": kind, "values": values})
     except ArithmeticError as exc:
         raise ValueError("Check physical parameter magnitudes.") from exc
     require(math.isfinite(speedup) and speedup > 0, "Check inertia and torque.")
@@ -292,7 +323,7 @@ def compose(store, key):
     text = json.dumps(result, sort_keys=True)
     result |= {
         "version": hashlib.sha256(text.encode()).hexdigest(),
-        "gain": gain(kind, values),
+        "gain": gain(result),
         "fields": HARDWARE[kind].fields | MOTOR,
         "fitted_fields": FITTED["load"] | FITTED["motor"],
     }
@@ -335,13 +366,41 @@ def snapshot(hardware):
     }
 
 
+def learn(setup, terms):
+    """Keep what a run taught about this load. The next run starts from it."""
+    with WRITING:
+        store = stored()
+        key = store["installed"]
+        require(
+            compose(store, key)["version"] == setup["version"],
+            "Hardware changed since the run.",
+        )
+        entry = store["configurations"][key]
+        for part, holder in (("load", entry), ("motor", store["motor"])):
+            learned = {k: terms[k] for k in FITTED[part] if k in terms}
+            holder["fitted"] = holder.get("fitted", {}) | learned
+        result = compose(store, key)
+        model(result, 0)
+        write(store)
+        return snapshot(result)
+
+
 def edit(data, current):
     """Install, save or delete. The caller holds the motor lock, USB closed."""
     require(
         isinstance(data, dict) and current["version"] == data.get("version"),
         "Hardware changed elsewhere. Reload before editing.",
     )
-    store = stored()
+    with WRITING:
+        store = stored()
+        require(
+            compose(store, store["installed"])["version"] == current["version"],
+            "Hardware changed elsewhere. Reload before editing.",
+        )
+        change(data, store)
+
+
+def change(data, store):
     entries = store["configurations"]
     action, key = data.get("action"), data.get("id")
     require(

@@ -192,6 +192,14 @@ bad phase, ADC overlap, invalid feedback and independent protection trips
 disable the bridge and latch the first fault. Release ramps down at 400 A/s
 and requires a quiet current tail within 30 ms.
 
+Velocity and position use one load model for the whole run. At each 1 ms
+step the firmware evaluates [shared physics](src/physics.rs) for gravity
+at the measured angle and drag at the requested speed, then adds the bias.
+The observer uses measured q minus the preceding model current. The combined
+model and observer compensation is bounded by the active current limit.
+The reported disturbance includes the model passed through the same three
+poles. Torque and impedance bypass compensation.
+
 Ordinary runs use measured q current through saturation and at rest.
 Sustained current sets the excess I²t baseline and thermal derating only.
 A stalled motor may reach peak current. Select limits for the fixture and
@@ -215,7 +223,7 @@ of a moving arm. The price is overshoot: a 9.63 rpm target released
 from a simulated 3 A stall peaks at 30 to 35 rpm.
 For projected excess speed Δv beyond the slack, reduce
 outward demand by Δv / (0.007 × acceleration per amp) from the previous
-request, bounded at zero. This guard depends on the entered motor gain.
+request, bounded at zero. This guard depends on the run’s acceleration per amp.
 
 The separate speed ceiling uses raw travel with a one-count allowance and
 filtered speed. Both speed guards set constraint bit 4. Fast changes up to
@@ -263,14 +271,16 @@ stay asserted. Timestamps are wrapping unsigned 20 kHz device ticks.
   appears on the next read and can share the previous sample's tick.
 - `LOG` returns the drive's [1 kHz records](#1-khz-records) since the last one.
 - `TEST RUST1 tick` requests the gate-off check. The real shaft may be moving.
-- `RUN RUST1 tick mode goal ma mrpm mv ms cp ci md qe de travel accel response observer b0 sustain`
+- `RUN RUST1 tick mode goal ma mrpm mv ms cp ci md qe de travel accel response observer sustain [model]`
   uses the dashboard integer settings in that order. Modes 0, 1 and 2
   command q mA, output milli-rpm and relative millidegrees. Voltage is mV,
   current is mA, acceleration is milli-rpm/s and response is ms. Current P
   is 0.01–100, encoded as 10–100,000. Current I is 0–10,000, unscaled.
-  Gain is output rad/s²/A times 100 and must be positive
-  for LADRC and zero for torque and impedance. Observer must be 10. Zero duration still
-  requires a live lease.
+  Append the eight integers in [protocol.toml](protocol.toml)'s model
+  section. Torque and impedance require eight zeros. LADRC takes positive
+  acceleration per amp, the down count, gravity, sliding drag, extra drag,
+  transition speed, viscous drag and signed bias. An unknown down count
+  requires zero gravity. Zero duration still requires a live lease.
 - Checked idle reports append the signed teaching count after the fault
   field. Use differences only within that idle interval. One output turn
   is 131072 counts. An implausible idle delta clears Check.
@@ -302,8 +312,8 @@ origin is the current teaching count at idle and the count after offset
 calibration at drive start. Real encoder movement is accumulated through
 drive and stopping independently of run-relative position. Synthetic
 rehearsal motion contributes nothing. An implausible idle delta changes
-the epoch. The host also scopes epochs to a single USB connection. Only
-the fitting workspace uses this cross-run reference. Teaching still
+the epoch. The host also scopes epochs to a single USB connection. Fits and gravity
+compensation share this cross-run reference. Teaching still
 requires a fresh mark within one checked idle interval.
 
 ### 1 kHz records
@@ -318,7 +328,12 @@ The PC sends `LOG` with every `READ`, so a normal reply holds 20 records. A
 USB stall longer than the ring loses the newest ones, which show as a jump
 in `tick` and never disturb control. Records stop with the last completed
 window of drive and wait to be read, also after a fault. The PC drops any
-left from an earlier connection. Both sides test against `tests/record.txt`.
+left from an earlier connection. The model column is the predicted q current
+before limiting. Both sides test against `tests/record.txt`. Native tests
+in `tests/model.rs` exercise tracking and holding against a two-link load
+with encoder quantization, wrong parameters and an incorrect zero. Verify
+the extra computation on the actual board with gate-off Check and PROFILE
+before testing powered motion.
 
 ### Impedance
 

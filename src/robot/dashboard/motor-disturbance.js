@@ -10,7 +10,7 @@ export const PARTS = [
 	["gravity", "Gravity", "#376ac6", "Grav"],
 	["link", "Upper link", "#bb5717", "Link"],
 	["friction", "Friction", "#a43580", "Fric"],
-	["motor", "Motor mismatch", "#7c6a12", "Motor"],
+	["bias", "Constant bias", "#7c6a12", "Bias"],
 	["unexplained", "Unexplained", "#64788d", "Unexp"],
 ];
 

@@ -6,8 +6,29 @@ const NEW = "";
 const FALLBACK = {
 	inertia: "From dimensions",
 	gravity_nm: "From dimensions",
+	drag_nm: "Motor drag",
 	bias_nm: "Torque bias",
 };
+
+export function fitSummary(result, fields) {
+	if (!result) return "";
+	const parts = [result.reason ? "Model kept" : "Model updated"];
+	if (result.before != null)
+		parts.push(
+			`Unseen error ${result.before.toFixed(2)} → ${result.after.toFixed(2)} mA RMS`,
+		);
+	if (result.reason) parts.push(result.reason);
+	if (result.terms?.inertia != null)
+		parts.push(
+			`b0 ${fmt(result.previous_gain)} → ${fmt(result.hardware.gain)} rad/s²/A`,
+		);
+	for (const [key, value] of Object.entries(result.terms ?? {})) {
+		const [label, unit] = fields[key];
+		parts.push(`${label} ${fmt(result.from[key])} → ${fmt(value)} ${unit}`);
+	}
+	if (result.down != null) parts.push("Down located for this encoder session");
+	return parts.join(" · ");
+}
 
 export function describe({ kind, values: v, gain }) {
 	const parts = {
@@ -81,7 +102,7 @@ export function hardwarePanel(schema, changed) {
 			}
 		}
 		const heading = document.createElement("h4");
-		heading.textContent = "From the fit workspace";
+		heading.textContent = "Fitted terms · blank to reset";
 		inputs.append(heading);
 		for (const [field, [label, unit]] of Object.entries(
 			hardware.fitted_fields,
@@ -91,7 +112,7 @@ export function hardwarePanel(schema, changed) {
 			const caption = document.createElement("label");
 			caption.textContent = `${label} · ${unit}`;
 			const input = Object.assign(document.createElement("input"), {
-				id: `hardware-${field}`,
+				id: `fitted-${field}`,
 				type: "number",
 				step: "any",
 				min: field === "bias_nm" ? "" : 0,
@@ -197,6 +218,13 @@ export function hardwarePanel(schema, changed) {
 			send({ action: "delete", id: hardware.id });
 	};
 	return {
+		refresh(snapshot, result) {
+			el("fit-result").textContent = fitSummary(result, hardware.fitted_fields);
+			if (!snapshot) return;
+			Object.assign(hardware, { fitted: {} }, snapshot);
+			el("hardware-summary").textContent = describe(hardware);
+			if (!editor.hidden) open(false);
+		},
 		get dirty() {
 			return dirty || saving;
 		},

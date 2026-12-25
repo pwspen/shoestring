@@ -1,7 +1,8 @@
 # Disturbance split
 
-In Velocity and Position the firmware estimates one disturbance: every
-acceleration that its motor current does not explain. Motor control and
+In Velocity and Position the firmware reports the total disturbance.
+It adds the model contribution back to the residual observer estimate
+with the observer's lag. This keeps the total comparable across runs. Motor control and
 Recent runs draw that estimate with the parts the recorded
 [hardware](hardware.md) predicts for the same motion.
 
@@ -11,7 +12,7 @@ Recent runs draw that estimate with the parts the recorded
 | Gravity | Weight on the shaft, from its angle |
 | Upper link | Swing, weight and hinge damping of the free link, felt through the hinge |
 | Friction | **Motor drag** and any fitted viscous or low-speed drag |
-| Motor mismatch | Torque bias, and the gap between the installed N·m/A and inertia and the gain the run used. Hidden when there is none |
+| Constant bias | Torque bias, hidden when zero |
 | Unexplained | Estimate minus all of the above |
 
 Click a name to hide its line. RMS covers the time in view. In mA, each line

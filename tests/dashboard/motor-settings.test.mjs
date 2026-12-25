@@ -76,28 +76,28 @@ test("invalid edits and failed saves cannot give a success toast", async (t) => 
 });
 
 const modeSchema = {
-	packet: { b0: 0, speed: 0, ramp: 1000 },
+	packet: { current_p: 0, speed: 0, ramp: 1000 },
 	fields: {
-		b0: { scale: 100 },
+		current_p: { scale: 100 },
 		speed: { scale: 1000 },
 		ramp: { scale: 1000 },
 	},
 	defaults: {
 		mode: "velocity",
-		shared: { b0: null, ramp: 1000 },
+		shared: { current_p: null, ramp: 1000 },
 		modes: { velocity: { speed: 60000 }, position: { speed: 1000 } },
 		formulas: { velocity: { text: "8" }, position: { text: "5*t" } },
 	},
 	modes: {
-		velocity: { wire: 1, active: ["b0", "speed", "ramp"] },
-		position: { wire: 2, active: ["b0", "speed"] },
+		velocity: { wire: 1, active: ["current_p", "speed", "ramp"] },
+		position: { wire: 2, active: ["current_p", "speed"] },
 	},
 };
 
 test("shared gain, own limit and formula survive changing modes and reloading", () => {
 	const first = new Profiles(modeSchema);
-	assert.equal(first.get("b0"), "");
-	first.set("b0", "145.23");
+	assert.equal(first.get("current_p"), "");
+	first.set("current_p", "145.23");
 	first.set("ramp", "2.75");
 	first.data.mode = "position";
 	first.set("speed", "2");
@@ -110,7 +110,7 @@ test("shared gain, own limit and formula survive changing modes and reloading", 
 	assert.deepEqual(restored.command(), {
 		mode: 2,
 		goal: 0,
-		b0: 14523,
+		current_p: 14523,
 		speed: 2000,
 		ramp: 1000,
 	});
@@ -118,18 +118,9 @@ test("shared gain, own limit and formula survive changing modes and reloading", 
 	assert.equal(restored.formula.text, "8");
 	assert.equal(restored.command().ramp, 2750);
 	assert.equal(restored.command().speed, 60000);
-	restored.set("b0", "");
-	assert.equal(restored.data.shared.b0, null);
+	restored.set("current_p", "");
+	assert.equal(restored.data.shared.current_p, null);
 	assert.equal(modeSchema.defaults.shared.ramp, 1000);
-});
-
-test("hardware sets the gain whatever was saved", () => {
-	const position = { ...modeSchema.modes.position, fixed: { b0: 1953 } };
-	const schema = { ...modeSchema, modes: { ...modeSchema.modes, position } };
-	const profiles = new Profiles(schema);
-	profiles.data.mode = "position";
-	profiles.set("b0", "50");
-	assert.equal(profiles.command().b0, 1953);
 });
 
 test("marks become one round trip from the nearer end", () => {

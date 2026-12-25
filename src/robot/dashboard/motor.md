@@ -43,10 +43,12 @@ The dashboard saves the diagnostic separately in the local history database
 (`restarts`, bounded by the run history limit) even without a powered run.
 The next drive's final report also carries the preceding check's evidence.
 
-## Fit workspace
+## Learning between runs
 
-All mechanical parameters come from one joint fit of saved runs, see
-[fitting.md](fitting.md).
+After each run the server checks a new model against unseen motion.
+The hardware panel and Recent runs show the decision and current prediction
+error. [Automatic fitting](fitting.md#automatic-fitting) uses the same
+solver as the manual workspace. Any mode can supply motion.
 
 ## State view
 
@@ -61,8 +63,9 @@ pose and cannot see a push, an obstacle or a link of a different weight.
 
 The board does not know its angle after power-up, so each USB session assumes
 the hardware hung still when it connected. With everything hanging still and
-gates off, **Mark hanging** makes that exact. Marks last until USB closes
-and write nothing to the board.
+gates off, **Mark hanging** sets that reference. The next Velocity or
+Position run can use gravity compensation once you mark the angle or a fit
+locates down. A reconnect or lost encoder continuity clears the reference.
 
 The diagram stays live when the chart is frozen. To inspect a past pose, open
 **Recent runs** and move the chart cursor or time slider.
@@ -136,8 +139,10 @@ High gains can cause oscillation and voltage saturation. Check exercises
 fixed gains with synthetic inputs and cannot validate a tuning choice.
 
 The mechanical controller runs at 1 kHz. Velocity and position use the
-acceleration per amp of the [installed hardware](hardware.md). The observer
-bandwidth starts at 10 Hz.
+acceleration per amp of the [installed hardware](hardware.md). The board
+adds estimated drag and bias current, and gravity when down is known. The
+observer estimates the remaining disturbance. The model stays fixed until
+the next RUN. Observer bandwidth starts at 10 Hz.
 Minimum response is 125 ms for speed and 186 ms for position. Torque
 mode bypasses the observer.
 
@@ -376,8 +381,9 @@ from the dashboard, delayed hold supervision or disconnect. The controller
 can also stop independently. A Stop write alone cannot confirm gate-off.
 
 Each run also keeps the board's 1 kHz records from the first to the last
-millisecond of drive: counts, currents, voltages, the request, the reference
-and the observer's speed and disturbance. **1 kHz CSV** downloads them in the
+millisecond of drive. They include counts, currents, voltages, the request,
+the model current before limiting, the reference and the observer's speed
+and total disturbance. **1 kHz CSV** downloads them in the
 units of [protocol.toml](../../../firmware/rust/protocol.toml). The page
 counts milliseconds that never arrived. Plots still use the 50 Hz reports.
 The [fit workspace](fitting.md) uses the records when a run has them.

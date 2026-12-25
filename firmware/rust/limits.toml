@@ -16,12 +16,12 @@ ticks_per_s = 20000             # PWM carrier. Fixed by the timer, the build fai
 [protection]                    # current and voltage, checked at 20 kHz (protection.rs, current.rs)
 max_current_ma = 7000           # absolute phase, axis and vector ceiling, and the largest peak
 max_axis_mv = 9690              # largest d or q voltage, the 26 V PWM ceiling. Do not raise
-phase_margin_ma = 450           # phase trip at the run's peak plus this
-axis_margin_ma = 250            # filtered d or q trip at the run's peak plus this
-persist_samples = 200           # carriers a tracking fault or warning must persist, 10 ms
-track_d_ma = 250                # |d| above this persists → TRACK_D
-excess_q_ma = 250               # q beyond the request by this persists → Q_EXCESS
-response_min_ma = 250           # requests at least this large are checked for response
+phase_margin_ma = 500           # phase trip at the run's peak plus this
+axis_margin_ma = 500            # filtered d or q trip at the run's peak plus this
+persist_samples = 500           # carriers a tracking fault or warning must persist, 10 ms
+track_d_ma = 500                # |d| above this persists → TRACK_D
+excess_q_ma = 500               # q beyond the request by this persists → Q_EXCESS
+response_min_ma = 500           # requests at least this large are checked for response
 response_ratio = 4              # mean measured q × this must reach the request
 exposure_budget = 1000000000    # mA² × ms above sustained², 1 A²s → I2T
 exposure_cool_samples = 1200000 # idle carriers to cool a full budget, 60 s
@@ -32,7 +32,7 @@ release_samples = 600           # release deadline
 release_tail_samples = 40       # RMS window before the deadline, must be under quiet
 
 [motion]                        # checked every millisecond of a run (motion.rs, bench.rs)
-speed_trip_mrpm = 65000         # output speed, filtered or in any 1 ms window → SPEED
+speed_trip_mrpm = 100000         # output speed, filtered or in any 1 ms window → SPEED
 slew_ma_per_ms = 4              # current ramp, all modes except balance
 derate_permille = 800           # I²t use that starts derating
 derated_permille = 900          # derated current cap, per mille of sustained

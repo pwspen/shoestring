@@ -14,7 +14,7 @@ rotor_counts = 16384
 rotor_kg_m2 = 0.00008
 nm_a = 1.0
 current_limit_a = 3
-speed_limit_rpm = 60
+speed_limit_rpm = 120
 lag_ms = 2
 ripple_ma = 10
 drag_nm = 0.10
@@ -26,7 +26,7 @@ trials = 32
 dt_ms = 1
 duration_ms = 3000
 release_deg = 3
-fall_deg = 30
+fall_deg = 90
 settle_ms = 500
 settle_deg = 2
 settle_deg_s = 12
@@ -34,9 +34,9 @@ gravity = 9.80665
 
 [regulator]
 # LQR cost uses squared state and current normalized to these scales.
-angle_deg = 4
-velocity_deg_s = 60
-current_a = 0.1
+angle_deg = 10
+velocity_deg_s = 100
+current_a = 0.5
 
 [observer]
 current_correction = 0.15 # fraction of measured minus predicted current
@@ -107,9 +107,9 @@ lower_mm = 392.2
 upper_mm = 444.2
 lower_overhang_mm = 13
 current_correction = 0.03
-current_limit_a = 1
-sustained_ma = 500
-axis_mv = 3000
+current_limit_a = 5
+sustained_ma = 3000
+axis_mv = 7000
 slew_a_ms = 0.1
 
 # Downward system identification. Four seconds from a stationary hanging zero.

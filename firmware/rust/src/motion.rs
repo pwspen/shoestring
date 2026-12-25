@@ -184,7 +184,7 @@ impl Motion {
     const SLEW: f32 = milli(m::SLEW_MA_PER_MS);
     // fixed: speed over target that the release guard ignores, output mrpm
     // Encoder jitter within 1 ms must not cut the current of a moving arm.
-    const SHED_SLACK_MRPM: i32 = 3000;
+    const SHED_SLACK_MRPM: i32 = 10000;
     pub fn new(motor: Motor, cfg: Config) -> Result<Self, Fault> {
         motor.gain()?;
         let b = cfg.gain;

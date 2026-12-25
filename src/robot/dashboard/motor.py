@@ -12,6 +12,7 @@ import serial
 
 from robot import firmware_limits, protocol, xdrive
 from robot.dashboard import (
+    disturbance,
     learning_settings,
     motor_experiment,
     motor_formula,
@@ -756,6 +757,7 @@ class Motor:
             self.config = self.config | {"formula": self.profile.metadata}
         self.config = self.config.copy()
         self.live = self.driving = None
+        self.mechanism.split = disturbance.split(self.schema["hardware"], self.config)
         self.run = self.echo = s.tick
         if self.experiment is not None:
             extra = motor_experiment.start(self.schema, self.config, self.experiment)

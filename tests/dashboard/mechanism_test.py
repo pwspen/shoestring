@@ -92,7 +92,13 @@ class MechanismTest(unittest.TestCase):
         model.mark(math.pi)
         found = model.update(replace(IDLE, tick=400))
         self.assertEqual(
-            found, {"shaft_mdeg": 180_000, "link_mdeg": 180_000, "pose_marked": True}
+            found,
+            {
+                "shaft_mdeg": 180_000,
+                "link_mdeg": 180_000,
+                "pose_marked": True,
+                "parts": None,
+            },
         )
         drive = replace(Sample.parse(DRIVE), rotor=IDLE.rotor, speed=0, tick=800)
         found = model.update(replace(drive, upper_mdeg=-2500))
@@ -112,6 +118,13 @@ class MechanismTest(unittest.TestCase):
         rows[0]["shaft_mdeg"] = 7
         replay(run)
         self.assertEqual(rows[0]["shaft_mdeg"], 7)
+        # A pose from before the parts were recorded stays as it was.
+        for row in rows:
+            del row["parts"]
+            row["shaft_mdeg"] += 1000
+        replay(run)
+        self.assertEqual(rows[0]["shaft_mdeg"], 1007)
+        self.assertIn("parts", rows[-1])
         blank = {"hardware": None, "settings": {"mode": 1}, "samples": [{}]}
         replay(blank)
         self.assertEqual(blank["samples"], [{}])

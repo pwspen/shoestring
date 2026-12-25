@@ -103,6 +103,8 @@ class Sample:
     shaft_mdeg: int | None = None
     link_mdeg: int | None = None
     pose_marked: bool = False
+    # Modeled disturbance in mrad/s², see disturbance.py.
+    parts: dict | None = None
 
     @classmethod
     def parse(cls, line):

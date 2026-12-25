@@ -1,3 +1,5 @@
+import { disturbancePanel, PARTS, split } from "./motor-disturbance.js";
+
 // Positive current flows from the supply to the bridge.
 function dcInput(sample, idle) {
 	if (!sample || !(sample.bus > 0)) return;
@@ -82,9 +84,12 @@ export function historyPoint(
 	}
 	if (p.q != null) {
 		p.headroom = p.headroom_mv;
-		if (p.state === "drive" && command?.b0 > 0)
-			p.torque =
-				((command.nm_a ?? 1) * p.disturbance_mrad_s2) / (10 * command.b0);
+		if (p.state === "drive" && command?.b0 > 0) {
+			p.nmA = command.nm_a ?? 1;
+			const scale = p.nmA / (10 * command.b0);
+			p.torque = p.disturbance_mrad_s2 * scale;
+			split(p, scale);
+		}
 	}
 	p.error = p.q == null ? null : p.target - p.q;
 	p.low = p.q == null ? null : -p.qe;
@@ -188,8 +193,16 @@ export function motorChart(chart, floors, review, channels) {
 		{ keys: ["pathCurrent", "target", "q"], refs: [pathLine, dashed] },
 		{ keys: ["low", "high", "error"], refs: [bound, bound] },
 		{ keys: ["headroom"] },
-		{ keys: ["torque"] },
+		{
+			// The estimate comes last to draw over its parts.
+			keys: PARTS.map(([key]) => key).reverse(),
+			refs: PARTS.slice(1)
+				.map(([, , stroke]) => ({ stroke, width: 1.3 }))
+				.reverse(),
+		},
 	];
+	const parts = channels ? null : disturbancePanel(schedule);
+	const divided = (i) => !channels && i === traces.length - 1;
 	// Two consecutive runs may meet in one pixel. Leave a visible break
 	// instead of drawing a vertical jump when the relative position resets.
 	function gaps(_, _series, _first, _last, ranges) {
@@ -233,7 +246,7 @@ export function motorChart(chart, floors, review, channels) {
 								return [mid - half, mid + half];
 							}
 							const max = Math.max(
-								floor,
+								divided(i) ? parts.floor(floor) : floor,
 								Math.abs(low) * 1.1,
 								Math.abs(high) * 1.1,
 							);
@@ -261,7 +274,15 @@ export function motorChart(chart, floors, review, channels) {
 						splits: (_, __, lo, hi) => [lo, (lo + hi) / 2, hi],
 						values: (_, ticks) =>
 							ticks.map((v) =>
-								Number(v.toFixed(i >= 4 || Math.abs(v) >= 1000 ? 0 : 2)),
+								Number(
+									v.toFixed(
+										divided(i)
+											? parts.digits()
+											: i >= 4 || Math.abs(v) >= 1000
+												? 0
+												: 2,
+									),
+								),
 							),
 					},
 				],
@@ -338,8 +359,8 @@ export function motorChart(chart, floors, review, channels) {
 			show("error", "error");
 			show("limit", "high");
 			if (series.headroom) {
-				for (const key of ["headroom", "torque"])
-					if (series[key]) show(key, key, key === "torque" ? 4 : 0);
+				show("headroom", "headroom");
+				parts.show(displayed, sample);
 				el("constraint-label").textContent =
 					sample?.q == null ? "" : constraints(sample.constraints);
 				el("model-note").textContent = sample
@@ -404,6 +425,9 @@ export function motorChart(chart, floors, review, channels) {
 		for (const { keys } of traces) {
 			for (const key of keys)
 				series[key] = plotSeries(points, key, averageMs, start);
+			if (divided(traces.findIndex((t) => t.keys === keys)))
+				for (const key of keys)
+					series[key] = { values: parts.line(displayed, key) };
 		}
 		traces.forEach((trace, i) => {
 			const { keys } = trace;
@@ -478,7 +502,9 @@ export function motorChart(chart, floors, review, channels) {
 		inspect();
 	}
 	chart.onpointermove = scrub;
+	const control = (event) => event.target.closest("button, select");
 	chart.onpointerdown = (event) => {
+		if (control(event)) return;
 		if (!plots.length || event.button !== 0) return;
 		if (!review && !fault && !frozen) pin(true);
 		chart.setPointerCapture(event.pointerId);
@@ -493,7 +519,8 @@ export function motorChart(chart, floors, review, channels) {
 	chart.onkeydown = (event) => {
 		if (!plots.length) return;
 		if (event.key === "Escape") return pin(false);
-		if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+		if (control(event) || !["ArrowLeft", "ArrowRight"].includes(event.key))
+			return;
 		event.preventDefault();
 		if (!review && !fault && !frozen) pin(true);
 		const plot = plots[0],

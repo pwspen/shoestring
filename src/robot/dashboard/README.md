@@ -16,4 +16,4 @@ which the supervisor serves.
   it has no build step.
 
 See [dashboard.md](dashboard.md), [motor control and run history](motor.md),
-its [hardware configurations](hardware.md), the [KB2040 force bench](force.md) and the [rerun viewer](../viewer.md).
+its [hardware configurations](hardware.md), the [disturbance split](disturbance.md), the [KB2040 force bench](force.md) and the [rerun viewer](../viewer.md).

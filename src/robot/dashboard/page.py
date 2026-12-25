@@ -259,6 +259,7 @@ class Page:
                     "/motor-experiment.js",
                     "/pendulum.js",
                     "/mechanism-view.js",
+                    "/motor-disturbance.js",
                     "/observer.js",
                     "/motor-learning.js",
                     "/motor-formula.js",

@@ -215,6 +215,10 @@ class FormulaTest(unittest.TestCase):
             )
         )
         self.assertEqual(m.config["formula"]["expression"], data["expression"])
+        # The run's drive reports now carry the parts of the disturbance.
+        self.assertIsNone(m.mechanism.update(m.samples[-1])["parts"])
+        drive = replace(Sample.parse(DRIVE), tick=70401, run=70001)
+        self.assertIn("friction", m.mechanism.update(drive)["parts"])
         with self.assertRaisesRegex(ValueError, "changed"):
             m.profile.check(m.config | {"duration": 4})
         self.assertEqual(

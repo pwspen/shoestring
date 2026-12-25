@@ -58,13 +58,12 @@
 <div><b>q err (mA)</b><strong id="plot-error">—</strong><span class="sigma" id="sigma-error"></span><small class="dash">±<bdi id="plot-limit">—</bdi> tol.</small></div><div class="plot"></div>
 </div>
 <div class="group"><b>Drive diagnostics</b><span class="avg-note" id="constraint-label"></span><small>50 Hz snapshots</small></div>
-<div class="trace" style="--line:#4a55a1">
+<div class="trace axis" style="--line:#4a55a1">
 <div><b>ΔV (mV)</b><small>q headroom</small><strong id="plot-headroom">—</strong></div><div class="plot"></div>
 </div>
-<div class="trace axis" style="--line:#167460">
-<div><b>τ (N·m)</b><small>Est. disturbance</small><strong id="plot-torque">—</strong></div><div class="plot"></div>
-</div>
 <small id="model-note"></small>
+<div class="group"><b>Disturbance</b><span class="avg-note" id="explained"></span><select id="part-unit" aria-label="Disturbance unit"><option>N·m</option><option>mA</option></select></div>
+<div class="trace axis" id="disturbance-row" style="--line:#167460"><div id="parts" role="group" aria-label="Disturbance parts"></div><div class="plot"></div></div>
 </div>
 <div class="row" id="inspect"><small id="cursor-time">Hover or drag to inspect</small><button id="freeze" disabled aria-pressed="false">Freeze plot</button></div>
 <small id="chart-key">Filtered values show mean ± one standard deviation. Shading follows the solid line. A uses consecutive velocity samples at 50 Hz. A err estimates commanded minus measured acceleration in velocity mode. q err is target minus measured current. It does not measure external force. Averages can hide peaks. Trip readings stay raw.</small>

@@ -112,3 +112,12 @@ select{height:34px;font-size:13px}
 #mechanism #pos{color:#096e63}#mechanism #link-angle{color:#ac4a11}
 #mechanism .row{gap:8px;min-height:30px;flex-wrap:wrap}
 @media(max-width:560px){#mechanism:not([hidden]){padding:8px;gap:8px}#mechanism dl{gap:5px 8px;grid-template-columns:repeat(2,minmax(0,1fr))}#mechanism dt,#mechanism small{font-size:11px}}
+#disturbance-row{--row:178px}
+#disturbance-row #parts{display:grid;align-content:center;gap:1px;padding-right:6px}
+#parts button{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:1fr auto;column-gap:6px;padding:2px 4px 2px 8px;border-left:3px solid var(--part);color:var(--part);border-radius:2px;line-height:1.2}
+#parts button[hidden]{display:none}
+#parts button:hover{background:#f0f5f8}#parts button:focus-visible{outline:2px solid var(--part)}
+#parts button[aria-pressed=false]{opacity:.4;border-left-color:#c3d2dc}
+#parts b{font-size:12px;letter-spacing:0;grid-column:1/-1}#parts span{font-size:12px;font-weight:600}#parts small{font-size:11px;color:var(--muted)}
+#part-unit{height:28px;padding:2px 8px;font-size:12px;width:auto}
+@media(max-width:560px){#parts small{display:none}}

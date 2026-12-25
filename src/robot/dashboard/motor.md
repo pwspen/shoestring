@@ -748,7 +748,8 @@ change in velocity over successive 50 Hz reports using the controller
 clock. It is noisy at low speed and unavailable across gaps, run changes
 and fault boundaries. A err estimates commanded acceleration minus A
 in velocity mode, using the ramp reported by the controller. The estimated
-disturbance torque assumes 1 N·m/A and includes friction and model error.
+disturbance uses the N·m/A of the recorded hardware. Its chart
+[splits it](disturbance.md) into gravity, friction and the other parts.
 The DC estimate uses the sampled d/q voltage and current. Enter measured
 idle draw to include it. Use a supply meter to verify actual power.
 

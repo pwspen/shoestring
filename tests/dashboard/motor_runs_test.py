@@ -60,6 +60,45 @@ class RunLogTest(unittest.TestCase):
         self.assertEqual(run["samples"][-1]["q"], 98)
         self.assertTrue(run["samples"][-1]["gate_off"])
 
+    def test_gate_off_restart_stores_fault_without_powered_run(self):
+        raw = (
+            Path(__file__).resolve().parents[2] / "firmware/rust/tests/restart.txt"
+        ).read_bytes()
+        fault = Sample.parse(raw)
+        self.assertEqual(fault.aperture["phase"], "gate-off restart")
+        self.assertEqual(fault.aperture["actual"]["PB15"], 0)
+        self.assertEqual(fault.aperture["expected"]["PB15"], 1)
+        self.assertEqual(fault.restart["handoff"], 1926)
+        self.assertEqual(fault.restart["pending"]["compare"], [2100] * 3)
+        final, pause = fault.restart["stages"]
+        self.assertEqual(final["compare"], [2879, 2840, 513])
+        self.assertFalse(any(pause["actual"].values()))
+        self.assertEqual(pause["ccer"], 0)
+        # Reconstruct a successful restart from the measured packet layout.
+        word = 3829 | (1 << 16) | (7 << 17) | (112 << 20) | (1 << 28)
+        suffix = raw.split(b" RESTART ")[1].replace(
+            b" 0 1365 32852 2100", f" {word} 1365 32852 2100".encode()
+        )
+        idle = Sample.parse(REPORT.strip() + b" RESTART " + suffix)
+        self.assertEqual(idle.restart["stages"][-1]["actual"]["PB15"], 1)
+        self.assertIsNone(idle.restart["pending"])
+        self.log.restart(idle, 1)
+        self.log.restart(fault, 1)
+        self.log.pending.join()
+        with sqlite3.connect(self.path) as db:
+            reports = db.execute("SELECT report FROM restarts").fetchall()
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM runs").fetchone()[0], 0)
+        self.assertEqual(len(reports), 1)
+        self.assertEqual(json.loads(reports[0][0])["restart"], fault.restart)
+        for bad in [
+            raw.replace(b"1926", b"-1"),
+            raw.replace(b" 2840 ", b" 65536 "),
+            raw.replace(b" 855797 ", b" 0 "),
+            raw.strip()[:-6],
+        ]:
+            with self.assertRaises(ValueError):
+                Sample.parse(bad)
+
     def test_aperture_fault_with_balance_suffix_survives_history(self):
         raw = (
             Path(__file__).resolve().parents[2] / "firmware/rust/tests/aperture.txt"

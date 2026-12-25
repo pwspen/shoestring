@@ -421,6 +421,12 @@ class Motor:
                     sample = self._overlay(sample)
                     sample = replace(sample, **self.mechanism.update(sample))
                     if self.log:
+                        if (
+                            sample.restart
+                            and self.samples
+                            and self.samples[-1].state == "test"
+                        ):
+                            self.log.restart(sample, self.schema["history"]["max_runs"])
                         recording = self.log.current
                         if (
                             recording

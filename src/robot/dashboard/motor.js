@@ -5,6 +5,7 @@ import {
 	currentTrip,
 	historyPoint,
 	motorChart,
+	restartDetail,
 	rodModel,
 } from "./motor-chart.js";
 import { experiment } from "./motor-experiment.js";
@@ -727,6 +728,8 @@ function consume(samples, notice) {
 		-Math.ceil(telemetry.poll_hz * display.buffer_s),
 	);
 	if (!last) return;
+	el("restart").hidden = !last.restart;
+	el("restart-data").textContent = restartDetail(last);
 	warnings(last.warnings);
 	if (notice && (!holdWarning || !notice.startsWith("Trace received")))
 		holdWarning = notice;
@@ -754,7 +757,7 @@ function consume(samples, notice) {
 	} else if (last.state !== "idle") {
 		message(
 			last.state === "test"
-				? "Checking loop timing with gates off."
+				? "Checking loop timing and PWM restart with gates off."
 				: heldBy !== null
 					? `${labels[last.state]} · release to stop.`
 					: "Stop requested. Check for gates off.",

@@ -328,6 +328,18 @@ pub fn enable_pwm(start: u32, latency: u32) -> Result<u32, Fault> {
     Ok(count)
 }
 
+/// TIM1 preload readback, not a measurement of the bridge outputs.
+pub fn restart_snapshot(pins: u32) -> [u32; 6] {
+    [
+        pins,
+        TIM1.ccer().read().0,
+        TIM1.bdtr().read().0,
+        TIM1.ccr(0).read().0,
+        TIM1.ccr(1).read().0,
+        TIM1.ccr(2).read().0,
+    ]
+}
+
 pub fn driver_ok() -> bool {
     GPIOD.idr().read().0 & 4 != 0
 }

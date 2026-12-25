@@ -88,6 +88,13 @@ class RunLog:
             }
             self._send()
 
+    def restart(self, sample, limit):
+        """Keep gate-off evidence even if the operator never starts a drive."""
+        try:
+            self.pending.put_nowait((time.time(), sample, limit))
+        except queue.Full:
+            self.warning = "Cannot save gate-off restart."
+
     def capture(self, key, words):
         try:
             self.pending.put_nowait((key, words))
@@ -164,6 +171,7 @@ class RunLog:
                             PRAGMA synchronous=NORMAL;
                             PRAGMA foreign_keys=ON;
                             CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, summary TEXT);
+                            CREATE TABLE IF NOT EXISTS restarts (recorded REAL, report TEXT);
                             CREATE TABLE IF NOT EXISTS probes (
                                 id TEXT PRIMARY KEY REFERENCES runs ON DELETE CASCADE, words TEXT
                             );
@@ -172,6 +180,18 @@ class RunLog:
                                 seq INTEGER, report TEXT, PRIMARY KEY(id, seq)
                             );
                         """)
+                    if len(item) == 3:
+                        recorded, sample, limit = item
+                        with db:
+                            db.execute(
+                                "INSERT INTO restarts VALUES (?,?)",
+                                (recorded, json.dumps(asdict(sample))),
+                            )
+                            db.execute(
+                                "DELETE FROM restarts WHERE rowid IN (SELECT rowid FROM restarts ORDER BY rowid DESC LIMIT -1 OFFSET ?)",
+                                (limit,),
+                            )
+                        continue
                     if len(item) == 2:
                         with db:
                             db.execute(

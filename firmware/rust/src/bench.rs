@@ -7,7 +7,8 @@ use crate::{
     displacement,
     driver::{self, Calibration},
     limits::{
-        self, bus, encoder, motion as m, mrpm_rad_s, oscillate, pendulum, probe, session, trace,
+        self, bus, encoder, motion as m, mrpm_rad_s, offsets, oscillate, pendulum, probe, session,
+        trace,
     },
     motion::{self, Feedback, Goal, Window},
     protection::{Exposure, Guard, Release, Stop},
@@ -22,13 +23,18 @@ pub enum Phase {
     Drive,
     Stopping,
     Halt,
+    Pause,
+    Restart,
 }
 impl Phase {
     pub fn gate(self) -> bool {
         matches!(self, Self::Offsets | Self::Drive | Self::Stopping)
     }
     pub fn pwm(self) -> bool {
-        matches!(self, Self::Test | Self::Drive | Self::Stopping)
+        matches!(
+            self,
+            Self::Test | Self::Drive | Self::Stopping | Self::Restart
+        )
     }
 }
 
@@ -57,6 +63,33 @@ pub struct Report {
     pub thresholds: [i32; 2],
     pub exposure: f32,
     pub headroom: f32,
+    // Last test carrier, disabled interval and first neutral carrier.
+    pub restart: [[u32; 6]; 3],
+    pub restart_count: u32,
+}
+
+impl Report {
+    /// CCR readback is the preload. The pin check independently tests the
+    /// physical levels at the following ADC interrupt.
+    pub fn check_restart_compare(&self) -> Result<(), Fault> {
+        let (index, expected) = match self.phase {
+            Phase::Pause => (1, 0),
+            Phase::Restart => (2, u32::from(crate::current::TOP / 2)),
+            _ => return Ok(()),
+        };
+        if self.restart[index][3..] != [expected; 3] {
+            return Err(Fault::Pwm);
+        }
+        Ok(())
+    }
+
+    fn test_ticks(&self) -> u32 {
+        if self.balance && !self.learning {
+            crate::balance_coefficients::RUN_MS as u32 * crate::MOTION_DIV
+        } else {
+            session::TEST_TICKS as u32
+        }
+    }
 }
 
 struct Loop {
@@ -132,6 +165,15 @@ fn check_speed(motion: motion::Config, lab: bool, speed: f32) -> Result<(), Faul
 }
 
 impl Bench {
+    pub fn restart_stage(&self) -> Option<usize> {
+        match self.report.phase {
+            Phase::Test if self.age + 1 == self.report.test_ticks() => Some(0),
+            Phase::Pause if self.age == 0 => Some(1),
+            Phase::Restart => Some(2),
+            _ => None,
+        }
+    }
+
     pub fn needs_angle(&self) -> bool {
         self.control.as_ref().is_none_or(|c| c.foc.needs_angle())
     }
@@ -150,7 +192,7 @@ impl Bench {
             && (self.report.phase != Phase::Offsets || self.age + 1 >= driver::START)
     }
     fn off(&mut self) {
-        if (self.report.balance || self.path.is_some()) && self.report.phase != Phase::Test {
+        if (self.report.balance || self.path.is_some()) && self.report.phase.gate() {
             self.report.balance = false;
             self.report.learning = false;
             self.report.checked = false;
@@ -240,6 +282,8 @@ impl Bench {
             s.phase = Phase::Offsets;
         } else {
             s.checked = false;
+            s.restart = Default::default();
+            s.restart_count = 0;
             self.path = cfg.path;
             s.formula_checked = self.path.is_some();
             self.rehearsal = params;
@@ -275,7 +319,7 @@ impl Bench {
         if !self.tracking {
             self.tracking = true;
             self.last_speed_rotor = s.rotor;
-        } else if matches!(phase, Phase::Idle | Phase::Test | Phase::Offsets) {
+        } else if !matches!(phase, Phase::Drive | Phase::Stopping | Phase::Halt) {
             let jump = match phase {
                 Phase::Offsets => {
                     encoder::MAX_COUNTS_PER_CARRIER * Calibration::angle_interval(self.age + 1)
@@ -313,7 +357,7 @@ impl Bench {
             return Err(Fault::Command);
         }
         let stop = matches!(cmd, Some(Command::Stop));
-        if stop && matches!(phase, Phase::Offsets | Phase::Test) {
+        if stop && !matches!(phase, Phase::Drive | Phase::Stopping) {
             self.off();
             return Ok(None);
         }
@@ -376,6 +420,19 @@ impl Bench {
             }
         }
         self.age = self.age.wrapping_add(1);
+        if phase == Phase::Pause {
+            // Match the powered offset interval, without gate or driver SPI.
+            if self.age == (offsets::SETTLE_SAMPLES + offsets::SAMPLES) as u32 {
+                s.phase = Phase::Restart;
+            }
+            return Ok(None);
+        }
+        if phase == Phase::Restart {
+            // ADC already verified the first neutral sample with the gate low.
+            s.checked = true;
+            self.off();
+            return Ok(None);
+        }
         if phase == Phase::Offsets {
             // Align measured 1 ms windows to end exactly at PWM enable.
             // Start after the driver has returned SPI to the encoder.
@@ -601,17 +658,13 @@ impl Bench {
                 }
             }
         }
-        let test_ticks = if s.balance && !s.learning {
-            crate::balance_coefficients::RUN_MS as u32 * crate::MOTION_DIV
-        } else {
-            session::TEST_TICKS as u32
-        };
-        if dry && self.age == test_ticks {
+        if dry && self.age == s.test_ticks() {
             if !self.saw_high {
                 return Err(Fault::NoHigh);
             }
-            s.checked = true;
             self.off();
+            self.age = 0;
+            self.report.phase = Phase::Pause;
             return Ok(None);
         }
         let trace = if probe && s.phase == Phase::Drive {

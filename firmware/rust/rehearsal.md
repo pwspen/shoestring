@@ -38,6 +38,31 @@ TIM1 counting down at 3176. PA9 reads high and PB13 reads low, both
 unexpected. It is synthetic. Validate timing and shutdown with gates
 disabled on the supervised bench before commissioning.
 
+### Gate-off restart
+
+Every successful PWM workload ends with the normal shutdown. Keep PB12
+low for the entire test. Wait the same number of carriers as driver settling
+and offset collection (currently 2,448, or 122.4 ms), without configuring the
+driver or calibrating. Reconnect PWM through the powered run's handoff code
+and preload neutral. Verify the first ADC sample, then shut down again.
+Only then set checked. Stop cancels the test. Timing, bus, encoder, timer
+and pin faults still latch. Both extra phases appear as test on READ.
+During the pause the outputs are disabled and the board remains busy.
+
+The off report appends `RESTART handoff` followed by three groups of six
+decimal words. Each group contains the pin word described above, TIM1
+CCER, BDTR and CCR1–3. Capture the last workload sample, the first paused
+sample (phase 6) and the first restarted sample (phase 7). The pause must
+read zero compares. Read the neutral preloads immediately after handoff
+so a pin fault can shut down without waiting for register reads. Compare
+readback describes preloads, not switch edges. A zero handoff or missing
+pin word means that step did not complete. On a mismatch use `PINS` for
+the failing sample. Keep the evidence through the next powered run.
+
+The synthetic `tests/restart.txt` fixture models PB15 low at count 3829
+after a neutral preload with the gate low. A successful restart cannot
+rule out a fault that occurs only with the gate enabled.
+
 ## Pendulum rehearsal
 
 The build checks [generated coefficients](../../src/robot/control/pendulum.md#assembled-arm)

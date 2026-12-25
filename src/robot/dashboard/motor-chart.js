@@ -32,6 +32,28 @@ function reading(value, unit) {
 		: `${value.toFixed(2)} ${unit}`;
 }
 
+export function restartDetail(sample) {
+	if (!sample?.restart) return "";
+	const { handoff, stages, pending } = sample.restart;
+	const title =
+		stages.length === 3
+			? "Gate-off restart sampled"
+			: "Gate-off restart incomplete";
+	const registers = ({ compare, ccer, bdtr }) =>
+		`CCR ${compare.join("/")} · CCER 0x${ccer.toString(16)} · BDTR 0x${bdtr.toString(16)}`;
+	return [
+		title,
+		handoff && `handoff at TIM1 ${handoff} rising`,
+		...stages.map((stage) => {
+			const high = Object.keys(stage.actual).filter((pin) => stage.actual[pin]);
+			return `${stage.phase} · TIM1 ${stage.count} ${stage.direction} · ${registers(stage)} · high pins ${high.join(", ") || "none"}`;
+		}),
+		pending && `At restart · ${registers(pending)}`,
+	]
+		.filter(Boolean)
+		.join("\n");
+}
+
 export function apertureDetail(sample) {
 	if (sample?.fault !== "APERTURE") return "";
 	if (!sample.aperture) return "No pin snapshot recorded by this firmware.";

@@ -33,6 +33,32 @@ fn wait(b: &mut Bench) {
     }
     assert!(b.report.ready);
 }
+fn finish_restart(b: &mut Bench, sample: Sample) {
+    for i in 0..2448 {
+        assert_eq!(b.report.phase, Phase::Pause);
+        assert!(!b.report.phase.gate() && !b.report.phase.pwm());
+        assert!(!b.report.checked && !b.report.ready);
+        assert_eq!(b.restart_stage(), (i == 0).then_some(1));
+        assert!(b.driver_command().is_none());
+        assert!(
+            b.step(b.report.tick + 1, sample, None, 0.)
+                .unwrap()
+                .is_none()
+        );
+    }
+    assert_eq!(b.report.phase, Phase::Restart);
+    assert_eq!(b.restart_stage(), Some(2));
+    assert!(b.report.phase.pwm() && !b.report.phase.gate());
+    assert!(!b.report.checked);
+    assert!(
+        b.step(b.report.tick + 1, sample, None, 0.)
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(b.report.phase, Phase::Idle);
+    assert!(b.report.checked);
+}
+
 fn checked() -> Bench {
     let mut b = Bench::default();
     wait(&mut b);
@@ -64,9 +90,13 @@ fn checked() -> Bench {
     }
     assert_eq!(windows, 499);
     assert_eq!(lowest, [169; 3]);
+    finish_restart(&mut b, SAMPLE);
     assert_eq!(b.report.phase, Phase::Idle);
     assert!(b.report.checked);
-    wait(&mut b);
+    // Preserve command stamps in the existing lease and wrap tests.
+    for _ in 2449..HZ {
+        tick(&mut b, SAMPLE, None, 0.).unwrap();
+    }
     b
 }
 fn start(cmd: &str) -> Bench {
@@ -133,6 +163,7 @@ fn moving_check_run_release_and_immediate_restart() {
         }
         tick(&mut b, sample, None, 0.).unwrap();
     }
+    finish_restart(&mut b, sample);
     assert!(b.report.checked);
     assert_eq!(b.report.position, 20400);
     for _ in 0..2 {
@@ -1278,7 +1309,10 @@ fn checked_sweep(mode: u8, sweep: &str) -> Bench {
         }
     }
     assert_eq!(windows, ticks / 20 - 1);
-    wait(&mut b);
+    finish_restart(&mut b, SAMPLE);
+    for _ in 2449..HZ {
+        tick(&mut b, SAMPLE, None, 0.).unwrap();
+    }
     assert!(b.report.balance && b.report.checked);
     b
 }
@@ -1635,6 +1669,8 @@ fn aperture_rejects_every_wrong_level_before_shutdown() {
     for (phase, expected) in [
         (Phase::Idle, 0),
         (Phase::Test, 0xe000),
+        (Phase::Pause, 0),
+        (Phase::Restart, 0xe000),
         (Phase::Offsets, 0x1000),
         (Phase::Drive, 0xf000),
         (Phase::Stopping, 0xf000),
@@ -1702,4 +1738,79 @@ fn velocity_and_balance_start_with_the_same_neutral_carrier_pair() {
         assert!(second.window.is_none());
         assert!(bench.needs_angle());
     }
+}
+
+#[test]
+fn restart_never_grants_a_check_on_stop_or_a_queued_run() {
+    for pause in [0, 2447, 2448] {
+        for command in [Command::Stop, parse(RUN.as_bytes())] {
+            let mut b = Bench::default();
+            wait(&mut b);
+            tick(&mut b, SAMPLE, Some(parse(b"TEST RUST1 20000")), 0.).unwrap();
+            b.saw_high = true;
+            for i in 1..=10000 {
+                assert_eq!(b.restart_stage(), (i == 10000).then_some(0));
+                tick(&mut b, SAMPLE, None, 0.).unwrap();
+            }
+            for _ in 0..pause {
+                tick(&mut b, SAMPLE, None, 0.).unwrap();
+            }
+            assert!(!b.report.checked && !b.report.phase.gate());
+            let stopping = matches!(command, Command::Stop);
+            let result = tick(&mut b, SAMPLE, Some(command), 0.);
+            if stopping {
+                assert_eq!(result, Ok(()));
+                assert_eq!(b.report.phase, Phase::Idle);
+            } else {
+                assert_eq!(result, Err(Fault::Command));
+            }
+            assert!(!b.report.checked && !b.report.phase.gate());
+        }
+    }
+}
+
+#[test]
+fn restart_report_preserves_first_pin_failure_and_preload_readback() {
+    use xdrive_control::telemetry::{aperture_word, pin_levels};
+    let capture = |phase, b| aperture_word(phase, 3829, true, pin_levels(phase, 0, b));
+    let mut frame = Snapshot {
+        sample: Report {
+            tick: 30400,
+            run: 30000,
+            phase: Phase::Halt,
+            bus: 1564,
+            restart_count: 1926,
+            restart: [
+                [capture(Phase::Test, 0xe000), 0x555, 0x8054, 2879, 2840, 513],
+                [capture(Phase::Pause, 0), 0, 0, 0, 0, 0],
+                [0, 0x555, 0x8054, 2100, 2100, 2100],
+            ],
+            ..Report::default()
+        },
+        off: true,
+        fault: Fault::Aperture as u32 + 1,
+        aperture: capture(Phase::Restart, 0x6000),
+        ..Snapshot::default()
+    };
+    let mut line = String::new();
+    frame.write(&mut line, None).unwrap();
+    assert_eq!(line, include_str!("restart.txt"));
+    for (phase, index) in [(Phase::Pause, 1), (Phase::Restart, 2)] {
+        frame.sample.phase = phase;
+        assert_eq!(frame.sample.check_restart_compare(), Ok(()));
+        for channel in 3..6 {
+            let mut wrong = frame.sample;
+            wrong.restart[index][channel] ^= 1;
+            assert_eq!(wrong.check_restart_compare(), Err(Fault::Pwm));
+        }
+    }
+    frame.sample.phase = Phase::Idle;
+    frame.sample.checked = true;
+    frame.sample.restart[2][0] = capture(Phase::Restart, 0xe000);
+    frame.fault = 0;
+    line.clear();
+    frame.write(&mut line, None).unwrap();
+    assert!(line.contains(" REF 0 0 RESTART 1926 "));
+    assert!(!line.contains(" PINS "));
+    assert!(line.len() < 512);
 }

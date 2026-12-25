@@ -6,6 +6,7 @@ import {
 	historyPoint,
 	latest,
 	plotSeries,
+	restartDetail,
 } from "../../src/robot/dashboard/motor-chart.js";
 
 function sample(i, speed, state = "drive") {
@@ -241,4 +242,25 @@ test("aperture shows only mismatches with pre-shutdown timing", () => {
 	assert.doesNotMatch(detail, /PB13/);
 	assert.match(apertureDetail({ fault }), /No pin snapshot/);
 	assert.equal(apertureDetail({ fault: "SPEED" }), "");
+});
+
+test("restart shows disabled pins and pending readback without claiming success", () => {
+	const pending = { compare: [2100, 2100, 2100], ccer: 1365, bdtr: 32852 };
+	const stage = {
+		phase: "restart pause",
+		count: 3829,
+		direction: "down",
+		actual: { PB12: 0, PB15: 0 },
+		compare: [0, 0, 0],
+		ccer: 0,
+		bdtr: 0,
+	};
+	const text = restartDetail({
+		restart: { stages: [stage], handoff: 1926, pending },
+	});
+	assert.match(text, /incomplete/);
+	assert.match(text, /1926 rising/);
+	assert.match(text, /high pins none/);
+	assert.match(text, /2100\/2100\/2100 · CCER 0x555 · BDTR 0x8054/);
+	assert.equal(restartDetail({}), "");
 });

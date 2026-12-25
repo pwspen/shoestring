@@ -3,6 +3,7 @@ import {
 	apertureDetail,
 	historyPoint,
 	motorChart,
+	restartDetail,
 	rodModel,
 } from "./motor-chart.js";
 import { describe } from "./motor-hardware.js";
@@ -313,6 +314,7 @@ function review() {
 		el("outcome").textContent = [
 			run.outcome,
 			apertureDetail(run.samples.at(-1)),
+			restartDetail(run.samples.at(-1)),
 		]
 			.filter(Boolean)
 			.join(" · ");

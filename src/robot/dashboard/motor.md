@@ -33,6 +33,19 @@ all seven readings and expected levels. The [firmware diagnostic](../../../firmw
 requires a new build even if the pendulum design ID is unchanged.
 Older reports lack these readings.
 
+**Gate-off PWM restart** appears below the live status after Check or
+Rehearse on updated firmware. Inspect the final test, disabled pause and
+first neutral sample. The phase pins should all read low during the pause.
+PB12 must stay low throughout. On a restart fault, read the pin mismatch
+alongside the timer preload values. Leave the board stopped for inspection.
+The [restart sequence](../../../firmware/rust/rehearsal.md#gate-off-restart)
+adds about 122 ms. A successful test cannot qualify powered switching.
+
+The dashboard saves the diagnostic separately in the local history database
+(`restarts`, bounded by the run history limit) even without a powered run.
+The next drive's final report also carries the preceding check's evidence.
+Older boards omit this detail.
+
 ## Fit workspace
 
 All mechanical parameters come from one joint fit of saved runs, see

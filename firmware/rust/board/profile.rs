@@ -112,6 +112,9 @@ pub fn off() -> bool {
     OFF.load(Acquire) && COMMAND.empty() && hardware::disabled()
 }
 
+// Keep the command parser out of the USB future's poll routine to fit
+// measured Balance tables and restart diagnostics in application flash.
+#[inline(never)]
 pub fn command(bytes: &[u8], upload: &mut xdrive_control::trajectory::Upload) {
     let idle = off() && !BUSY.load(Acquire) && FAULT.load(Relaxed) == 0;
     if let Some(chunk) = bytes.strip_prefix(b"DATA ")
@@ -362,12 +365,12 @@ fn cycle(
     let update = bench.step(tick, sample, cmd, f32::from_bits(REQUEST.load(Acquire)))?;
     let after = bench.report.phase;
     if before != after {
-        if after == Phase::Idle {
+        if matches!(after, Phase::Idle | Phase::Pause) {
             hardware::shutdown();
             if !hardware::disabled() {
                 return Err(Fault::Gate);
             }
-            OFF.store(true, Release);
+            OFF.store(after == Phase::Idle, Release);
         } else if before == Phase::Idle {
             if BUSY.load(Acquire) || !hardware::disabled() {
                 return Err(Fault::Gate);
@@ -429,8 +432,15 @@ fn cycle(
     } else if before != after {
         match after {
             Phase::Offsets => hardware::enable_gate(),
-            Phase::Drive | Phase::Test => {
-                PWM_START.store(hardware::enable_pwm(start, delay)?, Relaxed);
+            Phase::Drive | Phase::Test | Phase::Restart => {
+                let count = hardware::enable_pwm(start, delay)?;
+                PWM_START.store(count, Relaxed);
+                if after == Phase::Restart {
+                    // Read back the preloads now. A bad first pin sample must
+                    // shut down immediately, even during this gate-off test.
+                    bench.report.restart_count = count;
+                    bench.report.restart[2] = hardware::restart_snapshot(0);
+                }
             }
             _ => (),
         }
@@ -474,6 +484,15 @@ fn ADC() {
                 timing::interval(p, stamp)?;
             }
             let delay = timing::latency(down, count)?;
+            if let Some(i) = bench.restart_stage() {
+                let word = xdrive_control::telemetry::aperture_word(phase, count, down, pins);
+                if phase == Phase::Restart {
+                    bench.report.restart[i][0] = word;
+                } else {
+                    bench.report.restart[i] = hardware::restart_snapshot(word);
+                }
+                bench.report.check_restart_compare()?;
+            }
             let sensing = bench.needs_angle();
             cycle(bench, startup, tick, sample, start, delay)?;
             // Keep USB copies off PWM startup, the SPI carrier and motion handoff.

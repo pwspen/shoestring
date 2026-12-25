@@ -67,12 +67,19 @@ RUST_FAULTS = (
 PINS = ("PA8", "PA9", "PA10", "PB12", "PB13", "PB14", "PB15")
 
 
-def aperture_snapshot(word):
+PIN_PHASES = (*STATES, "restart pause", "gate-off restart")
+TIM1_MAX = 0xFFFF  # unit: 16-bit TIM1 register
+RESTART_FIELDS = 20  # unit: tag, handoff count and three TIM1 snapshots of six words
+
+
+def aperture_snapshot(word, *, mismatch=True):
     phase = (word >> 17) & 7
     actual = (word >> 20) & 0x7F
     expected = (word >> 27 & 1) * 8 | (word >> 28 & 1) * 0x70
     require(
-        0 <= word < 2**29 and phase < STATES.index("fault") and actual != expected,
+        0 <= word < 2**29
+        and phase != STATES.index("fault")
+        and (actual != expected) == mismatch,
         "Invalid aperture snapshot",
     )
 
@@ -80,12 +87,47 @@ def aperture_snapshot(word):
         return {pin: (mask >> i) & 1 for i, pin in enumerate(PINS)}
 
     return {
-        "phase": STATES[phase],
+        "phase": PIN_PHASES[phase],
         "count": word & 0xFFFF,
         "direction": "down" if word & (1 << 16) else "up",
         "actual": levels(actual),
         "expected": levels(expected),
     }
+
+
+def restart_snapshot(fields):
+    count, *words = map(int, fields)
+    require(0 <= count <= TIM1_MAX, "Invalid restart count")
+    stages = []
+    pending = None
+    for i, phase in enumerate(("test", "restart pause", "gate-off restart")):
+        word, ccer, bdtr, *compare = words[i * 6 : (i + 1) * 6]
+        registers = {"ccer": ccer, "bdtr": bdtr, "compare": compare}
+        require(
+            all(0 <= v <= TIM1_MAX for v in (ccer, bdtr, *compare)),
+            "Invalid TIM1 readback",
+        )
+        if not word:
+            if i == 2 and count:
+                # The first pin check may have faulted. PINS has that sample.
+                pending = registers
+            else:
+                require(
+                    i and not any([ccer, bdtr, *compare]),
+                    "Invalid missing restart stage",
+                )
+            continue
+        pins = aperture_snapshot(word, mismatch=False)
+        require(
+            i == len(stages) and pins["phase"] == phase and not pins["actual"]["PB12"],
+            "Invalid restart stage",
+        )
+        stages.append(pins | registers)
+    require(
+        (not count or len(stages) >= 2) and (count or len(stages) <= 2),
+        "Invalid restart sequence",
+    )
+    return {"handoff": count or None, "stages": stages, "pending": pending}
 
 
 @dataclass(frozen=True)
@@ -126,6 +168,7 @@ class Sample:
     formula_target: int | None = None
     formula_checked: bool = False
     aperture: dict | None = None
+    restart: dict | None = None
     # Added by the dashboard, see mechanism.py. The board never sends these.
     shaft_mdeg: int | None = None
     link_mdeg: int | None = None
@@ -136,6 +179,13 @@ class Sample:
     @classmethod
     def parse(cls, line):
         fields = line.split()
+        restart = None
+        if (
+            len(fields) >= BASE + RESTART_FIELDS
+            and fields[-RESTART_FIELDS] == b"RESTART"
+        ):
+            restart = restart_snapshot(fields[1 - RESTART_FIELDS :])
+            fields = fields[:-RESTART_FIELDS]
         aperture = None
         if fields[-2:-1] == [b"PINS"]:
             aperture = aperture_snapshot(int(fields[-1]))
@@ -233,7 +283,11 @@ class Sample:
             and 0 <= code < len(RUST_FAULTS)
             and (aperture is None or RUST_FAULTS[code] == "APERTURE")
             and (STATES[state] == "fault") == (code != 0)
-            and off == int(STATES[state] in ("idle", "fault"))
+            and (
+                off == int(STATES[state] in ("idle", "fault"))
+                or (off == 1 and STATES[state] == "test")
+            )
+            and (restart is None or STATES[state] in ("idle", "fault"))
             and (not base[0] or state == 0)
             and 0 <= headroom <= lim["protection"]["max_axis_mv"]
             and 0 <= exposure <= 1000 + EXPOSURE_SLACK
@@ -264,6 +318,7 @@ class Sample:
             formula_target=formula_target,
             formula_checked=formula_checked,
             aperture=aperture,
+            restart=restart,
         )
         require(
             0 <= sample.tick < 2**32

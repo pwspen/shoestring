@@ -88,7 +88,10 @@ impl Snapshot {
         reply.write_str("RUST1 ")?;
         decimal(reply, s.tick)?;
         for n in [
-            s.phase as i32,
+            match s.phase {
+                Phase::Pause | Phase::Restart => Phase::Test as i32,
+                _ => s.phase as i32,
+            },
             i32::from(s.ready),
             i32::from(s.checked),
             i32::from(s.rotor),
@@ -168,6 +171,13 @@ impl Snapshot {
         if self.fault == crate::Fault::Aperture as u32 + 1 && self.aperture != 0 {
             reply.write_str(" PINS ")?;
             decimal(reply, self.aperture)?;
+        }
+        if self.off && s.restart[0][0] != 0 && matches!(s.phase, Phase::Idle | Phase::Halt) {
+            reply.write_str(" RESTART")?;
+            field(reply, s.restart_count as i32)?;
+            for word in s.restart.iter().flatten() {
+                field(reply, *word as i32)?;
+            }
         }
         reply.write_char('\n')
     }

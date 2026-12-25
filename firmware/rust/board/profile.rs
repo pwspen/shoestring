@@ -171,6 +171,8 @@ pub fn report(reply: &mut impl Write) {
         (" design=", DESIGN),
         (" lower_um=", LOWER_UM),
         (" upper_um=", UPPER_UM),
+        // Duration 0 repeats a loaded plan. Older firmware rejects it.
+        (" loop=", 1),
     ] {
         reply.write_str(name).unwrap();
         decimal(reply, value).unwrap();

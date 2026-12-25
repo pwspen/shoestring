@@ -111,10 +111,13 @@ class Profile:
     words: np.ndarray
     streamed: bool  # the server sends each value, for impedance
     angular: bool  # degrees, not current or speed
+    looped: bool  # starts over at the end until the run stops
 
     def at(self, ms):
-        """Wire value at a time since drive began. The last one holds."""
-        index = min(ms, len(self.words) - 1)
+        """Wire value at a time since drive began. The last one holds, or the
+        loop starts over."""
+        count = len(self.words)
+        index = ms % count if self.looped else min(ms, count - 1)
         return int(self.words[index]) * self.metadata["quantum"]
 
     def chunks(self):
@@ -150,6 +153,11 @@ def compile_profile(schema, data):
         0 < ms <= schema["firmware"]["trajectory"]["samples"],
         "Set a positive drive time within the profile memory.",
     )
+    looped = data.get("loop", False)
+    require(
+        type(looped) is bool and not (looped and name == "learn"),
+        "This formula cannot loop.",
+    )
     limit = values[limit_key]
     if name == "velocity":
         limit = min(limit, schema["firmware"]["motion"]["speed_trip_mrpm"])
@@ -182,11 +190,23 @@ def compile_profile(schema, data):
     info.update(quantum=quantum, checksum=zlib.crc32(raw))
     header = protocol.encode("trajectory", dict(info, mode=mode, duration=ms))
     settings = {k: values[k] for k in keys} | {"mode": mode, "goal": 0}
+    if looped:
+        # On the wire, no time limit means repeat.
+        settings["duration"] = 0
+        info["loop_ms"] = ms
     identity = hashlib.sha256(
         json.dumps([settings, info], sort_keys=True).encode()
     ).hexdigest()
     profile = Profile(
-        info, settings, raw, header, identity, words, name == "impedance", angular
+        info,
+        settings,
+        raw,
+        header,
+        identity,
+        words,
+        streamed=name == "impedance",
+        angular=angular,
+        looped=looped,
     )
     return profile, actual, factor
 

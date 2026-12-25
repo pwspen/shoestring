@@ -14,7 +14,10 @@ function target({
 	formula,
 	duration,
 }) {
-	if (formula) return `Formula · ${formula.unit} · ${duration / 1000} s`;
+	if (formula) {
+		const { unit, loop_ms } = formula;
+		return `Formula · ${unit} · ${loop_ms ? `${loop_ms / 1000} s loop` : `${duration / 1000} s`}`;
+	}
 	if (mode === 8) return "Hanging sweep · dashed upper estimate";
 	if (mode === 7) return "Upright · dashed upper estimate";
 	if (mode === 6)
@@ -123,6 +126,7 @@ const settingLabels = {
 	formula_unit: "Formula units",
 	formula_nm_a: "Output N·m/A",
 	formula_measured: "Measured N·m/A",
+	formula_loop_ms: "Loop · ms",
 	formula_quantum: "Wire units per step",
 	formula_checksum: "Profile CRC",
 	duration: "Duration · ms",

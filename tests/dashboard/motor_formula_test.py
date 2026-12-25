@@ -227,6 +227,54 @@ class FormulaTest(unittest.TestCase):
         send("stop")
         m.port.write.assert_called_with(b"STOP\n")
 
+    def test_loop_has_no_time_limit(self):
+        data = self.data | {
+            "settings": self.settings | {"duration": 3},
+            "expression": "t*1000",
+        }
+        once = formula.compile_profile(self.schema, data)[0]
+        loop = formula.compile_profile(self.schema, data | {"loop": True})[0]
+        # The board gets the same samples. Only the run's time limit differs.
+        self.assertEqual((loop.raw, loop.header), (once.raw, once.header))
+        self.assertNotEqual(loop.identity, once.identity)
+        self.assertEqual(loop.metadata["loop_ms"], 3)
+        self.assertNotIn("loop_ms", once.metadata)
+        loop.check(data["settings"] | {"mode": 1, "duration": 0})
+        with self.assertRaisesRegex(ValueError, "changed"):
+            loop.check(data["settings"] | {"mode": 1})
+        values = [0, 1000, 2000]
+        self.assertEqual([loop.at(ms) for ms in range(7)], [*values, *values, 0])
+        self.assertEqual([once.at(ms) for ms in range(5)], [*values, 2000, 2000])
+        for bad in ({"loop": 1}, {"loop": True, "mode": "learn", "unit": "A"}):
+            with self.subTest(bad), self.assertRaisesRegex(ValueError, "loop"):
+                formula.compile_profile(self.schema, data | bad)
+
+    def test_loop_waits_for_firmware_that_repeats(self):
+        m = motor.Motor()
+        m._configure()
+        m.port = Mock()
+        m.port.write.side_effect = len
+        m.token = "owner"
+        m.samples.append(Sample.parse(IDLE))
+        m.lock.wait_for = lambda *_, **__: setattr(m, "received", time.monotonic())
+
+        def upload(**changes):
+            data = self.data | {"loop": True, "expression": "0.1"} | changes
+            data["settings"] = self.settings | {"duration": 4}
+            m.seq, m.received = 1, time.monotonic()
+            identity = formula.compile_profile(m.schema, data)[0].identity
+            request = {"token": "owner", "seq": 1, "formula": data}
+            return m._upload(request | {"identity": identity})
+
+        with self.assertRaisesRegex(ValueError, "firmware"):
+            upload()
+        m.port.write.assert_not_called()
+        upload(loop=False)
+        # The server repeats an impedance formula, whatever the firmware.
+        upload(mode="impedance", unit="°")
+        m.loops = True
+        upload()
+
     def test_upload_keeps_telemetry_fresh_over_slow_usb(self):
         port = SlowBoard()
         self.addCleanup(port.close)

@@ -39,7 +39,8 @@ def upgrade(data, schema):
             units = MA if name == "torque" else protocol.scale(key)
             result["formulas"][name]["text"] = f"{saved[key] / units:g}"
     result["formulas"] |= {
-        name: draft
+        # Drafts from before Loop play once.
+        name: result["formulas"][name] | draft
         for name, draft in data.get("formulas", {}).items()
         if name in result["formulas"]
     }

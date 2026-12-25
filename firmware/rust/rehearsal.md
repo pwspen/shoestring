@@ -248,7 +248,9 @@ gate-off check and a zero scalar goal. RUN checks peak magnitude after
 scaling against the selected mode’s bounds. Modes 0 and 8 use mA, mode 1
 uses milli-rpm and mode 2 uses millidegrees. The first complete feedback
 window selects sample zero. TIM2 applies the reference before feedback and
-limits. The last window still observes the normal drive deadline. Idle
+limits. The last window still observes the normal drive deadline. A RUN
+with duration 0 repeats the plan until Stop in modes 0 to 2. `PROFILE`
+reports `loop=1` where that is supported, since older firmware rejects it. Idle
 reports append `PATH` after a successful profile check. Drive reports append
 `PATH <signed reference>` once the first sample has been selected.
 

@@ -232,9 +232,11 @@ fn parse_fields(
                         2 => p.peak < values[run::TRAVEL],
                         _ => false,
                     };
+                    // Duration 0 repeats the plan. Learn needs its fixed length.
+                    let looped = mode != LEARN && values[run::DURATION] == 0;
                     if !fits
                         || p.mode != mode as u32
-                        || p.duration != values[run::DURATION] as u32
+                        || !(looped || p.duration == values[run::DURATION] as u32)
                         || values[run::GOAL] != 0
                     {
                         return None;

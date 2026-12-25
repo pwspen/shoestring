@@ -352,6 +352,12 @@ Identify links exercises the beginning of the excitation with simulated
 feedback. Playback starts on the first mechanical update after calibration.
 Check again after edits and before another formula run.
 
+**Loop** starts the formula over at T, with `t` back at 0, until you stop
+the run. A formula that ends away from its first value jumps there, within
+the velocity ramp or current slew. Torque, velocity and position loop on
+the board, which needs firmware that reports `loop=1`. The server loops
+impedance itself. Recent runs keep the latest reports of a long loop.
+
 An impedance formula is not loaded. The board's profile player covers
 torque, velocity and position, so the server evaluates the formula at the
 drive's elapsed time and sends it with each held report, about 50 times

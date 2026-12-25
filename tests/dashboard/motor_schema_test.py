@@ -127,6 +127,14 @@ class MotorSchemaTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "ramp"):
             motor_schema.compile_schema(source)
 
+    def test_drafts_from_before_loop_play_once(self):
+        schema = motor_schema.load()
+        draft = {"text": "3*t", "unit": "rpm", "seconds": 2}
+        old = {"shared": {}, "modes": {}, "formulas": {"velocity": draft}}
+        data = motor_settings.upgrade(old, schema)
+        motor_schema.validate_preferences(data, schema)
+        self.assertEqual(data["formulas"]["velocity"], draft | {"loop": False})
+
     def test_formula_drafts_are_bounded_but_need_not_compile(self):
         schema = motor_schema.load()
         data = deepcopy(schema["defaults"])
@@ -140,6 +148,7 @@ class MotorSchemaTest(unittest.TestCase):
             {"seconds": 0},
             {"seconds": 41},
             {"seconds": True},
+            {"loop": 1},
             {"extra": 1},
         ):
             with self.subTest(bad), self.assertRaisesRegex(ValueError, "impedance"):

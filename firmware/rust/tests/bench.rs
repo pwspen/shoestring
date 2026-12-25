@@ -1567,3 +1567,47 @@ fn finite_profiles_are_bound_to_the_gate_check_and_mechanical_clock() {
     upload.append(b"3 ZZ00");
     assert!(upload.command(test).is_none());
 }
+
+#[test]
+fn a_plan_without_a_time_limit_repeats_until_stop() {
+    use xdrive_control::trajectory::Upload;
+    let mut upload = Upload::default();
+    upload.append(b"0 64009cff0000");
+    let learn = "450 2800 160 0 0 250 1000 30000";
+    let design = xdrive_control::balance_coefficients::DESIGN;
+    let run = |mode: u32, gain: u32, extra: &str| {
+        upload.command(
+            format!(
+                "{mode} 3 1 1806272030 RUN RUST1 50001 {mode} 0 200 60000 480 0 550 1150 480 160 180 10000 5968 500 10 {gain} 100{extra}"
+            )
+            .as_bytes(),
+        )
+    };
+    assert!(run(8, 0, &format!(" 0 {design} {learn}")).is_none());
+    for (mode, gain) in [(0, 0), (1, 14900), (2, 14900)] {
+        let mut b = Bench::default();
+        wait(&mut b);
+        let check = format!("{mode} 3 1 1806272030 TEST RUST1 20000");
+        tick(&mut b, SAMPLE, upload.command(check.as_bytes()), 0.).unwrap();
+        for _ in 0..10000 {
+            b.saw_high = true;
+            tick(&mut b, SAMPLE, None, 0.).unwrap();
+        }
+        wait(&mut b);
+        let start = run(mode, gain, "");
+        assert!(start.is_some());
+        tick(&mut b, SAMPLE, start, 0.).unwrap();
+        calibrate(&mut b);
+        let mut references = Vec::new();
+        while references.len() < 8 {
+            if let Some(update) = b.step(b.report.tick + 1, SAMPLE, None, 0.).unwrap()
+                && update.window.is_some()
+            {
+                references.push(b.report.reference.unwrap());
+            }
+        }
+        assert_eq!(references, [100, -100, 0, 100, -100, 0, 100, -100]);
+        tick(&mut b, SAMPLE, Some(Command::Stop), 0.).unwrap();
+        assert_eq!(b.report.phase, Phase::Stopping);
+    }
+}

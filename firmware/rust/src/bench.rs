@@ -551,7 +551,9 @@ impl Bench {
                     && (!dry || s.learning)
                 {
                     let ms = self.age / crate::MOTION_DIV - 1;
-                    s.reference = Some(match p.value(ms) {
+                    // Without a time limit the plan repeats until Stop.
+                    let looped = !dry && control.duration == 0;
+                    s.reference = Some(match p.value(ms, looped) {
                         Some(v) => v,
                         None if dry => 0,
                         None => return Err(Fault::Command),

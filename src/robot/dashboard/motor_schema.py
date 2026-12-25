@@ -106,6 +106,7 @@ def compile_schema(source):
                 "text": formulas[name],
                 "unit": MODES[name].units[0],
                 "seconds": formulas["seconds"],
+                "loop": False,
             }
             for name in SAVED
         },
@@ -299,12 +300,13 @@ def validate_formulas(formulas, schema):
     for name, draft in formulas.items():
         require(
             isinstance(draft, dict)
-            and draft.keys() == {"text", "unit", "seconds"}
+            and draft.keys() == {"text", "unit", "seconds", "loop"}
             and isinstance(draft["text"], str)
             and len(draft["text"]) <= EXPRESSION
             and draft["unit"] in MODES[name].units
             and type(draft["seconds"]) in (int, float)
-            and 0 < draft["seconds"] <= longest,
+            and 0 < draft["seconds"] <= longest
+            and type(draft["loop"]) is bool,
             f"Invalid {name} formula",
         )
 

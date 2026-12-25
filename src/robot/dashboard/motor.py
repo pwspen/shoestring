@@ -169,7 +169,7 @@ def connect(telemetry):
         fields = dict(item.split(b"=", 1) for item in line.split() if b"=" in item)
         geometry = {
             key: int(fields[key.encode()])
-            for key in ("design", "lower_um", "upper_um")
+            for key in ("design", "lower_um", "upper_um", "loop")
             if key.encode() in fields
         }
         return port, firmware_limits.check_profile(line), geometry
@@ -198,6 +198,7 @@ class Motor:
         self.capture = None
         self.driving = None  # tick of the first drive report in this run
         self.limits_issue = None
+        self.loops = False  # the board can repeat a loaded formula
 
     def _configure(self):
         # Freeze policy for the entire connection, including the gates-off pause.
@@ -452,6 +453,7 @@ class Motor:
                     "Motor settings changed. Reload the page.",
                 )
                 self.port, self.limits_issue, board = connect(self.telemetry)
+                self.loops = bool(board.get("loop"))
                 self.token = secrets.token_urlsafe(24)
                 self.capture = None
                 self.seq = 0
@@ -561,6 +563,10 @@ class Motor:
         require(
             data.get("identity") == profile.identity,
             "Preview changed. Review the formula again.",
+        )
+        require(
+            self.loops or profile.streamed or not profile.looped,
+            "Loop needs newer XDrive firmware. Rebuild and flash, or turn Loop off.",
         )
         try:
             # The server streams an impedance formula. Nothing goes to the board.

@@ -19,7 +19,9 @@ pub(crate) struct Plan {
     pub peak: i32,
 }
 impl Plan {
-    pub fn value(self, ms: u32) -> Option<i32> {
+    /// A looped plan starts over after its last sample. Others end there.
+    pub fn value(self, ms: u32, looped: bool) -> Option<i32> {
+        let ms = if looped { ms % self.duration } else { ms };
         if ms >= self.duration {
             return None;
         }

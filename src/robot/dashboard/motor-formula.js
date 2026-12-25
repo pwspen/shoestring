@@ -2,7 +2,9 @@
 const el = (id) => document.getElementById(id);
 const text = el("formula-text"),
 	unit = el("formula-unit"),
-	seconds = el("formula-seconds");
+	seconds = el("formula-seconds"),
+	loop = el("formula-loop");
+const looping = () => loop.getAttribute("aria-pressed") === "true";
 const preset = el("formula-preset");
 const plot = el("formula-preview"),
 	status = el("formula-status");
@@ -65,6 +67,7 @@ export function formulaEditor(schema, { changed, save, learn }) {
 			text: text.value,
 			unit: unit.value,
 			seconds: seconds.valueAsNumber,
+			loop: looping(),
 		};
 		if (name === "learn") sweepDraft = value;
 		else if (seconds.validity.valid) save(name, value);
@@ -74,6 +77,10 @@ export function formulaEditor(schema, { changed, save, learn }) {
 	el("formula").oninput = (e) => {
 		e.stopPropagation();
 		if (e.target !== preset) edit();
+	};
+	loop.onclick = () => {
+		loop.setAttribute("aria-pressed", String(!looping()));
+		edit();
 	};
 	function write(value) {
 		text.value = value;
@@ -120,12 +127,18 @@ export function formulaEditor(schema, { changed, save, learn }) {
 		checked = null;
 		if (!units.length) return;
 		if (name === "learn")
-			sweepDraft ??= { text: sweep(values), unit: "A", seconds: 0 };
+			sweepDraft ??= {
+				text: sweep(values),
+				unit: "A",
+				seconds: 0,
+				loop: false,
+			};
 		const current = draft(profiles);
 		unit.replaceChildren(...units.map((u) => new Option(u, u)));
 		unit.value = current.unit;
 		unit.disabled = units.length === 1;
 		seconds.value = current.seconds;
+		loop.setAttribute("aria-pressed", String(current.loop));
 		text.value = current.text;
 		preset.querySelector("[value=links]").hidden = !(
 			name === "torque" && schema.modes.learn
@@ -158,7 +171,7 @@ export function formulaEditor(schema, { changed, save, learn }) {
 			return;
 		}
 		el("formula-label").textContent = REST[unit.value] ?? "Torque";
-		el("formula-time").hidden = learning;
+		el("formula-time").hidden = loop.hidden = learning;
 		el("formula-gain").textContent =
 			unit.value === "N·m"
 				? `${schema.hardware.values.nm_a} N·m/A · ${schema.hardware.measured.includes("nm_a") ? "measured" : "assumed"}`
@@ -172,6 +185,7 @@ export function formulaEditor(schema, { changed, save, learn }) {
 			mode: name,
 			unit: unit.value,
 			expression: text.value,
+			loop: looping(),
 			settings: { duration, peak, speed, travel, ramp },
 			nm_a: schema.hardware.values.nm_a,
 		};
@@ -209,7 +223,11 @@ export function formulaEditor(schema, { changed, save, learn }) {
 		},
 		apply(settings) {
 			return active
-				? { ...settings, duration: request.settings.duration }
+				? {
+						...settings,
+						// No time limit repeats the formula until Stop.
+						duration: request.loop ? 0 : request.settings.duration,
+					}
 				: settings;
 		},
 	};

@@ -42,6 +42,7 @@ from robot.dashboard import (
     motor_runs,
     motor_schema,
     motor_settings,
+    recording,
     web_viewer,
 )
 from robot.dashboard.live import Live
@@ -285,6 +286,16 @@ class Page:
                         self._json({"error": "Cannot read run logs"}, 500)
                     else:
                         self._send(body.getvalue().encode(), "application/json")
+                elif url.path == "/motor/records.csv":
+                    key = parse_qs(url.query).get("id", [None])[0]
+                    try:
+                        records = page.runs.records(key)
+                    except (ValueError, OSError, sqlite3.Error):
+                        records = None
+                    if records is None or not len(records):
+                        self.send_error(404, "This run has no 1 kHz records")
+                    else:
+                        self._send(recording.csv(records).encode(), "text/csv")
                 elif url.path == "/motor/settings":
                     try:
                         self._json(motor_settings.load())

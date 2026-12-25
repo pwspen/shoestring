@@ -18,9 +18,12 @@ use embassy_stm32::{
 };
 use embassy_usb::{
     Builder, Config,
-    class::cdc_acm::{CdcAcmClass, State},
+    class::cdc_acm::{CdcAcmClass, Sender, State},
+    driver::EndpointError,
 };
 use xdrive_control::dfu::{Action, Session, serial};
+
+type Usb<'d> = usb::Driver<'d, peripherals::USB_OTG_FS>;
 
 bind_interrupts!(struct Irqs{OTG_FS=>usb::InterruptHandler<peripherals::USB_OTG_FS>;});
 
@@ -31,6 +34,27 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
     loop {
         cortex_m::asm::wfi()
     }
+}
+
+/// One reply in full packets and a shorter last one, which ends it.
+async fn send<'d>(
+    tx: &mut Sender<'d, Usb<'d>>,
+    bytes: impl IntoIterator<Item = u8>,
+) -> Result<(), EndpointError> {
+    let mut packet = heapless::Vec::<u8, 64>::new();
+    for byte in bytes {
+        if packet.is_full() {
+            tx.write_packet(&packet).await?;
+            packet.clear();
+        }
+        let _ = packet.push(byte);
+    }
+    let full = packet.is_full();
+    tx.write_packet(&packet).await?;
+    if full {
+        tx.write_packet(&[]).await?;
+    }
+    Ok(())
 }
 
 #[embassy_executor::main]
@@ -144,8 +168,18 @@ async fn main(_spawner: Spawner) {
                                 let bytes = command.strip_suffix(b"\r").unwrap_or(command);
                                 if bytes == b"READ" && rx.dtr() {
                                     profile::read(&mut reply);
-                                } else if let Some(index) = bytes.strip_prefix(b"TRACE ") {
-                                    profile::trace(index, &mut reply);
+                                } else if bytes == b"LOG" {
+                                    // Records that arrive meanwhile wait for the next one.
+                                    let count = profile::RECORDS.len();
+                                    let words =
+                                        (0..count).filter_map(|_| profile::RECORDS.pop()).flatten();
+                                    let bytes = words.flat_map(u32::to_le_bytes);
+                                    if send(&mut tx, [count as u8].into_iter().chain(bytes))
+                                        .await
+                                        .is_err()
+                                    {
+                                        continue 'connect;
+                                    }
                                 } else if bytes == b"!" && profile::off() {
                                     writeln!(reply, "ERR disabled").unwrap();
                                 } else {
@@ -158,12 +192,7 @@ async fn main(_spawner: Spawner) {
                         if reply.is_empty() {
                             continue;
                         }
-                        for chunk in reply.as_bytes().chunks(64) {
-                            if tx.write_packet(chunk).await.is_err() {
-                                continue 'connect;
-                            }
-                        }
-                        if reply.len().is_multiple_of(64) && tx.write_packet(&[]).await.is_err() {
+                        if send(&mut tx, reply.bytes()).await.is_err() {
                             continue 'connect;
                         }
                     }

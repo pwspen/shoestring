@@ -6,24 +6,26 @@ from unittest.mock import Mock
 
 import numpy as np
 
-from robot.dashboard import breakaway, motor_schema
+from robot.dashboard import breakaway, motor_schema, recording
 from robot.dashboard.motor_policy import TICKS_MS
 
 TERMS = {"gravity_nm": 0.5, "bias_nm": 0.02, "nm_a": 1.0, "down_deg": 10.0}
 
 
-def capture(key, direction, ma):
+def capture(direction, ma):
     """400 ms at rest under current, then steady motion."""
-    counts = np.r_[np.zeros(400), np.ones(1100)].astype(int) * direction
-    amps = np.where(np.arange(1500) < 410, ma, 80 * direction)
-    words = ((amps * TICKS_MS) << 9 | (counts & 511)) & 0xFFFFFFFF
-    row = {"state": "drive", "constraints": 0, "headroom_mv": 500}
-    run = {
-        "id": key,
-        "gap_ticks": 30 * TICKS_MS,
-        "samples": [row | {"tick": t * TICKS_MS} for t in range(0, 1500, 20)],
-    }
-    return run, words.tolist()
+    records = np.zeros(1500, recording.layout())
+    records["tick"] = np.arange(1500) * TICKS_MS
+    records["counts"] = 70_000 + np.r_[np.zeros(400), np.arange(1, 1101)] * direction
+    records["q"] = np.where(np.arange(1500) < 410, ma, 80 * direction) / 1000
+    records["headroom"] = 0.5
+    return records
+
+
+def starts(captures, limits):
+    log = Mock()
+    log.records.side_effect = captures.get
+    return breakaway.starts(log, [{"id": key} for key in captures], limits)
 
 
 class BreakawayTest(unittest.TestCase):
@@ -32,15 +34,13 @@ class BreakawayTest(unittest.TestCase):
 
     def test_fitted_load_is_removed_from_each_start(self):
         # Held 30° past down, so gravity takes 250 mA and the bias 20.
-        pairs = [
-            capture(f"{d}{i}", d, 270 + d * 150) for d in (1, -1) for i in range(3)
-        ]
-        log = Mock()
-        log.traces.return_value = {run["id"]: words for run, words in pairs}
-        runs = [run for run, _ in pairs]
-        found = breakaway.starts(log, runs, self.limits)
+        captures = {
+            f"{d}{i}": capture(d, 270 + d * 150) for d in (1, -1) for i in range(3)
+        }
+        # Runs from before the stream have no records.
+        found = starts(captures | {"old": None}, self.limits)
         self.assertEqual(len(found), 6)
-        motions = [SimpleNamespace(key=r["id"], start=np.radians(40)) for r in runs]
+        motions = [SimpleNamespace(key=k, start=np.radians(40)) for k in captures]
         result = breakaway.report(found, motions, lambda m: TERMS)
         for side in ("forward", "reverse"):
             self.assertEqual(result[side]["count"], 3)
@@ -52,15 +52,12 @@ class BreakawayTest(unittest.TestCase):
         self.assertTrue(few["notes"])
 
     def test_limiting_and_gaps_hide_a_start(self):
-        for change in ({"constraints": 1}, {"headroom_mv": 0}, None):
-            run, words = capture("a", 1, 150)
-            if change:
-                run["samples"][20] |= change
-            else:
-                del run["samples"][19:21]
-            log = Mock()
-            log.traces.return_value = {"a": words}
-            self.assertEqual(breakaway.starts(log, [run], self.limits), {})
+        for column, value in (("flags", 1), ("headroom", 0), ("tick", 0)):
+            with self.subTest(column):
+                records = capture(1, 150)
+                self.assertTrue(starts({"a": records}, self.limits))
+                records[column][380] = value
+                self.assertEqual(starts({"a": records}, self.limits), {})
 
     def test_onset_ignores_dither_and_brief_release(self):
         counts = np.zeros(200)

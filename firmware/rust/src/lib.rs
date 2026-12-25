@@ -15,6 +15,7 @@ pub mod motion;
 pub mod physics;
 pub mod protection;
 pub mod protocol;
+pub mod record;
 pub mod rehearsal;
 pub mod telemetry;
 pub mod timing;

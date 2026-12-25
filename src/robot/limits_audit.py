@@ -27,6 +27,7 @@ PYTHON = [
     "src/robot/dashboard/motor_fit.py",
     "src/robot/dashboard/motor_policy.py",
     "src/robot/dashboard/motor_schema.py",
+    "src/robot/dashboard/recording.py",
 ]
 SCRIPTS = [
     "src/robot/dashboard/motor.js",

@@ -1,4 +1,5 @@
 import gzip
+import itertools
 import json
 import queue
 import re
@@ -7,7 +8,7 @@ import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from robot.control.settings import LiveSettings, Settings
 from robot.dashboard import motor_schema, rrd, web_viewer
@@ -19,7 +20,8 @@ from robot.depth import a010
 from robot.rust_report import Sample
 from tests.dashboard.fitting_test import arc
 from tests.dashboard.motor_test import CONFIG, OFFSETS, REPORT
-from tests.dashboard.rust_motor_test import checked
+from tests.dashboard.recording_test import FIXTURE
+from tests.dashboard.rust_motor_test import POLL, board, checked
 from tests.dashboard.server import LocalServer
 from tests.depth.a010_test import FakeSerial, frame
 
@@ -237,7 +239,7 @@ class PageTest(unittest.TestCase):
         )
         with (
             patch.object(self.page.runs, "read", return_value={"runs": [arc("slow")]}),
-            patch.object(self.page.runs, "traces", return_value={}),
+            patch.object(self.page.runs, "records", return_value=None),
             patch.object(self.page.motor, "request") as usb,
             urllib.request.urlopen(request, timeout=5) as response,
         ):
@@ -357,8 +359,7 @@ class PageTest(unittest.TestCase):
         reports.put(
             b"RUST1 40000 5 0 0 1616 0 -1443 -43 52 200 1563 6230 30000 128 0 0 160 180 0 0 0 0 0 1 12\n"
         )
-        port = MagicMock()
-        port.write.side_effect = len
+        port = board()
         port.read_until.side_effect = lambda size: reports.get(timeout=3)
         port.close.side_effect = lambda: reports.put(b"")
         request = urllib.request.Request(
@@ -385,7 +386,7 @@ class PageTest(unittest.TestCase):
         self.assertEqual(
             tuple(sample[k] for k in keys), ("TRACK_D", 200, -43, 52, -1443, 1563, 128)
         )
-        self.assertTrue(all(c.args[0] == b"READ\n" for c in port.write.call_args_list))
+        self.assertTrue(all(c.args[0] == POLL for c in port.write.call_args_list))
 
     def test_motor_rejects_cross_origin_and_plain_posts(self):
         self.assertIn(b"/motor/session", self.get("motor.js"))
@@ -452,7 +453,7 @@ class PageTest(unittest.TestCase):
             html = self.get("motor/history")
             self.assertNotIn(b'id="hold"', html)
             self.assertNotIn(b"/motor.js", html)
-            self.assertIn(b"Download CSV", html)
+            self.assertIn(b"1 kHz CSV", html)
             self.assertIn(b'id="spectrum-row"', html)
             self.assertRegex(html, rb'id="spectrum-max"[^>]*value="2\.5"')
             self.assertIn(b"motorChart", self.get("motor-history.js"))
@@ -463,8 +464,7 @@ class PageTest(unittest.TestCase):
     def test_motor_stream_and_commands_share_the_paired_usb_session(self):
         reports = queue.Queue()
         reports.put(REPORT.rstrip() + b" PATH\n")
-        port = MagicMock()
-        port.write.side_effect = len
+        port = board()
         port.read_until.side_effect = lambda size: reports.get(timeout=3)
         port.close.side_effect = lambda: reports.put(b"")
 
@@ -503,6 +503,9 @@ class PageTest(unittest.TestCase):
                     b" RUN RUST1 30000 " in c.args[0] for c in port.write.call_args_list
                 )
             )
+            port.read.side_effect = itertools.chain(
+                [b"\1", FIXTURE], itertools.repeat(b"\0")
+            )
             reports.put(OFFSETS)
             ack = event()["samples"][-1]
             with send("keep", seq=2, token=token, tick=ack["tick"], run=ack["run"]):
@@ -515,10 +518,6 @@ class PageTest(unittest.TestCase):
                 )
             )
             self.assertEqual(event()["samples"][-1]["state"], "idle")
-            reports.put(b"123 456 789 \n")
-            reports.put(REPORT.replace(b"30000 0 1", b"31200 0 1"))
-            event()
-            port.write.assert_any_call(b"TRACE 30000.0\n")
             with send("disconnect", seq=4, token=token):
                 port.close.assert_called_once()
             self.assertEqual(event(), {"error": "Disconnected"})
@@ -529,7 +528,11 @@ class PageTest(unittest.TestCase):
         self.assertEqual(summary["settings"] | CONFIG, summary["settings"])
         self.assertEqual(summary["settings"]["formula"]["expression"], "0.25")
         key = summary["id"]
-        self.assertEqual(self.page.runs.traces([key]), {key: [123, 456, 789]})
+        header, row = self.get(f"motor/records.csv?id={key}").decode().splitlines()
+        self.assertEqual(header.split(",")[:4], ["seconds", "tick", "flags", "counts"])
+        self.assertEqual(row.split(",")[:4], ["0", "4000000020", "16417", "-70000"])
+        with self.assertRaises(urllib.error.HTTPError):
+            self.get("motor/records.csv?id=missing")
         self.assertEqual(summary["stop"]["reason"], "Dashboard")
         self.assertEqual(summary["outcome"], "Idle")
         body = self.get("motor/runs?id=" + summary["id"])

@@ -11,7 +11,13 @@ from dataclasses import asdict, replace
 import serial
 
 from robot import firmware_limits, protocol, xdrive
-from robot.dashboard import disturbance, hardware, motor_formula, motor_schema
+from robot.dashboard import (
+    disturbance,
+    hardware,
+    motor_formula,
+    motor_schema,
+    recording,
+)
 from robot.dashboard.mechanism import Mechanism
 from robot.dashboard.motor_fields import MODES
 from robot.dashboard.motor_policy import TICKS_MS, TICKS_S
@@ -19,7 +25,6 @@ from robot.rust_report import Sample
 from robot.xdrive import require
 
 IMPEDANCE = MODES["impedance"].wire
-TRACE_BLOCK = 32  # unit: words per TRACE reply, profile.rs
 REPORT_BYTES = 512  # unit: longest USB reply, board/main.rs
 
 
@@ -119,7 +124,7 @@ class Motor:
         self.notice = ""
         self.config = None
         self.live = None
-        self.capture = None
+        self.recorded = None  # log key that the drive's records belong to
         self.driving = None  # tick of the first drive report in this run
         self.limits_issue = None
 
@@ -234,36 +239,21 @@ class Motor:
         self.run = None
         return "STOP"
 
-    def _collect(self, port):
-        # Only after the idle/off acknowledgement. Interleave retrieval with
-        # READ so STOP and browser telemetry remain responsive throughout.
-        with self.lock:
-            if self.port is not port:
-                return
-            key, run, words = self.capture
-        full = self.schema["firmware"]["trace"]["samples"]
-        for _ in range(4):
-            with self.lock:
-                if self.port is not port:
-                    return
-                self._write(f"TRACE {run}.{len(words) // TRACE_BLOCK}")
-            line = port.read_until(size=TRACE_BLOCK * 12)
-            require(line.endswith(b"\n"), "Incomplete trace block")
-            chunk = list(map(int, line.split()))
-            require(
-                len(chunk) <= TRACE_BLOCK and all(0 <= x < 2**32 for x in chunk),
-                "Invalid trace data",
-            )
-            words.extend(chunk)
-            if len(chunk) < TRACE_BLOCK or len(words) == full:
-                break
-        else:
-            return
-        with self.lock:
-            if self.port is port:
-                self.capture = None
-        if words:
-            self.log.capture(key, words)
+    def _records(self, port, key):
+        """Everything the drive did since the last poll. STOP stays free to
+        write meanwhile. Sent for a fault too, up to its last millisecond."""
+        deadline = time.monotonic() + self.supervision["session_silence_ms"] / 1000
+
+        def read(size):
+            data = b""
+            while len(data) < size and time.monotonic() < deadline:
+                data += port.read(size - len(data))
+            require(len(data) == size, "Incomplete USB records")
+            return data
+
+        block = read(read(1)[0] * recording.layout().itemsize)
+        if block and key:
+            self.log.record(key, block)
 
     def _reader(self, port):
         pending = b""
@@ -271,15 +261,15 @@ class Motor:
         try:
             while True:
                 if not pending:
-                    if self.capture:
-                        self._collect(port)
                     # Polling never grants or renews a lease. Serialize writes
                     # with commands, but leave STOP free during sleep and read.
                     time.sleep(max(0, next_read - time.monotonic()))
                     with self.lock:
                         if self.port is not port:
                             return
-                        self._write("READ")
+                        # Other firmware is refused a run, so it has no records.
+                        stream, key = not self.limits_issue, self.recorded
+                        self._write("READ\nLOG" if stream else "READ")
                     next_read = time.monotonic() + 1 / self.telemetry["poll_hz"]
                 pending += port.read_until(size=REPORT_BYTES)
                 now = time.monotonic()
@@ -325,18 +315,12 @@ class Motor:
                             and self.samples[-1].state == "test"
                         ):
                             self.log.restart(sample, self.schema["history"]["max_runs"])
-                        recording = self.log.current
-                        if (
-                            recording
-                            and recording["run"] == sample.run
-                            and sample.state == "idle"
-                            and sample.gate_off
-                        ):
-                            self.capture = (recording["id"], sample.run, [])
                         self.log.report(sample, self.live)
                     self.samples.append(sample)
                     self.received = now
                     self.lock.notify_all()
+                if stream:
+                    self._records(port, key)
         except (OSError, ValueError, TypeError) as exc:
             with self.lock:
                 if self.port is port:
@@ -355,7 +339,7 @@ class Motor:
                 )
                 self.port, self.limits_issue = connect(self.telemetry)
                 self.token = secrets.token_urlsafe(24)
-                self.capture = None
+                self.recorded = None
                 self.seq = 0
                 self.notice = self.limits_issue or ""
                 self.run = None
@@ -396,7 +380,7 @@ class Motor:
                                 logged = logged | {
                                     "encoder_frame": f"{self.frame}.{sample.epoch}"
                                 }
-                            self.log.start(sample, logged, self.schema)
+                            self.recorded = self.log.start(sample, logged, self.schema)
             except (OSError, ValueError) as exc:
                 self._close(str(exc) or "Motor session stopped")
                 raise
@@ -431,8 +415,7 @@ class Motor:
             )
             require(not self.limits_issue, self.limits_issue or "")
             require(
-                not self.capture
-                and self.run is None
+                self.run is None
                 and self.samples
                 and self.samples[-1].state == "idle"
                 and self.samples[-1].ready
@@ -548,7 +531,6 @@ class Motor:
                 self.live = setpoint(self.profile, ms, self.config, self.schema)
                 return f"SET {stamp} {self.run} {protocol.encode('set', self.live)}"
             return f"KEEP {stamp} {self.run}"
-        require(not self.capture, "Reading trace data")
         require(not self.limits_issue, self.limits_issue or "")
         require(fresh, "Stale browser command. Check the connection.")
         require(

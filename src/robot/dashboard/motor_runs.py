@@ -10,7 +10,7 @@ from dataclasses import asdict
 from pathlib import Path
 from uuid import uuid4
 
-from robot.dashboard import hardware
+from robot.dashboard import hardware, recording
 from robot.dashboard.motor_model import RodModel
 
 RUST_LOG_VERSION = 8
@@ -39,6 +39,7 @@ class RunLog:
             "version": RUST_LOG_VERSION,
             "settings": settings.copy(),
             "hardware": hardware.snapshot(schema["hardware"]),
+            "record": recording.layout().descr,
             "poll_hz": schema["telemetry"]["poll_hz"],
             "gap_ticks": schema["telemetry"]["gap_ticks"],
             "max_runs": schema["history"]["max_runs"],
@@ -61,6 +62,7 @@ class RunLog:
             )
         )
         self._send()
+        return self.current["id"]
 
     def stop(self, reason):
         if self.current and not self.current["stop"]:
@@ -77,11 +79,12 @@ class RunLog:
         except queue.Full:
             self.warning = "Cannot save gate-off restart."
 
-    def capture(self, key, words):
+    def record(self, key, block):
+        """Keep 1 kHz records of a run, also those that arrive after its end."""
         try:
-            self.pending.put_nowait((key, words))
+            self.pending.put_nowait((key, block))
         except queue.Full:
-            self.warning = "Cannot save run trace."
+            self.warning = "Run log queue full. Some data was lost."
 
     def report(self, sample, target=None):
         run = self.current
@@ -149,9 +152,10 @@ class RunLog:
                             PRAGMA foreign_keys=ON;
                             CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, summary TEXT);
                             CREATE TABLE IF NOT EXISTS restarts (recorded REAL, report TEXT);
-                            CREATE TABLE IF NOT EXISTS probes (
-                                id TEXT PRIMARY KEY REFERENCES runs ON DELETE CASCADE, words TEXT
+                            CREATE TABLE IF NOT EXISTS records (
+                                id TEXT REFERENCES runs ON DELETE CASCADE, block BLOB
                             );
+                            CREATE INDEX IF NOT EXISTS records_id ON records(id);
                             CREATE TABLE IF NOT EXISTS samples (
                                 id TEXT REFERENCES runs ON DELETE CASCADE,
                                 seq INTEGER, report TEXT, PRIMARY KEY(id, seq)
@@ -171,10 +175,7 @@ class RunLog:
                         continue
                     if len(item) == 2:
                         with db:
-                            db.execute(
-                                "INSERT INTO probes VALUES (?,?)",
-                                (item[0], json.dumps(item[1])),
-                            )
+                            db.execute("INSERT INTO records VALUES (?,?)", item)
                         continue
                     run, elapsed, sample, target, model = item
                     with db:
@@ -225,20 +226,34 @@ class RunLog:
                     "DELETE FROM samples WHERE id=? AND seq<=?",
                     (key, run["count"] - run["max_samples"]),
                 )
+                # Each report comes with one block of records.
+                db.execute(
+                    "DELETE FROM records WHERE rowid IN (SELECT rowid FROM records WHERE id=? ORDER BY rowid DESC LIMIT -1 OFFSET ?)",
+                    (key, run["max_samples"]),
+                )
         if not sample or run["count"] == 1:
             db.execute(
                 "DELETE FROM runs WHERE rowid IN (SELECT rowid FROM runs ORDER BY rowid DESC LIMIT -1 OFFSET ?)",
                 (run["max_runs"],),
             )
 
-    def traces(self, keys):
-        """The 1 kHz trace words of each run that has any."""
+    def records(self, key):
+        """A run's 1 kHz records, or None for one from before they were kept."""
         if not self.path.exists():
-            return {}
+            return None
         with closing(sqlite3.connect(self.path)) as db:
-            marks = ",".join("?" * len(keys))
-            query = f"SELECT id, words FROM probes WHERE id IN ({marks})"
-            return {key: json.loads(words) for key, words in db.execute(query, keys)}
+            return self._records(db, key)
+
+    @staticmethod
+    def _records(db, key):
+        row = db.execute("SELECT summary FROM runs WHERE id=?", (key,)).fetchone()
+        fields = row and json.loads(row[0]).get("record")
+        if not fields:
+            return None
+        blocks = db.execute(
+            "SELECT block FROM records WHERE id=? ORDER BY rowid", (key,)
+        )
+        return recording.decode([block for (block,) in blocks], fields)
 
     def read(self, key=None):
         """Snapshot from a separate HTTP thread. No motor lock or session."""
@@ -268,5 +283,9 @@ class RunLog:
                         ]
                         if len(run["samples"]) != run["count"]:
                             run["gaps"] = True
+                        records = self._records(db, key)
+                        if records is not None and len(records):
+                            run["records"] = len(records)
+                            run["lost"] = recording.lost(records)
                     rows.append(run)
         return {"runs": rows, "warning": self.warning}

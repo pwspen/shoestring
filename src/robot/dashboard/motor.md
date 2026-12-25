@@ -484,14 +484,21 @@ They include USB and scheduling delays. The first Stop write can come
 from the dashboard, delayed hold supervision or disconnect. The controller
 can also stop independently. A Stop write alone cannot confirm gate-off.
 
-**Download CSV** includes raw [protocol fields](../../../firmware/rust/rehearsal.md#usb-protocol),
+Each run also keeps the board's 1 kHz records from the first to the last
+millisecond of drive: counts, currents, voltages, the request, the reference
+and the observer's speed and disturbance. **1 kHz CSV** downloads them in the
+units of [protocol.toml](../../../firmware/rust/protocol.toml). The page
+counts milliseconds that never arrived. Plots still use the 50 Hz reports.
+The [fit workspace](fitting.md) uses the records when a run has them.
+
+**Reports CSV** includes raw [protocol fields](../../../firmware/rust/rehearsal.md#usb-protocol),
 `set_` command parameters in wire units, UTC start, server `elapsed` seconds,
 Stop timing and outcome. The first matching idle or fault ends the log.
 Disconnected or incomplete logs lack a confirmed terminal report. A
 50 Hz run log cannot reconstruct the final 40 control cycles of DECAY.
 
 By default the server keeps the latest 50 runs and the last 30,000 reports per run
-(about ten minutes) in `motor-control/runs.sqlite3`. Download important
+with their records (about ten minutes, 60 MB) in `motor-control/runs.sqlite3`. Download important
 runs before they expire. Partial history marks omissions or device gaps
 over 1.5 report periods (30 ms by default). A bounded queue feeds a background writer. Overload and
 storage errors show a warning and may lose entire runs. Abrupt shutdown

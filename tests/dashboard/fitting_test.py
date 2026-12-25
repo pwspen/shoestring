@@ -7,17 +7,23 @@ from unittest.mock import Mock
 import numpy as np
 from scipy.integrate import solve_ivp
 
-from robot.dashboard import fit_data, fit_models, fitting, hardware, motor_schema
-from robot.dashboard.motor_policy import TICKS_S
+from robot.dashboard import (
+    fit_data,
+    fit_models,
+    fitting,
+    hardware,
+    motor_schema,
+    recording,
+)
+from robot.dashboard.motor_policy import TICKS_MS, TICKS_S
 from robot.firmware_limits import OUTPUT_COUNTS
 from robot.rust_report import Sample
 from tests.dashboard.rust_motor_test import IDLE
 from tests.dashboard.setups import bare
 
 
-def arc(key, origin=0, frequency=0.12, frame="first.0", bias=0.034, down=37):
-    hz = 50
-    t = np.arange(hz * 18) / hz
+def swing(t, origin=0, frequency=0.12, bias=0.034, down=37):
+    """Angle since the start, speed and the current that this motion takes."""
     w = 2 * math.pi * frequency
     x = 1.35 * (1 - np.cos(w * t))
     v = 1.35 * w * np.sin(w * t)
@@ -29,6 +35,26 @@ def arc(key, origin=0, frequency=0.12, frame="first.0", bias=0.034, down=37):
         + 0.025 * v
         + bias
     )
+    return x, v, current
+
+
+def recorded(origin=0, *args, turns=3):
+    """The 1 kHz records of an arc, taken `turns` after power-up."""
+    records = np.zeros(18000, recording.layout())
+    t = np.arange(len(records)) / 1000
+    x, _, current = swing(t, origin, *args)
+    records["tick"] = np.arange(len(t)) * TICKS_MS
+    start = (turns + origin / 360) * OUTPUT_COUNTS
+    records["counts"] = np.round(start + x * OUTPUT_COUNTS / math.tau)
+    records["q"] = current
+    records["headroom"] = 0.5
+    return records
+
+
+def arc(key, origin=0, frequency=0.12, frame="first.0", bias=0.034, down=37):
+    hz = 50
+    t = np.arange(hz * 18) / hz
+    x, v, current = swing(t, origin, frequency, bias, down)
     samples = [
         {
             "state": "drive",
@@ -64,7 +90,8 @@ class Fits(unittest.TestCase):
         self.runs = {"slow": arc("slow"), "fast": arc("fast", 50, 0.2)}
         self.log = Mock()
         self.log.read.side_effect = lambda key: {"runs": [self.runs[key]]}
-        self.log.traces.return_value = {}
+        self.records = {}
+        self.log.records.side_effect = self.records.get
         self.data = {
             "train": ["slow"],
             "test": ["fast"],
@@ -98,6 +125,38 @@ class Fits(unittest.TestCase):
         (changed,) = self.analyze(parameters=params)
         self.assertEqual(changed["values"], result["values"])
         self.assertGreater(changed["test"], 70)
+
+    def test_records_replace_the_reports_of_the_same_motion(self):
+        (reports,) = self.analyze()
+        self.records["slow"] = recorded()
+        self.records["fast"] = recorded(50, 0.2)
+        for run in self.runs.values():
+            for s in run["samples"]:
+                # Three turns since power-up. Reports no longer matter otherwise.
+                s["origin"] += 3 * OUTPUT_COUNTS
+                s |= {"position": 0, "q": 0}
+        (result,) = self.analyze()
+        self.assertAlmostEqual(self.down(result), self.down(reports), delta=0.2)
+        for name in ("gravity_nm", "inertia", "drag_nm", "viscous", "bias_nm"):
+            self.assertAlmostEqual(
+                result["values"][name], reports["values"][name], delta=0.004
+            )
+        self.assertLess(result["test"], 10)
+
+    def test_a_bad_millisecond_costs_only_its_surroundings(self):
+        clean = fit_data.motion(self.runs["slow"], self.schema, recorded())
+        for change in ("flags", "headroom", "gap"):
+            with self.subTest(change):
+                records = recorded()
+                if change == "gap":
+                    records = np.delete(records, 9000)
+                else:
+                    records[change][9000] = 2 if change == "flags" else 0
+                m = fit_data.motion(self.runs["slow"], self.schema, records)
+                lost = np.flatnonzero(clean.use & ~m.use) * m.dt
+                self.assertLess(abs(lost - 9).max(), 0.3)
+                self.assertGreater(len(lost), 2)
+                self.assertEqual(bool(m.notes), change == "gap")
 
     def test_fits_use_the_recorded_hardware_and_never_mix_it(self):
         motor = hardware.snapshot(bare()["hardware"])

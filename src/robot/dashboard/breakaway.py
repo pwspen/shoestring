@@ -1,34 +1,18 @@
-"""Current that first moves a resting shaft, from saved 1 kHz captures."""
+"""Current that first moves a resting shaft, from 1 kHz records."""
 
-import itertools
 import math
 
 import numpy as np
 
-from robot import firmware_limits
+from robot.dashboard import recording
 from robot.dashboard.motor_policy import TICKS_MS
-from robot.xdrive import require
 
 # Windows in motion samples (ms).
 REST = 30
 CONFIRM = 30
 REPEATS = 3  # unit: starts each way before the spread means anything
+LIMITING = 1 | 2 | 8 | 16  # unit: every constraint flag but the slew limit
 SCATTER = 0.25  # unit: held-out error over the median that is worth a note
-
-
-def decode(words):
-    """Shaft counts since the start and mean amps, each millisecond."""
-    words = np.asarray(words, dtype=np.int64)
-    counts = ((words + 256) & 511) - 256
-    sums = words.astype(np.int32) >> 9
-    lim = firmware_limits.load()
-    require(
-        0 < len(words) <= lim["trace"]["samples"]
-        and np.all(abs(counts) < firmware_limits.window_counts())
-        and np.all(abs(sums) <= lim["protection"]["max_current_ma"] * TICKS_MS),
-        "Invalid motion trace.",
-    )
-    return counts.cumsum(), sums / (TICKS_MS * 1000.0)
 
 
 def onset(counts, current, clean):
@@ -59,33 +43,27 @@ def onset(counts, current, clean):
     return {"ms": start, "direction": direction, "ma": float(peak * 1000)}
 
 
-def covered(run, size, limits):
-    """Milliseconds between two consecutive reports without limiting."""
-    clean = np.zeros(size, dtype=bool)
-    rows = [s for s in run["samples"] if s["state"] == "drive"]
-    for a, b in itertools.pairwise(rows):
-        good = all(
-            not s["constraints"] & (1 | 2 | 8 | 16)
-            and s["headroom_mv"] >= limits["min_headroom_mv"]
-            for s in (a, b)
-        )
-        if good and (b["tick"] - a["tick"]) % 2**32 <= run["gap_ticks"]:
-            first, last = (
-                ((s["tick"] - rows[0]["tick"]) % 2**32) / TICKS_MS for s in (a, b)
-            )
-            clean[int(first) : math.ceil(last) + 1] = True
-    return clean
+def clean(records, limits):
+    """Milliseconds without limiting or a neighbor that never arrived."""
+    good = (records["flags"] & LIMITING == 0) & (
+        records["headroom"] * 1000 >= limits["min_headroom_mv"]
+    )
+    near = recording.steps(records) == TICKS_MS
+    good[1:] &= near
+    good[:-1] &= near
+    return good
 
 
 def starts(log, runs, limits):
     """Onsets by run. Most runs have none, which is not an error."""
-    traces = log.traces([r["id"] for r in runs])
     found = {}
     for run in runs:
-        if run["id"] not in traces:
+        records = log.records(run["id"])
+        if records is None or not len(records):
             continue
-        counts, current = decode(traces[run["id"]])
-        if start := onset(counts, current, covered(run, len(counts), limits)):
+        counts = records["counts"].astype(np.int64)
+        current = records["q"].astype(float)
+        if start := onset(counts - counts[0], current, clean(records, limits)):
             found[run["id"]] = start
     return found
 

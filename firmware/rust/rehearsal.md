@@ -77,8 +77,8 @@ connect, verify bus and encoder, then use **Check**. This commands 10,000
 carrier samples of synthetic feedback at 60 output rpm with real PWM
 pins and PB12 held low.
 It exercises position control, alternating one-count B shunt noise,
-travel and speed checks, current supervision and trace packing. The real
-encoder keeps tracking independently. Synthetic traces are never published.
+travel and speed checks and current supervision. The real
+encoder keeps tracking independently. A check makes no 1 kHz records.
 The final carrier shuts down instead of writing another duty, so expect 4,999
 duty writes and 499 motion windows. Check uses a
 0.1 V d limit and a 9.69 V q limit so the synthetic current loop sweeps
@@ -226,7 +226,7 @@ The ramp and target cannot guarantee a maximum physical speed.
 
 [Formula targets](../../src/robot/dashboard/motor.md#formula-targets)
 use one signed 16-bit word per millisecond of drive time. A full profile
-occupies 80,000 bytes of SRAM alongside the independent trace. The USB
+occupies 80,000 bytes of SRAM. The USB
 foreground accepts `DATA <sample offset> <hex>` only at idle with gates
 off. Offset zero begins a transfer. Subsequent offsets must be contiguous.
 The payload is little-endian. A session change discards the transfer state.
@@ -260,6 +260,7 @@ stay asserted. Timestamps are wrapping unsigned 20 kHz device ticks.
   Halted reports bypass that wait. USB adds a matching run's optional
   observer data only in Drive. A timing fault after snapshot publication
   appears on the next read and can share the previous sample's tick.
+- `LOG` returns the drive's [1 kHz records](#1-khz-records) since the last one.
 - `TEST RUST1 tick` requests the gate-off check. The real shaft may be moving.
 - `RUN RUST1 tick mode goal ma mrpm mv ms cp ci md qe de travel accel response observer b0 sustain`
   uses the dashboard integer settings in that order. Modes 0, 1 and 2
@@ -304,7 +305,21 @@ the epoch. The host also scopes epochs to a single USB connection. Only
 the fitting workspace uses this cross-run reference. Teaching still
 requires a fresh mark within one checked idle interval.
 
-### Impedance and trace
+### 1 kHz records
+
+Every millisecond of every drive reaches the PC and nothing is kept on the
+board. Once TIM2 has answered a window it adds one record to a ring of
+`records` in [limits.toml](limits.toml). `LOG` empties the ring: one byte
+with the number of records, then the records, oldest first, laid out by
+`[record]` in [protocol.toml](protocol.toml). It is the only binary reply.
+
+The PC sends `LOG` with every `READ`, so a normal reply holds 20 records. A
+USB stall longer than the ring loses the newest ones, which show as a jump
+in `tick` and never disturb control. Records stop with the last completed
+window of drive and wait to be read, also after a fault. The PC drops any
+left from an earlier connection. Both sides test against `tests/record.txt`.
+
+### Impedance
 
 RUN mode 3 is [impedance](../../src/robot/dashboard/motor.md#impedance).
 Its goal and acceleration gain are zero. It requires Check, valid offsets,
@@ -319,12 +334,6 @@ an active lease and hold-to-run. Never use recorded timestamps for a new run.
   complete update enters the next 1 ms window without resetting state.
   After the first SET, KEEP cannot sustain the target. The same timestamp,
   timeout, disconnect, travel, speed, current and release checks apply.
-* Every drive stores its first 4,096 complete 1 ms windows in 16 KiB of RAM.
-  A word holds the signed 9-bit rotor delta below the signed sum of twenty
-  rounded mA samples. With the gate confirmed off after a normal stop,
-  `TRACE run.block` returns up to 32 decimal words for the zero-based block.
-  Faults publish no trace. It expires on the next start or reset. No
-  samples are formatted in a control interrupt.
 
 ## Software DFU
 

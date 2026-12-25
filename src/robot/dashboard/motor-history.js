@@ -160,7 +160,13 @@ function review() {
 			.join(" · ");
 		el("outcome").classList.toggle("issue", run.outcome !== "Idle");
 		el("counts").textContent =
-			`Rust · ${run.poll_hz} Hz · Run ${run.run} · ${run.samples.length.toLocaleString()} reports`;
+			`Rust · ${run.poll_hz} Hz · Run ${run.run} · ${run.samples.length.toLocaleString()} reports` +
+			(run.records
+				? ` · ${run.records.toLocaleString()} records at 1 kHz`
+				: "");
+		el("records").hidden = !run.records;
+		el("records").href = `/motor/records.csv?id=${run.id}`;
+		el("records").download = `motor-${run.id}-1khz.csv`;
 		el("stop-info").textContent = run.stop
 			? `Stop sent · ${run.stop.reason} · ${run.stop.elapsed.toFixed(3)} s after RUN on server`
 			: "No server Stop recorded";
@@ -170,6 +176,9 @@ function review() {
 				: "",
 			run.gaps
 				? `Partial history. Some reports are missing or spaced over ${run.gap_ticks / schema.telemetry.ticks_ms} ms apart.`
+				: "",
+			run.lost
+				? `${run.lost.toLocaleString()} ms missing from the 1 kHz records.`
 				: "",
 		].join(" ");
 		el("settings").replaceChildren();

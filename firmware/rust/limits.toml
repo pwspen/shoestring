@@ -65,8 +65,8 @@ total_cycles = 7728             # 46 µs
 latency_cycles = 2016           # 12 µs from trigger to handler
 jitter_cycles = 504             # 3 µs between carriers
 
-[trace]
-samples = 4096                  # recording RAM, the first 4 s of each run
+[stream]
+records = 128                   # 1 kHz records kept through a USB stall (record.rs)
 
 [trajectory]
 samples = 40000                 # one signed 16-bit word per ms in F405 SRAM

@@ -32,6 +32,7 @@ summary{font-weight:600}
 #settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px}
 #settings dd{overflow-wrap:anywhere}#settings .expression{grid-column:1/-1;font-family:monospace}
 dt{font-size:12px;color:var(--muted)}dd{margin:0;font-variant-numeric:tabular-nums}
+#records{margin-left:16px}
 #chart{--row:76px}
 #power,#freeze{display:none}
 @media(max-width:760px){section{grid-template-columns:1fr}nav{position:static;max-height:200px}.card{padding:12px}#chart{--key:90px}.trace b{font-size:14px}h1{font-size:20px}}
@@ -47,7 +48,7 @@ dt{font-size:12px;color:var(--muted)}dd{margin:0;font-variant-numeric:tabular-nu
 <section>
 <nav class="card" aria-label="Saved runs" hidden></nav>
 <article class="card" hidden>
-<div class="row"><h2 id="title"></h2><a id="download" download>Download CSV</a></div>
+<div class="row"><h2 id="title"></h2><span><a id="download" download>Reports CSV</a><a id="records" hidden>1 kHz CSV</a></span></div>
 <div class="row" id="overview"><strong id="outcome"></strong><small id="counts"></small></div>
 <div class="row"><strong id="setup"></strong></div>
 <p id="stop-info"></p>

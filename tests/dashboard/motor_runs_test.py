@@ -3,11 +3,15 @@ import sqlite3
 import tempfile
 import threading
 import unittest
+from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
-from robot.dashboard import hardware, motor_runs, motor_schema
+import numpy as np
+
+from robot.dashboard import hardware, motor_runs, motor_schema, recording
+from robot.dashboard.motor_policy import TICKS_MS
 from robot.rust_report import Sample
 from tests.dashboard.motor_test import CONFIG, REPORT
 
@@ -200,12 +204,38 @@ class RunLogTest(unittest.TestCase):
         self.log.pending.join()
         self.assertIn("storage", self.log.warning)
 
-    def test_traces_stay_out_of_the_reports(self):
-        self.assertEqual(self.log.traces(["missing"]), {})
+    def test_records_are_kept_beside_the_reports(self):
+        self.assertIsNone(self.log.records("missing"))
+        key = self.log.start(self.idle, CONFIG, self.schema)
+        self.log.report(self.drive)
+        self.assertNotIn("records", self.saved())
+        self.assertEqual(len(self.log.records(key)), 0)
+        rows = np.zeros(7, recording.layout())
+        # Two milliseconds never arrived.
+        rows["tick"] = np.array([0, 1, 2, 3, 6, 7, 8]) * TICKS_MS
+        self.log.record(key, rows[:4].tobytes())
+        self.log.report(replace(self.drive, tick=30800, state="idle", gate_off=True))
+        self.log.record(key, rows[4:].tobytes())
+        saved = self.saved()
+        self.assertEqual((saved["records"], saved["lost"]), (7, 2))
+        np.testing.assert_array_equal(self.log.records(key), rows)
+
+    def test_old_records_go_with_their_reports(self):
+        self.schema["history"] |= {"max_samples": 2, "max_runs": 1}
+        rows = np.zeros(5, recording.layout())
+        rows["tick"] = np.arange(5) * TICKS_MS
+        key = self.log.start(self.idle, CONFIG, self.schema)
+        for n, row in enumerate(rows):
+            self.log.report(replace(self.drive, tick=30400 + 400 * n))
+            self.log.record(key, row.tobytes())
+        self.log.finish()
+        self.log.pending.join()
+        # The last block came after the last sweep.
+        np.testing.assert_array_equal(self.log.records(key), rows[2:])
         self.log.start(self.idle, CONFIG, self.schema)
-        self.log.report(replace(self.drive, state="idle", gate_off=True))
-        key = self.saved()["id"]
-        self.assertEqual(self.log.traces([key]), {})
-        self.log.capture(key, [123] * 1000)
-        self.assertNotIn("trace", self.saved())
-        self.assertEqual(self.log.traces([key, "missing"]), {key: [123] * 1000})
+        self.log.report(self.drive)
+        self.log.pending.join()
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(
+                db.execute("SELECT count(*) FROM records").fetchone(), (0,)
+            )

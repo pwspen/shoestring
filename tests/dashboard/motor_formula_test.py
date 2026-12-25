@@ -7,14 +7,14 @@ import time
 import unittest
 import zlib
 from dataclasses import replace
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 import numpy as np
 
 from robot.dashboard import motor, motor_schema
 from robot.dashboard import motor_formula as formula
 from robot.rust_report import Sample
-from tests.dashboard.rust_motor_test import DRIVE, IDLE, RUN
+from tests.dashboard.rust_motor_test import DRIVE, IDLE, POLL, RUN, board
 
 
 class SlowBoard:
@@ -34,7 +34,7 @@ class SlowBoard:
             time.sleep(len(line) * self.BYTE_S)
             if line.startswith(b"DATA"):
                 self.data += len(line)
-            if line == b"READ\n":
+            if line == POLL:
                 fields = IDLE.split()
                 ticks = int((time.monotonic() - self.start) * 20_000)
                 fields[1] = str(1 + ticks).encode()
@@ -49,6 +49,9 @@ class SlowBoard:
             return self.outbox.get(timeout=0.08)
         except queue.Empty:
             return b""
+
+    def read(self, size):
+        return bytes(size)  # no records
 
     def close(self):
         self.inbox.put(None)
@@ -165,8 +168,7 @@ class FormulaTest(unittest.TestCase):
     def test_upload_check_and_start(self):
         m = motor.Motor()
         m._configure()
-        m.port = Mock()
-        m.port.write.side_effect = len
+        m.port = board()
         m.token = "owner"
         m.seq = 0
         idle = Sample.parse(IDLE)

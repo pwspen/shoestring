@@ -455,7 +455,7 @@ function starts({ forward, reverse, notes, runs }, box) {
 		box.append(
 			node(
 				"p",
-				"No clean start in these runs. It needs a 1 kHz trace that begins with the shaft still.",
+				"No clean start in these runs. It needs 1 kHz records that begin with the shaft still.",
 			),
 		);
 		return;

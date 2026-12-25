@@ -40,7 +40,7 @@ Unit conversions, hardware facts and waveform shapes.
 | File | Meaning | Code |
 |---|---|---|
 | [src/current.rs](src/current.rs) | PWM period in timer ticks, 168 MHz / 2 / 20 kHz | `pub const TOP: u16 = 4200;` |
-| [src/current.rs](src/current.rs) | 3.3 V ADC behind a 19:1 divider | `const V_PER_COUNT: f32 = 3.3 * 19. / 4095.;` |
+| [src/current.rs](src/current.rs) | 3.3 V ADC behind a 19:1 divider | `pub(crate) const V_PER_COUNT: f32 = 3.3 * 19. / 4095.;` |
 | [src/current.rs](src/current.rs) | 40 mV/A current sense | `const A_PER_COUNT: f32 = 3.3 / (4095. * 0.04);` |
 | [src/current.rs](src/current.rs) | Clarke transform identity | `const PHASE_SQUARES: f32 = 1.5;` |
 | [src/current.rs](src/current.rs) | measured electrical offset of the paired motor | `pub const PAIRED_OFFSET: f32 = 4.143_551_3;` |

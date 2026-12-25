@@ -14,7 +14,7 @@ const USABLE_SPAN: f32 = (MAX_COMPARE - MIN_COMPARE - 2) as f32;
 // limits.rs checks this against 26 V * USABLE_SPAN / (TOP * sqrt(3)).
 pub const MAX_AXIS_MV: i32 = protection::MAX_AXIS_MV;
 pub(crate) const MAX_AXIS_V: f32 = limits::MAX_AXIS_V;
-const V_PER_COUNT: f32 = 3.3 * 19. / 4095.; // unit: 3.3 V ADC behind a 19:1 divider
+pub(crate) const V_PER_COUNT: f32 = 3.3 * 19. / 4095.; // unit: 3.3 V ADC behind a 19:1 divider
 const A_PER_COUNT: f32 = 3.3 / (4095. * 0.04); // unit: 40 mV/A current sense
 // Three balanced phase currents have squares summing to 1.5 |I|².
 const PHASE_SQUARES: f32 = 1.5; // unit: Clarke transform identity

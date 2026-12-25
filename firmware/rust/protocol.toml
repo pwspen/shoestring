@@ -32,3 +32,20 @@ damping = 1000            # A·s/rad, mA·s/rad
 # quantum is wire units per signed little-endian 16-bit sample.
 [trajectory]
 fields = ["mode", "duration", "quantum", "checksum"]
+
+# LOG replies with a count byte and that many records of the last
+# milliseconds of drive, oldest first. A record is these little-endian 32-bit
+# words. Units are SI at the gearbox output, volts and amps.
+[record]
+unsigned = [
+    "tick",             # 20 kHz clock
+    "flags",            # constraints in bits 0 to 5, warnings from bit 8
+]
+signed = ["counts"]     # shaft since power-up, 131072 per output turn
+floats = [
+    "q", "d",           # q is the mean over the millisecond
+    "q_voltage", "d_voltage", "headroom", "bus",
+    "request",          # q current asked for until the next record
+    "reference",        # what the mode tracks: A, rad/s or rad
+    "speed", "disturbance", # observer, rad/s and rad/s²
+]

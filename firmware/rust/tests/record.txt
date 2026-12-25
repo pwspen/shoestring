@@ -1,0 +1,14 @@
+14286bee2140000090eefeff0000003e8fc2f5bc0000c03f000080be0000304073f1bf416f12833b9a99193f1b7b013f2f96863c
+tick 4000000020
+flags 16417
+counts -70000
+q 0.125
+d -0.03
+q_voltage 1.5
+d_voltage -0.25
+headroom 2.75
+bus 23.9929
+request 0.004
+reference 0.6
+speed 0.505785
+disturbance 0.0164291

@@ -6,7 +6,7 @@ use crate::{
     current::{Config, Dq, Foc, Sample},
     displacement,
     driver::{self, Calibration},
-    limits::{self, bus, encoder, motion as m, mrpm_rad_s, offsets, session, trace},
+    limits::{self, bus, encoder, motion as m, mrpm_rad_s, offsets, session},
     motion::{self, Feedback, Goal, Window},
     protection::{Exposure, Guard, Release, Stop},
 };
@@ -109,7 +109,6 @@ pub struct Bench {
     pub saw_high: bool,
 }
 
-pub const TRACE_LEN: u32 = trace::SAMPLES as u32;
 const OUTPUT_COUNTS: i32 = crate::COUNTS * crate::motion::GEAR as i32;
 const RAD_PER_OUTPUT_COUNT: f32 = RAD_PER_COUNT / crate::motion::GEAR;
 

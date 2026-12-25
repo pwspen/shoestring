@@ -4,10 +4,10 @@ import threading
 import time
 import unittest
 from dataclasses import replace
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import MagicMock, patch
 
 from robot.dashboard import motor, motor_schema
-from tests.dashboard.rust_motor_test import IDLE, RUN, checked, settings
+from tests.dashboard.rust_motor_test import IDLE, POLL, RUN, board, checked, settings
 
 CONFIG = dict(RUN, speed=1000, travel=90000, duration=30000)
 REPORT = IDLE.replace(b"50001 0 1 1 1 ", b"30000 0 1 1 1616 ")
@@ -20,8 +20,7 @@ class MotorTest(unittest.TestCase):
     def setUp(self):
         self.m = motor.Motor()
         self.m._configure()
-        self.m.port = Mock()
-        self.m.port.write.side_effect = len
+        self.m.port = board()
         self.m.token = "owner"
         self.m.seq = 0
         self.m.received = time.monotonic()
@@ -156,7 +155,7 @@ class MotorTest(unittest.TestCase):
         port.read_until.side_effect = [REPORT.replace(b"RUST1", b"UNKNOWN")]
         self.m._reader(port)
         self.assertIn("Invalid Rust report", self.m.error)
-        port.write.assert_called_once_with(b"READ\n")
+        port.write.assert_called_once_with(POLL)
         port.close.assert_called_once()
 
     def test_poll_is_passive_and_no_unacknowledged_drive(self):
@@ -218,7 +217,7 @@ class MotorTest(unittest.TestCase):
             self.assertEqual((ack["state"], ack["run"]), ("offsets", 30000))
             self.request("poll")
             self.assertEqual(
-                sum(c.args[0] != b"READ\n" for c in port.write.call_args_list), 1
+                sum(c.args[0] != POLL for c in port.write.call_args_list), 1
             )
             self.request("keep")
             port.write.assert_any_call(b"KEEP 30400 30000\n")

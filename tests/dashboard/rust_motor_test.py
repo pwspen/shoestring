@@ -6,7 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import Mock
 
-from robot.dashboard import motor, motor_formula, motor_schema
+from robot.dashboard import motor, motor_formula, motor_schema, recording
 from robot.dashboard.motor import Motor
 from robot.rust_report import Sample
 
@@ -37,6 +37,18 @@ RUN = {
 DRIVE = b"RUST1 53001 3 0 1 16383 6 125 -90 5 -100 1564 6300 50001 0 11 -42 160 180 -3500 438 20 4 250 0 0\n"
 
 
+POLL = b"READ\nLOG\n"
+
+
+def board(*reports):
+    """A port that answers each poll with a report and no records."""
+    port = Mock()
+    port.write.side_effect = len
+    port.read.return_value = b"\0"
+    port.read_until.side_effect = reports or None
+    return port
+
+
 def settings(values):
     return motor.settings(values, SCHEMA)
 
@@ -56,8 +68,7 @@ class RustMotorTest(unittest.TestCase):
         self.motor = Motor()
         self.motor._configure()
         self.motor.token = "bench"
-        self.motor.port = Mock()
-        self.motor.port.write.side_effect = len
+        self.motor.port = board()
         self.motor.last_request = self.motor.received = time.monotonic()
         self.motor.seq = 0
         self.addCleanup(self.motor.close)
@@ -149,7 +160,7 @@ class RustMotorTest(unittest.TestCase):
         )
         self.assertEqual(
             [call.args[0] for call in port.write.call_args_list],
-            [b"READ\n"] * 3 + [b"STOP\n"],
+            [POLL] * 3 + [b"STOP\n"],
         )
 
     def test_velocity_limit_and_drive_time_on_wire(self):
@@ -250,23 +261,42 @@ class RustMotorTest(unittest.TestCase):
                 spring={"stiffness": 500, "damping": -1},
             )
 
-    def test_trace_blocks_end_at_a_short_one(self):
+    def test_records_of_a_run_are_saved_past_its_end(self):
         m = self.motor
+        size = recording.layout().itemsize
+        stopped = DRIVE.replace(b"53001 3 0 1", b"53401 5 0 0")
+        fault = stopped.replace(b" 0 0\n", b" 1 7\n")
+        m.port = board(IDLE, DRIVE, fault, OSError("detached"))
+        a, b, c = (bytes([n]) * size for n in range(1, 4))
+        # Records left from an earlier session, then two polls of this run.
+        # The last reply is split by USB.
+        m.port.read.side_effect = [b"\1", c, b"\2", a + b, b"\1", c[:7], c[7:]]
         m.log = Mock()
-        m.capture = ("motion", 50001, [])
-        full = b"4294967295 " * 32 + b"\n"
-        m.port.read_until.side_effect = [full, b"1 2 \n", b"\n", *[full] * 128]
-        m._collect(m.port)
-        m.port.write.assert_called_with(b"TRACE 50001.1\n")
-        m.log.capture.assert_called_once_with("motion", [2**32 - 1] * 32 + [1, 2])
-        self.assertIsNone(m.capture)
-        m.capture = ("too short to have moved", 50002, [])
-        m._collect(m.port)
-        self.assertIsNone(m.capture)
-        m.log.capture.assert_called_once()
-        m.capture = ("full", 50003, [])
-        for _ in range(32):
-            m._collect(m.port)
-        m.port.write.assert_called_with(b"TRACE 50003.127\n")
-        self.assertIsNone(m.capture)
-        m.log.capture.assert_called_with("full", [2**32 - 1] * 4096)
+
+        def report(sample, _):
+            m.recorded = "run" if sample.state == "idle" else m.recorded
+
+        m.log.report.side_effect = report
+        m._reader(m.port)
+        self.assertEqual(
+            [call.args for call in m.log.record.call_args_list],
+            [("run", a + b), ("run", c)],
+        )
+        self.assertEqual(m.error, "detached")
+
+    def test_a_cut_off_record_ends_the_session(self):
+        m = self.motor
+        m.supervision = m.supervision | {"session_silence_ms": 20}
+        m.port = port = board(IDLE)
+        port.read.side_effect = lambda size: b"\1" if size == 1 else b""
+        m._reader(port)
+        self.assertEqual(m.error, "Incomplete USB records")
+        port.close.assert_called_once()
+
+    def test_other_firmware_is_not_asked_for_records(self):
+        m = self.motor
+        m.port = port = board(IDLE, OSError("detached"))
+        m.limits_issue = "Built from different limits"
+        m._reader(port)
+        self.assertEqual(port.write.call_args_list[0].args, (b"READ\n",))
+        port.read.assert_not_called()

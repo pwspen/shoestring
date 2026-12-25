@@ -15,13 +15,14 @@ use embassy_stm32::{
 };
 use xdrive_control::{
     Fault,
-    bench::{Bench, Phase, Report, TRACE_LEN},
+    bench::{Bench, Phase, Report},
     command::{Command, parse},
     current::Sample,
     encoder::Startup,
     limits,
     model::Motor,
     motion::{Config, Feedback, Motion, Target},
+    record::{Carrier, Ring},
     telemetry::{Snapshot, decimal},
     timing,
 };
@@ -39,29 +40,16 @@ static APERTURE: AtomicU32 = AtomicU32::new(0);
 static FAULT: AtomicU32 = AtomicU32::new(0);
 static REQUESTED: AtomicBool = AtomicBool::new(false);
 static SNAPSHOT: Slot<Snapshot> = Slot::new();
-type Window = (Feedback, Option<Config>, Option<Target>, Option<i32>);
+type Window = (
+    Feedback,
+    Option<Config>,
+    Option<Target>,
+    Option<i32>,
+    Option<Carrier>,
+);
 static WINDOW: Slot<Window> = Slot::new();
-static TRACE: [AtomicU32; TRACE_LEN as usize] = [const { AtomicU32::new(0) }; TRACE_LEN as usize];
-static RECORDED: AtomicU32 = AtomicU32::new(0);
-
-static TRACE_RUN: AtomicU32 = AtomicU32::new(0);
-
-pub fn trace(index: &[u8], reply: &mut impl Write) {
-    let request = core::str::from_utf8(index).unwrap_or_default();
-    if off()
-        && FAULT.load(Relaxed) == 0
-        && let Some((run, block)) = request.split_once('.')
-        && run.parse().ok() == Some(TRACE_RUN.load(Relaxed))
-        && let Ok(i) = block.parse::<usize>()
-        && let Some(chunk) = TRACE[..RECORDED.load(Acquire) as usize].chunks(32).nth(i)
-    {
-        for x in chunk {
-            decimal(reply, x.load(Relaxed)).unwrap();
-            reply.write_char(' ').unwrap();
-        }
-    }
-    writeln!(reply).unwrap();
-}
+/// TIM2 writes the drive's records and only the USB foreground takes them.
+pub static RECORDS: Ring = Ring::new();
 static BUSY: AtomicBool = AtomicBool::new(false);
 static REQUEST: AtomicU32 = AtomicU32::new(0);
 static DISTURBANCE: AtomicU32 = AtomicU32::new(0);
@@ -210,7 +198,7 @@ pub fn start(watchdog_reset: bool) {
 fn TIM2() {
     static mut CONTROL: Option<Motion> = None;
     let start = DWT::cycle_count();
-    let Some((input, cfg, target, reference)) = WINDOW.take() else {
+    let Some((input, cfg, target, reference, carrier)) = WINDOW.take() else {
         return;
     };
     let result = (|| {
@@ -232,6 +220,9 @@ fn TIM2() {
         );
         FLAGS.store(u32::from(control.constraints()), Relaxed);
         REQUEST.store(q.to_bits(), Release);
+        if let Some(carrier) = carrier {
+            RECORDS.push(carrier.finish(&input, control, q));
+        }
         MOTION_TICKS.fetch_add(1, Relaxed);
         Ok(())
     })();
@@ -311,8 +302,6 @@ fn cycle(
                 return Err(Fault::Gate);
             }
             OFF.store(false, Release);
-            TRACE_RUN.store(bench.report.run, Relaxed);
-            RECORDED.store(0, Release);
             REQUEST.store(0, Release);
             DISTURBANCE.store(0, Relaxed);
             RAMP.store(0, Relaxed);
@@ -334,14 +323,15 @@ fn cycle(
             FOC_TICKS.fetch_add(1, Relaxed);
         }
         if let Some(window) = update.window {
-            let idx = RECORDED.load(Relaxed);
-            if after == Phase::Drive && idx < TRACE_LEN {
-                TRACE[idx as usize].store(window.0.trace_word(), Relaxed);
-                RECORDED.store(idx + 1, Release);
-            }
-            if BUSY.swap(true, Acquire)
-                || !WINDOW.send((window.0, window.1, update.target, bench.report.reference))
-            {
+            let carrier = (after == Phase::Drive).then(|| Carrier::new(&bench.report));
+            let frame = (
+                window.0,
+                window.1,
+                update.target,
+                bench.report.reference,
+                carrier,
+            );
+            if BUSY.swap(true, Acquire) || !WINDOW.send(frame) {
                 return Err(Fault::Stale);
             }
             interrupt::TIM2.pend();

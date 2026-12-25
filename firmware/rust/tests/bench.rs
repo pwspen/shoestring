@@ -723,20 +723,6 @@ fn spring_and_damper_use_relative_output_motion_and_validate_limits() {
     assert!((demand - (0.003 - x - 0.1 * x * 125.)).abs() < 1e-6);
 }
 
-#[test]
-fn motion_trace_preserves_signed_counts_and_current_sum() {
-    for (counts, sum) in [(-141, 140000), (141, -140000), (-1, -1), (0, 0)] {
-        let word = xdrive_control::motion::Feedback {
-            counts,
-            mean_q: sum as f32 / 20000.,
-            ..Default::default()
-        }
-        .trace_word() as i32;
-        assert_eq!((word << 23) >> 23, counts);
-        assert_eq!(word >> 9, sum);
-    }
-}
-
 #[path = "../board/slot.rs"]
 mod slot;
 

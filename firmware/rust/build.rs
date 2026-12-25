@@ -126,27 +126,27 @@ fn numbers(file: &str, raw: &[u8]) -> String {
     out
 }
 
-/// One module per command section: the position of each named field and
-/// the field count. [scale] is the dashboard's and is not compiled.
+/// One module per section: the position of each named field, counted through
+/// all of the section's lists, and their total. [scale] is the dashboard's
+/// and is not compiled.
 fn positions(raw: &[u8]) -> String {
     let mut out = String::new();
     for (section, entries) in parse("protocol.toml", raw) {
         if section == "scale" {
             continue;
         }
-        let [(key, Value::Names(names))] = entries.as_slice() else {
-            panic!("protocol.toml [{section}]: expected only fields = [names]");
-        };
-        assert!(
-            key == "fields",
-            "protocol.toml [{section}]: expected fields"
-        );
         writeln!(out, "pub mod {section} {{").unwrap();
-        writeln!(out, "    pub const LEN: usize = {};", names.len()).unwrap();
-        for (i, name) in names.iter().enumerate() {
-            writeln!(out, "    pub const {}: usize = {i};", name.to_uppercase()).unwrap();
+        let mut len = 0;
+        for (key, value) in entries {
+            let Value::Names(names) = value else {
+                panic!("protocol.toml [{section}] {key}: expected names");
+            };
+            for name in names {
+                writeln!(out, "    pub const {}: usize = {len};", name.to_uppercase()).unwrap();
+                len += 1;
+            }
         }
-        out.push_str("}\n");
+        writeln!(out, "    pub const LEN: usize = {len};\n}}").unwrap();
     }
     out
 }

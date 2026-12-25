@@ -57,7 +57,7 @@ Current cannot reveal torque per amp, which scales every torque. Voltage
 against speed gives an independent value before gear losses, and a warning
 appears when they differ by over 10%. An external torque reference is better.
 
-**Breakaway** uses runs whose 1 kHz trace starts at rest: 30 ms still, then
+**Breakaway** uses runs whose 1 kHz records start at rest: 30 ms still, then
 two 30 ms intervals of progress. It is the largest 5 ms mean current just
 before motion, less the fitted gravity and bias. Rotor motion can include
 gearbox play, so it does not establish a safe starting current.

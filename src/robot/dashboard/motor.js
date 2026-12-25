@@ -6,7 +6,6 @@ import {
 	historyPoint,
 	motorChart,
 	restartDetail,
-	rodModel,
 } from "./motor-chart.js";
 import { fieldLabel, formFields, renderForm } from "./motor-form.js";
 import { formulaEditor } from "./motor-formula.js";
@@ -144,8 +143,6 @@ const formula = formulaEditor(schema, {
 	},
 });
 const hardware = hardwarePanel(schema, update);
-// The live fit has one rigid body.
-el("rod-model").hidden = schema.hardware.kind === "pendulum";
 function update() {
 	const state = last?.state;
 	const held = heldBy !== null;
@@ -529,7 +526,6 @@ function post(action, more = {}) {
 function closeLink(note) {
 	formula.mark(null);
 	marks = {};
-	rodModel(null);
 	clearTimeout(watchdog);
 	clearTimeout(ackTimer);
 	if (token) post("disconnect").catch(() => {});
@@ -708,7 +704,6 @@ el("connect").onclick = async () => {
 				if (!frame.startsWith("data: ")) continue;
 				const data = JSON.parse(frame.slice(6));
 				if (data.error) throw Error(data.error);
-				if ("rod" in data) rodModel(data.rod, schema.hardware.values.nm_a);
 				if (data.token) {
 					holdWarning = "";
 					token = data.token;
@@ -738,7 +733,6 @@ el("connect").onclick = async () => {
 	}
 };
 function begin(action, more) {
-	rodModel(null);
 	holdWarning = "";
 	previousRun = last.run;
 	pending = action;

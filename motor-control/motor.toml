@@ -41,25 +41,9 @@ window_ms = 100
 min_speed_rad_s = 0.12
 max_d_ma = 100
 min_headroom_mv = 30
-min_kt_nm_a = 0.1
-max_kt_nm_a = 3             # Kt range the shadow candidates need, since they move the motor
 
 # When the fit workspace warns. It never withholds a result.
 [identification.fit]
 min_signal_ma = 10       # gravity amplitude needed to locate down
 min_r2 = 0.7             # prediction of motion the fit has not seen
 max_down_error_deg = 6   # standard error
-
-# Passive rod model. Uses the mechanical window and sample filters above.
-# This live estimate stays relative to its own RUN. No estimate controls motion.
-[identification.rod]
-memory_s = 30
-refresh_ms = 500
-outlier_ma = 80          # downweight larger current residuals
-
-# Analysis only. All candidates have four smooth traversals from rest.
-[identification.shadow]
-correlation_ms = 200    # residual correlation horizon, extended to at least one fit window
-leg_ms = 2000           # average per traversal
-variation = 0.3         # slow pair takes 30% longer, fast pair 30% less
-max_span_deg = 120      # one-way travel, also capped by the run's limits

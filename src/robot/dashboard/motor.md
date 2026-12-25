@@ -170,40 +170,9 @@ calibration and starts the controller with measured speed. Speed and
 travel limits apply even if the shaft is already moving. The USB firmware
 installer separately requires a stationary shaft.
 
-## Watching inertia converge
+## Impedance
 
-The live panel and Recent runs show a read-only iterated extended Kalman
-filter (EKF) and the latest 400 LADRC disturbance samples. The EKF starts
-from the hardware's gain on each run. Inertia in kg·m² is the hardware's
-torque per amp divided by the fitted gain.
-
-The EKF uses the mechanical model below with log gain as the first state.
-It updates from measured q current and angle using non-overlapping triangular
-windows with shared boundary samples. It accepts speeds from 0.01 rad/s
-for slow sweeps, excludes limiting, gaps and reversals, and discounts previous
-information by 0.999 per window. The starting log gain has unit standard
-deviation. Measurement variance adapts to innovations with a 3 mA standard
-deviation floor. Errors above five predicted standard deviations are skipped.
-The trace retains the latest estimate and thins older points on long runs.
-
-The shaded 95% band is approximate and conditional on this model, noise and
-prior. Repeated cycles can narrow it even with systematic errors. A single
-sine on a short arc can make acceleration almost proportional to gravity.
-Try two periods, compare the rolling fit when its coverage checks pass and
-investigate disagreement. Both use the same sensors. Replay uses the saved
-samples, so missing or truncated history can change the result. LADRC keeps
-the original gain throughout.
-
-## Impedance and host estimates
-
-Do the [fixture checks](#running-the-unloaded-fixture) first. Use the same
-installation throughout a fit. Saved settings cannot start a run. Host estimates use existing shunts, bus ADC, rotor
-encoder and PWM counts. They require no external measurement instrument.
-They do rely on the existing phase alignment, current scale, sense polarity
-and gearing. They cannot validate the electrical safety of the installation.
-
-### Impedance
-
+Do the [fixture checks](#running-the-unloaded-fixture) first.
 Choose K in A/rad and B in A·s/rad at the gearbox output. The formula
 moves the rest angle, or adds a bias when its unit is A or N·m. The
 angle origin resets at each drive start.
@@ -215,84 +184,6 @@ the velocity filter, the current slew, saturation and friction all affect
 the felt response. High gains can oscillate. History records the most
 recent transmitted target in `stream_` columns. The measured q request
 reflects the local loop and limits.
-
-### Continuous rod model
-
-With the bare motor or a rod, expand **Mechanical model** above the plots
-during a run or in **Recent runs**.
-The server uses measured q current and rotor-derived output position. It
-starts fresh on each enable because the output angle resets. It also
-recomputes the final fit for completed runs using the current fit settings.
-These estimates never write drive settings or change LADRC.
-
-For one rigid, offset load, with output angle θ in radians, the model is
-
-```text
-Iq (mA) = a α + b ω + c sign(ω) − G sin(θ − up) + bias
-```
-
-Here α is output acceleration and ω is output speed. The gain is 1000/a
-rad/s²/A. The other terms give viscous drag, sliding friction, gravity and
-constant load or sensor bias. Separate sine and cosine coefficients give
-gravity amplitude G and the angle of the heavy end pointing up relative to
-the start of this run. A weak gravity signal leaves up unresolved.
-
-The background log worker compares adjacent changes in angle over time
-and averages current and gravity with matching triangular weights. The
-default window spans six sample intervals at 50 Hz. Gaps, reversals,
-near-zero speed, high d current, low voltage margin and current, voltage
-or thermal limiting break the window. Every 500 ms and at stop, the
-server fits the last 30 seconds, then downweights isolated large errors
-and refits. The RMS error includes all accepted windows, which overlap.
-
-The fit needs a wide arc, acceleration changes and both directions of
-travel to separate sliding friction from bias. It can disappear as useful
-motion ages out. Contact, backlash and changing loads can look like
-friction or gravity. The model cannot measure static breakaway torque
-or separate inertia from torque constant. Tune the horizon, cadence and
-quality checks in `[identification.rod]`, the shared filters in
-`[identification.mechanical]` and the gravity threshold in
-`[identification.fit]` in `motor-control/motor.toml`.
-
-### Uncertainty and Auto-identify
-
-Expand **Mechanical model · Auto-identify** in live telemetry or a saved
-run. Shadow analysis runs automatically in the log worker and during replay.
-It has no command mode, USB connection or path to change a setpoint.
-
-Each ± value is an approximate marginal 95% interval. The server slides a
-deletion block along controller time, removes the observations ending in
-that block and computes the change in the six fitted coefficients with the
-final robust weights held fixed. It scales the outer products of those
-changes by the time step divided by block duration. The block spans at
-least one measurement window. A Student t multiplier uses the number of
-block durations of accepted motion to approximate degrees of freedom.
-Losing rank on deletion leaves the fit visible without intervals or a plan.
-
-The matrix uses the same units as the six displayed values. A local
-linearization converts coefficient covariance into gain, gravity amplitude
-and direction covariance. Direction uncertainty wraps around zero. Weak
-gravity or poorly determined inertia can leave an interval unresolved.
-Switch to correlation to compare entries across units. Short runs, longer
-correlations, contact and model errors can make these intervals optimistic.
-
-**Auto-identify** compares eight hypothetical excursions from rest at the
-last drive angle. Each makes two smooth out-and-back moves on the same
-side, either evenly timed or slow then fast. The candidates vary the sign
-and use full or half of the allowed span. The server checks run duration,
-travel, speed and ramp, then screens predicted current against peak and
-sustained limits and q voltage against available margin. It estimates
-voltage from measured speed, q current and q voltage in the same run.
-These screens omit actual tracking, transient peaks and winding temperature.
-They cannot establish that a motion is safe.
-
-For the current weighted design information F and predicted window rows B,
-the D-optimal score in bits is half the base-2 log of
-`det(F + BᵀB) / det(F)`. One bit corresponds to halving the ideal joint
-uncertainty volume. The comparison assumes equal noise, perfect tracking
-and retaining the current data. The actual intervals use the block method
-above and can change differently when old observations expire. Configure
-block timing and candidate geometry in `[identification.shadow]`.
 
 ## Shared settings
 

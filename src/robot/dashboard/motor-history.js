@@ -4,7 +4,6 @@ import {
 	historyPoint,
 	motorChart,
 	restartDetail,
-	rodModel,
 } from "./motor-chart.js";
 import { describe } from "./motor-hardware.js";
 
@@ -146,8 +145,6 @@ function review() {
 		setupOf = hardware;
 		el("setup").textContent = `${hardware.name} · ${describe(hardware)}`;
 		showMechanism(setupOf, null, {});
-		el("rod-model").hidden = !run.rod;
-		rodModel(run.rod, hardware.values.nm_a);
 		fitting(run);
 		article.hidden = false;
 		el("title").textContent = title(run.settings);

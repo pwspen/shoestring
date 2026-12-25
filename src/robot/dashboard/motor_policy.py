@@ -41,7 +41,7 @@ def validate(source):
             "",
             "default_mode defaults formulas telemetry history supervision display identification",
         ),
-        ("identification", "mechanical fit rod shadow"),
+        ("identification", "mechanical fit"),
     ):
         table = source[path] if path else source
         require(
@@ -123,13 +123,12 @@ def validate_display(source):
 
 
 def validate_identification(source):
-    m = section(
+    section(
         source,
         "identification.mechanical",
         "window_ms",
-        "min_speed_rad_s max_d_ma min_headroom_mv min_kt_nm_a max_kt_nm_a",
+        "min_speed_rad_s max_d_ma min_headroom_mv",
     )
-    require(m["min_kt_nm_a"] < m["max_kt_nm_a"], "Invalid motion analysis settings")
     fit = section(
         source,
         "identification.fit",
@@ -139,24 +138,4 @@ def validate_identification(source):
     require(
         fit["min_r2"] <= 1 and fit["max_down_error_deg"] < 180,
         "Invalid motion fit thresholds",
-    )
-    rod = section(source, "identification.rod", "memory_s refresh_ms", "outlier_ma")
-    require(
-        rod["memory_s"] * TICKS_S < 2**31
-        and max(rod["refresh_ms"], m["window_ms"]) < rod["memory_s"] * 1000,
-        "Invalid rod model timing",
-    )
-    shadow = section(
-        source,
-        "identification.shadow",
-        "correlation_ms leg_ms",
-        "variation max_span_deg",
-    )
-    require(
-        shadow["correlation_ms"] < rod["memory_s"] * 1000
-        and shadow["max_span_deg"] <= 360
-        and shadow["leg_ms"] * (1 - shadow["variation"]) > m["window_ms"]
-        and shadow["leg_ms"] * source["telemetry"]["poll_hz"]
-        <= 1_000_000,  # fixed: shadow model sample budget
-        "Invalid shadow model timing or travel",
     )

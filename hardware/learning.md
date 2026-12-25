@@ -8,16 +8,10 @@ later movements and by performance on the task.
 
 ## Starting point
 
-The [motor dashboard](../src/robot/dashboard/motor.md#continuous-rod-model)
-already estimates acceleration per amp, sliding and viscous friction, gravity
-amplitude and direction, and constant bias from encoder motion and measured
-q current. The server refits a rolling 30 seconds every 500 ms by default.
-Each enable resets the angle reference. The estimates expire with the run.
-
-[Shadow Auto-identify](../src/robot/dashboard/motor.md#uncertainty-and-auto-identify)
-reports approximate intervals and covariance and ranks hypothetical motions
-by D-optimal information gain. It cannot command motion. The XDrive current
-loop and LADRC remain independent. Everything below is planned work.
+The [fit workspace](../src/robot/dashboard/fitting.md) of the motor bench
+already estimates inertia, gravity, friction and bias from saved runs and
+scores them on motion the fit has not seen. The XDrive current loop and LADRC
+remain independent. Everything below is planned work.
 
 **The [hand](fingers.md) and [isolated finger](finger-fixture.md) remain on
 fabrication and powered-closure hold.** The [split design](split.md#limits-of-the-checks)

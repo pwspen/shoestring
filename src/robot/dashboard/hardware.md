@@ -39,8 +39,7 @@ straight the true value is several times lower, and response is slower.
 
 A run stores a full copy: name, kind, values, their provenance and a
 version. Later edits never change it. Fits combine runs of the same kind and
-dimensions, and save only to the installed load. The single-body live estimate runs for the
-motor and rod only.
+dimensions, and save only to the installed load.
 
 A run without a recorded copy shows **Unknown hardware** and cannot be
 fitted.

@@ -11,7 +11,6 @@ from pathlib import Path
 from uuid import uuid4
 
 from robot.dashboard import hardware, recording
-from robot.dashboard.motor_model import RodModel
 
 RUST_LOG_VERSION = 8
 DATABASE = Path("motor-control/runs.sqlite3")
@@ -24,7 +23,6 @@ class RunLog:
         self.path = path
         self.pending = queue.Queue(maxsize=512)
         self.current = None
-        self.model = None
         self.warning = ""
         self.worker = threading.Thread(target=self._writer, daemon=True)
         self.worker.start()
@@ -50,17 +48,6 @@ class RunLog:
             "gaps": False,
         }
         self.previous = sample.tick
-        self.model = (
-            None
-            if schema["hardware"]["kind"] == hardware.PENDULUM
-            else RodModel(
-                schema,
-                self.current["poll_hz"],
-                self.current["gap_ticks"],
-                sample.tick,
-                self.current["settings"],
-            )
-        )
         self._send()
         return self.current["id"]
 
@@ -123,7 +110,6 @@ class RunLog:
                     time.monotonic() - self.origin,
                     sample,
                     target,
-                    self.model,
                 )
             )
         except queue.Full:
@@ -177,17 +163,9 @@ class RunLog:
                         with db:
                             db.execute("INSERT INTO records VALUES (?,?)", item)
                         continue
-                    run, elapsed, sample, target, model = item
+                    run, elapsed, sample, target = item
                     with db:
                         self._store(db, run, elapsed, sample, target)
-                    if model is not None and sample is not None:
-                        # The log thread owns the fit buffers. A numerical
-                        # failure must never interrupt recording or control.
-                        try:
-                            model.update(sample)
-                        except (ArithmeticError, ValueError):
-                            model.result = None
-                            self.warning = "Mechanical fit unavailable."
                 except (OSError, sqlite3.Error):
                     self.warning = "Cannot save run data. Check server storage."
                     if db:

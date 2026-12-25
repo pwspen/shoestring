@@ -20,7 +20,6 @@ class MotorSchemaTest(unittest.TestCase):
             ("formulas.seconds", 0),
             ("formulas.typo", "1"),
             ("identification.fit.min_signal_ma", float("nan")),
-            ("identification.rod.memory_s", 0),
             ("telemetry.poll_hz", 0),
             ("supervision.feedback_age_ms", 120),
             ("supervision.hold_ms", 200),
@@ -48,7 +47,7 @@ class MotorSchemaTest(unittest.TestCase):
         original = motor_schema.CONFIG_PATH.read_text()
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "motor.toml"
-            path.write_text(original.replace("outlier_ma = 80", "outlier_ma = 90"))
+            path.write_text(original.replace("max_d_ma = 100", "max_d_ma = 90"))
             original_session = motor_schema.SESSION_PATH.read_text()
             session_file = Path(directory) / "session.toml"
             session_file.write_text(
@@ -66,7 +65,7 @@ class MotorSchemaTest(unittest.TestCase):
                 self.assertEqual(session.samples.maxlen, 10)
                 self.assertEqual(session.telemetry["gap_ticks"], 1200)
                 self.assertEqual(
-                    session.schema["identification"]["rod"]["outlier_ma"], 90
+                    session.schema["identification"]["mechanical"]["max_d_ma"], 90
                 )
                 for history in (False, True):
                     page = motor_schema.render(

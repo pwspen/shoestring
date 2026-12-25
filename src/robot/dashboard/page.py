@@ -38,7 +38,6 @@ from robot.dashboard import (
     force,
     motor,
     motor_formula,
-    motor_model,
     motor_runs,
     motor_schema,
     motor_settings,
@@ -276,11 +275,6 @@ class Page:
                         # when reviewing tens of thousands of samples.
                         body = io.StringIO()
                         history = page.runs.read(key)
-                        if key:
-                            for run in history["runs"]:
-                                run["rod"] = motor_model.replay(
-                                    run, motor_schema.load()
-                                )
                         json.dump(history, body)
                     except (ValueError, OSError, sqlite3.Error):
                         self._json({"error": "Cannot read run logs"}, 500)

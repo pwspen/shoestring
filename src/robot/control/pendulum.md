@@ -212,3 +212,30 @@ fraction that also settled. Scores are advisory and never enter the
 compiled controller. Motor-only inference can miss a real fall.
 The model omits mechanical interference, breakaway, voltage saturation
 and interrupt timing. A simulation does not commission the rig.
+
+## Offline observer comparison
+
+Run `mise run swing-observer -- DESIGN_ID` with a saved swing whose current
+knots are available for the selected hardware and model. The command reads
+the local plan history without contacting the board. It cannot verify which
+design is installed. “Installed” means the firmware algorithm for the ID
+supplied. It leaves the planner, firmware and deployment record unchanged.
+
+The adaptive observer estimates torque scale, drag, torque bias, current
+lag and encoder zero from the motor angle residual. Each estimate starts
+at nominal, persists across the catch and is bounded to four assumed
+standard deviations. Prediction uses requested and measured current.
+The 1 kHz gain schedule is computed offline in floating point. It has
+not been sized or timed for the board.
+
+The search sample includes the same new filter with parameter learning
+disabled. The independent sample compares only the firmware algorithm
+and adaptive filter. Use a fresh nonnegative `--batch` after further tuning.
+Speed and simultaneous speed/exposure trips are separate counts. Final
+band misses count surviving trials and can overlap. The matched study
+isolates each noise source with the controller gains held fixed.
+
+When both runs have enough shared history, `build/upper-angle.plot.json`
+and `build/upper-speed.plot.json` show median absolute estimation error.
+Each pair ends at the last 5 ms sample at or before the baseline speed
+trip. Only pairs active for that entire window contribute.

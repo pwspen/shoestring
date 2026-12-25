@@ -189,6 +189,11 @@ description = "Rebuild the offline double pendulum balance maps"
 env.OPENBLAS_NUM_THREADS = "1"
 run = "uv run --frozen python -m robot.control.pendulum"
 
+[tasks.swing-observer]
+description = "Compare motor-only observers on a saved swing design offline"
+env.OPENBLAS_NUM_THREADS = "1"
+run = "uv run --frozen python -m robot.dashboard.swing_study"
+
 [tasks.xdrive]
 description = "Pair, inspect or back up the XDrive Mini on Linux"
 run = "python -m robot.xdrive"

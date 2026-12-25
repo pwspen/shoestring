@@ -212,8 +212,8 @@ def search(cfg, progress=None, *, seed=42, legacy=False):
     return knots(winner[None])[0].round(9)
 
 
-def schedule(cfg, knots):
-    """Linearize offline for a scheduled motor-only observer and tracking LQR."""
+def linearize(cfg, knots):
+    """Nominal states, commands, applied currents and one-step derivatives."""
     m = cfg["motor"]
     rig = pendulum_rig.physical(cfg)
     params = pendulum_rig.mechanics(rig)
@@ -247,6 +247,14 @@ def schedule(cfg, knots):
         axis=2,
     )
     u = (step(x, iq[1:] + eps) - base) / eps
+    return ref, cmd, iq[1:], f, u
+
+
+def schedule(cfg, knots):
+    """Linearize offline for a scheduled motor-only observer and tracking LQR."""
+    ref, cmd, _, f, u = linearize(cfg, knots)
+    total, end = len(f), catch_time(cfg)
+    params = pendulum_rig.mechanics(pendulum_rig.physical(cfg))
     k, linear, drive, j = pendulum.design(cfg, params)
     # Treat passive acceleration as less certain over the full arc. The
     # near-upright map's low process noise makes drag errors accumulate.
@@ -283,7 +291,9 @@ def pack(rows):
     return np.rint(rows / scale).astype(np.int16), scale
 
 
-def validate(cfg, table, condition=None, n=64, *, batch=None):
+def validate(
+    cfg, table, condition=None, n=64, *, batch=None, observer=None, trace=None
+):
     """Run an unscored reference case or a joint Monte Carlo sample."""
     v = pendulum_rig.physical(cfg)
     params = pendulum_rig.mechanics(v)
@@ -337,12 +347,14 @@ def validate(cfg, table, condition=None, n=64, *, batch=None):
         state = np.array(advance(actual_params, actual, state, applied, 0.001))
         heat = heat + np.maximum(0, applied**2 - sustained**2)
         lower = step[0] * np.rint((state[0] - bias) / step[0] + encoder * sigma[0])
-        filtered = filtered + lag * (command - filtered)
-        filtered += cfg["observer"]["current_correction"] * (
-            applied + meter * current - filtered
-        )
-        est = np.array(advance(params, v, est, filtered, 0.001))
-        est += row[9:, None] * (lower - est[0])
+        measured = applied + meter * current
+        if observer is None:
+            filtered = filtered + lag * (command - filtered)
+            filtered += cfg["observer"]["current_correction"] * (measured - filtered)
+            est = np.array(advance(params, v, est, filtered, 0.001))
+            est += row[9:, None] * (lower - est[0])
+        else:
+            est = observer(t, est, command, measured, lower)
         # Avoid threaded BLAS dispatch for these four-row dot products.
         demand = -np.einsum("i,ij->j", row[5:9] if t < catch else k, est - target)
         if t < catch:
@@ -358,7 +370,10 @@ def validate(cfg, table, condition=None, n=64, *, batch=None):
             >= np.deg2rad(s["fall_deg"])
         ).any(axis=0) | (abs(lower - target[0]) >= np.deg2rad(s["fall_deg"]))
         invalid = ~np.isfinite(state + est).all(axis=0)
-        lost |= tracking | invalid | (abs(state[2]) >= vel) | (heat >= budget)
+        speed = abs(state[2]) >= vel
+        if trace is not None:
+            trace.record(t, state, est, lost, speed, heat >= budget)
+        lost |= tracking | invalid | speed | (heat >= budget)
         if t == catch:
             near = np.deg2rad(cfg["regulator"]["angle_deg"])
             slow = np.deg2rad(cfg["regulator"]["velocity_deg_s"])
@@ -366,6 +381,8 @@ def validate(cfg, table, condition=None, n=64, *, batch=None):
                 lost |= (abs(positions[:2] - np.pi) > near).any(axis=0) | (
                     abs(positions[2:]) > slow
                 ).any(axis=0)
+            if trace is not None:
+                trace.caught = int((~lost).sum())
         if not random and lost[0] and stop is None:
             stop = t
             if invalid[0]:
@@ -379,15 +396,22 @@ def validate(cfg, table, condition=None, n=64, *, batch=None):
             else:
                 reason = "Outside the catch angle or speed limits"
         if t > s["duration_ms"] - s["settle_ms"]:
-            settled &= (abs(state[:2] - np.pi) < np.deg2rad(s["settle_deg"])).all(
+            angle_ok = (abs(state[:2] - np.pi) < np.deg2rad(s["settle_deg"])).all(
                 axis=0
-            ) & (abs(state[2:]) < np.deg2rad(s["settle_deg_s"])).all(axis=0)
+            )
+            speed_ok = (abs(state[2:]) < np.deg2rad(s["settle_deg_s"])).all(axis=0)
+            settled &= angle_ok & speed_ok
+            if trace is not None:
+                trace.failed[0] |= ~angle_ok
+                trace.failed[1] |= ~speed_ok
         if not random and t % STRIDE == 0 and stop is None:
             frames.append([*state[:, 0], command[0]])
         if lost.all():
             break
         state[:, lost] = est[:, lost] = 0
         command[lost] = 0
+    if trace is not None:
+        trace.failed[:, lost] = False
     if random:
         return {
             "trials": n,

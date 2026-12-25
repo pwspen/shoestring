@@ -86,7 +86,10 @@ rehearsal to identify a known design. Existing recordings stay unchanged.
 
 The [swing-up planner](/motor/swing) replays the plan for the installed
 assembly. **Optimize swing** compares four catch times up to five seconds
-against the previous best. Each gets two seconds to balance after the catch.
+against the previous best. The first search after upgrading to the adaptive
+observer also replays earlier saved winners. Until that search, Prepare
+keeps the last saved sequence and builds it with the adaptive observer.
+Older firmware requires a verified update before Balance. Each candidate gets two seconds to balance after the catch.
 Each candidate sees the same 2,048 randomized rigs. Torque, current
 lag, friction, geometry, inertia and starting angles vary together. The planner favors more settled trials, then more
 trials within limits and then shorter swing time. Repeat to try another batch. The winner and its

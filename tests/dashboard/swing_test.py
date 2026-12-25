@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import numpy as np
 
-from robot.control import swing
+from robot.control import balance_design, swing
 from robot.dashboard import hardware, motor_schema
 from robot.dashboard.swing import Planner, durations, rank
 from robot.dashboard.swing_plans import Plan, Plans
@@ -94,6 +94,44 @@ class SwingTest(unittest.TestCase):
         reloaded = Plans(self.raw, self.rig)
         self.assertEqual(reloaded.seeds(), [5, 6, 7, 8])
         self.assertEqual(reloaded.find(installed), migrated.best)
+
+    def test_adaptive_upgrade_keeps_knots_and_rescores_older_winner(self):
+        plans = Plans(self.raw, self.rig)
+        early = Plan(1, tuple(swing.REFERENCE.tolist()), swing.BALANCE_MS)
+        old = balance_design.identity(
+            self.raw, plans.values, early.knots, early.balance_ms, legacy=True
+        )
+        hardware.write_settings(
+            plans.path,
+            {
+                "search_version": 3,
+                "next_seed": 9,
+                "winners": [
+                    {
+                        "seed": i,
+                        "knots": (swing.REFERENCE / i).tolist(),
+                        "balance_ms": swing.BALANCE_MS,
+                    }
+                    for i in (1, 2)
+                ],
+            },
+        )
+        migrated = Plans(self.raw, self.rig)
+        self.assertEqual(migrated.best.seed, 2)
+        self.assertIsNone(migrated.find(old))
+        self.assertEqual(migrated.find(old, legacy=True), early)
+        self.assertEqual(migrated.seeds()[0], 9)
+
+        def evaluate(plans, plan, **kwargs):
+            return None, {"Search": {"lost": 0, "wins": int(plan.seed == 1)}}, []
+
+        with (
+            patch.object(Plans, "evaluate", evaluate),
+            patch.object(swing, "search", return_value=swing.REFERENCE),
+        ):
+            result = Planner().run({"optimize": True})
+        self.assertEqual(result["design"], migrated.design(early))
+        self.assertFalse(Plans(self.raw, self.rig).rescore)
 
     def test_settling_then_survival_then_time(self):
         short = Plan(1, (0.0,) * 17, swing.BALANCE_MS)

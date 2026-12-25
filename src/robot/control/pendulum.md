@@ -196,15 +196,20 @@ Prepare builds the saved winner. A change to the winning sequence or
 timing requires a fresh build before deployment.
 
 Linearize along the rollout and solve backwards for tracking gains with
-the upright LQR terminal cost. The forward covariance pass uses six times
-the upright study's hinge torque uncertainty to reduce sensitivity to
-drag. Store references, current, tracking and observer gains as scaled
-signed integers every 20 ms (25 ms for swings over four seconds). After
-the catch only observer gains change, so only those columns are stored. At 1 kHz the board interpolates, propagates
-the nonlinear estimate and corrects it from the motor encoder and Iq.
-At handoff both estimated angles must be within 4° and speeds within
-60°/s. The upright LQR keeps the estimate and takes over with drag
-compensation. The 30° guard follows the reference throughout.
+the upright LQR terminal cost. Compute Kalman gains for four motion states
+and five persistent parameter errors using the nominal path at 1 kHz.
+Store the reference, current and tracking gains at 20 ms intervals (25 ms
+for swings over four seconds). The nine observer gains use a separate
+table at an integer multiple of that interval. The tables share 320
+intervals plus two terminal rows to fit the application flash budget.
+
+The planner and firmware interpolate the same scaled signed integers.
+The first correction supplies the initial row and the last row holds to
+run end. At 1 kHz the board propagates the nonlinear estimate and corrects
+it from the motor encoder and Iq. At handoff both estimated angles and
+rates must meet the configured capture bands. Upright LQR keeps the
+estimate and uses nominal drag compensation. The independent measured
+angle guard follows the reference throughout.
 
 Validation checks both true and estimated capture, base speed and modeled
 current exposure. Report the fraction that stayed within limits and the
@@ -218,19 +223,18 @@ and interrupt timing. A simulation does not commission the rig.
 Run `mise run swing-observer -- DESIGN_ID` with a saved swing whose current
 knots are available for the selected hardware and model. The command reads
 the local plan history without contacting the board. It cannot verify which
-design is installed. “Installed” means the firmware algorithm for the ID
-supplied. It leaves the planner, firmware and deployment record unchanged.
+design is installed. “Legacy” uses the v2 four-state observer and
+“Adaptive” uses the v3 firmware schedule with the same current knots. It leaves the planner, firmware and deployment record unchanged.
 
 The adaptive observer estimates torque scale, drag, torque bias, current
 lag and encoder zero from the motor angle residual. Each estimate starts
 at nominal, persists across the catch and is bounded to four assumed
 standard deviations. Prediction uses requested and measured current.
-The 1 kHz gain schedule is computed offline in floating point. It has
-not been sized or timed for the board.
+An offline comparison cannot measure execution time on the board.
 
 The search sample includes the same new filter with parameter learning
-disabled. The independent sample compares only the firmware algorithm
-and adaptive filter. Use a fresh nonnegative `--batch` after further tuning.
+disabled. The independent sample compares only the legacy
+and adaptive filters. Use a fresh nonnegative `--batch` after further tuning.
 Speed and simultaneous speed/exposure trips are separate counts. Final
 band misses count surviving trials and can overlap. The matched study
 isolates each noise source with the controller gains held fixed.

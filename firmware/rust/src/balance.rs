@@ -6,12 +6,16 @@ use core::array::from_fn;
 
 type State = [f32; 4]; // unit: two absolute angles and their rates
 
-fn advance([x, y, w, z]: State, iq: f32) -> State {
+fn advance([x, y, w, z]: State, iq: f32, errors: Errors) -> State {
     let [a, b, d, g, h] = MECHANICS;
     let (sin, cos) = Rotation::pair(x - y);
     let c = b * cos;
     let s = b * sin;
-    let r = NM_A * (iq - DRAG * libm::tanhf(w / TRANSITION))
+    let [torque, drag, bias, _, _] = errors;
+    let r = NM_A
+        * (iq * (1. + TORQUE_SIGMA * torque)
+            - DRAG * (1. + DRAG_SIGMA * drag) * libm::tanhf(w / TRANSITION))
+        - BIAS_SIGMA * bias
         - g * Rotation::bounded_sine(x)
         - s * z * z;
     let t = s * w * w - h * Rotation::bounded_sine(y);
@@ -21,25 +25,28 @@ fn advance([x, y, w, z]: State, iq: f32) -> State {
     [x + MOTION_DT * w, y + MOTION_DT * z, w, z]
 }
 
-// unit: schedule columns are state[4], feedforward, K[4], observer[4]
-const OBSERVER: usize = 9;
+type Errors = [f32; 5]; // unit: torque, drag, bias, lag and encoder zero in standard deviations
+const SIGMAS: f32 = 4.; // fixed: bound adaptive parameter estimates to the simulation prior envelope
+const MIN_LAG_MS: f32 = 0.001; // fixed: keep estimated current filter time constant positive
 
 fn sample(ms: usize, col: usize) -> f32 {
+    let ms = ms.min(SWING_MS);
     let i = ms / STRIDE;
     let weight = (ms % STRIDE) as f32 / STRIDE as f32;
-    let (start, end) = if ms < SWING_MS {
-        (PATH[i][col], PATH[i + 1][col])
-    } else if col >= OBSERVER {
-        let j = i - SWING_MS / STRIDE;
-        let gain = col - OBSERVER;
-        (
-            HOLD_OBSERVER[j][gain],
-            HOLD_OBSERVER[(j + 1).min(HOLD_OBSERVER.len() - 1)][gain],
-        )
-    } else {
-        return SCALE[col] * PATH[PATH.len() - 1][col] as f32;
-    };
-    SCALE[col] * (start as f32 + weight * (end as f32 - start as f32))
+    let start = PATH[i][col] as f32;
+    let end = PATH[(i + 1).min(PATH.len() - 1)][col] as f32;
+    SCALE[col] * (start + weight * (end - start))
+}
+
+fn correction(ms: usize, innovation: f32) -> [f32; 9] {
+    let i = ms / GAIN_STRIDE;
+    let weight = (ms % GAIN_STRIDE) as f32 / GAIN_STRIDE as f32;
+    let next = (i + 1).min(GAINS.len() - 1);
+    from_fn(|col| {
+        let start = GAINS[i][col] as f32;
+        let end = GAINS[next][col] as f32;
+        GAIN_SCALE[col] * (start + weight * (end - start)) * innovation
+    })
 }
 
 /// Independent carrier-rate check against the measured base angle.
@@ -54,6 +61,7 @@ struct Plant {
 }
 
 pub struct Balance {
+    errors: Errors,
     state: State,
     iq: f32,
     ms: usize,
@@ -63,6 +71,7 @@ pub struct Balance {
 impl Balance {
     pub fn new(lower: f32, speed: f32, rehearsal: bool) -> Self {
         Self {
+            errors: [0.; 5],
             state: [lower, 0., speed, 0.],
             iq: 0.,
             ms: 0,
@@ -91,19 +100,28 @@ impl Balance {
         // gate-off PWM workload. Quantize its encoder like the bench.
         let (lower, measured, previous) = if let Some(p) = &mut self.simulation {
             p.iq += LAG * (p.request - p.iq);
-            p.state = advance(p.state, p.iq);
+            p.state = advance(p.state, p.iq, [0.; 5]);
             let step = crate::RAD_PER_COUNT / crate::model::Motor::BENCH.ratio;
             (libm::roundf(p.state[0] / step) * step, p.iq, p.request)
         } else {
             (lower, measured, previous)
         };
-        self.iq += LAG * (previous - self.iq);
+        let lag = (LAG_MS + self.errors[3] * LAG_SIGMA).max(MIN_LAG_MS);
+        self.iq += (1. - libm::expf(-1. / lag)) * (previous - self.iq);
         self.iq += CORRECTION * (measured - self.iq);
-        let predicted = advance(self.state, self.iq);
-        let innovation = lower - predicted[0];
+        // Propagate in physical coordinates. Feedback and guards remain
+        // relative to the taught encoder zero throughout the swing and hold.
+        let offset = self.errors[4] * ZERO_SIGMA;
+        self.state[0] += offset;
+        let mut predicted = advance(self.state, self.iq, self.errors);
+        predicted[0] -= offset;
+        let delta = correction(ms, lower - predicted[0]);
         const FEED: usize = 4; // unit: state width
-        self.state = from_fn(|i| predicted[i] + sample(ms, OBSERVER + i) * innovation);
-        if !self.state.iter().all(|v| v.is_finite()) {
+        self.state = from_fn(|i| predicted[i] + delta[i]);
+        for (error, change) in self.errors.iter_mut().zip(&delta[FEED..]) {
+            *error = (*error + change).clamp(-SIGMAS, SIGMAS);
+        }
+        if !self.state.iter().chain(&self.errors).all(|v| v.is_finite()) {
             return Err(Fault::Estimate);
         }
         let error: State = from_fn(|i| self.state[i] - sample(ms, i));

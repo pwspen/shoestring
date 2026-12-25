@@ -28,6 +28,8 @@ def main():
         parser.error("Select the matching pendulum configuration first.")
     plans = Plans(motor_schema.BALANCE_PATH.read_bytes(), rig)
     plan = plans.find(args.design)
+    if plan is None:
+        plan = plans.find(args.design, legacy=True)
     if plan is None or plan.knots is None:
         parser.error("No saved current knots for this design and configuration.")
     cfg, _ = balance_design.assembly(plans.raw, plans.values)

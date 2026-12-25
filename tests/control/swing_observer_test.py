@@ -40,8 +40,8 @@ class ObserverTest(unittest.TestCase):
                 scores, traces = swing_observer.compare(
                     self.cfg, swing.REFERENCE, batch=batch
                 )
-                self.assertEqual(scores["Installed"]["within"], n - baseline["lost"])
-                self.assertEqual(scores["Installed"]["settled"], baseline["wins"])
+                self.assertEqual(scores["Adaptive"]["within"], n - baseline["lost"])
+                self.assertEqual(scores["Adaptive"]["settled"], baseline["wins"])
                 self.assertEqual(bool(traces), batch is None)
                 for score in scores.values():
                     self.assertEqual(score["trials"], n)
@@ -57,7 +57,7 @@ class ObserverTest(unittest.TestCase):
     def test_pretrip_uses_same_active_releases_and_first_trip(self):
         traces = {
             name: swing_observer.Trace(3, history=True)
-            for name in ("Installed", "Adaptive")
+            for name in ("Legacy", "Adaptive")
         }
         self.assertEqual(swing_observer.pretrip(traces), {})
         state = np.zeros((4, 3))
@@ -76,7 +76,34 @@ class ObserverTest(unittest.TestCase):
                     np.array([False, False, True]),
                 )
         plots = swing_observer.pretrip(traces)
-        self.assertEqual(traces["Installed"].simultaneous, 1)
+        self.assertEqual(traces["Legacy"].simultaneous, 1)
         for series in plots["angle"]["series"]:
             np.testing.assert_allclose(series["y"], np.arange(10, 211, 5))
         self.assertEqual(plots["speed"]["series"][0]["y"][-1], 2)
+
+    def test_firmware_ramp_reference(self):
+        table = swing.schedule(self.cfg, swing.REFERENCE)
+        observer = swing_observer.Observer(self.cfg, None)
+        state = np.zeros((4, 1))
+        expected = {
+            25: (0.068801, -0.061168),
+            75: (0.097248, -0.454567),
+            150: (0.135171, -0.903247),
+        }
+        for t in range(1, 151):
+            i, r = divmod(t, swing.STRIDE)
+            row = table[i] + (table[i + 1] - table[i]) * r / swing.STRIDE
+            state = observer(
+                t,
+                state,
+                np.array([-0.2]),
+                np.array([-0.18]),
+                np.array([-t * t * 0.000002]),
+                row[9:],
+            )
+            if t in expected:
+                demand = row[4] - row[5:9] @ (state[:, 0] - row[:4])
+                np.testing.assert_allclose(
+                    [state[1, 0], demand], expected[t], atol=1e-6
+                )
+        self.assertEqual(observer.errors[3, 0], 4)

@@ -182,7 +182,10 @@ def pendulum_modes(source, raw, cfg, host):
         rig["matches"] = True
         design = plans.design(installed)
         cfg, _ = balance_design.assembly(raw, plans.values)
-    if rig["verified"] == "pending":
+    if (
+        rig["verified"] == "pending"
+        or plans.find(rig["verified"], legacy=True) is not None
+    ):
         rig["matches"] = False
     rig["controller"] = design
     a, m, sim = cfg["assembly"], cfg["motor"], cfg["simulation"]

@@ -16,15 +16,15 @@ from robot.control import pendulum_rig, swing
 OUTPUT = Path("firmware/rust/src/balance_coefficients.rs")
 
 
-def identity(raw, values=None, knots=None, balance_ms=None):
+def identity(raw, values=None, knots=None, balance_ms=None, *, legacy=False):
     if values is not None:
         raw += json.dumps(values, sort_keys=True, allow_nan=False).encode()
-    # Existing reference and single-search boards retain their IDs.
+    # Keep v2 IDs reproducible for saved plan lookup and offline comparisons.
     if knots is not None:
         raw += b"/current/" + json.dumps(knots, allow_nan=False).encode()
     if balance_ms is not None:
         raw += f"/balance/{balance_ms}".encode()
-    return zlib.crc32(b"swing-v2" + raw)
+    return zlib.crc32((b"swing-v2" if legacy else b"swing-v3") + raw)
 
 
 def assembly(raw, values=None):

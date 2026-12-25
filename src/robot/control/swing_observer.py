@@ -1,4 +1,4 @@
-"""Offline motor-only observer experiment. No coefficient export."""
+"""Motor-only adaptive observer and offline comparisons."""
 
 import numpy as np
 
@@ -12,8 +12,12 @@ def gains(cfg, knots, *, persistent=True):
     Parameter states are deviations from nominal in units of one trial sigma.
     The lower coordinate is relative to encoder zero, including in feedback.
     """
+    return scheduled_gains(cfg, swing.linearize(cfg, knots), persistent=persistent)
+
+
+def scheduled_gains(cfg, model, *, persistent=True):
     v = pendulum_rig.physical(cfg)
-    ref, cmd, current, f, u = swing.linearize(cfg, knots)
+    ref, cmd, current, f, u = model
     lower, upper, speed, _ = ref[:-1].T
     a, b, d, _, _ = pendulum_rig.mechanics(v)
     c = b * np.cos(lower - upper)
@@ -76,7 +80,7 @@ class Observer:
         self.mix = cfg["observer"]["current_correction"]
         self.correction = correction
 
-    def __call__(self, t, est, command, measured, lower):
+    def __call__(self, t, est, command, measured, lower, gain=None):
         if t == 1:
             self.errors = np.zeros((5, len(lower)))
             self.filtered = np.zeros_like(lower)
@@ -96,7 +100,9 @@ class Observer:
             swing.advance(self.params, model, state, self.filtered, 0.001)
         )
         prediction[0] -= offset
-        correction = self.correction[t - 1, :, None] * (lower - prediction[0])
+        if self.correction is not None:
+            gain = self.correction[t - 1]
+        correction = gain[:, None] * (lower - prediction[0])
         self.errors = np.clip(self.errors + correction[4:], -4, 4)
         return prediction + correction[:4]
 
@@ -122,20 +128,17 @@ class Trace:
 
 def compare(cfg, knots, *, batch=None):
     """Paired releases, identical reference, feedback and limits in each arm."""
-    table = swing.schedule(cfg, knots)
     n = trials.SEARCH if batch is None else trials.CHECK
-    variants = {"Installed": None, "Adaptive": True}
+    variants = {
+        "Legacy": swing.schedule(cfg, knots, legacy=True),
+        "Adaptive": swing.schedule(cfg, knots),
+    }
     if batch is None:
-        variants["Fixed parameters"] = False
+        variants["Fixed parameters"] = swing.schedule(cfg, knots, persistent=False)
     results, traces = {}, {}
-    for name, persistent in variants.items():
-        observer = (
-            None
-            if persistent is None
-            else Observer(cfg, gains(cfg, knots, persistent=persistent))
-        )
-        trace = Trace(n, history=batch is None and persistent is not False)
-        r = swing.validate(cfg, table, batch=batch, observer=observer, trace=trace)
+    for name, table in variants.items():
+        trace = Trace(n, history=batch is None and name != "Fixed parameters")
+        r = swing.validate(cfg, table, batch=batch, trace=trace)
         angle, speed = trace.failed
         results[name] = {
             "trials": n,
@@ -154,7 +157,7 @@ def compare(cfg, knots, *, batch=None):
 
 def pretrip(traces):
     """Pair errors on a fixed cohort through the last sample before a speed trip."""
-    trip = traces["Installed"].speed_ms
+    trip = traces["Legacy"].speed_ms
     offsets = np.arange(-200, 1, 5)
     # Samples are at 5,10,... ms. Round each baseline trip down to that grid.
     end = trip // 5 - 1
@@ -180,7 +183,7 @@ def pretrip(traces):
             "title": f"Upper-link {label} error · {valid.sum()} paired speed trips",
             "kind": "line",
             "x": {
-                "label": "Time relative to installed speed trip",
+                "label": "Time relative to legacy speed trip",
                 "unit": "ms",
                 "values": offsets.tolist(),
             },
@@ -195,10 +198,10 @@ def pretrip(traces):
 
 def noise_study(cfg, knots, n=512):
     """Matched plant, one noise source at a time, unchanged observer gains."""
-    table = swing.schedule(cfg, knots)
+    table = swing.schedule(cfg, knots, legacy=True)
+    adaptive_table = swing.schedule(cfg, knots)
     matched = next(c for c in cfg["conditions"] if c["name"] == "Matched")
     wins = {}
-    adaptive = Observer(cfg, gains(cfg, knots))
     for case in ("none", "encoder", "meter", "ripple", "all"):
         noise = cfg["noise"].copy()
         motor = cfg["motor"].copy()
@@ -209,13 +212,12 @@ def noise_study(cfg, knots, n=512):
         if case not in ("ripple", "all"):
             motor["ripple_ma"] = 0
         wins[case] = {}
-        for name, observer in (("Installed", None), ("Adaptive", adaptive)):
+        for name, schedule in (("Legacy", table), ("Adaptive", adaptive_table)):
             result = swing.validate(
                 cfg | {"noise": noise, "motor": motor},
-                table,
+                schedule,
                 matched,
                 n + 1,
-                observer=observer,
             )
             # The first release is always the noise-free replay.
             wins[case][name] = result["wins"] - int(result["nominal"])

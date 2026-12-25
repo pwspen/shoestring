@@ -117,8 +117,8 @@ class SwingTest(unittest.TestCase):
         source = "\n".join(swing.firmware(cfg, self.params, table))
         self.assertIn("SWING_MS: usize = 5000;", source)
         self.assertIn("RUN_MS: usize = 7000;", source)
-        self.assertIn("PATH: [[i16; 13]; 201]", source)
-        self.assertIn("HOLD_OBSERVER: [[i16; 4]; 81]", source)
+        self.assertIn("PATH: [[i16; 9]; 201]", source)
+        self.assertIn("GAINS: [[i16; 9]; 94]", source)
         with self.assertRaises(ValueError):
             balance_design.plan(self.raw, None, tuple(knots.tolist()))
 

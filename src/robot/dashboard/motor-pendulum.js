@@ -218,12 +218,12 @@ export function workspace(schema, changed, sweepVersion) {
 			: "Next build";
 		const seed = current.seed == null ? "original" : `seed ${current.seed}`;
 		el("swing-score").textContent =
-			`${label} · ${seed} · Catch at ${current.catch / 1000} s · ${score.text}`;
+			`${label} · ${seed} · Adaptive observer · Catch at ${current.catch / 1000} s · ${score.text}`;
 		el("swing-caution").textContent = score.warning;
 		newerPlan = installed != null && installed.design !== savedDesign;
 		el("saved-swing").hidden = !newerPlan;
 		el("saved-swing").textContent = newerPlan
-			? `Saved plan · ${data.seed == null ? "original" : `seed ${data.seed}`} · Catch at ${data.catch / 1000} s · Total ${data.duration / 1000} s · ${swingScore(data).text}. Prepare uses this plan. The board is unchanged.`
+			? `Saved plan · ${data.seed == null ? "original" : `seed ${data.seed}`} · Adaptive observer · Catch at ${data.catch / 1000} s · Total ${data.duration / 1000} s · ${swingScore(data).text}. Prepare uses this plan. The board is unchanged.`
 			: "";
 		if (job.phase === "ready" && job.design !== savedDesign) {
 			deploy.hidden = true;
@@ -330,7 +330,7 @@ export function workspace(schema, changed, sweepVersion) {
 			results.append(
 				node(
 					"strong",
-					`${job.seed == null ? "Original swing" : `Prepared swing · Seed ${job.seed}`} · Catch at ${job.catch / 1000} s · Total ${job.duration / 1000} s`,
+					`${job.seed == null ? "Original swing" : `Prepared swing · Seed ${job.seed}`} · Adaptive observer · Catch at ${job.catch / 1000} s · Total ${job.duration / 1000} s`,
 				),
 				table(
 					["Simulation", "Trials", "Lost", "Settled", "Peak A¹"],

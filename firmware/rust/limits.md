@@ -22,6 +22,8 @@ Changing one of these needs a code change, not just a TOML edit.
 
 | File | Limit | Code |
 |---|---|---|
+| [src/balance.rs](src/balance.rs) | bound adaptive parameter estimates to the simulation prior envelope | `const SIGMAS: f32 = 4.;` |
+| [src/balance.rs](src/balance.rs) | keep estimated current filter time constant positive | `const MIN_LAG_MS: f32 = 0.001;` |
 | [src/command.rs](src/command.rs) | gate-off check: 60 rpm velocity at 200 mA peak, 100 mA sustained | `pub(crate) const CHECK_MOTION: motion::Config = motion::Config {` |
 | [src/current.rs](src/current.rs) | 0.5 µs bridge dead time | `pub const DEAD_TICKS: u16 = 84;` |
 | [src/current.rs](src/current.rs) | highest duty that leaves 720 ticks before the ADC trigger | `const MAX_COMPARE: u16 = 2880;` |
@@ -44,7 +46,7 @@ Unit conversions, hardware facts and waveform shapes.
 | File | Meaning | Code |
 |---|---|---|
 | [src/balance.rs](src/balance.rs) | two absolute angles and their rates | `type State = [f32; 4];` |
-| [src/balance.rs](src/balance.rs) | schedule columns are state[4], feedforward, K[4], observer[4] | `const OBSERVER: usize = 9;` |
+| [src/balance.rs](src/balance.rs) | torque, drag, bias, lag and encoder zero in standard deviations | `type Errors = [f32; 5];` |
 | [src/balance.rs](src/balance.rs) | state width | `const FEED: usize = 4;` |
 | [src/command.rs](src/command.rs) | wire mode number | `const INDEXED: i32 = 5;` |
 | [src/command.rs](src/command.rs) | wire mode number | `const OSCILLATE: i32 = 6;` |

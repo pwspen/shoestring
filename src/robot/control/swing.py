@@ -250,12 +250,8 @@ def linearize(cfg, knots):
     return ref, cmd, iq[1:], f, u
 
 
-def schedule(cfg, knots):
-    """Linearize offline for a scheduled motor-only observer and tracking LQR."""
-    ref, cmd, _, f, u = linearize(cfg, knots)
-    total, end = len(f), catch_time(cfg)
-    params = pendulum_rig.mechanics(pendulum_rig.physical(cfg))
-    k, linear, drive, j = pendulum.design(cfg, params)
+def legacy_gains(cfg, ref, f, drive, j):
+    """Fixed four-state observer retained for offline comparisons."""
     # Treat passive acceleration as less certain over the full arc. The
     # near-upright map's low process noise makes drag errors accumulate.
     observer_cfg = cfg | {
@@ -270,6 +266,26 @@ def schedule(cfg, knots):
         gain = p[:, 0] / (p[0, 0] + r[0, 0])
         p -= gain[:, None] * p[:1]
         observer[t + 1] = gain
+    return observer
+
+
+def gain_spacing(cfg):
+    # Share 320 intervals (plus two terminal rows) between tracking and
+    # estimation to fit both i16 tables inside the 64 KiB application.
+    rows = cfg["simulation"]["duration_ms"] // schedule_stride(cfg)
+    available = 320 - catch_time(cfg) // schedule_stride(cfg)
+    return (rows + available - 1) // available
+
+
+def schedule(cfg, knots, *, legacy=False, persistent=True):
+    """Quantized tracking and observer schedules as interpolated by the board."""
+    from robot.control import swing_observer
+
+    model = linearize(cfg, knots)
+    ref, cmd, _, f, u = model
+    total, end = len(f), catch_time(cfg)
+    params = pendulum_rig.mechanics(pendulum_rig.physical(cfg))
+    k, linear, drive, j = pendulum.design(cfg, params)
     reg = cfg["regulator"]
     cost = np.diag(
         np.deg2rad([reg["angle_deg"]] * 2 + [reg["velocity_deg_s"]] * 2) ** -2
@@ -281,9 +297,22 @@ def schedule(cfg, knots):
         a, b = f[t], u[t]
         feedback[t] = b @ p @ a / (penalty + b @ p @ b)
         p = cost + a.T @ p @ (a - np.outer(b, feedback[t]))
-    rows = np.column_stack([ref, cmd, feedback, observer])[:: schedule_stride(cfg)]
-    packed, scale = pack(rows)
-    return packed * scale
+    stride = schedule_stride(cfg)
+    path = np.column_stack([ref, cmd, feedback])[::stride]
+    if legacy:
+        observer = legacy_gains(cfg, ref, f, drive, j)[::stride]
+        packed, scale = pack(np.column_stack([path, observer]))
+        return packed * scale
+    gains = swing_observer.scheduled_gains(cfg, model, persistent=persistent)
+    spacing = gain_spacing(cfg)
+    indices = np.arange(0, len(path), spacing)
+    # Tick one is the first available correction. Hold the last gain to run end.
+    packed, scale = pack(gains[np.maximum(0, indices * stride - 1)])
+    observer = np.column_stack(
+        [np.interp(np.arange(len(path)), indices, col) for col in (packed * scale).T]
+    )
+    packed, scale = pack(path)
+    return np.column_stack([packed * scale, observer])
 
 
 def pack(rows):
@@ -302,6 +331,10 @@ def validate(
     step, sigma, current = pendulum.measurements(cfg)
     amp, vel = m["current_limit_a"], speed_limit(cfg) * np.pi / 30
     lag = 1 - np.exp(-1 / m["lag_ms"])
+    if observer is None and table.shape[1] == 18:
+        from robot.control.swing_observer import Observer
+
+        observer = Observer(cfg, None)
     random = condition is None
     if random:
         actual, state, est, bias, rng = swing_trials.draw(v, s, step[0], batch)
@@ -354,7 +387,7 @@ def validate(
             est = np.array(advance(params, v, est, filtered, 0.001))
             est += row[9:, None] * (lower - est[0])
         else:
-            est = observer(t, est, command, measured, lower)
+            est = observer(t, est, command, measured, lower, row[9:])
         # Avoid threaded BLAS dispatch for these four-row dot products.
         demand = -np.einsum("i,ij->j", row[5:9] if t < catch else k, est - target)
         if t < catch:
@@ -450,12 +483,14 @@ def firmware(cfg, params, table):
     """Flash-resident reference, feedback and observer gains, one row per stride."""
     reg = cfg["regulator"]
     m = cfg["motor"]
-    packed, scale = pack(table)
-    # Only the four observer gains change after the handoff.
+    if table.shape[1] != 18:
+        raise ValueError("Adaptive gains required for firmware")
+    spacing = gain_spacing(cfg)
+    packed, scale = pack(table[:, :9])
+    gains, gain_scale = pack(table[::spacing, 9:])
     end = catch_time(cfg) // schedule_stride(cfg)
     if not np.all(packed[end:, :9] == packed[end, :9]):
         raise ValueError("Expected a constant upright target and feedback")
-    hold = packed[end:, 9:]
     packed = packed[: end + 1]
 
     def literal(x):
@@ -472,16 +507,25 @@ def firmware(cfg, params, table):
         f"pub const CATCH_ANGLE: f32 = {literal(np.deg2rad(reg['angle_deg']))};",
         f"pub const CATCH_RATE: f32 = {literal(reg['velocity_deg_s'])}_f32.to_radians();",
         f"pub const PEAK: f32 = {literal(m['current_limit_a'])};",
+        f"pub const LAG_MS: f32 = {literal(m['lag_ms'])};",
+        f"pub const TORQUE_SIGMA: f32 = {literal(swing_trials.RELATIVE['nm_a'])};",
+        f"pub const DRAG_SIGMA: f32 = {literal(swing_trials.RELATIVE['drag_nm'])};",
+        f"pub const LAG_SIGMA: f32 = {literal(swing_trials.LAG_MS)};",
+        f"pub const BIAS_SIGMA: f32 = {literal(swing_trials.BIAS_NM)};",
+        f"pub const ZERO_SIGMA: f32 = {literal(np.deg2rad(swing_trials.ZERO_DEG))};",
+        f"pub const GAIN_STRIDE: usize = {spacing * schedule_stride(cfg)};",
+        "#[rustfmt::skip]",
+        f"pub const GAIN_SCALE: [f32; 9] = {row(gain_scale)};",
         f"pub const NM_A: f32 = {literal(m['nm_a'])};",
         f"pub const MECHANICS: [f32; 5] = {row(params)};",
         "#[rustfmt::skip]",
-        f"pub const SCALE: [f32; 13] = {row(scale)};",
+        f"pub const SCALE: [f32; 9] = {row(scale)};",
         "#[rustfmt::skip]",
-        f"pub static PATH: [[i16; 13]; {len(packed)}] = [",
+        f"pub static PATH: [[i16; 9]; {len(packed)}] = [",
         *("    " + str(values.tolist()) + "," for values in packed),
         "];",
         "#[rustfmt::skip]",
-        f"pub static HOLD_OBSERVER: [[i16; 4]; {len(hold)}] = [",
-        *("    " + str(values.tolist()) + "," for values in hold),
+        f"pub static GAINS: [[i16; 9]; {len(gains)}] = [",
+        *("    " + str(values.tolist()) + "," for values in gains),
         "];",
     ]

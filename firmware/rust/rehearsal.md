@@ -24,18 +24,23 @@ against the TOML using the project Python environment. `TEST RUST1 tick 7`
 runs the low-current PWM workload with gates off for the balance duration.
 TIM2 simulates a separate nonlinear plant from rest at hanging with
 quantized motor counts, current lag and full simulated request limits.
-The original fit-kit Python nominal reference at 2200 ms is 3.1348 rad upper tilt from
-down and about 0.0053 A requested. Native tests compare the handoff
-and final upper angle. Check ADC and TIM2 timing on the physical board.
+The adaptive fit-kit Python nominal reference at 2200 ms is 3.1352 rad upper tilt from
+down and about 0.0351 A requested. Native tests compare the handoff
+and final upper angle. A second fixture feeds a lower angle of
+−0.000002 t² rad (t in ms), −0.18 A measured and −0.2 A previously
+requested. Compare the upper estimate and raw demand with the Python
+observer at 25, 75 and 150 ms, including saturation of the lag estimate. Check ADC and TIM2 timing on the physical board.
 
 Only a matching check allows mode 7. Its RUN adds a signed taught hanging
 zero and unsigned design ID after the 17 settings. The CRC covers a
 swing version tag, pendulum.toml and any installed overrides, including
 saved current sequences and their balance window. For optimized builds the
 number of current intervals sets the catch time. Rehearsal and powered
-Balance both end after that approach plus the compiled balance window. The v2
-tag distinguishes boards that accept TEST and RUN regardless of the
-simulation score. Synthetic capture misses do not interrupt the gate-off
+Balance both end after that approach plus the compiled balance window. The v3
+tag distinguishes adaptive builds from v2 fixed observers. Both rehearsal
+and live Balance reset parameter estimates on entry and carry them into
+the catch. The rehearsal plant always uses the nominal parameters.
+Simulation scores remain advisory. Synthetic capture misses do not interrupt the gate-off
 workload. Live capture guards still stop RUN. The duration must match
 the compiled plan. Checked idle and active balance reports append `BAL design upper_mdeg`. Ignore the
 upper field in idle. The ID detects version mismatch. Guard measured

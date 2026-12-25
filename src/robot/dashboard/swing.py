@@ -88,6 +88,16 @@ class Planner:
         attempts = []
         if search:
             attempts.append(attempt(plans, baseline, results) | {"baseline": True})
+            # A previous winner can outperform the latest one with adaptive gains.
+            if plans.rescore:
+                for saved in dict.fromkeys(plans.winners[:-1]):
+                    candidate = replace(saved, balance_ms=swing.BALANCE_MS)
+                    if candidate == baseline:
+                        continue
+                    _, cases, trace = plans.evaluate(candidate)
+                    attempts.append(attempt(plans, candidate, cases))
+                    if rank(cases, candidate) > rank(results, winner):
+                        winner, results, frames = candidate, cases, trace
             seeds = plans.seeds()
             times = durations((plans.next_seed - 1) // len(seeds))
             for index, (seed, catch) in enumerate(zip(seeds, times, strict=True), 1):

@@ -87,12 +87,14 @@ rehearsal to identify a known design. Existing recordings stay unchanged.
 The [swing-up planner](/motor/swing) replays the plan for the installed
 assembly. **Optimize swing** compares four catch times up to five seconds
 against the previous best. Each gets two seconds to balance after the catch.
-The planner favors more settled trials, then more trials within limits and
-then shorter swing time. Repeat to try another batch. The winner and its
+All cases count equally, including variations in torque, lag, friction
+and starting angles. The planner favors more settled trials, then more
+trials within limits and then shorter swing time. Repeat to try another batch. The winner and its
 timing are saved locally. Balance shows the last verified installation separately from a
 better saved swing. **Prepare** uses the best swing for the current model.
 Searching cannot alter the board or start a run. See the [planning and validation method](../control/pendulum.md#swing-up).
-Balance shows the matched swing simulation automatically. **Within limits**
+Balance shows the combined results. Use **Compare candidates by case**
+after a search to inspect each variation. **Within limits**
 counts trials that made the catch and stayed inside the simulated limits.
 **Settled** counts trials that also kept both links within 2° of upright
 and 12°/s throughout the final 500 ms. Both use all trials as the denominator.

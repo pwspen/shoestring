@@ -166,9 +166,21 @@ configured peak current and penalize estimated current exposure before
 derating. The final replay checks exposure at each millisecond.
 
 Replay every candidate and the previous best with the same motor-only
-feedback and fixed trial conditions. Rank by matched trials settled,
-then trials within limits, then shorter swing. Exact ties keep the incumbent.
-The other cases show sensitivity to model error and noise.
+feedback and repeatable trial conditions. Pool all 12 cases with equal
+weight. Rank by trials settled, then trials within limits, then shorter
+swing. Exact ties keep the incumbent. The replay shows the matched
+case without noise. The combined rates describe this set of tests and
+are not a probability of success on the physical rig.
+
+The four configured cases cover matched dynamics, hinge friction, stress
+and double noise. Six more split torque constant (±10%), current lag
+(1–2 times the modeled lag) and motor drag (±20%) into two ranges each.
+Test the outer endpoint without noise, then evenly sample the range
+in seeded shuffled order with noise. Two more cases vary the hanging
+mark by up to 1° or upper starting tilt by up to 5°, starting with the
+positive extreme. The offset shifts the true lower angle but leaves
+the initial encoder reading unchanged. The upper angle starts unobserved.
+These are sensitivity ranges, not measured uncertainty bounds.
 
 The dashboard saves the winning current knots and search position locally
 for the hardware values, pendulum settings and firmware limits. Earlier
@@ -189,12 +201,11 @@ At handoff both estimated angles must be within 4° and speeds within
 60°/s. The upright LQR keeps the estimate and takes over with drag
 compensation. The 30° guard follows the reference throughout.
 
-Each case includes a nominal release and randomized releases with up to
-0.2° upper tilt, lower zero tolerance, ripple, encoder and current noise.
+The default release perturbations include up to 0.2° upper tilt,
+lower zero tolerance, ripple, encoder and current noise.
 Validation checks both true and estimated capture, base speed and modeled
 current exposure. Report the fraction that stayed within limits and the
 fraction that also settled. Scores are advisory and never enter the
-compiled controller. Drag, double noise and combined stress
-are sensitivity cases. Motor-only inference can miss a real fall.
+compiled controller. Motor-only inference can miss a real fall.
 The model omits mechanical interference, breakaway, voltage saturation
 and interrupt timing. A simulation does not commission the rig.

@@ -283,6 +283,60 @@ def pack(rows):
     return np.rint(rows / scale).astype(np.int16), scale
 
 
+def scenarios(cfg):
+    """Vary the simulated plant only. Keep the installed observer and gains."""
+    matched = next(c for c in cfg["conditions"] if c["name"] == "Matched")
+    yield from cfg["conditions"]
+    # Include the exact endpoint as the clean first trial. Stratify the
+    # remaining releases so even a narrow tolerance earns some credit.
+    for name, key, start, end in (
+        ("Torque −10% to 0%", "torque_scale", 1.0, 0.9),
+        ("Torque 0% to +10%", "torque_scale", 1.0, 1.1),
+        ("Current lag ×1–1.5", "lag_scale", 1.0, 1.5),
+        ("Current lag ×1.5–2", "lag_scale", 1.5, 2.0),
+        ("Motor drag −20% to 0%", "drag_scale", 1.0, 0.8),
+        ("Motor drag 0% to +20%", "drag_scale", 1.0, 1.2),
+    ):
+        yield matched | {"name": name, key: end, "sweep": key, "start_scale": start}
+    yield matched | {"name": "Hanging zero ±1°", "zero_deg": 1.0}
+    yield matched | {"name": "Upper start ±5°", "upper_deg": 5.0}
+
+
+def varied_plant(condition, seed, n):
+    """Use the same spread of model errors on every plan, independent of sensor noise."""
+    key = condition.get("sweep")
+    if not key:
+        return condition
+    rng = np.random.default_rng([seed, 2])
+    start = condition["start_scale"]
+    end = condition[key]
+    values = np.empty(n)
+    values[0] = end
+    if n > 1:
+        fractions = (rng.permutation(n - 1) + 0.5) / (n - 1)
+        values[1:] = start + (end - start) * fractions
+    return condition | {key: values}
+
+
+def initial_state(rng, s, condition, step, n):
+    """The controller sees the marked angle, including any zero error."""
+    state = np.zeros((4, n))
+    state[0] = rng.uniform(-1, 1, n) * step * s["start_counts"]
+    state[1] = rng.uniform(-1, 1, n) * np.deg2rad(condition.get("upper_deg", 0.2))
+    state[:, 0] = 0
+    state[1, 0] = np.deg2rad(condition.get("upper_deg", 0))
+    est = np.zeros_like(state)
+    est[0] = state[0]
+    # A separate stream keeps the same ripple and sensor noise in every case.
+    bias = np.zeros(n)
+    if "zero_deg" in condition:
+        offsets = np.random.default_rng([s["seed"], 1])
+        bias[0] = np.deg2rad(condition["zero_deg"])
+        bias[1:] = offsets.uniform(-1, 1, n - 1) * np.deg2rad(condition["zero_deg"])
+        state[0] += bias
+    return state, est, bias
+
+
 def validate(cfg, table, condition, n=64):
     v = pendulum_rig.physical(cfg)
     params = pendulum_rig.mechanics(v)
@@ -292,18 +346,14 @@ def validate(cfg, table, condition, n=64):
     step, sigma, current = pendulum.measurements(cfg)
     amp, vel = m["current_limit_a"], speed_limit(cfg) * np.pi / 30
     lag = 1 - np.exp(-1 / m["lag_ms"])
+    condition = varied_plant(condition, s["seed"], n)
     actual_lag = 1 - np.exp(-1 / (m["lag_ms"] * condition["lag_scale"]))
     actual = v | {
         "hinge_nm": condition["hinge_nm"],
         "drag_nm": v["drag_nm"] * condition["drag_scale"],
         "nm_a": v["nm_a"] * condition["torque_scale"],
     }
-    state = np.zeros((4, n))
-    state[0] = rng.uniform(-1, 1, n) * step[0] * s["start_counts"]
-    state[1] = rng.uniform(-1, 1, n) * np.deg2rad(0.2)
-    state[:, 0] = 0
-    est = np.zeros_like(state)
-    est[0] = state[0]
+    state, est, bias = initial_state(rng, s, condition, step[0], n)
     command = iq = filtered = heat = np.zeros(n)
     lost = np.zeros(n, bool)
     settled = ~lost
@@ -329,7 +379,7 @@ def validate(cfg, table, condition, n=64):
         applied = iq + ripple * v["ripple_ma"] / 1000
         state = np.array(advance(params, actual, state, applied, 0.001))
         heat = heat + np.maximum(0, applied**2 - sustained**2)
-        lower = step[0] * np.rint(state[0] / step[0] + encoder * sigma[0])
+        lower = step[0] * np.rint((state[0] - bias) / step[0] + encoder * sigma[0])
         filtered = filtered + lag * (command - filtered)
         filtered += cfg["observer"]["current_correction"] * (
             applied + meter * current - filtered
@@ -376,6 +426,8 @@ def validate(cfg, table, condition, n=64):
             ) & (abs(state[2:]) < np.deg2rad(s["settle_deg_s"])).all(axis=0)
         if t % STRIDE == 0 and stop is None:
             frames.append([*state[:, 0], command[0]])
+        if lost.all():
+            break
         state[:, lost] = est[:, lost] = 0
         command[lost] = 0
     return {
@@ -396,7 +448,7 @@ def evaluate(cfg, knots):
     if not np.isfinite(table).all():
         raise ValueError("Nonfinite swing-up schedule. Check the installed mechanics.")
     results = {}
-    for condition in cfg["conditions"]:
+    for condition in scenarios(cfg):
         name = condition["name"]
         result = validate(cfg, table, condition, cfg["simulation"]["trials"])
         trace = result.pop("frames")

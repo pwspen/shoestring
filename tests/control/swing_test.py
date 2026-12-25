@@ -126,3 +126,49 @@ class SwingTest(unittest.TestCase):
             balance_design.identity(self.raw, None, knots),
             balance_design.identity(self.raw, None, knots, swing.BALANCE_MS),
         )
+
+    def test_robustness_uses_same_releases_and_observer_for_unknown_offsets(self):
+        scenarios = {case["name"]: case for case in swing.scenarios(self.cfg)}
+        self.assertEqual(len(scenarios), 12)
+        self.assertEqual(len(self.cfg["conditions"]), 4)
+        self.assertEqual({c["torque_scale"] for c in scenarios.values()}, {0.9, 1, 1.1})
+        self.assertEqual({c["lag_scale"] for c in scenarios.values()}, {1, 1.5, 2})
+        self.assertEqual({c["drag_scale"] for c in scenarios.values()}, {0.8, 1, 1.2})
+        sim = self.cfg["simulation"]
+
+        def release(case):
+            rng = np.random.default_rng(sim["seed"])
+            state, est, bias = swing.initial_state(
+                rng, sim, scenarios[case], 1e-5, sim["trials"]
+            )
+            return state, est, bias, rng.normal(size=4)
+
+        matched, original_est, _, noise = release("Matched")
+        state, est, bias, bias_noise = release("Hanging zero ±1°")
+        np.testing.assert_array_equal(noise, bias_noise)
+        np.testing.assert_array_equal(original_est, est)
+        np.testing.assert_allclose(state[0] - bias, est[0], atol=1e-15)
+        self.assertAlmostEqual(state[0, 0], np.deg2rad(1))
+        self.assertGreater(np.max(abs(bias)), np.deg2rad(0.9))
+        self.assertLessEqual(np.max(abs(bias)), np.deg2rad(1))
+        tilted, est, _, tilt_noise = release("Upper start ±5°")
+        np.testing.assert_array_equal(noise, tilt_noise)
+        np.testing.assert_array_equal(original_est, est)
+        self.assertAlmostEqual(tilted[1, 0], np.deg2rad(5))
+        np.testing.assert_allclose(tilted[1, 1:], matched[1, 1:] * 25)
+
+    def test_fixed_endpoints_and_repeatable_partial_errors(self):
+        for case in swing.scenarios(self.cfg):
+            if "sweep" not in case:
+                continue
+            key = case["sweep"]
+            values = swing.varied_plant(case, 17, 256)[key]
+            self.assertEqual(values[0], case[key])
+            self.assertEqual(len(np.unique(values)), 256)
+            self.assertAlmostEqual(
+                values[1:].mean(), (case[key] + case.get("start_scale", 1)) / 2
+            )
+            np.testing.assert_array_equal(
+                values, swing.varied_plant(case, 17, 256)[key]
+            )
+            self.assertEqual(swing.varied_plant(case, 17, 1)[key][0], case[key])

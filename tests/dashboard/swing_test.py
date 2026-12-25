@@ -102,3 +102,19 @@ class SwingTest(unittest.TestCase):
             self.assertTrue(
                 all(0 < t <= 5000 and t % swing.INTERVAL == 0 for t in times)
             )
+
+    def test_rank_rewards_performance_outside_matched_model(self):
+        plan = Plan()
+        fragile = {
+            "Matched": {"wins": 100, "lost": 0},
+            "Current lag ×2": {"wins": 0, "lost": 256},
+        }
+        robust = {
+            "Matched": {"wins": 90, "lost": 10},
+            "Current lag ×2": {"wins": 20, "lost": 90},
+        }
+        self.assertGreater(rank(robust, plan), rank(fragile, plan))
+        robust["Current lag ×2"]["wins"] = 10
+        self.assertGreater(rank(robust, plan), rank(fragile, plan))
+        robust["Current lag ×2"]["wins"] = 9
+        self.assertLess(rank(robust, plan), rank(fragile, plan))

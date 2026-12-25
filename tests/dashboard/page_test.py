@@ -137,6 +137,9 @@ class PageTest(unittest.TestCase):
             self.assertIn(b"Within limits", self.get("swing-score.js"))
             self.assertEqual(result["frames"][0], [0] * 5)
             self.assertIn("Stress", result["results"])
+            self.assertEqual(result["totalTrials"], result["trials"] * 12)
+            self.assertIn("Current lag ×1.5–2", result["results"])
+            self.assertIn("Hanging zero ±1°", result["results"])
             usb.assert_not_called()
 
     def test_pendulum_maps_are_offline(self):

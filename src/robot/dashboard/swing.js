@@ -195,18 +195,47 @@ function candidates(data) {
 	el("attempts").hidden = !data.attempts.length;
 	for (const result of data.attempts) {
 		const row = body.insertRow();
+		const matched = result.results.Matched;
 		const best = data.design != null && result.design === data.design;
 		const label = result.baseline ? "Previous" : result.seed;
 		if (best) row.className = "best";
 		for (const text of [
 			best ? `${label} · Saved` : label,
 			`${result.catch / 1000} s`,
-			`${result.wins}/${data.trials}`,
-			`${data.trials - result.lost}/${data.trials}`,
-			result.reason ? `${result.stop} ms · ${result.reason}` : "Completed",
+			`${result.wins}/${data.totalTrials}`,
+			`${data.totalTrials - result.lost}/${data.totalTrials}`,
+			matched.reason ? `${matched.stop} ms · ${matched.reason}` : "Completed",
 		])
 			row.insertCell().textContent = text;
 	}
+}
+function breakdown(data) {
+	const table = el("cases");
+	table.replaceChildren();
+	if (!data.attempts.length) return;
+	const head = table.createTHead().insertRow();
+	for (const label of [
+		"Case",
+		...data.attempts.map((r) => (r.baseline ? "Previous" : `Seed ${r.seed}`)),
+	]) {
+		const th = document.createElement("th");
+		th.textContent = label;
+		head.append(th);
+	}
+	const body = table.createTBody();
+	for (const name of Object.keys(data.results)) {
+		const row = body.insertRow();
+		row.insertCell().textContent = name;
+		for (const attempt of data.attempts) {
+			const result = attempt.results[name];
+			const cell = row.insertCell();
+			cell.textContent = `${result.wins} / ${data.trials - result.lost}`;
+			if (attempt.design === data.design) cell.className = "best";
+		}
+	}
+	el("case-key").textContent =
+		`Each cell shows settled / within limits out of ${data.trials} trials.`;
+	el("breakdown").hidden = false;
 }
 function compare(data) {
 	if (!data.board)
@@ -229,6 +258,7 @@ async function run(search) {
 	status.className = "";
 	if (search) {
 		el("attempts").hidden = true;
+		el("breakdown").hidden = true;
 		el("comparison").textContent = "";
 		status.textContent = "Checking the previous best…";
 		el("summary").textContent = "Testing begins once the search finishes.";
@@ -241,13 +271,13 @@ async function run(search) {
 				candidates(data);
 				if (data.frames) display(data);
 				const stage = data.scoring
-					? "Testing catch and settling…"
+					? "Replaying all model variations…"
 					: data.iteration > 50
 						? "Refining trajectory…"
 						: `Search round ${data.iteration || 0}/50`;
 				status.textContent = `Seed ${data.seed} · Catch at ${data.catch / 1000} s · Candidate ${data.candidate} of ${data.total} · ${stage}`;
 				el("summary").textContent =
-					`Best so far · ${data.best.wins}/${data.trials} settled · ${data.trials - data.best.lost}/${data.trials} within limits`;
+					`Best so far · ${data.best.wins}/${data.totalTrials} settled · ${data.totalTrials - data.best.lost}/${data.totalTrials} within limits`;
 			}
 		} catch {
 			// The main request reports errors. A missed progress read is transient.
@@ -260,6 +290,7 @@ async function run(search) {
 		const data = await loadPlan(search);
 		display(data);
 		candidates(data);
+		breakdown(data);
 		el("comparison").textContent = compare(data);
 		if (data.changed && "BroadcastChannel" in window) {
 			const channel = new BroadcastChannel("pendulum-swing");
@@ -293,7 +324,12 @@ async function run(search) {
 			" rpm";
 		for (const [name, r] of Object.entries(data.results)) {
 			const row = el("results").insertRow();
-			for (const value of [name, r.lost, r.wins, r.peak.toFixed(3)])
+			for (const value of [
+				name,
+				r.wins,
+				data.trials - r.lost,
+				r.peak.toFixed(3),
+			])
 				row.insertCell().textContent = value;
 		}
 		time.disabled = play.disabled = data.frames.length < 2;

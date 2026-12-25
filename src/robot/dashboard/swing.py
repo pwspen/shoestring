@@ -12,9 +12,26 @@ from robot.dashboard.swing_plans import Plan, Plans
 from robot.xdrive import require
 
 
+def totals(results):
+    # Every case has the same number of trials and the same weight.
+    return {
+        key: sum(case[key] for case in results.values()) for key in ("wins", "lost")
+    }
+
+
 def rank(results, plan):
-    matched = results["Matched"]
-    return matched["wins"], -matched["lost"], -plan.catch_ms
+    score = totals(results)
+    return score["wins"], -score["lost"], -plan.catch_ms
+
+
+def attempt(plans, plan, results):
+    return {
+        "seed": plan.seed,
+        "catch": plan.catch_ms,
+        "design": plans.design(plan),
+        "results": results,
+        **totals(results),
+    }
 
 
 def durations(batch):
@@ -74,17 +91,10 @@ class Planner:
         )
         winner = baseline
         _, results, frames = plans.evaluate(winner)
+        info["totalTrials"] = info["trials"] * len(results)
         attempts = []
         if search:
-            attempts.append(
-                {
-                    "baseline": True,
-                    "seed": baseline.seed,
-                    "catch": baseline.catch_ms,
-                    "design": plans.design(baseline),
-                    **results["Matched"],
-                }
-            )
+            attempts.append(attempt(plans, baseline, results) | {"baseline": True})
             seeds = plans.seeds()
             times = durations((plans.next_seed - 1) // len(seeds))
             for index, (seed, catch) in enumerate(zip(seeds, times, strict=True), 1):
@@ -95,7 +105,7 @@ class Planner:
                     "total": len(seeds),
                     "seed": seed,
                     "attempts": attempts.copy(),
-                    "best": results["Matched"],
+                    "best": totals(results),
                 }
                 self.latest = stage
                 knots = swing.search(
@@ -106,14 +116,7 @@ class Planner:
                 candidate = Plan(seed, tuple(knots.tolist()), swing.BALANCE_MS)
                 self.latest = stage | {"scoring": True}
                 _, cases, trace = plans.evaluate(candidate)
-                attempts.append(
-                    {
-                        "seed": seed,
-                        "design": plans.design(candidate),
-                        "catch": candidate.catch_ms,
-                        **cases["Matched"],
-                    }
-                )
+                attempts.append(attempt(plans, candidate, cases))
                 if rank(cases, candidate) > rank(results, winner):
                     winner, results, frames = candidate, cases, trace
 

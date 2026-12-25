@@ -333,9 +333,10 @@ export function workspace(schema, changed, sweepVersion) {
 					`${job.seed == null ? "Original swing" : `Prepared swing · Seed ${job.seed}`} · Catch at ${job.catch / 1000} s · Total ${job.duration / 1000} s`,
 				),
 				table(
-					["Case", "Lost", "Settled", "Peak A¹"],
+					["Simulation", "Trials", "Lost", "Settled", "Peak A¹"],
 					Object.entries(job.swing).map(([name, r]) => [
-						name,
+						name === "Matched" ? "Nominal replay" : name,
+						r.trials,
 						r.lost,
 						r.wins,
 						r.peak,
@@ -353,7 +354,7 @@ export function workspace(schema, changed, sweepVersion) {
 			]);
 			const note = node(
 				"small",
-				`Each case uses ${job.trials} releases. Simulation scores are advisory. They cannot establish hardware safety.`,
+				`Each upright-only case uses ${job.trials} releases. Simulation scores are advisory. They cannot establish hardware safety.`,
 			);
 			if (rows.some((row) => row[1])) note.className = "caution";
 			results.append(

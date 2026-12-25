@@ -89,14 +89,27 @@ def planned(raw, overrides, _limits_crc, knots, balance_ms):
     return swing.evaluate(cfg, knots)
 
 
-def plan(raw, rig=None, knots=None, balance_ms=None):
-    return planned(
+@lru_cache(maxsize=6)
+def independent(raw, overrides, limits_crc, knots, balance_ms, batch):
+    cfg, _ = assembly(raw, json.loads(overrides))
+    if balance_ms is not None:
+        cfg = swing.timed(cfg, swing.knot_time(knots), balance_ms)
+    table, _, _ = planned(raw, overrides, limits_crc, knots, balance_ms)
+    return swing.validate(cfg, table, batch=batch)
+
+
+def plan(raw, rig=None, knots=None, balance_ms=None, *, check_batch=None):
+    key = (
         raw,
         json.dumps(rig, sort_keys=True),
         firmware_limits.load()["crc"],
         knots,
         balance_ms,
     )
+    table, results, frames = planned(*key)
+    if check_batch is not None:
+        results = results | {"Independent": independent(*key, check_batch)}
+    return table, results, frames
 
 
 def source(raw, rig=None, knots=None, balance_ms=None):

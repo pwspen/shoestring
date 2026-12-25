@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import numpy as np
 
-from robot.control import balance_design, pendulum, pendulum_rig, swing
+from robot.control import balance_design, pendulum, pendulum_rig, swing, swing_trials
 
 
 class SwingTest(unittest.TestCase):
@@ -17,7 +17,9 @@ class SwingTest(unittest.TestCase):
         table, cases, frames = balance_design.plan(self.raw)
         self.assertEqual(cases["Matched"]["lost"], 0)
         self.assertGreater(cases["Matched"]["wins"], 0)
-        self.assertGreater(cases["Stress"]["lost"], 0)
+        self.assertEqual(cases["Matched"]["trials"], 1)
+        self.assertEqual(cases["Search"]["trials"], 2048)
+        self.assertNotIn("Independent", cases)
         self.assertEqual(frames[0], [0.0] * 5)
         self.assertEqual(
             (len(frames) - 1) * swing.STRIDE, self.cfg["simulation"]["duration_ms"]
@@ -127,48 +129,51 @@ class SwingTest(unittest.TestCase):
             balance_design.identity(self.raw, None, knots, swing.BALANCE_MS),
         )
 
-    def test_robustness_uses_same_releases_and_observer_for_unknown_offsets(self):
-        scenarios = {case["name"]: case for case in swing.scenarios(self.cfg)}
-        self.assertEqual(len(scenarios), 12)
-        self.assertEqual(len(self.cfg["conditions"]), 4)
-        self.assertEqual({c["torque_scale"] for c in scenarios.values()}, {0.9, 1, 1.1})
-        self.assertEqual({c["lag_scale"] for c in scenarios.values()}, {1, 1.5, 2})
-        self.assertEqual({c["drag_scale"] for c in scenarios.values()}, {0.8, 1, 1.2})
-        sim = self.cfg["simulation"]
-
-        def release(case):
-            rng = np.random.default_rng(sim["seed"])
-            state, est, bias = swing.initial_state(
-                rng, sim, scenarios[case], 1e-5, sim["trials"]
+    def test_joint_draws_are_reproducible_and_physically_consistent(self):
+        v = pendulum_rig.physical(self.cfg)
+        args = (v, self.cfg["simulation"], 1e-5)
+        actual, state, estimate, bias, noise = swing_trials.draw(*args)
+        repeat = swing_trials.draw(*args)
+        self.assertEqual(state.shape, (4, 2048))
+        for key in (
+            *swing_trials.DIMENSIONS,
+            "nm_a",
+            "drag_nm",
+            "lag_ms",
+            "rotor_kg_m2",
+            "upper_mass_g",
+            "hinge_nm",
+            "bias_nm",
+        ):
+            np.testing.assert_array_equal(actual[key], repeat[0][key])
+            self.assertGreater(np.std(actual[key]), 0)
+        np.testing.assert_array_equal(noise.normal(size=10), repeat[4].normal(size=10))
+        self.assertTrue(
+            np.all(
+                actual["lower_mm"] + actual["lower_overhang_mm"]
+                <= actual["lower_length_mm"]
             )
-            return state, est, bias, rng.normal(size=4)
+        )
+        self.assertTrue(np.all(actual["upper_mm"] <= actual["upper_length_mm"]))
+        self.assertTrue(np.all(actual["upper_mm"] > actual["upper_length_mm"] / 2))
+        a, b, d, _, _ = pendulum_rig.mechanics(actual)
+        self.assertTrue(np.all(a * d > b * b))
+        np.testing.assert_allclose(state[0] - bias, estimate[0], atol=1e-12)
+        self.assertAlmostEqual(np.rad2deg(bias.std()), 0.5, delta=0.05)
+        self.assertAlmostEqual(np.rad2deg(state[1].std()), 2, delta=0.15)
+        self.assertTrue(np.all(estimate[1:] == 0))
+        self.assertTrue(np.all(actual["lag_ms"] > 0))
+        self.assertAlmostEqual(actual["nm_a"].std() / v["nm_a"], 0.05, delta=0.005)
+        self.assertEqual(v, pendulum_rig.physical(self.cfg))
 
-        matched, original_est, _, noise = release("Matched")
-        state, est, bias, bias_noise = release("Hanging zero ±1°")
-        np.testing.assert_array_equal(noise, bias_noise)
-        np.testing.assert_array_equal(original_est, est)
-        np.testing.assert_allclose(state[0] - bias, est[0], atol=1e-15)
-        self.assertAlmostEqual(state[0, 0], np.deg2rad(1))
-        self.assertGreater(np.max(abs(bias)), np.deg2rad(0.9))
-        self.assertLessEqual(np.max(abs(bias)), np.deg2rad(1))
-        tilted, est, _, tilt_noise = release("Upper start ±5°")
-        np.testing.assert_array_equal(noise, tilt_noise)
-        np.testing.assert_array_equal(original_est, est)
-        self.assertAlmostEqual(tilted[1, 0], np.deg2rad(5))
-        np.testing.assert_allclose(tilted[1, 1:], matched[1, 1:] * 25)
+    def test_independent_draws_refresh_only_when_batch_changes(self):
+        args = (pendulum_rig.physical(self.cfg), self.cfg["simulation"], 1e-5)
 
-    def test_fixed_endpoints_and_repeatable_partial_errors(self):
-        for case in swing.scenarios(self.cfg):
-            if "sweep" not in case:
-                continue
-            key = case["sweep"]
-            values = swing.varied_plant(case, 17, 256)[key]
-            self.assertEqual(values[0], case[key])
-            self.assertEqual(len(np.unique(values)), 256)
-            self.assertAlmostEqual(
-                values[1:].mean(), (case[key] + case.get("start_scale", 1)) / 2
-            )
-            np.testing.assert_array_equal(
-                values, swing.varied_plant(case, 17, 256)[key]
-            )
-            self.assertEqual(swing.varied_plant(case, 17, 1)[key][0], case[key])
+        def torque(batch):
+            return swing_trials.draw(*args, batch)[0]["nm_a"]
+
+        sample = torque(5)
+        self.assertEqual(len(sample), 8192)
+        np.testing.assert_array_equal(sample, torque(5))
+        self.assertFalse(np.array_equal(sample, torque(9)))
+        self.assertFalse(np.array_equal(sample[:2048], torque(None)))

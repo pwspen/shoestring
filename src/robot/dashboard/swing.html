@@ -41,9 +41,9 @@ td:first-child,th:first-child{text-align:left}
 <p id="comparison"></p>
 <section id="attempts" hidden>
 <h2>Search results</h2>
-<small>Each case counts equally. The planner favors more settled trials, then more trials within limits, then a faster catch.</small>
+<small>All candidates face the same randomized hardware, starting poses and sensor noise. The planner favors more settled trials, then more trials within limits, then a faster catch.</small>
 <table><thead><tr><th>Seed</th><th>Catch</th><th>Settled</th><th>Within limits</th><th>Nominal replay</th></tr></thead><tbody id="seeds"></tbody></table>
-<details id="breakdown" hidden><summary>Compare candidates by case</summary>
+<details id="breakdown" hidden><summary>Compare candidates by parameter</summary>
 <small id="case-key"></small><table id="cases"></table></details>
 </section>
 <div class="grid">
@@ -64,7 +64,10 @@ td:first-child,th:first-child{text-align:left}
 <h2>Catch and settle</h2>
 <p id="summary">Each trial begins with both links hanging down.</p>
 <table><thead><tr><th>Simulation</th><th>Settled</th><th>Within limits</th><th>Peak A¹</th></tr></thead><tbody id="results"></tbody></table>
-<small>¹ Median peak request. Each case tests the same controller. Ranges include the extreme and smaller errors. Combined rates describe these tests only. Settled trials stay within the angle and speed bands for the final half second. The replay shows the nominal matched trial. These simulations cannot establish hardware safety.</small>
+<small>¹ Median peak request. Only the search trials determine the winner. The independent check uses fresh draws. The nominal replay counts toward neither score. Settled trials stay within the angle and speed bands for the final half second. These simulations cannot establish hardware safety.</small>
+<details><summary>Monte Carlo assumptions</summary>
+<small>Each trial draws one simulated rig. The controller keeps its original model. These are assumed standard deviations, not measured tolerances. Hinge friction and damping use absolute Gaussian draws. Geometry must fit the links.</small>
+<table><thead><tr><th>Parameter</th><th>Spread</th></tr></thead><tbody id="assumptions"></tbody></table></details>
 </section>
 <p style="margin-top:14px"><span id="method"></span> A better swing is saved on this server for these model settings. Prepare uses the saved winner. Searching never changes the board or moves the motor.</p>
 </main>

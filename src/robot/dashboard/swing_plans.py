@@ -69,18 +69,24 @@ class Plans:
                 return plan
         return None
 
-    def evaluate(self, plan):
-        return balance_design.plan(self.raw, self.values, plan.knots, plan.balance_ms)
+    def evaluate(self, plan, *, check_batch=None):
+        return balance_design.plan(
+            self.raw, self.values, plan.knots, plan.balance_ms, check_batch=check_batch
+        )
 
     def seeds(self):
         # Seed 42 already supplies the original custom build.
         start = self.next_seed
         return [s if s < 42 else s + 1 for s in range(start, start + 4)]
 
+    def check_batch(self, searching):
+        # The saved cursor reproduces the latest independent check after restart.
+        return self.next_seed + (len(self.seeds()) if searching else 0)
+
     def save(self, winner):
         if winner != self.best:
             self.winners.append(winner)
-        self.next_seed += len(self.seeds())
+        self.next_seed = self.check_batch(True)
         hardware.write_settings(
             self.path,
             {

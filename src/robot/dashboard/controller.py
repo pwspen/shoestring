@@ -66,7 +66,7 @@ def build(files, source):
         return rust_build.package(rust_build.flash_bytes(elf))
 
 
-def simulate(raw, values, progress, knots=None, balance_ms=None):
+def simulate(raw, values, progress, knots=None, balance_ms=None, check_batch=None):
     cfg, params = balance_design.assembly(raw, values)
     a = cfg["assembly"]
     require(
@@ -74,7 +74,9 @@ def simulate(raw, values, progress, knots=None, balance_ms=None):
         "Bias and hinge damping are replay inputs only. Firmware cannot model them.",
     )
     progress(message="Planning and testing swing-up from hanging…")
-    _, cases, _ = balance_design.plan(raw, values, knots, balance_ms)
+    _, cases, _ = balance_design.plan(
+        raw, values, knots, balance_ms, check_batch=check_batch
+    )
     progress(swing=cases, trials=cfg["simulation"]["trials"])
     source = balance_design.source(raw, values, knots, balance_ms)
     results = {}
@@ -187,7 +189,12 @@ class Controller:
                 duration=winner.duration(cfg),
             )
             source = simulate(
-                raw, plans.values, self.progress, winner.knots, winner.balance_ms
+                raw,
+                plans.values,
+                self.progress,
+                winner.knots,
+                winner.balance_ms,
+                plans.check_batch(False),
             )
             self.progress(message="Building and checking the firmware image…")
             blob = build(files, source)

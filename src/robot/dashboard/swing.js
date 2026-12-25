@@ -195,15 +195,15 @@ function candidates(data) {
 	el("attempts").hidden = !data.attempts.length;
 	for (const result of data.attempts) {
 		const row = body.insertRow();
-		const matched = result.results.Matched;
+		const { Matched: matched, Search: score } = result.results;
 		const best = data.design != null && result.design === data.design;
 		const label = result.baseline ? "Previous" : result.seed;
 		if (best) row.className = "best";
 		for (const text of [
 			best ? `${label} · Saved` : label,
 			`${result.catch / 1000} s`,
-			`${result.wins}/${data.totalTrials}`,
-			`${data.totalTrials - result.lost}/${data.totalTrials}`,
+			`${score.wins}/${score.trials}`,
+			`${score.trials - score.lost}/${score.trials}`,
 			matched.reason ? `${matched.stop} ms · ${matched.reason}` : "Completed",
 		])
 			row.insertCell().textContent = text;
@@ -215,7 +215,7 @@ function breakdown(data) {
 	if (!data.attempts.length) return;
 	const head = table.createTHead().insertRow();
 	for (const label of [
-		"Case",
+		"Parameter",
 		...data.attempts.map((r) => (r.baseline ? "Previous" : `Seed ${r.seed}`)),
 	]) {
 		const th = document.createElement("th");
@@ -223,18 +223,18 @@ function breakdown(data) {
 		head.append(th);
 	}
 	const body = table.createTBody();
-	for (const name of Object.keys(data.results)) {
+	for (const name of Object.keys(data.results.Search.groups)) {
 		const row = body.insertRow();
-		row.insertCell().textContent = name;
+		row.insertCell().textContent = `${name} (n=${data.results.Search.groups[name].trials})`;
 		for (const attempt of data.attempts) {
-			const result = attempt.results[name];
+			const result = attempt.results.Search.groups[name];
 			const cell = row.insertCell();
-			cell.textContent = `${result.wins} / ${data.trials - result.lost}`;
+			cell.textContent = `${result.wins} / ${result.trials - result.lost}`;
 			if (attempt.design === data.design) cell.className = "best";
 		}
 	}
 	el("case-key").textContent =
-		`Each cell shows settled / within limits out of ${data.trials} trials.`;
+		`Each cell shows settled / within limits from the shared search trials. Groups overlap and all other parameters vary too.`;
 	el("breakdown").hidden = false;
 }
 function compare(data) {
@@ -267,17 +267,20 @@ async function run(search) {
 		try {
 			const data = await (await fetch(url, { cache: "no-store" })).json();
 			if (token !== generation) return;
-			if (data.candidate) {
+			if (data.checking) {
+				candidates(data);
+				status.textContent = `Checking the winner on ${data.checkTrials.toLocaleString()} independent trials…`;
+			} else if (data.candidate) {
 				candidates(data);
 				if (data.frames) display(data);
 				const stage = data.scoring
-					? "Replaying all model variations…"
+					? "Testing randomized rigs…"
 					: data.iteration > 50
 						? "Refining trajectory…"
 						: `Search round ${data.iteration || 0}/50`;
 				status.textContent = `Seed ${data.seed} · Catch at ${data.catch / 1000} s · Candidate ${data.candidate} of ${data.total} · ${stage}`;
 				el("summary").textContent =
-					`Best so far · ${data.best.wins}/${data.totalTrials} settled · ${data.totalTrials - data.best.lost}/${data.totalTrials} within limits`;
+					`Best so far · ${data.best.wins}/${data.trials} settled · ${data.trials - data.best.lost}/${data.trials} within limits`;
 			}
 		} catch {
 			// The main request reports errors. A missed progress read is transient.
@@ -316,18 +319,24 @@ async function run(search) {
 			.filter(Boolean)
 			.join(" · ");
 		el("summary").textContent =
-			data.trials +
-			" trials per case · Balance window " +
+			"Balance window " +
 			(data.duration - data.catch) / 1000 +
 			" s · Nominal peak " +
 			matched.rpm +
 			" rpm";
+		const assumptions = el("assumptions");
+		assumptions.replaceChildren();
+		for (const [name, value] of Object.entries(data.assumptions)) {
+			const row = assumptions.insertRow();
+			row.insertCell().textContent = name;
+			row.insertCell().textContent = value;
+		}
 		for (const [name, r] of Object.entries(data.results)) {
 			const row = el("results").insertRow();
 			for (const value of [
-				name,
-				r.wins,
-				data.trials - r.lost,
+				name === "Matched" ? "Nominal replay" : name,
+				`${r.wins}/${r.trials}`,
+				`${r.trials - r.lost}/${r.trials}`,
 				r.peak.toFixed(3),
 			])
 				row.insertCell().textContent = value;

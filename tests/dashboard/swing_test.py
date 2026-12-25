@@ -34,11 +34,20 @@ class SwingTest(unittest.TestCase):
             self.assertEqual(planner.latest["catch"], swing.catch_time(cfg))
             return knots
 
-        def evaluate(plans, plan):
+        checks = []
+
+        def evaluate(plans, plan, *, check_batch=None):
             lost, wins = {1: (4, 1), 2: (4, 2), 3: (5, 50), 4: (4, 2)}.get(
                 plan.seed, (6, 0)
             )
-            return None, {"Matched": {"lost": lost, "wins": wins}}, [plan.seed]
+            results = {
+                "Matched": {"lost": 0, "wins": 1},
+                "Search": {"lost": lost, "wins": wins},
+            }
+            if check_batch is not None:
+                checks.append((plan.seed, check_batch))
+                results["Independent"] = {"lost": 8192, "wins": 0}
+            return None, results, [plan.seed]
 
         with (
             patch.object(swing, "search", search),
@@ -61,6 +70,7 @@ class SwingTest(unittest.TestCase):
             self.assertFalse(second["improved"])
             self.assertEqual(second["design"], first["design"])
             self.assertEqual(Planner().run({"optimize": False})["frames"], [3])
+        self.assertEqual(checks, [(3, 5), (3, 9), (3, 9)])
         self.assertEqual(Plans(self.raw, self.rig).seeds(), [9, 10, 11, 12])
         changed = self.rig | {"values": self.rig["values"] | {"lower_mm": 300}}
         for plans in (Plans(self.raw, changed), Plans(self.raw + b"\n", self.rig)):
@@ -90,7 +100,7 @@ class SwingTest(unittest.TestCase):
         long = Plan(2, (0.0,) * 51, swing.BALANCE_MS)
 
         def score(plan, wins, lost):
-            return rank({"Matched": {"wins": wins, "lost": lost}}, plan)
+            return rank({"Search": {"wins": wins, "lost": lost}}, plan)
 
         self.assertGreater(score(long, 3, 100), score(short, 2, 0))
         self.assertGreater(score(long, 3, 0), score(short, 3, 1))
@@ -103,18 +113,14 @@ class SwingTest(unittest.TestCase):
                 all(0 < t <= 5000 and t % swing.INTERVAL == 0 for t in times)
             )
 
-    def test_rank_rewards_performance_outside_matched_model(self):
+    def test_only_shared_sample_controls_selection(self):
         plan = Plan()
-        fragile = {
-            "Matched": {"wins": 100, "lost": 0},
-            "Current lag ×2": {"wins": 0, "lost": 256},
+        results = {"Search": {"wins": 4, "lost": 1500}}
+        checked = results | {
+            "Independent": {"wins": 8000, "lost": 0},
+            "Matched": {"lost": 0, "wins": 1},
         }
-        robust = {
-            "Matched": {"wins": 90, "lost": 10},
-            "Current lag ×2": {"wins": 20, "lost": 90},
-        }
-        self.assertGreater(rank(robust, plan), rank(fragile, plan))
-        robust["Current lag ×2"]["wins"] = 10
-        self.assertGreater(rank(robust, plan), rank(fragile, plan))
-        robust["Current lag ×2"]["wins"] = 9
-        self.assertLess(rank(robust, plan), rank(fragile, plan))
+        self.assertEqual(rank(checked, plan), rank(results, plan))
+        self.assertGreater(
+            rank({"Search": {"wins": 5, "lost": 1500}}, plan), rank(checked, plan)
+        )

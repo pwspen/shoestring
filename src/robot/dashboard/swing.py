@@ -6,21 +6,14 @@ from itertools import pairwise
 
 import numpy as np
 
-from robot.control import balance_design, swing
+from robot.control import balance_design, swing, swing_trials
 from robot.dashboard import hardware, motor_schema
 from robot.dashboard.swing_plans import Plan, Plans
 from robot.xdrive import require
 
 
-def totals(results):
-    # Every case has the same number of trials and the same weight.
-    return {
-        key: sum(case[key] for case in results.values()) for key in ("wins", "lost")
-    }
-
-
 def rank(results, plan):
-    score = totals(results)
+    score = results["Search"]
     return score["wins"], -score["lost"], -plan.catch_ms
 
 
@@ -30,7 +23,6 @@ def attempt(plans, plan, results):
         "catch": plan.catch_ms,
         "design": plans.design(plan),
         "results": results,
-        **totals(results),
     }
 
 
@@ -83,7 +75,9 @@ class Planner:
             "window": swing.BALANCE_MS,
             "speed": swing.speed_limit(cfg),
             "requestedSpeed": cfg["motor"]["speed_limit_rpm"],
-            "trials": cfg["simulation"]["trials"],
+            "trials": swing_trials.SEARCH,
+            "checkTrials": swing_trials.CHECK,
+            "assumptions": swing_trials.assumptions(),
             "version": rig["version"],
         }
         baseline = (
@@ -91,7 +85,6 @@ class Planner:
         )
         winner = baseline
         _, results, frames = plans.evaluate(winner)
-        info["totalTrials"] = info["trials"] * len(results)
         attempts = []
         if search:
             attempts.append(attempt(plans, baseline, results) | {"baseline": True})
@@ -105,7 +98,7 @@ class Planner:
                     "total": len(seeds),
                     "seed": seed,
                     "attempts": attempts.copy(),
-                    "best": totals(results),
+                    "best": results["Search"],
                 }
                 self.latest = stage
                 knots = swing.search(
@@ -120,6 +113,11 @@ class Planner:
                 if rank(cases, candidate) > rank(results, winner):
                     winner, results, frames = candidate, cases, trace
 
+            # Freeze the selection before drawing the independent validation set.
+            self.latest = info | {"checking": True, "attempts": attempts}
+        _, results, frames = plans.evaluate(
+            winner, check_batch=plans.check_batch(search)
+        )
         current = motor_schema.load()["hardware"]
         require(
             current["version"] == rig["version"]
@@ -140,7 +138,9 @@ class Planner:
                     "seed": installed.seed,
                     "catch": installed.catch_ms,
                     "duration": installed.duration(cfg),
-                    "results": plans.evaluate(installed)[1],
+                    "results": results
+                    if installed == winner
+                    else plans.evaluate(installed)[1],
                 }
         return info | {
             "design": plans.design(winner),

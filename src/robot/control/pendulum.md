@@ -165,22 +165,27 @@ the lower of the configured speed and firmware trip speed, respect the
 configured peak current and penalize estimated current exposure before
 derating. The final replay checks exposure at each millisecond.
 
-Replay every candidate and the previous best with the same motor-only
-feedback and repeatable trial conditions. Pool all 12 cases with equal
-weight. Rank by trials settled, then trials within limits, then shorter
-swing. Exact ties keep the incumbent. The replay shows the matched
-case without noise. The combined rates describe this set of tests and
-are not a probability of success on the physical rig.
+Replay every refined candidate and the previous best against the same
+2,048 simulated rigs, releases and noise streams. Rank by settled count,
+then trials within limits, then shorter swing. Exact ties keep the
+incumbent. After selection, independently check the winner on 8,192
+fresh trials. This check does not affect selection. Its seed follows the
+saved search cursor, so reload and Prepare reproduce it. The unperturbed
+replay is a separate demonstration outside both samples.
 
-The four configured cases cover matched dynamics, hinge friction, stress
-and double noise. Six more split torque constant (±10%), current lag
-(1–2 times the modeled lag) and motor drag (±20%) into two ranges each.
-Test the outer endpoint without noise, then evenly sample the range
-in seeded shuffled order with noise. Two more cases vary the hanging
-mark by up to 1° or upper starting tilt by up to 5°, starting with the
-positive extreme. The offset shifts the true lower angle but leaves
-the initial encoder reading unchanged. The upper angle starts unobserved.
-These are sensitivity ranges, not measured uncertainty bounds.
+[Simulation assumptions](swing_trials.py) are independent Gaussian draws
+per trial, held constant throughout the run. Relative standard deviations
+are 5% torque constant, 10% motor drag, 5% rotor inertia and 2% for each
+link and attached mass. Absolute spreads are 1 mm for tube dimensions
+and pivot locations, 0.4 ms current lag, 0.5° hanging zero, 2° passive
+starting tilt and 1 mN·m bias torque. Use absolute normal draws for hinge
+friction (0.5 mN·m) and damping (0.1 mN·m·s/rad). Enforce physical signs,
+reject impossible geometry and recompute inertia and gravity terms.
+The gear ratio, encoder resolution, local gravity and controller stay
+fixed. Offset the true lower angle without revealing the mark error to
+the observer. Preserve the configured sensor noise and current ripple.
+These assumptions are sensitivity estimates, not fitted confidence bounds.
+The separate upright study still uses its configured cases and trial count.
 
 The dashboard saves the winning current knots and search position locally
 for the hardware values, pendulum settings and firmware limits. Earlier
@@ -201,8 +206,6 @@ At handoff both estimated angles must be within 4° and speeds within
 60°/s. The upright LQR keeps the estimate and takes over with drag
 compensation. The 30° guard follows the reference throughout.
 
-The default release perturbations include up to 0.2° upper tilt,
-lower zero tolerance, ripple, encoder and current noise.
 Validation checks both true and estimated capture, base speed and modeled
 current exposure. Report the fraction that stayed within limits and the
 fraction that also settled. Scores are advisory and never enter the

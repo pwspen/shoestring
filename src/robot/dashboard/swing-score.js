@@ -1,11 +1,10 @@
-// Each model case contributes the same number of releases.
-export function swingScore({ results, trials, speed, requestedSpeed }) {
-	const cases = Object.values(results);
-	const total = cases.length * trials;
-	const lost = cases.reduce((sum, r) => sum + r.lost, 0);
-	const wins = cases.reduce((sum, r) => sum + r.wins, 0);
+// The replay, ranking sample and independent check have separate denominators.
+export function swingScore({ results, speed, requestedSpeed }) {
+	const sample = results.Independent ?? results.Search;
+	const { lost, wins, trials: total } = sample;
+	const label = results.Independent ? "Independent check" : "Search trials";
 	function rate(count) {
-		const pct = Number(((100 * count) / total).toFixed(1));
+		const pct = Number(((100 * count) / total).toFixed(2));
 		return `${count}/${total} (${pct}%)`;
 	}
 	const notes = [];
@@ -20,7 +19,7 @@ export function swingScore({ results, trials, speed, requestedSpeed }) {
 	else if (wins < total - lost)
 		notes.push(`${total - lost - wins} stayed within limits without settling.`);
 	return {
-		text: `${cases.length} simulation cases · Settled ${rate(wins)} · Within limits ${rate(total - lost)}`,
+		text: `${label} · Settled ${rate(wins)} · Within limits ${rate(total - lost)}`,
 		warning: notes.join(" "),
 	};
 }

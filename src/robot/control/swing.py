@@ -77,12 +77,12 @@ def rollout(cfg, knots, ms):
     return np.array(frames)
 
 
-def search(cfg, progress=None):
+def search(cfg, progress=None, *, seed=42):
     m = cfg["motor"]
     peak = m["current_limit_a"]
     speed = m["speed_limit_rpm"] * np.pi / 30
     n = SWING_MS // INTERVAL - 1
-    rng = np.random.default_rng(42)
+    rng = np.random.default_rng(seed)
     mean = np.zeros(n)
     std = np.full(n, peak * 0.65)
 

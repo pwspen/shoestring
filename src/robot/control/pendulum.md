@@ -148,9 +148,20 @@ The cross-entropy search samples 512 piecewise-linear current sequences
 per round, retaining 24 elites for 50 rounds. Endpoints are zero. The
 score penalizes final angle and rate error, high shaft speed and effort.
 Bounded least squares refines the winner at 5 ms and 1 ms. The default
-build uses saved fit-kit knots in `swing.py` for reproducibility. Private
-builds repeat the search with their installed parameters. The dashboard
-optimizer runs the same search without saving or deploying its result.
+build uses saved fit-kit knots in `swing.py` for reproducibility. Other
+assemblies start with a seed 42 search using the installed parameters.
+
+**Optimize swing** searches four new seeds per batch, beginning with 1–4.
+Replay every candidate and the previous best with the same motor-only
+feedback and fixed trial conditions. Rank by matched trials within limits,
+then matched trials settled. An exact tie keeps the previous winner.
+The other cases show sensitivity to model error and noise.
+
+The dashboard saves the winning current knots and search position locally
+for the hardware values, pendulum settings and firmware limits. Earlier
+winners remain available to identify the installed firmware. A saved
+sequence contributes to the firmware design ID. Prepare builds that
+sequence and an intervening improvement requires a fresh build.
 
 Linearize along the rollout and solve backwards for tracking gains with
 the upright LQR terminal cost. The forward covariance pass uses six times

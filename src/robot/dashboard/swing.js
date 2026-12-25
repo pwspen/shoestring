@@ -187,6 +187,35 @@ function display(data) {
 	time.value = data.iteration ? time.max : 0;
 	draw();
 }
+function candidates(data) {
+	const body = el("seeds");
+	body.replaceChildren();
+	el("attempts").hidden = !data.attempts.length;
+	for (const result of data.attempts) {
+		const row = body.insertRow();
+		const best = data.design != null && result.seed === data.seed;
+		if (best) row.className = "best";
+		for (const text of [
+			best ? `${result.seed} · Saved` : result.seed,
+			`${data.trials - result.lost}/${data.trials}`,
+			`${result.wins}/${data.trials}`,
+		])
+			row.insertCell().textContent = text;
+	}
+}
+function compare(data) {
+	if (!data.board)
+		return "No matching deployment recorded. Prepare will use this plan.";
+	if (data.design === data.board.design)
+		return data.board.verified
+			? "This plan matches the last verified installation."
+			: "This is the reference plan. Board installation unverified.";
+	const score = swingScore({
+		results: data.board.results,
+		trials: data.trials,
+	});
+	return `${data.board.verified ? "Last installed" : "Reference"} · ${score.text}. Prepare will use the saved winner.`;
+}
 async function run(search) {
 	pause();
 	const token = ++generation;
@@ -194,20 +223,29 @@ async function run(search) {
 	el("results").replaceChildren();
 	status.className = "";
 	if (search) {
-		status.textContent = "Searching current sequences…";
+		el("attempts").hidden = true;
+		el("comparison").textContent = "";
+		status.textContent = "Checking the previous best…";
 		el("summary").textContent = "Testing begins once the search finishes.";
 	}
 	async function poll() {
 		try {
 			const data = await (await fetch(url, { cache: "no-store" })).json();
 			if (token !== generation) return;
-			if (data.iteration) {
-				display(data);
-				status.textContent =
-					data.iteration <= 50
-						? `Search · Best candidate at iteration ${data.iteration} / 50`
-						: "Refining the best trajectory and checking the catch…";
+			if (data.candidate) {
+				candidates(data);
+				if (data.frames) display(data);
+				const stage = data.scoring
+					? "Testing catch and settling…"
+					: data.iteration > 50
+						? "Refining trajectory…"
+						: `Search round ${data.iteration || 0}/50`;
+				status.textContent = `Seed ${data.seed} · Candidate ${data.candidate} of ${data.total} · ${stage}`;
+				el("summary").textContent =
+					`Best so far · ${data.trials - data.best.lost}/${data.trials} within limits · ${data.best.wins}/${data.trials} settled`;
 			}
+		} catch {
+			// The main request reports errors. A missed progress read is transient.
 		} finally {
 			if (token === generation) setTimeout(poll, 500);
 		}
@@ -216,11 +254,23 @@ async function run(search) {
 	try {
 		const data = await loadPlan(search);
 		display(data);
+		candidates(data);
+		el("comparison").textContent = compare(data);
+		if (data.improved && "BroadcastChannel" in window) {
+			const channel = new BroadcastChannel("pendulum-swing");
+			channel.postMessage(data.version);
+			channel.close();
+		}
 		const matched = data.results.Matched;
 		const score = swingScore(data);
 		status.className = score.warning ? "warn" : "";
 		status.textContent = [
-			search ? "Search result" : "Firmware plan",
+			search
+				? data.improved
+					? "New best saved"
+					: "Previous best retained"
+				: "Best swing",
+			data.seed == null ? "Original plan" : `Seed ${data.seed}`,
 			score.text,
 			score.warning,
 		]

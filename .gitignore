@@ -19,6 +19,7 @@ ports.json
 /motor-control/config.json
 /motor-control/learning.toml
 /motor-control/hardware.json
+/motor-control/swing-*.json
 /motor-control/rig.json
 /motor-control/.settings-*
 /motor-control/runs.sqlite3*

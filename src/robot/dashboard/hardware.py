@@ -341,15 +341,19 @@ def record_board(hardware, verified):
 
 
 def write(store):
-    CONFIG.parent.mkdir(exist_ok=True, parents=True)
+    write_settings(CONFIG, store)
+
+
+def write_settings(destination, store):
+    destination.parent.mkdir(exist_ok=True, parents=True)
     with tempfile.NamedTemporaryFile(
-        mode="w", dir=CONFIG.parent, prefix=".settings-", delete=False
+        mode="w", dir=destination.parent, prefix=".settings-", delete=False
     ) as f:
         path = Path(f.name)
         try:
             json.dump(store, f, indent=2)
             f.flush()
             os.fsync(f.fileno())
-            path.replace(CONFIG)
+            path.replace(destination)
         finally:
             path.unlink(missing_ok=True)

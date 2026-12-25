@@ -5,8 +5,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from robot.control import balance_design
+from robot.control import balance_design, swing
 from robot.dashboard import controller, hardware, motor, motor_schema
+from robot.dashboard.swing_plans import Plan, Plans
 
 
 class ControllerTest(unittest.TestCase):
@@ -74,6 +75,33 @@ class ControllerTest(unittest.TestCase):
             self.assertEqual(schema["modes"][mode]["assembly"]["lower_mm"], 297)
         with self.assertRaises(ValueError):
             self.job.request(request)
+
+    def test_prepare_uses_best_and_rejects_superseded_image(self):
+        plans = Plans(motor_schema.BALANCE_PATH.read_bytes(), self.original)
+        winner = Plan(2, tuple((swing.REFERENCE * 0.99).tolist()))
+        plans.save(winner)
+        version = self.original["version"]
+        self.job.request({"action": "prepare", "version": version})
+        self.finish()
+        self.assertEqual(self.job.state["design"], plans.design(winner))
+        self.assertIn(
+            f"DESIGN: u32 = {plans.design(winner)};", self.build.call_args.args[1]
+        )
+        plans.save(Plan(7, tuple((swing.REFERENCE * 0.98).tolist())))
+        with self.assertRaisesRegex(ValueError, "Saved swing changed"):
+            self.job.request(
+                {
+                    "action": "deploy",
+                    "version": version,
+                    "ticket": self.job.state["ticket"],
+                    "unloaded": True,
+                }
+            )
+        self.flash.assert_not_called()
+        hardware.record_board(self.original, plans.design(winner))
+        self.assertEqual(
+            motor_schema.load()["modes"]["balance"]["design"], plans.design(winner)
+        )
 
     def test_invalid_authorization_and_stale_inputs_never_flash(self):
         request = self.ready()

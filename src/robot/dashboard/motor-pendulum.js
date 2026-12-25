@@ -203,31 +203,58 @@ export function workspace(schema, changed, sweepVersion) {
 			deploying: false,
 		};
 	const panel = el("controller");
-	let scoreRequested = false;
-	let haveScore = false;
+	let scoreId = 0,
+		savedDesign,
+		newerPlan = false;
 	function displayScore(data) {
-		haveScore = true;
-		const score = swingScore(data);
-		el("swing-score").textContent = score.text;
+		savedDesign = data.design;
+		const installed = data.board;
+		const current = installed || data;
+		const score = swingScore({ results: current.results, trials: data.trials });
+		const label = installed
+			? installed.verified
+				? "Last installed"
+				: "Reference"
+			: "Next build";
+		const seed = current.seed == null ? "original" : `seed ${current.seed}`;
+		el("swing-score").textContent = `${label} · ${seed} · ${score.text}`;
 		el("swing-caution").textContent = score.warning;
-		scoreRequested = true;
+		newerPlan = installed != null && installed.design !== savedDesign;
+		el("saved-swing").hidden = !newerPlan;
+		el("saved-swing").textContent = newerPlan
+			? `Saved best · seed ${data.seed} · ${swingScore(data).text}. Prepare uses this plan. The board is unchanged.`
+			: "";
+		if (job.phase === "ready" && job.design !== savedDesign) {
+			deploy.hidden = true;
+			progress.textContent =
+				"A better swing was saved. Prepare again to use it.";
+		}
+		changed(false);
 	}
 	async function score() {
-		if (scoreRequested) return;
-		scoreRequested = true;
-		el("swing-score").textContent = "Simulating swing-up…";
+		const id = ++scoreId;
+		if (!el("swing-score").textContent)
+			el("swing-score").textContent = "Simulating swing-up…";
 		try {
 			const data = await loadPlan(false);
+			if (id !== scoreId) return;
 			if (data.version !== rig.version)
 				throw Error("Hardware changed. Reload the page.");
 			displayScore(data);
 		} catch (err) {
-			if (!haveScore) {
+			if (id === scoreId) {
 				el("swing-score").textContent =
 					`Simulation unavailable. ${err.message}`;
-				scoreRequested = false;
+				el("swing-caution").textContent = "";
+				el("saved-swing").hidden = true;
 			}
 		}
+	}
+	if ("BroadcastChannel" in window) {
+		const channel = new BroadcastChannel("pendulum-swing");
+		channel.onmessage = (event) => {
+			if (event.data === rig.version) score();
+		};
 	}
 	let request;
 	function summary() {
@@ -299,9 +326,13 @@ export function workspace(schema, changed, sweepVersion) {
 			: job.message || "";
 		results.replaceChildren();
 		if (!stale && job.swing) {
-			displayScore({ results: job.swing, trials: job.trials });
 			results.append(
-				node("strong", "Swing-up from hanging"),
+				node(
+					"strong",
+					job.seed == null
+						? "Original swing"
+						: `Prepared swing · Seed ${job.seed}`,
+				),
 				table(
 					["Case", "Lost", "Settled", "Peak A¹"],
 					Object.entries(job.swing).map(([name, r]) => [
@@ -333,6 +364,8 @@ export function workspace(schema, changed, sweepVersion) {
 			);
 		}
 		deploy.hidden = stale || job.phase !== "ready";
+		if (!deploy.hidden && savedDesign != null && job.design !== savedDesign)
+			score();
 		if (!stale && !["idle", "verified"].includes(job.phase)) panel.open = true;
 		if (!stale && (job.phase === "deploying" || job.unverified)) {
 			rig.matches = false;
@@ -351,6 +384,7 @@ export function workspace(schema, changed, sweepVersion) {
 					job.design;
 			summary();
 			refresh();
+			score();
 		}
 		changed(false);
 	}
@@ -422,6 +456,7 @@ I reviewed the simulation results. The paired bare motor is unloaded, secured an
 			// Only worth space while editing, building or on a mismatch.
 			panel.hidden =
 				rig.matches &&
+				!newerPlan &&
 				!this.updateNeeded &&
 				el("hardware-editor").hidden &&
 				[undefined, "idle", "verified"].includes(job.phase);

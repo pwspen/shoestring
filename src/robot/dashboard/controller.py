@@ -12,6 +12,7 @@ from pathlib import Path
 from robot import rust_build, rust_flash
 from robot.control import balance_design, pendulum
 from robot.dashboard import hardware, motor_schema
+from robot.dashboard.swing_plans import Plans
 from robot.xdrive import require
 
 LOGGER = logging.getLogger(__name__)
@@ -65,7 +66,7 @@ def build(files, source):
         return rust_build.package(rust_build.flash_bytes(elf))
 
 
-def simulate(raw, values, progress):
+def simulate(raw, values, progress, knots=None):
     cfg, params = balance_design.assembly(raw, values)
     a = cfg["assembly"]
     require(
@@ -73,9 +74,9 @@ def simulate(raw, values, progress):
         "Bias and hinge damping are replay inputs only. Firmware cannot model them.",
     )
     progress(message="Planning and testing swing-up from hanging…")
-    _, cases, _ = balance_design.plan(raw, values)
+    _, cases, _ = balance_design.plan(raw, values, knots)
     progress(swing=cases, trials=cfg["simulation"]["trials"])
-    source = balance_design.source(raw, values)
+    source = balance_design.source(raw, values, knots)
     results = {}
     for condition in cfg["conditions"]:
         name = condition["name"]
@@ -146,6 +147,11 @@ class Controller:
                     "Confirm the current unloaded bench update.",
                 )
                 blob, design, fingerprint = self.prepared
+                plans = Plans(motor_schema.BALANCE_PATH.read_bytes(), rig)
+                require(
+                    plans.design(plans.best) == design,
+                    "Saved swing changed. Prepare again.",
+                )
                 require(
                     inputs()[2] == fingerprint, "Build inputs changed. Prepare again."
                 )
@@ -170,14 +176,17 @@ class Controller:
     def prepare(self, rig):
         try:
             raw, files, fingerprint = inputs()
-            values = rig["values"] if rig["values"] != rig["design"] else None
-            design = balance_design.identity(raw, values)
-            source = simulate(raw, values, self.progress)
+            plans = Plans(raw, rig)
+            winner = plans.best
+            design = plans.design(winner)
+            self.progress(seed=winner.seed, design=design)
+            source = simulate(raw, plans.values, self.progress, winner.knots)
             self.progress(message="Building and checking the firmware image…")
             blob = build(files, source)
             with self.motor.lock:
                 require(
                     inputs()[2] == fingerprint
+                    and Plans(raw, rig).best == winner
                     and motor_schema.load()["hardware"]["version"] == rig["version"],
                     "Inputs changed. Prepare again.",
                 )

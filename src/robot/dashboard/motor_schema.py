@@ -31,6 +31,7 @@ from robot.dashboard.motor_fields import (
 )
 from robot.dashboard.motor_fields import ceiling as field_ceiling
 from robot.dashboard.motor_policy import integer
+from robot.dashboard.swing_plans import Plans
 from robot.firmware_limits import OUTPUT_COUNTS
 from robot.xdrive import require
 
@@ -175,12 +176,12 @@ def pendulum_modes(source, raw, cfg, host):
     rig, modes = source["hardware"], source["modes"]
     lim = source["firmware"]
     design = rig["default_design"] = balance_design.identity(raw)
-    if not rig["matches"]:
-        custom = balance_design.identity(raw, rig["values"])
-        if rig["verified"] == custom:
-            rig["matches"] = True
-            design = custom
-            cfg, _ = balance_design.assembly(raw, rig["values"])
+    plans = Plans(raw, rig)
+    installed = plans.find(rig["verified"])
+    if installed is not None:
+        rig["matches"] = True
+        design = plans.design(installed)
+        cfg, _ = balance_design.assembly(raw, plans.values)
     if rig["verified"] == "pending":
         rig["matches"] = False
     rig["controller"] = design

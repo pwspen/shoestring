@@ -85,8 +85,11 @@ rehearsal to identify a known design. Existing recordings stay unchanged.
    another attempt. A missed catch ends the run without retrying.
 
 The [swing-up planner](/motor/swing) replays the plan for the installed
-assembly. **Optimize swing** runs a fresh offline search. It cannot alter
-the board or start a run. See the [planning and validation method](../control/pendulum.md#swing-up).
+assembly. **Optimize swing** compares four fresh seeds against the
+previous best and saves any improvement locally. Repeat to try the next
+batch. Balance shows the last verified installation separately from a
+better saved swing. **Prepare** uses the best swing for the current model.
+Searching cannot alter the board or start a run. See the [planning and validation method](../control/pendulum.md#swing-up).
 Balance shows the matched swing simulation automatically. **Within limits**
 counts trials that made the catch and stayed inside the simulated limits.
 **Settled** counts trials that also kept both links within 2° of upright

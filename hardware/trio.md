@@ -19,10 +19,11 @@ cord or collar slip. Do not reuse single-axis gains or safety limits.
   V1.0 boards and three SSI MT6701 modules. Verify the motor revision,
   cable exits, 35.2 housing length and 4.8 boss height against actual parts.
 - Two square-ended 457.2 × Ø38.1 × 0.889 wall aluminum tubes. Deburr.
-  Two strong table clamps spanning opposite base runners, rigid bench
-  and independent restraints for the links. Check jaw fit on the 11 mm feet.
-- Six M3×12 per output, four M3×16 and four M3×40 per housing with driver
-  bridge. Totals 18, 12 and 12 respectively. One Ø7 × 0.5 washer under
+  Two strong table clamps for the opposite 16 mm base lands, rigid bench
+  and independent restraints for the links. Verify clamp throat and turret
+  clearance on the actual bench.
+- Six M3×12 per output, eight M3×16 for pan, four M3×16 and four M3×40
+  per shoulder housing. Totals 18, 16 and 8. One Ø7 × 0.5 washer under
   each head. Expected thread engagement 4 and 4.5 mm. Verify depth with
   the actual hardware first. Replace long screws with M3×16 if omitting
   bridges. Use socket heads throughout.
@@ -33,7 +34,7 @@ cord or collar slip. Do not reuse single-axis gains or safety limits.
   two 2 mm steel inner-ring spacers, Ø8.1 ID × Ø12 OD subject to actual
   inner race land, fine shims, one Ø8 bore × Ø16 OD × 8 shaft collar
   with flush radial set screw. Check spacer contact and collar retention.
-- About 3 m of 2 mm UHMWPE. Approximately 2.418 m follows the grooves
+- About 5 m of 2 mm UHMWPE. Approximately 4.102 m follows the grooves
   and free spans at nominal dimensions before ports, knots or handling tails.
 - For each sensor, four M2 screws for stationary posts and four M2 screws
   and nuts for the PCB. Trial M2×8, verify post depth, PCB and hardware
@@ -50,49 +51,54 @@ repository for the alternate step, SSI wiring and initial checks.
 
 Start with dry PETG, 0.2 mm layers, six walls and six top/bottom layers,
 40% gyroid as a trial. Slice the actual STLs before committing. Use local
-support under the base runners, turret arches, cantilevered sockets,
-flat webs, ears and the rear drum recess. Keep the bearing seats, split
+support under the base counterbore roofs, turret arches, cantilevered sockets,
+flat webs, ears and the drum recesses. Keep the bearing seats, split
 gaps, cable ports and tracks clean. Bridge the horizontal tube crowns
 carefully. Print the collar end of a sliced part first as a fit coupon.
 Check for separation at the ear roots and around the drum socket where
 loads can peel layers. Print both wheels with axes vertical. The drum is
-diagonal with about 5 mm per side on a 180 bed before brim and exclusions.
+diagonal at 168 × 168 mm. The 176 mm turret leaves just 2 mm each side
+on a 180 bed before brim and exclusions.
 Stop if the slicer clips a part. Check dimensions after cooling.
 
-1. Fit the pan motor to the base with shaft up. Clamp the base. Fit the
-   turret to pan with the motor heads and pins in their reliefs before
-   fitting either shoulder motor. Center the swing over a clear bench edge.
-2. Fit the lift hub and pinion to their respective motors outside the U.
-   The pinion's countersunk access side faces the lift hub. Lower each
-   unit into the open U with the socket pointing out horizontally.
-   Fit the rear hardware and check the housing cables and turning faces.
-   The 66 mm face separation leaves 8.4 mm between the rotating envelopes
-   in Z. Check for rub over a hand revolution before adding the tubes.
-3. For clocking, use the lift hub loose before installation or temporarily
-   remove its motor unit. Bottom the upper tube in lift and support.
-   Place the outer flats of both pairs of pinch ears on one flat reference
-   surface (35 mm from the tube center). Use a straightedge if the motor
-   overhangs. The shaft and lift axes should be parallel. Check both seating
-   faces, then tighten in small alternating steps. Leave a visible slit.
-   Stop for ovalization, cracking, rocking or gap closure. Mark tube and
-   collar across every joint. Check 605.2 mm between axes.
-4. Fit the shaft in support. From the lift side along the shaft the nominal
-   stack is 47.5 mm inserted, 2 mm spacer, 40 mm drum with a flush 7 mm
-   bearing at each end, 2 mm spacer, 8 mm collar and 0.5 mm projection.
-   Load bearings through the correct races, shim to eliminate rub and
-   minimize play, then secure both clamps. Fit the forearm tube against
-   its shoulder. Check collar access and free rotation before reeving.
-5. With the upper tube pointing right and viewed from the elbow motor
-   side, place the forearm upright. Follow assembly.glb. Thread the upper
-   drum port at the negative Z track to its opposite-face stopper pocket
-   using a fine leader. Seat a tested stopper knot below the face. Follow
-   the groove to the upper tangent, cross to the pinion and wrap around
-   its far side for about 4.483 turns, advancing toward the elbow motor.
-   Return along the lower span, follow the other drum track and secure the
-   other end. Each drum strand covers 129.6° at neutral. Start just taut
-   by hand. There is no automatic take-up. Check the 90° port bends for
-   abrasion and reject any proud knot, track jump or slack. Replace any
-   damaged line. The simulated 40 N per strand is a load case only.
+1. Mount the encoder on the rear posts first. Feed the wires sideways
+   through the plate channel with strain relief. Check that the motor seats
+   flat without loading the carrier. Use the eight recessed holes from
+   below. Check the heads with a straightedge before clamping the plate.
+   Bolt the turret to pan before fitting shoulder motors. Keep the swing
+   over a clear bench edge.
+2. With the lift hub and axle support loose, bottom the upper tube in
+   both. Set both pinch-ear flats on equal 45 mm or taller parallels
+   on a flat table so the webs clear. The flats are 35 mm from the tube
+   center. Align the two axes parallel and check their 630.2 mm spacing.
+   Tighten in small alternating steps. Leave a visible slit. Stop for
+   ovalization, cracking, rocking or gap closure. Mark tube and collar
+   across every joint.
+3. Fit the lift hub and pinion to their motors outside the U. Both output
+   screw patterns have recessed tool access. Lower the units separately
+   into the turret from above, supporting the upper tube horizontally.
+   Fit the rear hardware. Check wires and the nominal 2 mm gap between the
+   back of the pinion and the lift web through a hand revolution.
+4. Install the shaft. From the lift side allow 31.5 mm in the clamp,
+   2 mm spacer, 56 mm between outer bearing faces, 2 mm spacer, 8 mm
+   collar and 0.5 mm projection. Seat the rear 608 flush, the front
+   608 on the recessed hub. Load through the correct races, shim to
+   eliminate rub and minimize play. Fit the collar inside the dish.
+   Align its screw to the Ø6 radial access tunnel and insert a straight
+   hex key through the rim before reeving. Secure the shaft clamp and
+   collar. Seat and clamp the forearm in its radial socket, ears outward.
+5. View from the elbow motor side with the upper tube pointing right and
+   forearm upright. Follow assembly.glb. Both Ø11 stopper wells open
+   directly onto their respective outside faces. Use a fine leader to
+   feed a tail through the short radial throat into the rear well at the
+   upper strand's track. Dress and recess a tested stopper knot there.
+   Wrap to the upper tangent, cross to the pinion and wind 12.484 turns
+   around its far side, advancing toward the elbow motor. Return along
+   the lower span to the other groove and finish in the front well.
+   Each drum strand covers 129.6° at neutral. Start just taut by hand.
+   There is no automatic take-up. Check the throat edges for abrasion.
+   Reject proud knots, track jumps or slack and replace damaged cord.
+   The simulated 40 N per strand is a load case only.
 6. Support the forearm and rotate slowly through the sweep with the
    pinion free. Keep fingers clear of all nip points. Recheck all witness
    marks, retention and gap at both ends. Measure actual slip torque and
@@ -106,29 +112,38 @@ Stop if the slicer clips a part. Check dimensions after cooling.
 The two motor outputs share the lift axis. In the upper-link frame
 the elbow rotates half as far as the pinion. Relative motor rotation is
 elbow motor angle minus lift angle after resolving the opposing shaft
-signs and zero offsets. The two external tangents incline by ±3.08°.
-The opposite tube planes are 96 mm apart. This avoids having to squeeze
-both tubes between coplanar strands, at the cost of bearing bending load.
+signs and zero offsets. The external tangents incline by ±2.96°.
+The pinion midplane, drum midplane and both tube axes share Z=0.
+The upper tube sits 16 mm below the lift-to-elbow line. The forearm
+socket exits the rim 36 mm below its axis at full extension. Folding it
+up through 180° puts the centers 52 mm apart with 2.8 mm between sockets.
+The rear axle support carries the shaft from one side.
 
-The 2.7 mm pinion lead and 5.4 mm drum lead give equal helix slopes.
-The span changes Z by 7.99 mm nominally. At 1° increments the generator
-checks both tangent angles, groove phase, residual wrap, edge and envelope
-gaps. See sweep.csv and report.md. The 3 mm trial margin applies to the
+The 3.6 mm pinion lead and 7.2 mm drum lead give equal helix slopes.
+The span changes Z by 11.10 mm nominally. The wider winding separates
+the strands around the centered forearm. Rounded lips flank the tracks.
+At 1° increments the generator checks both tangent angles, groove phase,
+residual wrap, edge and envelope gaps. See sweep.csv and report.md.
+The 3 mm trial margin applies to the
 moving cord at the rim edges. The knot approach is fixed and closer.
 The 50 mm pinion also has the wrong groove phase for this longer span.
 Each drum track needs 219.6° at maximum wrap, 39.6° beyond a semicircle,
 plus 10.8° runout allowance. The two tracks together occupy the full
-circumference. The rear recess retains a continuous front web.
+circumference. Two dishes leave a continuous central web.
 
-Checks use nominal axial bounds, tube distances and tool cylinders
-(Ø8 at motor screws, Ø11 at clamp jaws). They exclude tolerances, cable
-sag, elasticity, friction, complete tool handles, wire routing, pan/lift
-workspace, table collisions and moving deformations. Confirm physically.
+The sweep measures the two round free spans against socket and support
+solids and solid tube envelopes. It checks moving link clearance against
+the fixed link and shoulder envelope. A conservative full cylinder encloses
+the drum and lips at the axle support. Distances saturate at 10 mm.
+Tool checks model Ø8 at motor screws, Ø11 at jaws and Ø4 at the collar
+before reeving. These checks exclude tolerances, cable sag, elasticity,
+friction, complete handles, moving hardware heads, wire routing, pan/lift
+workspace, table collisions and deformation. Confirm physically.
 
 The repository quadratic tetrahedral solver compares two isolated solids.
 Both use estimated isotropic E 1600 MPa and Poisson ratio 0.38, 9 and
 5 mm target meshes. See stress.json for loads, reactions and residuals.
-The 55 × 27 mm long/deep lift coupon tapers from 56 mm at a fixed root
+The 55 × 14 mm long/deep lift coupon offsets 16 mm and tapers from 56 mm at a fixed root
 to the indicated width. Apply 80 N compression, 10 N downward gravity
 proxy and 2 N m clockwise end couple. A 36 mm end saves about 18% of
 coupon volume versus straight sides while keeping peak stress near half
@@ -147,15 +162,25 @@ adhesion, infill, fatigue or creep. These loads do not bound a loaded arm.
 
 The sensor mounts to the motor posts independently of the driver. Face the
 chip toward the magnet, insulate pads, check the full rotating boss and
-secure wires before closing the bridge. Rotate the pan bridge a quarter
-turn relative to the two others to clear its supports. The deck stands
-20 mm off the rear plate with paired 6 × 3 tie slots. Trial fit a rigid
-insulating backing with the heatsink outward. Restrain the backing with
-straps through the slots, keeping pressure off components. Verify the
-actual PCB, standoffs, heatsink, connector and bend envelopes, especially
-the 50 mm below the pan deck to the bench before screw heads. Keep phase
-leads separate from the short sensor harness. Allow a service loop and
-mechanical pan travel limits. No board-hole pattern is assumed.
+secure wires before closing the bridge or seating the plate.
+The 16 mm pan plate has a Ø70 × 14 pocket and 18 × 12 exit. Estimated
+post tops stand 3.26 mm above the housing. Add 6.2 mm for the carrier
+and 2 mm for low-profile hardware, leaving 2.54 mm nominal pocket
+clearance. The channel check reserves a straight 16 × 8 mm bundle.
+Verify the actual bend radius, side exit position and strain relief,
+and never pinch wires between the plate and housing. Each Ø9 × 5 screw
+recess leaves 11 mm of plate under the washer and about 1.5 mm below
+the head to the table. Check the actual screw and washer stack.
+
+Fit the two shoulder driver bridges to their rear plates. Use the third
+as a separate pan driver stand on an insulating board beside the base.
+Secure the four feet to that board through the Ø3.4 holes with suitable
+M3 hardware and clamp the board clear of motion. The deck stands 20 mm
+off its mounting surface with paired 6 × 3 tie slots. Trial fit rigid
+insulating backing with the heatsink outward. Strap the backing through
+the slots without pressing components. Verify PCB, heatsink, connectors
+and cable bends. Keep phase leads separate from the short sensor harness.
+Allow a service loop and mechanical pan limits. No PCB pattern is assumed.
 
 The [GIM8108-8 rev 1.4 manual](datasheets/steadywin-gim8108-8-manual-rev1.4-zh.pdf)
 §2.4.6 specifies a nonpolar 10 kΩ NTC. Verify the disconnected pair at

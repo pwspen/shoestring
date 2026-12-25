@@ -14,21 +14,21 @@ def screen(width, h):
     profile = (
         WorkPlane()
         .MoveTo(0, -28)
-        .LineTo(length, -width)
-        .LineTo(length, width)
+        .LineTo(length, -P.offset - width)
+        .LineTo(length, -P.offset + width)
         .LineTo(0, 28)
         .Close()
     )
-    solid = profile.Face().Extrude(27)
-    solid.faces.Nearest(Pnt(0, 0, 13)).name = "root"
-    solid.faces.Nearest(Pnt(length, 0, 13)).name = "socket"
+    solid = profile.Face().Extrude(P.web)
+    solid.faces.Nearest(Pnt(0, 0, P.web / 2)).name = "root"
+    solid.faces.Nearest(Pnt(length, -P.offset, P.web / 2)).name = "socket"
     solver = Elastic(mesh(solid, h), P.young, P.poisson, "root")
     load = solver.load()
-    area = 2 * width * 27
+    area = 2 * width * P.web
     # First moment of normal traction gives a pure end couple about Z.
     traction = ng.CF(
         (
-            (-2 * P.pretension + 3 * P.torque * ng.y / width**2) / area,
+            (-2 * P.pretension + 3 * P.torque * (ng.y + P.offset) / width**2) / area,
             -P.gravity / area,
             0,
         )

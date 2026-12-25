@@ -8,7 +8,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 import numpy as np
 
 from .assembly import orient, prints, scene
-from .check import check_tools, sweep
+from .check import LABELS, check_tools, sweep
 from .drive import Drive, select
 from .layout import P
 from .stress import study
@@ -43,7 +43,7 @@ def build(root):
     summary.extend(
         [
             "",
-            f"Selected {2 * d.r:g}/{4 * d.r:g}. {tools} tool and bridge interference checks passed.",
+            f"Selected {2 * d.r:g}/{4 * d.r:g}. {tools} tool and fit interference checks passed.",
             "",
             "| Part | Print bounds mm | Solid cm³ |",
             "|---|---|---:|",
@@ -58,20 +58,13 @@ def build(root):
     for angle, name in [(0, "extended"), (90, "assembly"), (180, "folded")]:
         save(name + ".glb", scene(parts, d, angle).export(file_type="glb"))
     (root / "assembly.glb").write_bytes((folder / "assembly.glb").read_bytes())
-    labels = [
-        "fold_deg",
-        "tube_to_cheek",
-        "tube_to_tube_bound",
-        "cord_to_support_bound",
-        "socket_to_rim",
-        "tube_to_motor_bound",
-    ]
+    labels = LABELS
     with (folder / "sweep.csv").open("w") as out:
         writer = csv.writer(out)
         writer.writerow(labels)
         writer.writerows(data)
     files.append(folder / "sweep.csv")
-    summary.extend(["", "Minimum envelope gaps in mm", ""])
+    summary.extend(["", "Minimum envelope gaps in mm (10 mm search limit)", ""])
     for label, value in zip(labels[1:], np.min(data, axis=0)[1:], strict=True):
         summary.append(f"- {label} {value:.2f}")
     summary.extend(

@@ -47,14 +47,22 @@ def turret():
 
 
 def table():
-    # Motor rear at local z=0. Two arched legs leave room for the driver.
-    body = holes(pin(0, 0, 0, 55, 11)).translate((0, 0, -11))
-    for s in (-1, 1):
-        runners = [pin(s * 65, y, -85, 16, 11) for y in (-56, 56)]
-        root = pin(s * 55, 0, -12, 9, 12)
-        body += M.batch_hull(runners)
-        for y in (-31, 31):
-            body += M.batch_hull([root, pin(s * 64, y, -77, 11, 4)])
+    """Clamping lands remain solid. A side race leaves the underside flat."""
+    body = M.batch_hull(
+        [
+            pin(0, 0, -P.base_depth, 55, P.base_depth),
+            *(
+                pin(x, y, -P.base_depth, 14, P.base_depth)
+                for x in (-70, 70)
+                for y in (-18, 18)
+            ),
+        ]
+    )
+    body -= pin(0, 0, -14, 35, 15)
+    body -= box(0, 43, -12, 18, 48, 13)
+    for x, y in housing():
+        body -= pin(x, y, -P.base_depth - 1, bench.CLEAR / 2, P.base_depth + 2)
+        body -= pin(x, y, -P.base_depth - 1, 4.5, P.base_depth - 10)
     return body
 
 

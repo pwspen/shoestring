@@ -21,7 +21,7 @@ class Drive:
 
     @property
     def half(self):
-        return 2 + (pi - self.angle) / tau
+        return P.turns + (pi - self.angle) / tau
 
     @property
     def drop(self):
@@ -63,31 +63,51 @@ class Drive:
         depth = P.drive_face
         body = mount(pin(0, 0, 0, self.r, 2 * depth, quality=360), 2 * depth)
         body = body.rotate((0, 180, 0)).translate((0, 0, depth))
-        a, z = self.path(1, 1, np.linspace(-0.56, 2 * self.half + 0.56, 1201)[:, None])
+        for s in (-1, 1):
+            body += lip(self.r, s * (depth - 1.6))
+        a, z = self.path(1, 1, np.linspace(-0.56, 2 * self.half + 0.56, 3001)[:, None])
         return body - groove_tool(self.r, a, z)
 
     def drum(self):
         r = 2 * self.r
         h = P.rim
         body = pin(0, 0, -h, r, 2 * h, quality=360)
-        # A continuous front diaphragm under the socket and an annular rear pocket.
-        body -= pin(0, 0, -h - 1, r - 16, 2 * h - 10) - pin(0, 0, -h - 2, 19, 2 * h)
+        # Dish both faces around a continuous load-bearing central plate.
+        for side in (-1, 1):
+            pocket = pin(0, 0, 8, r - 14, h) - pin(0, 0, 7, 18, h + 2)
+            body -= pocket if side > 0 else pocket.mirror((0, 0, 1))
+            # Rolled edges either side of the round-bottomed tracks.
+            for edge in (28, h - 1.4):
+                body += lip(r, side * edge)
+        body -= pin(0, 0, P.hub, 20, h)
         body -= pin(0, 0, -h - 1, 8, 2 * h + 2)
         for side in (-1, 1):
             body -= pin(
-                0, 0, h - AXLE.width if side > 0 else -h - 1, AXLE.seat, AXLE.width + 1
+                0,
+                0,
+                P.hub - AXLE.width if side > 0 else -h - 1,
+                AXLE.seat,
+                AXLE.width + 1,
             )
             a, z = self.path(side, 2, np.linspace(-0.28, P.neutral_wrap, 241)[:, None])
             body -= groove_tool(r, a, z)
             angle, height = self.path(side, 2, P.neutral_wrap)
-            # The knot sits on the opposite face, below the rotating envelope.
-            port = along(r - 10, height, 1.45, 12)
-            port += pin(
-                r - 9, 0, height - 1 if side > 0 else -h - 1, 1.5, h + abs(height) + 2
-            )
-            port += pin(r - 9, 0, h - 6 if side > 0 else -h - 1, 4, 7)
+            # Short radial throat opens into a finger-accessible face well.
+            port = along(r - 9, height, 1.5, 13)
+            port += pin(r - 9, 0, -h - 1 if side > 0 else h - 10, 5.5, 11)
             body -= port.rotate((0, 0, degrees(angle)))
+        # Collar rotates independently. Clock its screw to the access tunnel.
+        body -= along(0, P.hub + AXLE.spacer + AXLE.collar / 2, 3, r + 5).rotate(
+            (0, 0, 180)
+        )
         return body.rotate((0, 0, -90)) + forearm()
+
+
+def lip(r, z):
+    from manifold3d import CrossSection, Manifold
+
+    profile = CrossSection.circle(1.3, quality=24).translate((r, z))
+    return Manifold.revolve(profile, quality=180)
 
 
 def select():

@@ -40,9 +40,9 @@ def prints(d):
 
 def orient(name, body):
     angles = {
-        "drum": (0, 0, 45),
+        "drum": (0, 0, 72),
         "turret": (90, 0, 0),
-        "base": (180, 0, 0),
+        "base": (0, 0, 0),
         "bridge": (180, 0, 0),
         "encoder": (180, 0, 0),
         "pinion": (180, 0, 0),
@@ -63,7 +63,7 @@ def route(d, q):
         for wheel, end in ((1, d.half), (2, P.neutral_wrap)):
             start = s * q * (-2 if wheel == 1 else 1)
             angle, z = d.path(
-                s, wheel, np.linspace(start, end, 240 if wheel == 1 else 100)
+                s, wheel, np.linspace(start, end, 700 if wheel == 1 else 100)
             )
             a = angle + tau * q * 2 / wheel
             segments.append(
@@ -135,11 +135,16 @@ def scene(parts, d, fold):
         add(name + " motor", place(motor), DARK)
         add(
             name + " encoder",
-            place(parts["encoder"].translate((0, 0, -frame.BACK - 10))),
+            place(parts["encoder"].translate((0, 0, -frame.BACK - 9.46))),
             DRIVE,
         )
-        rear = parts["bridge"].rotate((180, 0, 90 if name == "pan" else 0))
-        add(name + " bridge", place(rear.translate((0, 0, -frame.BACK - 11))), PETG)
+        if name == "pan":
+            rear = parts["bridge"].translate((0, -140, -frame.BACK - P.base_depth))
+        else:
+            rear = (
+                parts["bridge"].rotate((180, 0, 0)).translate((0, 0, -frame.BACK - 11))
+            )
+        add(name + " bridge", place(rear), PETG)
     add("table", pan(parts["base"].translate((0, 0, -frame.BACK))), DARK)
     add("turret", parts["turret"], PETG)
     add("lift", parts["lift"], PETG)
@@ -148,9 +153,7 @@ def scene(parts, d, fold):
     add("drum", distal(parts["drum"]), DRIVE)
     add(
         "shaft",
-        pin(
-            D, 0, P.rim + AXLE.spacer + AXLE.collar + 0.5 - AXLE.length, 4, AXLE.length
-        ),
+        pin(D, 0, links.BACK, 4, AXLE.length),
         DARK,
     )
 
@@ -158,16 +161,19 @@ def scene(parts, d, fold):
         return pin(D, 0, z, r, w) - pin(D, 0, z - 1, 4, w + 2)
 
     for s in (-1, 1):
-        add(f"bearing {s}", ring(-P.rim if s < 0 else P.rim - 7, 11, 7), METAL)
-        add(f"shim {s}", ring(-P.rim - 2 if s < 0 else P.rim, 6, 2), DARK)
-    add("retainer", ring(P.rim + 2, 8, 8), METAL)
+        add(f"bearing {s}", ring(-P.rim if s < 0 else P.hub - 7, 11, 7), METAL)
+        add(f"shim {s}", ring(-P.rim - 2 if s < 0 else P.hub, 6, 2), DARK)
+    add("retainer", ring(P.hub + 2, 8, 8), METAL)
 
-    def tube(x, z):
+    def tube(x, y):
         t = bench.spec.load().tube
         r = t.outer * 500
-        return links.along(x, z, r, L) - links.along(x - 1, z, r - 1000 * t.wall, L + 2)
+        shell = links.along(x, 0, r, L) - links.along(
+            x - 1, 0, r - 1000 * t.wall, L + 2
+        )
+        return shell.translate((0, y, 0))
 
     add("upper", tube(P.seat, -P.offset), METAL)
-    add("forearm", distal(tube(P.fore_seat, P.offset)), METAL)
+    add("forearm", distal(tube(P.fore_seat, -P.fore_offset)), METAL)
     add("cord", cord_mesh(route(d, (fold - 90) / 360)), CORD)
     return sc

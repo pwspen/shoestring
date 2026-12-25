@@ -1,14 +1,13 @@
-"""Nominal geometric screens. Check tools before the opposite drive goes in."""
+"""Nominal solid distances. Tool checks follow the unreeved assembly sequence."""
 
-from math import hypot
+from math import acos, atan2, cos, degrees, sin, tau
 
 import numpy as np
 
 from robot.arm import bench
 
 from . import frame, links
-from .assembly import route
-from .layout import LINE, D, L, P, R, S, housing, pin
+from .layout import LINE, D, L, P, box, housing, pin
 
 
 def check_tools(parts):
@@ -42,22 +41,25 @@ def check_tools(parts):
             parts["pinion"],
             pin(x, y, -65, 4, 65 + P.drive_face - bench.SEAT - 0.01),
         )
-    for name, start, z in (
-        ("lift", P.seat, -P.offset - 29),
-        ("support", -P.seat, -P.offset - 29),
-        ("drum", P.fore_seat, P.offset + 29),
-    ):
-        for depth in (13, P.socket - 13):
-            x = start + np.sign(start) * depth
-            for side in (-1, 1):
+    for depth in links.STATIONS:
+        for side in (-1, 1):
+            tool = pin(0, 0, 9.01, 5.5, 42)
+            across = tool.rotate((-90 * side, 0, 0))
+            for name, x in (
+                ("lift", P.seat + depth),
+                ("support", -P.support_seat - depth),
+            ):
                 test(
-                    name + " pinch",
-                    parts[name],
-                    pin(0, 0, 9.01, 5.5, 42)
-                    .rotate((-90 * side, 0, 0))
-                    .translate((x, 0, z)),
+                    name + " pinch", parts[name], across.translate((x, -P.offset, -29))
                 )
-    for z in (-59, -33):
+            test(
+                "forearm pinch",
+                parts["drum"],
+                tool.rotate((90 - 90 * side, 0, 0)).translate(
+                    (P.fore_seat + depth, -P.fore_offset - 29, 0)
+                ),
+            )
+    for z in links.SCREWS:
         for side in (-1, 1):
             test(
                 "shaft pinch",
@@ -66,35 +68,81 @@ def check_tools(parts):
                 .rotate((-90 * side, 0, 0))
                 .translate((17, 0, z)),
             )
-    rear = parts["bridge"].rotate((180, 0, 90)).translate((0, 0, -11))
-    test("pan bridge", parts["base"], rear)
+    test(
+        "collar key",
+        parts["drum"],
+        pin(0, 0, 7, 2, 80).rotate((-90, 0, 0)).translate((0, 0, P.hub + 6)),
+    )
+    # Check full insertion against the transition webs as well as the bore.
+    for name, x, y in (
+        ("lift", P.seat, -P.offset),
+        ("support", -P.support_seat - L, -P.offset),
+        ("drum", P.fore_seat, -P.fore_offset),
+    ):
+        test(
+            name + " tube",
+            parts[name],
+            links.along(x, 0, bench.BORE / 2 - 0.05, L).translate((0, y, 0)),
+        )
+    # Carrier plus a 2 mm rear hardware allowance and a trial side lead envelope.
+    test("encoder", parts["base"], parts["encoder"].translate((0, 0, -9.46)))
+    test("rear screws", parts["base"], box(0, 0, -11.46, 39, 39, 9))
+    test("lead", parts["base"], box(0, 39, -11, 16, 50, 8))
+    if P.base_depth < 15 or parts["lift"].min_gap(parts["pinion"], 4) < 1.9:
+        raise ValueError("Flush mounting or pinion clearance lost")
     return len(tools)
 
 
+def strand(d, q, s):
+    """Round free span, excluding the portion seated on each wheel."""
+    a, z = d.edge(s, 1, q)
+    _, w = d.edge(s, 2, q)
+    a += 2 * tau * q
+    x, y = d.r * cos(a), d.r * sin(a)
+    v = np.array([D + x, y, w - z])
+    length = np.linalg.norm(v)
+    return (
+        pin(0, 0, 0, LINE / 2, length, quality=32)
+        .rotate((0, degrees(acos(v[2] / length)), degrees(atan2(y, D + x))))
+        .translate((x, y, z))
+    )
+
+
+LABELS = [
+    "fold_deg",
+    "fore_to_stationary",
+    "upper_strand",
+    "lower_strand",
+    "drum_to_support",
+]
+
+
 def sweep(d):
-    # Conservative separation by axial slabs. Forearm socket and tube pass
-    # over the cord even in the fully folded position. Ignore intentional
-    # mating faces (drum/rim to its foot, support to shim and bearings).
+    # Measure solid distances up to 10 mm. Enclose hollow tubes and both
+    # grooved rims in solid envelopes. Keep the moving neck separate to
+    # exclude intentional line-to-groove contacts.
+    support = links.support().translate((D, 0, 0))
+    lift = links.lift()
+    upper = links.along(P.seat, 0, bench.BORE / 2, L).translate((0, -P.offset, 0))
+    fore = links.forearm()
+    tube = links.along(P.fore_seat, 0, bench.BORE / 2, L).translate(
+        (0, -P.fore_offset, 0)
+    )
+    shoulder = pin(0, 0, -110, 54, 220)
+    rim = pin(D, 0, -P.rim, 2 * d.r + 1.45, 2 * P.rim)
+    fixed = (lift, support, upper)
+    rear = rim.min_gap(support, 10)
     rows = []
-    z_low = links.forearm().bounding_box()[2]
     for fold in range(181):
-        q = (fold - 90) / 360
-        line = route(d, q)
-        # Distances to the shoulders from the entire forearm tube centreline.
-        u = np.cos(np.radians(fold))
-        t = np.clip(-D * u, P.fore_seat, P.fore_seat + L)
-        near = hypot(D + t * u, t * np.sin(np.radians(fold)))
-        rows.append(
-            (
-                fold,
-                near - 54 - bench.BORE / 2,
-                2 * P.offset - bench.BORE,
-                min(z_low - line[:, 2].max(), line[:, 2].min() + P.rim + 2) - LINE / 2,
-                P.offset - S - P.rim,
-                D - P.fore_seat - L - R - bench.BORE / 2,
-            )
+        moving = [b.rotate((0, 0, fold)).translate((D, 0, 0)) for b in (fore, tube)]
+        gap = min(m.min_gap(b, 10) for m in moving for b in (*fixed, shoulder))
+        clear = []
+        for s in (1, -1):
+            line = strand(d, (fold - 90) / 360, s)
+            clear.append(min(line.min_gap(b, 10) for b in (*fixed, *moving)))
+        rows.append((fold, gap, *clear, rear))
+    if np.min(rows, axis=0)[1:].min() <= 0:
+        raise ValueError(
+            f"Interference at {next(row for row in rows if min(row[1:]) <= 0)}"
         )
-    low = np.min(rows, axis=0)[1:]
-    if min(low) <= 0:
-        raise ValueError(f"Interference {low}")
     return rows

@@ -2,7 +2,7 @@
 
 from robot.arm import bench
 from robot.arm.bench_axle import AXLE
-from robot.arm.bench_drive import LEAD, LINE, box, pin
+from robot.arm.bench_drive import LINE, box, pin
 
 __all__ = [
     "AXLE",
@@ -21,7 +21,8 @@ __all__ = [
 ]
 P = bench.spec.load().trio
 L = 1000 * bench.spec.load().tube.length
-D = L + 2 * P.seat
+LEAD = P.lead
+D = L + P.seat + P.support_seat
 S = bench.BORE / 2 + P.wall
 R = bench.MOTOR.housing[0] * 500
 

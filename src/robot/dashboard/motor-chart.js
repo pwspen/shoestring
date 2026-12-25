@@ -1,4 +1,14 @@
-import { disturbancePanel, PARTS, split } from "./motor-disturbance.js";
+import {
+	disturbancePanel,
+	PARTS,
+	power,
+	SNR_MS,
+	share,
+	snrSeries,
+	split,
+} from "./motor-disturbance.js";
+import { hold } from "./motor-scale.js";
+import { digits, tickers } from "./motor-ticker.js";
 
 // Positive current flows from the supply to the bridge.
 function dcInput(sample, idle) {
@@ -48,7 +58,11 @@ export function currentTrip(sample) {
 const degreesPerSecond = 6 / 1000; // per output milli-rpm
 function showFormulaKey(rows) {
 	const key = document.getElementById("formula-key");
-	if (key) key.hidden = !rows.some((p) => p?.formula_target != null);
+	// Keeps its space, so that starting a run does not move the plots.
+	if (key)
+		key.style.visibility = rows.some((p) => p?.formula_target != null)
+			? "visible"
+			: "hidden";
 }
 function gap(point, previous) {
 	return (point.tick - previous.tick) >>> 0 > point.gapTicks;
@@ -154,6 +168,27 @@ export function plotSeries(rows, key, averageMs, start = 0) {
 	return { values: values.slice(start), sigma: sigma.slice(start) };
 }
 
+// Mean of the latest reports in one run and state, for the large readouts.
+export function latest(rows, key, averageMs) {
+	const last = rows.at(-1);
+	if (last?.[key] == null) return { value: null };
+	const values = [];
+	for (let i = rows.length - 1; i >= 0; i--) {
+		const p = rows[i];
+		if (p?.[key] == null || p.run !== last.run || p.state !== last.state) break;
+		if (values.length && (last.tick - p.tick) >>> 0 >= averageMs * 20) break;
+		values.push(p[key]);
+	}
+	const value = values.reduce((sum, v) => sum + v, 0) / values.length;
+	const sigma =
+		values.length > 1
+			? Math.sqrt(
+					values.reduce((sum, v) => sum + (v - value) ** 2, 0) / values.length,
+				)
+			: null;
+	return { value, sigma };
+}
+
 // One time scale and cursor for independently scaled plots.
 // Only the view freezes. The USB reader and hold signals keep running.
 export function motorChart(chart, floors, review, channels) {
@@ -179,30 +214,54 @@ export function motorChart(chart, floors, review, channels) {
 		grid,
 	};
 	const panels = [...chart.querySelectorAll(".plot")];
+	const tags = [...chart.querySelectorAll(".now")].map(tickers);
 	const dashed = { stroke: "#64788d", width: 1.5, dash: [6, 4] };
 	const bound = { stroke: "#a67883", width: 1, dash: [4, 4] };
 	const pathLine = { ...dashed, stroke: "#6247b3", dash: [3, 3] };
-	const traces = channels?.map(({ key }) => ({ keys: [key] })) ?? [
+	const traces = channels?.map(({ key, digits }) => ({
+		keys: [key],
+		local: true,
+		places: digits,
+	})) ?? [
 		{
+			local: true,
+			places: 2,
 			keys: ["pathAngle", "upper", "angle"],
 			refs: [pathLine, { ...dashed, stroke: "#bb5717" }],
 		},
-		{ keys: ["pathVelocity", "velocity"], refs: [pathLine] },
-		{ keys: ["accel"] },
-		{ keys: ["accelError"] },
-		{ keys: ["pathCurrent", "target", "q"], refs: [pathLine, dashed] },
-		{ keys: ["low", "high", "error"], refs: [bound, bound] },
-		{ keys: ["headroom"] },
+		{ keys: ["pathVelocity", "velocity"], refs: [pathLine], places: 1 },
+		{ keys: ["accel"], places: 0 },
+		{ keys: ["accelError"], places: 0 },
 		{
+			keys: ["pathCurrent", "target", "q"],
+			refs: [pathLine, dashed],
+			places: 0,
+		},
+		{ keys: ["low", "high", "error"], refs: [bound, bound], places: 0 },
+		{ keys: ["headroom"], places: 0 },
+		{
+			divided: true,
 			// The estimate comes last to draw over its parts.
 			keys: PARTS.map(([key]) => key).reverse(),
 			refs: PARTS.slice(1)
 				.map(([, , stroke]) => ({ stroke, width: 1.3 }))
 				.reverse(),
 		},
+		{
+			keys: ["zero", "snr"],
+			refs: [bound],
+			fixed: [-10, 0, 10, 20, 30],
+			places: 1,
+		},
 	];
-	const parts = channels ? null : disturbancePanel(schedule);
-	const divided = (i) => !channels && i === traces.length - 1;
+	// Kept through resets, so runs opened one after another stay comparable.
+	const ranges = [];
+	let settled = false;
+	const parts = channels
+		? null
+		: disturbancePanel(schedule, () => {
+				delete ranges[traces.findIndex((t) => t.divided)];
+			});
 	// Two consecutive runs may meet in one pixel. Leave a visible break
 	// instead of drawing a vertical jump when the relative position resets.
 	function gaps(_, _series, _first, _last, ranges) {
@@ -210,7 +269,7 @@ export function motorChart(chart, floors, review, channels) {
 	}
 
 	function create(i, size, data) {
-		const { keys, refs = [] } = traces[i];
+		const { keys, refs = [], divided, fixed, local } = traces[i];
 		const floor = floors[keys.at(-1)];
 		const row = panels[i].parentElement;
 		const stroke = row.style.getPropertyValue("--line");
@@ -239,18 +298,16 @@ export function motorChart(chart, floors, review, channels) {
 					x: { time: false, range: () => [-seconds, 0] },
 					y: {
 						range: (_, low, high) => {
-							// Fit position to its local span so small moves remain visible.
-							if ((channels || i === 0) && low != null && high != null) {
-								const mid = (high + low) / 2;
-								const half = Math.max(floor, (high - low) * 0.56);
-								return [mid - half, mid + half];
-							}
-							const max = Math.max(
-								divided(i) ? parts.floor(floor) : floor,
-								Math.abs(low) * 1.1,
-								Math.abs(high) * 1.1,
+							const marks = divided ? parts.decades() : fixed;
+							if (marks) return [marks[0], marks.at(-1)];
+							ranges[i] = hold(
+								ranges[i],
+								low,
+								high,
+								divided ? parts.floor(floor) : floor,
+								{ local, settled },
 							);
-							return [-max, max];
+							return ranges[i];
 						},
 					},
 				},
@@ -271,18 +328,13 @@ export function motorChart(chart, floors, review, channels) {
 						...axis,
 						size: 59,
 						stroke,
-						splits: (_, __, lo, hi) => [lo, (lo + hi) / 2, hi],
+						splits: (_, __, lo, hi) =>
+							(divided ? parts.decades() : fixed) ?? [lo, (lo + hi) / 2, hi],
 						values: (_, ticks) =>
 							ticks.map((v) =>
-								Number(
-									v.toFixed(
-										divided(i)
-											? parts.digits()
-											: i >= 4 || Math.abs(v) >= 1000
-												? 0
-												: 2,
-									),
-								),
+								divided && parts.decades()
+									? power(v)
+									: Number(v.toPrecision(6)),
 							),
 					},
 				],
@@ -329,44 +381,47 @@ export function motorChart(chart, floors, review, channels) {
 			});
 		const sample = found ? displayed[index] : null;
 		review?.(sample);
-		function show(id, key, digits = 0) {
-			const value = found ? series[key].values[index] : null;
-			const sigma = found ? series[key].sigma?.[index] : null;
-			el(`plot-${id}`).textContent =
-				value == null ? "—" : Number(value.toFixed(digits)).toString();
-			if (averaged.has(key))
-				el(`sigma-${id}`).textContent =
-					sigma == null ? "" : ` ± ${Number(sigma.toFixed(1))}`;
-		}
-		if (channels) {
-			for (const { key, digits } of channels) show(key, key, digits);
-		} else {
+		// Hovering reads the line. Otherwise show the latest filtered value.
+		const averageMs = Number(average?.value ?? 0);
+		const read = (key) =>
+			cursor === null
+				? latest(displayed, key, key === "angle" ? 0 : averageMs)
+				: {
+						value: found ? series[key].values[index] : null,
+						sigma: found ? series[key].sigma?.[index] : null,
+					};
+		const write = (id, text) => {
+			el(id).textContent = text;
+		};
+		if (!channels) {
 			const request = sample?.formula_target;
 			el("formula-value").textContent =
 				request == null
-					? ""
+					? "—"
 					: sample.pathVelocity != null
-						? `Requested ${request / 1000} rpm · ${Number(sample.pathVelocity.toFixed(3))} °/s. `
+						? `Requested ${request / 1000} rpm · ${Number(sample.pathVelocity.toFixed(3))} °/s`
 						: sample.pathAngle != null
-							? `Requested ${request / 1000}°. `
-							: `Excitation ${request} mA. `;
-			show("position", "angle", 3);
-			show("speed", "velocity", 3);
-			show("accel", "accel", 1);
-			show("accel-error", "accelError", 1);
-			show("q", "q");
-			show("target", "target");
-			show("error", "error");
-			show("limit", "high");
-			if (series.headroom) {
-				show("headroom", "headroom");
-				parts.show(displayed, sample);
-				el("constraint-label").textContent =
-					sample?.q == null ? "" : constraints(sample.constraints);
-				el("model-note").textContent = sample
-					? `Excess I²t · ${(sample.exposure_permille / 10).toFixed(1)}%`
-					: "—";
+							? `Requested ${request / 1000}°`
+							: `Excitation ${request} mA`;
+			for (const key of ["accel", "accelError", "q", "target", "error"]) {
+				const { sigma } = series[key] ? read(key) : {};
+				write(`sigma-${key}`, sigma == null ? "" : ` ± ${sigma.toFixed(0)}`);
 			}
+			const target = series.target && read("target").value;
+			write("plot-target", target == null ? "—" : digits(target, 0));
+			write("plot-limit", sample?.high ?? "—");
+			const snr = found ? series.snr?.values[index] : null;
+			write("explained", snr == null ? "" : `${share(snr)} explained`);
+			write(
+				"constraint-label",
+				sample?.q == null ? "" : constraints(sample.constraints),
+			);
+			write(
+				"model-note",
+				sample
+					? `Excess I²t · ${(sample.exposure_permille / 10).toFixed(1)}%`
+					: "—",
+			);
 			const input = el("idle_current");
 			const idle =
 				input.validity.valid && input.value !== "" ? input.valueAsNumber : null;
@@ -377,6 +432,45 @@ export function motorChart(chart, floors, review, channels) {
 			el("supply-current").textContent = reading(power?.amps, "A");
 			el("supply-power").textContent = reading(power?.watts, "W");
 		}
+		traces.forEach((trace, i) => {
+			const plot = plots[i];
+			if (!plot) {
+				tags[i]([]);
+				return;
+			}
+			const key = trace.keys.at(-1);
+			let items;
+			if (trace.divided)
+				items = parts.show(displayed, (part) =>
+					cursor === null ? read(part).value : sample?.[part],
+				);
+			else {
+				const value = trace.fixed
+					? found
+						? series[key].values[index]
+						: null
+					: read(key).value;
+				const row = panels[i].parentElement;
+				items =
+					value == null
+						? []
+						: [
+								{
+									key,
+									stroke: row.style.getPropertyValue("--line"),
+									value,
+									text: digits(value, trace.places),
+								},
+							];
+			}
+			for (const item of items) {
+				const at = trace.divided ? parts.plotted(item.value) : item.value;
+				const y = plot.valToPos(at, "y");
+				const inside = Math.max(0, Math.min(plot.over.clientHeight, y));
+				item.y = plot.over.offsetTop + inside;
+			}
+			tags[i](items, panels[i].clientHeight);
+		});
 		const status = review
 			? "Saved run"
 			: fault
@@ -408,7 +502,7 @@ export function motorChart(chart, floors, review, channels) {
 		const time = [];
 		let prev;
 		for (const p of rows) {
-			if (end - p.time > seconds + averageMs / 1000) continue;
+			if (end - p.time > seconds + Math.max(averageMs, SNR_MS) / 1000) continue;
 			if (prev && (gap(p, prev) || prev.run !== p.run)) {
 				points.push(null);
 				time.push((prev.time + p.time) / 2 - end);
@@ -421,13 +515,25 @@ export function motorChart(chart, floors, review, channels) {
 		time.splice(0, start);
 		displayed = points.slice(start);
 		if (!channels) showFormulaKey(displayed);
+		const driven = displayed.filter(
+			(p) => p && (channels || p.state === "drive"),
+		);
+		settled =
+			driven.length > 1 && driven.at(-1).time - driven[0].time > SNR_MS / 1000;
 		series = {};
-		for (const { keys } of traces) {
-			for (const key of keys)
-				series[key] = plotSeries(points, key, averageMs, start);
-			if (divided(traces.findIndex((t) => t.keys === keys)))
+		for (const { keys, divided, fixed } of traces) {
+			if (divided) {
 				for (const key of keys)
 					series[key] = { values: parts.line(displayed, key) };
+				continue;
+			}
+			if (fixed) {
+				series.snr = { values: snrSeries(points, floors.torque).slice(start) };
+				series.zero = { values: displayed.map((p) => (p ? 0 : null)) };
+				continue;
+			}
+			for (const key of keys)
+				series[key] = plotSeries(points, key, averageMs, start);
 		}
 		traces.forEach((trace, i) => {
 			const { keys } = trace;
@@ -467,6 +573,11 @@ export function motorChart(chart, floors, review, channels) {
 		schedule();
 	}
 	freeze.onclick = () => pin(!frozen);
+	if (el("refit"))
+		el("refit").onclick = () => {
+			ranges.length = 0;
+			schedule();
+		};
 	function labelAverage() {
 		const mode = average.selectedOptions[0].text;
 		spread.disabled = !Number(average?.value ?? 0);
@@ -549,6 +660,7 @@ export function motorChart(chart, floors, review, channels) {
 			pin(false);
 			freeze.disabled = true;
 			for (const plot of plots.splice(0)) plot.destroy();
+			if (channels) ranges.length = 0;
 			inspect();
 		},
 	};

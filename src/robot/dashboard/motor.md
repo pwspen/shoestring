@@ -740,8 +740,18 @@ hide the shaded range around each solid averaged line. Iq shading follows
 measured current. Its dashed target has a separate numeric deviation.
 The spread describes variation in the window, including changes in the
 command. The dashed tolerance lines remain independent.
-Position, speed, tolerance lines, live numbers, power estimates and the
-final trip sample stay unaveraged. This affects display only.
+Position, speed, tolerance lines, power estimates and the final trip
+sample stay unaveraged. This affects display only.
+
+The tag right of each plot is the current reading of its line, at the
+line's height. It follows the selected average, except for position. While
+you hover, it reads the line at the cursor.
+
+Vertical scales step through 1, 2 and 5 times powers of ten. A scale grows
+as soon as the data needs it. It shrinks only when the data uses under a
+fifth of it and more than 2 s of drive motion is in view. Scales carry over
+between runs so that heights stay comparable. **Refit scales** fits them to
+the data in view.
 
 Output motion uses degrees. One output rpm is 6°/s. A estimates the
 change in velocity over successive 50 Hz reports using the controller

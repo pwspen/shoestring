@@ -260,6 +260,8 @@ class Page:
                     "/pendulum.js",
                     "/mechanism-view.js",
                     "/motor-disturbance.js",
+                    "/motor-scale.js",
+                    "/motor-ticker.js",
                     "/observer.js",
                     "/motor-learning.js",
                     "/motor-formula.js",

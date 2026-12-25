@@ -15,9 +15,28 @@ Recent runs draw that estimate with the parts the recorded
 | Unexplained | Estimate minus all of the above |
 
 Click a name to hide its line. RMS covers the time in view. In mA, each line
-is the motor current that would cancel it. **Model explains** is the share of
-the estimate's variation in view that the parts reproduce. A constant offset
-does not lower it, so check the Unexplained RMS too.
+is the motor current that would cancel it. The tags on the right are the
+current readings.
+
+**Log** draws the size of each line on a fixed scale, 10⁻² to 10² N·m or
+10¹ to 10⁵ mA. Anything smaller rests on the bottom line. The sign is lost
+in the plot, so read it from the tag.
+
+## Model SNR
+
+SNR is the power of the estimate over the power of Unexplained, in dB, over
+the last 2 s. The number in the header covers the time in view.
+
+| SNR | Explained |
+| --- | --- |
+| 20 dB | 99% |
+| 10 dB | 90% |
+| 3 dB | 50% |
+| 0 dB | None, as good as no model |
+| Below 0 dB | The model makes it worse |
+
+A constant offset counts as error. There is no value while the estimate is
+too small to judge.
 
 ## How the parts are computed
 

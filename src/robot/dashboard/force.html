@@ -77,9 +77,9 @@ header{flex-wrap:wrap;gap:7px}h1{font-size:21px}#connect{padding:0 9px}
 </div>
 <div id="chart" tabindex="0" role="group" aria-label="Position, servo torque and load cell history. Drag to inspect or step with arrow keys. Escape resumes.">
 <div class="group"><b>Servo &amp; load cell</b><small id="rate">Waiting for samples</small></div>
-<div class="trace" style="--line:#11776a"><div><b>Position</b><small>Degrees</small><strong id="plot-angle">—</strong></div><div class="plot"></div></div>
-<div class="trace" style="--line:#b6590f"><div><b>Torque</b><small>STS load (%)</small><strong id="plot-effort">—</strong></div><div class="plot"></div></div>
-<div class="trace axis" style="--line:#376ac6"><div><b id="quantity">Load cell</b><small id="units">Counts</small><strong id="plot-load">—</strong></div><div class="plot"></div></div>
+<div class="trace" style="--line:#11776a"><div><b>Position</b><small>Degrees</small></div><div class="plot"></div><div class="now"></div></div>
+<div class="trace" style="--line:#b6590f"><div><b>Torque</b><small>STS load (%)</small></div><div class="plot"></div><div class="now"></div></div>
+<div class="trace axis" style="--line:#376ac6"><div><b id="quantity">Load cell</b><small id="units">Counts</small></div><div class="plot"></div><div class="now"></div></div>
 </div>
 <div class="row" id="inspect"><small id="cursor-time">Hover or drag to inspect</small><button id="freeze" disabled aria-pressed="false">Freeze plot</button></div>
 <small id="chart-key">Torque is the servo’s signed load estimate as a percentage of maximum. Force comes from the load cell.</small>

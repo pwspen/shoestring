@@ -36,30 +36,37 @@ select{height:34px;font-size:13px}
 .plot-tools #average{background:#eef8f6;color:var(--green);border-color:#b9dcd6}
 #spread{height:34px;padding-inline:9px;font-size:13px}
 #spread[aria-pressed=true]:enabled{background:#e1f4f1;color:var(--green);border-color:#acd7d1}
-.sigma{display:inline-block;color:var(--muted);white-space:pre;font-size:12px}
-.sigma:empty{display:none}
-.avg-note{font-size:11px;color:var(--green);font-weight:600;white-space:nowrap}
-#chart{width:100%;touch-action:pan-y;cursor:crosshair;--row:88px;--key:126px}
+.sigma{display:inline-block;min-height:15px;color:var(--muted);white-space:pre;font-size:12px}
+.avg-note{font-size:11px;color:var(--green);font-weight:600;white-space:nowrap;flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:center}
+#formula-value{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#chart{width:100%;touch-action:pan-y;cursor:crosshair;--row:88px;--key:126px;--now:112px}
 #chart .uplot{pointer-events:none}
 #chart:focus-visible{outline:2px solid #62afa6}
 .group{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 14px;padding:7px 0;border-bottom:1px solid var(--edge)}
 .group b{font-size:14px;letter-spacing:-.015em}
 .group small{font-size:12px}
-.trace{display:grid;grid-template-columns:var(--key) minmax(0,1fr);align-items:center}
+.trace{display:grid;grid-template-columns:var(--key) minmax(0,1fr) var(--now);align-items:center}
 .trace+.trace{border-top:1px solid #edf2f6}
-.trace>div:first-child{color:var(--line);font-variant-numeric:tabular-nums;line-height:1.35}
+.trace>:is(div:first-child,.now){color:var(--line);font-variant-numeric:tabular-nums;line-height:1.35}
 .trace b{display:block;font-size:18px;letter-spacing:-.03em}
-.trace strong{font-size:15px}
+/* Changing numbers must never change a height. */
+.trace>div:first-child{height:var(--row);display:grid;align-content:center;overflow:hidden;white-space:nowrap}
+.now{position:relative;align-self:stretch}
+.tick{position:absolute;left:0;transform:translateY(-50%);display:flex;align-items:baseline;gap:5px;padding:2px 7px 2px 13px;background:var(--tick);color:#fff;border-radius:0 5px 5px 0;clip-path:polygon(9px 0,100% 0,100% 100%,9px 100%,0 50%);white-space:nowrap;line-height:1.15;pointer-events:none}
+.tick[hidden]{display:none}
+.tick b{font-size:22px;font-weight:650;letter-spacing:-.02em}
+.tick i{font:500 11px/1 system-ui;opacity:.9}.tick i:empty{display:none}
+.tick.named{width:100%;box-sizing:border-box;justify-content:space-between}.tick.named b{font-size:16px}
 .trace small{display:block;font-size:12px}
 .trace .plot{height:var(--row);overflow:hidden}
 .trace.axis .plot{height:calc(var(--row) + 22px)}
-.trace.axis>div:first-child{padding-bottom:22px}
+.trace.axis>div:first-child{margin-bottom:22px}
 .plot:empty{background:linear-gradient(var(--edge),var(--edge)) 50% 50% / 95% 1px no-repeat}
 .dash:before{content:"";display:inline-block;width:15px;margin-right:5px;vertical-align:middle;border-top:2px dashed currentColor}
 #chart-key{display:block;font-size:12px;margin-top:8px}
 #inspect{margin-top:6px;gap:6px;flex-wrap:wrap}
 #cursor-time{font-variant-numeric:tabular-nums;font-size:12px}
-#freeze{height:30px;font-size:12px;padding:0 10px}
+#freeze,#refit{height:30px;font-size:12px;padding:0 10px}
 #freeze[aria-pressed=true]{background:#e1f4f1;color:var(--green);border-color:#acd7d1}
 #power{margin:12px 0 0;border:0;border-radius:10px;background:#f3f7fa;padding:10px 12px}
 #power summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:13px}
@@ -112,12 +119,14 @@ select{height:34px;font-size:13px}
 #mechanism #pos{color:#096e63}#mechanism #link-angle{color:#ac4a11}
 #mechanism .row{gap:8px;min-height:30px;flex-wrap:wrap}
 @media(max-width:560px){#mechanism:not([hidden]){padding:8px;gap:8px}#mechanism dl{gap:5px 8px;grid-template-columns:repeat(2,minmax(0,1fr))}#mechanism dt,#mechanism small{font-size:11px}}
-#disturbance-row{--row:178px}
-#disturbance-row #parts{display:grid;align-content:center;gap:1px;padding-right:6px}
-#parts button{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:1fr auto;column-gap:6px;padding:2px 4px 2px 8px;border-left:3px solid var(--part);color:var(--part);border-radius:2px;line-height:1.2}
+#disturbance-row{--row:200px}
+#disturbance-row #parts{gap:2px;padding-right:6px}
+#parts button{all:unset;box-sizing:border-box;cursor:pointer;display:grid;padding:1px 4px 1px 8px;border-left:3px solid var(--part);color:var(--part);border-radius:2px;line-height:1.2}
 #parts button[hidden]{display:none}
 #parts button:hover{background:#f0f5f8}#parts button:focus-visible{outline:2px solid var(--part)}
 #parts button[aria-pressed=false]{opacity:.4;border-left-color:#c3d2dc}
-#parts b{font-size:12px;letter-spacing:0;grid-column:1/-1}#parts span{font-size:12px;font-weight:600}#parts small{font-size:11px;color:var(--muted)}
-#part-unit{height:28px;padding:2px 8px;font-size:12px;width:auto}
-@media(max-width:560px){#parts small{display:none}}
+#parts b{font-size:12px;letter-spacing:0}#parts small{font-size:11px;color:var(--muted)}
+#part-unit,#part-log{height:28px;padding:2px 10px;font-size:12px;width:auto}
+#part-log[aria-pressed=true]{background:#e1f4f1;color:var(--green);border-color:#acd7d1}
+#snr-row{--row:110px}#explained{min-height:15px}
+@media(max-width:560px){#chart{--now:64px}.tick{padding:2px 4px 2px 11px}.tick b{font-size:15px}.tick.named b{font-size:13px}.tick.named i{display:none}.tick.named{justify-content:flex-end}}

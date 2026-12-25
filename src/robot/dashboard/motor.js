@@ -292,11 +292,6 @@ function update() {
 				? `   ·   q headroom ${last.headroom_mv} mV   ·   ${constraints(last.constraints)}`
 				: "");
 	}
-	el("disturbance").hidden =
-		state !== "drive" || !profiles.spec.groups.includes("ladrc");
-	if (!el("disturbance").hidden)
-		el("disturbance").textContent =
-			`Estimated disturbance · ${(last.disturbance_mrad_s2 / 1000).toFixed(3)} rad/s² at output`;
 	el("axis-report").hidden = !physical;
 	if (!el("axis-report").hidden) {
 		el("axis-report").textContent =

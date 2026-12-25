@@ -3,6 +3,7 @@ import test from "node:test";
 import {
 	constraints,
 	historyPoint,
+	latest,
 	plotSeries,
 } from "../../src/robot/dashboard/motor-chart.js";
 
@@ -202,4 +203,23 @@ test("formula overlays keep raw output units and the separate q demand", () => {
 		assert.equal(point(mode).target, 70);
 	}
 	assert.equal(point(2).pathCurrent, undefined);
+});
+
+test("the large readout averages the newest reports of this run and state", () => {
+	const rows = [
+		{ ...sample(0, 0), q: 900, run: 6 },
+		null,
+		...Array.from({ length: 60 }, (_, i) => ({
+			...sample(i + 1, 0),
+			q: i % 2 ? 50 : 150,
+		})),
+	];
+	assert.deepEqual(latest(rows, "q", 1000), { value: 100, sigma: 50 });
+	assert.deepEqual(latest(rows, "q", 0), { value: 50, sigma: null });
+	assert.equal(latest(rows, "q", 5000).value, 100);
+	assert.equal(
+		latest([...rows, { ...rows.at(-1), q: null }], "q", 0).value,
+		null,
+	);
+	assert.equal(latest([], "q", 0).value, null);
 });

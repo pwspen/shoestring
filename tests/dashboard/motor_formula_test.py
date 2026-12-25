@@ -1,10 +1,12 @@
 """Formula samples, disconnected preview and supervised gate-off upload."""
 
+import queue
+import threading
 import time
 import unittest
 import zlib
 from dataclasses import replace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import numpy as np
 
@@ -12,6 +14,43 @@ from robot.dashboard import motor, motor_schema
 from robot.dashboard import motor_formula as formula
 from robot.rust_report import Sample
 from tests.dashboard.rust_motor_test import DRIVE, IDLE, RUN
+
+
+class SlowBoard:
+    """An idle board that drains USB as slowly as the XDrive was measured to,
+    behind the 16 writes Linux queues for it."""
+
+    BYTE_S = 9e-6
+
+    def __init__(self):
+        self.data = 0
+        self.start = time.monotonic()
+        self.inbox, self.outbox = queue.Queue(16), queue.Queue()
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self):
+        while (line := self.inbox.get()) is not None:
+            time.sleep(len(line) * self.BYTE_S)
+            if line.startswith(b"DATA"):
+                self.data += len(line)
+            if line == b"READ\n":
+                fields = IDLE.split()
+                ticks = int((time.monotonic() - self.start) * 20_000)
+                fields[1] = str(1 + ticks).encode()
+                self.outbox.put(b" ".join(fields) + b"\n")
+
+    def write(self, line):
+        self.inbox.put(line, timeout=1)
+        return len(line)
+
+    def read_until(self, size=0):
+        try:
+            return self.outbox.get(timeout=0.08)
+        except queue.Empty:
+            return b""
+
+    def close(self):
+        self.inbox.put(None)
 
 
 class FormulaTest(unittest.TestCase):
@@ -155,7 +194,10 @@ class FormulaTest(unittest.TestCase):
             send("upload", formula=data)
         m.port.write.assert_not_called()
         m.samples.append(idle)
+        # No reader runs here, so every wait gets its report at once.
+        m.lock.wait_for = lambda *_, **__: setattr(m, "received", time.monotonic())
         self.assertEqual(send("upload", formula=data)["loaded"], identity)
+        del m.lock.wait_for
         m.port.write.assert_called_with(b"DATA 0 64009cff0000\n")
         with self.assertRaisesRegex(ValueError, "playground"):
             m._command(
@@ -180,6 +222,35 @@ class FormulaTest(unittest.TestCase):
         )
         send("stop")
         m.port.write.assert_called_with(b"STOP\n")
+
+    def test_upload_keeps_telemetry_fresh_over_slow_usb(self):
+        port = SlowBoard()
+        self.addCleanup(port.close)
+        m = motor.Motor()
+        self.addCleanup(m.close)
+        m._configure()
+        with patch.object(motor, "connect", return_value=(port, None, {})):
+            revision = m.schema["revision"]
+            token = m.request({"action": "connect", "revision": revision})["token"]
+        with m.lock:
+            self.assertTrue(m.lock.wait_for(lambda: m.samples, timeout=1))
+        data = self.data | {
+            "expression": "0.1",
+            "settings": self.settings | {"duration": 4000},
+        }
+        identity = formula.compile_profile(m.schema, data)[0].identity
+        for seq in (1, 2, 3):
+            result = m.request(
+                {
+                    "action": "upload",
+                    "token": token,
+                    "seq": seq,
+                    "formula": data,
+                    "identity": identity,
+                }
+            )
+            self.assertEqual(result, {"loaded": identity})
+        self.assertGreater(port.data, 3 * 16_000)
 
     def test_learning_keeps_rehearsal_and_feedback(self):
         m = motor.Motor()

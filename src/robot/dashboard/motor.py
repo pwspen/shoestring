@@ -545,6 +545,15 @@ class Motor:
                 "Wait for fresh idle telemetry with gates off.",
             )
 
+        def breathe():
+            """Release the lock until the reader stores the next report. Chunks
+            fill the USB queue, so a report can take tens of milliseconds."""
+            last = self.received
+            self.lock.wait_for(
+                lambda: self.received != last or self.port is None,
+                timeout=self.supervision["silence_ms"] / 1000,
+            )
+
         ready()
         self.profile = self.profile_check = None
         profile, _, _ = motor_formula.compile_profile(self.schema, data.get("formula"))
@@ -555,10 +564,12 @@ class Motor:
         try:
             # The server streams an impedance formula. Nothing goes to the board.
             for i, chunk in enumerate(() if profile.streamed else profile.chunks()):
-                if i and i % 8 == 0:
-                    self.lock.wait(timeout=0.001)
+                if i % 8 == 0:
+                    breathe()
                 ready()
                 self._write(chunk)
+            breathe()
+            ready()
         except OSError as exc:
             self._close(str(exc))
             raise

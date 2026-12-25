@@ -154,10 +154,7 @@ def compile_profile(schema, data):
         "Set a positive drive time within the profile memory.",
     )
     looped = data.get("loop", False)
-    require(
-        type(looped) is bool and not (looped and name == "learn"),
-        "This formula cannot loop.",
-    )
+    require(type(looped) is bool, "Check the formula's Loop setting.")
     limit = values[limit_key]
     if name == "velocity":
         limit = min(limit, schema["firmware"]["motion"]["speed_trip_mrpm"])

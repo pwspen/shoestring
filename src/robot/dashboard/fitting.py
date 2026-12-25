@@ -26,7 +26,7 @@ TORQUE = 0.1  # unit: disagreement with back EMF worth a warning
 POINTS = 2500  # unit: plotted samples
 ZERO = "down_deg"
 # Terms the hardware can store, among its values or beside them. Link terms
-# stay with the dimensions the pendulum firmware is built from.
+# stay with the dimensions.
 VALUES = ("drag_nm", "transition_rad_s", "nm_a")
 FITTED = tuple(key for fields in motor_fields.FITTED.values() for key in fields)
 
@@ -46,13 +46,13 @@ def options(schema, run=None):
     current = schema["hardware"]
     setup = hardware.snapshot(current)
     if run:
-        setup = fit_data.basis(fit_data.setup(run, schema), current)
+        setup = fit_data.basis(run["hardware"], current)
     return {
         "models": fit_models.available(setup["kind"]),
         "parameters": fit_models.parameters(setup),
         "links": fit_models.LINKS,
         "fitted": FITTED,
-        "modes": fit_data.MODES,
+        "modes": {mode.wire: mode.label for mode in motor_fields.MODES.values()},
         "dimensions": list(hardware.dimensions(setup)),
         "max_cases": MAX_CASES,
         "maximum": schema["history"]["max_runs"],
@@ -338,15 +338,8 @@ def review(model, motions, fit, free, policy, checks):
     )
     span = 360 - float(np.max(np.diff(angles, append=angles[0] + 360)))
     speed = np.concatenate([m.v[m.use] for m in motions])
-    linear = model == "linear"
     if model != "rigid" and p["inertia"] * p["upper_inertia"] <= p["coupling"] ** 2:
         notes.append("Inertia matrix is not positive definite.")
-    if linear and ZERO in free and "bias_nm" in free:
-        notes.append(
-            "Linear gravity cannot distinguish down from constant bias. Fix one."
-        )
-    if linear and np.any(np.minimum(angles, 360 - angles) > math.degrees(0.35)):
-        notes.append("Outside the small-angle approximation. Try nonlinear links.")
     if ZERO in free:
         if span < 90:
             notes.append(

@@ -8,7 +8,7 @@ import numpy as np
 from scipy.integrate import solve_ivp
 
 from robot.dashboard import disturbance, fit_models, hardware, motor_schema
-from robot.dashboard.mechanism import Mechanism, replay
+from robot.dashboard.mechanism import Mechanism
 from robot.rust_report import Sample
 from tests.dashboard.mechanism_test import COUNTS
 from tests.dashboard.rust_motor_test import DRIVE
@@ -131,18 +131,5 @@ class DisturbanceTest(unittest.TestCase):
         setup = hardware.snapshot(bare()["hardware"])
         config = {"mode": 1, "b0": 100, "observer": 10}
         self.assertIsNotNone(disturbance.split(setup, config))
-        for change in ({"mode": 0}, {"mode": 3}, {"mode": 8}, {"experiment": 1}):
+        for change in ({"mode": 0}, {"mode": 3}, {"mode": 7}, {"b0": 0}):
             self.assertIsNone(disturbance.split(setup, config | change))
-        self.assertIsNone(disturbance.split(None, config))
-
-    def test_recorded_runs_are_split_on_opening(self):
-        setup = hardware.snapshot(bare()["hardware"])
-        rows = [
-            vars(replace(DRIVE, tick=400 * i, rotor=0, speed=0)).copy()
-            for i in range(3)
-        ]
-        for row in rows:
-            del row["parts"]
-        settings = {"mode": 1, "b0": 100, "observer": 10}
-        replay({"hardware": setup, "settings": settings, "samples": rows})
-        self.assertEqual(set(rows[-1]["parts"]), {"friction", "motor"})

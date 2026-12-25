@@ -39,9 +39,9 @@ def validate(source):
     for path, keys in (
         (
             "",
-            "default_mode defaults formulas probe telemetry history supervision display identification observers observer_search learning playground",
+            "default_mode defaults formulas telemetry history supervision display identification",
         ),
-        ("identification", "electrical mechanical fit rod shadow"),
+        ("identification", "mechanical fit rod shadow"),
     ):
         table = source[path] if path else source
         require(
@@ -60,7 +60,7 @@ def validate_telemetry(source):
         "poll_hz buffer_ms serial_read_ms serial_write_ms first_report_ms",
         "gap_periods",
     )
-    h = section(source, "history", "max_runs max_samples max_fit_runs")
+    section(source, "history", "max_runs max_samples")
     s = section(
         source,
         "supervision",
@@ -92,7 +92,6 @@ def validate_telemetry(source):
     t["gap_ticks"] = round(t["gap_periods"] * TICKS_S / t["poll_hz"])
     t["buffer_samples"] = math.ceil(t["buffer_ms"] / period)
     t["ticks_ms"] = TICKS_MS
-    h["max_fit_runs"] = min(h["max_fit_runs"], h["max_runs"])
 
 
 def validate_display(source):
@@ -124,25 +123,6 @@ def validate_display(source):
 
 
 def validate_identification(source):
-    e = section(
-        source,
-        "identification.electrical",
-        "discard_periods plateau_samples step_samples trial_hz",
-        "min_harmonic_fraction min_low_frequency_gain trial_max_overshoot trial_max_flux_error",
-    )
-    probe = firmware_limits.load()["probe"]
-    level = probe["level_samples"]
-    periods = firmware_limits.load()["trace"]["samples"] // (
-        level * len(probe["levels_ma"])
-    )
-    require(
-        e["discard_periods"] < periods
-        and e["plateau_samples"] <= level
-        and 3 <= e["step_samples"] <= level  # fixed: three points for the step fit
-        and e["min_harmonic_fraction"] < 1
-        and e["trial_hz"] < TICKS_S / 2,
-        "Invalid current probe analysis settings",
-    )
     m = section(
         source,
         "identification.mechanical",

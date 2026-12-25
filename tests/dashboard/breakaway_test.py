@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 import numpy as np
 
-from robot.dashboard import breakaway, motor_schema, observer
+from robot.dashboard import breakaway, motor_schema
 from robot.dashboard.motor_policy import TICKS_MS
 
 TERMS = {"gravity_nm": 0.5, "bias_nm": 0.02, "nm_a": 1.0, "down_deg": 10.0}
@@ -16,14 +16,14 @@ def capture(key, direction, ma):
     """400 ms at rest under current, then steady motion."""
     counts = np.r_[np.zeros(400), np.ones(1100)].astype(int) * direction
     amps = np.where(np.arange(1500) < 410, ma, 80 * direction)
-    words = ((amps * observer.WINDOW) << 9 | (counts & 511)) & 0xFFFFFFFF
+    words = ((amps * TICKS_MS) << 9 | (counts & 511)) & 0xFFFFFFFF
     row = {"state": "drive", "constraints": 0, "headroom_mv": 500}
     run = {
         "id": key,
         "gap_ticks": 30 * TICKS_MS,
         "samples": [row | {"tick": t * TICKS_MS} for t in range(0, 1500, 20)],
     }
-    return run, {"id": key, "words": words.tolist(), "gain": 1}
+    return run, words.tolist()
 
 
 class BreakawayTest(unittest.TestCase):
@@ -36,7 +36,7 @@ class BreakawayTest(unittest.TestCase):
             capture(f"{d}{i}", d, 270 + d * 150) for d in (1, -1) for i in range(3)
         ]
         log = Mock()
-        log.motion_traces.return_value = [item for _, item in pairs]
+        log.traces.return_value = {run["id"]: words for run, words in pairs}
         runs = [run for run, _ in pairs]
         found = breakaway.starts(log, runs, self.limits)
         self.assertEqual(len(found), 6)
@@ -53,13 +53,13 @@ class BreakawayTest(unittest.TestCase):
 
     def test_limiting_and_gaps_hide_a_start(self):
         for change in ({"constraints": 1}, {"headroom_mv": 0}, None):
-            run, item = capture("a", 1, 150)
+            run, words = capture("a", 1, 150)
             if change:
                 run["samples"][20] |= change
             else:
                 del run["samples"][19:21]
             log = Mock()
-            log.motion_traces.return_value = [item]
+            log.traces.return_value = {"a": words}
             self.assertEqual(breakaway.starts(log, [run], self.limits), {})
 
     def test_onset_ignores_dither_and_brief_release(self):

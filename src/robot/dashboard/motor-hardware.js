@@ -200,8 +200,8 @@ export function hardwarePanel(schema, changed) {
 		get dirty() {
 			return dirty || saving;
 		},
-		lock(connected, busy) {
-			const blocked = connected || busy || saving;
+		lock(connected) {
+			const blocked = connected || saving;
 			select.disabled = blocked || dirty;
 			inputs.disabled = name.disabled = kind.disabled = blocked;
 			el("save-hardware").disabled = blocked || !dirty;

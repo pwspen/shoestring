@@ -8,6 +8,7 @@ import numpy as np
 
 from robot.dashboard import motor_shadow
 from robot.dashboard.motor_ekf import GainFilter
+from robot.dashboard.motor_fields import MODES
 from robot.dashboard.motor_policy import TICKS_MS, TICKS_S
 from robot.xdrive import require
 
@@ -134,7 +135,7 @@ class RodModel:
         self.result = None
         self.ekf = (
             GainFilter(settings, self.policy["refresh_ms"])
-            if settings and settings.get("mode") in (2, 6)
+            if settings and settings["mode"] == MODES["position"].wire
             else None
         )
         self.slow = deque(maxlen=self.window.maxlen)
@@ -214,13 +215,8 @@ class RodModel:
 
 def replay(run, schema):
     """Recompute a saved run using its own polling rate and current fit settings."""
-    setup = run.get("hardware")
-    if (
-        not setup
-        or setup["kind"] == "pendulum"
-        or run["settings"]["mode"] in (4, 7, 8)
-        or run["outcome"] != "Idle"
-    ):
+    setup = run["hardware"]
+    if setup["kind"] == "pendulum" or run["outcome"] != "Idle":
         return None
     model = RodModel(
         schema, run["poll_hz"], run["gap_ticks"], run["run"], run["settings"]

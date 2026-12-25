@@ -30,11 +30,9 @@ differed from the expected levels before shutdown. PB12 is the gate,
 PA8–10 are high sides and PB13–15 are low sides. The phase and TIM1
 count and direction describe the failing interrupt. The CSV includes
 all seven readings and expected levels. The [firmware diagnostic](../../../firmware/rust/rehearsal.md#aperture-diagnostics)
-requires a new build even if the pendulum design ID is unchanged.
-Older reports lack these readings.
+needs a build that has it. Older reports lack these readings.
 
-**Gate-off PWM restart** appears below the live status after Check or
-Rehearse on updated firmware. Inspect the final test, disabled pause and
+**Gate-off PWM restart** appears below the live status after Check. Inspect the final test, disabled pause and
 first neutral sample. The phase pins should all read low during the pause.
 PB12 must stay low throughout. On a restart fault, read the pin mismatch
 alongside the timer preload values. Leave the board stopped for inspection.
@@ -44,102 +42,13 @@ adds about 122 ms. A successful test cannot qualify powered switching.
 The dashboard saves the diagnostic separately in the local history database
 (`restarts`, bounded by the run history limit) even without a powered run.
 The next drive's final report also carries the preceding check's evidence.
-Older boards omit this detail.
 
 ## Fit workspace
 
 All mechanical parameters come from one joint fit of saved runs, see
 [fitting.md](fitting.md).
 
-## Double pendulum
-
-**Use Rehearse only until the mechanical setup and controller are
-commissioned.** The [printed fit kit](../../../hardware/pendulum.md) has no
-dynamic rating. Neither firmware timing nor balance has been checked on the
-assembled rig. The upper angle is inferred from motor feedback and can miss
-a fall. A fault or release leaves both links free to fall.
-
-Enter the pivot distances, hinge mass, tip load and both tubes in its
-[hardware configuration](hardware.md). Saving links the board has not been
-built for computes coefficients, simulates the assembly and builds a private
-image under **Pendulum firmware**. It never opens USB. **Prepare** repeats
-this, including after a server restart. The image stays in memory until
-replacement, deployment or restart.
-
-Review all four cases. The matched simulation uses the installed model.
-The drag, noise and stress cases show sensitivity.
-Even the reference rig loses every combined stress trial. These tests
-cannot establish safe balance. Nonzero bias and hinge damping are for
-offline replay only. Preparation rejects them and unsupported gearing
-or encoder resolution. Preserve real measurements if a check fails.
-
-**Deploy to board** is only for the [paired, unloaded bench](../xdrive.md#software-dfu-on-the-paired-unloaded-bench).
-Remove the links, secure the bare motor, verify the supply, keep the cutoff
-in reach and leave USB attached. Confirm only while present and clear.
-Anyone with site access can request an update. Keep the site restricted.
-The installer checks stationary idle, writes and reads back the prepared
-image and checks the design ID after reboot. An interrupted or failed installation keeps powered pendulum modes blocked
-until a verified deployment. There is no automatic retry.
-Recommission before using the assembly. **Identify links** and **Balance** both require matching firmware and their own gate-off rehearsal.
-The board reports its lengths on connection. Older versions may need a
-rehearsal to identify a known design. Existing recordings stay unchanged.
-
-1. Keep power disconnected. Weigh the completed hinge, measure the two
-   lever distances and verify clearance, bearing friction and slip marks.
-   Check [the assembly model and stress results](../control/pendulum.md#assembled-arm)
-   before relying on the assumed geometry. Verify dynamic capacity of the
-   stand, mount and clamps, independent catches for both links, a clear
-   sweep, a hands-free release fixture and an independent power cutoff.
-2. Follow the [unloaded installation](../xdrive.md) and commissioning
-   procedure separately. On the isolated bench select **Balance**
-   and **Rehearse**. The board runs a synthetic swing and catch with EN_GATE low.
-   Wait for checked idle. A mismatched design or ordinary Check cannot arm
-   balance. Rehearsal tests computation and timing only.
-3. For a commissioned rig only, let both links hang still with gates off.
-   Use **Mark hanging** after rehearsal. Only the lower angle is measured.
-   Moving it more than 36 counts (about 0.1°) from zero or exceeding the
-   12°/s settling speed prevents starting.
-4. **Hold to balance** starts offset calibration and rechecks the zero.
-   Expect a backswing followed by a full upward sweep. Keep the entire
-   swept volume clear. Never restrain or catch the links by hand.
-   Release or Stop ends the run. Confirm gate-off and recheck before
-   another attempt. A missed catch ends the run without retrying.
-
-The [swing-up planner](/motor/swing) replays the plan for the installed
-assembly. **Optimize swing** compares four catch times up to five seconds
-against the previous best. The first search after upgrading to the adaptive
-observer also replays earlier saved winners. Until that search, Prepare
-keeps the last saved sequence and builds it with the adaptive observer.
-Older firmware requires a verified update before Balance. Each candidate gets two seconds to balance after the catch.
-Each candidate sees the same 2,048 randomized rigs. Torque, current
-lag, friction, geometry, inertia and starting angles vary together. The planner favors more settled trials, then more
-trials within limits and then shorter swing time. Repeat to try another batch. The winner and its
-timing are saved locally. Balance shows the last verified installation separately from a
-better saved swing. **Prepare** uses the best swing for the current model.
-Searching cannot alter the board or start a run. See the [planning and validation method](../control/pendulum.md#swing-up).
-The saved winner gets a separate check on 8,192 fresh trials after
-selection. The animation shows a single nominal replay. Use **Compare
-candidates by parameter** to explore groups within the shared search
-sample. Groups overlap, so their counts cannot be added together. **Within limits**
-counts trials that made the catch and stayed inside the simulated limits.
-**Settled** counts trials that also kept both links within 2° of upright
-and 12°/s throughout the final 500 ms. Both use all trials as the denominator.
-Warnings are advisory, including zero settled trials. The score does not
-control preparation, rehearsal or drive. Older boards need a firmware
-update because they can silently ignore rehearsal on a low score.
-
-The mode's drive settings come from `pendulum.toml` `[assembly]` and
-`[simulation]`: currently 1 A peak, 500 mA sustained, 3 V per axis, 30°
-tracking error and 60 rpm in the reference configuration. Run and
-rehearsal duration follow the installed plan. The firmware only caps them at the
-hardware limits in [limits.toml](../../../firmware/rust/limits.toml).
-It shares current PI settings and warnings. On the position chart the solid line
-is the measured lower angle and the dashed line is the estimated upper
-angle. Both are absolute from hanging down for swing-up runs. Recent runs and CSV retain these
-angles, Iq, request, settings and stop outcome at dashboard sample rate.
-The upper estimate freezes when feedback stops. No single-rod fit applies.
-
-### State view
+## State view
 
 The [installed hardware](hardware.md) is always drawn above the charts and
 keeps moving while the gates are off. Angles are from hanging down, positive
@@ -149,166 +58,14 @@ The shaft angle is measured. The upper link has no sensor, so the server
 estimates it from the measured shaft motion and the recorded links, at the
 50 Hz telemetry rate, and draws it dashed. The estimate starts from the marked
 pose and cannot see a push, an obstacle or a link of a different weight.
-During Balance and Identify links it shows the firmware's own estimate.
 
 The board does not know its angle after power-up, so each USB session assumes
 the hardware hung still when it connected. With everything hanging still and
-gates off, **Mark hanging** makes that exact. In Balance and Identify links this also teaches the controller its zero. Marks last until
-USB closes and write nothing to the board.
+gates off, **Mark hanging** makes that exact. Marks last until USB closes
+and write nothing to the board.
 
 The diagram stays live when the chart is frozen. To inspect a past pose, open
 **Recent runs** and move the chart cursor or time slider.
-
-### Identify links
-
-This identification stage assumes both links hang
-freely **downward**. The mechanical checks and isolated commissioning
-above still apply. Verify room below the motor for the entire assembly.
-Do not use this mode on a fixture that prevents free hanging or allows
-the tip to hit the bench. Confirm the starting pose independently.
-
-Under **Torque**, choose **Examples → Identify links**. Valid sweep, limit and fit edits save automatically
-to the local `motor-control/learning.toml` without USB. The first edit
-creates the file. Wait for the save confirmation. Conflicting edits from
-another page require a reload. Rehearse and set zero again after edits.
-The XDrive needs firmware supporting `LEARN2` once for runtime settings.
-
-The default is 4 s at 1000 Hz, with 250 ms fades. For 30 s choose 100 Hz
-(3000 samples). Duration ranges from 2 to 40 s in 100 ms steps. Choose
-100, 200, 250, 500 or 1000 Hz to stay within 4096 samples. Each sample
-stores total encoder movement and mean Iq. Control stays at 1 kHz.
-The fit uses the saved minimum peak-to-peak excursion and reserves the
-final validation interval, leaving at least 1.5 s for fitting.
-
-Choose **Rehearse**. After commissioning, with both
-links settled and gates off, choose **Mark hanging**. Clear both arcs.
-**Hold to learn** starts calibration and a single linear current sweep
-(default 0.45 to 2.8 Hz, 160 mA) with centering and damping. Release
-stops the drive. Peak, sustained, voltage, speed trip, travel trip and
-the upper link stop are all editor settings. The firmware only caps
-current and voltage at the hardware limits in
-[limits.toml](../../../firmware/rust/limits.toml). The upper estimate
-stop (default 30°) can miss a fall. The two pendulum
-modes require separate checks and zeros. Neither starts the other.
-
-**Warn below peak-to-peak motion** flags a small shaft excursion. Motion
-must also cross zero to avoid a warning. **Final test interval** reserves
-the tail for checking predicted current. With the defaults the plot splits
-at 3 s and reserves the final second. Neither setting changes the drive.
-
-Calibration updates when the trace is saved. **Recent runs** also lets
-you inspect each recording at its original settings. The fit needs a complete
-trace with some motion. It reports held-out R², motion span and any voltage
-or thermal limiting instead of refusing weak sweeps. It fits effective lower inertia,
-motor drag, viscous hinge damping and a constant bias under the configured
-geometry and torque constant. An inferred passive trajectory comes from
-the measured lower motion at each trial damping. No upper measurements
-enter the fit. See [hanging dynamics](../control/pendulum.md#hanging-dynamics).
-
-The displayed ± is sensitivity to leaving out each 250 ms block in the
-linearized fit. Unresolved values may be at a bound or sensitive to the
-part of the sweep used. The Iq error compares the configured model with
-the fit on the reserved end of the sweep. Better agreement on one sweep
-does not validate upright control. The fit never writes tuning or gains.
-
-### Refining estimates
-
-The dashboard recomputes separate medians for inertia, drag, viscous
-hinge damping and bias using up to `history.max_fit_runs` recent matching
-time-limit sweeps. New records carry all physical values and their sources.
-Matching compares physical values, allowing different sweep settings and
-measurement labels. Legacy recordings need the same design checksum.
-History retention bounds the evidence. An estimate can change when an
-old recording expires.
-
-Incomplete traces, gaps in telemetry, limiting, small or one-sided motion,
-failed convergence, nonpositive held-out R² and lack of held-out improvement
-exclude a sweep. Unresolved terms never contribute. Each term has its own
-count and source runs. An asterisk marks non-overlapping sensitivity ranges.
-The independent check predicts current over the latest usable recording
-from measured motion using only earlier medians, falling back to configured
-values for missing terms. It compares this with the configured model.
-Different releases give a stronger repeatability check than repeating an
-identical test. Upper motion and breakaway friction still need independent
-measurement.
-
-**Compare & replay** reanalyzes one recording with the installed links and
-current fit settings. This comparison stays separate from the aggregate.
-The read-only `/motor/evidence` response carries numeric SI model terms,
-per-sweep results, contributing run IDs, and hardware and learning revisions.
-It has no connection to command generation or live ADRC updates.
-
-## Observer Lab
-
-Open **Observer Lab** at `/motor/observer` for a read-only comparison.
-The default simulation uses independent seeds 41 and 73, an 8:1 ratio,
-a provisional 195.3125 rad/s²/A gain, friction and a sinusoidal load.
-It adds 0.55 count Gaussian encoder noise before rounding and 2 mA
-current noise. It models neither backlash nor the active controller.
-
-For recorded comparisons choose two different runs of at least one second
-on the same load and enter a common output acceleration per amp. The
-training run supplies the initial gain field when configured. The Lab
-fits encoder variance from quiet training data (five counts or less over
-600 ms, last 400 ms used, variance floor 1/12 count²). Without a quiet
-window it uses the configured encoder σ for training or omits the evaluation noise score.
-The adaptive filter scales disturbance process variance between 0.1 and
-100 times its tuned value using clipped normalized innovations. It cannot
-separate all sources of error. Coverage compares forecasts with measured
-angles conditional on measured current. The paired 50 mA subtraction is
-an offline sensitivity test, never a motor command.
-
-Ordinary drives share the probe buffer, retaining the first 4096 complete
-1 ms windows. Each word packs a signed 9-bit rotor delta below the signed
-sum of twenty rounded mA samples. After idle and confirmed gate-off the
-server requests `TRACE run.block` with the run tick and zero-based block
-number. Each reply has up to 32 decimal words. Keep the session connected
-through download. Faults, the planned gravity handoff and older firmware
-do not supply a motion trace. Numeric-only TRACE still reads a complete
-20 kHz probe. Verify interrupt timing on the board after a firmware update.
-
-## Physical playground
-
-This mode moves the real motor. Use matching, separately commissioned
-[firmware](../../../firmware/rust/rehearsal.md#physical-observer-comparison)
-on the secured unloaded fixture. Check the cutoff, current tracking and
-timing first. Keep clear. The playground starts off on page load.
-Select **Velocity** or **Position**, then choose the active observer under
-**Physical playground**. Verify the gain for the installed inertia. The
-target becomes zero speed or the starting position. Review the effective
-limits shown below the selection. They take precedence over larger form
-entries. Velocity also gets a travel guard. Both modes trip on filtered
-overspeed. The normal gate-off check and continuous hold still apply.
-
-Hold Run or Space. While driving, tap either sign, hold and drag across
-the pad, or start a finite sweep, seeded random input or ± pulse pair.
-Use a second finger with a touch hold. **Clear** ends the stimulus only.
-Release Run to stop driving. Repeat the same profile with a new hold and
-a different selection for physical comparisons. Never switch during a run.
-
-All five observers receive identical masked input at 1 kHz. The selected
-one feeds the existing LADRC feedback law. The black disturbance trace is
-the limited current increment, an estimate of the applied disturbance.
-Actual shaft torque and gearbox effects remain unknown. PI control and
-protection see total current. The live graph and Recent runs use device
-snapshots at the configured polling rate. Short transients can be missed.
-Peak displacement or speed and recovery are computed on the board. Recovery
-starts after the input and mask return to zero and requires the configured
-dwell inside the speed tolerance, plus angle tolerance in position mode.
-The CSV includes trial settings, events, estimates in µA and speeds in
-milli-rpm. Offline Observer Lab replays the unmasked measured current.
-
-In [motor.toml](../../../motor-control/motor.toml), the two tuning knobs
-under `[observers]` are `alternate_hz` and `walk_ma`. A larger walk lets
-the Kalman filters follow faster disturbance changes. The three share
-one sensor calibration and one nominal walk. The evolving pair share
-initial uncertainty. Only the adaptive variant uses the innovation cap,
-rate and scale bounds. Use measured quiet encoder σ for the physical
-run. The lab never applies offline fits automatically. Response time
-and gain stay in the ordinary LADRC fields. The 10 Hz production reference
-and firmware protection ceilings are fixed. `[observer_search]` defines
-the offline sweep, scoring and input error. `[playground]` defines
-additional physical limits, patterns and settling criteria.
 
 ## Formula targets
 
@@ -326,15 +83,9 @@ conversion when used.
 | Velocity | Output rpm, before the velocity ramp | `8*sin(2*pi*0.5*t)` |
 | Position | Degrees relative to the starting shaft angle | `5*sin(2*pi*t/T)` |
 | Impedance | Rest angle in degrees, or a bias in A or N·m on the spring | `5*sin(2*pi*t/T)` |
-| Identify links | Excitation in A or N·m before feedback | `where(t<T/2,0.01,-0.01)` |
 
 N·m uses the installed hardware's torque per amp. The drive measures current
 and rotor motion. Friction, load and gearbox losses affect shaft torque.
-**Identify links** is a torque example with its own drive time, trace rate,
-centering, damping and stops. Set centering and damping to zero for
-excitation alone. **Saved sweep** copies its saved sweep into a formula.
-Formulas include only the fades you write into the expression.
-
 For a position move between two places, press **Mark A** and **Mark B**
 with the shaft held there, gates off after a Check. **Move between** writes a
 round trip that starts at the nearer mark. Later edits are ordinary
@@ -353,10 +104,9 @@ or the velocity ramp from rest, without feedback, saturation or thermal
 derating. Position sets a new destination each millisecond. Available speed
 and torque determine tracking. The preview cannot predict measured response.
 
-**Check** or **Rehearse** loads the profile with gates off. The buffer
-allows up to 40 s. The ordinary check retains its fixed synthetic inputs.
-Identify links exercises the beginning of the excitation with simulated
-feedback. Playback starts on the first mechanical update after calibration.
+**Check** loads the profile with gates off. The buffer
+allows up to 40 s. The check itself uses fixed synthetic inputs.
+Playback starts on the first mechanical update after calibration.
 Check again after edits and before another formula run.
 
 **Loop** starts the formula over at T, with `t` back at 0, until you stop
@@ -444,7 +194,7 @@ investigate disagreement. Both use the same sensors. Replay uses the saved
 samples, so missing or truncated history can change the result. LADRC keeps
 the original gain throughout.
 
-## Impedance and driver-only identification
+## Impedance and host estimates
 
 Do the [fixture checks](#running-the-unloaded-fixture) first. Use the same
 installation throughout a fit. Saved settings cannot start a run. Host estimates use existing shunts, bus ADC, rotor
@@ -466,34 +216,6 @@ the felt response. High gains can oscillate. History records the most
 recent transmitted target in `stream_` columns. The measured q request
 reflects the local loop and limits.
 
-### Current test
-
-Open **Drive settings → Current test**, beside the current gains, then
-Check and hold. This is powered and can move the shaft. Wait for idle and
-the download before disconnecting.
-Open **Recent runs** and select the test. **20 kHz CSV** contains raw q,
-the q command, voltage reconstructed from PWM and displacement counts.
-The capture keeps the 20 kHz sample clock. Duty and encoder readings
-update on alternating samples.
-The regular charts are still 50 Hz snapshots and will alias the steps.
-
-The fit averages opposite polarities over seven settled periods, estimates
-effective resistance from the change in steady voltage and current, then
-integrates voltage minus resistive drop for q inductance. PWM delay is
-approximate. Dead time, ADC bias, heating and inverter drop can skew
-both estimates. The result reports rotor travel, peak q voltage, level
-error and flux fit R². Excess motion, saturation, poor settling or
-inconsistent flux bias the estimates without hiding them.
-
-Compare measured 10–90% rise, overshoot and the first −3 dB crossing
-bracket on excited harmonics. These describe electromagnetic torque
-response through raw q current. Shaft torque, gear losses and the command
-slew in ordinary runs are separate. For a consistent fit the page may
-suggest a trial PI zero at R/L with crossover `f` (default 250 Hz), using
-`P = 2π × f × L` and `I = 2π × f × R`. The page never writes gains
-from the fit. Repeat the same test with reviewed trial gains to check
-the trade between overshoot and bandwidth before using them in motion.
-
 ### Continuous rod model
 
 With the bare motor or a rod, expand **Mechanical model** above the plots
@@ -501,8 +223,7 @@ during a run or in **Recent runs**.
 The server uses measured q current and rotor-derived output position. It
 starts fresh on each enable because the output angle resets. It also
 recomputes the final fit for completed runs using the current fit settings.
-The current test is excluded. These estimates never write drive settings,
-change LADRC.
+These estimates never write drive settings or change LADRC.
 
 For one rigid, offset load, with output angle θ in radians, the model is
 
@@ -585,9 +306,8 @@ control type. Each type keeps its own formula, speed limit, travel stop
 and, for impedance, its spring. **Ramp** sets how fast the velocity
 reference changes and applies to velocity only.
 
-Settings saved before formulas load on the current shape: a saved torque,
-speed or move becomes a constant formula, and values of removed modes are
-dropped with the next save.
+A saved setting that no longer exists is ignored and a new one takes its
+default.
 
 A speed limit trips in torque and impedance modes. In velocity and
 position modes it limits accelerating current and cannot prevent overshoot.
@@ -602,7 +322,7 @@ motion keeps its original settings.
 No restart or reflash is needed. Use the units printed on the control.
 
 Every setting has one name, shown under its label on the page. The same
-name is the key in `motor.toml`, `config.json`, `learning.toml` and
+name is the key in `motor.toml`, `config.json` and
 `firmware/rust/protocol.toml`, and every error uses it. Fields, their
 units and the modes are declared in [motor_fields.py](motor_fields.py).
 Only the hardware ceilings in `firmware/rust/limits.toml` cap a value.
@@ -610,20 +330,16 @@ Everything else needs to be positive, or zero where that means off.
 
 - `[defaults]` holds starting values for unsaved settings and
   `[defaults.<mode>]` a mode's own where they differ.
-- `[probe]` holds the current test's drive settings.
 - `[formulas]` holds the first formula of each control type.
 - `session.toml` holds `[supervision]` and `[telemetry]`, which control
   hold timing, polling and gap detection, and `[display]`. Changing polling
   also changes live impedance update cadence.
-- `[history]`, also in `session.toml`, sets retention and how many
-  hanging sweeps the pendulum calibration pools. Lowering retention
-  can discard saved data on the next run. Export important runs first.
+- `[history]`, also in `session.toml`, sets retention. Lowering it can discard saved data on the next run. Export important runs first.
   `[identification.*]` sets offline fit criteria. Reanalysis uses current
   thresholds and the recording's original polling cadence.
 - `[display]` controls chart windows, averaging and settings-save timing.
   After tightening bounds, correct flagged saved values before saving.
-- The Rust command format, fixed current test and independent hardware
-  protections still apply. Bounds outside the firmware envelope require
+- The Rust command format and independent hardware protections still apply. Bounds outside the firmware envelope require
   firmware work.
 
 Space on Run or the page holds motion until release. While waiting for

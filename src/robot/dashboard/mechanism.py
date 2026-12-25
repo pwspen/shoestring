@@ -5,10 +5,10 @@ free swing that the measured shaft motion must have caused.
 """
 
 import math
-from types import SimpleNamespace
 
-from robot.dashboard import disturbance, hardware
+from robot.dashboard import hardware
 from robot.dashboard.motor_policy import TICKS_S
+from robot.firmware_limits import OUTPUT_COUNTS, ROTOR_COUNTS
 
 STEP_S = 0.001
 # Least damping ratio of the free link. A wrong starting angle has to fade.
@@ -19,18 +19,15 @@ MDEG = 180_000 / math.pi  # unit: millidegrees per radian
 class Mechanism:
     """Angles are absolute from hanging down once marked, in radians."""
 
-    def __init__(self, setup, start=0.0):
+    def __init__(self, setup):
         values = setup["values"]
         _, self.b, self.d, _, self.h = hardware.mechanics(setup["kind"], values)
-        self.controller = setup.get("controller")
         self.linked = setup["kind"] == hardware.PENDULUM
         self.damping = 0.0
         if self.linked:
             floor = 2 * SETTLE * math.sqrt(self.h * self.d)
             self.damping = max(values["hinge_damping_nm_s"], floor)
-        self.rotor_counts = int(values["rotor_counts"])
-        self.counts = self.rotor_counts * values["gear"]
-        self.shaft = self.link = start
+        self.shaft = self.link = 0.0
         self.link_rate = self.speed = 0.0
         self.marked = False
         self.last = None
@@ -54,7 +51,6 @@ class Mechanism:
             self.advance(
                 self.travel(last, sample, dt),
                 dt,
-                sample,
                 (last.q + sample.q) / 2000 if driving else None,
             )
         return {
@@ -70,26 +66,16 @@ class Mechanism:
         """Shaft motion since the last report. Rotor counts fall as it turns
         forward, and speed tells how many whole rotor turns went by."""
         moved = last.rotor - sample.rotor
-        expected = (last.speed + sample.speed) / 2 / 60_000 * self.counts * dt
-        moved += round((expected - moved) / self.rotor_counts) * self.rotor_counts
-        return moved / self.counts * math.tau
+        expected = (last.speed + sample.speed) / 2 / 60_000 * OUTPUT_COUNTS * dt
+        moved += round((expected - moved) / ROTOR_COUNTS) * ROTOR_COUNTS
+        return moved / OUTPUT_COUNTS * math.tau
 
-    def advance(self, moved, dt, sample, amps=None):
+    def advance(self, moved, dt, amps=None):
         start = self.shaft
         self.shaft += moved
         if dt == 0 or not (self.linked or self.split):
             return
         speed = moved / dt
-        if sample.upper_mdeg is not None and sample.state == "drive":
-            # The board runs its own estimate in its pendulum modes.
-            from_down = sample.learning or (
-                self.controller is not None and sample.balance_design == self.controller
-            )
-            origin = 0.0 if from_down else math.pi
-            link = origin + sample.upper_mdeg / MDEG
-            self.link_rate = (link - self.link) / dt
-            self.link, self.speed = link, speed
-            return
         steps = max(1, math.ceil(dt / STEP_S))
         step = dt / steps
         accel = (speed - self.speed) / dt
@@ -116,25 +102,3 @@ class Mechanism:
             bend = self.shaft - self.link
             self.link_rate = (momentum - self.b * math.cos(bend) * speed) / self.d
         self.speed = speed
-
-
-def replay(run):
-    """Add the pose and the disturbance parts to runs recorded without them."""
-    samples = run["samples"]
-    if not run["hardware"] or not samples:
-        return
-    first = samples[0]
-    posed = first.get("shaft_mdeg") is not None
-    if posed and "parts" in first:
-        return
-    upright = run["settings"]["mode"] == 7
-    model = Mechanism(run["hardware"], math.pi if upright else 0.0)
-    if posed:
-        model.shaft = first["shaft_mdeg"] / MDEG
-        # Hardware assigned later may have a link the recording did not.
-        model.link = (first.get("link_mdeg") or 0) / MDEG
-    model.split = disturbance.split(run["hardware"], run["settings"])
-    for sample in samples:
-        found = model.update(SimpleNamespace(**sample))
-        # A recorded pose knew about marks and motion before the run.
-        sample.update(found | {k: v for k, v in sample.items() if v is not None})

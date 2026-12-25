@@ -6,8 +6,6 @@ the double pendulum. One is installed. It is the first control on the
 
 - acceleration per amp for velocity and position control
 - N·m per amp for torque formulas, plots and inertia
-- which control types are offered, since Balance and Identify links need the
-  pendulum
 - starting values and models in the fit workspace
 
 Motor constants (torque per amp, rotor inertia, gearing, friction) belong to
@@ -19,13 +17,7 @@ Each value is marked **Assumed** or **Measured**.
 Disconnect USB, then pick another configuration or press **Edit**. **Add
 hardware…** makes a new one. Saving installs it and reloads the page. A page
 opened before the change cannot connect or start a run. They are saved in
-`motor-control/hardware.json`. Until its first save the server reads the
-pendulum from the older `rig.json`, which it never rewrites.
-
-Pendulum firmware is built for one set of links. If the board has other
-links, the page says so and blocks Balance and Identify links until a
-[verified deployment](motor.md#double-pendulum). Other control types run on
-the installed firmware.
+`motor-control/hardware.json`. No change here needs new firmware.
 
 ## Fitted terms
 
@@ -34,7 +26,7 @@ viscous drag and extra low-speed drag beside the entered values. Inertia and
 gravity replace what the dimensions predict and belong to the load. Changing
 a dimension clears them. The others belong to the motor. They feed the
 [disturbance split](disturbance.md) and later fits, never the controller's
-gain or the pendulum firmware. Empty a field in the editor to drop one.
+gain. Empty a field in the editor to drop one.
 
 ## Acceleration per amp
 
@@ -50,10 +42,8 @@ version. Later edits never change it. Fits combine runs of the same kind and
 dimensions, and save only to the installed load. The single-body live estimate runs for the
 motor and rod only.
 
-Runs from before configurations show **Unknown hardware**, except Identify
-links runs, which recorded their pendulum. In **Recent runs** assign a
-configuration to one of them or to all. A hand assignment stays marked and
-can be changed. A recorded copy cannot.
+A run without a recorded copy shows **Unknown hardware** and cannot be
+fitted.
 
 ## Adding a kind
 

@@ -18,7 +18,6 @@ from robot.dashboard.page import Page
 from robot.depth import a010
 from robot.rust_report import Sample
 from tests.dashboard.fitting_test import arc
-from tests.dashboard.motor_fit_test import motion, probe
 from tests.dashboard.motor_test import CONFIG, OFFSETS, REPORT
 from tests.dashboard.rust_motor_test import checked
 from tests.dashboard.server import LocalServer
@@ -117,39 +116,9 @@ class PageTest(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError):
             self.get("gravity")
 
-    def test_swing_preview_cannot_command_usb(self):
-        with patch.object(self.page.motor, "request") as usb:
-            self.assertIn(b'href="/motor/swing"', self.get(""))
-            self.assertIn(b"/swing.js", self.get("motor/swing"))
-            self.assertIn(b"/motor/swing/plan", self.get("swing.js"))
-            request = urllib.request.Request(
-                self.url + "motor/swing/plan",
-                b'{"optimize":false}',
-                headers={
-                    "Origin": self.url.rstrip("/"),
-                    "Content-Type": "application/json",
-                },
-            )
-            with urllib.request.urlopen(request, timeout=20) as response:
-                result = json.load(response)
-            self.assertNotIn("passed", result)
-            self.assertEqual(result["results"]["Matched"]["lost"], 0)
-            self.assertIn(b"Within limits", self.get("swing-score.js"))
-            self.assertEqual(result["frames"][0], [0] * 5)
-            self.assertEqual(result["results"]["Matched"]["trials"], 1)
-            self.assertEqual(result["results"]["Search"]["trials"], 2048)
-            self.assertEqual(result["results"]["Independent"]["trials"], 8192)
-            self.assertIn("Current lag", result["assumptions"])
-            usb.assert_not_called()
-
-    def test_pendulum_maps_are_offline(self):
-        with patch.object(self.page.motor, "request") as usb:
-            self.assertIn(b'href="/motor/pendulum"', self.get(""))
-            self.assertIn(b"/pendulum.js", self.get("motor/pendulum"))
-            self.assertIn(b"/pendulum.json", self.get("pendulum.js"))
-            self.assertTrue(json.loads(self.get("pendulum.json"))["results"])
-            self.assertTrue(self.get("motor/pendulum/pendulum.zip").startswith(b"PK"))
-            usb.assert_not_called()
+    def test_pendulum_prints_can_be_downloaded(self):
+        self.assertIn(b'href="/motor/pendulum/pendulum.zip"', self.get("motor"))
+        self.assertTrue(self.get("motor/pendulum/pendulum.zip").startswith(b"PK"))
 
     def test_serves_the_page_and_the_viewer(self) -> None:
         self.assertIn(b"dashboard.js", self.get("dashboard"))
@@ -218,11 +187,10 @@ class PageTest(unittest.TestCase):
             self.assertEqual(json.loads(self.get("motor/settings")), values)
             usb.assert_not_called()
 
-    def test_hardware_and_evidence_are_offline(self):
+    def test_hardware_is_edited_with_usb_closed(self):
         with (
             patch("robot.dashboard.hardware.CONFIG", self.viewer / "hardware.json"),
             patch.object(self.page.motor, "request") as usb,
-            patch.object(self.page.controller, "prepare"),
         ):
             rig = motor_schema.load()["hardware"]
             rig["values"]["lower_mass_g"] += 15
@@ -245,16 +213,10 @@ class PageTest(unittest.TestCase):
                 urllib.request.urlopen(request, timeout=5)
             self.assertEqual(error.exception.code, 400)
             with urllib.request.urlopen(request, timeout=5) as result:
-                changed = json.load(result)
-            self.assertFalse(changed["matches"])
-            status = json.loads(self.get("motor/controller"))
-            self.assertEqual(status["version"], changed["version"])
-            self.assertEqual(status["phase"], "preparing")
-            evidence = json.loads(self.get("motor/evidence"))
-            self.assertEqual(evidence["version"], changed["version"])
-            self.assertEqual(evidence["estimates"], {})
-            self.assertIn("Reconcile", evidence["next"])
-            self.assertIn(b"workspace", self.get("motor-pendulum.js"))
+                self.assertEqual(json.load(result), {"saved": True})
+            changed = motor_schema.load()["hardware"]
+            self.assertEqual(changed["measured"], ["lower_mass_g"])
+            self.assertNotEqual(changed["version"], rig["version"])
             usb.assert_not_called()
 
     def test_fit_workspace_is_read_only_and_starts_from_installed_hardware(self):
@@ -275,39 +237,14 @@ class PageTest(unittest.TestCase):
         )
         with (
             patch.object(self.page.runs, "read", return_value={"runs": [arc("slow")]}),
-            patch.object(self.page.runs, "motion_traces", return_value=[]),
-            patch.object(self.page.controller, "request") as deployment,
+            patch.object(self.page.runs, "traces", return_value={}),
             patch.object(self.page.motor, "request") as usb,
             urllib.request.urlopen(request, timeout=5) as response,
         ):
             results = json.load(response)["results"]
             self.assertAlmostEqual(results[0]["zeros"][0]["down"], 37, delta=1)
-            deployment.assert_not_called()
             usb.assert_not_called()
         self.assertEqual(self.post("motor/fitting", json.dumps(body).encode())[0], 403)
-
-    def test_current_test_reads_saved_runs_without_usb(self):
-        runs = {
-            "probe": {
-                "settings": {"mode": 4},
-                "trace": probe(),
-                "samples": [],
-                "outcome": "Idle",
-            },
-            "forward": motion(1),
-        }
-        with (
-            patch.object(
-                self.page.runs, "read", side_effect=lambda k: {"runs": [runs[k]]}
-            ),
-            patch.object(self.page.motor, "request") as usb,
-        ):
-            fit = json.loads(self.get("motor/fit?id=probe"))
-            self.assertAlmostEqual(fit["R effective · Ω"], 0.35, delta=0.02)
-            with self.assertRaises(urllib.error.HTTPError) as caught:
-                self.get("motor/fit?id=forward")
-            self.assertEqual(caught.exception.code, 400)
-            usb.assert_not_called()
 
     def test_force_panel_and_same_origin_session(self):
         self.assertIn(b'href="/motor/force"', self.get(""))
@@ -377,14 +314,12 @@ class PageTest(unittest.TestCase):
             "motion",
             "ladrc",
             "fields-ramp",
-            "learn-editor",
             "drive-settings",
         )
         positions = [panel.index(f'id="{name}"'.encode()) for name in order]
         self.assertEqual(positions, sorted(positions))
         for section in LAYOUT:
-            if not section.startswith("learn"):
-                self.assertIn(f'id="fields-{section}"'.encode(), html)
+            self.assertIn(f'id="fields-{section}"'.encode(), html)
         actions = html.split(b'<div class="actions">')[1].split(b"</aside>")[0]
         for button in ("test", "hold", "stop"):
             self.assertIn(f'id="{button}"'.encode(), actions)
@@ -438,7 +373,7 @@ class PageTest(unittest.TestCase):
             {"Origin": self.url[:-1], "Content-Type": "application/json"},
         )
         with (
-            patch("robot.dashboard.motor.connect", return_value=(port, None, {})),
+            patch("robot.dashboard.motor.connect", return_value=(port, None)),
             urllib.request.urlopen(request, timeout=3) as stream,
         ):
             token = json.loads(stream.readline().removeprefix(b"data: "))["token"]
@@ -542,7 +477,7 @@ class PageTest(unittest.TestCase):
             return urllib.request.urlopen(request, timeout=3)
 
         with (
-            patch("robot.dashboard.motor.connect", return_value=(port, None, {})),
+            patch("robot.dashboard.motor.connect", return_value=(port, None)),
             send("connect", revision=motor_schema.load()["revision"]) as stream,
         ):
 
@@ -582,7 +517,7 @@ class PageTest(unittest.TestCase):
             self.assertEqual(event()["samples"][-1]["state"], "idle")
             reports.put(b"123 456 789 \n")
             reports.put(REPORT.replace(b"30000 0 1", b"31200 0 1"))
-            self.assertIn("3 ms", event()["notice"])
+            event()
             port.write.assert_any_call(b"TRACE 30000.0\n")
             with send("disconnect", seq=4, token=token):
                 port.close.assert_called_once()
@@ -593,8 +528,8 @@ class PageTest(unittest.TestCase):
         self.assertNotIn("samples", summary)
         self.assertEqual(summary["settings"] | CONFIG, summary["settings"])
         self.assertEqual(summary["settings"]["formula"]["expression"], "0.25")
-        (trace,) = json.loads(self.get("motor/observer/traces"))
-        self.assertEqual((trace["id"], trace["count"]), (summary["id"], 3))
+        key = summary["id"]
+        self.assertEqual(self.page.runs.traces([key]), {key: [123, 456, 789]})
         self.assertEqual(summary["stop"]["reason"], "Dashboard")
         self.assertEqual(summary["outcome"], "Idle")
         body = self.get("motor/runs?id=" + summary["id"])
@@ -675,18 +610,6 @@ class PageTest(unittest.TestCase):
             self.assertEqual(self.post("depth/settings", b'{"unit": 12}')[0], 400)
         self.page.close()
         self.assertTrue(self.serial.closed)
-
-    def test_observer_lab_is_read_only(self):
-        self.assertIn(b"/motor/observer", self.get("motor"))
-        self.assertIn(b"/observer.js", self.get("motor/observer"))
-        self.assertNotIn(b"/motor/session", self.get("observer.js"))
-        self.assertEqual(json.loads(self.get("motor/observer/traces")), [])
-        self.assertEqual(
-            len(json.loads(self.get("motor/observer/benchmark"))["names"]), 5
-        )
-        with self.assertRaises(urllib.error.HTTPError) as error:
-            self.get("motor/observer/benchmark?train=a&test=a")
-        self.assertEqual(error.exception.code, 400)
 
 
 if __name__ == "__main__":

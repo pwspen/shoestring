@@ -201,10 +201,6 @@ class FormulaTest(unittest.TestCase):
         self.assertEqual(send("upload", formula=data)["loaded"], identity)
         del m.lock.wait_for
         m.port.write.assert_called_with(b"DATA 0 64009cff0000\n")
-        with self.assertRaisesRegex(ValueError, "playground"):
-            m._command(
-                "start", {"tick": idle.tick, "identity": identity, "experiment": 1}
-            )
         send("test")
         m.port.write.assert_called_with(b"PATH 1 3 1 1806272030 TEST RUST1 50001\n")
         checked = Sample.parse(IDLE.strip() + b" PATH")
@@ -247,35 +243,8 @@ class FormulaTest(unittest.TestCase):
         values = [0, 1000, 2000]
         self.assertEqual([loop.at(ms) for ms in range(7)], [*values, *values, 0])
         self.assertEqual([once.at(ms) for ms in range(5)], [*values, 2000, 2000])
-        for bad in ({"loop": 1}, {"loop": True, "mode": "learn", "unit": "A"}):
-            with self.subTest(bad), self.assertRaisesRegex(ValueError, "loop"):
-                formula.compile_profile(self.schema, data | bad)
-
-    def test_loop_waits_for_firmware_that_repeats(self):
-        m = motor.Motor()
-        m._configure()
-        m.port = Mock()
-        m.port.write.side_effect = len
-        m.token = "owner"
-        m.samples.append(Sample.parse(IDLE))
-        m.lock.wait_for = lambda *_, **__: setattr(m, "received", time.monotonic())
-
-        def upload(**changes):
-            data = self.data | {"loop": True, "expression": "0.1"} | changes
-            data["settings"] = self.settings | {"duration": 4}
-            m.seq, m.received = 1, time.monotonic()
-            identity = formula.compile_profile(m.schema, data)[0].identity
-            request = {"token": "owner", "seq": 1, "formula": data}
-            return m._upload(request | {"identity": identity})
-
-        with self.assertRaisesRegex(ValueError, "firmware"):
-            upload()
-        m.port.write.assert_not_called()
-        upload(loop=False)
-        # The server repeats an impedance formula, whatever the firmware.
-        upload(mode="impedance", unit="°")
-        m.loops = True
-        upload()
+        with self.assertRaisesRegex(ValueError, "Loop"):
+            formula.compile_profile(self.schema, data | {"loop": 1})
 
     def test_upload_keeps_telemetry_fresh_over_slow_usb(self):
         port = SlowBoard()
@@ -283,7 +252,7 @@ class FormulaTest(unittest.TestCase):
         m = motor.Motor()
         self.addCleanup(m.close)
         m._configure()
-        with patch.object(motor, "connect", return_value=(port, None, {})):
+        with patch.object(motor, "connect", return_value=(port, None)):
             revision = m.schema["revision"]
             token = m.request({"action": "connect", "revision": revision})["token"]
         with m.lock:
@@ -305,44 +274,3 @@ class FormulaTest(unittest.TestCase):
             )
             self.assertEqual(result, {"loaded": identity})
         self.assertGreater(port.data, 3 * 16_000)
-
-    def test_learning_keeps_rehearsal_and_feedback(self):
-        m = motor.Motor()
-        m._configure()
-        spec = m.schema["modes"]["learn"]
-        idle = Sample.parse(IDLE)
-        m.samples.append(idle)
-        m.received = time.monotonic()
-        data = self.data | {
-            "mode": "learn",
-            "unit": "A",
-            "expression": "0.01",
-            "settings": spec["fixed"],
-        }
-        m.profile, _, _ = formula.compile_profile(m.schema, data)
-        params = {
-            "tick": idle.tick,
-            "identity": m.profile.identity,
-            "learn": True,
-            "learn_version": spec["version"],
-        }
-        self.assertTrue(m._command("test", params).endswith(spec["suffix"]))
-        checked = Sample.parse(
-            IDLE.strip() + f" LEARN2 {spec['design']} 0 PATH REF 2 0".encode()
-        )
-        self.assertEqual(
-            (checked.epoch, checked.origin, checked.formula_checked), (2, 0, True)
-        )
-        m.samples.append(replace(checked, run=idle.tick))
-        params.update(
-            settings=m.schema["packet"] | {"mode": 8} | spec["fixed"],
-            balance={"zero": 0, "run": idle.tick},
-        )
-        self.assertTrue(m._command("start", params).endswith(spec["suffix"]))
-        self.assertEqual(m.config["centering"], spec["values"]["centering"])
-        self.assertEqual(m.config["formula"]["unit"], "A")
-        sample = Sample.parse(
-            DRIVE.strip() + f" LEARN2 {spec['design']} 123 PATH 10 REF 2 -19".encode()
-        )
-        self.assertEqual((sample.upper_mdeg, sample.formula_target), (123, 10))
-        self.assertEqual((sample.epoch, sample.origin), (2, -19))

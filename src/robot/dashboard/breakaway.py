@@ -5,14 +5,30 @@ import math
 
 import numpy as np
 
-from robot.dashboard import observer
+from robot import firmware_limits
 from robot.dashboard.motor_policy import TICKS_MS
+from robot.xdrive import require
 
 # Windows in motion samples (ms).
 REST = 30
 CONFIRM = 30
 REPEATS = 3  # unit: starts each way before the spread means anything
 SCATTER = 0.25  # unit: held-out error over the median that is worth a note
+
+
+def decode(words):
+    """Shaft counts since the start and mean amps, each millisecond."""
+    words = np.asarray(words, dtype=np.int64)
+    counts = ((words + 256) & 511) - 256
+    sums = words.astype(np.int32) >> 9
+    lim = firmware_limits.load()
+    require(
+        0 < len(words) <= lim["trace"]["samples"]
+        and np.all(abs(counts) < firmware_limits.window_counts())
+        and np.all(abs(sums) <= lim["protection"]["max_current_ma"] * TICKS_MS),
+        "Invalid motion trace.",
+    )
+    return counts.cumsum(), sums / (TICKS_MS * 1000.0)
 
 
 def onset(counts, current, clean):
@@ -63,18 +79,13 @@ def covered(run, size, limits):
 
 def starts(log, runs, limits):
     """Onsets by run. Most runs have none, which is not an error."""
-    captures = {item["id"]: item for item in log.motion_traces([r["id"] for r in runs])}
+    traces = log.traces([r["id"] for r in runs])
     found = {}
     for run in runs:
-        item = captures.get(run["id"])
-        if not item:
+        if run["id"] not in traces:
             continue
-        try:
-            trace = observer.decode(item, item["gain"])
-        except ValueError:
-            continue
-        clean = covered(run, len(trace.angle), limits)
-        if start := onset(trace.angle, trace.current, clean):
+        counts, current = decode(traces[run["id"]])
+        if start := onset(counts, current, covered(run, len(counts), limits)):
             found[run["id"]] = start
     return found
 

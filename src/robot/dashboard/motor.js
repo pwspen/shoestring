@@ -8,12 +8,9 @@ import {
 	restartDetail,
 	rodModel,
 } from "./motor-chart.js";
-import { experiment } from "./motor-experiment.js";
 import { fieldLabel, formFields, renderForm } from "./motor-form.js";
 import { formulaEditor } from "./motor-formula.js";
 import { hardwarePanel } from "./motor-hardware.js";
-import { learningEditor } from "./motor-learning.js";
-import { workspace } from "./motor-pendulum.js";
 import { betweenMarks, Profiles, sharedSettings } from "./motor-settings.js";
 
 const el = (id) => document.getElementById(id);
@@ -101,16 +98,9 @@ async function markPose(degrees) {
 }
 el("mark-pose").onclick = () => {
 	el("mark-pose").blur();
-	// The pendulum controllers measure from this same mark.
-	if (balancing() && pendulumReady()) {
-		marks.zero = last.teach;
-		marks.run = last.run;
-	}
 	markPose(0);
-	update();
 };
 el("use-down").onclick = () => markPose(fittedDown());
-const lab = experiment(schema, update);
 let profiles = new Profiles(schema);
 const spec = (key) => schema.fields[key];
 const idleDraw = el("idle_current");
@@ -146,112 +136,24 @@ function message(text, error = false) {
 	el("notice").textContent = text;
 	el("notice").className = error ? "error" : "";
 }
-const learning = () => profiles.data.mode === "learn";
-const balancing = () => profiles.data.mode === "balance" || learning();
-let rehearsedVersion;
-const editor = learningEditor(
-	schema.modes.learn,
-	schema.layout,
-	display,
-	() => {
-		delete marks.zero;
-		rehearsedVersion = null;
-		update();
-	},
-);
 const formula = formulaEditor(schema, {
-	changed(edited = true) {
-		if (edited && learning()) {
-			delete marks.zero;
-			rehearsedVersion = null;
-		}
-		update();
-	},
+	changed: update,
 	save(name, draft) {
 		profiles.data.formulas[name] = draft;
 		preferences.edit();
 	},
-	learn(on) {
-		setMode(on ? "learn" : "torque");
-	},
 });
-const calibration = workspace(schema, update, () =>
-	editor.dirty ? null : schema.modes.learn.version,
-);
 const hardware = hardwarePanel(schema, update);
-function learnIssue() {
-	if (!learning()) return "";
-	if (formula.issue(last)) return formula.issue(last);
-	if (editor.dirty) return "Save valid sweep settings before rehearsal.";
-	if (last?.learning && !last.tunable)
-		return "Update the XDrive for configurable sweeps.";
-	if (rehearsedVersion !== profiles.spec.version)
-		return "Rehearse the saved sweep.";
-	return "";
-}
-function balanceIssue() {
-	if (!balancing())
-		return last?.balance_design != null ? "Run Check for this mode." : "";
-	if (!schema.hardware.matches || calibration.updateNeeded)
-		return "Firmware update required. Disconnect USB and use Prepare under Pendulum firmware before rehearsing.";
-	if (learnIssue()) return learnIssue();
-	if (
-		last?.balance_design !== profiles.spec.design ||
-		!!last.learning !== learning()
-	)
-		return "Rehearse on matching firmware with gates off.";
-	if (marks.zero == null || last.teach == null)
-		return "Press Mark hanging once both links hang still.";
-	const near = schema.firmware.pendulum.zero_counts;
-	if (Math.abs(last.teach - marks.zero) > near)
-		return `Return to zero within ${((near * 360) / 131072).toFixed(1)}°.`;
-	return "";
-}
-function pendulumReady() {
-	return (
-		last?.ready &&
-		last.gate_off &&
-		schema.hardware.matches &&
-		!learnIssue() &&
-		last.teach != null &&
-		last.balance_design === profiles.spec.design &&
-		!!last.learning === learning()
-	);
-}
-function balancePanel() {
-	const panel = el("balance");
-	const active = balancing();
-	el("rod-model").hidden = schema.hardware.kind === "pendulum";
-	el("learn-editor").hidden = el("learn-editor").disabled = !learning();
-	panel.hidden = !active;
-	el("evidence").hidden = !active;
-	calibration.lock(!!connection, last?.balance_design);
-	hardware.lock(!!connection, calibration.busy);
-	if (panel.hidden) return;
-	const { fixed: v } = profiles.spec;
-	el("swing-warning").hidden = learning();
-	el("swing-results").hidden = learning();
-	el("balance-heading").textContent = learning()
-		? "Hanging down"
-		: "Swing up from hanging → Balance · motor encoder only";
-	el("balance-limits").textContent =
-		`Drive · peak ${v.peak} mA / sustained ${v.sustained} mA · ${v.q_voltage / 1000} V per axis · speed ${v.speed / 1000} rpm · ${learning() ? "travel" : "tracking error"} ±${v.travel / 1000}° · duration ${v.duration / 1000} s`;
-	el("balance-status").textContent =
-		last?.state === "test"
-			? "Rehearsing with gates off…"
-			: last?.state === "offsets"
-				? "Measuring current offsets"
-				: balanceIssue() || "Ready";
-}
+// The live fit has one rigid body.
+el("rod-model").hidden = schema.hardware.kind === "pendulum";
 function update() {
 	const state = last?.state;
 	const held = heldBy !== null;
-	lab.update(held, state, profiles.command());
-	formula.update(profiles, lab.selected() !== undefined, editor.dirty);
+	formula.update(profiles);
 	const idle = state === "idle" && !pending && !held;
 	mechanismPanel(idle);
 	marking(idle);
-	balancePanel();
+	hardware.lock(!!connection);
 	el("state").textContent = token
 		? labels[state] || "Waiting for USB"
 		: "Disconnected";
@@ -263,25 +165,16 @@ function update() {
 				? "good"
 				: "hot";
 	el("connect").textContent = token ? "Disconnect" : "Connect server USB";
-	if (!token && !connection)
-		el("connect").disabled = loading || calibration.deploying || hardware.dirty;
+	if (!token && !connection) el("connect").disabled = loading || hardware.dirty;
 	el("config").disabled = loading || (!!token && !idle);
 	const ready = idle && last.ready && last.gate_off;
-	el("test").disabled =
-		!ready ||
-		(learning() && editor.dirty) ||
-		(balancing() &&
-			!learning() &&
-			(!schema.hardware.matches || calibration.updateNeeded)) ||
-		(formula.active && !formula.identity);
-	const check = profiles.spec.check;
-	el("test").textContent =
-		check === "Check" && last?.checked ? "Recheck" : check;
+	el("test").disabled = !ready || !formula.identity;
+	el("test").textContent = last?.checked ? "Recheck" : "Check";
 	el("test").title = `${el("test").textContent} with gates off`;
 	el("test").setAttribute("aria-label", el("test").title);
 	hold.disabled = !held && !(ready && last.checked && !motionIssue());
 	hold.toggleAttribute("data-held", held);
-	el("hold-label").textContent = held ? "Release to stop" : profiles.spec.hold;
+	el("hold-label").textContent = held ? "Release to stop" : "Hold to run";
 	el("stop").disabled = !token || state === "fault";
 	const physical = state === "drive" || state === "stopping";
 	el("envelope").hidden = !last;
@@ -501,7 +394,7 @@ function marking(idle) {
 		!idle || marks.a == null || marks.b == null || marks.a === marks.b;
 }
 function motionIssue() {
-	const interlock = formula.issue(last) || balanceIssue();
+	const interlock = formula.issue(last);
 	if (interlock) return interlock;
 	const invalid = profiles.spec.active.find((key) => !el(key).validity.valid);
 	if (invalid)
@@ -530,19 +423,10 @@ function limits() {
 	}
 }
 function setMode(name) {
-	const entering = !balancing() || el("evidence").hidden;
-	if (name !== profiles.data.mode) delete marks.zero;
-	lab.mode(name);
 	profiles.data.mode = name;
 	const { active, groups } = profiles.spec;
 	for (const btn of modes)
-		btn.setAttribute(
-			"aria-pressed",
-			String(btn.dataset.mode === (learning() ? "torque" : name)),
-		);
-	el("probe").setAttribute("aria-pressed", String(name === "probe"));
-	if (balancing() && entering) calibration.refresh();
-	if (name === "balance") calibration.score();
+		btn.setAttribute("aria-pressed", String(btn.dataset.mode === name));
 	for (const section of document.querySelectorAll("#config [data-group]"))
 		section.disabled = !groups.includes(section.dataset.group);
 	for (const key of formKeys) {
@@ -559,17 +443,12 @@ function setMode(name) {
 	limits();
 	update();
 }
-function choose(button, name) {
+for (const button of modes)
 	button.onclick = () => {
-		setMode(name);
+		setMode(button.dataset.mode);
 		button.blur();
-		// A shared gain may be valid to save but too high for a probe.
 		preferences.edit(profiles.data);
 	};
-}
-for (const b of modes) choose(b, b.dataset.mode);
-choose(el("probe"), "probe");
-choose(el("leave-learn"), "torque");
 el("peak-pct").oninput = () => {
 	percentSlider("peak", maxCurrent, true);
 };
@@ -616,8 +495,7 @@ const preferences = sharedSettings(
 	},
 );
 el("config").addEventListener("input", (event) => {
-	if (event.target.id === "lab-select" || event.target.closest("#formula"))
-		return;
+	if (event.target.closest("#formula")) return;
 	limits();
 	preferences.edit();
 	update();
@@ -650,7 +528,6 @@ function post(action, more = {}) {
 }
 function closeLink(note) {
 	formula.mark(null);
-	rehearsedVersion = null;
 	marks = {};
 	rodModel(null);
 	clearTimeout(watchdog);
@@ -714,7 +591,6 @@ function consume(samples, notice) {
 			last = s;
 			break;
 		}
-		lab.sample(s);
 		historyRows.push(historyPoint(s, last, runCommand, telemetry.gap_ticks));
 		last = s;
 		if (
@@ -731,8 +607,7 @@ function consume(samples, notice) {
 	el("restart").hidden = !last.restart;
 	el("restart-data").textContent = restartDetail(last);
 	warnings(last.warnings);
-	if (notice && (!holdWarning || !notice.startsWith("Trace received")))
-		holdWarning = notice;
+	if (notice) holdWarning = notice;
 	if (confirmed || last.state === "fault" || notice) clearTimeout(ackTimer);
 	if (
 		last.state === "fault" ||
@@ -749,11 +624,7 @@ function consume(samples, notice) {
 			true,
 		);
 	} else if (holdWarning) {
-		message(
-			holdWarning + (last.state === "idle" ? " Gates off." : ""),
-			!holdWarning.startsWith("Probe saved") &&
-				!holdWarning.startsWith("Trace received"),
-		);
+		message(holdWarning + (last.state === "idle" ? " Gates off." : ""), true);
 	} else if (last.state !== "idle") {
 		message(
 			last.state === "test"
@@ -780,15 +651,12 @@ function consume(samples, notice) {
 		["offsets", "drive"].includes(last.state) &&
 		(lastKeep == null ||
 			(last.tick - lastKeep) >>> 0 >=
-				(profiles.data.mode === "impedance" || lab.selected() !== undefined
+				(profiles.data.mode === "impedance"
 					? 1
 					: supervision.keep_ms * telemetry.ticks_ms))
 	) {
 		lastKeep = last.tick;
-		send("keep", {
-			run: last.run,
-			push: lab.payload(),
-		});
+		send("keep", { run: last.run });
 	}
 	update();
 	plot.update(historyRows, last.state === "fault");
@@ -845,7 +713,6 @@ el("connect").onclick = async () => {
 					holdWarning = "";
 					token = data.token;
 					encoderFrame = data.frame;
-					calibration.board(data.board);
 					runCommand = null;
 					historyRows = [];
 					el("connect").blur();
@@ -855,7 +722,6 @@ el("connect").onclick = async () => {
 					plot.reset();
 				} else {
 					samples.push(...data.samples);
-					if (data.traceSaved && balancing()) calibration.refresh();
 					if (data.logWarning) el("log-warning").textContent = data.logWarning;
 					notice ||= data.notice;
 				}
@@ -884,45 +750,40 @@ function begin(action, more) {
 		supervision.browser_ack_ms,
 	);
 	update();
-	if (learning()) more.learn_version = profiles.spec.version;
-	if (formula.active) more.identity = formula.identity;
-	send(action, more);
+	send(action, { ...more, identity: formula.identity });
 }
 el("test").onclick = async () => {
 	if (el("test").disabled) return;
-	if (formula.active) {
-		const owner = connection,
-			id = seq + 1,
-			identity = formula.identity;
-		pending = "upload";
-		formula.mark(null);
-		update();
-		message("Loading formula with gates off…");
-		try {
-			const response = await post("upload", {
-				formula: formula.request,
-				identity,
-			});
-			const data = await response.json();
-			if (connection !== owner || seq !== id) return;
-			if (
-				!response.ok ||
-				data.loaded !== identity ||
-				identity !== formula.identity
-			)
-				throw Error(data.error || "Formula changed. Check again.");
-			formula.mark(identity);
-		} catch (error) {
-			if (connection === owner && seq === id) {
-				pending = "";
-				holdWarning = error.message;
-				update();
-			}
-			return;
+	const owner = connection,
+		id = seq + 1,
+		identity = formula.identity;
+	pending = "upload";
+	formula.mark(null);
+	update();
+	message("Loading formula with gates off…");
+	try {
+		const response = await post("upload", {
+			formula: formula.request,
+			identity,
+		});
+		const data = await response.json();
+		if (connection !== owner || seq !== id) return;
+		if (
+			!response.ok ||
+			data.loaded !== identity ||
+			identity !== formula.identity
+		)
+			throw Error(data.error || "Formula changed. Check again.");
+		formula.mark(identity);
+	} catch (error) {
+		if (connection === owner && seq === id) {
+			pending = "";
+			holdWarning = error.message;
+			update();
 		}
+		return;
 	}
-	rehearsedVersion = learning() ? profiles.spec.version : null;
-	begin("test", { balance: balancing(), learn: learning() });
+	begin("test");
 };
 function run(source) {
 	if (heldBy !== null || hold.disabled || document.hidden || motionIssue())
@@ -944,14 +805,14 @@ function run(source) {
 		return;
 	}
 	heldBy = source;
-	const settings = formula.apply(lab.settings(profiles.command()));
-	lab.reset();
-	runCommand = { ...settings, nm_a: schema.hardware.values.nm_a };
-	if (formula.active) runCommand.formula = { unit: formula.request.unit };
+	const settings = formula.apply(profiles.command());
+	runCommand = {
+		...settings,
+		nm_a: schema.hardware.values.nm_a,
+		formula: { unit: formula.request.unit },
+	};
 	begin("start", {
 		settings,
-		experiment: lab.selected(),
-		balance: balancing() ? { zero: marks.zero, run: marks.run } : undefined,
 		spring:
 			profiles.data.mode === "impedance"
 				? {

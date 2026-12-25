@@ -11,25 +11,14 @@ from dataclasses import asdict, replace
 import serial
 
 from robot import firmware_limits, protocol, xdrive
-from robot.dashboard import (
-    disturbance,
-    learning_settings,
-    motor_experiment,
-    motor_formula,
-    motor_schema,
-)
+from robot.dashboard import disturbance, hardware, motor_formula, motor_schema
 from robot.dashboard.mechanism import Mechanism
-from robot.dashboard.motor_fields import ORDINARY
+from robot.dashboard.motor_fields import MODES
 from robot.dashboard.motor_policy import TICKS_MS, TICKS_S
 from robot.rust_report import Sample
 from robot.xdrive import require
 
-# Wire mode numbers, see command.rs.
-PENDULUM = (7, 8)  # unit: Balance and Identify links mode numbers
-LADRC = (1, 2)  # unit: modes with the LADRC observer
-PROBE = 4  # unit: mode number
-IMPEDANCE = 3  # unit: mode number
-BALANCE = 7  # unit: mode number
+IMPEDANCE = MODES["impedance"].wire
 TRACE_BLOCK = 32  # unit: words per TRACE reply, profile.rs
 REPORT_BYTES = 512  # unit: longest USB reply, board/main.rs
 
@@ -47,74 +36,17 @@ def validate_fields(values, bounds):
     require(values["sustained"] <= values["peak"], "sustained exceeds peak")
 
 
-def wire_settings(values, *, balance=False):
-    """Enforce the hardware ceilings from limits.toml, including derived commands."""
-    bounds = motor_schema.bounds()
-    if balance:
-        bounds |= {"mode": (min(PENDULUM), max(PENDULUM))}
-    validate_fields(values, bounds)
-    if values["mode"] in LADRC:
+def settings(values, schema):
+    """RUN fields within the limits.toml ceilings and the mode's own ranges."""
+    validate_fields(values, motor_schema.bounds())
+    name = list(MODES)[values["mode"]]
+    if "ladrc" in MODES[name].groups:
         require(values["b0"] > 0, "Enter acceleration per amp for LADRC")
     else:
         require(values["b0"] == 0, "This mode bypasses LADRC")
-    if values["mode"] == PROBE:
-        level = firmware_limits.probe_level()
-        require(
-            values["peak"] >= level and not values["duration"],
-            f"The current test needs peak of at least {level} mA and no duration",
-        )
     require(values["goal"] == 0, "Enter the target as a formula")
-    return protocol.encode("run", values)
-
-
-def settings(values, schema=None):
-    command = wire_settings(values)
-    motor_schema.check_run(
-        schema or motor_schema.load(), values, ORDINARY[values["mode"]]
-    )
-    return command
-
-
-def balance(schema, values, mark, sample):
-    name = "learn" if sample.learning else "balance"
-    spec = schema["modes"][name]
-    rig = schema["hardware"]
-    require(
-        rig["matches"],
-        "Hardware differs from the firmware design. Powered pendulum modes are blocked.",
-    )
-    zero = firmware_limits.load()["pendulum"]["zero_counts"]
-    require(
-        isinstance(mark, dict)
-        and type(mark.get("zero")) is int
-        and type(mark.get("run")) is int
-        and -(2**31) <= mark["zero"] < 2**31
-        and mark.get("run") == sample.run
-        and sample.teach is not None
-        and sample.gate_off
-        and sample.balance_design == spec["design"]
-        and abs(mark["zero"] - sample.teach) <= zero,
-        "Rehearse and set the reference for this mode on matching firmware",
-    )
-    packet = wire_settings(values, balance=True)
     motor_schema.check_run(schema, values, name)
-    require(
-        all(values[k] == v for k, v in spec["fixed"].items()),
-        f"Use the saved {name} drive settings",
-    )
-    config = values | {
-        "zero": mark["zero"],
-        "balance_design": spec["design"],
-        **spec["assembly"],
-    }
-    packet += " " + protocol.encode(
-        "pendulum", {"zero": mark["zero"], "design": spec["design"]}
-    )
-    if sample.learning:
-        require(sample.tunable, "Update the XDrive for configurable sweeps.")
-        config.update(spec["values"])
-        packet += " " + spec["suffix"]
-    return config, packet
+    return protocol.encode("run", values)
 
 
 def spring(schema, values, config):
@@ -145,7 +77,7 @@ def setpoint(profile, ms, config, schema):
 
 
 def connect(telemetry):
-    """Open the paired XDrive and read the limits check and installed geometry."""
+    """Open the paired XDrive and check it was built from these limits."""
     board = xdrive.paired()
     port = serial.Serial(
         str(board.node(xdrive.CDC)),
@@ -166,13 +98,7 @@ def connect(telemetry):
             line.startswith(b"RUST ") and line.endswith(b"\n"),
             "Missing XDrive profile. Check firmware and USB.",
         )
-        fields = dict(item.split(b"=", 1) for item in line.split() if b"=" in item)
-        geometry = {
-            key: int(fields[key.encode()])
-            for key in ("design", "lower_um", "upper_um", "loop")
-            if key.encode() in fields
-        }
-        return port, firmware_limits.check_profile(line), geometry
+        return port, firmware_limits.check_profile(line)
     except Exception:
         port.close()
         raise
@@ -184,7 +110,6 @@ class Motor:
     def __init__(self, log=None):
         self.log = log
         self.lock = threading.Condition()
-        self.deploying = False
         self.port = None
         self.token = None
         self.error = "Connect to the paired controller."
@@ -193,20 +118,16 @@ class Motor:
         self.echo = None
         self.notice = ""
         self.config = None
-        self.experiment = None
         self.live = None
         self.capture = None
         self.driving = None  # tick of the first drive report in this run
         self.limits_issue = None
-        self.board_design = None
-        self.loops = False  # the board can repeat a loaded formula
 
     def _configure(self):
         # Freeze policy for the entire connection, including the gates-off pause.
         self.schema = motor_schema.load()
         # Never persist the browser lease token. Reconnecting starts a new frame.
         self.frame = secrets.token_hex()
-        self.learn_checked = None
         self.profile = self.profile_check = None
         self.mechanism = Mechanism(self.schema["hardware"])
         self.supervision = self.schema["supervision"]
@@ -241,7 +162,6 @@ class Motor:
     def stream(self, token):
         """Deliver only new reports. Never renew a run on the browser's behalf."""
         previous = last_model = None
-        saved = self.log.last_capture if self.log else None
         while True:
             with self.lock:
                 self.lock.wait_for(
@@ -266,9 +186,6 @@ class Motor:
                     event = {"samples": batch[::-1], "notice": self.notice}
                     if self.log:
                         event["logWarning"] = self.log.warning
-                        if self.log.last_capture != saved:
-                            saved = self.log.last_capture
-                            event["traceSaved"] = saved
                         model = self.log.model
                         snapshot = (
                             model.result
@@ -323,49 +240,30 @@ class Motor:
         with self.lock:
             if self.port is not port:
                 return
-            key, words, *motion = self.capture
-            prefix = f"{motion[0]}." if motion else ""
+            key, run, words = self.capture
+        full = self.schema["firmware"]["trace"]["samples"]
         for _ in range(4):
             with self.lock:
                 if self.port is not port:
                     return
-                self._write(f"TRACE {prefix}{len(words) // TRACE_BLOCK}")
+                self._write(f"TRACE {run}.{len(words) // TRACE_BLOCK}")
             line = port.read_until(size=TRACE_BLOCK * 12)
             require(line.endswith(b"\n"), "Incomplete trace block")
-            if line == b"\n":
-                if motion and words:
-                    break
-                with self.lock:
-                    if self.port is port:
-                        self.capture = None
-                        if not motion:
-                            self.notice = "Probe incomplete. No fit."
-                return
             chunk = list(map(int, line.split()))
             require(
-                (len(chunk) == TRACE_BLOCK or (motion and 0 < len(chunk) < TRACE_BLOCK))
-                and all(0 <= x < 2**32 for x in chunk),
+                len(chunk) <= TRACE_BLOCK and all(0 <= x < 2**32 for x in chunk),
                 "Invalid trace data",
             )
             words.extend(chunk)
-            full = self.schema["firmware"]["trace"]["samples"]
             if len(chunk) < TRACE_BLOCK or len(words) == full:
                 break
         else:
             return
+        with self.lock:
+            if self.port is port:
+                self.capture = None
         if words:
             self.log.capture(key, words)
-            with self.lock:
-                if self.port is port:
-                    self.capture = None
-                    if not motion:
-                        self.notice = "Probe saved. Open Recent runs for the fit."
-                    elif not self.notice:
-                        config = self.config or {}
-                        hz = config.get("sample_rate", config.get("sample_hz", 1000))
-                        self.notice = (
-                            f"Trace received · {hz} Hz · {len(words) * 1000 // hz} ms."
-                        )
 
     def _reader(self, port):
         pending = b""
@@ -430,14 +328,11 @@ class Motor:
                         recording = self.log.current
                         if (
                             recording
-                            and recording["settings"]["mode"] != BALANCE
                             and recording["run"] == sample.run
                             and sample.state == "idle"
                             and sample.gate_off
                         ):
-                            self.capture = (recording["id"], [])
-                            if recording["settings"]["mode"] != PROBE:
-                                self.capture += (sample.run,)
+                            self.capture = (recording["id"], sample.run, [])
                         self.log.report(sample, self.live)
                     self.samples.append(sample)
                     self.received = now
@@ -452,16 +347,13 @@ class Motor:
         with self.lock:
             action = data.get("action")
             if action == "connect":
-                require(not self.deploying, "Firmware deployment in progress.")
                 require(self.port is None, "Motor already in use")
                 self._configure()
                 require(
                     data.get("revision") == self.schema["revision"],
                     "Motor settings changed. Reload the page.",
                 )
-                self.port, self.limits_issue, board = connect(self.telemetry)
-                self.loops = bool(board.get("loop"))
-                self.board_design = board.get("design")
+                self.port, self.limits_issue = connect(self.telemetry)
                 self.token = secrets.token_urlsafe(24)
                 self.capture = None
                 self.seq = 0
@@ -471,7 +363,7 @@ class Motor:
                 threading.Thread(
                     target=self._reader, args=(self.port,), daemon=True
                 ).start()
-                return {"token": self.token, "board": board, "frame": self.frame}
+                return {"token": self.token, "frame": self.frame}
             require(
                 self.token and data.get("token") == self.token, "Invalid motor session"
             )
@@ -486,19 +378,6 @@ class Motor:
             if action == "disconnect":
                 self._close("Disconnected")
                 return {}
-            if (
-                action == "test"
-                and data.get("balance") is True
-                and data.get("learn") is not True
-            ):
-                # Older boards silently ignore TEST 7 for low-scoring plans.
-                # Reject before writing to USB and leave the session intact.
-                rig = self.schema["hardware"]
-                require(
-                    rig["matches"]
-                    and self.board_design in (None, rig.get("controller")),
-                    "Update the pendulum firmware before rehearsing Balance.",
-                )
             if action == "upload":
                 return self._upload(data)
             if action == "mark":
@@ -512,12 +391,6 @@ class Motor:
                         )
                         if action == "start" and self.log:
                             logged = self.config
-                            if self.experiment is not None:
-                                logged = logged | {
-                                    "experiment": self.experiment,
-                                    "observers": self.schema["observers"],
-                                    "playground": self.schema["playground"],
-                                }
                             sample = self.samples[-1]
                             if sample.epoch is not None:
                                 logged = logged | {
@@ -585,10 +458,6 @@ class Motor:
             data.get("identity") == profile.identity,
             "Preview changed. Review the formula again.",
         )
-        require(
-            self.loops or profile.streamed or not profile.looped,
-            "Loop needs newer XDrive firmware. Rebuild and flash, or turn Loop off.",
-        )
         try:
             # The server streams an impedance formula. Nothing goes to the board.
             for i, chunk in enumerate(() if profile.streamed else profile.chunks()):
@@ -603,6 +472,13 @@ class Motor:
             raise
         self.profile = profile
         return {"loaded": profile.identity}
+
+    def edit_hardware(self, data):
+        """Change the installed load. Every model and limit was built from it."""
+        with self.lock:
+            require(self.port is None, "Disconnect USB before changing hardware.")
+            hardware.edit(data, motor_schema.load()["hardware"])
+        return {"saved": True}
 
     def _mark(self, data):
         """Tell the model where the resting hardware is. Moves nothing."""
@@ -631,26 +507,6 @@ class Motor:
                 motor_schema.load()["revision"] == self.schema["revision"],
                 "Motor settings changed. Reload the page.",
             )
-        if action in ("test", "start") and "balance" not in self.schema["modes"]:
-            require(
-                not any(data.get(key) for key in ("learn", "balance")),
-                "Install the double pendulum first.",
-            )
-        if (action == "test" and data.get("learn") is True) or (
-            action == "start" and self.samples and self.samples[-1].learning
-        ):
-            spec = self.schema["modes"]["learn"]
-            profile = learning_settings.load(spec["defaults_learn"])
-            require(
-                profile["version"] == data.get("learn_version"),
-                "Learn links settings changed. Reload the page.",
-            )
-            if action == "start":
-                require(
-                    self.learn_checked == profile["version"],
-                    "Rehearse the saved sweep before starting.",
-                )
-            spec.update(profile)
         age = time.monotonic() - self.received
         if action == "keep" and age >= self.supervision["silence_ms"] / 1000:
             return self._delayed_stop()
@@ -682,11 +538,6 @@ class Motor:
                 "Run was not acknowledged",
             )
             self.echo = stamp
-            if self.experiment is not None and echoed.state == "drive":
-                payload = data.get("push")
-                fields = motor_experiment.push(self.schema, self.config, payload)
-                self.live = payload.copy()
-                return f"PUSH {stamp} {self.run} {fields}"
             if (
                 self.config
                 and self.config["mode"] == IMPEDANCE
@@ -706,31 +557,14 @@ class Motor:
         )
         self.notice = ""
         identity = data.get("identity")
-        prefix = ""
-        if identity is not None:
-            require(
-                self.profile and self.profile.identity == identity,
-                "Load this formula with gates off first.",
-            )
-            require(
-                data.get("experiment") is None,
-                "The playground supplies its own target.",
-            )
-            if not self.profile.streamed:
-                prefix = f"PATH {self.profile.header} "
+        require(
+            identity is not None and self.profile and self.profile.identity == identity,
+            "Load this formula with gates off first.",
+        )
+        prefix = "" if self.profile.streamed else f"PATH {self.profile.header} "
         if action == "test":
-            self.profile_check = s.tick if identity is not None else None
-            if data.get("learn") is True:
-                self.learn_checked = spec["version"]
-                return (
-                    prefix
-                    + f"TEST RUST1 {s.tick} 8 {spec['fixed']['duration']} {spec['suffix']}"
-                )
-            return (
-                prefix
-                + f"TEST RUST1 {s.tick}"
-                + (" 7" if data.get("balance") is True else "")
-            )
+            self.profile_check = s.tick
+            return prefix + f"TEST RUST1 {s.tick}"
         require(
             action == "start" and s.checked,
             "Complete the gate-off check",
@@ -741,52 +575,25 @@ class Motor:
             f"Expected a {firmware_limits.bus_volts(low)}–"
             f"{firmware_limits.bus_volts(high)} V supply (bus.start_adc)",
         )
-        require(
-            ("balance" in data) == (s.balance_design is not None),
-            "Run Check for this mode",
-        )
-        if "balance" in data:
-            require(
-                data.get("experiment") is None,
-                "Conflicting balance commands",
-            )
-        self.experiment = data.get("experiment")
         self.config = data.get("settings")
-        if "balance" in data:
-            self.config, config = balance(self.schema, self.config, data["balance"], s)
-        else:
-            config = settings(self.config, self.schema)
+        config = settings(self.config, self.schema)
         mode = self.config["mode"]
-        gain = (
-            self.schema["modes"][ORDINARY[mode]].get("fixed") if mode in LADRC else {}
-        )
+        gain = self.schema["modes"][list(MODES)[mode]].get("fixed", {})
         require(
             all(self.config[key] == value for key, value in gain.items()),
             "Hardware changed. Reload the page.",
-        )
-        require(
-            identity is not None
-            or self.experiment is not None
-            or mode in (PROBE, *PENDULUM),
-            "Enter the target as a formula",
         )
         if mode == IMPEDANCE:
             self.config = self.config | spring(
                 self.schema, data.get("spring"), self.config
             )
         require(
-            s.formula_checked == bool(prefix)
-            and (identity is None or self.profile_check == s.run),
+            s.formula_checked == bool(prefix) and self.profile_check == s.run,
             "Run Check for this command first.",
         )
-        if identity is not None:
-            self.profile.check(self.config)
-            self.config = self.config | {"formula": self.profile.metadata}
-        self.config = self.config.copy()
+        self.profile.check(self.config)
+        self.config = self.config | {"formula": self.profile.metadata}
         self.live = self.driving = None
         self.mechanism.split = disturbance.split(self.schema["hardware"], self.config)
         self.run = self.echo = s.tick
-        if self.experiment is not None:
-            extra = motor_experiment.start(self.schema, self.config, self.experiment)
-            return f"LAB RUST1 {s.tick} {config} {extra}"
         return prefix + f"RUN RUST1 {s.tick} {config}"

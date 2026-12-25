@@ -7,7 +7,7 @@ from dataclasses import replace
 from unittest.mock import MagicMock, Mock, patch
 
 from robot.dashboard import motor, motor_schema
-from tests.dashboard.rust_motor_test import IDLE, RUN, checked
+from tests.dashboard.rust_motor_test import IDLE, RUN, checked, settings
 
 CONFIG = dict(RUN, speed=1000, travel=90000, duration=30000)
 REPORT = IDLE.replace(b"50001 0 1 1 1 ", b"30000 0 1 1 1616 ")
@@ -31,7 +31,7 @@ class MotorTest(unittest.TestCase):
         self.addCleanup(self.m.close)
 
     def request(self, action, **kw):
-        if action == "start" and kw.get("settings") == CONFIG:
+        if action == "test" or kw.get("settings") == CONFIG:
             kw["identity"] = self.m.profile.identity
         return self.m.request(
             dict(
@@ -43,7 +43,7 @@ class MotorTest(unittest.TestCase):
             )
         )
 
-    def test_connected_geometry_comes_from_board_and_legacy_is_unknown(self):
+    def test_connecting_checks_the_limits_the_board_was_built_from(self):
         with (
             patch.object(motor.xdrive, "paired"),
             patch.object(motor.serial, "Serial") as serial,
@@ -52,23 +52,18 @@ class MotorTest(unittest.TestCase):
         ):
             port = serial.return_value
             crc = self.m.schema["firmware"]["crc"]
-            body = f"RUST off=1 config={crc}".encode()
             port.read_until.side_effect = [
-                body + b" design=678 lower_um=297000 upper_um=457000\n",
-                body + b"\n",
+                f"RUST off=1 config={config}\n".encode() for config in (crc, crc ^ 1)
             ]
-            self.assertEqual(
-                motor.connect(self.m.telemetry)[2],
-                {"design": 678, "lower_um": 297000, "upper_um": 457000},
-            )
-            self.assertEqual(motor.connect(self.m.telemetry)[2], {})
+            self.assertIsNone(motor.connect(self.m.telemetry)[1])
+            self.assertIn("different", motor.connect(self.m.telemetry)[1])
             port.write.assert_called_with(b"PROFILE\n")
 
     def test_exclusive_connect_and_old_stream_cannot_close_new_session(self):
         self.m.close()
         port = MagicMock()
         with (
-            patch.object(motor, "connect", return_value=(port, None, {})) as usb,
+            patch.object(motor, "connect", return_value=(port, None)) as usb,
             patch.object(threading, "Thread"),
         ):
             token = self.m.request(
@@ -136,24 +131,24 @@ class MotorTest(unittest.TestCase):
     def test_only_a_formula_carries_a_target(self):
         for mode in range(3):
             values = dict(CONFIG, mode=mode, b0=CONFIG["b0"] if mode else 0)
-            self.assertTrue(motor.settings(values).startswith(f"{mode} 0 "))
+            self.assertTrue(settings(values).startswith(f"{mode} 0 "))
             with self.assertRaisesRegex(ValueError, "as a formula"):
-                motor.settings(dict(values, goal=1))
-        with self.assertRaisesRegex(ValueError, "as a formula"):
+                settings(dict(values, goal=1))
+        with self.assertRaisesRegex(ValueError, "Load this formula"):
             self.request("start", settings=dict(CONFIG, travel=80000))
 
     def test_wire_bounds(self):
         for key, (low, high) in motor_schema.bounds().items():
             for value in (True, low - 1, high + 1, "STOP\n", 1.2):
                 with self.assertRaises(ValueError):
-                    motor.settings({**CONFIG, key: value})
+                    settings({**CONFIG, key: value})
         for v in [None, {}, dict(CONFIG, extra=True)]:
             with self.assertRaises(ValueError):
-                motor.settings(v)
+                settings(v)
         for ms in (0, 1, 7200000):
-            self.assertIn(f" 480 {ms} ", motor.settings(dict(CONFIG, duration=ms)))
+            self.assertIn(f" 480 {ms} ", settings(dict(CONFIG, duration=ms)))
         with self.assertRaises(ValueError):
-            motor.settings(dict(CONFIG, duration=-1))
+            settings(dict(CONFIG, duration=-1))
 
     def test_non_rust_report_closes_session(self):
         port = self.m.port
@@ -169,7 +164,9 @@ class MotorTest(unittest.TestCase):
         self.request("keep")
         self.m.port.write.assert_not_called()
         self.request("test")
-        self.m.port.write.assert_called_once_with(b"TEST RUST1 30000\n")
+        self.m.port.write.assert_called_once_with(
+            f"{self.path}TEST RUST1 30000\n".encode()
+        )
         self.m.samples.append(replace(self.s, checked=0))
         with self.assertRaises(ValueError):
             self.request("start", settings=CONFIG)
@@ -179,7 +176,7 @@ class MotorTest(unittest.TestCase):
         port = self.m.port
         self.request("start", settings=CONFIG)
         port.write.assert_called_once_with(
-            f"{self.path}RUN RUST1 30000 {motor.settings(CONFIG)}\n".encode()
+            f"{self.path}RUN RUST1 30000 {settings(CONFIG)}\n".encode()
         )
         self.m.samples.append(
             replace(self.s, tick=30800, run=30000, state="offsets", ready=0)
@@ -297,36 +294,3 @@ class MotorTest(unittest.TestCase):
         )
         self.assertIn("stalled", self.m.error)
         port.close.assert_called_once()
-
-    def test_older_firmware_does_not_receive_silent_test_or_lose_usb(self):
-        self.m.board_design = self.m.schema["hardware"]["controller"] ^ 1
-        port = self.m.port
-        with self.assertRaisesRegex(ValueError, "Update the pendulum firmware"):
-            self.request("test", balance=True)
-        port.write.assert_not_called()
-        port.close.assert_not_called()
-        self.assertIs(self.m.port, port)
-
-    def test_balance_rehearsal_run_and_keep(self):
-        self.m.board_design = self.m.schema["hardware"]["controller"]
-        self.s = replace(self.s, formula_checked=False)
-        self.m.samples.append(self.s)
-        self.request("test", balance=True)
-        self.m.port.write.assert_called_with(b"TEST RUST1 30000 7\n")
-        spec = self.m.schema["modes"]["balance"]
-        self.m.samples.append(replace(self.s, teach=-15, balance_design=spec["design"]))
-        settings = dict(self.m.schema["packet"], mode=7, **spec["fixed"])
-        self.request(
-            "start",
-            settings=settings,
-            balance={"zero": -15, "run": self.s.run},
-            stream=True,
-        )
-        packet = self.m.port.write.call_args.args[0].decode()
-        self.assertTrue(packet.startswith("RUN RUST1 30000 7 0 1000 "))
-        self.assertTrue(packet.endswith(f" -15 {spec['design']}\n"))
-        self.m.samples.append(motor.Sample.parse(OFFSETS))
-        self.request("keep", run=30000)
-        self.m.port.write.assert_called_with(b"KEEP 30400 30000\n")
-        self.request("stop")
-        self.m.port.write.assert_called_with(b"STOP\n")

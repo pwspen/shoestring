@@ -10,7 +10,6 @@ from unittest.mock import patch
 from robot.dashboard import hardware, motor_runs, motor_schema
 from robot.rust_report import Sample
 from tests.dashboard.motor_test import CONFIG, REPORT
-from tests.dashboard.setups import bare
 
 
 class RunLogTest(unittest.TestCase):
@@ -99,15 +98,12 @@ class RunLogTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 Sample.parse(bad)
 
-    def test_aperture_fault_with_balance_suffix_survives_history(self):
+    def test_aperture_fault_survives_history(self):
         raw = (
             Path(__file__).resolve().parents[2] / "firmware/rust/tests/aperture.txt"
         ).read_bytes()
-        line = raw.replace(b" PINS", b" BAL 1234 -23 PINS")
-        sample = Sample.parse(line)
+        sample = Sample.parse(raw)
         self.assertTrue(sample.gate_off)
-        self.assertEqual(sample.balance_design, 1234)
-        self.assertEqual(sample.upper_mdeg, -23)
         self.log.start(self.idle, CONFIG, self.schema)
         self.log.report(sample)
         run = self.saved()
@@ -123,13 +119,13 @@ class RunLogTest(unittest.TestCase):
         self.assertEqual(
             snapshot["expected"], snapshot["actual"] | {"PA9": 0, "PB13": 1}
         )
-        legacy = line.split(b" PINS")[0]
-        self.assertIsNone(Sample.parse(legacy).aperture)
+        plain = raw.split(b" PINS")[0]
+        self.assertIsNone(Sample.parse(plain).aperture)
         for bad in [
-            line.replace(b" 25 BAL", b" 24 BAL"),
-            legacy + b" PINS 0",
-            legacy + b" PINS -1",
-            legacy + b" PINS 536870912",
+            raw.replace(b" 25 PINS", b" 24 PINS"),
+            plain + b" PINS 0",
+            plain + b" PINS -1",
+            plain + b" PINS 536870912",
         ]:
             with self.assertRaises(ValueError):
                 Sample.parse(bad)
@@ -139,38 +135,6 @@ class RunLogTest(unittest.TestCase):
         self.log.finish()
         used = hardware.snapshot(self.schema["hardware"])
         self.assertEqual(self.saved()["hardware"], used)
-        # Runs from before configurations, one of them with its pendulum.
-        rig = {"values": used["values"], "measured": ["nm_a"], "version": "v"}
-        with sqlite3.connect(self.path) as db:
-            for key, settings in (
-                ("blank", {"mode": 1}),
-                ("other", {"mode": 2}),
-                ("sweep", {"mode": 8, "rig": rig}),
-            ):
-                summary = {
-                    "id": key,
-                    "version": 8,
-                    "count": 0,
-                    "outcome": "Idle",
-                    "settings": settings,
-                }
-                db.execute("INSERT INTO runs VALUES (?, ?)", (key, json.dumps(summary)))
-
-        def found(key):
-            return self.log.read(key)["runs"][0]["hardware"]
-
-        self.assertIsNone(found("blank"))
-        self.assertEqual(found("sweep")["measured"], ["nm_a"])
-        motor = hardware.snapshot(bare()["hardware"])
-        with self.assertRaisesRegex(ValueError, "recorded its hardware"):
-            self.log.assign(["sweep"], motor)
-        self.assertEqual(self.log.assign(["blank"], motor), 1)
-        self.assertEqual(found("blank"), motor | {"assigned": True})
-        self.assertEqual(self.log.assign(None, used), 1)
-        self.assertEqual(found("other")["kind"], "pendulum")
-        self.assertEqual(found("blank")["kind"], "motor")
-        self.assertEqual(self.log.assign(["blank"], used), 1)
-        self.assertEqual(found("blank")["kind"], "pendulum")
 
     def test_only_rust_logs_are_visible(self):
         self.log.start(self.idle, CONFIG, self.schema)
@@ -236,27 +200,12 @@ class RunLogTest(unittest.TestCase):
         self.log.pending.join()
         self.assertIn("storage", self.log.warning)
 
-    def test_probe_trace_is_bound_to_recording(self):
-        self.log.start(self.idle, dict(CONFIG, mode=4), self.schema)
-        self.log.report(self.drive)
-        self.log.report(replace(self.idle, tick=30800, run=30000))
-        key = self.saved()["id"]
-        self.log.capture(key, [123] * 4096)
-        self.assertEqual(self.saved()["trace"], [123] * 4096)
-        self.assertNotIn("trace", self.log.read()["runs"][0])
-
-    def test_motion_capture_is_separate_from_legacy_and_probe_runs(self):
+    def test_traces_stay_out_of_the_reports(self):
+        self.assertEqual(self.log.traces(["missing"]), {})
         self.log.start(self.idle, CONFIG, self.schema)
         self.log.report(replace(self.drive, state="idle", gate_off=True))
         key = self.saved()["id"]
-        self.assertEqual(self.log.motion_traces(), [])
+        self.assertEqual(self.log.traces([key]), {})
         self.log.capture(key, [123] * 1000)
         self.assertNotIn("trace", self.saved())
-        self.assertEqual(self.log.motion_traces()[0]["gain"], CONFIG["b0"] / 100)
-        self.assertNotIn("words", self.log.motion_traces()[0])
-        self.assertEqual(self.log.motion_traces([key])[0]["words"], [123] * 1000)
-        self.log.start(self.idle, dict(CONFIG, mode=4), self.schema)
-        self.log.finish()
-        self.log.capture(self.saved()["id"], [129] * 4096)
-        self.assertIn("trace", self.saved())
-        self.assertEqual(len(self.log.motion_traces()), 1)
+        self.assertEqual(self.log.traces([key, "missing"]), {key: [123] * 1000})

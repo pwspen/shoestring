@@ -7,9 +7,9 @@ disturbance. The hardware model predicts the parts of it from measured motion.
 import math
 
 from robot import protocol
-from robot.dashboard import hardware
+from robot.dashboard import hardware, motor_fields
 
-TRACKING = (1, 2, 5, 6)  # unit: modes with the LADRC observer, retired ones too
+TRACKING = tuple(m.wire for m in motor_fields.MODES.values() if "ladrc" in m.groups)
 POLES = 3  # unit: equal observer poles, each a first order lag
 
 
@@ -89,9 +89,7 @@ class Disturbance:
 def split(setup, settings):
     """None where the firmware estimates no disturbance to split."""
     if (
-        not setup
-        or settings.get("mode") not in TRACKING
-        or settings.get("experiment") is not None
+        settings.get("mode") not in TRACKING
         or not settings.get("b0")
         or not settings.get("observer")
     ):

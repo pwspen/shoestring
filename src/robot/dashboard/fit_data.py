@@ -6,13 +6,12 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.ndimage import gaussian_filter1d
 
-from robot.dashboard import hardware, pendulum_fit
+from robot.dashboard import hardware, motor_fields
 from robot.dashboard.motor_policy import TICKS_S
 from robot.firmware_limits import OUTPUT_COUNTS
 from robot.xdrive import require
 
-# The current test never turns the shaft and Balance starts upright.
-MODES = (0, 1, 2, 3, 6, 8)
+MODES = tuple(mode.wire for mode in motor_fields.MODES.values())
 # Below this, static friction can hold any current and nothing predicts it.
 MOVING = 0.1 * math.tau / 60
 
@@ -46,19 +45,6 @@ def reference(run, rows):
         "Missing or inconsistent shaft reference. Record again.",
     )
     return frame, math.remainder(origin, OUTPUT_COUNTS) * math.tau / OUTPUT_COUNTS
-
-
-def sweep(run, schema):
-    """A Learn links trace, reduced to about 200 Hz."""
-    x, current, hz, limited = pendulum_fit.decode(
-        run, pendulum_fit.recorded(run, schema)
-    )
-    stride = max(1, hz // 200)
-    # Anti-alias both signals before reducing the high-rate trace.
-    x, current = (gaussian_filter1d(y, 0.016 * hz)[::stride] for y in (x, current))
-    dt = stride / hz
-    notes = ["Voltage, current or thermal limiting."] if limited else []
-    return x, current, dt, np.ones(len(x), bool), math.ceil(0.08 / dt), notes
 
 
 def reports(run, rows, limits):
@@ -95,17 +81,11 @@ def reports(run, rows, limits):
 
 def motion(run, schema):
     cfg = run["settings"]
-    require(cfg["mode"] in MODES, "This control type has no motion to fit.")
-    require(
-        cfg.get("experiment") is None, "Playground runs add artificial disturbances."
-    )
+    require(cfg["mode"] in MODES, "This control type is retired.")
     rows = [s for s in run["samples"] if s["state"] == "drive"]
     frame, start = reference(run, rows)
-    if cfg["mode"] == 8:
-        x, current, dt, use, pad, notes = sweep(run, schema)
-    else:
-        limits = schema["identification"]["mechanical"]
-        x, current, dt, use, pad, notes = reports(run, rows, limits)
+    limits = schema["identification"]["mechanical"]
+    x, current, dt, use, pad, notes = reports(run, rows, limits)
     use[:pad] = use[len(use) - pad :] = False
     x = x + start
     v = np.gradient(x, dt)
@@ -123,19 +103,6 @@ def motion(run, schema):
         use,
         2 * pad,
         notes,
-    )
-
-
-def setup(run, schema):
-    """The hardware this run was recorded with, never today's by default."""
-    if run.get("hardware"):
-        return run["hardware"]
-    require(
-        run["settings"]["mode"] == 8,
-        "Assign the hardware of this run in Recent runs first.",
-    )
-    return hardware.legacy(
-        {"values": pendulum_fit.recorded(run, schema), "measured": []}
     )
 
 
@@ -163,7 +130,7 @@ def select(log, schema, request):
         matches = log.read(key)["runs"]
         require(len(matches) == 1, "Recording no longer available.")
         runs.append(matches[0])
-    setups = [setup(run, schema) for run in runs]
+    setups = [run["hardware"] for run in runs]
     require(
         all(hardware.same_load(s, setups[0]) for s in setups),
         "These runs were recorded with different loads. Fit one load at a time.",

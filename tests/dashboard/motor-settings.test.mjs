@@ -91,7 +91,6 @@ const modeSchema = {
 	modes: {
 		velocity: { wire: 1, active: ["b0", "speed", "ramp"] },
 		position: { wire: 2, active: ["b0", "speed"] },
-		balance: { wire: 7, active: [], fixed: { speed: 5 } },
 	},
 };
 
@@ -124,17 +123,13 @@ test("shared gain, own limit and formula survive changing modes and reloading", 
 	assert.equal(modeSchema.defaults.shared.ramp, 1000);
 });
 
-test("a mode without saved fields still builds its fixed command", () => {
-	const profiles = new Profiles(modeSchema);
-	profiles.data.mode = "balance";
-	assert.equal(profiles.formula, undefined);
-	assert.deepEqual(profiles.command(), {
-		mode: 7,
-		goal: 0,
-		b0: 0,
-		speed: 5,
-		ramp: 1000,
-	});
+test("hardware sets the gain whatever was saved", () => {
+	const position = { ...modeSchema.modes.position, fixed: { b0: 1953 } };
+	const schema = { ...modeSchema, modes: { ...modeSchema.modes, position } };
+	const profiles = new Profiles(schema);
+	profiles.data.mode = "position";
+	profiles.set("b0", "50");
+	assert.equal(profiles.command().b0, 1953);
 });
 
 test("marks become one round trip from the nearer end", () => {

@@ -80,7 +80,7 @@ export class Profiles {
 		return this.schema.modes[this.data.mode];
 	}
 	get local() {
-		return this.data.modes[this.data.mode] ?? {};
+		return this.data.modes[this.data.mode];
 	}
 	get keys() {
 		return this.spec.active;

@@ -56,7 +56,7 @@ export function restartDetail(sample) {
 
 export function apertureDetail(sample) {
 	if (sample?.fault !== "APERTURE") return "";
-	if (!sample.aperture) return "No pin snapshot recorded by this firmware.";
+	if (!sample.aperture) return "No pin snapshot recorded.";
 	const { phase, count, direction, actual, expected } = sample.aperture;
 	const levels = ["low", "high"];
 	const mismatches = Object.keys(actual)
@@ -118,7 +118,6 @@ export function historyPoint(
 		...sample,
 		gapTicks,
 		angle: sample.position / 1000,
-		upper: sample.upper_mdeg == null ? null : sample.upper_mdeg / 1000,
 		velocity: sample.speed * degreesPerSecond,
 		accel: null,
 		accelError: null,
@@ -287,8 +286,8 @@ export function motorChart(chart, floors, review, channels) {
 		{
 			local: true,
 			places: 2,
-			keys: ["pathAngle", "upper", "angle"],
-			refs: [pathLine, { ...dashed, stroke: "#bb5717" }],
+			keys: ["pathAngle", "angle"],
+			refs: [pathLine],
 		},
 		{ keys: ["pathVelocity", "velocity"], refs: [pathLine], places: 1 },
 		{ keys: ["accel"], places: 0 },

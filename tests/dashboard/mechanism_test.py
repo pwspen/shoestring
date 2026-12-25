@@ -8,7 +8,7 @@ import numpy as np
 from scipy.integrate import solve_ivp
 
 from robot.dashboard import hardware, motor_schema
-from robot.dashboard.mechanism import Mechanism, replay
+from robot.dashboard.mechanism import Mechanism
 from robot.rust_report import Sample
 from tests.dashboard.rust_motor_test import DRIVE, IDLE
 from tests.dashboard.setups import bare
@@ -86,7 +86,7 @@ class MechanismTest(unittest.TestCase):
         self.assertAlmostEqual(found["shaft_mdeg"] / 1000, -1799, delta=1)
         self.assertIsNone(found["link_mdeg"])
 
-    def test_marks_and_the_board_estimate_are_absolute(self):
+    def test_marks_are_absolute(self):
         model = Mechanism(self.setup)
         model.update(replace(IDLE, tick=0))
         model.mark(math.pi)
@@ -101,34 +101,9 @@ class MechanismTest(unittest.TestCase):
             },
         )
         drive = replace(Sample.parse(DRIVE), rotor=IDLE.rotor, speed=0, tick=800)
-        found = model.update(replace(drive, upper_mdeg=-2500))
-        self.assertEqual(found["link_mdeg"], 177_500)
-        hanging = Mechanism(self.setup | {"controller": 123})
-        hanging.update(replace(IDLE, tick=0))
-        current = hanging.update(replace(drive, upper_mdeg=177500, balance_design=123))
-        self.assertEqual(current["link_mdeg"], 177500)
+        found = model.update(drive)
         # A latched fault repeats an old clock and must not move anything.
         held = model.update(replace(drive, tick=10, rotor=9000, state="fault"))
         self.assertEqual(held, found)
         model.mark(0.3)
         self.assertEqual((model.shaft, model.link), (0.3, 0.0))
-
-    def test_old_runs_get_a_pose_and_new_ones_keep_theirs(self):
-        rows = [vars(s).copy() for s in reports(lambda t: 0.5 * t, 1)]
-        run = {"hardware": self.setup, "settings": {"mode": 1}, "samples": rows}
-        replay(run)
-        self.assertAlmostEqual(rows[-1]["shaft_mdeg"] / 1000, 28.65, delta=0.02)
-        self.assertFalse(rows[-1]["pose_marked"])
-        rows[0]["shaft_mdeg"] = 7
-        replay(run)
-        self.assertEqual(rows[0]["shaft_mdeg"], 7)
-        # A pose from before the parts were recorded stays as it was.
-        for row in rows:
-            del row["parts"]
-            row["shaft_mdeg"] += 1000
-        replay(run)
-        self.assertEqual(rows[0]["shaft_mdeg"], 1007)
-        self.assertIn("parts", rows[-1])
-        blank = {"hardware": None, "settings": {"mode": 1}, "samples": [{}]}
-        replay(blank)
-        self.assertEqual(blank["samples"], [{}])

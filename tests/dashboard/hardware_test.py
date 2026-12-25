@@ -1,10 +1,8 @@
-"""Configurations keep one motor, migrate the old rig and version every edit."""
+"""Configurations keep one motor and version every edit."""
 
 import json
 import math
 import unittest
-from pathlib import Path
-from unittest.mock import patch
 
 from robot.dashboard import hardware, motor_schema
 from tests.dashboard.setups import edit, files
@@ -15,7 +13,7 @@ class HardwareTest(unittest.TestCase):
         self.path = self.enterContext(files())
         self.first = motor_schema.load()["hardware"]
 
-    def test_installed_kind_supplies_gain_and_modes(self):
+    def test_installed_kind_supplies_the_gain(self):
         # A free upper link carries part of the load, a rigid one all of it.
         a, b, d, _, _ = hardware.mechanics("pendulum", self.first["values"])
         self.assertAlmostEqual(self.first["gain"], 1 / (a - b * b / d))
@@ -23,13 +21,10 @@ class HardwareTest(unittest.TestCase):
         motor = edit(action="install", id="motor")
         self.assertAlmostEqual(motor["gain"], 1 / (8e-5 * 64))
         schema = motor_schema.load()
-        self.assertNotIn("balance", schema["modes"])
-        self.assertNotIn("learn", schema["modes"])
         for name in ("velocity", "position"):
             self.assertEqual(schema["modes"][name]["fixed"], {"b0": 19531})
         back = edit(action="install", id="pendulum")
         self.assertEqual(back["version"], self.first["version"])
-        self.assertIn("balance", motor_schema.load()["modes"])
 
     def test_rod_inertia_and_gravity(self):
         values = self.first["kinds"]["rod"]["values"] | {
@@ -65,7 +60,6 @@ class HardwareTest(unittest.TestCase):
             measured=["nm_a", "tip_g"],
         )
         self.assertNotEqual(changed["version"], self.first["version"])
-        self.assertFalse(changed["matches"])
         motor = edit(action="install", id="motor")
         self.assertEqual(motor["values"]["nm_a"], 1.2)
         self.assertEqual(motor["measured"], ["nm_a"])
@@ -81,7 +75,6 @@ class HardwareTest(unittest.TestCase):
         self.assertEqual(done["fitted"], fitted)
         self.assertNotEqual(done["version"], first["version"])
         self.assertEqual(done["gain"], first["gain"])
-        self.assertTrue(done["matches"])
         terms = hardware.dynamics(hardware.snapshot(done))
         self.assertEqual({k: terms[k] for k in fitted}, fitted)
         # Motor terms follow the motor. The load's stay with it.
@@ -101,21 +94,16 @@ class HardwareTest(unittest.TestCase):
             with self.subTest(bad), self.assertRaises(ValueError):
                 edit(**save, fitted=bad)
 
-    def test_old_rig_file_becomes_the_first_configuration(self):
-        old = self.path.with_name("rig.json")
-        values = self.first["values"] | {"lower_mm": 297.0, "upper_mm": 457.0}
-        old.write_text(
-            json.dumps({"values": values, "measured": ["nm_a"], "verified": 7})
-        )
-        with patch.object(hardware, "LEGACY", Path(old)):
-            loaded = motor_schema.load()["hardware"]
-            self.assertEqual(loaded["values"], values)
-            self.assertEqual((loaded["measured"], loaded["verified"]), (["nm_a"], 7))
-            self.assertFalse(self.path.exists())
-            edit(action="install", id="motor")
-            old.unlink()
-            again = edit(action="install", id="pendulum")
-        self.assertEqual(again["version"], loaded["version"])
+    def test_a_saved_value_that_no_longer_exists_is_dropped(self):
+        edit(action="install", id="pendulum")
+        store = json.loads(self.path.read_text())
+        store["verified"] = 7
+        store["motor"]["values"]["lag_ms"] = 2.0
+        store["motor"]["measured"] = ["lag_ms", "nm_a"]
+        self.path.write_text(json.dumps(store))
+        loaded = motor_schema.load()["hardware"]
+        self.assertEqual(loaded["values"], self.first["values"])
+        self.assertEqual(loaded["measured"], ["nm_a"])
 
     def test_edits_are_checked_before_writing(self):
         save = {

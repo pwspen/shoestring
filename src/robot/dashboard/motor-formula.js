@@ -10,9 +10,6 @@ const plot = el("formula-preview"),
 	status = el("formula-status");
 const REST = { rpm: "Speed", "°": "Angle from start" };
 
-function sweep(v) {
-	return `${v.amplitude}*min(1,min(t,T-t)/${v.fade / 1000})*sin(2*pi*t*(${v.start_frequency}+(${v.end_frequency}-${v.start_frequency})*t/(2*T)))`;
-}
 const examples = {
 	constant: (a) => `${a}`,
 	sine: (a) => `${a}*sin(2*pi*0.5*t)`,
@@ -47,21 +44,11 @@ function draw(result, duration) {
 		: "";
 }
 
-// save(name, draft) stores an edit. learn(on) enters or leaves Identify links.
-export function formulaEditor(schema, { changed, save, learn }) {
+// save(name, draft) stores an edit.
+export function formulaEditor(schema, { changed, save }) {
 	const max = schema.firmware.trajectory.samples;
 	seconds.max = max / 1000;
-	let rendered,
-		name,
-		key,
-		timer,
-		active = false,
-		identity,
-		request,
-		checked;
-	// Identify links keeps its draft in the tab. Its shape comes from learning.toml.
-	let sweepDraft;
-	const draft = (profiles) => profiles.formula ?? sweepDraft;
+	let rendered, name, key, timer, identity, request, checked;
 	function edit() {
 		const value = {
 			text: text.value,
@@ -69,8 +56,7 @@ export function formulaEditor(schema, { changed, save, learn }) {
 			seconds: seconds.valueAsNumber,
 			loop: looping(),
 		};
-		if (name === "learn") sweepDraft = value;
-		else if (seconds.validity.valid) save(name, value);
+		if (seconds.validity.valid) save(name, value);
 		checked = null;
 		changed();
 	}
@@ -89,12 +75,7 @@ export function formulaEditor(schema, { changed, save, learn }) {
 	preset.onchange = () => {
 		const choice = preset.value;
 		preset.value = "";
-		if (!choice) return;
-		if (choice === "links") learn(true);
-		else if (name === "learn" && choice === "sweep") {
-			unit.value = "A";
-			write(sweep(schema.modes.learn.values));
-		} else write(examples[choice](amplitude[unit.value]));
+		if (choice) write(examples[choice](amplitude[unit.value]));
 	};
 	el("formula-help").onclick = () => {
 		const guide = el("formula-guide");
@@ -119,67 +100,42 @@ export function formulaEditor(schema, { changed, save, learn }) {
 			status.dataset.error = "true";
 			status.textContent = error.message;
 		}
-		changed(false);
+		changed();
 	}
 	function show(profiles) {
-		const { units, values } = profiles.spec;
+		const { units } = profiles.spec;
+		const current = profiles.formula;
 		name = profiles.data.mode;
 		checked = null;
-		if (!units.length) return;
-		if (name === "learn")
-			sweepDraft ??= {
-				text: sweep(values),
-				unit: "A",
-				seconds: 0,
-				loop: false,
-			};
-		const current = draft(profiles);
 		unit.replaceChildren(...units.map((u) => new Option(u, u)));
 		unit.value = current.unit;
 		unit.disabled = units.length === 1;
 		seconds.value = current.seconds;
 		loop.setAttribute("aria-pressed", String(current.loop));
 		text.value = current.text;
-		preset.querySelector("[value=links]").hidden = !(
-			name === "torque" && schema.modes.learn
-		);
-		preset.querySelector("[value=sweep]").hidden = name !== "learn";
 	}
-	function update(profiles, playground, dirty) {
+	function update(profiles) {
 		const command = profiles.command();
-		const reload = profiles.data.mode !== name;
-		if (reload) show(profiles);
-		const learning = name === "learn";
-		active = !!profiles.spec.units.length && !playground;
+		if (profiles.data.mode !== name) show(profiles);
 		// Leave controls and selection alone during telemetry refreshes.
 		const renderKey = JSON.stringify([
 			name,
-			active,
-			active && draft(profiles),
-			dirty,
+			profiles.formula,
 			command,
 			schema.hardware.version,
 			seconds.validity.valid,
 		]);
 		if (renderKey === rendered) return;
 		rendered = renderKey;
-		el("formula").hidden = !active;
 		clearTimeout(timer);
 		identity = checked = null;
-		if (!active) {
-			key = null;
-			return;
-		}
 		el("formula-label").textContent = REST[unit.value] ?? "Torque";
-		el("formula-time").hidden = loop.hidden = learning;
 		el("formula-gain").textContent =
 			unit.value === "N·m"
 				? `${schema.hardware.values.nm_a} N·m/A · ${schema.hardware.measured.includes("nm_a") ? "measured" : "assumed"}`
 				: "";
-		const invalid = learning ? dirty : !seconds.validity.valid;
-		const duration = learning
-			? command.duration
-			: Math.round(seconds.valueAsNumber * 1000);
+		const invalid = !seconds.validity.valid;
+		const duration = Math.round(seconds.valueAsNumber * 1000);
 		const { peak, speed, travel, ramp } = command;
 		request = {
 			mode: name,
@@ -192,20 +148,15 @@ export function formulaEditor(schema, { changed, save, learn }) {
 		key = renderKey;
 		status.dataset.error = String(invalid);
 		status.textContent = invalid
-			? learning
-				? "Waiting for saved settings."
-				: `Enter up to ${max / 1000} s in 0.001 s steps.`
+			? `Enter up to ${max / 1000} s in 0.001 s steps.`
 			: "";
 		if (!invalid) timer = setTimeout(() => preview(request, renderKey), 180);
 	}
 	return {
 		update,
 		write,
-		get active() {
-			return active;
-		},
 		get identity() {
-			return active ? identity : undefined;
+			return identity;
 		},
 		get request() {
 			return request;
@@ -217,18 +168,15 @@ export function formulaEditor(schema, { changed, save, learn }) {
 			checked = id;
 		},
 		issue(last) {
-			if (!active) return last?.formula_checked ? "Run Check first." : "";
 			if (!identity) return status.textContent || "Reading the formula…";
 			return last?.checked && checked === identity ? "" : "Run Check first.";
 		},
 		apply(settings) {
-			return active
-				? {
-						...settings,
-						// No time limit repeats the formula until Stop.
-						duration: request.loop ? 0 : request.settings.duration,
-					}
-				: settings;
+			return {
+				...settings,
+				// No time limit repeats the formula until Stop.
+				duration: request.loop ? 0 : request.settings.duration,
+			};
 		},
 	};
 }

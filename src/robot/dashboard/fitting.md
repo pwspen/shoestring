@@ -17,10 +17,9 @@ A 10° zero error looks like 110 mA of friction on the pendulum.
 
 1. In **Recent runs** add runs and press **Fit these runs**, or press
    **Select all of this load** in the workspace. Any Torque, Velocity,
-   Position, Impedance or Identify links run works, from any session.
-2. Pick load models. Use rigid for a fixed load. The link models infer the
-   unmeasured upper link from rest at down. Only the nonlinear one handles
-   wide swings.
+   Position or Impedance run works, from any session.
+2. Pick load models. Use rigid for a fixed load. Swinging links infers the
+   unmeasured upper link from rest at down.
 3. Set terms to Fixed, Fit or Sweep. Extra low-speed drag starts Fixed at
    zero. Fit it and keep it only if the prediction improves.
 4. **Fit**, compare with the saved hardware, then **Save selected**.
@@ -66,8 +65,7 @@ gearbox play, so it does not establish a safe starting current.
 ## Saving
 
 Disconnect USB first. Drag, transition and torque per amp become the motor's
-values. The pendulum firmware is built from those, so Balance needs a new
-deployment. Inertia, gravity, bias, viscous and extra drag are kept beside
+values. Inertia, gravity, bias, viscous and extra drag are kept beside
 the dimensions, see [hardware](hardware.md#fitted-terms). A rigid fit of the
 pendulum cannot save inertia, since it lumps in the free link. Recorded runs
 never change.

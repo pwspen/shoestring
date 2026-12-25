@@ -34,27 +34,19 @@ import rerun
 from robot.dashboard import (
     DASHBOARD_PATH,
     bom,
-    controller,
     fitting,
     force,
-    learning_settings,
-    mechanism,
     motor,
-    motor_fit,
     motor_formula,
     motor_model,
     motor_runs,
     motor_schema,
     motor_settings,
-    observer,
-    pendulum_evidence,
-    swing,
     web_viewer,
 )
 from robot.dashboard.live import Live
 from robot.depth import a010
 from robot.showcase import MOVIE
-from robot.xdrive import require
 
 HERE = Path(__file__).parent
 FINGER_KIT = Path("build/finger-v0")
@@ -141,24 +133,6 @@ TOOLS = {
         "angle",
         lambda: (HERE / "force.html").read_bytes(),
     ),
-    "/motor/swing": Tool(
-        "Swing-up planner",
-        "Plan and replay a double pendulum swing from hanging to upright.",
-        "pendulum",
-        lambda: (HERE / "swing.html").read_bytes(),
-    ),
-    "/motor/pendulum": Tool(
-        "Double pendulum",
-        "Explore how pivot placement, sensor noise and ballast affect balance.",
-        "pendulum",
-        lambda: (HERE / "pendulum.html").read_bytes(),
-    ),
-    "/motor/observer": Tool(
-        "Observer Lab",
-        "Compare state estimators on simulated or recorded 1 kHz motion.",
-        "angle",
-        lambda: (HERE / "observer.html").read_bytes(),
-    ),
 }
 
 
@@ -195,8 +169,6 @@ class Page:
         self.runs = motor_runs.RunLog(motor_runs.DATABASE)
         self.force = force.Bench()
         self.motor = motor.Motor(self.runs)
-        self.controller = controller.Controller(self.motor)
-        self.swing = swing.Planner()
         self.fit_lock = threading.Lock()
         self.depth = depth or a010.Feed()
         self.viewer = viewer()
@@ -213,16 +185,6 @@ class Page:
         self.server = ThreadingHTTPServer((host, port), self._handler())
         self.server.daemon_threads = True
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
-
-    def assign(self, data: dict) -> int:
-        """Attach a saved configuration to runs that recorded none."""
-        keys = data.get("runs")
-        require(
-            keys is None
-            or (isinstance(keys, list) and all(isinstance(k, str) for k in keys)),
-            "Select recorded runs.",
-        )
-        return self.runs.assign(keys, motor_schema.saved_hardware(data.get("hardware")))
 
     def close(self) -> None:
         self.server.shutdown()
@@ -264,20 +226,13 @@ class Page:
                     "/depth.js",
                     "/motor.js",
                     "/force.js",
-                    "/motor-experiment.js",
-                    "/pendulum.js",
-                    "/swing.js",
-                    "/swing-score.js",
                     "/mechanism-view.js",
                     "/motor-disturbance.js",
                     "/motor-scale.js",
                     "/motor-spectrum.js",
                     "/motor-spectrum-plot.js",
                     "/motor-ticker.js",
-                    "/observer.js",
-                    "/motor-learning.js",
                     "/motor-formula.js",
-                    "/motor-pendulum.js",
                     "/motor-hardware.js",
                     "/motor-settings.js",
                     "/motor-form.js",
@@ -290,10 +245,6 @@ class Page:
                     from robot.arm.pendulum import kit
 
                     self._send(kit(), "application/zip")
-                elif url.path == "/pendulum.json":
-                    self._send(
-                        (HERE / "pendulum.json").read_bytes(), "application/json"
-                    )
                 elif url.path == "/uPlot.min.css":
                     self._send((HERE / "uPlot.min.css").read_bytes(), "text/css")
                 elif url.path == "/uPlot.iife.min.js":
@@ -304,24 +255,6 @@ class Page:
                         self._send(gzip.decompress(body), TYPES[".js"])
                 elif url.path == "/motor-chart.css":
                     self._send((HERE / "motor-chart.css").read_bytes(), "text/css")
-                elif url.path in (
-                    "/motor/observer/traces",
-                    "/motor/observer/benchmark",
-                ):
-                    try:
-                        if url.path.endswith("/traces"):
-                            self._json(page.runs.motion_traces())
-                        else:
-                            self._json(
-                                observer.benchmark(
-                                    page.runs,
-                                    parse_qs(url.query, keep_blank_values=True),
-                                )
-                            )
-                    except ValueError as exc:
-                        self._json({"error": str(exc)}, 400)
-                    except (OSError, sqlite3.Error):
-                        self._json({"error": "Cannot read motion recordings."}, 500)
                 elif url.path == "/motor/history":
                     self._send(
                         motor_page("motor-history.html"), "text/html; charset=utf-8"
@@ -335,29 +268,6 @@ class Page:
                         self._json(fitting.options(motor_schema.load(), found[0]))
                     except (OSError, ValueError, sqlite3.Error) as exc:
                         self._json({"error": str(exc)}, 400)
-                elif url.path == "/motor/swing/plan":
-                    self._json(page.swing.latest)
-                elif url.path == "/motor/controller":
-                    self._json(page.controller.state)
-                elif url.path == "/motor/evidence":
-                    try:
-                        replay = parse_qs(url.query).get("replay", [None])[0]
-                        self._json(pendulum_evidence.snapshot(page.runs, replay))
-                    except (ValueError, ArithmeticError) as exc:
-                        self._json({"error": str(exc)}, 400)
-                    except (OSError, sqlite3.Error):
-                        self._json({"error": "Cannot read calibration history."}, 500)
-                elif url.path == "/motor/fit":
-                    try:
-                        self._json(
-                            motor_fit.analyze(
-                                page.runs, parse_qs(url.query).get("id", [None])[0]
-                            )
-                        )
-                    except ValueError as exc:
-                        self._json({"error": str(exc)}, 400)
-                    except (OSError, sqlite3.Error):
-                        self._json({"error": "Cannot read run logs"}, 500)
                 elif url.path == "/motor/runs":
                     key = parse_qs(url.query).get("id", [None])[0]
                     try:
@@ -367,7 +277,6 @@ class Page:
                         history = page.runs.read(key)
                         if key:
                             for run in history["runs"]:
-                                mechanism.replay(run)
                                 run["rod"] = motor_model.replay(
                                     run, motor_schema.load()
                                 )
@@ -415,12 +324,8 @@ class Page:
             def do_POST(self) -> None:
                 if self.path in (
                     "/motor/fitting",
-                    "/motor/learning",
                     "/motor/formula",
                     "/motor/hardware",
-                    "/motor/runs",
-                    "/motor/controller",
-                    "/motor/swing/plan",
                     "/motor/session",
                     "/motor/settings",
                     "/motor/force/session",
@@ -476,7 +381,6 @@ class Page:
                         if self.path
                         in (
                             "/motor/hardware",
-                            "/motor/runs",
                             "/motor/formula",
                             "/motor/session",
                         )
@@ -506,23 +410,10 @@ class Page:
                             page.fit_lock.release()
                         return
                     if self.path == "/motor/hardware":
-                        self._json(page.controller.edit(data))
-                        return
-                    if self.path == "/motor/swing/plan":
-                        self._json(page.swing.run(data))
-                        return
-                    if self.path == "/motor/controller":
-                        self._json(page.controller.request(data))
-                        return
-                    if self.path == "/motor/runs":
-                        self._json({"assigned": page.assign(data)})
+                        self._json(page.motor.edit_hardware(data))
                         return
                     if self.path == "/motor/formula":
                         self._json(motor_formula.preview(motor_schema.load(), data))
-                        return
-                    if self.path == "/motor/learning":
-                        defaults = motor_schema.load()["learn_defaults"]
-                        self._json(learning_settings.save(data, defaults))
                         return
                     if self.path == "/motor/settings":
                         motor_settings.save(data)
@@ -679,7 +570,6 @@ class Page:
                     "/motor/history",
                     "/motor/fitting",
                     "/motor/force",
-                    "/motor/observer",
                 ):
                     self.send_header(
                         "Content-Security-Policy",

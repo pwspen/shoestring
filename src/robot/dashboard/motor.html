@@ -25,46 +25,22 @@ aside h3{font-size:14px;line-height:1.3;letter-spacing:-.015em;font-weight:700}
 #hardware{border-bottom:1px solid var(--edge);padding-bottom:var(--gap);margin-bottom:var(--gap)}
 #hardware>.row{flex-wrap:nowrap}
 #hardware-select{flex:1;min-width:0;font-weight:600;height:var(--height)}
-:is(#hardware,#evidence){font-size:13px}
-:is(#hardware,#evidence) .row{justify-content:space-between;gap:5px}
-#evidence .row{flex-wrap:wrap}
-:is(#hardware,#evidence) button{font-size:12px;height:auto;min-height:28px;padding:5px 9px}
-:is(#hardware,#evidence) small{display:block;color:#466077;margin:5px 0;line-height:1.45}
-:is(#hardware,#evidence) :is(.caution,#hardware-status){color:#9a431b;font-weight:600}
-#controller{margin:8px 0 0;padding:0;border:0;overflow-wrap:anywhere}
-#controller-results{overflow-x:auto}
+#hardware{font-size:13px}
+#hardware .row{justify-content:space-between;gap:5px}
+#hardware button{font-size:12px;height:auto;min-height:28px;padding:5px 9px}
+#hardware small{display:block;color:#466077;margin:5px 0;line-height:1.45}
+#hardware #hardware-status{color:#9a431b;font-weight:600}
 #hardware-inputs{border:0;padding:0;min-width:0;margin:0 0 8px}
 #hardware-inputs h4{margin:12px 0 6px}
 #hardware .entry{display:grid;grid-template-columns:minmax(0,1fr) 23% 30%;align-items:center;gap:5px;margin-block:5px}
 #hardware .entry[hidden]{display:none}
 #hardware .entry>:is(#hardware-name,#hardware-kind){grid-column:2/4;width:100%;text-align:left}
-#hardware .entry :is(select,input),#replay-run{width:100%;min-width:0;font-size:12px;height:var(--height);padding:0 5px}
+#hardware .entry :is(select,input){width:100%;min-width:0;font-size:12px;height:var(--height);padding:0 5px}
 #hardware .entry label{font-size:12px}
-#evidence{margin-top:10px;border-top:1px solid var(--edge);padding-top:10px}
-#measure{border-left:3px solid var(--green);padding:7px 10px;background:#f0f8f6;margin:9px 0}
-#measure small{margin:3px 0 0}
-#evidence table{width:100%;font-size:12px;border-collapse:collapse;font-variant-numeric:tabular-nums}
-#evidence :is(td,th){text-align:right;padding:6px 3px;border-bottom:1px solid var(--edge);overflow-wrap:normal}
-#evidence :is(td,th):first-child{text-align:left;padding-left:0}
-#evidence :is(td,th){white-space:pre-line}
-#estimate-table,#fit-history,#replay-fit{overflow-x:auto}
-#evidence svg{width:100%;display:block;height:70px}
-#evidence .split{display:flex;justify-content:space-between;color:#09695f;font-size:11px;margin-bottom:8px}
-#evidence .split span+span{color:#a04b20}
-#recordings button{margin:5px 0}
-#learn-editor{border:0;padding:0;margin:12px 0;min-width:0}
-#learn-editor section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0 14px}
-#learn-editor label{font-size:12px;color:#476278}
-#learn-editor :is(input,select){display:block;width:100%;margin-top:3px;height:var(--height)}
-#learn-editor small{display:block;margin:6px 0}
-#learn-save{color:var(--green)}#learn-save.unsaved{color:#973d16}
 #settings-review:not(:empty){background:#fff3da;color:#82420c;border-radius:8px;padding:8px 10px;font-size:13px}
 [data-group][disabled]{display:none}
 #drive-settings{margin:var(--gap) 0 0;padding:var(--gap) 0 0;border-block:0;border-top:1px solid var(--edge)}
 #config,:where(fieldset[data-group]){padding:0;margin:0;border:0;min-width:0}
-#balance{background:#edf7f5;border-radius:10px;padding:12px;margin:10px 0}
-#balance button{margin:6px 4px 6px 0}
-#balance small{display:block;margin:5px 0}
 .control~.control{margin-top:calc(.65 * var(--gap))}
 .modes{background:#edf2f6;border-radius:10px;padding:3px;gap:0;margin:var(--gap) 0;align-items:stretch}
 .modes button{background:transparent;height:auto;min-height:var(--height);border:none;flex:1;padding:3px 5px;color:#476278;font-size:13px;line-height:1.2}
@@ -192,20 +168,6 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 @media (pointer:coarse){
 .tuning input[type=number],#power input[type=number]{font-size:16px;padding-inline:3px}
 }
-#lab-mode select{width:100%;margin-top:6px}
-#playground{border:1px solid #b4d8d3;border-radius:12px;background:#f7fcfb;padding:12px;margin:10px 0}
-#playground fieldset{border:0;margin:0;padding:0;min-width:0}
-#playground .row{flex-wrap:wrap;gap:6px;margin:6px 0}
-#playground button{flex:1;min-width:66px;padding:0 8px;background:#e0f1ee;color:#07594f;touch-action:none;user-select:none}
-#playground button:active{background:#096e63;color:white}
-#playground input{accent-color:var(--green);flex:1;width:100px;padding:0;height:30px;touch-action:none}
-#lab-pad{background:#e3eff7;touch-action:none;border-radius:7px;cursor:ew-resize;text-align:center;line-height:40px;font-weight:650;user-select:none}
-#playground fieldset:disabled #lab-pad{opacity:.5;pointer-events:none}
-#lab-plot{display:block;width:100%;height:150px}
-#lab-lines{display:flex;flex-wrap:wrap;gap:3px 12px;font-size:12px;font-weight:650}
-#lab-lines label{display:inline-flex;align-items:center}
-#lab-lines input{width:auto;height:auto}
-#lab-stats{font-variant-numeric:tabular-nums;font-size:13px}
 #formula{margin:var(--gap) 0}
 #formula .row{gap:6px}
 #formula :is(input,select,button){height:30px;padding:0 8px;font-size:13px}
@@ -234,8 +196,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <!-- mechanism -->
 <div class="row plot-tools"><h2 id="telemetry">Live telemetry</h2>
 <a href="/motor/force" style="font-size:13px">Force bench ↗</a>
-<a href="/motor/pendulum" target="_blank" rel="noopener" style="font-size:13px">Balance maps ↗</a>
-<a href="/motor/observer" target="_blank" rel="noopener" style="font-size:13px">Observer Lab ↗</a>
+<a href="/motor/fitting" target="_blank" rel="noopener" style="font-size:13px">Fit motion ↗</a>
 <a href="/motor/history" target="_blank" rel="noopener" style="font-size:13px;margin-right:6px">Recent runs ↗</a>
 <button id="spread" aria-pressed="true" aria-label="Shade one standard deviation around the mean" title="Toggle shading for mean ± one standard deviation">±1σ</button>
 <select id="average" aria-label="Trailing average for acceleration and current plots" title="Trailing average for A, A err, Iq, q target and q err">
@@ -265,18 +226,6 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 </dl>
 <small id="trip-axis"></small>
 </details>
-<div id="playground" hidden>
-<div class="row"><h2>Physical playground</h2><select id="lab-axis" aria-label="Observer trace"><option>Disturbance · mA</option><option>Speed · rpm</option></select></div>
-<small id="lab-instructions"></small>
-<fieldset id="lab-controls" disabled>
-<div class="row"><button data-stim="1" data-sign="-1">− Tap</button><button data-stim="1">+ Tap</button><button data-stim="3">Sweep</button><button data-stim="4">Random</button><button data-stim="5">± Pair</button><button data-stim="0">Clear</button></div>
-<div id="lab-pad">← Hold or drag to push →</div>
-</fieldset>
-<div class="row"><label for="lab-ma">Strength</label><input type="range" id="lab-ma" min="1" step="1"><output id="lab-level" for="lab-ma"></output></div>
-<div id="lab-lines"></div>
-<canvas id="lab-plot" aria-label="Live estimates from the five observers"></canvas>
-<div id="lab-stats">Waiting for a physical run</div>
-</div>
 <!-- plots -->
 <div class="row info"><span class="duplicate">Bus <strong id="volts">—</strong></span><span>Rotor <strong id="rotor">—</strong></span><span class="duplicate">d current <strong id="direct">—</strong></span><span>Peak loop <strong id="work">—</strong></span></div>
 <p id="axis-report" hidden></p>
@@ -352,8 +301,6 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <details><summary><span>Stops</span>Motion and encoder</summary>
 <dl>
 <div><dt>SPEED</dt><dd>Reached <a href="#raw-speed">Raw motion trip</a>, exceeded the <a href="#filtered-speed">filtered speed ceiling</a> or exceeded the torque-mode <a href="#speed">Speed limit</a>.</dd></div>
-<div><dt>CAPTURE</dt><dd>A link left its tracking range or missed the upright catch. Wait for gate-off and both links to stop before reset.</dd></div>
-<div><dt>ESTIMATE</dt><dd>Invalid pendulum state or covariance. Inspect the model and feedback before reset.</dd></div>
 <div><dt>POSITION_TRAVEL</dt><dd>Displacement from the start reached <a href="#travel">Travel stop</a>.</dd></div>
 <div><dt>ENCODER_PINS</dt><dd>SPI pin checks failed before sampling. Remove USB and supply power before checking J4, encoder power and the clock pull-up.</dd></div>
 <div><dt>ENCODER_START</dt><dd>Failed <a href="#acquisition">Encoder acquisition</a>. Check J4 wiring, encoder supply and magnet alignment with power removed.</dd></div>
@@ -388,7 +335,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div><dt>Dashboard stop request</dt><dd>Release, lost focus, hidden page, disconnect, expired <a href="#hold-age">server hold age</a> or stale <a href="#fresh">feedback</a>.</dd></div>
 <div><dt>Session loss</dt><dd>The server closes on excessive <a href="#session">session gap, silence or inactivity</a>. The browser disconnects on late <a href="#browser">acknowledgement or telemetry</a>.</dd></div>
 <div><dt>TIMEOUT · USB</dt><dd>Expired <a href="#renew">controller hold age</a> during calibration or drive, or USB DTR lost during an operation.</dd></div>
-<div><dt>COMMAND</dt><dd>Malformed or out-of-range command during an operation, or a second start or check while busy. A snap change also requires speed within the snap limit.</dd></div>
+<div><dt>COMMAND</dt><dd>Malformed or out-of-range command during an operation, or a second start or check while busy.</dd></div>
 </dl></details>
 <details><summary><span>Stops</span>PWM and loop timing</summary>
 <dl>
@@ -407,38 +354,20 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div id="hardware">
 <div class="row"><select id="hardware-select" aria-label="Installed hardware"></select><button id="edit-hardware" aria-expanded="false" aria-controls="hardware-editor">Edit</button></div>
 <small id="hardware-summary"></small>
-<small id="hardware-match" class="caution" hidden>Update the pendulum firmware for this configuration.</small>
 <div id="hardware-editor" hidden>
 <div class="entry"><label for="hardware-name">Name</label><input id="hardware-name" maxlength="60" required autocomplete="off"></div>
 <div class="entry"><label for="hardware-kind">Kind</label><select id="hardware-kind"></select></div>
 <fieldset id="hardware-inputs"></fieldset>
 <div class="row"><button id="save-hardware" class="primary">Save</button><button id="cancel-hardware">Cancel</button><button id="delete-hardware">Delete</button></div>
 <small id="hardware-status" role="status"></small>
+<a href="/motor/pendulum/pendulum.zip" download>Double pendulum print files ↓</a>
 </div>
-<details id="controller" hidden><summary>Pendulum firmware</summary>
-<div class="row"><small id="board-links"></small><button id="prepare-controller">Prepare</button></div>
-<small id="controller-status" role="status"></small>
-<div id="controller-results"></div>
-<button id="deploy-controller" class="primary" hidden>Deploy to board</button>
-</details>
 </div>
 <fieldset id="config">
 <script type="application/json" id="motor-schema">{{schema}}</script>
 <div id="mode-buttons" class="modes" aria-label="Control type"></div>
-<div id="balance" hidden>
-<strong id="balance-heading">Swing up from hanging → Balance</strong>
-<a href="/motor/swing" target="_blank" rel="noopener">Swing-up planner ↗</a>
-<div id="swing-results" role="status" hidden>
-<strong id="swing-score"></strong>
-<small id="swing-caution" class="caution"></small>
-<small id="saved-swing" hidden></small>
-</div>
-<small id="swing-warning" class="caution">Keep the entire sweep clear. Both links must hang still. Use gate-off rehearsal until commissioned.</small>
-<small id="balance-limits"></small>
-<small id="balance-status" role="status"></small>
-</div>
 <button id="use-down" hidden>Use fitted down</button>
-<div id="formula" hidden>
+<div id="formula">
 <div class="row">
 <label><span id="formula-label">Target</span> <select id="formula-unit" aria-label="Formula units"></select></label>
 <label id="formula-time">Time · s <input type="number" id="formula-seconds" min="0.001" step="0.001" required></label>
@@ -448,7 +377,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <textarea id="formula-text" aria-label="Target as a function of seconds" rows="2" spellcheck="false" maxlength="512"></textarea>
 <div class="row">
 <select id="formula-preset" aria-label="Load example"><option value="">Examples…</option>
-<option value="constant">Constant</option><option value="sine">Sine</option><option value="steps">Steps</option><option value="pair">Pulse pair</option><option value="sum">Two frequencies</option><option value="links">Identify links</option><option value="sweep">Saved sweep</option></select>
+<option value="constant">Constant</option><option value="sine">Sine</option><option value="steps">Steps</option><option value="pair">Pulse pair</option><option value="sum">Two frequencies</option></select>
 <button id="formula-help" aria-expanded="false" aria-controls="formula-guide">Syntax</button></div>
 <svg id="formula-preview" viewBox="0 0 340 134" role="img" aria-label="Requested path and estimated ramp from rest" hidden>
 <path stroke="#d9e3ea" d="M52 14H332M52 62H332M52 110H332"/>
@@ -464,26 +393,6 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 </div>
 <div class="row" id="marks" hidden><button id="mark-a">Mark A</button><button id="mark-b">Mark B</button><button id="use-marks">Move between</button></div>
 </div>
-<details id="evidence" hidden><summary>Pendulum calibration</summary>
-<div class="row"><a href="/motor/pendulum" target="_blank" rel="noopener">Balance maps ↗</a><a href="/motor/fitting" target="_blank" rel="noopener">Fit workspace ↗</a><button id="refresh-fit">Refresh</button></div>
-<small id="evidence-status" role="status"></small>
-<div id="evidence-body" hidden>
-<small id="derived"></small>
-<div id="latest-fit"></div>
-<div id="estimate-table"></div>
-<small id="comparison"></small>
-<div id="measure"><strong>What to measure next</strong><small id="next-step"></small></div>
-<div id="recordings" hidden>
-<button id="review-runs" aria-expanded="false" aria-controls="replay-panel">Compare &amp; replay</button>
-<div id="replay-panel" hidden>
-<div id="fit-history"></div>
-<select id="replay-run" aria-label="Recorded sweep"></select>
-<a id="replay-models" target="_blank" rel="noopener" href="/motor/fitting">Fit this recording with other models ↗</a>
-<button id="replay">Reanalyze</button>
-<div id="replay-fit" role="status"></div>
-</div></div>
-</div>
-</details>
 <div id="settings-review" role="status"></div>
 <div class="group-settings" id="motion">
 <div id="fields-motion"></div>
@@ -497,22 +406,10 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <h3>Velocity ramp</h3>
 <div id="fields-ramp"></div>
 </fieldset>
-<fieldset id="learn-editor" hidden disabled>
-<div class="row"><strong>Identify links</strong><button id="leave-learn">Plain torque</button></div>
-<strong>Drive limits</strong>
-<section id="learn-limits"></section>
-<strong>Recording and feedback</strong>
-<small id="learn-summary"></small>
-<small id="learn-save" role="status">Edits save automatically to learning.toml</small>
-<section id="learn-sweep"></section>
-<strong>Fit and validation</strong>
-<section id="learn-fit"></section>
-</fieldset>
 <details id="drive-settings"><summary>Drive settings</summary>
 <div id="gains" class="group-settings">
 <h3>Current PI</h3>
 <div id="fields-gains"></div>
-<button id="probe">Current test</button>
 </div>
 <div class="group-settings" id="warn-settings">
 <h3>Warnings only</h3>
@@ -527,11 +424,6 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div id="fields-limits"></div>
 <small id="budget"></small><small id="scaled" hidden></small>
 </fieldset>
-<div class="group-settings" id="lab-mode" hidden>
-<label for="lab-select">Observer playground</label>
-<select id="lab-select"><option value="">Off</option></select>
-<small id="lab-limits"></small>
-</div>
 </details>
 </fieldset>
 <div id="save-error" role="status"></div>

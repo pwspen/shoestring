@@ -6,14 +6,15 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import Mock
 
-from robot.dashboard import motor_formula, motor_schema
-from robot.dashboard.motor import Motor, settings
+from robot.dashboard import motor, motor_formula, motor_schema
+from robot.dashboard.motor import Motor
 from robot.rust_report import Sample
 
 IDLE = (
     Path(__file__).resolve().parents[2] / "firmware/rust/tests/rust1.txt"
 ).read_bytes()
-GAIN = motor_schema.load()["modes"]["velocity"]["fixed"]["b0"]
+SCHEMA = motor_schema.load()
+GAIN = SCHEMA["modes"]["velocity"]["fixed"]["b0"]
 RUN = {
     "mode": 1,
     "goal": 0,
@@ -34,6 +35,10 @@ RUN = {
     "sustained": 100,
 }
 DRIVE = b"RUST1 53001 3 0 1 16383 6 125 -90 5 -100 1564 6300 50001 0 11 -42 160 180 -3500 438 20 4 250 0 0\n"
+
+
+def settings(values):
+    return motor.settings(values, SCHEMA)
 
 
 def checked(m, config, sample, *, mode="velocity", unit="rpm", expression="0.25"):
@@ -84,14 +89,16 @@ class RustMotorTest(unittest.TestCase):
 
     def test_moving_check_lease_and_stop(self):
         m = self.motor
-        m.samples.append(replace(Sample.parse(IDLE), speed=-12000))
-        self.request("test")
-        m.port.write.assert_called_with(b"TEST RUST1 50001\n")
         timed = dict(RUN, duration=2000)
+        m.samples.append(checked(m, timed, Sample.parse(IDLE)))
+        m.samples.append(replace(m.samples[-1], speed=-12000))
+        self.request("test", identity=m.profile.identity)
+        path = f"PATH {m.profile.header} ".encode()
+        m.port.write.assert_called_with(path + b"TEST RUST1 50001\n")
         m.samples.append(checked(m, timed, Sample.parse(IDLE)))
         self.request("start", settings=timed, identity=m.profile.identity)
         m.port.write.assert_called_with(
-            f"PATH {m.profile.header} ".encode()
+            path
             + b"RUN RUST1 50001 1 0 200 60000 480 2000 550 1150 480 160 180 10000 5968 500 10 %d 100\n"
             % GAIN
         )
@@ -243,76 +250,23 @@ class RustMotorTest(unittest.TestCase):
                 spring={"stiffness": 500, "damping": -1},
             )
 
-    def test_probe_download(self):
+    def test_trace_blocks_end_at_a_short_one(self):
         m = self.motor
         m.log = Mock()
-        m.capture = ("experiment", [])
-        m.port.read_until.return_value = b"4294967295 " * 32 + b"\n"
-        for _ in range(32):
-            m._collect(m.port)
-        m.port.write.assert_called_with(b"TRACE 127\n")
-        self.assertIsNone(m.capture)
-        m.log.capture.assert_called_once_with("experiment", [2**32 - 1] * 4096)
-        m.port.read_until.return_value = b"\n"
-        m.capture = ("interrupted", [])
-        m._collect(m.port)
-        self.assertIsNone(m.capture)
-        m.log.capture.assert_called_once()
-
-    def test_motion_trace_partial_block_and_older_firmware(self):
-        m = self.motor
-        m.log = Mock()
-        m.capture = ("motion", [], 50001)
-        m.port.read_until.side_effect = [b"4294967295 " * 32 + b"\n", b"1 2 \n", b"\n"]
+        m.capture = ("motion", 50001, [])
+        full = b"4294967295 " * 32 + b"\n"
+        m.port.read_until.side_effect = [full, b"1 2 \n", b"\n", *[full] * 128]
         m._collect(m.port)
         m.port.write.assert_called_with(b"TRACE 50001.1\n")
         m.log.capture.assert_called_once_with("motion", [2**32 - 1] * 32 + [1, 2])
         self.assertIsNone(m.capture)
-        m.capture = ("older", [], 50002)
+        m.capture = ("too short to have moved", 50002, [])
         m._collect(m.port)
         self.assertIsNone(m.capture)
         m.log.capture.assert_called_once()
-
-    def test_playground_start_push_and_stop(self):
-        m = self.motor
-        m.samples.append(Sample.parse(IDLE))
-        values = dict(RUN, mode=2, goal=0, speed=3000, duration=30000)
-        self.request("start", settings=values, experiment=0)
-        packet = m.port.write.call_args.args[0]
-        self.assertTrue(packet.startswith(b"LAB RUST1 50001 2 0 200 3000 "))
-        self.assertLess(len(packet), 256)
-        self.assertEqual(len(packet.split()), 39)
-        self.assertEqual(packet.split()[20], b"0")
-        m.samples.append(Sample.parse(DRIVE))
-        self.request("keep", run=50001, push={"id": 1, "kind": 1, "strength": -10})
-        m.port.write.assert_called_with(b"PUSH 53001 50001 1 1 -10\n")
-        self.request("stop")
-        m.port.write.assert_called_with(b"STOP\n")
-        self.request("keep", run=50001, push={"id": 2, "kind": 2, "strength": 10})
-        self.assertEqual(m.port.write.call_count, 3)
-
-    def test_physical_lab_rejects_normal_nonzero_drive(self):
-        self.motor.samples.append(Sample.parse(IDLE))
-        port = self.motor.port
-        with self.assertRaisesRegex(ValueError, "as a formula"):
-            self.request("start", settings=RUN | {"goal": 250}, experiment=1)
-        self.assertFalse(
-            any(args.args[0].startswith(b"LAB") for args in port.write.call_args_list)
-        )
-
-    def test_lab_telemetry(self):
-        line = (
-            DRIVE.rstrip()
-            + b" LAB 150 1 -20000 -14000 85 -1 1 2 3 4 5 -1 -2 -3 -4 -5\n"
-        )
-        lab = Sample.parse(line).lab
-        self.assertEqual(lab["estimates"], [1, 2, 3, 4, 5])
-        self.assertEqual(lab["speeds"], [-1, -2, -3, -4, -5])
-        self.assertEqual(lab["masked"], -14000)
-        for bad in (
-            line.replace(b"-14000", b"-8000000"),
-            line + b" 0",
-            line.replace(b"53001 3", b"53001 2"),
-        ):
-            with self.assertRaises(ValueError):
-                Sample.parse(bad)
+        m.capture = ("full", 50003, [])
+        for _ in range(32):
+            m._collect(m.port)
+        m.port.write.assert_called_with(b"TRACE 50003.127\n")
+        self.assertIsNone(m.capture)
+        m.log.capture.assert_called_with("full", [2**32 - 1] * 4096)

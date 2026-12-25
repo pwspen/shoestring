@@ -25,7 +25,7 @@ class MotorSchemaTest(unittest.TestCase):
             ("supervision.feedback_age_ms", 120),
             ("supervision.hold_ms", 200),
             ("display.windows_s", [1, 2]),
-            ("identification.electrical.discard_periods", 8),
+            ("identification.electrical", {}),
             ("history.max_runs", -1),
             ("history.typo", 100),
         ]:
@@ -82,17 +82,17 @@ class MotorSchemaTest(unittest.TestCase):
                 session._configure()
                 self.assertEqual(session.supervision["hold_ms"], 160)
 
-    def test_constant_targets_become_formulas(self):
+    def test_saved_values_outlive_the_settings_around_them(self):
         schema = motor_schema.load()
         defaults = schema["defaults"]
         old = deepcopy(defaults)
-        del old["formulas"]
-        old["mode"] = "gravity"
-        old["shared"] |= {"b0": 8000, "duration": 0, "response": 700}
-        old["modes"]["velocity"] |= {"target_speed": -5500, "speed": 7000}
-        old["modes"]["torque"]["torque"] = 50
-        old["modes"]["position"]["move"] = 0
-        old["modes"]["gravity"] = {"sweep_speed": 8000, "travel": 90000}
+        # A mode and a value that no longer exist, and one saved before Loop.
+        old["mode"] = "balance"
+        old["shared"] |= {"b0": 8000, "response": 700}
+        old["modes"]["velocity"] = {"speed": 7000}
+        old["modes"]["gravity"] = {"sweep_speed": 8000}
+        old["formulas"]["velocity"] = {"text": "3*t", "unit": "rpm", "seconds": 2}
+        del old["formulas"]["torque"], old["modes"]["position"]["travel"]
         with (
             tempfile.TemporaryDirectory() as directory,
             patch.object(motor_settings, "CONFIG", Path(directory) / "prefs.json"),
@@ -100,18 +100,22 @@ class MotorSchemaTest(unittest.TestCase):
             self.assertIsNone(motor_settings.load())
             motor_settings.CONFIG.write_text(json.dumps(old))
             data = motor_settings.load()
-            text = {name: draft["text"] for name, draft in data["formulas"].items()}
-            self.assertEqual((text["velocity"], text["torque"]), ("-5.5", "0.05"))
-            # A zero target asked for nothing, so the starting formula stays.
-            self.assertEqual(text["position"], defaults["formulas"]["position"]["text"])
             self.assertEqual(data["mode"], schema["default_mode"])
-            self.assertEqual(data["shared"]["response"], 700)
-            self.assertNotIn("b0", data["shared"])
-            self.assertEqual(data["modes"]["velocity"], {"speed": 7000})
-            self.assertNotIn("gravity", data["modes"])
-            data["formulas"]["velocity"]["text"] = "9*t"
+            self.assertEqual(data["shared"], defaults["shared"] | {"response": 700})
+            self.assertEqual(
+                data["modes"], defaults["modes"] | {"velocity": {"speed": 7000}}
+            )
+            self.assertEqual(
+                data["formulas"]["velocity"],
+                old["formulas"]["velocity"] | {"loop": False},
+            )
+            self.assertEqual(data["formulas"]["torque"], defaults["formulas"]["torque"])
             motor_settings.save(data)
             self.assertEqual(motor_settings.load(), data)
+            for bad in ([], {}, {"shared": 1}, {"shared": {}, "modes": []}):
+                motor_settings.CONFIG.write_text(json.dumps(bad))
+                with self.subTest(bad), self.assertRaises(ValueError):
+                    motor_settings.load()
 
     def test_only_velocity_ramps(self):
         schema = motor_schema.load()
@@ -123,14 +127,6 @@ class MotorSchemaTest(unittest.TestCase):
         source["defaults"]["velocity"]["ramp"] = 2
         with self.assertRaisesRegex(ValueError, "ramp"):
             motor_schema.compile_schema(source)
-
-    def test_drafts_from_before_loop_play_once(self):
-        schema = motor_schema.load()
-        draft = {"text": "3*t", "unit": "rpm", "seconds": 2}
-        old = {"shared": {}, "modes": {}, "formulas": {"velocity": draft}}
-        data = motor_settings.upgrade(old, schema)
-        motor_schema.validate_preferences(data, schema)
-        self.assertEqual(data["formulas"]["velocity"], draft | {"loop": False})
 
     def test_formula_drafts_are_bounded_but_need_not_compile(self):
         schema = motor_schema.load()

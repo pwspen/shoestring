@@ -48,29 +48,21 @@ function row(name, def) {
 
 export function renderForm(schema) {
 	for (const [section, names] of Object.entries(schema.layout)) {
-		const host = document.getElementById(`fields-${section}`);
-		if (!host) continue;
-		host.replaceChildren(
-			...names.map((name) => row(name, schema.fields[name])),
-		);
+		document
+			.getElementById(`fields-${section}`)
+			.replaceChildren(...names.map((name) => row(name, schema.fields[name])));
 	}
-	// Probe and learn are reached from the gains and the formula examples.
-	const host = document.getElementById("mode-buttons");
-	const buttons = Object.entries(schema.modes)
-		.filter(([name]) => !["probe", "learn"].includes(name))
-		.map(([name, mode]) => {
-			const button = make("button", { textContent: mode.label });
-			button.dataset.mode = name;
-			button.setAttribute("aria-pressed", "false");
-			return button;
-		});
-	host.replaceChildren(...buttons);
+	const buttons = Object.entries(schema.modes).map(([name, mode]) => {
+		const button = make("button", { textContent: mode.label });
+		button.dataset.mode = name;
+		button.setAttribute("aria-pressed", "false");
+		return button;
+	});
+	document.getElementById("mode-buttons").replaceChildren(...buttons);
 	return buttons;
 }
 
 // Names of the fields that have a row in the main form.
 export function formFields(schema) {
-	return Object.entries(schema.layout)
-		.filter(([section]) => !section.startsWith("learn"))
-		.flatMap(([, names]) => names);
+	return Object.values(schema.layout).flat();
 }

@@ -4,13 +4,12 @@ import math
 
 import numpy as np
 
-from robot.dashboard import hardware, pendulum_fit
+from robot.dashboard import hardware
 from robot.xdrive import require
 
 MODELS = {
     "rigid": "Rigid load",
-    "linear": "Small-angle links",
-    "nonlinear": "Nonlinear links",
+    "links": "Swinging links",
 }
 LINKS = ("coupling", "upper_inertia", "upper_gravity", "hinge_damping_nm_s")
 CACHED = 8  # unit: link motions kept per run
@@ -123,16 +122,8 @@ def swing(m, x, p):
 def prediction(model, m, p):
     x = m.x - math.radians(p["down_deg"])
     torque = p["inertia"] * m.accel + friction(m.v, p) + p["bias_nm"]
-    if model == "linear":
-        # A constant shaft offset changes lower gravity, not hinge forcing.
-        x = x - math.tau * round(x[0] / math.tau)
-        b, d, h, c = (p[k] for k in LINKS)
-        y = pendulum_fit.hinge(x - x[0], b / d, h / d, c / d, m.dt)
-        w = np.gradient(y, m.dt)
-        torque += p["gravity_nm"] * x + b * np.gradient(w, m.dt) + c * (m.v - w)
-    else:
-        torque += p["gravity_nm"] * np.sin(x)
-        if model == "nonlinear":
-            torque += swing(m, x, p)
+    torque += p["gravity_nm"] * np.sin(x)
+    if model == "links":
+        torque += swing(m, x, p)
     require(np.all(np.isfinite(torque)), "Unstable model. Narrow the fit bounds.")
     return torque / p["nm_a"]

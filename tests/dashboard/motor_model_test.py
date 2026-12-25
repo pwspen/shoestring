@@ -120,8 +120,6 @@ class RodModelTest(unittest.TestCase):
                 )
                 log.start(IDLE, CONFIG, self.schema)
                 self.assertIsNone(log.model.result)
-                log.start(IDLE, dict(CONFIG, mode=4), self.schema)
-                self.assertIsNone(log.model)
             finally:
                 log.close()
 
@@ -132,7 +130,6 @@ class RodModelTest(unittest.TestCase):
             "samples": [],
             "run": IDLE.tick,
         }
-        self.assertIsNone(motor_model.replay(run, self.schema))
         links = hardware.snapshot(motor_schema.load()["hardware"])
         self.assertIsNone(motor_model.replay(run | {"hardware": links}, self.schema))
 

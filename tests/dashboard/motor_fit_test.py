@@ -2,30 +2,11 @@
 
 import json
 import unittest
-from unittest.mock import Mock
 
 import numpy as np
 
 from robot.dashboard import motor_schema
-from robot.dashboard.motor_fit import analyze, back_emf, electrical
-
-
-def probe(kp=0.55, ki=1150):
-    """Stationary RL plant with one-cycle delay and 100 µs feedback filter."""
-    x = filtered = previous = integral = v = 0.0
-    words = []
-    random = np.random.default_rng(1234)
-    for r in np.tile(np.repeat([80, 180, -80, -180], 128), 8):
-        q = x + random.normal(0, 0.006)
-        filtered += (q - filtered) / 3
-        error = r / 1000 - filtered
-        integral += ki * 0.000025 * (previous + error)
-        previous = error
-        new = kp * error + integral
-        words.append((round(q * 1000) & 4095) | ((round(new * 1000) & 4095) << 12))
-        x += (v - 0.35 * x) / 0.000225 * 0.00005
-        v = new
-    return words
+from robot.dashboard.motor_fit import back_emf
 
 
 def motion(sign):
@@ -57,35 +38,6 @@ def motion(sign):
 
 
 class FitTest(unittest.TestCase):
-    def test_estimates_and_retest(self):
-        result = electrical(probe())
-        json.dumps(result, allow_nan=False)
-        self.assertAlmostEqual(result["R effective · Ω"], 0.35, delta=0.02)
-        self.assertAlmostEqual(result["Lq effective · µH"], 225, delta=20)
-        self.assertNotEqual(result["Iq −3 dB bracket · Hz"], "Unresolved")
-        trial = electrical(
-            probe(
-                result["Trial current_p · 250 Hz"], result["Trial current_i · 250 Hz"]
-            )
-        )
-        self.assertLess(trial["Overshoot · %"], result["Overshoot · %"])
-
-    def test_configured_trial(self):
-        schema = motor_schema.load()
-        schema["identification"]["electrical"]["trial_hz"] = 200
-        self.assertIn("Trial current_p · 200 Hz", electrical(probe(), schema))
-
-    def test_bad_traces(self):
-        words = probe()
-        for data in [words[:80], [0] * 4096]:
-            with self.assertRaises(ValueError):
-                electrical(data)
-        # A moving rotor or a voltage rail is reported, not refused.
-        moved = electrical(words[:-1] + [20 << 24])
-        self.assertGreaterEqual(moved["Rotor travel · counts"], 20)
-        railed = electrical(words[:-1] + [1000 << 12])
-        self.assertGreaterEqual(railed["Peak q voltage · mV"], 1000)
-
     def test_torque_constant_from_voltage(self):
         schema = motor_schema.load()
         runs = [motion(1), motion(-1)]
@@ -97,9 +49,3 @@ class FitTest(unittest.TestCase):
         for row in (row for run in runs for row in run["samples"]):
             row["headroom_mv"] = 0
         self.assertIsNone(back_emf(runs, schema))
-
-    def test_motion_goes_to_the_workspace(self):
-        log = Mock()
-        log.read.return_value = {"runs": [motion(1)]}
-        with self.assertRaisesRegex(ValueError, "fit workspace"):
-            analyze(log, "a")

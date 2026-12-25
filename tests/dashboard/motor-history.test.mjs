@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-	events,
 	historyRows,
 	runCsv,
 } from "../../src/robot/dashboard/motor-history.js";
@@ -10,7 +9,8 @@ const run = {
 	started: 1700000000,
 	version: 8,
 	gap_ticks: 600,
-	settings: { mode: 1, goal: 20599, accel: 1000 },
+	settings: { mode: 1, goal: 0, ramp: 1000 },
+	hardware: { name: "Rod", values: { nm_a: 1.2 } },
 	outcome: "Fault · DECAY",
 	stop: { reason: "Dashboard", elapsed: 0.03 },
 	gaps: false,
@@ -40,6 +40,7 @@ test("CSV records settings, server stop and unaveraged reports", () => {
 	const lines = runCsv(run).trim().split("\r\n");
 	assert.equal(lines.length, 5);
 	assert.match(lines[0], /stop_source,stop_server_s,gaps,set_mode,set_goal/);
+	assert.match(lines[0], /hardware,hw_nm_a/);
 	assert.match(lines[4], /"Dashboard","0.03"/);
 	assert.match(lines[4], /"98","-152","0","DECAY"/);
 	assert.match(runCsv({ ...run, samples: [] }), /Fault · DECAY/);
@@ -51,38 +52,6 @@ test("recorded poll cadence determines whether to bridge a slow report", () => {
 	const slow = historyRows({ ...run, samples, gap_ticks: 1200 });
 	assert.equal(slow[2].accel, 3);
 	assert.equal(historyRows({ ...run, samples, gap_ticks: 600 })[2].accel, null);
-});
-
-test("playground CSV keeps all estimates and the run tuning", () => {
-	const csv = runCsv({
-		...run,
-		settings: { ...run.settings, experiment: 2, observers: { walk_ma: 0.75 } },
-		samples: [{ lab: { estimates: [1, 2, 3, 4, 5], masked: 2000 } }],
-	});
-	assert.match(csv, /set_observers_walk_ma/);
-	assert.match(csv, /lab_estimates_4,lab_masked/);
-	assert.doesNotMatch(csv, /object Object/);
-});
-
-test("reported event survives a clear and retains its final settling time", () => {
-	const samples = [
-		{
-			stream_id: 1,
-			stream_kind: 1,
-			lab: { event: 1, peak: 100, recovery: -1 },
-		},
-		{
-			stream_id: 2,
-			stream_kind: 0,
-			lab: { event: 1, peak: 140, recovery: 80 },
-		},
-		{ lab: null },
-	];
-	assert.deepEqual(events({ samples }).get(1), {
-		kind: 1,
-		peak: 140,
-		recovery: 80,
-	});
 });
 
 test("CSV preserves raw aperture levels and timing", () => {

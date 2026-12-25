@@ -7,42 +7,21 @@ and to the server, which checks every request against it.
 
 import hashlib
 import json
-import math
 import tomllib
 from html import escape
 from pathlib import Path
 
 from robot import firmware_limits, protocol
-from robot.control import balance_design
-from robot.dashboard import (
-    hardware,
-    learning_settings,
-    motor_experiment,
-    motor_policy,
-)
-from robot.dashboard.motor_fields import (
-    FIELDS,
-    GROUPS,
-    LAYOUT,
-    MODES,
-    ORDINARY,
-    SAVED,
-    describe,
-)
+from robot.dashboard import hardware, motor_policy
+from robot.dashboard.motor_fields import FIELDS, GROUPS, LAYOUT, MODES, describe
 from robot.dashboard.motor_fields import ceiling as field_ceiling
 from robot.dashboard.motor_policy import integer
-from robot.dashboard.swing_plans import Plans
-from robot.firmware_limits import OUTPUT_COUNTS
 from robot.xdrive import require
 
 CONFIG_PATH = Path(__file__).resolve().parents[3] / "motor-control/motor.toml"
-BALANCE_PATH = CONFIG_PATH.with_name("pendulum.toml")
 SESSION_PATH = CONFIG_PATH.with_name("session.toml")
 BIG = 2**31 - 1
-TURN = 360_000  # unit: millidegrees per output turn
 EXPRESSION = 512  # unit: characters in a formula
-# Fields the probe and pendulum modes take from their own settings.
-DRIVE = ("peak", "sustained", "speed", "q_voltage", "d_voltage")
 
 
 def source(raw=None):
@@ -70,12 +49,11 @@ def wire_range(key):
 def bounds():
     """Integer wire ranges of every RUN field. The MCU enforces the same ceilings."""
     out = {key: wire_range(key)[0] for key in protocol.fields("run") if key in FIELDS}
-    return out | {"mode": (0, len(ORDINARY) - 1), "goal": (-BIG, BIG)}
+    return out | {"mode": (0, len(MODES) - 1), "goal": (-BIG, BIG)}
 
 
 def compile_schema(source):
     motor_policy.validate(source)
-    motor_experiment.validate(source)
     lim = firmware_limits.load()
     table = source["defaults"]
     values = {k: v for k, v in table.items() if not isinstance(v, dict)}
@@ -92,8 +70,8 @@ def compile_schema(source):
 
     formulas = source["formulas"]
     require(
-        formulas.keys() == {"seconds", *SAVED},
-        f"Check motor.toml [formulas] keys {formulas.keys() ^ {'seconds', *SAVED}}",
+        formulas.keys() == {"seconds", *MODES},
+        f"Check motor.toml [formulas] keys {formulas.keys() ^ {'seconds', *MODES}}",
     )
     fields = {name: describe(name) for name in FIELDS}
     modes = {}
@@ -109,7 +87,7 @@ def compile_schema(source):
                 "seconds": formulas["seconds"],
                 "loop": False,
             }
-            for name in SAVED
+            for name in MODES
         },
     }
     for name, mode in MODES.items():
@@ -118,10 +96,9 @@ def compile_schema(source):
         require(
             not unknown, f"Unknown motor.toml [defaults.{name}] keys {sorted(unknown)}"
         )
-        if name in SAVED:
-            defaults["modes"][name] = {
-                key: initial(key, values | overrides.get(name, {})) for key in local
-            }
+        defaults["modes"][name] = {
+            key: initial(key, values | overrides.get(name, {})) for key in local
+        }
         active = [key for group in mode.groups for key in GROUPS[group]]
         modes[name] = {
             "label": mode.label,
@@ -129,8 +106,6 @@ def compile_schema(source):
             "wire": mode.wire,
             "groups": list(mode.groups),
             "fields": list(mode.fields),
-            "check": mode.check,
-            "hold": mode.hold,
             "active": active + local,
         }
     source.update(fields=fields, modes=modes, groups=GROUPS, layout=LAYOUT)
@@ -140,109 +115,19 @@ def compile_schema(source):
     source["packet"] = {key: base.get(key, 0) for key in protocol.fields("run")}
     source["rated_current"] = lim["protection"]["max_current_ma"]
     source["firmware"] = lim
-    probe = drive(source, source["probe"], "motor.toml [probe]")
-    level = firmware_limits.probe_level()
-    require(
-        probe["peak"] >= level,
-        f"motor.toml [probe] peak must cover the {level} mA level in "
-        f"{firmware_limits.NAME} [probe]",
-    )
-    modes["probe"]["fixed"] = probe | {
-        "duration": 0,
-        # The firmware's own guard, in counts, shown as the field it replaces.
-        "travel": math.ceil(lim["probe"]["travel_counts"] * TURN / OUTPUT_COUNTS),
-    }
-    raw = BALANCE_PATH.read_bytes()
-    cfg = tomllib.loads(raw.decode())
-    installed = source["hardware"] = hardware.load(cfg)
-    host = learning_settings.host(source["learning"], cfg["learning"])
-    # Sweeps of an earlier setup are still fitted with today's fit settings.
-    source["learn_defaults"] = host
+    installed = source["hardware"] = hardware.load()
     gain = max(1, round(installed["gain"] * scale("b0")))
-    for name, mode in modes.items():
+    for mode in modes.values():
         if "ladrc" in mode["groups"]:
             mode["fixed"] = {"b0": gain}
-    if installed["kind"] == hardware.PENDULUM:
-        pendulum_modes(source, raw, cfg, host)
-    else:
-        del modes["learn"], modes["balance"]
     source["defaults"] = defaults
     validate_preferences(defaults, source)
     return source
 
 
-def pendulum_modes(source, raw, cfg, host):
-    """Balance and Identify links, whose firmware is built for one geometry."""
-    rig, modes = source["hardware"], source["modes"]
-    lim = source["firmware"]
-    design = rig["default_design"] = balance_design.identity(raw)
-    plans = Plans(raw, rig)
-    installed = plans.find(rig["verified"])
-    if installed is not None:
-        rig["matches"] = True
-        design = plans.design(installed)
-        cfg, _ = balance_design.assembly(raw, plans.values)
-    if (
-        rig["verified"] == "pending"
-        or plans.find(rig["verified"], legacy=True) is not None
-    ):
-        rig["matches"] = False
-    rig["controller"] = design
-    a, m, sim = cfg["assembly"], cfg["motor"], cfg["simulation"]
-    fixed = drive(
-        source,
-        {
-            "peak": a["current_limit_a"] * 1000,
-            "sustained": a["sustained_ma"],
-            "speed": m["speed_limit_rpm"],
-            "q_voltage": a["axis_mv"] / 1000,
-            "d_voltage": a["axis_mv"] / 1000,
-        },
-        "pendulum.toml [assembly] and [motor]",
-    )
-    fixed |= {
-        "duration": installed.duration(cfg) if installed else sim["duration_ms"],
-        "travel": integer(sim["fall_deg"], scale("travel")),
-    }
-    for key in ("duration", "travel"):
-        check(source, key, fixed[key], fixed)
-    modes["balance"].update(
-        fixed=fixed,
-        design=design,
-        assembly=a | {"joint_g": cfg["tube"]["joint_g"]},
-    )
-    sweep = learning_settings.load(host)
-    modes["learn"].update(
-        **sweep,
-        fields_learn=learning_settings.fields(host),
-        trace_samples=lim["trace"]["samples"],
-        defaults_learn=host,
-        assembly={
-            key: modes["balance"]["assembly"][key]
-            for key in ("lower_mm", "upper_mm", "lower_overhang_mm", "joint_g")
-        },
-        design=modes["balance"]["design"],
-    )
-
-
-def drive(schema, given, where):
-    """Wire drive settings of a mode that brings its own, checked like any field."""
-    require(given.keys() == set(DRIVE), f"Set {where} to {', '.join(DRIVE)}")
-    values = {key: integer(given[key], scale(key)) for key in DRIVE}
-    for key, value in values.items():
-        check(schema, key, value, values)
-    require(values["sustained"] <= values["peak"], f"{where}: sustained exceeds peak")
-    return values
-
-
-def saved_hardware(key):
-    """One saved configuration, installed or not, as a run records it."""
-    return hardware.pick(tomllib.loads(BALANCE_PATH.read_text()), key)
-
-
 def revision(raw, installed):
     """Changes whenever an open page or session no longer matches the files."""
-    files = raw + b"".join(path.read_bytes() for path in (SESSION_PATH, BALANCE_PATH))
+    files = raw + SESSION_PATH.read_bytes()
     return hashlib.sha256(files + installed["version"].encode()).hexdigest()
 
 

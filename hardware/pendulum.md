@@ -8,15 +8,14 @@ clamps in bending. Neither the prints nor the stand have a dynamic rating.
 
 **Keep USB and motor power disconnected. Support both tubes during assembly
 and check movement by hand over a padded surface.** A free joint can fall
-through a full circle. Keep fingers away from the hinge. The [experimental controller](../src/robot/dashboard/motor.md#double-pendulum)
-has no physical validation. Do not power this fit kit. Dynamic mount,
+through a full circle. Keep fingers away from the hinge. Do not power this fit kit. Dynamic mount,
 fastener and clamp capacity and independent fall restraints for both
 links need verification before powered testing.
 
 ## Print
 
 Run `mise run pendulum-prints` for `build/pendulum/pendulum.zip`, or use the
-download on the double pendulum page. Open `assembly.glb` for orientation
+download in the [motor page's](../src/robot/dashboard/motor.md) hardware editor. Open `assembly.glb` for orientation
 (tube OD envelopes, simplified fasteners, motor and stand omitted).
 `hinge.json` is the SolidCraft command set for an empty document.
 

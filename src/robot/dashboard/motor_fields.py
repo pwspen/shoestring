@@ -53,18 +53,6 @@ FIELDS = {
     "velocity": Field("Speed ref", "rpm", 0.01, limit="speed"),
     "stiffness": Field("Stiffness", "A/rad", 0.001, zero=True),
     "damping": Field("Damping", "A·s/rad", 0.001, zero=True),
-    # Learn links, saved in learning.toml with peak, sustained, speed,
-    # travel, duration and damping above.
-    "sample_rate": Field("Recording", "Hz"),
-    "start_frequency": Field("Start", "Hz", 0.001),
-    "end_frequency": Field("End", "Hz", 0.001),
-    "fade": Field("Fade each end", "ms"),
-    "amplitude": Field("Excitation", "A", 0.001, zero=True),
-    "centering": Field("Centering", "A/rad", 0.001, zero=True),
-    "upper_stop": Field("Upper link stop", "°", 0.001),
-    "axis_voltage": Field("Each axis", "V", 0.001, ceiling="max_axis_mv"),
-    "min_span": Field("Warn below peak-to-peak motion", "°", 0.01),
-    "holdout": Field("Final test interval", "ms"),
     # Power meter, saved with the shared settings.
     "idle_current": Field(
         "Measured idle draw", "mA", 0.001, zero=True, blank="Optional"
@@ -84,16 +72,12 @@ GROUPS = {
 class Mode:
     label: str
     wire: int  # protocol.toml [run] mode
-    groups: tuple = ("motor",)
-    fields: tuple = ()
+    groups: tuple
+    fields: tuple
     # What the formula may command: gearbox output units or quadrature current.
-    units: tuple = ()
-    check: str = "Check"  # gate-off check button
-    hold: str = "Hold to run"
+    units: tuple
 
 
-# The first four play a formula. Probe is a fixed waveform and the last two
-# need the double pendulum and its firmware design.
 MODES = {
     "torque": Mode("Torque", 0, ("motor", "drive"), ("speed",), ("A", "N·m")),
     "velocity": Mode(
@@ -109,17 +93,7 @@ MODES = {
         ("speed", "travel", "stiffness", "damping"),
         ("°", "A", "N·m"),
     ),
-    "probe": Mode("Current test", 4, hold="Hold to test"),
-    "learn": Mode(
-        "Identify links", 8, units=("A", "N·m"), check="Rehearse", hold="Hold to learn"
-    ),
-    "balance": Mode("Balance", 7, check="Rehearse", hold="Hold to balance"),
 }
-# Ordinary RUN modes by wire number. The pendulum modes add their own fields.
-ORDINARY = ("torque", "velocity", "position", "impedance", "probe")
-FORMULA = tuple(name for name, mode in MODES.items() if mode.units)
-# Modes whose formula and settings are saved with the shared settings.
-SAVED = tuple(name for name in FORMULA if MODES[name].fields)
 
 # Form layout: which fields each section of the page shows, in order.
 LAYOUT = {
@@ -130,83 +104,7 @@ LAYOUT = {
     "ramp": GROUPS["ramp"],
     "motion": ("speed", "travel"),
     "spring": ("stiffness", "damping"),
-    "learn-sweep": (
-        "duration",
-        "sample_rate",
-        "start_frequency",
-        "end_frequency",
-        "fade",
-        "amplitude",
-        "centering",
-        "damping",
-    ),
-    "learn-limits": (
-        "peak",
-        "sustained",
-        "speed",
-        "travel",
-        "upper_stop",
-        "axis_voltage",
-    ),
-    "learn-fit": ("min_span", "holdout"),
 }
-LEARN = tuple(
-    name
-    for section in ("learn-sweep", "learn-limits", "learn-fit")
-    for name in LAYOUT[section]
-)
-
-# Names before this file existed, for saved settings and recorded runs.
-RENAMED = {
-    "ma": "peak",
-    "sustain": "sustained",
-    "mv": "q_voltage",
-    "md": "d_voltage",
-    "qe": "q_warning",
-    "de": "d_warning",
-    "cp": "current_p",
-    "ci": "current_i",
-    "ms": "duration",
-    "mrpm": "speed",
-    "accel": "ramp",
-    "cycle": "period",
-    "alternate": "second_period",
-    "up-speed": "snap_speed",
-    "rpm": "target_speed",
-    "sweep": "sweep_speed",
-    "feed": "bias",
-    "idle_ma": "idle_current",
-    # learning.toml
-    "duration_ms": "duration",
-    "sample_hz": "sample_rate",
-    "start_hz": "start_frequency",
-    "end_hz": "end_frequency",
-    "fade_ms": "fade",
-    "amplitude_a": "amplitude",
-    "centering_a_rad": "centering",
-    "damping_a_rad_s": "damping",
-    "peak_ma": "peak",
-    "sustained_ma": "sustained",
-    "speed_rpm": "speed",
-    "travel_deg": "travel",
-    "upper_stop_deg": "upper_stop",
-    "axis_v": "axis_voltage",
-    "min_span_deg": "min_span",
-    "holdout_ms": "holdout",
-}
-# The old gravity snap "period" became snap_period. Only in that mode.
-RENAMED_GRAVITY = {"period": "snap_period"}
-
-
-def renamed(values, mode=None):
-    """Copy of a settings dict with any old names replaced. New names win."""
-    table = RENAMED | (RENAMED_GRAVITY if mode == "gravity" else {})
-    out = {}
-    for key, value in values.items():
-        new = table.get(key, key)
-        if new not in out or key == new:
-            out[new] = value
-    return out
 
 
 def scale(name):
@@ -249,9 +147,6 @@ MOTOR = {
         "nm_a": ("Output torque", "N·m/A"),
         "rotor_kg_m2": ("Rotor inertia", "kg·m²"),
         "gear": ("Gear ratio", "×"),
-        "rotor_counts": ("Rotor encoder", "counts/rev"),
-        "lag_ms": ("Current lag", "ms"),
-        "ripple_ma": ("Current ripple", "mA"),
         "drag_nm": ("Motor drag", "N·m"),
         "transition_rad_s": ("Drag transition", "rad/s"),
         "bias_nm": ("Torque bias", "N·m"),
@@ -260,7 +155,7 @@ MOTOR = {
 
 # Optional results of the fit workspace. The load terms replace what the
 # dimensions predict. The motor terms are zero until fitted, except a bias
-# entered by hand. The pendulum firmware is built without these.
+# entered by hand.
 FITTED = {
     "load": {
         "inertia": ("Fitted inertia", "kg·m²"),

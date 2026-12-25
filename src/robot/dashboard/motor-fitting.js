@@ -17,14 +17,6 @@ let spec,
 const records = new Map(),
 	controls = new Map(),
 	models = new Map();
-const modes = {
-	0: "Torque",
-	1: "Velocity",
-	2: "Position",
-	3: "Impedance",
-	6: "Arc",
-	8: "Identify links",
-};
 async function api(path, body) {
 	const res = await fetch(
 		`/motor/${path}`,
@@ -165,30 +157,21 @@ function list(runs) {
 	el("runs").replaceChildren();
 	for (const run of runs) {
 		const cfg = run.settings;
-		if (!spec.modes.includes(cfg.mode) || cfg.experiment != null) continue;
+		if (!(cfg.mode in spec.modes)) continue;
 		const line = node("div", "", "record");
-		const title = `${new Date(run.started * 1000).toLocaleString()} · ${modes[cfg.mode]}`;
+		const title = `${new Date(run.started * 1000).toLocaleString()} · ${spec.modes[cfg.mode]}`;
 		const label = node("div", title);
 		const frame = cfg.encoder_frame;
-		const motion =
-			cfg.formula?.expression != null
-				? `${cfg.formula.expression} ${cfg.formula.unit} · `
-				: cfg.mode === 1 && cfg.goal
-					? `${cfg.goal / 1000} rpm · `
-					: cfg.mode === 6
-						? `${cfg.goal / 1000}° · `
-						: "";
 		label.append(
 			node(
 				"small",
-				motion +
-					(frame
-						? `Frame ${frame.slice(0, 6)}.${frame.split(".")[1]}`
-						: "Legacy · run-relative") +
-					" · " +
-					run.outcome +
-					(run.gaps ? " · gaps" : "") +
-					` · ${run.hardware?.name ?? "Unknown hardware"}`,
+				[
+					`${cfg.formula.expression} ${cfg.formula.unit}`,
+					`Frame ${frame.slice(0, 6)}.${frame.split(".")[1]}`,
+					run.outcome,
+					...(run.gaps ? ["gaps"] : []),
+					run.hardware.name,
+				].join(" · "),
 			),
 		);
 		const role = document.createElement("select");
@@ -199,9 +182,7 @@ function list(runs) {
 			["Validate", "test"],
 		])
 			role.add(new Option(name, key));
-		role.disabled =
-			// The first sweeps name the pendulum design instead.
-			(!run.hardware && cfg.mode !== 8) || run.outcome === "Recording";
+		role.disabled = run.outcome === "Recording";
 		if (!role.disabled)
 			role.value =
 				roles.get(run.id) ?? (initial.includes(run.id) ? "train" : "");
@@ -216,7 +197,7 @@ function list(runs) {
 			title,
 			frame,
 			hardware: run.hardware,
-			clean: ["Idle", "Time limit"].includes(run.outcome),
+			clean: run.outcome === "Idle",
 		});
 	}
 	if (!records.size)
@@ -237,7 +218,7 @@ function selectLoad() {
 	let room = spec.maximum - selection().test.length;
 	for (const { role, hardware, clean } of records.values()) {
 		if (role.disabled || role.value === "test") continue;
-		const match = clean && hardware && loadOf(hardware) === wanted;
+		const match = clean && loadOf(hardware) === wanted;
 		role.value = match && room-- > 0 ? "train" : "";
 	}
 	update();
@@ -251,7 +232,7 @@ el("clear").onclick = () => {
 // Parameters start from the hardware of the first training run.
 async function matchHardware() {
 	const [key] = selection().train;
-	const version = key && records.get(key).hardware?.version;
+	const version = key && records.get(key).hardware.version;
 	if (!key || version === spec.hardware.version) return;
 	try {
 		const config = await api(`fitting/config?run=${encodeURIComponent(key)}`);
@@ -270,8 +251,7 @@ function configure(config) {
 	models.clear();
 	controls.clear();
 	const usable = chosen.filter((id) => id in spec.models);
-	if (!usable.length)
-		usable.push("nonlinear" in spec.models ? "nonlinear" : "rigid");
+	if (!usable.length) usable.push("links" in spec.models ? "links" : "rigid");
 	for (const [id, name] of Object.entries(spec.models)) {
 		const label = node("label", ""),
 			box = Object.assign(document.createElement("input"), {
@@ -383,8 +363,7 @@ function zeros(result, box) {
 	const newest = [...records.values()].find((r) => r.frame)?.frame;
 	const live = result.zeros.find((z) => z.frame === newest);
 	const complete =
-		result.model ===
-		(spec.hardware.kind === "pendulum" ? "nonlinear" : "rigid");
+		result.model === (spec.hardware.kind === "pendulum" ? "links" : "rigid");
 	if (!live?.resolved || !complete || !spec.installed) return;
 	const send = node("button", "Show down on motor page");
 	send.onclick = () => {
@@ -463,7 +442,7 @@ function adoption(result, box) {
 	box.append(
 		node(
 			"p",
-			`Disconnect USB first. Terms fitted together belong together. Inertia, gravity, bias and viscous drag are kept beside the dimensions and feed the disturbance split, not the controller gain.${spec.hardware.kind === "pendulum" ? " Changing motor drag or torque per amp means the pendulum firmware must be deployed again before Balance." : ""}`,
+			"Disconnect USB first. Terms fitted together belong together. Inertia, gravity, bias and viscous drag are kept beside the dimensions and feed the disturbance split, not the controller gain.",
 		),
 		area,
 		apply,

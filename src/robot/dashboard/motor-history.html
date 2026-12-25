@@ -28,20 +28,12 @@ nav small{font-weight:500}
 #sample{font-variant-numeric:tabular-nums;font-size:13px;margin:8px 0;color:#38536b}
 details{margin:12px 0}
 summary{font-weight:600}
-#fit-output dd{color:var(--green);font-size:16px;font-weight:650;margin-top:4px}#fit-guide,#fit-status{font-size:13px;color:var(--muted);line-height:1.4;margin:10px 0}
-#settings,#fit-output{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px}
+#fit p{font-size:13px;color:var(--muted);line-height:1.4;margin:10px 0}
+#settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px}
 #settings dd{overflow-wrap:anywhere}#settings .expression{grid-column:1/-1;font-family:monospace}
 dt{font-size:12px;color:var(--muted)}dd{margin:0;font-variant-numeric:tabular-nums}
 #chart{--row:76px}
 #power,#freeze{display:none}
-#sweeps{max-height:215px;overflow:auto;border:1px solid var(--edge);border-radius:8px;margin:7px 0}
-#sweeps:not(:has(label)){padding:12px;color:var(--muted)}
-#sweeps label{display:flex;align-items:center;gap:8px;padding:8px;border-bottom:1px solid var(--edge);overflow-wrap:anywhere}
-#sweeps label:has(:checked){background:#e7f6f3}
-#sweeps label:has(:disabled){color:var(--muted)}
-#sweeps input{width:16px;height:16px;flex:none;accent-color:var(--green)}
-#sweeps span{min-width:0}
-#sweeps small{display:block;font-size:12px}
 @media(max-width:760px){section{grid-template-columns:1fr}nav{position:static;max-height:200px}.card{padding:12px}#chart{--key:90px}.trace b{font-size:14px}h1{font-size:20px}}
 </style>
 <main>
@@ -57,15 +49,13 @@ dt{font-size:12px;color:var(--muted)}dd{margin:0;font-variant-numeric:tabular-nu
 <article class="card" hidden>
 <div class="row"><h2 id="title"></h2><a id="download" download>Download CSV</a></div>
 <div class="row" id="overview"><strong id="outcome"></strong><small id="counts"></small></div>
-<div class="row"><strong id="setup"></strong><span id="assign" hidden><select id="hardware" aria-label="Hardware during this run"></select> <button id="assign-one">Assign</button> <button id="assign-all">Assign all unknown</button></span></div>
+<div class="row"><strong id="setup"></strong></div>
 <p id="stop-info"></p>
 <p class="issue" id="gaps"></p>
-<details open><summary id="fit-title">Fit</summary>
-<p id="fit-guide"></p>
-<div class="row"><a id="workspace" href="/motor/fitting"></a><button id="include">Add run</button><button id="clear">Clear</button><a id="raw" hidden>20 kHz CSV</a></div>
-<p id="fit-status" role="status"></p><dl id="fit-output"></dl>
-</details>
-<details id="events" hidden open><summary>Physical playground · event results</summary><div id="event-results"></div></details>
+<div id="fit">
+<p>The fit workspace finds gravity, zero, inertia, drag and bias together. Runs of one load can be combined across sessions.</p>
+<div class="row"><a id="workspace" href="/motor/fitting"></a><button id="include">Add run</button><button id="clear">Clear</button></div>
+</div>
 <details><summary>Run settings</summary><dl id="settings"></dl></details>
 <div id="review">
 <div class="row plot-tools">

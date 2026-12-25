@@ -16,7 +16,6 @@ STATES = ("idle", "test", "offsets", "drive", "stopping", "fault")
 # RUST1 report layout, see telemetry.rs.
 BASE = 26  # unit: fields in every report
 TEACH = BASE + 1
-LAB = BASE + 17
 FLAG_BITS = 6  # unit: constraint flags
 WARNING_BITS = 10  # unit: warning flags
 EXPOSURE_SLACK = 50  # unit: per mille the tripping sample may overshoot the I²t budget
@@ -57,8 +56,6 @@ RUST_FAULTS = (
     "WATCHDOG",
     "ENCODER_START",
     "ENCODER_PINS",
-    "CAPTURE",
-    "ESTIMATE",
 )
 
 
@@ -157,14 +154,9 @@ class Sample:
     constraints: int
     reference_mrpm: int
     gate_off: bool
-    lab: dict | None = None
     teach: int | None = None
     epoch: int | None = None
     origin: int | None = None
-    balance_design: int | None = None
-    learning: bool = False
-    tunable: bool = False
-    upper_mdeg: int | None = None
     formula_target: int | None = None
     formula_checked: bool = False
     aperture: dict | None = None
@@ -190,7 +182,7 @@ class Sample:
         if fields[-2:-1] == [b"PINS"]:
             aperture = aperture_snapshot(int(fields[-1]))
             fields = fields[:-2]
-        lab = teach = design = upper = epoch = origin = None
+        teach = epoch = origin = None
         if fields[-3:-2] == [b"REF"]:
             epoch, origin = map(int, fields[-2:])
             fields = fields[:-3]
@@ -202,78 +194,22 @@ class Sample:
                 and -(2**31) <= origin < 2**31,
                 "Invalid encoder reference",
             )
-        formula_checked = (
-            len(fields) in (TEACH + 1, TEACH + 4) and fields[-1] == b"PATH"
-        )
+        formula_checked = len(fields) == TEACH + 1 and fields[-1] == b"PATH"
         if formula_checked:
             require(fields[2] == b"0" and fields[4] == b"1", "Invalid formula check")
             fields.pop()
         formula_target = None
-        if len(fields) in (BASE + 2, BASE + 5) and fields[-2] == b"PATH":
+        if len(fields) == BASE + 2 and fields[-2] == b"PATH":
             formula_target = int(fields[-1])
             require(
                 fields[2] == b"3" and abs(formula_target) < 2**31,
                 "Invalid formula target",
             )
             fields = fields[:-2]
-        tunable = False
-        learning = False
-        if len(fields) in (BASE + 3, TEACH + 3) and fields[-3] in (
-            b"BAL",
-            b"LEARN",
-            b"LEARN2",
-        ):
-            learning = fields[-3] in (b"LEARN", b"LEARN2")
-            tunable = fields[-3] == b"LEARN2"
-            design, angle = map(int, fields[-2:])
-            require(
-                0 <= design < 2**32
-                and -(2**31) <= angle < 2**31
-                and (
-                    (
-                        len(fields) == TEACH + 3
-                        and fields[2] == b"0"
-                        and fields[4] == b"1"
-                    )
-                    or (len(fields) == BASE + 3 and fields[2] in (b"3", b"4", b"5"))
-                ),
-                "Invalid balance telemetry",
-            )
-            if fields[2] != b"0":
-                upper = angle
-            fields = fields[:-3]
         lim = firmware_limits.load()
         if len(fields) == TEACH and fields[2] == b"0" and fields[4] == b"1":
             teach = int(fields.pop())
             require(-(2**31) <= teach < 2**31, "Invalid teaching count")
-        if len(fields) == LAB and fields[BASE] == b"LAB":
-            tick, event, requested, masked, peak, recovery, *estimates = map(
-                int, fields[BASE + 1 :]
-            )
-            # Requests are in µA, rounded, within the current ceiling.
-            push = lim["protection"]["max_current_ma"] * 1000 + 1
-            require(
-                fields[2] == b"3"
-                and 0 < tick < 2**31
-                and 0 <= event < 2**31
-                and abs(requested) <= push
-                and abs(masked) <= push
-                and 0 <= peak < 2**31
-                and -1 <= recovery < 2**31
-                and all(-(2**31) <= x < 2**31 for x in estimates),
-                "Invalid playground telemetry",
-            )
-            lab = {
-                "ms": tick,
-                "event": event,
-                "requested": requested,
-                "masked": masked,
-                "peak": peak,
-                "recovery": recovery,
-                "estimates": estimates[:5],
-                "speeds": estimates[5:],
-            }
-            fields = fields[:BASE]
         require(len(fields) == BASE and fields[0] == b"RUST1", "Invalid Rust report")
         tick, state, *base, disturbance, headroom, exposure, flags, ramp, off, code = (
             map(int, fields[1:])
@@ -307,14 +243,9 @@ class Sample:
             constraints=flags,
             reference_mrpm=ramp,
             gate_off=bool(off),
-            lab=lab,
             teach=teach,
             epoch=epoch,
             origin=origin,
-            balance_design=design,
-            learning=learning,
-            tunable=tunable,
-            upper_mdeg=upper,
             formula_target=formula_target,
             formula_checked=formula_checked,
             aperture=aperture,

@@ -11,7 +11,6 @@ from robot.dashboard import fit_data, fit_models, fitting, hardware, motor_schem
 from robot.dashboard.motor_policy import TICKS_S
 from robot.firmware_limits import OUTPUT_COUNTS
 from robot.rust_report import Sample
-from tests.dashboard.pendulum_fit_test import synthetic
 from tests.dashboard.rust_motor_test import IDLE
 from tests.dashboard.setups import bare
 
@@ -50,7 +49,7 @@ def arc(key, origin=0, frequency=0.12, frame="first.0", bias=0.034, down=37):
     return {
         "id": key,
         "hardware": hardware.snapshot(motor_schema.load()["hardware"]),
-        "settings": {"mode": 6, "encoder_frame": frame, "goal": 155000},
+        "settings": {"mode": 2, "encoder_frame": frame, "goal": 155000},
         "outcome": "Idle",
         "samples": samples,
         "poll_hz": hz,
@@ -65,7 +64,7 @@ class Fits(unittest.TestCase):
         self.runs = {"slow": arc("slow"), "fast": arc("fast", 50, 0.2)}
         self.log = Mock()
         self.log.read.side_effect = lambda key: {"runs": [self.runs[key]]}
-        self.log.motion_traces.return_value = []
+        self.log.traces.return_value = {}
         self.data = {
             "train": ["slow"],
             "test": ["fast"],
@@ -109,14 +108,16 @@ class Fits(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Reload the parameters"):
             self.analyze()
         with self.assertRaisesRegex(ValueError, "valid models"):
-            self.analyze(version=motor["version"], models=["nonlinear"])
+            self.analyze(version=motor["version"], models=["links"])
         options = fitting.options(self.schema, self.runs["slow"])
         self.assertEqual(list(options["models"]), ["rigid"])
         self.assertNotIn("coupling", options["parameters"])
         self.assertFalse(options["installed"])
         self.assertTrue(fitting.options(self.schema)["installed"])
-        del self.runs["slow"]["hardware"]
-        with self.assertRaisesRegex(ValueError, "Assign the hardware"):
+
+    def test_retired_modes_are_not_fitted(self):
+        self.runs["slow"]["settings"]["mode"] = 7
+        with self.assertRaisesRegex(ValueError, "retired"):
             self.analyze()
 
     def test_grid_selects_on_training_and_bounds_are_checked(self):
@@ -219,28 +220,7 @@ class Fits(unittest.TestCase):
         self.assertAlmostEqual(result["values"]["low_speed_nm"], 0.06, delta=0.02)
         self.assertIn("low_speed_nm", result["adopt"])
 
-    def test_old_learn_trace_and_unresolved_direction(self):
-        self.runs["old"] = {
-            "id": "old",
-            "settings": {
-                "mode": 8,
-                "duration": 4000,
-                "balance_design": self.schema["hardware"]["default_design"],
-            },
-            "outcome": "Time limit",
-            "samples": [],
-            "trace": synthetic(),
-        }
-        version = fitting.options(self.schema, self.runs["old"])["hardware"]["version"]
-        results = self.analyze(
-            train=["old"], test=[], models=["linear", "nonlinear"], version=version
-        )
-        self.assertTrue(any("bias" in s for s in results[0]["warnings"]))
-        for item in results:
-            self.assertTrue(item["warnings"])
-            self.assertFalse(item["zeros"][0]["resolved"])
-
-    def test_nonlinear_reaction_and_gravity_with_fixed_mechanics(self):
+    def test_link_reaction_and_gravity_with_fixed_mechanics(self):
         m = fit_data.motion(self.runs["slow"], self.schema)
         config = fit_models.parameters(self.schema["hardware"])
         p = {key: v[1] for key, v in config.items()}
@@ -287,7 +267,7 @@ class Fits(unittest.TestCase):
         }
         fixed = {k: v for k, v in p.items() if k not in free}
         result, _ = fitting.evaluate(
-            "nonlinear",
+            "links",
             "pendulum",
             [m],
             [],

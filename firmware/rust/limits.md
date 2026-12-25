@@ -29,7 +29,7 @@ Changing one of these needs a code change, not just a TOML edit.
 | [src/lib.rs](src/lib.rs) | motion loop at 1 kHz | `pub const MOTION_DIV: u32 = 20;` |
 | [src/lib.rs](src/lib.rs) | MT6701 14-bit rotor encoder | `pub const COUNTS: i32 = 16384;` |
 | [src/limits.rs](src/limits.rs) | 26 V × usable PWM span / (TOP × √3), current.rs | `protection::MAX_AXIS_MV <= 9690,` |
-| [src/motion.rs](src/motion.rs) | speed over target that the release guard ignores, output mrpm | `const SHED_SLACK_MRPM: i32 = 3000;` |
+| [src/motion.rs](src/motion.rs) | speed over target that the release guard ignores, output mrpm | `const SHED_SLACK_MRPM: i32 = 10000;` |
 | [board/hardware.rs](board/hardware.rs) | SPI exchange times out after 24 µs | `if sr & 0x170 != 0 \|\| DWT::cycle_count().wrapping_sub(start) >= 24 * MHZ {` |
 | [board/hardware.rs](board/hardware.rs) | watchdog resets the MCU about 4 ms after the last carrier | `IWDG.rlr().write(\|w\| w.0 = 31);` |
 

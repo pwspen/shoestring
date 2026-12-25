@@ -39,7 +39,7 @@ class FirmwareLimitsTest(unittest.TestCase):
             motor_schema.load()
 
     def test_speed_trip_sets_the_window_trip(self):
-        self.assertEqual(firmware_limits.window_counts(), 142)
+        self.assertEqual(firmware_limits.window_counts(), 219)
         self.raised("motion", "speed_trip_mrpm", 30000)
         self.assertEqual(firmware_limits.window_counts(), 66)
 

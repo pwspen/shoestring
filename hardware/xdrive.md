@@ -93,8 +93,9 @@ per millisecond and 13.11 counts per 100 µs current update. Reading
 the encoder on alternate PWM carriers leaves time for the PI calculation
 while retaining 20 kHz current protection. The jump check allows 12
 counts on the first 50 µs interval and 24 counts per 100 µs thereafter. One invalid frame after acquisition
-trips ENCODER. The 142-count raw speed trip
-is about 65 rpm. The filtered trip is 63 rpm. Both use the rotor encoder.
+trips ENCODER. The raw and filtered speed trips
+are both 100 rpm, 219 counts in 1 ms. That is close to the jump check, which
+equals 110 rpm. All use the rotor encoder.
 Relative position accumulates through the move in position mode. These limits
 do not establish achievable speed or stability at 24 V.
 

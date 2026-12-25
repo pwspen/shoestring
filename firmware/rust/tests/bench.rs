@@ -203,7 +203,8 @@ fn moving_check_run_release_and_immediate_restart() {
 #[test]
 fn moving_offsets_preserve_protections_and_stop() {
     let mut b = start(RUN);
-    assert_eq!(coast(&mut b, -8), Err(Fault::Speed));
+    let fast = limits::window_counts() / xdrive_control::MOTION_DIV as i32 + 1;
+    assert_eq!(coast(&mut b, -fast), Err(Fault::Speed));
     assert!(!b.report.phase.pwm());
     let mut b = start(STREAM);
     assert_eq!(coast(&mut b, 1), Err(Fault::Speed));

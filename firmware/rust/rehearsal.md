@@ -209,9 +209,10 @@ lag ahead. It subtracts one encoder count from the raw 1 ms speed magnitude
 and adds any positive difference above the filtered magnitude. The 1/8
 speed filter lags a constant acceleration by seven samples. The projection
 uses the larger of the absolute final target and two counts/ms (0.92 output
-rpm) to account for quantization, and ignores the first 3 output rpm above
+rpm) to account for quantization, and ignores the first 10 output rpm above
 it. Without that slack, encoder jitter within 1 ms kept cutting the current
-of a moving arm. A suddenly released shaft peaks about 3 rpm higher for it.
+of a moving arm. The price is overshoot: a 9.63 rpm target released
+from a simulated 3 A stall peaks at 30 to 35 rpm.
 For projected excess speed Δv beyond the slack, reduce
 outward demand by Δv / (0.007 × acceleration per amp) from the previous
 request, bounded at zero. This guard depends on the entered motor gain.

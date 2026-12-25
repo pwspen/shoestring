@@ -63,7 +63,8 @@ fn speed_and_travel_limits() {
         }),
         Err(Fault::Travel)
     );
-    for counts in [-142, 142, i32::MIN] {
+    let trip = limits::window_counts();
+    for counts in [-trip, trip, i32::MIN] {
         assert_eq!(
             m.step(Feedback {
                 counts,
@@ -222,8 +223,8 @@ fn velocity_after_release_and_load_step() {
             let c = settings(Goal::Velocity(sign * 0.8));
             let result = run(c, motor, HZ / 2, sign * 0.08);
             assert_eq!(result.release_current, sign * c.peak);
-            // The overspeed guard allows 3 rpm, then the current has to fall.
-            assert!(result.peak_speed < 0.8 + 4.5 * RPM);
+            // The overspeed guard allows 10 rpm, then the current has to fall.
+            assert!(result.peak_speed < 0.8 + 8.5 * RPM);
             assert!((result.speed - sign * 0.8).abs() < 0.05);
             assert!((result.disturbance + sign * 0.088 * 148.).abs() < 1.5);
         }
@@ -247,7 +248,7 @@ fn bench_ramp_after_a_long_stall() {
         let result = run(c, tube(), HZ * 6, 0.);
         assert!(result.release_current * sign > c.sustained);
         assert!(
-            result.peak_speed < 9. * RPM,
+            result.peak_speed < 11.5 * RPM,
             "peak {} rpm",
             result.peak_speed / RPM
         );
@@ -378,7 +379,7 @@ fn high_current_stall_release_can_overshoot() {
             assert_eq!(result.release_current, c.peak * rpm.signum());
             assert!(result.speed_interventions > 0);
             // Regression bound on this simulation, not a hardware guarantee.
-            assert!(result.peak_speed < 33. * RPM);
+            assert!(result.peak_speed < 36. * RPM);
             assert!((result.speed / RPM - rpm).abs() < 0.1);
             assert!(result.final_error < 0.1 * RPM);
         }

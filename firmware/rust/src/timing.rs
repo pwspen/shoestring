@@ -5,6 +5,18 @@ pub const MHZ: u32 = 168; // unit: core clock
 pub const PERIOD: u32 = 50 * MHZ; // unit: one 50 µs carrier in cycles
 pub const TRIGGER: u32 = 3600; // unit: ADC trigger compare, timer ticks
 
+// TIM2 counts for half a carrier at half the core clock. PWM2 is high
+// only from compare through overflow, then stops at zero with the pin low.
+pub const BRAKE_TICKS: u32 = PERIOD / 2 / 2;
+const BRAKE_HIGH: u32 = 2 * (MHZ / 2); // fixed: 2 µs per 50 µs carrier for the 2 Ω brake
+pub const BRAKE_COMPARE: u32 = BRAKE_TICKS - BRAKE_HIGH;
+const _: () = assert!(BRAKE_COMPARE > 0 && BRAKE_HIGH > 0);
+
+/// Leave the same quiet margin before the next ADC sample as the drive.
+pub fn brake_start(elapsed: u32) -> Result<(), Fault> {
+    budget(elapsed.saturating_add(2 * BRAKE_TICKS), 0)
+}
+
 pub fn latency(down: bool, counter: u32) -> Result<u32, Fault> {
     if !down || counter > u32::from(crate::current::TOP) {
         return Err(Fault::Deadline);

@@ -1,6 +1,6 @@
 //! ADC owns the bridge. TIM2 consumes complete feedback windows. USB
 //! requests snapshots without masking either control interrupt.
-use crate::{hardware, slot::Slot};
+use crate::{brake, hardware, slot::Slot};
 use core::{
     fmt::Write,
     sync::atomic::{
@@ -58,6 +58,7 @@ static FLAGS: AtomicU32 = AtomicU32::new(0);
 static MOTION_MAX: AtomicU32 = AtomicU32::new(0);
 static MOTION_TICKS: AtomicU32 = AtomicU32::new(0);
 static FOC_TICKS: AtomicU32 = AtomicU32::new(0);
+static BRAKE_PULSES: AtomicU32 = AtomicU32::new(0);
 static SENSE_MAX: AtomicU32 = AtomicU32::new(0);
 static CONTROL_MAX: AtomicU32 = AtomicU32::new(0);
 static COMPUTE: AtomicU32 = AtomicU32::new(0);
@@ -118,6 +119,7 @@ pub fn report(reply: &mut impl Write) {
         (" control_max=", &CONTROL_MAX),
         (" motion_max=", &MOTION_MAX),
         (" foc_ticks=", &FOC_TICKS),
+        (" brake_pulses=", &BRAKE_PULSES),
         (" motion_ticks=", &MOTION_TICKS),
         (" fault_tick=", &BAD_TICK),
         (" aperture=", &APERTURE),
@@ -184,8 +186,8 @@ pub fn start(watchdog_reset: bool) {
     interrupt::ADC.unpend();
     interrupt::TIM2.unpend();
     hardware::watchdog();
-    // SAFETY: both handlers and their private state are installed. TIM2
-    // is reserved exclusively for software dispatch and has no timer source.
+    // SAFETY: both handlers and their private state are installed. TIM2's
+    // brake output has all timer IRQ sources disabled. Only software pends it.
     unsafe {
         interrupt::ADC.enable();
         interrupt::TIM2.enable();
@@ -267,6 +269,10 @@ fn cycle(
     }
     // Save the real conversion even if SPI or the first frame fails.
     bench.report.bus = sample.bus;
+    if bench.brake(sample.bus) {
+        brake::pulse(start, delay)?;
+        BRAKE_PULSES.fetch_add(1, Relaxed);
+    }
     if !bench.needs_angle() {
         sample.rotor = bench.report.rotor;
     } else if let Some(word) = bench.driver_command() {
@@ -307,6 +313,7 @@ fn cycle(
             RAMP.store(0, Relaxed);
             FLAGS.store(0, Relaxed);
             PWM_START.store(0, Relaxed);
+            BRAKE_PULSES.store(0, Relaxed);
             WORST.store(0, Relaxed);
             SENSE_MAX.store(0, Relaxed);
             CONTROL_MAX.store(0, Relaxed);
@@ -340,6 +347,7 @@ fn cycle(
         match after {
             Phase::Offsets => hardware::enable_gate(),
             Phase::Drive | Phase::Test | Phase::Restart => {
+                brake::prepare(after == Phase::Drive)?;
                 let count = hardware::enable_pwm(start, delay)?;
                 PWM_START.store(count, Relaxed);
                 if after == Phase::Restart {

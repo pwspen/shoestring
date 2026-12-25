@@ -96,9 +96,39 @@ Repeat Check after reboot. Review saved settings. Verify current polarity,
 speed direction, limits, release and cutoff at low energy before adding
 load. Native tests cannot qualify switching, current sensing or deadlines.
 
+### Brake resistor on JP3
+
+The [Mini V1.0 schematic](../../hardware/datasheets/makerbase-xdrive-mini-schematic-v1.0.pdf)
+shows JP3 between the AUX switch node and PGND. With USB and 24 V removed
+and the bus discharged, verify the supplied 2 Ω, 50 W resistor and its
+connections. Mount it for heat dissipation and keep the leads short.
+The resistor pulls the node low between pulses to recharge the bootstrap.
+PB10 (AUX_L) stays low. Only PB11 (AUX_H) switches.
+
+During powered motion and controlled release the 20 kHz bus samples start
+braking above 25.0 V and stop it below 24.5 V. The independent 26 V BUS trip
+still shuts down all outputs. Each request starts TIM2_CH4 once. It waits
+23 µs, drives high for 2 µs and stops low without CPU intervention. At most
+one pulse per 50 µs sample gives 4% duty, nominally 13.5 W average at 26 V
+and 13 A during a pulse. TIM2 generates no interrupts. Software still
+dispatches the motion loop on its vector.
+
+Check reads back the brake timer configuration with PB11 held low.
+Verify both AUX inputs stay low at boot, idle and throughout Check.
+On a secured, unloaded low-energy run, scope PB11, JP3 and the bus with
+appropriately rated differential probes. Confirm pulse width, off time,
+bootstrap recharge and shutdown before increasing load. Stop on unexpected
+switching, heating, bus excursions or timing faults. A zero pulse count
+on a run that never crosses the threshold leaves the brake untested.
+
+The native test injects 3 W into an ideal 204.7 µF bus (C25–27) for 50 ms
+with a supply that cannot sink current. It checks that an open resistor
+or 20 W of regeneration still trips BUS. Real supply capacitance, wiring
+inductance, sensing delay and driver switching require bench verification.
+
 ## Signals and scheduling
 
-At boot the controller holds the gate and six phase inputs low for 100 ms
+At boot the controller holds the gate, AUX and six phase inputs low for 100 ms
 before testing the J4 clock pull-up and SPI pins. A failed pin check reports
 `ENCODER_PINS`. At 20 kHz the MT6701 then has 100 ms to deliver 20 consecutive
 frames with valid CRC and magnetic status. A rejected frame resets the streak.
@@ -298,6 +328,8 @@ stay asserted. Timestamps are wrapping unsigned 20 kHz device ticks.
   `control_max` measure completed PWM carriers by stage, including
   preemption of motion work. The overall maxima also include setup.
   Divide cycle counts by 168 to get microseconds.
+  `brake_pulses` counts timer starts since the last accepted Check or Run.
+  Shutdown can cancel a pending pulse. The board has no brake current sensor.
 
 `READ` replies contain `RUST1` then tick, phase (idle/test/offsets/drive/
 stopping/fault numbered from zero), ready, checked, rotor count, output
@@ -305,7 +337,7 @@ millidegrees, milli-rpm, q/d/request mA, bus ADC count, worst cycles, run
 tick, warnings, d/q mV, q/d warning thresholds, disturbance mrad/s², q
 headroom mV, exposure per mille, constraint flags, ramp milli-rpm, fully
 disabled flag and fault number (zero or one-based Fault enum). Full
-shutdown requires both gate and bridge pins low and timer outputs disabled.
+shutdown requires gate, bridge and AUX pins low and timer outputs disabled.
 The base fixture is `tests/rust1.txt`. Checked idle and ordinary checked
 drive reports append `REF epoch origin`. The signed
 origin is the current teaching count at idle and the count after offset

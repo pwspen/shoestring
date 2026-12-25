@@ -1,6 +1,7 @@
 #![no_std]
 #![no_main]
 
+mod brake;
 mod dfu;
 mod hardware;
 mod profile;
@@ -69,6 +70,8 @@ async fn main(_spawner: Spawner) {
     // These outputs live for the lifetime of the executor. Only ADC changes the mux.
     let _off = [
         Output::new(p.PB12, Level::Low, Speed::Low),
+        Output::new(p.PB10, Level::Low, Speed::Low),
+        Output::new(p.PB11, Level::Low, Speed::Low),
         Output::new(p.PA8, Level::Low, Speed::Low),
         Output::new(p.PA9, Level::Low, Speed::Low),
         Output::new(p.PA10, Level::Low, Speed::Low),

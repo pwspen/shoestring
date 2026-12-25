@@ -1,4 +1,5 @@
 //! XDrive Mini v1, STM32F405RG. Only the ADC handler enables the bridge.
+use crate::brake;
 use cortex_m::peripheral::DWT;
 use embassy_stm32::{
     pac::{
@@ -33,11 +34,12 @@ pub fn clocks() -> embassy_stm32::Config {
     c
 }
 
+pub fn pins_low() -> bool {
+    GPIOB.idr().read().0 & 0xfc00 == 0 && GPIOA.idr().read().0 & 0x700 == 0
+}
+
 pub fn disabled() -> bool {
-    GPIOB.idr().read().0 & 0xf000 == 0
-        && GPIOA.idr().read().0 & 0x700 == 0
-        && TIM1.ccer().read().0 == 0
-        && TIM1.bdtr().read().0 == 0
+    pins_low() && brake::disabled() && TIM1.ccer().read().0 == 0 && TIM1.bdtr().read().0 == 0
 }
 fn selects_safe() -> bool {
     (GPIOB.idr().read().0 ^ GPIOB.odr().read().0) & 4096 == 0
@@ -190,7 +192,8 @@ pub fn init() -> Result<(), Fault> {
     TIM5.arr().write_value(u32::MAX);
     TIM5.cr1().write(|w| w.0 = 1);
 
-    // Let the external encoder and supply settle with all seven outputs
+    brake::init();
+    // Let the external encoder and supply settle with all nine outputs
     // low before testing the J4 pull-up. TIM1 and the watchdog are stopped.
     if !disabled() {
         return Err(Fault::Gate);
@@ -278,19 +281,28 @@ pub fn driver(word: u16) -> Option<u16> {
     result.filter(|_| idle())
 }
 
-pub fn shutdown() {
-    // Drop the hardware enable first, even if a timer or mux check failed.
-    GPIOB.bsrr().write(|w| w.0 = 0xf000_0004);
+/// Also used before entering ROM, when neither timer is clocked. Drop
+/// PB12 first. Force AUX and all six bridge inputs low, selects high.
+pub fn pins_off() {
+    GPIOB.bsrr().write(|w| w.0 = 0xfc00_0004);
     GPIOA.bsrr().write(|w| w.0 = 0x0700_8000);
     GPIOC.bsrr().write(|w| w.0 = 1 << 13);
-    TIM1.bdtr().write(|w| w.0 = 0);
-    TIM1.ccer().write(|w| w.0 = 0);
-    GPIOA
-        .moder()
-        .modify(|w| w.0 = (w.0 & !(63 << 16)) | (21 << 16));
     GPIOB
         .moder()
-        .modify(|w| w.0 = (w.0 & !(63 << 26)) | (21 << 26));
+        .modify(|w| w.0 = (w.0 & !0xfff0_0030) | 0x5550_0010);
+    GPIOA
+        .moder()
+        .modify(|w| w.0 = (w.0 & !0xc03f_0000) | 0x4015_0000);
+    GPIOC
+        .moder()
+        .modify(|w| w.0 = (w.0 & !(3 << 26)) | (1 << 26));
+}
+
+pub fn shutdown() {
+    pins_off();
+    TIM1.bdtr().write(|w| w.0 = 0);
+    TIM1.ccer().write(|w| w.0 = 0);
+    brake::stop();
     compare([0; 3]);
     cortex_m::asm::dsb();
 }
@@ -352,7 +364,8 @@ pub fn pins(phase: xdrive_control::bench::Phase) -> xdrive_control::telemetry::P
     xdrive_control::telemetry::pin_levels(phase, a, b)
 }
 pub fn timer(pwm: bool) -> bool {
-    TIM1.ccer().read().0 == if pwm { 0x555 } else { 0 }
+    brake::quiet()
+        && TIM1.ccer().read().0 == if pwm { 0x555 } else { 0 }
         && TIM1.bdtr().read().0 == if pwm { MOE_DEAD } else { 0 }
         && TIM1.arr().read().0 == u32::from(TOP)
         && TIM1.rcr().read().0 == 1

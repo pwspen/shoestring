@@ -42,6 +42,12 @@ pub const fn window_counts() -> i32 {
 
 // Integer widths the limits must fit. Each stops the build with its reason.
 const _: () = {
+    assert!(
+        bus::RUNNING_ADC[0] < bus::BRAKE_ADC[0]
+            && bus::BRAKE_ADC[0] < bus::BRAKE_ADC[1]
+            && bus::BRAKE_ADC[1] < bus::RUNNING_ADC[1],
+        "brake hysteresis must sit inside the running bus limits"
+    );
     let max = protection::MAX_CURRENT_MA as i64;
     assert!(
         40 * max * max < i32::MAX as i64,

@@ -40,6 +40,7 @@ derated_permille = 900          # derated current cap, per mille of sustained
 [bus]                           # ADC counts, 15.3 mV each
 running_adc = [1372, 1698]      # about 21.0 to 26.0 V, always → BUS
 start_adc = [1503, 1632]        # about 23.0 to 25.0 V to start a powered run
+brake_adc = [1601, 1632]        # hold in this band, pulse above 25.0 V and release below 24.5 V
 
 [offsets]                       # current sensor zero before each powered run (driver.rs)
 settle_samples = 400

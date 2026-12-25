@@ -9,6 +9,15 @@ use xdrive_control::{
 };
 
 #[test]
+fn brake_pulse_ends_before_the_next_sample() {
+    // 84 MHz TIM2 upcounter, PWM2 active from CCR4 through ARR inclusive.
+    assert_eq!(timing::BRAKE_COMPARE, 23 * 84);
+    assert_eq!(timing::BRAKE_TICKS - timing::BRAKE_COMPARE, 2 * 84);
+    assert_eq!(timing::brake_start(18 * MHZ), Ok(()));
+    assert_eq!(timing::brake_start(18 * MHZ + 1), Err(Fault::Late));
+}
+
+#[test]
 fn encoder_crc_and_status() {
     assert_eq!(displacement(0, 16383), 1);
     assert_eq!(displacement(16383, 0), -1);

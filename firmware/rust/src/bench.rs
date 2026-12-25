@@ -97,6 +97,7 @@ struct Loop {
 pub struct Bench {
     path: Option<crate::trajectory::Plan>,
     pub report: Report,
+    braking: bool,
     tracking: bool,
     last_speed_rotor: u16,
     age: u32,
@@ -138,6 +139,17 @@ fn check_speed(motion: motion::Config, speed: f32) -> Result<(), Fault> {
 }
 
 impl Bench {
+    /// One request per real bus sample, before the encoder transfer. The
+    /// independent BUS trip in step still aborts either carrier on a bad rail.
+    pub fn brake(&mut self, adc: u16) -> bool {
+        let [low, high] = bus::BRAKE_ADC;
+        self.braking = matches!(self.report.phase, Phase::Drive | Phase::Stopping)
+            && limits::within(adc, bus::RUNNING_ADC)
+            && i32::from(adc) >= low
+            && (self.braking || i32::from(adc) > high);
+        self.braking
+    }
+
     pub fn restart_stage(&self) -> Option<usize> {
         match self.report.phase {
             Phase::Test if self.age + 1 == session::TEST_TICKS as u32 => Some(0),

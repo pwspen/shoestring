@@ -8,6 +8,7 @@ use xdrive_control::{
     model::Motor,
     motion::Motion,
     telemetry::Snapshot,
+    timing,
 };
 
 const SLEW: f32 = limits::milli(limits::motion::SLEW_MA_PER_MS);
@@ -809,6 +810,89 @@ fn position_start_pairs_carriers_with_live_keep_and_release() {
         }
     }
     assert_eq!(b.report.phase, Phase::Idle);
+}
+
+#[test]
+fn brake_hysteresis_is_only_for_powered_motion_and_release() {
+    let mut b = drive(RUN);
+    for (adc, pulse) in [
+        (1632, false),
+        (1633, true),
+        (1632, true),
+        (1601, true),
+        (1600, false),
+        (1601, false),
+        (1698, true),
+    ] {
+        assert_eq!(b.brake(adc), pulse);
+        tick(&mut b, Sample { bus: adc, ..SAMPLE }, None, 0.).unwrap();
+    }
+    tick(
+        &mut b,
+        Sample {
+            bus: 1620,
+            ..SAMPLE
+        },
+        Some(Command::Stop),
+        0.,
+    )
+    .unwrap();
+    assert_eq!(b.report.phase, Phase::Stopping);
+    assert!(b.brake(1620));
+    for phase in [
+        Phase::Idle,
+        Phase::Test,
+        Phase::Pause,
+        Phase::Restart,
+        Phase::Offsets,
+        Phase::Halt,
+    ] {
+        b.report.phase = phase;
+        assert!(!b.brake(1698), "{phase:?}");
+        b.report.phase = Phase::Drive;
+        assert!(!b.brake(1620));
+        assert!(b.brake(1633));
+    }
+}
+
+#[test]
+fn brake_cannot_override_a_bus_trip() {
+    for bus in [1371, 1699] {
+        let mut b = drive(RUN);
+        assert!(b.brake(1698));
+        assert!(!b.brake(bus));
+        assert_eq!(
+            tick(&mut b, Sample { bus, ..SAMPLE }, None, 0.),
+            Err(Fault::Bus)
+        );
+    }
+}
+
+#[test]
+fn regenerated_energy_on_an_ideal_mini_bus() {
+    // C25..27 alone, a non-sinking supply and 50 ms of constant regeneration.
+    // Account for the energy returned each carrier and the RC discharge.
+    let capacitance = 204.7e-6;
+    let pulse_s = f64::from(timing::BRAKE_TICKS - timing::BRAKE_COMPARE) / 84e6;
+    let simulate = |watts: f64, connected: bool| -> Result<f64, Fault> {
+        let mut b = drive(RUN);
+        let mut volts = 24.0_f64;
+        let mut peak = volts;
+        for _ in 0..1000 {
+            let bus = (volts * 4095. / (3.3 * 19.)).round() as u16;
+            let pulse = b.brake(bus);
+            tick(&mut b, Sample { bus, ..SAMPLE }, None, 0.)?;
+            if pulse && connected {
+                volts *= (-pulse_s / (2. * capacitance)).exp();
+            }
+            volts = (volts * volts + 2. * watts / (capacitance * f64::from(HZ))).sqrt();
+            peak = peak.max(volts);
+        }
+        Ok(peak)
+    };
+    assert!((25.0..25.1).contains(&simulate(3., true).unwrap()));
+    assert_eq!(simulate(3., false), Err(Fault::Bus));
+    assert_eq!(simulate(20., true), Err(Fault::Bus));
 }
 
 #[test]

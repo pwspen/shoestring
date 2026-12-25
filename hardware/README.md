@@ -25,6 +25,7 @@ the SO-100 follower that the code in `src/robot/` currently drives.
 - [wrist.md](wrist.md) keeps the two-loop pitch and roll reference.
 - [tendon.md](tendon.md) covers the standalone tension sensor bench fixture and its calibration.
 - [pendulum.md](pendulum.md) covers the unpowered double pendulum fit kit.
+- [trio.md](trio.md) covers the three-axis PETG fit prototype and temperature interface.
 - [bench.md](bench.md) covers the standalone GIM8108 torque fixture and initial checks.
 - [capstan-bench.md](capstan-bench.md) covers the standalone printed 2:1 transmission test.
 - [winch.md](winch.md) covers the two-piece STS3215 horizontal load-cell fixture.

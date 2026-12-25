@@ -261,3 +261,7 @@ PYTHONPATH=../../src python -m robot.kb2040_build "target/$target/release/force"
 [tasks.kb2040]
 description = "Read KB2040 force data and jog an STS3215 over USB"
 run = "uv run --frozen python -m robot.kb2040"
+
+[tasks.trio]
+description = "Build and screen the three-axis PETG fit prototype"
+run = "OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run --frozen python -m robot.arm.trio"

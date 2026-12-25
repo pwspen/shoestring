@@ -1051,7 +1051,30 @@ class Vision:
 
 
 @dataclass(frozen=True)
+class Trio:
+    radii: tuple[float, ...]
+    seat: float
+    fore_seat: float
+    offset: float
+    socket: float
+    wall: float
+    lift_face: float
+    drive_face: float
+    height: float
+    cheek_radius: float
+    rim: float
+    neutral_wrap: float
+    clearance: float
+    young: float
+    poisson: float
+    pretension: float
+    gravity: float
+    torque: float
+
+
+@dataclass(frozen=True)
 class Arm:
+    trio: Trio
     vision: Vision
     split: Split
     capstan: Capstan

@@ -930,3 +930,23 @@ hand_start = [0.044, -0.014, 0.030] # mirror Z for lower
 hand_end = [0, -0.017, -0.021] # lens frame left, down, forward
 depth_start = [0.358, -0.004, 0.045]
 depth_end = [-0.002, -0.036, -0.010] # A010 right, up, forward
+
+[trio] # Independent PETG bench, trial dimensions in mm, loads in N and N mm.
+radii = [25, 27.5, 30, 32.5, 35, 37.5]
+seat = 74
+fore_seat = 68
+offset = 48
+socket = 56
+wall = 5.5
+lift_face = -51
+drive_face = 15
+height = 105
+cheek_radius = 32 # lower tangent radius selected by the cheek study
+rim = 20
+neutral_wrap = 0.36 # revolutions per anchor
+clearance = 3
+young = 1600 # MPa, isotropic screening estimate only
+poisson = 0.38
+pretension = 40
+gravity = 10 # transverse force at upper tube seat
+torque = 2000

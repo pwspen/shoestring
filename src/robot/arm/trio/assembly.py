@@ -1,0 +1,173 @@
+"""Rigid placements and neutral reeving. All dimensions in mm until GLB export."""
+
+from math import tau
+
+import numpy as np
+import trimesh
+
+from robot.arm import bench, encoder_mount
+
+from . import frame, links
+from .layout import AXLE, LINE, D, L, P, R, pin
+
+PETG = "#128580"
+DRIVE = "#eb862f"
+DARK = "#30394c"
+METAL = "#c3cdd7"
+CORD = "#ffca42"
+
+
+def mesh(solid):
+    data = solid.to_mesh()
+    m = trimesh.Trimesh(data.vert_properties[:, :3], data.tri_verts)
+    if not m.is_volume or m.body_count != 1:
+        raise ValueError(f"invalid print {solid.bounding_box()}")
+    return m
+
+
+def prints(d):
+    return {
+        "base": frame.table(),
+        "turret": frame.turret(),
+        "lift": links.lift(),
+        "support": links.support(),
+        "pinion": d.pinion(),
+        "drum": d.drum(),
+        "bridge": frame.bridge(),
+        "encoder": encoder_mount.carrier(3.2).solid,
+    }
+
+
+def orient(name, body):
+    angles = {
+        "drum": (0, 0, 45),
+        "turret": (90, 0, 0),
+        "base": (180, 0, 0),
+        "bridge": (180, 0, 0),
+        "encoder": (180, 0, 0),
+        "pinion": (180, 0, 0),
+        "support": (0, 180, 0),
+        "lift": (180, 0, 0),
+    }
+    part = mesh(body.rotate(angles[name]))
+    if max(part.extents) > 180:
+        raise ValueError(f"{name} exceeds bed {part.extents}")
+    return part.apply_translation(-part.bounds[0])
+
+
+def route(d, q):
+    """Centreline from one stopper to the other, including moving tangencies."""
+    halves = []
+    for s in (1, -1):
+        segments = []
+        for wheel, end in ((1, d.half), (2, P.neutral_wrap)):
+            start = s * q * (-2 if wheel == 1 else 1)
+            angle, z = d.path(
+                s, wheel, np.linspace(start, end, 240 if wheel == 1 else 100)
+            )
+            a = angle + tau * q * 2 / wheel
+            segments.append(
+                np.column_stack(
+                    (
+                        (wheel - 1) * D + wheel * d.r * np.cos(a),
+                        wheel * d.r * np.sin(a),
+                        z,
+                    )
+                )
+            )
+        halves.append(np.vstack((segments[0][::-1], segments[1])))
+    return np.vstack((halves[0][::-1], halves[1][1:]))
+
+
+def cord_mesh(points):
+    # A transported radial frame avoids a twist at the two long spans.
+    tangent = np.diff(points, axis=0)
+    tangent /= np.linalg.norm(tangent, axis=1)[:, None]
+    normal = np.cross(
+        np.vstack((tangent[0], tangent)) + np.vstack((tangent, tangent[-1])), [0, 0, 1]
+    )
+    normal /= np.linalg.norm(normal, axis=1)[:, None]
+    a = np.arange(10) * tau / 10
+    vertices = points[:, None, :] + LINE / 2 * (
+        normal[:, None, :] * np.cos(a)[None, :, None]
+        + np.sin(a)[None, :, None] * np.array([0, 0, 1])
+    )
+    i = np.arange(len(points) * 10 - 10)
+    j = i + 1 - 10 * (i % 10 == 9)
+    k = np.arange(1, 9)
+    cap = np.column_stack((k * 0, k, k + 1))
+    m = trimesh.Trimesh(
+        vertices.reshape(-1, 3),
+        np.vstack(
+            (
+                np.column_stack((i, j, i + 10)),
+                np.column_stack((j, j + 10, i + 10)),
+                cap,
+                cap[:, ::-1] + 10 * (len(points) - 1),
+            )
+        ),
+        process=False,
+    )
+    m.fix_normals()
+    return m
+
+
+def scene(parts, d, fold):
+    sc = trimesh.Scene()
+
+    def add(name, body, color):
+        m = body if isinstance(body, trimesh.Trimesh) else mesh(body)
+        m.visual.face_colors = trimesh.visual.color.hex_to_rgba(color)
+        sc.add_geometry(m.apply_scale(0.001), node_name=name, geom_name=name)
+
+    def pan(body):
+        return body.rotate((-90, 0, 0)).translate((0, -P.height, frame.CENTER))
+
+    def distal(body):
+        return body.rotate((0, 0, fold)).translate((D, 0, 0))
+
+    motor = pin(0, 0, -frame.BACK, R, frame.BACK - 4.8) + pin(0, 0, -5, 25, 5)
+    for name, place in [
+        ("pan", pan),
+        ("lift", lambda b: b.translate((0, 0, P.lift_face))),
+        ("elbow", lambda b: b.rotate((0, 180, 0)).translate((0, 0, P.drive_face))),
+    ]:
+        add(name + " motor", place(motor), DARK)
+        add(
+            name + " encoder",
+            place(parts["encoder"].translate((0, 0, -frame.BACK - 10))),
+            DRIVE,
+        )
+        rear = parts["bridge"].rotate((180, 0, 90 if name == "pan" else 0))
+        add(name + " bridge", place(rear.translate((0, 0, -frame.BACK - 11))), PETG)
+    add("table", pan(parts["base"].translate((0, 0, -frame.BACK))), DARK)
+    add("turret", parts["turret"], PETG)
+    add("lift", parts["lift"], PETG)
+    add("support", parts["support"].translate((D, 0, 0)), PETG)
+    add("pinion", parts["pinion"].rotate((0, 0, 2 * (fold - 90))), DRIVE)
+    add("drum", distal(parts["drum"]), DRIVE)
+    add(
+        "shaft",
+        pin(
+            D, 0, P.rim + AXLE.spacer + AXLE.collar + 0.5 - AXLE.length, 4, AXLE.length
+        ),
+        DARK,
+    )
+
+    def ring(z, r, w):
+        return pin(D, 0, z, r, w) - pin(D, 0, z - 1, 4, w + 2)
+
+    for s in (-1, 1):
+        add(f"bearing {s}", ring(-P.rim if s < 0 else P.rim - 7, 11, 7), METAL)
+        add(f"shim {s}", ring(-P.rim - 2 if s < 0 else P.rim, 6, 2), DARK)
+    add("retainer", ring(P.rim + 2, 8, 8), METAL)
+
+    def tube(x, z):
+        t = bench.spec.load().tube
+        r = t.outer * 500
+        return links.along(x, z, r, L) - links.along(x - 1, z, r - 1000 * t.wall, L + 2)
+
+    add("upper", tube(P.seat, -P.offset), METAL)
+    add("forearm", distal(tube(P.fore_seat, P.offset)), METAL)
+    add("cord", cord_mesh(route(d, (fold - 90) / 360)), CORD)
+    return sc

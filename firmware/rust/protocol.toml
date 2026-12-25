@@ -12,63 +12,21 @@ fields = [
     "response", "observer", "b0", "sustained",
 ]
 
-[indexed]       # after [run] for mode 5, sweep position at the goal calculation
-fields = ["reference_mdeg"]
-
-[oscillate]     # after [run] for mode 6. The sign of period selects a sine
-fields = ["period", "second_period", "start"]
-
-[pendulum]      # after [run] for modes 7 and 8
-fields = ["zero", "design"]
-
-[learn]         # after [pendulum] for mode 8, and after TEST RUST1 <tick> 8 <duration>
-fields = [
-    "start_frequency", "end_frequency", "amplitude", "centering", "damping",
-    "fade", "sample_rate", "upper_stop",
-]
-
-[lab]           # LAB RUST1 <tick> <[run] fields> then these
-fields = [
-    "selected", "alternate_hz", "walk_ma", "encoder_sigma_counts",
-    "initial_speed_counts_ms", "initial_disturbance_ma", "adapt_rate", "nis_cap",
-    "min_scale", "max_scale", "pulse_ms", "pattern_ms", "sweep_start_hz",
-    "sweep_end_hz", "random_step_ms", "seed", "settle_mdeg", "settle_mrpm",
-    "settle_ms",
-]
-
 [set]           # SET <tick> <run> then these, impedance targets
 fields = ["angle", "velocity", "stiffness", "damping", "bias"]
-
-[push]          # PUSH <tick> <run> then these, playground disturbance
-fields = ["id", "kind", "strength"]
 
 [scale]         # wire integer per unit of each setting
 speed = 1000              # rpm, mrpm on the wire
 q_voltage = 1000          # V, mV
 d_voltage = 1000
-axis_voltage = 1000
 current_p = 1000
 travel = 1000             # °, millidegrees
 ramp = 1000               # rpm/s
 b0 = 100                  # rad/s² per A
-target_speed = 1000
-move = 1000
-sweep_speed = 1000
-snap_speed = 1000
 angle = 1000
 velocity = 1000
 stiffness = 1000          # A/rad, mA/rad
 damping = 1000            # A·s/rad, mA·s/rad
-start_frequency = 1000    # Hz, mHz
-end_frequency = 1000
-amplitude = 1000          # A, mA
-centering = 1000          # A/rad, mA/rad
-upper_stop = 1000         # °, millidegrees
-walk_ma = 1000
-encoder_sigma_counts = 1000
-initial_speed_counts_ms = 1000
-adapt_rate = 1000000
-min_scale = 1000
 
 # PATH <header> TEST ... or PATH <header> RUN ... after DATA <offset> <hex>.
 # quantum is wire units per signed little-endian 16-bit sample.

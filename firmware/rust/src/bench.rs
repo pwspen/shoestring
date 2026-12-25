@@ -6,10 +6,7 @@ use crate::{
     current::{Config, Dq, Foc, Sample},
     displacement,
     driver::{self, Calibration},
-    limits::{
-        self, bus, encoder, motion as m, mrpm_rad_s, offsets, oscillate, pendulum, probe, session,
-        trace,
-    },
+    limits::{self, bus, encoder, motion as m, mrpm_rad_s, offsets, session, trace},
     motion::{self, Feedback, Goal, Window},
     protection::{Exposure, Guard, Release, Stop},
 };
@@ -46,8 +43,6 @@ pub struct Report {
     pub phase: Phase,
     pub ready: bool,
     pub checked: bool,
-    pub balance: bool,
-    pub learning: bool,
     pub rotor: u16,
     pub position: i32,
     pub teach: i32,
@@ -82,20 +77,9 @@ impl Report {
         }
         Ok(())
     }
-
-    fn test_ticks(&self) -> u32 {
-        if self.balance && !self.learning {
-            crate::balance_coefficients::RUN_MS as u32 * crate::MOTION_DIV
-        } else {
-            session::TEST_TICKS as u32
-        }
-    }
 }
 
 struct Loop {
-    recorder: crate::learning::Recorder,
-    lab: Option<f32>,
-    push: Option<crate::experiment::Input>,
     motion: motion::Config,
     duration: u32,
     foc: Foc,
@@ -112,7 +96,6 @@ struct Loop {
 #[derive(Default)]
 pub struct Bench {
     path: Option<crate::trajectory::Plan>,
-    rehearsal: Option<crate::learning::Parameters>,
     pub report: Report,
     tracking: bool,
     last_speed_rotor: u16,
@@ -126,17 +109,13 @@ pub struct Bench {
     pub saw_high: bool,
 }
 
-pub const PROBE_LEN: u32 = trace::SAMPLES as u32;
+pub const TRACE_LEN: u32 = trace::SAMPLES as u32;
 const OUTPUT_COUNTS: i32 = crate::COUNTS * crate::motion::GEAR as i32;
 const RAD_PER_OUTPUT_COUNT: f32 = RAD_PER_COUNT / crate::motion::GEAR;
 
 pub struct Update {
-    pub lab: bool,
-    pub push: Option<crate::experiment::Input>,
-    pub trace: Option<(u32, u32)>,
     pub target: Option<motion::Target>,
     pub duty: Option<[u16; 3]>,
-    pub mechanical: Option<u32>,
     pub window: Option<(Feedback, Option<motion::Config>)>,
 }
 
@@ -151,12 +130,8 @@ fn filter_speed(speed: &mut f32, counts: i32) -> Result<(), Fault> {
     Ok(())
 }
 
-fn check_speed(motion: motion::Config, lab: bool, speed: f32) -> Result<(), Fault> {
-    if (lab
-        || matches!(
-            motion.goal,
-            Goal::Current(_) | Goal::Impedance { .. } | Goal::Probe | Goal::Balance { .. }
-        ))
+fn check_speed(motion: motion::Config, speed: f32) -> Result<(), Fault> {
+    if matches!(motion.goal, Goal::Current(_) | Goal::Impedance { .. })
         && speed.abs() > motion.max_speed
     {
         return Err(Fault::Speed);
@@ -167,7 +142,7 @@ fn check_speed(motion: motion::Config, lab: bool, speed: f32) -> Result<(), Faul
 impl Bench {
     pub fn restart_stage(&self) -> Option<usize> {
         match self.report.phase {
-            Phase::Test if self.age + 1 == self.report.test_ticks() => Some(0),
+            Phase::Test if self.age + 1 == session::TEST_TICKS as u32 => Some(0),
             Phase::Pause if self.age == 0 => Some(1),
             Phase::Restart => Some(2),
             _ => None,
@@ -192,9 +167,8 @@ impl Bench {
             && (self.report.phase != Phase::Offsets || self.age + 1 >= driver::START)
     }
     fn off(&mut self) {
-        if (self.report.balance || self.path.is_some()) && self.report.phase.gate() {
-            self.report.balance = false;
-            self.report.learning = false;
+        // A formula needs a fresh check of its samples before each run.
+        if self.path.is_some() && self.report.phase.gate() {
             self.report.checked = false;
         }
         self.report.phase = Phase::Idle;
@@ -206,9 +180,6 @@ impl Bench {
     }
     fn begin(&mut self, cfg: Settings, rotor: u16, zero: [f32; 2]) -> Result<(), Fault> {
         self.control = Some(Loop {
-            recorder: Default::default(),
-            lab: cfg.lab,
-            push: None,
             motion: cfg.motion,
             duration: cfg.duration,
             foc: cfg.foc.start(zero)?,
@@ -224,7 +195,7 @@ impl Bench {
         self.age = 0;
         if self.report.phase == Phase::Drive {
             self.report.drive_origin = self.report.teach;
-            self.report.position = cfg.motion.start_position();
+            self.report.position = 0;
         }
         self.report.thresholds = cfg.warnings;
         Ok(())
@@ -249,33 +220,12 @@ impl Bench {
         s.warnings = 0;
         s.current = Dq::default();
         s.voltage = Dq::default();
-        let params = match cfg.motion.goal {
-            Goal::Balance { learning, .. } => learning,
-            _ => None,
-        };
-        let learning = params.is_some();
         if matches!(cmd, Some(Command::Run(..))) {
-            if !s.checked
-                || self.path != cfg.path
-                || self.rehearsal != params
-                || s.balance != matches!(cfg.motion.goal, Goal::Balance { .. })
-            {
+            if !s.checked || self.path != cfg.path {
                 return Err(Fault::Unchecked);
             }
             if !limits::within(s.bus, bus::START_ADC) {
                 return Err(Fault::Bus);
-            }
-            if let Goal::Oscillate(c) = cfg.motion.goal
-                && s.teach.abs_diff(c.start) > oscillate::START_COUNTS as u32
-            {
-                return Err(Fault::Travel);
-            }
-            if let Goal::Balance { zero, learning, .. } = cfg.motion.goal
-                && (s.teach.abs_diff(zero) > pendulum::ZERO_COUNTS as u32
-                    || (learning.is_none()
-                        && s.speed.abs() > crate::balance_coefficients::START_RATE))
-            {
-                return Err(Fault::Unchecked);
             }
             self.settings = Some(cfg);
             self.calibration = Calibration::default();
@@ -286,9 +236,6 @@ impl Bench {
             s.restart_count = 0;
             self.path = cfg.path;
             s.formula_checked = self.path.is_some();
-            self.rehearsal = params;
-            s.learning = learning;
-            s.balance = matches!(cfg.motion.goal, Goal::Balance { .. });
             s.phase = Phase::Test;
             self.saw_high = false;
             self.test_heat = Exposure::default();
@@ -366,13 +313,7 @@ impl Bench {
             if tick.wrapping_sub(self.stamp) >= timeout {
                 return Err(Fault::Timeout);
             }
-            if let Some(
-                Command::Keep(stamp, run)
-                | Command::Push(stamp, run, _)
-                | Command::Set(stamp, run, _)
-                | Command::Index(stamp, run, _),
-            ) = cmd
-            {
+            if let Some(Command::Keep(stamp, run) | Command::Set(stamp, run, _)) = cmd {
                 if run != s.run
                     || tick.wrapping_sub(stamp) > session::COMMAND_AGE_TICKS as u32
                     || !(1..timeout).contains(&stamp.wrapping_sub(self.stamp))
@@ -380,39 +321,13 @@ impl Bench {
                     return Err(Fault::Command);
                 }
                 match (cmd, self.control.as_mut()) {
-                    (Some(Command::Push(_, _, input)), Some(c))
-                        if c.lab.is_some() && c.push.is_none() =>
-                    {
-                        c.push = Some(input);
-                        c.streaming = true;
-                    }
-                    (Some(Command::Push(..)), _) => return Err(Fault::Command),
                     (Some(Command::Set(_, _, target)), Some(c))
                         if matches!(c.motion.goal, Goal::Impedance { .. }) =>
                     {
                         c.streaming = true;
                         c.pending = Some(target);
                     }
-                    (Some(Command::Index(_, _, angle)), Some(c)) => {
-                        let Goal::Indexed(ref mut index) = c.motion.goal else {
-                            return Err(Fault::Command);
-                        };
-                        if angle != index.target {
-                            // A cadence boundary does not require rest. Index::advance
-                            // checks the preceding target against measured position.
-                            if s.speed.abs() > c.motion.max_speed || c.first || c.pending.is_some()
-                            {
-                                return Err(Fault::Command);
-                            }
-                            index.advance(&mut s.position, angle)?;
-                            c.pending = Some(motion::Target {
-                                angle,
-                                ..Default::default()
-                            });
-                        }
-                        c.streaming = true;
-                    }
-                    (Some(Command::Set(..) | Command::Index(..)), _) => return Err(Fault::Command),
+                    (Some(Command::Set(..)), _) => return Err(Fault::Command),
                     (_, Some(c)) if c.streaming => return Err(Fault::Command),
                     _ => (),
                 }
@@ -452,37 +367,7 @@ impl Bench {
             {
                 let mut cfg = self.settings.take().ok_or(Fault::Config)?;
                 cfg.motion.initial_speed = s.speed;
-                check_speed(cfg.motion, cfg.lab.is_some(), s.speed)?;
-                match &mut cfg.motion.goal {
-                    Goal::Balance {
-                        zero,
-                        travel,
-                        learning,
-                        ..
-                    } => {
-                        if learning.is_none()
-                            && s.speed.abs() > crate::balance_coefficients::START_RATE
-                        {
-                            return Err(Fault::Speed);
-                        }
-                        *zero = s.teach.wrapping_sub(*zero);
-                        if zero.unsigned_abs() > pendulum::ZERO_COUNTS as u32 {
-                            return Err(Fault::Travel);
-                        }
-                        if zero.abs() as f32 * RAD_PER_OUTPUT_COUNT >= *travel {
-                            return Err(Fault::Capture);
-                        }
-                    }
-                    Goal::Oscillate(c) => {
-                        // Keep both taught endpoints fixed while coasting.
-                        c.offset = c.start.wrapping_sub(s.teach) as f32 * RAD_PER_OUTPUT_COUNT;
-                        if !c.valid(cfg.motion.max_speed, cfg.motion.acceleration) {
-                            return Err(Fault::Travel);
-                        }
-                    }
-                    Goal::Indexed(index) => index.start(s.position)?,
-                    _ => (),
-                }
+                check_speed(cfg.motion, s.speed)?;
                 s.phase = Phase::Drive;
                 let rotor = s.rotor;
                 self.begin(cfg, rotor, zero)?;
@@ -492,7 +377,6 @@ impl Bench {
         let control = self.control.as_mut().ok_or(Fault::Config)?;
         let motion = control.motion;
         let dry = phase == Phase::Test;
-        let probe = matches!(motion.goal, Goal::Probe);
         let position = if dry {
             // Repeat each encoder frame across the two carrier samples.
             // One ADC count of alternating noise exercises nonzero feedback.
@@ -517,52 +401,19 @@ impl Bench {
             s.position += delta;
             s.position
         };
-        if let Goal::Balance {
-            travel, learning, ..
-        } = motion.goal
-        {
-            let reference = if learning.is_none() {
-                crate::balance::reference((self.age / crate::MOTION_DIV) as usize)
-            } else {
-                0.
-            };
-            if !dry && (position as f32 * RAD_PER_OUTPUT_COUNT - reference).abs() >= travel {
-                return Err(Fault::Capture);
-            }
-        } else if let Some(travel) = control.lab {
-            if position.abs() as f32 * RAD_PER_OUTPUT_COUNT >= travel {
-                return Err(Fault::Travel);
-            }
-        } else if probe {
-            if position.abs() > probe::TRAVEL_COUNTS {
-                return Err(Fault::Travel);
-            }
-        } else if let Goal::Indexed(index) = motion.goal {
-            index.guard(position)?;
-        } else if let Goal::Oscillate(crate::oscillation::Cycle { travel, .. })
-        | Goal::Position { travel, .. }
-        | Goal::Impedance { travel } = motion.goal
-        {
+        if let Goal::Position { travel, .. } | Goal::Impedance { travel } = motion.goal {
             if position.abs() as f32 * RAD_PER_OUTPUT_COUNT >= travel {
                 return Err(Fault::Travel);
             }
         } else {
             s.position %= OUTPUT_COUNTS;
         }
-        if stop
-            || (probe && self.age > PROBE_LEN)
-            || (control.duration != 0 && self.age > control.duration)
-        {
+        if stop || (control.duration != 0 && self.age > control.duration) {
             s.phase = Phase::Stopping;
         }
         let previous = s.request;
         s.request = if s.phase == Phase::Stopping {
             Release::next(previous)
-        } else if probe {
-            // Bipolar steps, no net command over a period.
-            let levels = probe::LEVELS_MA;
-            let level = (self.age - 1) / probe::LEVEL_SAMPLES as u32 % levels.len() as u32;
-            limits::milli(levels[level as usize])
         } else {
             request
         };
@@ -600,49 +451,25 @@ impl Bench {
             }
         }
         let mut window = None;
-        let mut mechanical = None;
         if let Some(w) = control
             .window
             .sample(input.rotor, &output, heat.fraction())?
         {
             filter_speed(&mut control.speed, w.counts)?;
             if !dry {
-                check_speed(motion, control.lab.is_some(), control.speed)?;
+                check_speed(motion, control.speed)?;
                 s.speed = control.speed;
             }
-            if s.phase != Phase::Stopping && !probe {
-                // The PWM test rotor spins at 60 rpm. TIM2 supplies its own
-                // simulated pendulum while the gate is held low.
-                let w = if dry && s.balance {
-                    Feedback {
-                        counts: 0,
-                        mean_q: 0.,
-                        ..w
-                    }
-                } else {
-                    w
-                };
-                // Ordinary PWM checks retain the fixed trajectory. Hanging
-                // rehearsal exercises the same feedforward as the powered run.
+            if s.phase != Phase::Stopping {
+                // The gate-off check keeps its fixed trajectory.
                 if let Some(p) = self.path
-                    && (!dry || s.learning)
+                    && !dry
                 {
                     let ms = self.age / crate::MOTION_DIV - 1;
                     // Without a time limit the plan repeats until Stop.
-                    let looped = !dry && control.duration == 0;
-                    s.reference = Some(match p.value(ms, looped) {
-                        Some(v) => v,
-                        None if dry => 0,
-                        None => return Err(Fault::Command),
-                    });
+                    let looped = control.duration == 0;
+                    s.reference = Some(p.value(ms, looped).ok_or(Fault::Command)?);
                 }
-                mechanical = match motion.goal {
-                    Goal::Balance {
-                        learning: Some(params),
-                        ..
-                    } => control.recorder.push(w, params.divider),
-                    _ => Some(w.trace_word()),
-                };
                 window = Some((w, core::mem::take(&mut control.first).then_some(motion)));
             }
         }
@@ -658,7 +485,7 @@ impl Bench {
                 }
             }
         }
-        if dry && self.age == s.test_ticks() {
+        if dry && self.age == session::TEST_TICKS as u32 {
             if !self.saw_high {
                 return Err(Fault::NoHigh);
             }
@@ -667,26 +494,7 @@ impl Bench {
             self.report.phase = Phase::Pause;
             return Ok(None);
         }
-        let trace = if probe && s.phase == Phase::Drive {
-            // Signed mA, mV and output displacement counts, packed for RAM.
-            let q = (output.raw_q * 1000.) as i32;
-            let mv = (output.applied.q * 1000.) as i32;
-            Some((
-                self.age - 1,
-                (q as u32 & 4095) | ((mv as u32 & 4095) << 12) | ((s.position as u32) << 24),
-            ))
-        } else {
-            None
-        };
         Ok(Some(Update {
-            mechanical,
-            lab: control.lab.is_some(),
-            push: if window.is_some() {
-                control.push.take()
-            } else {
-                None
-            },
-            trace,
             target: if window.is_some() {
                 control.pending.take()
             } else {

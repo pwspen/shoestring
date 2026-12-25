@@ -12,7 +12,6 @@ from html import escape
 from pathlib import Path
 
 from robot import protocol
-from robot.xdrive import require
 
 PATH = Path(__file__).resolve().parents[2] / "firmware/rust/limits.toml"
 NAME = "firmware/rust/limits.toml"
@@ -21,7 +20,6 @@ ROTOR_COUNTS = 16384  # unit: MT6701 counts per rotor turn
 OUTPUT_COUNTS = ROTOR_COUNTS * 8  # unit: 8:1 gearbox
 BUS_V_PER_COUNT = 3.3 * 19 / 4095  # unit: ADC behind a 19:1 divider
 CYCLES_PER_US = 168  # unit: core clock
-TRACE_FIELD = 2048  # unit: signed 12-bit Learn links trace displacement
 
 
 @functools.cache
@@ -47,48 +45,9 @@ def key(path):
     return load()[section][name]
 
 
-def ceiling(value, path, setting, scale=1):
-    """Require value <= the firmware key. Scale converts the key to value units."""
-    cap = key(path)
-    cap = cap[1] if isinstance(cap, list) else cap
-    require(
-        value <= cap * scale,
-        f"{setting} = {value:g} exceeds the firmware limit {path} = {cap:g} "
-        f"in {NAME}. Raise it there, rebuild and flash.",
-    )
-
-
-def span(value, path, setting, scale=1):
-    low, high = key(path)
-    require(
-        low * scale <= value <= high * scale,
-        f"{setting} = {value:g} is outside the firmware range {path} = "
-        f"[{low:g}, {high:g}] in {NAME}. Change it there, rebuild and flash.",
-    )
-
-
 def window_counts():
     """Rotor counts in one 1 ms window at the speed trip, as limits.rs rounds."""
     return math.ceil(load()["motion"]["speed_trip_mrpm"] * OUTPUT_COUNTS / 60_000_000)
-
-
-def learn_rate(hz):
-    """Learn links rates divide 1 kHz and fit the 12-bit trace, as limits.rs."""
-    return (
-        type(hz) is int
-        and 0 < hz <= 1000  # unit: rates divide the 1 kHz motion loop
-        and 1000 % hz == 0
-        and 1000 // hz * (window_counts() - 1) < TRACE_FIELD
-    )
-
-
-def learn_rates():
-    return [hz for hz in range(1, 1001) if learn_rate(hz)]
-
-
-def probe_level():
-    """The probe's largest level, which the run's peak must cover."""
-    return max(abs(x) for x in load()["probe"]["levels_ma"])
 
 
 def bus_volts(adc):
@@ -117,7 +76,6 @@ def display():
     p, m, s, e, t = (
         lim[k] for k in ("protection", "motion", "session", "encoder", "timing")
     )
-    probe = lim["probe"]
     tick = ticks_per_ms()
     low, high = lim["bus"]["start_adc"]
     bus = lim["bus"]["running_adc"]
@@ -128,7 +86,6 @@ def display():
     def ms(ticks):
         return f"{ticks / tick:g} ms"
 
-    levels = sorted({abs(x) for x in probe["levels_ma"]})
     return {
         "start_bus": f"{bus_volts(low)}–{bus_volts(high)} V",
         "bus_count": f"{bus[0]:,}–{bus[1]:,} counts",
@@ -159,8 +116,6 @@ def display():
         "compute": us(t["compute_cycles"]),
         "total": us(t["total_cycles"]),
         "test_samples": f"{s['test_ticks']:,} PWM samples ({ms(s['test_ticks'])})",
-        "probe_time": ms(lim["trace"]["samples"]),
-        "probe_levels": " and ".join(f"±{x}" for x in levels) + " mA",
     }
 
 

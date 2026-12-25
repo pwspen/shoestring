@@ -40,12 +40,6 @@ pub const fn window_counts() -> i32 {
     ((motion::SPEED_TRIP_MRPM as u64 * counts as u64).div_ceil(per_minute)) as i32
 }
 
-/// Learn links rates divide the 1 kHz loop and keep each sample's
-/// displacement inside its signed 12-bit trace field.
-pub const fn learn_rate(hz: i32) -> bool {
-    hz > 0 && 1000 % hz == 0 && (1000 / hz) * (window_counts() - 1) < 2048 // fixed: 12-bit trace field
-}
-
 // Integer widths the limits must fit. Each stops the build with its reason.
 const _: () = {
     let max = protection::MAX_CURRENT_MA as i64;
@@ -74,10 +68,6 @@ const _: () = {
     assert!(
         protection::MAX_AXIS_MV <= 9690, // fixed: 26 V × usable PWM span / (TOP × √3), current.rs
         "protection.max_axis_mv above 9690 exceeds the PWM range at 26 V"
-    );
-    assert!(
-        probe::LEVEL_SAMPLES as i64 * probe::LEVELS_MA.len() as i64 * 2 <= trace::SAMPLES as i64,
-        "trace.samples must hold two probe periods"
     );
     assert!(
         window_counts() <= encoder::MAX_COUNTS_PER_CARRIER * crate::MOTION_DIV as i32,

@@ -1,41 +1,18 @@
 //! Integer USB commands. Parse and validate before publishing to the ADC.
 use crate::{
     Fault, current,
-    learning::Parameters,
-    limits::{self, probe, protection, within},
+    limits::{self, protection, within},
     model::Motor,
     motion::{self, Goal},
-    protocol::{indexed, oscillate, pendulum, push, run, set},
+    protocol::{run, set},
 };
 use core::f32::consts::TAU;
 
-const INDEXED: i32 = 5; // unit: wire mode number
-const OSCILLATE: i32 = 6; // unit: wire mode number
-const LEARN: i32 = 8; // unit: wire mode number
-// Snap phases live in one output turn centered on zero.
-const HALF_TURN_MDEG: i32 = 180_000; // unit: half an output turn
-// The gate-off rehearsal's simulated pendulum capture angle.
-const REHEARSAL_TRAVEL: f32 = TAU / 12.; // unit: 30°
 const POSITIVE: [i32; 2] = [1, i32::MAX];
-
-/// The probe's largest level must fit inside the run's peak current.
-const fn probe_level() -> i32 {
-    let mut i = 0;
-    let mut most = 0;
-    while i < probe::LEVELS_MA.len() {
-        let level = probe::LEVELS_MA[i].abs();
-        if level > most {
-            most = level;
-        }
-        i += 1;
-    }
-    most
-}
 
 #[derive(Clone, Copy)]
 pub struct Settings {
     pub(crate) path: Option<crate::trajectory::Plan>,
-    pub(crate) lab: Option<f32>,
     pub(crate) foc: current::Prepared,
     pub(crate) motion: motion::Config,
     pub(crate) duration: u32,
@@ -47,9 +24,7 @@ pub enum Command {
     Check(u32, Settings),
     Run(u32, Settings),
     Keep(u32, u32),
-    Push(u32, u32, crate::experiment::Input),
     Set(u32, u32, motion::Target),
-    Index(u32, u32, f32),
     Stop,
     Invalid,
 }
@@ -65,42 +40,8 @@ pub(crate) fn read<T: TryFrom<i64> + Copy + Default, const N: usize>(
     Some(out)
 }
 
-/// Fields that follow [run] for some modes, in protocol.toml order.
-#[derive(Clone, Copy)]
-enum Extra {
-    None,
-    Pendulum(i32),
-    Indexed(i32),
-    Oscillate([i32; oscillate::LEN]),
-}
-
 pub fn parse(bytes: &[u8]) -> Command {
     parse_line(bytes).unwrap_or(Command::Invalid)
-}
-
-/// Parse the opt-in lab packet in USB foreground. Reject the whole frame on
-/// any invalid extra field. Ordinary RUN cannot activate a disturbance.
-pub fn lab(bytes: &[u8]) -> Option<(Command, crate::experiment::Setup)> {
-    let mut fields = core::str::from_utf8(bytes)
-        .ok()?
-        .strip_prefix("LAB RUST1 ")?
-        .split(' ');
-    let tick = fields.next()?.parse().ok()?;
-    let v: [i32; run::LEN] = read(&mut fields)?;
-    // Velocity or position only, about a zero target.
-    if !matches!(v[run::MODE], 1 | 2) || v[run::GOAL] != 0 {
-        return None;
-    }
-    let mut cfg = settings(v, Extra::None, None).ok()?;
-    let extra = read(&mut fields)?;
-    if fields.next().is_some() {
-        return None;
-    }
-    cfg.lab = Some(v[run::TRAVEL] as f32 * TAU / 360000.);
-    Some((
-        Command::Run(tick, cfg),
-        crate::experiment::Setup::parse(cfg.motion, extra)?,
-    ))
 }
 
 fn parse_line(bytes: &[u8]) -> Option<Command> {
@@ -124,28 +65,6 @@ fn parse_fields(
         return None;
     }
     let result = match verb {
-        "PUSH" => {
-            let (tick, run) = (stamp(fields.next()?)?, stamp(fields.next()?)?);
-            let p: [i64; push::LEN] = read(&mut fields)?;
-            Command::Push(
-                tick,
-                run,
-                crate::experiment::Input::new(
-                    p[push::ID].try_into().ok()?,
-                    p[push::KIND].try_into().ok()?,
-                    p[push::STRENGTH].try_into().ok()?,
-                )?,
-            )
-        }
-        "INDEX" => {
-            let tick = stamp(fields.next()?)?;
-            let run = stamp(fields.next()?)?;
-            let phase = fields.next()?.parse::<i32>().ok()?;
-            if !(-HALF_TURN_MDEG..HALF_TURN_MDEG).contains(&phase) {
-                return None;
-            }
-            Command::Index(tick, run, phase as f32 / 360000. * TAU)
-        }
         "SET" => {
             let tick = stamp(fields.next()?)?;
             let run = stamp(fields.next()?)?;
@@ -169,35 +88,10 @@ fn parse_fields(
             let tick = stamp(fields.next()?)?;
             if op == "TEST" {
                 let mut cfg = Settings::check().ok()?;
-                if let Some(extra) = fields.next() {
-                    if !matches!(extra, "7" | "8") {
-                        return None;
-                    }
-                    let learning = if extra == "8" {
-                        let ms = fields.next()?.parse().ok()?;
-                        Some(Parameters::parse(ms, &mut fields)?)
-                    } else {
-                        None
-                    };
-                    cfg.motion.goal = Goal::Balance {
-                        zero: 0,
-                        rehearsal: true,
-                        learning,
-                        travel: REHEARSAL_TRAVEL,
-                    };
-                    cfg.motion.gain = 0.;
-                }
                 if let Some(p) = path {
-                    match (p.mode, cfg.motion.goal) {
-                        (0..=2, Goal::Position { .. }) => (),
-                        (
-                            8,
-                            Goal::Balance {
-                                learning: Some(params),
-                                ..
-                            },
-                        ) if params.duration == p.duration as i32 => (),
-                        _ => return None,
+                    // Every formula mode shares the position check.
+                    if p.mode > 2 {
+                        return None;
                     }
                     cfg.path = path;
                 }
@@ -205,35 +99,16 @@ fn parse_fields(
             } else {
                 let values: [i32; run::LEN] = read(&mut fields)?;
                 let mode = values[run::MODE];
-                let extra = if matches!(mode, 7 | 8) {
-                    let p: [i64; pendulum::LEN] = read(&mut fields)?;
-                    if p[pendulum::DESIGN] != i64::from(crate::balance_coefficients::DESIGN) {
-                        return None;
-                    }
-                    Extra::Pendulum(p[pendulum::ZERO].try_into().ok()?)
-                } else if mode == INDEXED {
-                    let fields: [i32; indexed::LEN] = read(&mut fields)?;
-                    Extra::Indexed(fields[indexed::REFERENCE_MDEG])
-                } else if mode == OSCILLATE {
-                    Extra::Oscillate(read(&mut fields)?)
-                } else {
-                    Extra::None
-                };
-                let learning = if mode == LEARN {
-                    Some(Parameters::parse(values[run::DURATION], &mut fields)?)
-                } else {
-                    None
-                };
-                let mut cfg = settings(values, extra, learning).ok()?;
+                let mut cfg = settings(values).ok()?;
                 if let Some(p) = path {
                     let fits = match mode {
-                        0 | 8 => p.peak <= values[run::PEAK],
+                        0 => p.peak <= values[run::PEAK],
                         1 => p.peak <= values[run::SPEED].min(limits::motion::SPEED_TRIP_MRPM),
                         2 => p.peak < values[run::TRAVEL],
                         _ => false,
                     };
-                    // Duration 0 repeats the plan. Learn needs its fixed length.
-                    let looped = mode != LEARN && values[run::DURATION] == 0;
+                    // Duration 0 repeats the plan.
+                    let looped = values[run::DURATION] == 0;
                     if !fits
                         || p.mode != mode as u32
                         || !(looped || p.duration == values[run::DURATION] as u32)
@@ -251,11 +126,7 @@ fn parse_fields(
     fields.next().is_none().then_some(result)
 }
 
-fn settings(
-    v: [i32; run::LEN],
-    extra: Extra,
-    learning: Option<Parameters>,
-) -> Result<Settings, Fault> {
+fn settings(v: [i32; run::LEN]) -> Result<Settings, Fault> {
     let (mode, goal, peak, speed, q, ms) = (
         v[run::MODE],
         v[run::GOAL],
@@ -279,10 +150,6 @@ fn settings(
         v[run::B0],
         v[run::SUSTAINED],
     );
-    let zero = match extra {
-        Extra::Pendulum(zero) => zero,
-        _ => 0,
-    };
     // Hardware protections only. Everything else needs to be positive.
     let duration = u32::try_from(ms)
         .ok()
@@ -303,53 +170,9 @@ fn settings(
     let rpm = |n: i32| n as f32 / 60000. * TAU;
     let angle = |n: i32| n as f32 / 360000. * TAU;
     let goal = match mode {
-        8 if goal == 0 && learning.is_some() => Goal::Balance {
-            zero,
-            learning,
-            rehearsal: false,
-            travel: angle(travel),
-        },
-        7 if goal == 0 && ms == crate::balance_coefficients::RUN_MS as i32 => Goal::Balance {
-            zero,
-            rehearsal: false,
-            learning: None,
-            travel: angle(travel),
-        },
-        6 => {
-            let Extra::Oscillate(c) = extra else {
-                return Err(Fault::Config);
-            };
-            let period = c[oscillate::PERIOD];
-            Goal::Oscillate(crate::oscillation::Cycle {
-                span: angle(goal),
-                offset: 0.,
-                travel: angle(travel),
-                sine: period > 0,
-                periods: [
-                    period.unsigned_abs(),
-                    u32::try_from(c[oscillate::SECOND_PERIOD]).map_err(|_| Fault::Config)?,
-                ],
-                start: c[oscillate::START],
-            })
-        }
-        INDEXED if (-HALF_TURN_MDEG..HALF_TURN_MDEG).contains(&goal) => {
-            let Extra::Indexed(reference) = extra else {
-                return Err(Fault::Config);
-            };
-            if reference.unsigned_abs() > (2 * HALF_TURN_MDEG) as u32 {
-                return Err(Fault::Config);
-            }
-            Goal::Indexed(motion::Index::new(
-                angle(goal),
-                angle(travel),
-                angle(reference),
-            ))
-        }
         3 if goal == 0 => Goal::Impedance {
             travel: angle(travel),
         },
-        // Fixed-length test. The peak must cover its levels.
-        4 if goal == 0 && ms == 0 && peak >= probe_level() => Goal::Probe,
         0 => Goal::Current(goal as f32 / 1000.),
         1 => Goal::Velocity(rpm(goal)),
         2 => Goal::Position {
@@ -384,7 +207,6 @@ fn settings(
     };
     Ok(Settings {
         path: None,
-        lab: None,
         foc: current::Prepared::new(Motor::BENCH, foc)?,
         motion,
         duration: duration.ok_or(Fault::Config)?,
@@ -409,7 +231,6 @@ impl Settings {
     fn check() -> Result<Self, Fault> {
         Ok(Self {
             path: None,
-            lab: None,
             // Exercise the shifted PWM range on the pins with EN_GATE low.
             foc: current::Prepared::new(
                 Motor::BENCH,

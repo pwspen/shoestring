@@ -64,7 +64,7 @@ class RustFlashTest(unittest.TestCase):
         elif command == b"PROFILE":
             self.tick += 1000
             crc = firmware_limits.load()["crc"]
-            answer = f"RUST off={self.off} ticks={self.tick} fault={self.fault} compute_max=3720 config={crc} design=678\n".encode()
+            answer = f"RUST off={self.off} ticks={self.tick} fault={self.fault} compute_max=3720 config={crc}\n".encode()
         elif command == b"READ":
             self.tick = (self.tick + self.read_step) % 2**32
             self.rotor = (self.rotor + self.rotor_step) % 16384
@@ -80,21 +80,11 @@ class RustFlashTest(unittest.TestCase):
             return
         self.pending.extend([answer[:4], answer[4:]])
 
-    def install(self, *, isolated=False, prepared=None):
+    def install(self, *, isolated=False):
         with patch.object(
             rust_flash.os, "read", side_effect=lambda fd, n: self.pending.pop(0)
         ):
-            rust_flash.install(isolated=isolated, prepared=prepared)
-
-    def test_prepared_update_checks_design_after_boot_without_rebuilding(self):
-        self.install(prepared=(self.blob, 678))
-        self.build.assert_not_called()
-        self.assertEqual(self.loader.flash[: len(self.blob) - 16], self.blob[:-16])
-
-    def test_prepared_update_rejects_wrong_design_after_boot(self):
-        with self.assertRaisesRegex(ValueError, "design did not verify"):
-            self.install(prepared=(self.blob, 679))
-        self.assertEqual(self.sent.count(b"ENTER DFU 00AB12CD"), 1)
+            rust_flash.install(isolated=isolated)
 
     def test_manual_dfu_then_usb_update(self):
         self.pid.write_text(xdrive.DFU)

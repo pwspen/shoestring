@@ -1,7 +1,8 @@
 # XDrive control in Rust
 
 Hardware-independent motor control and an Embassy bench application for the
-XDrive Mini V1.0. Allow only supervised, confirmed dashboard updates of prepared pendulum firmware on an unloaded bench. The
+XDrive Mini V1.0. Flash only with a person at the unloaded bench, through
+`mise run flash`. The dashboard never writes firmware. The
 [USB installer](../../src/robot/xdrive.md#rust-bench-over-usb)
 targets only the current Rust application and the STM32 ROM bootloader.
 

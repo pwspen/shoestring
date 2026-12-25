@@ -18,7 +18,7 @@ side of the loop, [dashboard/](dashboard/README.md), the web interface,
 [play/](play/README.md), the sim's playground. The offline
 [showcase](showcase/README.md) shares the simulator's motion and geometry.
 
-The [XDrive updater](xdrive.md) runs locally on the Linux bench server. Only explicit, confirmed [pendulum deployments](dashboard/motor.md#double-pendulum) may invoke it from the dashboard.
+The [XDrive updater](xdrive.md) runs locally on the Linux bench server, never from the dashboard.
 `firmware_limits.py` reads the XDrive's limits from `firmware/rust/limits.toml`
 and `protocol.py` its command fields from `firmware/rust/protocol.toml`, for
 the dashboard and updater. `limits_audit.py` rejects restated numbers.

@@ -143,7 +143,7 @@ def enter_dfu(board, folder, *, isolated):
         time.sleep(0.3)
 
 
-def verify(board, folder, *, manual, expected=None):
+def verify(board, folder, *, manual):
     with xdrive.serial_port(board) as fd, (folder / "check.log").open("xb") as log:
         tick, fault, _ = profile(fd, log)
         probe(fd, log)
@@ -153,11 +153,6 @@ def verify(board, folder, *, manual, expected=None):
         second, status, line = profile(fd, log)
         mismatch = firmware_limits.check_profile(line)
         require(not mismatch, mismatch or "")
-        if expected is not None:
-            require(
-                f"design={expected}".encode() in line.split(),
-                "Installed controller design did not verify.",
-            )
         if not manual:
             second_ticks = firmware_limits.load()["clock"]["ticks_per_s"]
             require(
@@ -174,14 +169,9 @@ def verify(board, folder, *, manual, expected=None):
     print("Rust bench firmware verified, gates off.")
 
 
-def install(*, isolated=False, prepared=None):
+def install(*, isolated=False):
     with xdrive.update_lock():
-        expected = None
-        if prepared is None:
-            blob = build()
-        else:
-            blob, expected = prepared
-            require(not isolated, "Prepared updates require a running Rust board.")
+        blob = build()
         rust_build.validate(blob)
         board = xdrive.paired()
         usb = xdrive.USB / board.port
@@ -219,7 +209,7 @@ def install(*, isolated=False, prepared=None):
                 "and 24 V before isolating the motor phases and unplugging J4."
             ) from exc
         xdrive.flash(loader, folder, blob)
-        verify(board, folder, manual=manual, expected=expected)
+        verify(board, folder, manual=manual)
 
 
 def main():

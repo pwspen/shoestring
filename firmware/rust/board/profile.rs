@@ -15,11 +15,10 @@ use embassy_stm32::{
 };
 use xdrive_control::{
     Fault,
-    bench::{Bench, PROBE_LEN, Phase, Report},
+    bench::{Bench, Phase, Report, TRACE_LEN},
     command::{Command, parse},
     current::Sample,
     encoder::Startup,
-    experiment::{Experiment, Input, Reading, Setup},
     limits,
     model::Motor,
     motion::{Config, Feedback, Motion, Target},
@@ -27,7 +26,6 @@ use xdrive_control::{
     timing,
 };
 
-static UPPER: AtomicU32 = AtomicU32::new(0);
 static COMMAND: Slot<Command> = Slot::new();
 static STOP: AtomicBool = AtomicBool::new(false);
 static LOST: AtomicBool = AtomicBool::new(false);
@@ -41,39 +39,21 @@ static APERTURE: AtomicU32 = AtomicU32::new(0);
 static FAULT: AtomicU32 = AtomicU32::new(0);
 static REQUESTED: AtomicBool = AtomicBool::new(false);
 static SNAPSHOT: Slot<Snapshot> = Slot::new();
-static SETUP: Slot<Setup> = Slot::new();
-static LIVE: Slot<(u32, Reading)> = Slot::new();
-type Window = (
-    Feedback,
-    Option<Config>,
-    Option<Target>,
-    Option<Input>,
-    Option<u32>,
-    Option<i32>,
-);
+type Window = (Feedback, Option<Config>, Option<Target>, Option<i32>);
 static WINDOW: Slot<Window> = Slot::new();
-static TRACE: [AtomicU32; PROBE_LEN as usize] = [const { AtomicU32::new(0) }; PROBE_LEN as usize];
+static TRACE: [AtomicU32; TRACE_LEN as usize] = [const { AtomicU32::new(0) }; TRACE_LEN as usize];
 static RECORDED: AtomicU32 = AtomicU32::new(0);
 
 static TRACE_RUN: AtomicU32 = AtomicU32::new(0);
-const MECHANICAL: u32 = 1 << 31;
 
 pub fn trace(index: &[u8], reply: &mut impl Write) {
-    // Older firmware returns an empty line for a nonnumeric TRACE index.
-    let recorded = RECORDED.load(Acquire);
     let request = core::str::from_utf8(index).unwrap_or_default();
-    let (block, len) = if let Some((run, block)) = request.split_once('.') {
-        if recorded & MECHANICAL == 0 || run.parse().ok() != Some(TRACE_RUN.load(Relaxed)) {
-            return writeln!(reply).unwrap();
-        }
-        (block, recorded & !MECHANICAL)
-    } else {
-        (request, if recorded == PROBE_LEN { PROBE_LEN } else { 0 })
-    };
     if off()
         && FAULT.load(Relaxed) == 0
+        && let Some((run, block)) = request.split_once('.')
+        && run.parse().ok() == Some(TRACE_RUN.load(Relaxed))
         && let Ok(i) = block.parse::<usize>()
-        && let Some(chunk) = TRACE[..len as usize].chunks(32).nth(i)
+        && let Some(chunk) = TRACE[..RECORDED.load(Acquire) as usize].chunks(32).nth(i)
     {
         for x in chunk {
             decimal(reply, x.load(Relaxed)).unwrap();
@@ -112,8 +92,7 @@ pub fn off() -> bool {
     OFF.load(Acquire) && COMMAND.empty() && hardware::disabled()
 }
 
-// Keep the command parser out of the USB future's poll routine to fit
-// measured Balance tables and restart diagnostics in application flash.
+// Keep the command parser out of the USB future's poll routine.
 #[inline(never)]
 pub fn command(bytes: &[u8], upload: &mut xdrive_control::trajectory::Upload) {
     let idle = off() && !BUSY.load(Acquire) && FAULT.load(Relaxed) == 0;
@@ -127,15 +106,6 @@ pub fn command(bytes: &[u8], upload: &mut xdrive_control::trajectory::Upload) {
         && idle
     {
         upload.command(line).unwrap_or(Command::Invalid)
-    } else if bytes.starts_with(b"LAB ") && off() {
-        let _ = SETUP.take();
-        if let Some((cmd, setup)) = xdrive_control::command::lab(bytes)
-            && SETUP.send(setup)
-        {
-            cmd
-        } else {
-            Command::Invalid
-        }
     } else {
         parse(bytes)
     };
@@ -173,17 +143,6 @@ pub fn report(reply: &mut impl Write) {
     // protocol.toml.
     reply.write_str(" config=").unwrap();
     decimal(reply, xdrive_control::limits::CRC).unwrap();
-    use xdrive_control::balance_coefficients::{DESIGN, LOWER_UM, UPPER_UM};
-    for (name, value) in [
-        (" design=", DESIGN),
-        (" lower_um=", LOWER_UM),
-        (" upper_um=", UPPER_UM),
-        // Duration 0 repeats a loaded plan. Older firmware rejects it.
-        (" loop=", 1),
-    ] {
-        reply.write_str(name).unwrap();
-        decimal(reply, value).unwrap();
-    }
     reply.write_char('\n').unwrap();
 }
 
@@ -191,7 +150,6 @@ pub fn report(reply: &mut impl Write) {
 fn snapshot(sample: &Report) -> Snapshot {
     Snapshot {
         sample: *sample,
-        upper: UPPER.load(Relaxed) as i32,
         worst: WORST.load(Relaxed).max(COMPUTE.load(Relaxed)),
         disturbance: DISTURBANCE.load(Relaxed) as i32,
         ramp: RAMP.load(Relaxed) as i32,
@@ -222,7 +180,7 @@ pub fn read(reply: &mut impl Write) {
             ..Report::default()
         })
     };
-    frame.write(reply, LIVE.take()).unwrap();
+    frame.write(reply).unwrap();
 }
 
 pub fn start(watchdog_reset: bool) {
@@ -250,23 +208,14 @@ pub fn start(watchdog_reset: bool) {
 
 #[cortex_m_rt::interrupt]
 fn TIM2() {
-    static mut LAB: Option<Experiment> = None;
     static mut CONTROL: Option<Motion> = None;
     let start = DWT::cycle_count();
-    let Some((input, cfg, target, push, run, reference)) = WINDOW.take() else {
+    let Some((input, cfg, target, reference)) = WINDOW.take() else {
         return;
     };
     let result = (|| {
         if let Some(c) = cfg {
             *CONTROL = Some(Motion::new(Motor::BENCH, c)?);
-            *LAB = if run.is_some() {
-                Some(Experiment::new(
-                    SETUP.take().ok_or(Fault::Config)?,
-                    c.initial_speed,
-                ))
-            } else {
-                None
-            };
         }
         let control = CONTROL.as_mut().ok_or(Fault::Config)?;
         if let Some(v) = reference {
@@ -275,21 +224,7 @@ fn TIM2() {
         if let Some(t) = target {
             control.set_target(t)?;
         }
-        if let Some(p) = push {
-            LAB.as_mut().ok_or(Fault::Command)?.update(p)?;
-        }
-        let result = control.step_with(input, LAB.as_mut());
-        if let Some(upper) = control.upper() {
-            UPPER.store(
-                (upper * (360000. / core::f32::consts::TAU)) as i32 as u32,
-                Relaxed,
-            );
-        }
-        let q = result?;
-        if let Some(run) = run {
-            let _ = LIVE.take();
-            LIVE.send((run, LAB.as_ref().ok_or(Fault::Config)?.reading));
-        }
+        let q = control.step(input)?;
         DISTURBANCE.store((control.disturbance() * 1000.) as i32 as u32, Relaxed);
         RAMP.store(
             (control.ramp() * (60000. / core::f32::consts::TAU)) as i32 as u32,
@@ -378,7 +313,6 @@ fn cycle(
             OFF.store(false, Release);
             TRACE_RUN.store(bench.report.run, Relaxed);
             RECORDED.store(0, Release);
-            UPPER.store(0, Relaxed);
             REQUEST.store(0, Release);
             DISTURBANCE.store(0, Relaxed);
             RAMP.store(0, Relaxed);
@@ -399,31 +333,14 @@ fn cycle(
             hardware::compare(duty);
             FOC_TICKS.fetch_add(1, Relaxed);
         }
-        if let Some((idx, word)) = update.trace {
-            TRACE[idx as usize].store(word, Relaxed);
-            RECORDED.store(idx + 1, Release);
-        }
         if let Some(window) = update.window {
-            if matches!(after, Phase::Drive | Phase::Test) {
-                let idx = RECORDED.load(Relaxed) & !MECHANICAL;
-                if idx < PROBE_LEN
-                    && let Some(word) = update.mechanical
-                {
-                    TRACE[idx as usize].store(word, Relaxed);
-                    if after == Phase::Drive {
-                        RECORDED.store(MECHANICAL | (idx + 1), Release);
-                    }
-                }
+            let idx = RECORDED.load(Relaxed);
+            if after == Phase::Drive && idx < TRACE_LEN {
+                TRACE[idx as usize].store(window.0.trace_word(), Relaxed);
+                RECORDED.store(idx + 1, Release);
             }
             if BUSY.swap(true, Acquire)
-                || !WINDOW.send((
-                    window.0,
-                    window.1,
-                    update.target,
-                    update.push,
-                    update.lab.then_some(bench.report.run),
-                    bench.report.reference,
-                ))
+                || !WINDOW.send((window.0, window.1, update.target, bench.report.reference))
             {
                 return Err(Fault::Stale);
             }

@@ -114,9 +114,7 @@ check can follow a verified write. Never mass erase.
 On the verified Mini V1.0, the secured bare motor can stay connected
 during supervised Rust-to-Rust updates from healthy idle. Require a stable supply, cutoff,
 fresh gate-off reports and a verified new image.
-The [dashboard](dashboard/motor.md#double-pendulum) can request this procedure
-for a locally prepared controller. It cannot request isolated recovery or
-supply arbitrary firmware. It also checks the installed design ID at boot.
+The dashboard cannot request it.
 Keep clear throughout reset. Always isolate for manual DFU or recovery.
 
 The [schematic](../../hardware/datasheets/makerbase-xdrive-mini-schematic-v1.0.pdf)

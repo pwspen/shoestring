@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from robot import firmware_limits
-from robot.dashboard import learning_settings, motor, motor_schema
+from robot.dashboard import motor, motor_schema
 from robot.rust_report import Sample
 from tests.dashboard.rust_motor_test import IDLE
 
@@ -24,27 +24,7 @@ class FirmwareLimitsTest(unittest.TestCase):
         path.write_text("\n".join(lines) + "\n")
         self.enterContext(patch.object(firmware_limits, "PATH", path))
 
-    def learn(self, **changes):
-        spec = motor_schema.load()["modes"]["learn"]
-        values = spec["values"] | changes
-        return learning_settings.validate(values, spec["defaults_learn"])
-
-    def test_errors_name_the_hardware_key_and_file(self):
-        with self.assertRaisesRegex(
-            ValueError,
-            r"peak = 8000 .*protection\.max_current_ma = 7000 in firmware/rust/limits\.toml",
-        ):
-            self.learn(peak=8000)
-        with self.assertRaisesRegex(
-            ValueError, r"protection\.max_current_ma = 7000 .*limits\.toml"
-        ):
-            firmware_limits.ceiling(
-                8000, "protection.max_current_ma", "motor.toml fields.ma"
-            )
-
     def test_modes_have_no_ceilings_of_their_own(self):
-        values = self.learn(peak=1000, sustained=1000, travel=90)
-        self.assertEqual(values["travel"], 90)
         self.assertEqual(motor_schema.bounds()["speed"][0], 1)
         self.assertGreater(motor_schema.bounds()["travel"][1], 360000)
 
@@ -60,7 +40,6 @@ class FirmwareLimitsTest(unittest.TestCase):
 
     def test_speed_trip_sets_the_window_trip(self):
         self.assertEqual(firmware_limits.window_counts(), 142)
-        self.assertEqual(firmware_limits.learn_rates(), [100, 125, 200, 250, 500, 1000])
         self.raised("motion", "speed_trip_mrpm", 30000)
         self.assertEqual(firmware_limits.window_counts(), 66)
 

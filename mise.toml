@@ -188,16 +188,6 @@ run = "uv run --frozen main sim --robot arm --no-leader"
 description = "Build the unpowered double pendulum fit kit, STLs and assembly"
 run = "uv run --frozen python -m robot.arm.pendulum"
 
-[tasks.pendulum]
-description = "Rebuild the offline double pendulum balance maps"
-env.OPENBLAS_NUM_THREADS = "1"
-run = "uv run --frozen python -m robot.control.pendulum"
-
-[tasks.swing-observer]
-description = "Compare motor-only observers on a saved swing design offline"
-env.OPENBLAS_NUM_THREADS = "1"
-run = "uv run --frozen python -m robot.dashboard.swing_study"
-
 [tasks.xdrive]
 description = "Pair, inspect or back up the XDrive Mini on Linux"
 run = "python -m robot.xdrive"
@@ -208,7 +198,6 @@ description = "Build the XDrive Mini Rust bench ELF and DFU package without USB"
 dir = "firmware/rust"
 run = '''
 set -eu
-(cd ../.. && uv run --frozen python -m robot.control.balance_design --check)
 sh build-board.sh
 out=${CARGO_TARGET_DIR:-target}
 target=thumbv7em-none-eabihf
@@ -277,7 +266,3 @@ PYTHONPATH=../../src python -m robot.kb2040_build "target/$target/release/force"
 [tasks.kb2040]
 description = "Read KB2040 force data and jog an STS3215 over USB"
 run = "uv run --frozen python -m robot.kb2040"
-
-[tasks.balance-design]
-description = "Simulate the assembled double pendulum and generate XDrive coefficients"
-run = "uv run --frozen python -m robot.control.balance_design"

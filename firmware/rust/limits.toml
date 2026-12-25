@@ -32,8 +32,8 @@ release_samples = 600           # release deadline
 release_tail_samples = 40       # RMS window before the deadline, must be under quiet
 
 [motion]                        # checked every millisecond of a run (motion.rs, bench.rs)
-speed_trip_mrpm = 100000         # output speed, filtered or in any 1 ms window → SPEED
-slew_ma_per_ms = 4              # current ramp, all modes except balance
+speed_trip_mrpm = 100000        # output speed, filtered or in any 1 ms window → SPEED
+slew_ma_per_ms = 4              # current ramp
 derate_permille = 800           # I²t use that starts derating
 derated_permille = 900          # derated current cap, per mille of sustained
 
@@ -51,7 +51,7 @@ mean_c_adc = [1929, 1993]
 
 [session]                       # USB supervision (bench.rs)
 command_age_ticks = 2400        # 120 ms, a command's tick may trail the board's by this
-keep_timeout_ticks = 4000       # 200 ms without KEEP, SET, INDEX or PUSH → TIMEOUT
+keep_timeout_ticks = 4000       # 200 ms without KEEP or SET → TIMEOUT
 test_ticks = 10000              # gate-off check, 500 ms
 
 [encoder]                       # MT6701 (encoder.rs, motion.rs)
@@ -66,18 +66,7 @@ latency_cycles = 2016           # 12 µs from trigger to handler
 jitter_cycles = 504             # 3 µs between carriers
 
 [trace]
-samples = 4096                  # recording RAM shared by the probe and Learn links
-
-[probe]                         # mode 4, the fixed current test. The run's peak must cover the levels
-level_samples = 128             # carriers per step level
-levels_ma = [80, 180, -80, -180]
-travel_counts = 127             # the test is invalid if the shaft moves more
-
-[pendulum]                      # Learn links and Double pendulum
-zero_counts = 36                # shaft must be this close to the zero set with gates off
-
-[oscillate]                     # mode 6
-start_counts = 36               # start this close to the taught endpoint
+samples = 4096                  # recording RAM, the first 4 s of each run
 
 [trajectory]
 samples = 40000                 # one signed 16-bit word per ms in F405 SRAM

@@ -67,7 +67,6 @@ pub fn aperture_word(phase: Phase, count: u32, down: bool, levels: PinLevels) ->
 pub struct Snapshot {
     pub sample: Report,
     pub worst: u32,
-    pub upper: i32,
     pub disturbance: i32,
     pub ramp: i32,
     pub flags: u32,
@@ -76,12 +75,7 @@ pub struct Snapshot {
     pub aperture: u32,
 }
 impl Snapshot {
-    /// Join the independently published observer reading only in USB foreground.
-    pub fn write(
-        &self,
-        reply: &mut impl Write,
-        live: Option<(u32, crate::experiment::Reading)>,
-    ) -> fmt::Result {
+    pub fn write(&self, reply: &mut impl Write) -> fmt::Result {
         let s = self.sample;
         let real = matches!(s.phase, Phase::Drive | Phase::Stopping | Phase::Halt);
         let milli = |x: f32| if real { (x * 1000.) as i32 } else { 0 };
@@ -126,11 +120,6 @@ impl Snapshot {
         if s.phase == Phase::Idle && s.checked {
             field(reply, s.teach)?;
         }
-        if s.balance && (real || (s.checked && s.phase == Phase::Idle)) {
-            reply.write_str(if s.learning { " LEARN2 " } else { " BAL " })?;
-            decimal(reply, crate::balance_coefficients::DESIGN)?;
-            field(reply, self.upper)?;
-        }
         if s.phase == Phase::Drive
             && let Some(v) = s.reference
         {
@@ -140,23 +129,7 @@ impl Snapshot {
         if s.phase == Phase::Idle && s.checked && s.formula_checked {
             reply.write_str(" PATH")?;
         }
-        if let Some((run, lab)) = live
-            && s.phase == Phase::Drive
-            && s.run == run
-        {
-            reply.write_str(" LAB ")?;
-            decimal(reply, lab.tick)?;
-            reply.write_char(' ')?;
-            decimal(reply, lab.event)?;
-            for n in [lab.requested, lab.masked, lab.peak, lab.recovery]
-                .into_iter()
-                .chain(lab.estimates)
-                .chain(lab.speeds)
-            {
-                field(reply, n)?;
-            }
-        }
-        if s.checked && matches!(s.phase, Phase::Idle | Phase::Drive) && live.is_none() {
+        if s.checked && matches!(s.phase, Phase::Idle | Phase::Drive) {
             reply.write_str(" REF ")?;
             decimal(reply, s.epoch)?;
             field(

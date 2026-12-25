@@ -9,8 +9,7 @@ The build checks the 64 KiB application boundary, vectors, capability
 markers and checksum without opening USB. The release uses optimization
 level `z`. The updater verifies only the occupied 16 KiB sectors,
 including erased padding. It takes no automatic backup. See the
-[optional full backup](../../src/robot/xdrive.md#optional-full-backup). The balance image uses sector
-four for the first time. Check that region for any data to preserve.
+[optional full backup](../../src/robot/xdrive.md#optional-full-backup).
 
 Cargo also links build scripts, procedural macros and tests for the host.
 Both firmware tasks prefer the system `cc`. If it is absent, uv downloads
@@ -26,7 +25,7 @@ The readings are sequential, so the timer count indicates interrupt entry
 and does not timestamp the exact GPIO edge. Later interrupts preserve the
 first failure until reset.
 
-The final RUST1 fault report appends `PINS word` after any balance fields.
+The final RUST1 fault report appends `PINS word`.
 `PROFILE` carries the same decimal word as `aperture` (zero when absent).
 Bits 0–15 hold TIM1 CNT, bit 16 counts down when set and bits 17–19 hold
 the pre-fault phase. Bits 20–26 are PA8–10 and PB12–15 in order.
@@ -62,53 +61,6 @@ the failing sample. Keep the evidence through the next powered run.
 The synthetic `tests/restart.txt` fixture models PB15 low at count 3829
 after a neutral preload with the gate low. A successful restart cannot
 rule out a fault that occurs only with the gate enabled.
-
-## Pendulum rehearsal
-
-The build checks [generated coefficients](../../src/robot/control/pendulum.md#assembled-arm)
-against the TOML using the project Python environment. `TEST RUST1 tick 7`
-runs the low-current PWM workload with gates off for the balance duration.
-TIM2 simulates a separate nonlinear plant from rest at hanging with
-quantized motor counts, current lag and full simulated request limits.
-The adaptive fit-kit Python nominal reference at 2200 ms is 3.1352 rad upper tilt from
-down and about 0.0351 A requested. Native tests compare the handoff
-and final upper angle. A second fixture feeds a lower angle of
-−0.000002 t² rad (t in ms), −0.18 A measured and −0.2 A previously
-requested. Compare the upper estimate and raw demand with the Python
-observer at 25, 75 and 150 ms, including saturation of the lag estimate. Check ADC and TIM2 timing on the physical board.
-
-Only a matching check allows mode 7. Its RUN adds a signed taught hanging
-zero and unsigned design ID after the 17 settings. The CRC covers a
-swing version tag, pendulum.toml and any installed overrides, including
-saved current sequences and their balance window. For optimized builds the
-number of current intervals sets the catch time. Rehearsal and powered
-Balance both end after that approach plus the compiled balance window. The v3
-tag distinguishes adaptive builds from v2 fixed observers. Both rehearsal
-and live Balance reset parameter estimates on entry and carry them into
-the catch. The rehearsal plant always uses the nominal parameters.
-Simulation scores remain advisory. Synthetic capture misses do not interrupt the gate-off
-workload. Live capture guards still stop RUN. The duration must match
-the compiled plan. Checked idle and active balance reports append `BAL design upper_mdeg`. Ignore the
-upper field in idle. The ID detects version mismatch. Guard measured
-deviation from the trajectory on the carrier and both angle estimates in TIM2. CAPTURE and
-ESTIMATE latch shutdown like the other faults. The release path uses
-the ordinary current decay. See [supervision](../../src/robot/dashboard/motor.md#double-pendulum).
-
-## Hanging sweep
-
-`TEST RUST1 tick 8 duration_ms sweep` runs the gate-off PWM workload with a synthetic 0.01 rad
-base sine at 1 Hz. The matching mode 8 RUN has the same zero and design
-fields as mode 7 followed by the same sweep integers in order of start
-and end mHz, amplitude mA, centering mA/rad, damping mA·s/rad,
-fade ms and recording Hz. Only mode 8 accepts this check. Its telemetry
-tag is `LEARN2`. The sweep phase in turns is f₀t + (f₁−f₀)t²/(2T) for
-duration T in seconds. Apply equal linear fades at both ends and
-subtract a spring and damper term using
-the measured base position and filtered speed. The ordinary slew,
-current and thermal protections, hold deadlines and release still apply.
-Only the travel trip uses the inferred upper state. The [learning
-procedure](../../src/robot/dashboard/motor.md#identify-links) requires the
-free hanging pose. Do not infer physical clearance from a passed check.
 
 ## Commissioning
 
@@ -194,8 +146,8 @@ motion. Track signed displacement through setup, allowing for the 13
 encoder reads skipped for driver SPI. During offset collection, apply
 the raw and filtered speed trips in 1 ms windows aligned to PWM start.
 Seed the speed filters, observers and velocity ramp from the measured
-output speed. Relative moves start at PWM enable. Recheck the pendulum
-zero and travel limits there. STOP cancels setup immediately.
+output speed. Relative moves start at PWM enable. Recheck the travel
+limits there. STOP cancels setup immediately.
 
 Startup enables the F405 flash instruction and data caches and prefetch,
 retaining five wait states at 168 MHz. The USB command parser validates
@@ -270,41 +222,6 @@ filtered speed. Both speed guards set constraint bit 4. Fast changes up to
 at `slew_ma_per_ms`. The independent raw and filtered overspeed trips remain active.
 The ramp and target cannot guarantee a maximum physical speed.
 
-## Physical observer comparison
-
-The [playground](../../src/robot/dashboard/motor.md#physical-playground)
-requires a matching board build. Verify the changed release optimization,
-worst ADC work, PWM timing and maximum TIM2 cycles on the secured fixture
-before relying on these results. The ordinary gate-off check exercises the
-normal motion loop. It does not validate five concurrent observers.
-
-`LAB` replaces the `RUN` verb and appends 19 unsigned fields. In order these
-are active index (baseline, alternate, steady, dynamic, adaptive), alternate
-Hz, walk µA per step, encoder σ in millicounts, prior speed σ in
-millicounts/ms, prior disturbance σ in mA, adaptation rate in millionths,
-innovation cap, minimum scale in thousandths, maximum scale, pulse and
-pattern ms, initial and final sweep Hz, random step ms, seed, settling
-millidegrees, milli-rpm and dwell ms. USB computes the steady gain with
-2048 covariance iterations before submitting the checked command.
-The physical bounds remain independent of host tuning. The 10 Hz reference
-remains fixed. TIM2 uses relative rotor counts and ms for numerical scaling.
-
-`PUSH tick run event kind signed_mA` replaces KEEP during drive. Kinds
-0–5 clear the input, tap, drag, sweep, randomize or issue a bipolar pair.
-Repeated event IDs only refresh the same stimulus, with varying strength
-allowed for drag. An input expires after 120 ms without renewal. STOP and
-all existing shutdown paths bypass the stimulus. At the next observer step,
-subtract the previous limited command minus its separately slew-limited
-controller component. Rail samples, thermal derating and speed intervention
-suppress injection. This approximation ignores lag in the measured q path.
-
-A drive report can append `LAB`, elapsed ms, event, next requested µA,
-previous masked µA, peak excursion, recovery ms (−1 pending), five
-equivalent µA estimates and five milli-rpm estimates. Peak units are
-millidegrees in position mode and milli-rpm in velocity mode. The latest
-complete observer frame has its own time and can be absent. The stored
-1 kHz motion words still contain total measured q current and displacement.
-
 ## Finite formula playback
 
 [Formula targets](../../src/robot/dashboard/motor.md#formula-targets)
@@ -318,7 +235,7 @@ Prefix TEST and RUN with `PATH <mode> <duration> <quantum> <checksum>`
 in [protocol.toml](protocol.toml) order. The board requires the loaded
 length and CRC-32 of all decoded bytes, a positive scale, a matching
 gate-off check and a zero scalar goal. RUN checks peak magnitude after
-scaling against the selected mode’s bounds. Modes 0 and 8 use mA, mode 1
+scaling against the selected mode’s bounds. Mode 0 uses mA, mode 1
 uses milli-rpm and mode 2 uses millidegrees. The first complete feedback
 window selects sample zero. TIM2 applies the reference before feedback and
 limits. The last window still observes the normal drive deadline. A RUN
@@ -327,7 +244,7 @@ reports `loop=1` where that is supported, since older firmware rejects it. Idle
 reports append `PATH` after a successful profile check. Drive reports append
 `PATH <signed reference>` once the first sample has been selected.
 
-Native tests exercise signed playback in all four modes, check binding,
+Native tests exercise signed playback in modes 0 to 2, check binding,
 checksum rejection, timing and expiry. Verify physical USB throughput,
 stack margin and interrupt timing with gates disabled before commissioning.
 
@@ -350,43 +267,11 @@ stay asserted. Timestamps are wrapping unsigned 20 kHz device ticks.
   current is mA, acceleration is milli-rpm/s and response is ms. Current P
   is 0.01–100, encoded as 10–100,000. Current I is 0–10,000, unscaled.
   Gain is output rad/s²/A times 100 and must be positive
-  for LADRC and zero for torque, impedance and the probe. Observer must be 10. Zero duration still
+  for LADRC and zero for torque and impedance. Observer must be 10. Zero duration still
   requires a live lease.
 - Checked idle reports append the signed teaching count after the fault
   field. Use differences only within that idle interval. One output turn
   is 131072 counts. An implausible idle delta clears Check.
-- Mode 6 appends `signed_period_ms second_ms start_count` to RUN. The
-  signed goal gives the relative span from either endpoint, at least
-  1000 millidegrees and strictly inside travel. Positive period selects
-  sine and negative selects piecewise constant acceleration. Both period
-  magnitudes are 500–300000 ms. Repeat the same positive magnitude in the
-  second field for a uniform cadence. The board checks the 36-count start
-  tolerance at command acceptance. It compensates for coasting through
-  calibration and verifies both taught endpoints still fit inside travel.
-  Position, velocity and acceleration references update at 1 kHz.
-  Measured travel is relative to PWM start. Tracking error does not
-  stop motion. Regular KEEP applies.
-  Native tests use a 145 rad/s²/A plant with viscous drag and alternating
-  2 s and 3 s trips over 60°. Verify interrupt timing and tracking under
-  USB load on hardware before relying on this mode. The dashboard no longer
-  sends modes 5 or 6. [Position formulas](../../src/robot/dashboard/motor.md#formula-targets)
-  replace them.
-- Mode 5 starts indexed position LADRC with an initial goal in
-  [−180000, 180000) output millidegrees. Append `reference_mdeg`, the
-  sweep position used to compute the goal. At PWM start the board uses
-  the current position to select the nearest equivalent turn and checks
-  the move against travel. `INDEX tick run phase` renews
-  this run and selects an absolute phase in the same frame. Plain
-  `KEEP` is rejected once streaming. Repeated phases retain the travel
-  origin. The server schedules a quarter turn per period using controller
-  ticks and fresh hold echoes. Firmware accepts only adjacent quarter
-  turns with the previous goal within 3° and filtered speed within the
-  configured position speed limit. The new target must fit inside the
-  travel stop. No timer on the board initiates the next step.
-  Displacement is guarded anew from the start of each move, including
-  during release. Whole-turn frame shifts preserve observer state and
-  avoid accumulating counts across revolutions. There is no total-turn
-  stop. Only use with a fixture cleared for continuous rotation.
 - `KEEP tick run` must advance the timestamp for that run. Starts and
   renewals expire at ages above 120 ms. The lease expires at 200 ms
   including calibration. `STOP` cancels setup or starts supervised release.
@@ -410,7 +295,7 @@ headroom mV, exposure per mille, constraint flags, ramp milli-rpm, fully
 disabled flag and fault number (zero or one-based Fault enum). Full
 shutdown requires both gate and bridge pins low and timer outputs disabled.
 The base fixture is `tests/rust1.txt`. Checked idle and ordinary checked
-drive reports append `REF epoch origin` after any link fields. The signed
+drive reports append `REF epoch origin`. The signed
 origin is the current teaching count at idle and the count after offset
 calibration at drive start. Real encoder movement is accumulated through
 drive and stopping independently of run-relative position. Synthetic
@@ -419,12 +304,11 @@ the epoch. The host also scopes epochs to a single USB connection. Only
 the fitting workspace uses this cross-run reference. Teaching still
 requires a fresh mark within one checked idle interval.
 
-### Stream and probe
+### Impedance and trace
 
-The [motor dashboard](../../src/robot/dashboard/motor.md#impedance-and-driver-only-identification)
-uses RUN modes 3 and 4 with zero goal and zero acceleration gain.
-Both require Check, valid offsets, an active lease and hold-to-run.
-Never use recorded timestamps for a new run.
+RUN mode 3 is [impedance](../../src/robot/dashboard/motor.md#impedance).
+Its goal and acceleration gain are zero. It requires Check, valid offsets,
+an active lease and hold-to-run. Never use recorded timestamps for a new run.
 
 * Mode 3 starts at zero q. Send KEEP during offsets. In drive, send
   `SET tick run angle velocity stiffness damping feed` using a newly
@@ -435,20 +319,12 @@ Never use recorded timestamps for a new run.
   complete update enters the next 1 ms window without resetting state.
   After the first SET, KEEP cannot sustain the target. The same timestamp,
   timeout, disconnect, travel, speed, current and release checks apply.
-* Mode 4 requires a peak that covers the largest `[probe]` level in
-  [limits.toml](limits.toml) and the duration field zero. The dashboard
-  sends the drive settings in `motor.toml` `[probe]`.
-  KEEP maintains the lease. The probe bypasses normal demand slew for
-  the onboard pattern of 80, 180, −80 and −180 mA, 128 samples each,
-  repeated eight times. Travel beyond 127 rotor counts trips. STOP can
-  interrupt any step. The pattern ends in supervised release after
-  4096 samples. Validate timing and switching on hardware separately.
-* With the gate confirmed off after a completed test, `TRACE index`
-  returns 32 space-separated unsigned words for each block 0–127.
-  Bits 0–11 hold signed raw q mA, 12–23 signed reconstructed q mV,
-  and 24–31 signed displacement counts. An unavailable block returns
-  an empty line. Capture uses 16 KiB of RAM and expires on the next
-  start or reset. No samples are formatted in either control interrupt.
+* Every drive stores its first 4,096 complete 1 ms windows in 16 KiB of RAM.
+  A word holds the signed 9-bit rotor delta below the signed sum of twenty
+  rounded mA samples. With the gate confirmed off after a normal stop,
+  `TRACE run.block` returns up to 32 decimal words for the zero-based block.
+  Faults publish no trace. It expires on the next start or reset. No
+  samples are formatted in a control interrupt.
 
 ## Software DFU
 

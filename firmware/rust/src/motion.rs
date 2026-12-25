@@ -15,96 +15,8 @@ fn positive(x: f32) -> bool {
 pub enum Goal {
     Current(f32),
     Velocity(f32),
-    Position {
-        target: f32,
-        travel: f32,
-    },
-    Indexed(Index),
-    Oscillate(crate::oscillation::Cycle),
-    Impedance {
-        travel: f32,
-    },
-    Probe,
-    Balance {
-        zero: i32,
-        travel: f32,
-        rehearsal: bool,
-        learning: Option<crate::learning::Parameters>,
-    },
-}
-
-/// Absolute phases in a bounded coordinate frame. Move the frame only by
-/// whole output turns, keeping the observer and physical displacement intact.
-#[derive(Clone, Copy)]
-pub struct Index {
-    pub(crate) target: f32,
-    pub(crate) travel: f32,
-    origin: i32,
-    reference: i32,
-}
-
-impl Index {
-    const RAD: f32 = RAD_PER_COUNT / GEAR;
-
-    pub(crate) fn new(target: f32, travel: f32, reference: f32) -> Self {
-        Self {
-            target,
-            travel,
-            origin: 0,
-            reference: libm::roundf(reference / Self::RAD) as i32,
-        }
-    }
-
-    /// Retain the sweep's physical upright through USB latency and shunt
-    /// calibration. Start in the equivalent turn nearest the first target.
-    pub(crate) fn start(&mut self, phase: i32) -> Result<(), Fault> {
-        let turn = crate::COUNTS * GEAR as i32;
-        let target = libm::roundf(self.target / Self::RAD) as i32;
-        self.origin =
-            (phase - self.reference - target + turn / 2).rem_euclid(turn) - turn / 2 + target;
-        if (self.target - self.origin as f32 * Self::RAD).abs() >= self.travel {
-            return Err(Fault::Travel);
-        }
-        Ok(())
-    }
-    pub(crate) fn advance(&mut self, position: &mut i32, next: f32) -> Result<(), Fault> {
-        if next == self.target {
-            return Ok(()); // heartbeat, never reset the travel guard
-        }
-        if next.abs() > TAU / 2. {
-            return Err(Fault::Command);
-        }
-        let delta = next - self.target;
-        // Only an adjacent quarter turn is legal. Allow float conversion
-        // error when phases on opposite sides of the wrap are subtracted.
-        let distance = delta.abs().min(TAU - delta.abs());
-        if (distance - TAU / 4.).abs() > TAU / 720_000. {
-            return Err(Fault::Command);
-        }
-        let shift = if delta > TAU / 2. {
-            131072
-        } else if delta < -TAU / 2. {
-            -131072
-        } else {
-            0
-        };
-        let start = *position + shift;
-        if (next - start as f32 * Self::RAD).abs() >= self.travel {
-            return Err(Fault::Travel);
-        }
-        *position = start;
-        self.origin = start;
-        self.target = next;
-        Ok(())
-    }
-
-    pub(crate) fn guard(&self, position: i32) -> Result<(), Fault> {
-        if (position - self.origin).abs() as f32 * Self::RAD >= self.travel {
-            Err(Fault::Travel)
-        } else {
-            Ok(())
-        }
-    }
+    Position { target: f32, travel: f32 },
+    Impedance { travel: f32 },
 }
 
 /// Output radians, rad/s, A/rad, A·s/rad and A. Caller converts torque
@@ -129,7 +41,7 @@ pub struct Config {
     pub initial_speed: f32,
     pub response_ms: u32,
     pub observer_hz: u32,
-    /// Explicit output rad/s² per amp. Zero for direct current, impedance and the probe.
+    /// Explicit output rad/s² per amp. Zero for direct current and impedance.
     pub gain: f32,
 }
 #[derive(Default, Clone, Copy)]
@@ -148,28 +60,15 @@ impl Feedback {
     }
 }
 
-impl Config {
-    pub(crate) fn start_position(self) -> i32 {
-        match self.goal {
-            Goal::Balance { zero, .. } => zero,
-            Goal::Indexed(index) => index.origin,
-            _ => 0,
-        }
-    }
-}
-
 pub struct Motion {
     cfg: Config,
     radians: f32,
-    balance: Option<crate::balance::Balance>,
-    learning: Option<crate::learning::Sweep>,
     wc: f32,
     correction: [f32; 3],
     offset: f32,
     speed: f32,
     disturbance: f32,
     position: i32,
-    elapsed: u32,
     velocity: f32,
     request: f32,
     ramp: f32,
@@ -191,17 +90,9 @@ impl Motion {
         let max = cfg.max_speed;
         let speed_mode = matches!(cfg.goal, Goal::Velocity(_));
         let valid = match cfg.goal {
-            Goal::Balance { travel, .. } => motor.ratio == GEAR && b == 0. && positive(travel),
-            Goal::Probe => b == 0.,
             Goal::Impedance { travel } => b == 0. && positive(travel),
             Goal::Current(a) => b == 0. && a.abs() <= cfg.peak,
             Goal::Velocity(v) => v.abs() <= max,
-            Goal::Oscillate(c) => motor.ratio == GEAR && c.valid(max, cfg.acceleration),
-            Goal::Indexed(i) => {
-                motor.ratio == GEAR
-                    && (i.target - i.origin as f32 * Index::RAD).abs() < i.travel
-                    && i.target.abs() <= TAU / 2.
-            }
             Goal::Position { target, travel } => target.abs() < travel,
         };
         // Hardware protections and positive settings. LADRC divides by b0.
@@ -214,10 +105,7 @@ impl Motion {
             || !positive(cfg.acceleration)
             || cfg.response_ms == 0
             || cfg.observer_hz == 0
-            || (matches!(
-                cfg.goal,
-                Goal::Velocity(_) | Goal::Position { .. } | Goal::Indexed(_) | Goal::Oscillate(_)
-            ) && !positive(b))
+            || (matches!(cfg.goal, Goal::Velocity(_) | Goal::Position { .. }) && !positive(b))
         {
             return Err(Fault::Config);
         }
@@ -230,33 +118,6 @@ impl Motion {
             h * h * h / (DT * DT),
         ];
         Ok(Self {
-            learning: match cfg.goal {
-                Goal::Balance {
-                    zero,
-                    learning: Some(params),
-                    rehearsal,
-                    ..
-                } => Some(crate::learning::Sweep::new(
-                    zero as f32 * RAD_PER_COUNT / GEAR,
-                    cfg.initial_speed,
-                    rehearsal,
-                    params,
-                )),
-                _ => None,
-            },
-            balance: match cfg.goal {
-                Goal::Balance {
-                    zero,
-                    rehearsal,
-                    learning: None,
-                    ..
-                } => Some(crate::balance::Balance::new(
-                    zero as f32 * RAD_PER_COUNT / GEAR,
-                    cfg.initial_speed,
-                    rehearsal,
-                )),
-                _ => None,
-            },
             cfg,
             radians: RAD_PER_COUNT / motor.ratio,
             wc,
@@ -264,8 +125,7 @@ impl Motion {
             offset: 0.,
             speed: cfg.initial_speed,
             disturbance: 0.,
-            position: cfg.start_position(),
-            elapsed: 0,
+            position: 0,
             velocity: cfg.initial_speed,
             request: 0.,
             ramp: if speed_mode {
@@ -284,19 +144,12 @@ impl Motion {
             Goal::Current(a) => *a = limits::milli(value),
             Goal::Velocity(v) => *v = limits::mrpm_rad_s(value),
             Goal::Position { target, .. } => *target = limits::mdeg_rad(value),
-            Goal::Balance { .. } => {
-                self.learning.as_mut().ok_or(Fault::Command)?.excitation =
-                    Some(limits::milli(value))
-            }
-            _ => return Err(Fault::Command),
+            Goal::Impedance { .. } => return Err(Fault::Command),
         }
         Ok(())
     }
 
     pub fn set_target(&mut self, t: Target) -> Result<(), Fault> {
-        if let Goal::Indexed(ref mut index) = self.cfg.goal {
-            return index.advance(&mut self.position, t.angle);
-        }
         let Goal::Impedance { travel } = self.cfg.goal else {
             return Err(Fault::Command);
         };
@@ -361,28 +214,11 @@ impl Motion {
         step: f32,
         limited: bool,
         cap: f32,
-        observed: bool,
     ) -> Result<(f32, f32), Fault> {
         let c = self.cfg;
         let Feedback { counts, mean_q, .. } = input;
         let r = self.request;
         let effort = match c.goal {
-            Goal::Balance { travel, .. } => {
-                self.position = self.position.checked_add(counts).ok_or(Fault::Travel)?;
-                if let Some(sweep) = &mut self.learning {
-                    let demand =
-                        sweep.step(self.position as f32 * self.radians, self.velocity, travel)?;
-                    return Ok((demand, Self::SLEW));
-                }
-                let demand = self.balance.as_mut().ok_or(Fault::Config)?.step(
-                    self.position as f32 * self.radians,
-                    mean_q,
-                    r,
-                    travel,
-                )?;
-                return Ok((demand, crate::balance_coefficients::SLEW));
-            }
-            Goal::Probe => return Err(Fault::Command),
             Goal::Impedance { travel } => {
                 self.position = self.position.checked_add(counts).ok_or(Fault::Travel)?;
                 let angle = self.position as f32 * self.radians;
@@ -398,37 +234,19 @@ impl Motion {
             }
             Goal::Current(a) => return Ok((a, Self::SLEW)),
             Goal::Velocity(v) => {
-                if !observed {
-                    self.observe(step, mean_q);
-                }
+                self.observe(step, mean_q);
                 self.velocity_effort(v)
             }
-            Goal::Position { .. } | Goal::Indexed(_) | Goal::Oscillate(_) => {
+            Goal::Position { target, travel } => {
                 self.position = self.position.checked_add(counts).ok_or(Fault::Travel)?;
                 let position = self.position as f32 * self.radians;
-                let mut velocity = 0.;
-                let mut acceleration = 0.;
-                let target = match c.goal {
-                    Goal::Oscillate(cycle) if position.abs() < cycle.travel => {
-                        let [x, v, a] = cycle.reference(self.elapsed);
-                        self.elapsed = (self.elapsed + 1) % (cycle.periods[0] + cycle.periods[1]);
-                        velocity = v;
-                        acceleration = a;
-                        x
-                    }
-                    Goal::Indexed(index) => {
-                        index.guard(self.position)?;
-                        index.target
-                    }
-                    Goal::Position { target, travel } if position.abs() < travel => target,
-                    _ => return Err(Fault::Travel),
-                };
-                if !observed {
-                    self.observe(step, mean_q);
+                if position.abs() >= travel {
+                    return Err(Fault::Travel);
                 }
+                self.observe(step, mean_q);
                 let error = target - position - self.offset;
-                let approach = (velocity + 0.5 * self.wc * error).clamp(-c.max_speed, c.max_speed);
-                acceleration + 2. * self.wc * (approach - self.speed)
+                let approach = (0.5 * self.wc * error).clamp(-c.max_speed, c.max_speed);
+                2. * self.wc * (approach - self.speed)
             }
         };
         let comp = c.gain * cap;
@@ -471,20 +289,7 @@ impl Motion {
     pub fn constraints(&self) -> u8 {
         self.flags
     }
-    pub fn upper(&self) -> Option<f32> {
-        self.learning
-            .as_ref()
-            .map(|s| s.upper)
-            .or_else(|| self.balance.as_ref().map(crate::balance::Balance::upper))
-    }
     pub fn step(&mut self, input: Feedback) -> Result<f32, Fault> {
-        self.step_with(input, None)
-    }
-    pub fn step_with(
-        &mut self,
-        input: Feedback,
-        mut experiment: Option<&mut crate::experiment::Experiment>,
-    ) -> Result<f32, Fault> {
         let Feedback {
             counts,
             mean_q,
@@ -505,10 +310,8 @@ impl Motion {
         let speed = step / DT;
         self.velocity += (speed - self.velocity) * Self::SPEED_WEIGHT;
         if self.velocity.abs() > mrpm_rad_s(m::SPEED_TRIP_MRPM)
-            || (matches!(
-                c.goal,
-                Goal::Current(_) | Goal::Impedance { .. } | Goal::Balance { .. }
-            ) && self.velocity.abs() > c.max_speed)
+            || (matches!(c.goal, Goal::Current(_) | Goal::Impedance { .. })
+                && self.velocity.abs() > c.max_speed)
         {
             return Err(Fault::Speed);
         }
@@ -528,36 +331,13 @@ impl Motion {
             && mean_q * r > 0.
             && mean_q.abs() >= r.abs() / RAIL_SHARE;
         self.flags = (u8::from(limited) << 1) | (u8::from(self.derate) << 3);
-        if let Some(lab) = experiment.as_deref_mut() {
-            if self.velocity.abs() > c.max_speed {
-                return Err(Fault::Speed);
-            }
-            [self.offset, self.speed, self.disturbance] = lab.observe(counts, mean_q)?;
-        }
-        let (demand, slew) = self.demand(input, step, limited, cap, experiment.is_some())?;
+        let (demand, slew) = self.demand(input, step, limited, cap)?;
         if !demand.is_finite() {
             return Err(Fault::Request);
         }
         let capped = demand.clamp(-cap, cap);
         self.request = capped.clamp(r - slew, r + slew);
         self.flags |= u8::from(capped != demand) | (u8::from(self.request != capped) << 5);
-        if let Some(lab) = experiment {
-            let push = lab.demand(self.velocity);
-            if self.flags & (2 | 8 | 16) == 0 && rail_samples == 0 {
-                // Limit the controller alone and the sum independently. Only
-                // their difference can be attributed to the test stimulus.
-                let prev = r - lab.mask();
-                let nominal = capped.clamp(prev - slew, prev + slew);
-                let total = nominal + push;
-                self.request = total.clamp(-cap, cap).clamp(r - slew, r + slew);
-                self.flags = (self.flags & !32)
-                    | u8::from(total.abs() > cap)
-                    | (u8::from(nominal != capped || (total - r).abs() > slew) << 5);
-                lab.applied(self.request - nominal);
-            } else {
-                lab.applied(0.);
-            }
-        }
         Ok(self.request)
     }
 }

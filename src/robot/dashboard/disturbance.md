@@ -46,21 +46,23 @@ The upper limit is half the measured sample rate, about 25 Hz for 50 Hz reports.
 Faster vibrations can appear as lower frequencies. A longer window helps
 separate nearby frequencies but cannot raise this limit.
 
-## Model SNR
+## Unexplained disturbance
 
-SNR is the power of the estimate over the power of Unexplained, in dB, over
-the last 2 s. The number in the header covers the time in view.
+The **RMS** line shows how much torque remains after subtracting the model.
+The unit selector switches this chart between mN·m and equivalent mA.
+The chart stays linear and includes small disturbances even when the
+estimate is zero. Hiding a part does not change the calculation.
 
-| SNR | Explained |
-| --- | --- |
-| 20 dB | 99% |
-| 10 dB | 90% |
-| 3 dB | 50% |
-| 0 dB | None, as good as no model |
-| Below 0 dB | The model makes it worse |
+The tag shows the root mean square of the residual over the last 2 seconds
+at the cursor or latest report. **Mean** is the signed average and **SD**
+is the population standard deviation around that mean. A steady −4 mN·m
+offset gives RMS 4, mean −4 and SD 0. Alternating equally between −4 and
++4 gives the same RMS, mean 0 and SD 4.
 
-A constant offset counts as error. There is no value while the estimate is
-too small to judge.
+Each report counts equally. The window uses device time and starts fresh
+at the first valid report after a gap, a missing split or a new run.
+**In view** uses all valid reports on screen, even across separate runs.
+It computes all three statistics directly from the residual samples.
 
 ## How the parts are computed
 

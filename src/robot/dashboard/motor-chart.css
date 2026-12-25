@@ -136,5 +136,8 @@ select{height:34px;font-size:13px}
 #spectrum-max:invalid{background:#fff5f4;border-color:#d25c5c}
 #frequency{margin-bottom:3px;font-size:14px;color:var(--green);white-space:normal}
 #spectrum-row small{white-space:normal;color:var(--muted);padding-right:6px}
-#snr-row{--row:110px}#explained{min-height:15px}
+#residual-row{--row:110px}
+#residual-row small:first-of-type{margin-bottom:8px}
+#residual-view{font-size:12px;font-weight:600;color:var(--green);font-variant-numeric:tabular-nums}
+#part-log{margin-left:auto}
 @media(max-width:560px){#chart{--now:64px}.tick{padding:2px 4px 2px 11px}.tick b{font-size:15px}.tick.named b{font-size:13px}.tick.named i{display:none}.tick.named{justify-content:flex-end}}

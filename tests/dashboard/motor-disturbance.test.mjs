@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { historyPoint } from "../../src/robot/dashboard/motor-chart.js";
 import {
-	share,
-	snrSeries,
-	summary,
-} from "../../src/robot/dashboard/motor-disturbance.js";
+	historyPoint,
+	residualSeries,
+} from "../../src/robot/dashboard/motor-chart.js";
+import { summary } from "../../src/robot/dashboard/motor-disturbance.js";
 
+const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-12, `${a} ${b}`);
 const command = { mode: 1, b0: 5000, nm_a: 2 };
 const point = (disturbance_mrad_s2, parts, state = "drive") =>
 	historyPoint(
@@ -28,7 +28,6 @@ const point = (disturbance_mrad_s2, parts, state = "drive") =>
 
 test("parts share the estimate's torque scale and leave the rest unexplained", () => {
 	const p = point(1000, { gravity: -500, friction: 250 });
-	const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-12, `${a} ${b}`);
 	// 1 rad/s² at 50 rad/s²/A is 20 mA, or 0.04 N·m at 2 N·m/A.
 	close(p.torque, 0.04);
 	close(p.gravity, -0.02);
@@ -42,26 +41,6 @@ test("reports without parts keep the estimate alone", () => {
 	assert.equal(point(1000, { gravity: 1 }, "stopping").torque, undefined);
 });
 
-test("the summary compares the power of the estimate and the leftover", () => {
-	const rows = [1000, -1000, 1000, -1000].map((v) =>
-		point(v, { friction: 0.9 * v }),
-	);
-	const { rms, snr } = summary([null, point(9e6, null), ...rows]);
-	assert.ok(Math.abs(rms.friction - 0.036) < 1e-12);
-	assert.ok(Math.abs(rms.unexplained - 0.004) < 1e-12);
-	assert.equal(rms.gravity, undefined);
-	// A tenth of the amplitude is 20 dB, or 99% of the power.
-	assert.ok(Math.abs(snr - 20) < 1e-9);
-	assert.equal(share(snr), "99%");
-	assert.equal(share(-3), "0%");
-	assert.equal(summary([]).snr, null);
-});
-
-test("a constant offset counts as model error", () => {
-	const rows = [1000, -1000].map((v) => point(v + 1000, { friction: v }));
-	assert.ok(Math.abs(summary(rows).snr - 10 * Math.log10(2)) < 1e-9);
-});
-
 function series(values, change = () => ({})) {
 	return values.map(([estimate, part], i) => ({
 		...point(estimate, { friction: part }),
@@ -70,26 +49,71 @@ function series(values, change = () => ({})) {
 	}));
 }
 
-test("SNR follows the last two seconds of one run", () => {
-	const good = Array(200).fill([1000, 900]);
-	const bad = Array(200).fill([1000, 2000]);
-	const snr = snrSeries(series([...good, ...bad]), 0.01);
-	assert.equal(snr[49], null);
-	assert.ok(Math.abs(snr[199] - 20) < 1e-6);
-	assert.ok(Math.abs(snr[399]) < 1e-6);
-	const restarted = snrSeries(
-		series([...good, ...good], (i) => ({ run: i < 200 ? 1 : 2 })),
-		0.01,
-	);
-	assert.equal(restarted[210], null);
-	assert.ok(Math.abs(restarted[399] - 20) < 1e-6);
+test("in-view statistics distinguish a signed offset from variation", () => {
+	const rows = series([
+		[1000, 1100],
+		[1000, 700],
+	]);
+	const { rms, residual } = summary([null, point(9e6, null), ...rows]);
+	close(rms.friction, Math.hypot(0.044, 0.028) / Math.SQRT2);
+	close(rms.unexplained, Math.sqrt(80) / 1000);
+	assert.equal(rms.gravity, undefined);
+	close(residual.rms, Math.sqrt(80));
+	close(residual.mean, 4);
+	close(residual.sigma, 8);
+	const { values, mean, sigma } = residualSeries(rows);
+	close(values[1], residual.rms);
+	close(mean[1], residual.mean);
+	close(sigma[1], residual.sigma);
+	assert.equal(summary([]).residual, null);
 });
 
-test("SNR is unknown without motion or parts and capped when perfect", () => {
-	const still = series(Array(150).fill([100, 0]));
-	assert.ok(snrSeries(still, 0.01).every((v) => v === null));
-	const lone = snrSeries([null, point(1000, null)], 0.01);
-	assert.deepEqual(lone, [null, null]);
-	const exact = snrSeries(series(Array(150).fill([1000, 1000])), 0.01);
-	assert.equal(exact.at(-1), 60);
+test("a constant residual stays visible as the total falls to zero", () => {
+	const rows = series([
+		[1e6, 1e6 + 100],
+		[100, 200],
+		[0, 100],
+	]);
+	const { values, mean, sigma } = residualSeries(rows);
+	assert.deepEqual(values, [4, 4, 4]);
+	assert.deepEqual(mean, [-4, -4, -4]);
+	assert.deepEqual(sigma, [0, 0, 0]);
+	assert.deepEqual(summary(rows).residual, { rms: 4, mean: -4, sigma: 0 });
+});
+
+test("the trailing two seconds include off-screen samples across tick wrap", () => {
+	const rows = series([[5000, 0], ...Array(100).fill([1000, 1000])]);
+	const { values, mean, sigma } = residualSeries(rows, false, 99);
+	close(values[0], 20);
+	close(mean[0], 2);
+	close(sigma[0], Math.sqrt(396));
+	assert.equal(values[1], 0);
+	assert.equal(mean[1], 0);
+	assert.equal(sigma[1], 0);
+});
+
+test("gaps, missing parts and run changes reset the rolling statistics", () => {
+	const rows = series(Array(8).fill([0, 100]));
+	for (const row of rows.slice(1)) row.tick += 1000;
+	rows[2].run++;
+	rows[4] = null;
+	rows[6].unexplained = undefined;
+	for (const i of [1, 3, 5, 7]) rows[i].unexplained = 0.012;
+	const { values, mean, sigma } = residualSeries(rows);
+	assert.deepEqual(values, [4, 12, 4, 12, null, 12, null, 12]);
+	assert.deepEqual(mean, [-4, 12, -4, 12, null, 12, null, 12]);
+	assert.deepEqual(sigma, [0, 0, 0, 0, null, 0, null, 0]);
+});
+
+test("mA uses each run's torque constant before combining samples", () => {
+	const rows = series(Array(2).fill([0, 100]), (i) => ({
+		run: i + 1,
+		nmA: i + 1,
+	}));
+	assert.deepEqual(residualSeries(rows, true).values, [4, 2]);
+	const { rms, residual } = summary(rows, true);
+	close(rms.unexplained, Math.sqrt(10));
+	close(residual.rms, Math.sqrt(10));
+	assert.equal(residual.mean, -3);
+	assert.equal(residual.sigma, 1);
 });

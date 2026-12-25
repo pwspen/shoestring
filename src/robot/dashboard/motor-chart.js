@@ -2,9 +2,7 @@ import {
 	disturbancePanel,
 	PARTS,
 	power,
-	SNR_MS,
-	share,
-	snrSeries,
+	residualValue,
 	split,
 } from "./motor-disturbance.js";
 import { hold } from "./motor-scale.js";
@@ -134,6 +132,10 @@ const averaged = new Set([
 export function plotSeries(rows, key, averageMs, start = 0) {
 	if (!averageMs || !averaged.has(key))
 		return { values: rows.slice(start).map((p) => p?.[key] ?? null) };
+	return rolling(rows, (p) => p?.[key], averageMs, start);
+}
+
+function rolling(rows, read, averageMs, start) {
 	const ticks = averageMs * 20;
 	const sigma = Array(rows.length).fill(null);
 	let first = 0,
@@ -141,18 +143,18 @@ export function plotSeries(rows, key, averageMs, start = 0) {
 		squares = 0;
 	const values = rows.map((p, i) => {
 		const prev = rows[i - 1];
-		if (p?.[key] == null || p.state === "fault") {
+		const value = read(p);
+		if (value == null || p.state === "fault") {
 			first = i + 1;
-			return p?.[key] ?? null;
+			return value ?? null;
 		}
 		if (prev && (prev.run !== p.run || prev.state !== p.state || gap(p, prev)))
 			first = i;
 		while (first < i && (p.tick - rows[first].tick) >>> 0 >= ticks) {
-			const old = rows[first++][key];
+			const old = read(rows[first++]);
 			sum -= old;
 			squares -= old * old;
 		}
-		const value = p[key];
 		if (first === i) {
 			sum = value;
 			squares = value * value;
@@ -167,6 +169,24 @@ export function plotSeries(rows, key, averageMs, start = 0) {
 		return mean;
 	});
 	return { values: values.slice(start), sigma: sigma.slice(start) };
+}
+
+const RESIDUAL_MS = 2000;
+
+export function residualSeries(rows, amps, start = 0) {
+	const { values: mean, sigma } = rolling(
+		rows,
+		(p) => residualValue(p, amps),
+		RESIDUAL_MS,
+		start,
+	);
+	// A single report has zero population deviation. RMS² = mean² + variance.
+	const values = mean.map((value, i) => {
+		if (value == null) return null;
+		sigma[i] ??= 0;
+		return Math.hypot(value, sigma[i]);
+	});
+	return { values, mean, sigma };
 }
 
 // Mean of the latest reports in one run and state, for the large readouts.
@@ -249,12 +269,7 @@ export function motorChart(chart, floors, review, channels) {
 				.map(([, , stroke]) => ({ stroke, width: 1.3 }))
 				.reverse(),
 		},
-		{
-			keys: ["zero", "snr"],
-			refs: [bound],
-			fixed: [-10, 0, 10, 20, 30],
-			places: 1,
-		},
+		{ keys: ["residual"], residual: true, places: 1 },
 	];
 	// Kept through resets, so runs opened one after another stay comparable.
 	const ranges = [];
@@ -263,6 +278,7 @@ export function motorChart(chart, floors, review, channels) {
 		? null
 		: disturbancePanel(schedule, () => {
 				delete ranges[traces.findIndex((t) => t.divided)];
+				delete ranges[traces.findIndex((t) => t.residual)];
 				spectrum.rescale();
 			});
 	const spectrum =
@@ -275,8 +291,8 @@ export function motorChart(chart, floors, review, channels) {
 	}
 
 	function create(i, size, data) {
-		const { keys, refs = [], divided, fixed, local } = traces[i];
-		const floor = floors[keys.at(-1)];
+		const { keys, refs = [], divided, residual, local } = traces[i];
+		const floor = residual ? floors.torque * 1000 : floors[keys.at(-1)];
 		const row = panels[i].parentElement;
 		const stroke = row.style.getPropertyValue("--line");
 		const bottom = row.classList.contains("axis");
@@ -304,7 +320,7 @@ export function motorChart(chart, floors, review, channels) {
 					x: { time: false, range: () => [-seconds, 0] },
 					y: {
 						range: (_, low, high) => {
-							const marks = divided ? parts.decades() : fixed;
+							const marks = divided && parts.decades();
 							if (marks) return [marks[0], marks.at(-1)];
 							ranges[i] = hold(
 								ranges[i],
@@ -313,7 +329,7 @@ export function motorChart(chart, floors, review, channels) {
 								divided ? parts.floor(floor) : floor,
 								{ local, settled },
 							);
-							return ranges[i];
+							return residual ? [0, ranges[i][1]] : ranges[i];
 						},
 					},
 				},
@@ -335,7 +351,7 @@ export function motorChart(chart, floors, review, channels) {
 						size: 59,
 						stroke,
 						splits: (_, __, lo, hi) =>
-							(divided ? parts.decades() : fixed) ?? [lo, (lo + hi) / 2, hi],
+							(divided && parts.decades()) || [lo, (lo + hi) / 2, hi],
 						values: (_, ticks) =>
 							ticks.map((v) =>
 								divided && parts.decades()
@@ -416,8 +432,10 @@ export function motorChart(chart, floors, review, channels) {
 			const target = series.target && read("target").value;
 			write("plot-target", target == null ? "—" : digits(target, 0));
 			write("plot-limit", sample?.high ?? "—");
-			const snr = found ? series.snr?.values[index] : null;
-			write("explained", snr == null ? "" : `${share(snr)} explained`);
+			for (const key of ["mean", "sigma"]) {
+				const value = found ? series.residual[key][index] : null;
+				write(`residual-${key}`, value == null ? "—" : digits(value, 1));
+			}
 			write(
 				"constraint-label",
 				sample?.q == null ? "" : constraints(sample.constraints),
@@ -447,11 +465,11 @@ export function motorChart(chart, floors, review, channels) {
 			const key = trace.keys.at(-1);
 			let items;
 			if (trace.divided)
-				items = parts.show(displayed, (part) =>
+				items = parts.show(sample, (part) =>
 					cursor === null ? read(part).value : sample?.[part],
 				);
 			else {
-				const value = trace.fixed
+				const value = trace.residual
 					? found
 						? series[key].values[index]
 						: null
@@ -508,7 +526,8 @@ export function motorChart(chart, floors, review, channels) {
 		const time = [];
 		let prev;
 		for (const p of rows) {
-			if (end - p.time > seconds + Math.max(averageMs, SNR_MS) / 1000) continue;
+			if (end - p.time > seconds + Math.max(averageMs, RESIDUAL_MS) / 1000)
+				continue;
 			if (prev && (gap(p, prev) || prev.run !== p.run)) {
 				points.push(null);
 				time.push((prev.time + p.time) / 2 - end);
@@ -524,11 +543,11 @@ export function motorChart(chart, floors, review, channels) {
 		const driven = displayed.filter(
 			(p) => p && (channels || p.state === "drive"),
 		);
-		settled =
-			driven.length > 1 && driven.at(-1).time - driven[0].time > SNR_MS / 1000;
+		settled = driven.length > 1 && driven.at(-1).time - driven[0].time > 2;
 		series = {};
-		for (const { keys, divided, fixed } of traces) {
+		for (const { keys, divided, residual } of traces) {
 			if (divided) {
+				parts.summarize(displayed);
 				const lines = {};
 				for (const key of keys) {
 					lines[key] = parts.linear(displayed, key);
@@ -537,9 +556,8 @@ export function motorChart(chart, floors, review, channels) {
 				spectrum.draw(displayed, lines);
 				continue;
 			}
-			if (fixed) {
-				series.snr = { values: snrSeries(points, floors.torque).slice(start) };
-				series.zero = { values: displayed.map((p) => (p ? 0 : null)) };
+			if (residual) {
+				series.residual = residualSeries(points, parts.unit() === "mA", start);
 				continue;
 			}
 			for (const key of keys)
@@ -681,6 +699,7 @@ export function motorChart(chart, floors, review, channels) {
 			freeze.disabled = true;
 			for (const plot of plots.splice(0)) plot.destroy();
 			spectrum?.reset();
+			parts?.summarize([]);
 			if (channels) ranges.length = 0;
 			inspect();
 		},

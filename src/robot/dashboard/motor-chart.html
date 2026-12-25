@@ -62,7 +62,7 @@
 <div><b>ΔV (mV)</b><small>q headroom</small></div><div class="plot"></div><div class="now"></div>
 </div>
 <small id="model-note"></small>
-<div class="group"><b>Disturbance</b><span class="avg-note" id="snr-view"></span><button type="button" id="part-log" aria-pressed="false" title="Size of each part on a fixed scale of 10^N. Tags keep the sign.">Log</button><select id="part-unit" aria-label="Disturbance unit"><option>N·m</option><option>mA</option></select></div>
+<div class="group"><b>Disturbance</b><button type="button" id="part-log" aria-pressed="false" title="Size of each part on a fixed scale of 10^N. Tags keep the sign.">Log</button><select id="part-unit" aria-label="Disturbance unit"><option>N·m</option><option>mA</option></select></div>
 <div class="trace axis" id="disturbance-row" style="--line:#167460"><div id="parts" role="group" aria-label="Disturbance parts"></div><div class="plot"></div><div class="now"></div></div>
 <div class="trace axis" id="spectrum-row" style="--line:#17394e">
 <div><b>Spectrum</b><small id="spectrum-unit"></small>
@@ -70,10 +70,19 @@
 <strong id="frequency"></strong><small id="spectrum-limit" title="Frequencies above the sampling limit can appear as lower peaks."></small></div>
 <div class="plot"></div><div class="now"></div>
 </div>
-<div class="trace axis" id="snr-row" style="--line:#17394e"><div><b>SNR (dB)</b><small>Model, last 2 s</small><small id="explained"></small></div><div class="plot"></div><div class="now"></div></div>
+<div class="group" id="residual-heading">
+<b>Unexplained (<span id="residual-unit">mN·m</span>)</b>
+<span id="residual-view">No residual in view</span>
+</div>
+<div class="trace axis" id="residual-row" style="--line:#17394e">
+<div><b>RMS</b><small>Last 2 s</small>
+<small>Mean <span id="residual-mean">—</span></small>
+<small title="Population standard deviation">SD <span id="residual-sigma">—</span></small></div>
+<div class="plot"></div><div class="now"></div>
+</div>
 </div>
 <div class="row" id="inspect"><small id="cursor-time">Hover or drag to inspect</small><button id="refit" title="Fit every vertical scale to the data in view">Refit scales</button><button id="freeze" disabled aria-pressed="false">Freeze plot</button></div>
-<small id="chart-key">Numbers beside the plots follow the selected average, position excepted, with ± one standard deviation. Hover to read the lines instead. A uses consecutive velocity samples at 50 Hz. A err estimates commanded minus measured acceleration in velocity mode. q err is target minus measured current. It does not measure external force. Averages can hide peaks. Trip readings stay raw.</small>
+<small id="chart-key">Motion and current readings follow the selected average, position excepted, with ± one standard deviation. Unexplained RMS, signed mean and standard deviation (SD) always use the last 2 s of available reports. Hover to read the lines instead. A uses consecutive velocity samples at 50 Hz. A err estimates commanded minus measured acceleration in velocity mode. q err is target minus measured current. It does not measure external force. Averages can hide peaks. Trip readings stay raw.</small>
 <details id="power">
 <summary><span id="power-label">Est. DC input</span><strong id="supply-current">—</strong><strong id="supply-power">—</strong></summary>
 <label>Measured idle draw · mA (≥ 0) <code class="key">idle_current</code><input type="number" id="idle_current" min="0" step="any" placeholder="Optional"></label>

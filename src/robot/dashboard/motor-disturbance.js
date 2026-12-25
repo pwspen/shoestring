@@ -2,8 +2,6 @@
 import { digits } from "./motor-ticker.js";
 
 const el = (id) => document.getElementById(id);
-export const SNR_MS = 2000; // long enough for a cycle at 0.5 Hz
-const CEILING = 60; // dB, for a residual of nothing
 const DECADES = [-2, -1, 0, 1, 2]; // of N·m
 const AMP_DECADES = 3; // from A to mA, at about 1 N·m per amp
 
@@ -27,52 +25,39 @@ export function split(point, scale) {
 	point.unexplained = left * scale;
 }
 
-const known = (p) => p?.parts && p.torque != null;
-const decibels = (signal, left) =>
-	Math.min(CEILING, 10 * Math.log10(signal / left));
-export const explained = (snr) => 1 - 10 ** (-snr / 10);
+const milliampsPerNm = (point) => 1000 / (point?.nmA || 1);
+const factor = (point, amps) => (amps ? milliampsPerNm(point) : 1);
 
-// RMS of each part, and the estimate's power over what the model leaves.
-export function summary(rows) {
-	const used = rows.filter(known);
-	const rms = {};
-	for (const [key] of PARTS) {
-		const values = used.map((p) => p[key]).filter((v) => v != null);
-		if (values.length)
-			rms[key] = Math.sqrt(
-				values.reduce((sum, v) => sum + v * v, 0) / values.length,
-			);
-	}
-	return {
-		rms,
-		snr: rms.torque ? decibels(rms.torque ** 2, rms.unexplained ** 2) : null,
-	};
+// Convert before aggregating. Runs in one view can have different N·m/A.
+export function residualValue(point, amps) {
+	if (point?.unexplained == null) return null;
+	return point.unexplained * (amps ? milliampsPerNm(point) : 1000);
 }
 
-// Model SNR over a trailing window. None while too little has been seen, or
-// while the disturbance is too small to judge the model by.
-export function snrSeries(rows, floor) {
-	let first = 0,
-		signal = 0,
-		left = 0;
-	return rows.map((p, i) => {
-		const prev = rows[i - 1];
-		if (!known(p)) return null;
-		if (!known(prev) || prev.run !== p.run) {
-			first = i;
-			signal = left = 0;
+// Part RMS in N·m or mA, residual statistics in mN·m or mA.
+export function summary(rows, amps = false) {
+	const used = rows.filter((p) => p?.unexplained != null);
+	const rms = {};
+	for (const [key] of PARTS) {
+		let squares = 0,
+			count = 0;
+		for (const p of used) {
+			if (p[key] == null) continue;
+			squares += (p[key] * factor(p, amps)) ** 2;
+			count++;
 		}
-		signal += p.torque ** 2;
-		left += p.unexplained ** 2;
-		while ((p.tick - rows[first].tick) >>> 0 > SNR_MS * 20) {
-			signal -= rows[first].torque ** 2;
-			left -= rows[first++].unexplained ** 2;
-		}
-		const count = i - first + 1;
-		if ((p.tick - rows[first].tick) >>> 0 < SNR_MS * 10) return null;
-		if (signal < count * floor ** 2) return null;
-		return decibels(signal, Math.max(left, 0));
-	});
+		if (count) rms[key] = Math.sqrt(squares / count);
+	}
+	if (!used.length) return { rms, residual: null };
+	const values = used.map((p) => residualValue(p, amps));
+	const mean = values.reduce((sum, v) => sum + v, 0) / values.length;
+	const sigma = Math.sqrt(
+		values.reduce((sum, v) => sum + (v - mean) ** 2, 0) / values.length,
+	);
+	return {
+		rms,
+		residual: { rms: rms.unexplained * (amps ? 1 : 1000), mean, sigma },
+	};
 }
 
 function stored() {
@@ -115,7 +100,12 @@ export function disturbancePanel(changed, rescale) {
 		);
 		changed();
 	}
+	function labelUnit() {
+		el("residual-unit").textContent = amps() ? "mA" : "mN·m";
+	}
+	labelUnit();
 	units.onchange = () => {
+		labelUnit();
 		rescale();
 		save();
 	};
@@ -139,7 +129,6 @@ export function disturbancePanel(changed, rescale) {
 		el("parts").append(button);
 		buttons.set(key, button);
 	}
-	const factor = (point) => (amps() ? 1000 / (point?.nmA || 1) : 1);
 	const text = (value) => digits(value, amps() ? 0 : 3);
 	const decades = () =>
 		log() ? DECADES.map((n) => n + (amps() ? AMP_DECADES : 0)) : undefined;
@@ -148,7 +137,7 @@ export function disturbancePanel(changed, rescale) {
 	// One value per point, null where hidden or unknown.
 	const linear = (points, key) =>
 		points.map((p) =>
-			off.has(key) || p?.[key] == null ? null : p[key] * factor(p),
+			off.has(key) || p?.[key] == null ? null : p[key] * factor(p, amps()),
 		);
 	return {
 		linear,
@@ -156,29 +145,25 @@ export function disturbancePanel(changed, rescale) {
 		decades,
 		plotted,
 		floor: (value) => (amps() ? value * 1000 : value),
-		// value(key) is the number to show for a part, in N·m.
-		show(rows, value) {
-			const { rms, snr } = summary(rows);
-			const at = rows.find((p) => p?.nmA);
+		summarize(rows) {
+			const { rms, residual } = summary(rows, amps());
 			for (const [key, button] of buttons) {
 				button.hidden = rms[key] == null && key !== "torque";
 				button.lastChild.textContent =
-					rms[key] == null ? "" : `RMS ${text(rms[key] * factor(at))}`;
+					rms[key] == null ? "" : `RMS ${text(rms[key])}`;
 			}
-			el("snr-view").textContent =
-				snr == null
-					? ""
-					: `SNR in view ${snr.toFixed(1)} dB · ${share(snr)} explained`;
+			el("residual-view").textContent = residual
+				? `In view · RMS ${digits(residual.rms, 1)} · Mean ${digits(residual.mean, 1)} · SD ${digits(residual.sigma, 1)}`
+				: "No residual in view";
+		},
+		// value(key) is the number to show for a part, in N·m.
+		show(point, value) {
 			return PARTS.flatMap(([key, , stroke, name]) => {
 				const now = off.has(key) ? null : value(key);
 				if (now == null) return [];
-				const shown = now * factor(at);
+				const shown = now * factor(point, amps());
 				return { key, stroke, name, value: shown, text: text(shown) };
 			});
 		},
 	};
-}
-
-export function share(snr) {
-	return `${Math.round(100 * Math.max(0, explained(snr)))}%`;
 }

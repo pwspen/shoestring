@@ -32,6 +32,23 @@ function reading(value, unit) {
 		: `${value.toFixed(2)} ${unit}`;
 }
 
+export function apertureDetail(sample) {
+	if (sample?.fault !== "APERTURE") return "";
+	if (!sample.aperture) return "No pin snapshot recorded by this firmware.";
+	const { phase, count, direction, actual, expected } = sample.aperture;
+	const levels = ["low", "high"];
+	const mismatches = Object.keys(actual)
+		.filter((pin) => actual[pin] !== expected[pin])
+		.map(
+			(pin) =>
+				`${pin === "PB12" ? "PB12 (gate)" : pin} read ${levels[actual[pin]]}, expected ${levels[expected[pin]]}`,
+		);
+	return [
+		`Before shutdown · ${phase} · TIM1 ${count} counting ${direction}`,
+		...mismatches,
+	].join(" · ");
+}
+
 export function constraints(flags) {
 	const names = [
 		"Current limit",

@@ -1628,3 +1628,49 @@ fn a_plan_without_a_time_limit_repeats_until_stop() {
         assert_eq!(b.report.phase, Phase::Stopping);
     }
 }
+
+#[test]
+fn aperture_rejects_every_wrong_level_before_shutdown() {
+    use xdrive_control::telemetry::{aperture_word, pin_levels};
+    for (phase, expected) in [
+        (Phase::Idle, 0),
+        (Phase::Test, 0xe000),
+        (Phase::Offsets, 0x1000),
+        (Phase::Drive, 0xf000),
+        (Phase::Stopping, 0xf000),
+    ] {
+        for a in 0..8 {
+            for b in 0..16 {
+                let pins = pin_levels(phase, (a << 8) | 0xf8ff, (b << 12) | 0xfff);
+                if a == 0 && b << 12 == expected {
+                    assert_eq!(pins.check(), Ok(()));
+                } else {
+                    assert_eq!(pins.check(), Err(Fault::Aperture));
+                }
+            }
+        }
+    }
+    // At the failing sample PA9 is high and PB13 low. USB reports the
+    // latched pre-shutdown sample together with the subsequent off marker.
+    let pins = pin_levels(Phase::Drive, 0x200, 0xd000);
+    let mut frame = Snapshot {
+        sample: Report {
+            phase: Phase::Halt,
+            tick: 30400,
+            run: 30000,
+            bus: 1564,
+            ..Report::default()
+        },
+        off: true,
+        fault: Fault::Aperture as u32 + 1,
+        aperture: aperture_word(Phase::Drive, 3176, true, pins),
+        ..Snapshot::default()
+    };
+    let mut line = String::new();
+    frame.write(&mut line, None).unwrap();
+    assert_eq!(line, include_str!("aperture.txt"));
+    frame.fault = Fault::Gate as u32 + 1;
+    line.clear();
+    frame.write(&mut line, None).unwrap();
+    assert!(!line.contains("PINS"));
+}

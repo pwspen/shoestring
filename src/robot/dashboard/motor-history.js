@@ -1,5 +1,10 @@
 import { showMechanism } from "./mechanism-view.js";
-import { historyPoint, motorChart, rodModel } from "./motor-chart.js";
+import {
+	apertureDetail,
+	historyPoint,
+	motorChart,
+	rodModel,
+} from "./motor-chart.js";
 import { describe } from "./motor-hardware.js";
 
 const el = (id) => document.getElementById(id);
@@ -74,7 +79,9 @@ export function runCsv(run) {
 		hardware: run.hardware?.name ?? "Unknown",
 		...flatten(run.hardware?.values ?? {}, "hw_"),
 	};
-	const samples = run.samples.map((s) => (s.lab ? flatten(s) : s));
+	const samples = run.samples.map((s) =>
+		s.lab || s.aperture ? flatten(s) : s,
+	);
 	const fields = [...new Set(samples.flatMap((s) => Object.keys(s)))];
 	const lines = [[...Object.keys(meta), ...fields].join(",")];
 	const prefix = Object.values(meta).map(cell).join(",");
@@ -303,7 +310,12 @@ function review() {
 		fitting(run);
 		article.hidden = false;
 		el("title").textContent = goal(run.settings);
-		el("outcome").textContent = run.outcome;
+		el("outcome").textContent = [
+			run.outcome,
+			apertureDetail(run.samples.at(-1)),
+		]
+			.filter(Boolean)
+			.join(" · ");
 		el("outcome").classList.toggle(
 			"issue",
 			!["Idle", "Time limit"].includes(run.outcome),

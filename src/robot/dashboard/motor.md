@@ -25,6 +25,14 @@ the gate low. **Hold to run** raises the gate, calibrates and starts
 driving automatically if the checks pass. Review saved settings first.
 Release stops the drive. A fault requires inspection and a hardware reset.
 
+For **APERTURE**, the live fault view and **Recent runs** show which pins
+differed from the expected levels before shutdown. PB12 is the gate,
+PA8–10 are high sides and PB13–15 are low sides. The phase and TIM1
+count and direction describe the failing interrupt. The CSV includes
+all seven readings and expected levels. The [firmware diagnostic](../../../firmware/rust/rehearsal.md#aperture-diagnostics)
+requires a new build even if the pendulum design ID is unchanged.
+Older reports lack these readings.
+
 ## Fit workspace
 
 All mechanical parameters come from one joint fit of saved runs, see

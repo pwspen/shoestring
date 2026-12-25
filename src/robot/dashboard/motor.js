@@ -1,5 +1,6 @@
 import { showMechanism, turn } from "./mechanism-view.js";
 import {
+	apertureDetail,
 	constraints,
 	currentTrip,
 	historyPoint,
@@ -334,6 +335,7 @@ function busVoltage(counts) {
 	return `${((counts * 3.3 * 19) / 4095).toFixed(2)} V`;
 }
 function clearFault() {
+	el("pin-fault").hidden = true;
 	chart.closest("article").classList.remove("no-history");
 	document.querySelector("#protections .trip")?.classList.remove("trip");
 	el("fault-link").hidden = true;
@@ -341,6 +343,9 @@ function clearFault() {
 	el("telemetry").textContent = "Live telemetry";
 }
 function showFault(sample) {
+	const detail = apertureDetail(sample);
+	el("pin-fault").textContent = detail;
+	el("pin-fault").hidden = !detail;
 	chart.closest("article").classList.toggle("no-history", !historyRows.length);
 	const row = trips.get(sample.fault);
 	if (row) {

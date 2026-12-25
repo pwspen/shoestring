@@ -62,6 +62,32 @@ RUST_FAULTS = (
 )
 
 
+# Same bit order as telemetry::pin_levels. Preserve both levels even for
+# matching pins so a saved run can be inspected without the device.
+PINS = ("PA8", "PA9", "PA10", "PB12", "PB13", "PB14", "PB15")
+
+
+def aperture_snapshot(word):
+    phase = (word >> 17) & 7
+    actual = (word >> 20) & 0x7F
+    expected = (word >> 27 & 1) * 8 | (word >> 28 & 1) * 0x70
+    require(
+        0 <= word < 2**29 and phase < STATES.index("fault") and actual != expected,
+        "Invalid aperture snapshot",
+    )
+
+    def levels(mask):
+        return {pin: (mask >> i) & 1 for i, pin in enumerate(PINS)}
+
+    return {
+        "phase": STATES[phase],
+        "count": word & 0xFFFF,
+        "direction": "down" if word & (1 << 16) else "up",
+        "actual": levels(actual),
+        "expected": levels(expected),
+    }
+
+
 @dataclass(frozen=True)
 class Sample:
     tick: int
@@ -99,6 +125,7 @@ class Sample:
     upper_mdeg: int | None = None
     formula_target: int | None = None
     formula_checked: bool = False
+    aperture: dict | None = None
     # Added by the dashboard, see mechanism.py. The board never sends these.
     shaft_mdeg: int | None = None
     link_mdeg: int | None = None
@@ -109,6 +136,10 @@ class Sample:
     @classmethod
     def parse(cls, line):
         fields = line.split()
+        aperture = None
+        if fields[-2:-1] == [b"PINS"]:
+            aperture = aperture_snapshot(int(fields[-1]))
+            fields = fields[:-2]
         lab = teach = design = upper = epoch = origin = None
         if fields[-3:-2] == [b"REF"]:
             epoch, origin = map(int, fields[-2:])
@@ -200,6 +231,7 @@ class Sample:
         require(
             0 <= state < len(STATES)
             and 0 <= code < len(RUST_FAULTS)
+            and (aperture is None or RUST_FAULTS[code] == "APERTURE")
             and (STATES[state] == "fault") == (code != 0)
             and off == int(STATES[state] in ("idle", "fault"))
             and (not base[0] or state == 0)
@@ -231,6 +263,7 @@ class Sample:
             upper_mdeg=upper,
             formula_target=formula_target,
             formula_checked=formula_checked,
+            aperture=aperture,
         )
         require(
             0 <= sample.tick < 2**32

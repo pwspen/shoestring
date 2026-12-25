@@ -243,6 +243,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 </select>
 <select id="window" aria-label="Time window">{{windows}}</select></div>
 <div id="notice" role="status"></div>
+<p id="pin-fault" hidden></p>
 <a id="fault-link" hidden>View stop rule</a>
 <p id="log-warning" role="status" style="color:#a52a31"></p>
 <p id="envelope" hidden></p>
@@ -389,8 +390,8 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 </dl></details>
 <details><summary><span>Stops</span>PWM and loop timing</summary>
 <dl>
-<div><dt>APERTURE</dt><dd>Interrupt outside the down-slope window, excessive <a href="#aperture">sampling delay</a>, invalid <a href="#pwm-period">PWM period</a> or incorrect phase pin levels.</dd></div>
-<div><dt>LATE · DEADLINE</dt><dd>Exceeded the compute limit or reached the total work limit in <a href="#timing">Compute / total work</a>.</dd></div>
+<div><dt>APERTURE</dt><dd>The gate or a phase pin read the wrong level during current sampling. Check the pre-shutdown pin readings and timer position.</dd></div>
+<div><dt>LATE · DEADLINE</dt><dd>Check <a href="#timing">compute and total work</a>, <a href="#aperture">sampling delay</a>, ADC completion and <a href="#pwm-period">PWM period</a>.</dd></div>
 <div><dt>CONFIG</dt><dd>Controller setup failed. Check J4, power and timer setup with the motor phases isolated.</dd></div>
 <div><dt>WATCHDOG</dt><dd>The independent watchdog reset the board. Inspect power and timing before resetting.</dd></div>
 <div><dt>STALE</dt><dd>The previous motion update was still outstanding at the next window.</dd></div>

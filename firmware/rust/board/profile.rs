@@ -36,6 +36,7 @@ static EPOCH: AtomicU32 = AtomicU32::new(0);
 static DTR: AtomicBool = AtomicBool::new(false);
 static OFF: AtomicBool = AtomicBool::new(true);
 static TICKS: AtomicU32 = AtomicU32::new(0);
+static APERTURE: AtomicU32 = AtomicU32::new(0);
 static FAULT: AtomicU32 = AtomicU32::new(0);
 static REQUESTED: AtomicBool = AtomicBool::new(false);
 static SNAPSHOT: Slot<Snapshot> = Slot::new();
@@ -157,6 +158,7 @@ pub fn report(reply: &mut impl Write) {
         (" foc_ticks=", &FOC_TICKS),
         (" motion_ticks=", &MOTION_TICKS),
         (" fault_tick=", &BAD_TICK),
+        (" aperture=", &APERTURE),
         (" encoder_word=", &LAST_WORD),
     ] {
         reply.write_str(name).unwrap();
@@ -191,6 +193,7 @@ fn snapshot(sample: &Report) -> Snapshot {
         flags: FLAGS.load(Relaxed),
         off: hardware::disabled(),
         fault: FAULT.load(Relaxed),
+        aperture: APERTURE.load(Relaxed),
     }
 }
 
@@ -455,9 +458,7 @@ fn ADC() {
     let previous = LAST.replace(stamp);
     if FAULT.load(Relaxed) == 0 {
         let result = (|| {
-            if !pins {
-                return Err(Fault::Aperture);
-            }
+            pins.check()?;
             if !hardware::timer(phase.pwm()) {
                 return Err(Fault::Pwm);
             }
@@ -494,6 +495,14 @@ fn ADC() {
     if FAULT.load(Relaxed) != 0 {
         hardware::shutdown();
         if phase != Phase::Halt {
+            // Shutdown first. Retain the original sample, never the safe
+            // levels read on subsequent interrupts while the fault is latched.
+            if FAULT.load(Relaxed) == Fault::Aperture as u32 + 1 {
+                APERTURE.store(
+                    xdrive_control::telemetry::aperture_word(phase, count, down, pins),
+                    Relaxed,
+                );
+            }
             BAD_TICK.store(tick, Relaxed);
             bench.report.tick = tick;
             bench.report.phase = Phase::Halt;

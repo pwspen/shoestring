@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+	apertureDetail,
 	constraints,
 	historyPoint,
 	latest,
@@ -222,4 +223,22 @@ test("the large readout averages the newest reports of this run and state", () =
 		null,
 	);
 	assert.equal(latest([], "q", 0).value, null);
+});
+
+test("aperture shows only mismatches with pre-shutdown timing", () => {
+	const fault = "APERTURE";
+	const aperture = {
+		phase: "offsets",
+		count: 3101,
+		direction: "up",
+		actual: { PA8: 1, PB12: 0, PB13: 0 },
+		expected: { PA8: 0, PB12: 1, PB13: 0 },
+	};
+	const detail = apertureDetail({ fault, aperture });
+	assert.match(detail, /offsets · TIM1 3101 counting up/);
+	assert.match(detail, /PA8 read high, expected low/);
+	assert.match(detail, /PB12 \(gate\) read low, expected high/);
+	assert.doesNotMatch(detail, /PB13/);
+	assert.match(apertureDetail({ fault }), /No pin snapshot/);
+	assert.equal(apertureDetail({ fault: "SPEED" }), "");
 });

@@ -27,6 +27,42 @@ fn field(out: &mut impl Write, n: i32) -> fmt::Result {
     decimal(out, n.unsigned_abs())
 }
 
+#[derive(Clone, Copy)]
+pub struct PinLevels {
+    actual: u32,
+    expected: u32,
+}
+
+impl PinLevels {
+    #[inline(always)]
+    pub fn check(self) -> Result<(), crate::Fault> {
+        if self.actual == self.expected {
+            Ok(())
+        } else {
+            Err(crate::Fault::Aperture)
+        }
+    }
+}
+
+/// Bits 0..2 are PA8..10, bit 3 is PB12 (gate), bits 4..6 are PB13..15.
+/// Compare exactly the GPIO reads that will be retained on a mismatch.
+#[inline(always)]
+pub fn pin_levels(phase: Phase, a: u32, b: u32) -> PinLevels {
+    let actual = ((a >> 8) & 7) | ((b >> 9) & 0x78);
+    let expected = (u32::from(phase.gate()) << 3) | (u32::from(phase.pwm()) * 0x70);
+    PinLevels { actual, expected }
+}
+
+/// TIM1 count [0:15], down [16], pre-fault phase [17:19], actual [20:26],
+/// expected gate and common low-side level [27:28]. High sides must be low.
+pub fn aperture_word(phase: Phase, count: u32, down: bool, levels: PinLevels) -> u32 {
+    (count & 0xffff)
+        | (u32::from(down) << 16)
+        | ((phase as u32) << 17)
+        | (levels.actual << 20)
+        | (((levels.expected >> 3) & 3) << 27)
+}
+
 #[derive(Default, Clone, Copy)]
 pub struct Snapshot {
     pub sample: Report,
@@ -37,6 +73,7 @@ pub struct Snapshot {
     pub flags: u32,
     pub off: bool,
     pub fault: u32,
+    pub aperture: u32,
 }
 impl Snapshot {
     /// Join the independently published observer reading only in USB foreground.
@@ -127,6 +164,10 @@ impl Snapshot {
                     s.drive_origin
                 },
             )?;
+        }
+        if self.fault == crate::Fault::Aperture as u32 + 1 && self.aperture != 0 {
+            reply.write_str(" PINS ")?;
+            decimal(reply, self.aperture)?;
         }
         reply.write_char('\n')
     }

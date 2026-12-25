@@ -17,6 +17,27 @@ Both firmware tasks prefer the system `cc`. If it is absent, uv downloads
 and caches Zig 0.15.2 on first use (about 89 MiB on Linux x86-64).
 This requires no system package changes. Rust still links the ARM ELF.
 
+## APERTURE diagnostics
+
+Each ADC interrupt reads TIM1 count and direction, then the gate and
+six phase pins. A mismatch still latches APERTURE and shuts down the
+bridge. Only after shutdown does the handler pack those original reads.
+The readings are sequential, so the timer count indicates interrupt entry
+and does not timestamp the exact GPIO edge. Later interrupts preserve the
+first failure until reset.
+
+The final RUST1 fault report appends `PINS word` after any balance fields.
+`PROFILE` carries the same decimal word as `aperture` (zero when absent).
+Bits 0–15 hold TIM1 CNT, bit 16 counts down when set and bits 17–19 hold
+the pre-fault phase. Bits 20–26 are PA8–10 and PB12–15 in order.
+Bits 27 and 28 are the expected gate and low-side levels. High sides
+must all read low. The off marker reports the later shutdown state.
+
+The native fixture in `tests/aperture.txt` models a drive sample with
+TIM1 counting down at 3176. PA9 reads high and PB13 reads low, both
+unexpected. It is synthetic. Validate timing and shutdown with gates
+disabled on the supervised bench before commissioning.
+
 ## Pendulum rehearsal
 
 The build checks [generated coefficients](../../src/robot/control/pendulum.md#assembled-arm)

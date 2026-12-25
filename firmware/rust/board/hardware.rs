@@ -324,11 +324,10 @@ pub fn driver_ok() -> bool {
 pub fn high() -> bool {
     GPIOA.idr().read().0 & 0x700 == 0x700 && GPIOB.idr().read().0 & 0xf000 == 0
 }
-pub fn pins(phase: xdrive_control::bench::Phase) -> bool {
+pub fn pins(phase: xdrive_control::bench::Phase) -> xdrive_control::telemetry::PinLevels {
     let b = GPIOB.idr().read().0;
-    (b & 4096 != 0) == phase.gate()
-        && (GPIOA.idr().read().0 & 0x700) == 0
-        && b & 0xe000 == if phase.pwm() { 0xe000 } else { 0 }
+    let a = GPIOA.idr().read().0;
+    xdrive_control::telemetry::pin_levels(phase, a, b)
 }
 pub fn timer(pwm: bool) -> bool {
     TIM1.ccer().read().0 == if pwm { 0x555 } else { 0 }

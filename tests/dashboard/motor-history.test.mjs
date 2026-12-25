@@ -84,3 +84,26 @@ test("reported event survives a clear and retains its final settling time", () =
 		recovery: 80,
 	});
 });
+
+test("CSV preserves raw aperture levels and timing", () => {
+	const csv = runCsv({
+		...run,
+		samples: [
+			{
+				fault: "APERTURE",
+				aperture: {
+					phase: "drive",
+					count: 3176,
+					direction: "down",
+					actual: { PA9: 1 },
+					expected: { PA9: 0 },
+				},
+			},
+		],
+	});
+	assert.match(
+		csv,
+		/aperture_phase,aperture_count,aperture_direction,aperture_actual_PA9,aperture_expected_PA9/,
+	);
+	assert.match(csv, /"drive","3176","down","1","0"/);
+});

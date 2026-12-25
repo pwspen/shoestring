@@ -60,6 +60,41 @@ class RunLogTest(unittest.TestCase):
         self.assertEqual(run["samples"][-1]["q"], 98)
         self.assertTrue(run["samples"][-1]["gate_off"])
 
+    def test_aperture_fault_with_balance_suffix_survives_history(self):
+        raw = (
+            Path(__file__).resolve().parents[2] / "firmware/rust/tests/aperture.txt"
+        ).read_bytes()
+        line = raw.replace(b" PINS", b" BAL 1234 -23 PINS")
+        sample = Sample.parse(line)
+        self.assertTrue(sample.gate_off)
+        self.assertEqual(sample.balance_design, 1234)
+        self.assertEqual(sample.upper_mdeg, -23)
+        self.log.start(self.idle, CONFIG, self.schema)
+        self.log.report(sample)
+        run = self.saved()
+        self.assertEqual(run["outcome"], "Fault · APERTURE")
+        snapshot = run["samples"][-1]["aperture"]
+        self.assertEqual(snapshot["phase"], "drive")
+        self.assertEqual(snapshot["count"], 3176)
+        self.assertEqual(snapshot["direction"], "down")
+        self.assertEqual(
+            snapshot["actual"],
+            {"PA8": 0, "PA9": 1, "PA10": 0, "PB12": 1, "PB13": 0, "PB14": 1, "PB15": 1},
+        )
+        self.assertEqual(
+            snapshot["expected"], snapshot["actual"] | {"PA9": 0, "PB13": 1}
+        )
+        legacy = line.split(b" PINS")[0]
+        self.assertIsNone(Sample.parse(legacy).aperture)
+        for bad in [
+            line.replace(b" 25 BAL", b" 24 BAL"),
+            legacy + b" PINS 0",
+            legacy + b" PINS -1",
+            legacy + b" PINS 536870912",
+        ]:
+            with self.assertRaises(ValueError):
+                Sample.parse(bad)
+
     def test_runs_keep_the_hardware_they_used(self):
         self.log.start(self.idle, CONFIG, self.schema)
         self.log.finish()

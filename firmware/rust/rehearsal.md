@@ -21,19 +21,21 @@ This requires no system package changes. Rust still links the ARM ELF.
 
 The build checks [generated coefficients](../../src/robot/control/pendulum.md#assembled-arm)
 against the TOML using the project Python environment. `TEST RUST1 tick 7`
-keeps the existing 500 ms gate-off PWM workload and feeds TIM2 a linear
-plant released at 0.01 rad upper tilt. The native reference uses the
-same initial state, nominal smooth drag, lag, zero noise, Python
-double-precision design and time-varying Kalman gains. Compare upper
-angle and requested current through 3000 updates. Mode 7 limits the change
-in q request to 100 mA per millisecond. Never use simulated
-feedback on a RUN. Check ADC and TIM2 timing on the physical board.
+runs the low-current PWM workload with gates off for the balance duration.
+TIM2 simulates a separate nonlinear plant from rest at hanging with
+quantized motor counts, current lag and full simulated request limits.
+The Python nominal reference at 2200 ms is 3.1348 rad upper tilt from
+down and about 0.0053 A requested. Native tests compare the handoff
+and final upper angle. Check ADC and TIM2 timing on the physical board.
 
-Only a matching check allows mode 7. Its RUN adds a signed taught zero
-and unsigned CRC32 of pendulum.toml after the 17 settings. Checked idle
-and active balance reports append `BAL design upper_mdeg`. Ignore the
+Only a matching check allows mode 7. Its RUN adds a signed taught hanging
+zero and unsigned design ID after the 17 settings. The CRC covers a
+swing version tag, pendulum.toml and any installed overrides. Earlier
+upright-only firmware cannot match. A failed matched swing validation
+disables TEST and RUN for mode 7. The duration must match the compiled
+plan. Checked idle and active balance reports append `BAL design upper_mdeg`. Ignore the
 upper field in idle. The ID detects version mismatch. Guard measured
-travel on the carrier and both state estimates in TIM2. CAPTURE and
+deviation from the trajectory on the carrier and both angle estimates in TIM2. CAPTURE and
 ESTIMATE latch shutdown like the other faults. The release path uses
 the ordinary current decay. See [supervision](../../src/robot/dashboard/motor.md#double-pendulum).
 

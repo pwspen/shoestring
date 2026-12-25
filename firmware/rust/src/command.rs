@@ -179,6 +179,9 @@ fn parse_fields(
                     } else {
                         None
                     };
+                    if learning.is_none() && !crate::balance_coefficients::SWING_READY {
+                        return None;
+                    }
                     cfg.motion.goal = Goal::Balance {
                         zero: 0,
                         rehearsal: true,
@@ -309,12 +312,17 @@ fn settings(
             rehearsal: false,
             travel: angle(travel),
         },
-        7 if goal == 0 => Goal::Balance {
-            zero,
-            rehearsal: false,
-            learning: None,
-            travel: angle(travel),
-        },
+        7 if goal == 0
+            && crate::balance_coefficients::SWING_READY
+            && ms == crate::balance_coefficients::RUN_MS as i32 =>
+        {
+            Goal::Balance {
+                zero,
+                rehearsal: false,
+                learning: None,
+                travel: angle(travel),
+            }
+        }
         6 => {
             let Extra::Oscillate(c) = extra else {
                 return Err(Fault::Config);

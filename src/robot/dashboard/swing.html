@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swing-up planner · Double pendulum</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f0f4f6;color:#152f42;font:15px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1140px;margin:24px auto 64px;padding:0 20px}
+nav,header,.row{display:flex;flex-wrap:wrap;align-items:center;gap:14px}
+nav,small{font-size:13px;color:#506b79}a{color:#006c69}
+nav span{margin-left:auto;letter-spacing:.09em;font-weight:700}
+header{justify-content:space-between;margin:22px 0 14px}
+h1,h2,p{margin:0}h1{letter-spacing:-.05em;font-size:clamp(30px,4vw,44px);line-height:1.2}
+h2{letter-spacing:-.02em;font-size:18px}p{color:#486574}
+button{border:0;border-radius:9px;background:#006c69;font:600 15px system-ui;color:white;padding:12px 20px;cursor:pointer}
+button:disabled{opacity:.55;cursor:wait}
+section{background:white;border:1px solid #d8e2e8;padding:20px;border-radius:16px}
+.grid{display:grid;grid-template-columns:4fr 6fr;gap:16px;margin:16px 0}
+.stage{background:#102d40;color:white;display:flex;flex-direction:column;justify-content:space-between}
+.stage small{color:#b2cbd6}.stage .row,.legend{justify-content:space-between}
+canvas{display:block;width:100%}#rig{max-height:360px;aspect-ratio:1;object-fit:contain}
+#play{min-width:88px;background:#ccf4ea;color:#103b41;padding:9px}
+input{flex:1;accent-color:#69dfc6;min-width:70px}
+.plot{aspect-ratio:3.4;margin:8px 0 14px}
+.legend{font-size:14px;font-weight:600}.lower{color:#00786e}.upper{color:#b95121}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:10px 0}
+td,th{border-bottom:1px solid #e3ebee;padding:7px;text-align:right}
+td:first-child,th:first-child{text-align:left}
+#status{padding:10px 14px;background:#dfebef;border-radius:9px}
+#status.warn{background:#ffebd4;color:#81401c}
+@media(max-width:760px){.grid{grid-template-columns:1fr}main{padding:0 12px}section{padding:14px}.plot{aspect-ratio:2.4}#rig{max-height:285px}nav span{margin:0}}
+</style>
+<main>
+<nav><a href="/motor">← Motor control</a><a href="/motor/pendulum">Balance maps</a><span>SIMULATION ONLY</span></nav>
+<header><div><h1>Swing-up planner</h1><p id="model">Double pendulum · Motor encoder only</p></div>
+<button id="optimize" disabled>Optimize swing</button></header>
+<p id="status" role="status">Simulating the firmware plan…</p>
+<div class="grid">
+<section class="stage">
+<div class="row"><h2 id="phase">Hanging</h2><output id="clock">0.00 s</output></div>
+<canvas id="rig" aria-label="Animated pendulum and tip path"></canvas>
+<div class="row"><button id="play" disabled>Play</button><input id="time" aria-label="Replay time" type="range" value="0" disabled></div>
+</section>
+<section>
+<div class="row legend"><h2>Link angles</h2><span class="lower" id="lower">Base</span><span class="upper" id="upper">Tip</span></div>
+<canvas class="plot" id="angles" aria-label="Lower and upper angles in degrees from hanging"></canvas>
+<div class="row legend"><h2>Motor current</h2><span id="amps">0 A</span></div>
+<canvas class="plot" id="current" aria-label="Requested q current in amperes"></canvas>
+<small id="key">Angles start at 0° hanging down. The dashed line marks the switch to balance.</small>
+</section>
+</div>
+<section>
+<h2>Catch and settle</h2>
+<p id="summary">Each trial begins with both links hanging down.</p>
+<table><thead><tr><th>Simulation</th><th>Lost</th><th>Settled</th><th>Peak A¹</th></tr></thead><tbody id="results"></tbody></table>
+<small>¹ Median peak request. A loss includes a missed catch or a limit violation. Settled trials stay within the angle and speed bands for the final half second. The replay shows the nominal trial. These simulations cannot establish hardware safety.</small>
+</section>
+<p style="margin-top:14px">Optimize swing searches current sequences, then refines the best one and tests it with motor-only feedback. This page cannot command the motor or change firmware. <a href="/motor/swing">Reload the firmware plan</a></p>
+</main>
+<script type="module" src="/swing.js"></script>
+</html>

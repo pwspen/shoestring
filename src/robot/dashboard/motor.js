@@ -65,7 +65,6 @@ try {
 	const saved = JSON.parse(localStorage.getItem("last-pose"));
 	if (saved?.version === schema.hardware.version) resting = saved.sample;
 } catch {}
-const upright = () => profiles.data.mode === "balance";
 function mechanismPanel(idle) {
 	const kind = schema.hardware.kind;
 	const note = !last
@@ -79,11 +78,7 @@ function mechanismPanel(idle) {
 				: "Assumes it hung still when USB connected";
 	showMechanism(schema.hardware, last ?? resting, { note, stale: !last });
 	const button = el("mark-pose");
-	const label = upright()
-		? "Mark upright"
-		: kind === "motor"
-			? "Mark zero"
-			: "Mark hanging";
+	const label = kind === "motor" ? "Mark zero" : "Mark hanging";
 	if (button.textContent !== label) button.textContent = label;
 	button.hidden = !last;
 	button.disabled = !(idle && last?.gate_off);
@@ -109,7 +104,7 @@ el("mark-pose").onclick = () => {
 		marks.zero = last.teach;
 		marks.run = last.run;
 	}
-	markPose(upright() ? 180 : 0);
+	markPose(0);
 	update();
 };
 el("use-down").onclick = () => markPose(fittedDown());
@@ -204,9 +199,7 @@ function balanceIssue() {
 	)
 		return "Rehearse on matching firmware with gates off.";
 	if (marks.zero == null || last.teach == null)
-		return learning()
-			? "Press Mark hanging once both links are still."
-			: "Press Mark upright once both links are held up.";
+		return "Press Mark hanging once both links hang still.";
 	const near = schema.firmware.pendulum.zero_counts;
 	if (Math.abs(last.teach - marks.zero) > near)
 		return `Return to zero within ${((near * 360) / 131072).toFixed(1)}°.`;
@@ -234,11 +227,12 @@ function balancePanel() {
 	hardware.lock(!!connection, calibration.busy);
 	if (panel.hidden) return;
 	const { fixed: v } = profiles.spec;
+	el("swing-warning").hidden = learning();
 	el("balance-heading").textContent = learning()
 		? "Hanging down"
-		: "Near upright · motor encoder only";
+		: "Swing up from hanging → Balance · motor encoder only";
 	el("balance-limits").textContent =
-		`Drive · peak ${v.peak} mA / sustained ${v.sustained} mA · ${v.q_voltage / 1000} V per axis · speed ${v.speed / 1000} rpm · travel ±${v.travel / 1000}° · duration ${v.duration / 1000} s`;
+		`Drive · peak ${v.peak} mA / sustained ${v.sustained} mA · ${v.q_voltage / 1000} V per axis · speed ${v.speed / 1000} rpm · ${learning() ? "travel" : "tracking error"} ±${v.travel / 1000}° · duration ${v.duration / 1000} s`;
 	el("balance-status").textContent =
 		last?.state === "test"
 			? "Rehearsing with gates off…"

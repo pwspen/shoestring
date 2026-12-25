@@ -120,6 +120,26 @@ class PageTest(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError):
             self.get("gravity")
 
+    def test_swing_preview_cannot_command_usb(self):
+        with patch.object(self.page.motor, "request") as usb:
+            self.assertIn(b'href="/motor/swing"', self.get(""))
+            self.assertIn(b"/swing.js", self.get("motor/swing"))
+            self.assertIn(b"/motor/swing/plan", self.get("swing.js"))
+            request = urllib.request.Request(
+                self.url + "motor/swing/plan",
+                b'{"optimize":false}',
+                headers={
+                    "Origin": self.url.rstrip("/"),
+                    "Content-Type": "application/json",
+                },
+            )
+            with urllib.request.urlopen(request, timeout=20) as response:
+                result = json.load(response)
+            self.assertTrue(result["passed"])
+            self.assertEqual(result["frames"][0], [0] * 5)
+            self.assertIn("Stress", result["results"])
+            usb.assert_not_called()
+
     def test_pendulum_maps_are_offline(self):
         with patch.object(self.page.motor, "request") as usb:
             self.assertIn(b'href="/motor/pendulum"', self.get(""))

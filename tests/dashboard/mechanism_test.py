@@ -103,6 +103,10 @@ class MechanismTest(unittest.TestCase):
         drive = replace(Sample.parse(DRIVE), rotor=IDLE.rotor, speed=0, tick=800)
         found = model.update(replace(drive, upper_mdeg=-2500))
         self.assertEqual(found["link_mdeg"], 177_500)
+        hanging = Mechanism(self.setup | {"controller": 123})
+        hanging.update(replace(IDLE, tick=0))
+        current = hanging.update(replace(drive, upper_mdeg=177500, balance_design=123))
+        self.assertEqual(current["link_mdeg"], 177500)
         # A latched fault repeats an old clock and must not move anything.
         held = model.update(replace(drive, tick=10, rotor=9000, state="fault"))
         self.assertEqual(held, found)

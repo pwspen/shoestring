@@ -63,7 +63,7 @@ requires both true tilts and speeds inside their bands continuously over
 the final interval. The short horizon cannot establish indefinite stability.
 ## Assembled arm
 
-The [Motor Control mode](../dashboard/motor.md#double-pendulum) uses a separate
+The [Motor Control mode](../dashboard/motor.md#double-pendulum) starts with [swing-up](#swing-up) and uses a separate
 design point. Run `mise run balance-design` to simulate the assembly and
 generate the Rust matrices. Also regenerate the map snapshot after TOML edits.
 The fit-kit distances are 392.2 and 444.2 mm. The lower tube extends 13 mm
@@ -89,7 +89,7 @@ The assembly overrides the map's current cap and current correction. The
 3% correction reduced jitter in the matched development case. It also
 makes a wrong current model more consequential. The firmware uses the
 previous applied request with mean Iq over the elapsed millisecond.
-The filter starts with the measured lower angle and zero upper angle.
+The isolated upright study starts its filter with the measured lower angle and zero upper angle.
 A stuck or externally held lower link can produce a false upper estimate.
 
 Each row below uses 256 three-second simulations, seed 8235, zero ballast,
@@ -136,3 +136,37 @@ different units from the friction torque in the upright stress study.
 Set sweep and fit parameters in Learn links. Each recording retains its
 own settings. The dashboard saves edits in `motor-control/learning.toml`
 separately from the compiled assembly design in `pendulum.toml`.
+
+## Swing-up
+
+Open `/motor/swing` to replay the installed geometry from hanging. The
+planner uses absolute angles from down. Positive π is upright. The first
+2.2 seconds cover the approach, leaving 0.8 seconds for balance in the
+three-second run. Mode 8 identification is independent of this plan.
+
+The cross-entropy search samples 512 piecewise-linear current sequences
+per round, retaining 24 elites for 50 rounds. Endpoints are zero. The
+score penalizes final angle and rate error, high shaft speed and effort.
+Bounded least squares refines the winner at 5 ms and 1 ms. The default
+build uses saved fit-kit knots in `swing.py` for reproducibility. Private
+builds repeat the search with their installed parameters. The dashboard
+optimizer runs the same search without saving or deploying its result.
+
+Linearize along the rollout and solve backwards for tracking gains with
+the upright LQR terminal cost. The forward covariance pass uses six times
+the upright study's hinge torque uncertainty to reduce sensitivity to
+drag. Store references, current, tracking and observer gains every 20 ms
+as scaled signed integers. At 1 kHz the board interpolates, propagates
+the nonlinear estimate and corrects it from the motor encoder and Iq.
+At handoff both estimated angles must be within 4° and speeds within
+60°/s. The upright LQR keeps the estimate and takes over with drag
+compensation. The 30° guard follows the reference throughout.
+
+Each case includes a nominal release and randomized releases with up to
+0.2° upper tilt, lower zero tolerance, ripple, encoder and current noise.
+Validation checks both true and estimated capture, base speed and modeled
+current exposure. The nominal matched release must settle and all matched
+trials must stay inside limits. Drag, double noise and combined stress
+are sensitivity cases. Motor-only inference can miss a real fall.
+The model omits mechanical interference, breakaway, voltage saturation
+and interrupt timing. A passing simulation does not commission the rig.

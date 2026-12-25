@@ -270,6 +270,21 @@ export function workspace(schema, changed, sweepVersion) {
 			? "Hardware changed. Reload this page."
 			: job.message || "";
 		results.replaceChildren();
+		if (!stale && job.swing) {
+			results.append(
+				node("strong", "Swing-up from hanging"),
+				table(
+					["Case", "Lost", "Settled", "Peak A¹"],
+					Object.entries(job.swing).map(([name, r]) => [
+						name,
+						r.lost,
+						r.wins,
+						r.peak,
+					]),
+				),
+				node("strong", "Upright catch only"),
+			);
+		}
 		if (!stale && job.results) {
 			const rows = Object.entries(job.results).map(([name, r]) => [
 				name,

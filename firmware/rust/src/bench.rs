@@ -228,8 +228,10 @@ impl Bench {
             {
                 return Err(Fault::Travel);
             }
-            if let Goal::Balance { zero, .. } = cfg.motion.goal
-                && s.teach.abs_diff(zero) > pendulum::ZERO_COUNTS as u32
+            if let Goal::Balance { zero, learning, .. } = cfg.motion.goal
+                && (s.teach.abs_diff(zero) > pendulum::ZERO_COUNTS as u32
+                    || (learning.is_none()
+                        && s.speed.abs() > crate::balance_coefficients::START_RATE))
             {
                 return Err(Fault::Unchecked);
             }
@@ -395,7 +397,17 @@ impl Bench {
                 cfg.motion.initial_speed = s.speed;
                 check_speed(cfg.motion, cfg.lab.is_some(), s.speed)?;
                 match &mut cfg.motion.goal {
-                    Goal::Balance { zero, travel, .. } => {
+                    Goal::Balance {
+                        zero,
+                        travel,
+                        learning,
+                        ..
+                    } => {
+                        if learning.is_none()
+                            && s.speed.abs() > crate::balance_coefficients::START_RATE
+                        {
+                            return Err(Fault::Speed);
+                        }
                         *zero = s.teach.wrapping_sub(*zero);
                         if zero.unsigned_abs() > pendulum::ZERO_COUNTS as u32 {
                             return Err(Fault::Travel);
@@ -428,7 +440,7 @@ impl Bench {
             // Repeat each encoder frame across the two carrier samples.
             // One ADC count of alternating noise exercises nonzero feedback.
             let sample_age = (self.age - 1) | 1;
-            let simulated = sample_age * OUTPUT_COUNTS as u32 / HZ;
+            let simulated = (sample_age % HZ) * OUTPUT_COUNTS as u32 / HZ;
             input.rotor = (simulated.wrapping_neg() & 16383) as u16;
             input.b = if self.age & 1 == 0 { 2047 } else { 2049 };
             input.c = 2048;
@@ -448,8 +460,16 @@ impl Bench {
             s.position += delta;
             s.position
         };
-        if let Goal::Balance { travel, .. } = motion.goal {
-            if !dry && position.abs() as f32 * RAD_PER_OUTPUT_COUNT >= travel {
+        if let Goal::Balance {
+            travel, learning, ..
+        } = motion.goal
+        {
+            let reference = if learning.is_none() {
+                crate::balance::reference((self.age / crate::MOTION_DIV) as usize)
+            } else {
+                0.
+            };
+            if !dry && (position as f32 * RAD_PER_OUTPUT_COUNT - reference).abs() >= travel {
                 return Err(Fault::Capture);
             }
         } else if let Some(travel) = control.lab {
@@ -581,7 +601,12 @@ impl Bench {
                 }
             }
         }
-        if dry && self.age == session::TEST_TICKS as u32 {
+        let test_ticks = if s.balance && !s.learning {
+            crate::balance_coefficients::RUN_MS as u32 * crate::MOTION_DIV
+        } else {
+            session::TEST_TICKS as u32
+        };
+        if dry && self.age == test_ticks {
             if !self.saw_high {
                 return Err(Fault::NoHigh);
             }

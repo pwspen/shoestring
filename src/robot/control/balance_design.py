@@ -1,16 +1,17 @@
-"""Compile the configured fit-kit geometry into the XDrive linear controller."""
+"""Compile the configured fit-kit geometry into the XDrive swing-up and balance controller."""
 
 import argparse
 import json
 import tomllib
 import zlib
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 
 from robot import firmware_limits
 from robot.control import pendulum as p
-from robot.control import pendulum_rig
+from robot.control import pendulum_rig, swing
 
 OUTPUT = Path("firmware/rust/src/balance_coefficients.rs")
 
@@ -18,7 +19,7 @@ OUTPUT = Path("firmware/rust/src/balance_coefficients.rs")
 def identity(raw, values=None):
     if values is not None:
         raw += json.dumps(values, sort_keys=True, allow_nan=False).encode()
-    return zlib.crc32(raw)
+    return zlib.crc32(b"swing-v1" + raw)
 
 
 def assembly(raw, values=None):
@@ -60,12 +61,21 @@ def assembly(raw, values=None):
     return cfg, pendulum_rig.mechanics(rig)
 
 
+@lru_cache(maxsize=4)
+def planned(raw, overrides, _limits_crc):
+    cfg, _ = assembly(raw, json.loads(overrides))
+    knots = swing.search(cfg) if overrides != "null" else swing.REFERENCE
+    return swing.evaluate(cfg, knots)
+
+
+def plan(raw, rig=None):
+    return planned(raw, json.dumps(rig, sort_keys=True), firmware_limits.load()["crc"])
+
+
 def source(raw, rig=None):
     cfg, params = assembly(raw, rig)
-    k, f, u, j = p.design(cfg, params)
+    k = p.design(cfg, params)[0]
     m, o = cfg["motor"], cfg["observer"]
-    _, measurement, process, prior = p.covariances(cfg, u[None], j[None], False)
-    q, r = process[0], measurement[0, 0]
     learn = cfg["learning"]
     if not (
         min(learn["start_hz"], learn["end_hz"]) > 0
@@ -83,11 +93,6 @@ def source(raw, rig=None):
         "CENTERING": learn["centering_a_rad"],
         "DAMPING": learn["damping_a_rad_s"],
         "K": k,
-        "F": f,
-        "U": u,
-        "Q": q,
-        "PRIOR": prior,
-        "R": r,
         "DRAG": m["drag_nm"] / m["nm_a"],
         "TRANSITION": m["transition_rad_s"],
         "LAG": 1 - np.exp(-1 / m["lag_ms"]),
@@ -104,19 +109,11 @@ def source(raw, rig=None):
         x = np.asarray(value, dtype=np.float32)
         if not np.isfinite(x).all():
             raise ValueError(name)
-        ty = ["f32", "[f32; 4]", "[[f32; 4]; 4]"][x.ndim]
-
-        def row(v):
-            return "[" + ", ".join(map(str, v)) + "]"
-
-        literal = (
-            str(x)
-            if not x.ndim
-            else row(x)
-            if x.ndim == 1
-            else "[\n" + "".join(f"    {row(v)},\n" for v in x) + "]"
-        )
+        ty = "[f32; 4]" if x.ndim else "f32"
+        literal = "[" + ", ".join(map(str, x)) + "]" if x.ndim else str(x)
         lines.append(f"pub const {name}: {ty} = {literal};")
+    table, results, _ = plan(raw, rig)
+    lines.extend(swing.firmware(cfg, params, table, swing.accepted(results["Matched"])))
     return "\n".join(lines) + "\n"
 
 
@@ -136,6 +133,7 @@ def main():
             p.simulate(cfg, np.array([params]), condition, False, fuse=True)[0],
             flush=True,
         )
+    print("Swing-up", plan(raw)[1])
     OUTPUT.write_text(source(raw))
 
 

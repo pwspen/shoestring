@@ -95,8 +95,7 @@ Anyone with site access can request an update. Keep the site restricted.
 The installer checks stationary idle, writes and reads back the prepared
 image and checks the design ID after reboot. An interrupted or failed installation keeps powered pendulum modes blocked
 until a verified deployment. There is no automatic retry.
-Recommission before using the assembly. **Identify links** and **Balance
-upright** both require matching firmware and their own gate-off rehearsal.
+Recommission before using the assembly. **Identify links** and **Balance** both require matching firmware and their own gate-off rehearsal.
 The board reports its lengths on connection. Older versions may need a
 rehearsal to identify a known design. Existing recordings stay unchanged.
 
@@ -107,27 +106,33 @@ rehearsal to identify a known design. Existing recordings stay unchanged.
    stand, mount and clamps, independent catches for both links, a clear
    sweep, a hands-free release fixture and an independent power cutoff.
 2. Follow the [unloaded installation](../xdrive.md) and commissioning
-   procedure separately. On the isolated bench select **Balance upright**
-   and **Rehearse**. The board runs a synthetic release with EN_GATE low.
+   procedure separately. On the isolated bench select **Balance**
+   and **Rehearse**. The board runs a synthetic swing and catch with EN_GATE low.
    Wait for checked idle. A mismatched design or ordinary Check cannot arm
    balance. Rehearsal tests computation and timing only.
-3. For a commissioned rig only, secure both links upright and still with
-   gates off. Use **Mark upright**. This teaches only the motor axis.
-   The upper link must start aligned by the fixture. Moving the lower
-   link more than 36 counts (about 0.1°) from zero prevents starting.
-4. **Hold to balance** enables the bridge and starts offset calibration.
-   The board checks the zero tolerance again when feedback begins at
-   Drive. Do not restrain a driven link or attempt to catch it by hand.
+3. For a commissioned rig only, let both links hang still with gates off.
+   Use **Mark hanging** after rehearsal. Only the lower angle is measured.
+   Moving it more than 36 counts (about 0.1°) from zero or exceeding the
+   12°/s settling speed prevents starting.
+4. **Hold to balance** starts offset calibration and rechecks the zero.
+   Expect a backswing followed by a full upward sweep. Keep the entire
+   swept volume clear. Never restrain or catch the links by hand.
    Release or Stop ends the run. Confirm gate-off and recheck before
-   another attempt. There is no swing-up or automatic restart.
+   another attempt. A missed catch ends the run without retrying.
+
+The [swing-up planner](/motor/swing) replays the plan for the installed
+assembly. **Optimize swing** runs a fresh offline search. It cannot alter
+the board or start a run. See the [planning and validation method](../control/pendulum.md#swing-up).
+Review the swing and catch cases separately. A failed matched swing check
+disables mode 7 in that build while leaving Identify links available.
 
 The mode's drive settings come from `pendulum.toml` `[assembly]` and
 `[simulation]`: currently 1 A peak, 500 mA sustained, 3 V per axis, 30°
-capture and 3 seconds at 60 rpm. The firmware only caps them at the
+tracking error and 3 seconds at 60 rpm. The firmware only caps them at the
 hardware limits in [limits.toml](../../../firmware/rust/limits.toml).
 It shares current PI settings and warnings. On the position chart the solid line
 is the measured lower angle and the dashed line is the estimated upper
-angle. Both are absolute from upright. Recent runs and CSV retain these
+angle. Both are absolute from hanging down for swing-up runs. Recent runs and CSV retain these
 angles, Iq, request, settings and stop outcome at dashboard sample rate.
 The upper estimate freezes when feedback stops. No single-rod fit applies.
 
@@ -145,8 +150,7 @@ During Balance and Identify links it shows the firmware's own estimate.
 
 The board does not know its angle after power-up, so each USB session assumes
 the hardware hung still when it connected. With everything hanging still and
-gates off, **Mark hanging** makes that exact. In Balance the button reads
-**Mark upright** and also teaches the controller its zero. Marks last until
+gates off, **Mark hanging** makes that exact. In Balance and Identify links this also teaches the controller its zero. Marks last until
 USB closes and write nothing to the board.
 
 The diagram stays live when the chart is frozen. To inspect a past pose, open

@@ -1231,7 +1231,7 @@ fn repeated_round_trips_follow_both_profiles_without_a_tracking_trip() {
 
 fn balance_run(zero: i32) -> String {
     format!(
-        "RUN RUST1 50001 7 0 1000 60000 3000 3000 550 1150 3000 160 180 30000 5968 500 10 0 500 {zero} {}",
+        "RUN RUST1 100001 7 0 1000 60000 3000 3000 550 1150 3000 160 180 30000 5968 500 10 0 500 {zero} {}",
         xdrive_control::balance_coefficients::DESIGN
     )
 }
@@ -1261,7 +1261,8 @@ fn checked_sweep(mode: u8, sweep: &str) -> Bench {
     let mut control = None;
     let mut q = 0.;
     let mut windows = 0;
-    for k in 1..=10000 {
+    let ticks = if mode == 7 { 60000 } else { 10000 };
+    for k in 1..=ticks {
         assert!(!b.report.phase.gate());
         b.saw_high = true;
         if let Some(update) = b.step(20001 + k, SAMPLE, None, q).unwrap()
@@ -1276,7 +1277,7 @@ fn checked_sweep(mode: u8, sweep: &str) -> Bench {
             windows += 1;
         }
     }
-    assert_eq!(windows, 499);
+    assert_eq!(windows, ticks / 20 - 1);
     wait(&mut b);
     assert!(b.report.balance && b.report.checked);
     b
@@ -1285,13 +1286,22 @@ fn checked_sweep(mode: u8, sweep: &str) -> Bench {
 #[test]
 fn balance_requires_specific_rehearsal_zero_and_bounded_packet() {
     let run = balance_run(0);
-    for invalid in [format!("{run}0"), run.replace("1000 60000", "7001 60000")] {
+    let mut moving = rehearsed();
+    moving.report.speed = 1.;
+    assert_eq!(
+        tick(&mut moving, SAMPLE, Some(parse(run.as_bytes())), 0.),
+        Err(Fault::Unchecked)
+    );
+    for invalid in [
+        run.replace("3000 3000 550", "3000 0 550"),
+        format!("{run}0"),
+        run.replace("1000 60000", "7001 60000"),
+    ] {
         assert!(matches!(parse(invalid.as_bytes()), Command::Invalid));
     }
     // No Double pendulum ceilings beyond the hardware ones.
     for valid in [
         run.replace("1000 60000", "3000 60000"),
-        run.replace("3000 3000 550", "3000 0 550"),
         run.replace("30000 ", "90000 "),
     ] {
         assert!(
@@ -1300,8 +1310,8 @@ fn balance_requires_specific_rehearsal_zero_and_bounded_packet() {
         );
     }
     for (mut b, cmd) in [
-        (checked(), run),
-        (rehearsed(), RUN.into()),
+        (checked(), run.replace("100001", "50001")),
+        (rehearsed(), RUN.replace("50001", "100001")),
         (rehearsed(), balance_run(37)),
     ] {
         assert_eq!(
@@ -1327,7 +1337,7 @@ fn balance_one_shot_release_watchdog_and_measured_travel() {
     .unwrap();
     calibrate(&mut timed);
     assert_eq!(
-        timed.step(54001, SAMPLE, None, 0.).err(),
+        timed.step(104001, SAMPLE, None, 0.).err(),
         Some(Fault::Timeout)
     );
     tick(&mut b, SAMPLE, Some(Command::Stop), 0.).unwrap();
@@ -1380,7 +1390,12 @@ fn hanging_sweep_has_a_separate_gate_check_and_fixed_limits() {
     }
     let mut wrong = rehearsed();
     assert_eq!(
-        tick(&mut wrong, SAMPLE, Some(parse(packet.as_bytes())), 0.),
+        tick(
+            &mut wrong,
+            SAMPLE,
+            Some(parse(packet.replace("50001", "100001").as_bytes())),
+            0.
+        ),
         Err(Fault::Unchecked)
     );
     let mut b = pendulum_check(8);

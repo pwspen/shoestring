@@ -49,6 +49,7 @@ from robot.dashboard import (
     motor_settings,
     observer,
     pendulum_evidence,
+    swing,
     web_viewer,
 )
 from robot.dashboard.live import Live
@@ -141,6 +142,12 @@ TOOLS = {
         "angle",
         lambda: (HERE / "force.html").read_bytes(),
     ),
+    "/motor/swing": Tool(
+        "Swing-up planner",
+        "Plan and replay a double pendulum swing from hanging to upright.",
+        "pendulum",
+        lambda: (HERE / "swing.html").read_bytes(),
+    ),
     "/motor/pendulum": Tool(
         "Double pendulum",
         "Explore how pivot placement, sensor noise and ballast affect balance.",
@@ -190,6 +197,7 @@ class Page:
         self.force = force.Bench()
         self.motor = motor.Motor(self.runs)
         self.controller = controller.Controller(self.motor)
+        self.swing = swing.Planner()
         self.fit_lock = threading.Lock()
         self.depth = depth or a010.Feed()
         self.viewer = viewer()
@@ -259,6 +267,7 @@ class Page:
                     "/force.js",
                     "/motor-experiment.js",
                     "/pendulum.js",
+                    "/swing.js",
                     "/mechanism-view.js",
                     "/motor-disturbance.js",
                     "/motor-scale.js",
@@ -327,6 +336,8 @@ class Page:
                         self._json(fitting.options(motor_schema.load(), found[0]))
                     except (OSError, ValueError, sqlite3.Error) as exc:
                         self._json({"error": str(exc)}, 400)
+                elif url.path == "/motor/swing/plan":
+                    self._json(page.swing.latest)
                 elif url.path == "/motor/controller":
                     self._json(page.controller.state)
                 elif url.path == "/motor/evidence":
@@ -422,6 +433,7 @@ class Page:
                     "/motor/hardware",
                     "/motor/runs",
                     "/motor/controller",
+                    "/motor/swing/plan",
                     "/motor/session",
                     "/motor/settings",
                     "/motor/force/session",
@@ -508,6 +520,9 @@ class Page:
                         return
                     if self.path == "/motor/hardware":
                         self._json(page.controller.edit(data))
+                        return
+                    if self.path == "/motor/swing/plan":
+                        self._json(page.swing.run(data))
                         return
                     if self.path == "/motor/controller":
                         self._json(page.controller.request(data))

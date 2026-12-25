@@ -10,7 +10,7 @@ import threading
 from pathlib import Path
 
 from robot import rust_build, rust_flash
-from robot.control import balance_design, pendulum
+from robot.control import balance_design, pendulum, swing
 from robot.dashboard import hardware, motor_schema
 from robot.xdrive import require
 
@@ -72,6 +72,9 @@ def simulate(raw, values, progress):
         not a.get("bias_nm") and not a.get("hinge_damping_nm_s"),
         "Bias and hinge damping are replay inputs only. Firmware cannot model them.",
     )
+    progress(message="Planning and testing swing-up from hanging…")
+    _, cases, _ = balance_design.plan(raw, values)
+    progress(swing=cases, trials=cfg["simulation"]["trials"])
     source = balance_design.source(raw, values)
     results = {}
     for condition in cfg["conditions"]:
@@ -188,7 +191,11 @@ class Controller:
                     phase="ready",
                     ticket=secrets.token_urlsafe(),
                     design=design,
-                    message="Firmware ready. Review the simulations before deploying.",
+                    message=(
+                        "Firmware ready. Review swing-up and catch simulations before deploying."
+                        if swing.accepted(self.state["swing"]["Matched"])
+                        else "Identify links only. Balance is blocked because swing-up failed validation."
+                    ),
                 )
         except Exception as exc:
             LOGGER.exception("Controller preparation failed")

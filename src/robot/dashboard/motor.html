@@ -349,7 +349,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <details><summary><span>Stops</span>Motion and encoder</summary>
 <dl>
 <div><dt>SPEED</dt><dd>Reached <a href="#raw-speed">Raw motion trip</a>, exceeded the <a href="#filtered-speed">filtered speed ceiling</a> or exceeded the torque-mode <a href="#speed">Speed limit</a>.</dd></div>
-<div><dt>CAPTURE</dt><dd>Lower measurement or estimated link tilt reached the capture limit. Support both links before reset.</dd></div>
+<div><dt>CAPTURE</dt><dd>A link left its tracking range or missed the upright catch. Wait for gate-off and both links to stop before reset.</dd></div>
 <div><dt>ESTIMATE</dt><dd>Invalid pendulum state or covariance. Inspect the model and feedback before reset.</dd></div>
 <div><dt>POSITION_TRAVEL</dt><dd>Displacement from the start reached <a href="#travel">Travel stop</a>.</dd></div>
 <div><dt>ENCODER_PINS</dt><dd>SPI pin checks failed before sampling. Remove USB and supply power before checking J4, encoder power and the clock pull-up.</dd></div>
@@ -423,7 +423,9 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <script type="application/json" id="motor-schema">{{schema}}</script>
 <div id="mode-buttons" class="modes" aria-label="Control type"></div>
 <div id="balance" hidden>
-<strong id="balance-heading">Near upright · motor encoder only</strong>
+<strong id="balance-heading">Swing up from hanging → Balance</strong>
+<a href="/motor/swing" target="_blank" rel="noopener">Swing-up planner ↗</a>
+<small id="swing-warning" class="caution">Keep the entire sweep clear. Both links must hang still. Use gate-off rehearsal until commissioned.</small>
 <small id="balance-limits"></small>
 <small id="balance-status" role="status"></small>
 </div>

@@ -22,6 +22,7 @@ class Mechanism:
     def __init__(self, setup, start=0.0):
         values = setup["values"]
         _, self.b, self.d, _, self.h = hardware.mechanics(setup["kind"], values)
+        self.controller = setup.get("controller")
         self.linked = setup["kind"] == hardware.PENDULUM
         self.damping = 0.0
         if self.linked:
@@ -81,7 +82,10 @@ class Mechanism:
         speed = moved / dt
         if sample.upper_mdeg is not None and sample.state == "drive":
             # The board runs its own estimate in its pendulum modes.
-            origin = 0.0 if sample.learning else math.pi
+            from_down = sample.learning or (
+                self.controller is not None and sample.balance_design == self.controller
+            )
+            origin = 0.0 if from_down else math.pi
             link = origin + sample.upper_mdeg / MDEG
             self.link_rate = (link - self.link) / dt
             self.link, self.speed = link, speed

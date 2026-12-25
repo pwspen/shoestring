@@ -1,31 +1,62 @@
-//! Motor-only observer. One update per completed millisecond, in TIM2.
-use crate::{Fault, balance_coefficients::*};
+//! Hanging start, scheduled tracking, then upright LQR. Angles stay unwrapped
+//! from down, including through the handoff. Only the base encoder is sensed.
+use crate::current::Rotation;
+use crate::{Fault, MOTION_DT, balance_coefficients::*};
 use core::array::from_fn;
 
-const N: usize = 4; // unit: lower and upper angles and their rates
-type State = [f32; N];
-type Matrix = [State; N];
+type State = [f32; 4]; // unit: two absolute angles and their rates
+
+fn advance([x, y, w, z]: State, iq: f32) -> State {
+    let [a, b, d, g, h] = MECHANICS;
+    let (sin, cos) = Rotation::pair(x - y);
+    let c = b * cos;
+    let s = b * sin;
+    let r = NM_A * (iq - DRAG * libm::tanhf(w / TRANSITION))
+        - g * Rotation::bounded_sine(x)
+        - s * z * z;
+    let t = s * w * w - h * Rotation::bounded_sine(y);
+    let dt = MOTION_DT / (a * d - c * c);
+    let w = w + dt * (d * r - c * t);
+    let z = z + dt * (a * t - c * r);
+    [x + MOTION_DT * w, y + MOTION_DT * z, w, z]
+}
+
+fn sample(ms: usize, col: usize) -> f32 {
+    let i = ms / STRIDE;
+    let start = PATH[i][col] as f32;
+    let weight = (ms % STRIDE) as f32 / STRIDE as f32;
+    SCALE[col] * (start + weight * (PATH[(i + 1).min(PATH.len() - 1)][col] as f32 - start))
+}
+
+/// Independent carrier-rate check against the measured base angle.
+pub fn reference(ms: usize) -> f32 {
+    sample(ms.min(RUN_MS), 0)
+}
+
+struct Plant {
+    state: State,
+    iq: f32,
+    request: f32,
+}
 
 pub struct Balance {
     state: State,
-    covariance: Matrix,
     iq: f32,
-    drag: f32,
-    simulation: Option<(State, f32)>,
-}
-
-fn dot(a: State, b: State) -> f32 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
+    ms: usize,
+    simulation: Option<Plant>,
 }
 
 impl Balance {
     pub fn new(lower: f32, speed: f32, rehearsal: bool) -> Self {
         Self {
             state: [lower, 0., speed, 0.],
-            covariance: PRIOR,
             iq: 0.,
-            drag: 0.,
-            simulation: rehearsal.then_some(([0., 0.01, 0., 0.], 0.)),
+            ms: 0,
+            simulation: rehearsal.then_some(Plant {
+                state: [0.; 4],
+                iq: 0.,
+                request: 0.,
+            }),
         }
     }
 
@@ -40,48 +71,61 @@ impl Balance {
         previous: f32,
         travel: f32,
     ) -> Result<f32, Fault> {
-        // Only TEST supplies a plant. Exercise a small upper-link release
-        // with the same lag and nominal drag, keeping its true tilt private.
-        let (lower, measured) = if let Some((x, iq)) = &mut self.simulation {
-            *iq += LAG * (previous - *iq);
-            let drive = *iq - DRAG * libm::tanhf(x[2] / TRANSITION);
-            *x = from_fn(|i| dot(F[i], *x) + U[i] * drive);
-            (x[0], *iq)
+        if !SWING_READY {
+            return Err(Fault::Config);
+        }
+        self.ms = (self.ms + 1).min(RUN_MS);
+        let ms = self.ms;
+        // Keep the synthetic plant's full current separate from the small
+        // gate-off PWM workload. Quantize its encoder like the bench.
+        let (lower, measured, previous) = if let Some(p) = &mut self.simulation {
+            p.iq += LAG * (p.request - p.iq);
+            p.state = advance(p.state, p.iq);
+            let step = crate::RAD_PER_COUNT / crate::model::Motor::BENCH.ratio;
+            (libm::roundf(p.state[0] / step) * step, p.iq, p.request)
         } else {
-            (lower, measured)
+            (lower, measured, previous)
         };
-        // Fuse elapsed mean Iq with the current-loop prediction.
         self.iq += LAG * (previous - self.iq);
         self.iq += CORRECTION * (measured - self.iq);
-        let predicted: State = from_fn(|i| dot(F[i], self.state) + U[i] * (self.iq - self.drag));
-
-        // H = [1,0,0,0]. Retain symmetry in the scalar covariance downdate.
-        let fp: Matrix =
-            from_fn(|i| from_fn(|j| (0..N).map(|k| F[i][k] * self.covariance[k][j]).sum()));
-        let p: Matrix = from_fn(|i| from_fn(|j| dot(fp[i], F[j]) + Q[i][j]));
-        let innovation = p[0][0] + R;
-        if !(R..=1.).contains(&innovation) {
-            return Err(Fault::Estimate);
-        }
-        for i in 0..N {
-            let gain = p[i][0] / innovation;
-            self.state[i] = predicted[i] + gain * (lower - predicted[0]);
-            for (j, row) in p.iter().enumerate().take(i + 1) {
-                let value = p[i][j] - gain * row[0];
-                if !value.is_finite() {
-                    return Err(Fault::Estimate);
-                }
-                self.covariance[i][j] = value;
-                self.covariance[j][i] = value;
-            }
-        }
+        let predicted = advance(self.state, self.iq);
+        let innovation = lower - predicted[0];
+        // unit: schedule columns are state[4], feedforward, K[4], observer[4]
+        const OBSERVER: usize = 9;
+        const FEED: usize = 4; // unit: state width
+        self.state = from_fn(|i| predicted[i] + sample(ms, OBSERVER + i) * innovation);
         if !self.state.iter().all(|v| v.is_finite()) {
             return Err(Fault::Estimate);
         }
-        if lower.abs() >= travel || self.state[0].abs() >= travel || self.upper().abs() >= travel {
+        let error: State = from_fn(|i| self.state[i] - sample(ms, i));
+        if (lower - reference(ms)).abs() >= travel
+            || error[0].abs() >= travel
+            || error[1].abs() >= travel
+        {
             return Err(Fault::Capture);
         }
-        self.drag = DRAG * libm::tanhf(self.state[2] / TRANSITION);
-        Ok(self.drag - dot(K, self.state))
+        if ms == SWING_MS
+            && (error[..2].iter().any(|x| x.abs() > CATCH_ANGLE)
+                || error[2..].iter().any(|x| x.abs() > CATCH_RATE))
+        {
+            return Err(Fault::Capture);
+        }
+        let demand = if ms < SWING_MS {
+            sample(ms, FEED)
+                - error
+                    .iter()
+                    .enumerate()
+                    .map(|(i, x)| sample(ms, FEED + 1 + i) * x)
+                    .sum::<f32>()
+        } else {
+            DRAG * libm::tanhf(self.state[2] / TRANSITION)
+                - error.iter().zip(K).map(|(x, k)| x * k).sum::<f32>()
+        };
+        if let Some(p) = &mut self.simulation {
+            p.request = demand
+                .clamp(-PEAK, PEAK)
+                .clamp(previous - SLEW, previous + SLEW);
+        }
+        Ok(demand)
     }
 }

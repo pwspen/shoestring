@@ -43,7 +43,9 @@ Unit conversions, hardware facts and waveform shapes.
 
 | File | Meaning | Code |
 |---|---|---|
-| [src/balance.rs](src/balance.rs) | lower and upper angles and their rates | `const N: usize = 4;` |
+| [src/balance.rs](src/balance.rs) | two absolute angles and their rates | `type State = [f32; 4];` |
+| [src/balance.rs](src/balance.rs) | schedule columns are state[4], feedforward, K[4], observer[4] | `const OBSERVER: usize = 9;` |
+| [src/balance.rs](src/balance.rs) | state width | `const FEED: usize = 4;` |
 | [src/command.rs](src/command.rs) | wire mode number | `const INDEXED: i32 = 5;` |
 | [src/command.rs](src/command.rs) | wire mode number | `const OSCILLATE: i32 = 6;` |
 | [src/command.rs](src/command.rs) | wire mode number | `const LEARN: i32 = 8;` |

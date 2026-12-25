@@ -13,6 +13,7 @@ the SO-100 follower that the code in `src/robot/` currently drives.
 - [roll.md](roll.md) covers the metal fork, roll drive and folded reach.
 - [split.md](split.md) covers the split elbow and external tendon prototype.
 - [vision.md](vision.md) covers the split arm camera placement and trial brackets.
+- [camera-rig.md](camera-rig.md) covers the handheld two-camera rail for live capture.
 - [cut-jig.md](cut-jig.md) covers printing and calibrating the sleeve length gauges.
 - [fingers.md](fingers.md) covers the jointed split-pad tool and force estimates.
 - [paddle.md](paddle.md) studies a compliant fork, thumb and suspended palm.

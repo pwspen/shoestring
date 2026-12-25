@@ -1,7 +1,6 @@
+import { showMechanism } from "./mechanism-view.js";
 import { historyPoint, motorChart, rodModel } from "./motor-chart.js";
-
 import { describe } from "./motor-hardware.js";
-import { showPose } from "./pendulum-view.js";
 
 const el = (id) => document.getElementById(id);
 const units = ["mA", "rpm", "°"];
@@ -160,9 +159,11 @@ function review() {
 	const nav = document.querySelector("nav");
 	const article = document.querySelector("article");
 	const seek = el("seek");
-	let poseSettings;
+	let setupOf;
 	const plot = motorChart(el("chart"), display.floors, (s) => {
-		showPose(poseSettings, s, true);
+		showMechanism(setupOf, s, {
+			note: s?.pose_marked ? "" : "Assumes it hung still at the start",
+		});
 		el("sample").textContent = s
 			? `${s.state} · ${s.time.toFixed(3)} s · ${(s.speed / 1000).toFixed(3)} rpm · ${((s.bus * 3.3 * 19) / 4095).toFixed(2)} V · d ${s.q == null ? "—" : s.d} mA · q ${s.q ?? "—"} mA · warnings ${s.warnings} · server +${s.elapsed?.toFixed(3) ?? "—"} s`
 			: "No sample";
@@ -323,13 +324,13 @@ function review() {
 	}
 	function show(run) {
 		const { hardware } = run;
-		poseSettings = { ...run.settings, ...hardware?.values };
+		setupOf = hardware;
 		el("setup").textContent = hardware
 			? `${hardware.name} · ${describe(hardware)}${hardware.assigned ? " · assigned by hand" : ""}`
 			: "Unknown hardware";
 		el("assign").hidden = !!hardware && !hardware.assigned;
 		el("assign-one").onclick = () => assign([run.id]);
-		showPose(poseSettings, null, true);
+		showMechanism(setupOf, null, {});
 		el("rod-model").hidden = !run.rod;
 		rodModel(run.rod, hardware?.values.nm_a);
 		fitting(run);

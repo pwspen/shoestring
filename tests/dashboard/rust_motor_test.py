@@ -110,6 +110,21 @@ class RustMotorTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Hardware changed"):
             self.request("start", settings=config, identity=m.profile.identity)
 
+    def test_marking_the_pose_needs_gates_off_and_moves_nothing(self):
+        m = self.motor
+        m.port.write.reset_mock()
+        m.samples.append(Sample.parse(DRIVE))
+        with self.assertRaisesRegex(ValueError, "gates off"):
+            self.request("mark", degrees=0)
+        m.samples.append(Sample.parse(IDLE))
+        for bad in (None, "0", True, 361, float("nan")):
+            with self.subTest(bad), self.assertRaises(ValueError):
+                self.request("mark", degrees=bad)
+        self.request("mark", degrees=180)
+        self.assertTrue(m.mechanism.marked)
+        m.port.write.assert_not_called()
+        self.assertIsNotNone(m.port)
+
     def test_teaching_count_needs_a_check(self):
         self.assertIsNone(Sample.parse(IDLE.rsplit(b" ", 1)[0]).teach)
 

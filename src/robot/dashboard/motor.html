@@ -141,7 +141,7 @@ kbd{font:600 11px system-ui;border:1px solid #fffa;border-bottom-width:2px;paddi
 }
 [hidden]{display:none!important}
 @media(max-height:800px){
-header{padding:9px 0}main{padding-bottom:8px}.numbers{margin:12px 0}#chart{--row:76px}article.card{padding:16px}
+header{padding:9px 0}main{padding-bottom:8px}#chart{--row:76px}article.card{padding:16px}
 }
 @media(max-width:1050px){header p{display:none}main{padding-inline:10px}section{gap:10px}#chart{--key:96px}.trace b{font-size:15px}.trace strong{font-size:13px}.trace small{font-size:11px}.numbers div+div{padding-left:8px}.numbers span{font-size:10px}.numbers strong{font-size:21px}}
 @media(max-width:780px) and (orientation:portrait),(max-width:629px){
@@ -150,7 +150,7 @@ header #state{font-size:11px;padding:4px 7px;gap:4px}header #state:before{width:
 #connect{font-size:12px;padding:0 6px;height:32px}
 section{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) clamp(0px,calc(100% - 92px),555px);gap:6px}
 article.card,#protections{padding:10px}.card{border-radius:12px}
-.numbers{margin:6px 0}#notice{font-size:12px;margin-top:5px}.numbers span{font-size:9px}
+#notice{font-size:12px;margin-top:5px}
 h2{font-size:16px}
 }
 @media(max-width:460px){header h1{display:none}header #state{margin:0 auto 0 0}#chart{--key:86px}}
@@ -162,7 +162,7 @@ section{grid-template-columns:minmax(0,1fr) 510px}
 }
 @media(min-width:630px) and (max-height:565px){
 header{padding:4px 0}#connect{height:30px}
-article.card,#protections{padding:10px}.numbers{grid-template-columns:1fr;gap:4px}.numbers div+div{border-left:0;padding:0}.numbers div{display:flex;align-items:center;justify-content:space-between;gap:4px}
+article.card,#protections{padding:10px}
 article>.row,.group{flex-wrap:wrap}.group small{display:none}
 }
 @media(max-width:629px) and (max-height:565px){
@@ -171,13 +171,13 @@ section{grid-template-rows:clamp(0px,calc(100% - 180px),75px) minmax(0,1fr)}
 @media(max-width:629px) and (max-height:700px){
 #notice:not(.error){display:none}
 .readings article.card{padding-block:5px}
-.numbers{margin:0}
+
 .plot-tools select,#spread{height:26px}
 }
 @media(max-height:275px){
 header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}section{gap:0}
 }
-@media(max-width:920px){.numbers span{letter-spacing:0}.readings>.card{padding:10px}#telemetry{font-size:15px}}
+@media(max-width:920px){.readings>.card{padding:10px}#telemetry{font-size:15px}}
 @media(max-width:740px) and (orientation:landscape){
 .readings>.card{min-width:220px}
 }
@@ -229,6 +229,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <section>
 <div class="readings">
 <article class="card">
+<!-- mechanism -->
 <div class="row plot-tools"><h2 id="telemetry">Live telemetry</h2>
 <a href="/motor/force" style="font-size:13px">Force bench ↗</a>
 <a href="/motor/pendulum" target="_blank" rel="noopener" style="font-size:13px">Balance maps ↗</a>
@@ -239,7 +240,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 {{averages}}
 </select>
 <select id="window" aria-label="Time window">{{windows}}</select></div>
-<div id="notice" role="status">Connect server USB to read the controller. Connecting sends no motion command.</div>
+<div id="notice" role="status"></div>
 <a id="fault-link" hidden>View stop rule</a>
 <p id="log-warning" role="status" style="color:#a52a31"></p>
 <p id="envelope" hidden></p>
@@ -259,11 +260,6 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 </dl>
 <small id="trip-axis"></small>
 </details>
-<div class="numbers" id="live">
-<div><span>Output · °</span><strong id="pos">—</strong></div>
-<div><span>Speed · rpm</span><strong id="live-speed">—</strong></div>
-<div><span>q current · mA</span><strong id="amps">—</strong></div>
-</div>
 <div id="playground" hidden>
 <div class="row"><h2>Physical playground</h2><select id="lab-axis" aria-label="Observer trace"><option>Disturbance · mA</option><option>Speed · rpm</option></select></div>
 <small id="lab-instructions"></small>
@@ -428,10 +424,9 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div id="balance" hidden>
 <strong id="balance-heading">Near upright · motor encoder only</strong>
 <small id="balance-limits"></small>
-<button id="mark-zero">Set upright zero</button>
 <small id="balance-status" role="status"></small>
 </div>
-<small id="down-offset"></small>
+<button id="use-down" hidden>Use fitted down</button>
 <div id="formula" hidden>
 <div class="row">
 <label><span id="formula-label">Target</span> <select id="formula-unit" aria-label="Formula units"></select></label>

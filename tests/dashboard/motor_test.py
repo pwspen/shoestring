@@ -285,7 +285,15 @@ class MotorTest(unittest.TestCase):
         self.m._reader(port)
         self.assertEqual(
             list(self.m.samples),
-            [replace(self.s, gate_off=True, formula_checked=False)],
+            [
+                replace(
+                    self.s,
+                    gate_off=True,
+                    formula_checked=False,
+                    shaft_mdeg=0,
+                    link_mdeg=0,
+                )
+            ],
         )
         self.assertIn("stalled", self.m.error)
         port.close.assert_called_once()

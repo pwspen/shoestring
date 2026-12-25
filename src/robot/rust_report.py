@@ -99,6 +99,10 @@ class Sample:
     upper_mdeg: int | None = None
     formula_target: int | None = None
     formula_checked: bool = False
+    # Added by the dashboard, see mechanism.py. The board never sends these.
+    shaft_mdeg: int | None = None
+    link_mdeg: int | None = None
+    pose_marked: bool = False
 
     @classmethod
     def parse(cls, line):

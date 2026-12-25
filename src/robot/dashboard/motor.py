@@ -1,5 +1,6 @@
 """Exclusive, supervised USB session for the XDrive Mini bench controller."""
 
+import math
 import os
 import secrets
 import threading
@@ -16,6 +17,7 @@ from robot.dashboard import (
     motor_formula,
     motor_schema,
 )
+from robot.dashboard.mechanism import Mechanism
 from robot.dashboard.motor_fields import ORDINARY
 from robot.dashboard.motor_policy import TICKS_MS, TICKS_S
 from robot.rust_report import Sample
@@ -203,6 +205,7 @@ class Motor:
         self.frame = secrets.token_hex()
         self.learn_checked = None
         self.profile = self.profile_check = None
+        self.mechanism = Mechanism(self.schema["hardware"])
         self.supervision = self.schema["supervision"]
         self.telemetry = self.schema["telemetry"]
         self.samples = deque(maxlen=self.telemetry["buffer_samples"])
@@ -413,6 +416,7 @@ class Motor:
                         )
                     self._supervise(sample)
                     sample = self._overlay(sample)
+                    sample = replace(sample, **self.mechanism.update(sample))
                     if self.log:
                         recording = self.log.current
                         if (
@@ -473,6 +477,8 @@ class Motor:
                 return {}
             if action == "upload":
                 return self._upload(data)
+            if action == "mark":
+                return self._mark(data)
             try:
                 if action != "poll":
                     command = self._command(action, data)
@@ -558,6 +564,19 @@ class Motor:
             raise
         self.profile = profile
         return {"loaded": profile.identity}
+
+    def _mark(self, data):
+        """Tell the model where the resting hardware is. Moves nothing."""
+        degrees = data.get("degrees")
+        require(
+            type(degrees) in (int, float) and abs(degrees) <= 360,
+            "Mark an angle within one turn.",
+        )
+        require(
+            self.samples and self.samples[-1].state == "idle", "Mark it with gates off."
+        )
+        self.mechanism.mark(math.radians(degrees))
+        return {}
 
     def _command(self, action, data):
         if action == "keep" and (

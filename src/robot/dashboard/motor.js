@@ -1,3 +1,4 @@
+import { showMechanism, turn } from "./mechanism-view.js";
 import {
 	constraints,
 	currentTrip,
@@ -12,7 +13,6 @@ import { hardwarePanel } from "./motor-hardware.js";
 import { learningEditor } from "./motor-learning.js";
 import { workspace } from "./motor-pendulum.js";
 import { betweenMarks, Profiles, sharedSettings } from "./motor-settings.js";
-import { showPose } from "./pendulum-view.js";
 
 const el = (id) => document.getElementById(id);
 // Some mobile browsers shrink only the visual viewport for the keyboard.
@@ -47,21 +47,72 @@ function readDown() {
 }
 readDown();
 window.addEventListener("storage", readDown);
-function showCalibration() {
-	let label = "";
+// A down angle fitted from this encoder session, relative to the shaft now.
+function fittedDown() {
 	if (
-		measuredDown?.frame === `${encoderFrame}.${last?.epoch}` &&
-		measuredDown.version === schema.hardware.version &&
-		Number.isFinite(measuredDown.angle) &&
-		last?.teach != null &&
-		last.gate_off
-	) {
-		const offset = (last.teach * 360) / 131072 - measuredDown.angle;
-		label = `Shaft relative to fitted down · ${(offset - 360 * Math.round(offset / 360)).toFixed(2)}°`;
-	}
-	if (el("down-offset").textContent !== label)
-		el("down-offset").textContent = label;
+		measuredDown?.frame !== `${encoderFrame}.${last?.epoch}` ||
+		measuredDown.version !== schema.hardware.version ||
+		!Number.isFinite(measuredDown.angle) ||
+		last?.teach == null ||
+		!last.gate_off
+	)
+		return null;
+	return turn((last.teach * 360_000) / 131072 - measuredDown.angle * 1000);
 }
+// The last pose stays on screen, greyed, while USB is closed.
+let resting = null;
+try {
+	const saved = JSON.parse(localStorage.getItem("last-pose"));
+	if (saved?.version === schema.hardware.version) resting = saved.sample;
+} catch {}
+const upright = () => profiles.data.mode === "balance";
+function mechanismPanel(idle) {
+	const kind = schema.hardware.kind;
+	const note = !last
+		? resting
+			? "Disconnected · last pose"
+			: "Disconnected"
+		: last.pose_marked
+			? ""
+			: kind === "motor"
+				? "Zero is where USB connected"
+				: "Assumes it hung still when USB connected";
+	showMechanism(schema.hardware, last ?? resting, { note, stale: !last });
+	const button = el("mark-pose");
+	const label = upright()
+		? "Mark upright"
+		: kind === "motor"
+			? "Mark zero"
+			: "Mark hanging";
+	if (button.textContent !== label) button.textContent = label;
+	button.hidden = !last;
+	button.disabled = !(idle && last?.gate_off);
+	const down = fittedDown();
+	el("use-down").hidden = down == null;
+	el("use-down").disabled = button.disabled;
+	if (down != null)
+		el("use-down").textContent =
+			`Use fitted down · shaft at ${down.toFixed(1)}°`;
+}
+async function markPose(degrees) {
+	try {
+		const res = await post("mark", { degrees });
+		if (!res.ok) throw Error((await res.json()).error);
+	} catch (err) {
+		message(err.message, true);
+	}
+}
+el("mark-pose").onclick = () => {
+	el("mark-pose").blur();
+	// The pendulum controllers measure from this same mark.
+	if (balancing() && pendulumReady()) {
+		marks.zero = last.teach;
+		marks.run = last.run;
+	}
+	markPose(upright() ? 180 : 0);
+	update();
+};
+el("use-down").onclick = () => markPose(fittedDown());
 const lab = experiment(schema, update);
 let profiles = new Profiles(schema);
 const spec = (key) => schema.fields[key];
@@ -154,20 +205,27 @@ function balanceIssue() {
 		return "Rehearse on matching firmware with gates off.";
 	if (marks.zero == null || last.teach == null)
 		return learning()
-			? "Set hanging zero with gates off."
-			: "Set upright zero with gates off.";
+			? "Press Mark hanging once both links are still."
+			: "Press Mark upright once both links are held up.";
 	const near = schema.firmware.pendulum.zero_counts;
 	if (Math.abs(last.teach - marks.zero) > near)
 		return `Return to zero within ${((near * 360) / 131072).toFixed(1)}°.`;
 	return "";
 }
-function balancePanel(idle) {
+function pendulumReady() {
+	return (
+		last?.ready &&
+		last.gate_off &&
+		schema.hardware.matches &&
+		!learnIssue() &&
+		last.teach != null &&
+		last.balance_design === profiles.spec.design &&
+		!!last.learning === learning()
+	);
+}
+function balancePanel() {
 	const panel = el("balance");
 	const active = balancing();
-	showPose(
-		active ? { mode: profiles.spec.wire, ...schema.hardware.values } : null,
-		last?.state === "drive" ? historyRows.at(-1) : null,
-	);
 	el("rod-model").hidden = schema.hardware.kind === "pendulum";
 	el("learn-editor").hidden = el("learn-editor").disabled = !learning();
 	panel.hidden = !active;
@@ -179,29 +237,14 @@ function balancePanel(idle) {
 	el("balance-heading").textContent = learning()
 		? "Hanging down"
 		: "Near upright · motor encoder only";
-	el("mark-zero").textContent = learning()
-		? "Set hanging zero"
-		: "Set upright zero";
 	el("balance-limits").textContent =
 		`Drive · peak ${v.peak} mA / sustained ${v.sustained} mA · ${v.q_voltage / 1000} V per axis · speed ${v.speed / 1000} rpm · travel ±${v.travel / 1000}° · duration ${v.duration / 1000} s`;
-	el("mark-zero").disabled = !(
-		idle &&
-		last.ready &&
-		last.gate_off &&
-		schema.hardware.matches &&
-		!learnIssue() &&
-		last.teach != null &&
-		last.balance_design === profiles.spec.design &&
-		!!last.learning === learning()
-	);
 	el("balance-status").textContent =
-		last?.state === "drive" && last?.upper_mdeg != null
-			? `Lower ${(last.position / 1000).toFixed(2)}° · upper estimate ${(last.upper_mdeg / 1000).toFixed(2)}°`
-			: last?.state === "test"
-				? "Rehearsing with gates off…"
-				: last?.state === "offsets"
-					? "Measuring current offsets"
-					: balanceIssue() || "Zero set. Clear the sweep before holding.";
+		last?.state === "test"
+			? "Rehearsing with gates off…"
+			: last?.state === "offsets"
+				? "Measuring current offsets"
+				: balanceIssue() || "Ready";
 }
 function update() {
 	const state = last?.state;
@@ -209,9 +252,9 @@ function update() {
 	lab.update(held, state, profiles.command());
 	formula.update(profiles, lab.selected() !== undefined, editor.dirty);
 	const idle = state === "idle" && !pending && !held;
-	showCalibration();
+	mechanismPanel(idle);
 	marking(idle);
-	balancePanel(idle);
+	balancePanel();
 	el("state").textContent = token
 		? labels[state] || "Waiting for USB"
 		: "Disconnected";
@@ -261,9 +304,6 @@ function update() {
 	}
 	voltageBudget(idle);
 	for (const [id, value] of Object.entries({
-		pos: last && (last.position / 1000).toFixed(2),
-		"live-speed": last && (last.speed / 1000).toFixed(2),
-		amps: physical && last.q,
 		direct: physical && `${last.d} mA`,
 		rotor: last && `${((last.rotor * 360) / 16384).toFixed(2)}°`,
 		volts: last && busVoltage(last.bus),
@@ -305,7 +345,6 @@ function clearFault() {
 	document.querySelector("#protections .trip")?.classList.remove("trip");
 	el("fault-link").hidden = true;
 	el("snapshot").hidden = true;
-	el("live").hidden = false;
 	el("telemetry").textContent = "Live telemetry";
 }
 function showFault(sample) {
@@ -322,7 +361,6 @@ function showFault(sample) {
 	// failing cycle. Other faults can precede the current calculation.
 	if (!currentTrip(sample)) return;
 	const error = sample.target - sample.q;
-	el("live").hidden = true;
 	el("trip-name").textContent = `${sample.fault} · Final cycle`;
 	const sum = Math.abs(sample.q) + Math.abs(sample.d);
 	el("trip-sum").textContent = `${sum} mA`;
@@ -441,7 +479,7 @@ function voltageBudget(idle) {
 }
 // Counts belong to one uninterrupted checked, gate-off interval.
 let marks = {};
-for (const key of ["a", "b", "zero"]) {
+for (const key of ["a", "b"]) {
 	el(`mark-${key}`).onclick = () => {
 		if (!last?.ready || last.teach == null || !last.gate_off) return;
 		marks[key] = last.teach;
@@ -623,6 +661,13 @@ function closeLink(note) {
 	encoderFrame = undefined;
 	token = "";
 	pending = "";
+	if (last?.shaft_mdeg != null) {
+		resting = last;
+		localStorage.setItem(
+			"last-pose",
+			JSON.stringify({ version: schema.hardware.version, sample: last }),
+		);
+	}
 	last = null;
 	percentVoltages.clear();
 	for (const id of ["q_voltage-pct", "d_voltage-pct"]) el(id).disabled = true;
@@ -630,7 +675,7 @@ function closeLink(note) {
 	confirmed = false;
 	warnings(0);
 	el("connect").disabled = false;
-	message(note || "Disconnected. Connect server USB to resume.", !!note);
+	message(note, !!note);
 	update();
 }
 function lost(reason) {

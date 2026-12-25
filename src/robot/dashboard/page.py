@@ -38,6 +38,7 @@ from robot.dashboard import (
     fitting,
     force,
     learning_settings,
+    mechanism,
     motor,
     motor_fit,
     motor_formula,
@@ -85,6 +86,7 @@ def motor_page(name: str) -> bytes:
         (HERE / name)
         .read_bytes()
         .replace(b"<!-- plots -->", (HERE / "motor-chart.html").read_bytes())
+        .replace(b"<!-- mechanism -->", (HERE / "mechanism.html").read_bytes())
     )
 
     try:
@@ -256,7 +258,7 @@ class Page:
                     "/force.js",
                     "/motor-experiment.js",
                     "/pendulum.js",
-                    "/pendulum-view.js",
+                    "/mechanism-view.js",
                     "/observer.js",
                     "/motor-learning.js",
                     "/motor-formula.js",
@@ -350,6 +352,7 @@ class Page:
                         history = page.runs.read(key)
                         if key:
                             for run in history["runs"]:
+                                mechanism.replay(run)
                                 run["rod"] = motor_model.replay(
                                     run, motor_schema.load()
                                 )

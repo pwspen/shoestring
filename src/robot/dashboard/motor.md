@@ -112,7 +112,7 @@ rehearsal to identify a known design. Existing recordings stay unchanged.
    Wait for checked idle. A mismatched design or ordinary Check cannot arm
    balance. Rehearsal tests computation and timing only.
 3. For a commissioned rig only, secure both links upright and still with
-   gates off. Use **Set upright zero**. This teaches only the motor axis.
+   gates off. Use **Mark upright**. This teaches only the motor axis.
    The upper link must start aligned by the fixture. Moving the lower
    link more than 36 counts (about 0.1°) from zero prevents starting.
 4. **Hold to balance** enables the bridge and starts offset calibration.
@@ -133,19 +133,24 @@ The upper estimate freezes when feedback stops. No single-rod fit applies.
 
 ### State view
 
-Motor Control draws the two links at the reported angles and configured
-lengths. The solid link follows the encoder and the dashed link follows
-the upper estimate. The gray reference shows the zero pose whenever there
-is no active drive sample. Angles are absolute from the mode's vertical,
-positive clockwise in this drawing. Hinge bend is upper minus lower.
-Horizontal tip offset is positive to the right. Lower speed comes from
-the firmware. Upper speed differences consecutive estimates within a
-run and can be noisy. Gaps break the calculation.
+The [installed hardware](hardware.md) is always drawn above the charts and
+keeps moving while the gates are off. Angles are from hanging down, positive
+clockwise in the drawing. With USB closed it shows the last pose in grey.
 
-The live diagram stays current when the chart is frozen. To inspect a
-past pose, open **Recent runs** and move the chart cursor or time slider.
-Saved pendulum runs open at the last drive sample. Neither the diagram nor
-the estimator can confirm that the upper link is clear of an obstacle.
+The shaft angle is measured. The upper link has no sensor, so the server
+estimates it from the measured shaft motion and the recorded links, at the
+50 Hz telemetry rate, and draws it dashed. The estimate starts from the marked
+pose and cannot see a push, an obstacle or a link of a different weight.
+During Balance and Identify links it shows the firmware's own estimate.
+
+The board does not know its angle after power-up, so each USB session assumes
+the hardware hung still when it connected. With everything hanging still and
+gates off, **Mark hanging** makes that exact. In Balance the button reads
+**Mark upright** and also teaches the controller its zero. Marks last until
+USB closes and write nothing to the board.
+
+The diagram stays live when the chart is frozen. To inspect a past pose, open
+**Recent runs** and move the chart cursor or time slider.
 
 ### Identify links
 
@@ -169,7 +174,7 @@ The fit uses the saved minimum peak-to-peak excursion and reserves the
 final validation interval, leaving at least 1.5 s for fitting.
 
 Choose **Rehearse**. After commissioning, with both
-links settled and gates off, choose **Set hanging zero**. Clear both arcs.
+links settled and gates off, choose **Mark hanging**. Clear both arcs.
 **Hold to learn** starts calibration and a single linear current sweep
 (default 0.45 to 2.8 Hz, 160 mA) with centering and damping. Release
 stops the drive. Peak, sustained, voltage, speed trip, travel trip and

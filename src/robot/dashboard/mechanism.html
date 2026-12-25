@@ -1,0 +1,23 @@
+<div id="mechanism" hidden>
+<svg viewBox="0 0 220 220" role="img" aria-label="Current pose of the mounted hardware">
+<circle cx="110" cy="110" r="106" fill="white" stroke="#d3e0e8"/>
+<path d="M110 4v8M110 208v8M4 110h8M208 110h8" stroke="#7a92a3" stroke-width="2"/>
+<path d="M110 14V206" stroke="#c3d2dc" stroke-dasharray="3 5"/>
+<g stroke-linecap="round" stroke-width="9" fill="none">
+<path id="link-lower" stroke="#096e63"/><path id="link-upper" stroke="#bc571a" stroke-dasharray="6 12"/>
+</g>
+<circle cx="110" cy="110" r="9" stroke="#17394e" stroke-width="5" fill="white"/>
+<circle id="link-hinge" r="6" stroke="#17394e" stroke-width="3" fill="white"/>
+<circle id="link-tip" r="4" stroke="#bc571a" stroke-width="3" fill="white"/>
+</svg>
+<div>
+<strong id="mechanism-name"></strong>
+<dl>
+<div><dt>Shaft</dt><dd id="pos">—</dd></div>
+<div><dt>Speed</dt><dd id="live-speed">—</dd></div>
+<div><dt>q current</dt><dd id="amps">—</dd></div>
+<div id="mechanism-link"><dt>Upper link · estimate</dt><dd id="link-angle">—</dd></div>
+</dl>
+<div class="row"><small id="mechanism-note"></small><button id="mark-pose" hidden></button></div>
+</div>
+</div>

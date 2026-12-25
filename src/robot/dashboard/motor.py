@@ -17,7 +17,7 @@ from robot.dashboard import (
     motor_formula,
     motor_schema,
 )
-from robot.dashboard.gravity import Calibration, Sweep
+from robot.dashboard.gravity import Sweep
 from robot.dashboard.motor_fields import ORDINARY
 from robot.dashboard.motor_motion import STEP, TURN, SnapCycle
 from robot.dashboard.motor_policy import TICKS_MS, TICKS_S
@@ -250,7 +250,6 @@ class Motor:
         self.live = None
         self.capture = None
         self.sweep = self.snaps = None
-        self.calibration = None
         self.limits_issue = None
 
     def _configure(self):
@@ -359,9 +358,6 @@ class Motor:
         ] * TICKS_MS:
             # Keep the browser lease through the planned gates-off pause.
             self._write(self._delayed_stop())
-        elif self.calibration and self.calibration.stop(sample):
-            self.run = None
-            self._write("STOP", "Calibration travel")
         elif self.sweep:
             if self.sweep.sample(sample):
                 self._write("STOP", "Gravity sweep")
@@ -559,8 +555,6 @@ class Motor:
                                     "observers": self.schema["observers"],
                                     "playground": self.schema["playground"],
                                 }
-                            if self.calibration:
-                                logged = logged | {"calibration": self.calibration.leg}
                             if self.snaps:
                                 logged = logged | {
                                     "snap_period": self.period,
@@ -742,7 +736,7 @@ class Motor:
             require(
                 not any(
                     data.get(k) is not None
-                    for k in ("gravity", "experiment", "oscillation", "calibration")
+                    for k in ("gravity", "experiment", "oscillation")
                 ),
                 "Formula requires an ordinary drive or Learn links.",
             )
@@ -789,15 +783,6 @@ class Motor:
                 data.get("gravity") is None,
                 "No gravity sequence during a playground run",
             )
-        self.calibration = None
-        if "calibration" in data:
-            require(
-                data.get("gravity") is None
-                and self.experiment is None
-                and "balance" not in data,
-                "Calibration cannot restart or run an experiment.",
-            )
-            self.calibration = Calibration(self.schema, data, s)
         if continuing:
             require(
                 self.sweep

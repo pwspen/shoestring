@@ -159,7 +159,7 @@ class FormulaTest(unittest.TestCase):
         m.port.write.assert_called_with(b"DATA 0 64009cff0000\n")
         with self.assertRaisesRegex(ValueError, "Formula requires"):
             m._command(
-                "start", {"tick": idle.tick, "identity": identity, "calibration": 1}
+                "start", {"tick": idle.tick, "identity": identity, "experiment": 1}
             )
         send("test")
         m.port.write.assert_called_with(b"PATH 1 3 1 1806272030 TEST RUST1 50001\n")

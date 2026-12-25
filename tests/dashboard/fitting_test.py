@@ -2,18 +2,17 @@
 
 import math
 import unittest
-from dataclasses import replace
 from unittest.mock import Mock
 
 import numpy as np
 from scipy.integrate import solve_ivp
 
-from robot.dashboard import fit_data, fit_models, fitting, gravity, motor, motor_schema
+from robot.dashboard import fit_data, fit_models, fitting, motor_schema
 from robot.dashboard.motor_policy import TICKS_S
 from robot.firmware_limits import OUTPUT_COUNTS
 from robot.rust_report import Sample
 from tests.dashboard.pendulum_fit_test import synthetic
-from tests.dashboard.rust_motor_test import IDLE, RUN
+from tests.dashboard.rust_motor_test import IDLE
 
 
 def arc(key, origin=0, frequency=0.12, frame="first.0", bias=0.034):
@@ -189,87 +188,8 @@ class Fits(unittest.TestCase):
         self.assertIn("drag_nm", result["adopt"])
 
 
-class Calibration(unittest.TestCase):
-    def setUp(self):
-        self.schema = motor_schema.load()
-        self.sample = Sample.parse(IDLE.strip() + b" REF 0 0")
-        self.data = {
-            "action": "start",
-            "calibration": 1,
-            "clearance": True,
-            "settings": RUN
-            | {
-                "duration": math.ceil(2000000 / RUN["ramp"] + 500 + 365000 / 12),
-                "goal": 2000,
-            },
-        }
-
-    def test_timer_clearance_and_reference_required(self):
-        for change in (
-            {"clearance": False},
-            {"calibration": 4},
-            {"settings": RUN | {"goal": 2000}},
-        ):
-            with self.assertRaises(ValueError):
-                gravity.Calibration(self.schema, self.data | change, self.sample)
-        with self.assertRaises(ValueError):
-            gravity.Calibration(self.schema, self.data, Sample.parse(IDLE))
+class EncoderReference(unittest.TestCase):
+    def test_epoch_cannot_be_negative(self):
+        self.assertEqual(Sample.parse(IDLE.strip() + b" REF 0 0").epoch, 0)
         with self.assertRaises(ValueError):
             Sample.parse(IDLE.strip() + b" REF -1 0")
-
-    def test_held_turn_has_no_snap_handoff_and_stops_on_excess_travel(self):
-        m = motor.Motor()
-        m._configure()
-        m.samples.append(self.sample)
-        m.received = motor.time.monotonic()
-        m.run = None
-        data = self.data | {"tick": self.sample.tick}
-        command = m._command("start", data)
-        self.assertTrue(command.startswith("RUN RUST1"))
-        self.assertIsNone(m.sweep)
-        self.assertIsNone(m.snaps)
-        self.assertGreater(m.config["duration"], 0)
-        for i in range(1, 13):
-            stop = m.calibration.stop(
-                replace(self.sample, state="drive", position=i * 90000 % 360000)
-            )
-            self.assertEqual(stop, i == 12)
-
-    def test_arc_uses_existing_teaching_and_timer_guards(self):
-        m = motor.Motor()
-        m._configure()
-        m.samples.append(self.sample)
-        m.received = motor.time.monotonic()
-        ms = self.schema["gravity"]["calibration"]["arc_ms"]
-        marks = {
-            "a": 0,
-            "b": OUTPUT_COUNTS // 4,
-            "run": self.sample.run,
-            "profile": "sine",
-            "period": ms,
-            "second_period": 0,
-        }
-        data = self.data | {
-            "calibration": 0,
-            "tick": self.sample.tick,
-            "oscillation": marks,
-            "settings": RUN | {"duration": ms, "mode": 6, "goal": 0, "travel": 140000},
-        }
-        packet = m._command("start", data)
-        self.assertTrue(packet.startswith(f"RUN RUST1 {self.sample.tick} 6 90000 "))
-        self.assertEqual(m.config["duration"], ms)
-        self.assertIsNone(m.sweep)
-        self.assertIsNone(m.snaps)
-
-    def test_arc_requires_one_finite_sine_cycle(self):
-        ms = self.schema["gravity"]["calibration"]["arc_ms"]
-        plan = {"period": ms, "second_period": 0, "profile": "sine"}
-        data = self.data | {
-            "calibration": 0,
-            "oscillation": plan,
-            "settings": RUN | {"duration": ms, "mode": 6, "goal": 0},
-        }
-        gravity.Calibration(self.schema, data, self.sample)
-        plan["second_period"] = 10000
-        with self.assertRaises(ValueError):
-            gravity.Calibration(self.schema, data, self.sample)

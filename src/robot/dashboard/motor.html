@@ -15,24 +15,16 @@ input[type=range]{width:100%;height:24px;padding:0;margin:0;accent-color:var(--g
 #saved{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:5;pointer-events:none;border-radius:9px;padding:8px 16px;color:white;background:var(--green);box-shadow:0 3px 12px #162f4322}
 #saved:empty,#save-error:empty{display:none}
 #save-error{margin-top:6px;font-size:12px;color:#a2271d}
-
 /* Keep the actions outside both scrolling regions, even with a software keyboard. */
 aside.card{container:command / size;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;padding:0}
-aside nav{display:flex;justify-content:space-evenly;gap:5px;border-bottom:1px solid var(--edge);padding:7px 2px;font-size:12px}
-aside nav a:hover{text-decoration:underline}
 .tuning{scroll-padding-top:10px}
 aside h3{font-size:14px;line-height:1.3;letter-spacing:-.015em;font-weight:700}
-#firmware,#scaled{font-size:12px;font-weight:600}
-#firmware{color:var(--green)}
+#scaled{font-size:12px;font-weight:600}
 .tuning,.actions{--pad:clamp(12px,4.6cqw,22px)}
 .tuning{--gap:clamp(6px,1.2cqh,12px);--height:clamp(28px,4cqh,34px);--number:clamp(74px,21cqw,98px);padding:var(--gap) var(--pad);overflow:auto;min-height:0;flex:1;scrollbar-width:thin}
 #spring{padding:0;border:0;margin:var(--gap) 0 0;min-width:0}
-#spring small,#probe-info,#gravity-info{display:block;margin-top:8px}
+#spring small,#gravity-info{display:block;margin-top:8px}
 #spring output{text-align:right;color:var(--green);font-weight:650;font-variant-numeric:tabular-nums}
-#calibrate{background:#eff7f5;border-radius:8px;padding:10px;margin:10px 0;font-size:13px}
-#calibrate strong{font-weight:650;cursor:pointer;color:#086b60}
-#calibrate select{width:100%;padding:6px;margin:7px 0}
-
 #pendulum{font-size:13px;border-top:1px solid var(--edge);padding-top:12px}
 #pendulum h3{font-size:16px;margin:0}
 #pendulum .row{justify-content:space-between;gap:5px;flex-wrap:wrap}
@@ -59,7 +51,7 @@ aside h3{font-size:14px;line-height:1.3;letter-spacing:-.015em;font-weight:700}
 #pendulum .split{display:flex;justify-content:space-between;color:#09695f;font-size:11px;margin-bottom:8px}
 #pendulum .split span+span{color:#a04b20}
 #recordings button{margin:5px 0}
-#config:has(#pendulum:not([hidden])) :is([data-group]:disabled,#mode-title){display:none}
+#config:has(#pendulum:not([hidden])) #mode-title{display:none}
 #learn-editor{border:0;padding:0;margin:12px 0;min-width:0}
 #learn-editor section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0 14px}
 #learn-editor label{font-size:12px;color:#476278}
@@ -67,10 +59,8 @@ aside h3{font-size:14px;line-height:1.3;letter-spacing:-.015em;font-weight:700}
 #learn-editor small{display:block;margin:6px 0}
 #learn-save{color:var(--green)}#learn-save.unsaved{color:#973d16}
 #settings-review:not(:empty){background:#fff3da;color:#82420c;border-radius:8px;padding:8px 10px;font-size:13px}
-[data-group] h3{display:flex;align-items:center;justify-content:space-between}
-[data-group] h3 span{visibility:hidden;font-size:12px;font-weight:600}
-[data-group][disabled] h3 span{visibility:visible}
-.tuning [data-group][disabled] :is(h3,label){color:var(--muted)}
+[data-group][disabled]{display:none}
+#drive-settings{margin:var(--gap) 0 0;padding:var(--gap) 0 0;border-block:0;border-top:1px solid var(--edge)}
 #config,:where(fieldset[data-group]){padding:0;margin:0;border:0;min-width:0}
 #balance,#teach{background:#edf7f5;border-radius:10px;padding:12px;margin:10px 0}
 #teach select{width:100%;margin:5px 0 10px}
@@ -81,9 +71,9 @@ aside h3{font-size:14px;line-height:1.3;letter-spacing:-.015em;font-weight:700}
 .modes button{background:transparent;height:auto;min-height:var(--height);border:none;flex:1;padding:3px 5px;color:#476278;font-size:13px;line-height:1.2}
 .modes button[aria-pressed=true]{background:white;color:var(--green);box-shadow:0 1px 4px #132f4920}
 .tuning .group-settings{padding-top:var(--gap);margin-top:var(--gap);border-top:1px solid var(--edge)}
-.key{display:block;font:500 10px ui-monospace,SFMono-Regular,monospace;color:var(--muted);letter-spacing:0}
-
-#fields-snaps,.control~.control,#speed-note+.control{margin-top:calc(.65 * var(--gap))}
+/* The range matters while editing or when it is broken. */
+.control:not(:focus-within):not(:has(:invalid)) .bounds{display:none}
+#fields-snaps,.control~.control{margin-top:calc(.65 * var(--gap))}
 .tuning input[type=number]{font-size:14px;height:var(--height);padding:0 4px;text-align:right;width:100%;border-radius:7px}
 .tuning input:focus{border-color:var(--green)}
 .tuning input[type=number]:invalid,.tuning #target:invalid{background:#fff5f4;border-color:#d25c5c}
@@ -117,7 +107,6 @@ aside h3{font-size:14px;line-height:1.3;letter-spacing:-.015em;font-weight:700}
 .rail input::-webkit-slider-thumb{appearance:none;height:16px;width:16px;background:var(--ink);border-radius:50%;border:2px solid white;box-shadow:0 0 0 1px #17324325,0 1px 3px #17324330}
 .rail input::-moz-range-thumb{height:12px;width:12px;background:var(--ink);border-radius:50%;border:2px solid white;box-shadow:0 0 0 1px #17324325,0 1px 3px #17324330}
 .rail input::-moz-range-track{background:transparent}
-.safety{padding:6px 12px;color:#854109;background:#fffaed;font-size:12px}
 .actions{flex:none;display:grid;grid-template-columns:1fr 2fr 1fr;gap:8px;padding:clamp(8px,2cqh,18px) var(--pad);background:#f8fafc;border-top:1px solid var(--edge)}
 .actions button{height:clamp(36px,6.4cqh,50px);padding:0 4px;font-size:14px;font-weight:650}
 #hold{touch-action:none;user-select:none}
@@ -125,7 +114,7 @@ aside h3{font-size:14px;line-height:1.3;letter-spacing:-.015em;font-weight:700}
 kbd{font:600 11px system-ui;border:1px solid #fffa;border-bottom-width:2px;padding:1px 4px;border-radius:4px;margin-left:6px}
 #axis-report{margin-top:10px;font-variant-numeric:tabular-nums;font-size:13px}
 #notice{margin-top:14px;color:var(--muted);font-size:13px;overflow-wrap:normal}
-#notice.error,#peak-baseline{color:#b32832}
+#notice.error{color:#b32832}
 #warning{margin-top:12px;padding:9px 12px;border-radius:8px;color:#834406;background:#fff2d9;font-size:13px}
 #snapshot{margin:16px 0;padding:14px 16px;background:#fff6f5;border:1px solid #f3ceca;border-radius:12px}
 #snapshot summary,#q-error{color:#a52a31}
@@ -153,8 +142,6 @@ kbd{font:600 11px system-ui;border:1px solid #fffa;border-bottom-width:2px;paddi
 #snapshot dl{grid-template-columns:repeat(2,1fr)}
 #protections dl div{grid-template-columns:1fr;gap:3px}
 }
-
-footer{margin:18px 2px;color:var(--muted)}
 [hidden]{display:none!important}
 @media(max-height:800px){
 header{padding:9px 0}main{padding-bottom:8px}.numbers{margin:12px 0}#chart{--row:76px}article.card{padding:16px}
@@ -278,8 +265,6 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div><dt>Gate check</dt><dd id="trip-gate"></dd></div>
 </dl>
 <small id="trip-axis"></small>
-
-
 </details>
 <div class="numbers" id="live">
 <div><span>Output · °</span><strong id="pos">—</strong></div>
@@ -297,7 +282,6 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div id="lab-lines"></div>
 <canvas id="lab-plot" aria-label="Live estimates from the five observers"></canvas>
 <div id="lab-stats">Waiting for a physical run</div>
-<small>Black shows the limited command increment hidden from the observers. It approximates the disturbance. Actual shaft torque is unmeasured. All protection uses total current.</small>
 </div>
 <!-- plots -->
 <div class="row info"><span class="duplicate">Bus <strong id="volts">—</strong></span><span>Rotor <strong id="rotor">—</strong></span><span class="duplicate">d current <strong id="direct">—</strong></span><span>Peak loop <strong id="work">—</strong></span></div>
@@ -423,27 +407,13 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div><dt>Hardware watchdog</dt><dd>Independent watchdog resets the controller if the control interrupt stops feeding it. Reboot leaves the drive disabled.</dd></div>
 </dl></details>
 </div>
-<footer>Secure and unload the motor. Use a fused, current-limited <a href="#supply">rated supply</a>. Verify the <a href="#phase-check">phase preflight ceiling</a>, remove probes and keep the cutoff in reach. Keep clear.</footer>
 </div>
 <aside class="card" aria-labelledby="command-title">
-<nav aria-label="Motor settings"><a href="#config">Modes</a><a href="#gains">Shared</a><a id="nav-limits" href="#limits">Limits</a><a id="nav-ladrc" href="#ladrc">LADRC</a><a id="nav-motion" href="#motion">Motion ↓</a><a href="#fixed">Fixed</a></nav>
 <div class="tuning">
-<div class="row command-heading"><h2 id="command-title">Motion command</h2><small id="firmware">PWM 20 kHz · PI 10 kHz · Motion 1 kHz</small></div>
+<h2 id="command-title" class="command-heading">Motion command</h2>
 <fieldset id="config">
 <script type="application/json" id="motor-schema">{{schema}}</script>
 <div id="mode-buttons"></div>
-<div id="calibrate">
-<strong>Gravity calibration · start here</strong>
-<small>After commissioning, use Check, then teach A and B under Motion. Review speed and travel for a wide, clear arc. Let the upper link settle before each run. Fit the arc before trying full turns. Keep the same USB session and load.</small>
-<label>Calibration step<select id="leg"><option value="">Ordinary controls</option><option value="0">1 · Slow arc out and back</option></select></label>
-<div id="leg-info" hidden>
-<small id="leg-plan"></small>
-<label><span id="clear-label"></span><select id="leg-clear"><option value="">Check clearance</option><option value="yes">Clearance verified for this hold</option></select></label>
-<small>Use a commissioned, dynamically rated setup only. Guard both links through coast-down. Keep the cutoff in reach. Check, then hold to record one step. Release to stop. Each step ends with gates off.</small>
-</div>
-<a href="/motor/fitting" target="_blank" rel="noopener">Fit motion and check down ↗</a>
-<small id="down-guide"></small>
-</div>
 <div id="pendulum" hidden>
 <div class="row"><h3>Double pendulum</h3><a href="/motor/pendulum" target="_blank" rel="noopener">Balance maps ↗</a></div>
 <div class="modes" id="pendulum-stages" aria-label="Double pendulum stage"></div>
@@ -451,7 +421,6 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <small id="balance-geometry"></small>
 <small id="rig-match"></small>
 <div id="rig-editor" hidden>
-<small>Saving prepares firmware offline. Only Deploy to board writes it. Mark measurements explicitly. Other inputs remain assumptions. Both tubes are uniform. The hinge and tip load are point masses. Current lag and ripple describe the drive model. The fit uses recorded current directly.</small>
 <fieldset id="rig-inputs"></fieldset>
 <div class="row"><button id="save-rig" class="primary">Save rig</button><button id="reset-rig">Use defaults</button><button id="cancel-rig">Cancel</button></div>
 <small id="rig-status" role="status"></small>
@@ -464,7 +433,6 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <button id="deploy-controller" class="primary" hidden>Deploy to board</button>
 </div>
 <div id="evidence">
-<small>First measure down with <a href="#calibrate">Gravity calibration</a>. A hanging mark alone can include friction and zero error.</small>
 <small id="down-offset"></small>
 <div class="row"><strong>Calibration</strong><a href="/motor/fitting" target="_blank" rel="noopener">Fit workspace ↗</a><button id="refresh-fit">Refresh</button></div>
 <small id="evidence-status" role="status"></small>
@@ -474,15 +442,12 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div id="estimate-table"></div>
 <small id="comparison"></small>
 <div id="measure"><strong>What to measure next</strong><small id="next-step"></small></div>
-<small>Only shaft motion and current are measured in a sweep. The upper angle is inferred. In the reference simulation, 1 mN·m of hinge drag cut settling from 186 to 2 of 256 releases. Viscous damping measures a different effect.</small>
 <div id="recordings" hidden>
 <button id="review-runs" aria-expanded="false" aria-controls="replay-panel">Compare &amp; replay</button>
 <div id="replay-panel" hidden>
 <div id="fit-history"></div>
-<small>Replay with the saved physical rig and current fit settings. Different setups are for comparison only. Replay never changes recorded data or the running estimate.</small>
 <select id="replay-run" aria-label="Recorded sweep"></select>
 <a id="replay-models" target="_blank" rel="noopener" href="/motor/fitting">Fit this recording with other models ↗</a>
-<small>Quick replay assumes the recorded start was down. The fit workspace can estimate the offset.</small>
 <button id="replay">Reanalyze</button>
 <div id="replay-fit" role="status"></div>
 </div></div>
@@ -490,12 +455,8 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <div id="balance" hidden>
 <strong id="balance-heading">Near upright · motor encoder only</strong>
 <small id="balance-limits"></small>
-<small>Experimental. The upper link can fall undetected. A restrained shaft can cause a false estimate and a rapid rise in torque. All simulated combined stress trials fell. The printed kit has no dynamic rating. Keep drive off until the mount and independent catches for both links have been verified.</small>
-<small id="learning-guide" hidden></small>
-<small id="balance-guide">Rehearse with gates off. For a commissioned rig, use a hands-free fixture to set both links upright at rest. Clear the sweep. Feedback starts at Drive after calibration.</small>
 <button id="mark-zero">Set upright zero</button>
 <small id="balance-status" role="status"></small>
-<small>Solid line shows measured lower angle. Dashed line shows estimated upper angle. <a href="/motor/pendulum">Balance study</a></small>
 </div>
 </div>
 <div id="formula" hidden>
@@ -510,7 +471,7 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 </div>
 <small id="formula-gain"></small>
 <textarea id="formula-text" aria-label="Target as a function of seconds" rows="2" spellcheck="false" maxlength="512"></textarea>
-<div class="row"><small>t in seconds · T is duration</small>
+<div class="row">
 <select id="formula-preset" aria-label="Load example"><option value="">Examples…</option>
 <option value="sweep">Saved sweep</option><option value="sine">Sine</option><option value="pair">Pulse pair</option><option value="sum">Two frequencies</option></select></div>
 <svg id="formula-preview" viewBox="0 0 340 134" role="img" aria-label="Requested path and estimated ramp from rest" hidden>
@@ -522,57 +483,30 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <g fill="none" stroke-width="1.6" stroke-linejoin="round"><polyline id="formula-request" stroke="#6247b3"/><polyline id="formula-ramp" stroke="#b84e00" stroke-dasharray="4 3"/></g>
 </svg>
 <small id="formula-status" role="status"></small>
-<small id="formula-note"></small>
 <button id="formula-help" aria-expanded="false" aria-controls="formula-guide">Formula guide</button>
 <div id="formula-guide" hidden>
 <small>Use + − * / % ^, pi and parentheses. Angles in sin and cos use radians. Also available are abs, sign, sqrt, exp, min(a,b), max(a,b) and comparisons.</small>
 <small><code>where(t &lt; T/2, 0.01, -0.01)</code> changes sign halfway through. Both branches must be defined throughout. Write fades explicitly.</small>
-<small>Each millisecond uses one sample, starting at t = 0. Very fast changes can alias. Release or expiry requests a stop. Review the limits before every run.</small></div>
+</div>
 </div></div>
 <div id="settings-review" role="status"></div>
-<div id="gains" class="group-settings">
-<h3>Current PI</h3>
-<div id="fields-gains"></div>
-<small>High gains can cause oscillation. Check uses fixed gains with the driver off.</small>
-</div>
-<div class="group-settings" id="warn-settings">
-<h3>Warnings only</h3>
-<div id="fields-warnings"></div>
-</div>
-<div id="meter" class="group-settings">
-<h3>DC input estimate</h3>
-<div class="control"></div>
-<small>Measure idle draw with only the XDrive connected and gates off.</small>
-</div>
-<fieldset id="limits" class="group-settings" data-group="drive">
-<h3>Drive limits <span>Inactive</span></h3>
-<div id="fields-limits"></div>
-<small id="duration-note">Blank drive time means hold only. Expiry requests Stop. Release to stop sooner.</small>
-<small id="peak-baseline" role="status" hidden>At this baseline, steady peak current adds no excess I²t.</small>
-<small id="budget"></small><small id="scaled" hidden></small>
-<small>Voltage sliders follow the bus until Run. Type volts to hold a fixed setting.</small>
-</fieldset>
 <fieldset id="ladrc" class="group-settings" data-group="ladrc">
-<h3>Mechanical LADRC <span>Inactive</span></h3>
+<h3>Mechanical LADRC</h3>
 <div id="fields-ladrc"></div>
-<small>Accel. per amp is saved for this setup. Recheck it whenever the load changes.</small>
 </fieldset>
 <fieldset class="group-settings" data-group="ramp">
-<h3>Velocity ramp <span>Inactive</span></h3>
+<h3>Velocity ramp</h3>
 <div id="fields-ramp"></div>
-<small>Acceleration and deceleration for Velocity and Gravity sweep. Limits peak acceleration in Oscillate.</small>
 </fieldset>
 <div class="group-settings" id="motion">
 <h3 id="mode-title"></h3>
 <div id="fields-motion"></div>
-<small id="speed-note"></small>
 <div class="control">
 <label for="target" id="unit"></label>
 <div class="rail signed"><input type="range" id="slider" aria-label="Signed target"></div>
 <input type="number" id="target" required>
 </div>
 <div id="fields-snaps"></div>
-<small id="sweep-time" hidden>Sweep stops at {{sweep_cap}} total turns or {{sweep_timeout}}. Use fixed-cadence Rust firmware. Each period includes travel. Missing a target by more than {{snap_tolerance}}° stops the sequence. Travel stop applies per move. Allow up to 180° plus overshoot for the first move. Drive time covers both stages. Blank repeats while held. Reverse sweep RPM to reverse the steps.</small>
 <small id="gravity-info" role="status" hidden></small>
 <label id="lab-mode" hidden>Physical playground
 <select id="lab-select"><option value="">Off · ordinary drive</option></select>
@@ -581,14 +515,10 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <label for="profile">Motion profile</label>
 <select id="profile"><option value="sine">Sine</option><option value="constant">Constant acceleration</option></select>
 <div id="fields-teach"></div>
-<small id="period-note">Use 0 for one period. A second period alternates each round trip to help separate inertia from gravity.</small>
-<small>After Check, confirm gates off. Move by hand and mark each end. Leave clearance for overshoot and coasting.</small>
 <button id="mark-a">Set A</button><button id="mark-b">Set B</button>
 <small id="mark-status"></small>
 <small id="cycle-preview"></small>
-<small>Start at either mark. Clear hands before holding Run. Release Run if the shaft stalls or falls behind. Teach again after each run.</small>
 </div>
-<small id="probe-info" hidden>Powered test · Secure the unloaded motor. Hold Run through the {{fw.probe_time}} bipolar steps at {{fw.probe_levels}}. Movement can occur. Runs at {{probe_drive}} from motor.toml. Review the current gains above. Open Recent runs after download.</small>
 <fieldset id="learn-editor" hidden disabled>
 <strong>Drive limits</strong>
 <section id="learn-limits"></section>
@@ -597,19 +527,34 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <small id="learn-save" role="status">Edits save automatically to learning.toml</small>
 <section id="learn-sweep"></section>
 <strong>Fit and validation</strong>
-<small>The motion threshold flags small sweeps. The final interval checks predicted current against measured current. Both apply to offline replay. Neither changes the drive.</small>
 <section id="learn-fit"></section>
 </fieldset>
-
 </div>
+<details id="drive-settings"><summary>Drive settings</summary>
+<div id="gains" class="group-settings">
+<h3>Current PI</h3>
+<div id="fields-gains"></div>
+</div>
+<div class="group-settings" id="warn-settings">
+<h3>Warnings only</h3>
+<div id="fields-warnings"></div>
+</div>
+<div id="meter" class="group-settings">
+<h3>DC input estimate</h3>
+<div class="control"></div>
+</div>
+<fieldset id="limits" class="group-settings" data-group="drive">
+<h3>Drive limits</h3>
+<div id="fields-limits"></div>
+<small id="budget"></small><small id="scaled" hidden></small>
+</fieldset>
+</details>
 </fieldset>
 <fieldset id="spring" hidden>
 <div id="fields-spring"></div>
-<small>Hold Space and drag to stream. Angles are relative to start. Speed sets the damper reference. Zero K and B for pure current. Release to stop.</small>
 </fieldset>
 <div id="save-error" role="status"></div>
 </div>
-<small class="safety">A stalled shaft can accelerate on release. Release Run and confirm gates off before clearing an obstruction.</small>
 <div class="actions">
 <button id="test" disabled title="Check with gates off">Check</button>
 <button id="hold" class="primary" aria-keyshortcuts="Space" disabled><span id="hold-label">Hold to run</span><kbd aria-hidden="true">Space</kbd></button>

@@ -49,11 +49,6 @@ speed = 3             # rpm
 q_voltage = 1         # V
 d_voltage = 1         # V
 
-# Finite gravity calibration. Each leg needs its own supervised hold.
-[gravity.calibration]
-arc_ms = 30000
-levels = 3  # pairs at ±1, ±2, ±3 times the minimum sweep speed
-
 # Count complete steady rotations after ramp and settling.
 # Allow extra travel for acceleration and overrun to close the last bin.
 [gravity.sweep]

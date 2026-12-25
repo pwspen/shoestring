@@ -25,34 +25,18 @@ the gate low. **Hold to run** raises the gate, calibrates and starts
 driving automatically if the checks pass. Review saved settings first.
 Release stops the drive. A fault requires inspection and a hardware reset.
 
-## Gravity calibration and fit workspace
+## Fit workspace
 
-Open **Gravity calibration** above the rig controls after commissioning.
-The new firmware reports a continuous shaft reference. Older firmware
-needs an [unloaded update](../xdrive.md) for this workflow. A printed fit
-kit has no dynamic rating. Confirm support capacity, guards, wiring, swept
-volume and an independent cutoff before powering any load.
+Record a slow wide arc and a few steady turns in both directions, for
+example ±2, ±4 and ±6 rpm. The fits need varied speed and angle.
 
-1. Choose **Slow arc out and back**. Run Check, then teach A and B with the
-   gates off under Motion. Review speed, travel, gains and current limits.
-   Use as wide a safe arc as possible. A 120° span over a 30 s sine cycle
-   peaks around 2.1 rpm. The guide never raises the configured limits.
-   Start from a mark with the upper link still and hanging. Confirm
-   clearance and hold through one cycle. Release to stop sooner.
-2. Inspect the recording in **Fit motion**. For a fixture rated for free
-   rotation only, collect the signed speed pairs in order. Defaults are
-   ±2, ±4 and ±6 rpm. Each needs a separate clearance confirmation and
-   hold. The timer allows ramp, settling, a turn and a little overrun.
-   Actual travel depends on tracking and coast-down. Velocity mode has
-   no position stop. Guard the whole circle including cables and both
-   links. This sequence never commands an upright move or repeating snaps.
-3. Keep the USB session and installation unchanged. Open **Fit workspace**
+1. Keep the USB session and installation unchanged. Open **Fit workspace**
    from Calibration or Recent runs. Choose Train for the slow arc and
    Validate for a different speed. Without a validation run the last
    quarter of each run is reserved, with a gap for filtering. Different
    encoder frames cannot be combined. Reconnects and lost tracking start
    new frames. A legacy run can be fitted alone relative to its own start.
-4. Compare rigid, linearized and nonlinear link models on the same data.
+2. Compare rigid, linearized and nonlinear link models on the same data.
    The saved rig initializes the parameters. Fixed holds one value, Fit
    searches within bounds and Sweep enumerates an inclusive grid. A zero
    start for free down uses a sine and cosine estimate when possible.

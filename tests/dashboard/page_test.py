@@ -385,18 +385,17 @@ class PageTest(unittest.TestCase):
         controls = panel.rsplit(b"</fieldset>", 1)[0]
         self.assertIn(b'<fieldset id="learn-editor" hidden disabled>', controls)
         self.assertIn(b'id="learn-save"', controls)
-        self.assertNotIn(b"<details", controls)
+        # What rarely changes stays folded away.
+        shown, folded = controls.split(b'<details id="drive-settings">')
+        for section in ("gains", "warnings", "limits"):
+            self.assertIn(f'id="fields-{section}"'.encode(), folded)
+            self.assertNotIn(f'id="fields-{section}"'.encode(), shown)
         self.assertNotIn(b'id="point-up"', controls)
         self.assertIn(b'id="target"', controls)
         self.assertIn(b'type="range" id="slider"', controls)
         self.assertIn(b'id="mode-buttons"', controls)
-        self.assertIn(b'href="#motion"', html)
         order = (
             "mode-buttons",
-            "fields-gains",
-            "fields-warnings",
-            "meter",
-            "fields-limits",
             "fields-ladrc",
             "fields-ramp",
             "motion",
@@ -405,6 +404,10 @@ class PageTest(unittest.TestCase):
             "fields-snaps",
             "teach",
             "learn-editor",
+            "fields-gains",
+            "fields-warnings",
+            "meter",
+            "fields-limits",
             "spring",
         )
         positions = [html.index(f'id="{name}"'.encode()) for name in order]

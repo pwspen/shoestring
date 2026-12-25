@@ -166,7 +166,6 @@ export function formulaEditor(schema, changed) {
 		el("target").closest(".control").hidden =
 			!spec.target || externalTarget || active;
 		el("duration").closest(".control").hidden = active;
-		el("duration-note").hidden = active;
 		for (const id of ["amplitude", "start_frequency", "end_frequency", "fade"])
 			el(`learn-${id}`).parentElement.hidden = active && learn;
 		el("learn-summary").hidden = active && learn;
@@ -183,13 +182,8 @@ export function formulaEditor(schema, changed) {
 			: "";
 		el("formula-gain").textContent =
 			unit.value === "N·m"
-				? `Estimated output · ${schema.rig.values.nm_a} N·m/A (${schema.rig.measured.includes("nm_a") ? "measured" : "assumed"} in rig). Shaft torque is unmeasured.`
+				? `Estimated output · ${schema.rig.values.nm_a} N·m/A (${schema.rig.measured.includes("nm_a") ? "measured" : "assumed"})`
 				: "";
-		el("formula-note").textContent = learn
-			? "Centering and damping add feedback after this curve. Set both to zero for excitation alone. The preview assumes no feedback."
-			: name === "position"
-				? "A moving position target. Speed and available current limit tracking."
-				: "Preview starts at rest. Feedback and protection can change the actual response.";
 		const duration = learn
 			? dirty
 				? 0

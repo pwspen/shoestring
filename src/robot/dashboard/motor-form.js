@@ -1,6 +1,6 @@
 // Build the motor form from the server's schema. Fields and modes are
-// declared once in motor_fields.py. Each row shows the setting's key, the
-// same name as in the TOML files, protocol.toml and every error.
+// declared once in motor_fields.py. A label's tooltip shows the setting's
+// key, the same name as in the TOML files, protocol.toml and every error.
 
 const make = (tag, props = {}, ...children) => {
 	const node = Object.assign(document.createElement(tag), props);
@@ -10,7 +10,7 @@ const make = (tag, props = {}, ...children) => {
 
 export function fieldLabel(name, def) {
 	const text = def.unit ? `${def.label} · ${def.unit}` : def.label;
-	return [text, make("code", { className: "key", textContent: name })];
+	return [make("span", { textContent: text, title: name })];
 }
 
 // One labelled control. Sliders follow the declared kind: a percent of the

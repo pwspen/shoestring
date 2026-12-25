@@ -37,20 +37,7 @@ const modes = renderForm(schema);
 const formKeys = formFields(schema);
 const { supervision, telemetry, display } = schema;
 const sweep = schema.gravity.sweep;
-const guide = schema.gravity.calibration;
-const leg = el("leg");
 let encoderFrame, measuredDown;
-for (let n = 1; n <= guide.levels; n++) {
-	for (const sign of [1, -1]) {
-		const rpm = n * sign * sweep.min_speed;
-		leg.add(
-			new Option(
-				`${leg.options.length} · Full turn at ${rpm} rpm`,
-				String(n * sign),
-			),
-		);
-	}
-}
 function readDown() {
 	try {
 		measuredDown = JSON.parse(localStorage.getItem("shaft-down"));
@@ -60,32 +47,6 @@ function readDown() {
 }
 readDown();
 window.addEventListener("storage", readDown);
-function calibrationPlan() {
-	const rpm = Number(leg.value) * sweep.min_speed;
-	const duration = rpm
-		? Math.ceil(
-				(Math.abs(rpm) * 1000) / el("ramp").valueAsNumber +
-					sweep.settle_ms +
-					((360 + sweep.overrun_deg) * 1000) / (6 * Math.abs(rpm)),
-			)
-		: guide.arc_ms;
-	return { rpm, duration };
-}
-function calibrationIssue() {
-	if (!leg.value) return "";
-	if (last?.epoch == null)
-		return "Run Check. If the reference is missing, update firmware from Double pendulum.";
-	if (!el("leg-clear").value)
-		return "Confirm clearance for this calibration step.";
-	const { rpm, duration } = calibrationPlan();
-	if (!Number.isFinite(duration) || duration > sweep.timeout_ms)
-		return "Check calibration ramp and timing.";
-	if (Math.abs(rpm) > +el("speed").value)
-		return "Step exceeds the selected speed limit.";
-	if (+el("duration").value && +el("duration").value < duration)
-		return "Drive timer is shorter than this step.";
-	return "";
-}
 function showCalibration() {
 	let label = "";
 	if (
@@ -96,18 +57,10 @@ function showCalibration() {
 		last.gate_off
 	) {
 		const offset = (last.teach * 360) / 131072 - measuredDown.angle;
-		label = `Shaft relative to fitted down · ${(offset - 360 * Math.round(offset / 360)).toFixed(2)}°. Verify both links before manually setting zero.`;
+		label = `Shaft relative to fitted down · ${(offset - 360 * Math.round(offset / 360)).toFixed(2)}°`;
 	}
-	for (const key of ["down-guide", "down-offset"])
-		if (el(key).textContent !== label) el(key).textContent = label;
-	if (!leg.value) return;
-	const { rpm, duration } = calibrationPlan();
-	const text =
-		(rpm
-			? `Velocity ${rpm} rpm · ramp, settle and one turn plus overrun`
-			: "One sine cycle between A and B") +
-		` · ${duration} ms. No upright move.`;
-	if (el("leg-plan").textContent !== text) el("leg-plan").textContent = text;
+	if (el("down-offset").textContent !== label)
+		el("down-offset").textContent = label;
 }
 const lab = experiment(schema, update);
 let profiles = new Profiles(schema);
@@ -278,12 +231,6 @@ function balancePanel(idle) {
 	el("mark-zero").textContent = learning()
 		? "Set hanging zero"
 		: "Set upright zero";
-	el("balance-guide").hidden = learning();
-	el("learning-guide").hidden = !learning();
-	if (learning())
-		el("learning-guide").textContent = formula.active
-			? "Rehearse the formula, let the links settle and set hanging zero. Clear both arcs before holding Run."
-			: `After gate-off rehearsal, let both links hang still. Set zero and clear both arcs. Hold to sweep from ${profiles.spec.values.start_frequency} to ${profiles.spec.values.end_frequency} Hz. Calibration updates here after download. No automatic gain changes.`;
 	el("balance-limits").textContent =
 		`Drive · peak ${v.peak} mA / sustained ${v.sustained} mA · ${v.q_voltage / 1000} V per axis · speed ${v.speed / 1000} rpm · travel ±${v.travel / 1000}° · duration ${v.duration / 1000} s`;
 	el("mark-zero").disabled = !(
@@ -310,11 +257,7 @@ function update() {
 	const state = last?.state;
 	const held = heldBy !== null;
 	lab.update(held, state, profiles.command());
-	formula.update(
-		profiles,
-		!!leg.value || lab.selected() !== undefined,
-		editor.dirty,
-	);
+	formula.update(profiles, lab.selected() !== undefined, editor.dirty);
 	const idle = state === "idle" && !pending && !held;
 	showCalibration();
 	teaching(idle);
@@ -366,9 +309,7 @@ function update() {
 		? paused
 			? "Release to cancel"
 			: "Release to stop"
-		: leg.value
-			? "Hold to calibrate"
-			: profiles.spec.hold;
+		: profiles.spec.hold;
 	el("stop").disabled = !token || state === "fault";
 	const physical = state === "drive" || state === "stopping";
 	el("envelope").hidden = !last;
@@ -615,12 +556,6 @@ function cyclePlan() {
 		period: +el("period").value,
 		second_period: +el("second_period").value,
 	};
-	if (leg.value === "0")
-		Object.assign(plan, {
-			profile: "sine",
-			period: guide.arc_ms,
-			second_period: 0,
-		});
 	return cyclePreview(
 		plan,
 		last,
@@ -663,13 +598,11 @@ function teaching(idle) {
 }
 function used(key) {
 	return (
-		(!leg.value ||
-			!["target_speed", "period", "second_period"].includes(key)) &&
-		(!formula.active || (key !== profiles.spec.target && key !== "duration"))
+		!formula.active || (key !== profiles.spec.target && key !== "duration")
 	);
 }
 function motionIssue() {
-	const interlock = formula.issue(last) || balanceIssue() || calibrationIssue();
+	const interlock = formula.issue(last) || balanceIssue();
 	if (interlock) return interlock;
 	const issue =
 		sweepIssue() ||
@@ -718,7 +651,6 @@ function limits() {
 		peak.validity.valid
 	)
 		sustained.value = sustained.max;
-	el("peak-baseline").hidden = sustained.valueAsNumber !== peak.valueAsNumber;
 	percentSlider("peak", maxCurrent);
 	if (target) {
 		signedLimits(target);
@@ -734,15 +666,7 @@ function limits() {
 	}
 	liveLimits();
 }
-function setMode(name, calibrating = false) {
-	if (!calibrating) leg.value = "";
-	el("leg-info").hidden = !calibrating;
-	el("leg-clear").value = "";
-	el("clear-label").textContent =
-		leg.value === "0"
-			? "Verify both arcs and clearance."
-			: "Verify full rotation, cable routing and coast-down clearance.";
-
+function setMode(name) {
 	const entering = !balancing() || el("pendulum").hidden;
 	if (name !== profiles.data.mode) delete marks.zero;
 	lab.mode(name);
@@ -754,16 +678,6 @@ function setMode(name, calibrating = false) {
 	el("mode-title").textContent = profiles.spec.label;
 	el("pendulum-button").setAttribute("aria-pressed", String(balancing()));
 	if (balancing() && entering) calibration.refresh();
-	for (const [id, defaultLabel, stage, label] of [
-		["limits", "Limits", "evidence", "Evidence"],
-		["ladrc", "LADRC", "balance", "Zero"],
-		["motion", "Motion ↓", "formula", "Excitation ↓"],
-	]) {
-		const link = el(`nav-${id}`);
-		link.hidden = id === "motion" && name === "balance";
-		link.href = `#${balancing() ? stage : id}`;
-		link.textContent = balancing() ? label : defaultLabel;
-	}
 	for (const section of document.querySelectorAll("#config [data-group]"))
 		section.disabled = !groups.includes(section.dataset.group);
 	for (const key of formKeys) {
@@ -782,39 +696,9 @@ function setMode(name, calibrating = false) {
 		el("target").value = profiles.get(target);
 	}
 	el("spring").hidden = !live.length;
-	el("probe-info").hidden = name !== "probe";
-	el("sweep-time").hidden = !profiles.sweeping;
-	el("speed-note").hidden = !active.includes("speed");
-	el("speed-note").textContent = groups.includes("ladrc")
-		? "Limits accelerating current. Overshoot is possible."
-		: "Trips on overspeed.";
-	if (calibrating) {
-		el("lab-mode").hidden = true;
-		el("target").closest(".control").hidden = true;
-	}
-	el("period-note").hidden =
-		el("fields-teach").hidden =
-		el("profile").hidden =
-		el("profile").labels[0].hidden =
-			calibrating;
 	limits();
 	update();
 }
-leg.oninput = (event) => {
-	event.stopPropagation();
-	setMode(
-		leg.value
-			? leg.value === "0"
-				? "oscillate"
-				: "velocity"
-			: profiles.data.mode,
-		!!leg.value,
-	);
-};
-el("leg-clear").oninput = (event) => {
-	event.stopPropagation();
-	update();
-};
 for (const b of modes)
 	b.onclick = () => {
 		setMode(b.dataset.mode);
@@ -926,7 +810,6 @@ function closeLink(note) {
 	connection?.abort();
 	connection = null;
 	encoderFrame = undefined;
-	el("leg-clear").value = "";
 	token = "";
 	pending = "";
 	last = null;
@@ -1222,6 +1105,8 @@ function run(source) {
 	)) {
 		if (input.disabled || input.closest("[hidden]")) continue;
 		if (!input.checkValidity()) {
+			const group = input.closest("details");
+			if (group) group.open = true;
 			message(`Check ${input.id}: ${input.validationMessage}`, true);
 			input.reportValidity();
 			return;
@@ -1237,11 +1122,6 @@ function run(source) {
 	}
 	heldBy = source;
 	const settings = formula.apply(lab.settings(profiles.command()));
-	if (leg.value) {
-		const { rpm, duration } = calibrationPlan();
-		settings.duration = duration;
-		settings.goal = Math.round(rpm * spec("target_speed").scale);
-	}
 	lab.reset();
 	runCommand = settings;
 	upright = null;
@@ -1249,31 +1129,22 @@ function run(source) {
 	snaps = null;
 	begin(
 		"start",
-		leg.value
+		profiles.sweeping
 			? {
 					settings,
-					calibration: Number(leg.value),
-					clearance: el("leg-clear").value === "yes",
-					...(leg.value === "0" ? { oscillation: cyclePlan().plan } : {}),
+					gravity: "sweep",
+					snap_speed: profiles.local.snap_speed,
+					snap_period: profiles.local.snap_period,
 				}
-			: profiles.sweeping
-				? {
-						settings,
-						gravity: "sweep",
-						snap_speed: profiles.local.snap_speed,
-						snap_period: profiles.local.snap_period,
-					}
-				: balancing()
-					? { settings, balance: { zero: marks.zero, run: marks.run } }
-					: profiles.data.mode === "oscillate"
-						? { settings, oscillation: cyclePlan().plan }
-						: { settings, experiment: lab.selected() },
+			: balancing()
+				? { settings, balance: { zero: marks.zero, run: marks.run } }
+				: profiles.data.mode === "oscillate"
+					? { settings, oscillation: cyclePlan().plan }
+					: { settings, experiment: lab.selected() },
 	);
-	el("leg-clear").value = "";
 }
 function stop() {
 	if (!token) return;
-	el("leg-clear").value = "";
 	clearTimeout(ackTimer);
 	heldBy = null;
 	pending = "";

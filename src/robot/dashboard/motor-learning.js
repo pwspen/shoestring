@@ -13,10 +13,8 @@ export function learningEditor(spec, layout, display, changed) {
 		for (const key of layout[`learn-${group}`]) {
 			const def = spec.fields_learn[key];
 			const row = document.createElement("label");
-			const key_ = document.createElement("code");
-			key_.className = "key";
-			key_.textContent = key;
-			row.append(def.unit ? `${def.label} · ${def.unit}` : def.label, key_);
+			row.title = key;
+			row.append(def.unit ? `${def.label} · ${def.unit}` : def.label);
 			const field = document.createElement(def.choices ? "select" : "input");
 			field.id = `learn-${key}`;
 			if (def.choices) {

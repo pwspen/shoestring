@@ -1,6 +1,5 @@
 import { showMechanism } from "./mechanism-view.js";
 import { historyPoint, motorChart, rodModel } from "./motor-chart.js";
-import { frictionPanel } from "./motor-friction.js";
 import { describe } from "./motor-hardware.js";
 
 const el = (id) => document.getElementById(id);
@@ -160,8 +159,7 @@ function review() {
 		return `${modes[settings.mode]} · ${controller(settings) ?? target(settings)}`;
 	}
 
-	const maxRuns = history.max_fit_runs;
-	const friction = frictionPanel(maxRuns, goal);
+	const maxRuns = history.max_runs;
 	const nav = document.querySelector("nav");
 	const article = document.querySelector("article");
 	const seek = el("seek");
@@ -211,36 +209,24 @@ function review() {
 	};
 	const selected = new Set();
 	let fitRequest;
-	function fitting(run) {
+	function fitting({ id, settings, trace, hardware }) {
 		fitRequest?.abort();
-		const learn = run.settings.mode === 8;
-		el("fit-title").textContent = learn
-			? "Two-link model · hanging sweep"
-			: "Installed motor estimates";
-		el("fit-guide").parentElement.hidden = run.settings.mode === 7;
-		const probe = run.settings.mode === 4;
-		const single = probe || learn;
-		const linkToFit = el("workspace");
-		linkToFit.hidden = ![1, 2, 6].includes(run.settings.mode);
-
-		el("fit-output").replaceChildren();
+		const probe = settings.mode === 4;
+		// Balance starts upright, and the current test never turns the shaft.
+		const motion = [0, 1, 2, 3, 6, 8].includes(settings.mode);
+		const fittable = motion && settings.experiment == null;
+		el("fit-title").textContent = probe ? "Current loop" : "Fit";
+		el("fit-guide").parentElement.hidden = !probe && !fittable;
 		el("fit-guide").textContent = probe
 			? "Uses the measured q response as a torque proxy. Trial PI gains require a new test. No automatic changes."
-			: "Select unloaded runs with the same installation, varied speeds, acceleration and braking in both directions. Estimates assume constant inertia and load. Kt excludes gearbox losses.";
-		if (learn)
-			el("fit-guide").textContent =
-				"Open the fit workspace to compare gravity, drag and hinge models using this recording. The hardware recorded with it supplies the starting values.";
-		el("include").hidden = el("clear").hidden = single;
-		el("fit").textContent = learn
-			? "Fit links ↗"
-			: probe
-				? "Fit current loop"
-				: "Quick motor estimates";
+			: "Fits gravity, zero, inertia, drag and bias together in the fit workspace. Runs of one load can be combined across sessions.";
+		el("fit-output").replaceChildren();
+		el("fit-status").textContent = "";
 		const link = el("raw");
 		if (link.href) URL.revokeObjectURL(link.href);
-		link.hidden = !probe || !run.trace;
-		if (probe && run.trace) {
-			const lines = run.trace.map((x, i) =>
+		link.hidden = !probe || !trace;
+		if (probe && trace) {
+			const lines = trace.map((x, i) =>
 				[
 					i * 50,
 					[80, 180, -80, -180][Math.floor(i / 128) % 4],
@@ -255,78 +241,53 @@ function review() {
 					{ type: "text/csv" },
 				),
 			);
-			link.download = `current-${run.id}.csv`;
+			link.download = `current-${id}.csv`;
 		}
+		const workspace = el("workspace");
 		function refresh() {
-			const query = new URLSearchParams();
-			for (const id of single || !selected.size ? [run.id] : selected)
-				query.append("id", id);
-			linkToFit.href = `/motor/fitting?${query}`;
-			el("fit-output").replaceChildren();
-			el("include").textContent = selected.has(run.id)
-				? "Remove run"
-				: "Include run";
-			el("fit-status").textContent = single
-				? ""
-				: `${selected.size} of ${maxRuns} motion runs selected`;
-			el("fit").disabled = !single && !selected.size;
+			const ids = selected.size ? [...selected] : [id];
+			workspace.href = `/motor/fitting?${new URLSearchParams(ids.map((k) => ["id", k]))}`;
+			workspace.textContent = selected.size
+				? `Fit these ${selected.size} runs ↗`
+				: "Fit this run ↗";
+			el("include").textContent = selected.has(id) ? "Remove run" : "Add run";
 			el("include").disabled =
-				!selected.has(run.id) && selected.size >= maxRuns;
+				!hardware || (!selected.has(id) && selected.size >= maxRuns);
+			el("clear").disabled = !selected.size;
 		}
-		refresh();
+		workspace.hidden = el("include").hidden = el("clear").hidden = probe;
 		el("include").onclick = () => {
-			fitRequest?.abort();
-			if (selected.has(run.id)) selected.delete(run.id);
-			else selected.add(run.id);
+			if (!selected.delete(id)) selected.add(id);
 			refresh();
 		};
 		el("clear").onclick = () => {
-			fitRequest?.abort();
 			selected.clear();
 			refresh();
 		};
-		async function analyze(vertical = false) {
-			fitRequest?.abort();
-			fitRequest = new AbortController();
-			const query = new URLSearchParams();
-			if (vertical) query.set("gravity", "1");
-			for (const id of single || vertical ? [run.id] : selected)
-				query.append("id", id);
-			refresh();
-			el("fit-status").textContent = "Estimating…";
-			try {
-				const response = await fetch(`/motor/fit?${query}`, {
-					signal: fitRequest.signal,
-				});
-				const result = await response.json();
-				if (!response.ok) throw Error(result.error);
-				el("fit-status").textContent = vertical
-					? "Heavy end up · relative to this run only"
-					: probe
-						? "Current test · estimates only"
-						: learn
-							? "Hanging sweep · estimates only"
-							: `${selected.size} runs · estimates only`;
-				for (const [k, v] of Object.entries(result)) {
-					const box = document.createElement("div");
-					box.append(
-						document.createElement("dt"),
-						document.createElement("dd"),
-					);
-					box.firstChild.textContent = k;
-					box.lastChild.textContent =
-						typeof v === "number" ? Number(v.toPrecision(4)) : v;
-					el("fit-output").append(box);
-				}
-			} catch (e) {
-				if (e.name !== "AbortError") el("fit-status").textContent = e.message;
+		refresh();
+		if (probe) electrical(id);
+	}
+	async function electrical(id) {
+		fitRequest = new AbortController();
+		el("fit-status").textContent = "Estimating…";
+		try {
+			const response = await fetch(`/motor/fit?id=${id}`, {
+				signal: fitRequest.signal,
+			});
+			const result = await response.json();
+			if (!response.ok) throw Error(result.error);
+			el("fit-status").textContent = "Current test · estimates only";
+			for (const [k, v] of Object.entries(result)) {
+				const box = document.createElement("div");
+				box.append(document.createElement("dt"), document.createElement("dd"));
+				box.firstChild.textContent = k;
+				box.lastChild.textContent =
+					typeof v === "number" ? Number(v.toPrecision(4)) : v;
+				el("fit-output").append(box);
 			}
+		} catch (e) {
+			if (e.name !== "AbortError") el("fit-status").textContent = e.message;
 		}
-		el("fit").onclick = () =>
-			learn ? location.assign(linkToFit.href) : analyze();
-		el("fit-gravity").hidden = run.settings.mode !== 1;
-		el("fit-gravity").onclick = () => analyze(true);
-		if (probe) analyze();
 	}
 	function show(run) {
 		const { hardware } = run;
@@ -432,7 +393,6 @@ function review() {
 				return;
 			}
 			nav.replaceChildren();
-			friction(runs);
 			nav.hidden = !runs.length;
 			if (!runs.length)
 				el("status").textContent =

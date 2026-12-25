@@ -71,6 +71,36 @@ class HardwareTest(unittest.TestCase):
         self.assertEqual(motor["measured"], ["nm_a"])
         self.assertNotIn("tip_g", motor["values"])
 
+    def test_fitted_terms_replace_dimensions_but_not_the_controller_gain(self):
+        first = self.first
+        save = {"action": "save", "id": first["id"], "kind": first["kind"]}
+        save |= {"name": first["name"], "values": first["values"], "measured": []}
+        fitted = {"inertia": 0.05, "gravity_nm": 0.9, "bias_nm": -0.01}
+        self.assertNotIn("fitted", hardware.snapshot(first))
+        done = edit(**save, fitted=fitted)
+        self.assertEqual(done["fitted"], fitted)
+        self.assertNotEqual(done["version"], first["version"])
+        self.assertEqual(done["gain"], first["gain"])
+        self.assertTrue(done["matches"])
+        terms = hardware.dynamics(hardware.snapshot(done))
+        self.assertEqual({k: terms[k] for k in fitted}, fitted)
+        # Motor terms follow the motor. The load's stay with it.
+        self.assertEqual(
+            edit(action="install", id="motor")["fitted"], {"bias_nm": -0.01}
+        )
+        self.assertEqual(edit(action="install", id="pendulum")["fitted"], fitted)
+        renamed = edit(**save | {"name": "Rig"})
+        self.assertEqual(renamed["fitted"], fitted)
+        # Other dimensions are another load.
+        values = first["values"] | {"tip_g": first["values"]["tip_g"] + 10}
+        moved = edit(**save | {"values": values}, fitted=fitted)
+        self.assertEqual(moved["fitted"], {"bias_nm": -0.01})
+        self.assertFalse(hardware.same_load(first, moved))
+        self.assertNotIn("fitted", edit(**save, fitted={}))
+        for bad in ({"mass": 1}, {"viscous": -1}, {"inertia": 1e-5}, {"inertia": True}):
+            with self.subTest(bad), self.assertRaises(ValueError):
+                edit(**save, fitted=bad)
+
     def test_old_rig_file_becomes_the_first_configuration(self):
         old = self.path.with_name("rig.json")
         values = self.first["values"] | {"lower_mm": 297.0, "upper_mm": 457.0}

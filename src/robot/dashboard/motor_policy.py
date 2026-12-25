@@ -39,10 +39,9 @@ def validate(source):
     for path, keys in (
         (
             "",
-            "default_mode defaults formulas probe gravity telemetry history supervision display identification observers observer_search learning playground",
+            "default_mode defaults formulas probe telemetry history supervision display identification observers observer_search learning playground",
         ),
-        ("gravity", "sweep fit"),
-        ("identification", "electrical mechanical rod shadow"),
+        ("identification", "electrical mechanical fit rod shadow"),
     ):
         table = source[path] if path else source
         require(
@@ -50,7 +49,6 @@ def validate(source):
             f"Check {path or 'motor'} sections {table.keys() ^ set(keys.split())}",
         )
     validate_telemetry(source)
-    validate_motion(source)
     validate_display(source)
     validate_identification(source)
 
@@ -95,40 +93,6 @@ def validate_telemetry(source):
     t["buffer_samples"] = math.ceil(t["buffer_ms"] / period)
     t["ticks_ms"] = TICKS_MS
     h["max_fit_runs"] = min(h["max_fit_runs"], h["max_runs"])
-
-
-def validate_motion(source):
-    t, s = source["telemetry"], source["supervision"]
-    period = 1000 / t["poll_hz"]
-    sweep = section(
-        source,
-        "gravity.sweep",
-        "turns ramp_tolerance_mrpm settle_ms",
-    )
-    fit = section(
-        source,
-        "gravity.fit",
-        "minimum_turns min_samples max_gap_ms angle_bins",
-        "max_speed_std_fraction max_speed_bias_fraction max_limited_fraction min_signal_ma min_r2 max_turn_deviation_deg max_observer_error_deg",
-    )
-    require(
-        fit["minimum_turns"] <= sweep["turns"]
-        and sweep["settle_ms"] < 2**31 / TICKS_MS,
-        "Check gravity turn count, ramp and timing settings",
-    )
-    require(
-        4 <= fit["angle_bins"] <= 360000  # fixed: four bins to one per mdeg
-        and period <= fit["max_gap_ms"] <= s["session_gap_ms"]
-        and max(
-            fit["min_r2"],
-            fit["max_limited_fraction"],
-            fit["max_speed_std_fraction"],
-            fit["max_speed_bias_fraction"],
-        )
-        <= 1
-        and max(fit["max_turn_deviation_deg"], fit["max_observer_error_deg"]) < 180,
-        "Invalid gravity fit thresholds",
-    )
 
 
 def validate_display(source):
@@ -186,6 +150,16 @@ def validate_identification(source):
         "min_speed_rad_s max_d_ma min_headroom_mv min_kt_nm_a max_kt_nm_a",
     )
     require(m["min_kt_nm_a"] < m["max_kt_nm_a"], "Invalid motion analysis settings")
+    fit = section(
+        source,
+        "identification.fit",
+        "",
+        "min_signal_ma min_r2 max_down_error_deg",
+    )
+    require(
+        fit["min_r2"] <= 1 and fit["max_down_error_deg"] < 180,
+        "Invalid motion fit thresholds",
+    )
     rod = section(source, "identification.rod", "memory_s refresh_ms", "outlier_ma")
     require(
         rod["memory_s"] * TICKS_S < 2**31

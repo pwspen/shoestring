@@ -115,7 +115,7 @@ class LearningTest(unittest.TestCase):
                 log.capture(key, synthetic())
             finally:
                 log.close()
-            result = motor_fit.analyze(log, [key])
+            result = motor_fit.analyze(log, key)
             self.assertEqual(log.motion_traces(), [])
         for key, expected, delta in [
             ("Lower inertia", 0.04, 0.003),

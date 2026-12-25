@@ -17,7 +17,14 @@ let spec,
 const records = new Map(),
 	controls = new Map(),
 	models = new Map();
-const modes = { 1: "Velocity", 2: "Position", 6: "Arc", 8: "Identify links" };
+const modes = {
+	0: "Torque",
+	1: "Velocity",
+	2: "Position",
+	3: "Impedance",
+	6: "Arc",
+	8: "Identify links",
+};
 async function api(path, body) {
 	const res = await fetch(
 		`/motor/${path}`,
@@ -103,8 +110,10 @@ function update() {
 	el("selection").textContent =
 		`${train.length} training · ${test.length} validation · up to ${spec.maximum} runs`;
 	el("validation").textContent = test.length
-		? "Hold out entire validation runs"
-		: "Hold out the last quarter of each run";
+		? "Predicts the validation runs"
+		: train.length > 1
+			? "Predicts each run from the others"
+			: "Predicts the last quarter from the rest";
 	el("fit").disabled =
 		busy ||
 		!train.length ||
@@ -156,17 +165,19 @@ function list(runs) {
 	el("runs").replaceChildren();
 	for (const run of runs) {
 		const cfg = run.settings;
-		if (!modes[cfg.mode] || cfg.experiment != null) continue;
+		if (!spec.modes.includes(cfg.mode) || cfg.experiment != null) continue;
 		const line = node("div", "", "record");
 		const title = `${new Date(run.started * 1000).toLocaleString()} · ${modes[cfg.mode]}`;
 		const label = node("div", title);
 		const frame = cfg.encoder_frame;
 		const motion =
-			cfg.mode === 1
-				? `${cfg.goal / 1000} rpm · `
-				: cfg.mode === 6
-					? `${cfg.goal / 1000}° · `
-					: "";
+			cfg.formula?.expression != null
+				? `${cfg.formula.expression} ${cfg.formula.unit} · `
+				: cfg.mode === 1 && cfg.goal
+					? `${cfg.goal / 1000} rpm · `
+					: cfg.mode === 6
+						? `${cfg.goal / 1000}° · `
+						: "";
 		label.append(
 			node(
 				"small",
@@ -190,9 +201,7 @@ function list(runs) {
 			role.add(new Option(name, key));
 		role.disabled =
 			// The first sweeps name the pendulum design instead.
-			(!run.hardware && cfg.mode !== 8) ||
-			run.gaps ||
-			!["Idle", "Time limit"].includes(run.outcome);
+			(!run.hardware && cfg.mode !== 8) || run.outcome === "Recording";
 		if (!role.disabled)
 			role.value =
 				roles.get(run.id) ?? (initial.includes(run.id) ? "train" : "");
@@ -202,7 +211,13 @@ function list(runs) {
 		};
 		line.append(label, role);
 		el("runs").append(line);
-		records.set(run.id, { role, title, frame, hardware: run.hardware });
+		records.set(run.id, {
+			role,
+			title,
+			frame,
+			hardware: run.hardware,
+			clean: ["Idle", "Time limit"].includes(run.outcome),
+		});
 	}
 	if (!records.size)
 		el("runs").append(
@@ -213,6 +228,26 @@ function list(runs) {
 		);
 	update();
 }
+// Estimates can change between runs of one load. Its dimensions cannot.
+const loadOf = ({ kind, values }) =>
+	JSON.stringify([kind, ...spec.dimensions.map((key) => values[key])]);
+function selectLoad() {
+	const [first] = selection().train;
+	const wanted = loadOf(records.get(first)?.hardware ?? spec.hardware);
+	let room = spec.maximum - selection().test.length;
+	for (const { role, hardware, clean } of records.values()) {
+		if (role.disabled || role.value === "test") continue;
+		const match = clean && hardware && loadOf(hardware) === wanted;
+		role.value = match && room-- > 0 ? "train" : "";
+	}
+	update();
+	matchHardware();
+}
+el("select-load").onclick = selectLoad;
+el("clear").onclick = () => {
+	for (const { role } of records.values()) role.value = "";
+	update();
+};
 // Parameters start from the hardware of the first training run.
 async function matchHardware() {
 	const [key] = selection().train;
@@ -263,100 +298,134 @@ function table(columns, rows) {
 	wrap.append(t);
 	return wrap;
 }
-function plot(points, index) {
-	const make = (tag, attrs) => {
+function plot(title, points, [ix, iy], unit, curve = []) {
+	const make = (tag, attrs, text = "") => {
 		const obj = document.createElementNS("http://www.w3.org/2000/svg", tag);
 		for (const [k, v] of Object.entries(attrs)) obj.setAttribute(k, v);
-		return obj;
+		obj.textContent = text;
+		svg.append(obj);
 	};
-	const box = node("div", ""),
-		x = points.map((p) => p[index]);
-	const extent = Math.max(1, ...points.map((p) => Math.abs(p[2])));
-	const lo = index ? Math.min(...x) : 0,
-		hi = index ? Math.max(...x) : 360;
-	const svg = make("svg", {
-		viewBox: "0 0 440 154",
-		role: "img",
-		"aria-label": "Validation current residuals",
-	});
-	svg.append(make("path", { d: "M 43 67 H 426", stroke: "#99adbc" }));
-	for (const p of points)
-		svg.append(
-			make("circle", {
-				cx: 43 + (383 * (p[index] - lo)) / (hi - lo || 1),
-				cy: 67 - (55 * p[2]) / extent,
-				r: 1.8,
-				opacity: 0.6,
-				fill: "#05796d",
-			}),
-		);
-	for (const [a, b, t] of [
-		[1, 14, fmt(extent)],
-		[1, 71, "0"],
-		[1, 124, fmt(-extent)],
-		[43, 146, fmt(lo)],
-		[380, 146, fmt(hi)],
-	]) {
-		const text = make("text", { x: a, y: b, fill: "#405970", "font-size": 10 });
-		text.textContent = t;
-		svg.append(text);
-	}
-	box.append(
-		node("h3", `Error · mA vs ${index ? "speed · rpm" : "shaft angle · °"}`),
-		svg,
+	const box = node("div", "");
+	const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+	svg.setAttribute("viewBox", "0 0 440 154");
+	svg.setAttribute("role", "img");
+	svg.setAttribute("aria-label", title);
+	const extent = Math.max(
+		1,
+		...points.map((p) => Math.abs(p[iy])),
+		...curve.map((p) => Math.abs(p[1])),
 	);
+	const reach = Math.max(1, ...points.map((p) => Math.abs(p[ix])));
+	const [lo, hi] = ix ? [-reach, reach] : [0, 360];
+	const x = (v) => 43 + (383 * (v - lo)) / (hi - lo);
+	const y = (v) => 67 - (55 * v) / extent;
+	make("path", { d: "M 43 67 H 426", stroke: "#99adbc" });
+	for (const p of points)
+		make("circle", {
+			cx: x(p[ix]),
+			cy: y(p[iy]),
+			r: 1.6,
+			opacity: 0.35,
+			fill: "#05796d",
+		});
+	if (curve.length)
+		make("polyline", {
+			points: curve.map((p) => `${x(p[0])},${y(p[1])}`).join(" "),
+			fill: "none",
+			stroke: "#bc501d",
+			"stroke-width": 2,
+		});
+	for (const [a, b, anchor, text] of [
+		[40, 16, "end", extent.toFixed(0)],
+		[40, 71, "end", "0"],
+		[40, 126, "end", (-extent).toFixed(0)],
+		[43, 146, "start", `${lo.toFixed(0)} ${unit}`],
+		[426, 146, "end", `${hi.toFixed(0)} ${unit}`],
+	])
+		make(
+			"text",
+			{ x: a, y: b, fill: "#405970", "font-size": 10, "text-anchor": anchor },
+			text,
+		);
+	box.append(node("h3", title), svg);
 	return box;
 }
-function useDown(result, frame, box) {
-	const down = controls.get("down_deg");
-	const pin = node("button", "Fix down for next fit");
-	pin.onclick = () => {
-		pinned = frame || selection().train[0];
-		down.method.value = "fixed";
-		down.fields.value.value = result.values.down_deg;
-		down.fields.value.defaultValue = String(result.values.down_deg);
-		down.fields.value.title = String(result.values.down_deg);
-		update();
+function zeros(result, box) {
+	if (!result.zeros.length) return;
+	const reported = new Map([...records].map(([id, r]) => [r.frame || id, id]));
+	const label = (frame) => {
+		const run = records.get(reported.get(frame));
+		return run?.frame
+			? `${frame.slice(0, 6)}.${frame.split(".")[1]}`
+			: run.title;
 	};
-	box.append(pin);
-	if (
-		frame &&
-		result.model === "nonlinear" &&
-		!result.warnings.length &&
-		result.stderr.down_deg != null
-	) {
-		const send = node("button", "Show down on motor page");
-		send.onclick = () => {
-			localStorage.setItem(
-				"shaft-down",
-				JSON.stringify({
-					frame,
-					version: spec.hardware.version,
-					angle: result.values.down_deg,
-				}),
-			);
-			send.textContent = "Shared with this encoder session";
+	box.append(
+		node("h3", "Down by encoder session"),
+		table(
+			["Session", "Down · °", "Std. error"],
+			result.zeros.map((z) => [label(z.frame), fmt(z.down), fmt(z.stderr)]),
+		),
+	);
+	if (result.zeros.length === 1) {
+		const [{ frame, down: angle }] = result.zeros;
+		const down = controls.get("down_deg");
+		const pin = node("button", "Fix down for next fit");
+		pin.onclick = () => {
+			pinned = frame;
+			down.method.value = "fixed";
+			down.fields.value.value = angle;
+			down.fields.value.defaultValue = down.fields.value.title = String(angle);
+			update();
 		};
-		box.append(send);
+		box.append(pin);
 	}
+	// The newest session is the only one the shaft can still be in.
+	const newest = [...records.values()].find((r) => r.frame)?.frame;
+	const live = result.zeros.find((z) => z.frame === newest);
+	const complete =
+		result.model ===
+		(spec.hardware.kind === "pendulum" ? "nonlinear" : "rigid");
+	if (!live?.resolved || !complete || !spec.installed) return;
+	const send = node("button", "Show down on motor page");
+	send.onclick = () => {
+		localStorage.setItem(
+			"shaft-down",
+			JSON.stringify({
+				frame: live.frame,
+				version: spec.hardware.version,
+				angle: live.down,
+			}),
+		);
+		send.textContent = "Shared with this encoder session";
+	};
+	box.append(send);
 }
 function adoption(result, box) {
-	if (!result.adopt.length || !spec.installed) return;
+	if (!result.adopt.length) return;
+	box.append(node("h3", "Save to hardware"));
+	if (!spec.installed) {
+		box.append(
+			node("p", "Install this load on the motor page to save estimates to it."),
+		);
+		return;
+	}
 	const area = node("div", "", "options");
 	const selected = new Map();
 	for (const key of result.adopt) {
 		const checkbox = Object.assign(document.createElement("input"), {
 			type: "checkbox",
+			checked: true,
 		});
 		const label = node("label", "");
+		const [name, before] = spec.parameters[key];
 		label.append(
 			checkbox,
-			` ${spec.parameters[key][0]} · ${fmt(spec.hardware.values[key])} → ${fmt(result.values[key])}`,
+			` ${name} · ${fmt(before)} → ${fmt(result.values[key])}`,
 		);
 		area.append(label);
 		selected.set(key, checkbox);
 	}
-	const apply = node("button", "Save selected to hardware");
+	const apply = node("button", "Save selected");
 	const message = node("p", "");
 	apply.onclick = async () => {
 		const rig = spec.hardware;
@@ -367,7 +436,11 @@ function adoption(result, box) {
 		}
 		if (!confirm(`Save these estimates to ${rig.name}?`)) return;
 		const values = { ...rig.values };
-		for (const k of keys) values[k] = result.values[k];
+		const fitted = { ...rig.fitted };
+		for (const k of keys)
+			(spec.fitted.includes(k) ? fitted : values)[k] = Number(
+				fmt(result.values[k]),
+			);
 		apply.disabled = true;
 		try {
 			await api("hardware", {
@@ -377,24 +450,56 @@ function adoption(result, box) {
 				kind: rig.kind,
 				version: rig.version,
 				values,
+				fitted,
 				measured: rig.measured.filter((k) => !keys.includes(k)),
 			});
-			message.textContent =
-				"Saved. Reload Motor control and this page before more fits.";
+			message.textContent = "Saved. Reload the motor page to use them.";
+			spec = await api("fitting/config");
 		} catch (err) {
 			apply.disabled = false;
 			message.textContent = err.message;
 		}
 	};
 	box.append(
-		node("h3", "Adopt estimates"),
 		node(
 			"p",
-			"Disconnect USB first. Effective inertia and gravity terms cannot determine physical dimensions.",
+			`Disconnect USB first. Terms fitted together belong together. Inertia, gravity, bias and viscous drag are kept beside the dimensions and feed the disturbance split, not the controller gain.${spec.hardware.kind === "pendulum" ? " Changing motor drag or torque per amp means the pendulum firmware must be deployed again before Balance." : ""}`,
 		),
 		area,
 		apply,
 		message,
+	);
+}
+function starts({ forward, reverse, notes, runs }, box) {
+	box.append(node("h3", "Breakaway from rest · mA"));
+	if (!runs.length) {
+		box.append(
+			node(
+				"p",
+				"No clean start in these runs. It needs a 1 kHz trace that begins with the shaft still.",
+			),
+		);
+		return;
+	}
+	const ma = (v) => (v == null ? "—" : v.toFixed(0));
+	box.append(
+		table(
+			["Direction", "Starts", "Median", "Middle 50%", "Held-out error"],
+			[
+				["Forward", forward],
+				["Reverse", reverse],
+			].map(([name, s]) => [
+				name,
+				s.count,
+				ma(s.median),
+				s.count ? `${ma(s.q1)} to ${ma(s.q3)}` : "—",
+				ma(s.error),
+			]),
+		),
+		node(
+			"p",
+			`Peak 5 ms current before rotor motion, less the fitted gravity and bias. ${notes.join(" ")}`,
+		),
 	);
 }
 function show(data) {
@@ -402,55 +507,73 @@ function show(data) {
 	root.replaceChildren();
 	const summary = node("section", "");
 	summary.append(
-		node("h2", "Prediction error"),
-		node(
-			"p",
-			data.frame
-				? "Shared encoder frame. Keep the load and mount unchanged."
-				: "Legacy recording. Down is relative to this recording only.",
-		),
+		node("h2", "Prediction of unseen motion"),
 		table(
-			["Model", "Training RMS · mA", "Validation RMS · mA", "Down · °"],
+			["Model", "Fit · mA", "Saved hardware · mA", "R²", "Training · mA"],
 			data.results.map((r) => [
 				spec.models[r.model],
-				fmt(r.train),
 				fmt(r.test),
-				r.warnings.length ? "Review" : fmt(r.values.down_deg),
+				fmt(r.before),
+				r.r2.toFixed(3),
+				fmt(r.train),
 			]),
 		),
 	);
+	const volts = data.back_emf;
+	if (volts)
+		summary.append(
+			node(
+				"p",
+				`Voltage against speed gives ${fmt(volts.nm_a)} N·m/A before gear losses (R² ${volts.r2.toFixed(3)}). Current alone cannot tell torque per amp from the other terms.`,
+			),
+		);
+	for (const { key, reason } of data.skipped)
+		summary.append(
+			node("p", `Left out ${records.get(key).title}: ${reason}`, "warning"),
+		);
 	root.append(summary);
 	for (const result of data.results) {
 		const box = node("article", "");
-		box.append(
-			node("h2", spec.models[result.model]),
-			node(
-				"p",
-				`Training coverage ${fmt(result.span)}°. Local standard errors assume independent samples and can be optimistic after smoothing. Swept and fixed values have no fitted uncertainty.`,
-			),
-		);
+		box.append(node("h2", spec.models[result.model]));
 		if (result.warnings.length)
 			box.append(node("p", result.warnings.join("\n"), "warning"));
+		const rows = Object.keys(spec.parameters)
+			.filter((key) => key in result.values)
+			.filter((key) => key !== "down_deg" || !result.zeros.length)
+			.map((key) => [
+				spec.parameters[key][0],
+				controls.get(key).method.value,
+				fmt(result.values[key]),
+				key in result.stderr ? fmt(result.stderr[key]) : "—",
+			]);
+		box.append(table(["Parameter", "Method", "Estimate", "Std. error"], rows));
+		zeros(result, box);
 		const charts = node("div", "", "charts");
-		charts.append(plot(result.points, 0), plot(result.points, 1));
+		charts.append(
+			plot("Drag · mA vs speed", result.points, [1, 3], "rpm", result.curve),
+			plot("Error · mA vs angle from down", result.points, [0, 2], "°"),
+		);
 		box.append(charts);
-		box.append(
+		starts(result.breakaway, box);
+		adoption(result, box);
+		const detail = node("details", "");
+		detail.append(
+			node("summary", "Prediction by run"),
 			table(
-				["Validation run", "RMS · mA", "R²"],
+				["Run", "Fit · mA", "Saved · mA", "Signal · mA", "Used", "Notes"],
 				result.runs.map((r) => [
 					records.get(r.key).title,
 					fmt(r.rms),
-					fmt(r.r2),
+					fmt(r.before),
+					fmt(r.spread),
+					`${Math.round(100 * r.used)}%`,
+					[...r.notes, ...(r.own_zero ? ["Zero from this run."] : [])].join(
+						" ",
+					),
 				]),
 			),
 		);
-		const rows = Object.entries(result.values).map(([key, value]) => [
-			spec.parameters[key][0],
-			controls.get(key).method.value,
-			fmt(value),
-			key in result.stderr ? fmt(result.stderr[key]) : "—",
-		]);
-		box.append(table(["Parameter", "Method", "Estimate", "Std. error"], rows));
+		box.append(detail);
 		if (result.cases.length > 1) {
 			const detail = node("details", "");
 			const keys = Object.keys(result.cases[0].choice);
@@ -466,8 +589,6 @@ function show(data) {
 			);
 			box.append(detail);
 		}
-		if (!result.warnings.length) useDown(result, data.frame, box);
-		adoption(result, box);
 		root.append(box);
 	}
 	summary.scrollIntoView({ block: "nearest" });

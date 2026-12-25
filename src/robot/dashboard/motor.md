@@ -27,44 +27,8 @@ Release stops the drive. A fault requires inspection and a hardware reset.
 
 ## Fit workspace
 
-Record a slow wide arc and a few steady turns in both directions, for
-example ±2, ±4 and ±6 rpm. The fits need varied speed and angle.
-
-1. Keep the USB session and installation unchanged. Open **Fit workspace**
-   from Calibration or Recent runs. Choose Train for the slow arc and
-   Validate for a different speed. Without a validation run the last
-   quarter of each run is reserved, with a gap for filtering. Different
-   encoder frames cannot be combined. Reconnects and lost tracking start
-   new frames. A legacy run can be fitted alone relative to its own start.
-2. Compare rigid, linearized and nonlinear link models on the same data.
-   The [hardware](hardware.md) recorded with the runs initializes the parameters. Fixed holds one value, Fit
-   searches within bounds and Sweep enumerates an inclusive grid. A zero
-   start for free down uses a sine and cosine estimate when possible.
-   Up to 32 model and grid combinations are scored on training current.
-   Inspect prediction RMS, residuals by angle and speed, and per-run R².
-   Parameter errors are local linear estimates. Filtering, correlated
-   samples and missing physics can make those estimates optimistic.
-
-Angles are signed about the shaft. For a rigid load the gravity term is
-`G sin(angle − down)`. Down locates the rotating center of mass, which can
-differ from the link axis. A periodic cable load can mimic gravity.
-The two-link models infer the unmeasured upper link from rest at down.
-The nonlinear model integrates its passive equation using measured lower
-motion. The linear model cannot separate a constant bias from a shift
-in down. Short arcs, one direction, weak gravity, poor conditioning,
-active bounds and poor validation can also prevent a reliable result.
-
-**Fix down for next fit** keeps the angle in the workspace. A resolved
-nonlinear fit can show the shaft offset on the motor page in the same
-browser, hardware and encoder session while checked and gates off. Verify
-alignment independently and mark zero manually. No fit can authorize
-motion. The existing quick hanging replay assumes the recording started
-at down. Use the workspace to test that assumption.
-
-Only drag, drag transition speed and torque per amp map directly to
-hardware values. Select estimates to adopt, disconnect USB and confirm
-the save. This clears measured flags on those terms. Effective inertias and gravity moments do not uniquely
-identify tube dimensions or masses. Runs are never rewritten by a fit.
+All mechanical parameters come from one joint fit of saved runs, see
+[fitting.md](fitting.md).
 
 ## Double pendulum
 
@@ -441,29 +405,6 @@ investigate disagreement. Both use the same sensors. Replay uses the saved
 samples, so missing or truncated history can change the result. LADRC keeps
 the original gain throughout.
 
-## Gravity fit
-
-Turn an eccentric load through whole turns with a constant velocity
-formula, such as `8` for 30 s. The motor axis must be horizontal. Up
-refers to the center of mass of the whole rotating assembly. Cable drag
-or another load repeating once a turn can mimic gravity.
-
-For a completed velocity run, **Recent runs → Fit gravity** gives a
-read-only estimate in that run's coordinate frame. The server skips
-the ramp and a settling interval, then averages equal angle bins over
-complete turns (one to three by default). It fits a constant plus sine and cosine to both −Iq
-and the LADRC disturbance. Gravity contributes positive acceleration
-just past the unstable upright in the positive rotation direction.
-The fitted zero crossing with positive slope locates up. The observer
-fit accounts for about 47 ms lag at 10 Hz. Both signals use the same
-sensors, so agreement checks consistency without proving absolute angle.
-
-By default, the fit rejects incomplete coverage, large gaps, uneven speed, persistent
-limiting, current amplitude below 10 mA, either R² below 0.7, deviations
-above 6° between turns and the mean, or phases disagreeing by over 8°.
-These screening thresholds are provisional. Backlash, acceleration,
-mount slip and angle-dependent friction can still bias the result.
-
 ## Impedance and driver-only identification
 
 Do the [fixture checks](#running-the-unloaded-fixture) first. Use the same
@@ -551,7 +492,7 @@ friction or gravity. The model cannot measure static breakaway torque
 or separate inertia from torque constant. Tune the horizon, cadence and
 quality checks in `[identification.rod]`, the shared filters in
 `[identification.mechanical]` and the gravity threshold in
-`[gravity.fit]` in `motor-control/motor.toml`.
+`[identification.fit]` in `motor-control/motor.toml`.
 
 ### Uncertainty and Auto-identify
 
@@ -593,74 +534,6 @@ and retaining the current data. The actual intervals use the block method
 above and can change differently when old observations expire. Configure
 block timing and candidate geometry in `[identification.shadow]`.
 
-### Motion fit
-
-In **Recent runs**, choose **Include run** on completed unloaded runs
-from one setup, then **Fit motion**. Use several different speeds and
-ramps in both directions, including deceleration while still driving.
-Exclude contact, hand assistance, hard stops, changing gravity loads
-and changes to the mounted inertia. The fit uses short windows above
-1.15 rpm. It skips windows with reversals, gaps, high d current and low
-q voltage margin, and reports each regression's R² and condition number.
-
-One regression fits q current against acceleration, velocity, sliding
-direction and constant load. Acceleration per amp is available independently
-of Kt. Another fits q voltage against output speed, current and inverter
-bias. With amplitude-invariant dq the ideal geared torque constant is
-1.5 times that back-EMF coefficient. Their combination gives effective
-installed inertia and friction estimates. These fits omit static breakaway,
-gear efficiency, fast electrical transients and configuration changes.
-Check repeatability and residuals. A direct shaft torque calibration needs
-an independent mechanical reference.
-
-### Learn friction
-
-In **Recent runs → Learn friction**, select short sweeps recorded with the
-same hardware in one encoder session. This analysis only reads saved runs.
-It never applies a fit, changes limits or starts motion. The example is a
-Velocity formula in rpm for a single supervised 3 s run with Loop off.
-Secure the unloaded rig, check travel and stop controls and keep clear
-throughout motion and release. Review both signs before running. An angle
-in the recording guide is an analysis window, not a travel stop.
-
-Mark hanging with the gates off and both links settled. Repeat from the
-same pose within 5° of down, at least three forward starts and three
-reverse starts. Include slow motion below 2 rpm and passes at 4–8 rpm.
-Wait for trace download after each run. Refresh the list and select the
-recordings together. The panel uses up to the first 4096 ms of each trace.
-Missing reports, incomplete runs and incompatible installations cannot
-be combined. Warnings, high d current, low voltage margin and current,
-thermal or speed limiting exclude nearby windows. Normal current slew
-is allowed because the input is measured q current.
-
-**Breakaway** uses one start per recording. After 30 ms of rest it allows
-two counts of dither and requires at least five more counts in each of
-two successive 30 ms intervals. It looks back to the first departure
-from the resting count and measures the largest directional 5 ms mean
-over the preceding 30 ms, omitting the last 5 ms for encoder latency.
-Gravity and bias are subtracted at rest. Each held-out start is compared
-with the median of the other starts in its direction. The report flags
-mean absolute error above 25% of the median. Rotor motion can include
-gearbox play. This estimate cannot establish a safe starting current.
-
-**Sliding** uses continuous 50 ms blocks from 0.5 to 12 rpm within 30°
-of down. A 20 ms Gaussian smoother is applied to angle and current.
-Inverse dynamics subtract gravity, bias, inertia and the simulated reaction
-of the free upper link, assumed at rest initially. The remaining current
-is signed along motion. Negative values remain visible. Each dot represents
-one run's median for that direction and speed band.
-
-For speed magnitude `v` in rpm, the fitted drag in mA is
-`(C + L exp(-(v/2)²)) tanh(v π / (30 transition_rad_s)) + B v`.
-The candidate coefficients are nonnegative. Recorded drag uses the saved
-torque constant and drag with B and L zero. Sliding fits C and B. The
-extra low-speed term L must reduce held-out RMS error by 10% to be
-preferred. Each test holds out a whole run and scores the band medians.
-The reported RMS weights runs equally. Displayed coefficients use all runs.
-Insufficient coverage, unmarked poses or less than 10% improvement over
-recorded drag make the result inconclusive. Fit quality depends on the
-recorded load, motor constants and unmeasured upper-link motion.
-
 ## Shared settings
 
 The page loads shared defaults from the server on open. Valid edits save
@@ -700,15 +573,11 @@ Everything else needs to be positive, or zero where that means off.
   `[defaults.<mode>]` a mode's own where they differ.
 - `[probe]` holds the current test's drive settings.
 - `[formulas]` holds the first formula of each control type.
-- `[gravity.sweep]` selects the part of a constant-speed run to fit. It
-  averages up to `turns` complete turns after `settle_ms` at speed.
-- `[gravity.fit]` controls signal, speed, coverage and phase checks. A
-  one-turn fit skips the comparison between turns. The Iq and LADRC
-  phases must still agree.
 - `session.toml` holds `[supervision]` and `[telemetry]`, which control
   hold timing, polling and gap detection, and `[display]`. Changing polling
   also changes live impedance update cadence.
-- `[history]`, also in `session.toml`, sets retention and fit selection limits. Lowering retention
+- `[history]`, also in `session.toml`, sets retention and how many
+  hanging sweeps the pendulum calibration pools. Lowering retention
   can discard saved data on the next run. Export important runs first.
   `[identification.*]` sets offline fit criteria. Reanalysis uses current
   thresholds and the recording's original polling cadence.

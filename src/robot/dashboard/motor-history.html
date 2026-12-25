@@ -34,14 +34,6 @@ summary{font-weight:600}
 dt{font-size:12px;color:var(--muted)}dd{margin:0;font-variant-numeric:tabular-nums}
 #chart{--row:76px}
 #power,#freeze{display:none}
-#friction{padding:0 16px;margin:0 0 14px}
-#friction>summary{color:var(--green);padding:12px 0;font-size:15px}
-#friction summary small{margin-left:8px;font-weight:400}
-#friction .setup{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:14px}
-#friction :is(p,li,td,th,label){font-size:13px}
-#friction ol{padding-left:20px;margin:6px 0}
-#friction li{margin:5px 0}
-#friction code{display:block;overflow-wrap:anywhere;padding:7px;background:#f1f6fa;border-radius:6px}
 #sweeps{max-height:215px;overflow:auto;border:1px solid var(--edge);border-radius:8px;margin:7px 0}
 #sweeps:not(:has(label)){padding:12px;color:var(--muted)}
 #sweeps label{display:flex;align-items:center;gap:8px;padding:8px;border-bottom:1px solid var(--edge);overflow-wrap:anywhere}
@@ -50,20 +42,6 @@ dt{font-size:12px;color:var(--muted)}dd{margin:0;font-variant-numeric:tabular-nu
 #sweeps input{width:16px;height:16px;flex:none;accent-color:var(--green)}
 #sweeps span{min-width:0}
 #sweeps small{display:block;font-size:12px}
-#friction button{font-size:13px;height:34px}
-#friction-status{margin:10px 0 14px}
-#friction-output h3{font-size:15px;margin:14px 0 4px}
-#friction-output figure{max-width:780px;margin:12px auto}
-#friction-output svg{display:block;width:100%;font:12px system-ui;fill:var(--muted)}
-@media(max-width:560px){#friction-output svg{font-size:21px}}
-#friction-output figcaption{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 16px;font-size:13px;font-weight:600}
-#friction-output .notes{padding:9px 14px;border-radius:8px;color:#794608;background:#fff6e8;margin-bottom:10px}
-#friction-output .scroll{overflow:auto;margin:8px 0 14px}
-#friction-output table{width:100%;text-align:right;border-collapse:collapse;font-variant-numeric:tabular-nums}
-#friction-output :is(th,td){padding:6px 10px;border-bottom:1px solid var(--edge);white-space:nowrap}
-#friction-output th{background:#f1f6fa;color:#455c6d}
-#friction-output :is(th,td):first-child{text-align:left}
-#friction-output .candidate{color:var(--green);background:#ebf8f5;font-weight:650}
 @media(max-width:760px){section{grid-template-columns:1fr}nav{position:static;max-height:200px}.card{padding:12px}#chart{--key:90px}.trace b{font-size:14px}h1{font-size:20px}}
 </style>
 <main>
@@ -73,30 +51,6 @@ dt{font-size:12px;color:var(--muted)}dd{margin:0;font-variant-numeric:tabular-nu
 <a href="/motor/fitting">Fit workspace ↗</a><button id="refresh">Refresh</button>
 </header>
 <p id="log-warning" role="alert"></p>
-<details class="card" id="friction">
-<summary>Learn friction <small>1 kHz · saved runs only</small></summary>
-<div class="setup">
-<div>
-<strong>Record matched starts</strong>
-<ol>
-<li>Secure the unloaded rig, check clearance in both directions and keep clear. With the links settled, use <b>Mark hanging</b>. Keep the same installation and encoder session.</li>
-<li>In <a href="/motor">Motor control</a>, use short supervised Velocity sweeps with Loop off. Start at rest within 5° of hanging. Pass through 0.5–2 and 4–8 rpm within the first 30° of travel. Check the preview, limits and stop before each run.</li>
-<li>Collect at least three starts each way, returning to rest before each. Wait for trace download after Stop, then refresh this list.</li>
-</ol>
-<details><summary>Example velocity sweep · 3 s</summary>
-<p>Review before use. This requests up to 5.5 rpm and about 25° of travel. Negate the expression for the other direction. Actual travel can be greater.</p>
-<code>where(t&lt;0.5,0,where(t&lt;2.1,2.75*(1-cos(2*pi*(t-0.5)/1.6)),0))</code>
-</details>
-</div>
-<div>
-<strong>Choose runs for cross-validation</strong>
-<div id="sweeps" role="group" aria-label="Friction recordings"></div>
-<div class="row"><small id="friction-count"></small><button id="friction-clear">Clear</button><button class="primary" id="friction-fit" disabled>Fit and validate</button></div>
-</div>
-</div>
-<p id="friction-status" role="status"></p>
-<div id="friction-output"></div>
-</details>
 <p id="status" role="status">Loading saved runs…</p>
 <section>
 <nav class="card" aria-label="Saved runs" hidden></nav>
@@ -106,9 +60,9 @@ dt{font-size:12px;color:var(--muted)}dd{margin:0;font-variant-numeric:tabular-nu
 <div class="row"><strong id="setup"></strong><span id="assign" hidden><select id="hardware" aria-label="Hardware during this run"></select> <button id="assign-one">Assign</button> <button id="assign-all">Assign all unknown</button></span></div>
 <p id="stop-info"></p>
 <p class="issue" id="gaps"></p>
-<details open><summary id="fit-title">Installed motor estimates</summary>
+<details open><summary id="fit-title">Fit</summary>
 <p id="fit-guide"></p>
-<div class="row"><a id="workspace" href="/motor/fitting">Compare models ↗</a><button id="include">Include run</button><button id="fit">Fit motion</button><button id="fit-gravity" hidden>Fit gravity</button><button id="clear">Clear</button><a id="raw" hidden>20 kHz CSV</a></div>
+<div class="row"><a id="workspace" href="/motor/fitting"></a><button id="include">Add run</button><button id="clear">Clear</button><a id="raw" hidden>20 kHz CSV</a></div>
 <p id="fit-status" role="status"></p><dl id="fit-output"></dl>
 </details>
 <details id="events" hidden open><summary>Physical playground · event results</summary><div id="event-results"></div></details>

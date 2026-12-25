@@ -2,6 +2,12 @@
 const el = (id) => document.getElementById(id);
 const fmt = (x) => Number(x.toPrecision(3)).toString();
 const NEW = "";
+// What an empty fitted term falls back to.
+const FALLBACK = {
+	inertia: "From dimensions",
+	gravity_nm: "From dimensions",
+	bias_nm: "Torque bias",
+};
 
 export function describe({ kind, values: v, gain }) {
 	const parts = {
@@ -32,6 +38,7 @@ export function hardwarePanel(schema, changed) {
 	const kind = el("hardware-kind");
 	const status = el("hardware-status");
 	let controls = {},
+		estimates = {},
 		creating = false,
 		dirty = false,
 		saving = false;
@@ -42,8 +49,9 @@ export function hardwarePanel(schema, changed) {
 		kind.add(new Option(label, key));
 	el("hardware-summary").textContent = describe(hardware);
 
-	function build(key, values, measured) {
+	function build(key, values, measured, fitted = {}) {
 		controls = {};
+		estimates = {};
 		inputs.replaceChildren();
 		for (const [title, fields] of Object.entries(hardware.kinds[key].fields)) {
 			const heading = document.createElement("h4");
@@ -72,6 +80,29 @@ export function hardwarePanel(schema, changed) {
 				inputs.append(row);
 			}
 		}
+		const heading = document.createElement("h4");
+		heading.textContent = "From the fit workspace";
+		inputs.append(heading);
+		for (const [field, [label, unit]] of Object.entries(
+			hardware.fitted_fields,
+		)) {
+			const row = document.createElement("div");
+			row.className = "entry";
+			const caption = document.createElement("label");
+			caption.textContent = `${label} · ${unit}`;
+			const input = Object.assign(document.createElement("input"), {
+				id: `hardware-${field}`,
+				type: "number",
+				step: "any",
+				min: field === "bias_nm" ? "" : 0,
+				value: fitted[field] ?? "",
+				placeholder: FALLBACK[field] ?? "None",
+			});
+			caption.htmlFor = input.id;
+			row.append(caption, input);
+			estimates[field] = input;
+			inputs.append(row);
+		}
 	}
 	function open(add) {
 		creating = add;
@@ -84,6 +115,7 @@ export function hardwarePanel(schema, changed) {
 			kind.value,
 			add ? hardware.kinds.rod.values : hardware.values,
 			hardware.measured,
+			add ? {} : hardware.fitted,
 		);
 		status.textContent = "";
 		show(true);
@@ -145,6 +177,11 @@ export function hardwarePanel(schema, changed) {
 			values[key] = input.valueAsNumber;
 			if (source.value === "measured") measured.push(key);
 		}
+		const fitted = {};
+		for (const [key, input] of Object.entries(estimates)) {
+			if (!input.reportValidity()) return;
+			if (input.value !== "") fitted[key] = input.valueAsNumber;
+		}
 		send({
 			action: "save",
 			id: creating ? undefined : hardware.id,
@@ -152,6 +189,7 @@ export function hardwarePanel(schema, changed) {
 			kind: kind.value,
 			values,
 			measured,
+			fitted,
 		});
 	};
 	el("delete-hardware").onclick = () => {

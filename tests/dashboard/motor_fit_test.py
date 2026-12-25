@@ -2,11 +2,12 @@
 
 import json
 import unittest
+from unittest.mock import Mock
 
 import numpy as np
 
 from robot.dashboard import motor_schema
-from robot.dashboard.motor_fit import electrical, mechanical
+from robot.dashboard.motor_fit import analyze, back_emf, electrical
 
 
 def probe(kp=0.55, ki=1150):
@@ -69,16 +70,10 @@ class FitTest(unittest.TestCase):
         )
         self.assertLess(trial["Overshoot · %"], result["Overshoot · %"])
 
-    def test_configured_trial_and_motion_analysis(self):
+    def test_configured_trial(self):
         schema = motor_schema.load()
         schema["identification"]["electrical"]["trial_hz"] = 200
         self.assertIn("Trial current_p · 200 Hz", electrical(probe(), schema))
-        runs = [motion(1), motion(-1)]
-        runs[0].update(poll_hz=25, gap_ticks=1200, samples=runs[0]["samples"][::2])
-        self.assertIn("Installed inertia · kg m²", mechanical(runs, schema))
-        schema["identification"]["mechanical"]["min_headroom_mv"] = 500
-        with self.assertRaisesRegex(ValueError, "headroom"):
-            mechanical(runs, schema)
 
     def test_bad_traces(self):
         words = probe()
@@ -91,36 +86,20 @@ class FitTest(unittest.TestCase):
         railed = electrical(words[:-1] + [1000 << 12])
         self.assertGreaterEqual(railed["Peak q voltage · mV"], 1000)
 
-    def test_loaded_inertia_and_friction(self):
-        result = mechanical([motion(1), motion(-1)])
-        json.dumps(result, allow_nan=False)
-        self.assertAlmostEqual(result["Ideal output Kt · Nm/A"], 1, delta=0.01)
-        self.assertAlmostEqual(result["Installed inertia · kg m²"], 0.007, delta=0.0001)
-        self.assertAlmostEqual(result["Sliding friction · Nm"], 0.14, delta=0.005)
-        self.assertAlmostEqual(
-            result["Viscous friction · Nm s/rad"], 0.025, delta=0.002
-        )
-        self.assertAlmostEqual(result["Acceleration · rad/s²/A"], 143, delta=2)
-
-    def test_report_ambiguous(self):
-        # One direction cannot separate friction from bias. The fit says so
-        # through its condition number instead of refusing.
-        one = mechanical([motion(1)])
-        both = mechanical([motion(1), motion(-1)])
-        self.assertGreater(one["Motion condition"], 100 * both["Motion condition"])
-        blocked = motion(-1)
-        for row in blocked["samples"]:
-            row["headroom_mv"] = 0
-        self.assertEqual(
-            mechanical([motion(1), blocked])["Usable windows"], one["Usable windows"]
-        )
-
-    def test_acceleration_gain_does_not_require_torque_constant(self):
+    def test_torque_constant_from_voltage(self):
+        schema = motor_schema.load()
         runs = [motion(1), motion(-1)]
-        for run in runs:
-            for sample in run["samples"]:
-                sample["vq_mv"] = 0
-        result = mechanical(runs)
-        self.assertNotIn("Ideal output Kt · Nm/A", result)
-        self.assertNotIn("Installed inertia · kg m²", result)
-        self.assertAlmostEqual(result["Acceleration · rad/s²/A"], 143, delta=2)
+        runs[0].update(poll_hz=25, gap_ticks=1200, samples=runs[0]["samples"][::2])
+        result = back_emf(runs, schema)
+        json.dumps(result, allow_nan=False)
+        self.assertAlmostEqual(result["nm_a"], 1, delta=0.01)
+        self.assertAlmostEqual(result["resistance"], 0.35, delta=0.02)
+        for row in (row for run in runs for row in run["samples"]):
+            row["headroom_mv"] = 0
+        self.assertIsNone(back_emf(runs, schema))
+
+    def test_motion_goes_to_the_workspace(self):
+        log = Mock()
+        log.read.return_value = {"runs": [motion(1)]}
+        with self.assertRaisesRegex(ValueError, "fit workspace"):
+            analyze(log, "a")

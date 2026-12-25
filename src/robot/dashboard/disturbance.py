@@ -18,19 +18,24 @@ class Disturbance:
 
     def __init__(self, setup, settings):
         v = setup["values"]
-        a, self.b, self.d, self.g, self.h = hardware.mechanics(setup["kind"], v)
+        p = hardware.dynamics(setup)
+        a, self.g = p["inertia"], p["gravity_nm"]
+        self.b, self.d, self.h = (
+            p[k] for k in ("coupling", "upper_inertia", "upper_gravity")
+        )
         self.linked = setup["kind"] == hardware.PENDULUM
         # The controller's inertia: the upper link hangs free and in line.
         self.coupled = self.b**2 / self.d if self.linked else 0.0
         self.inertia = a - self.coupled
         self.drag, self.edge = v["drag_nm"], v["transition_rad_s"]
+        self.viscous, self.low = p["viscous"], p["low_speed_nm"]
         self.hinge = v.get("hinge_damping_nm_s", 0.0)
         assumed = settings["b0"] / protocol.scale("b0")
         self.excess = v["nm_a"] / self.inertia - assumed
         # Equal once b0 comes from this hardware, apart from wire rounding.
         if math.isclose(self.excess + assumed, assumed, rel_tol=0.01):
             self.excess = 0.0
-        self.bias = v["bias_nm"]
+        self.bias = p["bias_nm"]
         self.rate = math.tau * settings["observer"]
         names = ["friction"]
         if self.g:
@@ -45,7 +50,7 @@ class Disturbance:
         """Pass the torques of this instant through the observer's lag."""
         torque = {
             "gravity": -self.g * math.sin(shaft),
-            "friction": -self.drag * math.tanh(speed / self.edge),
+            "friction": -self.friction(speed),
             # The fits count a positive bias as load on the motor.
             "motor": self.excess * self.inertia * amps - self.bias,
         }
@@ -56,6 +61,13 @@ class Disturbance:
             value = torque[name] / self.inertia
             for i in range(POLES):
                 value = lag[i] = value + keep * (lag[i] - value)
+
+    def friction(self, speed):
+        """fit_models.friction for one speed. Runs every simulated millisecond."""
+        level = self.drag
+        if self.low:
+            level += self.low * math.exp(-((speed / hardware.KNEE) ** 2))
+        return level * math.tanh(speed / self.edge) + self.viscous * speed
 
     def reaction(self, shaft, speed, accel, link, link_rate):
         """Hinge torque beyond the inertia already in the controller's gain."""

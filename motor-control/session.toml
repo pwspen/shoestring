@@ -12,7 +12,7 @@ first_report_ms = 1200
 [history]
 max_runs = 50
 max_samples = 30000     # latest reports per run
-max_fit_runs = 8
+max_fit_runs = 8         # recent hanging sweeps pooled for the pendulum
 
 # The host must leave headroom within the firmware's session.command_age_ticks
 # and session.keep_timeout_ticks (firmware/rust/limits.toml). Impedance sends

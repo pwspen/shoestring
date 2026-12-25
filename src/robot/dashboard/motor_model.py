@@ -77,7 +77,7 @@ def solve(model):
     rms = math.sqrt(np.mean((x @ params - y) ** 2))
     spread = np.var(y)
     amplitude = math.hypot(d, e)
-    # Counter-gravity current is -A sin(theta - up), as in gravity.fit.
+    # Counter-gravity current is -A sin(theta - up), as in the fit workspace.
     up = (
         round(math.degrees(math.atan2(e, -d)), 2) % 360
         if amplitude >= model.signal_ma
@@ -125,7 +125,7 @@ class RodModel:
         self.policy = schema["identification"]["rod"]
         self.shadow = schema["identification"]["shadow"]
         self.settings = settings
-        self.signal_ma = schema["gravity"]["fit"]["min_signal_ma"]
+        self.signal_ma = schema["identification"]["fit"]["min_signal_ma"]
         self.half = max(1, math.ceil(self.limits["window_ms"] * hz / 2000))
         self.window = deque(maxlen=2 * self.half + 1)
         self.memory = self.policy["memory_s"] * TICKS_S

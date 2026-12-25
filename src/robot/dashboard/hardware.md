@@ -27,6 +27,15 @@ links, the page says so and blocks Balance and Identify links until a
 [verified deployment](motor.md#double-pendulum). Other control types run on
 the installed firmware.
 
+## Fitted terms
+
+The [fit workspace](fitting.md) can store inertia, gravity torque, bias,
+viscous drag and extra low-speed drag beside the entered values. Inertia and
+gravity replace what the dimensions predict and belong to the load. Changing
+a dimension clears them. The others belong to the motor. They feed the
+[disturbance split](disturbance.md) and later fits, never the controller's
+gain or the pendulum firmware. Empty a field in the editor to drop one.
+
 ## Acceleration per amp
 
 This is torque per amp over the inertia at the shaft. A free upper link
@@ -37,9 +46,8 @@ straight the true value is several times lower, and response is slower.
 ## Recorded with each run
 
 A run stores a full copy: name, kind, values, their provenance and a
-version. Later edits never change it. Fits use the copy, refuse to combine
-runs from different hardware, and can only save estimates to a configuration
-that has not changed since. The single-body live estimate runs for the
+version. Later edits never change it. Fits combine runs of the same kind and
+dimensions, and save only to the installed load. The single-body live estimate runs for the
 motor and rod only.
 
 Runs from before configurations show **Unknown hardware**, except Identify

@@ -16,7 +16,7 @@ from tests.dashboard.rust_motor_test import IDLE
 from tests.dashboard.setups import bare
 
 
-def arc(key, origin=0, frequency=0.12, frame="first.0", bias=0.034):
+def arc(key, origin=0, frequency=0.12, frame="first.0", bias=0.034, down=37):
     hz = 50
     t = np.arange(hz * 18) / hz
     w = 2 * math.pi * frequency
@@ -25,7 +25,7 @@ def arc(key, origin=0, frequency=0.12, frame="first.0", bias=0.034):
     a = 1.35 * w * w * np.cos(w * t)
     current = (
         0.06 * a
-        + 0.5 * np.sin(x + math.radians(origin - 37))
+        + 0.5 * np.sin(x + math.radians(origin - down))
         + 0.08 * np.tanh(v / 0.1)
         + 0.025 * v
         + bias
@@ -40,10 +40,12 @@ def arc(key, origin=0, frequency=0.12, frame="first.0", bias=0.034):
             "constraints": 0,
             "d": 0,
             "headroom_mv": 500,
+            "speed": round(math.degrees(rate) / 6 * 1000),
+            "vq_mv": round(1000 * (rate / 1.5 + 0.6 * i)),
             "epoch": 0,
             "origin": round(origin * OUTPUT_COUNTS / 360),
         }
-        for ti, angle, i in zip(t, x, current, strict=True)
+        for ti, angle, rate, i in zip(t, x, v, current, strict=True)
     ]
     return {
         "id": key,
@@ -63,6 +65,7 @@ class Fits(unittest.TestCase):
         self.runs = {"slow": arc("slow"), "fast": arc("fast", 50, 0.2)}
         self.log = Mock()
         self.log.read.side_effect = lambda key: {"runs": [self.runs[key]]}
+        self.log.motion_traces.return_value = []
         self.data = {
             "train": ["slow"],
             "test": ["fast"],
@@ -71,17 +74,27 @@ class Fits(unittest.TestCase):
         }
 
     def analyze(self, **kwargs):
-        return fitting.analyze(self.log, self.schema, self.data | kwargs)["results"]
+        return self.report(**kwargs)["results"]
+
+    def report(self, **kwargs):
+        return fitting.analyze(self.log, self.schema, self.data | kwargs)
+
+    def down(self, result, index=0):
+        return result["zeros"][index]["down"]
 
     def test_known_offset_fixed_drag_and_independent_validation(self):
         params = {"drag_nm": {"method": "fixed", "value": 0.08}}
         (result,) = self.analyze(parameters=params)
-        self.assertAlmostEqual(result["values"]["down_deg"], 37, delta=0.4)
+        self.assertAlmostEqual(self.down(result), 37, delta=0.4)
+        self.assertTrue(result["zeros"][0]["resolved"])
         self.assertAlmostEqual(result["values"]["bias_nm"], 0.034, delta=0.004)
         self.assertEqual(result["values"]["drag_nm"], 0.08)
         self.assertLess(result["test"], 10)
-        self.assertIn("down_deg", result["stderr"])
+        self.assertGreater(result["before"], result["test"])
         self.assertTrue(result["points"])
+        self.assertIn("gravity_nm", result["adopt"])
+        # A rigid load lumps the free link into its inertia.
+        self.assertNotIn("inertia", result["adopt"])
         self.runs["fast"] = arc("fast", 50, 0.2, bias=0.12)
         (changed,) = self.analyze(parameters=params)
         self.assertEqual(changed["values"], result["values"])
@@ -90,7 +103,7 @@ class Fits(unittest.TestCase):
     def test_fits_use_the_recorded_hardware_and_never_mix_it(self):
         motor = hardware.snapshot(bare()["hardware"])
         self.runs["fast"]["hardware"] = motor
-        with self.assertRaisesRegex(ValueError, "same hardware"):
+        with self.assertRaisesRegex(ValueError, "different loads"):
             self.analyze()
         self.runs["slow"]["hardware"] = motor
         with self.assertRaisesRegex(ValueError, "Reload the parameters"):
@@ -119,20 +132,92 @@ class Fits(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.analyze(parameters={"down_deg": bad})
 
-    def test_frames_gaps_saturation_and_mixed_epochs(self):
-        for bad in [
-            arc("fast", frame="reconnect.0"),
-            arc("fast", frame=None),
-            arc("fast") | {"gaps": True},
-        ]:
-            self.runs["fast"] = bad
-            with self.assertRaises(ValueError):
-                self.analyze()
-        for key, value in [("epoch", 1), ("warnings", 64), ("origin", 3)]:
+    def test_sessions_are_combined_with_a_zero_each(self):
+        self.runs["fast"] = arc("fast", 50, 0.2, "second.0", down=-120)
+        self.runs["old"] = arc("old", 0, 0.16, None, down=171)
+        (result,) = self.analyze(train=["slow", "fast", "old"], test=[])
+        self.assertEqual(
+            [z["frame"] for z in result["zeros"]], ["first.0", "second.0", "old"]
+        )
+        for index, want in enumerate((37, -120, 171)):
+            self.assertAlmostEqual(self.down(result, index), want, delta=0.5)
+        self.assertAlmostEqual(result["values"]["gravity_nm"], 0.5, delta=0.01)
+        # Every run is predicted by the others, apart from its own zero.
+        self.assertEqual([r["key"] for r in result["runs"]], ["slow", "fast", "old"])
+        self.assertTrue(all(r["own_zero"] and r["rms"] < 15 for r in result["runs"]))
+        with self.assertRaisesRegex(ValueError, "own zero"):
+            self.analyze(
+                train=["slow", "fast"],
+                test=[],
+                parameters={"down_deg": {"method": "fixed", "value": 37}},
+            )
+
+    def test_bad_reports_cost_their_surroundings_and_not_the_run(self):
+        clean = fit_data.motion(self.runs["slow"], self.schema)
+        rows = self.runs["slow"]["samples"]
+        rows[300]["constraints"] = 2
+        rows[500]["headroom_mv"] = 0
+        # High d current leaves torque alone, and old warnings say nothing.
+        rows[400] |= {"d": 900, "warnings": 64}
+        del rows[600:606]
+        m = fit_data.motion(self.runs["slow"] | {"gaps": True}, self.schema)
+        self.assertFalse(m.use[300] or m.use[500] or m.use[603])
+        self.assertTrue(m.use[400])
+        # Nine samples of smoothing each side of two reports and one gap.
+        self.assertEqual(clean.use.sum() - m.use.sum(), 19 + 19 + 26)
+        self.assertTrue(m.notes)
+        (result,) = self.analyze()
+        self.assertAlmostEqual(self.down(result), 37, delta=0.6)
+
+    def test_resting_samples_are_left_out(self):
+        rows = self.runs["slow"]["samples"]
+        for i in range(100):
+            rows.append(rows[-1] | {"tick": rows[-1]["tick"] + 400, "q": 700})
+        m = fit_data.motion(self.runs["slow"], self.schema)
+        self.assertFalse(m.use[-90:].any())
+
+    def test_unusable_run_is_reported_and_the_rest_fitted(self):
+        self.runs["short"] = arc("short")
+        del self.runs["short"]["samples"][20:]
+        report = self.report(train=["slow", "short"])
+        self.assertEqual([s["key"] for s in report["skipped"]], ["short"])
+        self.assertAlmostEqual(self.down(report["results"][0]), 37, delta=0.5)
+        for key, value in (("epoch", 1), ("origin", 3)):
             self.runs["fast"] = arc("fast")
             self.runs["fast"]["samples"][1][key] = value
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "No usable validation"):
                 self.analyze()
+
+    def test_estimates_may_change_between_runs_of_one_load(self):
+        old = self.runs["fast"]["hardware"]
+        old["values"] = old["values"] | {"nm_a": 1.4, "drag_nm": 0.3}
+        old["version"] = "before"
+        report = self.report(train=["fast", "slow"], test=[])
+        # Today's estimates apply when the same load is still installed.
+        self.assertEqual(report["version"], self.schema["hardware"]["version"])
+        self.assertTrue(fitting.options(self.schema, self.runs["fast"])["installed"])
+
+    def test_voltage_contradicts_the_torque_constant(self):
+        report = self.report()
+        self.assertAlmostEqual(report["back_emf"]["nm_a"], 1, delta=0.03)
+        self.assertFalse(any("Voltage" in w for w in report["results"][0]["warnings"]))
+        fixed = {"nm_a": {"method": "fixed", "value": 1.5}}
+        (result,) = self.analyze(parameters=fixed)
+        self.assertTrue(any("Voltage" in w for w in result["warnings"]))
+
+    def test_low_speed_drag_is_optional(self):
+        (plain,) = self.analyze()
+        self.assertEqual(plain["values"]["low_speed_nm"], 0)
+        for run in self.runs.values():
+            for row in run["samples"]:
+                v = row["speed"] * math.pi / 30000
+                extra = (
+                    0.06 * math.exp(-((v / hardware.KNEE) ** 2)) * math.tanh(v / 0.1)
+                )
+                row["q"] += round(1000 * extra)
+        (result,) = self.analyze(parameters={"low_speed_nm": {"method": "fit"}})
+        self.assertAlmostEqual(result["values"]["low_speed_nm"], 0.06, delta=0.02)
+        self.assertIn("low_speed_nm", result["adopt"])
 
     def test_old_learn_trace_and_unresolved_direction(self):
         self.runs["old"] = {
@@ -146,19 +231,18 @@ class Fits(unittest.TestCase):
             "samples": [],
             "trace": synthetic(),
         }
+        version = fitting.options(self.schema, self.runs["old"])["hardware"]["version"]
         results = self.analyze(
-            train=["old"], test=[], models=["linear", "nonlinear"], version=None
+            train=["old"], test=[], models=["linear", "nonlinear"], version=version
         )
         self.assertTrue(any("bias" in s for s in results[0]["warnings"]))
         for item in results:
             self.assertTrue(item["warnings"])
-            self.assertFalse(item["adopt"])
+            self.assertFalse(item["zeros"][0]["resolved"])
 
     def test_nonlinear_reaction_and_gravity_with_fixed_mechanics(self):
-        m = fit_data.motion(
-            self.runs["slow"], self.schema, validation=False, split=True
-        )
-        config = fit_models.parameters("pendulum", self.schema["hardware"]["values"])
+        m = fit_data.motion(self.runs["slow"], self.schema)
+        config = fit_models.parameters(self.schema["hardware"])
         p = {key: v[1] for key, v in config.items()}
         p.update(down_deg=25, hinge_damping_nm_s=0.003, drag_nm=0.07, bias_nm=0.032)
         # Reference integration uses upper generalized momentum as its state,
@@ -201,16 +285,18 @@ class Fits(unittest.TestCase):
             "drag_nm": (0.1, 0, 0.5),
             "bias_nm": (0, -0.2, 0.2),
         }
-        result = fitting.evaluate(
+        fixed = {k: v for k, v in p.items() if k not in free}
+        result, _ = fitting.evaluate(
             "nonlinear",
+            "pendulum",
             [m],
-            {k: v for k, v in p.items() if k not in free},
-            free,
-            {},
-            self.schema["gravity"]["fit"],
+            [],
+            (fixed, free, {}),
+            p,
+            self.schema["identification"]["fit"],
             math.inf,
         )
-        self.assertAlmostEqual(result["values"]["down_deg"], 25, delta=0.1)
+        self.assertAlmostEqual(self.down(result), 25, delta=0.1)
         self.assertLess(result["test"], 2)
         self.assertIn("drag_nm", result["adopt"])
 

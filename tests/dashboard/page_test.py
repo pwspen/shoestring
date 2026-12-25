@@ -6,7 +6,6 @@ import tempfile
 import unittest
 import urllib.error
 import urllib.request
-from dataclasses import asdict
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -19,8 +18,6 @@ from robot.dashboard.page import Page
 from robot.depth import a010
 from robot.rust_report import Sample
 from tests.dashboard.fitting_test import arc
-from tests.dashboard.friction_test import fixture as friction_fixture
-from tests.dashboard.gravity_test import turns
 from tests.dashboard.motor_fit_test import motion, probe
 from tests.dashboard.motor_test import CONFIG, OFFSETS, REPORT
 from tests.dashboard.rust_motor_test import checked
@@ -273,17 +270,18 @@ class PageTest(unittest.TestCase):
         )
         with (
             patch.object(self.page.runs, "read", return_value={"runs": [arc("slow")]}),
+            patch.object(self.page.runs, "motion_traces", return_value=[]),
             patch.object(self.page.controller, "request") as deployment,
             patch.object(self.page.motor, "request") as usb,
             urllib.request.urlopen(request, timeout=5) as response,
         ):
             results = json.load(response)["results"]
-            self.assertAlmostEqual(results[0]["values"]["down_deg"], 37, delta=1)
+            self.assertAlmostEqual(results[0]["zeros"][0]["down"], 37, delta=1)
             deployment.assert_not_called()
             usb.assert_not_called()
         self.assertEqual(self.post("motor/fitting", json.dumps(body).encode())[0], 403)
 
-    def test_motor_fit_reads_saved_runs_without_usb(self):
+    def test_current_test_reads_saved_runs_without_usb(self):
         runs = {
             "probe": {
                 "settings": {"mode": 4},
@@ -292,12 +290,6 @@ class PageTest(unittest.TestCase):
                 "outcome": "Idle",
             },
             "forward": motion(1),
-            "reverse": motion(-1),
-            "sweep": {
-                "settings": {"mode": 1, "goal": 10000},
-                "samples": [asdict(s) for s in turns()],
-                "outcome": "Idle",
-            },
         }
         with (
             patch.object(
@@ -305,31 +297,10 @@ class PageTest(unittest.TestCase):
             ),
             patch.object(self.page.motor, "request") as usb,
         ):
-            up = json.loads(self.get("motor/fit?id=sweep&gravity=1"))
-            self.assertAlmostEqual(up["Up from start · °"], 28, delta=2)
             fit = json.loads(self.get("motor/fit?id=probe"))
             self.assertAlmostEqual(fit["R effective · Ω"], 0.35, delta=0.02)
-            fit = json.loads(self.get("motor/fit?id=forward&id=reverse"))
-            self.assertAlmostEqual(fit["Acceleration · rad/s²/A"], 143, delta=2)
             with self.assertRaises(urllib.error.HTTPError) as caught:
-                self.get("motor/fit?id=forward&id=forward")
-            self.assertEqual(caught.exception.code, 400)
-            usb.assert_not_called()
-
-    def test_friction_validation_only_reads_saved_runs(self):
-        log, runs = friction_fixture(motor_schema.load())
-        query = "motor/friction?" + "&".join("id=" + k for k in runs)
-        with (
-            patch.object(self.page, "runs", log),
-            patch.object(self.page.motor, "request") as usb,
-        ):
-            self.assertIn(b"Learn friction", self.get("motor/history"))
-            self.assertIn(b"motor/friction?", self.get("motor-friction.js"))
-            result = json.loads(self.get(query))
-            self.assertEqual(len(result["runs"]), len(runs))
-            self.assertIn("sliding", result["scores"])
-            with self.assertRaises(urllib.error.HTTPError) as caught:
-                self.get("motor/friction?id=1&id=1")
+                self.get("motor/fit?id=forward")
             self.assertEqual(caught.exception.code, 400)
             usb.assert_not_called()
 

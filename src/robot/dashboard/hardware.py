@@ -10,7 +10,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from robot.control import pendulum_rig
-from robot.dashboard.motor_fields import HARDWARE, MOTOR
+from robot.dashboard.motor_fields import FITTED, HARDWARE, MOTOR
 from robot.xdrive import require
 
 CONFIG = Path("motor-control/hardware.json")
@@ -19,6 +19,9 @@ LEGACY = Path("motor-control/rig.json")
 PENDULUM = "pendulum"
 NAME = 60  # unit: characters in a name
 MOTOR_KEYS = [key for fields in MOTOR.values() for key in fields]
+# Estimated from motion, so they can differ between runs of the same load.
+ESTIMATES = {"nm_a", "drag_nm", "transition_rad_s", "bias_nm", "hinge_damping_nm_s"}
+KNEE = 2 * math.pi / 30  # unit: rad/s, 2 rpm, where the low-speed drag fades
 # A new configuration starts from these until its values are entered.
 ROD = {
     "rod_length_mm": 300.0,
@@ -62,8 +65,36 @@ def mechanics(kind, values):
     )
 
 
+def dynamics(setup):
+    """Terms of the shaft equation. Fitted ones replace the dimensions."""
+    a, b, d, g, h = mechanics(setup["kind"], setup["values"])
+    return {
+        "inertia": a,
+        "coupling": b,
+        "upper_inertia": d,
+        "gravity_nm": g,
+        "upper_gravity": h,
+        "viscous": 0.0,
+        "low_speed_nm": 0.0,
+        "bias_nm": setup["values"]["bias_nm"],
+    } | (setup.get("fitted") or {})
+
+
+def dimensions(setup):
+    """What makes two loads the same one, whatever was estimated since."""
+    return {k: setup["values"][k] for k in keys(setup["kind"]) if k not in ESTIMATES}
+
+
+def same_load(one, other):
+    return one["kind"] == other["kind"] and dimensions(one) == dimensions(other)
+
+
 def gain(kind, values):
-    """Output acceleration per amp at rest. A free upper link hangs in line."""
+    """Output acceleration per amp at rest. A free upper link hangs in line.
+
+    Always from the dimensions. This sets the controller's gain, which no fit
+    may change.
+    """
     a, b, d, _, _ = mechanics(kind, values)
     return values["nm_a"] / (a - b * b / d if d else a)
 
@@ -92,6 +123,29 @@ def check(kind, values, measured):
     except ArithmeticError as exc:
         raise ValueError("Check physical parameter magnitudes.") from exc
     require(math.isfinite(speedup) and speedup > 0, "Check inertia and torque.")
+
+
+def check_fitted(kind, values, fitted):
+    names = [key for fields in FITTED.values() for key in fields]
+    require(
+        isinstance(fitted, dict)
+        and fitted.keys() <= set(names)
+        and all(
+            type(v) in (int, float)
+            and math.isfinite(v)
+            and (v >= 0 or key == "bias_nm")
+            for key, v in fitted.items()
+        ),
+        "Check fitted values.",
+    )
+    p = dynamics({"kind": kind, "values": values, "fitted": fitted})
+    require(
+        p["inertia"] > 0
+        and (
+            kind != PENDULUM or p["inertia"] * p["upper_inertia"] > p["coupling"] ** 2
+        ),
+        "Fitted inertia is too small for these dimensions.",
+    )
 
 
 def split(values, measured, names):
@@ -132,18 +186,21 @@ def compose(store, key, design):
     values = entry["values"] | motor["values"]
     measured = sorted(entry["measured"] + motor["measured"])
     check(kind, values, measured)
+    fitted = entry.get("fitted", {}) | motor.get("fitted", {})
+    check_fitted(kind, values, fitted)
     result = {
         "id": key,
         "name": entry["name"],
         "kind": kind,
         "values": values,
         "measured": measured,
-    }
+    } | ({"fitted": fitted} if fitted else {})
     text = json.dumps([design if kind == PENDULUM else None, result], sort_keys=True)
     result |= {
         "version": hashlib.sha256(text.encode()).hexdigest(),
         "gain": gain(kind, values),
         "fields": HARDWARE[kind].fields | MOTOR,
+        "fitted_fields": FITTED["load"] | FITTED["motor"],
         # Only the pendulum controller is compiled for its geometry.
         "matches": kind != PENDULUM or values == design,
         "verified": store.get("verified"),
@@ -173,7 +230,17 @@ def snapshot(hardware):
     """What a run keeps, enough to fit it after the setup has changed."""
     return {
         key: hardware[key]
-        for key in ("id", "name", "kind", "values", "measured", "version", "gain")
+        for key in (
+            "id",
+            "name",
+            "kind",
+            "values",
+            "measured",
+            "fitted",
+            "version",
+            "gain",
+        )
+        if key in hardware
     }
 
 
@@ -239,10 +306,25 @@ def edit(data, current):
         )
         values, measured = data.get("values"), data.get("measured")
         check(kind, values, measured)
+        old = entries.get(key, {}) if key else {}
+        kept = old.get("fitted", {})
+        fitted = data.get("fitted", kept | store["motor"].get("fitted", {}))
+        check_fitted(kind, values, fitted)
+        loaded = {k: float(fitted[k]) for k in FITTED["load"] if k in fitted}
+        # New dimensions mean another load, which the old fit did not see.
+        if loaded == kept and any(
+            old["values"][k] != values[k]
+            for k in keys(kind)
+            if old and k not in ESTIMATES
+        ):
+            loaded = {}
+        shared = {k: float(fitted[k]) for k in FITTED["motor"] if k in fitted}
         key = key or f"{re.sub('[^a-z0-9]+', '-', name.lower())}-{uuid4().hex[:6]}"
-        store["motor"] = split(values, measured, MOTOR_KEYS)
-        entries[key] = {"name": name, "kind": kind} | split(
-            values, measured, keys(kind)
+        store["motor"] = split(values, measured, MOTOR_KEYS) | {"fitted": shared}
+        entries[key] = (
+            {"name": name, "kind": kind}
+            | split(values, measured, keys(kind))
+            | {"fitted": loaded}
         )
         store["installed"] = key
     write(store)

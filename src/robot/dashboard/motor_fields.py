@@ -258,6 +258,21 @@ MOTOR = {
     }
 }
 
+# Optional results of the fit workspace. The load terms replace what the
+# dimensions predict. The motor terms are zero until fitted, except a bias
+# entered by hand. The pendulum firmware is built without these.
+FITTED = {
+    "load": {
+        "inertia": ("Fitted inertia", "kg·m²"),
+        "gravity_nm": ("Fitted gravity torque", "N·m"),
+    },
+    "motor": {
+        "viscous": ("Viscous drag", "N·m·s/rad"),
+        "low_speed_nm": ("Extra low-speed drag", "N·m"),
+        "bias_nm": ("Fitted bias", "N·m"),
+    },
+}
+
 
 @dataclass(frozen=True)
 class Hardware:

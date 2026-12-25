@@ -10,7 +10,7 @@ Recent runs draw that estimate with the parts the recorded
 | Estimate | The firmware's own number |
 | Gravity | Weight on the shaft, from its angle |
 | Upper link | Swing, weight and hinge damping of the free link, felt through the hinge |
-| Friction | **Motor drag** against the direction of motion |
+| Friction | **Motor drag** and any fitted viscous or low-speed drag |
 | Motor mismatch | Torque bias, and the gap between the installed N·m/A and inertia and the gain the run used. Hidden when there is none |
 | Unexplained | Estimate minus all of the above |
 
@@ -75,7 +75,8 @@ same instant. Runs recorded before the split get it when opened.
 ## Reading it
 
 - Values you have not measured are guesses, and so is their part. Too much
-  assumed friction appears as negative unexplained friction.
+  assumed friction appears as negative unexplained friction. The
+  [fit workspace](fitting.md) estimates them from saved runs.
 - Gravity needs the true angle. Without **Mark hanging**, a wrong zero gives
   a steady offset between Gravity and Unexplained.
 - A stuck shaft shows no friction here, since only sliding friction is

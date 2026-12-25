@@ -45,25 +45,6 @@ speed = 3             # rpm
 q_voltage = 1         # V
 d_voltage = 1         # V
 
-# Which part of a constant-speed run the gravity fit uses.
-[gravity.sweep]
-turns = 3                 # most complete turns averaged
-ramp_tolerance_mrpm = 2
-settle_ms = 500
-
-[gravity.fit]
-minimum_turns = 1        # one turn skips the between-turn phase check
-min_samples = 100
-max_gap_ms = 80
-angle_bins = 36
-max_speed_std_fraction = 0.15
-max_speed_bias_fraction = 0.1
-max_limited_fraction = 0.02
-min_signal_ma = 10
-min_r2 = 0.7
-max_turn_deviation_deg = 6
-max_observer_error_deg = 8
-
 # Offline identification only. The probe waveform and sampling come from
 # firmware/rust/limits.toml [probe]. Fits report R² and other diagnostics
 # instead of refusing. The trial gains are only suggested below these.
@@ -84,6 +65,12 @@ max_d_ma = 100
 min_headroom_mv = 30
 min_kt_nm_a = 0.1
 max_kt_nm_a = 3             # Kt range the shadow candidates need, since they move the motor
+
+# When the fit workspace warns. It never withholds a result.
+[identification.fit]
+min_signal_ma = 10       # gravity amplitude needed to locate down
+min_r2 = 0.7             # prediction of motion the fit has not seen
+max_down_error_deg = 6   # standard error
 
 # Passive rod model. Uses the mechanical window and sample filters above.
 # This live estimate stays relative to its own RUN. No estimate controls motion.

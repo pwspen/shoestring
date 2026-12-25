@@ -7,7 +7,7 @@ from dataclasses import replace
 import numpy as np
 from scipy.integrate import solve_ivp
 
-from robot.dashboard import disturbance, hardware, motor_schema
+from robot.dashboard import disturbance, fit_models, hardware, motor_schema
 from robot.dashboard.mechanism import Mechanism, replay
 from robot.rust_report import Sample
 from tests.dashboard.mechanism_test import COUNTS
@@ -32,7 +32,9 @@ def shaft(t):
 def simulate(setup, b0):
     """Current that produces this motion, and what LADRC makes of the two."""
     v = setup["values"]
-    a, b, d, g, h = hardware.mechanics(setup["kind"], v)
+    p = hardware.dynamics(setup)
+    a, g = p["inertia"], p["gravity_nm"]
+    b, d, h = p["coupling"], p["upper_inertia"], p["upper_gravity"]
     x, speed, accel = shaft(T)
     reaction = np.zeros_like(T)
     if d:
@@ -48,12 +50,12 @@ def simulate(setup, b0):
         link, rate = solve_ivp(swing, (0, 5), [0, 0], t_eval=T, rtol=1e-9, atol=1e-10).y
         turn = np.array([swing(t, s)[1] for t, s in zip(T, zip(link, rate))])
         reaction = b * (np.cos(x - link) * turn + np.sin(x - link) * rate**2)
-    drag = v["drag_nm"] * np.tanh(speed / v["transition_rad_s"])
-    torque = a * accel + reaction + g * np.sin(x) + drag + v["bias_nm"]
+    drag = fit_models.friction(speed, v | p)
+    torque = a * accel + reaction + g * np.sin(x) + drag + p["bias_nm"]
     amps = torque / v["nm_a"]
     # motion.rs, one step per millisecond.
-    p = math.exp(-math.tau * OBSERVER * DT)
-    gains = 1 - p**3, 1.5 * (1 - p) ** 2 * (1 + p) / DT, (1 - p) ** 3 / DT**2
+    q = math.exp(-math.tau * OBSERVER * DT)
+    gains = 1 - q**3, 1.5 * (1 - q) ** 2 * (1 + q) / DT, (1 - q) ** 3 / DT**2
     offset, estimate, found = 0.0, speed[0], np.zeros_like(T)
     for i in range(1, len(T)):
         change = found[i - 1] + b0 * (amps[i - 1] + amps[i]) / 2
@@ -99,6 +101,19 @@ class DisturbanceTest(unittest.TestCase):
         setup = hardware.snapshot(motor_schema.load()["hardware"])
         gain = hardware.gain(setup["kind"], setup["values"])
         self.check(setup, gain, {"gravity", "link", "friction"})
+
+    def test_fitted_terms_are_used(self):
+        setup = hardware.snapshot(motor_schema.load()["hardware"])
+        a, b, d, g, _ = hardware.mechanics(setup["kind"], setup["values"])
+        setup["fitted"] = {
+            "inertia": 1.1 * a,
+            "gravity_nm": 0.8 * g,
+            "viscous": 0.03,
+            "low_speed_nm": 0.05,
+            "bias_nm": 0.04,
+        }
+        gain = setup["values"]["nm_a"] / (1.1 * a - b * b / d)
+        self.check(setup, gain, {"gravity", "link", "friction", "motor"})
 
     def test_a_wrong_gain_and_bias_show_as_motor_mismatch(self):
         setup = hardware.snapshot(motor_schema.load()["hardware"])

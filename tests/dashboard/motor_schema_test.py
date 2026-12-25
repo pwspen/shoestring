@@ -14,14 +14,13 @@ class MotorSchemaTest(unittest.TestCase):
     def test_invalid_policy_fails_before_opening_usb(self):
         original = motor_schema.source()
         for path, value in [
-            ("gravity.sweep.turns", True),
-            ("gravity.sweep.turns", 0),
-            ("gravity.fit.minimum_turns", 0),
-            ("gravity.fit.minimum_turns", 4),
+            ("identification.fit.min_r2", True),
+            ("identification.fit.min_r2", 2),
+            ("identification.fit.max_down_error_deg", 0),
             ("formulas.seconds", 0),
             ("formulas.typo", "1"),
-            ("gravity.fit.min_r2", float("nan")),
-            ("gravity.sweep.settle_ms", 0),
+            ("identification.fit.min_signal_ma", float("nan")),
+            ("identification.rod.memory_s", 0),
             ("telemetry.poll_hz", 0),
             ("supervision.feedback_age_ms", 120),
             ("supervision.hold_ms", 200),
@@ -49,9 +48,7 @@ class MotorSchemaTest(unittest.TestCase):
         original = motor_schema.CONFIG_PATH.read_text()
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "motor.toml"
-            path.write_text(
-                original.replace("ramp_tolerance_mrpm = 2", "ramp_tolerance_mrpm = 3")
-            )
+            path.write_text(original.replace("outlier_ma = 80", "outlier_ma = 90"))
             original_session = motor_schema.SESSION_PATH.read_text()
             session_file = Path(directory) / "session.toml"
             session_file.write_text(
@@ -69,7 +66,7 @@ class MotorSchemaTest(unittest.TestCase):
                 self.assertEqual(session.samples.maxlen, 10)
                 self.assertEqual(session.telemetry["gap_ticks"], 1200)
                 self.assertEqual(
-                    session.schema["gravity"]["sweep"]["ramp_tolerance_mrpm"], 3
+                    session.schema["identification"]["rod"]["outlier_ma"], 90
                 )
                 for history in (False, True):
                     page = motor_schema.render(

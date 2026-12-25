@@ -3,7 +3,7 @@
 import numpy as np
 
 from robot import firmware_limits
-from robot.dashboard import gravity, motor_schema
+from robot.dashboard import motor_schema
 from robot.dashboard.motor_policy import TICKS_S
 from robot.xdrive import require
 
@@ -140,24 +140,19 @@ def regression(columns, y):
     return fit, float(np.std(residual)), float(r2), float(np.linalg.cond(x / scale))
 
 
-def mechanical(runs, schema=None):
-    """Use unwrapped short windows, excluding reversals, trips and saturation."""
-    schema = schema or motor_schema.load()
+def back_emf(runs, schema):
+    """Torque per amp from voltage against speed. Cross-checks the hardware."""
     limits = schema["identification"]["mechanical"]
     blocks = []
     for run in runs:
-        require(
-            run["outcome"] == "Idle" and run["settings"]["mode"] != PROBE,
-            "Select only completed motion runs.",
-        )
         rows = [
             (s["tick"], s["speed"], s["q"], s["vq_mv"], s["d"], s["headroom_mv"])
             for s in run["samples"]
-            if s["state"] == "drive"
+            if s["state"] == "drive" and s.get("vq_mv") is not None
         ]
         # Keep the window duration fixed when combining different report rates.
-        hz = run["poll_hz"]
-        gap = run["gap_ticks"] / TICKS_S
+        hz = run.get("poll_hz", schema["telemetry"]["poll_hz"])
+        gap = run.get("gap_ticks", schema["telemetry"]["gap_ticks"]) / TICKS_S
         span = max(1, round(hz * limits["window_ms"] / 1000))
         for start in range(0, len(rows) - span, span):
             tick, rpm, q, v, d, margin = np.asarray(
@@ -166,10 +161,10 @@ def mechanical(runs, schema=None):
             dt = np.diff(tick) % 2**32 / TICKS_S
             speed = rpm * (np.pi / 30000)
             if (
-                min(dt) < 2 / hz - gap
-                or max(dt) > gap
+                max(dt) > gap
                 or min(abs(speed)) < limits["min_speed_rad_s"]
                 or min(speed) * max(speed) < 0
+                # Unlike torque, q voltage includes a term in d current.
                 or max(abs(d)) > limits["max_d_ma"]
                 or min(margin) < limits["min_headroom_mv"]
             ):
@@ -179,103 +174,43 @@ def mechanical(runs, schema=None):
                 return ((y[1:] + y[:-1]) / 2) @ dt / sum(dt)
 
             blocks.append(
-                (
-                    mean(speed),
-                    (speed[-1] - speed[0]) / sum(dt),
-                    mean(q) / 1000,
-                    mean(v) / 1000,
-                    mean(np.sign(q)),
-                )
+                (mean(speed), mean(q) / 1000, mean(v) / 1000, mean(np.sign(q)))
             )
-    # More windows than the four fitted terms, or nothing can be solved.
-    require(
-        len(blocks) > TERMS,
-        f"Need more motion above {limits['min_speed_rad_s'] * 30 / np.pi:.2f} rpm with voltage headroom.",
-    )
-    w, a, i, v, sign = np.array(blocks).T
-    result = {
-        "Usable windows": len(blocks),
-        "Speed range · rad/s": f"{min(w):.3g} to {max(w):.3g}",
-        "Acceleration spread · rad/s²": float(np.std(a)),
+    if len(blocks) <= TERMS:
+        return None
+    w, i, v, sign = np.array(blocks).T
+    try:
+        (ke, r, _, _), _, r2, condition = regression([w, i, sign], v)
+    except ValueError:
+        return None
+    # Amplitude-invariant dq with gearbox output speed. Gear losses are extra.
+    return {
+        "nm_a": 1.5 * ke,
+        "resistance": r,
+        "r2": r2,
+        "condition": condition,
+        "windows": len(blocks),
     }
-    # These two regressions are independent. The acceleration gain is
-    # observable directly in A and rad/s², even if Kt cannot be resolved.
-    kt = None
-    try:
-        (ke, r, _, _), verr, vr2, vcond = regression([w, i, sign], v)
-    except ValueError as exc:
-        result["Back EMF fit"] = str(exc)
-    else:
-        # Amplitude-invariant dq with gearbox output speed.
-        kt = 1.5 * ke
-        result["Ideal output Kt · Nm/A"] = kt
-        result["Back EMF R · Ω"] = r
-        result["Voltage residual · V"] = verr
-        result["Back EMF fit R²"] = vr2
-        result["Back EMF condition"] = vcond
-    try:
-        (inv_gain, fc, viscous, bias), err, ir2, icond = regression(
-            [a, np.sign(w), w], i
-        )
-    except ValueError as exc:
-        result["Motion fit"] = str(exc)
-    else:
-        result["Acceleration · rad/s²/A"] = 1 / inv_gain
-        result["Current residual · mA"] = 1000 * err
-        result["Motion fit R²"] = ir2
-        result["Motion condition"] = icond
-        if kt is not None:
-            result.update(
-                {
-                    "Installed inertia · kg m²": kt * inv_gain,
-                    "Sliding friction · Nm": kt * fc,
-                    "Viscous friction · Nm s/rad": kt * viscous,
-                    "Load bias · Nm": kt * bias,
-                }
-            )
-        else:
-            result["Sliding current · A"] = fc
-            result["Viscous current · A s/rad"] = viscous
-    return result
 
 
-def analyze(log, keys, *, vertical=False):
+def analyze(log, key):
+    """Current test or hanging sweep. Other motion goes to the fit workspace."""
     schema = motor_schema.load()
-    maximum = schema["history"]["max_fit_runs"]
-    require(
-        1 <= len(keys) <= maximum and len(set(keys)) == len(keys),
-        f"Select one probe or up to {maximum} motion runs.",
-    )
-    runs = []
-    for key in keys:
-        rows = log.read(key)["runs"]
-        require(len(rows) == 1, "Run unavailable.")
-        runs.append(rows[0])
-    setups = [run.get("hardware") for run in runs]
-    require(
-        all((s and s["values"]) == (setups[0] and setups[0]["values"]) for s in setups),
-        "Select runs recorded on the same hardware.",
-    )
-    if vertical:
-        require(len(runs) == 1, "Choose one velocity run.")
-        return gravity.history(runs[0], schema)
-    if len(runs) == 1 and runs[0]["settings"]["mode"] == PROBE:
-        run = runs[0]
-        require(
-            "trace" in run and run["outcome"] == "Idle",
-            "No complete probe trace. Wait for download or repeat the test.",
-        )
-        require(
-            not any(s["warnings"] & 64 for s in run["samples"]),
-            "Voltage saturated. Discard this test.",
-        )
-        return electrical(run["trace"], schema)
-    if len(runs) == 1 and runs[0]["settings"]["mode"] == LEARN:
+    runs = log.read(key)["runs"] if key else []
+    require(len(runs) == 1, "Run unavailable.")
+    (run,) = runs
+    mode = run["settings"]["mode"]
+    if mode == LEARN:
         from robot.dashboard.pendulum_fit import identify
 
-        return identify(runs[0])
+        return identify(run)
+    require(mode == PROBE, "Open the fit workspace for motion runs.")
     require(
-        all(run["settings"]["mode"] not in (7, 8) for run in runs),
-        "Use one Learn links trace for a two-link fit.",
+        "trace" in run and run["outcome"] == "Idle",
+        "No complete probe trace. Wait for download or repeat the test.",
     )
-    return mechanical(runs, schema)
+    require(
+        not any(s["warnings"] & 64 for s in run["samples"]),
+        "Voltage saturated. Discard this test.",
+    )
+    return electrical(run["trace"], schema)

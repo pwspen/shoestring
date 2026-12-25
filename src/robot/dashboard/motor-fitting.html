@@ -24,19 +24,20 @@ label{cursor:pointer}#runs{max-height:325px;overflow:auto}.record{display:grid;g
 <div class="grid">
 <div>
 <section><div class="row"><h2>1 · Recordings</h2><button id="refresh">Refresh</button></div>
-<p>Start with slow wide arcs in both directions. Reserve a different speed for validation. Only combine runs from the same encoder frame with an unchanged load.</p>
+<p>Use any runs of one load, from any session. Wide arcs, several speeds and both directions separate the terms best. Without a validation run, each run is predicted by a fit to the others.</p>
+<div class="options"><button id="select-load" title="Matches the first training run, or the installed hardware">Select all of this load</button><button id="clear">Clear</button></div>
 <div id="runs"></div><p id="selection"></p>
 <a href="/motor">Record more motion ↗</a></section>
 <section><h2>2 · Load models</h2>
 <p>Select models to compare on the same data. Use rigid for a fixed load. Both link models assume the upper link starts still and down. Only the nonlinear model handles wide swings.</p>
 <div class="options" id="models"></div>
-<p>Down is the shaft angle at the bottom of the gravity cycle. A constant torque bias can look like a zero error on short arcs. Fit both with wide coverage or fix one independently.</p>
+<p>Down is the shaft angle at the bottom of the gravity cycle. Every encoder session gets its own.</p>
 </section>
 </div>
 <section><div class="row"><h2>3 · Parameters</h2><button id="reset">Reset to hardware</button></div>
 <p>Fixed holds a value. Fit searches between bounds from the starting value. Sweep tests evenly spaced values including both ends. Link rows apply only to link models.</p>
 <div class="scroll"><table id="parameters"><thead><tr><th>Term</th><th>Method</th><th>Start / fixed</th><th>Min</th><th>Max</th><th>Steps</th></tr></thead><tbody></tbody></table></div>
-<p id="budget"></p><div class="row"><button id="fit" disabled>Compare fits</button><small id="validation"></small></div>
+<p id="budget"></p><div class="row"><button id="fit" disabled>Fit</button><small id="validation"></small></div>
 <div role="status" id="status"></div>
 </section>
 </div>

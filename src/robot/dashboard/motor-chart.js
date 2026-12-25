@@ -8,6 +8,7 @@ import {
 	split,
 } from "./motor-disturbance.js";
 import { hold } from "./motor-scale.js";
+import { spectrumPlot } from "./motor-spectrum-plot.js";
 import { digits, tickers } from "./motor-ticker.js";
 
 // Positive current flows from the supply to the bridge.
@@ -213,8 +214,9 @@ export function motorChart(chart, floors, review, channels) {
 		ticks: { show: false },
 		grid,
 	};
-	const panels = [...chart.querySelectorAll(".plot")];
-	const tags = [...chart.querySelectorAll(".now")].map(tickers);
+	const timeRows = [...chart.querySelectorAll(".trace:not(#spectrum-row)")];
+	const panels = timeRows.map((row) => row.querySelector(".plot"));
+	const tags = timeRows.map((row) => tickers(row.querySelector(".now")));
 	const dashed = { stroke: "#64788d", width: 1.5, dash: [6, 4] };
 	const bound = { stroke: "#a67883", width: 1, dash: [4, 4] };
 	const pathLine = { ...dashed, stroke: "#6247b3", dash: [3, 3] };
@@ -261,7 +263,10 @@ export function motorChart(chart, floors, review, channels) {
 		? null
 		: disturbancePanel(schedule, () => {
 				delete ranges[traces.findIndex((t) => t.divided)];
+				spectrum.rescale();
 			});
+	const spectrum =
+		parts && spectrumPlot(el("spectrum-row"), axis, parts, floors.torque);
 	// Two consecutive runs may meet in one pixel. Leave a visible break
 	// instead of drawing a vertical jump when the relative position resets.
 	function gaps(_, _series, _first, _last, ranges) {
@@ -523,8 +528,12 @@ export function motorChart(chart, floors, review, channels) {
 		series = {};
 		for (const { keys, divided, fixed } of traces) {
 			if (divided) {
-				for (const key of keys)
-					series[key] = { values: parts.line(displayed, key) };
+				const lines = {};
+				for (const key of keys) {
+					lines[key] = parts.linear(displayed, key);
+					series[key] = { values: lines[key].map(parts.plotted) };
+				}
+				spectrum.draw(displayed, lines);
 				continue;
 			}
 			if (fixed) {
@@ -576,6 +585,7 @@ export function motorChart(chart, floors, review, channels) {
 	if (el("refit"))
 		el("refit").onclick = () => {
 			ranges.length = 0;
+			spectrum?.rescale();
 			schedule();
 		};
 	function labelAverage() {
@@ -607,6 +617,13 @@ export function motorChart(chart, floors, review, channels) {
 	new ResizeObserver(schedule).observe(chart);
 	function scrub(event) {
 		if (!plots.length) return;
+		if (event.target.closest("#spectrum-row")) {
+			if (cursor != null) {
+				cursor = null;
+				inspect();
+			}
+			return;
+		}
 		const plot = plots[0];
 		const x = event.clientX - plot.over.getBoundingClientRect().left;
 		cursor = Math.max(-seconds, Math.min(0, plot.posToVal(x, "x")));
@@ -618,6 +635,7 @@ export function motorChart(chart, floors, review, channels) {
 		if (control(event)) return;
 		if (!plots.length || event.button !== 0) return;
 		if (!review && !fault && !frozen) pin(true);
+		if (event.target.closest("#spectrum-row")) return;
 		chart.setPointerCapture(event.pointerId);
 		scrub(event);
 	};
@@ -660,6 +678,7 @@ export function motorChart(chart, floors, review, channels) {
 			pin(false);
 			freeze.disabled = true;
 			for (const plot of plots.splice(0)) plot.destroy();
+			spectrum?.reset();
 			if (channels) ranges.length = 0;
 			inspect();
 		},

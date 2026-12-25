@@ -143,15 +143,18 @@ export function disturbancePanel(changed, rescale) {
 	const text = (value) => digits(value, amps() ? 0 : 3);
 	const decades = () =>
 		log() ? DECADES.map((n) => n + (amps() ? AMP_DECADES : 0)) : undefined;
-	const plotted = (value) => (log() ? decade(value, decades()[0]) : value);
+	const plotted = (value) =>
+		value != null && log() ? decade(value, decades()[0]) : value;
+	// One value per point, null where hidden or unknown.
+	const linear = (points, key) =>
+		points.map((p) =>
+			off.has(key) || p?.[key] == null ? null : p[key] * factor(p),
+		);
 	return {
+		linear,
+		unit: () => units.value,
 		decades,
 		plotted,
-		// One value per point for the plot, null where hidden or unknown.
-		line: (points, key) =>
-			points.map((p) =>
-				off.has(key) || p?.[key] == null ? null : plotted(p[key] * factor(p)),
-			),
 		floor: (value) => (amps() ? value * 1000 : value),
 		// value(key) is the number to show for a part, in N·m.
 		show(rows, value) {

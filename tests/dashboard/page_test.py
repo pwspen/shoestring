@@ -386,6 +386,9 @@ class PageTest(unittest.TestCase):
         self.assertIn(b"motor-chart.js", self.get("motor.js"))
         self.assertNotIn(b"motor-trace.js", self.get("motor.js"))
         self.assertIn(b"window.uPlot", self.get("motor-chart.js"))
+        self.assertIn(b'id="spectrum-row"', html)
+        self.assertIn(b"motor-spectrum.js", self.get("motor-spectrum-plot.js"))
+        self.assertIn(b"function spectrum", self.get("motor-spectrum.js"))
         script = self.get("uPlot.iife.min.js")
         self.assertIn(b"var uPlot=", script)
         request = urllib.request.Request(
@@ -500,6 +503,7 @@ class PageTest(unittest.TestCase):
             self.assertNotIn(b'id="hold"', html)
             self.assertNotIn(b"/motor.js", html)
             self.assertIn(b"Download CSV", html)
+            self.assertIn(b'id="spectrum-row"', html)
             self.assertIn(b"motorChart", self.get("motor-history.js"))
             self.assertIn(b".trace", self.get("motor-chart.css"))
             self.assertEqual(json.loads(self.get("motor/runs"))["runs"], [])

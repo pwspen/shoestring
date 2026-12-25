@@ -128,5 +128,10 @@ select{height:34px;font-size:13px}
 #parts b{font-size:12px;letter-spacing:0}#parts small{font-size:11px;color:var(--muted)}
 #part-unit,#part-log{height:28px;padding:2px 10px;font-size:12px;width:auto}
 #part-log[aria-pressed=true]{background:#e1f4f1;color:var(--green);border-color:#acd7d1}
+#spectrum-row{--row:178px}
+#spectrum-row .tick.named b{font-size:13px}
+@media(max-width:560px){#spectrum-row .tick.named b{font-size:11px}}
+#frequency{margin:12px 0 3px;font-size:14px;color:var(--green)}
+#spectrum-row small{white-space:normal;color:var(--muted);padding-right:6px}
 #snr-row{--row:110px}#explained{min-height:15px}
 @media(max-width:560px){#chart{--now:64px}.tick{padding:2px 4px 2px 11px}.tick b{font-size:15px}.tick.named b{font-size:13px}.tick.named i{display:none}.tick.named{justify-content:flex-end}}

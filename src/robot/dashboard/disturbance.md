@@ -22,6 +22,24 @@ current readings.
 10¹ to 10⁵ mA. Anything smaller rests on the bottom line. The sign is lost
 in the plot, so read it from the tag.
 
+## Spectrum
+
+The plot below the estimate shows the peak amplitude of each visible line
+by frequency. The tags default to the frequency with the largest amplitude
+across those lines. Hover to read a different frequency. The time window,
+freeze, component buttons and units apply to both plots. **Log** extends
+three decades lower here to show smaller peaks.
+
+The spectrum uses the device times in view. It interpolates each continuous
+stretch onto a uniform grid at the slowest average sample rate in view,
+removes the mean, applies a Hann window and computes a one-sided FFT.
+Stretches need at least eight samples. Gaps and separate runs split the
+data into independent spectra whose powers are averaged by duration.
+
+The limit is half the measured sample rate, about 25 Hz for 50 Hz reports.
+Faster vibrations can appear as lower frequencies. A longer window helps
+separate nearby frequencies but cannot raise this limit.
+
 ## Model SNR
 
 SNR is the power of the estimate over the power of Unexplained, in dB, over

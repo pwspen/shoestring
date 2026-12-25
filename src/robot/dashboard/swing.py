@@ -52,6 +52,8 @@ class Planner:
             "upper": rig["values"]["upper_mm"],
             "stride": swing.STRIDE,
             "catch": swing.SWING_MS,
+            "speed": swing.speed_limit(cfg),
+            "requestedSpeed": cfg["motor"]["speed_limit_rpm"],
             "trials": cfg["simulation"]["trials"],
             "version": rig["version"],
         }
@@ -77,7 +79,13 @@ class Planner:
                 candidate = Plan(seed, tuple(knots.tolist()))
                 self.latest = stage | {"scoring": True}
                 _, cases, trace = plans.evaluate(candidate)
-                attempts.append({"seed": seed, **cases["Matched"]})
+                attempts.append(
+                    {
+                        "seed": seed,
+                        "design": plans.design(candidate),
+                        **cases["Matched"],
+                    }
+                )
                 if rank(cases) > rank(results):
                     winner, results, frames = candidate, cases, trace
 

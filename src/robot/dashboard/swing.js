@@ -182,7 +182,7 @@ function display(data) {
 		data.lower +
 		" / " +
 		data.upper +
-		" mm · Motor encoder only";
+		` mm · Motor encoder only · Speed limit ${data.speed} rpm`;
 	time.max = Math.max(0, data.frames.length - 1);
 	time.value = data.iteration ? time.max : 0;
 	draw();
@@ -193,12 +193,13 @@ function candidates(data) {
 	el("attempts").hidden = !data.attempts.length;
 	for (const result of data.attempts) {
 		const row = body.insertRow();
-		const best = data.design != null && result.seed === data.seed;
+		const best = data.design != null && result.design === data.design;
 		if (best) row.className = "best";
 		for (const text of [
 			best ? `${result.seed} · Saved` : result.seed,
 			`${data.trials - result.lost}/${data.trials}`,
 			`${result.wins}/${data.trials}`,
+			result.reason ? `${result.stop} ms · ${result.reason}` : "Completed",
 		])
 			row.insertCell().textContent = text;
 	}
@@ -282,8 +283,7 @@ async function run(search) {
 			data.catch / 1000 +
 			" s · Nominal peak " +
 			matched.rpm +
-			" rpm" +
-			(matched.stop ? ` · Stopped at ${matched.stop} ms` : "");
+			" rpm";
 		for (const [name, r] of Object.entries(data.results)) {
 			const row = el("results").insertRow();
 			for (const value of [name, r.lost, r.wins, r.peak.toFixed(3)])

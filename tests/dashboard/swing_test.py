@@ -55,3 +55,21 @@ class SwingTest(unittest.TestCase):
         for plans in (Plans(self.raw, changed), Plans(self.raw + b"\n", self.rig)):
             self.assertIsNone(plans.best.seed)
             self.assertEqual(plans.seeds(), [1, 2, 3, 4])
+
+    def test_retry_after_objective_change_keeps_installed_sequence(self):
+        plans = Plans(self.raw, self.rig)
+        hardware.write_settings(
+            plans.path,
+            {
+                "next_seed": 9,
+                "winners": [{"seed": 7, "knots": swing.REFERENCE.tolist()}],
+            },
+        )
+        migrated = Plans(self.raw, self.rig)
+        self.assertEqual(migrated.seeds(), [1, 2, 3, 4])
+        self.assertEqual(migrated.best.seed, 7)
+        installed = migrated.design(migrated.best)
+        migrated.save(migrated.best)
+        reloaded = Plans(self.raw, self.rig)
+        self.assertEqual(reloaded.seeds(), [5, 6, 7, 8])
+        self.assertEqual(reloaded.find(installed), migrated.best)

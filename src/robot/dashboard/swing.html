@@ -28,7 +28,7 @@ table{border-collapse:collapse;width:100%;font-size:14px;margin:10px 0}
 td,th{border-bottom:1px solid #e3ebee;padding:7px;text-align:right}
 td:first-child,th:first-child{text-align:left}
 #status{padding:10px 14px;background:#dfebef;border-radius:9px}
-#attempts{margin:14px 0}#attempts table{margin-bottom:0}tr.best{background:#e2f5ef;font-weight:650}
+#attempts{margin:14px 0;overflow-x:auto}#attempts table{margin-bottom:0}tr.best{background:#e2f5ef;font-weight:650}
 #comparison{margin:8px 0;font-size:14px}
 #status.warn{background:#ffebd4;color:#81401c}
 @media(max-width:760px){.grid{grid-template-columns:1fr}main{padding:0 12px}section{padding:14px}.plot{aspect-ratio:2.4}#rig{max-height:285px}nav span{margin:0}}
@@ -42,7 +42,7 @@ td:first-child,th:first-child{text-align:left}
 <section id="attempts" hidden>
 <h2>Search results</h2>
 <small>Matched trials · Most within limits wins. More settled trials break a tie.</small>
-<table><thead><tr><th>Seed</th><th>Within limits</th><th>Settled</th></tr></thead><tbody id="seeds"></tbody></table>
+<table><thead><tr><th>Seed</th><th>Within limits</th><th>Settled</th><th>Nominal replay</th></tr></thead><tbody id="seeds"></tbody></table>
 </section>
 <div class="grid">
 <section class="stage">

@@ -77,10 +77,38 @@ def rollout(cfg, knots, ms):
     return np.array(frames)
 
 
-def search(cfg, progress=None, *, seed=42):
+def speed_limit(cfg):
+    trip = firmware_limits.load()["motion"]["speed_trip_mrpm"] / 1000
+    return min(cfg["motor"]["speed_limit_rpm"], trip)
+
+
+def exposure_budget():
+    """Derating threshold in A² ms."""
+    limits = firmware_limits.load()
+    return (
+        limits["protection"]["exposure_budget"]
+        * 1e-6
+        * limits["motion"]["derate_permille"]
+        * 0.001
+    )
+
+
+def search(cfg, progress=None, *, seed=42, legacy=False):
+    """Only reproduce the old objective for previously identified original builds."""
     m = cfg["motor"]
     peak = m["current_limit_a"]
-    speed = m["speed_limit_rpm"] * np.pi / 30
+    rpm = m["speed_limit_rpm"] if legacy else speed_limit(cfg)
+    sustained = cfg["assembly"]["sustained_ma"] / 1000
+    budget = exposure_budget()
+    if not legacy:
+        # Alternate a gentle search with a wider one. These are sampling
+        # bounds only. Replays always use the actual controller settings.
+        if seed % 2 == 0:
+            peak = min(peak, 1.0)
+            rpm = min(rpm, 60)
+        else:
+            peak = min(peak, 2 * np.sqrt(sustained**2 + budget / SWING_MS))
+    speed = rpm * np.pi / 30
     n = SWING_MS // INTERVAL - 1
     rng = np.random.default_rng(seed)
     mean = np.zeros(n)
@@ -93,10 +121,13 @@ def search(cfg, progress=None, *, seed=42):
         frames = rollout(cfg, knots(batch), ms)
         x, y, w, z = frames[-1]
         excess = np.maximum(0, np.abs(frames[:, 2]) - speed * 0.92)
-        return np.vstack(
+        if legacy:
+            y = y % (2 * np.pi)
+        # The catch interpolates to +pi, so an extra revolution is an error.
+        errors = np.vstack(
             [
                 x - np.pi,
-                (y % (2 * np.pi)) - np.pi,
+                y - np.pi,
                 w / 5,
                 z / 6,
                 excess.max(axis=0) * 0.7,
@@ -104,12 +135,20 @@ def search(cfg, progress=None, *, seed=42):
             ]
         )
 
+        if legacy or peak <= sustained:
+            return errors
+        # Trapezoidal upper bound for the piecewise linear commands with
+        # zero endpoints. Leave headroom for feedback and the catch.
+        heat = INTERVAL * np.maximum(0, batch**2 - sustained**2).sum(axis=1)
+        return np.vstack([errors, np.maximum(0, heat / budget - 0.8) * 5])
+
     best = np.inf
     winner = None
     for i in range(50):
         samples = np.clip(rng.normal(mean, std, (512, n)), -peak, peak)
-        err = residual(samples, 10)
-        scores = (err**2).sum(axis=0)
+        with np.errstate(over="ignore", invalid="ignore"):
+            err = residual(samples, 10)
+            scores = (err**2).sum(axis=0)
         if not np.isfinite(scores).any():
             break
         order = scores.argsort()
@@ -221,7 +260,7 @@ def validate(cfg, table, condition, n=64):
     s, m = cfg["simulation"], cfg["motor"]
     rng = np.random.default_rng(s["seed"])
     step, sigma, current = pendulum.measurements(cfg)
-    amp, vel = m["current_limit_a"], m["speed_limit_rpm"] * np.pi / 30
+    amp, vel = m["current_limit_a"], speed_limit(cfg) * np.pi / 30
     lag = 1 - np.exp(-1 / m["lag_ms"])
     actual_lag = 1 - np.exp(-1 / (m["lag_ms"] * condition["lag_scale"]))
     actual = v | {
@@ -245,13 +284,8 @@ def validate(cfg, table, condition, n=64):
     noise[0] = 0
     frames = [[0.0] * 5]
     sustained = cfg["assembly"]["sustained_ma"] * 0.001
-    limits = firmware_limits.load()
-    budget = (
-        limits["protection"]["exposure_budget"]
-        * 1e-6
-        * limits["motion"]["derate_permille"]
-        * 0.001
-    )
+    budget = exposure_budget()
+    reason = None
     for t in range(1, s["duration_ms"] + 1):
         i, r = divmod(t, STRIDE)
         row = table[i].astype(float)
@@ -279,17 +313,12 @@ def validate(cfg, table, condition, n=64):
         command = np.clip(np.clip(demand, -amp, amp), command - slew, command + slew)
         peaks = np.maximum(peaks, abs(command))
         peak_speed = max(peak_speed, abs(state[2, 0]))
-        lost |= (
-            (
-                np.maximum(abs(state[:2] - target[:2]), abs(est[:2] - target[:2]))
-                >= np.deg2rad(s["fall_deg"])
-            ).any(axis=0)
-            | (abs(state[2]) >= vel)
-            | (heat >= budget)
-        )
-        lost |= ~np.isfinite(state + est).all(axis=0) | (
-            abs(lower - target[0]) >= np.deg2rad(s["fall_deg"])
-        )
+        tracking = (
+            np.maximum(abs(state[:2] - target[:2]), abs(est[:2] - target[:2]))
+            >= np.deg2rad(s["fall_deg"])
+        ).any(axis=0) | (abs(lower - target[0]) >= np.deg2rad(s["fall_deg"]))
+        invalid = ~np.isfinite(state + est).all(axis=0)
+        lost |= tracking | invalid | (abs(state[2]) >= vel) | (heat >= budget)
         if t == SWING_MS:
             near = np.deg2rad(cfg["regulator"]["angle_deg"])
             slow = np.deg2rad(cfg["regulator"]["velocity_deg_s"])
@@ -299,6 +328,16 @@ def validate(cfg, table, condition, n=64):
                 ).any(axis=0)
         if lost[0] and stop is None:
             stop = t
+            if invalid[0]:
+                reason = "Nonfinite estimate or state"
+            elif abs(state[2, 0]) >= vel:
+                reason = f"Speed reached {speed_limit(cfg):g} rpm"
+            elif heat[0] >= budget:
+                reason = "Current exposure reached the derating threshold"
+            elif tracking[0]:
+                reason = "Tracking error reached the angle limit"
+            else:
+                reason = "Outside the catch angle or speed limits"
         if t > s["duration_ms"] - s["settle_ms"]:
             settled &= (abs(state[:2] - np.pi) < np.deg2rad(s["settle_deg"])).all(
                 axis=0
@@ -314,6 +353,7 @@ def validate(cfg, table, condition, n=64):
         "rpm": round(float(peak_speed * 30 / np.pi), 2),
         "frames": frames,
         "stop": stop,
+        "reason": reason,
         "nominal": bool(settled[0] and not lost[0]),
     }
 

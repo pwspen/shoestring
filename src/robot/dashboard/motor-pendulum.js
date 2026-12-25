@@ -210,7 +210,7 @@ export function workspace(schema, changed, sweepVersion) {
 		savedDesign = data.design;
 		const installed = data.board;
 		const current = installed || data;
-		const score = swingScore({ results: current.results, trials: data.trials });
+		const score = swingScore({ ...data, results: current.results });
 		const label = installed
 			? installed.verified
 				? "Last installed"

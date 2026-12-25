@@ -68,7 +68,9 @@ def assembly(raw, values=None):
 def planned(raw, overrides, _limits_crc, knots):
     cfg, _ = assembly(raw, json.loads(overrides))
     if knots is None:
-        knots = swing.search(cfg) if overrides != "null" else swing.REFERENCE
+        knots = (
+            swing.search(cfg, legacy=True) if overrides != "null" else swing.REFERENCE
+        )
     else:
         knots = np.asarray(knots, dtype=float)
         if (

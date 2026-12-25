@@ -1,10 +1,11 @@
 """End-to-end feedback and swing-up simulation, without hardware."""
 
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
-from robot.control import balance_design, pendulum, swing
+from robot.control import balance_design, pendulum, pendulum_rig, swing
 
 
 class SwingTest(unittest.TestCase):
@@ -45,3 +46,54 @@ class SwingTest(unittest.TestCase):
         self.cfg["simulation"]["duration_ms"] = swing.SWING_MS
         with self.assertRaisesRegex(ValueError, "settling"):
             swing.schedule(self.cfg, swing.REFERENCE)
+
+    def test_firmware_ceiling_overrides_planner_and_explains_stop(self):
+        table = swing.schedule(self.cfg, swing.REFERENCE)
+        limits = swing.firmware_limits.load()
+        configured = self.cfg["motor"]["speed_limit_rpm"]
+        slower = limits["motion"] | {"speed_trip_mrpm": 10000}
+        with patch.object(
+            swing.firmware_limits, "load", return_value=limits | {"motion": slower}
+        ):
+            self.assertEqual(swing.speed_limit(self.cfg), 10)
+            result = swing.validate(self.cfg, table, self.cfg["conditions"][0], 4)
+            self.assertEqual(result["lost"], 4)
+            self.assertLess(result["stop"], swing.SWING_MS)
+            self.assertIn("10 rpm", result["reason"])
+            self.cfg["motor"]["speed_limit_rpm"] = 5
+            self.assertEqual(swing.speed_limit(self.cfg), 5)
+        self.assertGreater(configured, 10)
+
+    def test_exposure_stop_is_reported(self):
+        table = swing.schedule(self.cfg, swing.REFERENCE)
+        self.cfg["assembly"]["sustained_ma"] = 1
+        with patch.object(swing, "exposure_budget", return_value=1):
+            result = swing.validate(self.cfg, table, self.cfg["conditions"][0], 4)
+        self.assertIn("exposure", result["reason"])
+
+    def test_gentle_search_on_measured_links_hands_off_without_a_turn(self):
+        values = pendulum_rig.physical(self.cfg) | {
+            "lower_mm": 401.6,
+            "upper_mm": 332.0,
+            "joint_g": 52.0,
+            "lower_overhang_mm": 11.1,
+            "upper_length_mm": 484.4,
+            "lower_mass_g": 126.0,
+            "upper_mass_g": 133.5,
+            "nm_a": 1.34,
+            "drag_nm": 0.12451,
+            "transition_rad_s": 0.029065,
+        }
+        cfg, _ = balance_design.assembly(self.raw, values)
+        cfg["motor"].update(speed_limit_rpm=120, current_limit_a=5)
+        cfg["assembly"].update(sustained_ma=3000, current_limit_a=5)
+        cfg["regulator"].update(angle_deg=10, velocity_deg_s=100, current_a=0.5)
+        cfg["simulation"]["fall_deg"] = 90
+        knots = swing.search(cfg, seed=2)
+        path = swing.rollout(cfg, knots[None], 1)[:, :, 0]
+        self.assertLessEqual(np.max(np.abs(knots)), 1)
+        np.testing.assert_allclose(path[-1, :2], np.pi, atol=np.deg2rad(5))
+        table = swing.schedule(cfg, knots)
+        result = swing.validate(cfg, table, cfg["conditions"][0], 4)
+        self.assertIsNone(result["stop"])
+        self.assertLess(result["rpm"], swing.speed_limit(cfg))

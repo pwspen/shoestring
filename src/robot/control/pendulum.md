@@ -149,9 +149,17 @@ per round, retaining 24 elites for 50 rounds. Endpoints are zero. The
 score penalizes final angle and rate error, high shaft speed and effort.
 Bounded least squares refines the winner at 5 ms and 1 ms. The default
 build uses saved fit-kit knots in `swing.py` for reproducibility. Other
-assemblies start with a seed 42 search using the installed parameters.
+assemblies retain the original seed 42 trajectory as a baseline so older
+board IDs still refer to the same currents.
 
 **Optimize swing** searches four new seeds per batch, beginning with 1–4.
+Both angles target +π continuously. An extra revolution would create a
+jump when the catch takes over. Even seeds try gentler currents up to
+1 A and speeds up to 60 rpm. Odd seeds explore a wider range. All use
+the lower of the configured speed and firmware trip speed, respect the
+configured peak current and penalize estimated current exposure before
+derating. The final replay checks exposure at each millisecond.
+
 Replay every candidate and the previous best with the same motor-only
 feedback and fixed trial conditions. Rank by matched trials within limits,
 then matched trials settled. An exact tie keeps the previous winner.

@@ -1,11 +1,17 @@
 // Matched trials include the nominal replay. A lost run never counts as settled.
-export function swingScore({ results, trials }) {
+export function swingScore({ results, trials, speed, requestedSpeed }) {
 	const { lost, wins } = results.Matched;
 	function rate(count) {
 		const pct = Number(((100 * count) / trials).toFixed(1));
 		return `${count}/${trials} (${pct}%)`;
 	}
 	const notes = [];
+	if (requestedSpeed > speed)
+		notes.push(
+			`Configured speed ${requestedSpeed} rpm exceeds the firmware limit. Replays use ${speed} rpm.`,
+		);
+	const { stop, reason } = results.Matched;
+	if (reason) notes.push(`Nominal replay stopped at ${stop} ms. ${reason}.`);
 	if (lost) notes.push(`${lost} missed the catch or exceeded a limit.`);
 	if (wins === 0) notes.push("No trials settled.");
 	else if (wins < trials - lost)

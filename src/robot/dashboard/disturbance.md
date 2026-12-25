@@ -67,7 +67,8 @@ It computes all three statistics directly from the residual samples.
 ## How the parts are computed
 
 `disturbance.py` runs inside the 1 ms steps of `mechanism.py`, on the server.
-Each torque is divided by the inertia the controller assumes, the shaft with
+The torques come from the [shared physics](../../../firmware/python/README.md).
+Each is divided by the inertia the controller assumes, the shaft with
 the upper link hanging free. It then passes the three equal poles of the
 firmware observer, about 48 ms late at 10 Hz, so that lines compare at the
 same instant. Runs recorded before the split get it when opened.

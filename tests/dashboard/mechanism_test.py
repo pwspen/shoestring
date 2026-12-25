@@ -73,7 +73,8 @@ class MechanismTest(unittest.TestCase):
         model.link = 0.6
         found = [model.update(s) for s in reports(lambda _: 0.0, 30)]
         # The last second still swings, at the size the damping leaves.
-        left = 600 * math.exp(-model.damping / (2 * model.d) * 29.5)
+        _, _, d, _, _ = hardware.mechanics("pendulum", self.setup["values"])
+        left = 600 * math.exp(-model.damping / (2 * d) * 29.5)
         last = max(abs(f["link_mdeg"]) for f in found[-50:]) * math.pi / 180
         self.assertAlmostEqual(last / left, 1, delta=0.1)
         self.assertGreater(max(abs(f["link_mdeg"]) for f in found[50:100]), 15_000)

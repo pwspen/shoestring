@@ -9,16 +9,19 @@ import tempfile
 from pathlib import Path
 from uuid import uuid4
 
+from robot_physics import Drag, Load
+
 from robot.dashboard.motor_fields import FITTED, HARDWARE, MOTOR
 from robot.xdrive import require
 
 CONFIG = Path("motor-control/hardware.json")
 PENDULUM = "pendulum"
 NAME = 60  # unit: characters in a name
+# Terms of the free link, in the order that Load takes them.
+LINKS = ("coupling", "upper_inertia", "upper_gravity", "hinge_damping_nm_s")
 MOTOR_KEYS = [key for fields in MOTOR.values() for key in fields]
 # Estimated from motion, so they can differ between runs of the same load.
 ESTIMATES = {"nm_a", "drag_nm", "transition_rad_s", "bias_nm", "hinge_damping_nm_s"}
-KNEE = 2 * math.pi / 30  # unit: rad/s, 2 rpm, where the low-speed drag fades
 # A new configuration starts from these until its values are entered.
 STARTING_MOTOR = {
     "nm_a": 1.0,
@@ -114,17 +117,33 @@ def pendulum(v, rotor):
 
 def dynamics(setup):
     """Terms of the shaft equation. Fitted ones replace the dimensions."""
-    a, b, d, g, h = mechanics(setup["kind"], setup["values"])
+    values = setup["values"]
+    a, b, d, g, h = mechanics(setup["kind"], values)
     return {
         "inertia": a,
         "coupling": b,
         "upper_inertia": d,
         "gravity_nm": g,
         "upper_gravity": h,
-        "viscous": 0.0,
+        "hinge_damping_nm_s": values.get("hinge_damping_nm_s", 0.0),
+        "drag_nm": values["drag_nm"],
         "low_speed_nm": 0.0,
-        "bias_nm": setup["values"]["bias_nm"],
+        "transition_rad_s": values["transition_rad_s"],
+        "viscous": 0.0,
+        "bias_nm": values["bias_nm"],
+        "nm_a": values["nm_a"],
     } | (setup.get("fitted") or {})
+
+
+def load(terms, linked=True):
+    """The physical load these terms describe, without its free link if asked."""
+    links = [terms[key] for key in LINKS] if linked else []
+    return Load(terms["inertia"], terms["gravity_nm"], *links)
+
+
+def drag(terms):
+    keys = "drag_nm", "low_speed_nm", "transition_rad_s", "viscous"
+    return Drag(*(terms[key] for key in keys))
 
 
 def dimensions(setup):
@@ -142,8 +161,8 @@ def gain(kind, values):
     Always from the dimensions. This sets the controller's gain, which no fit
     may change.
     """
-    a, b, d, _, _ = mechanics(kind, values)
-    return values["nm_a"] / (a - b * b / d if d else a)
+    a, b, d, g, h = mechanics(kind, values)
+    return values["nm_a"] / Load(a, g, b, d, h).resting_inertia
 
 
 def check_numbers(values):
@@ -280,7 +299,7 @@ def compose(store, key):
     return result
 
 
-def load():
+def installed():
     store = stored()
     require(store["installed"] in store["configurations"], "No installed hardware.")
     result = compose(store, store["installed"])

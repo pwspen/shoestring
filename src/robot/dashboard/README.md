@@ -9,6 +9,9 @@ which the supervisor serves.
 - Read XDrive limits through `robot.firmware_limits` and command fields
   through `robot.protocol`. Never restate a firmware number in Python or JS.
   `robot.limits_audit` and its test enforce this.
+- Take load and drag torques from `hardware.load` and `hardware.drag`, which
+  wrap the [shared physics](../../../firmware/python/README.md). Never write
+  one of its equations in Python or JS.
 - Declare motor settings and modes once in `motor_fields.py`. One name per
   setting, used by the TOML files, the page, the wire and every error.
   `motor-form.js` builds the form from the schema.

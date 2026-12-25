@@ -50,7 +50,7 @@ def options(schema, run=None):
     return {
         "models": fit_models.available(setup["kind"]),
         "parameters": fit_models.parameters(setup),
-        "links": fit_models.LINKS,
+        "links": hardware.LINKS,
         "fitted": FITTED,
         "modes": {mode.wire: mode.label for mode in motor_fields.MODES.values()},
         "dimensions": list(hardware.dimensions(setup)),
@@ -73,7 +73,7 @@ def number(value):
 def plan(spec, model, settings):
     fixed, free, grid = {}, {}, {}
     for key, (_, initial, low, high, method) in spec.items():
-        if key in fit_models.LINKS and model == "rigid":
+        if key in hardware.LINKS and model == "rigid":
             continue
         entry = settings.get(key, {})
         require(isinstance(entry, dict), "Check parameter controls.")
@@ -311,7 +311,7 @@ def held_out(model, motions, tests, fixed, free, whole, baseline, deadline):
                     "notes": m.notes,
                 }
             )
-            drag = fit_models.friction(m.v[use], terms) / terms["nm_a"] - error
+            drag = hardware.drag(terms).torques(m.v[use]) / terms["nm_a"] - error
             angle = np.rad2deg(m.x[use]) - terms[ZERO]
             points.append(
                 np.column_stack((angle % 360, m.v[use], 1000 * error, 1000 * drag))
@@ -386,7 +386,7 @@ def evaluate(model, kind, motions, tests, terms, baseline, policy, deadline):
     span, notes = review(model, motions, fit, free, policy, checks)
     fastest = np.max(np.abs(points[:, 1]))
     speeds = np.linspace(-fastest, fastest, 201)
-    curve = fit_models.friction(speeds * math.pi / 30, fit.values)
+    curve = hardware.drag(fit.values).torques(speeds * math.pi / 30)
     zeros = [
         {
             "frame": frame,

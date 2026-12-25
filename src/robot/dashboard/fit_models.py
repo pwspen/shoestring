@@ -11,8 +11,6 @@ MODELS = {
     "rigid": "Rigid load",
     "links": "Swinging links",
 }
-LINKS = ("coupling", "upper_inertia", "upper_gravity", "hinge_damping_nm_s")
-CACHED = 8  # unit: link motions kept per run
 
 
 def available(kind):
@@ -65,7 +63,7 @@ def parameters(setup):
     }
     if kind != hardware.PENDULUM:
         return spec
-    b, d, h = (p[k] for k in LINKS[:3])
+    b, d, h = (p[k] for k in hardware.LINKS[:3])
     return spec | {
         "coupling": ("Inertia coupling · kg·m²", b, 0, 3 * b, "fixed"),
         "upper_inertia": ("Upper inertia · kg·m²", d, d / 3, 3 * d, "fixed"),
@@ -80,50 +78,10 @@ def parameters(setup):
     }
 
 
-def friction(speed, p):
-    """Drag torque. disturbance.py has the same curve for single speeds."""
-    level = p["drag_nm"] + p["low_speed_nm"] * np.exp(-((speed / hardware.KNEE) ** 2))
-    return level * np.tanh(speed / p["transition_rad_s"]) + p["viscous"] * speed
-
-
-def passive(x, v, accel, dt, p):
-    """Integrate the unpowered link from rest at down, using measured base motion."""
-    b, d, h, c = (p[k] for k in LINKS)
-    w = y = 0.0
-    reaction = np.empty_like(x)
-    # Semi-implicit integration with substeps for slow telemetry.
-    steps = math.ceil(dt / 0.005)
-    step = dt / steps
-    for i, (angle, speed, a) in enumerate(
-        zip(x.tolist(), v.tolist(), accel.tolist(), strict=True)
-    ):
-        for j in range(steps):
-            delta = angle + speed * j * step - y
-            sine, cosine = math.sin(delta), math.cos(delta)
-            damping = c * (speed - w)
-            alpha = (b * (sine * speed**2 - cosine * a) - h * math.sin(y) + damping) / d
-            if j == 0:
-                reaction[i] = b * (cosine * alpha + sine * w * w) + damping
-            w += step * alpha
-            y += step * w
-    return reaction
-
-
-def swing(m, x, p):
-    """Link reaction. Only the zero and link terms change it, so keep a few."""
-    key = (p["down_deg"], *(p[k] for k in LINKS))
-    if key not in m.links:
-        while len(m.links) >= CACHED:
-            del m.links[next(iter(m.links))]
-        m.links[key] = passive(x, m.v, m.accel, m.dt, p)
-    return m.links[key]
-
-
 def prediction(model, m, p):
+    """Current for this motion. The free link starts at rest, hanging down."""
     x = m.x - math.radians(p["down_deg"])
-    torque = p["inertia"] * m.accel + friction(m.v, p) + p["bias_nm"]
-    torque += p["gravity_nm"] * np.sin(x)
-    if model == "links":
-        torque += swing(m, x, p)
+    load = hardware.load(p, model == "links")
+    torque = load.torques(x, m.v, m.accel, m.dt) + hardware.drag(p).torques(m.v)
     require(np.all(np.isfinite(torque)), "Unstable model. Narrow the fit bounds.")
-    return torque / p["nm_a"]
+    return (torque + p["bias_nm"]) / p["nm_a"]

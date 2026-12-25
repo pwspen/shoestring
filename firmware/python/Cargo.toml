@@ -1,0 +1,22 @@
+[package]
+name = "robot-physics"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+name = "robot_physics"
+path = "lib.rs"
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+numpy = "0.30.0"
+pyo3 = "0.30.1"
+xdrive-control = { path = "../rust" }
+
+[profile.release]
+codegen-units = 1
+lto = true

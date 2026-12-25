@@ -1,10 +1,6 @@
 #!/bin/sh
 set -eu
 if [ "$#" -gt 0 ]; then cd "$1"; fi
-if ! command -v cc >/dev/null; then
-    host=$(rustc --print host-tuple | tr '[:lower:]-' '[:upper:]_')
-    export "CARGO_TARGET_${host}_LINKER=$PWD/host-cc.sh"
-fi
 target=thumbv7em-none-eabihf
 if ! rustup target list --installed | grep -qx "$target"; then
     rustup target add "$target"

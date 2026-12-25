@@ -1,0 +1,25 @@
+[project]
+name = "robot-physics"
+version = "0.1.0"
+description = "firmware/rust/src/physics.rs for Python"
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = ["numpy>=2"]
+
+[build-system]
+requires = ["maturin==1.16.0"]
+build-backend = "maturin"
+
+[tool.maturin]
+strip = true
+
+[tool.uv]
+# Rebuild the module when any of its sources change.
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "Cargo.lock" },
+    { file = "lib.rs" },
+    { file = "../rust/Cargo.toml" },
+    { file = "../rust/src/physics.rs" },
+]

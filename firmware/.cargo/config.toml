@@ -1,0 +1,4 @@
+# Host programs, build scripts and the Python module link with the system cc,
+# or with a cached Zig where there is none.
+[target.'cfg(unix)']
+linker = "rust/host-cc.sh"

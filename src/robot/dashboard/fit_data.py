@@ -29,7 +29,6 @@ class Motion:
     use: np.ndarray
     gap: int  # unit: samples to leave between training and validation
     notes: list = field(default_factory=list)
-    links: dict = field(default_factory=dict)
 
 
 def reference(run, rows):

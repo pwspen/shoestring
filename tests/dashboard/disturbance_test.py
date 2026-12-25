@@ -7,7 +7,7 @@ from dataclasses import replace
 import numpy as np
 from scipy.integrate import solve_ivp
 
-from robot.dashboard import disturbance, fit_models, hardware, motor_schema
+from robot.dashboard import disturbance, hardware, motor_schema
 from robot.dashboard.mechanism import Mechanism
 from robot.rust_report import Sample
 from tests.dashboard.mechanism_test import COUNTS
@@ -16,6 +16,7 @@ from tests.dashboard.setups import bare
 
 DT = 0.001
 OBSERVER = 10  # unit: Hz
+KNEE = math.tau / 30  # unit: rad/s, 2 rpm
 DRIVE = Sample.parse(DRIVE)
 T = np.arange(0, 5, DT)
 
@@ -50,7 +51,9 @@ def simulate(setup, b0):
         link, rate = solve_ivp(swing, (0, 5), [0, 0], t_eval=T, rtol=1e-9, atol=1e-10).y
         turn = np.array([swing(t, s)[1] for t, s in zip(T, zip(link, rate))])
         reaction = b * (np.cos(x - link) * turn + np.sin(x - link) * rate**2)
-    drag = fit_models.friction(speed, v | p)
+    drag = (
+        p["drag_nm"] + p["low_speed_nm"] * np.exp(-((speed / KNEE) ** 2))
+    ) * np.tanh(speed / p["transition_rad_s"]) + p["viscous"] * speed
     torque = a * accel + reaction + g * np.sin(x) + drag + p["bias_nm"]
     amps = torque / v["nm_a"]
     # motion.rs, one step per millisecond.

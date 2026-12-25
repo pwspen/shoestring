@@ -20,15 +20,12 @@ class Mechanism:
     """Angles are absolute from hanging down once marked, in radians."""
 
     def __init__(self, setup):
-        values = setup["values"]
-        _, self.b, self.d, _, self.h = hardware.mechanics(setup["kind"], values)
-        self.linked = setup["kind"] == hardware.PENDULUM
-        self.damping = 0.0
-        if self.linked:
-            floor = 2 * SETTLE * math.sqrt(self.h * self.d)
-            self.damping = max(values["hinge_damping_nm_s"], floor)
+        terms = hardware.dynamics(setup)
+        floor = 2 * SETTLE * math.sqrt(terms["upper_gravity"] * terms["upper_inertia"])
+        self.damping = max(terms["hinge_damping_nm_s"], floor)
+        self.load = hardware.load(terms | {"hinge_damping_nm_s": self.damping})
         self.shaft = self.link = 0.0
-        self.link_rate = self.speed = 0.0
+        self.speed = self.momentum = 0.0
         self.marked = False
         self.last = None
         self.split = None  # parts of the disturbance estimate during a run
@@ -38,7 +35,7 @@ class Mechanism:
         self.shaft = angle
         # Off the upright, a free link hangs whatever the lower one does.
         self.link = angle if abs(angle) == math.pi else 0.0
-        self.link_rate = 0.0
+        self.momentum = self.load.momentum(angle, self.speed, self.link, 0.0)
         self.marked = True
 
     def update(self, sample):
@@ -55,7 +52,7 @@ class Mechanism:
             )
         return {
             "shaft_mdeg": round(self.shaft * MDEG),
-            "link_mdeg": round(self.link * MDEG) if self.linked else None,
+            "link_mdeg": round(self.link * MDEG) if self.load.linked else None,
             "pose_marked": self.marked,
             "parts": self.split.parts()
             if self.split and sample.state == "drive"
@@ -73,32 +70,20 @@ class Mechanism:
     def advance(self, moved, dt, amps=None):
         start = self.shaft
         self.shaft += moved
-        if dt == 0 or not (self.linked or self.split):
+        if dt == 0 or not (self.load.linked or self.split):
             return
         speed = moved / dt
         steps = max(1, math.ceil(dt / STEP_S))
         step = dt / steps
         accel = (speed - self.speed) / dt
-        # Momentum about the hinge stays continuous when the shaft speed jumps.
-        bend = start - self.link
-        momentum = self.d * self.link_rate + self.b * math.cos(bend) * self.speed
-        rate = 0.0
         for i in range(steps):
             shaft = start + speed * i * step
-            if self.linked:
-                bend = shaft - self.link
-                rate = (momentum - self.b * math.cos(bend) * speed) / self.d
-                momentum += step * (
-                    self.b * math.sin(bend) * speed * rate
-                    - self.h * math.sin(self.link)
-                    + self.damping * (speed - rate)
+            if self.load.linked:
+                self.link, self.momentum = self.load.follow(
+                    shaft, speed, self.link, self.momentum, step
                 )
-                # Moving with the new rate keeps a free swing from gaining energy.
-                rate = (momentum - self.b * math.cos(bend) * speed) / self.d
-                self.link += step * rate
             if amps is not None:
+                shaft += speed * step
+                rate = self.load.rate(shaft, speed, self.link, self.momentum)
                 self.split.step(shaft, speed, accel, self.link, rate, amps, step)
-        if self.linked:
-            bend = self.shaft - self.link
-            self.link_rate = (momentum - self.b * math.cos(bend) * speed) / self.d
         self.speed = speed

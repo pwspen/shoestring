@@ -210,14 +210,13 @@ depends = ["firmware-rust"]
 dir = "firmware/rust"
 run = '''
 set -eu
-if ! command -v cc >/dev/null; then
-    host=$(rustc --print host-tuple | tr '[:lower:]-' '[:upper:]_')
-    export "CARGO_TARGET_${host}_LINKER=$PWD/host-cc.sh"
-fi
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo clippy --locked --release --features board --target thumbv7em-none-eabihf --bin bench -- -D warnings
 cargo test --locked
+cd ../python
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
 '''
 
 [tasks.limits-audit]
@@ -250,10 +249,6 @@ description = "Build and test the KB2040 force bench without accessing USB"
 dir = "firmware/kb2040"
 run = '''
 set -eu
-if ! command -v cc >/dev/null; then
-    host=$(rustc --print host-tuple | tr '[:lower:]-' '[:upper:]_')
-    export "CARGO_TARGET_${host}_LINKER=$PWD/../rust/host-cc.sh"
-fi
 target=thumbv6m-none-eabi
 if ! rustup target list --installed | grep -qx "$target"; then
     rustup target add "$target"

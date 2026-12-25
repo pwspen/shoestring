@@ -12,6 +12,7 @@ pub use encoder::encoder;
 pub mod limits;
 pub mod model;
 pub mod motion;
+pub mod physics;
 pub mod protection;
 pub mod protocol;
 pub mod rehearsal;

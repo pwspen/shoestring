@@ -50,6 +50,7 @@ Unit conversions, hardware facts and waveform shapes.
 | [src/motion.rs](src/motion.rs) | GIM8108-8 reduction | `pub(crate) const GEAR: f32 = 8.;` |
 | [src/motion.rs](src/motion.rs) | limited if measured q reaches a quarter of the request | `const RAIL_SHARE: f32 = 4.;` |
 | [src/motion.rs](src/motion.rs) | speed filter weight per millisecond | `const SPEED_WEIGHT: f32 = 0.125;` |
+| [src/physics.rs](src/physics.rs) | rad/s | `pub const KNEE: f64 = core::f64::consts::TAU / 30.;` |
 | [src/protection.rs](src/protection.rs) | carriers summed before updating the budget | `const BLOCK: u8 = 20;` |
 | [src/timing.rs](src/timing.rs) | core clock | `pub const MHZ: u32 = 168;` |
 | [src/timing.rs](src/timing.rs) | one 50 µs carrier in cycles | `pub const PERIOD: u32 = 50 * MHZ;` |

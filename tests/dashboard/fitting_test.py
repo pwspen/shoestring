@@ -213,7 +213,7 @@ class Fits(unittest.TestCase):
             for row in run["samples"]:
                 v = row["speed"] * math.pi / 30000
                 extra = (
-                    0.06 * math.exp(-((v / hardware.KNEE) ** 2)) * math.tanh(v / 0.1)
+                    0.06 * math.exp(-((v / (math.tau / 30)) ** 2)) * math.tanh(v / 0.1)
                 )
                 row["q"] += round(1000 * extra)
         (result,) = self.analyze(parameters={"low_speed_nm": {"method": "fit"}})
@@ -227,7 +227,7 @@ class Fits(unittest.TestCase):
         p.update(down_deg=25, hinge_damping_nm_s=0.003, drag_nm=0.07, bias_nm=0.032)
         # Reference integration uses upper generalized momentum as its state,
         # independently of the fit's acceleration recurrence.
-        b, d, h, c = (p[k] for k in fit_models.LINKS)
+        b, d, h, c = (p[k] for k in hardware.LINKS)
         t = np.arange(len(m.x)) * m.dt
         omega = 0.7
 

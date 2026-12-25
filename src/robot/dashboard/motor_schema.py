@@ -115,7 +115,7 @@ def compile_schema(source):
     source["packet"] = {key: base.get(key, 0) for key in protocol.fields("run")}
     source["rated_current"] = lim["protection"]["max_current_ma"]
     source["firmware"] = lim
-    installed = source["hardware"] = hardware.load()
+    installed = source["hardware"] = hardware.installed()
     gain = max(1, round(installed["gain"] * scale("b0")))
     for mode in modes.values():
         if "ladrc" in mode["groups"]:

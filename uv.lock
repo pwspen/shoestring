@@ -1279,6 +1279,7 @@ dependencies = [
     { name = "ngsolve" },
     { name = "pyarrow" },
     { name = "rerun-sdk" },
+    { name = "robot-physics" },
     { name = "scipy" },
     { name = "shapely" },
     { name = "trimesh" },
@@ -1292,10 +1293,22 @@ requires-dist = [
     { name = "ngsolve", specifier = "==6.2.2608" },
     { name = "pyarrow", specifier = ">=26" },
     { name = "rerun-sdk", specifier = ">=0.44,<0.45" },
+    { name = "robot-physics", directory = "firmware/python" },
     { name = "scipy", specifier = ">=1.16" },
     { name = "shapely", specifier = "==2.1.2" },
     { name = "trimesh", specifier = ">=5.2.2" },
 ]
+
+[[package]]
+name = "robot-physics"
+version = "0.1.0"
+source = { directory = "firmware/python" }
+dependencies = [
+    { name = "numpy" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "numpy", specifier = ">=2" }]
 
 [[package]]
 name = "rustypot"

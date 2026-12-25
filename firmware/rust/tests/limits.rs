@@ -157,8 +157,14 @@ fn saturated_pi_tracks_bus_and_recovers_applied_voltage() {
                 let out = foc.step(sample, sign * 0.2).unwrap();
                 assert_eq!(out.q_margin, 0.);
                 assert!((out.voltage.q - sign * limit).abs() < 0.00001);
-                assert!((out.applied.q - out.voltage.q).abs() < volts / 4200.);
-                assert!(out.applied.d.abs() < volts / 4200.);
+                let angle = -f32::from(sample.rotor)
+                    * f32::from(Motor::BENCH.pairs)
+                    * std::f32::consts::TAU
+                    / 16384.
+                    - Config::PAIRED_OFFSET;
+                let applied = Rotation::new(angle).applied(out.duty, volts);
+                assert!((applied.q - out.voltage.q).abs() < volts / 4200.);
+                assert!(applied.d.abs() < volts / 4200.);
             }
         }
     }

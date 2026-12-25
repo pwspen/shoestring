@@ -65,6 +65,10 @@ impl Rotation {
             q: self.cos * beta - self.sin * alpha,
         }
     }
+    /// Reconstruct the applied voltage for plant simulation and validation.
+    pub fn applied(self, duty: [u16; 3], bus: f32) -> Dq {
+        self.park(duty.map(|n| (f32::from(n) - MID) * bus / f32::from(TOP)))
+    }
     pub fn phases(self, v: Dq) -> [f32; 3] {
         let alpha = self.cos * v.d - self.sin * v.q;
         let beta = self.sin * v.d + self.cos * v.q;
@@ -86,15 +90,14 @@ impl Rotation {
         // voltages. Leave one count at each end for rounding.
         let half_span = (high - a.min(b).min(c)) * 0.5 * gain;
         let peak = (MID + half_span).min(f32::from(MAX_COMPARE - 1));
-        let mut result = [0; 3];
-        for (slot, u) in result.iter_mut().zip([a, b, c]) {
+        let compare = |u: f32| {
             let ticks = peak - (high - u) * gain;
             if !(f32::from(MIN_COMPARE)..=f32::from(MAX_COMPARE)).contains(&ticks) {
                 return Err(Fault::Pwm);
             }
-            *slot = (ticks + 0.5) as u16;
-        }
-        Ok(result)
+            Ok((ticks + 0.5) as u16)
+        };
+        Ok([compare(a)?, compare(b)?, compare(c)?])
     }
 }
 
@@ -142,10 +145,8 @@ pub struct Sample {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Output {
-    pub raw_q: f32,
     pub current: Dq,
     pub voltage: Dq,
-    pub applied: Dq,
     pub q_margin: f32,
     pub duty: [u16; 3],
     pub updated: bool,
@@ -197,10 +198,8 @@ impl Prepared {
             d: Pi::default(),
             q: Pi::default(),
             output: Output {
-                raw_q: 0.,
                 current: Dq::default(),
                 voltage: Dq::default(),
-                applied: Dq::default(),
                 q_margin: self.cfg.volts.q,
                 duty: [TOP / 2; 3],
                 updated: false,
@@ -261,7 +260,6 @@ impl Foc {
         if i.d * i.d + i.q * i.q >= MAX_A2 {
             return Err(Fault::Vector);
         }
-        self.output.raw_q = raw.q;
         self.output.updated = previous.is_some();
         if previous.is_none() {
             self.rotation = Some(rot);
@@ -281,9 +279,7 @@ impl Foc {
             return Err(Fault::Voltage);
         }
         let duty = rot.modulate(v, bus)?;
-        let applied = rot.park(duty.map(|n| (f32::from(n) - MID) * bus / f32::from(TOP)));
         self.output.voltage = v;
-        self.output.applied = applied;
         self.output.q_margin = limits.q - v.q.abs();
         self.output.duty = duty;
         Ok(self.output)

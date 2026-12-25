@@ -113,9 +113,8 @@ pub struct Bench {
 const RAD_PER_OUTPUT_COUNT: f32 = RAD_PER_COUNT / crate::motion::GEAR;
 
 pub struct Update {
-    pub target: Option<motion::Target>,
     pub duty: Option<[u16; 3]>,
-    pub window: Option<(Feedback, Option<motion::Config>)>,
+    pub window: Option<Feedback>,
 }
 
 fn filter_speed(speed: &mut f32, counts: i32) -> Result<(), Fault> {
@@ -129,7 +128,7 @@ fn filter_speed(speed: &mut f32, counts: i32) -> Result<(), Fault> {
     Ok(())
 }
 
-fn check_speed(motion: motion::Config, speed: f32) -> Result<(), Fault> {
+fn check_speed(motion: &motion::Config, speed: f32) -> Result<(), Fault> {
     if matches!(motion.goal, Goal::Current(_) | Goal::Impedance { .. })
         && speed.abs() > motion.max_speed
     {
@@ -148,6 +147,18 @@ impl Bench {
             && i32::from(adc) >= low
             && (self.braking || i32::from(adc) > high);
         self.braking
+    }
+
+    /// Supply the run settings once, with the first complete feedback window.
+    /// Keep the model out of the 20 kHz return value.
+    pub fn take_motion_config(&mut self) -> Option<&motion::Config> {
+        let control = self.control.as_mut()?;
+        core::mem::take(&mut control.first).then_some(&control.motion)
+    }
+
+    /// A streamed target is consumed only on a complete motion window.
+    pub fn take_target(&mut self) -> Option<motion::Target> {
+        self.control.as_mut()?.pending.take()
     }
 
     pub fn restart_stage(&self) -> Option<usize> {
@@ -211,12 +222,12 @@ impl Bench {
         Ok(())
     }
 
-    fn idle(&mut self, cmd: Option<Command>) -> Result<(), Fault> {
+    fn idle(&mut self, cmd: Option<&Command>) -> Result<(), Fault> {
         self.heat.idle();
         let s = &mut self.report;
         s.exposure = self.heat.fraction();
         s.ready = true;
-        let Some(Command::Check(tick, cfg) | Command::Run(tick, cfg)) = cmd else {
+        let Some(&Command::Check(tick, cfg) | &Command::Run(tick, cfg)) = cmd else {
             return Ok(());
         };
         s.reference = None;
@@ -258,7 +269,7 @@ impl Bench {
         &mut self,
         tick: u32,
         mut input: Sample,
-        cmd: Option<Command>,
+        cmd: Option<&Command>,
         request: f32,
     ) -> Result<Option<Update>, Fault> {
         let s = &mut self.report;
@@ -323,7 +334,7 @@ impl Bench {
             if tick.wrapping_sub(self.stamp) >= timeout {
                 return Err(Fault::Timeout);
             }
-            if let Some(Command::Keep(stamp, run) | Command::Set(stamp, run, _)) = cmd {
+            if let Some(&Command::Keep(stamp, run) | &Command::Set(stamp, run, _)) = cmd {
                 if run != s.run
                     || tick.wrapping_sub(stamp) > session::COMMAND_AGE_TICKS as u32
                     || !(1..timeout).contains(&stamp.wrapping_sub(self.stamp))
@@ -331,7 +342,7 @@ impl Bench {
                     return Err(Fault::Command);
                 }
                 match (cmd, self.control.as_mut()) {
-                    (Some(Command::Set(_, _, target)), Some(c))
+                    (Some(&Command::Set(_, _, target)), Some(c))
                         if matches!(c.motion.goal, Goal::Impedance { .. }) =>
                     {
                         c.streaming = true;
@@ -380,7 +391,7 @@ impl Bench {
                 // RUN gave the count at which the load hangs down.
                 let turned = &mut cfg.motion.model.turned;
                 *turned = s.teach.wrapping_sub(*turned) % OUTPUT_COUNTS;
-                check_speed(cfg.motion, s.speed)?;
+                check_speed(&cfg.motion, s.speed)?;
                 s.phase = Phase::Drive;
                 let rotor = s.rotor;
                 self.begin(cfg, rotor, zero)?;
@@ -388,7 +399,7 @@ impl Bench {
             return Ok(None);
         }
         let control = self.control.as_mut().ok_or(Fault::Config)?;
-        let motion = control.motion;
+        let motion = &control.motion;
         let dry = phase == Phase::Test;
         let position = if dry {
             // Repeat each encoder frame across the two carrier samples.
@@ -442,8 +453,9 @@ impl Bench {
         let guard = control
             .guard
             .sample(heat, motion.sustained, s.request, output.current);
+        let exposure = heat.fraction();
         if !dry {
-            s.exposure = heat.fraction();
+            s.exposure = exposure;
         }
         guard?;
         if !dry && output.q_margin == 0. {
@@ -464,10 +476,7 @@ impl Bench {
             }
         }
         let mut window = None;
-        if let Some(w) = control
-            .window
-            .sample(input.rotor, &output, heat.fraction())?
-        {
+        if let Some(w) = control.window.sample(input.rotor, &output, exposure)? {
             filter_speed(&mut control.speed, w.counts)?;
             if !dry {
                 check_speed(motion, control.speed)?;
@@ -483,7 +492,7 @@ impl Bench {
                     let looped = control.duration == 0;
                     s.reference = Some(p.value(ms, looped).ok_or(Fault::Command)?);
                 }
-                window = Some((w, core::mem::take(&mut control.first).then_some(motion)));
+                window = Some(w);
             }
         }
         if s.phase == Phase::Stopping {
@@ -508,11 +517,6 @@ impl Bench {
             return Ok(None);
         }
         Ok(Some(Update {
-            target: if window.is_some() {
-                control.pending.take()
-            } else {
-                None
-            },
             duty: output.updated.then_some(output.duty),
             window,
         }))

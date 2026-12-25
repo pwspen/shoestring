@@ -5,6 +5,7 @@
 //! PC sees as a jump in `tick`. The layout is `[record]` in protocol.toml.
 use crate::{
     bench::Report,
+    current::{Dq, V_PER_COUNT},
     limits::stream,
     motion::{Feedback, Motion},
     protocol::record as at,
@@ -19,31 +20,40 @@ pub type Record = [u32; at::LEN];
 /// What the ADC knows at the end of a window, before TIM2 answers it.
 #[derive(Clone, Copy)]
 pub struct Carrier {
-    words: Record,
+    tick: u32,
+    warnings: u16,
+    bus: u16,
+    counts: i32,
+    d: f32,
+    voltage: Dq,
+    headroom: f32,
 }
 
 impl Carrier {
     pub fn new(s: &Report) -> Self {
-        let mut words = [0; at::LEN];
-        words[at::TICK] = s.tick;
-        words[at::FLAGS] = u32::from(s.warnings) << 8;
-        words[at::COUNTS] = s.teach as u32;
-        for (at, value) in [
-            (at::D, s.current.d),
-            (at::Q_VOLTAGE, s.voltage.q),
-            (at::D_VOLTAGE, s.voltage.d),
-            (at::HEADROOM, s.headroom),
-            (at::BUS, f32::from(s.bus) * crate::current::V_PER_COUNT),
-        ] {
-            words[at] = value.to_bits();
+        Self {
+            tick: s.tick,
+            warnings: s.warnings,
+            bus: s.bus,
+            counts: s.teach,
+            d: s.current.d,
+            voltage: s.voltage,
+            headroom: s.headroom,
         }
-        Self { words }
     }
 
-    /// Add the window's mean current and the controller's answer to it.
-    pub fn finish(mut self, input: &Feedback, control: &Motion, request: f32) -> Record {
-        self.words[at::FLAGS] |= u32::from(control.constraints());
+    /// Pack the complete record in TIM2, after publishing the current request.
+    pub fn finish(self, input: &Feedback, control: &Motion, request: f32) -> Record {
+        let mut words = [0; at::LEN];
+        words[at::TICK] = self.tick;
+        words[at::FLAGS] = (u32::from(self.warnings) << 8) | u32::from(control.constraints());
+        words[at::COUNTS] = self.counts as u32;
         for (at, value) in [
+            (at::D, self.d),
+            (at::Q_VOLTAGE, self.voltage.q),
+            (at::D_VOLTAGE, self.voltage.d),
+            (at::HEADROOM, self.headroom),
+            (at::BUS, f32::from(self.bus) * V_PER_COUNT),
             (at::Q, input.mean_q),
             (at::REQUEST, request),
             (at::REFERENCE, control.tracked()),
@@ -51,9 +61,9 @@ impl Carrier {
             (at::DISTURBANCE, control.disturbance()),
             (at::MODEL, control.feed()),
         ] {
-            self.words[at] = value.to_bits();
+            words[at] = value.to_bits();
         }
-        self.words
+        words
     }
 }
 

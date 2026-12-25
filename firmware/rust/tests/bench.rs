@@ -26,7 +26,7 @@ const TRACK: &str = "14900 0 0 0 0 1000000 0 0";
 const RUN: &str = "RUN RUST1 50001 1 250 200 60000 480 0 550 1150 480 160 180 10000 5968 500 10 100 14900 0 0 0 0 1000000 0 0";
 
 fn tick(b: &mut Bench, sample: Sample, cmd: Option<Command>, request: f32) -> Result<(), Fault> {
-    b.step(b.report.tick.wrapping_add(1), sample, cmd, request)
+    b.step(b.report.tick.wrapping_add(1), sample, cmd.as_ref(), request)
         .map(|_| ())
 }
 fn wait(b: &mut Bench) {
@@ -81,8 +81,8 @@ fn checked() -> Bench {
                     *low = (*low).min(count);
                 }
             }
-            if let Some((w, config)) = update.window {
-                if let Some(c) = config {
+            if let Some(w) = update.window {
+                if let Some(c) = b.take_motion_config().copied() {
                     control = Some(Motion::new(Motor::BENCH, c).unwrap());
                 }
                 q = control.as_mut().unwrap().step(w).unwrap();
@@ -188,8 +188,8 @@ fn moving_check_run_release_and_immediate_restart() {
                 .unwrap()
                 .unwrap();
             if k == 20 {
-                let (w, cfg) = u.window.unwrap();
-                let cfg = cfg.unwrap();
+                let w = u.window.unwrap();
+                let cfg = b.take_motion_config().copied().unwrap();
                 assert_eq!(cfg.model.turned, b.report.drive_origin - 1000);
                 assert_eq!(cfg.model.load.gravity, 0.5);
                 assert_eq!(cfg.model.drag.sliding, 0.12);
@@ -248,7 +248,7 @@ fn check_setup_is_separate_from_the_first_current_sample() {
     wait(&mut b);
     // Replay the 138-tick age at the observed LATE fault.
     let test = parse(b"TEST RUST1 86596");
-    assert!(b.step(86734, SAMPLE, Some(test), 0.).unwrap().is_none());
+    assert!(b.step(86734, SAMPLE, Some(&test), 0.).unwrap().is_none());
     assert_eq!(b.report.run, 86596);
     assert_eq!(b.report.phase, Phase::Test);
     assert!(!b.report.phase.gate());
@@ -353,7 +353,8 @@ fn measured_window_wrap_and_release() {
         tick(&mut b, input, None, 0.).unwrap();
     }
     let update = b.step(b.report.tick + 1, input, None, 0.).unwrap().unwrap();
-    let (w, cfg) = update.window.unwrap();
+    let w = update.window.unwrap();
+    let cfg = b.take_motion_config().copied();
     assert_eq!(w.counts, 2);
     assert!(w.mean_q.abs() > 0.001);
     let mut motion = Motion::new(Motor::BENCH, cfg.unwrap()).unwrap();
@@ -513,11 +514,11 @@ fn wraps_ticks_without_extending_the_lease() {
     let mut b = checked();
     let stamp = u32::MAX - 100;
     let run = parse(RUN.replace("50001", &stamp.to_string()).as_bytes());
-    b.step(stamp + 1, SAMPLE, Some(run), 0.).unwrap();
-    b.step(3, SAMPLE, Some(Command::Keep(2, stamp)), 0.)
+    b.step(stamp + 1, SAMPLE, Some(&run), 0.).unwrap();
+    b.step(3, SAMPLE, Some(&Command::Keep(2, stamp)), 0.)
         .unwrap();
     assert!(matches!(
-        b.step(7, SAMPLE, Some(Command::Keep(2, stamp)), 0.),
+        b.step(7, SAMPLE, Some(&Command::Keep(2, stamp)), 0.),
         Err(Fault::Command)
     ));
     assert!(matches!(
@@ -616,16 +617,16 @@ fn live_setpoints_cross_windows_without_restarting_the_controller() {
         let mut command = Some(parse(set.as_bytes()));
         for _ in 0..20 {
             let u = b
-                .step(b.report.tick + 1, SAMPLE, command.take(), q)
+                .step(b.report.tick + 1, SAMPLE, command.take().as_ref(), q)
                 .unwrap()
                 .unwrap();
-            if let Some((w, cfg)) = u.window {
-                if let Some(c) = cfg {
+            if let Some(w) = u.window {
+                if let Some(c) = b.take_motion_config().copied() {
                     assert!(controller.is_none());
                     controller = Some(Motion::new(Motor::BENCH, c).unwrap());
                 }
                 let m = controller.as_mut().unwrap();
-                m.set_target(u.target.unwrap()).unwrap();
+                m.set_target(b.take_target().unwrap()).unwrap();
                 q = m.step(w).unwrap();
                 assert_eq!(m.disturbance(), 0.);
             }
@@ -691,15 +692,12 @@ fn spring_and_damper_use_relative_output_motion_and_validate_limits() {
     for _ in 0..19 {
         tick(&mut b, SAMPLE, None, 0.).unwrap();
     }
-    let (_, Some(cfg)) = b
-        .step(b.report.tick + 1, SAMPLE, None, 0.)
+    b.step(b.report.tick + 1, SAMPLE, None, 0.)
         .unwrap()
         .unwrap()
         .window
-        .unwrap()
-    else {
-        panic!()
-    };
+        .unwrap();
+    let cfg = b.take_motion_config().copied().unwrap();
     let mut m = Motion::new(Motor::BENCH, cfg).unwrap();
     for t in [
         Target {
@@ -748,6 +746,21 @@ fn spring_and_damper_use_relative_output_motion_and_validate_limits() {
 mod slot;
 
 #[test]
+fn command_stays_reserved_until_the_carrier_finishes_reading_it() {
+    let slot = slot::Slot::new();
+    assert!(slot.send(Command::Keep(42, 1)));
+    slot.take_with(|cmd| {
+        assert!(!slot.empty());
+        assert!(slot.take().is_none());
+        assert!(!slot.send(Command::Invalid));
+        assert!(matches!(cmd, Some(Command::Keep(42, 1))));
+    });
+    assert!(slot.empty());
+    assert!(slot.send(Command::Stop));
+    assert!(matches!(slot.take(), Some(Command::Stop)));
+}
+
+#[test]
 fn pending_snapshot_cannot_be_overwritten_or_read_mid_copy() {
     let slot = slot::Slot::new();
     let mut report = Report {
@@ -775,7 +788,7 @@ fn pending_snapshot_cannot_be_overwritten_or_read_mid_copy() {
 
 #[test]
 fn position_start_pairs_carriers_with_live_keep_and_release() {
-    // Same mode, gains, current, speed and voltage limits as both LATE logs.
+    // Exercise a KEEP on a feedback boundary as well as between windows.
     let mut b = drive(
         "RUN RUST1 50001 2 500 3000 50000 5000 0 500 1000 1000 160 180 10000 5968 500 10 3000 14900 0 0 0 0 1000000 0 0",
     );
@@ -790,11 +803,16 @@ fn position_start_pairs_carriers_with_live_keep_and_release() {
             c: 1962,
             ..SAMPLE
         };
-        let update = b.step(b.report.tick + 1, input, keep, q).unwrap().unwrap();
+        let update = b
+            .step(b.report.tick + 1, input, keep.as_ref(), q)
+            .unwrap()
+            .unwrap();
         assert_eq!(update.duty.is_some(), k % 2 == 0);
         assert_eq!(update.window.is_some(), k % 20 == 0);
-        if let Some((feedback, cfg)) = update.window {
-            if let Some(cfg) = cfg {
+        if let Some(feedback) = update.window {
+            let setup = b.take_motion_config().copied();
+            assert_eq!(setup.is_some(), frames == 0);
+            if let Some(cfg) = setup {
                 motion = Some(Motion::new(Motor::BENCH, cfg).unwrap());
             }
             q = motion.as_mut().unwrap().step(feedback).unwrap();
@@ -1014,9 +1032,9 @@ fn finite_profiles_are_bound_to_the_gate_check_and_mechanical_clock() {
         let mut q = 0.;
         for _ in 0..60 {
             if let Some(update) = b.step(b.report.tick + 1, SAMPLE, None, q).unwrap()
-                && let Some((w, cfg)) = update.window
+                && let Some(w) = update.window
             {
-                if let Some(cfg) = cfg {
+                if let Some(cfg) = b.take_motion_config().copied() {
                     controller = Some(Motion::new(Motor::BENCH, cfg).unwrap());
                 }
                 let c = controller.as_mut().unwrap();

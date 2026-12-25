@@ -49,17 +49,25 @@ impl<T: Copy> Slot<T> {
         true
     }
     pub fn take(&self) -> Option<T> {
+        self.take_with(|item| item.copied())
+    }
+
+    /// Borrow the pending value for this call. A small KEEP or SET then
+    /// costs only the fields read, even though RUN carries a full model.
+    #[inline(always)]
+    pub fn take_with<R>(&self, read: impl FnOnce(Option<&T>) -> R) -> R {
         if self.state.load(Relaxed) != FULL
             || self
                 .state
                 .compare_exchange(FULL, LOCKED, Acquire, Relaxed)
                 .is_err()
         {
-            return None;
+            return read(None);
         }
-        // SAFETY: FULL implies initialized and the reader now owns LOCKED.
-        let value = unsafe { (*self.value.get()).assume_init_read() };
+        // SAFETY: FULL implies initialized. LOCKED excludes writers until
+        // read returns and its borrow cannot escape through R.
+        let result = read(Some(unsafe { (*self.value.get()).assume_init_ref() }));
         self.state.store(EMPTY, Release);
-        Some(value)
+        result
     }
 }

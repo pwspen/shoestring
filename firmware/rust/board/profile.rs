@@ -40,13 +40,9 @@ static APERTURE: AtomicU32 = AtomicU32::new(0);
 static FAULT: AtomicU32 = AtomicU32::new(0);
 static REQUESTED: AtomicBool = AtomicBool::new(false);
 static SNAPSHOT: Slot<Snapshot> = Slot::new();
-type Window = (
-    Feedback,
-    Option<Config>,
-    Option<Target>,
-    Option<i32>,
-    Option<Carrier>,
-);
+type Window = (Feedback, Option<Target>, Option<i32>, Option<Carrier>);
+// A run's settings are only written on the first window, before pending TIM2.
+static SETUP: Slot<Config> = Slot::new();
 static WINDOW: Slot<Window> = Slot::new();
 /// TIM2 writes the drive's records and only the USB foreground takes them.
 pub static RECORDS: Ring = Ring::new();
@@ -200,11 +196,11 @@ pub fn start(watchdog_reset: bool) {
 fn TIM2() {
     static mut CONTROL: Option<Motion> = None;
     let start = DWT::cycle_count();
-    let Some((input, cfg, target, reference, carrier)) = WINDOW.take() else {
+    let Some((input, target, reference, carrier)) = WINDOW.take() else {
         return;
     };
     let result = (|| {
-        if let Some(c) = cfg {
+        if let Some(c) = SETUP.take() {
             *CONTROL = Some(Motion::new(Motor::BENCH, c)?);
         }
         let control = CONTROL.as_mut().ok_or(Fault::Config)?;
@@ -246,17 +242,17 @@ fn cycle(
     startup: &mut Startup,
     tick: u32,
     mut sample: Sample,
+    mut cmd: Option<&Command>,
     start: u32,
     delay: u32,
 ) -> Result<(), Fault> {
     let before = bench.report.phase;
     let lost = LOST.swap(false, Acquire);
-    let mut cmd = COMMAND.take();
     if INVALID.swap(false, Acquire) {
-        cmd = Some(Command::Invalid);
+        cmd = Some(&Command::Invalid);
     }
     if STOP.swap(false, Acquire) {
-        cmd = Some(Command::Stop);
+        cmd = Some(&Command::Stop);
     }
     if lost || !DTR.load(Acquire) {
         if before != Phase::Idle {
@@ -330,15 +326,21 @@ fn cycle(
             FOC_TICKS.fetch_add(1, Relaxed);
         }
         if let Some(window) = update.window {
-            let carrier = (after == Phase::Drive).then(|| Carrier::new(&bench.report));
+            if BUSY.swap(true, Acquire) {
+                return Err(Fault::Stale);
+            }
+            if let Some(cfg) = bench.take_motion_config()
+                && !SETUP.send_with(|| *cfg)
+            {
+                return Err(Fault::Stale);
+            }
             let frame = (
-                window.0,
-                window.1,
-                update.target,
+                window,
+                bench.take_target(),
                 bench.report.reference,
-                carrier,
+                (after == Phase::Drive).then(|| Carrier::new(&bench.report)),
             );
-            if BUSY.swap(true, Acquire) || !WINDOW.send(frame) {
+            if !WINDOW.send(frame) {
                 return Err(Fault::Stale);
             }
             interrupt::TIM2.pend();
@@ -409,7 +411,7 @@ fn ADC() {
                 bench.report.check_restart_compare()?;
             }
             let sensing = bench.needs_angle();
-            cycle(bench, startup, tick, sample, start, delay)?;
+            COMMAND.take_with(|cmd| cycle(bench, startup, tick, sample, cmd, start, delay))?;
             // Keep USB copies off PWM startup, the SPI carrier and motion handoff.
             // USB cannot issue another READ until we reply.
             if REQUESTED.load(Acquire)

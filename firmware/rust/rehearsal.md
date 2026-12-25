@@ -7,7 +7,8 @@ result is `firmware/rust/target/thumbv7em-none-eabihf/release/bench`,
 a hard-float ELF. The adjacent `bench.bin` carries the DFU suffix.
 The build checks the 64 KiB application boundary, vectors, capability
 markers and checksum without opening USB. The release uses optimization
-level `z`. The updater verifies only the occupied 16 KiB sectors,
+level `s` to keep the current interrupt short within the flash budget.
+The updater verifies only the occupied 16 KiB sectors,
 including erased padding. It takes no automatic backup. See the
 [optional full backup](../../src/robot/xdrive.md#optional-full-backup).
 
@@ -217,6 +218,11 @@ current. A priority 2 TIM2 interrupt consumes 20 filtered
 q readings and unwrapped rotor displacement per 1 ms window. The mechanical
 observer uses output coordinates at 8:1 and 10 Hz bandwidth. A pending
 window at the next handoff trips the drive. USB runs below both interrupts.
+The ADC borrows each command until the carrier finishes processing it.
+It hands off the motion configuration only with the first complete window.
+On later windows it passes feedback, the target or reference and the raw
+values needed for logging. TIM2 packs the USB record after publishing the
+current request. Check exercises the motion loop with logging disabled.
 Late calculations above 43 µs suppress compare writes. Work reaching 46 µs,
 bad phase, ADC overlap, invalid feedback and independent protection trips
 disable the bridge and latch the first fault. Release ramps down at 400 A/s

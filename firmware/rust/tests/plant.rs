@@ -153,8 +153,7 @@ fn simulate(
             }
             assert!(request.abs() <= c.peak);
         }
-        let voltage =
-            rot.park(duty.map(|x| (x as f32 - 2100.) * (1567. * 3.3 * 19. / 4095.) / 4200.));
+        let voltage = rot.applied(duty, 1567. * 3.3 * 19. / 4095.);
         i = motor.predict(i, voltage, speed * motor.ratio);
         if out.updated {
             duty = out.duty;
@@ -536,7 +535,7 @@ fn current_steps(resistance: f32, l: f32, rpm: f32, kp: f32, ki: f32) {
         guard.sample(&mut heat, 3., target, out.current).unwrap();
         // Prior compares act for this carrier. Hold the phase voltages
         // in the stator frame, not the rotating d/q frame.
-        let volts = rotation.park(duty.map(|x| (x as f32 - 2100.) * 24. / 4200.));
+        let volts = rotation.applied(duty, 24.);
         i = motor.predict(i, volts, speed);
         if out.updated {
             duty = out.duty;

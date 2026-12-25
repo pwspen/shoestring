@@ -266,7 +266,8 @@ export function motorChart(chart, floors, review, channels) {
 				spectrum.rescale();
 			});
 	const spectrum =
-		parts && spectrumPlot(el("spectrum-row"), axis, parts, floors.torque);
+		parts &&
+		spectrumPlot(el("spectrum-row"), axis, parts, floors.torque, schedule);
 	// Two consecutive runs may meet in one pixel. Leave a visible break
 	// instead of drawing a vertical jump when the relative position resets.
 	function gaps(_, _series, _first, _last, ranges) {
@@ -630,7 +631,8 @@ export function motorChart(chart, floors, review, channels) {
 		inspect();
 	}
 	chart.onpointermove = scrub;
-	const control = (event) => event.target.closest("button, select");
+	const control = (event) =>
+		event.target.closest("button, select, input, label");
 	chart.onpointerdown = (event) => {
 		if (control(event)) return;
 		if (!plots.length || event.button !== 0) return;

@@ -65,7 +65,9 @@
 <div class="group"><b>Disturbance</b><span class="avg-note" id="snr-view"></span><button type="button" id="part-log" aria-pressed="false" title="Size of each part on a fixed scale of 10^N. Tags keep the sign.">Log</button><select id="part-unit" aria-label="Disturbance unit"><option>N·m</option><option>mA</option></select></div>
 <div class="trace axis" id="disturbance-row" style="--line:#167460"><div id="parts" role="group" aria-label="Disturbance parts"></div><div class="plot"></div><div class="now"></div></div>
 <div class="trace axis" id="spectrum-row" style="--line:#17394e">
-<div><b>Spectrum</b><small id="spectrum-unit"></small><strong id="frequency"></strong><small id="spectrum-limit" title="Frequencies above the sampling limit can appear as lower peaks."></small></div>
+<div><b>Spectrum</b><small id="spectrum-unit"></small>
+<label title="Clear to show the full frequency range">Max Hz<input id="spectrum-max" type="number" inputmode="decimal" min="0" step="any" value="2.5" placeholder="Auto"></label>
+<strong id="frequency"></strong><small id="spectrum-limit" title="Frequencies above the sampling limit can appear as lower peaks."></small></div>
 <div class="plot"></div><div class="now"></div>
 </div>
 <div class="trace axis" id="snr-row" style="--line:#17394e"><div><b>SNR (dB)</b><small>Model, last 2 s</small><small id="explained"></small></div><div class="plot"></div><div class="now"></div></div>

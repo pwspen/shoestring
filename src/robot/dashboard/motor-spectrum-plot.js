@@ -4,13 +4,26 @@ import { spectrum } from "./motor-spectrum.js";
 import { tickers } from "./motor-ticker.js";
 
 // This row has its own frequency cursor, independent of the shared time axis.
-export function spectrumPlot(row, axis, parts, floor) {
+export function spectrumPlot(row, axis, parts, floor, schedule) {
 	const panel = row.querySelector(".plot");
 	const tags = tickers(row.querySelector(".now"));
 	const frequency = row.querySelector("#frequency");
 	const limit = row.querySelector("#spectrum-limit");
+	const maximum = row.querySelector("#spectrum-max");
 	const order = PARTS.toReversed();
 	let plot, result, range, peak, cursor, marks;
+	let maxHz = maximum.valueAsNumber || Infinity;
+	maximum.oninput = () => {
+		maximum.setCustomValidity(
+			maximum.valueAsNumber <= 0
+				? "Enter a positive frequency or clear for Auto."
+				: "",
+		);
+		if (!maximum.validity.valid) return;
+		maxHz = maximum.valueAsNumber || Infinity;
+		range = cursor = null;
+		schedule();
+	};
 	const plotted = (value) => (marks ? decade(value, marks[0]) : value);
 	function create(size, data) {
 		return new window.uPlot(
@@ -20,7 +33,7 @@ export function spectrumPlot(row, axis, parts, floor) {
 				legend: { show: false },
 				cursor: { y: false, drag: { x: false, y: false } },
 				scales: {
-					x: { time: false, range: () => [0, result.hz.at(-1)] },
+					x: { time: false, range: () => [0, result.endHz] },
 					y: {
 						range: (_, low, high) => {
 							if (marks) return [marks[0], marks.at(-1)];
@@ -51,7 +64,7 @@ export function spectrumPlot(row, axis, parts, floor) {
 					...order.map(([key, , stroke]) => ({
 						stroke,
 						width: key === "torque" ? 1.7 : 1.3,
-						points: { show: false },
+						points: { show: () => result.hz.length === 1 },
 					})),
 				],
 			},
@@ -83,7 +96,7 @@ export function spectrumPlot(row, axis, parts, floor) {
 		});
 		tags(items, panel.clientHeight);
 	}
-	row.onpointermove = (event) => {
+	panel.onpointermove = (event) => {
 		if (!plot) return;
 		const x = event.clientX - plot.over.getBoundingClientRect().left;
 		cursor = plot.posToVal(
@@ -92,7 +105,7 @@ export function spectrumPlot(row, axis, parts, floor) {
 		);
 		inspect();
 	};
-	row.onpointerleave = () => {
+	panel.onpointerleave = () => {
 		cursor = null;
 		inspect();
 	};
@@ -109,15 +122,17 @@ export function spectrumPlot(row, axis, parts, floor) {
 			range = null;
 		},
 		draw(rows, lines) {
-			result = spectrum(rows, lines);
+			result = spectrum(rows, lines, maxHz);
 			row.querySelector("#spectrum-unit").textContent =
 				`Amplitude · ${parts.unit()}`;
-			if (!result) {
+			if (!result?.hz.length) {
 				reset();
-				limit.textContent = "No spectrum in view";
+				limit.textContent = result
+					? "Increase Max Hz or time window"
+					: "No spectrum in view";
 				return;
 			}
-			limit.textContent = `Limit ${result.hz.at(-1).toFixed(1)} Hz`;
+			limit.textContent = `Sample limit ${result.limit.toFixed(1)} Hz`;
 			// Individual frequency bins are often much smaller than the torque.
 			const scale = parts.decades();
 			marks = scale && [scale[0] - 3, scale[0] - 2, scale[0] - 1, ...scale];

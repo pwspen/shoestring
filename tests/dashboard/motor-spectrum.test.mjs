@@ -23,6 +23,32 @@ test("single-sided peak amplitudes keep their units and exclude DC", () => {
 	assert.equal(amplitude.link, undefined);
 });
 
+test("Max Hz keeps the original bins and excludes a stronger high peak", () => {
+	const points = rows(128);
+	const lines = {
+		torque: points.map(({ time }) => wave(2, time) + 10 * wave(12, time)),
+	};
+	const full = spectrum(points, lines);
+	const band = spectrum(points, lines, 2.5);
+	assert.equal(band.limit, 32);
+	assert.equal(band.endHz, 2.5);
+	assert.deepEqual(band.hz, [0.5, 1, 1.5, 2, 2.5]);
+	assert.deepEqual(band.amplitude.torque, full.amplitude.torque.slice(0, 5));
+	const peak = Math.max(...band.amplitude.torque);
+	assert.equal(band.hz[band.amplitude.torque.indexOf(peak)], 2);
+	assert.ok(Math.abs(peak - 1) < 1e-10);
+	assert.deepEqual(spectrum(points, lines, 100), full);
+});
+
+test("Max Hz can fall between bins or below the first frequency", () => {
+	const points = rows(128);
+	const lines = { torque: points.map(({ time }) => wave(1, time)) };
+	const band = spectrum(points, lines, 0.8);
+	assert.equal(band.endHz, 0.8);
+	assert.deepEqual(band.hz, [0.5]);
+	assert.deepEqual(spectrum(points, lines, 0.2).hz, []);
+});
+
 test("jittered, non-power-of-two windows use the device clock and Hann gain", () => {
 	const points = rows(193);
 	for (let i = 1; i < points.length - 1; i++)

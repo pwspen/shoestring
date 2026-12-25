@@ -1,6 +1,6 @@
 // In-place radix-2 FFT. Only the nonnegative frequencies of a real input
 // are needed. Normalize by the Hann window's sum for peak amplitude.
-function amplitudes(samples, size) {
+function amplitudes(samples, size, count) {
 	const re = new Float64Array(size);
 	const im = new Float64Array(size);
 	const n = samples.length;
@@ -36,7 +36,7 @@ function amplitudes(samples, size) {
 	// Skip DC. Only Nyquist has no matching negative-frequency bin.
 	const half = size / 2;
 	return Array.from(
-		{ length: half },
+		{ length: count },
 		(_, i) => Math.hypot(re[i + 1], im[i + 1]) * (i + 1 === half ? 1 : 2),
 	);
 }
@@ -55,7 +55,7 @@ function uniform(rows, values, start, end, dt) {
 	});
 }
 
-export function spectrum(rows, lines) {
+export function spectrum(rows, lines, maxHz = Infinity) {
 	const spans = [];
 	let dt = 0;
 	for (const [key, values] of Object.entries(lines)) {
@@ -82,13 +82,22 @@ export function spectrum(rows, lines) {
 	if (!spans.length) return null;
 	const longest = Math.max(...spans.map(({ start, end }) => end - start));
 	const size = 2 ** Math.ceil(Math.log2(longest));
-	const hz = Array.from({ length: size / 2 }, (_, i) => (i + 1) / (dt * size));
+	// Keep the FFT resolution independent of the display range. The axis
+	// can end between bins, but only visible bins contribute to the plot.
+	const limit = 0.5 / dt;
+	const endHz = Math.min(maxHz, limit);
+	const hz = [];
+	for (let k = 1; k <= size / 2; k++) {
+		const frequency = k / (dt * size);
+		if (frequency > endHz) break;
+		hz.push(frequency);
+	}
 	const power = {};
 	const weights = {};
 	for (const { key, values, start, end } of spans) {
 		const samples = uniform(rows, values, start, end, dt);
 		if (samples.length < 8) continue;
-		const bins = amplitudes(samples, size);
+		const bins = amplitudes(samples, size, hz.length);
 		power[key] ??= Array(hz.length).fill(0);
 		const sum = power[key];
 		for (let k = 0; k < bins.length; k++)
@@ -99,5 +108,5 @@ export function spectrum(rows, lines) {
 	const amplitude = {};
 	for (const [key, sum] of Object.entries(power))
 		amplitude[key] = sum.map((v) => Math.sqrt(v / weights[key]));
-	return { hz, amplitude };
+	return { hz, amplitude, endHz, limit };
 }

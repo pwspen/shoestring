@@ -36,7 +36,13 @@ removes the mean, applies a Hann window and computes a one-sided FFT.
 Stretches need at least eight samples. Gaps and separate runs split the
 data into independent spectra whose powers are averaged by duration.
 
-The limit is half the measured sample rate, about 25 Hz for 50 Hz reports.
+**Max Hz** sets the right edge of the spectrum on both the live and history
+pages. It starts at 2.5 Hz. Clear it to show the full range. The peak,
+hover readings and automatic amplitude scale use only frequencies in view.
+If the first frequency is above the maximum, increase Max Hz or choose a
+longer time window.
+
+The upper limit is half the measured sample rate, about 25 Hz for 50 Hz reports.
 Faster vibrations can appear as lower frequencies. A longer window helps
 separate nearby frequencies but cannot raise this limit.
 

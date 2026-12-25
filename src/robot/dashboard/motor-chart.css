@@ -131,7 +131,10 @@ select{height:34px;font-size:13px}
 #spectrum-row{--row:178px}
 #spectrum-row .tick.named b{font-size:13px}
 @media(max-width:560px){#spectrum-row .tick.named b{font-size:11px}}
-#frequency{margin:12px 0 3px;font-size:14px;color:var(--green)}
+#spectrum-row label{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;margin:7px 0;cursor:default;font-size:12px;font-weight:600}
+#spectrum-max{width:66px;height:28px;padding:0 5px;font-size:14px}
+#spectrum-max:invalid{background:#fff5f4;border-color:#d25c5c}
+#frequency{margin-bottom:3px;font-size:14px;color:var(--green);white-space:normal}
 #spectrum-row small{white-space:normal;color:var(--muted);padding-right:6px}
 #snr-row{--row:110px}#explained{min-height:15px}
 @media(max-width:560px){#chart{--now:64px}.tick{padding:2px 4px 2px 11px}.tick b{font-size:15px}.tick.named b{font-size:13px}.tick.named i{display:none}.tick.named{justify-content:flex-end}}

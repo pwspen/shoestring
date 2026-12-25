@@ -1,6 +1,5 @@
 """An SO-101 leader as a target source for the simulated four-rod arm."""
 
-import json
 import math
 import shlex
 import subprocess
@@ -40,18 +39,52 @@ def _saved_config() -> Path:
     return Path(common).parent / local.name
 
 
-def leader_port(port: str | None) -> str:
-    """Resolve only the saved leader. Never guess from a lone USB device."""
+def _discover_leader(before: dict[str, str]) -> str:
+    """Identify the leader by its removal and return, even on a new port."""
+    if not before:
+        raise SystemExit("No USB serial ports found. Connect the leader and retry.")
+    retry = "Reconnect the leader and retry. Leave other USB devices connected."
+    so100.wait_for("Unplug the LEADER arm's USB cable")
+    unplugged = so100.usb_ports()
+    gone = before.keys() - unplugged.keys()
+    if len(gone) != 1 or unplugged.keys() - before.keys():
+        raise SystemExit(f"Expected exactly one USB device to disappear. {retry}")
+    serial = gone.pop()
+    so100.wait_for("Plug the LEADER arm back in")
+    connected = so100.usb_ports()
+    if connected.keys() != before.keys():
+        raise SystemExit(f"Expected only the same USB device to return. {retry}")
+    device = connected[serial]
+    if serial == device:
+        raise SystemExit(
+            f"Leader on {device} has no USB serial number. Use --leader-port {device}."
+        )
+    so100.save_ports(sim_leader=serial)
+    print(f"Saved simulation leader {serial} on {device} to {so100.CONFIG.name}.")
+    return device
+
+
+def leader_port(port: str | None, *, discover: bool = False) -> str:
+    """Only the interactive sim launcher may prompt for a missing leader."""
     if port:
         return port
-    config = _saved_config()
-    if config.is_file():
-        serial = json.loads(config.read_text()).get("leader")
-        device = so100.usb_ports().get(serial)
-        if device:
-            return device
+    saved = so100.saved_ports(_saved_config())
+    serial = saved.get("sim_leader") or saved.get("leader")
+    ports = so100.usb_ports()
+    if serial and serial in ports:
+        return ports[serial]
+    reason = "Saved leader not connected." if serial else "No saved leader."
+    if discover:
+        print(f"{reason} Identifying the simulation leader. No follower is needed.")
+        try:
+            return _discover_leader(ports)
+        except (EOFError, KeyboardInterrupt):
+            raise SystemExit(
+                "Leader discovery cancelled. Retry or use --leader-port DEVICE."
+            ) from None
+    if serial:
         raise SystemExit(
-            "Saved leader not connected. Check USB or specify --leader-port DEVICE."
+            f"{reason} Check USB, rerun `uv run main sim` or specify --leader-port DEVICE."
         )
     raise SystemExit(
         "No saved leader. Run `uv run lerobot-find-port` to identify it, "

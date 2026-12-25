@@ -1,7 +1,7 @@
 # Drive the simulated arm with an SO-101
 
 Run on the computer with USB access to the leader. Stop other teleoperation
-processes using its port. With the usual `ports.json` and leader calibration,
+processes using its port. With the usual leader calibration,
 run `uv run main sim` (equivalent to `sim --robot arm`). The physical follower can stay
 unplugged. The dashboard, limiter and rerun run as in the normal
 simulation. Add `--no-leader` for the automatic sweep without USB.
@@ -40,8 +40,14 @@ friction reversal and contact loads. These signals do not measure grip force.
 
 ## Connecting one arm
 
-- The simulator looks up only the leader serial in `ports.json`. A linked
-  Git worktree without that file also checks the main checkout.
+- Plug in the leader and run `uv run main sim`. If it can't find a saved
+  leader, unplug just the leader's USB cable and press Enter when asked.
+  Plug it back in and press Enter again. Leave other USB devices connected.
+  The simulator checks that the same device returned, saves its serial as
+  `sim_leader` in the local `ports.json` and continues. No pair setup is needed.
+- Until `sim_leader` is set, the simulator uses the physical pair's `leader`
+  serial if available. Discovery keeps both physical assignments intact.
+  A linked Git worktree without a local file also checks the main checkout.
 - To bypass that file, identify the leader with `uv run lerobot-find-port`
   and use `uv run main sim --robot arm --leader-port DEVICE`. Replace
   `DEVICE` with the USB device path. A port or ID requires leader input.

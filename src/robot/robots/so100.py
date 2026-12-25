@@ -109,6 +109,16 @@ def wait_for(prompt: str) -> None:
     time.sleep(0.5)
 
 
+def saved_ports(path: Path) -> dict[str, str]:
+    return json.loads(path.read_text()) if path.is_file() else {}
+
+
+def save_ports(**assignments: str) -> None:
+    """Keep the simulator and physical pair's assignments independent."""
+    saved = saved_ports(CONFIG) | assignments
+    CONFIG.write_text(json.dumps(saved, indent=2) + "\n")
+
+
 def setup() -> None:
     wait_for("Plug in BOTH arms")
     before = usb_ports()
@@ -134,9 +144,7 @@ def setup() -> None:
         )
     follower = remaining.pop()
 
-    CONFIG.write_text(
-        json.dumps({"leader": leader, "follower": follower}, indent=2) + "\n"
-    )
+    save_ports(leader=leader, follower=follower)
     print(f"Leader:   {before[leader]} (serial {leader})")
     print(f"Follower: {before[follower]} (serial {follower})")
     print(f"Saved to {CONFIG.name}. Plug the leader back in.")
@@ -144,11 +152,12 @@ def setup() -> None:
 
 def resolve_ports() -> tuple[str, str]:
     """Return (follower, leader) device paths, looked up by saved USB serial number."""
-    if not CONFIG.exists():
-        print("No saved ports yet, running setup first.\n")
+    saved = saved_ports(CONFIG)
+    if not {"leader", "follower"} <= saved.keys():
+        print("No saved arm pair yet, running setup first.\n")
         setup()
         wait_for("Plug the leader back in")
-    saved = json.loads(CONFIG.read_text())
+        saved = saved_ports(CONFIG)
     ports = usb_ports()
     missing = [name for name in ("follower", "leader") if saved[name] not in ports]
     if missing:

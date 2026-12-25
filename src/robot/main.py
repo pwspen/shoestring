@@ -43,7 +43,7 @@ from robot.control.settings import LiveSettings, Settings
 from robot.control.telemetry import Bus, Telemetry, log_header, log_row, status_line
 from robot.readouts import Readouts
 from robot.robots import desk, manual
-from robot.robots.leader import LeaderTargets, so101_targets
+from robot.robots.leader import LeaderTargets, leader_port, so101_targets
 from robot.robots.robot import Read, Send
 from robot.robots.so100 import calibrate, setup
 from robot.service import serve
@@ -380,6 +380,13 @@ def teleop(args: argparse.Namespace) -> None:
             viewer.close()
 
 
+def leader_error(error: BaseException, robot: str) -> SystemExit:
+    return SystemExit(
+        f"{error}\nFor an automatic sweep without USB, run "
+        f"'uv run main sim --robot {robot} --no-leader'."
+    )
+
+
 def sim(args: argparse.Namespace) -> None:
     from robot.play.playground import Playground  # newton takes a moment to import
     from robot.sim import SimBus
@@ -403,10 +410,7 @@ def sim(args: argparse.Namespace) -> None:
             try:
                 targets = stack.enter_context(source)
             except (SystemExit, OSError, RuntimeError) as error:
-                raise SystemExit(
-                    f"{error}\nFor an automatic sweep without USB, run "
-                    f"'uv run main sim --robot {robot.name} --no-leader'."
-                ) from error
+                raise leader_error(error, robot.name) from error
         options: dict[str, Any] = {"targets": targets}
         if args.balance_mm:
             options["balance_mm"] = args.balance_mm
@@ -559,6 +563,18 @@ def cad(argv: list[str]) -> None:
 def run(command: str, argv: list[str]) -> None:
     """Run the loop here without a dashboard, else under a supervisor."""
     args = loop_args(command, argv)
+    if (
+        command == "sim"
+        and args.leader
+        and not args.supervised
+        and not args.replay_leader
+    ):
+        # Prompt before terminal controls take over. Keep argv unchanged so
+        # each dashboard restart looks up the saved serial on its current port.
+        try:
+            args.leader_port = leader_port(args.leader_port, discover=True)
+        except (SystemExit, OSError) as error:
+            raise leader_error(error, args.robot) from error
     if args.supervised or args.no_dashboard:
         {"teleop": teleop, "sim": sim}[command](args)
         return

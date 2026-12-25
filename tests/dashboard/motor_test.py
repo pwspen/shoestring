@@ -135,7 +135,7 @@ class MotorTest(unittest.TestCase):
 
     def test_only_a_formula_carries_a_target(self):
         for mode in range(3):
-            values = dict(CONFIG, mode=mode, b0=14900 if mode else 0)
+            values = dict(CONFIG, mode=mode, b0=CONFIG["b0"] if mode else 0)
             self.assertTrue(motor.settings(values).startswith(f"{mode} 0 "))
             with self.assertRaisesRegex(ValueError, "as a formula"):
                 motor.settings(dict(values, goal=1))
@@ -301,7 +301,6 @@ class MotorTest(unittest.TestCase):
         self.request(
             "start",
             settings=settings,
-            rig_version=self.m.schema["rig"]["version"],
             balance={"zero": -15, "run": self.s.run},
             stream=True,
         )

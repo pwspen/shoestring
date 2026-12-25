@@ -24,7 +24,6 @@
 </div>
 <div id="identification" hidden>
 <div class="row"><h3>Live estimates</h3><small>Read only · fixed LADRC gain</small></div>
-<label>Output torque per amp · N·m/A <input id="output-kt" type="number" min="0" step="any" placeholder="Optional"></label>
 <p id="gain-note"></p>
 <strong id="gain-readout"></strong>
 <svg id="gain-trace" viewBox="0 0 540 112" role="img" aria-label="EKF estimate and approximate 95 percent interval"></svg>
@@ -90,7 +89,6 @@
 <div><b>τ (N·m)</b><small>Est. disturbance</small><strong id="plot-torque">—</strong></div><div class="plot"></div>
 </div>
 <small id="model-note"></small>
-<small>Torque uses the entered gain and assumes 1 N·m/A. It includes friction and model error. Excess I²t estimates current exposure only.</small>
 </div>
 <div class="row" id="inspect"><small id="cursor-time">Hover or drag to inspect</small><button id="freeze" disabled aria-pressed="false">Freeze plot</button></div>
 <small id="chart-key">Filtered values show mean ± one standard deviation. Shading follows the solid line. A uses consecutive velocity samples at 50 Hz. A err estimates commanded minus measured acceleration in velocity mode. q err is target minus measured current. It does not measure external force. Averages can hide peaks. Trip readings stay raw.</small>

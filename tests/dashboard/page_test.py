@@ -160,7 +160,7 @@ class PageTest(unittest.TestCase):
             schema = motor_schema.load()
             values = schema["defaults"]
             shared, profiles = values["shared"], values["modes"]
-            shared.update(current_p=100000, current_i=10000, b0=14500, ramp=4500)
+            shared.update(current_p=100000, current_i=10000, ramp=4500)
             profiles["impedance"].update(stiffness=650, damping=60)
             # Every draft at its longest still fits in one request.
             for draft in values["formulas"].values():
@@ -173,8 +173,6 @@ class PageTest(unittest.TestCase):
             for bad in (
                 {"sustained": 201},
                 {"peak": 7001},
-                {"b0": 0},
-                {"b0": True},
                 {"response": 0},
                 {"observer": 0},
                 {"ramp": 0},
@@ -197,19 +195,20 @@ class PageTest(unittest.TestCase):
             self.assertEqual(json.loads(self.get("motor/settings")), values)
             usb.assert_not_called()
 
-    def test_rig_and_evidence_are_offline(self):
+    def test_hardware_and_evidence_are_offline(self):
         with (
-            patch("robot.dashboard.rig_settings.CONFIG", self.viewer / "rig.json"),
+            patch("robot.dashboard.hardware.CONFIG", self.viewer / "hardware.json"),
             patch.object(self.page.motor, "request") as usb,
             patch.object(self.page.controller, "prepare"),
         ):
-            rig = motor_schema.load()["rig"]
+            rig = motor_schema.load()["hardware"]
             rig["values"]["lower_mass_g"] += 15
             request = urllib.request.Request(
-                self.url + "motor/rig",
+                self.url + "motor/hardware",
                 json.dumps(
                     {
-                        "version": rig["version"],
+                        "action": "save",
+                        **{k: rig[k] for k in ("id", "name", "kind", "version")},
                         "values": rig["values"],
                         "measured": ["lower_mass_g"],
                     }
@@ -235,7 +234,7 @@ class PageTest(unittest.TestCase):
             self.assertIn(b"workspace", self.get("motor-pendulum.js"))
             usb.assert_not_called()
 
-    def test_fit_workspace_is_read_only_and_uses_current_rig(self):
+    def test_fit_workspace_is_read_only_and_starts_from_installed_hardware(self):
         config = json.loads(self.get("motor/fitting/config"))
         self.assertIn(b"/motor-fitting.js", self.get("motor/fitting"))
         self.assertIn(b"/motor/fitting", self.get("motor/history"))
@@ -244,7 +243,7 @@ class PageTest(unittest.TestCase):
             "train": ["slow"],
             "test": [],
             "models": ["rigid"],
-            "version": config["rig"]["version"],
+            "version": config["hardware"]["version"],
         }
         request = urllib.request.Request(
             self.url + "motor/fitting",

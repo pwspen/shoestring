@@ -108,7 +108,7 @@ class FormulaTest(unittest.TestCase):
             )
 
     def test_torque_conversion_and_slew(self):
-        self.schema["rig"]["values"]["nm_a"] = 2.0
+        self.schema["hardware"]["values"]["nm_a"] = 2.0
         data = self.data | {
             "mode": "torque",
             "unit": "N·m",
@@ -211,7 +211,6 @@ class FormulaTest(unittest.TestCase):
         m.samples.append(replace(checked, run=idle.tick))
         params.update(
             settings=m.schema["packet"] | {"mode": 8} | spec["fixed"],
-            rig_version=m.schema["rig"]["version"],
             balance={"zero": 0, "run": idle.tick},
         )
         self.assertTrue(m._command("start", params).endswith(spec["suffix"]))

@@ -43,15 +43,17 @@ class Fit:
 
 
 def recorded(run, schema):
-    """New records are self-contained. Old traces need the original design."""
-    settings = run["settings"]
-    if "rig" in settings:
-        return settings["rig"]["values"]
+    """Links of a sweep. The first traces only name the original design."""
+    setup, settings = run.get("hardware"), run["settings"]
+    if setup:
+        require(setup["kind"] == "pendulum", "Recorded without the pendulum.")
+        return setup["values"]
     require(
-        settings.get("balance_design") == schema["rig"]["default_design"],
+        settings.get("balance_design") is not None
+        and settings["balance_design"] == schema["hardware"].get("default_design"),
         "Model changed since recording.",
     )
-    return schema["rig"]["design"]
+    return schema["hardware"]["design"]
 
 
 def decode(run, rig):
@@ -235,9 +237,7 @@ def fit_trace(run, rig, host, *, previous=None):
 
 def identify(run):
     schema = motor_schema.load()
-    fit = fit_trace(
-        run, recorded(run, schema), schema["modes"]["learn"]["defaults_learn"]
-    )
+    fit = fit_trace(run, recorded(run, schema), schema["learn_defaults"])
 
     def estimate(i, scale=1):
         e = fit.estimates[KEYS[i]]

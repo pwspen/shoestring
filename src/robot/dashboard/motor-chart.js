@@ -83,7 +83,8 @@ export function historyPoint(
 	if (p.q != null) {
 		p.headroom = p.headroom_mv;
 		if (p.state === "drive" && command?.b0 > 0)
-			p.torque = p.disturbance_mrad_s2 / (10 * command.b0);
+			p.torque =
+				((command.nm_a ?? 1) * p.disturbance_mrad_s2) / (10 * command.b0);
 	}
 	p.error = p.q == null ? null : p.target - p.q;
 	p.low = p.q == null ? null : -p.qe;
@@ -606,8 +607,9 @@ function shadow(plan) {
 	}
 }
 
-export function rodModel(fit) {
-	convergence(fit);
+// torque is the hardware's N·m per amp. It turns the fitted gain into inertia.
+export function rodModel(fit, torque) {
+	convergence(fit, torque);
 	const summary = document.getElementById("rod-summary");
 	const status = document.getElementById("rod-status");
 	const values = document.getElementById("rod-values");
@@ -695,12 +697,10 @@ function trend(id, points, color) {
 	}).textContent = `${points.at(-1)[0].toFixed(1)} s`;
 }
 
-function convergence(fit) {
+function convergence(fit, k) {
 	const get = (id) => document.getElementById(id);
 	const ekf = fit?.ekf;
 	get("identification").hidden = !ekf?.trace.length;
-	const kt = get("output-kt");
-	kt.oninput = null;
 	if (!ekf?.trace.length) return;
 	const { trace, warning, windows } = ekf;
 	const [, gain, lo] = trace.at(-1);
@@ -723,34 +723,29 @@ function convergence(fit) {
 		ekf.loads.map(([t, v]) => [t, v, v, v]),
 		"#446baa",
 	);
-	function draw() {
-		const k = kt.valueAsNumber;
-		const inertia = k > 0 && Number.isFinite(k / lo);
-		const series = inertia
-			? trace.map(([t, g, l, h]) => [t, k / g, k / h, k / l])
-			: trace;
-		const [, value, lower, upper] = series.at(-1);
-		const label = inertia
-			? "Effective output inertia · kg·m²"
-			: "Output gain · rad/s²/A";
-		const fmt = (v) => Number(v.toPrecision(4));
-		get("gain-readout").textContent =
-			label +
-			" · " +
-			fmt(value) +
-			" (" +
-			fmt(lower) +
-			" – " +
-			fmt(upper) +
-			")" +
-			(windows ? "" : " · prior");
-		// Keep the broad initial prior from flattening the converged band.
-		const visible =
-			series.length > 10 && series[0][3] - series[0][2] > 10 * (upper - lower)
-				? series.slice(1)
-				: series;
-		trend("gain-trace", visible, "#087568");
-	}
-	kt.oninput = draw;
-	draw();
+	const inertia = k > 0 && Number.isFinite(k / lo);
+	const series = inertia
+		? trace.map(([t, g, l, h]) => [t, k / g, k / h, k / l])
+		: trace;
+	const [, value, lower, upper] = series.at(-1);
+	const label = inertia
+		? "Effective output inertia · kg·m²"
+		: "Output gain · rad/s²/A";
+	const fmt = (v) => Number(v.toPrecision(4));
+	get("gain-readout").textContent =
+		label +
+		" · " +
+		fmt(value) +
+		" (" +
+		fmt(lower) +
+		" – " +
+		fmt(upper) +
+		")" +
+		(windows ? "" : " · prior");
+	// Keep the broad initial prior from flattening the converged band.
+	const visible =
+		series.length > 10 && series[0][3] - series[0][2] > 10 * (upper - lower)
+			? series.slice(1)
+			: series;
+	trend("gain-trace", visible, "#087568");
 }

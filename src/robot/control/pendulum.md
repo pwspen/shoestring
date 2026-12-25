@@ -79,7 +79,7 @@ hanging firmware observer still omit those torques. Gear ratio and
 encoder resolution are fixed by the firmware implementation. Changing
 them offline cannot make the board support different hardware.
 
-The [dashboard rig](../dashboard/motor.md#double-pendulum) overrides the
+The [installed hardware](../dashboard/hardware.md) overrides the
 assembly locally. Save prepares a private firmware build with a design ID
 derived from the reference TOML and physical values. Only an explicit
 confirmed deployment runs the [bench installer](../xdrive.md). Repository

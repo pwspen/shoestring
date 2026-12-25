@@ -251,6 +251,11 @@ def analyze(log, keys, *, vertical=False):
         rows = log.read(key)["runs"]
         require(len(rows) == 1, "Run unavailable.")
         runs.append(rows[0])
+    setups = [run.get("hardware") for run in runs]
+    require(
+        all((s and s["values"]) == (setups[0] and setups[0]["values"]) for s in setups),
+        "Select runs recorded on the same hardware.",
+    )
     if vertical:
         require(len(runs) == 1, "Choose one velocity run.")
         return gravity.history(runs[0], schema)

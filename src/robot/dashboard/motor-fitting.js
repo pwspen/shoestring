@@ -1,3 +1,5 @@
+import { describe } from "./motor-hardware.js";
+
 const el = (id) => document.getElementById(id);
 const node = (tag, text, cls = "") =>
 	Object.assign(document.createElement(tag), {
@@ -15,7 +17,7 @@ let spec,
 const records = new Map(),
 	controls = new Map(),
 	models = new Map();
-const modes = { 1: "Velocity", 2: "Position", 6: "Arc", 8: "Learn links" };
+const modes = { 1: "Velocity", 2: "Position", 6: "Arc", 8: "Identify links" };
 async function api(path, body) {
 	const res = await fetch(
 		`/motor/${path}`,
@@ -37,7 +39,7 @@ function selection() {
 		test: [],
 		models: [],
 		parameters: {},
-		version: spec.rig.version,
+		version: spec.hardware.version,
 	};
 	for (const [key, { role }] of records)
 		if (role.value) request[role.value].push(key);
@@ -174,7 +176,8 @@ function list(runs) {
 						: "Legacy · run-relative") +
 					" · " +
 					run.outcome +
-					(run.gaps ? " · gaps" : ""),
+					(run.gaps ? " · gaps" : "") +
+					` · ${run.hardware?.name ?? "Unknown hardware"}`,
 			),
 		);
 		const role = document.createElement("select");
@@ -185,14 +188,21 @@ function list(runs) {
 			["Validate", "test"],
 		])
 			role.add(new Option(name, key));
-		role.disabled = run.gaps || !["Idle", "Time limit"].includes(run.outcome);
+		role.disabled =
+			// The first sweeps name the pendulum design instead.
+			(!run.hardware && cfg.mode !== 8) ||
+			run.gaps ||
+			!["Idle", "Time limit"].includes(run.outcome);
 		if (!role.disabled)
 			role.value =
 				roles.get(run.id) ?? (initial.includes(run.id) ? "train" : "");
-		role.onchange = update;
+		role.onchange = () => {
+			update();
+			matchHardware();
+		};
 		line.append(label, role);
 		el("runs").append(line);
-		records.set(run.id, { role, title, frame });
+		records.set(run.id, { role, title, frame, hardware: run.hardware });
 	}
 	if (!records.size)
 		el("runs").append(
@@ -202,6 +212,43 @@ function list(runs) {
 			),
 		);
 	update();
+}
+// Parameters start from the hardware of the first training run.
+async function matchHardware() {
+	const [key] = selection().train;
+	const version = key && records.get(key).hardware?.version;
+	if (!key || version === spec.hardware.version) return;
+	try {
+		const config = await api(`fitting/config?run=${encodeURIComponent(key)}`);
+		if (selection().train[0] !== key) return;
+		configure(config);
+	} catch (err) {
+		status.textContent = err.message;
+	}
+}
+function configure(config) {
+	const chosen = [...models].filter(([, box]) => box.checked).map(([id]) => id);
+	spec = config;
+	el("geometry").textContent =
+		`${spec.hardware.name} · ${describe(spec.hardware)}`;
+	el("models").replaceChildren();
+	models.clear();
+	controls.clear();
+	const usable = chosen.filter((id) => id in spec.models);
+	if (!usable.length)
+		usable.push("nonlinear" in spec.models ? "nonlinear" : "rigid");
+	for (const [id, name] of Object.entries(spec.models)) {
+		const label = node("label", ""),
+			box = Object.assign(document.createElement("input"), {
+				type: "checkbox",
+				checked: usable.includes(id),
+			});
+		label.append(box, name);
+		el("models").append(label);
+		models.set(id, box);
+		box.onchange = update;
+	}
+	parameters();
 }
 function table(columns, rows) {
 	const wrap = node("div", "", "scroll"),
@@ -284,7 +331,7 @@ function useDown(result, frame, box) {
 				"shaft-down",
 				JSON.stringify({
 					frame,
-					version: spec.rig.version,
+					version: spec.hardware.version,
 					angle: result.values.down_deg,
 				}),
 			);
@@ -294,7 +341,7 @@ function useDown(result, frame, box) {
 	}
 }
 function adoption(result, box) {
-	if (!result.adopt.length) return;
+	if (!result.adopt.length || !spec.installed) return;
 	const area = node("div", "", "options");
 	const selected = new Map();
 	for (const key of result.adopt) {
@@ -304,37 +351,36 @@ function adoption(result, box) {
 		const label = node("label", "");
 		label.append(
 			checkbox,
-			` ${spec.parameters[key][0]} · ${fmt(spec.rig.values[key])} → ${fmt(result.values[key])}`,
+			` ${spec.parameters[key][0]} · ${fmt(spec.hardware.values[key])} → ${fmt(result.values[key])}`,
 		);
 		area.append(label);
 		selected.set(key, checkbox);
 	}
-	const apply = node("button", "Save selected to rig");
+	const apply = node("button", "Save selected to hardware");
 	const message = node("p", "");
 	apply.onclick = async () => {
-		const rig = spec.rig;
+		const rig = spec.hardware;
 		const keys = [...selected].filter(([, c]) => c.checked).map(([k]) => k);
 		if (!keys.length) {
 			message.textContent = "Select at least one estimate.";
 			return;
 		}
-		if (
-			!confirm(
-				"Save these as estimates and prepare firmware offline? This replaces the selected saved rig values. No board write.",
-			)
-		)
-			return;
+		if (!confirm(`Save these estimates to ${rig.name}?`)) return;
 		const values = { ...rig.values };
 		for (const k of keys) values[k] = result.values[k];
 		apply.disabled = true;
 		try {
-			await api("rig", {
+			await api("hardware", {
+				action: "save",
+				id: rig.id,
+				name: rig.name,
+				kind: rig.kind,
 				version: rig.version,
 				values,
 				measured: rig.measured.filter((k) => !keys.includes(k)),
 			});
 			message.textContent =
-				"Saved. Reload Motor control to review firmware preparation. Refresh this page before more fits.";
+				"Saved. Reload Motor control and this page before more fits.";
 		} catch (err) {
 			apply.disabled = false;
 			message.textContent = err.message;
@@ -344,7 +390,7 @@ function adoption(result, box) {
 		node("h3", "Adopt estimates"),
 		node(
 			"p",
-			"End the USB session first. Saving clears measured labels on these estimates. Effective inertia and gravity terms cannot uniquely determine physical dimensions.",
+			"Disconnect USB first. Effective inertia and gravity terms cannot determine physical dimensions.",
 		),
 		area,
 		apply,
@@ -451,26 +497,9 @@ async function load() {
 			api("fitting/config"),
 			api("runs"),
 		]);
-		spec = config;
-		const v = spec.rig.values;
-		el("geometry").textContent =
-			`Saved rig · ${v.lower_mm} / ${v.upper_mm} mm · ${v.joint_g} g hinge`;
-		el("models").replaceChildren();
-		const learn =
-			log.runs.find((r) => initial.includes(r.id))?.settings.mode === 8;
-		for (const [id, name] of Object.entries(spec.models)) {
-			const label = node("label", ""),
-				box = Object.assign(document.createElement("input"), {
-					type: "checkbox",
-					checked: id === (learn ? "nonlinear" : "rigid"),
-				});
-			label.append(box, name);
-			el("models").append(label);
-			models.set(id, box);
-			box.onchange = update;
-		}
-		parameters();
+		configure(config);
 		list(log.runs);
+		matchHardware();
 		el("refresh").onclick = async () => {
 			try {
 				list((await api("runs")).runs);

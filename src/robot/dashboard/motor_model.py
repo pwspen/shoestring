@@ -214,7 +214,13 @@ class RodModel:
 
 def replay(run, schema):
     """Recompute a saved run using its own polling rate and current fit settings."""
-    if run["settings"]["mode"] in (4, 7, 8) or run["outcome"] != "Idle":
+    setup = run.get("hardware")
+    if (
+        not setup
+        or setup["kind"] == "pendulum"
+        or run["settings"]["mode"] in (4, 7, 8)
+        or run["outcome"] != "Idle"
+    ):
         return None
     model = RodModel(
         schema, run["poll_hz"], run["gap_ticks"], run["run"], run["settings"]

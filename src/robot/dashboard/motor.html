@@ -22,30 +22,35 @@ aside h3{font-size:14px;line-height:1.3;letter-spacing:-.015em;font-weight:700}
 #scaled{font-size:12px;font-weight:600}
 .tuning,.actions{--pad:clamp(12px,4.6cqw,22px)}
 .tuning{--gap:clamp(6px,1.2cqh,12px);--height:clamp(28px,4cqh,34px);--number:clamp(74px,21cqw,98px);padding:var(--gap) var(--pad);overflow:auto;min-height:0;flex:1;scrollbar-width:thin}
-#pendulum{font-size:13px;border-top:1px solid var(--edge);padding-top:12px}
-#pendulum h3{font-size:16px;margin:0}
-#pendulum .row{justify-content:space-between;gap:5px;flex-wrap:wrap}
-#pendulum button{font-size:12px;height:auto;min-height:28px;padding:5px 9px}
-#pendulum small{color:#466077;margin:5px 0;line-height:1.45}
-#pendulum :is(.caution,#rig-status){color:#9a431b;font-weight:600}
-#controller{padding:10px;background:#f2f7fa;border-radius:8px;margin:10px 0;overflow-wrap:anywhere}
+#hardware{border-bottom:1px solid var(--edge);padding-bottom:var(--gap);margin-bottom:var(--gap)}
+#hardware>.row{flex-wrap:nowrap}
+#hardware-select{flex:1;min-width:0;font-weight:600;height:var(--height)}
+:is(#hardware,#evidence){font-size:13px}
+:is(#hardware,#evidence) .row{justify-content:space-between;gap:5px}
+#evidence .row{flex-wrap:wrap}
+:is(#hardware,#evidence) button{font-size:12px;height:auto;min-height:28px;padding:5px 9px}
+:is(#hardware,#evidence) small{display:block;color:#466077;margin:5px 0;line-height:1.45}
+:is(#hardware,#evidence) :is(.caution,#hardware-status){color:#9a431b;font-weight:600}
+#controller{margin:8px 0 0;padding:0;border:0;overflow-wrap:anywhere}
 #controller-results{overflow-x:auto}
-#rig-inputs{border:0;padding:0;min-width:0;margin:0}
-#rig-inputs h4{margin:12px 0 6px}
-#rig-inputs .entry{display:grid;grid-template-columns:minmax(0,1fr) 23% 30%;align-items:center;gap:5px;margin-block:5px}
-#rig-inputs select,#replay-run{width:100%;min-width:0;font-size:12px;height:var(--height);padding:0 3px}
-#rig-inputs label{font-size:12px}
+#hardware-inputs{border:0;padding:0;min-width:0;margin:0 0 8px}
+#hardware-inputs h4{margin:12px 0 6px}
+#hardware .entry{display:grid;grid-template-columns:minmax(0,1fr) 23% 30%;align-items:center;gap:5px;margin-block:5px}
+#hardware .entry[hidden]{display:none}
+#hardware .entry>:is(#hardware-name,#hardware-kind){grid-column:2/4;width:100%;text-align:left}
+#hardware .entry :is(select,input),#replay-run{width:100%;min-width:0;font-size:12px;height:var(--height);padding:0 5px}
+#hardware .entry label{font-size:12px}
 #evidence{margin-top:10px;border-top:1px solid var(--edge);padding-top:10px}
 #measure{border-left:3px solid var(--green);padding:7px 10px;background:#f0f8f6;margin:9px 0}
 #measure small{margin:3px 0 0}
-#pendulum table{width:100%;font-size:12px;border-collapse:collapse;font-variant-numeric:tabular-nums}
-#pendulum :is(td,th){text-align:right;padding:6px 3px;border-bottom:1px solid var(--edge);overflow-wrap:normal}
-#pendulum :is(td,th):first-child{text-align:left;padding-left:0}
-#pendulum :is(td,th){white-space:pre-line}
+#evidence table{width:100%;font-size:12px;border-collapse:collapse;font-variant-numeric:tabular-nums}
+#evidence :is(td,th){text-align:right;padding:6px 3px;border-bottom:1px solid var(--edge);overflow-wrap:normal}
+#evidence :is(td,th):first-child{text-align:left;padding-left:0}
+#evidence :is(td,th){white-space:pre-line}
 #estimate-table,#fit-history,#replay-fit{overflow-x:auto}
-#pendulum svg{width:100%;display:block;height:70px}
-#pendulum .split{display:flex;justify-content:space-between;color:#09695f;font-size:11px;margin-bottom:8px}
-#pendulum .split span+span{color:#a04b20}
+#evidence svg{width:100%;display:block;height:70px}
+#evidence .split{display:flex;justify-content:space-between;color:#09695f;font-size:11px;margin-bottom:8px}
+#evidence .split span+span{color:#a04b20}
 #recordings button{margin:5px 0}
 #learn-editor{border:0;padding:0;margin:12px 0;min-width:0}
 #learn-editor section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0 14px}
@@ -399,53 +404,34 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 <aside class="card" aria-labelledby="command-title">
 <div class="tuning">
 <h2 id="command-title" class="command-heading">Motion command</h2>
-<fieldset id="config">
-<script type="application/json" id="motor-schema">{{schema}}</script>
-<div id="mode-buttons" class="modes" aria-label="Control type"></div>
-<div id="pendulum" hidden>
-<div class="row"><h3>Double pendulum</h3><a href="/motor/pendulum" target="_blank" rel="noopener">Balance maps ↗</a></div>
-<div class="row"><strong>Physical rig</strong><button id="edit-rig" aria-expanded="false" aria-controls="rig-editor">Edit rig</button></div>
-<small id="balance-geometry"></small>
-<small id="rig-match"></small>
-<div id="rig-editor" hidden>
-<fieldset id="rig-inputs"></fieldset>
-<div class="row"><button id="save-rig" class="primary">Save rig</button><button id="reset-rig">Use defaults</button><button id="cancel-rig">Cancel</button></div>
-<small id="rig-status" role="status"></small>
+<div id="hardware">
+<div class="row"><select id="hardware-select" aria-label="Installed hardware"></select><button id="edit-hardware" aria-expanded="false" aria-controls="hardware-editor">Edit</button></div>
+<small id="hardware-summary"></small>
+<small id="hardware-match" class="caution" hidden>Board firmware is for other links</small>
+<div id="hardware-editor" hidden>
+<div class="entry"><label for="hardware-name">Name</label><input id="hardware-name" maxlength="60" required autocomplete="off"></div>
+<div class="entry"><label for="hardware-kind">Kind</label><select id="hardware-kind"></select></div>
+<fieldset id="hardware-inputs"></fieldset>
+<div class="row"><button id="save-hardware" class="primary">Save</button><button id="cancel-hardware">Cancel</button><button id="delete-hardware">Delete</button></div>
+<small id="hardware-status" role="status"></small>
 </div>
-<div id="controller">
-<div class="row"><strong>Controller firmware</strong><button id="prepare-controller">Prepare</button></div>
-<small id="board-rig"></small>
+<details id="controller" hidden><summary>Pendulum firmware</summary>
+<div class="row"><small id="board-links"></small><button id="prepare-controller">Prepare</button></div>
 <small id="controller-status" role="status"></small>
 <div id="controller-results"></div>
 <button id="deploy-controller" class="primary" hidden>Deploy to board</button>
+</details>
 </div>
-<div id="evidence">
-<small id="down-offset"></small>
-<div class="row"><strong>Calibration</strong><a href="/motor/fitting" target="_blank" rel="noopener">Fit workspace ↗</a><button id="refresh-fit">Refresh</button></div>
-<small id="evidence-status" role="status"></small>
-<div id="evidence-body" hidden>
-<small id="derived"></small>
-<div id="latest-fit"></div>
-<div id="estimate-table"></div>
-<small id="comparison"></small>
-<div id="measure"><strong>What to measure next</strong><small id="next-step"></small></div>
-<div id="recordings" hidden>
-<button id="review-runs" aria-expanded="false" aria-controls="replay-panel">Compare &amp; replay</button>
-<div id="replay-panel" hidden>
-<div id="fit-history"></div>
-<select id="replay-run" aria-label="Recorded sweep"></select>
-<a id="replay-models" target="_blank" rel="noopener" href="/motor/fitting">Fit this recording with other models ↗</a>
-<button id="replay">Reanalyze</button>
-<div id="replay-fit" role="status"></div>
-</div></div>
-</div></div>
+<fieldset id="config">
+<script type="application/json" id="motor-schema">{{schema}}</script>
+<div id="mode-buttons" class="modes" aria-label="Control type"></div>
 <div id="balance" hidden>
 <strong id="balance-heading">Near upright · motor encoder only</strong>
 <small id="balance-limits"></small>
 <button id="mark-zero">Set upright zero</button>
 <small id="balance-status" role="status"></small>
 </div>
-</div>
+<small id="down-offset"></small>
 <div id="formula" hidden>
 <div class="row">
 <label><span id="formula-label">Target</span> <select id="formula-unit" aria-label="Formula units"></select></label>
@@ -471,6 +457,26 @@ header{display:none}main{padding-block:0;grid-template-rows:minmax(0,1fr)}sectio
 </div>
 <div class="row" id="marks" hidden><button id="mark-a">Mark A</button><button id="mark-b">Mark B</button><button id="use-marks">Move between</button></div>
 </div>
+<details id="evidence" hidden><summary>Pendulum calibration</summary>
+<div class="row"><a href="/motor/pendulum" target="_blank" rel="noopener">Balance maps ↗</a><a href="/motor/fitting" target="_blank" rel="noopener">Fit workspace ↗</a><button id="refresh-fit">Refresh</button></div>
+<small id="evidence-status" role="status"></small>
+<div id="evidence-body" hidden>
+<small id="derived"></small>
+<div id="latest-fit"></div>
+<div id="estimate-table"></div>
+<small id="comparison"></small>
+<div id="measure"><strong>What to measure next</strong><small id="next-step"></small></div>
+<div id="recordings" hidden>
+<button id="review-runs" aria-expanded="false" aria-controls="replay-panel">Compare &amp; replay</button>
+<div id="replay-panel" hidden>
+<div id="fit-history"></div>
+<select id="replay-run" aria-label="Recorded sweep"></select>
+<a id="replay-models" target="_blank" rel="noopener" href="/motor/fitting">Fit this recording with other models ↗</a>
+<button id="replay">Reanalyze</button>
+<div id="replay-fit" role="status"></div>
+</div></div>
+</div>
+</details>
 <div id="settings-review" role="status"></div>
 <div class="group-settings" id="motion">
 <div id="fields-motion"></div>

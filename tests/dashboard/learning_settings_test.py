@@ -92,7 +92,6 @@ class LearningSettingsTest(unittest.TestCase):
         )
         data.update(
             settings={**m.schema["packet"], "mode": 8, **new["fixed"]},
-            rig_version=m.schema["rig"]["version"],
             balance={"zero": 0, "run": idle.run},
         )
         self.assertTrue(m._command("start", data).endswith(" " + new["suffix"]))

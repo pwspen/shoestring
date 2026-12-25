@@ -91,7 +91,7 @@ class MotorSchemaTest(unittest.TestCase):
         old = deepcopy(defaults)
         del old["formulas"]
         old["mode"] = "gravity"
-        old["shared"] |= {"b0": 8000, "duration": 0}
+        old["shared"] |= {"b0": 8000, "duration": 0, "response": 700}
         old["modes"]["velocity"] |= {"target_speed": -5500, "speed": 7000}
         old["modes"]["torque"]["torque"] = 50
         old["modes"]["position"]["move"] = 0
@@ -108,7 +108,8 @@ class MotorSchemaTest(unittest.TestCase):
             # A zero target asked for nothing, so the starting formula stays.
             self.assertEqual(text["position"], defaults["formulas"]["position"]["text"])
             self.assertEqual(data["mode"], schema["default_mode"])
-            self.assertEqual(data["shared"]["b0"], 8000)
+            self.assertEqual(data["shared"]["response"], 700)
+            self.assertNotIn("b0", data["shared"])
             self.assertEqual(data["modes"]["velocity"], {"speed": 7000})
             self.assertNotIn("gravity", data["modes"])
             data["formulas"]["velocity"]["text"] = "9*t"
@@ -149,7 +150,6 @@ class MotorSchemaTest(unittest.TestCase):
     def test_mode_round_trip_without_live_commands(self):
         schema = motor_schema.load()
         data = deepcopy(schema["defaults"])
-        data["shared"]["b0"] = 14500
         for name in schema["modes"]:
             data["mode"] = name
             self.assertEqual(

@@ -157,11 +157,11 @@ def compile_profile(schema, data):
     factor = 1000.0
     info = {"expression": expression, "unit": unit}
     if unit == "N·m":
-        gain = schema["rig"]["values"]["nm_a"]
+        gain = schema["hardware"]["values"]["nm_a"]
         require(
-            gain > 0 and data.get("nm_a") == gain, "Review the rig’s N·m/A and reload."
+            gain > 0 and data.get("nm_a") == gain, "Hardware N·m/A changed. Reload."
         )
-        info.update(nm_a=gain, measured="nm_a" in schema["rig"]["measured"])
+        info.update(nm_a=gain, measured="nm_a" in schema["hardware"]["measured"])
         factor /= gain
     with np.errstate(over="ignore"):
         requested = evaluate(expression, ms) * factor

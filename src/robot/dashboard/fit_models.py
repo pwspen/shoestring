@@ -4,8 +4,7 @@ import math
 
 import numpy as np
 
-from robot.control import pendulum_rig
-from robot.dashboard import pendulum_fit
+from robot.dashboard import hardware, pendulum_fit
 from robot.xdrive import require
 
 MODELS = {
@@ -16,13 +15,18 @@ MODELS = {
 LINKS = ("coupling", "upper_inertia", "upper_gravity", "hinge_damping_nm_s")
 
 
-def parameters(rig):
-    a, b, d, g, h = map(float, pendulum_rig.mechanics(rig))
+def available(kind):
+    """The links exist only on the pendulum."""
+    return MODELS if kind == hardware.PENDULUM else {"rigid": MODELS["rigid"]}
+
+
+def parameters(kind, rig):
+    a, b, d, g, h = hardware.mechanics(kind, rig)
     # Bounds are editable fit initializers, never motor limits.
-    return {
+    spec = {
         "down_deg": ("Down · °", 0, -180, 180, "fit"),
-        "gravity_nm": ("Lower gravity · Nm", g, 0, 3 * g, "fit"),
-        "inertia": ("Lower inertia · kg m²", a, 0, 3 * a, "fit"),
+        "gravity_nm": ("Gravity · Nm", g, 0, max(0.5, 3 * g), "fit"),
+        "inertia": ("Inertia · kg m²", a, 0, 3 * a, "fit"),
         "drag_nm": (
             "Motor drag · Nm",
             rig["drag_nm"],
@@ -40,6 +44,10 @@ def parameters(rig):
             "fixed",
         ),
         "nm_a": ("Torque constant · Nm/A", rig["nm_a"], 0.01, 3, "fixed"),
+    }
+    if kind != hardware.PENDULUM:
+        return spec
+    return spec | {
         "coupling": ("Inertia coupling · kg m²", b, 0, 3 * b, "fixed"),
         "upper_inertia": ("Upper inertia · kg m²", d, d / 3, 3 * d, "fixed"),
         "upper_gravity": ("Upper gravity · Nm", h, h / 3, 3 * h, "fixed"),

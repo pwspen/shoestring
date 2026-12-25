@@ -10,8 +10,10 @@ from dataclasses import asdict
 from pathlib import Path
 from uuid import uuid4
 
+from robot.dashboard import hardware
 from robot.dashboard.motor_fields import renamed
 from robot.dashboard.motor_model import RodModel
+from robot.xdrive import require
 
 RUST_LOG_VERSION = 8
 DATABASE = Path("motor-control/runs.sqlite3")
@@ -24,6 +26,10 @@ def upgrade(run):
     if isinstance(settings, dict):
         mode = "gravity" if settings.get("mode") == 1 else None
         run["settings"] = renamed(settings, mode)
+        if rig := run["settings"].pop("rig", None):
+            run.setdefault("hardware", hardware.legacy(rig))
+    # Recorded before hardware was, until someone assigns it.
+    run.setdefault("hardware", None)
     return run
 
 
@@ -49,6 +55,7 @@ class RunLog:
             "run": sample.tick,
             "version": RUST_LOG_VERSION,
             "settings": settings.copy(),
+            "hardware": hardware.snapshot(schema["hardware"]),
             "poll_hz": schema["telemetry"]["poll_hz"],
             "gap_ticks": schema["telemetry"]["gap_ticks"],
             "max_runs": schema["history"]["max_runs"],
@@ -62,6 +69,7 @@ class RunLog:
         self.model = (
             None
             if settings["mode"] in (4, 7, 8)
+            or schema["hardware"]["kind"] == hardware.PENDULUM
             else RodModel(
                 schema,
                 self.current["poll_hz"],
@@ -226,6 +234,31 @@ class RunLog:
                 "DELETE FROM runs WHERE rowid IN (SELECT rowid FROM runs ORDER BY rowid DESC LIMIT -1 OFFSET ?)",
                 (run["max_runs"],),
             )
+
+    def assign(self, keys, setup):
+        """Set the hardware of runs recorded without it, all of them for None."""
+        changed = 0
+        if not self.path.exists():
+            return changed
+        active = self.current
+        with closing(sqlite3.connect(self.path)) as db, db:
+            for key, raw in db.execute("SELECT id, summary FROM runs").fetchall():
+                if active and active["id"] == key:
+                    continue
+                known = upgrade(json.loads(raw))["hardware"]
+                if keys is None and known or keys is not None and key not in keys:
+                    continue
+                # A recorded setup is evidence. Only a manual choice can change.
+                require(
+                    not known or known.get("assigned"),
+                    "This run recorded its hardware.",
+                )
+                run = json.loads(raw) | {"hardware": setup | {"assigned": True}}
+                db.execute(
+                    "UPDATE runs SET summary=? WHERE id=?", (json.dumps(run), key)
+                )
+                changed += 1
+        return changed
 
     def motion_traces(self, keys=()):
         """Read only completed motion captures, without loading 50 Hz reports."""

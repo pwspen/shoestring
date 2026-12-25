@@ -7,9 +7,10 @@ import unittest
 from dataclasses import asdict, replace
 from pathlib import Path
 
-from robot.dashboard import motor_model, motor_runs, motor_schema
+from robot.dashboard import hardware, motor_model, motor_runs, motor_schema
 from robot.rust_report import Sample
 from tests.dashboard.motor_test import CONFIG, REPORT
+from tests.dashboard.setups import bare
 
 IDLE = Sample.parse(REPORT)
 
@@ -45,7 +46,7 @@ def trajectory(seconds=12, *, start=0, gain=145, gravity=80, up=0.9, hz=50):
 
 class RodModelTest(unittest.TestCase):
     def setUp(self):
-        self.schema = motor_schema.load()
+        self.schema = bare()
 
     def model(self):
         return motor_model.RodModel(self.schema, 50, 600, IDLE.tick)
@@ -124,11 +125,23 @@ class RodModelTest(unittest.TestCase):
             finally:
                 log.close()
 
+    def test_a_rigid_rod_is_never_fitted_to_other_hardware(self):
+        run = {
+            "settings": CONFIG,
+            "outcome": "Idle",
+            "samples": [],
+            "run": IDLE.tick,
+        }
+        self.assertIsNone(motor_model.replay(run, self.schema))
+        links = hardware.snapshot(motor_schema.load()["hardware"])
+        self.assertIsNone(motor_model.replay(run | {"hardware": links}, self.schema))
+
     def test_saved_run_uses_recorded_polling_rate(self):
         run = {
             "run": IDLE.tick,
             "poll_hz": 25,
             "gap_ticks": 1200,
+            "hardware": hardware.snapshot(self.schema["hardware"]),
             "settings": CONFIG,
             "outcome": "Idle",
             "samples": [asdict(s) for s in trajectory(hz=25)],

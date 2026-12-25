@@ -7,12 +7,13 @@ from unittest.mock import Mock
 import numpy as np
 from scipy.integrate import solve_ivp
 
-from robot.dashboard import fit_data, fit_models, fitting, motor_schema
+from robot.dashboard import fit_data, fit_models, fitting, hardware, motor_schema
 from robot.dashboard.motor_policy import TICKS_S
 from robot.firmware_limits import OUTPUT_COUNTS
 from robot.rust_report import Sample
 from tests.dashboard.pendulum_fit_test import synthetic
 from tests.dashboard.rust_motor_test import IDLE
+from tests.dashboard.setups import bare
 
 
 def arc(key, origin=0, frequency=0.12, frame="first.0", bias=0.034):
@@ -46,6 +47,7 @@ def arc(key, origin=0, frequency=0.12, frame="first.0", bias=0.034):
     ]
     return {
         "id": key,
+        "hardware": hardware.snapshot(motor_schema.load()["hardware"]),
         "settings": {"mode": 6, "encoder_frame": frame, "goal": 155000},
         "outcome": "Idle",
         "samples": samples,
@@ -64,7 +66,7 @@ class Fits(unittest.TestCase):
         self.data = {
             "train": ["slow"],
             "test": ["fast"],
-            "version": self.schema["rig"]["version"],
+            "version": self.schema["hardware"]["version"],
             "models": ["rigid"],
         }
 
@@ -84,6 +86,25 @@ class Fits(unittest.TestCase):
         (changed,) = self.analyze(parameters=params)
         self.assertEqual(changed["values"], result["values"])
         self.assertGreater(changed["test"], 70)
+
+    def test_fits_use_the_recorded_hardware_and_never_mix_it(self):
+        motor = hardware.snapshot(bare()["hardware"])
+        self.runs["fast"]["hardware"] = motor
+        with self.assertRaisesRegex(ValueError, "same hardware"):
+            self.analyze()
+        self.runs["slow"]["hardware"] = motor
+        with self.assertRaisesRegex(ValueError, "Reload the parameters"):
+            self.analyze()
+        with self.assertRaisesRegex(ValueError, "valid models"):
+            self.analyze(version=motor["version"], models=["nonlinear"])
+        options = fitting.options(self.schema, self.runs["slow"])
+        self.assertEqual(list(options["models"]), ["rigid"])
+        self.assertNotIn("coupling", options["parameters"])
+        self.assertFalse(options["installed"])
+        self.assertTrue(fitting.options(self.schema)["installed"])
+        del self.runs["slow"]["hardware"]
+        with self.assertRaisesRegex(ValueError, "Assign the hardware"):
+            self.analyze()
 
     def test_grid_selects_on_training_and_bounds_are_checked(self):
         sweep = {"method": "sweep", "low": 27, "high": 47, "steps": 3}
@@ -116,12 +137,18 @@ class Fits(unittest.TestCase):
     def test_old_learn_trace_and_unresolved_direction(self):
         self.runs["old"] = {
             "id": "old",
-            "settings": {"mode": 8, "duration": 4000},
+            "settings": {
+                "mode": 8,
+                "duration": 4000,
+                "balance_design": self.schema["hardware"]["default_design"],
+            },
             "outcome": "Time limit",
             "samples": [],
             "trace": synthetic(),
         }
-        results = self.analyze(train=["old"], test=[], models=["linear", "nonlinear"])
+        results = self.analyze(
+            train=["old"], test=[], models=["linear", "nonlinear"], version=None
+        )
         self.assertTrue(any("bias" in s for s in results[0]["warnings"]))
         for item in results:
             self.assertTrue(item["warnings"])
@@ -131,7 +158,7 @@ class Fits(unittest.TestCase):
         m = fit_data.motion(
             self.runs["slow"], self.schema, validation=False, split=True
         )
-        config = fit_models.parameters(self.schema["rig"]["values"])
+        config = fit_models.parameters("pendulum", self.schema["hardware"]["values"])
         p = {key: v[1] for key, v in config.items()}
         p.update(down_deg=25, hinge_damping_nm_s=0.003, drag_nm=0.07, bias_nm=0.032)
         # Reference integration uses upper generalized momentum as its state,

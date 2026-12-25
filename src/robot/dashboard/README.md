@@ -15,5 +15,5 @@ which the supervisor serves.
 - The JS file is served straight from this folder and re-read on each request, so
   it has no build step.
 
-See [dashboard.md](dashboard.md), [motor control and run history](motor.md)
-the [KB2040 force bench](force.md) and the [rerun viewer](../viewer.md).
+See [dashboard.md](dashboard.md), [motor control and run history](motor.md),
+its [hardware configurations](hardware.md), the [KB2040 force bench](force.md) and the [rerun viewer](../viewer.md).

@@ -8,6 +8,7 @@ import {
 import { experiment } from "./motor-experiment.js";
 import { fieldLabel, formFields, renderForm } from "./motor-form.js";
 import { formulaEditor } from "./motor-formula.js";
+import { hardwarePanel } from "./motor-hardware.js";
 import { learningEditor } from "./motor-learning.js";
 import { workspace } from "./motor-pendulum.js";
 import { betweenMarks, Profiles, sharedSettings } from "./motor-settings.js";
@@ -50,7 +51,7 @@ function showCalibration() {
 	let label = "";
 	if (
 		measuredDown?.frame === `${encoderFrame}.${last?.epoch}` &&
-		measuredDown.version === schema.rig.version &&
+		measuredDown.version === schema.hardware.version &&
 		Number.isFinite(measuredDown.angle) &&
 		last?.teach != null &&
 		last.gate_off
@@ -126,17 +127,10 @@ const formula = formulaEditor(schema, {
 		setMode(on ? "learn" : "torque");
 	},
 });
-const calibration = workspace(
-	schema,
-	(reset = true) => {
-		if (reset) {
-			delete marks.zero;
-			rehearsedVersion = null;
-		}
-		update();
-	},
-	() => (editor.dirty ? null : schema.modes.learn.version),
+const calibration = workspace(schema, update, () =>
+	editor.dirty ? null : schema.modes.learn.version,
 );
+const hardware = hardwarePanel(schema, update);
 function learnIssue() {
 	if (!learning()) return "";
 	if (formula.issue(last)) return formula.issue(last);
@@ -150,9 +144,8 @@ function learnIssue() {
 function balanceIssue() {
 	if (!balancing())
 		return last?.balance_design != null ? "Run Check for this mode." : "";
-	if (calibration.dirty) return "Save or cancel the rig edits.";
-	if (!schema.rig.matches)
-		return "Rig differs from the controller design. Powered pendulum modes blocked.";
+	if (!schema.hardware.matches)
+		return "Install the pendulum firmware for these links first.";
 	if (learnIssue()) return learnIssue();
 	if (
 		last?.balance_design !== profiles.spec.design ||
@@ -172,18 +165,19 @@ function balancePanel(idle) {
 	const panel = el("balance");
 	const active = balancing();
 	showPose(
-		active ? { mode: profiles.spec.wire, ...schema.rig.values } : null,
+		active ? { mode: profiles.spec.wire, ...schema.hardware.values } : null,
 		last?.state === "drive" ? historyRows.at(-1) : null,
 	);
-	el("rod-model").hidden = active;
+	el("rod-model").hidden = schema.hardware.kind === "pendulum";
 	el("learn-editor").hidden = el("learn-editor").disabled = !learning();
 	panel.hidden = !active;
-	el("pendulum").hidden = !active;
+	el("evidence").hidden = !active;
 	calibration.lock(!!connection, last?.balance_design);
+	hardware.lock(!!connection, calibration.busy);
 	if (panel.hidden) return;
 	const { fixed: v } = profiles.spec;
 	el("balance-heading").textContent = learning()
-		? "Learn links · hanging down"
+		? "Hanging down"
 		: "Near upright · motor encoder only";
 	el("mark-zero").textContent = learning()
 		? "Set hanging zero"
@@ -194,8 +188,7 @@ function balancePanel(idle) {
 		idle &&
 		last.ready &&
 		last.gate_off &&
-		!calibration.dirty &&
-		schema.rig.matches &&
+		schema.hardware.matches &&
 		!learnIssue() &&
 		last.teach != null &&
 		last.balance_design === profiles.spec.design &&
@@ -231,8 +224,7 @@ function update() {
 				: "hot";
 	el("connect").textContent = token ? "Disconnect" : "Connect server USB";
 	if (!token && !connection)
-		el("connect").disabled =
-			loading || calibration.deploying || (balancing() && calibration.dirty);
+		el("connect").disabled = loading || calibration.deploying || hardware.dirty;
 	el("config").disabled = loading || (!!token && !idle);
 	const ready = idle && last.ready && last.gate_off;
 	el("test").disabled =
@@ -477,8 +469,6 @@ function motionIssue() {
 	const invalid = profiles.spec.active.find((key) => !el(key).validity.valid);
 	if (invalid)
 		return `Check ${invalid} (${spec(invalid).label}) for ${profiles.spec.label}.`;
-	if (profiles.spec.active.includes("b0") && el("b0").value === "")
-		return "Enter the output acceleration per amp for this setup.";
 	return "";
 }
 function limits() {
@@ -503,7 +493,7 @@ function limits() {
 	}
 }
 function setMode(name) {
-	const entering = !balancing() || el("pendulum").hidden;
+	const entering = !balancing() || el("evidence").hidden;
 	if (name !== profiles.data.mode) delete marks.zero;
 	lab.mode(name);
 	profiles.data.mode = name;
@@ -803,7 +793,7 @@ el("connect").onclick = async () => {
 				if (!frame.startsWith("data: ")) continue;
 				const data = JSON.parse(frame.slice(6));
 				if (data.error) throw Error(data.error);
-				if ("rod" in data) rodModel(data.rod);
+				if ("rod" in data) rodModel(data.rod, schema.hardware.values.nm_a);
 				if (data.token) {
 					holdWarning = "";
 					token = data.token;
@@ -847,7 +837,6 @@ function begin(action, more) {
 		supervision.browser_ack_ms,
 	);
 	update();
-	if (balancing()) more.rig_version = schema.rig.version;
 	if (learning()) more.learn_version = profiles.spec.version;
 	if (formula.active) more.identity = formula.identity;
 	send(action, more);
@@ -910,9 +899,8 @@ function run(source) {
 	heldBy = source;
 	const settings = formula.apply(lab.settings(profiles.command()));
 	lab.reset();
-	runCommand = formula.active
-		? { ...settings, formula: { unit: formula.request.unit } }
-		: settings;
+	runCommand = { ...settings, nm_a: schema.hardware.values.nm_a };
+	if (formula.active) runCommand.formula = { unit: formula.request.unit };
 	begin("start", {
 		settings,
 		experiment: lab.selected(),

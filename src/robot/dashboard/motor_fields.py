@@ -41,7 +41,8 @@ FIELDS = {
     "current_i": Field("Current I", zero=True),
     "observer": Field("Observer", "Hz"),
     "response": Field("Response", "ms"),
-    "b0": Field("Accel. per amp", "rad/s²/A", 0.01, blank="Estimate"),
+    # Supplied by the installed hardware, never entered.
+    "b0": Field("Accel. per amp", "rad/s²/A", 0.01, blank="Hardware"),
     # Motion.
     "speed": Field("Speed limit", "rpm", 0.01),
     "ramp": Field("Ramp", "rpm/s", 0.001),
@@ -74,7 +75,7 @@ FIELDS = {
 GROUPS = {
     "motor": ("current_p", "current_i", "q_warning", "d_warning"),
     "drive": ("peak", "sustained", "q_voltage", "d_voltage"),
-    "ladrc": ("response", "observer", "b0"),
+    "ladrc": ("response", "observer"),
     "ramp": ("ramp",),
 }
 
@@ -242,36 +243,65 @@ def describe(name):
 
 
 # Assembly inputs are engineering units, never RUN packet fields.
-RIG = {
-    "Assembly": {
-        "lower_mm": ("Base to hinge", "mm"),
-        "upper_mm": ("Hinge to tip", "mm"),
-        "joint_g": ("Hinge mass", "g"),
-        "tip_g": ("Tip ballast", "g"),
-        "lower_overhang_mm": ("Past lower hinge", "mm"),
-        "gravity": ("Gravity", "m/s²"),
-    },
-    "Tube stock": {
-        f"{side}_{key}": (f"{side.title()} {label}", unit)
-        for key, label, unit in (
-            ("length_mm", "length", "mm"),
-            ("mass_g", "mass", "g"),
-            ("od_mm", "outside diameter", "mm"),
-        )
-        for side in ("lower", "upper")
-    },
-    "Drive and sensing": {
+# Constants of the GIM8108-8 and its drive, shared by every configuration.
+MOTOR = {
+    "Motor": {
+        "nm_a": ("Output torque", "N·m/A"),
+        "rotor_kg_m2": ("Rotor inertia", "kg·m²"),
         "gear": ("Gear ratio", "×"),
         "rotor_counts": ("Rotor encoder", "counts/rev"),
-        "rotor_kg_m2": ("Rotor inertia", "kg·m²"),
-        "nm_a": ("Output torque", "N·m/A"),
         "lag_ms": ("Current lag", "ms"),
         "ripple_ma": ("Current ripple", "mA"),
-    },
-    "Resistance and bias": {
         "drag_nm": ("Motor drag", "N·m"),
         "transition_rad_s": ("Drag transition", "rad/s"),
-        "hinge_damping_nm_s": ("Hinge damping", "N·m·s/rad"),
         "bias_nm": ("Torque bias", "N·m"),
-    },
+    }
+}
+
+
+@dataclass(frozen=True)
+class Hardware:
+    label: str
+    fields: dict
+
+
+# What can be on the output shaft. Another kind needs its fields here and its
+# mechanics in hardware.py.
+HARDWARE = {
+    "motor": Hardware("Bare motor", {}),
+    "rod": Hardware(
+        "Rod",
+        {
+            "Rod": {
+                "rod_length_mm": ("Length", "mm"),
+                "rod_mass_g": ("Mass", "g"),
+                "rod_offset_mm": ("End to shaft", "mm"),
+                "tip_g": ("Tip weight", "g"),
+                "gravity": ("Gravity", "m/s²"),
+            }
+        },
+    ),
+    "pendulum": Hardware(
+        "Double pendulum",
+        {
+            "Links": {
+                "lower_mm": ("Base to hinge", "mm"),
+                "upper_mm": ("Hinge to tip", "mm"),
+                "joint_g": ("Hinge mass", "g"),
+                "tip_g": ("Tip ballast", "g"),
+                "lower_overhang_mm": ("Past lower hinge", "mm"),
+                "hinge_damping_nm_s": ("Hinge damping", "N·m·s/rad"),
+                "gravity": ("Gravity", "m/s²"),
+            },
+            "Tubes": {
+                f"{side}_{key}": (f"{side.title()} {label}", unit)
+                for key, label, unit in (
+                    ("length_mm", "length", "mm"),
+                    ("mass_g", "mass", "g"),
+                    ("od_mm", "outside diameter", "mm"),
+                )
+                for side in ("lower", "upper")
+            },
+        },
+    ),
 }

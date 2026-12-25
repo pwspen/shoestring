@@ -8,13 +8,13 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from robot.dashboard import (
+    hardware,
     learning_settings,
     motor,
     motor_runs,
     motor_schema,
     pendulum_evidence,
     pendulum_fit,
-    rig_settings,
 )
 from robot.rust_report import Sample
 from tests.dashboard.pendulum_fit_test import synthetic
@@ -24,14 +24,14 @@ from tests.dashboard.rust_motor_test import IDLE
 class EvidenceTest(unittest.TestCase):
     def setUp(self):
         folder = Path(self.enterContext(TemporaryDirectory()))
-        self.enterContext(patch.object(rig_settings, "CONFIG", folder / "rig.json"))
+        self.enterContext(patch.object(hardware, "CONFIG", folder / "hardware.json"))
         self.enterContext(
             patch.object(learning_settings, "CONFIG", folder / "learning.toml")
         )
         self.log = motor_runs.RunLog(folder / "history.db")
         self.addCleanup(self.log.close)
         self.schema = motor_schema.load()
-        self.rig = self.schema["rig"]
+        self.rig = self.schema["hardware"]
         self.spec = self.schema["modes"]["learn"]
         self.idle = Sample.parse(
             IDLE.strip() + f" LEARN2 {self.spec['design']} 0".encode()
@@ -53,6 +53,10 @@ class EvidenceTest(unittest.TestCase):
             self.log.capture(key, synthetic(seed))
         self.log.pending.join()
         return key
+
+    def save(self, rig, **changes):
+        hardware.edit({**rig, "action": "save"} | changes, self.rig | rig)
+        return motor_schema.load()["hardware"]
 
     def test_independent_prediction_and_running_estimate(self):
         first = self.record(22)
@@ -85,11 +89,9 @@ class EvidenceTest(unittest.TestCase):
         self.assertIn("limiting", data["history"][1]["issues"][0])
 
     def test_replay_does_not_pool_or_relabel_other_rigs(self):
-        key = self.record(17, settings={"holdout": 800, "rig": self.rig})
+        key = self.record(17, settings={"holdout": 800})
         old = self.log.read(key)["runs"][0]
-        saved = rig_settings.save(
-            self.rig | {"values": self.rig["values"] | {"tip_g": 25}}, self.rig
-        )
+        saved = self.save(self.rig, values=self.rig["values"] | {"tip_g": 25})
         data = pendulum_evidence.snapshot(self.log, key)
         self.assertFalse(saved["matches"])
         self.assertFalse(data["runs"][0]["same"])
@@ -101,20 +103,22 @@ class EvidenceTest(unittest.TestCase):
             pendulum_fit.recorded(old, motor_schema.load()), self.rig["values"]
         )
         with self.assertRaisesRegex(ValueError, "changed elsewhere"):
-            rig_settings.save(self.rig, saved)
+            hardware.edit({**self.rig, "action": "save"}, saved)
 
     def test_guard_and_recorded_provenance(self):
-        rig = rig_settings.save(self.rig | {"measured": ["joint_g"]}, self.rig)
+        rig = self.save(self.rig, measured=["joint_g"])
         settings = dict(self.schema["packet"], mode=8, **self.spec["fixed"])
         mark = {"zero": 0, "run": self.idle.run}
-        configured, _ = motor.balance(motor_schema.load(), settings, mark, self.idle)
-        self.assertEqual(configured["rig"]["measured"], ["joint_g"])
-        rig_settings.save(rig | {"values": rig["values"] | {"joint_g": 51}}, rig)
+        motor.balance(motor_schema.load(), settings, mark, self.idle)
+        self.schema = motor_schema.load()
+        recorded = self.log.read(self.record(17))["runs"][0]["hardware"]
+        self.assertEqual(recorded["measured"], ["joint_g"])
+        self.save(rig, values=rig["values"] | {"joint_g": 51})
         schema = motor_schema.load()
         for stage in ("learn", "balance"):
             spec = schema["modes"][stage]
             command = dict(schema["packet"], mode=spec["wire"], **spec["fixed"])
-            with self.assertRaisesRegex(ValueError, "Rig differs"):
+            with self.assertRaisesRegex(ValueError, "Hardware differs"):
                 motor.balance(
                     schema, command, mark, replace(self.idle, learning=stage == "learn")
                 )
@@ -132,7 +136,5 @@ class EvidenceTest(unittest.TestCase):
             {"rotor_kg_m2": 0},
         ):
             with self.subTest(changes), self.assertRaises(ValueError):
-                rig_settings.save(
-                    self.rig | {"values": self.rig["values"] | changes}, self.rig
-                )
-        self.assertFalse(rig_settings.CONFIG.exists())
+                self.save(self.rig, values=self.rig["values"] | changes)
+        self.assertFalse(hardware.CONFIG.exists())

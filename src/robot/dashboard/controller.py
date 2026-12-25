@@ -11,7 +11,7 @@ from pathlib import Path
 
 from robot import rust_build, rust_flash
 from robot.control import balance_design, pendulum
-from robot.dashboard import motor_schema, rig_settings
+from robot.dashboard import hardware, motor_schema
 from robot.xdrive import require
 
 LOGGER = logging.getLogger(__name__)
@@ -89,7 +89,7 @@ def simulate(raw, values, progress):
 
 
 class Controller:
-    """One job per dashboard, serialized with rig saves and session acquisition."""
+    """One job per dashboard, serialized with hardware edits and USB sessions."""
 
     def __init__(self, motor):
         self.motor = motor
@@ -100,25 +100,46 @@ class Controller:
         with self.motor.lock:
             self.state = self.state | fields
 
-    def request(self, data, *, save=False):
+    def available(self):
+        require(self.motor.port is None, "Disconnect the dashboard USB session first.")
+        require(
+            self.state["phase"] not in ("preparing", "deploying"), "Controller busy."
+        )
+
+    def edit(self, data):
+        """Change the installed hardware. New links also prepare their firmware."""
         with self.motor.lock:
+            self.available()
+            hardware.edit(data, motor_schema.load()["hardware"])
+            installed = motor_schema.load()["hardware"]
+            self.prepared = None
+            self.state = {"phase": "idle"}
+            if data["action"] == "save" and not installed["matches"]:
+                self.start(installed)
+            return installed
+
+    def start(self, rig):
+        self.prepared = None
+        self.state = {
+            "phase": "preparing",
+            "version": rig["version"],
+            "message": "Calculating controller…",
+        }
+        threading.Thread(target=self.prepare, args=(rig,), daemon=True).start()
+
+    def request(self, data):
+        with self.motor.lock:
+            self.available()
+            rig = motor_schema.load()["hardware"]
             require(
-                self.motor.port is None, "Disconnect the dashboard USB session first."
+                isinstance(data, dict) and data.get("version") == rig["version"],
+                "Hardware changed. Reload the page.",
             )
             require(
-                self.state["phase"] not in ("preparing", "deploying"),
-                "Controller busy.",
+                rig["kind"] == hardware.PENDULUM,
+                "Only the double pendulum needs its own firmware.",
             )
-            rig = motor_schema.load()["rig"]
-            if save:
-                rig_settings.save(data, rig)
-                rig = motor_schema.load()["rig"]
-            else:
-                require(
-                    isinstance(data, dict) and data.get("version") == rig["version"],
-                    "Rig changed. Reload the page.",
-                )
-            if not save and data.get("action") == "deploy":
+            if data.get("action") == "deploy":
                 require(
                     self.state["phase"] == "ready"
                     and data.get("ticket") == self.state["ticket"]
@@ -132,7 +153,7 @@ class Controller:
                 )
                 # Invalidate even a previous installation of this same design.
                 # A service restart during flash must leave powered use blocked.
-                rig_settings.write(rig | {"verified": "pending"})
+                hardware.record_board(rig, "pending")
                 self.prepared = None
                 self.motor.deploying = True
                 self.progress(
@@ -144,18 +165,9 @@ class Controller:
                     target=self.deploy, args=(rig, blob, design), daemon=False
                 ).start()
             else:
-                require(
-                    save or data.get("action") == "prepare",
-                    "Unknown controller action.",
-                )
-                self.prepared = None
-                self.state = {
-                    "phase": "preparing",
-                    "version": rig["version"],
-                    "message": "Calculating controller…",
-                }
-                threading.Thread(target=self.prepare, args=(rig,), daemon=True).start()
-            return rig if save else self.state
+                require(data.get("action") == "prepare", "Unknown controller action.")
+                self.start(rig)
+            return self.state
 
     def prepare(self, rig):
         try:
@@ -168,7 +180,7 @@ class Controller:
             with self.motor.lock:
                 require(
                     inputs()[2] == fingerprint
-                    and motor_schema.load()["rig"]["version"] == rig["version"],
+                    and motor_schema.load()["hardware"]["version"] == rig["version"],
                     "Inputs changed. Prepare again.",
                 )
                 self.prepared = blob, design, fingerprint
@@ -185,7 +197,7 @@ class Controller:
     def deploy(self, rig, blob, design):
         try:
             rust_flash.install(prepared=(blob, design))
-            rig_settings.record_verification(rig, design)
+            hardware.record_board(rig, design)
             self.progress(
                 phase="verified",
                 message="Board verified with gates off. Reconnect and rehearse before use.",

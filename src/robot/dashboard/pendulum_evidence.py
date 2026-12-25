@@ -66,7 +66,8 @@ def guidance(rig, latest, result, prior):
 
 def snapshot(log, replay=None):
     schema = motor_schema.load()
-    rig = schema["rig"]
+    rig = schema["hardware"]
+    require(rig["kind"] == "pendulum", "Install the double pendulum first.")
     learn = schema["modes"]["learn"]
     host = learn["defaults_learn"]
     runs = [r for r in log.read()["runs"] if r["settings"]["mode"] == learn["wire"]]

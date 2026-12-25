@@ -6,17 +6,17 @@ from pathlib import Path
 from unittest.mock import patch
 
 from robot.control import balance_design
-from robot.dashboard import controller, motor, motor_schema, rig_settings
+from robot.dashboard import controller, hardware, motor, motor_schema
 
 
 class ControllerTest(unittest.TestCase):
     def setUp(self):
         folder = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(
-            patch.object(rig_settings, "CONFIG", Path(folder) / "rig.json")
+            patch.object(hardware, "CONFIG", Path(folder) / "hardware.json")
         )
         self.job = controller.Controller(motor.Motor())
-        self.original = motor_schema.load()["rig"]
+        self.original = motor_schema.load()["hardware"]
         self.rig = self.original | {
             "values": self.original["values"] | {"lower_mm": 297, "upper_mm": 457}
         }
@@ -36,7 +36,7 @@ class ControllerTest(unittest.TestCase):
         opts["target"](*opts["args"])
 
     def ready(self):
-        saved = self.job.request(self.rig, save=True)
+        saved = self.job.edit({**self.rig, "action": "save"})
         self.assertFalse(saved["matches"])
         self.finish()
         self.assertEqual(self.job.state["phase"], "ready")
@@ -68,7 +68,7 @@ class ControllerTest(unittest.TestCase):
         schema = motor_schema.load()
         design = self.job.state["design"]
         self.flash.assert_called_once_with(prepared=(b"image", design))
-        self.assertTrue(schema["rig"]["matches"])
+        self.assertTrue(schema["hardware"]["matches"])
         for mode in ("learn", "balance"):
             self.assertEqual(schema["modes"][mode]["design"], design)
             self.assertEqual(schema["modes"][mode]["assembly"]["lower_mm"], 297)
@@ -85,8 +85,9 @@ class ControllerTest(unittest.TestCase):
             self.assertRaisesRegex(ValueError, "changed"),
         ):
             self.job.request(request)
-        rig_settings.save(
-            self.original | {"version": request["version"]}, motor_schema.load()["rig"]
+        hardware.edit(
+            {**self.original, "action": "save", "version": request["version"]},
+            motor_schema.load()["hardware"],
         )
         with self.assertRaisesRegex(ValueError, "changed"):
             self.job.request(request)
@@ -94,7 +95,7 @@ class ControllerTest(unittest.TestCase):
 
     def test_failed_validation_and_failed_install_keep_interlock(self):
         self.sim.return_value = [{"lost": 1, "wins": 58}]
-        saved = self.job.request(self.rig, save=True)
+        saved = self.job.edit({**self.rig, "action": "save"})
         with self.assertLogs(level="ERROR"):
             self.finish()
         self.assertEqual(self.job.state["phase"], "failed")
@@ -107,11 +108,13 @@ class ControllerTest(unittest.TestCase):
             self.finish()
         self.assertIn("readback failed", self.job.state["message"])
         self.assertFalse(self.job.motor.deploying)
-        self.assertFalse(motor_schema.load()["rig"]["matches"])
+        self.assertFalse(motor_schema.load()["hardware"]["matches"])
 
     def test_interrupted_default_deployment_blocks_even_after_restart(self):
-        self.rig = self.original
-        saved = self.job.request(self.rig, save=True)
+        saved = self.job.edit({**self.original, "action": "save"})
+        # Nothing to build while the board already matches.
+        self.thread.assert_not_called()
+        self.job.request({"action": "prepare", "version": saved["version"]})
         self.finish()
         self.job.request(
             {
@@ -121,9 +124,16 @@ class ControllerTest(unittest.TestCase):
                 "unloaded": True,
             }
         )
-        self.assertFalse(motor_schema.load()["rig"]["matches"])
+        self.assertFalse(motor_schema.load()["hardware"]["matches"])
         self.finish()
-        self.assertTrue(motor_schema.load()["rig"]["matches"])
+        self.assertTrue(motor_schema.load()["hardware"]["matches"])
+
+    def test_other_hardware_needs_no_firmware(self):
+        version = self.original["version"]
+        bare = self.job.edit({"action": "install", "id": "motor", "version": version})
+        self.thread.assert_not_called()
+        with self.assertRaisesRegex(ValueError, "own firmware"):
+            self.job.request({"action": "prepare", "version": bare["version"]})
 
     def test_unsupported_hardware_and_replay_only_values(self):
         for change in ({"gear": 7}, {"bias_nm": 0.1}):

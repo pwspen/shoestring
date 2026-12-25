@@ -52,6 +52,7 @@ from robot.dashboard import (
 from robot.dashboard.live import Live
 from robot.depth import a010
 from robot.showcase import MOVIE
+from robot.xdrive import require
 
 HERE = Path(__file__).parent
 FINGER_KIT = Path("build/finger-v0")
@@ -203,6 +204,16 @@ class Page:
         self.server.daemon_threads = True
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
+    def assign(self, data: dict) -> int:
+        """Attach a saved configuration to runs that recorded none."""
+        keys = data.get("runs")
+        require(
+            keys is None
+            or (isinstance(keys, list) and all(isinstance(k, str) for k in keys)),
+            "Select recorded runs.",
+        )
+        return self.runs.assign(keys, motor_schema.saved_hardware(data.get("hardware")))
+
     def close(self) -> None:
         self.server.shutdown()
         self.server.server_close()
@@ -250,6 +261,7 @@ class Page:
                     "/motor-learning.js",
                     "/motor-formula.js",
                     "/motor-pendulum.js",
+                    "/motor-hardware.js",
                     "/motor-settings.js",
                     "/motor-form.js",
                     "/motor-chart.js",
@@ -299,8 +311,12 @@ class Page:
                     )
                 elif url.path == "/motor/fitting/config":
                     try:
-                        self._json(fitting.options(motor_schema.load()))
-                    except (OSError, ValueError) as exc:
+                        key = parse_qs(url.query).get("run", [None])[0]
+                        found = page.runs.read(key)["runs"] if key else [None]
+                        if not found:
+                            raise ValueError("Recording no longer available.")
+                        self._json(fitting.options(motor_schema.load(), found[0]))
+                    except (OSError, ValueError, sqlite3.Error) as exc:
                         self._json({"error": str(exc)}, 400)
                 elif url.path == "/motor/controller":
                     self._json(page.controller.state)
@@ -383,7 +399,8 @@ class Page:
                     "/motor/fitting",
                     "/motor/learning",
                     "/motor/formula",
-                    "/motor/rig",
+                    "/motor/hardware",
+                    "/motor/runs",
                     "/motor/controller",
                     "/motor/session",
                     "/motor/settings",
@@ -439,7 +456,8 @@ class Page:
                         4096
                         if self.path
                         in (
-                            "/motor/rig",
+                            "/motor/hardware",
+                            "/motor/runs",
                             "/motor/formula",
                             "/motor/session",
                         )
@@ -468,20 +486,20 @@ class Page:
                         finally:
                             page.fit_lock.release()
                         return
-                    if self.path in ("/motor/rig", "/motor/controller"):
-                        self._json(
-                            page.controller.request(
-                                data, save=self.path == "/motor/rig"
-                            )
-                        )
+                    if self.path == "/motor/hardware":
+                        self._json(page.controller.edit(data))
+                        return
+                    if self.path == "/motor/controller":
+                        self._json(page.controller.request(data))
+                        return
+                    if self.path == "/motor/runs":
+                        self._json({"assigned": page.assign(data)})
                         return
                     if self.path == "/motor/formula":
                         self._json(motor_formula.preview(motor_schema.load(), data))
                         return
                     if self.path == "/motor/learning":
-                        defaults = motor_schema.load()["modes"]["learn"][
-                            "defaults_learn"
-                        ]
+                        defaults = motor_schema.load()["learn_defaults"]
                         self._json(learning_settings.save(data, defaults))
                         return
                     if self.path == "/motor/settings":

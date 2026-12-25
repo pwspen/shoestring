@@ -4,9 +4,10 @@ import math
 import unittest
 from dataclasses import asdict, replace
 
-from robot.dashboard import motor_model, motor_schema
+from robot.dashboard import hardware, motor_model, motor_schema
 from tests.dashboard.motor_model_test import IDLE
 from tests.dashboard.rust_motor_test import RUN
+from tests.dashboard.setups import bare
 
 SETTINGS = RUN | {"mode": 6, "goal": 0, "travel": 130000, "b0": 20000, "ramp": 60000}
 
@@ -80,6 +81,7 @@ class GainFilterTest(unittest.TestCase):
             "run": IDLE.tick,
             "poll_hz": 50,
             "gap_ticks": 600,
+            "hardware": hardware.snapshot(bare()["hardware"]),
             "samples": list(map(asdict, samples)),
         }
         self.assertEqual(motor_model.replay(run, self.schema)["ekf"], ekf)

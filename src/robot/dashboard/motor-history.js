@@ -1,5 +1,6 @@
 import { historyPoint, motorChart, rodModel } from "./motor-chart.js";
 
+import { describe } from "./motor-hardware.js";
 import { showPose } from "./pendulum-view.js";
 
 const el = (id) => document.getElementById(id);
@@ -68,6 +69,8 @@ export function runCsv(run) {
 		stop_server_s: run.stop?.elapsed,
 		gaps: run.gaps,
 		...flatten(run.settings, "set_"),
+		hardware: run.hardware?.name ?? "Unknown",
+		...flatten(run.hardware?.values ?? {}, "hw_"),
 	};
 	const samples = run.samples.map((s) => (s.lab ? flatten(s) : s));
 	const fields = [...new Set(samples.flatMap((s) => Object.keys(s)))];
@@ -101,7 +104,7 @@ export function historyRows(run) {
 			historyPoint(
 				{ ...sample, time, labUnit: run.settings.mode === 1 ? "rpm" : "°" },
 				prev,
-				run.settings,
+				{ ...run.settings, nm_a: run.hardware?.values.nm_a },
 				run.gap_ticks,
 			),
 		);
@@ -172,6 +175,22 @@ function review() {
 				` · Event ${l.event} · masked ${l.masked / 1000} mA · estimates ${l.estimates.map((x) => x / 1000).join(" / ")} mA · peak ${l.peak / 1000} ${s.labUnit} · recovery ${l.recovery < 0 ? "—" : `${l.recovery} ms`}`;
 		}
 	});
+	const setup = el("hardware");
+	for (const { id, name } of schema.hardware.choices)
+		setup.add(new Option(name, id));
+	setup.value = schema.hardware.id;
+	async function assign(runs) {
+		const res = await fetch("/motor/runs", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ hardware: setup.value, runs }),
+		});
+		if (!res.ok) {
+			el("status").textContent = (await res.json()).error;
+			return;
+		}
+		load(null, runs?.[0]);
+	}
 	let rows = [],
 		request;
 	seek.oninput = () => {
@@ -203,7 +222,7 @@ function review() {
 			: "Select unloaded runs with the same installation, varied speeds, acceleration and braking in both directions. Estimates assume constant inertia and load. Kt excludes gearbox losses.";
 		if (learn)
 			el("fit-guide").textContent =
-				"Open the fit workspace to compare gravity, drag and hinge models using this recording. Your saved rig supplies the starting values.";
+				"Open the fit workspace to compare gravity, drag and hinge models using this recording. The hardware recorded with it supplies the starting values.";
 		el("include").hidden = el("clear").hidden = single;
 		el("fit").textContent = learn
 			? "Fit links ↗"
@@ -303,10 +322,16 @@ function review() {
 		if (probe) analyze();
 	}
 	function show(run) {
-		poseSettings = run.settings;
+		const { hardware } = run;
+		poseSettings = { ...run.settings, ...hardware?.values };
+		el("setup").textContent = hardware
+			? `${hardware.name} · ${describe(hardware)}${hardware.assigned ? " · assigned by hand" : ""}`
+			: "Unknown hardware";
+		el("assign").hidden = !!hardware && !hardware.assigned;
+		el("assign-one").onclick = () => assign([run.id]);
 		showPose(poseSettings, null, true);
 		el("rod-model").hidden = !run.rod;
-		rodModel(run.rod);
+		rodModel(run.rod, hardware?.values.nm_a);
 		fitting(run);
 		article.hidden = false;
 		el("title").textContent = goal(run.settings);
@@ -376,7 +401,8 @@ function review() {
 			seek.oninput();
 		}
 	}
-	async function load(button) {
+	el("assign-all").onclick = () => assign(null);
+	async function load(button, reopen) {
 		request?.abort();
 		request = new AbortController();
 		article.hidden = true;
@@ -416,13 +442,19 @@ function review() {
 				).toLocaleString();
 				item.children[1].textContent = goal(run.settings);
 				item.lastChild.textContent =
-					run.outcome + (run.gaps ? " · Partial" : "");
+					run.outcome +
+					(run.gaps ? " · Partial" : "") +
+					` · ${run.hardware?.name ?? "Unknown hardware"}`;
 				if (!["Idle", "Time limit"].includes(run.outcome))
 					item.lastChild.className = "issue";
 				item.onclick = () => load(item);
 				nav.append(item);
 			}
-			nav.firstChild?.click();
+			const unknown = runs.filter((run) => !run.hardware).length;
+			el("assign-all").hidden = !unknown;
+			el("assign-all").textContent = `Assign all ${unknown} unknown`;
+			const items = [...nav.children];
+			(items.find((item) => item.value === reopen) ?? items[0])?.click();
 		} catch (e) {
 			if (e.name !== "AbortError")
 				el("status").textContent =

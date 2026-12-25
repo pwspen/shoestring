@@ -10,6 +10,7 @@ body{overflow:auto}
 main{position:static;display:block;height:auto;max-width:1300px}
 header{flex-wrap:wrap}
 header small{margin-right:auto}
+header a+*~a{all:unset;cursor:pointer;color:var(--green);font-weight:600}
 section{grid-template-columns:minmax(260px,300px) minmax(0,1fr);align-items:start}
 nav{position:sticky;top:12px;max-height:calc(100dvh - 24px);overflow:auto}
 nav.card{padding:6px}
@@ -38,7 +39,7 @@ dt{font-size:12px;color:var(--muted)}dd{margin:0;font-variant-numeric:tabular-nu
 <main>
 <header>
 <a href="/motor" aria-label="Motor control">←</a>
-<h1>Recent runs</h1><small>Read-only · saved reports</small>
+<h1>Recent runs</h1><small>Saved reports</small>
 <a href="/motor/fitting">Fit workspace ↗</a><button id="refresh">Refresh</button>
 </header>
 <p id="log-warning" role="alert"></p>
@@ -48,6 +49,7 @@ dt{font-size:12px;color:var(--muted)}dd{margin:0;font-variant-numeric:tabular-nu
 <article class="card" hidden>
 <div class="row"><h2 id="title"></h2><a id="download" download>Download CSV</a></div>
 <div class="row" id="overview"><strong id="outcome"></strong><small id="counts"></small></div>
+<div class="row"><strong id="setup"></strong><span id="assign" hidden><select id="hardware" aria-label="Hardware during this run"></select> <button id="assign-one">Assign</button> <button id="assign-all">Assign all unknown</button></span></div>
 <p id="stop-info"></p>
 <p class="issue" id="gaps"></p>
 <details open><summary id="fit-title">Installed motor estimates</summary>

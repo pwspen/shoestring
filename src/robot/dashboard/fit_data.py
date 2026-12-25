@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.ndimage import gaussian_filter1d
 
-from robot.dashboard import pendulum_fit
+from robot.dashboard import hardware, pendulum_fit
 from robot.dashboard.motor_policy import TICKS_S
 from robot.firmware_limits import OUTPUT_COUNTS
 from robot.xdrive import require
@@ -51,7 +51,9 @@ def motion(run, schema, *, validation, split):
     rows = [s for s in run["samples"] if s["state"] == "drive"]
     frame, start = reference(run, rows)
     if mode == 8:
-        x, current, hz, limited = pendulum_fit.decode(run, schema["rig"]["values"])
+        x, current, hz, limited = pendulum_fit.decode(
+            run, pendulum_fit.recorded(run, schema)
+        )
         require(not limited, "Limited Learn links sweep. Reduce drive demand.")
         dt = 1 / hz
         # Anti-alias both signals before reducing the high-rate trace.
@@ -108,6 +110,19 @@ def motion(run, schema, *, validation, split):
     return Motion(run["id"], frame, dt, x, v, accel, current, train, test)
 
 
+def setup(run, schema):
+    """The hardware this run was recorded with, never today's by default."""
+    if run.get("hardware"):
+        return run["hardware"]
+    require(
+        run["settings"]["mode"] == 8,
+        "Assign the hardware of this run in Recent runs first.",
+    )
+    return hardware.legacy(
+        {"values": pendulum_fit.recorded(run, schema), "measured": []}
+    )
+
+
 def select(log, schema, request):
     train, test = request.get("train"), request.get("test")
     require(
@@ -120,14 +135,22 @@ def select(log, schema, request):
         and len(ids) == len(set(ids)) <= schema["history"]["max_fit_runs"],
         "Use distinct runs within the history fit limit.",
     )
-    motions = []
+    motions, setups = [], []
     for key in ids:
         runs = log.read(key)["runs"]
         require(len(runs) == 1, "Recording no longer available.")
+        setups.append(setup(runs[0], schema))
         motions.append(motion(runs[0], schema, validation=key in test, split=not test))
     if len(motions) > 1:
         require(
             motions[0].frame and len({m.frame for m in motions}) == 1,
             "Select runs from one uninterrupted encoder session. Legacy runs can only be fitted alone.",
         )
-    return motions
+    first = setups[0]
+    require(
+        all(
+            (s["kind"], s["values"]) == (first["kind"], first["values"]) for s in setups
+        ),
+        "Select runs recorded on the same hardware.",
+    )
+    return motions, first

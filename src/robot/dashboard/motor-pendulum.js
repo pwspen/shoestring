@@ -1,4 +1,4 @@
-// Pendulum evidence, local rig inputs and supervised firmware updates.
+// Pendulum evidence and supervised firmware updates.
 const el = (id) => document.getElementById(id);
 const fmt = (x) => Number(x.toPrecision(4)).toString();
 const date = (s) => new Date(s * 1000).toLocaleString();
@@ -153,7 +153,7 @@ function render(data) {
 		...runs.map(
 			(r) =>
 				new Option(
-					`${date(r.started)} · ${r.same ? "same rig" : "different rig"} · ${r.outcome}`,
+					`${date(r.started)} · ${r.same ? "same links" : "other links"} · ${r.outcome}`,
 					r.id,
 				),
 		),
@@ -191,117 +191,20 @@ function render(data) {
 }
 
 export function workspace(schema, changed, sweepVersion) {
-	const rig = schema.rig;
-	let dirty = false,
-		saving = false,
-		request;
-	const controls = {};
-	const status = el("rig-status");
-	const inputs = el("rig-inputs");
-	const editor = el("rig-editor");
-	for (const [title, fields] of Object.entries(rig.fields)) {
-		inputs.append(node("h4", title));
-		for (const [key, [label, unit]] of Object.entries(fields)) {
-			const row = node("div", "");
-			row.className = "entry";
-			const name = node("label", `${label} · ${unit}`);
-			const input = Object.assign(document.createElement("input"), {
-				id: `rig-${key}`,
-				type: "number",
-				step: "any",
-				required: true,
-			});
-			name.htmlFor = input.id;
-			const source = document.createElement("select");
-			source.setAttribute("aria-label", `${label} source`);
-			source.add(new Option("Assumed", "assumed"));
-			source.add(new Option("Measured", "measured"));
-			row.append(name, input, source);
-			controls[key] = { input, source, name };
-			inputs.append(row);
-		}
-	}
-	function load(design = false) {
-		for (const [k, { input, source }] of Object.entries(controls)) {
-			input.value = (design ? rig.design : rig.values)[k];
-			source.value =
-				!design && rig.measured.includes(k) ? "measured" : "assumed";
-		}
-	}
+	const rig = schema.hardware;
+	if (rig.kind !== "pendulum")
+		return {
+			refresh() {},
+			board() {},
+			lock() {},
+			busy: false,
+			deploying: false,
+		};
+	const panel = el("controller");
+	let request;
 	function summary() {
-		const a = rig.values;
-		el("balance-geometry").textContent =
-			`Base to hinge ${a.lower_mm} mm · Hinge to tip ${a.upper_mm} mm · Hinge ${a.joint_g} g · Ballast ${a.tip_g} g`;
-		el("rig-match").className = rig.matches ? "" : "caution";
-		const note = rig.matches
-			? "Rehearse on matching firmware before powered use."
-			: "Saved locally. Powered modes blocked until matching firmware is verified.";
-		el("rig-match").textContent =
-			`${rig.measured.length} measured · ${Object.keys(a).length - rig.measured.length} assumed · ${note}`;
+		el("hardware-match").hidden = rig.matches;
 	}
-	function edit(open) {
-		editor.hidden = !open;
-		el("edit-rig").setAttribute("aria-expanded", String(open));
-		el("edit-rig").textContent = open ? "Close" : "Edit rig";
-	}
-	function mark() {
-		dirty = true;
-		el("edit-rig").textContent = "Review edits ↓";
-		status.textContent = "Unsaved rig. Evidence below uses saved values.";
-		changed();
-	}
-	inputs.oninput = (event) => {
-		event.stopPropagation();
-		mark();
-	};
-	el("edit-rig").onclick = () => {
-		if (dirty && !editor.hidden) status.scrollIntoView({ block: "center" });
-		else edit(editor.hidden);
-	};
-	el("cancel-rig").onclick = () => {
-		load();
-		dirty = false;
-		status.textContent = "";
-		edit(false);
-		changed();
-	};
-	el("reset-rig").onclick = () => {
-		load(true);
-		mark();
-	};
-	el("save-rig").onclick = async () => {
-		const values = {},
-			measured = [];
-		for (const [k, { input, source }] of Object.entries(controls)) {
-			if (!input.reportValidity()) return;
-			values[k] = input.valueAsNumber;
-			if (source.value === "measured") measured.push(k);
-		}
-		saving = true;
-		changed();
-		try {
-			const res = await fetch("/motor/rig", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ version: rig.version, values, measured }),
-			});
-			const data = await res.json();
-			if (!res.ok) throw Error(data.error);
-			Object.assign(rig, data);
-			schema.modes.learn.design = schema.modes.balance.design = rig.controller;
-			poll();
-			dirty = false;
-			status.textContent = "";
-			summary();
-			edit(false);
-			refresh();
-		} catch (err) {
-			status.textContent = err.message;
-		} finally {
-			saving = false;
-			changed();
-		}
-	};
 	async function refresh(replay = false) {
 		request?.abort();
 		request = new AbortController();
@@ -319,7 +222,7 @@ export function workspace(schema, changed, sweepVersion) {
 			const data = await res.json();
 			if (!res.ok) throw Error(data.error);
 			if (data.version !== rig.version)
-				throw Error("Rig changed elsewhere. Reload the page.");
+				throw Error("Hardware changed elsewhere. Reload the page.");
 			if (replay && data.learning_version !== sweepVersion())
 				throw Error("Fit settings changed. Refresh before replay.");
 			render(data);
@@ -346,9 +249,8 @@ export function workspace(schema, changed, sweepVersion) {
 	};
 	el("refresh-fit").onclick = () => refresh();
 	el("replay").onclick = () => {
-		if (dirty || !sweepVersion())
-			el("replay-fit").textContent =
-				"Save or cancel pending edits before replay.";
+		if (!sweepVersion())
+			el("replay-fit").textContent = "Save the sweep edits before replay.";
 		else refresh(true);
 	};
 	let job = {},
@@ -365,9 +267,8 @@ export function workspace(schema, changed, sweepVersion) {
 		const stale = data.version && data.version !== rig.version;
 		progress.className = stale || job.phase === "failed" ? "caution" : "";
 		progress.textContent = stale
-			? "Rig changed. Reload this page."
-			: job.message ||
-				"Save edits or prepare the saved rig to run simulations and build firmware.";
+			? "Hardware changed. Reload this page."
+			: job.message || "";
 		results.replaceChildren();
 		if (!stale && job.results) {
 			const rows = Object.entries(job.results).map(([name, r]) => [
@@ -388,6 +289,7 @@ export function workspace(schema, changed, sweepVersion) {
 			);
 		}
 		deploy.hidden = stale || job.phase !== "ready";
+		if (!stale && !["idle", "verified"].includes(job.phase)) panel.open = true;
 		if (!stale && (job.phase === "deploying" || job.unverified)) {
 			rig.matches = false;
 			summary();
@@ -453,30 +355,28 @@ I reviewed the simulation results. The paired bare motor is unloaded, secured an
 		)
 			poll("deploy");
 	};
+	const busy = () => ["preparing", "deploying"].includes(job.phase);
 	summary();
-	load();
 	poll();
 	return {
 		refresh,
-		get dirty() {
-			return dirty || saving;
-		},
 		board(report) {
 			board = report;
+		},
+		get busy() {
+			return pending || busy();
 		},
 		get deploying() {
 			return job.phase === "deploying";
 		},
 		lock(connected, design) {
 			if (!connected) board = null;
-			const blocked =
-				connected ||
-				saving ||
-				dirty ||
-				pending ||
-				["preparing", "deploying"].includes(job.phase);
-			prepare.disabled = deploy.disabled = blocked;
-			const busy = ["preparing", "deploying"].includes(job.phase);
+			// Only worth space while editing, building or on a mismatch.
+			panel.hidden =
+				rig.matches &&
+				el("hardware-editor").hidden &&
+				[undefined, "idle", "verified"].includes(job.phase);
+			prepare.disabled = deploy.disabled = connected || pending || busy();
 			const id = board?.design ?? design;
 			const geometry =
 				board?.lower_um != null && board?.upper_um != null
@@ -487,19 +387,12 @@ I reviewed the simulation results. The paired bare motor is unloaded, secured an
 							? [rig.values.lower_mm, rig.values.upper_mm]
 							: null;
 			const label = !connected
-				? "USB session closed. Leave the cable attached for deployment."
+				? "Disconnected"
 				: geometry
 					? `Board · ${geometry[0]} / ${geometry[1]} mm · ${rig.matches && id === rig.controller ? "matches" : "different design"}`
-					: "Board geometry unknown. Older firmware may need gate-off rehearsal to identify it.";
-			if (el("board-rig").textContent !== label)
-				el("board-rig").textContent = label;
-			inputs.disabled = connected || saving;
-			el("save-rig").disabled = connected || saving || !dirty || busy;
-			el("reset-rig").disabled = connected || saving;
-			el("cancel-rig").disabled = saving;
-			if (connected)
-				status.textContent = "End the dashboard USB session to edit the rig.";
-			else if (!dirty && !saving) status.textContent = "";
+					: "Board · links unknown until rehearsed";
+			if (el("board-links").textContent !== label)
+				el("board-links").textContent = label;
 		},
 	};
 }

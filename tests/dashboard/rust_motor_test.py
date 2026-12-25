@@ -6,13 +6,14 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import Mock
 
-from robot.dashboard import motor_formula
+from robot.dashboard import motor_formula, motor_schema
 from robot.dashboard.motor import Motor, settings
 from robot.rust_report import Sample
 
 IDLE = (
     Path(__file__).resolve().parents[2] / "firmware/rust/tests/rust1.txt"
 ).read_bytes()
+GAIN = motor_schema.load()["modes"]["velocity"]["fixed"]["b0"]
 RUN = {
     "mode": 1,
     "goal": 0,
@@ -29,7 +30,7 @@ RUN = {
     "ramp": 5968,
     "response": 500,
     "observer": 10,
-    "b0": 14900,
+    "b0": GAIN,
     "sustained": 100,
 }
 DRIVE = b"RUST1 53001 3 0 1 16383 6 125 -90 5 -100 1564 6300 50001 0 11 -42 160 180 -3500 438 20 4 250 0 0\n"
@@ -91,7 +92,8 @@ class RustMotorTest(unittest.TestCase):
         self.request("start", settings=timed, identity=m.profile.identity)
         m.port.write.assert_called_with(
             f"PATH {m.profile.header} ".encode()
-            + b"RUN RUST1 50001 1 0 200 60000 480 2000 550 1150 480 160 180 10000 5968 500 10 14900 100\n"
+            + b"RUN RUST1 50001 1 0 200 60000 480 2000 550 1150 480 160 180 10000 5968 500 10 %d 100\n"
+            % GAIN
         )
         m.samples.append(Sample.parse(DRIVE))
         self.request("keep", run=50001)
@@ -100,6 +102,13 @@ class RustMotorTest(unittest.TestCase):
         m.port.write.assert_called_with(b"STOP\n")
         self.request("keep", run=50001)
         self.assertEqual(m.port.write.call_count, 4)
+
+    def test_a_gain_from_other_hardware_is_refused(self):
+        m = self.motor
+        config = dict(RUN, duration=2000, b0=GAIN + 1)
+        m.samples.append(checked(m, config, Sample.parse(IDLE)))
+        with self.assertRaisesRegex(ValueError, "Hardware changed"):
+            self.request("start", settings=config, identity=m.profile.identity)
 
     def test_teaching_count_needs_a_check(self):
         self.assertIsNone(Sample.parse(IDLE.rsplit(b" ", 1)[0]).teach)

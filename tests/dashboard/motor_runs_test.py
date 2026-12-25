@@ -1,3 +1,4 @@
+import json
 import sqlite3
 import tempfile
 import threading
@@ -6,9 +7,10 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
-from robot.dashboard import motor_runs, motor_schema
+from robot.dashboard import hardware, motor_runs, motor_schema
 from robot.rust_report import Sample
 from tests.dashboard.motor_test import CONFIG, REPORT
+from tests.dashboard.setups import bare
 
 
 class RunLogTest(unittest.TestCase):
@@ -57,6 +59,44 @@ class RunLogTest(unittest.TestCase):
         self.assertEqual([s["tick"] for s in run["samples"]], [30400, 30800, 31200])
         self.assertEqual(run["samples"][-1]["q"], 98)
         self.assertTrue(run["samples"][-1]["gate_off"])
+
+    def test_runs_keep_the_hardware_they_used(self):
+        self.log.start(self.idle, CONFIG, self.schema)
+        self.log.finish()
+        used = hardware.snapshot(self.schema["hardware"])
+        self.assertEqual(self.saved()["hardware"], used)
+        # Runs from before configurations, one of them with its pendulum.
+        rig = {"values": used["values"], "measured": ["nm_a"], "version": "v"}
+        with sqlite3.connect(self.path) as db:
+            for key, settings in (
+                ("blank", {"mode": 1}),
+                ("other", {"mode": 2}),
+                ("sweep", {"mode": 8, "rig": rig}),
+            ):
+                summary = {
+                    "id": key,
+                    "version": 8,
+                    "count": 0,
+                    "outcome": "Idle",
+                    "settings": settings,
+                }
+                db.execute("INSERT INTO runs VALUES (?, ?)", (key, json.dumps(summary)))
+
+        def found(key):
+            return self.log.read(key)["runs"][0]["hardware"]
+
+        self.assertIsNone(found("blank"))
+        self.assertEqual(found("sweep")["measured"], ["nm_a"])
+        motor = hardware.snapshot(bare()["hardware"])
+        with self.assertRaisesRegex(ValueError, "recorded its hardware"):
+            self.log.assign(["sweep"], motor)
+        self.assertEqual(self.log.assign(["blank"], motor), 1)
+        self.assertEqual(found("blank"), motor | {"assigned": True})
+        self.assertEqual(self.log.assign(None, used), 1)
+        self.assertEqual(found("other")["kind"], "pendulum")
+        self.assertEqual(found("blank")["kind"], "motor")
+        self.assertEqual(self.log.assign(["blank"], used), 1)
+        self.assertEqual(found("blank")["kind"], "pendulum")
 
     def test_only_rust_logs_are_visible(self):
         self.log.start(self.idle, CONFIG, self.schema)

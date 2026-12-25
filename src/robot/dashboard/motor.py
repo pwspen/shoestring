@@ -75,10 +75,10 @@ def settings(values, schema=None):
 def balance(schema, values, mark, sample):
     name = "learn" if sample.learning else "balance"
     spec = schema["modes"][name]
-    rig = schema["rig"]
+    rig = schema["hardware"]
     require(
         rig["matches"],
-        "Rig differs from the firmware design. Powered pendulum modes are blocked.",
+        "Hardware differs from the firmware design. Powered pendulum modes are blocked.",
     )
     zero = firmware_limits.load()["pendulum"]["zero_counts"]
     require(
@@ -103,7 +103,6 @@ def balance(schema, values, mark, sample):
         "zero": mark["zero"],
         "balance_design": spec["design"],
         **spec["assembly"],
-        "rig": {k: rig[k] for k in ("values", "measured", "version")},
     }
     packet += " " + protocol.encode(
         "pendulum", {"zero": mark["zero"], "design": spec["design"]}
@@ -571,8 +570,13 @@ class Motor:
             return "STOP"
         if action == "start" and self.run is None:
             require(
-                motor_schema.revision() == self.schema["revision"],
+                motor_schema.load()["revision"] == self.schema["revision"],
                 "Motor settings changed. Reload the page.",
+            )
+        if action in ("test", "start") and "balance" not in self.schema["modes"]:
+            require(
+                not any(data.get(key) for key in ("learn", "balance")),
+                "Install the double pendulum first.",
             )
         if (action == "test" and data.get("learn") is True) or (
             action == "start" and self.samples and self.samples[-1].learning
@@ -691,14 +695,17 @@ class Motor:
         self.experiment = data.get("experiment")
         self.config = data.get("settings")
         if "balance" in data:
-            require(
-                data.get("rig_version") == self.schema["rig"]["version"],
-                "Rig changed. Reload before starting.",
-            )
             self.config, config = balance(self.schema, self.config, data["balance"], s)
         else:
             config = settings(self.config, self.schema)
         mode = self.config["mode"]
+        gain = (
+            self.schema["modes"][ORDINARY[mode]].get("fixed") if mode in LADRC else {}
+        )
+        require(
+            all(self.config[key] == value for key, value in gain.items()),
+            "Hardware changed. Reload the page.",
+        )
         require(
             identity is not None
             or self.experiment is not None

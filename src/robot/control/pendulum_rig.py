@@ -59,7 +59,7 @@ def mechanics(v):
     return np.array([a, b, d, g, h])
 
 
-def validate(v):
+def check_numbers(v):
     for key, x in v.items():
         if type(x) not in (int, float) or not math.isfinite(x):
             raise ValueError(f"Enter a finite number for {key}.")
@@ -71,6 +71,7 @@ def validate(v):
             "drag_nm",
             "ripple_ma",
             "hinge_damping_nm_s",
+            "rod_offset_mm",
         )
         if x < 0 or (not zero and x == 0):
             raise ValueError(
@@ -78,6 +79,10 @@ def validate(v):
             )
     if int(v["rotor_counts"]) != v["rotor_counts"]:
         raise ValueError("Use whole rotor_counts.")
+
+
+def validate(v):
+    check_numbers(v)
     if v["lower_mm"] + v["lower_overhang_mm"] > v["lower_length_mm"]:
         raise ValueError("Base to hinge plus overhang exceeds lower tube length.")
     if not v["upper_length_mm"] / 2 < v["upper_mm"] <= v["upper_length_mm"]:

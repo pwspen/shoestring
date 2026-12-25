@@ -145,7 +145,7 @@ export function formulaEditor(schema, { changed, save, learn }) {
 			active && draft(profiles),
 			dirty,
 			command,
-			schema.rig.version,
+			schema.hardware.version,
 			seconds.validity.valid,
 		]);
 		if (renderKey === rendered) return;
@@ -161,7 +161,7 @@ export function formulaEditor(schema, { changed, save, learn }) {
 		el("formula-time").hidden = learning;
 		el("formula-gain").textContent =
 			unit.value === "N·m"
-				? `${schema.rig.values.nm_a} N·m/A · ${schema.rig.measured.includes("nm_a") ? "measured" : "assumed"}`
+				? `${schema.hardware.values.nm_a} N·m/A · ${schema.hardware.measured.includes("nm_a") ? "measured" : "assumed"}`
 				: "";
 		const invalid = learning ? dirty : !seconds.validity.valid;
 		const duration = learning
@@ -173,7 +173,7 @@ export function formulaEditor(schema, { changed, save, learn }) {
 			unit: unit.value,
 			expression: text.value,
 			settings: { duration, peak, speed, travel, ramp },
-			nm_a: schema.rig.values.nm_a,
+			nm_a: schema.hardware.values.nm_a,
 		};
 		key = renderKey;
 		status.dataset.error = String(invalid);

@@ -7,23 +7,27 @@ import time
 import numpy as np
 from scipy.optimize import least_squares
 
-from robot.dashboard import fit_data, fit_models
+from robot.dashboard import fit_data, fit_models, hardware
 from robot.xdrive import require
 
 MAX_CASES = 32
 ADOPT = ("drag_nm", "transition_rad_s", "nm_a")
 
 
-def options(schema):
-    rig = schema["rig"]
+def options(schema, run=None):
+    """Models and starting values for a run's own hardware, or the installed."""
+    current = schema["hardware"]
+    setup = fit_data.setup(run, schema) if run else hardware.snapshot(current)
     return {
-        "models": fit_models.MODELS,
-        "parameters": fit_models.parameters(rig["values"]),
+        "models": fit_models.available(setup["kind"]),
+        "parameters": fit_models.parameters(setup["kind"], setup["values"]),
         "links": fit_models.LINKS,
         "adopt": ADOPT,
         "max_cases": MAX_CASES,
         "maximum": schema["history"]["max_fit_runs"],
-        "rig": rig,
+        "hardware": setup,
+        # Estimates can only be saved to the setup they came from.
+        "installed": setup["version"] == current["version"],
     }
 
 
@@ -208,17 +212,22 @@ def evaluate(model, motions, fixed, free, grid, policy, deadline):
 
 
 def analyze(log, schema, data):
-    require(
-        isinstance(data, dict) and data.get("version") == schema["rig"]["version"],
-        "Rig changed. Reload before fitting.",
-    )
+    require(isinstance(data, dict), "Select training runs.")
     models = data.get("models")
     settings = data.get("parameters", {})
-    spec = fit_models.parameters(schema["rig"]["values"])
+    motions, setup = fit_data.select(log, schema, data)
+    require(
+        data.get("version") == setup["version"],
+        "Reload the parameters of this hardware before fitting.",
+    )
+    spec = fit_models.parameters(setup["kind"], setup["values"])
     require(
         isinstance(models, list)
         and models
-        and all(isinstance(m, str) and m in fit_models.MODELS for m in models)
+        and all(
+            isinstance(m, str) and m in fit_models.available(setup["kind"])
+            for m in models
+        )
         and len(set(models)) == len(models)
         and isinstance(settings, dict)
         and settings.keys() <= spec.keys(),
@@ -230,7 +239,6 @@ def analyze(log, schema, data):
         <= MAX_CASES,
         f"Reduce sweeps to {MAX_CASES} combinations including models.",
     )
-    motions = fit_data.select(log, schema, data)
     deadline = time.monotonic() + 60
     with np.errstate(over="raise", invalid="raise", divide="raise"):
         results = [

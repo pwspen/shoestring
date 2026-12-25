@@ -37,7 +37,7 @@ example ±2, ±4 and ±6 rpm. The fits need varied speed and angle.
    encoder frames cannot be combined. Reconnects and lost tracking start
    new frames. A legacy run can be fitted alone relative to its own start.
 2. Compare rigid, linearized and nonlinear link models on the same data.
-   The saved rig initializes the parameters. Fixed holds one value, Fit
+   The [hardware](hardware.md) recorded with the runs initializes the parameters. Fixed holds one value, Fit
    searches within bounds and Sweep enumerates an inclusive grid. A zero
    start for free down uses a sine and cosine estimate when possible.
    Up to 32 model and grid combinations are scored on training current.
@@ -56,16 +56,14 @@ active bounds and poor validation can also prevent a reliable result.
 
 **Fix down for next fit** keeps the angle in the workspace. A resolved
 nonlinear fit can show the shaft offset on the motor page in the same
-browser, rig and encoder session while checked and gates off. Verify
+browser, hardware and encoder session while checked and gates off. Verify
 alignment independently and mark zero manually. No fit can authorize
 motion. The existing quick hanging replay assumes the recording started
 at down. Use the workspace to test that assumption.
 
 Only drag, drag transition speed and torque per amp map directly to
-supported rig inputs. Select estimates to adopt, disconnect the dashboard
-USB session and confirm the save. This clears measured flags on those
-terms and runs the normal offline preparation. Deployment remains a
-separate step. Effective inertias and gravity moments do not uniquely
+hardware values. Select estimates to adopt, disconnect USB and confirm
+the save. This clears measured flags on those terms. Effective inertias and gravity moments do not uniquely
 identify tube dimensions or masses. Runs are never rewritten by a fit.
 
 ## Double pendulum
@@ -76,14 +74,12 @@ dynamic rating. Neither firmware timing nor balance has been checked on the
 assembled rig. The upper angle is inferred from motor feedback and can miss
 a fall. A fault or release leaves both links free to fall.
 
-End the dashboard USB session and open **Double pendulum → Edit rig**.
-Enter the two tube lengths, masses and diameters separately, pivot distances,
-hinge mass and tip load. Mark measured inputs for provenance. **Use defaults**
-loads the reference design as unsaved assumptions. **Save rig** writes
-`motor-control/rig.json` locally, then computes coefficients, simulates
-the saved assembly and builds a private image. It never opens USB.
-**Prepare** repeats this for an existing profile, including after a server
-restart. The image stays in memory until replacement, deployment or restart.
+Enter the pivot distances, hinge mass, tip load and both tubes in its
+[hardware configuration](hardware.md). Saving links the board has not been
+built for computes coefficients, simulates the assembly and builds a private
+image under **Pendulum firmware**. It never opens USB. **Prepare** repeats
+this, including after a server restart. The image stays in memory until
+replacement, deployment or restart.
 
 Review all four cases. The matched simulation must lose no releases and
 settle at least one. The drag, noise and stress cases show sensitivity.
@@ -224,10 +220,10 @@ Different releases give a stronger repeatability check than repeating an
 identical test. Upper motion and breakaway friction still need independent
 measurement.
 
-**Compare & replay** reanalyzes one recording with the saved rig and
+**Compare & replay** reanalyzes one recording with the installed links and
 current fit settings. This comparison stays separate from the aggregate.
 The read-only `/motor/evidence` response carries numeric SI model terms,
-per-sweep results, contributing run IDs, and rig and learning revisions.
+per-sweep results, contributing run IDs, and hardware and learning revisions.
 It has no connection to command generation or live ADRC updates.
 
 ## Observer Lab
@@ -320,7 +316,7 @@ conversion when used.
 | Impedance | Rest angle in degrees, or a bias in A or N·m on the spring | `5*sin(2*pi*t/T)` |
 | Identify links | Excitation in A or N·m before feedback | `where(t<T/2,0.01,-0.01)` |
 
-N·m uses the rig's output torque per amp. The drive measures current
+N·m uses the installed hardware's torque per amp. The drive measures current
 and rotor motion. Friction, load and gearbox losses affect shaft torque.
 **Identify links** is a torque example with its own drive time, trace rate,
 centering, damping and stops. Set centering and damping to zero for
@@ -371,12 +367,9 @@ and Current I accepts 0 to 10,000. The defaults remain 0.55 and 1,150.
 High gains can cause oscillation and voltage saturation. Check exercises
 fixed gains with synthetic inputs and cannot validate a tuning choice.
 
-The mechanical controller runs at 1 kHz. For velocity or position, enter
-the estimated output acceleration per amp in rad/s²/A. This value is
-shared by both and survives reconnects. It starts blank.
-**Review it whenever the installed inertia changes.** Clearing the field
-disables LADRC motion until a new estimate is entered. The observer
-bandwidth is fixed at 10 Hz.
+The mechanical controller runs at 1 kHz. Velocity and position use the
+acceleration per amp of the [installed hardware](hardware.md). The observer
+bandwidth starts at 10 Hz.
 Minimum response is 125 ms for speed and 186 ms for position. Torque
 mode bypasses the observer.
 
@@ -412,9 +405,8 @@ installer separately requires a stationary shaft.
 
 The live panel and Recent runs show a read-only iterated extended Kalman
 filter (EKF) and the latest 400 LADRC disturbance samples. The EKF starts
-from the entered gain on each run. Enter the effective **output** torque per
-amp to display inertia in kg·m². Inertia equals torque per amp divided by
-gain. Changing this display conversion leaves the drive and estimator alone.
+from the hardware's gain on each run. Inertia in kg·m² is the hardware's
+torque per amp divided by the fitted gain.
 
 The EKF uses the mechanical model below with log gain as the first state.
 It updates from measured q current and angle using non-overlapping triangular
@@ -508,7 +500,8 @@ the trade between overshoot and bandwidth before using them in motion.
 
 ### Continuous rod model
 
-Expand **Mechanical model** above the plots during a run or in **Recent runs**.
+With the bare motor or a rod, expand **Mechanical model** above the plots
+during a run or in **Recent runs**.
 The server uses measured q current and rotor-derived output position. It
 starts fresh on each enable because the output angle resets. It also
 recomputes the final fit for completed runs using the current fit settings.
@@ -611,7 +604,7 @@ automatically after a short pause. **Saved** confirms the server wrote
 `motor-control/config.json` in the project root. Reload other browsers to
 pick up changes. The latest successful save replaces the whole form.
 
-Accel. per amp, gains, warnings, limits and **Ramp** are shared by every
+Gains, warnings, limits and **Ramp** are shared by every
 control type. Each type keeps its own formula, speed limit, travel stop
 and, for impedance, its spring. **Ramp** sets how fast the velocity
 reference changes and applies to velocity only.

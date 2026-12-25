@@ -15,10 +15,10 @@ from pathlib import Path
 from robot import firmware_limits, protocol
 from robot.control import balance_design
 from robot.dashboard import (
+    hardware,
     learning_settings,
     motor_experiment,
     motor_policy,
-    rig_settings,
 )
 from robot.dashboard.motor_fields import (
     FIELDS,
@@ -152,7 +152,27 @@ def compile_schema(source):
     }
     raw = BALANCE_PATH.read_bytes()
     cfg = tomllib.loads(raw.decode())
-    rig = source["rig"] = rig_settings.load(cfg)
+    installed = source["hardware"] = hardware.load(cfg)
+    host = learning_settings.host(source["learning"], cfg["learning"])
+    # Sweeps of an earlier setup are still fitted with today's fit settings.
+    source["learn_defaults"] = host
+    gain = max(1, round(installed["gain"] * scale("b0")))
+    for name, mode in modes.items():
+        if "ladrc" in mode["groups"]:
+            mode["fixed"] = {"b0": gain}
+    if installed["kind"] == hardware.PENDULUM:
+        pendulum_modes(source, raw, cfg, host)
+    else:
+        del modes["learn"], modes["balance"]
+    source["defaults"] = defaults
+    validate_preferences(defaults, source)
+    return source
+
+
+def pendulum_modes(source, raw, cfg, host):
+    """Balance and Identify links, whose firmware is built for one geometry."""
+    rig, modes = source["hardware"], source["modes"]
+    lim = source["firmware"]
     design = rig["default_design"] = balance_design.identity(raw)
     if not rig["matches"]:
         custom = balance_design.identity(raw, rig["values"])
@@ -186,7 +206,6 @@ def compile_schema(source):
         design=design,
         assembly=a | {"joint_g": cfg["tube"]["joint_g"]},
     )
-    host = learning_settings.host(source["learning"], cfg["learning"])
     sweep = learning_settings.load(host)
     modes["learn"].update(
         **sweep,
@@ -199,9 +218,6 @@ def compile_schema(source):
         },
         design=modes["balance"]["design"],
     )
-    source["defaults"] = defaults
-    validate_preferences(defaults, source)
-    return source
 
 
 def drive(schema, given, where):
@@ -214,11 +230,15 @@ def drive(schema, given, where):
     return values
 
 
-def revision(raw=None):
-    files = (CONFIG_PATH.read_bytes() if raw is None else raw) + b"".join(
-        path.read_bytes() for path in (SESSION_PATH, BALANCE_PATH)
-    )
-    return hashlib.sha256(files).hexdigest()
+def saved_hardware(key):
+    """One saved configuration, installed or not, as a run records it."""
+    return hardware.pick(tomllib.loads(BALANCE_PATH.read_text()), key)
+
+
+def revision(raw, installed):
+    """Changes whenever an open page or session no longer matches the files."""
+    files = raw + b"".join(path.read_bytes() for path in (SESSION_PATH, BALANCE_PATH))
+    return hashlib.sha256(files + installed["version"].encode()).hexdigest()
 
 
 def load():
@@ -226,7 +246,7 @@ def load():
     try:
         raw = CONFIG_PATH.read_bytes()
         schema = compile_schema(source(raw))
-        schema["revision"] = revision(raw)
+        schema["revision"] = revision(raw, schema["hardware"])
         return schema
     except (KeyError, TypeError, AttributeError, ArithmeticError, ValueError) as exc:
         raise ValueError(

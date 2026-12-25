@@ -184,10 +184,10 @@ test("Rust telemetry uses measured ramp, disturbance gain and voltage margin", (
 	const point = historyPoint(
 		reading,
 		{ ...sample(1, 100), reference_mrpm: 100 },
-		{ mode: 1, b0: 14900 },
+		{ mode: 1, b0: 14900, nm_a: 2 },
 	);
 	assert.equal(point.headroom, 438);
-	assert.equal(point.torque, -0.01);
+	assert.equal(point.torque, -0.02);
 	assert.ok(Math.abs(point.accelError - 15) < 1e-6);
 	assert.equal(constraints(18), "q voltage limit · Speed limit");
 });

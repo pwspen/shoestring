@@ -3,6 +3,7 @@
 // The formula replaces these. learning.toml still seeds its first draft.
 const SHAPE = ["amplitude", "start_frequency", "end_frequency", "fade"];
 export function learningEditor(spec, layout, display, changed) {
+	if (!spec) return { dirty: false };
 	const editor = document.getElementById("learn-editor");
 	const status = document.getElementById("learn-save");
 	const summary = document.getElementById("learn-summary");

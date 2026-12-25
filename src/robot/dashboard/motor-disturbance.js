@@ -2,8 +2,7 @@
 import { digits } from "./motor-ticker.js";
 
 const el = (id) => document.getElementById(id);
-const DECADES = [-2, -1, 0, 1, 2]; // of N·m
-const AMP_DECADES = 3; // from A to mA, at about 1 N·m per amp
+const DECADES = [1, 2, 3, 4, 5]; // mN·m or mA
 
 export const PARTS = [
 	["torque", "Estimate", "#167460", "Est"],
@@ -25,16 +24,14 @@ export function split(point, scale) {
 	point.unexplained = left * scale;
 }
 
-const milliampsPerNm = (point) => 1000 / (point?.nmA || 1);
-const factor = (point, amps) => (amps ? milliampsPerNm(point) : 1);
+const factor = (point, amps) => 1000 / (amps ? point?.nmA || 1 : 1);
 
 // Convert before aggregating. Runs in one view can have different N·m/A.
-export function residualValue(point, amps) {
-	if (point?.unexplained == null) return null;
-	return point.unexplained * (amps ? milliampsPerNm(point) : 1000);
+export function partValue(point, key, amps) {
+	return point?.[key] == null ? null : point[key] * factor(point, amps);
 }
 
-// Part RMS in N·m or mA, residual statistics in mN·m or mA.
+// All three plots share the same display units, mN·m or mA.
 export function summary(rows, amps = false) {
 	const used = rows.filter((p) => p?.unexplained != null);
 	const rms = {};
@@ -42,21 +39,22 @@ export function summary(rows, amps = false) {
 		let squares = 0,
 			count = 0;
 		for (const p of used) {
-			if (p[key] == null) continue;
-			squares += (p[key] * factor(p, amps)) ** 2;
+			const value = partValue(p, key, amps);
+			if (value == null) continue;
+			squares += value ** 2;
 			count++;
 		}
 		if (count) rms[key] = Math.sqrt(squares / count);
 	}
 	if (!used.length) return { rms, residual: null };
-	const values = used.map((p) => residualValue(p, amps));
+	const values = used.map((p) => partValue(p, "unexplained", amps));
 	const mean = values.reduce((sum, v) => sum + v, 0) / values.length;
 	const sigma = Math.sqrt(
 		values.reduce((sum, v) => sum + (v - mean) ** 2, 0) / values.length,
 	);
 	return {
 		rms,
-		residual: { rms: rms.unexplained * (amps ? 1 : 1000), mean, sigma },
+		residual: { rms: rms.unexplained, mean, sigma },
 	};
 }
 
@@ -88,7 +86,7 @@ export function disturbancePanel(changed, rescale) {
 	const off = new Set(saved.hidden ?? []);
 	const units = el("part-unit");
 	const logarithm = el("part-log");
-	units.value = saved.unit ?? "N·m";
+	units.value = saved.unit === "mA" ? "mA" : "mN·m";
 	logarithm.setAttribute("aria-pressed", String(!!saved.log));
 	const log = () => logarithm.getAttribute("aria-pressed") === "true";
 	const amps = () => units.value === "mA";
@@ -101,7 +99,8 @@ export function disturbancePanel(changed, rescale) {
 		changed();
 	}
 	function labelUnit() {
-		el("residual-unit").textContent = amps() ? "mA" : "mN·m";
+		for (const label of document.querySelectorAll(".disturbance-unit"))
+			label.textContent = units.value;
 	}
 	labelUnit();
 	units.onchange = () => {
@@ -129,22 +128,18 @@ export function disturbancePanel(changed, rescale) {
 		el("parts").append(button);
 		buttons.set(key, button);
 	}
-	const text = (value) => digits(value, amps() ? 0 : 3);
-	const decades = () =>
-		log() ? DECADES.map((n) => n + (amps() ? AMP_DECADES : 0)) : undefined;
+	const text = (value) => digits(value, 1);
+	const decades = () => (log() ? DECADES : undefined);
 	const plotted = (value) =>
 		value != null && log() ? decade(value, decades()[0]) : value;
 	// One value per point, null where hidden or unknown.
 	const linear = (points, key) =>
-		points.map((p) =>
-			off.has(key) || p?.[key] == null ? null : p[key] * factor(p, amps()),
-		);
+		points.map((p) => (off.has(key) ? null : partValue(p, key, amps())));
 	return {
 		linear,
 		unit: () => units.value,
 		decades,
 		plotted,
-		floor: (value) => (amps() ? value * 1000 : value),
 		summarize(rows) {
 			const { rms, residual } = summary(rows, amps());
 			for (const [key, button] of buttons) {

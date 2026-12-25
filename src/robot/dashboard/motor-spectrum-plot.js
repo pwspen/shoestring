@@ -37,7 +37,7 @@ export function spectrumPlot(row, axis, parts, floor, schedule) {
 					y: {
 						range: (_, low, high) => {
 							if (marks) return [marks[0], marks.at(-1)];
-							range = hold(range, low, high, parts.floor(floor), {
+							range = hold(range, low, high, floor, {
 								settled: true,
 							});
 							return [0, range[1]];
@@ -123,8 +123,6 @@ export function spectrumPlot(row, axis, parts, floor, schedule) {
 		},
 		draw(rows, lines) {
 			result = spectrum(rows, lines, maxHz);
-			row.querySelector("#spectrum-unit").textContent =
-				`Amplitude · ${parts.unit()}`;
 			if (!result?.hz.length) {
 				reset();
 				limit.textContent = result

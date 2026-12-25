@@ -4,7 +4,12 @@ import {
 	historyPoint,
 	residualSeries,
 } from "../../src/robot/dashboard/motor-chart.js";
-import { summary } from "../../src/robot/dashboard/motor-disturbance.js";
+import {
+	partValue,
+	summary,
+} from "../../src/robot/dashboard/motor-disturbance.js";
+
+import { spectrum } from "../../src/robot/dashboard/motor-spectrum.js";
 
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-12, `${a} ${b}`);
 const command = { mode: 1, b0: 5000, nm_a: 2 };
@@ -55,8 +60,9 @@ test("in-view statistics distinguish a signed offset from variation", () => {
 		[1000, 700],
 	]);
 	const { rms, residual } = summary([null, point(9e6, null), ...rows]);
-	close(rms.friction, Math.hypot(0.044, 0.028) / Math.SQRT2);
-	close(rms.unexplained, Math.sqrt(80) / 1000);
+	close(rms.friction, Math.hypot(44, 28) / Math.SQRT2);
+	close(rms.torque, 40);
+	close(rms.unexplained, Math.sqrt(80));
 	assert.equal(rms.gravity, undefined);
 	close(residual.rms, Math.sqrt(80));
 	close(residual.mean, 4);
@@ -116,4 +122,21 @@ test("mA uses each run's torque constant before combining samples", () => {
 	close(residual.rms, Math.sqrt(10));
 	assert.equal(residual.mean, -3);
 	assert.equal(residual.sigma, 1);
+});
+
+test("time series, spectrum and unexplained RMS share milli-units", () => {
+	const rows = Array.from({ length: 128 }, (_, i) => ({
+		...point(1000 * Math.sin((2 * Math.PI * i) / 16), { friction: 0 }),
+		time: i / 64,
+	}));
+	for (const [amps, peak] of [
+		[false, 40],
+		[true, 20],
+	]) {
+		const torque = rows.map((p) => partValue(p, "torque", amps));
+		close(torque[4], peak);
+		const { hz, amplitude } = spectrum(rows, { torque });
+		close(amplitude.torque[hz.indexOf(4)], peak);
+		close(summary(rows, amps).residual.rms, peak / Math.SQRT2);
+	}
 });

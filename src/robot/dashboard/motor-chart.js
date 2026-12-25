@@ -1,8 +1,8 @@
 import {
 	disturbancePanel,
 	PARTS,
+	partValue,
 	power,
-	residualValue,
 	split,
 } from "./motor-disturbance.js";
 import { hold } from "./motor-scale.js";
@@ -214,7 +214,7 @@ const RESIDUAL_MS = 2000;
 export function residualSeries(rows, amps, start = 0) {
 	const { values: mean, sigma } = rolling(
 		rows,
-		(p) => residualValue(p, amps),
+		(p) => partValue(p, "unexplained", amps),
 		RESIDUAL_MS,
 		start,
 	);
@@ -330,7 +330,7 @@ export function motorChart(chart, floors, review, channels) {
 
 	function create(i, size, data) {
 		const { keys, refs = [], divided, residual, local } = traces[i];
-		const floor = residual ? floors.torque * 1000 : floors[keys.at(-1)];
+		const floor = residual ? floors.torque : floors[keys.at(-1)];
 		const row = panels[i].parentElement;
 		const stroke = row.style.getPropertyValue("--line");
 		const bottom = row.classList.contains("axis");
@@ -360,13 +360,7 @@ export function motorChart(chart, floors, review, channels) {
 						range: (_, low, high) => {
 							const marks = divided && parts.decades();
 							if (marks) return [marks[0], marks.at(-1)];
-							ranges[i] = hold(
-								ranges[i],
-								low,
-								high,
-								divided ? parts.floor(floor) : floor,
-								{ local, settled },
-							);
+							ranges[i] = hold(ranges[i], low, high, floor, { local, settled });
 							return residual ? [0, ranges[i][1]] : ranges[i];
 						},
 					},

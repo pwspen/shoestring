@@ -15,12 +15,13 @@ Recent runs draw that estimate with the parts the recorded
 | Constant bias | Torque bias, hidden when zero |
 | Unexplained | Estimate minus all of the above |
 
-Click a name to hide its line. RMS covers the time in view. In mA, each line
+All three plots show torque in mN·m. Select **Current** to switch all three
+to mA. Click a name to hide its line. RMS covers the time in view. In mA, each line
 is the motor current that would cancel it. The tags on the right are the
 current readings.
 
-**Log** draws the size of each line on a fixed scale, 10⁻² to 10² N·m or
-10¹ to 10⁵ mA. Anything smaller rests on the bottom line. The sign is lost
+**Log** draws the size of each line on a fixed scale, 10¹ to 10⁵
+in the selected unit. Anything smaller rests on the bottom line. The sign is lost
 in the plot, so read it from the tag.
 
 ## Spectrum

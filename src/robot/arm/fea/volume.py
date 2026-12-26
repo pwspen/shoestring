@@ -12,6 +12,7 @@ from scipy import ndimage
 
 from .brick import Grid, sample
 from .density import weights
+from .members import Reconstruction
 from .printing import Layers, Print
 
 
@@ -37,6 +38,7 @@ class Study:
     steps: int = 12
     priorities: tuple[tuple[str, float], ...] = ()
     prune_cells: int = 0
+    member_radius: float = 0
     mirror_z: bool = False
     blend: Callable | None = None
     reversals: tuple[tuple[str, str], ...] = ()
@@ -53,6 +55,10 @@ class Study:
         return grid
 
     def optimize(self, folder: Path):
+        if self.member_radius and (self.member_radius < 0 or not self.sharpening):
+            raise ValueError(
+                "Member feedback requires a positive radius and sharpening schedule"
+            )
         folder.mkdir(parents=True, exist_ok=True)
         g = self.mesh(self.required + self.allowed, self.pitch)
         fixed = set(map(tuple, sample(self.required, self.pitch)))
@@ -66,6 +72,11 @@ class Study:
         pts = g.points[mask]
         kernel = weights(pts, pts, np.ones(len(pts)), self.radius)
 
+        feedback = (
+            Reconstruction(self, g.cells, ~mask, self.pitch)
+            if self.member_radius
+            else None
+        )
         x = np.ones(len(pts))
         trace = []
         priority = np.array(
@@ -80,12 +91,26 @@ class Study:
                     relaxed = x.copy()
                 power = min(3, 1 + len(trace) / 4)
                 rho, slope = project(kernel @ x, beta)
+                physical = rho
+                metrics = {}
+                mix = 0
+                if feedback and beta:
+                    design = np.ones(len(mask))
+                    design[mask] = rho
+                    built, severed = feedback.occupancy(design)
+                    mix = min(1.0, beta / 8)
+                    physical = (1 - mix) * rho + mix * built[mask]
+                    metrics = {
+                        "severed": severed,
+                        "built": float(built[mask].mean()),
+                        "feedback": mix,
+                    }
                 scale = np.ones(len(mask))
-                scale[mask] = 0.001 + 0.999 * rho**power
+                scale[mask] = 0.001 + 0.999 * physical**power
                 mass = stiff = np.ones(len(mask))
                 if self.material:
                     occupied = np.ones(len(mask))
-                    occupied[mask] = rho
+                    occupied[mask] = physical
                     core = self.material.design_core(g.cells, occupied, self.pitch)
                     mass, stiff = self.material.fractions(core)
                     scale *= stiff
@@ -95,6 +120,7 @@ class Study:
                 ratio = work / reference
                 trace.append(
                     {
+                        **metrics,
                         "target": target,
                         "step": step,
                         "retained": float(rho.mean()),
@@ -107,14 +133,20 @@ class Study:
                 if step == len(schedule):
                     break
                 cost = kernel.T @ (mass[mask] * slope)
-                benefit = kernel.T @ (
+                gradient = (
                     (energy[mask] @ (priority * ratio**3 / reference))
                     * stiff[mask]
-                    * slope
                     * 0.999
                     * power
-                    * rho ** (power - 1)
+                    * physical ** (power - 1)
                 )
+                if mix:
+                    all_gradient = np.zeros(len(mask))
+                    all_gradient[mask] = gradient
+                    gradient = (1 - mix) * gradient + mix * feedback.sensitivity(
+                        all_gradient
+                    )[mask]
+                benefit = kernel.T @ (gradient * slope)
                 if self.mirror_z:
                     # Shared variable, so add the two chain-rule contributions.
                     benefit = (benefit + benefit[partner]) / 2
@@ -157,57 +189,9 @@ class Study:
             cells, values = data["cells"], data["values"]
             pitch = float(data["pitch"])
             fixed = ~data["editable"]
-        low = cells.min(axis=0) - 3
-        ids = cells - low
-        rho = np.zeros(ids.max(axis=0) + 4)
-        rho[tuple(ids.T)] = values
-        if self.mirror_z:
-            if low[2] * 2 + rho.shape[2] - 1 != 0:
-                raise ValueError("Mirror plane must bisect the design grid")
-            rho = np.maximum(rho, rho[:, :, ::-1])
-        # Sharpened grids need a wider length filter to avoid one-cell teeth.
-        passes = 4 if self.sharpening else 3
-        field = ndimage.gaussian_filter(rho, 0.86 if self.sharpening else 0.52)
-        sub = 6
-        field = ndimage.zoom(
-            field, ((np.array(field.shape) - 1) * sub + 1) / field.shape, order=3
-        )
-        # Preserve volume through thresholding, including non-design material.
-        level = np.partition(field.ravel(), -round(values.sum() * sub**3))[
-            -round(values.sum() * sub**3)
-        ]
-        # Remove sub-resolution ligaments and enclosed voids before surface extraction.
-        solid = ndimage.binary_opening(field > level, iterations=passes)
-        solid = ndimage.binary_fill_holes(
-            ndimage.binary_closing(solid, iterations=passes)
-        )
-        if self.prune_cells:
-            # Trim short free ends attached only to a mandatory surface.
-            # Leave long members and all protected contact geometry intact.
-            keep = np.zeros_like(rho)
-            keep[tuple(ids[fixed].T)] = 1
-            keep = (
-                ndimage.zoom(keep, field.shape / np.array(keep.shape), order=1) > 0.25
-            )
-            if self.mirror_z:
-                keep |= keep[:, :, ::-1]
-            labels, _ = ndimage.label(solid & ~keep)
-            counts = np.bincount(labels.ravel())
-            for i, bounds in enumerate(ndimage.find_objects(labels), 1):
-                span = max(s.stop - s.start for s in bounds)
-                if counts[i] < self.prune_cells * sub**3 and span < 7 * sub:
-                    solid[bounds][labels[bounds] == i] = False
-        field = ndimage.gaussian_filter(solid.astype(float), 2.3)
-        level = 0.43
-        if self.blend:
-            # Convert the smoothed occupancy to a local distance in mm
-            # before blending into fixed interface geometry.
-            field = self.blend(
-                (field - level) * np.sqrt(2 * np.pi) * 2.3 * pitch / sub,
-                low * pitch,
-                pitch / sub,
-            )
-            level = 0.0
+        reconstruction = Reconstruction(self, cells, fixed, pitch)
+        low = reconstruction.low
+        field, _ = reconstruction.surface(values)
         extent = (np.array(field.shape) - 1) // 2
 
         def sdf(x, y, z):
@@ -220,7 +204,7 @@ class Study:
                 or z > extent[2]
             ):
                 return -1.0
-            return float(field[round(x * 2), round(y * 2), round(z * 2)] - level)
+            return float(field[round(x * 2), round(y * 2), round(z * 2)])
 
         body = (
             Manifold.level_set(sdf, (0.0, 0.0, 0.0, *extent), 1.0)

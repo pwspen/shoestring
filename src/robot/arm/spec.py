@@ -1065,6 +1065,7 @@ class Trio:
     rotor_targets: tuple[float, ...]
     rotor_meshes: tuple[float, ...]
     rotor_pitch: float
+    rotor_member_radius: float
     rotor_filter: float
     rotor_steps: int
     rotor_sharpen: tuple[float, ...]

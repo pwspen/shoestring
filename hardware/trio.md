@@ -378,7 +378,11 @@ Compare four descending editable fractions in arm.toml. Each uses twelve
 relaxed updates at 4.2 mm pitch with an 8.5 mm filter, then fourteen
 projected updates. Increase the tanh slope from 2 to 24, solving every
 load again as the intermediate densities move toward zero or one. Drive cases
-have double weight in the fourth-power objective. After smoothing, prune
+have double weight in the fourth-power objective. During rotor sharpening,
+apply a 2.8 mm opening radius and feed the surviving voxel volume back
+into the structural solve. By β = 9 the stiffness estimate uses only
+reconstructed occupancy in editable cells. Check the [feedback method](../src/robot/arm/fea/volume.md#minimum-member-size-and-reconstruction-feedback)
+for limitations. Check rib continuity in the final mesh. After smoothing, prune
 small isolated patches of editable material below ten design cells and
 seven pitches of span. Reapply the exact surfaces before meshing each
 candidate at 3.1 and 2.7 mm.

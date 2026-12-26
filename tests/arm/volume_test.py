@@ -1,13 +1,16 @@
 """Brick patch tests and a second, independent topology recipe."""
 
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 import numpy as np
 from manifold3d import Manifold as M
+from scipy import ndimage
 
 from robot.arm.fea.brick import CORNERS, Grid, element
+from robot.arm.fea.members import Reconstruction, trim_severed
 from robot.arm.fea.volume import Study
 from robot.arm.trio import assembly, check, drive, links, rotor
 from robot.arm.trio.layout import TUBE, ZERO, D, L, P, pin
@@ -30,6 +33,81 @@ class VolumeTest(TestCase):
         rows = g.assess((("a", "b"),))
         self.assertGreater(rows["a"]["peak"], 0)
         self.assertAlmostEqual(rows["a"]["alternating"], rows["a"]["peak"])
+
+    def test_severed_rib(self):
+        # A waist too thin for the opening leaves a stub larger than the
+        # ordinary pruning budget. Both blocks share the same fixed base.
+        before = np.zeros((62, 26, 26), bool)
+        before[2:22, 2:23, 2:23] = True
+        before[36:60, 2:23, 2:23] = True
+        before[20:38, 12, 12] = True
+        before[2:60, 2:7, 2:23] = True
+        keep = np.zeros_like(before)
+        keep[:, 2:7, :] = True
+        opened = ndimage.binary_opening(before, iterations=3)
+        self.assertGreater(opened[2:22, 7:, :].sum(), 2160)
+        single = opened.copy()
+        self.assertEqual(trim_severed(before, single, keep), 1)
+        self.assertFalse(single[10, 12, 12])
+        self.assertTrue(single[42, 12, 12])
+        np.testing.assert_array_equal(single[keep], opened[keep])
+        # A second contact makes the smaller fragment a bridge.
+        keep[:22, 20:, :] = True
+        self.assertEqual(trim_severed(before, opened, keep), 0)
+        self.assertTrue(opened[10, 12, 12])
+
+    def test_feedback_solve(self):
+        def boundary(g):
+            force = g.load()
+            g.apply(force, [19, 0, 0], [0, 0, -10], 4)
+            return g.xyz[:, 0:1] < 0, {"tip": force}
+
+        block = M.cube((22, 14, 14)).translate((-1, -7, -7))
+        pad = M.cube((4, 14, 14)).translate((-1, -7, -7))
+        study = Study(
+            pad,
+            block,
+            boundary,
+            1600,
+            0.38,
+            (0.7,),
+            pitch=2,
+            radius=4,
+            steps=6,
+            mirror_z=True,
+            member_radius=1.2,
+            sharpening=(2, 4, 6, 8, 10, 14),
+        )
+        with TemporaryDirectory() as root:
+            folder = Path(root)
+            study.optimize(folder)
+            with np.load(folder / "stage-0.npz") as data:
+                cells, values, editable = (
+                    data["cells"],
+                    data["values"],
+                    data["editable"],
+                )
+
+            trace = json.loads((folder / "iterations.json").read_text())
+        self.assertLess(trace[6]["feedback"], 1)
+        self.assertEqual(trace[-1]["feedback"], 1)
+        built, _ = Reconstruction(study, cells, ~editable, study.pitch).occupancy(
+            values
+        )
+        self.assertAlmostEqual(trace[-1]["built"], built[editable].mean())
+        # Recompute work on the reconstructed cells independently. A
+        # density-only solve would give a different compliance.
+        grid = study.mesh(pad + block, study.pitch)
+
+        def ratio(rho):
+            scale = np.ones(len(cells))
+            scale[editable] = 0.001 + 0.999 * rho[editable] ** 3
+            return float(
+                grid.solve(scale)[0][0] / grid.solve(np.ones(len(cells)))[0][0]
+            )
+
+        self.assertAlmostEqual(trace[-1]["worst"], ratio(built))
+        self.assertNotAlmostEqual(trace[-1]["worst"], ratio(values))
 
     def test_cantilever(self):
         def boundary(g):

@@ -235,6 +235,7 @@ def recipe(*, rebuild_fork=True):
         trials=tuple(product(P.rotor_wall_trials, P.rotor_infill_trials)),
         material=fork.profile(),
         prune_cells=10,
+        member_radius=P.rotor_member_radius,
         mirror_z=True,
         reversals=reversal_pairs(),
         score=operating_score,
@@ -302,10 +303,13 @@ def report(analysis):
     yield ""
     yield "Fraction of editable cells between 0.1 and 0.9 before and after sharpening. Each step repeats the structural solve."
     yield ""
+    yield f"During sharpening use a {P.rotor_member_radius:g} mm opening radius. The reconstructed fraction averages material in editable cells before exact CAD trimming. Remnants count smaller one-ended or detached pieces removed after a split in the last iteration."
+    yield ""
     for target in P.rotor_targets:
         steps = [item for item in analysis["iterations"] if item["target"] == target]
         before = next(item for item in reversed(steps) if not item["beta"])
-        yield f"- {target:.0%} target from {before['gray']:.1%} to {steps[-1]['gray']:.1%}"
+        last = steps[-1]
+        yield f"- {target:.0%} target from {before['gray']:.1%} to {last['gray']:.1%}. Reconstructed fraction {last['built']:.1%}, removed remnants {last['severed']}."
     yield ""
     yield "### Slicer sensitivity on selected geometry"
     yield ""

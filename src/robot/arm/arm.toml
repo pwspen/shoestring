@@ -945,6 +945,7 @@ rotor_blend = 4.0
 rotor_targets = [0.48, 0.44, 0.40, 0.36]
 rotor_meshes = [3.1, 2.7]
 rotor_pitch = 4.2
+rotor_member_radius = 2.8 # minimum opening radius in mm on the reconstruction grid
 rotor_filter = 8.5
 rotor_steps = 12
 rotor_sharpen = [2.0, 2.0, 4.0, 4.0, 6.0, 6.0, 9.0, 9.0, 13.0, 13.0, 18.0, 18.0, 24.0, 24.0]

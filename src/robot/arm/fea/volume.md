@@ -73,6 +73,32 @@ mask. With unchanged inputs, use `study.reconstruct(folder, index)` or
 `study.compare(folder, reference, pitches, validate)` to repeat downstream
 steps. Rerun the task when changing inputs.
 
+### Minimum member size and reconstruction feedback
+
+Set `member_radius` in mm with a sharpening schedule to enable feedback.
+Reconstruct the projected design at six samples per brick edge. Round
+the requested opening radius up to a whole number of subcell steps.
+Opening uses face neighbors, so the nominal diameter is an axial filter
+size, not a guaranteed minimum wall thickness in every direction.
+
+Compare connected regions before and after opening with the prescribed
+surfaces masked out. Keep the largest survivor of each region. Remove
+smaller fragments created by a split if they have fewer than two
+separate contacts with protected material. This catches a lost rib
+even when its remnant is too large for ordinary small-fragment pruning.
+It cannot detect every possible dead end or prove load transfer.
+
+During sharpening, blend reconstructed occupancy into the stiffness
+and print model with weight min(β/8, 1). Each editable brick averages
+the smoothed and blended surface over its volume. Fixed cells remain
+solid. The volume constraint still applies to the projected design.
+The discrete opening has no smooth derivative, so approximate its
+sensitivity by spreading energy gradients with the same Gaussian
+kernel as the forward filter. This lets neighboring material participate
+in the next update. Trace fields `built`, `feedback` and `severed` record
+mean reconstructed editable occupancy, its weight in the solve and
+the number of severed remnants removed at that iteration.
+
 Cubic interpolation, 3D filtering, opening, closing and a smoothed
 isosurface produce a solid. The exact CAD masks are reapplied afterward.
 The assembled part can differ in volume from the design target.

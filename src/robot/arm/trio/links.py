@@ -26,7 +26,7 @@ def along(x, z, r, length):
 
 def socket(start):
     shell = along(start - 7, 0, S, P.socket + 7)
-    shell += box(start + P.socket / 2, 0, -35, P.socket, 18, 35)
+    shell += box(start + P.socket / 2, 0, -34, P.socket, 18, 34)
     shell -= along(start, 0, bench.BORE / 2, P.socket + 1)
     shell -= box(start + P.socket / 2, 0, -37, P.socket + 2, 2, 37)
     for x in STATIONS:
@@ -65,7 +65,7 @@ def rail(drop):
 
 
 def cheek(inner, side, drop):
-    """Inward face at inner. Dip the rear rail under the folding socket."""
+    """Inward face at inner. Both rails follow the same straight path."""
     low = inner + min(side, 0) * P.fork_wall
     hub = pin(0, 0, low, 14, P.fork_wall)
     knee = pin(-P.support_seat + 15, -P.offset, low, 14, P.fork_wall)
@@ -82,23 +82,37 @@ def cheek(inner, side, drop):
 
 
 def support(stop=True):
-    body = cheek(REAR, -1, P.fork_drop) + cheek(FRONT, 1, 0)
+    body = cheek(REAR, -1, 0) + cheek(FRONT, 1, 0)
     body += socket(P.support_seat).rotate((0, 0, 180)).translate((0, -P.offset, 0))
     if stop:
-        body += box(-STOP_X, STOP_Y - 2, -7, 12, 4, 14)
+        body += M.batch_hull(
+            [
+                box(-STOP_X, STOP_Y - 1, -7, 12, 2, 14),
+                box(-STOP_X, 22, -7, 18, 3, 14),
+            ]
+        )
     return body
 
 
 def forearm(stop=True):
-    neck = M.batch_hull(
-        [
-            along(30, 0, 15, 2).translate((0, -23, 0)),
-            along(P.fore_seat - 7, 0, S, 6).translate((0, -P.fore_offset, 0)),
-        ]
-    )
-    body = neck + socket(P.fore_seat).rotate((-90, 0, 0)).translate(
+    # A pair of outboard ribs carries the seat over both helical paths.
+    body = socket(P.fore_seat).rotate((-90, 0, 0)).translate((0, -P.fore_offset, 0))
+    for z in (-24, 18):
+        body += M.batch_hull(
+            [
+                pin(35, -42, z, 8, 6),
+                pin(50, -25, z, 7, 6),
+                pin(P.fore_seat + 2, -P.fore_offset, z, 8, 6),
+            ]
+        )
+    body -= along(P.fore_seat, 0, bench.BORE / 2, P.socket + 1).translate(
         (0, -P.fore_offset, 0)
     )
     if stop:
-        body += box(STOP_X, -STOP_Y - 2, -7, 12, 4, 14)
+        body += M.batch_hull(
+            [
+                box(STOP_X, -STOP_Y - 1, -7, 12, 2, 14),
+                box(STOP_X, -P.fore_offset + 21, -7, 14, 3, 14),
+            ]
+        )
     return body

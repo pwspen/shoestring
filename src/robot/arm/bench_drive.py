@@ -42,13 +42,17 @@ def pin(x, y, z, r, h, quality=96):
     return mf.Manifold.cylinder(h, r, quality=quality).translate((x, y, z))
 
 
-def groove_tool(radius, a, z):
-    """Sweep a round cutter along a sampled helix (column vectors)."""
+def groove_tool(radius, a, z, *, wall=0):
+    """Sweep a round cutter, optionally extending the mouth into an open U."""
     phase = np.arange(20) * tau / 20
     r = radius + GROOVE * np.cos(phase)
-    vertices = np.stack(
-        [r * np.cos(a), r * np.sin(a), z + GROOVE * np.sin(phase)], axis=-1
-    )
+    axial = GROOVE * np.sin(phase)
+    if wall:
+        # Half-round floor with straight flanks through the raised land.
+        phase = np.linspace(pi / 2, 3 * pi / 2, 18)
+        r = radius + np.r_[wall + 1, GROOVE * np.cos(phase), wall + 1]
+        axial = GROOVE * np.r_[1, np.sin(phase), -1]
+    vertices = np.stack([r * np.cos(a), r * np.sin(a), z + axial], axis=-1)
     i = np.arange((len(a) - 1) * 20)
     j = i + 1 - 20 * (i % 20 == 19)
     edges = np.arange(1, 19)

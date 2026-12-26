@@ -1061,8 +1061,8 @@ class Trio:
     base_depth: float
     lead: float
     slip_target: float
-    band: float
-    rim_low: float
+    rim_width: float
+    groove_wall: float
     pinion_back: float
     fork_wall: float
     blend: float
@@ -1077,7 +1077,6 @@ class Trio:
     face_spacing: float
     height: float
     cheek_radius: float
-    rim_high: float
     neutral_wrap: float
     clearance: float
     young: float
@@ -1085,6 +1084,14 @@ class Trio:
     pretension: float
     gravity: float
     torque: float
+
+    @property
+    def rim_low(self) -> float:
+        return -self.rim_width / 2
+
+    @property
+    def rim_high(self) -> float:
+        return self.rim_width / 2
 
     @property
     def lift_face(self) -> float:

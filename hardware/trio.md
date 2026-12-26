@@ -63,7 +63,7 @@ gaps, cable ports and tracks clean. Bridge the horizontal tube crowns
 carefully. Print the collar end of a sliced part first as a fit coupon.
 Check for separation at the ear roots and around the drum socket where
 loads can peel layers. Print both wheels with axes vertical. The drum is
-diagonal at 162 × 163 mm. Allow about 8 mm each side along the long dimension
+169 × 176 mm. Allow only 2 mm each side along the long dimension
 on a 180 bed before brim and exclusions.
 Stop if the slicer clips a part. Check dimensions after cooling.
 
@@ -75,7 +75,7 @@ Stop if the slicer clips a part. Check dimensions after cooling.
    over a clear bench edge.
 2. With the lift hub and axle support loose, bottom the upper tube in
    both. Set both pinch-ear flats on equal 45 mm or taller parallels
-   on a flat table so the webs clear. The flats are 35 mm from the tube
+   on a flat table so the webs clear. The flats are 34 mm from the tube
    center. Align the two axes parallel and check their 630.2 mm spacing.
    Tighten in small alternating steps. Leave a visible slit. Stop for
    ovalization, cracking, rocking or gap closure. Mark tube and collar
@@ -88,16 +88,15 @@ Stop if the slicer clips a part. Check dimensions after cooling.
 4. Press the two 608 bearings into the drum hub from opposite sides,
    loading the outer rings. With the races flush, hold the hub in the
    fork with a spacer against each inner ring. Insert from the open end
-   with the socket pointing away from the upper link. The bearing on
-   the lift motor side sits in the web. Slide in the shaft by
+   with the socket pointing away from the upper link. The web is midway between bearings. Slide in the shaft by
    hand. The stack is 13 mm cheek, 2 mm spacer, 38 mm hub, 2 mm spacer,
    13 mm cheek. Adjust shims for minimal play without preload or rubbing.
    Pinch the shaft at both ends. Mark it for migration. Check bearing
    motion and fork alignment. Seat and clamp the forearm, ears outward.
 5. View from the elbow motor side with the upper tube pointing right and
    forearm upright. Use the matched centered-drive lift hub, support,
-   pinion and drum. The wheels have opposite helix handedness to the
-   previous offset build. Do not mix sets. Follow assembly.glb.
+   pinion and drum. The two legs straddle the tracks. Pass the cord
+   between them where the rim runs under the socket. Do not mix sets. Follow assembly.glb.
    Both Ø10 stopper wells open
    directly onto their respective outside faces. Use a fine leader to
    feed a tail through the short radial throat into the front well at the
@@ -159,35 +158,38 @@ The motor output faces lie at Z = −28.5 mm (lift) and +28.5 mm
 (elbow). The pan axis and both tube centerlines share their halfway
 plane at Z = 0. The upper tube runs directly through the lift and
 elbow axes. Its socket centers are at Y = 0. The forearm socket
-is 52 mm below the elbow at full extension. Folding through 180°
-puts the centers 52 mm apart. The two flat contact pads on the
-socket exteriors meet across the 2.8 mm collar gap. The generator
-checks contact at 180° and interference at 180.25°. Do not use
-these pads as impact stops.
+is 83 mm below the elbow at full extension. Folding through 180°
+puts the centers 83 mm apart so the entire collar passes outside
+the free span. The two raised contact pads meet at half that height.
+The generator checks contact at 180° and interference at 180.25°.
+Do not use these pads as impact stops.
 
-The crossing strand passes on the elbow motor side of the forearm.
-The winding midpoint is at Z = +16.5 mm. This leaves room for the
-lift web on the other side and keeps the return strand close to the
-tube plane. The 2.6 and 5.2 mm leads give equal slopes. The free spans
-shift 9.06 mm axially. The rim extends from −3 to +35 mm with rolled lips.
-The hub spans those same faces. The rear cheek starts at −5 mm and the
-front cheek at +37 mm, each 2 mm clear. The opening is 42 mm. The
-flush shaft extends from −18 to +50 mm. Center the uncut shaft at
-Z = +16 mm for equal overhang. The rear rail curves down through
-Y = −11 mm at its midpoint to clear the folded socket. The tighter
-socket-to-rail gap is 4.57 mm at full fold. The 2 mm spacer and
-rotating rim set the limiting non-contact clearance on both sides.
-At 1° increments the generator checks both tangent angles, groove phase,
-residual wrap, edge and envelope gaps. See sweep.csv and report.md.
-The 3 mm trial margin applies to the
-moving cord at the rim edges. The knot approach is fixed and closer.
-Each track needs 201.6° at maximum wrap and retains 21.6° at minimum
-wrap, plus a 10.8° runout allowance beyond the moving tangent.
+The pinion winding, drum web, paired bearings, spacers, fork and shaft
+are centered at Z = 0. The two forearm legs bridge over the rim at
+|Z| = 18–24 mm. Their inner faces leave a 36 mm channel for both
+tracks. The strands follow separate grooves and the 2.6 and 5.2 mm
+leads give equal slopes. The free spans shift 9.06 mm axially.
+The rim and hub extend from −19 to +19 mm. Both rails are straight.
+Cheek inner faces at ±21 mm give a 42 mm opening and 2 mm nominal
+running gaps. The flush shaft ends at ±34 mm. Center the uncut shaft
+at Z = 0 for equal overhang.
+
+Both wheels have 2.2 mm wide U grooves with R1.1 floors and 1.5 mm
+straight walls above the pitch circle. Depth is 2.6 mm, leaving the
+2 mm line crown 0.5 mm below the land. The pinion has only 0.4 mm
+between turns. Check the slicer retains each rib. Check actual cord
+diameter and groove clearance on a coupon. Reject fused turns, sharp
+edges or binding. Clear support material from between the legs.
+The 3 mm trial margin applies to the moving cord at the rim edges.
+Each drum strand needs 201.6° at maximum wrap and retains 21.6° at
+minimum wrap. Beyond the extreme tangencies the cuts continue another
+27.44° on the pinion and 18.73° on the drum so the cord can leave the
+recess. See sweep.csv and report.md for the 1° samples.
 
 The sweep measures the two round free spans against socket and support
 solids and solid tube envelopes. It checks moving link clearance against
 the fixed link and shoulder envelope. A conservative full cylinder encloses
-the drum and lips at the axle support. Distances saturate at 10 mm.
+the drum rim at the axle support. Distances saturate at 10 mm.
 The sweep includes Ø10 × 32 mm envelopes around the shaft and forearm
 pinch hardware. Their minimum modeled clearance is 3.5 mm. Tool checks
 use Ø8 at motor screws and Ø11 at jaws before reeving.
@@ -201,7 +203,7 @@ the bend radius or fit of the physical connector.
 
 See lift.csv for the local turret sweep at 1° steps with both spans
 at 0°, 90° and 180° elbow angles. Zero lift points horizontally. The
-lower strand has 3.47 mm gap at −35° and first intersects the floor at
+lower strand has 4.08 mm gap at −35° and first intersects the floor at
 the −39° sample. The local screen checks at least 2 mm of clearance from −35° to +90°.
 This cannot establish a commanded range.
 Check the actual table edge, distal link, payload, clamp jaws and cables
@@ -250,8 +252,8 @@ and socket geometry, full lever moments, groove offsets, knot stresses,
 clamp preload, impact and layer adhesion. It cannot certify loaded use.
 
 Three windows at 20°, 70° and 120° passed the screen. The worst energy
-ratios were 1.276 and 1.317. The windows save about 7.3 cm³. Most of the
-volume reduction comes from the narrower rim and smaller pitch radius.
+ratios were 1.271 and 1.313. The windows save about 7.3 cm³. The paired
+legs and their bonds to the rim are outside this model.
 
 ## Repeatable electronics and motor temperature plan
 

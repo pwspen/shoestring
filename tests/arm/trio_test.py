@@ -72,7 +72,7 @@ class TrioTest(unittest.TestCase):
         self.assertAlmostEqual(links.OVERHANG, 16)
         stock = assembly.scene(parts, d, 90, flush=False)
         np.testing.assert_allclose(
-            stock.geometry["shaft"].bounds[:, 2], [-0.034, 0.066], atol=1e-6
+            stock.geometry["shaft"].bounds[:, 2], [-0.05, 0.05], atol=1e-6
         )
         for angle in (0, 90, 180):
             scene = assembly.scene(parts, d, angle)
@@ -87,9 +87,14 @@ class TrioTest(unittest.TestCase):
                 (elbow[0, 2] + lift[1, 2]) / 2,
             )
             np.testing.assert_allclose(
-                scene.geometry["shaft"].bounds[:, 2], [-0.018, 0.05], atol=1e-6
+                scene.geometry["shaft"].bounds[:, 2], [-0.034, 0.034], atol=1e-6
             )
             self.assertAlmostEqual(scene.geometry["drum"].bounds[0, 2], -0.0246)
+            # Deep flanks must continue past the tangent until the cord
+            # clears the land, especially at the two limits of travel.
+            for wheel in ("pinion", "drum"):
+                overlap = scene.geometry[wheel].intersection(scene.geometry["cord"])
+                self.assertTrue(overlap.is_empty, (angle, wheel))
             if angle == 180:
                 delta = (
                     scene.geometry["forearm"].centroid
@@ -99,6 +104,17 @@ class TrioTest(unittest.TestCase):
                     delta[1] * 1000, P.offset + P.fore_offset, places=4
                 )
 
-        stock.geometry["upper"].apply_translation((0, 0, 0.0165))
-        with self.assertRaisesRegex(ValueError, "alignment"):
-            check.motor_alignment(stock)
+        for part in (
+            "upper",
+            "shaft",
+            "drum",
+            "support",
+            "bearing 1",
+            "shim -1",
+            "cord",
+        ):
+            with self.subTest(part=part):
+                stock.geometry[part].apply_translation((0, 0, 0.001))
+                with self.assertRaisesRegex(ValueError, "alignment"):
+                    check.motor_alignment(stock)
+                stock.geometry[part].apply_translation((0, 0, -0.001))

@@ -32,7 +32,7 @@ class Drive:
     def path(self, side, wheel, t):
         """From neutral tangency towards pinion midpoint or drum knot."""
         direction = side if wheel == 1 else -side
-        start = P.band + side * (self.half * LEAD + (wheel - 1) * self.drop)
+        start = side * (self.half * LEAD + (wheel - 1) * self.drop)
         return (
             side * self.angle + direction * tau * t,
             start - direction * LEAD * wheel * t,
@@ -43,7 +43,6 @@ class Drive:
         return self.path(side, wheel, side * q * (-2 if wheel == 1 else 1))
 
     def margins(self):
-        # Reserve 0.03 output revolutions for overtravel before a track ends.
         rows = []
         for q in np.linspace(-0.25, 0.25, 181):
             for side in (-1, 1):
@@ -61,24 +60,31 @@ class Drive:
                 )
         return np.min(rows, axis=0)
 
+    def runout(self, wheel):
+        # Continue until even the inside of the departing rope clears the
+        # land, then allow 2 mm more tangent length for the cutter end.
+        r = wheel * self.r
+        return (acos((r - LINE / 2) / (r + P.groove_wall)) + 2 / r) / tau
+
     def pinion(self):
         depth = P.drive_face - P.pinion_back
         body = mount(pin(0, 0, 0, self.r, depth, quality=360), depth)
         body = body.rotate((0, 180, 0)).translate((0, 0, P.drive_face))
-        for z in (9, P.drive_face - 1.4):
-            body += lip(self.r, z)
-        a, z = self.path(1, 1, np.linspace(-0.56, 2 * self.half + 0.56, 901)[:, None])
-        return body - groove_tool(self.r, a, z)
+        body += pin(
+            0, 0, P.pinion_back, self.r + P.groove_wall, -2 * P.pinion_back, quality=360
+        ) - pin(0, 0, P.pinion_back - 1, self.r - 1, 2 - 2 * P.pinion_back)
+        reach = 0.5 + self.runout(1)
+        a, z = self.path(1, 1, np.linspace(-reach, 2 * self.half + reach, 901)[:, None])
+        return body - groove_tool(self.r, a, z, wall=P.groove_wall)
 
     def drum(self, windows=()):
         r = 2 * self.r
         lo, hi = P.rim_low, P.rim_high
         h = hi - lo
-        body = pin(0, 0, lo, r, h, quality=360)
-        body -= pin(0, 0, lo + 7, r - 6.5, h - 6)
+        body = pin(0, 0, lo, r + P.groove_wall, h, quality=360)
+        for start in (lo - 1, 3.5):
+            body -= pin(0, 0, start, r - 5, hi - 2.5)
         body += pin(0, 0, lo, 14.5, h)
-        for z in (lo + 1.4, 10, 24, hi - 1.4):
-            body += lip(r, z)
         body -= pin(0, 0, lo - 1, 8, h + 2)
         for side in (-1, 1):
             body -= pin(
@@ -88,8 +94,12 @@ class Drive:
                 AXLE.seat,
                 AXLE.width + 1,
             )
-            a, z = self.path(side, 2, np.linspace(-0.28, P.neutral_wrap, 241)[:, None])
-            body -= groove_tool(r, a, z)
+            a, z = self.path(
+                side,
+                2,
+                np.linspace(-0.25 - self.runout(2), P.neutral_wrap, 241)[:, None],
+            )
+            body -= groove_tool(r, a, z, wall=P.groove_wall)
             angle, height = self.path(side, 2, P.neutral_wrap)
             port = along(r - 8, height, 1.5, 12)
             well = pin(r - 8, 0, hi - 10 if side > 0 else lo - 1, 5, 11)
@@ -100,13 +110,6 @@ class Drive:
         for x, y, radius in windows:
             body -= pin(x, y, -6, radius, 12)
         return body + forearm()
-
-
-def lip(r, z):
-    from manifold3d import CrossSection, Manifold
-
-    profile = CrossSection.circle(1.3, quality=24).translate((r, z))
-    return Manifold.revolve(profile, quality=180)
 
 
 def select():

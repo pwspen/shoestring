@@ -43,7 +43,7 @@ def prints(d):
 
 def orient(name, body):
     angles = {
-        "drum": (180, 0, -81),
+        "drum": (180, 0, 0),
         "turret": (90, 0, 0),
         "base": (0, 0, 0),
         "bridge": (180, 0, 0),

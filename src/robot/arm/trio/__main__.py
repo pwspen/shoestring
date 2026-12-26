@@ -7,6 +7,8 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 import numpy as np
 
+from robot.arm.bench_drive import GROOVE
+
 from . import links, topology, traction
 from .assembly import orient, prints, scene
 from .check import LABELS, check_tools, lift_sweep, motor_alignment, sweep
@@ -40,6 +42,8 @@ def build(root):
         "",
         f"Cheek inner faces at Z = {links.REAR:g} and +{links.FRONT:g} mm. Opening {links.FRONT - links.REAR:g} mm, boss span {P.rim_high - P.rim_low:g} mm.",
         f"Flush shaft {links.FLUSH:g} mm. Stock {AXLE.length:g} mm shaft leaves {links.OVERHANG:g} mm outside each cheek when centered. Same bearings and pinch length.",
+        "",
+        f"Centered open U tracks {2 * GROOVE:g} mm wide and {GROOVE + P.groove_wall:g} mm deep. Tangent extensions {360 * d.runout(1):.2f}° at pinion and {360 * d.runout(2):.2f}° at drum.",
         "",
         *traction.rows(d),
         "Nominal mm. Two strands at 1° steps. Margins at the moving tangencies exclude the cord radius.",
@@ -78,7 +82,7 @@ def build(root):
     summary.extend(
         [
             "",
-            f"Opposing motor faces {P.face_spacing:g} mm apart. Maximum tube and pan alignment error across four exports {max(map(abs, alignment)):.4f} mm.",
+            f"Opposing motor faces {P.face_spacing:g} mm apart. Maximum elbow stack, tube and pan alignment error across four exports {max(map(abs, alignment)):.4f} mm.",
         ]
     )
     (root / "assembly.glb").write_bytes((folder / "assembly.glb").read_bytes())

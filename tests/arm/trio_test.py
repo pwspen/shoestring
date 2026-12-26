@@ -5,7 +5,7 @@ import unittest
 
 import numpy as np
 
-from robot.arm.trio import assembly, check, drive, topology, traction
+from robot.arm.trio import assembly, check, drive, links, topology, traction
 from robot.arm.trio.layout import D, P
 
 
@@ -45,7 +45,8 @@ class TrioTest(unittest.TestCase):
         rows = check.sweep(d)
         self.assertEqual(len(rows), 181)
         self.assertGreaterEqual(np.min(rows, axis=0)[2:4].min(), 2.9)
-        self.assertAlmostEqual(rows[0][-1], 2)
+        self.assertAlmostEqual(rows[0][4], 2)
+        self.assertGreater(np.min(rows, axis=0)[5:].min(), 3)
         self.assertAlmostEqual(P.base_depth, 16)
         self.assertAlmostEqual(rows[-1][1], 0)
 
@@ -62,12 +63,26 @@ class TrioTest(unittest.TestCase):
         for name, solid in parts.items():
             with self.subTest(name=name):
                 self.assertTrue(assembly.orient(name, solid).is_volume)
-        self.assertEqual(check.check_tools(parts), 64)
+        self.assertEqual(check.check_tools(parts), 69)
+        lift = check.lift_sweep(d, parts)
+        self.assertEqual(
+            next(row[0] for row in reversed(lift) if min(row[1:]) == 0), -39
+        )
+        self.assertAlmostEqual(links.FLUSH, 68)
+        self.assertAlmostEqual(links.OVERHANG, 16)
+        stock = assembly.scene(parts, d, 90, flush=False)
+        np.testing.assert_allclose(
+            stock.geometry["shaft"].bounds[:, 2], [-0.066, 0.034], atol=1e-6
+        )
         for angle in (0, 90, 180):
             scene = assembly.scene(parts, d, angle)
             self.assertTrue(all(g.is_volume for g in scene.geometry.values()))
-            for name in ("upper", "forearm", "drum", "shaft"):
+            for name in ("upper", "forearm"):
                 self.assertAlmostEqual(scene.geometry[name].bounds[:, 2].mean(), 0)
+            np.testing.assert_allclose(
+                scene.geometry["shaft"].bounds[:, 2], [-0.05, 0.018], atol=1e-6
+            )
+            self.assertAlmostEqual(scene.geometry["drum"].bounds[1, 2], 0.0246)
             if angle == 180:
                 delta = (
                     scene.geometry["forearm"].centroid

@@ -75,7 +75,7 @@ class Drive:
         h = P.rim
         body = pin(0, 0, -h, r, h + P.front, quality=360)
         body -= pin(0, 0, -h - 1, r - 6.5, h - 3)
-        body += pin(0, 0, -P.hub, 14.5, 2 * P.hub)
+        body += pin(0, 0, -P.rim, 14.5, P.front + P.rim)
         for z in (-h + 1.4, -24, -10, P.front - 1.4):
             body += lip(r, z)
         body -= pin(0, 0, -h - 1, 8, 2 * h + 2)
@@ -83,7 +83,7 @@ class Drive:
             body -= pin(
                 0,
                 0,
-                P.hub - AXLE.width if side > 0 else -P.hub - 1,
+                P.front - AXLE.width if side > 0 else -P.rim - 1,
                 AXLE.seat,
                 AXLE.width + 1,
             )

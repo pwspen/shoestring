@@ -2,7 +2,9 @@
 
 Run `mise run trio` from the repository root. The fit pack is
 `build/trio/trio.zip`. Open assembly.glb for the 90° pose, extended.glb
-for 0° and folded.glb for 180°. These are metre-scale GLBs with named
+for 0° and folded.glb for 180°. These show a nominal flush 68 mm shaft.
+Open stock-shaft.glb for the upright pose with the 100 mm shaft.
+These are metre-scale GLBs with named
 meshes. STLs and the report use mm. Fasteners, cables, driver boards,
 table clamps and knots are omitted. Sensor height in the view is illustrative.
 
@@ -33,7 +35,11 @@ cord or collar slip. Do not reuse single-axis gains or safety limits.
 - One Ø8 × 100 steel shaft (4138N79), two 608 bearings (5972K91),
   two 2 mm steel inner-ring spacers, Ø8.1 ID × Ø12 OD subject to actual
   inner race land and fine shims. Verify the shaft cannot walk in either
-  split clamp. The shaft ends sit flush with the cheeks.
+  split clamp. Start with the uncut shaft centered, projecting 16 mm each
+  side. Guard exposed ends. Both options grip 13 mm on each cheek.
+  Only after measuring the assembled stack consider a flush shaft,
+  nominally 68 mm. Allow for end chamfers, shims and actual clamp width.
+  A shorter shaft only removes the overhang.
 - About 3 m of 2 mm UHMWPE. Approximately 1.932 m follows the grooves
   and free spans at nominal dimensions before ports, knots or handling tails.
 - For each sensor, four M2 screws for stationary posts and four M2 screws
@@ -81,8 +87,10 @@ Stop if the slicer clips a part. Check dimensions after cooling.
    back of the pinion and the lift web through a hand revolution.
 4. Press the two 608 bearings into the drum hub from opposite sides,
    loading the outer rings. With the races flush, hold the hub in the
-   fork with a spacer against each inner ring. Slide in the shaft by
-   hand. The stack is 13 mm cheek, 2 mm spacer, 70 mm hub, 2 mm spacer,
+   fork with a spacer against each inner ring. Insert from the open end
+   with the socket pointing away from the upper link. The bearing on
+   the wide open face now sits in the web. Slide in the shaft by
+   hand. The stack is 13 mm cheek, 2 mm spacer, 38 mm hub, 2 mm spacer,
    13 mm cheek. Adjust shims for minimal play without preload or rubbing.
    Pinch the shaft at both ends. Mark it for migration. Check bearing
    motion and fork alignment. Seat and clamp the forearm, ears outward.
@@ -155,7 +163,14 @@ Only the crossing span needs to pass behind the forearm. The winding
 midpoint moves to Z = −16.5 mm, keeping the other strand close to the
 tube plane. The 2.6 and 5.2 mm leads give equal slopes. The free spans
 shift 9.06 mm axially. The rim extends from −35 to +3 mm with rolled lips.
-The hub remains 70 mm across to place bearings next to the fork cheeks.
+The hub spans those same faces. The rear cheek starts 2 mm behind
+the rim at −37 mm. The front cheek starts at +5 mm, also 2 mm clear.
+The opening is 42 mm. The Ø8 shaft sits between Z = −50 and +18 mm
+when flush. The stock shaft midpoint sits at Z = −16 mm.
+The front rail curves down through Y = −11 mm at its midpoint. A
+straight rail at this axial position would foul the folded socket.
+The tighter socket-to-rail gap is 4.25 mm at full fold. The 2 mm spacer
+and rotating rim set the limiting non-contact clearance on both sides.
 At 1° increments the generator checks both tangent angles, groove phase,
 residual wrap, edge and envelope gaps. See sweep.csv and report.md.
 The 3 mm trial margin applies to the
@@ -167,13 +182,28 @@ The sweep measures the two round free spans against socket and support
 solids and solid tube envelopes. It checks moving link clearance against
 the fixed link and shoulder envelope. A conservative full cylinder encloses
 the drum and lips at the axle support. Distances saturate at 10 mm.
-Tool checks model Ø8 at motor screws, Ø11 at jaws
-before reeving. These checks exclude tolerances, cable sag, elasticity,
-friction, complete handles, moving hardware heads, wire routing, pan/lift
-workspace, table collisions and deformation. Confirm physically.
+The sweep includes Ø10 × 32 mm envelopes around the shaft and forearm
+pinch hardware. Their minimum modeled clearance is 3.5 mm. Tool checks
+use Ø8 at motor screws and Ø11 at jaws before reeving.
 
-The repository quadratic tetrahedral solver compares two isolated solids.
-Both use estimated isotropic E 1600 MPa and Poisson ratio 0.38, 9 and
+The lift axis is 76 mm above the pan output. The 13 mm floor leaves
+14.5 mm under the motor housings. Continuous 10 mm inside radii and
+21 mm outside radii blend into the cheeks, with 2 mm edge rounds.
+The floor narrows to 55 mm across the pan boss. Route each motor lead
+sideways between bridge posts. The trial Ø10 channel does not establish
+the bend radius or fit of the physical connector.
+
+See lift.csv for the local turret sweep at 1° steps with both spans
+at 0°, 90° and 180° elbow angles. Zero lift points horizontally. The
+lower strand has 4.08 mm gap at −35° and first intersects the floor at
+the −39° sample. The local screen checks at least 2 mm of clearance from −35° to +90°.
+This cannot establish a commanded range.
+Check the actual table edge, distal link, payload, clamp jaws and cables
+first. Neither sweep accounts for sag, tolerances, deflection, complete
+tool handles or moving wire loops.
+
+The repository quadratic tetrahedral solver compares isolated solids.
+These use estimated isotropic E 1600 MPa and Poisson ratio 0.38, 9 and
 5 mm target meshes. See stress.json for loads, reactions and residuals.
 The 55 × 14 mm long/deep lift coupon offsets 3 mm and tapers from 56 mm at a fixed root
 to the indicated width. Apply 80 N compression, 10 N downward gravity
@@ -181,14 +211,19 @@ proxy and 2 N m clockwise end couple. A 36 mm end saves about 18% of
 coupon volume versus straight sides while keeping peak stress near half
 that of a 24 mm end. It omits holes, pad rounds and socket load transfer.
 
-The cheek model uses the tangent outline, 78 mm opening and eight mounting
-bores. Clamp it at floor height and distribute 80 N forward, 10 N down and
-2 N m clockwise over the bores. Widening the lower diameter from 52 to
-64 mm cuts fine-mesh movement from 0.512 to 0.421 mm for about 5% more
-cheek volume. Peak stress at 64 mm changes about 29% with refinement.
-Use the displacement trend only. The model omits ribs, preload, out-of-plane
-loads, contact and the motor's own stiffness. Neither study resolves layer
-adhesion, infill, fatigue or creep. These loads do not bound a loaded arm.
+The turret study uses the tangent cheek outline, 78 mm opening and
+eight mounting bores. Clamp the model at floor height and distribute
+80 N forward, 10 N down and 2 N m clockwise over the bores. The 64 mm
+foot moves 0.305 mm on the fine mesh compared with 0.375 mm for a
+52 mm foot. The model excludes the bend, edge rounds, and pan joint.
+
+The separate fork screen fixes each rail at the socket end and puts
+the whole 80 N axial and 10 N each vertical and lateral load on its
+bore as a comparison case. The fine mesh predicts 0.302 mm motion
+for the straight rail and 0.307 mm for the curved one. It omits the
+pinch slit, clamp ears, socket transition and shaft contact. These
+studies do not validate retention, PETG creep, print adhesion, impact
+or the high-load slip calculation.
 
 ## Drum web optimization
 

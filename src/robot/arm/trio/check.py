@@ -7,7 +7,7 @@ import numpy as np
 from robot.arm import bench
 
 from . import frame, links
-from .layout import LINE, D, L, P, box, housing, pin
+from .layout import LINE, D, L, P, R, box, housing, pin
 
 
 def check_tools(parts):
@@ -83,6 +83,12 @@ def check_tools(parts):
     test("encoder", parts["base"], parts["encoder"].translate((0, 0, -9.46)))
     test("rear screws", parts["base"], box(0, 0, -11.46, 39, 39, 9))
     test("lead", parts["base"], box(0, 39, -11, 16, 50, 8))
+    for z, side in ((frame.LEFT, -1), (frame.RIGHT, 1)):
+        low = z if side < 0 else z - frame.BACK + 4.8
+        test("housing", parts["turret"], pin(0, 0, low, R, frame.BACK - 4.8))
+        # Ø10 harness along the rear of each seat and between bridge posts.
+        test("shoulder leads", parts["turret"], links.along(25, z + side * 21, 5, 40))
+    test("bridge channel", parts["bridge"], links.along(25, 10, 5, 40))
     if P.base_depth < 15 or parts["lift"].min_gap(parts["pinion"], 4) < 1.9:
         raise ValueError("Flush mounting or pinion clearance lost")
     return len(tools)
@@ -109,6 +115,9 @@ LABELS = [
     "upper_strand",
     "lower_strand",
     "drum_to_support",
+    "socket_to_front_cheek",
+    "socket_to_rear_cheek",
+    "clamp_hardware",
 ]
 
 
@@ -127,15 +136,32 @@ def sweep(d):
     rim = pin(D, 0, -P.rim, 2 * d.r + 1.45, P.rim + P.front)
     fixed = (lift, support, upper)
     rear = rim.min_gap(support, 10)
+    cheeks = (links.cheek(links.FRONT, 1, P.fork_drop), links.cheek(links.REAR, -1, 0))
+    # Bound M4 heads, nuts and washers by Ø10 × 32 centered on each joint.
+    screws = [
+        pin(17, 0, -16, 5, 32).rotate((90, 0, 0)).translate((D, 0, z))
+        for z in links.SCREWS
+    ]
+    clamps = [
+        pin(P.fore_seat + station, -P.fore_offset - 29, -16, 5, 32)
+        for station in links.STATIONS
+    ]
     rows = []
     for fold in range(181):
         moving = [b.rotate((0, 0, fold)).translate((D, 0, 0)) for b in (fore, tube)]
         gap = min(m.min_gap(b, 10) for m in moving for b in (*fixed, shoulder))
         clear = []
-        for s in (1, -1):
-            line = strand(d, (fold - 90) / 360, s)
+        lines = [strand(d, (fold - 90) / 360, s) for s in (1, -1)]
+        for line in lines:
             clear.append(min(line.min_gap(b, 10) for b in (*fixed, *moving)))
-        rows.append((fold, gap, *clear, rear))
+        socket = fore.rotate((0, 0, fold))
+        lateral = [socket.min_gap(c, 10) for c in cheeks]
+        bolts = [b.rotate((0, 0, fold)).translate((D, 0, 0)) for b in clamps]
+        hardware = min(
+            min(b.min_gap(m, 10) for b in screws for m in (*moving, rim, *lines)),
+            min(b.min_gap(m, 10) for b in bolts for m in (*fixed, *lines, *screws)),
+        )
+        rows.append((fold, gap, *clear, rear, *lateral, hardware))
     end = links.forearm().rotate((0, 0, 180)).translate((D, 0, 0))
     past = links.forearm().rotate((0, 0, 180.25)).translate((D, 0, 0))
     if (
@@ -149,3 +175,23 @@ def sweep(d):
             f"Interference at {next(row for row in rows if min(row[1:]) <= 0)}"
         )
     return rows
+
+
+def lift_sweep(d, parts):
+    """Local sweep about the shoulder. Excludes the table, payload and distal link."""
+    body = parts["turret"]
+    tube = links.along(P.seat, 0, bench.BORE / 2, L).translate((0, -P.offset, 0))
+    groups = (
+        (parts["lift"], tube),
+        *[tuple(strand(d, q, s) for q in (-0.25, 0, 0.25)) for s in (-1, 1)],
+    )
+    result = []
+    for angle in range(-45, 91):
+        gaps = [
+            min(body.min_gap(m.rotate((0, 0, angle)), 10) for m in group)
+            for group in groups
+        ]
+        result.append((angle, *gaps))
+    if min(min(row[1:]) for row in result if row[0] >= -35) < 2:
+        raise ValueError("Less than 2 mm local clearance in the trial lift sweep")
+    return result

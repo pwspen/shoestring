@@ -7,11 +7,11 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 import numpy as np
 
-from . import topology, traction
+from . import links, topology, traction
 from .assembly import orient, prints, scene
-from .check import LABELS, check_tools, sweep
+from .check import LABELS, check_tools, lift_sweep, sweep
 from .drive import Drive, select
-from .layout import P
+from .layout import AXLE, P, R
 from .stress import study
 
 
@@ -22,6 +22,8 @@ def build(root):
     parts = prints(d)
     tools = check_tools(parts)
     data = sweep(d)
+    clearance = lift_sweep(d, parts)
+    contact = next(row for row in reversed(clearance) if min(row[1:]) == 0)
     cases = study()
     files = []
 
@@ -32,6 +34,12 @@ def build(root):
 
     summary = [
         "# Three-axis fit study · HOLD powered use",
+        "",
+        f"Lift axis {P.height:g} mm above pan output. Motor to floor {P.height - 13 - R:g} mm, with a continuous R{P.blend:g} inner bend.",
+        f"First sampled local contact down from horizontal at {contact[0]}° ({('lift socket or tube', 'lower strand', 'upper strand')[contact[1:].index(0.0)]}). See lift.csv. This excludes the table.",
+        "",
+        f"Cheek inner faces at Z = {links.REAR:g} and +{links.FRONT:g} mm. Opening {links.FRONT - links.REAR:g} mm, boss span {P.rim + P.front:g} mm.",
+        f"Flush shaft {links.FLUSH:g} mm. Stock {AXLE.length:g} mm shaft leaves {links.OVERHANG:g} mm outside each cheek when centered. Same bearings and pinch length.",
         "",
         *traction.rows(d),
         "Nominal mm. Two strands at 1° steps. Margins at the moving tangencies exclude the cord radius.",
@@ -59,6 +67,7 @@ def build(root):
         )
     for angle, name in [(0, "extended"), (90, "assembly"), (180, "folded")]:
         save(name + ".glb", scene(parts, d, angle).export(file_type="glb"))
+    save("stock-shaft.glb", scene(parts, d, 90, flush=False).export(file_type="glb"))
     (root / "assembly.glb").write_bytes((folder / "assembly.glb").read_bytes())
     labels = LABELS
     with (folder / "sweep.csv").open("w") as out:
@@ -66,6 +75,11 @@ def build(root):
         writer.writerow(labels)
         writer.writerows(data)
     files.append(folder / "sweep.csv")
+    with (folder / "lift.csv").open("w") as out:
+        writer = csv.writer(out)
+        writer.writerow(["lift_deg", "lift_and_tube", "lower_span", "upper_span"])
+        writer.writerows(clearance)
+    files.append(folder / "lift.csv")
     summary.extend(
         [
             "",
@@ -89,14 +103,24 @@ def build(root):
             summary.extend(
                 [
                     "",
-                    "Cheek clamped at floor, without ribs.",
+                    "Tapered cheek clamped at floor. Bend excluded.",
                     "",
-                    "| Foot diameter | Mesh | Max mm | P95 MPa | Peak MPa |",
+                    "| Foot width | Mesh | Max mm | P95 MPa | Peak MPa |",
+                    "|---:|---:|---:|---:|---:|",
+                ]
+            )
+        if i == 12:
+            summary.extend(
+                [
+                    "",
+                    "Fork rails fixed at the knee. Bore loaded before splitting.",
+                    "",
+                    "| Rail drop | Mesh | Max mm | P95 MPa | Peak MPa |",
                     "|---:|---:|---:|---:|---:|",
                 ]
             )
         summary.append(
-            f"| {2 * c['width']} | {c['h']} | {c['max_vertex_mm']:.5f} | {c['vm_p95_MPa']:.3f} | {c['vm_peak_MPa']:.3f} |"
+            f"| {c['width'] if i >= 12 else 2 * c['width']} | {c['h']} | {c['max_vertex_mm']:.5f} | {c['vm_p95_MPa']:.3f} | {c['vm_peak_MPa']:.3f} |"
         )
     analysis = topology.optimize(d)
     save("topology.json", json.dumps(analysis, indent=2).encode())

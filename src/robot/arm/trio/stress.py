@@ -1,12 +1,14 @@
 """Taper comparison on the lift web, excluding the joint and clamp interfaces."""
 
 import ngsolve as ng
+import numpy as np
 from netgen.occ import Pnt, WorkPlane
 
 from robot.arm.fea.elastic import Elastic
 from robot.arm.fea.geometry import mesh
 
-from .layout import P
+from . import frame, links
+from .layout import AXLE, P
 
 
 def screen(width, h):
@@ -40,9 +42,11 @@ def screen(width, h):
 
 
 def study():
-    return [screen(w, h) for w in (28, 18, 12) for h in (9, 5)] + [
-        cheek(w, h) for w in (20, 26, P.cheek_radius) for h in (9, 5)
-    ]
+    return (
+        [screen(w, h) for w in (28, 18, 12) for h in (9, 5)]
+        + [cheek(w, h) for w in (20, 26, P.cheek_radius) for h in (9, 5)]
+        + [fork(drop, h) for drop in (0, P.fork_drop) for h in (9, 5)]
+    )
 
 
 def cheek(radius, h):
@@ -55,9 +59,10 @@ def cheek(radius, h):
 
     from .layout import housing
 
-    span = P.height - radius
-    s = (54 - radius) / span
-    c = sqrt(1 - s * s)
+    slope = frame.side_slope(radius)
+    c = 1 / sqrt(1 + slope**2)
+    s = slope * c
+    foot = radius + 13 * slope
 
     def disk(x, y, r):
         return WorkPlane().MoveTo(x, y).Circle(r).Face()
@@ -65,14 +70,13 @@ def cheek(radius, h):
     quad = (
         WorkPlane()
         .MoveTo(-54 * c, -54 * s)
-        .LineTo(-radius * c, -span - radius * s)
-        .LineTo(radius * c, -span - radius * s)
+        .LineTo(-foot, 13 - P.height)
+        .LineTo(foot, 13 - P.height)
         .LineTo(54 * c, -54 * s)
         .Close()
         .Face()
     )
-    shape = quad + disk(0, 0, 54) + disk(0, -span, radius)
-    shape = shape * WorkPlane().MoveTo(-60, 13 - P.height).Rectangle(120, 170).Face()
+    shape = quad + disk(0, 0, 54)
     shape = shape - disk(0, 0, 39)
     for x, y in housing():
         shape = shape - disk(x, y, bench.CLEAR / 2)
@@ -84,7 +88,6 @@ def cheek(radius, h):
     solver = Elastic(model, P.young, P.poisson, "root")
     load = solver.load()
     # Fit a distributed traction with specified total in-plane force and moment.
-    import numpy as np
 
     b = ng.CF((1, 0, -ng.y, 0, 1, ng.x), dims=(2, 3))
     region = model.Boundaries("bores")
@@ -97,3 +100,39 @@ def cheek(radius, h):
     values, _ = solver.solve(load)
     vm, _ = solver.stress()
     return dict(width=radius, h=h, volume=solid.mass, **values, **vm)
+
+
+def fork(drop, h):
+    """Clamp the rail at the knee and apply the full bench resultant at the bore."""
+    from netgen.occ import ArcOfCircle, Face, OCCGeometry, Segment, Vec, Wire
+
+    top, bottom = links.rail(drop)
+
+    def point(v):
+        return Pnt(*v, 0)
+
+    def edge(curve):
+        a, b = point(curve[0]), point(curve[-1])
+        if not drop:
+            return Segment(a, b)
+        return ArcOfCircle(a, point(curve[len(curve) // 2]), b)
+
+    edges = [
+        edge(bottom),
+        ArcOfCircle(point(bottom[-1]), Pnt(14, 0, 0), point(top[-1])),
+        edge(top[::-1]),
+        Segment(point(top[0]), point(bottom[0])),
+    ]
+    section = Face(Wire(edges)) - WorkPlane().Circle(AXLE.bore).Face()
+    body = section.Extrude(Vec(0, 0, P.fork_wall))
+    body.faces.Nearest(Pnt(15 - P.support_seat, -P.offset, 6)).name = "root"
+    body.faces.Nearest(Pnt(AXLE.bore, 0, 6)).name = "bore"
+    model = ng.Mesh(OCCGeometry(body).GenerateMesh(maxh=h, curvaturesafety=1.5))
+    solver = Elastic(model, P.young, P.poisson, "root")
+    load = solver.load()
+    area = ng.Integrate(1, model, definedon=model.Boundaries("bore"))
+    traction = ng.CF((-2 * P.pretension, -P.gravity, P.gravity)) / area
+    load += ng.InnerProduct(traction, solver.v) * ng.ds("bore")
+    values, _ = solver.solve(load)
+    vm, _ = solver.stress()
+    return dict(width=drop, h=h, volume=body.mass, **values, **vm)

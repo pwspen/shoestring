@@ -12,38 +12,75 @@ RIGHT = P.drive_face + BACK
 CENTER = (LEFT + RIGHT) / 2
 
 
-def holes(body):
-    body -= pin(0, 0, -1, 39, 13)
-    for x, y in housing():
-        body -= pin(x, y, -1, bench.CLEAR / 2, 13)
-    return body
+def section():
+    """One U cross section in YZ. Leave stock for the edge roundover."""
+    from math import cos, pi, sin
+
+    from manifold3d import CrossSection
+
+    t = P.roundover
+
+    def arc(y, z, r, a):
+        for i in range(17):
+            angle = a + pi * i / 32
+            yield y + r * cos(angle), z + r * sin(angle)
+
+    outside = P.blend + 11
+    y0 = -P.height + outside
+    y1 = -P.height + 13 + P.blend
+    points = [
+        (56, RIGHT + 11 - t),
+        *arc(y0, RIGHT - P.blend, outside - t, pi / 2),
+        *arc(y0, LEFT + P.blend, outside - t, pi),
+        (56, LEFT - 11 + t),
+        (56, LEFT - t),
+        *reversed(list(arc(y1, LEFT + P.blend, P.blend + t, pi))),
+        *reversed(list(arc(y1, RIGHT - P.blend, P.blend + t, pi / 2))),
+        (56, RIGHT + t),
+    ]
+    return (
+        CrossSection([points])
+        .extrude(120)
+        .transform(((0, 0, 1, -60), (1, 0, 0, 0), (0, 1, 0, 0)))
+    )
 
 
 def turret():
-    floor = pin(0, 0, 0, 35, 13)
-    ring = pin(0, 0, 0, 54, 11)
-    # A narrow tangent at each foot flows into the housing ring.
-    leg = M.batch_hull(
-        [ring, pin(0, -P.height + P.cheek_radius, 0, P.cheek_radius, 11)]
+    from math import hypot
+
+    t = P.roundover
+    slope = side_slope(P.cheek_radius)
+    w = P.cheek_radius + t * slope - t * hypot(1, slope)
+    silhouette = M.batch_hull(
+        [
+            pin(0, 0, -110, 54 - t, 200, quality=96),
+            box(0, -P.height + t + 0.5, -110, 2 * w, 1, 200),
+        ]
     )
-    leg = holes(leg)
+    core = section() ^ silhouette
+    # Neck the floor around the Ø50 pan boss to clear the descending strand.
+    for s in (-1, 1):
+        core -= (
+            pin(0, 0, -100, P.waist_radius + t, 200, quality=180)
+            .rotate((-90, 0, 0))
+            .translate((s * (P.waist + P.waist_radius), 0, CENTER))
+        )
+    blank = core.minkowski_sum(M.sphere(t, quality=24))
     for z in (LEFT - 11, RIGHT):
-        # Pan coordinates before rotation about X. Local Y maps to -Z.
-        pad = pin(0, CENTER - z - 5.5, 0, 5.5, 13)
-        ends = [pad.translate((x, 0, 0)) for x in (-25, 25)]
-        floor = M.batch_hull([floor, *ends])
-    floor = mount(floor, 35).rotate((-90, 0, 0)).translate((0, -P.height, CENTER))
-    for z in (LEFT - 11, RIGHT):
-        sign = 1 if z == RIGHT else -1
-        # Round inside haunch under each motor, clear of its housing.
-        toe = pin(0, z + 5.5, -P.height, 5.5, 39)
-        base = pin(0, z + 5.5 - sign * 23, -P.height, 6, 12)
-        rib = M.batch_hull([toe, base]).rotate((90, 0, 0))
-        # Local XZ profile extruded across the foot.
-        floor += leg.translate((0, 0, z))
-        for x in (-19, 19):
-            floor += rib.mirror((0, 1, 0)).translate((x, 0, 0))
-    return floor
+        blank -= pin(0, 0, z - 1, 39, 13)
+        for x, y in housing():
+            blank -= pin(x, y, z - 1, bench.CLEAR / 2, 13)
+    pan = blank.translate((0, P.height, -CENTER)).rotate((90, 0, 0))
+    return mount(pan, 35).rotate((-90, 0, 0)).translate((0, -P.height, CENTER))
+
+
+def side_slope(half):
+    """X per Y for the line from the foot to a tangent of the Ø108 seat."""
+    from math import sqrt
+
+    return (54 * sqrt(P.height**2 + half**2 - 54**2) - half * P.height) / (
+        P.height**2 - 54**2
+    )
 
 
 def table():

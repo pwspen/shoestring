@@ -115,7 +115,7 @@ def cord_mesh(points):
     return m
 
 
-def scene(parts, d, fold):
+def scene(parts, d, fold, *, flush=True):
     sc = trimesh.Scene()
 
     def add(name, body, color):
@@ -156,7 +156,13 @@ def scene(parts, d, fold):
     add("drum", distal(parts["drum"]), DRIVE)
     add(
         "shaft",
-        pin(D, 0, links.BACK, 4, AXLE.length),
+        pin(
+            D,
+            0,
+            links.BACK if flush else links.BACK - links.OVERHANG,
+            AXLE.diameter / 2,
+            links.FLUSH if flush else AXLE.length,
+        ),
         DARK,
     )
 
@@ -164,8 +170,8 @@ def scene(parts, d, fold):
         return pin(D, 0, z, r, w) - pin(D, 0, z - 1, 4, w + 2)
 
     for s in (-1, 1):
-        add(f"bearing {s}", ring(-P.hub if s < 0 else P.hub - 7, 11, 7), METAL)
-        add(f"shim {s}", ring(-P.hub - 2 if s < 0 else P.hub, 6, 2), DARK)
+        add(f"bearing {s}", ring(-P.rim if s < 0 else P.front - 7, 11, 7), METAL)
+        add(f"shim {s}", ring(-P.rim - 2 if s < 0 else P.front, 6, 2), DARK)
 
     def tube(x, y):
         t = bench.spec.load().tube

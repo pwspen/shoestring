@@ -1,5 +1,7 @@
 # Trio · unpowered three-axis fit prototype
 
+For the installed arm use [Fork 01](#fork-01-for-the-printed-rotor) with printed rotor 01.
+
 Run `mise run optimize-part` for the full 3D elbow study and use
 `build/trio-rotor/trio.zip`. See the [part pipeline](../src/robot/arm/fea/volume.md).
 The rotor pack moves the forearm tube 5 mm outboard. It uses two rounded
@@ -93,10 +95,10 @@ Stop if the slicer clips a part. Check dimensions after cooling.
 2. With the lift hub and axle support loose, bottom the upper tube in
    both. At the fork, check through the Ø32 opening that the tube end
    sits evenly on the annular shoulder. The fork screws now run parallel
-   to the axle. The lift pinch flat and outer fork jaw are 34 and 25 mm
-   respectively from the tube center plane. Support the fork jaw on
-   a parallel 9 mm taller than the one under the lift pinch flat.
-   Align the axes parallel and check their 598.2 mm spacing.
+   to the axle. For [Fork 01](#fork-01-for-the-printed-rotor) rest the lift
+   and socket flats on one plane and check the installed 430.2 mm spacing.
+   Only the original bench pack uses the outer jaw on a 9 mm riser
+   and 598.2 mm between axes. Check that the axes are parallel.
    Tighten in small alternating steps. Leave a visible slit. Stop for
    ovalization, cracking, rocking or gap closure. Mark tube and collar
    across every joint.
@@ -359,6 +361,59 @@ drawing conclusions about fit. The local check excludes the distal assembly,
 bench and payload.
 
 ## Stationary elbow fork
+
+### Fork 01 for the printed rotor
+
+[Bed-oriented STL](../src/robot/arm/fork01.stl) · millimetres · **unpowered
+fit trial only**. This is the same fork used by the editable assembly
+and the single-file preview. The printed rotor, Ø8 shaft, bearing stack,
+tube stop and four M4 clamp positions remain unchanged. The 32 × 12 mm
+pad under the sleeve sits 34 mm from the tube axis, level with the lift
+pinch flat. Rest both on clean flat stock with the motor off the lift.
+Remove any brim or high spots. Check for rocking, then snug the clamps
+alternately. Recheck after tightening. For the installed upper link the
+nominal spacing is 74 + 289.2 + 67 = 430.2 mm.
+
+Keep the axle vertical and pad down. The model spans approximately
+135 × 58.45 × 64.69 mm. The PETG screen assumes 0.2 mm layers, 0.45 mm
+lines, six walls, six top and bottom layers and 40% gyroid. Use a brim
+and removable supports under the sleeve and both jaws. Inspect the
+sliced layers for unsupported starts and trapped support. Clear all
+splits, bores, washer seats and the inside faces. Verify the axle and
+tube by hand and check free motion with the mechanism unloaded and
+disconnected. Reject any rubbing, flex cracks, blocked split or loose seat.
+Fabrication release and powered tests remain on hold.
+
+`mise run optimize-part -- trio.installed_fork` writes the candidate
+`fork01.stl`, `fit.json`, `clearance.csv` and comparison files in
+`build/trio.installed_fork/`. The archived fork seeds editable material.
+Protect the bore, stop, each clamp land, shaft seats and pad. Leave the
+cheeks free to grow around the swept volume of the **frozen** rotor,
+fasteners, tube and knots. Allow insertion along X. Check tendons and
+screw access separately. The 490 solid checks at 0.5° from −62° to
+182.5° gave a 1.62 mm minimum drum gap, 1.65 mm to the knot envelopes
+and 2.74 mm minimum moving clearance to fork hardware. Distances cap at
+5 mm. Sampling does not cover print error, motion between samples or
+deflection under load.
+
+Using the six reference load cases below, the selected 19% editable
+volume target estimates 110.6 g against 91.0 g for the previous fork,
+excluding support. The target fraction differs from slicer infill.
+The blend fills 1.58 cm³ of the old rectangular cutout within 22 mm
+of its back edge. The stress comparison band extends 22 mm from the
+upper tube stop toward the shaft. Peak alternating drive stress in that band decreased on all three
+grids. Lateral deflection is sensitive to discretization, and the highest
+lateral stresses remain at the shaft. At 2.1 mm the maximum lateral-case
+displacement increased from 0.134 to 0.168 mm, and the whole-part lateral
+amplitude changed from 2.83 to 2.85 MPa. Do not infer a higher load rating.
+
+| Grid mm | Drive amplitude at root, old → new MPa | Lateral amplitude at root, old → new MPa |
+|---|---|---|
+| 2.9 | 0.682 → 0.512 | 1.117 → 1.049 |
+| 2.5 | 0.629 → 0.443 | 1.007 → 0.901 |
+| 2.1 | 0.711 → 0.530 | 1.064 → 0.914 |
+
+### Original bench fork
 
 Both builds optimize the fork first. To run just this step, use
 `mise run optimize-part -- trio.fork`. Inspect `build/trio.fork/support.stl`
@@ -732,6 +787,7 @@ selected bench's extended GLB and a new archive path. Match the drive
 parameters, mass and installation tests before changing the reference.
 Newton keeps that reference. CAD uses the selected lift from the shoulder
 study in `lift01.npz` (lift mesh from the installed shoulder GLB, metres,
-bench axes), leaving the original lift and simulation inertia untouched. The rotor uses slicer mass
+bench axes), and the [installed fork](#fork-01-for-the-printed-rotor). Newton retains
+the original lift and fork inertia. The rotor uses slicer mass
 distributed uniformly. Other prints use estimates. Some fasteners and
 electronics are omitted, and the pinion inertia is lumped on the upper link.

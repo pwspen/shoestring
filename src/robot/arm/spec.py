@@ -1118,6 +1118,13 @@ class Trio:
     turret_meshes: tuple[float, ...]
     fork_targets: tuple[float, ...]
     fork_gap: float
+    fork_flat: float
+    fork_land: tuple[float, float]
+    fork_space: tuple[float, float]
+    fork_fractions: tuple[float, ...]
+    fork_pitch: float
+    fork_root_band: float
+    fork_checks: tuple[float, ...]
     extension: float
     track_limit: float
     base_depth: float

@@ -206,8 +206,29 @@ def assemble(arm, closed=False, attached=True):
     return bodies, hinges, base
 
 
+FORK = ARCHIVE.with_name("fork01.stl")
+
+
+def installed_fork(arm):
+    """Frozen fit print. Axle at XY zero and alignment land on the bed."""
+    obj = trimesh.load_mesh(FORK)
+    obj.apply_translation([0, 0, -arm.trio.fork_flat])
+    return component(
+        "support",
+        LINK,
+        [arm.links["upper_arm"].length, 0, 0],
+        None,
+        arm.materials["petg"].density * arm.trio.print_fraction,
+        data={
+            "support": obj.vertices / 1000,
+            "support_faces": obj.faces.astype("i"),
+            "support_color": archive()["support_color"],
+        },
+    )
+
+
 def cad_assembly(arm):
-    """Install the selected lighter shoulder for CAD. Preserve Newton's reference."""
+    """Install the selected shoulder and fork for CAD. Preserve Newton's reference."""
     bodies, hinges, base = assemble(arm)
     with np.load(ARCHIVE.with_name("lift01.npz"), allow_pickle=False) as data:
         lift = component(
@@ -218,8 +239,9 @@ def cad_assembly(arm):
             arm.materials["petg"].density * arm.trio.print_fraction,
             data=data,
         )
+    replacements = {"lift": lift, "support": installed_fork(arm)}
     bodies["upper_arm"] = [
-        lift if part.name == "lift" else part for part in bodies["upper_arm"]
+        replacements.get(part.name, part) for part in bodies["upper_arm"]
     ]
     return bodies, hinges, base
 

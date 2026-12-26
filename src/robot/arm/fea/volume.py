@@ -12,7 +12,7 @@ from scipy import ndimage
 
 from .brick import Grid, sample
 from .density import weights
-from .members import Reconstruction
+from .members import SUB, Reconstruction
 from .printing import Layers, Print
 
 
@@ -41,6 +41,7 @@ class Study:
     member_radius: float = 0
     mirror_z: bool = False
     blend: Callable | None = None
+    finish: Callable | None = None
     reversals: tuple[tuple[str, str], ...] = ()
     score: Callable | None = None
     restore: Manifold | None = None
@@ -195,6 +196,8 @@ class Study:
         reconstruction = Reconstruction(self, cells, fixed, pitch)
         low = reconstruction.low
         field, _ = reconstruction.surface(values)
+        if self.finish:
+            field = self.finish(field, low * pitch, pitch / SUB)
         extent = (np.array(field.shape) - 1) // 2
 
         def sdf(x, y, z):

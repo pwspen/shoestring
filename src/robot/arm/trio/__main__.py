@@ -7,13 +7,11 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 import numpy as np
 
-from robot.arm.bench_drive import GROOVE
-
 from . import anchor, links, topology, traction
 from .assembly import anchor_coupon, groove_coupon, orient, prints, scene
 from .check import LABELS, check_tools, lift_sweep, motor_alignment, sweep
 from .drive import Drive, select
-from .layout import AXLE, LEAD, ZERO, P, R
+from .layout import AXLE, ZERO, P, R
 from .stress import seat, socket_cheek, study
 
 
@@ -26,8 +24,10 @@ def build(root, optimized=None, support=None):
 
         d = rotor.offset_drive(d)
     gaps = [d.exit_gap(wheel) for wheel in (1, 2)]
-    mouths = [2 * (GROOVE + P.groove_wall * d.flare(wheel)) for wheel in (1, 2)]
-    if min(gaps) <= 0 or mouths[0] >= LEAD:
+    mouths = [2 * (d.groove + P.groove_wall * d.flare(wheel)) for wheel in (1, 2)]
+    if optimized and (P.rotor_eye <= d.cord or min(d.margins()[:2]) <= 0):
+        raise ValueError("Cord too large for the inner eye or wheel edges")
+    if min(gaps) <= 0 or mouths[0] >= d.lead:
         raise ValueError("Groove exit blocked or pinion turns merged")
     parts = prints(d, support)
     fore = None
@@ -59,11 +59,13 @@ def build(root, optimized=None, support=None):
         f"Cheek inner faces at Z = {links.REAR:g} and +{links.FRONT:g} mm. Opening {links.FRONT - links.REAR:g} mm, boss span {P.rim_high - P.rim_low:g} mm.",
         f"Flush shaft {links.FLUSH:g} mm. Stock {AXLE.length:g} mm shaft leaves {links.OVERHANG:g} mm outside each cheek when centered. Same bearings and pinch length.",
         "",
-        f"Matched strand spacing {2 * d.half * LEAD:.3f} mm at both wheels. Mouths {mouths[0]:.2f}/{mouths[1]:.2f} mm. Pinion crest {LEAD - mouths[0]:.2f} mm.",
+        f"Model Ø{d.cord:g} mm free cord. Matched {d.lead:g} mm pinion lead, strand spacing {2 * d.half * d.lead:.3f} mm at both wheels. Mouths {mouths[0]:.2f}/{mouths[1]:.2f} mm. Pinion crest {d.lead - mouths[0]:.2f} mm.",
         f"Sampled nominal axial exit clearance {gaps[0]:.3f}/{gaps[1]:.3f} mm (pinion/drum). Verify on coupons before assembly.",
-        f"Centered open U tracks {2 * GROOVE:g} mm wide at pitch and {GROOVE + P.groove_wall:g} mm deep. Tangent extensions {360 * d.runout(1):.2f}° at pinion and {360 * d.runout(2):.2f}° at drum.",
+        f"Centered open U tracks {2 * d.groove:g} mm wide at pitch and {d.groove + P.groove_wall:g} mm deep. Tangent extensions {360 * d.runout(1):.2f}° at pinion and {360 * d.runout(2):.2f}° at drum.",
         "",
-        f"Two half-open Ø{2 * anchor.SADDLE:g} mm saddles 180° apart. Ø{2 * anchor.KNOT:g} mm stopper models with straight tangent entries. Neutral wrap {360 * d.neutral_wrap:.2f}°. Check fit and retention with anchor-coupon.stl.",
+        f"Inner Ø{P.rotor_eye:g} mm eyes with R{P.rotor_bend:g} mm centerline bends and Ø{2 * anchor.KNOT:g} mm trial knots 180° apart. Feed both ends from outside, draw slack out axially and tie before installing the fork. Test on anchor-coupon.stl."
+        if optimized
+        else f"Two half-open Ø{2 * anchor.SADDLE:g} mm saddles 180° apart. Ø{2 * anchor.KNOT:g} mm stopper models with straight tangent entries. Neutral wrap {360 * d.neutral_wrap:.2f}°. Check fit and retention with anchor-coupon.stl.",
         "",
         f"Tube end setback along tangent {P.fore_seat:g} mm. Distance from axle to end center {np.hypot(d.fore_offset, P.fore_seat):.2f} mm.",
         f"Tube center {d.fore_offset:g} mm below axle when straight. Tube OD offset {d.standoff:g} mm from Ø{4 * d.r + 2 * P.groove_wall:g} running surface. Winding midpoint {ZERO:g}°.",
@@ -77,14 +79,17 @@ def build(root, optimized=None, support=None):
     ]
     if optimized:
         profile = analysis["profile"]
+        edge = d.margins()
         summary[2:2] = [
+            f"Reprint both wheels together. Uncompressed Ø{d.cord:g} mm cord leaves {edge[0]:.2f}/{edge[1]:.2f} mm at the pinion/drum edges at tangency, below the old {P.clearance:g} mm trial margin. Check crest continuity, sag inside the bend and tracking on the real line.",
+            "",
             f"Drum only · {chosen['grams']:.2f} g estimated, {P.rotor_mass_limit:g} g limit. Use {profile['walls']} walls at {profile['width']:g} mm, {profile['skins']} skins per side at {profile['height']:g} mm and {profile['infill']:.0%} gyroid. Confirm filament mass in the slicer before printing.",
             "",
-            f"Split width 2 mm. Root Ø{2 * P.rotor_relief:g} mm centered {P.rotor_split:g} mm behind the tube end. The knot seats are flush with the running rim. Test retention on the actual anchor coupon before assembly.",
+            f"Split width 2 mm. Root Ø{2 * P.rotor_relief:g} mm centered {P.rotor_split:g} mm behind the tube end. The knot seats face the inside of the drum. Test retention on the actual anchor coupon before assembly.",
             "",
         ]
     for r in P.radii:
-        a, b, c = Drive(r).margins()
+        a, b, c = Drive(r, standoff=d.standoff).margins()
         summary.append(f"| {2 * r:g}/{4 * r:g} | {a:.2f} | {b:.2f} | {c:.1f} |")
     summary.extend(
         [
@@ -105,7 +110,7 @@ def build(root, optimized=None, support=None):
             f"| {name} | {' × '.join(f'{x:.1f}' for x in m.extents)} | {mx:.2f} × {my:.2f} | {m.volume / 1000:.1f} |"
         )
     # Isolate the running band so topology branches cannot leave loose coupon fragments.
-    wheel = d.wheel(lands=False) if optimized else parts["drum"]
+    wheel = d.wheel() if optimized else parts["drum"]
     for name in ("pinion", "drum"):
         coupon = groove_coupon(name, wheel if name == "drum" else parts[name], d)
         save(name + "-coupon.stl", coupon.export(file_type="stl"))
@@ -189,21 +194,22 @@ def build(root, optimized=None, support=None):
             summary.append(
                 f"| {'Flared' if c['flared'] else 'Previous'} | {c['h']} | {c['area']:.1f} | {c['max_vertex_mm']:.5f} | {c['vm_p95_MPa']:.3f} | {c['vm_peak_MPa']:.3f} |"
             )
-    seats = [seat(d, thick, h) for thick in (False, True) for h in (1.5, 0.9)]
-    save("seat.json", json.dumps(seats, indent=2).encode())
-    summary.extend(
-        [
-            "",
-            f"Local knot seat coupon under {seats[0]['load_N'][2]:.2f} N tangent load. See trio.md for exclusions.",
-            "",
-            "| Section | Mesh mm | Load N | Max mm | P95 MPa | Peak MPa |",
-            "|---|---:|---:|---:|---:|---:|",
-        ]
-    )
-    for c in seats:
-        summary.append(
-            f"| {'Reinforced' if c['reinforced'] else 'Plain'} | {c['h']} | {c['load_N'][2]:.2f} | {c['max_vertex_mm']:.5f} | {c['vm_p95_MPa']:.3f} | {c['vm_peak_MPa']:.3f} |"
+    if not optimized:
+        seats = [seat(d, thick, h) for thick in (False, True) for h in (1.5, 0.9)]
+        save("seat.json", json.dumps(seats, indent=2).encode())
+        summary.extend(
+            [
+                "",
+                f"Local knot seat coupon under {seats[0]['load_N'][2]:.2f} N tangent load. See trio.md for exclusions.",
+                "",
+                "| Section | Mesh mm | Load N | Max mm | P95 MPa | Peak MPa |",
+                "|---|---:|---:|---:|---:|---:|",
+            ]
         )
+        for c in seats:
+            summary.append(
+                f"| {'Reinforced' if c['reinforced'] else 'Plain'} | {c['h']} | {c['load_N'][2]:.2f} | {c['max_vertex_mm']:.5f} | {c['vm_p95_MPa']:.3f} | {c['vm_peak_MPa']:.3f} |"
+            )
     if optimized:
         from . import fork, pareto
 

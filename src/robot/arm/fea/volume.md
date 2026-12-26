@@ -131,6 +131,11 @@ gyroid scales stiffness by infill raised to the chosen exponent and mass
 by infill itself. Z normal and transverse shear compliance are independent
 of the XY stiffness. Test the assumed ratios on printed coupons.
 
+For surface fairing after density selection, `finish(field, origin, step)`
+receives the blended field at reconstruction resolution. The result is
+clipped to the allowed stock, checked for required material and remeshed
+for validation. Use `blend` for features needed during density feedback.
+
 Use `design_material` to run density updates at a different fill from
 the reference. A part-specific `fit_print` callback can select settings
 on each reconstructed solid before validation. It supplies the profile,

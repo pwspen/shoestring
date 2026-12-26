@@ -8,6 +8,7 @@ import numpy as np
 from robot.arm.bench_drive import GROOVE, groove_tool
 
 from .anchor import CROWN, KNOT, Anchor
+from .eye import Eye
 from .layout import AXLE, LEAD, LINE, TRAVEL, TUBE, ZERO, D, P, mount, pin
 from .links import forearm
 from .traction import REFERENCE, limit
@@ -20,6 +21,18 @@ class Drive:
     standoff: float = 0
 
     @property
+    def cord(self):
+        return P.rotor_cord if self.standoff else LINE
+
+    @property
+    def lead(self):
+        return P.rotor_lead if self.standoff else LEAD
+
+    @property
+    def groove(self):
+        return P.rotor_groove if self.standoff else GROOVE
+
+    @property
     def angle(self):
         return acos(-self.r / D)
 
@@ -29,6 +42,8 @@ class Drive:
 
     @property
     def neutral_wrap(self):
+        if self.standoff:
+            return (self.angle + pi / 2 - Eye.offset(2 * self.r)) / tau
         # The stopper center lies one knot radius past the tangent plane.
         return (self.angle + pi / 2 - atan(KNOT / (2 * self.r))) / tau
 
@@ -39,7 +54,7 @@ class Drive:
     def path(self, side, wheel, t):
         """From neutral tangency towards pinion midpoint or drum throat."""
         direction = side if wheel == 1 else -side
-        start = side * self.half * LEAD
+        start = side * self.half * self.lead
         if wheel == 2:
             # After the last moving tangent, ease the helix into a planar
             # groove. The final arc and the knot share the same axial height.
@@ -50,7 +65,7 @@ class Drive:
             travel = t
         return (
             side * self.angle + direction * tau * t,
-            start - direction * LEAD * wheel * travel,
+            start - direction * self.lead * wheel * travel,
         )
 
     def edge(self, side, wheel, q):
@@ -68,8 +83,8 @@ class Drive:
                 assert abs(w - z) < 1e-10
                 rows.append(
                     (
-                        min(z - P.pinion_back, P.drive_face - z) - LINE / 2,
-                        min(w - P.rim_low, P.rim_high - w) - LINE / 2,
+                        min(z - P.pinion_back, P.drive_face - z) - self.cord / 2,
+                        min(w - P.rim_low, P.rim_high - w) - self.cord / 2,
                         360 * (self.neutral_wrap + side * q),
                     )
                 )
@@ -79,10 +94,11 @@ class Drive:
         # Continue until even the inside of the departing rope clears the
         # land, then allow 2 mm more tangent length for the cutter end.
         r = wheel * self.r
-        return (acos((r - LINE / 2) / (r + P.groove_wall)) + 2 / r) / tau
+        return (acos((r - self.cord / 2) / (r + P.groove_wall)) + 2 / r) / tau
 
-    @staticmethod
-    def flare(wheel):
+    def flare(self, wheel):
+        if self.standoff:
+            return 0.065 if wheel == 1 else 0.16
         # Pinion ridges must also separate neighboring turns.
         return 0.05 if wheel == 1 else 0.12
 
@@ -94,13 +110,13 @@ class Drive:
         tangent plane and the axial shift of the groove center.
         """
         r = self.r * wheel
-        radius = LINE / 2
+        radius = self.cord / 2
         u = np.linspace(-radius, P.groove_wall, 501)[:, None]
         angle = np.linspace(0, tau * self.runout(wheel), 601)
         radial = (r + u) * np.cos(angle) - r
         cord = np.sqrt(np.maximum(0, radius**2 - radial**2))
-        shift = wheel * LEAD * angle / tau
-        width = np.sqrt(GROOVE**2 - np.minimum(0, u) ** 2)
+        shift = wheel * self.lead * angle / tau
+        width = np.sqrt(self.groove**2 - np.minimum(0, u) ** 2)
         width += self.flare(wheel) * np.maximum(0, u)
         return float(np.min((width - cord - shift)[np.abs(radial) <= radius]))
 
@@ -113,23 +129,33 @@ class Drive:
         ) - pin(0, 0, P.pinion_back - 1, self.r - 1, 2 - 2 * P.pinion_back)
         reach = 2 * TRAVEL + self.runout(1)
         a, z = self.path(1, 1, np.linspace(-reach, 2 * self.half + reach, 901)[:, None])
-        return body - groove_tool(self.r, a, z, wall=P.groove_wall, flare=self.flare(1))
+        return body - groove_tool(
+            self.r, a, z, wall=P.groove_wall, flare=self.flare(1), groove=self.groove
+        )
 
     def anchor(self, side):
-        return Anchor(2 * self.r, side, *self.path(side, 2, self.neutral_wrap))
+        return (Eye if self.standoff else Anchor)(
+            2 * self.r, side, *self.path(side, 2, self.neutral_wrap)
+        )
 
-    def wheel(self, *, lands=True):
+    def wheel(self, *, interfaces=False):
         r = 2 * self.r
         lo, hi = P.rim_low, P.rim_high
         h = hi - lo
         body = pin(0, 0, lo, r + P.groove_wall, h, quality=360)
-        for start in (lo - 1, 3.5):
-            body -= pin(0, 0, start, r - 5, hi - 2.5)
+        if interfaces:
+            body -= pin(0, 0, lo - 1, r - 5, h + 2)
+        else:
+            for start in (lo - 1, 3.5):
+                body -= pin(0, 0, start, r - 5, hi - 2.5)
         body += pin(0, 0, lo, 14.5, h)
         body -= pin(0, 0, lo - 1, 8, h + 2)
-        if lands:
+        if not interfaces or self.standoff:
             for side in (-1, 1):
-                body += self.anchor(side).land()
+                land = self.anchor(side).land()
+                if self.standoff:
+                    land ^= pin(0, 0, lo, r + P.groove_wall, h, quality=360)
+                body += land
         for side in (-1, 1):
             body -= pin(
                 0,
@@ -143,8 +169,12 @@ class Drive:
                 2,
                 np.linspace(-TRAVEL - self.runout(2), self.neutral_wrap, 361)[:, None],
             )
-            body -= groove_tool(r, a, z, wall=CROWN, flare=self.flare(2))
+            body -= groove_tool(
+                r, a, z, wall=CROWN, flare=self.flare(2), groove=self.groove
+            )
             body -= self.anchor(side).tool()
+            if self.standoff:
+                body -= self.anchor(side).insertion()
         body = body.rotate((0, 0, -ZERO))
         return body
 

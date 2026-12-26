@@ -154,6 +154,56 @@ class VolumeTest(TestCase):
                 line = rho[(centers[:, 0] == 6) & (centers[:, 1] == 0)]
                 self.assertGreater(np.ptp(line), 0.02)
 
+    def test_inside_eyes(self):
+        from robot.arm.trio.layout import TRAVEL
+
+        d = rotor.offset_drive(drive.select())
+        self.assertEqual(d.cord, 2.5)
+        self.assertGreater(d.lead - 2 * (d.groove + d.flare(1) * P.groove_wall), 0.4)
+        self.assertGreater(min(d.exit_gap(k) for k in (1, 2)), 0.12)
+        self.assertGreater(min(d.margins()[:2]), 1.4)
+        lengths = []
+        for q in np.linspace(-TRAVEL, TRAVEL, 246):
+            path = assembly.route(d, q)
+            lengths.append(np.linalg.norm(np.diff(path, axis=0), axis=1).sum())
+            np.testing.assert_allclose(path[0] + path[-1], [2 * D, 0, 0], atol=1e-9)
+            for side in (-1, 1):
+                self.assertAlmostEqual(d.edge(side, 1, q)[1], d.edge(side, 2, q)[1])
+        self.assertLess(np.ptp(lengths), 0.05)
+        ring = rotor.wheel_interfaces(d)
+        for side in (-1, 1):
+            eye = d.anchor(side)
+            self.assertLess(eye.seat[0] + 3.5, 2 * d.r - 5)
+            self.assertLess((eye.knot() - eye.insertion()).volume(), 1e-5)
+            pts, f = eye.loads(40)
+            # The redirected load and the knot together must transfer
+            # the incoming tangent force and its full pitch moment.
+            expected = 40 * side * np.array([-np.sin(eye.start), np.cos(eye.start), 0])
+            np.testing.assert_allclose(f.sum(axis=0), expected, atol=1e-8)
+            self.assertAlmostEqual(
+                np.cross(pts, f).sum(axis=0)[2], side * 40 * 2 * d.r, delta=0.2
+            )
+            gauge = eye.place(eye.elbow(1.4) + eye.tube(1.4, 1))
+            self.assertGreater(gauge.rotate((0, 0, -ZERO)).min_gap(ring, 1), 0.19)
+
+    def test_reeved_cord(self):
+        import trimesh
+
+        from robot.arm.trio.layout import TRAVEL
+
+        d = rotor.offset_drive(drive.select())
+        drum = d.wheel()
+        pinion = d.pinion()
+        for q in (-TRAVEL, 0, TRAVEL):
+            rope = assembly.cord_mesh(assembly.route(d, q), d.cord)
+            self.assertTrue(rope.is_volume)
+            for wheel in (
+                drum.rotate((0, 0, ZERO + 360 * q)).translate((D, 0, 0)),
+                pinion.rotate((0, 0, 720 * q)),
+            ):
+                overlap = trimesh.boolean.intersection([rope, assembly.mesh(wheel)])
+                self.assertTrue(overlap.is_empty)
+
     def test_protected_elbow(self):
         d = rotor.offset_drive(drive.select())
         from robot.arm.trio.envelope import Sweep
@@ -179,6 +229,9 @@ class VolumeTest(TestCase):
 
         self.assertLess((full ^ links.split_tool(d)).volume(), 1e-5)
         for side in (-1, 1):
+            eye = d.anchor(side)
+            for cutter in (eye.insertion(), eye.tool()):
+                self.assertLess((cutter.rotate((0, 0, -ZERO)) ^ full).volume(), 1e-5)
             backing = (
                 d.anchor(side)
                 .place(probe.translate((2 * d.r - 9, 0, 0)))
@@ -186,7 +239,7 @@ class VolumeTest(TestCase):
             )
             self.assertLess((required ^ backing).volume(), 1e-5)
             self.assertLess((backing - allowed).volume(), 1e-5)
-        wheel = d.wheel(lands=False)
+        wheel = d.wheel()
         self.assertTrue(assembly.groove_coupon("drum", wheel, d).is_volume)
         self.assertTrue(assembly.anchor_coupon(wheel, d).is_volume)
         self.assertGreater(full.volume(), 300000)
@@ -196,7 +249,9 @@ class VolumeTest(TestCase):
             guard = pin(0, 0, z, 59, 1.98) - pin(0, 0, z - 1, 55, 4)
             self.assertGreater((full ^ guard).volume(), 350)
         self.assertLess((allowed - allowed.mirror((0, 0, 1))).volume(), 1e-4)
-        side = (full - wheel) ^ pin(0, 0, -7.19, 61, 14.38)
+        side = (full - wheel) ^ pin(
+            0, 0, -P.rotor_lane + 0.01, 61, 2 * P.rotor_lane - 0.02
+        )
         self.assertLess((side - pin(0, 0, -10, 53.6, 20)).volume(), 1e-4)
         self.assertEqual(d.fore_offset, 83.05)
         rows = check.sweep(d, rotor.neck(full))

@@ -1063,6 +1063,11 @@ class Trio:
     rotor_standoff: float
     rotor_fold: float
     rotor_lane: float
+    rotor_cord: float
+    rotor_lead: float
+    rotor_groove: float
+    rotor_bend: float
+    rotor_eye: float
     rotor_bridge_center: tuple[float, float, float]
     rotor_bridge_radii: tuple[float, float, float]
     rotor_blend: float

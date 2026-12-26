@@ -6,7 +6,7 @@ from manifold3d import Manifold as M
 
 from robot.arm import bench
 
-from .layout import AXLE, LINE, TRAVEL, P, S, bolt_y, box, mount, pin
+from .layout import AXLE, TRAVEL, P, S, bolt_y, box, mount, pin
 
 REAR = P.rim_low - AXLE.spacer
 FRONT = P.rim_high + AXLE.spacer
@@ -75,7 +75,7 @@ def fold_pad(d):
     """Flat tangent to the upper free strand at the folded limit."""
     a = d.angle - np.deg2rad(P.rotor_fold)
     x = P.fore_seat + P.socket / 2
-    y = (2 * d.r + LINE / 2 - x * np.cos(a)) / np.sin(a)
+    y = (2 * d.r + d.cord / 2 - x * np.cos(a)) / np.sin(a)
     return rounded(13, 9, 2.5).rotate((0, 90, np.rad2deg(a))).translate((x, y, 0))
 
 
@@ -84,7 +84,7 @@ def socket_parts(d):
     start = P.fore_seat
     # Rear face is parallel to the lower free span at full extension.
     tilt = np.deg2rad(P.extension) - d.angle
-    x = (2 * d.r + LINE / 2 - y * np.sin(tilt)) / np.cos(tilt)
+    x = (2 * d.r + d.cord / 2 - y * np.sin(tilt)) / np.cos(tilt)
     flat = rounded(17, 8, 3).rotate((0, 90, np.rad2deg(tilt))).translate((x, y, 0))
     # Leave the folded contact to the pad alone, clear of the barrel.
     barrel = (

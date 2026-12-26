@@ -7,7 +7,7 @@ import numpy as np
 from robot.arm import bench
 
 from . import anchor, envelope, frame, links, socket_field
-from .layout import LINE, TRAVEL, TUBE, ZERO, D, L, P, R, box, housing, pin
+from .layout import TRAVEL, TUBE, ZERO, D, L, P, R, box, housing, pin
 
 
 def check_tools(parts, d):
@@ -115,7 +115,7 @@ def strand(d, q, s):
     v = np.array([D + x, y, w - z])
     length = np.linalg.norm(v)
     return (
-        pin(0, 0, 0, LINE / 2, length, quality=32)
+        pin(0, 0, 0, d.cord / 2, length, quality=32)
         .rotate((0, degrees(acos(v[2] / length)), degrees(atan2(y, D + x))))
         .translate((x, y, z))
     )
@@ -164,9 +164,15 @@ def sweep(d, fore=None, support=None):
     if fore is None:
         fore = links.forearm(d)
     tube = links.along(P.fore_seat, 0, TUBE, L).translate((0, -d.fore_offset, 0))
+    # Evaluate the neck cut once before applying the 246 rigid transforms.
+    fore.num_tri()
     shoulder = pin(0, 0, -110, 54, 220)
     rim = pin(
-        D, 0, P.rim_low, d.anchor(1).seat[0] + anchor.KNOT, P.rim_high - P.rim_low
+        D,
+        0,
+        P.rim_low,
+        max(2 * d.r + P.groove_wall, d.anchor(1).seat[0] + anchor.KNOT),
+        P.rim_high - P.rim_low,
     )
     fixed = (lift, support, upper)
     rear = rim.min_gap(support, 10)

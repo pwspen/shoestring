@@ -3,7 +3,8 @@
 Run `mise run optimize-part` for the full 3D elbow study and use
 `build/trio-rotor/trio.zip`. See the [part pipeline](../src/robot/arm/fea/volume.md).
 The rotor pack moves the forearm tube 5 mm outboard. It uses two rounded
-contact flats. See [rotor geometry and contact](#rotating-elbow-volume-study)
+contact flats and internal knot seats. Print the matching pinion for
+the measured Ø2.5 mm line. See [rotor geometry and contact](#rotating-elbow-volume-study)
 for the changes from the tangent-tube build described below.
 
 Run `mise run trio` from the repository root. The fit pack is
@@ -208,6 +209,10 @@ running gaps. The flush shaft ends at ±25 mm. Center the uncut shaft
 at Z = 0 for equal overhang. The split tube socket uses two through bolts
 across Z. Seat the washers against the recessed lands on each side.
 
+The following groove and stopper dimensions apply only to the original
+tangent build with Ø2 mm line. For the 2.5 mm measured cord use the
+[rotating elbow pack](#rotating-elbow-volume-study).
+
 The 2.6 and 5.2 mm leads keep both ends of each free span at the
 same Z throughout travel. The strands are 6.460 mm apart at tangency.
 Their midpoint moves from −1.77 to +1.77 mm. Each span departs about
@@ -328,6 +333,28 @@ For comparison the solver uses the old web and cheeks with the same new
 tube position and contact flats. The standalone tangent build retains
 the original tube position.
 
+Use both new wheels together. The nominal Ø2 mm cord measures Ø2.5 mm
+uncompressed. The running grooves have R1.47 floors and 2.94 mm width
+at pitch. Pinion and drum leads are 3.55 and 7.10 mm. The pinion keeps
+a 0.415 mm crest. The new cord envelope leaves about 1.42 and 1.92 mm to
+the respective edges at the moving tangencies, less than the old 3 mm
+trial allowance. The nominal axial exit gaps are about 0.135 mm. Print
+the groove coupons, inspect the narrow crests in the slicer, and reject
+any tight spots, missing ribs or fraying. Check tracking with the actual
+line both slack and tensioned by hand. Its loaded diameter can change
+where it rides in the grooves.
+
+The two inner knots are diametrically opposite. At least 49.9° of wrap
+remains before each turn. The line follows a quarter circle of 8 mm
+centerline radius into a Ø3.2 mm eye with a 2 mm straight outlet. Test
+anchor-coupon.stl in the supplied orientation before printing the rotor.
+Keep support out of the passage and check the roof for sag. Before fitting
+the axle, use a flexible leader to draw slack through from the groove,
+pull out through the face opening, tie outside, then pull the knot back
+against the inside seat. Check the real knot and tail against both cheeks
+through travel. The Ø7 mm knot model omits the tail. Test pull-through,
+creep and bend wear under restraint before considering powered use.
+
 The rotating fork contacts the lower strand on the rear flat at −62°.
 At 182.5° its other flat contacts the upper strand. The nominal span is
 244.5°. The two printed contact surfaces have rounded approaches. Neither
@@ -350,7 +377,7 @@ Both faces share the same structural density variables and mirrored
 surfaces. Opposite helical tracks and knot openings remain handed. The
 bearing seats and running surfaces are restored exactly. The socket exterior
 shares a continuous field with the branches. Minimum coverage includes a
-2.6 mm bore wall, 3 mm end seat, screw lands and a 13 × 13 mm patch
+2.6 mm bore wall, 3 mm end seat, screw lands and a 13 × 16 mm patch
 3 mm deep at each tangent plane. The planes retain flat contact in the central
 cord lane. No separate
 contact pucks or socket solid are added to the finished shape.
@@ -363,13 +390,15 @@ before applying the swept clearance. Allow the cheeks to wrap behind
 the flats outside the cord lane. The design and reconstruction share
 the same swept envelope out to the print bounds. Include the full upper
 tube in the sweep. Rank the finished solids including this mass.
-The bridge region reaches the running rim at |Z| ≥ 7.2 mm.
+A single rounded rail spans both washer seats. A local 3 mm Gaussian
+filter rounds the rear shoulder before final clipping. The bridge region can
+reach the running rim at |Z| ≥ 9.1 mm.
 Sample the selected fork, tube, shaft and screw envelopes at 0.5 mm
 radial and axial pitch. Sweep through −62° to 182.5° at 0.5° spacing
 in rotor coordinates. Include both departing strands at their changing
 axial positions. Mirror exclusions to preserve symmetry. Offset by
-1.5 mm in the sampled field, allowing for line radius in the strand
-band. This is a design allowance. Interpolation can reduce it, so check
+1.5 mm in the sampled field. Compute distances to the hardware and
+strand centerlines separately and apply rope radius only to the strands. This is a design allowance. Interpolation can reduce it, so check
 the independent solid sweep in sweep.csv. The two deliberate end
 contacts remain tangent to the cords. The 20 mm thickness still applies
 at the bearing and tracks. The web can thicken toward the hub wherever
@@ -423,7 +452,9 @@ to the closest boundary nodes, with the axle along Z.
 
 - Both directions of 2 N m at the two track limits and midpoint.
   Start at 40 N mean tension. Distribute radial pressure along the active
-  helix and tangential force at each knot. React torque through the tube.
+  helix. Integrate tension times the change in tangent along each bend
+  and load the seat along the straight outlet. React torque through the tube.
+  The coarse volume mesh cannot resolve local eye stress or abrasion.
 - With equal tension at midpoint, apply ±10 N at the end of the
   457.2 mm tube in the arm plane and out of plane. Represent its lever
   by opposite contact forces 6 mm in from each end of the bore.
@@ -466,8 +497,8 @@ and warm creep separately. This study cannot establish clamp strength.
 
 ## Knot seat comparison
 
-The optimized rotor keeps the plain running band and lets the optimizer
-place material behind the tangent seats. On the reference drum only,
+The following coupon comparison applies only to the old external seats.
+It does not model the inner eyes. On the original reinforced drum,
 the shoulder extends 2.8 mm above pitch on the loaded lane. A 9 mm
 arc with 12 mm backing blends into a round end. The opposing lane
 keeps its normal running surface. See seat.json for the local

@@ -9,18 +9,18 @@ from .layout import LEAD, P
 REFERENCE = bench.spec.load().capstan
 
 
-def limit(radius, turns, mean, mu):
+def limit(radius, turns, mean, mu, lead=LEAD):
     # Helix curvature reduces the integrated normal force. Only the
     # circumferential component of the tension difference gives torque.
-    c = cos(atan(LEAD / (tau * radius)))
+    c = cos(atan(lead / (tau * radius)))
     return 2 * mean * radius * 0.001 * c * tanh(pi * mu * turns * c)
 
 
 def rows(d):
     n = 2 * d.half
-    at_ref = limit(d.r, n, REFERENCE.preload, REFERENCE.friction)
+    at_ref = limit(d.r, n, REFERENCE.preload, REFERENCE.friction, d.lead)
     mean = P.slip_target * REFERENCE.preload / at_ref
-    delta = P.slip_target * 500 / d.r / cos(atan(LEAD / (tau * d.r)))
+    delta = P.slip_target * 500 / d.r / cos(atan(d.lead / (tau * d.r)))
     return [
         "## Pinion slip estimate · not a torque limiter",
         "",
@@ -33,7 +33,7 @@ def rows(d):
         "",
         (
             f"At the {P.pretension:g} N bench case the prediction is "
-            f"{limit(d.r, n, P.pretension, REFERENCE.friction):.2f} N m. Even infinite friction gives at most "
+            f"{limit(d.r, n, P.pretension, REFERENCE.friction, d.lead):.2f} N m. Even infinite friction gives at most "
             f"{2 * d.r * P.pretension / 1000:.2f} N m before slack."
         ),
         "",
@@ -42,7 +42,7 @@ def rows(d):
         *[
             f"| {n + i:.3f} | "
             + " | ".join(
-                f"{limit(d.r, n + i, REFERENCE.preload, m):.2f}"
+                f"{limit(d.r, n + i, REFERENCE.preload, m, d.lead):.2f}"
                 for m in (0.05, 0.1, 0.15)
             )
             + " |"

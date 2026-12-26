@@ -7,7 +7,7 @@ from manifold3d import OpType
 from scipy import ndimage
 
 from . import links
-from .layout import AXLE, LINE, TUBE, ZERO, L, P, pin
+from .layout import AXLE, TUBE, ZERO, L, P, pin
 
 
 def screws():
@@ -66,12 +66,11 @@ class Sweep:
         use = np.where(radius >= 2 * d.r)[0]
         arc = np.arccos(2 * d.r / radius[use])
         folds = np.arange(first, last + 1) * self.angle_step
-        rope_reach = 0
+        strands = np.zeros_like(swept)
         for sign in (-1, 1):
             a = sign * (d.angle + arc[:, None]) - np.deg2rad(folds)
             _, height = d.edge(sign, 2, (folds - ZERO) / 360)
-            rope_reach = max(rope_reach, np.abs(height).max() + LINE / 2 + P.fork_gap)
-            swept[
+            strands[
                 use[:, None],
                 np.rint(np.rad2deg(a) / self.angle_step).astype(int) % bins,
                 np.rint(np.abs(height) / step).astype(int),
@@ -82,14 +81,19 @@ class Sweep:
         azimuth = (
             np.rint(np.rad2deg(np.arctan2(j, i)) / self.angle_step).astype(int) % bins
         )
-        occupied = swept[
-            np.minimum(np.rint(np.hypot(i, j)).astype(int), len(r) - 1), azimuth
-        ]
-        # A sample represents the lower boundary of a half-mm slab. Pad
-        # for interpolation, and include rope radius near the running surface.
-        dist = ndimage.distance_transform_edt(~occupied) * step
-        self.field = dist.astype(np.float32) - P.fork_gap
-        self.field[:, :, z < rope_reach] -= LINE / 2
+        index = np.minimum(np.rint(np.hypot(i, j)).astype(int), len(r) - 1)
+
+        def distance(mask):
+            return (
+                ndimage.distance_transform_edt(~mask[index, azimuth]).astype(np.float32)
+                * step
+            )
+
+        # Offset only the cable centerlines by their radius. Applying a
+        # step offset to the fork at the lane edge creates a false shelf.
+        self.field = (
+            np.minimum(distance(swept), distance(strands) - d.cord / 2) - P.fork_gap
+        )
 
     def clearance(self, x, y, z):
         a, b, c = np.broadcast_arrays(
@@ -111,7 +115,7 @@ class Sweep:
                 ]
             )
 
-        side = M.level_set(sdf, self.bounds, 1).simplify(0.12)
+        side = M.level_set(sdf, self.bounds, 1, level=0.03).simplify(0.12)
         return side.trim_by_plane((0, 0, 1), P.rotor_lane).trim_by_plane(
             (0, 0, -1), -24
         ) - pin(0, 0, 6, 14.5, 20)

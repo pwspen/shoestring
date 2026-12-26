@@ -54,7 +54,8 @@ def anchor_coupon(body, d):
     """Both lanes and one full termination with its backing intact."""
     stop = d.anchor(1)
     center = degrees((stop.start + stop.seat[1]) / 2)
-    sector = body.rotate((0, 0, ZERO - center)) ^ box(52, 0, -20, 24, 42, 40)
+    window = box(49, 0, -26, 32, 42, 52) if d.standoff else box(52, 0, -20, 24, 42, 40)
+    sector = body.rotate((0, 0, ZERO - center)) ^ window
     return orient("drum", sector)
 
 
@@ -101,11 +102,18 @@ def route(d, q):
         radius, a = stop.seat
         a += tau * q
         tail = [D + radius * np.cos(a), radius * np.sin(a), stop.height]
-        halves.append(np.vstack((segments[0][::-1], segments[1], tail)))
+        if d.standoff:
+            t = tau * q
+            c, sn = np.cos(t), np.sin(t)
+            arc = stop.bend(np.linspace(0, np.pi / 2, 49)[1:])
+            segments.append(
+                arc @ np.array([[c, sn, 0], [-sn, c, 0], [0, 0, 1]]) + [D, 0, 0]
+            )
+        halves.append(np.vstack((segments[0][::-1], *segments[1:], tail)))
     return np.vstack((halves[0][::-1], halves[1][1:]))
 
 
-def cord_mesh(points):
+def cord_mesh(points, diameter=LINE):
     # A transported radial frame avoids a twist at the two long spans.
     tangent = np.diff(points, axis=0)
     tangent /= np.linalg.norm(tangent, axis=1)[:, None]
@@ -114,7 +122,7 @@ def cord_mesh(points):
     )
     normal /= np.linalg.norm(normal, axis=1)[:, None]
     a = np.arange(10) * tau / 10
-    vertices = points[:, None, :] + LINE / 2 * (
+    vertices = points[:, None, :] + diameter / 2 * (
         normal[:, None, :] * np.cos(a)[None, :, None]
         + np.sin(a)[None, :, None] * np.array([0, 0, 1])
     )
@@ -214,7 +222,7 @@ def scene(parts, d, fold, *, flush=True):
 
     add("upper", tube(P.seat, -P.offset), METAL)
     add("forearm", distal(tube(P.fore_seat, -d.fore_offset)), METAL)
-    cord = cord_mesh(route(d, (fold - ZERO) / 360))
+    cord = cord_mesh(route(d, (fold - ZERO) / 360), d.cord)
     knots = [mesh(distal(d.anchor(s).knot().rotate((0, 0, -ZERO)))) for s in (-1, 1)]
     add("cord", trimesh.boolean.union([cord, *knots]), CORD)
     return sc

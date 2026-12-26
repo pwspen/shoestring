@@ -15,11 +15,8 @@ def offset_drive(d):
 
 
 def wheel_interfaces(d):
-    # Preserve only the grooved running band, open knot saddles and hub.
-    # The volume behind each saddle is editable, like the rest of the web.
-    wheel = d.wheel(lands=False)
-    removable = pin(0, 0, -11, 2 * d.r - 5, 22) - pin(0, 0, -12, 14.5, 24)
-    return wheel - removable
+    # Preserve only the grooved running band, inner eyes and hub.
+    return d.wheel(interfaces=True)
 
 
 def domain(d, sweep=None):
@@ -35,10 +32,15 @@ def stock(d, sweep, socket):
     side = sweep.stock()
     sides = side + side.mirror((0, 0, 1))
     outer = links.trim(d, socket + sides, release=True)
+    outer += core
     for s in (-1, 1):
-        tool = d.anchor(s).insertion().rotate((0, 0, -ZERO))
+        eye = d.anchor(s)
+        # Keep the free web clear of the exact bore and its entrance.
+        # Leave an overlap with the wall for a continuous solid.
+        passage = eye.place(eye.elbow(2.0) + eye.tube(2.0, 1))
+        tool = (eye.insertion() + passage).rotate((0, 0, -ZERO))
         outer -= tool + tool.mirror((0, 0, 1))
-    return core + outer
+    return outer
 
 
 def blend_rim(d, sweep, field, origin, step):
@@ -79,7 +81,7 @@ def blend_rim(d, sweep, field, origin, step):
     # Retain the running rim inside the channel and the exact stop strips.
     for angle, cx, cy in socket_field.contacts(d):
         depth = (x - cx) * np.cos(angle) + (y - cy) * np.sin(angle)
-        lane = union(depth + 0.45, z - 9.5, 3.2)
+        lane = union(depth + 0.45, z - 11.5, 3.2)
         lane = union(lane, 2 * d.r + P.groove_wall - r, 2)
         body = -union(-body, -lane, 0.85)
         shoulder = union(depth - 0.7, 23.4 - z, 2)
@@ -99,6 +101,10 @@ def boundary(d, g):
         fixed[idx[w > 0]] = True
     loads = {}
 
+    angle = np.deg2rad(ZERO)
+    c, sn = np.cos(angle), np.sin(angle)
+    rotation = np.array([[c, -sn, 0], [sn, c, 0], [0, 0, 1]])
+
     def cable(q, sign):
         force = g.load()
         for s in (-1, 1):
@@ -111,10 +117,8 @@ def boundary(d, g):
             points[:, 2] = z
             g.apply(force, points, -n * (tension * turns * 2 * np.pi / 120), g.pitch)
             anchor = d.anchor(s)
-            angle = anchor.start - np.deg2rad(ZERO)
-            normal = np.array([np.cos(angle), np.sin(angle), 0])
-            knot = normal * 2 * d.r + [0, 0, anchor.height]
-            g.apply(force, knot, s * tension * np.cross([0, 0, 1], normal), g.pitch)
+            points, forces = anchor.loads(tension)
+            g.apply(force, points @ rotation, forces @ rotation, g.pitch)
         return force
 
     def lever(force, axis, value, reach):
@@ -234,6 +238,7 @@ def recipe(*, rebuild_fork=True):
         reversals=reversal_pairs(),
         score=operating_score,
         restore=ring,
+        finish=lambda field, origin, step: socket_field.fair(d, field, origin, step),
         blend=lambda field, origin, step: blend_rim(d, sweep, field, origin, step),
         priorities=(("drive", P.rotor_drive_weight),),
     )
@@ -264,7 +269,7 @@ def report(analysis):
     profile = analysis["profile"]
     yield f"PETG screen with {profile['walls']} walls at {profile['width']:g} mm, {profile['skins']} top and bottom layers at {profile['height']:g} mm and {profile['infill']:.0%} gyroid. Estimated E in-plane {P.young:g} MPa, Z {P.young * profile['z_ratio']:g} MPa and transverse shear modulus {profile['shear_ratio']:.0%} of in-plane. Gyroid stiffness scales as fill fraction to power {profile['exponent']:g}. These are uncalibrated assumptions. Estimated mass at {profile['density']:g} g/cm³ excludes support."
     yield ""
-    yield f"Rotor limit {P.rotor_mass_limit:g} g. The score is the largest compliance ratio relative to the original six-wall, 40% reference over all ten finer-grid cases. Lower is stiffer. Each row uses that geometry’s best passing print. The table below and topology.json give the wall and infill settings."
+    yield f"Rotor limit {P.rotor_mass_limit:g} g. The score is the largest compliance ratio relative to the reference web with the new eyes, six walls and 40% gyroid over all ten finer-grid cases. Lower is stiffer. Each row uses that geometry’s best passing print. The table below and topology.json give the wall and infill settings."
     yield ""
     yield "| Design · walls / fill | cm³ | g | Mesh mm | Drive mm | Tip mm | Drive alternating MPa | Tip alternating MPa | Peak MPa | Z tension MPa | Z shear MPa | Score | Result |"
     yield "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|"

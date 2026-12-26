@@ -54,9 +54,13 @@ def anchor_coupon(body, d):
     """Both lanes and one full termination with its backing intact."""
     stop = d.anchor(1)
     center = degrees((stop.start + stop.seat[1]) / 2)
-    window = box(49, 0, -26, 32, 42, 52) if d.standoff else box(52, 0, -20, 24, 42, 40)
+    if d.standoff:
+        inner = min(33, stop.face - 7)
+        window = box((inner + 65) / 2, 0, -26, 65 - inner, 42, 52)
+    else:
+        window = box(52, 0, -20, 24, 42, 40)
     sector = body.rotate((0, 0, ZERO - center)) ^ window
-    return orient("drum", sector)
+    return orient("drum", max(sector.decompose(), key=lambda p: p.volume()))
 
 
 def orient(name, body):

@@ -64,6 +64,15 @@ def check_tools(parts, d):
                     (-P.support_seat - depth, -links.PINCH, 0)
                 ),
             )
+            if d.standoff and side == 1:
+                test(
+                    "forearm nut",
+                    parts["drum"],
+                    links.nut_tool(links.NUT_FLATS).translate(
+                        (P.fore_seat + depth, -d.fore_offset - links.PINCH, 0)
+                    ),
+                )
+                continue
             test(
                 "forearm pinch",
                 parts["drum"],

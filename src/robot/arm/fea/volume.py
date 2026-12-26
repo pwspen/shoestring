@@ -12,7 +12,7 @@ from scipy import ndimage
 
 from .brick import Grid, sample
 from .density import weights
-from .members import SUB, Reconstruction
+from .members import Reconstruction
 from .printing import Layers, Print
 
 
@@ -41,7 +41,10 @@ class Study:
     member_radius: float = 0
     mirror_z: bool = False
     blend: Callable | None = None
-    finish: Callable | None = None
+    refine_surface: bool = False
+    design_void: Manifold | None = None
+    design_boundary: Callable | None = None
+    fit_interfaces: Callable | None = None
     reversals: tuple[tuple[str, str], ...] = ()
     score: Callable | None = None
     restore: Manifold | None = None
@@ -64,7 +67,16 @@ class Study:
             )
         folder.mkdir(parents=True, exist_ok=True)
         material = self.design_material or self.material
-        g = self.mesh(self.required + self.allowed, self.pitch)
+        design_study = (
+            replace(self, boundary=self.design_boundary)
+            if self.design_boundary
+            else self
+        )
+        stock = self.allowed
+        if self.design_void is not None:
+            # Exclude design cells only. Never punch this shape through the result.
+            stock = stock - self.design_void
+        g = design_study.mesh(self.required + stock, self.pitch)
         fixed = set(map(tuple, sample(self.required, self.pitch)))
         mask = np.array([tuple(c) not in fixed for c in g.cells])
         if self.mirror_z:
@@ -187,7 +199,7 @@ class Study:
             (folder / "iterations.json").write_text(json.dumps(trace, indent=2))
             print("3D density", trace[-1], flush=True)
 
-    def reconstruct(self, folder, stage):
+    def reconstruct(self, folder, stage, row=None):
         """Extract a smooth level set and reapply the exact CAD masks."""
         with np.load(folder / f"stage-{stage}.npz") as data:
             cells, values = data["cells"], data["values"]
@@ -196,8 +208,10 @@ class Study:
         reconstruction = Reconstruction(self, cells, fixed, pitch)
         low = reconstruction.low
         field, _ = reconstruction.surface(values)
-        if self.finish:
-            field = self.finish(field, low * pitch, pitch / SUB)
+        if self.refine_surface:
+            # The mesher searches off-grid for each zero crossing. Rounding
+            # those samples produces a repeating ridge even on flat faces.
+            field = np.pad(field, ((0, 1),) * 3, constant_values=-1)
         extent = (np.array(field.shape) - 1) // 2
 
         def sdf(x, y, z):
@@ -210,10 +224,26 @@ class Study:
                 or z > extent[2]
             ):
                 return -1.0
+            if self.refine_surface:
+                x, y, z = 2 * x, 2 * y, 2 * z
+                i, j, k = int(x), int(y), int(z)
+                u, v, w = x - i, y - j, z - k
+
+                def plane(a):
+                    return (1 - v) * (
+                        (1 - w) * field[a, j, k] + w * field[a, j, k + 1]
+                    ) + v * ((1 - w) * field[a, j + 1, k] + w * field[a, j + 1, k + 1])
+
+                return float((1 - u) * plane(i) + u * plane(i + 1))
             return float(field[round(x * 2), round(y * 2), round(z * 2)])
 
         body = (
-            Manifold.level_set(sdf, (0.0, 0.0, 0.0, *extent), 1.0)
+            Manifold.level_set(
+                sdf,
+                (0.0, 0.0, 0.0, *extent),
+                1.0,
+                tolerance=0.005 if self.refine_surface else -1,
+            )
             .scale(pitch / 3)
             .translate(low * pitch)
         )
@@ -229,6 +259,8 @@ class Study:
         main = max(pieces, key=lambda p: p.volume())
         if (self.required - main).volume() > 0.001:
             raise ValueError("Required material missing or disconnected")
+        if self.fit_interfaces:
+            return self.fit_interfaces(main, {} if row is None else row)
         return main
 
     def compare(self, folder, reference, pitches, validate):
@@ -240,7 +272,7 @@ class Study:
             row = {"target": target}
             records.append(row)
             try:
-                part = reference if stage < 0 else self.reconstruct(folder, stage)
+                part = reference if stage < 0 else self.reconstruct(folder, stage, row)
                 row["volume"] = part.volume()
                 layers = None
                 if self.material:

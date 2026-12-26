@@ -7,6 +7,7 @@ import numpy as np
 from robot.arm import bench
 
 from . import envelope, fork, links, socket_field
+from .anchor import KNOT
 from .layout import AXLE, TRAVEL, ZERO, L, P, pin
 
 
@@ -15,8 +16,8 @@ def offset_drive(d):
 
 
 def wheel_interfaces(d):
-    # Preserve only the grooved running band, inner eyes and hub.
-    return d.wheel(interfaces=True)
+    # The routing is fitted to the finished web.
+    return d.wheel(interfaces=True, blank=True)
 
 
 def domain(d, sweep=None):
@@ -32,15 +33,7 @@ def stock(d, sweep, socket):
     side = sweep.stock()
     sides = side + side.mirror((0, 0, 1))
     outer = links.trim(d, socket + sides, release=True)
-    outer += core
-    for s in (-1, 1):
-        eye = d.anchor(s)
-        # Keep the free web clear of the exact bore and its entrance.
-        # Leave an overlap with the wall for a continuous solid.
-        passage = eye.place(eye.elbow(2.0) + eye.tube(2.0, 1))
-        tool = (eye.insertion() + passage).rotate((0, 0, -ZERO))
-        outer -= tool + tool.mirror((0, 0, 1))
-    return outer
+    return outer + core
 
 
 def blend_rim(d, sweep, field, origin, step):
@@ -54,42 +47,25 @@ def blend_rim(d, sweep, field, origin, step):
             4 * blend
         )
 
-    # Spread socket loads on both cheeks before clipping to the swept clearance.
-    cx, cy, cz = P.rotor_bridge_center
-    rx, ry, rz = P.rotor_bridge_radii
-    patch = 6 * (
-        1 - np.sqrt(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 + ((z - cz) / rz) ** 2)
-    )
-    field = union(field, patch, blend=3)
-
-    def inside(a, b):
-        return -union(-a, -b)
-
-    # Round the web up to the free space left by the swept hardware.
-    guard = inside(sweep.clearance(x, y, z) - 0.6, r - 14.5)
-    # Pull the web away from the lane gradually near the tangent flats.
-    ease = np.clip((-y - 50) / 8, 0, 1)
-    arms = inside(guard, inside(z - P.rotor_lane - 0.5 - 1.15 * ease, 23.5 - z))
-    web = inside(P.rim_high - 0.45 - z, 2 * d.r + P.groove_wall - 0.45 - r)
-    branch = socket_field.shell(d, field, x, y, z, union(arms, web), union, inside)
-    # Overlap the actual ring, keeping the smoothing operation away
-    # from the protected outer groove faces.
-    band = np.minimum(r - (2 * d.r - 4.5), 2 * d.r + 0.9 - r)
-    rim = np.minimum(band, P.rim_high - 0.55 - z)
-    body = union(branch, rim)
-    # Round the two re-entrant corners where the web wraps the socket.
-    # Retain the running rim inside the channel and the exact stop strips.
+    # Intersect free material with the actual available regions. Use
+    # a common blend at the mandatory surfaces, without a prescribed web.
+    clearance = sweep.clearance(x, y, z)
+    sides = np.minimum(clearance - 0.6, np.minimum(z - P.rotor_lane - 0.6, 23.4 - z))
+    center = np.minimum(P.rim_high - 0.5 - z, 2 * d.r - 4.5 - r)
+    socket = 25.4 - z
     for angle, cx, cy in socket_field.contacts(d):
         depth = (x - cx) * np.cos(angle) + (y - cy) * np.sin(angle)
-        lane = union(depth + 0.45, z - 11.5, 3.2)
-        lane = union(lane, 2 * d.r + P.groove_wall - r, 2)
-        body = -union(-body, -lane, 0.85)
-        shoulder = union(depth - 0.7, 23.4 - z, 2)
-        body = -union(-body, -shoulder, 1.2)
-    return body
+        socket = np.minimum(socket, depth + 0.4)
+    available = union(center, union(sides, socket))
+    body = -union(-field, -available)
+    body = union(body, socket_field.interfaces(d, x, y, z, union))
+    rim = np.minimum(
+        np.minimum(r - (2 * d.r - 4.5), 2 * d.r + 0.9 - r), P.rim_high - 0.55 - z
+    )
+    return union(body, rim)
 
 
-def boundary(d, g):
+def boundary(d, g, *, design=False):
     # Support both bearing bores over their actual widths.
     t = np.linspace(0, 2 * np.pi, 64, endpoint=False)
     fixed = np.zeros((len(g.xyz), 1), bool)
@@ -140,6 +116,13 @@ def boundary(d, g):
             f = cable(0, 0)
             lever(f, axis, sign * P.gravity, L)
             loads[f"tip {axis} {sign}"] = f
+    if design:
+        # Independent unit reactions let the optimizer connect the two
+        # required faces. Work is normalized per load during design.
+        for i, (a, x, y) in enumerate(socket_field.contacts(d)):
+            f = g.load()
+            g.apply(f, [x, y, 0], [np.cos(a), np.sin(a), 0], g.pitch)
+            loads[f"contact {i}"] = f
     return fixed, loads
 
 
@@ -204,6 +187,16 @@ def operating_score(row, reference):
     return 100 / stiffness
 
 
+def draw_space(d):
+    # Reserve a path for tying each stopper in the design grid only.
+    # Allow two design cells beyond the knot for density interpolation.
+    radius, angle = replace(d, outlet_length=10).anchor(1).seat
+    x = radius * np.cos(angle - np.deg2rad(ZERO))
+    y = radius * np.sin(angle - np.deg2rad(ZERO))
+    clearance = KNOT + 2 * P.rotor_pitch
+    return pin(x, y, -30, clearance, 60) + pin(-x, -y, -30, clearance, 60)
+
+
 def recipe(*, rebuild_fork=True):
     from pathlib import Path
 
@@ -218,6 +211,12 @@ def recipe(*, rebuild_fork=True):
     parts = assembly.prints(d, support)
     fixed, socket = socket_field.regions(d)
     ring = wheel_interfaces(d)
+
+    def fit_print(study, part, row, layers, pitches, reference):
+        fitted = replace(d, outlet_length=row["outlet_length"])
+        actual = replace(study, boundary=lambda g: boundary(fitted, g))
+        budget.fit_print(actual, part, row, layers, pitches, reference)
+
     study = Study(
         ring + fixed,
         stock(d, sweep, socket),
@@ -229,7 +228,8 @@ def recipe(*, rebuild_fork=True):
         radius=P.rotor_filter,
         steps=P.rotor_steps,
         sharpening=P.rotor_sharpen,
-        fit_print=budget.fit_print,
+        fit_print=fit_print,
+        fit_interfaces=d.fit_outlets,
         material=fork.profile(),
         design_material=replace(fork.profile(), infill=P.rotor_design_fill),
         prune_cells=10,
@@ -238,7 +238,9 @@ def recipe(*, rebuild_fork=True):
         reversals=reversal_pairs(),
         score=operating_score,
         restore=ring,
-        finish=lambda field, origin, step: socket_field.fair(d, field, origin, step),
+        refine_surface=True,
+        design_void=draw_space(d),
+        design_boundary=lambda g: boundary(d, g, design=True),
         blend=lambda field, origin, step: blend_rim(d, sweep, field, origin, step),
         priorities=(("drive", P.rotor_drive_weight),),
     )
@@ -250,8 +252,9 @@ def recipe(*, rebuild_fork=True):
         reject = qualify(row, reference)
         if reject:
             return reject
-        row["access"] = check.check_tools(dict(parts, drum=part), d)
-        row["sweep_samples"] = len(check.sweep(d, neck(part), support))
+        fitted = replace(d, outlet_length=row["outlet_length"])
+        row["access"] = check.check_tools(dict(parts, drum=part), fitted)
+        row["sweep_samples"] = len(check.sweep(fitted, neck(part), support))
         return ""
 
     def export(part, analysis):

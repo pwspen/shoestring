@@ -131,10 +131,16 @@ gyroid scales stiffness by infill raised to the chosen exponent and mass
 by infill itself. Z normal and transverse shear compliance are independent
 of the XY stiffness. Test the assumed ratios on printed coupons.
 
-For surface fairing after density selection, `finish(field, origin, step)`
-receives the blended field at reconstruction resolution. The result is
-clipped to the allowed stock, checked for required material and remeshed
-for validation. Use `blend` for features needed during density feedback.
+`design_boundary` can add load cases only during optimization.
+`design_void` excludes editable grid cells during density selection.
+It never cuts the reconstructed part. Use `blend` for features needed
+during density feedback. Set `refine_surface` for blended fields to
+interpolate off-grid samples during surface extraction.
+This prevents alternating crossing heights on flat faces.
+After checking required material on the main
+solid, `fit_interfaces(solid, row)` can fit exact interfaces to its
+surface. Record the dimensions in the row and use them for remeshing,
+load placement, access checks and export. Reject a blocked fit.
 
 Use `design_material` to run density updates at a different fill from
 the reference. A part-specific `fit_print` callback can select settings

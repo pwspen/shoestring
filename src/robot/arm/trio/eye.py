@@ -1,21 +1,23 @@
 """Quarter-circle fairlead from the running groove to an inward stopper."""
 
+from dataclasses import dataclass
 from math import atan2, hypot, pi
 
 import numpy as np
 from manifold3d import CrossSection, Manifold
 
 from .anchor import KNOT, Anchor
-from .layout import P, box, pin
+from .layout import P, pin
 from .links import along
 
 
+@dataclass(frozen=True)
 class Eye(Anchor):
-    straight = 2.0
+    straight: float = 2.0
 
-    @classmethod
-    def offset(cls, radius):
-        return atan2(P.rotor_bend, radius - P.rotor_bend - cls.straight - KNOT)
+    @staticmethod
+    def offset(radius, straight):
+        return atan2(P.rotor_bend, radius - P.rotor_bend - straight - KNOT)
 
     @property
     def face(self):
@@ -49,9 +51,11 @@ class Eye(Anchor):
         )
 
     def tube(self, radius, extra=0):
-        return along(
-            self.face - extra, abs(self.height), radius, self.straight + extra
-        ).translate((0, -P.rotor_bend, 0))
+        return (
+            pin(0, 0, 0, radius, self.straight + extra, quality=48)
+            .rotate((0, 90, 0))
+            .translate((self.face - extra, -P.rotor_bend, abs(self.height)))
+        )
 
     def land(self):
         radius = P.rim_high - abs(self.height) - 0.05
@@ -61,7 +65,7 @@ class Eye(Anchor):
         radius = P.rotor_eye / 2
         # Overlap the open groove to avoid coincident end caps at tangency.
         lead = (
-            pin(0, 0, 0, radius, 0.45)
+            pin(0, 0, 0, radius, 0.45, quality=48)
             .rotate((-90, 0, 0))
             .translate((self.radius, 0, abs(self.height)))
         )
@@ -75,11 +79,18 @@ class Eye(Anchor):
         )
 
     def insertion(self):
-        # Push slack through the eye, pull it out through the drum face.
-        # A flat at the outboard edge seats the stopper.
-        slot = pin(self.face - 5, -P.rotor_bend, -1, 5.5, 35)
-        slot = slot ^ box(self.face - 8, -P.rotor_bend, -2, 16, 16, 38)
-        return self.place(slot)
+        """Axial knot draw envelope. Only used for collision tests."""
+        knot = self.knot()
+        return Manifold.batch_hull([knot, knot.translate((0, 0, self.side * 28))])
+
+    def outlet(self):
+        # Keep the full seat and the start of the tail clear of the
+        # existing web. No cut is made with this gauge.
+        return self.place(
+            along(self.face - 1, abs(self.height), 3.2, 1.5).translate(
+                (0, -P.rotor_bend, 0)
+            )
+        )
 
     def loads(self, tension):
         # Integrate T dt along the bend. The straight eye reacts the knot.

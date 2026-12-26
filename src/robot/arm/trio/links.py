@@ -132,6 +132,15 @@ def split_tool(d):
     return slot + relief
 
 
+NUT_FLATS = bench.STOCK.bolts["m4"].nut[0] * 1000
+
+
+def nut_tool(flats=NUT_FLATS + 0.3):
+    # Across flats to circumradius. Keep a full nut thickness above
+    # the bearing face, with a straight insertion path from +Z.
+    return pin(0, 0, 9, flats / np.sqrt(3), 32, quality=6)
+
+
 def trim(d, body, *, release=False):
     y = -d.fore_offset
     start = P.fore_seat
@@ -143,8 +152,11 @@ def trim(d, body, *, release=False):
         body -= box(start + P.socket / 2, y - 19, -1, P.socket + 2, 38, 2)
     for station in STATIONS:
         body -= pin(start + station, y - PINCH, -30, 2.25, 60)
-        for z in (-30, 9):
-            body -= pin(start + station, y - PINCH, z, 5.7, 21)
+        body -= pin(start + station, y - PINCH, -30, 5.7, 21)
+        if release:
+            body -= nut_tool().translate((start + station, y - PINCH, 0))
+        else:
+            body -= pin(start + station, y - PINCH, 9, 5.7, 21)
     if d.standoff:
         return body
     # Open the inboard side for direct contact with the bare tube.

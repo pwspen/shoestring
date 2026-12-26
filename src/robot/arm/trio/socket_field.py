@@ -39,88 +39,37 @@ def regions(d):
         (0, y, 0)
     )
     for station in links.STATIONS:
-        fixed += pin(start + station, y - links.PINCH, -9, 7, 18)
+        fixed += pin(start + station, y - links.PINCH, -9, 7, 22)
     # Loose stock bounded by the print bed, insertion end and cord half spaces.
-    stock = box((end + 6) / 2, y - 2, -26, end - 6, 64, 52)
+    width, depth, _ = P.print_volume
+    stock = box(
+        (end - width / 2) / 2, y - 34 + depth / 2, -26, end + width / 2, depth, 52
+    )
     for angle, x, y in contacts(d):
         fixed += strip(angle, x, y)
         stock = stock.trim_by_plane((cos(angle), sin(angle), 0), 2 * d.r + d.cord / 2)
     return links.trim(d, fixed, release=True), links.trim(d, stock, release=True)
 
 
-def shell(d, field, x, y, z, structure, union, inside):
-    """Blend minimum thicknesses into a variable shell, then approach both planes."""
-    start = P.fore_seat
-    end = start + P.socket
-    radial = np.hypot(y + d.fore_offset, z)
-    # Allow the solver to build up either side of the barrel. The hard
-    # bore, split and fastener clearances are cut after surface extraction.
-    stock = inside(inside(28 - radial, 25 - z), inside(x - 10, end + 1 - x))
-    stock = union(
-        stock,
-        inside(inside(x - start, end - x), inside(14 - z, -y - d.fore_offset - 12)),
-    )
-    wall = inside(bench.BORE / 2 + 3.5 - radial, inside(x - start + 5, end + 2 - x))
-    skin = union(wall, inside(field, stock))
+def interfaces(d, x, y, z, union):
+    """Cover only the bore, end seat, individual bolt lands and stop faces.
 
-    # Round the shoulder as a single surface before intersecting either
-    # contact plane. Span the two washer lands with a capsule so they
-    # cannot print through the sleeve as separate lobes.
-    def round_join(a, b):
-        return union(a, b, 9)
-
-    shoulder = -round_join(
-        np.abs(x - (start + 39) / 2) - (start + 21) / 2,
-        -inside(21 - np.abs(y + d.fore_offset - 7), 16 - z),
+    The extra stock here allows for interpolation of the level set.
+    Exact holes, split, fastener recesses and tangent planes come from CAD.
+    """
+    u = x - P.fore_seat
+    v = y + d.fore_offset
+    skin = np.minimum(
+        bench.BORE / 2 + 3.5 - np.hypot(v, z), np.minimum(u + 4, P.socket + 1 - u)
     )
-    skin = round_join(skin, shoulder)
-    dx = np.maximum(
-        0, np.abs(x - start - P.socket / 2) - (P.socket / 2 - links.STATIONS[0])
-    )
-    rail = inside(8 - np.hypot(dx, y + d.fore_offset + links.PINCH), 11 - z)
-    skin = round_join(skin, rail)
-    rear, fold = contacts(d)
-    for sign, (a, cx, cy) in ((-1, rear), (1, fold)):
+    for station in links.STATIONS:
+        boss = np.minimum(7.8 - np.hypot(u - station, v + links.PINCH), 13.8 - z)
+        skin = union(skin, boss)
+    for a, cx, cy in contacts(d):
         depth = (x - cx) * cos(a) + (y - cy) * sin(a)
         along = (y - cy) * cos(a) - (x - cx) * sin(a)
-        # Ease the trailing edge into the sleeve instead of prolonging
-        # the flat to the end of the design region.
-        runout = np.maximum(sign * along - 6, 0)
-        drop = runout**2 / 4 if sign < 0 else 2.1 * np.tanh(runout**2 / 145)
-        relief = np.maximum(z - 8, 0) ** 2 / 56 + drop
-        # Keep the contact face in the strand band. Outside the band the
-        # swept web can wrap around either end of the face.
-        release = np.maximum(z - P.rotor_lane, 0) ** 2 / 3
-        skin = inside(skin, depth + 0.45 - relief + release)
-    return union(inside(field, structure), skin)
-
-
-def fair(d, field, origin, step):
-    """Fair the rear shoulder across the junction of the web and the two flats."""
-    from scipy.ndimage import gaussian_filter
-
-    i, j, k = np.ogrid[tuple(slice(n) for n in field.shape)]
-    x, y, z = origin[0] + step * i, origin[1] + step * j, np.abs(origin[2] + step * k)
-    a, cx, cy = next(contacts(d))
-    along = (y - cy) * cos(a) - (x - cx) * sin(a)
-    depth = (x - cx) * cos(a) + (y - cy) * sin(a)
-    # Approach the flat continuously from both the tube end and side walls.
-    # Release into the web on the drum side.
-    back = (
-        depth
-        + 1.1
-        - np.maximum(z - 7, 0) ** 2 / 19
-        - np.maximum(-along - 5, 0) ** 2 / 9
-    )
-    web = along - 8
-    cap = np.maximum(back, web) + np.maximum(0, 14 - np.abs(back - web)) ** 2 / 56
-    u = np.clip(np.minimum((depth + 32) / 9, (16 - depth) / 10), 0, 1)
-    weight = u * u * (3 - 2 * u)
-    weight = weight * np.clip((26 - along) / 14, 0, 1)
-    rounded = np.minimum(field, cap)
-    surface = gaussian_filter(rounded, 3 / step)
-    # Compensate for rounding at the center of the stop. The exact
-    # tangent plane trims the allowance before checking pad coverage.
-    return field + weight * (
-        surface - field + 1.4 * np.exp(-((along / 10) ** 4 + (z / 12) ** 4))
-    )
+        patch = np.minimum(
+            2.5 - np.abs(depth - 1.5), np.minimum(7.5 - np.abs(along), 9 - z)
+        )
+        skin = union(skin, patch)
+    return skin

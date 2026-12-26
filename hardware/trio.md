@@ -44,7 +44,8 @@ cord or collar slip. Do not reuse single-axis gains or safety limits.
   bridges. Use socket heads throughout.
 - Eight M4×25 socket screws, eight standard M4 hex nuts and sixteen
   Ø9 × 0.8 washers. Two pairs for each tube seat and one for each shaft
-  clamp. Keep the nuts accessible for inspection. No set screws on tubes.
+  clamp. The optimized rotor uses fourteen washers total, omitting both
+  forearm nut washers. Keep the nuts accessible for inspection. No set screws on tubes.
 - One Ø8 × 100 steel shaft (4138N79), two 608 bearings (5972K91),
   two 2 mm steel inner-ring spacers, Ø8.1 ID × Ø12 OD subject to actual
   inner race land and fine shims. Verify the shaft cannot walk in either
@@ -113,7 +114,10 @@ Stop if the slicer clips a part. Check dimensions after cooling.
    Pinch the shaft at both ends. Mark it for migration. Check bearing
    motion and fork alignment. Bottom the forearm against the seat.
    Install the two M4 pinch screws across the rounded outer spine
-   with washers seated flat in the recesses. Tighten alternately.
+   with washers seated flat under the heads. On the optimized rotor,
+   load plain 7 mm AF M4 nuts directly into the 7.3 mm hex pockets on
+   +Z and insert screws from −Z. Check seating and thread engagement.
+   On the tangent rotor use washers under the nuts too. Tighten alternately.
    Check the split stays open and mark the tube for slip.
 5. View from the elbow motor side with the upper tube pointing right and
    forearm at 60.5° from straight. Use the matched centered-drive lift hub, support,
@@ -207,7 +211,7 @@ bearings leave 6 mm between their seats. The stationary fork has paired, mirrore
 Cheek inner faces at ±12 mm give a 24 mm opening and 2 mm nominal
 running gaps. The flush shaft ends at ±25 mm. Center the uncut shaft
 at Z = 0 for equal overhang. The split tube socket uses two through bolts
-across Z. Seat the washers against the recessed lands on each side.
+across Z. On the tangent build seat washers in both recessed lands.
 
 The following groove and stopper dimensions apply only to the original
 tangent build with Ø2 mm line. For the 2.5 mm measured cord use the
@@ -344,9 +348,14 @@ any tight spots, missing ribs or fraying. Check tracking with the actual
 line both slack and tensioned by hand. Its loaded diameter can change
 where it rides in the grooves.
 
-The two inner knots are diametrically opposite. At least 49.9° of wrap
-remains before each turn. The line follows a quarter circle of 8 mm
-centerline radius into a Ø3.2 mm eye with a 2 mm straight outlet. Test
+The two inner knots are diametrically opposite. The line follows an 8 mm
+centerline radius quarter circle into a Ø3.2 mm eye. During optimization,
+reserve space for drawing both knots through the web. No access cutter
+is applied to the finished surface. Increase the straight length in
+0.5 mm steps until both seats and their axial draw paths clear the web
+by 0.35 mm. Adjust groove length to maintain opposite knot centers.
+Only the two actual passages and running grooves cut the web. Check the
+selected length and remaining wrap in the build report. Test
 anchor-coupon.stl in the supplied orientation before printing the rotor.
 Keep support out of the passage and check the roof for sag. Before fitting
 the axle, use a flexible leader to draw slack through from the groove,
@@ -384,15 +393,12 @@ contact pucks or socket solid are added to the finished shape.
 The optimized clamp has a 2 mm split ending in a Ø3.6 mm relief
 centered 14 mm behind the tube end. Verify closure with a tube installed
 and check the root for cracking before applying working loads.
-During reconstruction a mirrored minimum web spreads the forearm load
-across the two branches on each face. Blend this into the density field
-before applying the swept clearance. Allow the cheeks to wrap behind
-the flats outside the cord lane. The design and reconstruction share
-the same swept envelope out to the print bounds. Include the full upper
-tube in the sweep. Rank the finished solids including this mass.
-A single rounded rail spans both washer seats. A local 3 mm Gaussian
-filter rounds the rear shoulder before final clipping. The bridge region can
-reach the running rim at |Z| ≥ 9.1 mm.
+The bridge, branch roots and exterior between bolt lands are editable.
+Two independent normal loads at the stop faces act during density
+selection only. The final comparison uses ten operating cases with the
+fitted outlets. The design and reconstruction share the same swept
+envelope out to the print bounds. Include the full upper tube in the
+sweep. The branches can reach the running rim at |Z| ≥ 9.1 mm.
 Sample the selected fork, tube, shaft and screw envelopes at 0.5 mm
 radial and axial pitch. Sweep through −62° to 182.5° at 0.5° spacing
 in rotor coordinates. Include both departing strands at their changing

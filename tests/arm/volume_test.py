@@ -109,6 +109,38 @@ class VolumeTest(TestCase):
         self.assertAlmostEqual(trace[-1]["worst"], ratio(built))
         self.assertNotAlmostEqual(trace[-1]["worst"], ratio(values))
 
+    def test_design_void_is_not_a_cutter(self):
+        def boundary(g):
+            f = g.load()
+            g.apply(f, [19, 0, 0], [0, 0, -10], 4)
+            return g.xyz[:, 0:1] < 0, {"tip": f}
+
+        block = M.cube((22, 18, 18)).translate((-1, -9, -9))
+        pad = M.cube((4, 18, 18)).translate((-1, -9, -9))
+        probe = M.sphere(0.9).translate((10, 0, 0))
+        study = Study(
+            pad,
+            block,
+            boundary,
+            1600,
+            0.38,
+            (0.95,),
+            pitch=2,
+            steps=3,
+            radius=4,
+            refine_surface=True,
+            design_void=probe,
+        )
+        with TemporaryDirectory() as root:
+            folder = Path(root)
+            study.optimize(folder)
+            with np.load(folder / "stage-0.npz") as data:
+                self.assertNotIn((5, 0, 0), set(map(tuple, data["cells"])))
+            body = study.reconstruct(folder, 0)
+        # The reconstruction closes a sub-resolution void. A post-cut
+        # would leave an enclosed hole in the middle of this block.
+        self.assertLess((probe - body).volume(), 1e-5)
+
     def test_cantilever(self):
         def boundary(g):
             f = g.load()
@@ -170,7 +202,7 @@ class VolumeTest(TestCase):
             for side in (-1, 1):
                 self.assertAlmostEqual(d.edge(side, 1, q)[1], d.edge(side, 2, q)[1])
         self.assertLess(np.ptp(lengths), 0.05)
-        ring = rotor.wheel_interfaces(d)
+        ring = d.wheel(interfaces=True)
         for side in (-1, 1):
             eye = d.anchor(side)
             self.assertLess(eye.seat[0] + 3.5, 2 * d.r - 5)
@@ -185,6 +217,35 @@ class VolumeTest(TestCase):
             )
             gauge = eye.place(eye.elbow(1.4) + eye.tube(1.4, 1))
             self.assertGreater(gauge.rotate((0, 0, -ZERO)).min_gap(ring, 1), 0.19)
+
+    def test_outlets_follow_web(self):
+        from dataclasses import replace
+
+        d = rotor.offset_drive(drive.select())
+        ring = rotor.wheel_interfaces(d)
+        # Fill the web inward past the old outlets on both sides.
+        web = pin(0, 0, -10, 54, 20) - pin(0, 0, -11, 43, 22)
+        blank = ring + web
+        row = {}
+        result = d.fit_outlets(blank, row)
+        self.assertGreater(row["outlet_length"], 7)
+        fitted = replace(d, outlet_length=row["outlet_length"])
+        for side in (-1, 1):
+            eye = fitted.anchor(side)
+            self.assertLess(
+                (eye.insertion().rotate((0, 0, -ZERO)) ^ result).volume(), 1e-5
+            )
+            self.assertGreater(
+                eye.outlet().rotate((0, 0, -ZERO)).min_gap(blank, 1), 0.34
+            )
+            gauge = eye.place(eye.elbow(1.4) + eye.tube(1.4, 1)).rotate((0, 0, -ZERO))
+            self.assertLess((gauge ^ result).volume(), 1e-5)
+            # The reflected bore must remain solid where it crosses this web.
+            other = gauge.mirror((0, 0, 1)) ^ web
+            self.assertGreater(other.volume(), 10)
+            self.assertLess((other - result).volume(), 1e-5)
+        path = assembly.route(fitted, 0)
+        np.testing.assert_allclose(path[0] + path[-1], [2 * D, 0, 0], atol=1e-9)
 
     def test_reeved_cord(self):
         import trimesh
@@ -215,9 +276,9 @@ class VolumeTest(TestCase):
         probe = M.sphere(1, quality=32)
         self.assertLess((probe.translate((18, -24, 14)) - allowed).volume(), 1e-4)
         self.assertLess((probe.translate((0, -31, 14)) ^ allowed).volume(), 1e-4)
-        # Even an empty density field must retain both cheeks here.
+        # The old prescribed bridge is now optional on both faces.
         field = rotor.blend_rim(d, sweep, np.full((1, 1, 29), -20.0), (17, -63, -14), 1)
-        self.assertGreater(field[0, 0, 0], 0)
+        self.assertLess(field[0, 0, 0], 0)
         self.assertEqual(field[0, 0, 0], field[0, 0, -1])
         self.assertLess(field[0, 0, 14], 0)
         # Across the former R87.8 cutoff and behind the stop plane, the
@@ -230,8 +291,10 @@ class VolumeTest(TestCase):
         self.assertLess((full ^ links.split_tool(d)).volume(), 1e-5)
         for side in (-1, 1):
             eye = d.anchor(side)
-            for cutter in (eye.insertion(), eye.tool()):
-                self.assertLess((cutter.rotate((0, 0, -ZERO)) ^ full).volume(), 1e-5)
+            # No mirrored pockets or bores are imposed on editable stock.
+            self.assertGreater(
+                (eye.knot().rotate((0, 0, -ZERO)) ^ allowed).volume(), 100
+            )
             backing = (
                 d.anchor(side)
                 .place(probe.translate((2 * d.r - 9, 0, 0)))
@@ -248,8 +311,20 @@ class VolumeTest(TestCase):
         for z in (10.01, -11.99):
             guard = pin(0, 0, z, 59, 1.98) - pin(0, 0, z - 1, 55, 4)
             self.assertGreater((full ^ guard).volume(), 350)
-        self.assertLess((allowed - allowed.mirror((0, 0, 1))).volume(), 1e-4)
-        side = (full - wheel) ^ pin(
+        differences = allowed - allowed.mirror((0, 0, 1))
+        for station in links.STATIONS:
+            offset = (P.fore_seat + station, -d.fore_offset - links.PINCH, 0)
+            nut = links.nut_tool(links.NUT_FLATS)
+            self.assertLess((nut.translate(offset) ^ full).volume(), 1e-4)
+            self.assertGreater(
+                (nut.rotate((0, 0, 30)).translate(offset) ^ required).volume(), 1
+            )
+            self.assertLess(
+                (pin(0, 0, -30, 5.5, 21).translate(offset) ^ full).volume(), 1e-4
+            )
+            differences -= pin(0, 0, 9, 5.71, 30).translate(offset)
+        self.assertLess(differences.volume(), 1e-4)
+        side = (full - rotor.wheel_interfaces(d)) ^ pin(
             0, 0, -P.rotor_lane + 0.01, 61, 2 * P.rotor_lane - 0.02
         )
         self.assertLess((side - pin(0, 0, -10, 53.6, 20)).volume(), 1e-4)

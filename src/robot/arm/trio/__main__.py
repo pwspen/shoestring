@@ -2,6 +2,7 @@
 
 import csv
 import json
+from dataclasses import replace
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -10,7 +11,7 @@ import numpy as np
 from . import anchor, links, topology, traction
 from .assembly import anchor_coupon, groove_coupon, orient, prints, scene
 from .check import LABELS, check_tools, lift_sweep, motor_alignment, sweep
-from .drive import Drive, select
+from .drive import select
 from .layout import AXLE, ZERO, P, R
 from .stress import seat, socket_cheek, study
 
@@ -22,7 +23,9 @@ def build(root, optimized=None, support=None):
     if optimized:
         from . import rotor
 
-        d = rotor.offset_drive(d)
+        selected = optimized[1]
+        length = selected["records"][selected["selected"]]["outlet_length"]
+        d = replace(rotor.offset_drive(d), outlet_length=length)
     gaps = [d.exit_gap(wheel) for wheel in (1, 2)]
     mouths = [2 * (d.groove + P.groove_wall * d.flare(wheel)) for wheel in (1, 2)]
     if optimized and (P.rotor_eye <= d.cord or min(d.margins()[:2]) <= 0):
@@ -85,11 +88,11 @@ def build(root, optimized=None, support=None):
             "",
             f"Drum only · {chosen['grams']:.2f} g estimated, {P.rotor_mass_limit:g} g limit. Use {profile['walls']} walls at {profile['width']:g} mm, {profile['skins']} skins per side at {profile['height']:g} mm and {profile['infill']:.0%} gyroid. Confirm filament mass in the slicer before printing.",
             "",
-            f"Split width 2 mm. Root Ø{2 * P.rotor_relief:g} mm centered {P.rotor_split:g} mm behind the tube end. The knot seats face the inside of the drum. Test retention on the actual anchor coupon before assembly.",
+            f"Split width 2 mm. Root Ø{2 * P.rotor_relief:g} mm centered {P.rotor_split:g} mm behind the tube end. Each R8 bend continues straight for {d.outlet_length:g} mm to an exposed seat. The forearm uses {links.NUT_FLATS + 0.3:g} mm across-flat pockets on +Z. Fit plain M4 nuts directly, with washers only under the heads on −Z. Test retention on the actual anchor coupon before assembly.",
             "",
         ]
     for r in P.radii:
-        a, b, c = Drive(r, standoff=d.standoff).margins()
+        a, b, c = replace(d, r=r).margins()
         summary.append(f"| {2 * r:g}/{4 * r:g} | {a:.2f} | {b:.2f} | {c:.1f} |")
     summary.extend(
         [

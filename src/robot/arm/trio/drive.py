@@ -1,6 +1,6 @@
 """One continuous line. Angles measured in the upper-link frame."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import acos, atan, pi, tau
 
 import numpy as np
@@ -19,6 +19,7 @@ class Drive:
     r: float
     whole: int = 2
     standoff: float = 0
+    outlet_length: float = 2
 
     @property
     def cord(self):
@@ -43,7 +44,9 @@ class Drive:
     @property
     def neutral_wrap(self):
         if self.standoff:
-            return (self.angle + pi / 2 - Eye.offset(2 * self.r)) / tau
+            return (
+                self.angle + pi / 2 - Eye.offset(2 * self.r, self.outlet_length)
+            ) / tau
         # The stopper center lies one knot radius past the tangent plane.
         return (self.angle + pi / 2 - atan(KNOT / (2 * self.r))) / tau
 
@@ -134,11 +137,49 @@ class Drive:
         )
 
     def anchor(self, side):
-        return (Eye if self.standoff else Anchor)(
-            2 * self.r, side, *self.path(side, 2, self.neutral_wrap)
+        args = (2 * self.r, side, *self.path(side, 2, self.neutral_wrap))
+        return Eye(*args, self.outlet_length) if self.standoff else Anchor(*args)
+
+    def tracks(self, side):
+        a, z = self.path(
+            side,
+            2,
+            np.linspace(-TRAVEL - self.runout(2), self.neutral_wrap, 361)[:, None],
+        )
+        return groove_tool(
+            2 * self.r, a, z, wall=CROWN, flare=self.flare(2), groove=self.groove
         )
 
-    def wheel(self, *, interfaces=False):
+    def fit_outlets(self, blank, row):
+        """Find a common length and rephase to keep the knots opposite."""
+
+        def exposed(eye):
+            for tool in (eye.outlet(), eye.insertion()):
+                gauge = tool.rotate((0, 0, -ZERO))
+                if blank.min_gap(gauge, 0.5) < 0.35 or (blank ^ gauge).volume() >= 1e-5:
+                    return False
+            return True
+
+        for length in np.arange(2.0, 2 * self.r - P.rotor_bend - AXLE.seat - 10, 0.5):
+            drive = replace(self, outlet_length=float(length))
+            if all(exposed(drive.anchor(side)) for side in (-1, 1)):
+                row["outlet_length"] = float(length)
+                return drive.finish_wheel(blank)
+        raise ValueError("No exposed pair of knot seats before the hub")
+
+    def finish_wheel(self, blank):
+        # The two sleeves overlap the inner rim. Only the running grooves
+        # and actual cord lumens remove material, never a mirrored cutter.
+        body = blank
+        for side in (-1, 1):
+            eye = self.anchor(side)
+            sleeve = eye.land() ^ pin(0, 0, -11, 2 * self.r - 3, 22)
+            body += sleeve.rotate((0, 0, -ZERO))
+            body -= self.tracks(side).rotate((0, 0, -ZERO))
+            body -= eye.tool().rotate((0, 0, -ZERO))
+        return body.simplify(0.005)
+
+    def wheel(self, *, interfaces=False, blank=False):
         r = 2 * self.r
         lo, hi = P.rim_low, P.rim_high
         h = hi - lo
@@ -150,7 +191,7 @@ class Drive:
                 body -= pin(0, 0, start, r - 5, hi - 2.5)
         body += pin(0, 0, lo, 14.5, h)
         body -= pin(0, 0, lo - 1, 8, h + 2)
-        if not interfaces or self.standoff:
+        if not blank:
             for side in (-1, 1):
                 land = self.anchor(side).land()
                 if self.standoff:
@@ -164,19 +205,13 @@ class Drive:
                 AXLE.seat,
                 AXLE.width + 1,
             )
-            a, z = self.path(
-                side,
-                2,
-                np.linspace(-TRAVEL - self.runout(2), self.neutral_wrap, 361)[:, None],
-            )
-            body -= groove_tool(
-                r, a, z, wall=CROWN, flare=self.flare(2), groove=self.groove
-            )
+            if blank:
+                continue
+            body -= self.tracks(side)
             body -= self.anchor(side).tool()
-            if self.standoff:
-                body -= self.anchor(side).insertion()
+
         body = body.rotate((0, 0, -ZERO))
-        return body
+        return body.simplify(0.005) if self.standoff and not blank else body
 
     def drum(self, windows=()):
         from .topology import rolled_cut

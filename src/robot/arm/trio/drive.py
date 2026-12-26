@@ -117,7 +117,7 @@ class Drive:
     def anchor(self, side):
         return Anchor(2 * self.r, side, *self.path(side, 2, self.neutral_wrap))
 
-    def drum(self, windows=()):
+    def wheel(self):
         r = 2 * self.r
         lo, hi = P.rim_low, P.rim_high
         h = hi - lo
@@ -144,8 +144,12 @@ class Drive:
             body -= groove_tool(r, a, z, wall=CROWN, flare=self.flare(2))
             body -= self.anchor(side).tool()
         body = body.rotate((0, 0, -ZERO))
+        return body
+
+    def drum(self, windows=()):
         from .topology import rolled_cut
 
+        body = self.wheel()
         for outline in windows:
             body -= rolled_cut(outline, 3.5, P.web_edge)
         return body + forearm(self)

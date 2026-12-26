@@ -265,3 +265,7 @@ run = "uv run --frozen python -m robot.kb2040"
 [tasks.trio]
 description = "Build and screen the three-axis PETG fit prototype"
 run = "OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run --frozen python -m robot.arm.trio"
+
+[tasks.optimize-part]
+description = "Optimize a 3D part, remesh the candidates and export the lightest passing fit study"
+run = "OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run --frozen python -m robot.arm.fea.volume"

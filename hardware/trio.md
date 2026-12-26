@@ -1,5 +1,9 @@
 # Trio · unpowered three-axis fit prototype
 
+Run `mise run optimize-part` for the full 3D elbow study and use
+`build/trio-rotor/trio.zip`. See the [part pipeline](../src/robot/arm/fea/volume.md).
+The original web study remains the comparison build.
+
 Run `mise run trio` from the repository root. The fit pack is
 `build/trio/trio.zip`. Open assembly.glb for the 90° pose, extended.glb
 for 0° and folded.glb for 180°. The models flat-contact.glb and
@@ -281,6 +285,59 @@ for the straight rail and 0.310 mm for the curved one. It omits the
 pinch slit, clamp ears, socket transition and shaft contact. These
 studies do not validate retention, PETG creep, print adhesion, impact
 or the high-load slip calculation.
+
+## Rotating elbow volume study
+
+Use the rotor pack as a separate unpowered fit experiment. Use its
+drum.stl with the 40 mm setback and the pinion from the same pack.
+The default pack remains the reference. The coupon comparison and web
+search below describe the reference geometry. The rotor pack replaces
+those two studies with a comparison of complete rotating parts.
+
+The solver can use the filled drum interior, both sides of the running
+tracks and the socket envelope. The groove band, two knot lands, bearing
+fits, contact flat, tube seat, 3.2 mm sleeve and pinch pads stay in CAD.
+The split, tool holes and swept clearances remain void. The open space
+above and below the outer running band is 2 mm per side. Print with the
+wheel axis vertical. Inspect the bridges over the tracks and plan support
+removal before printing. The STL contains the running tracks as modeled.
+
+Compare four descending editable fractions in arm.toml. Each uses twelve
+3D density updates at 4.2 mm pitch with an 8.5 mm filter. Drive cases
+have double weight in the fourth-power objective. After smoothing, prune
+small isolated patches of editable material below ten design cells and
+seven pitches of span. Reapply the exact surfaces before meshing each
+candidate at 3.1 and 2.7 mm. The report uses finished volume in cm³,
+a mass proxy at constant density. Actual PETG mass depends on slicing.
+
+Both bearing bores are fixed. Apply the following separate load cases
+to the closest boundary nodes, with the axle along Z.
+
+- Both directions of 2 N m at the two track limits and midpoint.
+  Start at 40 N mean tension. Distribute radial pressure along the active
+  helix and tangential force at each knot. React torque through the tube.
+- With equal tension at midpoint, apply ±10 N at the end of the
+  457.2 mm tube in the arm plane and out of plane. Represent its lever
+  by opposite contact forces 6 mm in from each end of the bore.
+- Apply 100 N opposing forces per screw at the washer faces as a
+  screening assumption. This gives no assembly torque specification.
+
+Reject if worst work in any of those three groups exceeds 1.35 times
+its reference maximum on either mesh. Apply the same factor to overall
+maximum displacement, peak and P95 equivalent stress, tensile Z stress
+and interlayer shear. This is a design comparison tolerance. Check the
+individual loads in topology.json before interpreting a group maximum.
+The model assumes isotropic linear PETG. The fixture restrains rotation,
+and the grid can misrepresent the slit, thin ribs and local contacts.
+Results exclude compliance of the tube, bolt preload interaction,
+friction, creep, layer failure and stop impacts. Do not load to slip.
+
+At 0.7 mm sampling, erode solid and air by 1.4 mm to screen for thin
+connections and regions inaccessible to a round tool. Allow at most
+2 mm³ of isolated eroded solid, 1 mm³ enclosed air and 20 mm³ isolated
+eroded air for small sampling artifacts. This cannot guarantee a minimum
+wall at every point or removable supports. Check the sliced layers, then
+fit coupons and inspect the printed bridges and clamp split by hand.
 
 ## Forearm clamp comparison
 

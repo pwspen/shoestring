@@ -17,8 +17,8 @@ from .layout import AXLE, LEAD, ZERO, P, R
 from .stress import seat, socket_cheek, study
 
 
-def build(root):
-    folder = root / "trio"
+def build(root, optimized=None):
+    folder = root / ("trio-rotor" if optimized else "trio")
     folder.mkdir(parents=True, exist_ok=True)
     d = select()
     gaps = [d.exit_gap(wheel) for wheel in (1, 2)]
@@ -26,8 +26,14 @@ def build(root):
     if min(gaps) <= 0 or mouths[0] >= LEAD:
         raise ValueError("Groove exit blocked or pinion turns merged")
     parts = prints(d)
+    fore = None
+    if optimized:
+        from . import rotor
+
+        parts["drum"], analysis = optimized
+        fore = rotor.neck(parts["drum"])
     tools = check_tools(parts, d)
-    data = sweep(d)
+    data = sweep(d, fore)
     clearance = lift_sweep(d, parts)
     contact = next(row for row in reversed(clearance) if min(row[1:]) == 0)
     cases = study()
@@ -81,10 +87,12 @@ def build(root):
         summary.append(
             f"| {name} | {' × '.join(f'{x:.1f}' for x in m.extents)} | {m.volume / 1000:.1f} |"
         )
+    # Isolate the running band so topology branches cannot leave loose coupon fragments.
+    wheel = d.wheel() if optimized else parts["drum"]
     for name in ("pinion", "drum"):
-        coupon = groove_coupon(name, parts[name], d)
+        coupon = groove_coupon(name, wheel if name == "drum" else parts[name], d)
         save(name + "-coupon.stl", coupon.export(file_type="stl"))
-    save("anchor-coupon.stl", anchor_coupon(parts["drum"], d).export(file_type="stl"))
+    save("anchor-coupon.stl", anchor_coupon(wheel, d).export(file_type="stl"))
     alignment = []
     for angle, name in [
         (data[0][0], "flat-contact"),
@@ -158,21 +166,22 @@ def build(root):
         summary.append(
             f"| {c['width'] if i >= 12 else 2 * c['width']} | {c['h']} | {c['max_vertex_mm']:.5f} | {c['vm_p95_MPa']:.3f} | {c['vm_peak_MPa']:.3f} |"
         )
-    roots = [socket_cheek(d, wide, h) for wide in (False, True) for h in (4, 2)]
-    save("socket.json", json.dumps(roots, indent=2).encode())
-    summary.extend(
-        [
-            "",
-            f"One forearm cheek, {P.gravity:g} N lateral load at Y = −65 mm, fixed at pitch.",
-            "",
-            "| Cheek | Mesh mm | Section mm² | Max mm | P95 MPa | Peak MPa |",
-            "|---|---:|---:|---:|---:|---:|",
-        ]
-    )
-    for c in roots:
-        summary.append(
-            f"| {'Flared' if c['flared'] else 'Previous'} | {c['h']} | {c['area']:.1f} | {c['max_vertex_mm']:.5f} | {c['vm_p95_MPa']:.3f} | {c['vm_peak_MPa']:.3f} |"
+    if not optimized:
+        roots = [socket_cheek(d, wide, h) for wide in (False, True) for h in (4, 2)]
+        save("socket.json", json.dumps(roots, indent=2).encode())
+        summary.extend(
+            [
+                "",
+                f"One forearm cheek, {P.gravity:g} N lateral load at Y = −65 mm, fixed at pitch.",
+                "",
+                "| Cheek | Mesh mm | Section mm² | Max mm | P95 MPa | Peak MPa |",
+                "|---|---:|---:|---:|---:|---:|",
+            ]
         )
+        for c in roots:
+            summary.append(
+                f"| {'Flared' if c['flared'] else 'Previous'} | {c['h']} | {c['area']:.1f} | {c['max_vertex_mm']:.5f} | {c['vm_p95_MPa']:.3f} | {c['vm_peak_MPa']:.3f} |"
+            )
     seats = [seat(d, thick, h) for thick in (False, True) for h in (1.5, 0.9)]
     save("seat.json", json.dumps(seats, indent=2).encode())
     summary.extend(
@@ -188,41 +197,45 @@ def build(root):
         summary.append(
             f"| {'Reinforced' if c['reinforced'] else 'Plain'} | {c['h']} | {c['load_N'][2]:.2f} | {c['max_vertex_mm']:.5f} | {c['vm_p95_MPa']:.3f} | {c['vm_peak_MPa']:.3f} |"
         )
-    analysis = topology.optimize(d)
-    save("topology.json", json.dumps(analysis, indent=2).encode())
-    summary.extend(
-        [
-            "",
-            "## Density-optimized drum web",
-            "",
-            f"{analysis['editable']} editable tetrahedra, {len(analysis['trace']) - 1} density updates. Selected {len(analysis['selected'])} rounded openings on contour trial {len(analysis['trials'])}.",
-            f"Minimum 3D gap between the rolled cutters and knot backing is {analysis['land_gap']:.2f} mm.",
-            "",
-            "Worst ratio of relieved to solid strain energy across 10 cases, limited to "
-            + str(P.work_ratio)
-            + ". See topology.json for mesh sensitivity and load resultants.",
-            "",
-        ]
-    )
-    for result in analysis["results"]:
-        summary.append(f"### {result['mesh']} mm mesh target")
+    if optimized:
+        summary.extend(rotor.report(analysis))
+        save("topology.json", json.dumps(analysis, indent=2).encode())
+    else:
+        analysis = topology.optimize(d)
+        save("topology.json", json.dumps(analysis, indent=2).encode())
         summary.extend(
             [
                 "",
-                "| Web | Worst work ratio | Highest P95 MPa | Peak MPa |",
-                "|---|---:|---:|---:|",
+                "## Density-optimized drum web",
+                "",
+                f"{analysis['editable']} editable tetrahedra, {len(analysis['trace']) - 1} density updates. Selected {len(analysis['selected'])} rounded openings on contour trial {len(analysis['trials'])}.",
+                f"Minimum 3D gap between the rolled cutters and knot backing is {analysis['land_gap']:.2f} mm.",
+                "",
+                "Worst ratio of relieved to solid strain energy across 10 cases, limited to "
+                + str(P.work_ratio)
+                + ". See topology.json for mesh sensitivity and load resultants.",
+                "",
             ]
         )
-        for key in ("solid", "previous", "relieved"):
-            cases_by_name = result[key]
-            ratio = max(
-                case["work_Nmm"] / result["solid"][name]["work_Nmm"]
-                for name, case in cases_by_name.items()
+        for result in analysis["results"]:
+            summary.append(f"### {result['mesh']} mm mesh target")
+            summary.extend(
+                [
+                    "",
+                    "| Web | Worst work ratio | Highest P95 MPa | Peak MPa |",
+                    "|---|---:|---:|---:|",
+                ]
             )
-            summary.append(
-                f"| {key} | {ratio:.3f} | {max(c['vm_p95_MPa'] for c in cases_by_name.values()):.3f} | {max(c['vm_peak_MPa'] for c in cases_by_name.values()):.3f} |"
-            )
-        summary.append("")
+            for key in ("solid", "previous", "relieved"):
+                cases_by_name = result[key]
+                ratio = max(
+                    case["work_Nmm"] / result["solid"][name]["work_Nmm"]
+                    for name, case in cases_by_name.items()
+                )
+                summary.append(
+                    f"| {key} | {ratio:.3f} | {max(c['vm_p95_MPa'] for c in cases_by_name.values()):.3f} | {max(c['vm_peak_MPa'] for c in cases_by_name.values()):.3f} |"
+                )
+            summary.append("")
     save("stress.json", json.dumps(cases, indent=2).encode())
     save("report.md", ("\n".join(summary) + "\n").encode())
     with ZipFile(folder / "trio.zip", "w", ZIP_DEFLATED) as archive:

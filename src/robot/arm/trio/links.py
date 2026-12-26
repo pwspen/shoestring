@@ -109,10 +109,9 @@ def flare(d):
     )
 
 
-def forearm(d):
+def socket_parts(d):
     y = -d.fore_offset
     start = P.fore_seat
-    end = start + P.socket
     # Rear face is parallel to the lower free span at full extension.
     tilt = np.deg2rad(P.extension) - d.angle
     x = (2 * d.r + LINE / 2 - y * np.sin(tilt)) / np.cos(tilt)
@@ -123,6 +122,11 @@ def forearm(d):
         rounded(7.5, 18, 2).translate((start + station, y - PINCH, -9))
         for station in STATIONS
     ]
+    return flat, barrel, bosses
+
+
+def forearm(d):
+    flat, barrel, bosses = socket_parts(d)
     body = M.batch_hull([flat, barrel, *bosses])
     # Broad flared cheeks carry the socket into the rim, leaving a clear
     # channel for both grooves and both changing tangents.
@@ -133,6 +137,13 @@ def forearm(d):
         ]
     )
     body += cheek + cheek.mirror((0, 0, 1))
+    return trim(d, body)
+
+
+def trim(d, body):
+    y = -d.fore_offset
+    start = P.fore_seat
+    end = start + P.socket
     body -= along(start, 0, bench.BORE / 2, P.socket + 2).translate((0, y, 0))
     body -= box(start + P.socket / 2, y - 19, -1, P.socket + 2, 38, 2)
     for station in STATIONS:

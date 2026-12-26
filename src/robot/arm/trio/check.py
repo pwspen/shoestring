@@ -148,14 +148,15 @@ def fold_limit(d, tube):
     return low
 
 
-def sweep(d):
+def sweep(d, fore=None):
     # Measure solid distances up to 10 mm. Enclose hollow tubes and both
     # grooved rims in solid envelopes. Keep the moving neck separate to
     # exclude intentional line-to-groove contacts.
     support = links.support().translate((D, 0, 0))
     lift = links.lift()
     upper = links.along(P.seat, 0, bench.BORE / 2, L).translate((0, -P.offset, 0))
-    fore = links.forearm(d)
+    if fore is None:
+        fore = links.forearm(d)
     tube = links.along(P.fore_seat, 0, TUBE, L).translate((0, -d.fore_offset, 0))
     shoulder = pin(0, 0, -110, 54, 220)
     rim = pin(
@@ -247,10 +248,13 @@ def motor_alignment(scene):
             "upper",
             "forearm",
             "shaft",
-            "drum",
             "cord",
         )
     }
+    # Center on the actual bearing boss. An optimized socket can be asymmetric.
+    drum = scene.geometry["drum"].vertices * 1000
+    hub = drum[np.hypot(drum[:, 0] - D, drum[:, 1]) < 12, 2]
+    offsets["drum"] = float((hub.min() + hub.max()) / 2 - center)
     # Measure the fork at the shaft clamps, excluding the tube pinch ear.
     vertices = scene.geometry["support"].vertices * 1000
     cheeks = vertices[vertices[:, 0] >= D, 2]

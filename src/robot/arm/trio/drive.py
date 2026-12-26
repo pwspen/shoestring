@@ -1,14 +1,15 @@
 """One continuous line. Angles measured in the upper-link frame."""
 
 from dataclasses import dataclass
-from math import acos, degrees, pi, tau
+from math import acos, pi, tau
 
 import numpy as np
 
 from robot.arm.bench_drive import GROOVE, groove_tool
 
+from .anchor import Anchor
 from .layout import AXLE, LEAD, LINE, D, P, mount, pin
-from .links import along, forearm
+from .links import forearm
 from .traction import REFERENCE, limit
 
 
@@ -26,7 +27,7 @@ class Drive:
         return self.whole / 2 + (pi - self.angle) / tau
 
     def path(self, side, wheel, t):
-        """From neutral tangency towards pinion midpoint or drum knot."""
+        """From neutral tangency towards pinion midpoint or drum throat."""
         direction = side if wheel == 1 else -side
         start = side * self.half * LEAD
         return (
@@ -96,6 +97,9 @@ class Drive:
         a, z = self.path(1, 1, np.linspace(-reach, 2 * self.half + reach, 901)[:, None])
         return body - groove_tool(self.r, a, z, wall=P.groove_wall, flare=self.flare(1))
 
+    def anchor(self, side):
+        return Anchor(2 * self.r, side, *self.path(side, 2, P.neutral_wrap))
+
     def drum(self, windows=()):
         r = 2 * self.r
         lo, hi = P.rim_low, P.rim_high
@@ -105,6 +109,8 @@ class Drive:
             body -= pin(0, 0, start, r - 5, hi - 2.5)
         body += pin(0, 0, lo, 14.5, h)
         body -= pin(0, 0, lo - 1, 8, h + 2)
+        for side in (-1, 1):
+            body += self.anchor(side).land()
         for side in (-1, 1):
             body -= pin(
                 0,
@@ -119,12 +125,7 @@ class Drive:
                 np.linspace(-0.25 - self.runout(2), P.neutral_wrap, 241)[:, None],
             )
             body -= groove_tool(r, a, z, wall=P.groove_wall, flare=self.flare(2))
-            angle, height = self.path(side, 2, P.neutral_wrap)
-            port = along(r - 8, height, 1.5, 12)
-            well = pin(r - 8, 0, hi - 10 if side > 0 else lo - 1, 5, 11)
-            boss = pin(r - 8, 0, lo, 6.7, h)
-            body += boss.rotate((0, 0, degrees(angle)))
-            body -= (port + well).rotate((0, 0, degrees(angle)))
+            body -= self.anchor(side).tool()
         body = body.rotate((0, 0, -90))
         for x, y, radius in windows:
             body -= pin(x, y, -6, radius, 12)

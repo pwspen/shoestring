@@ -6,11 +6,11 @@ import numpy as np
 
 from robot.arm import bench
 
-from . import frame, links
+from . import anchor, frame, links
 from .layout import LINE, D, L, P, R, box, housing, pin
 
 
-def check_tools(parts):
+def check_tools(parts, d):
     tools = []
 
     def test(name, part, tool):
@@ -19,6 +19,14 @@ def check_tools(parts):
             raise ValueError(f"{name} blocked by {volume:.3f} mm³")
         tools.append(name)
 
+    for side in (-1, 1):
+        stop = d.anchor(side)
+        approach = stop.insertion()
+        # Check the approach with the forearm upright and the line loose.
+        test("rim access", parts["drum"], approach.rotate((0, 0, -90)))
+        test("fork access", parts["support"], approach)
+        if stop.seat[0] + anchor.KNOT >= 2 * d.r:
+            raise ValueError("Stopper protrudes beyond the pitch circle")
     for x, y in housing():
         test("base rear", parts["base"], pin(x, y, -90, 4, 79))
         for z in (frame.LEFT - 60, frame.RIGHT + 11):

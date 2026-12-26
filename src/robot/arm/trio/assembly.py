@@ -1,13 +1,13 @@
 """Rigid placements and neutral reeving. All dimensions in mm until GLB export."""
 
-from math import tau
+from math import degrees, tau
 
 import numpy as np
 import trimesh
 
 from robot.arm import bench, encoder_mount
 
-from . import frame, links
+from . import anchor, frame, links
 from .layout import AXLE, LINE, D, L, P, R, box, pin
 
 PETG = "#128580"
@@ -47,6 +47,14 @@ def groove_coupon(name, body, d):
     return orient(name, body ^ box(0, -radius, -50, 18, 8, 100))
 
 
+def anchor_coupon(body, d):
+    """Both lanes and one full termination with its backing intact."""
+    stop = d.anchor(1)
+    center = degrees((stop.start + stop.seat[1]) / 2)
+    sector = body.rotate((0, 0, 90 - center)) ^ box(52, 0, -20, 24, 31, 40)
+    return orient("drum", sector)
+
+
 def orient(name, body):
     angles = {
         "drum": (180, 0, 0),
@@ -84,7 +92,13 @@ def route(d, q):
                     )
                 )
             )
-        halves.append(np.vstack((segments[0][::-1], segments[1])))
+        stop = d.anchor(s)
+        radius, a = stop.path(np.linspace(0, anchor.TURN, 41)[1:])
+        a += tau * q
+        tail = np.column_stack(
+            (D + radius * np.cos(a), radius * np.sin(a), np.full_like(a, stop.height))
+        )
+        halves.append(np.vstack((segments[0][::-1], segments[1], tail)))
     return np.vstack((halves[0][::-1], halves[1][1:]))
 
 
@@ -197,5 +211,7 @@ def scene(parts, d, fold, *, flush=True):
 
     add("upper", tube(P.seat, -P.offset), METAL)
     add("forearm", distal(tube(P.fore_seat, -P.fore_offset)), METAL)
-    add("cord", cord_mesh(route(d, (fold - 90) / 360)), CORD)
+    cord = cord_mesh(route(d, (fold - 90) / 360))
+    knots = [mesh(distal(d.anchor(s).knot().rotate((0, 0, -90)))) for s in (-1, 1)]
+    add("cord", trimesh.boolean.union([cord, *knots]), CORD)
     return sc

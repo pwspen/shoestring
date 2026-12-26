@@ -9,8 +9,8 @@ import numpy as np
 
 from robot.arm.bench_drive import GROOVE
 
-from . import links, topology, traction
-from .assembly import groove_coupon, orient, prints, scene
+from . import anchor, links, topology, traction
+from .assembly import anchor_coupon, groove_coupon, orient, prints, scene
 from .check import LABELS, check_tools, lift_sweep, motor_alignment, sweep
 from .drive import Drive, select
 from .layout import AXLE, LEAD, P, R
@@ -26,7 +26,7 @@ def build(root):
     if min(gaps) <= 0 or mouths[0] >= LEAD:
         raise ValueError("Groove exit blocked or pinion turns merged")
     parts = prints(d)
-    tools = check_tools(parts)
+    tools = check_tools(parts, d)
     data = sweep(d)
     clearance = lift_sweep(d, parts)
     contact = next(row for row in reversed(clearance) if min(row[1:]) == 0)
@@ -50,6 +50,8 @@ def build(root):
         f"Matched strand spacing {2 * d.half * LEAD:.3f} mm at both wheels. Mouths {mouths[0]:.2f}/{mouths[1]:.2f} mm. Pinion crest {LEAD - mouths[0]:.2f} mm.",
         f"Sampled nominal axial exit clearance {gaps[0]:.3f}/{gaps[1]:.3f} mm (pinion/drum). Verify on coupons before assembly.",
         f"Centered open U tracks {2 * GROOVE:g} mm wide at pitch and {GROOVE + P.groove_wall:g} mm deep. Tangent extensions {360 * d.runout(1):.2f}° at pinion and {360 * d.runout(2):.2f}° at drum.",
+        "",
+        f"Two Ø{2 * anchor.POCKET:g} mm rim pockets fed by Ø{2 * anchor.BORE:g} mm passages on R{anchor.BEND:g} mm bends. Ø{2 * anchor.KNOT:g} mm trial stoppers sit {2 * d.r - d.anchor(1).seat[0] - anchor.KNOT:.2f} mm below pitch. Check threading and retention with anchor-coupon.stl.",
         "",
         *traction.rows(d),
         "Nominal mm. Two strands at 1° steps. Margins at the moving tangencies exclude the cord radius.",
@@ -78,6 +80,7 @@ def build(root):
     for name in ("pinion", "drum"):
         coupon = groove_coupon(name, parts[name], d)
         save(name + "-coupon.stl", coupon.export(file_type="stl"))
+    save("anchor-coupon.stl", anchor_coupon(parts["drum"], d).export(file_type="stl"))
     alignment = []
     for angle, name in [
         (0, "extended"),

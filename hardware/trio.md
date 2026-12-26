@@ -6,7 +6,9 @@ for 0° and folded.glb for 180°. These show a nominal flush 50 mm shaft.
 Open stock-shaft.glb for the upright pose with the 100 mm shaft.
 These are metre-scale GLBs with named
 meshes. STLs and the report use mm. Fasteners, cables, driver boards,
-table clamps and knots are omitted. Sensor height in the view is illustrative.
+table clamps and knot tails are omitted. The spheres on the ends of
+the cord represent Ø7 mm stopper envelopes. Sensor height in the view
+is illustrative.
 
 **Disconnect USB and motor power. Support both tubes independently.**
 Keep the mechanism over padding and away from people. The fold pads are for gentle hand contact only.
@@ -40,8 +42,8 @@ cord or collar slip. Do not reuse single-axis gains or safety limits.
   Only after measuring the assembled stack consider a flush shaft,
   nominally 50 mm. Allow for end chamfers, shims and actual clamp width.
   A shorter shaft only removes the overhang.
-- About 3 m of 2 mm UHMWPE. Approximately 1.932 m follows the grooves
-  and free spans at nominal dimensions before ports, knots or handling tails.
+- About 3 m of 2 mm UHMWPE. Approximately 1.962 m follows the nominal path
+  between pocket centers before allowing for knots and handling tails.
 - For each sensor, four M2 screws for stationary posts and four M2 screws
   and nuts for the PCB. Trial M2×8, verify post depth, PCB and hardware
   clearance first. Insulating backing and two tie straps per driver, plus
@@ -97,13 +99,15 @@ Stop if the slicer clips a part. Check dimensions after cooling.
    forearm upright. Use the matched centered-drive lift hub, support,
    pinion and drum. The two legs straddle the tracks. Pass the cord
    between them where the rim runs under the socket. Do not mix sets. Follow assembly.glb.
-   Both Ø10 stopper wells open
-   directly onto their respective outside faces. Use a fine leader to
-   feed a tail through the short radial throat into the front well at the
-   upper strand's track. Dress and recess a tested stopper knot there.
+   With the line slack, use a fine leader to feed the upper strand
+   along its groove, through the short curved tunnel and out through
+   the Ø8 opening on the circumference. Tie and dress the stopper
+   outside the wheel. Seat it through the same opening while taking
+   up the slack. Keep the tail clear of the other groove and below
+   the rim. Do not shorten a required tail to fit the pocket.
    Wrap to the upper tangent, cross to the pinion and wind 2.485 turns
    around its far side, advancing toward the lift motor. Return along
-   the lower span to the other groove and finish in the rear well.
+   the lower span to the other groove and repeat at the second rim pocket.
    Each drum strand covers 111.6° at neutral. Start just taut by hand.
    There is no automatic take-up. Check the throat edges for abrasion.
    Reject proud knots, track jumps or slack and replace damaged cord.
@@ -193,6 +197,20 @@ from the cut edges. They test the profile only. Verify tracking on
 the assembled wheels by hand.
 Reject fused or missing turns, sharp edges, rubbing or binding.
 Clear support material from between the legs.
+Print anchor-coupon.stl to check one complete termination before
+printing the drum. Both pockets open through the rim. At the end of
+each helix a Ø3 passage follows a 54° arc of radius 16 mm in the
+plane of that end. Its first 24° are open for threading. Inspect
+the short roof and remove any support or loose strands. Pass a
+leader both ways and check the actual braid and stopper fit.
+The ideal Ø7 stopper clears the Ø8 mouth by 0.5 mm per side and
+sits 1.48 mm below the pitch circle. The insertion check sweeps
+this diameter radially over 26 mm at 90° fold. It excludes fingers,
+tails and tools. Verify the stopper cannot slip through the tunnel
+or escape when slack. Reject damaged braid, knot migration, a
+protruding tail or any binding. This model establishes neither
+knot strength nor retention with slippery UHMWPE.
+
 The 3 mm trial margin applies to the moving cord at the rim edges.
 Each drum strand needs 201.6° at maximum wrap and retains 21.6° at
 minimum wrap. Beyond the extreme tangencies the cuts continue another
@@ -256,8 +274,8 @@ It ranks removal by volume with a trial ceiling of 1.35 times baseline
 strain energy in every load case on both meshes. Ties favor the lowest
 worst-case ratio. See topology.json for the tested patterns and results.
 
-Apply inward pressure T/R over each active arc and tangential knot loads
-at its ends, opposing the drive torque at the socket. Compare equal tension
+Apply inward pressure T/R over each active arc and equivalent tangential loads
+at the groove ends, opposing the drive torque at the socket. Compare equal tension
 and both drive directions at three arm angles using the reference tension.
 At bench tension add separate 10 N gravity, lateral and fold-stop proxies
 at the socket. These are local loads. The screen omits the actual bearing

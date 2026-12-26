@@ -45,9 +45,12 @@ class TrioTest(unittest.TestCase):
             lengths.append(np.linalg.norm(np.diff(path, axis=0), axis=1).sum())
             for s, point in [(1, path[0]), (-1, path[-1])]:
                 a, z = d.path(s, 2, P.neutral_wrap)
+                # The line continues below pitch into the circumferential socket.
+                r, a = d.anchor(s).seat
+                self.assertLess(r + 3.5, 2 * d.r)
                 a += math.tau * q
                 np.testing.assert_allclose(
-                    point, [D + 2 * d.r * math.cos(a), 2 * d.r * math.sin(a), z]
+                    point, [D + r * math.cos(a), r * math.sin(a), z]
                 )
         self.assertLess(np.ptp(lengths), 0.05)
         rows = check.sweep(d)
@@ -68,10 +71,11 @@ class TrioTest(unittest.TestCase):
         )
         self.assertLess(parts["drum"].volume(), 190000)
         self.assertEqual(len(parts), 8)
+        self.assertTrue(assembly.anchor_coupon(parts["drum"], d).is_volume)
         for name, solid in parts.items():
             with self.subTest(name=name):
                 self.assertTrue(assembly.orient(name, solid).is_volume)
-        self.assertEqual(check.check_tools(parts), 69)
+        self.assertEqual(check.check_tools(parts, d), 73)
         lift = check.lift_sweep(d, parts)
         self.assertEqual(
             next(row[0] for row in reversed(lift) if min(row[1:]) == 0), -39

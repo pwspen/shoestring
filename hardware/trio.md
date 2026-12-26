@@ -456,6 +456,21 @@ Rank these settings on the finer mesh and check the coarser mesh in
 order until one passes. Validate layer adhesion and cyclic loading
 with coupons printed in the same orientation.
 
+After building the rotor, run `mise run trio-torque` to screen the same
+geometry and print profile with one slack strand. The tight strand sees
+elbow torque divided by drum pitch radius. Apply the opposing torque
+through the forearm tube. This idealized load cannot be sustained by a
+friction-only pinion with a completely slack return. Keep the rig unpowered.
+
+In `build/torque/sweep.csv`, each metric is its own maximum across both
+directions and all sampled poses. Deflection is maximum rotor displacement
+in mm. Stress columns are MPa. The 95th percentile is spatial within each
+load case. Alternating stress uses half the stress tensor difference on
+reversal. The plot files compare grid pitches. In `cases.json` the solver
+results include the original bench cases, the full angle sweep at 1 Nm
+and direct 30 Nm cross-checks at both contacts and midpoint. Linear
+scaling excludes slack transitions, plasticity, creep and fatigue damage.
+
 Both bearing bores are fixed. Apply the following separate load cases
 to the closest boundary nodes, with the axle along Z.
 

@@ -68,7 +68,11 @@ def blend_rim(d, sweep, field, origin, step):
     return union(body, rim)
 
 
-def boundary(d, g, *, design=False):
+def boundary(d, g, *, design=False, one_sided_nm=None, poses=None):
+    """Default bench loads or a drive-only sweep with the return strand slack."""
+    if one_sided_nm is not None and (design or not 0 < one_sided_nm < np.inf):
+        raise ValueError("Use a positive elbow torque for analysis only")
+    torque = P.torque if one_sided_nm is None else 1000 * one_sided_nm
     # Support both bearing bores over their actual widths.
     t = np.linspace(0, 2 * np.pi, 64, endpoint=False)
     fixed = np.zeros((len(g.xyz), 1), bool)
@@ -87,7 +91,12 @@ def boundary(d, g, *, design=False):
     def cable(q, sign):
         force = g.load()
         for s in (-1, 1):
-            tension = P.pretension + s * sign * P.torque / (4 * d.r)
+            if one_sided_nm is None:
+                tension = P.pretension + s * sign * torque / (4 * d.r)
+            elif s == sign:
+                tension = torque / (2 * d.r)
+            else:
+                continue
             turns = d.neutral_wrap + s * q
             a, z = d.path(s, 2, d.neutral_wrap - (np.arange(120) + 0.5) * turns / 120)
             a -= np.deg2rad(ZERO)
@@ -109,11 +118,16 @@ def boundary(d, g, *, design=False):
             center = np.array([P.fore_seat + x, -d.fore_offset, 0])
             g.apply(force, center + normal * (bench.BORE / 2), vector, 6)
 
-    for q in (-TRAVEL, 0, TRAVEL):
+    if poses is None:
+        poses = (ZERO - 360 * TRAVEL, ZERO, ZERO + 360 * TRAVEL)
+    for pose in poses:
+        q = (pose - ZERO) / 360
         for sign in (-1, 1):
             f = cable(q, sign)
-            lever(f, 1, -sign * P.torque / (P.fore_seat + L), L)
-            loads[f"drive {ZERO + 360 * q:g} {sign}"] = f
+            lever(f, 1, -sign * torque / (P.fore_seat + L), L)
+            loads[f"drive {pose:g} {sign}"] = f
+    if one_sided_nm is not None:
+        return fixed, loads
     for axis in (1, 2):
         for sign in (-1, 1):
             f = cable(0, 0)

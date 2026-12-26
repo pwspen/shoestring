@@ -6,7 +6,7 @@ import numpy as np
 
 from robot.arm import bench
 
-from . import anchor, frame, links
+from . import anchor, frame, links, socket_field
 from .layout import LINE, TRAVEL, TUBE, ZERO, D, L, P, R, box, housing, pin
 
 
@@ -207,12 +207,16 @@ def sweep(d, fore=None):
         folded = fore.rotate((0, 0, limit)).translate((D, 0, 0))
         if (folded ^ upper_line).volume() > 1e-4:
             raise ValueError("Fold face cuts through strand")
-        for pad, angle, line in (
-            (links.socket_parts(d)[0], -P.extension, lower),
-            (links.fold_pad(d), limit, upper_line),
+        for contact, (angle, line) in zip(
+            socket_field.contacts(d),
+            ((-P.extension, lower), (limit, upper_line)),
+            strict=True,
         ):
-            if pad.rotate((0, 0, angle)).translate((D, 0, 0)).min_gap(line, 1) > 1e-5:
-                raise ValueError("Missing flat contact")
+            pad = socket_field.strip(*contact)
+            if (pad - fore).volume() > 1e-4 or pad.rotate((0, 0, angle)).translate(
+                (D, 0, 0)
+            ).min_gap(line, 1) > 1e-5:
+                raise ValueError("Missing planar contact area")
     for i, row in enumerate(rows):
         for j, gap in enumerate(row[1:], 1):
             if (i == 0 and j == 3) or (i == len(rows) - 1 and j == 2):

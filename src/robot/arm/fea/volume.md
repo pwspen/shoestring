@@ -12,16 +12,20 @@ Implement `recipe()` alongside the new part. It returns five values.
 
 1. A `fea.volume.Study` with two Manifold solids in mm, a boundary function,
    elastic modulus in MPa, Poisson ratio and descending volume targets.
-   The first solid contains the exact mandatory interfaces. The second
+   The first solid contains the mandatory material. The second
    is the entire region the solver can use, with all access, assembly
    and moving clearances subtracted. Overlap it into the first solid for
-   sound joins. Every mandatory surface survives reconstruction.
+   sound joins. By default the engine adds all mandatory material back.
+   Supply a smaller `restore` solid to add only exact interfaces and
+   require the field itself to cover the remaining mandatory regions.
+   Use `reversals` to pair named loads for alternating stress checks.
 2. A reference Manifold in the same coordinates for every comparison.
 3. Two or more validation cell pitches in mm. Use different pitches from
    the design grid. Reduce pitch until the conclusion is stable.
 4. A validator `validate(part, row, reference_row)` returning an empty string
    to accept or a reason to reject. Check the actual swept solids here.
-   The engine chooses the smallest passing finished volume.
+   The engine minimizes finished volume among passing designs unless the
+   study supplies a custom `score(row, reference_row)` to minimize.
 5. An exporter `export(part, analysis)` to place the winning solid in the
    assembly and generate its fit pack.
 

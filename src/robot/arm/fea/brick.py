@@ -63,6 +63,15 @@ def element(pitch, young, poisson):
     return K, C @ strain(np.zeros(3))
 
 
+def equivalent(stress):
+    """Von Mises stress of a tensor or of its alternating component."""
+    xx, yy, zz, xy, yz, zx = stress.T
+    return np.sqrt(
+        ((xx - yy) ** 2 + (yy - zz) ** 2 + (zz - xx) ** 2) / 2
+        + 3 * (xy**2 + yz**2 + zx**2)
+    )
+
+
 class Grid:
     def __init__(self, solid, pitch, young, poisson):
         self.pitch = pitch
@@ -121,15 +130,15 @@ class Grid:
             raise ValueError("Check fixture, disconnected regions or missing load")
         return work, energy, u
 
-    def assess(self):
+    def assess(self, reversals=()):
         work, _, u = self.solve(np.ones(len(self.cells)))
         result = {}
+        stresses = {}
         for i, name in enumerate(self.names):
-            xx, yy, zz, xy, yz, zx = (u[:, i][self.dofs] @ self.stress.T).T
-            vm = np.sqrt(
-                ((xx - yy) ** 2 + (yy - zz) ** 2 + (zz - xx) ** 2) / 2
-                + 3 * (xy**2 + yz**2 + zx**2)
-            )
+            values = u[:, i][self.dofs] @ self.stress.T
+            stresses[name] = values
+            zz, yz, zx = values[:, [2, 4, 5]].T
+            vm = equivalent(values)
             result[name] = {
                 "work": float(work[i]),
                 "deflection": float(
@@ -140,4 +149,10 @@ class Grid:
                 "peel": float(zz.max()),
                 "layer_shear": float(np.hypot(yz, zx).max()),
             }
+        for a, b in reversals:
+            # Subtract tensors in the same element before reducing to a scalar.
+            alt = (stresses[a] - stresses[b]) / 2
+            peak = float(equivalent(alt).max())
+            for key in (a, b):
+                result[key]["alternating"] = peak
         return result

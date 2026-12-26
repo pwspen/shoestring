@@ -3,11 +3,10 @@
 from dataclasses import replace
 
 import numpy as np
-from manifold3d import Manifold as M
 
 from robot.arm import bench
 
-from . import links
+from . import links, socket_field
 from .layout import AXLE, TRAVEL, ZERO, L, P, box, pin
 
 
@@ -15,7 +14,7 @@ def offset_drive(d):
     return replace(d, standoff=P.rotor_standoff)
 
 
-def domain(d):
+def wheel_interfaces(d):
     wheel = d.wheel()
     r = 2 * d.r
     # Keep the complete grooved band, anchor backing and paired seats.
@@ -25,14 +24,14 @@ def domain(d):
     ring = wheel - removable
     # Back each termination equally on both faces inside the track band.
     ring += ring.mirror((0, 0, 1)) ^ pin(0, 0, -11, r - 4.4, 22)
+    return ring
+
+
+def domain(d):
+    ring = wheel_interfaces(d)
+    r = 2 * d.r
     core = pin(0, 0, -10, r - 4, 20) - pin(0, 0, -11, 13, 22)
-    flat, barrel, bosses = links.socket_parts(d)
-    skin = links.along(
-        P.fore_seat - 4, 0, bench.BORE / 2 + 3.2, P.socket + 4
-    ).translate((0, -d.fore_offset, 0))
-    # End contact, sleeve and the washer pads. No cheek shape is prescribed.
-    fixed = links.trim(d, skin + flat + bosses[0] + bosses[1] + links.fold_pad(d))
-    socket = M.batch_hull([flat, barrel, *bosses])
+    fixed, socket = socket_field.regions(d)
     # Radial stock between the two swept fork tangents. Clear the
     # pinch screws and allow attachment down to the outside groove lip.
     side = pin(0, 0, P.rotor_lane, 86, 24 - P.rotor_lane, quality=180) - pin(
@@ -77,18 +76,7 @@ def blend_rim(d, field, origin, step):
     guard = inside(guard, inside(r - 33, 86 - r))
     arms = inside(guard - blend * 0.65, inside(z - P.rotor_lane - 0.5, 23.5 - z))
     web = inside(P.rim_high - 0.45 - z, 2 * d.r + P.groove_wall - 0.45 - r)
-    socket = inside(
-        23.5 - np.hypot(y + d.fore_offset, z),
-        inside(x - 27, P.fore_seat + P.socket + 2 - x),
-    )
-    cap = union(union(arms, web), socket)
-    # A continuous backing behind the two washers carries the squeeze
-    # into the sleeve without narrowing either half of the split.
-    back = inside(
-        inside(x - P.fore_seat, P.fore_seat + P.socket - x), -y - d.fore_offset - 10
-    )
-    seat = union(socket - 0.6, back)
-    branch = union(inside(field, cap), seat)
+    branch = socket_field.shell(d, field, x, y, z, union(arms, web), union, inside)
     # Overlap the actual ring, keeping the smoothing operation away
     # from the protected outer groove faces.
     band = np.minimum(r - (2 * d.r - 4.5), 2 * d.r + 0.9 - r)
@@ -145,16 +133,6 @@ def boundary(d, g):
             f = cable(0, 0)
             lever(f, axis, sign * P.gravity, L)
             loads[f"tip {axis} {sign}"] = f
-    f = g.load()
-    for x in links.STATIONS:
-        for s in (-1, 1):
-            g.apply(
-                f,
-                [P.fore_seat + x, -d.fore_offset - links.PINCH, 9 * s],
-                [0, 0, -s * 100],
-                6,
-            )
-    loads["clamp"] = f
     return fixed, loads
 
 
@@ -177,15 +155,45 @@ def qualify(row, reference):
         return "Inspect thin connections or trapped support"
     for pitch, cases in row["meshes"].items():
         baseline = reference["meshes"][pitch]
-        for family in ("drive", "tip", "clamp"):
+        for family in ("drive", "tip"):
             if worst(cases, "work", family) > P.work_ratio * worst(
                 baseline, "work", family
             ):
                 return f"{family} compliance at {pitch} mm"
-        for metric in ("peak", "p95", "peel", "layer_shear", "deflection"):
+        for metric in (
+            "peak",
+            "p95",
+            "peel",
+            "layer_shear",
+            "deflection",
+            "alternating",
+        ):
             if worst(cases, metric) > 1.35 * worst(baseline, metric):
                 return f"{metric} at {pitch} mm"
     return ""
+
+
+def reversal_pairs():
+    names = [f"drive {ZERO + 360 * q:g}" for q in (-TRAVEL, 0, TRAVEL)] + [
+        "tip 1",
+        "tip 2",
+    ]
+    return tuple((f"{name} -1", f"{name} 1") for name in names)
+
+
+def operating_score(row, reference):
+    """Weight the two load families equally and retain the worse mesh ratio."""
+    ratios = []
+    for family in ("drive", "tip"):
+        for metric in ("deflection", "alternating"):
+            ratios.append(
+                max(
+                    worst(cases, metric, family)
+                    / worst(reference["meshes"][h], metric, family)
+                    for h, cases in row["meshes"].items()
+                )
+            )
+    return 0.9 * sum(ratios) / len(ratios) + 0.1 * row["volume"] / reference["volume"]
 
 
 def recipe():
@@ -209,6 +217,9 @@ def recipe():
         steps=P.rotor_steps,
         prune_cells=10,
         mirror_z=True,
+        reversals=reversal_pairs(),
+        score=operating_score,
+        restore=wheel_interfaces(d),
         blend=lambda field, origin, step: blend_rim(d, field, origin, step),
         priorities=(("drive", P.rotor_drive_weight),),
     )
@@ -231,9 +242,11 @@ def recipe():
 def report(analysis):
     yield "## Full 3D rotating elbow"
     yield ""
-    yield "Loads include drive reversal, lateral and in-plane tip forces and clamp squeeze. See topology.json for per-case work, displacement and through-layer stress. Values below are family maxima. Selection uses both meshes."
+    yield "Only operating loads enter the comparison. Each alternating stress is the maximum von Mises value of the elementwise half-difference of the two stress tensors. It screens reversal sensitivity. It cannot predict cycles to failure."
     yield ""
-    yield "| Design | cm³ | Mesh mm | Drive work N mm | Tip work N mm | Clamp work N mm | Max mm | P95 MPa | Peak MPa | Z tension MPa | Z shear MPa | Result |"
+    yield "Score weights are 45% displacement, 45% alternating stress and 10% volume. Lower is better. See topology.json for the individual load cases. The screw seats, split and bore are geometric constraints."
+    yield ""
+    yield "| Design | cm³ | Mesh mm | Drive mm | Tip mm | Drive alternating MPa | Tip alternating MPa | Peak MPa | Z tension MPa | Z shear MPa | Score | Result |"
     yield "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|"
     for i, row in enumerate(analysis["records"]):
         label = f"{row['target']:.0%}" if i else "Reference"
@@ -243,15 +256,16 @@ def report(analysis):
             else row.get("reject") or ("Pass" if i else "Baseline")
         )
         for h, cases in row.get("meshes", {}).items():
-            values = [worst(cases, "work", key) for key in ("drive", "tip", "clamp")]
-            values.extend(
-                worst(cases, k)
-                for k in ("deflection", "p95", "peak", "peel", "layer_shear")
-            )
+            values = [
+                worst(cases, k, family)
+                for k in ("deflection", "alternating")
+                for family in ("drive", "tip")
+            ]
+            values.extend(worst(cases, k) for k in ("peak", "peel", "layer_shear"))
             yield (
                 f"| {label} | {row['volume'] / 1000:.1f} | {h} | "
                 + " | ".join(f"{v:.3f}" for v in values)
-                + f" | {result} |"
+                + f" | {row.get('score', 1):.3f} | {result} |"
             )
     screen = analysis["records"][analysis["selected"]]["print"]
     yield ""

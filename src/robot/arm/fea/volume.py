@@ -28,6 +28,9 @@ class Study:
     prune_cells: int = 0
     mirror_z: bool = False
     blend: Callable | None = None
+    reversals: tuple[tuple[str, str], ...] = ()
+    score: Callable | None = None
+    restore: Manifold | None = None
 
     def mesh(self, solid, h):
         grid = Grid(solid, h, self.young, self.poisson)
@@ -187,11 +190,14 @@ class Study:
         if self.mirror_z:
             half = body.trim_by_plane((0, 0, 1), 0)
             body = half + half.mirror((0, 0, 1))
-        final = (body ^ self.allowed) + self.required
+        # Required regions may be coverage constraints only. Do not
+        # union their shapes onto a surface that must grow around them.
+        exact = self.required if self.restore is None else self.restore
+        final = (body ^ self.allowed) + exact
         pieces = final.decompose()
         main = max(pieces, key=lambda p: p.volume())
         if (self.required - main).volume() > 0.001:
-            raise ValueError("A required surface is disconnected")
+            raise ValueError("Required material missing or disconnected")
         return main
 
     def compare(self, folder, reference, pitches, validate):
@@ -205,12 +211,17 @@ class Study:
             try:
                 part = reference if stage < 0 else self.reconstruct(folder, stage)
                 row["volume"] = part.volume()
-                row["meshes"] = {str(h): self.mesh(part, h).assess() for h in pitches}
+                row["meshes"] = {
+                    str(h): self.mesh(part, h).assess(self.reversals) for h in pitches
+                }
                 if stage >= 0:
                     row["print"] = print_screen(part)
                     row["reject"] = validate(part, row, records[0])
+                    row["score"] = (
+                        self.score(row, records[0]) if self.score else row["volume"]
+                    )
                     if not row["reject"] and (
-                        best is None or row["volume"] < records[best]["volume"]
+                        best is None or row["score"] < records[best]["score"]
                     ):
                         best = stage + 1
                         winner = part

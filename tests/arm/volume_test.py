@@ -7,7 +7,7 @@ from unittest import TestCase
 import numpy as np
 from manifold3d import Manifold as M
 
-from robot.arm.fea.brick import CORNERS, element
+from robot.arm.fea.brick import CORNERS, Grid, element
 from robot.arm.fea.volume import Study
 from robot.arm.trio import assembly, check, drive, links, rotor
 from robot.arm.trio.layout import TUBE, ZERO, D, L, P, pin
@@ -20,6 +20,16 @@ class VolumeTest(TestCase):
         disp = (CORNERS * [0.002, -0.00076, -0.00076]).ravel()
         np.testing.assert_allclose(b @ disp, [1.6, 0, 0, 0, 0, 0], atol=1e-10)
         self.assertAlmostEqual(disp @ k @ disp, 1.6 * 0.001 * 8)
+
+    def test_reversal_preserves_stress_sign(self):
+        block = M.cube((22, 14, 14)).translate((-1, -7, -7))
+        g = Grid(block, 2, 1600, 0.38)
+        f = g.load()
+        g.apply(f, [19, 0, 0], [0, 0, -10], 4)
+        g.setup(g.xyz[:, 0:1] < 0, {"a": f, "b": -f})
+        rows = g.assess((("a", "b"),))
+        self.assertGreater(rows["a"]["peak"], 0)
+        self.assertAlmostEqual(rows["a"]["alternating"], rows["a"]["peak"])
 
     def test_cantilever(self):
         def boundary(g):
@@ -100,5 +110,8 @@ class VolumeTest(TestCase):
             P.poisson,
             P.rotor_targets,
         ).mesh(full, P.rotor_pitch)
-        self.assertEqual(len(g.names), 11)
+        self.assertEqual(len(g.names), 10)
+        self.assertEqual(
+            set(g.names), {name for pair in rotor.reversal_pairs() for name in pair}
+        )
         self.assertTrue(np.all(np.linalg.norm(g.loads, axis=0) > 0))

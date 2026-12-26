@@ -320,8 +320,12 @@ force calibration in this build.
 
 Both faces share the same structural density variables and mirrored
 surfaces. Opposite helical tracks and knot openings remain handed. The
-bearing seats, sleeve, tube end seat, pinch pads and contact surfaces
-stay in CAD. The bridge region extends between the swept fork clearances
+bearing seats and running surfaces are restored exactly. The socket exterior
+shares a continuous field with the branches. Minimum coverage includes a
+2.6 mm bore wall, 3 mm end seat, screw lands and a 13 × 13 mm patch
+3 mm deep at each tangent plane. The planes trim the stock. No separate
+contact pucks or socket solid are added to the finished shape.
+The bridge region extends between the swept fork clearances
 and reaches the running rim at |Z| ≥ 7.2 mm. A 4 mm smooth blend joins
 the roots to the band before restoring the running surfaces. This is a
 blend width. The resulting fillet varies along each branch. Print with the wheel axis
@@ -344,14 +348,22 @@ to the closest boundary nodes, with the axle along Z.
 - With equal tension at midpoint, apply ±10 N at the end of the
   457.2 mm tube in the arm plane and out of plane. Represent its lever
   by opposite contact forces 6 mm in from each end of the bore.
-- Apply 100 N opposing forces per screw at the washer faces as a
-  screening assumption. This gives no assembly torque specification.
 
-Reject if worst work in any of those three groups exceeds 1.35 times
-its reference maximum on either mesh. Apply the same factor to overall
-maximum displacement, peak and P95 equivalent stress, tensile Z stress
-and interlayer shear. This is a design comparison tolerance. Check the
-individual loads in topology.json before interpreting a group maximum.
+The screw clearances, split and washer lands are fit constraints.
+Clamp tightening is excluded from the study. For each opposite load pair,
+take half the difference of the two stress tensors at each element, then
+report the maximum von Mises equivalent of that difference amplitude.
+This screens for sensitivity to reversals without estimating fatigue life.
+
+Reject if worst work in either group exceeds 1.35 times its reference
+maximum on either mesh. Apply the same factor to overall maximum
+displacement, peak and P95 equivalent stress, alternating stress,
+tensile Z stress and interlayer shear. For passing designs, minimize a
+weighted sum of ratios to the reference. Displacement and alternating
+stress each count for 45%, split evenly between drive and tip. Use the
+worse mesh ratio for each term. Finished volume counts for 10%.
+See topology.json for the individual cases.
+
 The model assumes isotropic linear PETG. The fixture restrains rotation,
 and the grid can misrepresent the slit, thin ribs and local contacts.
 Results exclude compliance of the tube, bolt preload interaction,

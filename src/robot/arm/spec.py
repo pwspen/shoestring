@@ -1110,6 +1110,13 @@ class Trio:
     support_seat: float
     fork_lip: float
     fork_throat: float
+    lift_grid_margin: Vec
+    turret_grid_margin: Vec
+    lift_targets: tuple[float, ...]
+    turret_targets: tuple[float, ...]
+    lift_pitch: float
+    turret_pitch: float
+    turret_meshes: tuple[float, ...]
     fork_targets: tuple[float, ...]
     fork_gap: float
     extension: float

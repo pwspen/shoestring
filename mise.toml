@@ -266,6 +266,10 @@ run = "uv run --frozen python -m robot.kb2040"
 description = "Build and screen the three-axis PETG fit prototype"
 run = "OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run --frozen python -m robot.arm.trio"
 
+[tasks.optimize-shoulder]
+description = "Optimize the Trio lift and turret and compare their installed clearances"
+run = "OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run --frozen python -m robot.arm.trio.shoulder"
+
 [tasks.trio-torque]
 description = "Sweep one-sided elbow torque on the selected optimized rotor"
 run = "OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run --frozen python -m robot.arm.trio.torque"

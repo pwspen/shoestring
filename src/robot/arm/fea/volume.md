@@ -35,6 +35,13 @@ solid, neighboring hardware and strands. Use the same support for the
 final independent pose checks and assembly export. Regenerate both
 studies when changing interface dimensions or load assumptions.
 
+For a linked example see the [shoulder study](../../../../hardware/trio.md#shoulder-volume-study).
+An optional `seed` solid initializes editable densities at 0.8 inside and
+0.15 outside. All remain editable. A `connect(cells, values, pitch)`
+callback may adjust saved densities before reconstruction, for example
+to retain paths to small isolated mounting pads. The finished solid needs
+independent remeshing because these adjustments change the load paths.
+
 ## Boundary and results
 
 Use the print layer normal as Z. The boundary function is evaluated on

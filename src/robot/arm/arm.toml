@@ -994,6 +994,14 @@ fore_seat = 40
 support_seat = 67
 fork_lip = 3.0 # open tube shoulder
 fork_throat = 16.0 # radius of opening in shoulder
+# Shoulder study. Numerical workspace margins are checked after reconstruction.
+lift_grid_margin = [16, 31, 16]
+turret_grid_margin = [32, 18, 18]
+lift_targets = [0.085, 0.064, 0.045]
+turret_targets = [0.085, 0.065]
+lift_pitch = 5
+turret_pitch = 7.1
+turret_meshes = [4.2, 3.6]
 fork_targets = [0.65, 0.5, 0.38]
 fork_gap = 1.5 # radial and axial print allowance
 extension = 62 # beyond straight, nominal contact with the lower span

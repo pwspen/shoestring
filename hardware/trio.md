@@ -300,6 +300,64 @@ eight mounting bores. Clamp the model at floor height and distribute
 foot moves 0.305 mm on the fine mesh compared with 0.375 mm for a
 52 mm foot. The model excludes the bend, edge rounds, and pan joint.
 
+## Shoulder volume study
+
+Run `mise run optimize-shoulder` for the tangent-drive study. Inspect
+`build/trio.shoulder/shoulder.glb`, the two print-oriented STLs,
+`summary.json`, `lift.csv` and each part's `comparison.json`. Index zero
+means keep the reference. This pack leaves the default assembly unchanged.
+**HOLD fabrication and powered use.**
+
+The lift can grow around the boss and tube end. Keep the boss face, seating
+depth and split clamp, leaving its jaws free to flex. Clear the tube,
+pinch tools, screw and pin patterns, motor housing, descending pinion
+unit and both free strands. The turret keeps the pan interface and 11 mm
+grip under each rear bolt. Clear the motor insertion paths, rear hardware,
+encoder access, Ø10 trial leads, pan housing, tools and moving assembly.
+The hulls around the chosen lift and the strands conservatively fill
+concavities. Sweep them in 5° intervals with padding and check the finished
+solids independently at 1° from −35° to +90° at three winding positions.
+The bed trims excess width about each candidate's own midpoint before
+remeshing. A result touching a computational boundary is rejected.
+The old cheek, arch, floor and web profiles are free to change.
+
+Use 5 mm lift and 7.1 mm turret design cells. The turret starts denser
+in the reference solid. Reconstruct connected paths to each bolt by
+raising density along the least-cost routes through face-adjacent cells.
+High density costs less. Reapply CAD cutouts and reject detached lands.
+The output bolt patches are fixed. Apply 80 N compression and 10 N down
+through the tube bore with ±2 N m about the lift axis at the tube seat.
+Test the turret one housing at a time with 80 N forward, 10 N down and
+±2 N m referred to its motor output. Preserve net force and moment on each
+mesh. These are screening loads. They omit fastener compliance, preload,
+simultaneous motor reactions, shock and creep.
+
+Compare printed PETG to six walls and 40% gyroid using the elbow material
+model. Require lower estimated mass and no increase in work, maximum
+displacement or peak von Mises stress in any paired case on either grid.
+Each row gives the worst case per metric, coarse then fine.
+
+| Part | g | Grid mm | Work N mm | Motion mm | Peak MPa |
+|---|---:|---|---|---|---|
+| Lift reference | 113.5 | 3.1 / 2.7 | 22.0 / 27.7 | 0.876 / 1.197 | 2.49 / 3.13 |
+| Lift 8.5% editable volume target | 99.1 | 3.1 / 2.7 | 18.3 / 20.1 | 0.794 / 0.926 | 2.41 / 2.57 |
+| Turret reference | 206.0 | 4.2 / 3.6 | 859 / 517 | 11.05 / 6.59 | 7.25 / 6.82 |
+
+The lift uses five walls and 20% gyroid. Its solid volume grew from 130.2
+to 141.6 cm³. With those lighter settings the old shape weighs 88.5 g
+but deflects up to 1.64 mm on the fine grid. With the reference settings
+the new shape weighs 126.3 g. The mass saving depends on both changes.
+Both lighter turret geometries failed the structural comparison. Keep
+the original U. Mesh sensitivity is large, especially for the turret.
+These results do not establish absolute stiffness or a load rating.
+
+The selected pair has 3.94 mm minimum local turret clearance. Allow for
+only 1.98 mm nominal lift-to-pinion clearance and 1.93 mm to the sampled
+free strands. The standard build's 5 mm axial gap does not apply here.
+Inspect support removal, real wire loops, line sag and tolerances before
+drawing conclusions about fit. The local check excludes the distal assembly,
+bench and payload.
+
 ## Stationary elbow fork
 
 Both builds optimize the fork first. To run just this step, use

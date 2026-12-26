@@ -48,6 +48,8 @@ class Study:
     reversals: tuple[tuple[str, str], ...] = ()
     score: Callable | None = None
     restore: Manifold | None = None
+    seed: Manifold | None = None
+    connect: Callable | None = None
 
     material: Print | None = None
     design_material: Print | None = None
@@ -94,6 +96,10 @@ class Study:
             else None
         )
         x = np.ones(len(pts))
+        if self.seed is not None:
+            # Warm start without fixing the old outline or excluding new branches.
+            initial = set(map(tuple, sample(self.seed, self.pitch)))
+            x = np.array([0.8 if tuple(c) in initial else 0.15 for c in g.cells[mask]])
         trace = []
         priority = np.array(
             [dict(self.priorities).get(name.split()[0], 1.0) for name in g.names]
@@ -205,6 +211,8 @@ class Study:
             cells, values = data["cells"], data["values"]
             pitch = float(data["pitch"])
             fixed = ~data["editable"]
+        if self.connect:
+            values = self.connect(cells, values, pitch)
         reconstruction = Reconstruction(self, cells, fixed, pitch)
         low = reconstruction.low
         field, _ = reconstruction.surface(values)

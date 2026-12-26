@@ -10,6 +10,55 @@ from . import anchor, envelope, frame, links, socket_field
 from .layout import TRAVEL, TUBE, ZERO, D, L, P, R, box, housing, pin
 
 
+def check_shoulder(parts):
+    tools = []
+
+    def test(name, part, tool):
+        volume = (part ^ tool).volume()
+        if volume > 1e-4:
+            raise ValueError(f"{name} blocked by {volume:.3f} mm³")
+        tools.append(name)
+
+    for x, y in housing():
+        for z in (frame.LEFT - 60, frame.RIGHT + 11):
+            test("turret rear", parts["turret"], pin(x, y, z, 4, 49))
+    for x, y in bench.circle(6, 12.5):
+        test(
+            "lift head",
+            parts["lift"],
+            pin(x, y, P.lift_face + bench.SEAT + 0.01, 4, 110),
+        )
+        test(
+            "pan head",
+            parts["turret"],
+            pin(x, y, bench.SEAT + 0.01, 4, 160)
+            .rotate((-90, 0, 0))
+            .translate((0, -P.height, frame.CENTER)),
+        )
+    for depth in links.STATIONS:
+        for side in (-1, 1):
+            tool = pin(0, 0, 9.01, 5.5, 42)
+            across = tool.rotate((-90 * side, 0, 0))
+            test(
+                "lift pinch",
+                parts["lift"],
+                across.translate((P.seat + depth, -P.offset, -29)),
+            )
+    for z, side in ((frame.LEFT, -1), (frame.RIGHT, 1)):
+        low = z if side < 0 else z - frame.BACK + 4.8
+        test("housing", parts["turret"], pin(0, 0, low, R, frame.BACK - 4.8))
+        # Ø10 harness along the rear of each seat and between bridge posts.
+        test("shoulder leads", parts["turret"], links.along(25, z + side * 21, 5, 40))
+    if P.base_depth < 15 or parts["lift"].min_gap(parts["pinion"], 4) < 1.9:
+        raise ValueError("Flush mounting or pinion clearance lost")
+    test(
+        "lift tube",
+        parts["lift"],
+        links.along(P.seat, 0, bench.BORE / 2 - 0.05, L).translate((0, -P.offset, 0)),
+    )
+    return len(tools)
+
+
 def check_tools(parts, d):
     tools = []
 
@@ -28,21 +77,7 @@ def check_tools(parts, d):
 
     for x, y in housing():
         test("base rear", parts["base"], pin(x, y, -90, 4, 79))
-        for z in (frame.LEFT - 60, frame.RIGHT + 11):
-            test("turret rear", parts["turret"], pin(x, y, z, 4, 49))
     for x, y in bench.circle(6, 12.5):
-        test(
-            "lift head",
-            parts["lift"],
-            pin(x, y, P.lift_face + bench.SEAT + 0.01, 4, 110),
-        )
-        test(
-            "pan head",
-            parts["turret"],
-            pin(x, y, bench.SEAT + 0.01, 4, 160)
-            .rotate((-90, 0, 0))
-            .translate((0, -P.height, frame.CENTER)),
-        )
         test(
             "drive head",
             parts["pinion"],
@@ -51,12 +86,6 @@ def check_tools(parts, d):
     for depth in links.STATIONS:
         for side in (-1, 1):
             tool = pin(0, 0, 9.01, 5.5, 42)
-            across = tool.rotate((-90 * side, 0, 0))
-            test(
-                "lift pinch",
-                parts["lift"],
-                across.translate((P.seat + depth, -P.offset, -29)),
-            )
             test(
                 "support pinch",
                 parts["support"],
@@ -94,7 +123,6 @@ def check_tools(parts, d):
             )
     # Check full insertion against the transition webs as well as the bore.
     for name, x, y in (
-        ("lift", P.seat, -P.offset),
         ("support", -P.support_seat - L, -P.offset),
         ("drum", P.fore_seat, -d.fore_offset),
     ):
@@ -107,15 +135,8 @@ def check_tools(parts, d):
     test("encoder", parts["base"], parts["encoder"].translate((0, 0, -9.46)))
     test("rear screws", parts["base"], box(0, 0, -11.46, 39, 39, 9))
     test("lead", parts["base"], box(0, 39, -11, 16, 50, 8))
-    for z, side in ((frame.LEFT, -1), (frame.RIGHT, 1)):
-        low = z if side < 0 else z - frame.BACK + 4.8
-        test("housing", parts["turret"], pin(0, 0, low, R, frame.BACK - 4.8))
-        # Ø10 harness along the rear of each seat and between bridge posts.
-        test("shoulder leads", parts["turret"], links.along(25, z + side * 21, 5, 40))
     test("bridge channel", parts["bridge"], links.along(25, 10, 5, 40))
-    if P.base_depth < 15 or parts["lift"].min_gap(parts["pinion"], 4) < 1.9:
-        raise ValueError("Flush mounting or pinion clearance lost")
-    return len(tools)
+    return len(tools) + check_shoulder(parts)
 
 
 def strand(d, q, s):

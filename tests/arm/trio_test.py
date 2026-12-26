@@ -5,8 +5,8 @@ import unittest
 
 import numpy as np
 
-from robot.arm.trio import assembly, check, drive, links, topology, traction
-from robot.arm.trio.layout import D, P
+from robot.arm.trio import assembly, check, drive, links, stress, topology, traction
+from robot.arm.trio.layout import D, P, pin
 
 
 class TrioTest(unittest.TestCase):
@@ -29,7 +29,7 @@ class TrioTest(unittest.TestCase):
     def test_line(self):
         d = drive.select()
         self.assertEqual(d.r, 28.75)
-        self.assertAlmostEqual(d.margins()[2], 21.6)
+        self.assertAlmostEqual(d.margins()[2], 89.13149, places=5)
         self.assertEqual(P.rim_width, 20)
         for wheel in (1, 2):
             self.assertGreater(d.exit_gap(wheel), 0.035)
@@ -43,11 +43,13 @@ class TrioTest(unittest.TestCase):
             )
             path = assembly.route(d, q)
             lengths.append(np.linalg.norm(np.diff(path, axis=0), axis=1).sum())
-            for s, point in [(1, path[0]), (-1, path[-1])]:
-                a, z = d.path(s, 2, P.neutral_wrap)
-                # The line continues below pitch into the circumferential socket.
+            np.testing.assert_allclose(path[0] + path[-1], [2 * D, 0, 0], atol=1e-9)
+            for s, point, entry in [(1, path[0], path[1]), (-1, path[-1], path[-2])]:
+                _, z = d.path(s, 2, d.neutral_wrap)
+                self.assertAlmostEqual(point[2], entry[2])
+                self.assertAlmostEqual(np.dot(entry - [D, 0, 0], point - entry), 0)
+                self.assertAlmostEqual(np.linalg.norm(point - entry), 3.5)
                 r, a = d.anchor(s).seat
-                self.assertLess(r + 3.5, 2 * d.r)
                 a += math.tau * q
                 np.testing.assert_allclose(
                     point, [D + r * math.cos(a), r * math.sin(a), z]
@@ -60,6 +62,31 @@ class TrioTest(unittest.TestCase):
         self.assertGreater(np.min(rows, axis=0)[5:].min(), 3)
         self.assertAlmostEqual(P.base_depth, 16)
         self.assertAlmostEqual(rows[-1][1], 0)
+
+    def test_crossing_strand_clears_raised_shoulder(self):
+        d = drive.select()
+        # Exclude the normal running rim and intentional groove contact.
+        rim = pin(
+            0, 0, P.rim_low - 1, 2 * d.r + P.groove_wall, P.rim_width + 2, quality=360
+        )
+        for side in (-1, 1):
+            stop = d.anchor(side)
+            shoulder = (stop.land() - stop.tool()) - rim
+            for fold in range(181):
+                raised = shoulder.rotate((0, 0, fold - 90)).translate((D, 0, 0))
+                line = check.strand(d, (fold - 90) / 360, -side)
+                self.assertGreater(raised.min_gap(line, 10), 2.4, (side, fold))
+
+    def test_knot_load(self):
+        d = drive.select()
+        for h in (1.5, 0.9):
+            plain, rib = [stress.seat(d, thick, h) for thick in (False, True)]
+            for case in (plain, rib):
+                self.assertAlmostEqual(
+                    case["load_N"][2], P.pretension + P.torque / (4 * d.r)
+                )
+            self.assertLess(rib["vm_p95_MPa"], plain["vm_p95_MPa"])
+            self.assertLess(rib["max_vertex_mm"], plain["max_vertex_mm"])
 
     def test_print_pack(self):
         d = drive.select()

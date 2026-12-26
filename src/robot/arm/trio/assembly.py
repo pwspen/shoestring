@@ -7,7 +7,7 @@ import trimesh
 
 from robot.arm import bench, encoder_mount
 
-from . import anchor, frame, links
+from . import frame, links
 from .layout import AXLE, LINE, D, L, P, R, box, pin
 
 PETG = "#128580"
@@ -42,7 +42,7 @@ def prints(d):
 
 
 def groove_coupon(name, body, d):
-    """Cut a sector between the knot wells, retaining its print orientation."""
+    """Cut a sector between the tangent seats, retaining its print orientation."""
     radius = d.r if name == "pinion" else 2 * d.r
     return orient(name, body ^ box(0, -radius, -50, 18, 8, 100))
 
@@ -51,7 +51,7 @@ def anchor_coupon(body, d):
     """Both lanes and one full termination with its backing intact."""
     stop = d.anchor(1)
     center = degrees((stop.start + stop.seat[1]) / 2)
-    sector = body.rotate((0, 0, 90 - center)) ^ box(52, 0, -20, 24, 31, 40)
+    sector = body.rotate((0, 0, 90 - center)) ^ box(52, 0, -20, 24, 42, 40)
     return orient("drum", sector)
 
 
@@ -77,7 +77,7 @@ def route(d, q):
     halves = []
     for s in (1, -1):
         segments = []
-        for wheel, end in ((1, d.half), (2, P.neutral_wrap)):
+        for wheel, end in ((1, d.half), (2, d.neutral_wrap)):
             start = s * q * (-2 if wheel == 1 else 1)
             angle, z = d.path(
                 s, wheel, np.linspace(start, end, 700 if wheel == 1 else 100)
@@ -93,11 +93,9 @@ def route(d, q):
                 )
             )
         stop = d.anchor(s)
-        radius, a = stop.path(np.linspace(0, anchor.TURN, 41)[1:])
+        radius, a = stop.seat
         a += tau * q
-        tail = np.column_stack(
-            (D + radius * np.cos(a), radius * np.sin(a), np.full_like(a, stop.height))
-        )
+        tail = [D + radius * np.cos(a), radius * np.sin(a), stop.height]
         halves.append(np.vstack((segments[0][::-1], segments[1], tail)))
     return np.vstack((halves[0][::-1], halves[1][1:]))
 

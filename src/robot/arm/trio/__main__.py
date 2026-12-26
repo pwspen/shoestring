@@ -14,7 +14,7 @@ from .assembly import anchor_coupon, groove_coupon, orient, prints, scene
 from .check import LABELS, check_tools, lift_sweep, motor_alignment, sweep
 from .drive import Drive, select
 from .layout import AXLE, LEAD, P, R
-from .stress import study
+from .stress import seat, study
 
 
 def build(root):
@@ -51,7 +51,7 @@ def build(root):
         f"Sampled nominal axial exit clearance {gaps[0]:.3f}/{gaps[1]:.3f} mm (pinion/drum). Verify on coupons before assembly.",
         f"Centered open U tracks {2 * GROOVE:g} mm wide at pitch and {GROOVE + P.groove_wall:g} mm deep. Tangent extensions {360 * d.runout(1):.2f}° at pinion and {360 * d.runout(2):.2f}° at drum.",
         "",
-        f"Two Ø{2 * anchor.POCKET:g} mm rim pockets fed by Ø{2 * anchor.BORE:g} mm passages on R{anchor.BEND:g} mm bends. Ø{2 * anchor.KNOT:g} mm trial stoppers sit {2 * d.r - d.anchor(1).seat[0] - anchor.KNOT:.2f} mm below pitch. Check threading and retention with anchor-coupon.stl.",
+        f"Two half-open Ø{2 * anchor.SADDLE:g} mm saddles 180° apart. Ø{2 * anchor.KNOT:g} mm stopper models with straight tangent entries. Neutral wrap {360 * d.neutral_wrap:.2f}°. Check fit and retention with anchor-coupon.stl.",
         "",
         *traction.rows(d),
         "Nominal mm. Two strands at 1° steps. Margins at the moving tangencies exclude the cord radius.",
@@ -150,6 +150,21 @@ def build(root):
             )
         summary.append(
             f"| {c['width'] if i >= 12 else 2 * c['width']} | {c['h']} | {c['max_vertex_mm']:.5f} | {c['vm_p95_MPa']:.3f} | {c['vm_peak_MPa']:.3f} |"
+        )
+    seats = [seat(d, thick, h) for thick in (False, True) for h in (1.5, 0.9)]
+    save("seat.json", json.dumps(seats, indent=2).encode())
+    summary.extend(
+        [
+            "",
+            f"Local knot seat coupon under {seats[0]['load_N'][2]:.2f} N tangent load. See trio.md for exclusions.",
+            "",
+            "| Section | Mesh mm | Load N | Max mm | P95 MPa | Peak MPa |",
+            "|---|---:|---:|---:|---:|---:|",
+        ]
+    )
+    for c in seats:
+        summary.append(
+            f"| {'Reinforced' if c['reinforced'] else 'Plain'} | {c['h']} | {c['load_N'][2]:.2f} | {c['max_vertex_mm']:.5f} | {c['vm_p95_MPa']:.3f} | {c['vm_peak_MPa']:.3f} |"
         )
     analysis = topology.optimize(d)
     save("topology.json", json.dumps(analysis, indent=2).encode())

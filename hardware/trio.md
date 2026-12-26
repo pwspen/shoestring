@@ -42,8 +42,8 @@ cord or collar slip. Do not reuse single-axis gains or safety limits.
   Only after measuring the assembled stack consider a flush shaft,
   nominally 50 mm. Allow for end chamfers, shims and actual clamp width.
   A shorter shaft only removes the overhang.
-- About 3 m of 2 mm UHMWPE. Approximately 1.962 m follows the nominal path
-  between pocket centers before allowing for knots and handling tails.
+- About 3 m of 2 mm UHMWPE. Approximately 2.075 m follows the nominal path
+  between stopper centers before allowing for knots and handling tails.
 - For each sensor, four M2 screws for stationary posts and four M2 screws
   and nuts for the PCB. Trial M2×8, verify post depth, PCB and hardware
   clearance first. Insulating backing and two tie straps per driver, plus
@@ -65,7 +65,7 @@ gaps, cable ports and tracks clean. Bridge the horizontal tube crowns
 carefully. Print the collar end of a sliced part first as a fit coupon.
 Check for separation at the ear roots and around the drum socket where
 loads can peel layers. Print both wheels with axes vertical. The drum is
-169 × 177 mm. Allow only 1.5 mm each side along the long dimension
+170.2 × 177 mm. Allow only 1.5 mm each side along the long dimension
 on a 180 bed before brim and exclusions.
 Stop if the slicer clips a part. Check dimensions after cooling.
 
@@ -99,18 +99,17 @@ Stop if the slicer clips a part. Check dimensions after cooling.
    forearm upright. Use the matched centered-drive lift hub, support,
    pinion and drum. The two legs straddle the tracks. Pass the cord
    between them where the rim runs under the socket. Do not mix sets. Follow assembly.glb.
-   With the line slack, use a fine leader to feed the upper strand
-   along its groove, through the short curved tunnel and out through
-   the Ø8 opening on the circumference. Tie and dress the stopper
-   outside the wheel. Seat it through the same opening while taking
-   up the slack. Keep the tail clear of the other groove and below
-   the rim. Do not shorten a required tail to fit the pocket.
+   With the line slack, tie and dress a stopper outside the wheel.
+   Lay the upper strand into the open groove and drop the knot into
+   its half-round seat against the raised shoulder. Keep the tail
+   clear of the other strand and the fork. Leave the full required
+   tail length and check clearance by hand through the entire fold.
    Wrap to the upper tangent, cross to the pinion and wind 2.485 turns
    around its far side, advancing toward the lift motor. Return along
-   the lower span to the other groove and repeat at the second rim pocket.
-   Each drum strand covers 111.6° at neutral. Start just taut by hand.
+   the lower span to the other groove and repeat at the opposite saddle.
+   Each drum strand covers 179.13° at neutral. Start just taut by hand.
    There is no automatic take-up. Check the throat edges for abrasion.
-   Reject proud knots, track jumps or slack and replace damaged cord.
+   Reject lifting knots, track jumps or slack and replace damaged cord.
    The simulated 40 N per strand is a load case only.
 6. Support the forearm and rotate slowly through the sweep with the
    pinion free. Keep fingers clear of all nip points. Recheck all witness
@@ -197,22 +196,25 @@ from the cut edges. They test the profile only. Verify tracking on
 the assembled wheels by hand.
 Reject fused or missing turns, sharp edges, rubbing or binding.
 Clear support material from between the legs.
-Print anchor-coupon.stl to check one complete termination before
-printing the drum. Both pockets open through the rim. At the end of
-each helix a Ø3 passage follows a 54° arc of radius 16 mm in the
-plane of that end. Its first 24° are open for threading. Inspect
-the short roof and remove any support or loose strands. Pass a
-leader both ways and check the actual braid and stopper fit.
-The ideal Ø7 stopper clears the Ø8 mouth by 0.5 mm per side and
-sits 1.48 mm below the pitch circle. The insertion check sweeps
-this diameter radially over 26 mm at 90° fold. It excludes fingers,
-tails and tools. Verify the stopper cannot slip through the tunnel
-or escape when slack. Reject damaged braid, knot migration, a
-protruding tail or any binding. This model establishes neither
-knot strength nor retention with slippery UHMWPE.
+Print anchor-coupon.stl to check one complete termination. The two
+Ø7 mm trial knot centers are 180° apart in projection on the drum.
+Each shoulder is one knot radius before its center along the tangent.
+Over the first 18° past the furthest moving tangency, the helix
+gradually becomes a circular groove at |Z| = 4.66 mm. From there the
+line stays in that plane and continues straight off the pitch circle
+into the knot. The Ø8 mm saddle is open along its outer half. The
+knot projects about 2.11 mm beyond the normal rim surface.
+The CAD checks 26 mm of straight insertion travel with the forearm
+upright. The sweep encloses the exposed knots and checks both against
+both free spans. It excludes fingers, actual knot shapes and tails.
+
+The seats rely on tension. A slack line can lift out. Reject any
+sliding, lifting, tail interference or fraying. Test real UHMWPE and
+the selected knot on a restrained coupon before assembly. Use an
+independent restraint and keep the arm unpowered.
 
 The 3 mm trial margin applies to the moving cord at the rim edges.
-Each drum strand needs 201.6° at maximum wrap and retains 21.6° at
+Each drum strand needs 269.13° at maximum wrap and retains 89.13° at
 minimum wrap. Beyond the extreme tangencies the cuts continue another
 27.44° on the pinion and 18.73° on the drum so the cord can leave the
 recess. See sweep.csv and report.md for the 1° samples.
@@ -220,7 +222,7 @@ recess. See sweep.csv and report.md for the 1° samples.
 The sweep measures the two round free spans against socket and support
 solids and solid tube envelopes. It checks moving link clearance against
 the fixed link and shoulder envelope. A conservative full cylinder encloses
-the drum rim at the axle support. Distances saturate at 10 mm.
+the drum, shoulders and exposed knots at the axle support. Distances saturate at 10 mm.
 The sweep includes Ø10 × 32 mm envelopes around the shaft and forearm
 pinch hardware. Their minimum modeled clearance is 3.5 mm. Tool checks
 use Ø8 at motor screws and Ø11 at jaws before reeving.
@@ -264,6 +266,23 @@ pinch slit, clamp ears, socket transition and shaft contact. These
 studies do not validate retention, PETG creep, print adhesion, impact
 or the high-load slip calculation.
 
+## Knot seat comparison
+
+The shoulder extends 2.8 mm above pitch on the loaded lane. A 9 mm
+arc with 12 mm backing blends into a round end. The opposing lane
+keeps its normal running surface. See seat.json for the local
+quadratic tetrahedral comparison with the plain 5 mm backing and
+1.5 mm crown. Both coupons model the first 6 mm of the loaded lane
+with a flared straight slot and curved rim, fixed at the far end.
+The solver distributes force over the part of a Ø7 mm circle that
+bears on the shoulder. The 57.39 N case combines 40 N mean with a
+2 N m elbow couple and gives no credit for friction around the drum.
+
+Compare both mesh targets in report.md. Local peaks are mesh sensitive.
+The model omits knot deformation, concentrated edge pressure, the
+remaining rim, layers, creep and shock. It compares shapes only.
+This does not qualify the parts for the theoretical slip load.
+
 ## Drum web optimization
 
 The discrete topology search tries consecutive groups of Ø21 mm through
@@ -283,7 +302,7 @@ and socket geometry, full lever moments, groove offsets, knot stresses,
 clamp preload, impact and layer adhesion. It cannot certify loaded use.
 
 Three windows at 20°, 70° and 120° passed the screen. The worst energy
-ratios were 1.276 and 1.313. The windows save about 7.3 cm³. The paired
+ratios were 1.254 and 1.290. The windows save about 7.3 cm³. The paired
 legs and their bonds to the rim are outside this model.
 
 ## Repeatable electronics and motor temperature plan

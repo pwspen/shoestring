@@ -71,8 +71,8 @@ def solve(d, pattern, h):
             ng.CF((0, 0, lateral)) + tangent(socket) * (inplane - upper + lower)
         )
         for s, tension in ((1, upper), (-1, lower)):
-            length = tau * (P.neutral_wrap + s * q)
-            anchor = d.path(s, 2, P.neutral_wrap)[0] - pi / 2
+            length = tau * (d.neutral_wrap + s * q)
+            anchor = d.path(s, 2, d.neutral_wrap)[0] - pi / 2
             # Integrated inward pressure T/R and the tangential knot pull.
             arc = patch(anchor + s * length / 2, length / 2)
             force -= arc * (tension * length / r) * ng.CF((ng.x, ng.y, 0))

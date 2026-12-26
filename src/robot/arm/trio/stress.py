@@ -136,3 +136,54 @@ def fork(drop, h):
     values, _ = solver.solve(load)
     vm, _ = solver.stress()
     return dict(width=drop, h=h, volume=body.mass, **values, **vm)
+
+
+def seat(d, reinforced, h):
+    """Local tangent section, X radial, Y across the lane, Z along the load."""
+    from netgen.occ import Box, Cylinder, OCCGeometry, Vec, Y, Z
+
+    from robot.arm.bench_drive import GROOVE
+
+    from .anchor import BACKING, CROWN, KNOT
+
+    height = d.anchor(1).height
+    # Compare the sections at the knot face with the same 6 mm fixture depth.
+    r = 2 * d.r
+    backing, crown = (BACKING, CROWN) if reinforced else (5, P.groove_wall)
+    origin = Pnt(-r, 0, 0)
+    band = Cylinder(origin, Y, r + crown, P.rim_high) - Cylinder(
+        origin, Y, r - backing, P.rim_high
+    )
+    section = band * Box(Pnt(-15, 0, 0), Pnt(4, P.rim_high, 6))
+    floor = Cylinder(Pnt(0, height, -1), Z, GROOVE, 8)
+    lip = GROOVE + 4 * d.flare(2)
+    mouth = (
+        WorkPlane()
+        .MoveTo(0, height - GROOVE)
+        .LineTo(4, height - lip)
+        .LineTo(4, height + lip)
+        .LineTo(0, height + GROOVE)
+        .Close()
+        .Face()
+        .Extrude(Vec(0, 0, 6))
+    )
+    body = section - floor - mouth
+    body.faces[Z > 5.99999].name = "fixture"
+    body.faces[Z < 0.00001].name = "seat"
+    model = ng.Mesh(OCCGeometry(body).GenerateMesh(maxh=h, curvaturesafety=2))
+    solver = Elastic(model, P.young, P.poisson, "fixture")
+    patch = ng.IfPos(KNOT**2 - ng.x**2 - (ng.y - height) ** 2, 1, 0)
+    # Use the same surface quadrature for normalization as for traction.
+    unit = solver.load()
+    unit += patch * solver.v[2] * ng.ds("seat", bonus_intorder=6)
+    unit.Assemble()
+    translation = ng.GridFunction(solver.space)
+    translation.Set(ng.CF((0, 0, 1)))
+    area = float(ng.InnerProduct(unit.vec, translation.vec))
+    load = solver.load()
+    # Tight strand at the bench couple, giving no credit for rim friction.
+    force = P.pretension + P.torque / (4 * d.r)
+    load += (force / area) * patch * solver.v[2] * ng.ds("seat", bonus_intorder=6)
+    metrics, _ = solver.solve(load)
+    stress, _ = solver.stress()
+    return dict(reinforced=reinforced, h=h, area=area, **metrics, **stress)

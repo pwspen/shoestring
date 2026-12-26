@@ -1077,7 +1077,6 @@ class Trio:
     face_spacing: float
     height: float
     cheek_radius: float
-    neutral_wrap: float
     clearance: float
     young: float
     poisson: float

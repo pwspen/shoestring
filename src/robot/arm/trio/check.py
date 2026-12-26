@@ -25,8 +25,7 @@ def check_tools(parts, d):
         # Check the approach with the forearm upright and the line loose.
         test("rim access", parts["drum"], approach.rotate((0, 0, -90)))
         test("fork access", parts["support"], approach)
-        if stop.seat[0] + anchor.KNOT >= 2 * d.r:
-            raise ValueError("Stopper protrudes beyond the pitch circle")
+
     for x, y in housing():
         test("base rear", parts["base"], pin(x, y, -90, 4, 79))
         for z in (frame.LEFT - 60, frame.RIGHT + 11):
@@ -126,6 +125,7 @@ LABELS = [
     "socket_to_front_cheek",
     "socket_to_rear_cheek",
     "clamp_hardware",
+    "stopper_to_free_strand",
 ]
 
 
@@ -141,7 +141,9 @@ def sweep(d):
         (0, -P.fore_offset, 0)
     )
     shoulder = pin(0, 0, -110, 54, 220)
-    rim = pin(D, 0, P.rim_low, 2 * d.r + P.groove_wall, P.rim_high - P.rim_low)
+    rim = pin(
+        D, 0, P.rim_low, d.anchor(1).seat[0] + anchor.KNOT, P.rim_high - P.rim_low
+    )
     fixed = (lift, support, upper)
     rear = rim.min_gap(support, 10)
     cheeks = (links.cheek(links.FRONT, 1, 0), links.cheek(links.REAR, -1, 0))
@@ -154,6 +156,7 @@ def sweep(d):
         pin(P.fore_seat + station, -P.fore_offset - 29, -16, 5, 32)
         for station in links.STATIONS
     ]
+    knots = [d.anchor(side).knot() for side in (-1, 1)]
     rows = []
     for fold in range(181):
         moving = [b.rotate((0, 0, fold)).translate((D, 0, 0)) for b in (fore, tube)]
@@ -169,7 +172,12 @@ def sweep(d):
             min(b.min_gap(m, 10) for b in screws for m in (*moving, rim, *lines)),
             min(b.min_gap(m, 10) for b in bolts for m in (*fixed, *lines, *screws)),
         )
-        rows.append((fold, gap, *clear, rear, *lateral, hardware))
+        knot_gap = min(
+            knot.rotate((0, 0, fold - 90)).translate((D, 0, 0)).min_gap(line, 10)
+            for knot in knots
+            for line in lines
+        )
+        rows.append((fold, gap, *clear, rear, *lateral, hardware, knot_gap))
     end = links.forearm().rotate((0, 0, 180)).translate((D, 0, 0))
     past = links.forearm().rotate((0, 0, 180.25)).translate((D, 0, 0))
     if (

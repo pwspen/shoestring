@@ -1,13 +1,13 @@
 """One continuous line. Angles measured in the upper-link frame."""
 
 from dataclasses import dataclass
-from math import acos, pi, tau
+from math import acos, atan, pi, tau
 
 import numpy as np
 
 from robot.arm.bench_drive import GROOVE, groove_tool
 
-from .anchor import Anchor
+from .anchor import CROWN, KNOT, Anchor
 from .layout import AXLE, LEAD, LINE, D, P, mount, pin
 from .links import forearm
 from .traction import REFERENCE, limit
@@ -26,13 +26,26 @@ class Drive:
     def half(self):
         return self.whole / 2 + (pi - self.angle) / tau
 
+    @property
+    def neutral_wrap(self):
+        # The stopper center lies one knot radius past the tangent plane.
+        return (self.angle + pi / 2 - atan(KNOT / (2 * self.r))) / tau
+
     def path(self, side, wheel, t):
         """From neutral tangency towards pinion midpoint or drum throat."""
         direction = side if wheel == 1 else -side
         start = side * self.half * LEAD
+        if wheel == 2:
+            # After the last moving tangent, ease the helix into a planar
+            # groove. The final arc and the knot share the same axial height.
+            blend = 0.05
+            u = np.clip(t - 0.25, 0, blend)
+            travel = np.minimum(t, 0.25) + u - u**2 / (2 * blend)
+        else:
+            travel = t
         return (
             side * self.angle + direction * tau * t,
-            start - direction * LEAD * wheel * t,
+            start - direction * LEAD * wheel * travel,
         )
 
     def edge(self, side, wheel, q):
@@ -52,7 +65,7 @@ class Drive:
                     (
                         min(z - P.pinion_back, P.drive_face - z) - LINE / 2,
                         min(w - P.rim_low, P.rim_high - w) - LINE / 2,
-                        360 * (P.neutral_wrap + side * q),
+                        360 * (self.neutral_wrap + side * q),
                     )
                 )
         return np.min(rows, axis=0)
@@ -98,7 +111,7 @@ class Drive:
         return body - groove_tool(self.r, a, z, wall=P.groove_wall, flare=self.flare(1))
 
     def anchor(self, side):
-        return Anchor(2 * self.r, side, *self.path(side, 2, P.neutral_wrap))
+        return Anchor(2 * self.r, side, *self.path(side, 2, self.neutral_wrap))
 
     def drum(self, windows=()):
         r = 2 * self.r
@@ -122,9 +135,9 @@ class Drive:
             a, z = self.path(
                 side,
                 2,
-                np.linspace(-0.25 - self.runout(2), P.neutral_wrap, 241)[:, None],
+                np.linspace(-0.25 - self.runout(2), self.neutral_wrap, 361)[:, None],
             )
-            body -= groove_tool(r, a, z, wall=P.groove_wall, flare=self.flare(2))
+            body -= groove_tool(r, a, z, wall=CROWN, flare=self.flare(2))
             body -= self.anchor(side).tool()
         body = body.rotate((0, 0, -90))
         for x, y, radius in windows:

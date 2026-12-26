@@ -1,19 +1,18 @@
-"""Rim-loaded stoppers. Coordinates before the drum's quarter-turn in CAD."""
+"""Open tangent seats. Local X points out, +Y points toward the loaded cord."""
 
 from dataclasses import dataclass
-from math import degrees, radians
+from math import degrees, hypot, pi
 
-import numpy as np
 from manifold3d import CrossSection, Manifold
 
-from .layout import P, pin
+from .layout import P, box, pin
 from .links import along
 
-BEND = 16
-TURN = radians(54)
 KNOT = 3.5
-POCKET = 4
-BORE = 1.5
+SADDLE = 4
+CROWN = 2.8
+BACKING = 12
+RUN = 9
 
 
 @dataclass(frozen=True)
@@ -23,43 +22,48 @@ class Anchor:
     start: float
     height: float
 
-    def path(self, t):
-        """Polar coordinates of the inward arc tangent to the pitch circle."""
-        x = self.radius - BEND + BEND * np.cos(t)
-        y = -self.side * BEND * np.sin(t)
-        return np.hypot(x, y), self.start + np.arctan2(y, x)
-
     @property
     def seat(self):
-        return self.path(TURN)
+        return hypot(self.radius, KNOT), -self.side * pi / 2
 
     def place(self, body):
-        return body.rotate((0, 0, degrees(self.seat[1])))
+        if self.side < 0:
+            body = body.rotate((180, 0, 0))
+        return body.rotate((0, 0, degrees(self.start)))
 
     def land(self):
-        r, _ = self.seat
-        return self.place(pin(r - 3, 0, P.rim_low, 8, P.rim_width))
+        # Blend a thickened rim into the web and raise the bearing face
+        # on the loaded lane only. Leave the crossing lane at its normal OD.
+        r = self.radius
+        pad = pin(r - BACKING / 2, 0, P.rim_low, BACKING / 2, P.rim_width)
+        cheek = pin(r - 5, 0, 0, 5 + CROWN, P.rim_high)
+        # Keep the full bearing section behind the slot before rounding
+        # back into the rim. The second end is on the loaded side.
+        angle = degrees(RUN / r)
+        profile = CrossSection.square((BACKING + CROWN, P.rim_high)).translate(
+            (r - BACKING, 0)
+        )
+        rib = Manifold.revolve(profile, quality=360, revolve_degrees=angle)
+        return self.place(pad + cheek + rib + cheek.rotate((0, 0, angle)))
 
     def tool(self):
-        # Overlap the open groove slightly so there is no membrane at entry.
-        section = CrossSection.circle(BORE, quality=40).translate((BEND, self.height))
-        # Open the first 24 degrees to the rim for leading the line.
-        # A short closed bridge retains it before it reaches the pocket.
-        mouth = CrossSection.square((5, 2 * BORE)).translate((BEND, self.height - BORE))
-        bore = Manifold.revolve(
-            section, quality=240, revolve_degrees=-self.side * (degrees(TURN) + 6)
-        )
-        bore += Manifold.revolve(mouth, quality=240, revolve_degrees=-self.side * 30)
-        bore = bore.rotate((0, 0, self.side * 6)).translate((self.radius - BEND, 0, 0))
-        bore = bore.rotate((0, 0, degrees(self.start)))
-        r, _ = self.seat
-        pocket = along(r - 4.5, self.height, POCKET, 18)
-        return bore + self.place(pocket)
+        r, z = self.radius, abs(self.height)
+        # Remove the outer half of the seat, including the tail exit.
+        seat = pin(0, 0, 0, SADDLE, 12).rotate((90, 0, 0)).translate((r, 0, z))
+        trim = box(r + 4, -6, 0, 8, 12, P.rim_high + 1)
+        return self.place(seat + trim)
 
     def knot(self):
         return self.place(
-            Manifold.sphere(KNOT, quality=48).translate((self.seat[0], 0, self.height))
+            Manifold.sphere(KNOT, quality=48).translate(
+                (self.radius, -KNOT, abs(self.height))
+            )
         )
 
     def insertion(self):
-        return self.place(along(self.seat[0], self.height, KNOT, 26)) + self.knot()
+        return (
+            self.place(
+                along(self.radius, abs(self.height), KNOT, 26).translate((0, -KNOT, 0))
+            )
+            + self.knot()
+        )

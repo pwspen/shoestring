@@ -957,7 +957,6 @@ wall = 5.5
 face_spacing = 57 # symmetric about the tube and pan plane
 height = 76
 cheek_radius = 32 # half width at bottom of cheek taper
-neutral_wrap = 0.31 # revolutions per anchor
 clearance = 3
 young = 1600 # MPa, isotropic screening estimate only
 poisson = 0.38

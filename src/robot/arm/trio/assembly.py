@@ -26,13 +26,16 @@ def mesh(solid):
 
 
 def prints(d):
+    from .topology import holes, optimize
+
+    windows = holes(optimize(d)["selected"])
     return {
         "base": frame.table(),
         "turret": frame.turret(),
         "lift": links.lift(),
         "support": links.support(),
         "pinion": d.pinion(),
-        "drum": d.drum(),
+        "drum": d.drum(windows),
         "bridge": frame.bridge(),
         "encoder": encoder_mount.carrier(3.2).solid,
     }
@@ -161,9 +164,8 @@ def scene(parts, d, fold):
         return pin(D, 0, z, r, w) - pin(D, 0, z - 1, 4, w + 2)
 
     for s in (-1, 1):
-        add(f"bearing {s}", ring(-P.rim if s < 0 else P.hub - 7, 11, 7), METAL)
-        add(f"shim {s}", ring(-P.rim - 2 if s < 0 else P.hub, 6, 2), DARK)
-    add("retainer", ring(P.hub + 2, 8, 8), METAL)
+        add(f"bearing {s}", ring(-P.hub if s < 0 else P.hub - 7, 11, 7), METAL)
+        add(f"shim {s}", ring(-P.hub - 2 if s < 0 else P.hub, 6, 2), DARK)
 
     def tube(x, y):
         t = bench.spec.load().tube

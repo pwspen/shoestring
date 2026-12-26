@@ -7,6 +7,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 import numpy as np
 
+from . import topology, traction
 from .assembly import orient, prints, scene
 from .check import LABELS, check_tools, sweep
 from .drive import Drive, select
@@ -32,6 +33,7 @@ def build(root):
     summary = [
         "# Three-axis fit study · HOLD powered use",
         "",
+        *traction.rows(d),
         "Nominal mm. Two strands at 1° steps. Margins at the moving tangencies exclude the cord radius.",
         "",
         "| Pitch diameters | Pinion edge | Drum edge | Min wrap ° |",
@@ -64,7 +66,13 @@ def build(root):
         writer.writerow(labels)
         writer.writerows(data)
     files.append(folder / "sweep.csv")
-    summary.extend(["", "Minimum envelope gaps in mm (10 mm search limit)", ""])
+    summary.extend(
+        [
+            "",
+            "Minimum envelope gaps in mm (10 mm search limit, intended stop contact at 180°)",
+            "",
+        ]
+    )
     for label, value in zip(labels[1:], np.min(data, axis=0)[1:], strict=True):
         summary.append(f"- {label} {value:.2f}")
     summary.extend(
@@ -90,6 +98,23 @@ def build(root):
         summary.append(
             f"| {2 * c['width']} | {c['h']} | {c['max_vertex_mm']:.5f} | {c['vm_p95_MPa']:.3f} | {c['vm_peak_MPa']:.3f} |"
         )
+    analysis = topology.optimize(d)
+    save("topology.json", json.dumps(analysis, indent=2).encode())
+    summary.extend(
+        [
+            "",
+            "## Web search",
+            "",
+            f"Selected windows at {analysis['selected']} degrees. {len(analysis['trials'])} candidate patterns screened against the annular baseline.",
+            "",
+            "Worst ratio of relieved to solid strain energy across 10 cases, limited to "
+            + str(P.work_ratio)
+            + ". See topology.json for mesh sensitivity and load resultants.",
+            "",
+        ]
+    )
+    for result in analysis["results"]:
+        summary.append(f"- {result['mesh']} mm target mesh · {result['worst']:.3f}")
     save("stress.json", json.dumps(cases, indent=2).encode())
     save("report.md", ("\n".join(summary) + "\n").encode())
     with ZipFile(folder / "trio.zip", "w", ZIP_DEFLATED) as archive:

@@ -1052,11 +1052,15 @@ class Vision:
 
 @dataclass(frozen=True)
 class Trio:
+    work_ratio: float
     support_seat: float
     fore_offset: float
     base_depth: float
     lead: float
-    turns: int
+    slip_target: float
+    band: float
+    front: float
+    pinion_back: float
     hub: float
     web: float
     radii: tuple[float, ...]

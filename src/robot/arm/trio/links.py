@@ -6,10 +6,11 @@ from robot.arm import bench
 
 from .layout import AXLE, P, S, bolt_y, box, mount, pin
 
-SHAFT_END = P.hub + AXLE.spacer + AXLE.collar + 0.5
-BACK = SHAFT_END - AXLE.length
-FRONT = -P.rim - AXLE.spacer
-SCREWS = (BACK + 8, FRONT - 8)
+BACK = -AXLE.length / 2
+INNER = P.hub + AXLE.spacer
+SCREWS = (BACK + INNER) / 2, -(BACK + INNER) / 2
+STOP_X = P.support_seat + 4
+STOP_Y = (P.fore_offset - P.offset) / 2
 STATIONS = (12, P.socket - 12)
 
 
@@ -37,30 +38,35 @@ def lift():
     return web + socket(P.seat).translate((0, -P.offset, 0))
 
 
-def support():
-    height = FRONT - BACK
+def support(stop=True):
+    # Both arms pinch the same stock shaft. The inner spacers bear only
+    # on the stationary races. Keep an open throat between the cheeks.
+    height = -BACK - INNER
     hub = pin(0, 0, BACK, 14, height)
     knee = pin(-P.support_seat + 15, -P.offset, BACK, 14, height)
-    throat = along(-P.support_seat + 1, 0, S, 6).translate((0, -P.offset, 0))
-    body = M.batch_hull([hub, knee]) + M.batch_hull([knee, throat])
-    body += box(12, 0, BACK, 24, 18, height)
-    body -= pin(0, 0, BACK - 1, AXLE.bore, height + 2)
-    body -= box(12, 0, BACK - 1, 24, 1.6, height + 2)
-    for z in SCREWS:
-        body -= bolt_y(17, z, 20)
-    return body + socket(P.support_seat).rotate((0, 0, 180)).translate(
-        (0, -P.offset, 0)
-    )
+    throat = along(-P.support_seat + 1, 0, 12, 6).translate((0, -P.offset, -12))
+    arm = M.batch_hull([hub, knee]) + M.batch_hull([knee, throat])
+    arm += box(12, 0, BACK, 24, 18, height)
+    arm -= pin(0, 0, BACK - 1, AXLE.bore, height + 2)
+    arm -= box(12, 0, BACK - 1, 24, 1.6, height + 2)
+    arm -= bolt_y(17, SCREWS[0], 20)
+    body = arm + arm.mirror((0, 0, 1))
+    body += socket(P.support_seat).rotate((0, 0, 180)).translate((0, -P.offset, 0))
+    if stop:
+        body += box(-STOP_X, STOP_Y - 2, -7, 12, 4, 14)
+    return body
 
 
-def forearm():
-    # Turn the ears outward in-plane, leaving both cord lanes open.
+def forearm(stop=True):
     neck = M.batch_hull(
         [
-            along(30, 0, 18, 2).translate((0, -23, 0)),
+            along(30, 0, 15, 2).translate((0, -23, 0)),
             along(P.fore_seat - 7, 0, S, 6).translate((0, -P.fore_offset, 0)),
         ]
     )
-    return neck + socket(P.fore_seat).rotate((-90, 0, 0)).translate(
+    body = neck + socket(P.fore_seat).rotate((-90, 0, 0)).translate(
         (0, -P.fore_offset, 0)
     )
+    if stop:
+        body += box(STOP_X, -STOP_Y - 2, -7, 12, 4, 14)
+    return body

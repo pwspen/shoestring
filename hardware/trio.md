@@ -7,8 +7,8 @@ meshes. STLs and the report use mm. Fasteners, cables, driver boards,
 table clamps and knots are omitted. Sensor height in the view is illustrative.
 
 **Disconnect USB and motor power. Support both tubes independently.**
-Keep the mechanism over padding and away from people. The end poses have
-no hard stops. The plates, motor output bearings, shaft retention, knots
+Keep the mechanism over padding and away from people. The fold pads are for gentle hand contact only.
+There is no extension stop. The plates, motor output bearings, shaft retention, knots
 and clamps are unqualified for dynamic loads or overhead use. This pack
 does not enable three-axis control. An encoder at the motor cannot detect
 cord or collar slip. Do not reuse single-axis gains or safety limits.
@@ -28,13 +28,13 @@ cord or collar slip. Do not reuse single-axis gains or safety limits.
   the actual hardware first. Replace long screws with M3×16 if omitting
   bridges. Use socket heads throughout.
 - Eight M4×25 socket screws, eight standard M4 hex nuts and sixteen
-  Ø9 × 0.8 washers. Two pairs for each tube seat and two for the shaft
+  Ø9 × 0.8 washers. Two pairs for each tube seat and one for each shaft
   clamp. Keep the nuts accessible for inspection. No set screws on tubes.
 - One Ø8 × 100 steel shaft (4138N79), two 608 bearings (5972K91),
   two 2 mm steel inner-ring spacers, Ø8.1 ID × Ø12 OD subject to actual
-  inner race land, fine shims, one Ø8 bore × Ø16 OD × 8 shaft collar
-  with flush radial set screw. Check spacer contact and collar retention.
-- About 5 m of 2 mm UHMWPE. Approximately 4.102 m follows the grooves
+  inner race land and fine shims. Verify the shaft cannot walk in either
+  split clamp. The shaft ends sit flush with the cheeks.
+- About 3 m of 2 mm UHMWPE. Approximately 1.932 m follows the grooves
   and free spans at nominal dimensions before ports, knots or handling tails.
 - For each sensor, four M2 screws for stationary posts and four M2 screws
   and nuts for the PCB. Trial M2×8, verify post depth, PCB and hardware
@@ -57,7 +57,7 @@ gaps, cable ports and tracks clean. Bridge the horizontal tube crowns
 carefully. Print the collar end of a sliced part first as a fit coupon.
 Check for separation at the ear roots and around the drum socket where
 loads can peel layers. Print both wheels with axes vertical. The drum is
-diagonal at 168 × 168 mm. The 176 mm turret leaves just 2 mm each side
+diagonal at 173 × 156 mm. Allow about 3.5 mm each side along the long dimension
 on a 180 bed before brim and exclusions.
 Stop if the slicer clips a part. Check dimensions after cooling.
 
@@ -77,25 +77,24 @@ Stop if the slicer clips a part. Check dimensions after cooling.
 3. Fit the lift hub and pinion to their motors outside the U. Both output
    screw patterns have recessed tool access. Lower the units separately
    into the turret from above, supporting the upper tube horizontally.
-   Fit the rear hardware. Check wires and the nominal 2 mm gap between the
+   Fit the rear hardware. Check wires and the nominal 5 mm axial gap between the
    back of the pinion and the lift web through a hand revolution.
-4. Install the shaft. From the lift side allow 31.5 mm in the clamp,
-   2 mm spacer, 56 mm between outer bearing faces, 2 mm spacer, 8 mm
-   collar and 0.5 mm projection. Seat the rear 608 flush, the front
-   608 on the recessed hub. Load through the correct races, shim to
-   eliminate rub and minimize play. Fit the collar inside the dish.
-   Align its screw to the Ø6 radial access tunnel and insert a straight
-   hex key through the rim before reeving. Secure the shaft clamp and
-   collar. Seat and clamp the forearm in its radial socket, ears outward.
+4. Press the two 608 bearings into the drum hub from opposite sides,
+   loading the outer rings. With the races flush, hold the hub in the
+   fork with a spacer against each inner ring. Slide in the shaft by
+   hand. The stack is 13 mm cheek, 2 mm spacer, 70 mm hub, 2 mm spacer,
+   13 mm cheek. Adjust shims for minimal play without preload or rubbing.
+   Pinch the shaft at both ends. Mark it for migration. Check bearing
+   motion and fork alignment. Seat and clamp the forearm, ears outward.
 5. View from the elbow motor side with the upper tube pointing right and
-   forearm upright. Follow assembly.glb. Both Ø11 stopper wells open
+   forearm upright. Follow assembly.glb. Both Ø10 stopper wells open
    directly onto their respective outside faces. Use a fine leader to
    feed a tail through the short radial throat into the rear well at the
    upper strand's track. Dress and recess a tested stopper knot there.
-   Wrap to the upper tangent, cross to the pinion and wind 12.484 turns
+   Wrap to the upper tangent, cross to the pinion and wind 2.485 turns
    around its far side, advancing toward the elbow motor. Return along
    the lower span to the other groove and finish in the front well.
-   Each drum strand covers 129.6° at neutral. Start just taut by hand.
+   Each drum strand covers 111.6° at neutral. Start just taut by hand.
    There is no automatic take-up. Check the throat edges for abrasion.
    Reject proud knots, track jumps or slack and replace damaged cord.
    The simulated 40 N per strand is a load case only.
@@ -107,35 +106,68 @@ Stop if the slicer clips a part. Check dimensions after cooling.
    Establish independent limits, restraints and a verified load envelope
    before any separate powered commissioning.
 
+## Slip study
+
+15 N m refers to the pinion shaft, about 30 N m at the elbow ideally.
+The repository lists a 22 N m peak and 7.5 N m continuous in the vendor
+48 V motor column. The available torque on the actual supply and XDrive
+has not been established. Treat the slip estimate as a sizing calculation.
+A slipping cord loses position registration and can drop the link.
+
+The capstan reference in arm.toml assumes 400 N mean span tension and
+μ = 0.10 for a different, metal drive. **Do not apply 400 N or attempt
+a 15 N m slip test on these prints.** For fixed total span tension 2T,
+pitch radius r in metres, turns N and helix angle α, the tension ratio
+at incipient sliding is exp(2πμN cos α). Shaft torque is
+`2 T r cos α tanh(π μ N cos α)`. The calculation assumes uniform friction,
+constant total tension and line contact without wedging or local slack.
+
+The search ranks 0–8 complete turns plus the tangent arc across seven
+2:1 wheel pairs by absolute error to 15 N m, filtering by edge reserve.
+The selected 57.5/115 mm pair has 2.4855 turns. Predicted onset varies
+from 8.55 to 18.96 N m as μ varies from 0.05 to 0.15 at 400 N mean.
+At the separate 40 N bench case the nominal estimate is 1.50 N m.
+At this radius, even the friction-independent lower bound on mean tension
+for 15 N m exceeds 260 N. Actual winding pressure, pretension drift,
+braid finish and wear matter. There is no automatic tension control.
+
+Before relying on traction, independently qualify the shaft, bearings,
+motor radial loads, anchors, rope and fork. Characterize a guarded, low-load
+sample separately with weights supported, both span tensions measured
+and witness marks on line and pinion. Compare both directions over repeated
+cycles, temperatures and settling. Fit effective friction from the measured
+tension ratio. Maintain independent torque limits and fall restraints.
+
 ## Geometry and stress evidence
 
 The two motor outputs share the lift axis. In the upper-link frame
 the elbow rotates half as far as the pinion. Relative motor rotation is
 elbow motor angle minus lift angle after resolving the opposing shaft
-signs and zero offsets. The external tangents incline by ±2.96°.
-The pinion midplane, drum midplane and both tube axes share Z=0.
-The upper tube sits 16 mm below the lift-to-elbow line. The forearm
-socket exits the rim 36 mm below its axis at full extension. Folding it
-up through 180° puts the centers 52 mm apart with 2.8 mm between sockets.
-The rear axle support carries the shaft from one side.
+signs and zero offsets. The external tangents incline by ±2.61°.
+Both tube axes and the fork midplane share Z=0. The upper tube sits
+3 mm below the line between pivots. The forearm socket is 49 mm below
+the elbow at full extension. At 180° the tube centers are 52 mm apart.
+The two flat contact pads on the socket exteriors meet across the 2.8 mm
+collar gap. The generator checks contact at 180° and interference at
+180.25°. Do not use these pads as impact stops.
 
-The 3.6 mm pinion lead and 7.2 mm drum lead give equal helix slopes.
-The span changes Z by 11.10 mm nominally. The wider winding separates
-the strands around the centered forearm. Rounded lips flank the tracks.
+Only the crossing span needs to pass behind the forearm. The winding
+midpoint moves to Z = −16.5 mm, keeping the other strand close to the
+tube plane. The 2.6 and 5.2 mm leads give equal slopes. The free spans
+shift 9.06 mm axially. The rim extends from −35 to +3 mm with rolled lips.
+The hub remains 70 mm across to place bearings next to the fork cheeks.
 At 1° increments the generator checks both tangent angles, groove phase,
 residual wrap, edge and envelope gaps. See sweep.csv and report.md.
 The 3 mm trial margin applies to the
 moving cord at the rim edges. The knot approach is fixed and closer.
-The 50 mm pinion also has the wrong groove phase for this longer span.
-Each drum track needs 219.6° at maximum wrap, 39.6° beyond a semicircle,
-plus 10.8° runout allowance. The two tracks together occupy the full
-circumference. Two dishes leave a continuous central web.
+Each track needs 201.6° at maximum wrap and retains 21.6° at minimum
+wrap, plus a 10.8° runout allowance beyond the moving tangent.
 
 The sweep measures the two round free spans against socket and support
 solids and solid tube envelopes. It checks moving link clearance against
 the fixed link and shoulder envelope. A conservative full cylinder encloses
 the drum and lips at the axle support. Distances saturate at 10 mm.
-Tool checks model Ø8 at motor screws, Ø11 at jaws and Ø4 at the collar
+Tool checks model Ø8 at motor screws, Ø11 at jaws
 before reeving. These checks exclude tolerances, cable sag, elasticity,
 friction, complete handles, moving hardware heads, wire routing, pan/lift
 workspace, table collisions and deformation. Confirm physically.
@@ -143,7 +175,7 @@ workspace, table collisions and deformation. Confirm physically.
 The repository quadratic tetrahedral solver compares two isolated solids.
 Both use estimated isotropic E 1600 MPa and Poisson ratio 0.38, 9 and
 5 mm target meshes. See stress.json for loads, reactions and residuals.
-The 55 × 14 mm long/deep lift coupon offsets 16 mm and tapers from 56 mm at a fixed root
+The 55 × 14 mm long/deep lift coupon offsets 3 mm and tapers from 56 mm at a fixed root
 to the indicated width. Apply 80 N compression, 10 N downward gravity
 proxy and 2 N m clockwise end couple. A 36 mm end saves about 18% of
 coupon volume versus straight sides while keeping peak stress near half
@@ -157,6 +189,28 @@ cheek volume. Peak stress at 64 mm changes about 29% with refinement.
 Use the displacement trend only. The model omits ribs, preload, out-of-plane
 loads, contact and the motor's own stiffness. Neither study resolves layer
 adhesion, infill, fatigue or creep. These loads do not bound a loaded arm.
+
+## Drum web optimization
+
+The discrete topology search tries consecutive groups of Ø21 mm through
+windows on a 32 mm radius, outside the socket sector. The model is a
+7 mm thick annulus with a fixed 16 mm inner radius, using the same
+isotropic tetrahedral solver and mesh targets as the other studies.
+It ranks removal by volume with a trial ceiling of 1.35 times baseline
+strain energy in every load case on both meshes. Ties favor the lowest
+worst-case ratio. See topology.json for the tested patterns and results.
+
+Apply inward pressure T/R over each active arc and tangential knot loads
+at its ends, opposing the drive torque at the socket. Compare equal tension
+and both drive directions at three arm angles using the reference tension.
+At bench tension add separate 10 N gravity, lateral and fold-stop proxies
+at the socket. These are local loads. The screen omits the actual bearing
+and socket geometry, full lever moments, groove offsets, knot stresses,
+clamp preload, impact and layer adhesion. It cannot certify loaded use.
+
+Three windows at 20°, 70° and 120° passed the screen. The worst energy
+ratios were 1.276 and 1.318. The windows save about 7.3 cm³. Most of the
+volume reduction comes from the narrower rim and smaller pitch radius.
 
 ## Repeatable electronics and motor temperature plan
 

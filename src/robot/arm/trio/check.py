@@ -68,11 +68,6 @@ def check_tools(parts):
                 .rotate((-90 * side, 0, 0))
                 .translate((17, 0, z)),
             )
-    test(
-        "collar key",
-        parts["drum"],
-        pin(0, 0, 7, 2, 80).rotate((-90, 0, 0)).translate((0, 0, P.hub + 6)),
-    )
     # Check full insertion against the transition webs as well as the bore.
     for name, x, y in (
         ("lift", P.seat, -P.offset),
@@ -129,7 +124,7 @@ def sweep(d):
         (0, -P.fore_offset, 0)
     )
     shoulder = pin(0, 0, -110, 54, 220)
-    rim = pin(D, 0, -P.rim, 2 * d.r + 1.45, 2 * P.rim)
+    rim = pin(D, 0, -P.rim, 2 * d.r + 1.45, P.rim + P.front)
     fixed = (lift, support, upper)
     rear = rim.min_gap(support, 10)
     rows = []
@@ -141,7 +136,15 @@ def sweep(d):
             line = strand(d, (fold - 90) / 360, s)
             clear.append(min(line.min_gap(b, 10) for b in (*fixed, *moving)))
         rows.append((fold, gap, *clear, rear))
-    if np.min(rows, axis=0)[1:].min() <= 0:
+    end = links.forearm().rotate((0, 0, 180)).translate((D, 0, 0))
+    past = links.forearm().rotate((0, 0, 180.25)).translate((D, 0, 0))
+    if (
+        rows[-1][1] > 1e-5
+        or (support ^ end).volume() > 1e-4
+        or (support ^ past).volume() < 1
+    ):
+        raise ValueError("Fold stop must first contact at 180 degrees")
+    if np.min(rows[:-1], axis=0)[1:].min() <= 0 or min(rows[-1][2:]) <= 0:
         raise ValueError(
             f"Interference at {next(row for row in rows if min(row[1:]) <= 0)}"
         )

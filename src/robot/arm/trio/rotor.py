@@ -1,7 +1,6 @@
 """The rotating elbow's functional surfaces, swept exclusions and load cases."""
 
 from dataclasses import replace
-from itertools import product
 
 import numpy as np
 
@@ -16,16 +15,11 @@ def offset_drive(d):
 
 
 def wheel_interfaces(d):
-    wheel = d.wheel()
-    r = 2 * d.r
-    # Keep the complete grooved band, anchor backing and paired seats.
-    removable = pin(0, 0, -11, r - 5, 22) - pin(0, 0, -12, 14.5, 24)
-    for s in (-1, 1):
-        removable -= d.anchor(s).land().rotate((0, 0, -ZERO))
-    ring = wheel - removable
-    # Back each termination equally on both faces inside the track band.
-    ring += ring.mirror((0, 0, 1)) ^ pin(0, 0, -11, r - 4.4, 22)
-    return ring
+    # Preserve only the grooved running band, open knot saddles and hub.
+    # The volume behind each saddle is editable, like the rest of the web.
+    wheel = d.wheel(lands=False)
+    removable = pin(0, 0, -11, 2 * d.r - 5, 22) - pin(0, 0, -12, 14.5, 24)
+    return wheel - removable
 
 
 def domain(d, sweep=None):
@@ -40,7 +34,7 @@ def stock(d, sweep, socket):
     core = pin(0, 0, -10, r - 4, 20) - pin(0, 0, -11, 13, 22)
     side = sweep.stock()
     sides = side + side.mirror((0, 0, 1))
-    outer = links.trim(d, socket + sides)
+    outer = links.trim(d, socket + sides, release=True)
     for s in (-1, 1):
         tool = d.anchor(s).insertion().rotate((0, 0, -ZERO))
         outer -= tool + tool.mirror((0, 0, 1))
@@ -154,14 +148,19 @@ def worst(cases, metric, family=""):
     return max(case[metric] for key, case in cases.items() if key.startswith(family))
 
 
-def qualify(row, reference):
-    screen = row["print"]
+def print_rejection(screen):
     if (
         screen["isolated_core"] > 2
         or screen["trapped"] > 1
         or screen["inaccessible"] > 20
     ):
         return "Inspect thin connections or trapped support"
+    return ""
+
+
+def qualify(row, reference):
+    if reason := print_rejection(row["print"]):
+        return reason
     for pitch, cases in row["meshes"].items():
         baseline = reference["meshes"][pitch]
         for family in ("drive", "tip"):
@@ -193,18 +192,12 @@ def reversal_pairs():
 
 
 def operating_score(row, reference):
-    """Weight the two load families equally and retain the worse mesh ratio."""
-    ratios = []
-    for family in ("drive", "tip"):
-        for metric in ("deflection", "alternating"):
-            ratios.append(
-                max(
-                    worst(cases, metric, family)
-                    / worst(reference["meshes"][h], metric, family)
-                    for h, cases in row["meshes"].items()
-                )
-            )
-    return 0.9 * sum(ratios) / len(ratios) + 0.1 * row["grams"] / reference["grams"]
+    # Study minimizes. Keep this identical to the stiffness plot.
+    from .pareto import limiting_case
+
+    pitch = min(row["meshes"], key=float)
+    stiffness, _ = limiting_case(reference["meshes"][pitch], row["meshes"][pitch])
+    return 100 / stiffness
 
 
 def recipe(*, rebuild_fork=True):
@@ -212,7 +205,7 @@ def recipe(*, rebuild_fork=True):
 
     from robot.arm.fea.volume import Study
 
-    from . import assembly, check, drive
+    from . import assembly, budget, check, drive
     from .__main__ import build
 
     d = offset_drive(drive.select())
@@ -232,8 +225,9 @@ def recipe(*, rebuild_fork=True):
         radius=P.rotor_filter,
         steps=P.rotor_steps,
         sharpening=P.rotor_sharpen,
-        trials=tuple(product(P.rotor_wall_trials, P.rotor_infill_trials)),
+        fit_print=budget.fit_print,
         material=fork.profile(),
+        design_material=replace(fork.profile(), infill=P.rotor_design_fill),
         prune_cells=10,
         member_radius=P.rotor_member_radius,
         mirror_z=True,
@@ -245,6 +239,8 @@ def recipe(*, rebuild_fork=True):
     )
 
     def validate(part, row, reference):
+        if row["grams"] > P.rotor_mass_limit:
+            return "Rotor exceeds mass limit"
         row["print_xyz_mm"] = assembly.orient("drum", part).extents.tolist()
         reject = qualify(row, reference)
         if reject:
@@ -268,12 +264,15 @@ def report(analysis):
     profile = analysis["profile"]
     yield f"PETG screen with {profile['walls']} walls at {profile['width']:g} mm, {profile['skins']} top and bottom layers at {profile['height']:g} mm and {profile['infill']:.0%} gyroid. Estimated E in-plane {P.young:g} MPa, Z {P.young * profile['z_ratio']:g} MPa and transverse shear modulus {profile['shear_ratio']:.0%} of in-plane. Gyroid stiffness scales as fill fraction to power {profile['exponent']:g}. These are uncalibrated assumptions. Estimated mass at {profile['density']:g} g/cm³ excludes support."
     yield ""
-    yield "Score weights are 45% displacement, 45% alternating stress and 10% estimated printed mass. Lower is better. See topology.json for the individual load cases. The screw seats, split and bore are geometric constraints."
+    yield f"Rotor limit {P.rotor_mass_limit:g} g. The score is the largest compliance ratio relative to the original six-wall, 40% reference over all ten finer-grid cases. Lower is stiffer. Each row uses that geometry’s best passing print. The table below and topology.json give the wall and infill settings."
     yield ""
-    yield "| Design | cm³ | g | Mesh mm | Drive mm | Tip mm | Drive alternating MPa | Tip alternating MPa | Peak MPa | Z tension MPa | Z shear MPa | Score | Result |"
+    yield "| Design · walls / fill | cm³ | g | Mesh mm | Drive mm | Tip mm | Drive alternating MPa | Tip alternating MPa | Peak MPa | Z tension MPa | Z shear MPa | Score | Result |"
     yield "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|"
     for i, row in enumerate(analysis["records"]):
         label = f"{row['target']:.0%}" if i else "Reference"
+        settings = row.get("profile")
+        if settings:
+            label += f" · {settings['walls']} / {settings['infill']:.0%}"
         result = (
             "Selected"
             if i == analysis["selected"]
@@ -311,7 +310,7 @@ def report(analysis):
         last = steps[-1]
         yield f"- {target:.0%} target from {before['gray']:.1%} to {last['gray']:.1%}. Reconstructed fraction {last['built']:.1%}, removed remnants {last['severed']}."
     yield ""
-    yield "### Slicer sensitivity on selected geometry"
+    yield "### Mass-constrained settings on selected geometry"
     yield ""
     yield "Each row uses the finer mesh. The displacement is the largest nodal motion of the printed part under the indicated loading. Z and transverse shear amplitudes are the largest across all reversal pairs. Compare trends only. No filament or layer fatigue curve has been measured."
     yield ""

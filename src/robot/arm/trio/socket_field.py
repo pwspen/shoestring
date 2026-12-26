@@ -45,7 +45,7 @@ def regions(d):
     for angle, x, y in contacts(d):
         fixed += strip(angle, x, y)
         stock = stock.trim_by_plane((cos(angle), sin(angle), 0), 2 * d.r + LINE / 2)
-    return links.trim(d, fixed), links.trim(d, stock)
+    return links.trim(d, fixed, release=True), links.trim(d, stock, release=True)
 
 
 def shell(d, field, x, y, z, structure, union, inside):

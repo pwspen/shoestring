@@ -46,6 +46,8 @@ class Study:
     restore: Manifold | None = None
 
     material: Print | None = None
+    design_material: Print | None = None
+    fit_print: Callable | None = None
     sharpening: tuple[float, ...] = ()
     trials: tuple[tuple[int, float], ...] = ()
 
@@ -60,6 +62,7 @@ class Study:
                 "Member feedback requires a positive radius and sharpening schedule"
             )
         folder.mkdir(parents=True, exist_ok=True)
+        material = self.design_material or self.material
         g = self.mesh(self.required + self.allowed, self.pitch)
         fixed = set(map(tuple, sample(self.required, self.pitch)))
         mask = np.array([tuple(c) not in fixed for c in g.cells])
@@ -108,11 +111,11 @@ class Study:
                 scale = np.ones(len(mask))
                 scale[mask] = 0.001 + 0.999 * physical**power
                 mass = stiff = np.ones(len(mask))
-                if self.material:
+                if material:
                     occupied = np.ones(len(mask))
                     occupied[mask] = physical
-                    core = self.material.design_core(g.cells, occupied, self.pitch)
-                    mass, stiff = self.material.fractions(core)
+                    core = material.design_core(g.cells, occupied, self.pitch)
+                    mass, stiff = material.fractions(core)
                     scale *= stiff
                 work, energy, _ = g.solve(scale)
                 if not trace:
@@ -241,17 +244,28 @@ class Study:
                     layers = Layers(part, self.material)
                     row.update(layers.estimate(self.material))
                 row["meshes"] = {}
-                for h in sorted(pitches, reverse=True):
-                    grid = self.mesh(part, h)
-                    scale = layers.stiffness(grid, self.material) if layers else None
-                    row["meshes"][str(h)] = grid.assess(self.reversals, scale)
                 if stage >= 0:
                     row["print"] = print_screen(part)
+                if stage >= 0 and self.fit_print:
+                    self.fit_print(self, part, row, layers, pitches, records[0])
+                else:
+                    for h in sorted(pitches, reverse=True):
+                        grid = self.mesh(part, h)
+                        scale = (
+                            layers.stiffness(grid, self.material) if layers else None
+                        )
+                        row["meshes"][str(h)] = grid.assess(self.reversals, scale)
+                if stage >= 0:
                     row["reject"] = validate(part, row, records[0])
                     row["score"] = (
                         self.score(row, records[0]) if self.score else row["volume"]
                     )
-                    if not row["reject"] and self.trials and self.material:
+                    if (
+                        not row["reject"]
+                        and self.trials
+                        and self.material
+                        and not self.fit_print
+                    ):
                         row["trials"] = self.assess_prints(
                             grid, layers, row["meshes"][str(grid.pitch)]
                         )
@@ -269,7 +283,9 @@ class Study:
         if best is None:
             raise ValueError("No passing topology. See comparison.json")
         return winner, {
-            "profile": asdict(self.material) if self.material else None,
+            "profile": records[best].get(
+                "profile", asdict(self.material) if self.material else None
+            ),
             "trials": records[best].pop("trials", []),
             "selected": best,
             "records": records,

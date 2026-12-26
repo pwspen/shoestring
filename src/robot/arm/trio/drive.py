@@ -118,7 +118,7 @@ class Drive:
     def anchor(self, side):
         return Anchor(2 * self.r, side, *self.path(side, 2, self.neutral_wrap))
 
-    def wheel(self):
+    def wheel(self, *, lands=True):
         r = 2 * self.r
         lo, hi = P.rim_low, P.rim_high
         h = hi - lo
@@ -127,8 +127,9 @@ class Drive:
             body -= pin(0, 0, start, r - 5, hi - 2.5)
         body += pin(0, 0, lo, 14.5, h)
         body -= pin(0, 0, lo - 1, 8, h + 2)
-        for side in (-1, 1):
-            body += self.anchor(side).land()
+        if lands:
+            for side in (-1, 1):
+                body += self.anchor(side).land()
         for side in (-1, 1):
             body -= pin(
                 0,

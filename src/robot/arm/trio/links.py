@@ -117,12 +117,30 @@ def forearm(d):
     return trim(d, body)
 
 
-def trim(d, body):
+def split_tool(d):
+    # Carry the split through the outer edge of the end seat. Drilling
+    # the root across the kerf avoids a square crack tip.
+    root = P.fore_seat - P.rotor_split
+    end = P.fore_seat + P.socket + 1
+    y = -d.fore_offset
+    top = y - bench.BORE / 2 + 2
+    depth = top - (y - 38)
+    slot = box((root + end) / 2, top - depth / 2, -1, end - root, depth, 2)
+    relief = (
+        pin(0, 0, 0, P.rotor_relief, depth).rotate((90, 0, 0)).translate((root, top, 0))
+    )
+    return slot + relief
+
+
+def trim(d, body, *, release=False):
     y = -d.fore_offset
     start = P.fore_seat
     end = start + P.socket
     body -= along(start, 0, bench.BORE / 2, P.socket + 2).translate((0, y, 0))
-    body -= box(start + P.socket / 2, y - 19, -1, P.socket + 2, 38, 2)
+    if release:
+        body -= split_tool(d)
+    else:
+        body -= box(start + P.socket / 2, y - 19, -1, P.socket + 2, 38, 2)
     for station in STATIONS:
         body -= pin(start + station, y - PINCH, -30, 2.25, 60)
         for z in (-30, 9):

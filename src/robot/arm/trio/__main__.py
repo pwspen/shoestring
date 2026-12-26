@@ -33,6 +33,9 @@ def build(root, optimized=None, support=None):
     fore = None
     if optimized:
         parts["drum"], analysis = optimized
+        chosen = analysis["records"][analysis["selected"]]
+        if not 0 < chosen["grams"] <= P.rotor_mass_limit:
+            raise ValueError("Selected rotor exceeds print budget")
         fore = rotor.neck(parts["drum"])
     tools = check_tools(parts, d)
     data = sweep(d, fore, parts["support"])
@@ -72,6 +75,14 @@ def build(root, optimized=None, support=None):
         "| Pitch diameters | Pinion edge | Drum edge | Min wrap ° |",
         "|---|---:|---:|---:|",
     ]
+    if optimized:
+        profile = analysis["profile"]
+        summary[2:2] = [
+            f"Drum only · {chosen['grams']:.2f} g estimated, {P.rotor_mass_limit:g} g limit. Use {profile['walls']} walls at {profile['width']:g} mm, {profile['skins']} skins per side at {profile['height']:g} mm and {profile['infill']:.0%} gyroid. Confirm filament mass in the slicer before printing.",
+            "",
+            f"Split width 2 mm. Root Ø{2 * P.rotor_relief:g} mm centered {P.rotor_split:g} mm behind the tube end. The knot seats are flush with the running rim. Test retention on the actual anchor coupon before assembly.",
+            "",
+        ]
     for r in P.radii:
         a, b, c = Drive(r).margins()
         summary.append(f"| {2 * r:g}/{4 * r:g} | {a:.2f} | {b:.2f} | {c:.1f} |")
@@ -94,11 +105,11 @@ def build(root, optimized=None, support=None):
             f"| {name} | {' × '.join(f'{x:.1f}' for x in m.extents)} | {mx:.2f} × {my:.2f} | {m.volume / 1000:.1f} |"
         )
     # Isolate the running band so topology branches cannot leave loose coupon fragments.
-    wheel = d.wheel() if optimized else parts["drum"]
+    wheel = d.wheel(lands=False) if optimized else parts["drum"]
     for name in ("pinion", "drum"):
         coupon = groove_coupon(name, wheel if name == "drum" else parts[name], d)
         save(name + "-coupon.stl", coupon.export(file_type="stl"))
-    save("anchor-coupon.stl", anchor_coupon(wheel, d).export(file_type="stl"))
+    save("anchor-coupon.stl", anchor_coupon(parts["drum"], d).export(file_type="stl"))
     alignment = []
     for angle, name in [
         (data[0][0], "flat-contact"),

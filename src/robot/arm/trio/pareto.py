@@ -26,10 +26,10 @@ def points(analysis):
     rows = analysis["records"]
     pitch = min(rows[0]["meshes"], key=float)
     reference = rows[0]["meshes"][pitch]
-    profile = analysis["profile"]
     for index, row in enumerate(rows[1:], 1):
         if row["reject"]:
             continue
+        profile = row.get("profile", analysis["profile"])
         yield Sample(
             row["grams"],
             *limiting_case(reference, row["meshes"][pitch]),
@@ -44,6 +44,8 @@ def points(analysis):
             else row.get("trials", ())
         )
         for trial in trials:
+            if trial.get("reject"):
+                continue
             if (
                 trial["walls"] == profile["walls"]
                 and trial["infill"] == profile["infill"]
@@ -108,7 +110,7 @@ def report(analysis):
     yield ""
     yield "Compare each load case with the reference rotor at the same load on the finer mesh. The minimum reference-to-candidate compliance ratio across ten cases sets the plotted stiffness. Higher is better. The frontier shows the lightest simulated option for each new high in stiffness. Connecting lines show trends only."
     yield ""
-    yield "Drive labels give the angle in degrees and torque direction. Tip 1 loads bend the arm in its plane and tip 2 loads bend it sideways. The last number gives the sign. Print variants only change the slicer model. The mechanical screening and selection use the nominal wall count and infill."
+    yield "Drive labels give the angle in degrees and torque direction. Tip 1 loads bend the arm in its plane and tip 2 loads bend it sideways. The last number gives the sign. Each point uses the maximum whole-percent infill within budget for that shape and wall count. The finalists are checked on both mesh pitches. Other points show finer-mesh estimates."
     yield ""
     yield "| Target | Walls | Gyroid | g | Relative stiffness | Limiting case | Pareto |"
     yield "|---:|---:|---:|---:|---:|---|---|"

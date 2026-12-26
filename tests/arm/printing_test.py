@@ -35,6 +35,42 @@ class PrintingTest(TestCase):
         with self.assertRaises(ValueError):
             layers.core(replace(p, height=0.2))
 
+    def test_infill_budget(self):
+        from robot.arm.trio.budget import fit_infill
+
+        p = self.profile
+        layers = Layers(Manifold.cube((60, 60, 60)), p)
+        selected = fit_infill(layers, p, 200, 0.1)
+        mass = layers.estimate(selected)["grams"]
+        self.assertLessEqual(mass, 200)
+        self.assertEqual(fit_infill(layers, p, mass, 0.1), selected)
+        higher = replace(selected, infill=selected.infill + 0.01)
+        self.assertGreater(layers.estimate(higher)["grams"], 200)
+        self.assertIsNone(fit_infill(layers, replace(p, walls=60), 200, 0.1))
+
+    def test_rotor_budget_fallback(self):
+        from unittest.mock import Mock, patch
+
+        from robot.arm.trio import budget, rotor
+
+        part = Manifold.cube((60, 60, 60))
+        layers = Layers(part, self.profile)
+        study = Mock(material=self.profile)
+        grid = study.mesh.return_value
+        # The first wall count wins on work but fails on the second mesh.
+        with (
+            patch.object(layers, "stiffness", side_effect=lambda _, p: p.walls),
+            patch.object(rotor, "qualify", side_effect=["peak", ""]),
+        ):
+            grid.assess.side_effect = lambda _, walls: {"drive": {"work": walls}}
+            reference = {"meshes": {"2": {"drive": {"work": 1}}}}
+            row = {"print": {"isolated_core": 0, "trapped": 0, "inaccessible": 0}}
+            budget.fit_print(study, part, row, layers, (3, 2), reference)
+        self.assertEqual(row["profile"]["walls"], 5)
+        self.assertEqual(row["meshes"]["3"], row["meshes"]["2"])
+        self.assertEqual(row["trials"][0]["reject"], "peak")
+        self.assertLessEqual(row["grams"], 200)
+
     def test_bore_is_perimeter(self):
         cube = Manifold.cube((10, 10, 10))
         bore = Manifold.cube((2, 2, 12)).translate((4, 4, -1))

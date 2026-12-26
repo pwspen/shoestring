@@ -1056,6 +1056,10 @@ class Trio:
     waist: float
     waist_radius: float
     work_ratio: float
+    rotor_mass_limit: float
+    rotor_split: float
+    rotor_relief: float
+    rotor_design_fill: float
     rotor_standoff: float
     rotor_fold: float
     rotor_lane: float
@@ -1079,7 +1083,7 @@ class Trio:
     rotor_shear_ratio: float
     rotor_gyroid_power: float
     rotor_wall_trials: tuple[int, ...]
-    rotor_infill_trials: tuple[float, ...]
+    rotor_min_infill: float
     rotor_drive_weight: float
     web_fraction: float
     web_land: float

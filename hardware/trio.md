@@ -68,7 +68,8 @@ chip gap and board fit before duplicating. See hardware/xdrive.md in the
 repository for the alternate step, SSI wiring and initial checks.
 
 Start with dry PETG, 0.2 mm layers, six walls and six top/bottom layers,
-40% gyroid as a trial. Slice the actual STLs before committing. Use local
+40% gyroid as a trial. For the optimized rotor use the selected settings
+in report.md instead. Slice the actual STLs before committing. Use local
 support under the base counterbore roofs, turret arches, cantilevered sockets,
 flat webs, ears and the drum recesses. Keep the bearing seats, split
 gaps, cable ports and tracks clean. Bridge the horizontal tube crowns
@@ -353,6 +354,9 @@ shares a continuous field with the branches. Minimum coverage includes a
 3 mm deep at each tangent plane. The planes retain flat contact in the central
 cord lane. No separate
 contact pucks or socket solid are added to the finished shape.
+The optimized clamp has a 2 mm split ending in a Ø3.6 mm relief
+centered 14 mm behind the tube end. Verify closure with a tube installed
+and check the root for cracking before applying working loads.
 During reconstruction a mirrored minimum web spreads the forearm load
 across the two branches on each face. Blend this into the density field
 before applying the swept clearance. Allow the cheeks to wrap behind
@@ -395,8 +399,8 @@ in every tested case. The frontier connects the best sampled combinations
 as mass increases. It excludes dominated samples. It does not certify
 strength or fatigue life. See report.md for each limiting load case.
 
-For the rotating part, model six 0.45 mm perimeter lines, six 0.2 mm
-layers per skin and 40% gyroid. During optimization estimate shell coverage
+Model the reference with six 0.45 mm perimeter lines, six 0.2 mm
+layers per skin and 40% gyroid. Use 20% gyroid for density updates. During optimization estimate shell coverage
 from exposed brick faces. For validation, sample slices of the finished
 part at the layer height and line width. Use solid shells and skins around
 all faces, including holes. Estimate PETG mass at 1.27 g/cm³ with the
@@ -407,9 +411,11 @@ filament mass before printing.
 Assume in-plane E of 1600 MPa and Poisson ratio 0.38, Z modulus 70%
 of in-plane and transverse shear modulus 65% of in-plane. Scale core
 stiffness by gyroid fraction to power 1.5 and average stiffness by
-volume within each brick. These parameters are estimates. Study the
-passing geometries at 4, 6 and 8 walls crossed with 20%, 40% and 60%
-gyroid on the finer mesh. Validate layer adhesion and cyclic loading
+volume within each brick. These parameters are estimates. For each rotor
+geometry and wall count from 4 through 10, fit the highest whole
+percentage of gyroid at or above 10% within 200 g estimated part mass.
+Rank these settings on the finer mesh and check the coarser mesh in
+order until one passes. Validate layer adhesion and cyclic loading
 with coupons printed in the same orientation.
 
 Both bearing bores are fixed. Apply the following separate load cases
@@ -432,10 +438,8 @@ Reject if worst work in either group exceeds 1.35 times its reference
 maximum on either mesh. Apply the same factor to overall maximum
 displacement, peak and P95 equivalent stress, alternating stress,
 tensile Z stress, interlayer shear and both Z and shear reversal
-amplitudes. For passing designs, minimize a
-weighted sum of ratios to the reference. Displacement and alternating
-stress each count for 45%, split evenly between drive and tip. Use the
-worse mesh ratio for each term. Estimated printed mass counts for 10%.
+amplitudes. Choose the passing rotor with the highest
+minimum relative stiffness over the ten finer-mesh load cases.
 See topology.json for the individual cases.
 
 The model assumes transversely isotropic linear PETG. The fixture restrains rotation,
@@ -462,7 +466,9 @@ and warm creep separately. This study cannot establish clamp strength.
 
 ## Knot seat comparison
 
-The shoulder extends 2.8 mm above pitch on the loaded lane. A 9 mm
+The optimized rotor keeps the plain running band and lets the optimizer
+place material behind the tangent seats. On the reference drum only,
+the shoulder extends 2.8 mm above pitch on the loaded lane. A 9 mm
 arc with 12 mm backing blends into a round end. The opposing lane
 keeps its normal running surface. See seat.json for the local
 quadratic tetrahedral comparison with the plain 5 mm backing and

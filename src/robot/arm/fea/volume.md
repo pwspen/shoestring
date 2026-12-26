@@ -131,6 +131,11 @@ gyroid scales stiffness by infill raised to the chosen exponent and mass
 by infill itself. Z normal and transverse shear compliance are independent
 of the XY stiffness. Test the assumed ratios on printed coupons.
 
+Use `design_material` to run density updates at a different fill from
+the reference. A part-specific `fit_print` callback can select settings
+on each reconstructed solid before validation. It supplies the profile,
+mass, core fraction, trials and mesh results for that candidate.
+
 Optional `trials` pairs of (walls, infill) re-evaluate every passing
 geometry on the finest validation grid. The winner's samples appear in
 the top-level trials and other samples in their candidate records.

@@ -177,7 +177,16 @@ class VolumeTest(TestCase):
         self.assertLess((probe.translate((12, -90, 0)) ^ allowed).volume(), 1e-4)
         full = required + allowed
 
-        wheel = d.wheel()
+        self.assertLess((full ^ links.split_tool(d)).volume(), 1e-5)
+        for side in (-1, 1):
+            backing = (
+                d.anchor(side)
+                .place(probe.translate((2 * d.r - 9, 0, 0)))
+                .rotate((0, 0, -ZERO))
+            )
+            self.assertLess((required ^ backing).volume(), 1e-5)
+            self.assertLess((backing - allowed).volume(), 1e-5)
+        wheel = d.wheel(lands=False)
         self.assertTrue(assembly.groove_coupon("drum", wheel, d).is_volume)
         self.assertTrue(assembly.anchor_coupon(wheel, d).is_volume)
         self.assertGreater(full.volume(), 300000)

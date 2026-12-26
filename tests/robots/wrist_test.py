@@ -53,4 +53,6 @@ class WristTest(unittest.TestCase):
                 trims={"wrist_deviation": -sign * 5, "forearm_roll": -sign * 3},
             )
             self.assertAlmostEqual(trimmed["wrist_deviation.pos"], sign * 25)
-            self.assertAlmostEqual(trimmed["forearm_roll.pos"], sign * 73)
+            self.assertAlmostEqual(
+                trimmed["forearm_roll.pos"], 0 if arm.ARM.integrated else sign * 73
+            )

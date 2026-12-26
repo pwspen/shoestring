@@ -131,7 +131,10 @@ class ManualTest(unittest.TestCase):
             self.clock.return_value = 1
             self.assertEqual(source(0)["thumb.pos"], 50)
             self.clock.return_value = 2
-            self.assertEqual(source(0)["thumb.pos"], 0)
+            self.assertEqual(
+                source(0)["thumb.pos"],
+                self.axes.ranges["thumb"][0] if arm.ARM.integrated else 0,
+            )
             self.clock.return_value = 2.1
             self.assertGreater(source(0)["thumb.pos"], 0)
             source.manual.update("g", angles={"thumb": 17})
@@ -171,12 +174,18 @@ class ManualTest(unittest.TestCase):
         self.axes.update("e")
         self.clock.return_value = 0.002
         self.axes.update("")
-        self.assertAlmostEqual(self.axes.values()["forearm_roll"], 0.27, places=5)
+        self.assertAlmostEqual(
+            self.axes.values()["forearm_roll"],
+            0 if arm.ARM.integrated else 0.27,
+            places=5,
+        )
         self.axes.update("q")
         self.clock.return_value = 10
         stopped = self.axes.values()
         self.assertAlmostEqual(
-            stopped["forearm_roll"], 135 * (0.002 - manual.TIMEOUT), places=4
+            stopped["forearm_roll"],
+            0 if arm.ARM.integrated else 135 * (0.002 - manual.TIMEOUT),
+            places=4,
         )
         self.clock.return_value = 11
         self.assertEqual(self.axes.values(), stopped)
@@ -208,6 +217,15 @@ class ManualTest(unittest.TestCase):
         self.clock.return_value = 0.2
         trims = self.axes.values()
         rate = arm.trim_rates(self.axes.goal)["thumb"]
+        if arm.ARM.integrated:
+            lo, hi = self.axes.ranges["thumb"]
+            self.assertAlmostEqual(
+                trims["thumb"], max((lo - hi) / 2, -rate * (0.02 + manual.PULSE))
+            )
+            goal = leader.arm_targets(arm.ROBOT, sample(0, 0), trims=trims)
+            self.assertAlmostEqual(goal["thumb.pos"], (lo + hi) / 2 + trims["thumb"])
+            self.assertAlmostEqual(goal["pair.pos"], (lo + hi) / 2)
+            return
         self.assertAlmostEqual(trims["thumb"], -rate * (0.02 + manual.PULSE))
         pose = sample(0, 0)
         # Half trigger is a centred pinch. The thumb can only curl
@@ -228,6 +246,13 @@ class ManualTest(unittest.TestCase):
     def test_hand_rates_wind_drums_at_servo_speed(self):
         goal = self.axes.goal
         rates = arm.trim_rates(goal)
+        if arm.ARM.integrated:
+            for i, name in enumerate(arm.PORTS):
+                self.assertAlmostEqual(
+                    math.radians(rates[name]) * arm.ARM.ribbed.pitch,
+                    arm.HAND_RADII[i] * arm.ARM.motors["sts3215"].speed,
+                )
+            return
         q = [math.radians(goal[k + ".pos"]) for k in arm.grasp.PORTS]
         compliance = arm.tripod.compliance(arm.ARM)
         initial = arm.HAND.command(*q, compliance)

@@ -26,7 +26,9 @@ AXES = (*NAMES[1:], "forearm_roll")
 LIMITS = np.vstack(
     [BOUNDS[1:], np.radians(ROBOT.joints[ROBOT.index["forearm_roll"]].range)]
 )
-CLOSED = np.zeros(3)  # Centred pinch is the workspace reference.
+CLOSED = (
+    np.full(2, ARM.ribbed.pinch) if ARM.integrated else np.zeros(3)
+)  # Centred pinch is the workspace reference.
 PITCH = np.array([1.0, -1.0, 1.0, 0.0])
 WEIGHTS = np.array([1.0, 0.0, 100.0])  # radial reach and lowest vertex height
 

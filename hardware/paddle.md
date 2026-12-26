@@ -7,8 +7,8 @@ See the [ribbed finger alternative](ribbed.md) for the internal tendon and acces
 The individual GLBs are in metres. Open, pinch and wrap form one row.
 Spread, fist and blocked form the other. The [comparison](../build/paddle/comparison/poses.glb)
 moves the hinges forward 9 mm instead of 12 mm. Edit `[paddle]` in
-[arm.toml](../src/robot/arm/arm.toml). The [installed hand](fingers.md)
-and simulator still use the jointed tool.
+[arm.toml](../src/robot/arm/arm.toml). Standard and Split use the [jointed tool](fingers.md). Trio uses the
+[ribbed variant](ribbed.md).
 
 ## What moves
 

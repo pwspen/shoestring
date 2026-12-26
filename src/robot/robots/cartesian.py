@@ -6,9 +6,9 @@ import numpy as np
 from scipy.optimize import minimize
 from scipy.spatial import ConvexHull
 
-from robot.arm import fingers, grasp, hubs, tripod
+from robot.arm import fingers, grasp, hubs, integrated, tripod
 from robot.arm.mesh import meshes
-from robot.robots.arm import ARM, CUSHIONS, PLAY, ROBOT
+from robot.robots.arm import ARM, CUSHIONS, HAND, HAND_AXES, PLAY, PORTS, ROBOT
 from robot.robots.desk import Plane, kinematics
 from robot.robots.robot import point
 
@@ -25,6 +25,9 @@ SHOULDER = (
     + ARM.frame.pan_rise
     + hubs.balance_mount(ARM).plate.thickness
 )
+if ARM.integrated:
+    HUB = integrated.drive(ARM).fore_offset / 1000
+    SHOULDER = -float(integrated.archive()["table"][:, 1].min())
 NAMES = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex")
 BOUNDS = np.radians([ROBOT.joints[ROBOT.index[name]].range for name in NAMES])
 # Stay on the elbow-up branch. With an offset hub the wrist reaches
@@ -55,14 +58,15 @@ def contact_geometry():
     """Convex hulls and hinge locations from the same bodies Newton uses."""
     bodies, hinges = tripod.assembly(ARM, closed=False)
     hulls = {}
-    for name in ("hand", *fingers.BODIES):
-        vertices = np.concatenate([m.vertices for m in meshes(ARM, bodies[name])])
+    surfaces = integrated.visuals if ARM.integrated else meshes
+    for name in ("hand", *(HAND_AXES if ARM.integrated else fingers.BODIES)):
+        vertices = np.concatenate([m.vertices for m in surfaces(ARM, bodies[name])])
         hulls[name] = vertices[ConvexHull(vertices).vertices]
-    return hulls, [h for h in hinges if h.name in grasp.AXES]
+    return hulls, [h for h in hinges if h.name in HAND_AXES]
 
 
 HULLS, FINGERS = contact_geometry()
-DRIVE = grasp.Drive(ARM)
+DRIVE = HAND
 
 
 def lowest(poses: np.ndarray) -> float:
@@ -80,7 +84,9 @@ class Grip:
 
     def __init__(self, roll: float, openings, deviation: float = 0.0):
         self.roll = roll
-        transforms = grasp.transforms(FINGERS, DRIVE.pose(*openings))
+        transforms = grasp.transforms(
+            FINGERS, openings[:2] if ARM.integrated else DRIVE.pose(*openings)
+        )
         surface = [
             origin + turn.apply(HULLS[k]) for k, (origin, turn) in transforms.items()
         ]
@@ -103,7 +109,7 @@ class Grip:
     def from_goal(cls, goal):
         return cls(
             np.radians(goal["forearm_roll.pos"]),
-            np.radians([goal[name + ".pos"] for name in grasp.PORTS]),
+            np.radians([goal[name + ".pos"] for name in PORTS]),
             np.radians(goal["wrist_deviation.pos"]),
         )
 

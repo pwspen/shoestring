@@ -13,12 +13,14 @@ from robot.arm.vision import mounts
 from robot.arm.vision.mounts import X
 
 
-def references(arm, bodies, hinges):
+def references(arm, bodies, hinges, pinch=None):
     """Closed pinch in hand axes and the original screw seats in forearm axes."""
-    digits = [h for h in hinges if h.name in grasp.AXES]
-    q = grasp.Drive(arm).pose(0, 0, 0)
-    at, r = grasp.transforms(digits, q)["thumb"]
-    return at + r.apply(grasp.tip(arm.fingers)), [
+    if pinch is None:
+        digits = [h for h in hinges if h.name in grasp.AXES]
+        q = grasp.Drive(arm).pose(0, 0, 0)
+        at, r = grasp.transforms(digits, q)["thumb"]
+        pinch = at + r.apply(grasp.tip(arm.fingers))
+    return pinch, [
         np.array(p.at) - p.size[1] / 2 * X
         for p in bodies["forearm"]
         if p.name.startswith("wrist_station0_") and p.name.endswith("_head")
@@ -132,9 +134,9 @@ def components(arm, cam, prefix):
             yield part(name, m, material, rho, frame)
 
 
-def fit(arm, bodies, hinges):
+def fit(arm, bodies, hinges, *, pinch=None):
     v = arm.vision
-    pinch, heads = references(arm, bodies, hinges)
+    pinch, heads = references(arm, bodies, hinges, pinch)
     extend_screws(bodies, v.web)
     for side, sign in (("upper", 1), ("lower", -1)):
         cam = mounts.uvc(arm, pinch, sign, v.working)

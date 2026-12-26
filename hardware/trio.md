@@ -634,6 +634,10 @@ Slicer estimates are 199.4 g for the rotor and 228.28 g total.
 Set `ROBOT_SPLIT=1` for the previous Split design and its fabrication
 report, or `ROBOT_SPLIT=0` for Standard. The benchmark remains separate.
 
+The [ribbed hand](ribbed.md) replaces the jointed tool on Trio. The CAD
+snapshot shows first pinch. The automatic sweep opens and pinches the
+thumb and fork together. Standard and Split retain the jointed hand.
+
 The main arm retains the 430.2 and 409.1 mm pivot spacings. The 289.2 and
 308.6 mm tube lengths are fit assumptions. The rotor carries the tube
 83.05 mm above the axle at zero fold. The bank moves 60 mm toward the
@@ -641,7 +645,7 @@ wrist. The forearm roll command is parked, with a zero-travel joint in
 Newton to preserve the controller interface. The lift drives directly,
 the elbow has 2:1 reduction and both balance springs are disengaged.
 The elbow telemetry gives tension difference only. At the center pose
-a simulated 1 kg fingertip payload required about 11.2 N m at lift,
+a simulated 1 kg fingertip payload on the ribbed hand required about 11.1 N m at lift,
 above the 7.5 N m continuous rating. HOLD powered use and fabrication.
 The bank, cameras, full fold, cable tracking and tool access still need
 clearance checks. Joint travel limits carry over from Split.

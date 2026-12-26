@@ -837,7 +837,7 @@ dowel = 0.0018 # stop pin diameter
 cap = 0.0012 # axial head and push-on collar
 anchor = 0.005 # stopper knot counterbore diameter
 
-[paddle] # Two-paddle study only. Trial sizes in m, angles in degrees.
+[paddle] # Trio hand and two-paddle study. Trial sizes in m, angles in degrees.
 advance = 0.012 # move both pins, keep the straight bend station
 compare = 0.009 # second set of inspection poses
 catch_mass = 0.060 # kg, illustrative test mass
@@ -865,7 +865,7 @@ wrap = 0.024 # dowel centre ahead of axle
 blocked = 45 # further bend requested of free tip with its mate held in pinch
 modulus = 20e6 # Pa, illustrative effective TPU bending modulus, unmeasured
 
-[paddle.ribs] # Alternative one-piece fin, trial dimensions in metres
+[paddle.ribs] # Trio one-piece fin, trial dimensions in metres
 depth = [0.019, 0.008] # heel and nose depths including both skins
 skin = 0.0016
 web = 0.0012

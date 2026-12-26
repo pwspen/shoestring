@@ -34,7 +34,7 @@ def pose(lift, elbow, bend, pan=0, roll=0):
         for (name, (sign, offset)), v in zip(
             so101.LIKE_ARM.items(), angles, strict=True
         )
-    } | {"gripper": so101.TRIGGER_OPEN / 2}
+    } | {"gripper": 0 if arm.ARM.integrated else so101.TRIGGER_OPEN / 2}
 
 
 class WorkspaceTest(unittest.TestCase):
@@ -104,7 +104,10 @@ class WorkspaceTest(unittest.TestCase):
 
     def test_desk_and_high_references(self):
         self.command(pose(90, 0, 0))
-        self.assertGreater(self.mapper.requested[2], 1.0)
+        self.assertAlmostEqual(
+            self.mapper.requested[2],
+            cartesian.SHOULDER + 0.85 * self.mapper.mapping.outer,
+        )
         for roll in (0, 30, 90):
             for elbow in range(63, 58, -1):
                 self.command(pose(45, elbow, -80, roll=roll))
@@ -182,7 +185,7 @@ class WorkspaceTest(unittest.TestCase):
                         trimmed = source(0.0)
                     self.assertAlmostEqual(
                         trimmed["forearm_roll.pos"],
-                        first["forearm_roll.pos"] + 1.35,
+                        first["forearm_roll.pos"] + (0 if arm.ARM.integrated else 1.35),
                         places=3,
                     )
                     self.assertGreater(

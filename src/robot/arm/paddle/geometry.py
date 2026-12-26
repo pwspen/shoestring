@@ -167,21 +167,33 @@ def pivot(s, pair):
     ).translate((s.pin, (-1 if pair else 1) * f.offset, 0))
 
 
-def heel(s, pose, pair):
+def heel(s, pose, pair, *, returns=True):
     """Common saddle and integral dorsal return wrapping onto the moving drum."""
     f, p = s.f, s.p
     width = 2 * (f.radius + pair * f.lane)
     mount = box(X * p.heel / 2, (p.heel, p.lateral[1], width)) - pin(
         np.zeros(3), p.drum, width
     )
+    local = Frame(np.zeros(3), turn(pose.opening)).place(mount)
+    if returns:
+        local += strap(s, pose.opening, pair)
+    local = local.translate((s.pin, f.offset, 0))
+    return local.mirror(Y) if pair else local
+
+
+def strap(s, opening, pair, *, trim=False):
+    f, p = s.f, s.p
     t, w = p.return_band
     length = s.pin - s.face - f.plate
     r = p.drum + t / 2
     tail = box((-length / 2, r, 0), (length, t, w))
-    band = strip(arc(r, np.linspace(pi / 2, pose.opening, 40), t)[::-1], w)
+    band = strip(arc(r, np.linspace(pi / 2, opening, 40), t)[::-1], w)
+    if trim:
+        # Separate the wrap at the saddle face for a rigid two-body model.
+        band = band.trim_by_plane(turn(opening) @ Y, p.lateral[1] / 2)
+        if opening > 0:
+            tail = tail.trim_by_plane(turn(opening) @ Y, p.lateral[1] / 2)
     strap = tail + band
     if pair:
         strap = strap.translate(f.lane * Z) + strap.translate(-f.lane * Z)
-    local = strap + Frame(np.zeros(3), turn(pose.opening)).place(mount)
-    local = local.translate((s.pin, f.offset, 0))
-    return local.mirror(Y) if pair else local
+    return strap

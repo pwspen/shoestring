@@ -41,8 +41,10 @@ class BuildTest(unittest.TestCase):
         q = state.joint_q.numpy()
         q[: len(arm.ROBOT.joints)] = 0
         for name, value in zip(
-            arm.grasp.AXES,
-            arm.grasp.Drive(arm.ARM).pose(*np.radians([20, 20, 0])),
+            arm.HAND_AXES,
+            np.radians([20, 20])
+            if arm.ARM.integrated
+            else arm.grasp.Drive(arm.ARM).pose(*np.radians([20, 20, 0])),
             strict=True,
         ):
             q[model.joint_label.index(name)] = value
@@ -62,7 +64,7 @@ class BuildTest(unittest.TestCase):
         block = play.blocks[0]
         for shift, expected in [
             (0, set()),
-            (-0.004, {"index", "middle"}),
+            (-0.004, {"pair"} if arm.ARM.integrated else {"index", "middle"}),
             (0.004, {"thumb"}),
         ]:
             poses[block, :3] = centre + [0.085, shift, 0]
@@ -79,7 +81,12 @@ class BuildTest(unittest.TestCase):
                     hits.add(b if bodies[a] == block else a)
             self.assertEqual({model.body_label[bodies[i]] for i in hits}, expected)
             if expected:
-                self.assertEqual({"tpu"}, {model.shape_label[i] for i in hits})
+                self.assertEqual(
+                    ({"fork TPU"} if shift < 0 else {"thumb TPU"})
+                    if arm.ARM.integrated
+                    else {"tpu"},
+                    {model.shape_label[i] for i in hits},
+                )
 
     def test_the_robots_own_joints_come_first(self) -> None:
         _, model, _ = built()

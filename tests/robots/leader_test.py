@@ -67,7 +67,9 @@ class LeaderTest(unittest.TestCase):
             pose["shoulder_pan"] = -math.radians(pan)
             goals = leader.arm_targets(arm.ROBOT, pose)
             self.assertAlmostEqual(goals["shoulder_pan.pos"], pan)
-            self.assertAlmostEqual(goals["forearm_roll.pos"], 76)
+            self.assertAlmostEqual(
+                goals["forearm_roll.pos"], 0 if arm.ARM.integrated else 76
+            )
 
     def test_calibration_pose_and_arm_stops(self):
         pose = leader.leader_pose(sample(), calibration())
@@ -76,10 +78,17 @@ class LeaderTest(unittest.TestCase):
             "shoulder_pan": 0,
             "shoulder_lift": 76.03,
             "elbow_flex": 73.83,
-            "forearm_roll": 76,
+            "forearm_roll": 0 if arm.ARM.integrated else 76,
             "wrist_flex": -2.21,
             "wrist_deviation": 0,
-            "thumb": 0,
+            "thumb": sum(
+                v * w
+                for v, w in zip(
+                    arm.installed.limits(arm.ARM), (0.75, 0.25), strict=True
+                )
+            )
+            if arm.ARM.integrated
+            else 0,
         }.items():
             self.assertAlmostEqual(goals[f"{name}.pos"], expected, delta=0.02)
         for sign in (-1, 1):
@@ -92,7 +101,10 @@ class LeaderTest(unittest.TestCase):
                 got["elbow_flex.pos"], arm.CUSHIONS[2].commands[0] if sign < 0 else 69
             )
             self.assertEqual(got["wrist_flex.pos"], -sign * arm.ARM.tripod.tilt)
-            self.assertEqual(got["thumb.pos"], 50 if sign > 0 else -45)
+            self.assertEqual(
+                got["thumb.pos"],
+                arm.ROBOT.joints[arm.ROBOT.index["thumb"]].range[int(sign > 0)],
+            )
 
     def test_tripod_trigger_drives_curl_and_splay(self):
         robot = arm.ROBOT
@@ -116,7 +128,12 @@ class LeaderTest(unittest.TestCase):
             bus.send(goal)
             bus.step()
             actual = bus.positions()
-            self.assertAlmostEqual(actual["splay.pos"], splay, places=4)
+            if arm.ARM.integrated:
+                lo, hi = arm.installed.limits(arm.ARM)
+                root = lo + (hi - lo) * fraction
+                self.assertNotIn("splay.pos", actual)
+            else:
+                self.assertAlmostEqual(actual["splay.pos"], splay, places=4)
             for digit in ("thumb", "pair"):
                 self.assertAlmostEqual(actual[f"{digit}.pos"], root, places=4)
 
@@ -126,7 +143,10 @@ class LeaderTest(unittest.TestCase):
             pose["wrist_roll"] = so101.LIKE_ARM["wrist_roll"][1] - math.radians(roll)
             pose["wrist_flex"] = -so101.LOWER - math.radians(roll)
             goal = leader.arm_targets(arm.ROBOT, pose)
-            self.assertAlmostEqual(goal["forearm_roll.pos"], max(-76, min(76, roll)))
+            self.assertAlmostEqual(
+                goal["forearm_roll.pos"],
+                0 if arm.ARM.integrated else max(-76, min(76, roll)),
+            )
             self.assertAlmostEqual(
                 goal["wrist_flex.pos"],
                 max(-arm.ARM.tripod.tilt, min(arm.ARM.tripod.tilt, roll)),

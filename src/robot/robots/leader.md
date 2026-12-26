@@ -12,7 +12,14 @@ Lox runs the closed rod linkage at 2 ms per step by default. Use
 immediate positioning without dynamic loads. Watch `sim/realtime` in
 rerun. Below 1 the physics falls behind the clock.
 
-The [split-pad hand](../../../hardware/fingers.md) uses three simulated
+Trio uses the [ribbed hand](../../../hardware/ribbed.md). The full trigger
+stroke moves the thumb and fork from 50° open to −13.58° at first pinch.
+The two hand encoders follow the rigid hinges. The simulator estimates
+geometric take-up at the drums and leaves the unused splay line at zero.
+Tension and spool extension estimates are available only for the wrist.
+Trio parks roll and has no splay or fist command.
+
+On Standard and Split, the [split-pad hand](../../../hardware/fingers.md) uses three simulated
 pullers. The wrist still uses two equivalent servo axes. The five
 `encoder_deg` channels report the two wrist angles and three representative
 hinges (thumb root, index root and index splay). The other five hinges
@@ -147,11 +154,11 @@ and stops can reduce actual speed.
 | Forearm roll | Q | E |
 | Wrist flexion | Y | O |
 | Wrist deviation | A | D |
-| Pair splay | W | S |
+| Pair splay (Standard and Split) | W | S |
 | Thumb opening | R | F |
 | Pair opening | T | G |
 
-The trigger still moves all three hand channels. For example, hold it
+The trigger moves both sides together. For example, hold it
 one quarter open and use R to close only the thumb. The other two fingers share
 one curl drive. Stops can reduce the effect of a trim. Trims reset when
 the loop restarts and stay out of the leader recording.
@@ -199,7 +206,7 @@ preserve lift and reduce flexion to respect the
 | Wrist flex | −2.21° − θ, limited to ±80° |
 | Wrist deviation | 0° |
 
-Squeeze halfway for a centred pinch. From fully open to halfway, root
+On Standard and Split, squeeze halfway for a centred pinch. From fully open to halfway, root
 opening falls from 50° to 0° and splay from 18° to 0° per side. The next
 quarter spreads the pair back to 18° while keeping the pinch curl.
 The final quarter pulls all three fingers into a fist. Release in reverse.

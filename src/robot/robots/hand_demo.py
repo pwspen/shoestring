@@ -21,12 +21,27 @@ class HandDemo:
         ranges: dict[str, tuple[float, float]],
     ):
         self.start = now
-        self.initial = tuple(command[name + ".pos"] for name in FINGERS)
+        self.fingers = tuple(n for n in FINGERS if n in ranges)
+        self.initial = tuple(command[name + ".pos"] for name in self.fingers)
         self.wrist = [
             (name + ".pos", command[name + ".pos"], ranges[name][1]) for name in WRIST
         ]
         thumb_closed, thumb_open = ranges["thumb"]
         pair_closed, pair_open = ranges["pair"]
+        if "splay" not in ranges:
+            wide = (thumb_open, pair_open)
+            pinch = (thumb_closed, pair_closed)
+            self.frames = [
+                (CLENCH_END, pinch, "Pinch"),
+                (1.05, pinch, "Pinch"),
+                (1.75, wide, "Open"),
+                (2.6, wide, "Open"),
+                (3.2, (thumb_closed, pair_open), "Thumb"),
+                (3.8, wide, "Thumb"),
+                (4.4, (thumb_open, pair_closed), "Finger pair"),
+                (PERIOD, wide, "Finger pair"),
+            ]
+            return
         together, spread = ranges["splay"]
         wide = (thumb_open, pair_open, spread)
         fist = (thumb_closed, pair_closed, spread)
@@ -67,7 +82,7 @@ class HandDemo:
             if phase <= end:
                 fraction = (phase - start) / (end - start)
                 weight = ease(fraction)
-                for name, a, b in zip(FINGERS, pose, next_pose, strict=True):
+                for name, a, b in zip(self.fingers, pose, next_pose, strict=True):
                     target[name + ".pos"] = a + (b - a) * weight
                 return label
             start, pose = end, next_pose

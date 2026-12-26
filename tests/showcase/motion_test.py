@@ -23,7 +23,7 @@ class MotionTest(unittest.TestCase):
             expected = start.copy()
             demo.apply(expected, t)
             pose = self.routine(t)
-            for name in hand_demo.JOINTS:
+            for name in (*demo.fingers, *hand_demo.WRIST):
                 self.assertAlmostEqual(pose[name + ".pos"], expected[name + ".pos"])
 
     def test_two_full_rolls_back_and_forth_during_finger_cycle(self):
@@ -32,7 +32,7 @@ class MotionTest(unittest.TestCase):
             roll = self.routine(t)["forearm_roll.pos"]
             if abs(roll) >= 45 and (not turns or turns[-1] != np.sign(roll)):
                 turns.append(np.sign(roll))
-        self.assertEqual(turns, [-1, 1, -1, 1, -1])
+        self.assertEqual(turns, [] if ARM.integrated else [-1, 1, -1, 1, -1])
 
     @unittest.skipUnless(ARM.split.enabled, "The showcase uses the split model")
     def test_rear_lift_shortens_then_stretches_both_springs(self):

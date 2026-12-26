@@ -1241,6 +1241,12 @@ class Arm:
         return not (self.rear.active or self.arm.roll_stub or self.arm.datum_shaft)
 
     @functools.cached_property
+    def ribbed(self):
+        from robot.arm.paddle.ribbed import Fin, Study
+
+        return Fin(Study(self))
+
+    @functools.cached_property
     def bank_model(self):
         """The six stations share the rolling forearm datum."""
         from robot.arm.bank.fixed import Fixed

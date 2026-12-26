@@ -24,7 +24,7 @@ def evaluate(
     modes[i] = mode * 2 + latch
 
 
-@unittest.skipUnless(ARM.split.enabled, "split arm only")
+@unittest.skipUnless(ARM.split.enabled and not ARM.integrated, "split arm only")
 class HandTest(unittest.TestCase):
     def test_contact_curl_and_release(self):
         fist = (HAND.closed, HAND.closed, HAND.spread)

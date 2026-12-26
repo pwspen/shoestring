@@ -2,7 +2,7 @@
 
 **Fit and force study. Hold fabrication and powered motion.** This tool uses the
 [keyed face](tool.md), its own Bowden stops and three spare bank channels.
-It is the default simulated hand. The [wrist comparison](wide-wrist.md)
+Standard and Split use this tool. Trio uses the [ribbed hand](ribbed.md). The [wrist comparison](wide-wrist.md)
 retains the rotor tool and the manufacturing BOM retains the two-finger claw.
 
 The [isolated finger fixture](finger-fixture.md) studies actual springs,

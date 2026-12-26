@@ -16,7 +16,11 @@ class HandDemoTest(unittest.TestCase):
     def pose(self, seconds):
         self.clock.return_value = seconds
         self.axes.values(self.base)
-        return tuple(self.axes.goal[name + ".pos"] for name in hand_demo.FINGERS)
+        return tuple(
+            self.axes.goal[name + ".pos"]
+            for name in hand_demo.FINGERS
+            if name in self.axes.ranges
+        )
 
     def wrist(self, seconds):
         self.pose(seconds)
@@ -53,6 +57,18 @@ class HandDemoTest(unittest.TestCase):
         self.axes.update("", speed=0, hand_demo_enabled=True)
         self.assertEqual(self.pose(0), self.initial)
         for cycle in (0, 5, 10):
+            if arm.ARM.integrated:
+                lo, hi = self.axes.ranges["thumb"]
+                for t, expected in (
+                    (0.9, (lo, lo)),
+                    (1.75, (hi, hi)),
+                    (3.2, (lo, hi)),
+                    (4.4, (hi, lo)),
+                    (5, (hi, hi)),
+                ):
+                    for angle, goal in zip(self.pose(t + cycle), expected, strict=True):
+                        self.assertAlmostEqual(angle, goal)
+                continue
             for t, expected in (
                 (0.9, (-45, -45, 18)),
                 (1.75, (50, 50, 18)),
@@ -71,11 +87,15 @@ class HandDemoTest(unittest.TestCase):
     def test_spread_before_inward_curl_and_no_jump_on_release(self):
         self.axes.update("", hand_demo_enabled=True)
         for i in range(601):
-            thumb, pair, splay = self.pose(i / 100)
+            pose = self.pose(i / 100)
+            if arm.ARM.integrated:
+                self.assertEqual(len(pose), 2)
+                continue
+            thumb, pair, splay = pose
             if min(thumb, pair) < 0:
                 self.assertEqual(splay, 18)
         self.axes.update("", hand_demo_enabled=False)
-        self.assertEqual(self.pose(8), (thumb, pair, splay))
+        self.assertEqual(self.pose(8), pose)
         self.assertIsNone(self.axes.demo_phase)
 
     def test_wrist_controls_interrupt_demo(self):
@@ -99,8 +119,10 @@ class HandDemoTest(unittest.TestCase):
         self.axes.update("l", angles={"shoulder_lift": 10})
         self.pose(0.9)
         self.assertEqual(self.axes.bouncing, ["forearm_roll"])
-        self.assertEqual(self.axes.demo_phase, "Fist")
-        self.axes.update("s")
+        self.assertEqual(
+            self.axes.demo_phase, "Pinch" if arm.ARM.integrated else "Fist"
+        )
+        self.axes.update("g")
         self.pose(1)
         self.assertIsNone(self.axes.demo_phase)
         self.axes.update("", hand_demo_enabled=True)

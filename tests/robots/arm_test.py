@@ -44,6 +44,14 @@ class JointsTest(unittest.TestCase):
         self.assertEqual(limited["thumb.pos"], 37)
 
     def test_curl_requires_full_splay(self):
+        if ARM.integrated:
+            limited = arm.limit_targets(CENTRE | {"thumb.pos": -45, "pair.pos": -30})
+            for name in arm.PORTS:
+                self.assertAlmostEqual(
+                    limited[name + ".pos"], math.degrees(ARM.ribbed.pinch)
+                )
+            self.assertNotIn("splay.pos", limited)
+            return
         goal = CENTRE | {"thumb.pos": -45, "pair.pos": -30}
         for spread in (0, 9, 17.9, 18):
             limited = arm.limit_targets(goal | {"splay.pos": spread})
@@ -92,12 +100,16 @@ class JointsTest(unittest.TestCase):
         self.assertAlmostEqual(pitch.to_units(math.radians(30)), 30.0)
         self.assertEqual(ROBOT.grip_joints, ("thumb", "pair"))
         for name in ("thumb", "pair"):
-            self.assertEqual(joints[name].range, ARM.fingers.curl_range)
+            self.assertEqual(
+                joints[name].range,
+                arm.installed.limits(ARM) if ARM.integrated else ARM.fingers.curl_range,
+            )
         self.assertIs(ROBOT.sim, ArmSim)
         self.assertIsNone(ROBOT.live)
 
 
 class ArmSimTest(unittest.TestCase):
+    @unittest.skipIf(ARM.integrated, "jointed yokes only")
     def test_fast_trigger_waits_for_both_yokes_then_uncrosses_before_release(self):
         bus = ArmSim(ROBOT, solver="kinematic")
         d = bus.drive
@@ -114,7 +126,7 @@ class ArmSimTest(unittest.TestCase):
         self.assertAlmostEqual(bus._drum_command(fist)[2], winding[2])
         self.assertLess(bus._drum_command(spread)[2], winding[2])
 
-    @unittest.skipUnless(ARM.split.enabled, "split tendons only")
+    @unittest.skipUnless(ARM.split.enabled and not ARM.integrated, "split tendons only")
     def test_roll_pays_out_the_grip_and_feels_its_load(self):
         bus = ArmSim(ROBOT, solver="lox")
         q, qd = bus._joint_state()
@@ -225,7 +237,7 @@ class ArmSimTest(unittest.TestCase):
                 targets = {
                     "thumb.pos": 30,
                     "pair.pos": 0,
-                    "splay.pos": 14,
+                    **({} if ARM.integrated else {"splay.pos": 14}),
                     "wrist_deviation.pos": 10,
                 }
                 bus.send(CENTRE | targets)
@@ -233,7 +245,11 @@ class ArmSimTest(unittest.TestCase):
                 # the suspended load settle after the longer opening move.
                 actual = run(bus, 0.5)
                 for key, goal in targets.items():
-                    if key == "thumb.pos" and solver != "kinematic":
+                    if (
+                        key == "thumb.pos"
+                        and solver != "kinematic"
+                        and not ARM.integrated
+                    ):
                         # The suspended weight closes the compliant thumb. Its
                         # angle is set by both joints and the shared line.
                         self.assertLess(actual[key], goal - 3)
@@ -297,7 +313,11 @@ class ArmSimTest(unittest.TestCase):
         for key, goal in CENTRE.items():
             if key == "wrist_flex.pos" and ARM.split.enabled:
                 # Static sag with both UVC assemblies on the extended hand.
-                self.assertAlmostEqual(positions[key], goal - 0.71, delta=0.02)
+                self.assertAlmostEqual(
+                    positions[key],
+                    goal - (0.59 if ARM.integrated else 0.71),
+                    delta=0.02,
+                )
                 continue
             self.assertAlmostEqual(
                 positions[key],
@@ -418,7 +438,10 @@ class ArmSimTest(unittest.TestCase):
                 bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver=solver)
                 self.assertEqual((bus.closed, bus.dt), (True, dt))
                 self.assertEqual(
-                    len(bus.dof), len(ROBOT.joints) + 5 + int(ARM.split.enabled)
+                    len(bus.dof),
+                    len(ROBOT.joints)
+                    + (0 if ARM.integrated else 5)
+                    + int(ARM.split.enabled),
                 )
                 for _ in range(150):
                     bus.step()

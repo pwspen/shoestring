@@ -8,7 +8,7 @@ from robot.robots.batch.simulation import JOINTS, Batch
 from robot.sim import KP
 
 
-@unittest.skipUnless(ARM.split.enabled, "split arm only")
+@unittest.skipUnless(ARM.split.enabled and not ARM.integrated, "split arm only")
 class BatchTest(unittest.TestCase):
     def test_motion_and_independence(self):
         device = "cuda" if wp.get_cuda_device_count() else "cpu"

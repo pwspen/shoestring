@@ -189,6 +189,14 @@ def pulls(arm: Arm, flex, deviation, openings, torque=(0.0, 0.0)):
         raise SpecError("wrist tension outside operating limits")
     line = np.empty(6)
     line[::2] = route(arm, 0, 0).length - length
+    if arm.integrated:
+        fin = arm.ribbed
+        if min(openings[:2]) < fin.pinch - 1e-7 or openings[2]:
+            raise SpecError("outside paddle limits")
+        line[1::2] = fin.pitch * np.array(
+            [fin.s.hi - openings[0], 0, fin.s.hi - openings[1]]
+        )
+        return line, tension
     drive = grasp.Drive(arm)
     line[1::2] = drive.travel(drive.pose(*openings))[FINGER_ORDER]
     return line, tension
@@ -231,15 +239,27 @@ def assembly(arm: Arm, closed=True, *, attached=True, reference=False, cameras=T
         if reference:
             palm.extend(tool.fasteners(arm))
             hand.digits(arm, bodies, distal)
+        elif arm.integrated:
+            palm.extend(tool.fasteners(arm, arm.fingers.plate))
+            palm.extend(bowden.sockets(arm, jointed=True))
         else:
             fingers.install(arm, bodies, distal)
     else:
         palm.extend(tool.parked(arm))
-    hinges[wrist : arm.index["gripper"] + 2] = distal
     if cameras and arm.split.enabled and attached and not reference:
         from robot.arm.vision import install
 
-        install.fit(arm, bodies, hinges)
+        pinch = None
+        if arm.integrated:
+            from robot.arm.paddle.installed import pinch_point
+
+            pinch = pinch_point(arm)
+        install.fit(arm, bodies, distal, pinch=pinch)
+    if arm.integrated and attached and not reference:
+        from robot.arm.paddle import installed
+
+        installed.fit(arm, bodies, distal)
+    hinges[wrist : arm.index["gripper"] + 2] = distal
     if "bank" in bodies:
         bodies["bank"] = bodies.pop("bank")
     return bodies, hinges

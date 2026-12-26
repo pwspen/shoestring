@@ -9,7 +9,7 @@ import rerun.blueprint as rrb
 from scipy.spatial.transform import Rotation
 
 from robot.play.twin import Twin
-from robot.robots.arm import ROBOT, ArmSim
+from robot.robots.arm import ARM, ROBOT, ArmSim
 from robot.robots.cable_view import CableView
 from robot.robots.hand_demo import ease
 from robot.showcase.motion import (
@@ -27,7 +27,7 @@ from robot.stream import Bodies
 
 FPS = 30
 FRAMES = DURATION * FPS
-VIEW = "Split arm"
+VIEW = "Trio arm" if ARM.integrated else "Split arm"
 BACKGROUND = (21, 30, 43)
 VIEWER_EYE = (1, 0, 0)
 
@@ -61,6 +61,8 @@ def camera(t: float):
     eye += lift * np.array([0.33, -0.05, 0.262])
     target += lift * np.array([0, 0.02, 0.255])
     half_angle = 19 + 6 * (hand + rear) + 4 * hand * (1 - hand)
+    if ARM.integrated:
+        half_angle += 1.5 * hand  # Include both camera booms with roll parked.
     front = target - eye
     front /= np.linalg.norm(front)
     right = np.cross(front, [0, 0, 1])
@@ -105,7 +107,8 @@ def record(viewer: newton.viewer.ViewerRerun, indices: range):
         arm.pose()
         bodies.log(arm.state)
         cables.draw(arm.state, i == indices.start)
-        arm.draw_balance(arm.state.joint_q.numpy())
+        if not ARM.integrated:
+            arm.draw_balance(arm.state.joint_q.numpy())
         twin.draw(twin.from_sim(ROBOT, arm.goal))
 
         # Move both robots together relative to a fixed eye. This avoids

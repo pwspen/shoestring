@@ -128,7 +128,7 @@ class Fin:
         )
         return root + fin
 
-    def parts(self, opening):
+    def parts(self, opening, *, returns=True):
         s = self.s
         q = Pose(opening, 0)
         yield "frame", g.frame(s), "344964"
@@ -137,7 +137,7 @@ class Fin:
             yield label + " axle", g.axle(s, i), "bccada"
             drum = g.pivot(s, i)
             yield label + " drum", drum, "6584a4"
-            body = g.heel(s, q, i)
+            body = g.heel(s, q, i, returns=returns)
             for lane in [1, -1] if i else [0]:
                 frame = s.frames(q, lane)[0]
                 body += frame.place(self.shapes[i])

@@ -51,3 +51,47 @@ class InstalledTest(unittest.TestCase):
             segments = np.linalg.norm(np.diff(cord, axis=0), axis=1)
             free = np.sqrt(0.4302**2 - 0.02875**2)
             np.testing.assert_allclose(sorted(segments)[-2:], [free, free], atol=1e-6)
+
+    def test_paddle_mount_and_clearance(self):
+        from robot.arm import mesh
+        from robot.arm.paddle import installed
+
+        arm = self.arm
+        axes = [h for h in self.axes if h.parent == "hand"]
+        self.assertEqual([h.name for h in axes], list(installed.AXES))
+        fixed = [
+            p for p in self.bodies["hand"] if not isinstance(p, integrated.Component)
+        ]
+        obstacles = {p.name: mesh._solid(p) for p in fixed}
+        self.assertIn("uvc_upper_root_socket", obstacles)
+        self.assertIn("uvc_lower_root_socket", obstacles)
+        moving = []
+        for body, key, shape, _, _ in installed.solids(
+            arm, list(installed.reliefs(arm, fixed))
+        ):
+            if body != "hand":
+                moving.append((next(h for h in axes if h.name == body), key, shape))
+                continue
+            if key == "frame":
+                self.assertEqual(len(shape.decompose()), 1)
+            for name, other in obstacles.items():
+                self.assertLess((shape ^ other).volume(), 1e-12, (key, name))
+            obstacles[key] = shape
+        for angle in np.linspace(*installed.limits(arm), 9):
+            for hinge, key, shape in moving:
+                posed = shape.rotate((0, 0, angle * hinge.axis[2])).translate(hinge.at)
+                for name, other in obstacles.items():
+                    self.assertLess((posed ^ other).volume(), 1e-12, (key, name, angle))
+        pose = frames(arm, self.axes)
+        for hinge in axes:
+            at, r = pose[hinge.child]
+            hand, orientation = pose["hand"]
+            for lane in [0] if hinge.name == "thumb" else [-1, 1]:
+                point = orientation.inv().apply(
+                    at + r.apply(installed.tip(arm, lane)) - hand
+                )
+                np.testing.assert_allclose(
+                    point,
+                    [installed.pinch_point(arm)[0], 0, lane * arm.fingers.lane],
+                    atol=1e-9,
+                )

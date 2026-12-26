@@ -11,6 +11,7 @@ from robot.play.games import RADIUS
 from robot.play.playground import SPACING, Playground
 from robot.robots import arm
 from robot.robots.arm import ArmSim
+from robot.robots.robot import point
 
 CENTRE = {f"{j.name}.pos": j.centre for j in arm.ROBOT.joints}
 # With the raised pan base, sweep the wrist through the upper two blocks.
@@ -212,7 +213,7 @@ class PlaygroundTest(unittest.TestCase):
         )
 
         def draw(opening: float):
-            sim.send(out | {"thumb.pos": opening, "pair.pos": 50, "splay.pos": 0})
+            sim.send(out | {"thumb.pos": opening, "pair.pos": 50})
             sim.read()
             with (
                 mock.patch("robot.play.playground.due", return_value=True),
@@ -226,7 +227,7 @@ class PlaygroundTest(unittest.TestCase):
             text = logged["/model/play/readout"].labels.as_arrow_array().to_pylist()[0]
             return np.array(strip), float(text.split()[1].removesuffix("m"))
 
-        logged = draw(0.0)
+        logged = draw(np.degrees(arm.ARM.ribbed.pinch) if arm.ARM.integrated else 0.0)
         line, length = shown()
         tip = play.tip_at(sim.state.body_q.numpy())
         self.assertAlmostEqual(length, float(np.hypot(*tip[:2])), places=2)
@@ -241,7 +242,13 @@ class PlaygroundTest(unittest.TestCase):
         self.assertLess(np.linalg.norm(opened[1]), np.linalg.norm(line[1]))
         self.assertAlmostEqual(
             np.linalg.norm(opened[1]),
-            np.linalg.norm(play.tip_at(play.body_q)[:2]),
+            max(
+                np.linalg.norm(p[:2])
+                for p in [
+                    play.tip_at(play.body_q),
+                    *(point(play.body_q[i], at) for i, at in play.overlays.others),
+                ]
+            ),
             places=5,
         )
 

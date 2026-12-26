@@ -20,7 +20,12 @@ class Routine:
     """Callable simulator target in dashboard degrees, sampled at any time."""
 
     def __init__(self, ranges: dict[str, tuple[float, float]]):
-        self.wide = {name + ".pos": ranges[name][1] for name in hand_demo.FINGERS}
+        self.roll_range = ranges["forearm_roll"]
+        self.wide = {
+            name + ".pos": ranges[name][1]
+            for name in hand_demo.FINGERS
+            if name in ranges
+        }
         self.wide.update({name + ".pos": 0.0 for name in hand_demo.WRIST})
         self.wiggle = hand_demo.HandDemo(REACH, self.wide, ranges)
         self.exit = self.wide.copy()
@@ -62,4 +67,6 @@ class Routine:
                 pose[name + ".pos"] = self.exit[name + ".pos"] * (1 - blend)
         for name, angle in zip(AXES, self.arm(t), strict=True):
             pose[name + ".pos"] = float(angle)
+        lo, hi = self.roll_range
+        pose["forearm_roll.pos"] = max(lo, min(hi, pose["forearm_roll.pos"]))
         return pose

@@ -38,7 +38,11 @@ from robot.arm.split import (
 
 def frames(arm, hinges, lift=0, fold=0, pitch=0, side=0, roll=0, bank_angle=0):
     """SI closed pinch, degrees at the arm axes."""
-    values = dict(zip(grasp.AXES, grasp.Drive(arm).pose(0, 0, 0), strict=True))
+    values = (
+        dict.fromkeys(("thumb", "pair"), arm.ribbed.pinch)
+        if arm.integrated
+        else dict(zip(grasp.AXES, grasp.Drive(arm).pose(0, 0, 0), strict=True))
+    )
     values["bank_roll"] = math.radians(bank_angle)
     values.update(
         zip(

@@ -6,6 +6,7 @@ from unittest import mock
 import newton
 import numpy as np
 import rerun as rr
+from scipy.spatial.transform import Rotation
 
 from robot.control.settings import Settings
 from robot.play.playground import Playground
@@ -113,6 +114,11 @@ class TwinTest(unittest.TestCase):
             }
             actual = self.arm_pose(angles)
             expected = self.twin_pose(self.twin.pose(pose))
+            if arm.ARM.integrated:
+                # Compare the reachable orientation with forearm roll parked.
+                self.assertEqual(angles["forearm_roll"], 0)
+                undo = Rotation.from_rotvec(-leader.wrist.solve(pose)[0] * actual[1])
+                expected[2:] = undo.apply(expected[2:])
             for axis in (2, 3):  # hand direction and hinge axis
                 self.assertLess(degrees(actual[axis], expected[axis]), 0.1)
 

@@ -162,7 +162,11 @@ def _direct(
         elif name == "splay":
             value = hi * spread
         elif name in TRIPOD_DIGITS:
-            value = hi * outward + lo * inward
+            value = (
+                hi * outward + lo * inward
+                if "splay" in robot.index
+                else lo + (hi - lo) * opening
+            )
         else:
             value = joint.to_units(so101.aligned(name, pose[name]))
         value = min(hi, max(lo, value))

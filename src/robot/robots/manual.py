@@ -82,8 +82,8 @@ class Manual:
         self.ranges = {j.name: j.range for j in robot.joints if j.name in KEYS}
         self.goal = {j.name + ".pos": j.centre for j in robot.joints}
         self._command = self.goal
-        self._values = dict.fromkeys(KEYS, 0.0)
-        self._seconds = dict.fromkeys(KEYS, 0.0)
+        self._values = dict.fromkeys(self.ranges, 0.0)
+        self._seconds = dict.fromkeys(self.ranges, 0.0)
         self._angles: dict[str, float] = {}
         self._held = ""
         self._until = {}
@@ -93,6 +93,8 @@ class Manual:
     def _accrue(self, now: float) -> None:
         """Split elapsed time at input changes, including taps between ticks."""
         for name, (minus, plus) in KEYS.items():
+            if name not in self.ranges:
+                continue
             for key, sign in ((minus, -1), (plus, 1)):
                 end = min(now, self._until.get(key, self._last))
                 self._seconds[name] += sign * self._speed * max(0, end - self._last)
@@ -127,7 +129,7 @@ class Manual:
             elif hand_demo_enabled is False:
                 self._demo = None
             for name, enabled in toggles.items():
-                if enabled:
+                if enabled and name in self.ranges:
                     self._bounce.setdefault(name, (1, 0.0))
                 else:
                     self._bounce.pop(name, None)
@@ -137,15 +139,17 @@ class Manual:
                     self._demo = None
                 if manual:
                     self._bounce.pop(name, None)
-            self._angles.update(requested)
+            self._angles.update(
+                {k: v for k, v in requested.items() if k in self.ranges}
+            )
             if "0" in keys:
                 self._angles.clear()
                 self._bounce.clear()
                 self._demo = None
                 self._until.clear()
                 self._held = ""
-                self._values = dict.fromkeys(KEYS, 0.0)
-                self._seconds = dict.fromkeys(KEYS, 0.0)
+                self._values = dict.fromkeys(self.ranges, 0.0)
+                self._seconds = dict.fromkeys(self.ranges, 0.0)
             elif pulse:
                 for key in keys:
                     if key not in self._held or self._until[key] <= now:
@@ -203,6 +207,8 @@ class Manual:
         self._command, self.goal = trim_targets(target)
         if self._demo:
             for name in hand_demo.JOINTS:
+                if name not in self.ranges:
+                    continue
                 key = name + ".pos"
                 self._values[name] = self._command[key] - base[key]
         self.bouncing = list(self._bounce)
@@ -241,8 +247,11 @@ def terminal(press: Callable[[str], None]) -> Iterator[None]:
                     if key in ALLOWED:
                         press(key)
 
+    from robot.robots.arm import ARM
+
+    extra = "" if ARM.integrated else "q/e roll  w/s splay  "
     print(
-        "Arm −/+  j/l pan  k/i lift  h/u elbow  y/o flex  q/e roll  a/d deviation  w/s splay  r/f thumb  t/g pair  0 reset"
+        f"Arm −/+  j/l pan  k/i lift  h/u elbow  y/o flex  a/d deviation  {extra}r/f thumb  t/g pair  0 reset"
     )
     thread = threading.Thread(target=listen, daemon=True)
     try:

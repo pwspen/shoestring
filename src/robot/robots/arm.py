@@ -32,6 +32,7 @@ from robot.arm import (
     zones,
 )
 from robot.arm.model import build, loop_q
+from robot.arm.paddle import installed
 from robot.arm.split import passive, shaft
 from robot.control.settings import Settings
 from robot.play.twin import TwinView
@@ -57,7 +58,9 @@ def _benchmark_parts():
 
 WRIST = ("wrist_flex", "wrist_deviation")
 HAND_RADII = np.array(ARM.bank.pitches[1::2])[tripod.FINGER_ORDER] / 2
-HAND = grasp.Drive(ARM)
+HAND = None if ARM.integrated else grasp.Drive(ARM)
+PORTS = installed.AXES if ARM.integrated else grasp.PORTS
+HAND_AXES = installed.AXES if ARM.integrated else grasp.AXES
 SPANS = shaft.Spans(ARM) if ARM.split.enabled else None
 
 
@@ -81,9 +84,15 @@ def trim_rates(goal: dict[str, float]) -> dict[str, float]:
         name: math.degrees(ROBOT.joints[ROBOT.index[name]].actuator.speed)
         for name in ("shoulder_pan", "shoulder_lift", "elbow_flex", "forearm_roll")
     }
+    if ARM.integrated:
+        rates["forearm_roll"] = 0.0
     ratios = np.max(abs(wrist_map(pitch, side)), axis=0)
     for name, ratio in zip(WRIST, ratios, strict=True):
         rates[name] = math.degrees(speed / ratio)
+    if ARM.integrated:
+        for name in PORTS:
+            rates[name] = math.degrees(ROBOT.joints[ROBOT.index[name]].actuator.speed)
+        return rates
     q = np.radians([goal[name + ".pos"] for name in grasp.PORTS])
     compliance = tripod.compliance(ARM)
     # Differentiate the same drum command the hand servos follow.
@@ -154,6 +163,20 @@ def joints(arm: spec.Arm) -> tuple[Joint, ...]:
             plot_load=False,
         )
         out.append(Joint(name, drive, (-limit, limit)))
+    if arm.integrated:
+        # Equivalent position drives only. The return and inlet are uncalibrated.
+        for port, name in enumerate(installed.AXES):
+            radius = arm.bank.pitches[2 * tripod.FINGER_ORDER[port] + 1] / 2
+            ratio = arm.ribbed.pitch / radius
+            drive = Actuator(
+                servo.peak * ratio,
+                servo.continuous * ratio,
+                servo.speed / ratio,
+                stiffness=arm.arm.series_stiffness,
+                plot_load=False,
+            )
+            out.append(Joint(name, drive, installed.limits(arm)))
+        return tuple(out)
     for name in grasp.AXES[:3]:
         port = grasp.PORTS.index(name)
         radius = arm.bank.pitches[2 * tripod.FINGER_ORDER[port] + 1] / 2
@@ -210,19 +233,21 @@ def trim_targets(goal: dict[str, float]) -> tuple[dict[str, float], dict[str, fl
         if weight:
             # Keep the input to the blend so a continuing sweep applies it once.
             limited = command.copy()
+            pinch = installed.limits(ARM)[0] if ARM.integrated else 0.0
             for key, target in (
                 ("forearm_roll", 0),
                 ("wrist_deviation", 0),
                 ("wrist_flex", ARM.split.pitch),
-                ("thumb", 0),
-                ("pair", 0),
-                ("splay", 0),
+                *(
+                    (name, pinch)
+                    for name in (installed.AXES if ARM.integrated else grasp.PORTS)
+                ),
             ):
                 name = key + ".pos"
-                limited[name] = (1 - weight) * limited.get(name, 0) + weight * target
+                limited[name] = target + (1 - weight) * (limited.get(name, 0) - target)
     else:
         limited["elbow_flex.pos"] = min(fold, ARM.stops.hand_guide[0])
-    if limited.get("splay.pos", 0) < ARM.fingers.splay:
+    if not ARM.integrated and limited.get("splay.pos", 0) < ARM.fingers.splay:
         for key in ("thumb.pos", "pair.pos"):
             if limited.get(key, 0) < 0:
                 command[key] = limited[key] = 0
@@ -232,7 +257,12 @@ def trim_targets(goal: dict[str, float]) -> tuple[dict[str, float], dict[str, fl
 # On a bench-height pedestal, so the forearm can fold below the base, with
 # the table under the hand's reach at the range centres.
 PLAY = Play(
-    collide=("forearm", "carrier", "hand", *fingers.BODIES),
+    collide=(
+        "forearm",
+        "carrier",
+        "hand",
+        *(installed.AXES if ARM.integrated else fingers.BODIES),
+    ),
     floor=-0.75,
     table=(0.62, 0.0, -0.25) if ARM.split.enabled else (0.8, 0.0, -0.35),
 )
@@ -266,6 +296,10 @@ class ArmSim(SimBus):
                 lo, hi = ARM.split.command
                 out["shoulder_lift.pos"] = ARM.split.lift
                 out["elbow_flex.pos"] = lo + (hi - lo) * (1 - math.cos(t * 0.25)) / 2
+                if ARM.integrated:
+                    lo, hi = installed.limits(ARM)
+                    opening = lo + (hi - lo) * (1 + math.cos(t * math.tau / 5)) / 2
+                    out.update({name + ".pos": opening for name in PORTS})
                 return out
 
             options["targets"] = folding
@@ -295,8 +329,8 @@ class ArmSim(SimBus):
                 )
         self.drive = HAND
         self.wrist = [self.dof[name] for name in WRIST]
-        self.hand_axes = [self.dof[k] for k in grasp.AXES]
-        self.ports = [self.dof[k] for k in grasp.PORTS]
+        self.hand_axes = [self.dof[k] for k in HAND_AXES]
+        self.ports = [self.dof[k] for k in PORTS]
         self.radii = HAND_RADII
         self.roll_axis = self.dof["forearm_roll"]
         self.bank_axis = self.dof.get("bank_roll")
@@ -304,7 +338,7 @@ class ArmSim(SimBus):
         self.wrist_payout = np.zeros(3)
         self.wrist_tensions = np.full(3, ARM.tripod.pretension, dtype=float)
         self.inward = False
-        self.drum = self._drum_command()
+        self.drum = None if ARM.integrated else self._drum_command()
         self.pulls = np.zeros(3)
         self.inertia = Inertia(self.arm, self.model, closed=self.closed)
         self.lift_slide, self.crank_slide = balance.slides(self.arm)
@@ -380,7 +414,8 @@ class ArmSim(SimBus):
         if self.bank_axis is not None:
             # Kinematic viewer only, ideal following without friction or lag.
             q[self.bank_axis] = q[self.roll_axis]
-        q[self.hand_axes] = self.drive.pose(*q[self.ports])
+        if not ARM.integrated:
+            q[self.hand_axes] = self.drive.pose(*q[self.ports])
         chain = {name: float(q[i]) for name, i in self.dof.items()}
         for name, angle in loop_q(self.arm, chain).items():
             q[self.dof[name]] = angle
@@ -480,6 +515,8 @@ class ArmSim(SimBus):
             }
         delta *= min(1.0, min(step / np.maximum(abs(winding), 1e-15)))
         limits = dict(zip(self.wrist, abs(delta), strict=True))
+        if ARM.integrated:
+            return self._direct_motors(dt, state, len(self.goal), limits, preload)
         motors = self._direct_motors(dt, state, min(self.ports), limits, preload)
         hand = state[0][self.hand_axes]
         travel = self.drive.travel(hand) - payout
@@ -518,16 +555,17 @@ class ArmSim(SimBus):
             # Virtual work. The servo has to supply this load even when
             # perfect payout keeps the grip unchanged.
             _, lever = SPANS.at(self.relative_roll(q))
-            reaction = lever[:3] @ self.wrist_tensions + lever[3:] @ (
-                motors[self.ports] / self.radii
-            )
+            reaction = lever[:3] @ self.wrist_tensions
+            if not ARM.integrated:
+                reaction += lever[3:] @ (motors[self.ports] / self.radii)
             tau[self.roll_axis] -= reaction
             j = self.bank_axis
             if j is not None:
                 tau[j] += reaction - passive.drag(self.arm, q[j], qd[j])
-        tau[self.hand_axes] = self.drive.forces(
-            q[self.hand_axes], qd[self.hand_axes], motors[self.ports] / self.radii
-        )
+        if not ARM.integrated:
+            tau[self.hand_axes] = self.drive.forces(
+                q[self.hand_axes], qd[self.hand_axes], motors[self.ports] / self.radii
+            )
         lift, elbow = self.dof["shoulder_lift"], self.dof["elbow_flex"]
         elevation, angle = self._angles(q)
         lift_speed, crank_speed = self._angles(qd)
@@ -571,20 +609,18 @@ class ArmSim(SimBus):
         pitch, side = tripod.project(
             t, travel_angle("wrist_flex"), travel_angle("wrist_deviation")
         )
-        housing = bowden.loop(self.arm, pitch, side, jointed=True)
-        radii = housing.bends
-        line, forces = tripod.pulls(
-            self.arm,
-            pitch,
-            side,
-            [travel_angle(name) for name in grasp.PORTS],
-        )
-        travel = self.drive.travel(q[self.hand_axes])
-        line[1::2] = travel[tripod.FINGER_ORDER]
+        openings = [travel_angle(name) for name in PORTS]
+        if ARM.integrated:
+            openings.append(0.0)  # Unused splay port.
+        line, forces = tripod.pulls(self.arm, pitch, side, openings)
+        if not ARM.integrated:
+            travel = self.drive.travel(q[self.hand_axes])
+            line[1::2] = travel[tripod.FINGER_ORDER]
         if SPANS is not None:
             extra, _ = SPANS.at(self.relative_roll(q))
             line[::2] -= extra[:3]
-            line[1::2] -= extra[3:][tripod.FINGER_ORDER]
+            if not ARM.integrated:
+                line[1::2] -= extra[3:][tripod.FINGER_ORDER]
         values = {
             f"takeup_mm/{name}": float(v * 1000)
             for name, v in zip(tripod.CHANNELS, line, strict=True)
@@ -592,11 +628,18 @@ class ArmSim(SimBus):
             f"unloaded_N/{name}": float(v)
             for name, v in zip(tripod.CHANNELS[::2], forces, strict=True)
         }
-        closing = self.drive.bias(travel) * np.exp(t.friction * housing.wrap)
         # Spool estimate relative to the open, neutral hand at nominal
         # pretension with assumed compliance. No measured sensor feedback.
         drum = line.copy()
         drum[::2] += tripod.compliance(ARM) * (forces - t.pretension)
+        if ARM.integrated:
+            # The paddle inlet and return loads are unknown.
+            for name, value in zip(tripod.CHANNELS[::2], drum[::2], strict=True):
+                values[f"drum_mm/{name}"] = float(value * 1000)
+            return values
+        housing = bowden.loop(self.arm, pitch, side, jointed=True)
+        radii = housing.bends
+        closing = self.drive.bias(travel) * np.exp(t.friction * housing.wrap)
         drum[1::2] += (
             tripod.compliance(ARM)
             * ((closing - self.drive.bias(np.zeros(3)))[tripod.FINGER_ORDER])
@@ -613,14 +656,14 @@ class ArmSim(SimBus):
         lift, crank = self._angles(q)
         values = {
             f"encoder_deg/{name}": math.degrees(float(q[self.dof[name]]))
-            for name in ("wrist_flex", "wrist_deviation", *grasp.AXES[:3])
+            for name in ("wrist_flex", "wrist_deviation", *HAND_AXES[:3])
         }
         if self.bank_axis is not None:
             values["encoder_deg/bank_roll"] = math.degrees(q[self.bank_axis])
             values["pose_deg/relative_roll"] = math.degrees(self.relative_roll(q))
-        for key in grasp.AXES[3:]:
+        for key in HAND_AXES[3:]:
             values["pose_deg/" + key] = math.degrees(float(q[self.dof[key]]))
-        if not self.kinematic:
+        if not self.kinematic and not ARM.integrated:
             for key, pull in zip(grasp.PORTS, self.pulls, strict=True):
                 values["line_N/" + key] = float(pull)
         _, hold = self.inertia.dynamics(self.state.body_q.numpy())
@@ -668,6 +711,12 @@ ROBOT = Robot(
     joints(ARM),
     model,
     fingertips=Fingertips(
+        "thumb",
+        installed.tip(ARM),
+        tuple(("pair", installed.tip(ARM, lane)) for lane in (1, -1)),
+    )
+    if ARM.integrated
+    else Fingertips(
         tip="thumb",
         tip_at=grasp.tip(ARM.fingers),
         other_tips=tuple(

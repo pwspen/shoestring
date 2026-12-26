@@ -1,5 +1,6 @@
-# Two-paddle study
+# Two-paddle hand
 
-Isolated [compliant hand study](../../../../hardware/paddle.md) on the keyed
-tool face. Use SI and radians internally. Keep trial solids, prescribed poses
-and material assumptions out of the installed hand, BOM and simulator.
+Trio installs the [ribbed hand](../../../../hardware/ribbed.md) on the keyed
+tool face. Share straight TPU geometry, pin positions and first contact between
+CAD and simulation. Keep the [compliant pose study](../../../../hardware/paddle.md)
+and unmeasured spring and force estimates separate. Use SI and radians internally.

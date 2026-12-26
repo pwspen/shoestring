@@ -44,7 +44,10 @@ class CableView:
                 for path in fan
             ]
         faces, contacts, axes = bowden.hand_tangents(arm)
-        tails = np.stack((faces - arm.tripod.socket * axes, contacts), axis=1)
+        tails = np.stack(
+            (faces - arm.tripod.socket * axes, faces if arm.integrated else contacts),
+            axis=1,
+        )
         self.feeds = rr.LineStrips3D(feeds, colors=[lime], radii=radius)
         self.tails = rr.LineStrips3D(tails, colors=[lime], radii=radius)
         self.style = rr.LineStrips3D.from_fields(

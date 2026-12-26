@@ -206,7 +206,13 @@ def assemble(arm, closed=False, attached=True):
 
 
 def scene(arm, lift, fold):
+    from .paddle import installed
+
     bodies, hinges, base = assemble(arm)
+    wraps = {
+        key: mesh.colored_surface(key, color, shape)
+        for _, key, shape, _, color in installed.returns(arm.ribbed.s, arm.ribbed.pinch)
+    }
     frames = check.frames(arm, hinges, lift, fold)
     result = trimesh.Scene()
 
@@ -219,6 +225,7 @@ def scene(arm, lift, fold):
     for name, items in {WORLD: base, **bodies}.items():
         origin, rot = frames[name]
         for i, s in enumerate(visuals(arm, items)):
+            s = wraps.get(s.material, s)
             v = s.vertices
             if s.material == "pinion":
                 v = Rotation.from_euler("y", 2 * fold, degrees=True).apply(v)

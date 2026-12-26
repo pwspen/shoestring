@@ -5,6 +5,30 @@ Run `mise run ribbed` to rebuild [the pinch and cutaway](../build/ribbed/inspect
 In SolidCraft use Front to see the rib pattern. Sizes live in `[paddle.ribs]`
 in [arm.toml](../src/robot/arm/arm.toml). **HOLD fabrication and powered use.**
 
+## Installed on Trio
+
+The [main assembly](trio.md#main-arm-fit-assembly) uses the 12 mm pin advance.
+The keyed frame has pockets for the two UVC root sockets and clearance
+around the wrist knots. Both UVC cameras and the forearm depth camera use
+the new pinch reference. The standalone study omits these mounting reliefs.
+
+The modeled tool adds about 92 g before mounting hardware and cameras.
+This sums the solid PETG frame and drums, steel pins, TPU, internal braid
+and stopper envelopes at nominal density. Newton fixes the return strips
+in their open shape and moves each rigid paddle about its pin. The CAD
+snapshot shows the strips wrapped at pinch. No return stiffness or TPU
+deformation is inferred from the earlier study.
+
+The trigger moves both hinges from 50° open to −13.58° at first contact.
+The pair shares one hinge. The third winch remains installed and unused.
+The two simulated position drives use the drum ratios and nominal series
+stiffness. Their torque is not a prediction of grip force. The housings
+end at the wrist outlets, with a gap to the internal lines.
+
+**HOLD fabrication and powered use.** Resolve inlet guides, fork equalization,
+stopper and axle retention, return anchoring, fastener access and strength
+around the reliefs. Verify alignment, loaded clearance and return on the bench.
+
 ## One tapered shell per branch
 
 Keep the [two hinged paddles](paddle.md), return tails and soft palm. Replace

@@ -18,6 +18,7 @@ import warp as wp
 
 from robot.arm import grasp, hubs, parts, spec, tripod
 from robot.arm.mesh import meshes
+from robot.arm.paddle import installed
 
 
 def loop_q(arm: spec.Arm, q: dict[str, float]) -> dict[str, float]:
@@ -145,7 +146,10 @@ def build(
         radius = arm.arm.payload_radius
         builder.add_shape_sphere(
             ids["thumb"],
-            xform=wp.transform(grasp.tip(arm.fingers), wp.quat_identity()),
+            xform=wp.transform(
+                installed.tip(arm) if arm.integrated else grasp.tip(arm.fingers),
+                wp.quat_identity(),
+            ),
             radius=radius,
             cfg=newton.ModelBuilder.ShapeConfig(
                 density=payload / (4 / 3 * math.pi * radius**3),
@@ -185,11 +189,15 @@ def build(
             )
         ):
             limits.update(limit_ke=500.0, limit_kd=0.8)
+        # The split-pad transmission supplies its own damping.
+        external_damping = hinge.name == "bank_roll" or (
+            not arm.integrated and hinge.name in grasp.AXES
+        )
         dof = newton.ModelBuilder.JointDofConfig(
             axis=hinge.axis,
             # A driven hinge carries its motor's rotor; 1e-3 keeps the rest stable.
             armature=0 if hinge.name == "bank_roll" else max(hinge.armature, 1e-3),
-            damping=0 if hinge.name in (*grasp.AXES, "bank_roll") else 0.05,
+            damping=0 if external_damping else 0.05,
             actuator_mode=mode,
             effort_limit=math.inf,
             **limits,

@@ -225,7 +225,7 @@ const rows = bindings.map(([name, label, keys]) => {
 		if (!pending) sendKeys();
 	});
 	manual.querySelector(".trims")?.append(row);
-	return { name, slider, dot, value, min, max, bounce };
+	return { row, name, slider, dot, value, min, max, bounce };
 });
 const trimSpeed = /** @type {HTMLInputElement} */ (
 	manual.querySelector("#trimSpeed")
@@ -331,7 +331,11 @@ function renderStatus() {
 	handPhase.textContent = snapshot?.hand_demo ?? "5 s loop";
 	if (manual.hidden) releaseKeys();
 	else
-		for (const { name, slider, dot, value, min, max, bounce } of rows) {
+		for (const { row, name, slider, dot, value, min, max, bounce } of rows) {
+			row.hidden =
+				!(name in snapshot.ranges) ||
+				snapshot.ranges[name][0] === snapshot.ranges[name][1];
+			if (row.hidden) continue;
 			bounce.setAttribute(
 				"aria-pressed",
 				String(snapshot.bouncing?.includes(name) ?? false),
@@ -340,8 +344,8 @@ function renderStatus() {
 			const { position, target } = snapshot.joints[name];
 			slider.min = String(lo);
 			slider.max = String(hi);
-			min.textContent = `${lo}°`;
-			max.textContent = `${hi}°`;
+			min.textContent = fmt(lo, "°");
+			max.textContent = fmt(hi, "°");
 			if (!slider.matches(":active") && !(name in angles))
 				slider.valueAsNumber = target;
 			slider.setAttribute("aria-valuetext", fmt(slider.valueAsNumber, "°"));

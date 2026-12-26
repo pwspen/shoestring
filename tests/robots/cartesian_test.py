@@ -146,10 +146,14 @@ class CartesianTest(unittest.TestCase):
                     self.assertLess(np.linalg.norm(actual[:2] - closed), 0.0003)
                     self.assertAlmostEqual(
                         goal["thumb.pos"],
-                        [-45, -27, -9, 0, 0, 0, 10, 20, 30, 40, 50][i - trigger_start],
+                        leader.arm_targets(arm.ROBOT, play.leader.pose)["thumb.pos"]
+                        if arm.ARM.integrated
+                        else [-45, -27, -9, 0, 0, 0, 10, 20, 30, 40, 50][
+                            i - trigger_start
+                        ],
                     )
                 direct = leader.arm_targets(arm.ROBOT, play.leader.pose)
-                for name in ("forearm_roll", "wrist_deviation", *arm.grasp.PORTS):
+                for name in ("forearm_roll", "wrist_deviation", *arm.PORTS):
                     self.assertEqual(goal[name + ".pos"], direct[name + ".pos"])
                 # Either the wrist or the crank can run out of travel first.
                 if abs(pitch(goal) - pitch(direct)) > 0.5:

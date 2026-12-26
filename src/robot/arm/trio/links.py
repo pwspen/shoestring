@@ -132,13 +132,20 @@ def split_tool(d):
     return slot + relief
 
 
-NUT_FLATS = bench.STOCK.bolts["m4"].nut[0] * 1000
+NUT_FLATS, NUT_HEIGHT = (n * 1000 for n in bench.STOCK.bolts["m4"].nut)
+NUT_SEAT = 9
+BOSS_TOP = NUT_SEAT + P.nut_slot_height + P.nut_roof
 
 
-def nut_tool(flats=NUT_FLATS + 0.3):
-    # Across flats to circumradius. Keep a full nut thickness above
-    # the bearing face, with a straight insertion path from +Z.
-    return pin(0, 0, 9, flats / np.sqrt(3), 32, quality=6)
+def nut(flats=NUT_FLATS, height=NUT_HEIGHT):
+    return pin(0, 0, NUT_SEAT, flats / np.sqrt(3), height, quality=6).rotate((0, 0, 30))
+
+
+def nut_tool(flats=P.nut_slot_width, height=P.nut_slot_height):
+    # Slide from the free edge along +Y between two parallel flats.
+    # The far end of the hex locates the thread under the screw.
+    seat = nut(flats, height)
+    return M.batch_hull([seat, seat.translate((0, -32, 0))])
 
 
 def trim(d, body, *, release=False):

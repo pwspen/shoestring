@@ -50,6 +50,14 @@ def groove_coupon(name, body, d):
     return orient(name, body ^ box(0, -radius, -50, 18, 8, 100))
 
 
+def nut_coupon(body, d):
+    """One side slot from the actual jaw with a flat bed face at the minimum roof."""
+    x = P.fore_seat + links.STATIONS[0]
+    y = -d.fore_offset - links.PINCH
+    sample = body ^ box(x, y - 1, 1, 16, 18, links.BOSS_TOP - 1)
+    return orient("drum", sample)
+
+
 def anchor_coupon(body, d):
     """Both lanes and one full termination with its backing intact."""
     stop = d.anchor(1)

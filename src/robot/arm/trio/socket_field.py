@@ -21,10 +21,10 @@ def contacts(d):
     yield fold, x, (pitch - x * cos(fold)) / sin(fold)
 
 
-def strip(angle, x, y):
+def strip(angle, x, y, *, inset=0):
     """Only the small planar bearing area behind a taut strand is mandatory."""
     return (
-        box(1.5, 0, -8, 3, 13, 16)
+        box(1.5 + inset / 2, 0, -8, 3 - inset, 13, 16)
         .rotate((0, 0, np.rad2deg(angle)))
         .translate((x, y, 0))
     )
@@ -39,11 +39,16 @@ def regions(d):
         (0, y, 0)
     )
     for station in links.STATIONS:
-        fixed += pin(start + station, y - links.PINCH, -9, 7, 22)
+        fixed += pin(start + station, y - links.PINCH, -9, 7, 9 + links.BOSS_TOP)
     # Loose stock bounded by the print bed, insertion end and cord half spaces.
     width, depth, _ = P.print_volume
     stock = box(
-        (end - width / 2) / 2, y - 34 + depth / 2, -26, end + width / 2, depth, 52
+        (end - width / 2) / 2,
+        y - 34 + depth / 2,
+        -P.rotor_half_width,
+        end + width / 2,
+        depth,
+        2 * P.rotor_half_width,
     )
     for angle, x, y in contacts(d):
         fixed += strip(angle, x, y)
@@ -63,7 +68,9 @@ def interfaces(d, x, y, z, union):
         bench.BORE / 2 + 3.5 - np.hypot(v, z), np.minimum(u + 4, P.socket + 1 - u)
     )
     for station in links.STATIONS:
-        boss = np.minimum(7.8 - np.hypot(u - station, v + links.PINCH), 13.8 - z)
+        boss = np.minimum(
+            7.8 - np.hypot(u - station, v + links.PINCH), links.BOSS_TOP + 0.8 - z
+        )
         skin = union(skin, boss)
     for a, cx, cy in contacts(d):
         depth = (x - cx) * cos(a) + (y - cy) * sin(a)

@@ -9,7 +9,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 import numpy as np
 
 from . import anchor, links, topology, traction
-from .assembly import anchor_coupon, groove_coupon, orient, prints, scene
+from .assembly import anchor_coupon, groove_coupon, nut_coupon, orient, prints, scene
 from .check import LABELS, check_tools, lift_sweep, motor_alignment, sweep
 from .drive import select
 from .layout import AXLE, ZERO, P, R
@@ -88,7 +88,7 @@ def build(root, optimized=None, support=None):
             "",
             f"Drum only · {chosen['grams']:.2f} g estimated, {P.rotor_mass_limit:g} g limit. Use {profile['walls']} walls at {profile['width']:g} mm, {profile['skins']} skins per side at {profile['height']:g} mm and {profile['infill']:.0%} gyroid. Confirm filament mass in the slicer before printing.",
             "",
-            f"Split width 2 mm. Root Ø{2 * P.rotor_relief:g} mm centered {P.rotor_split:g} mm behind the tube end. Each R8 bend continues straight for {d.outlet_length:g} mm to an exposed seat. The forearm uses {links.NUT_FLATS + 0.3:g} mm across-flat pockets on +Z. Fit plain M4 nuts directly, with washers only under the heads on −Z. Test retention on the actual anchor coupon before assembly.",
+            f"Split width 2 mm. Root Ø{2 * P.rotor_relief:g} mm centered {P.rotor_split:g} mm behind the tube end. Each R8 bend continues straight for {d.outlet_length:g} mm to an exposed seat. Slide plain M4 nuts from the outer edge toward the forearm tube through the {P.nut_slot_width:g} × {P.nut_slot_height:g} mm slots. Use washers only under the screw heads on −Z. Test nut entry on nut-coupon.stl and knot retention on anchor-coupon.stl before assembly.",
             "",
         ]
     for r in P.radii:
@@ -118,6 +118,8 @@ def build(root, optimized=None, support=None):
         coupon = groove_coupon(name, wheel if name == "drum" else parts[name], d)
         save(name + "-coupon.stl", coupon.export(file_type="stl"))
     save("anchor-coupon.stl", anchor_coupon(parts["drum"], d).export(file_type="stl"))
+    if optimized:
+        save("nut-coupon.stl", nut_coupon(parts["drum"], d).export(file_type="stl"))
     alignment = []
     for angle, name in [
         (data[0][0], "flat-contact"),

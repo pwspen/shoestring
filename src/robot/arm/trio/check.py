@@ -65,11 +65,14 @@ def check_tools(parts, d):
                 ),
             )
             if d.standoff and side == 1:
+                # The nut slides centered between the roof and bearing face
+                # before the screw pulls it onto the seat.
+                lift_off = (P.nut_slot_height - links.NUT_HEIGHT) / 2
                 test(
                     "forearm nut",
                     parts["drum"],
-                    links.nut_tool(links.NUT_FLATS).translate(
-                        (P.fore_seat + depth, -d.fore_offset - links.PINCH, 0)
+                    links.nut_tool(links.NUT_FLATS, links.NUT_HEIGHT).translate(
+                        (P.fore_seat + depth, -d.fore_offset - links.PINCH, lift_off)
                     ),
                 )
                 continue
@@ -162,6 +165,9 @@ def fold_limit(d, tube):
     return low
 
 
+CONTACT_GAP = 1e-4  # mm
+
+
 def sweep(d, fore=None, support=None):
     # Measure solid distances up to 10 mm. Enclose hollow tubes and both
     # grooved rims in solid envelopes. Keep the moving neck separate to
@@ -239,14 +245,18 @@ def sweep(d, fore=None, support=None):
             strict=True,
         ):
             pad = socket_field.strip(*contact)
-            if (pad - fore).volume() > 1e-4 or pad.rotate((0, 0, angle)).translate(
+            # Use the same depth tolerance as the end-contact check.
+            # Integrating mesh roundoff over 208 mm² as lost volume
+            # otherwise rejects even sub-micron errors on a flat pad.
+            backing = socket_field.strip(*contact, inset=CONTACT_GAP)
+            if (backing - fore).volume() > 1e-4 or pad.rotate((0, 0, angle)).translate(
                 (D, 0, 0)
             ).min_gap(line, 1) > 1e-5:
                 raise ValueError("Missing planar contact area")
     for i, row in enumerate(rows):
         for j, gap in enumerate(row[1:], 1):
             if (i == 0 and j == 3) or (i == len(rows) - 1 and j == 2):
-                if gap > 1e-4:
+                if gap > CONTACT_GAP:
                     raise ValueError(f"Missing end contact {row}")
             elif gap <= 0:
                 raise ValueError(f"Interference {LABELS[j]} at {row}")

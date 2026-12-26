@@ -265,6 +265,16 @@ class VolumeTest(TestCase):
                 overlap = trimesh.boolean.intersection([rope, assembly.mesh(wheel)])
                 self.assertTrue(overlap.is_empty)
 
+    def test_stop_face_depth(self):
+        from robot.arm.trio import socket_field
+
+        for contact in socket_field.contacts(rotor.offset_drive(drive.select())):
+            backing = socket_field.strip(*contact, inset=check.CONTACT_GAP)
+            roundoff = socket_field.strip(*contact, inset=0.00008)
+            recessed = socket_field.strip(*contact, inset=0.01)
+            self.assertLess((backing - roundoff).volume(), 1e-4)
+            self.assertGreater((backing - recessed).volume(), 2)
+
     def test_protected_elbow(self):
         d = rotor.offset_drive(drive.select())
         from robot.arm.trio.envelope import Sweep
@@ -311,11 +321,26 @@ class VolumeTest(TestCase):
         for z in (10.01, -11.99):
             guard = pin(0, 0, z, 59, 1.98) - pin(0, 0, z - 1, 55, 4)
             self.assertGreater((full ^ guard).volume(), 350)
+        # Above the stop plane, the two sides used to step from 24 to
+        # 26 mm, leaving a sliver across each shoulder.
+        for sign in (-1, 1):
+            across = M.sphere(0.5).translate((71, -58.44, sign * 24.9))
+            self.assertLess((across - allowed).volume(), 1e-5)
+        self.assertTrue(assembly.nut_coupon(full, d).is_volume)
         differences = allowed - allowed.mirror((0, 0, 1))
         for station in links.STATIONS:
             offset = (P.fore_seat + station, -d.fore_offset - links.PINCH, 0)
-            nut = links.nut_tool(links.NUT_FLATS)
-            self.assertLess((nut.translate(offset) ^ full).volume(), 1e-4)
+            path = links.nut_tool(links.NUT_FLATS, links.NUT_HEIGHT)
+            self.assertLess((path.translate(offset) ^ full).volume(), 1e-4)
+            nut = links.nut()
+            # The side slot retains the nut axially and keys both flats.
+            self.assertGreater(
+                (
+                    nut.translate((0, 0, P.nut_slot_height)).translate(offset)
+                    ^ required
+                ).volume(),
+                40,
+            )
             self.assertGreater(
                 (nut.rotate((0, 0, 30)).translate(offset) ^ required).volume(), 1
             )
@@ -323,6 +348,7 @@ class VolumeTest(TestCase):
                 (pin(0, 0, -30, 5.5, 21).translate(offset) ^ full).volume(), 1e-4
             )
             differences -= pin(0, 0, 9, 5.71, 30).translate(offset)
+            differences -= links.nut_tool().mirror((0, 0, 1)).translate(offset)
         self.assertLess(differences.volume(), 1e-4)
         side = (full - rotor.wheel_interfaces(d)) ^ pin(
             0, 0, -P.rotor_lane + 0.01, 61, 2 * P.rotor_lane - 0.02

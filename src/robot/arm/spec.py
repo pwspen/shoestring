@@ -1063,6 +1063,10 @@ class Trio:
     rotor_standoff: float
     rotor_fold: float
     rotor_lane: float
+    rotor_half_width: float
+    nut_slot_width: float
+    nut_slot_height: float
+    nut_roof: float
     rotor_cord: float
     rotor_lead: float
     rotor_groove: float

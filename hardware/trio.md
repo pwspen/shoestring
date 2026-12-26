@@ -115,8 +115,11 @@ Stop if the slicer clips a part. Check dimensions after cooling.
    motion and fork alignment. Bottom the forearm against the seat.
    Install the two M4 pinch screws across the rounded outer spine
    with washers seated flat under the heads. On the optimized rotor,
-   load plain 7 mm AF M4 nuts directly into the 7.3 mm hex pockets on
-   +Z and insert screws from −Z. Check seating and thread engagement.
+   check nut-coupon.stl in the supplied orientation first. Slide
+   plain 7 mm AF × 3.2 mm M4 nuts from the free edge toward
+   the forearm tube through the 7.3 × 3.6 mm slots. Push each nut to
+   its hex stop before inserting screws from −Z. Check for bridge sag
+   and clear loose filament from the slots. Verify thread engagement.
    On the tangent rotor use washers under the nuts too. Tighten alternately.
    Check the split stays open and mark the tube for slip.
 5. View from the elbow motor side with the upper tube pointing right and

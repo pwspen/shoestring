@@ -33,7 +33,14 @@ class Sweep:
         width, depth, _ = P.print_volume
         bottom = -d.fore_offset - 34
         end = P.fore_seat + P.socket
-        self.bounds = (-width / 2, bottom, 7, end, bottom + depth, 25)
+        self.bounds = (
+            -width / 2,
+            bottom,
+            7,
+            end,
+            bottom + depth,
+            P.rotor_half_width + 1,
+        )
         # The polar sweep must cover the corners as well as the faces.
         farthest = np.hypot(max(width / 2, end), max(-bottom, bottom + depth))
         self.extent = np.ceil((farthest + P.fork_gap) / 5) * 5
@@ -44,7 +51,7 @@ class Sweep:
         bins = round(360 / self.angle_step)
         angle = np.deg2rad(np.arange(bins) * self.angle_step)[None, :]
         x, y = r * np.cos(angle), r * np.sin(angle)
-        z = np.arange(0, 28, step)
+        z = np.arange(0, P.rotor_half_width + 2, step)
         polar = np.zeros((*x.shape, len(z)), bool)
         for k, h in enumerate(z):
             for side in (-1, 1):
@@ -117,5 +124,5 @@ class Sweep:
 
         side = M.level_set(sdf, self.bounds, 1, level=0.03).simplify(0.12)
         return side.trim_by_plane((0, 0, 1), P.rotor_lane).trim_by_plane(
-            (0, 0, -1), -24
+            (0, 0, -1), -P.rotor_half_width
         ) - pin(0, 0, 6, 14.5, 20)

@@ -50,13 +50,16 @@ def blend_rim(d, sweep, field, origin, step):
     # Intersect free material with the actual available regions. Use
     # a common blend at the mandatory surfaces, without a prescribed web.
     clearance = sweep.clearance(x, y, z)
-    sides = np.minimum(clearance - 0.6, np.minimum(z - P.rotor_lane - 0.6, 23.4 - z))
+    sides = np.minimum(clearance - 0.6, z - P.rotor_lane - 0.6)
     center = np.minimum(P.rim_high - 0.5 - z, 2 * d.r - 4.5 - r)
-    socket = 25.4 - z
+    ceiling = P.rotor_half_width - 0.6 - z
+    socket = ceiling
     for angle, cx, cy in socket_field.contacts(d):
         depth = (x - cx) * np.cos(angle) + (y - cy) * np.sin(angle)
         socket = np.minimum(socket, depth + 0.4)
-    available = union(center, union(sides, socket))
+    # Apply a single width limit across the socket and swept stock.
+    # A step at either tangent plane would notch the branch above it.
+    available = np.minimum(ceiling, union(center, union(sides, socket)))
     body = -union(-field, -available)
     body = union(body, socket_field.interfaces(d, x, y, z, union))
     rim = np.minimum(

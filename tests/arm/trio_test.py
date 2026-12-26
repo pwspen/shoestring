@@ -72,17 +72,24 @@ class TrioTest(unittest.TestCase):
         self.assertAlmostEqual(links.OVERHANG, 16)
         stock = assembly.scene(parts, d, 90, flush=False)
         np.testing.assert_allclose(
-            stock.geometry["shaft"].bounds[:, 2], [-0.066, 0.034], atol=1e-6
+            stock.geometry["shaft"].bounds[:, 2], [-0.034, 0.066], atol=1e-6
         )
         for angle in (0, 90, 180):
             scene = assembly.scene(parts, d, angle)
             self.assertTrue(all(g.is_volume for g in scene.geometry.values()))
-            for name in ("upper", "forearm"):
-                self.assertAlmostEqual(scene.geometry[name].bounds[:, 2].mean(), 0)
-            np.testing.assert_allclose(
-                scene.geometry["shaft"].bounds[:, 2], [-0.05, 0.018], atol=1e-6
+            self.assertLess(max(map(abs, check.motor_alignment(scene).values())), 1e-4)
+            lift, elbow = (
+                scene.geometry[name + " motor"].bounds for name in ("lift", "elbow")
             )
-            self.assertAlmostEqual(scene.geometry["drum"].bounds[1, 2], 0.0246)
+            self.assertAlmostEqual(elbow[0, 2] - lift[1, 2], 0.057)
+            self.assertAlmostEqual(
+                scene.geometry["upper"].bounds[:, 2].mean(),
+                (elbow[0, 2] + lift[1, 2]) / 2,
+            )
+            np.testing.assert_allclose(
+                scene.geometry["shaft"].bounds[:, 2], [-0.018, 0.05], atol=1e-6
+            )
+            self.assertAlmostEqual(scene.geometry["drum"].bounds[0, 2], -0.0246)
             if angle == 180:
                 delta = (
                     scene.geometry["forearm"].centroid
@@ -91,3 +98,7 @@ class TrioTest(unittest.TestCase):
                 self.assertAlmostEqual(
                     delta[1] * 1000, P.offset + P.fore_offset, places=4
                 )
+
+        stock.geometry["upper"].apply_translation((0, 0, 0.0165))
+        with self.assertRaisesRegex(ValueError, "alignment"):
+            check.motor_alignment(stock)

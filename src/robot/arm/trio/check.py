@@ -133,10 +133,10 @@ def sweep(d):
         (0, -P.fore_offset, 0)
     )
     shoulder = pin(0, 0, -110, 54, 220)
-    rim = pin(D, 0, -P.rim, 2 * d.r + 1.45, P.rim + P.front)
+    rim = pin(D, 0, P.rim_low, 2 * d.r + 1.45, P.rim_high - P.rim_low)
     fixed = (lift, support, upper)
     rear = rim.min_gap(support, 10)
-    cheeks = (links.cheek(links.FRONT, 1, P.fork_drop), links.cheek(links.REAR, -1, 0))
+    cheeks = (links.cheek(links.FRONT, 1, 0), links.cheek(links.REAR, -1, P.fork_drop))
     # Bound M4 heads, nuts and washers by Ø10 × 32 centered on each joint.
     screws = [
         pin(17, 0, -16, 5, 32).rotate((90, 0, 0)).translate((D, 0, z))
@@ -195,3 +195,24 @@ def lift_sweep(d, parts):
     if min(min(row[1:]) for row in result if row[0] >= -35) < 2:
         raise ValueError("Less than 2 mm local clearance in the trial lift sweep")
     return result
+
+
+def motor_alignment(scene):
+    """Measure exported geometry in mm, referenced to opposing output faces."""
+
+    def bounds(name):
+        return scene.geometry[name].bounds * 1000
+
+    lift = bounds("lift motor")
+    elbow = bounds("elbow motor")
+    center = (lift[1, 2] + elbow[0, 2]) / 2
+    offsets = {
+        name: float(bounds(name)[:, 2].mean() - center)
+        for name in ("pan motor", "upper", "forearm")
+    }
+    offsets["upper to lift axis"] = float(
+        bounds("upper")[:, 1].mean() - lift[:, 1].mean()
+    )
+    if max(map(abs, offsets.values())) > 1e-4:
+        raise ValueError(f"Tube alignment lost (mm): {offsets}")
+    return offsets

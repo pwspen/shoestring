@@ -32,10 +32,10 @@ class Drive:
     def path(self, side, wheel, t):
         """From neutral tangency towards pinion midpoint or drum knot."""
         direction = side if wheel == 1 else -side
-        start = P.band - side * (self.half * LEAD + (wheel - 1) * self.drop)
+        start = P.band + side * (self.half * LEAD + (wheel - 1) * self.drop)
         return (
             side * self.angle + direction * tau * t,
-            start + direction * LEAD * wheel * t,
+            start - direction * LEAD * wheel * t,
         )
 
     def edge(self, side, wheel, q):
@@ -51,11 +51,11 @@ class Drive:
                 b, w = self.edge(side, 2, q)
                 assert abs(a + 2 * tau * q - side * self.angle) < 1e-10
                 assert abs(b + tau * q - side * self.angle) < 1e-10
-                assert abs(w - z + side * self.drop) < 1e-10
+                assert abs(w - z - side * self.drop) < 1e-10
                 rows.append(
                     (
                         min(z - P.pinion_back, P.drive_face - z) - LINE / 2,
-                        min(P.rim + w, P.front - w) - LINE / 2,
+                        min(w - P.rim_low, P.rim_high - w) - LINE / 2,
                         360 * (P.neutral_wrap + side * q),
                     )
                 )
@@ -65,25 +65,26 @@ class Drive:
         depth = P.drive_face - P.pinion_back
         body = mount(pin(0, 0, 0, self.r, depth, quality=360), depth)
         body = body.rotate((0, 180, 0)).translate((0, 0, P.drive_face))
-        for z in (P.pinion_back + 1.4, -9):
+        for z in (9, P.drive_face - 1.4):
             body += lip(self.r, z)
         a, z = self.path(1, 1, np.linspace(-0.56, 2 * self.half + 0.56, 901)[:, None])
         return body - groove_tool(self.r, a, z)
 
     def drum(self, windows=()):
         r = 2 * self.r
-        h = P.rim
-        body = pin(0, 0, -h, r, h + P.front, quality=360)
-        body -= pin(0, 0, -h - 1, r - 6.5, h - 3)
-        body += pin(0, 0, -P.rim, 14.5, P.front + P.rim)
-        for z in (-h + 1.4, -24, -10, P.front - 1.4):
+        lo, hi = P.rim_low, P.rim_high
+        h = hi - lo
+        body = pin(0, 0, lo, r, h, quality=360)
+        body -= pin(0, 0, lo + 7, r - 6.5, h - 6)
+        body += pin(0, 0, lo, 14.5, h)
+        for z in (lo + 1.4, 10, 24, hi - 1.4):
             body += lip(r, z)
-        body -= pin(0, 0, -h - 1, 8, 2 * h + 2)
+        body -= pin(0, 0, lo - 1, 8, h + 2)
         for side in (-1, 1):
             body -= pin(
                 0,
                 0,
-                P.front - AXLE.width if side > 0 else -P.rim - 1,
+                hi - AXLE.width if side > 0 else lo - 1,
                 AXLE.seat,
                 AXLE.width + 1,
             )
@@ -91,8 +92,8 @@ class Drive:
             body -= groove_tool(r, a, z)
             angle, height = self.path(side, 2, P.neutral_wrap)
             port = along(r - 8, height, 1.5, 12)
-            well = pin(r - 8, 0, -h - 1 if side > 0 else P.front - 10, 5, 11)
-            boss = pin(r - 8, 0, -h, 6.7, h + P.front)
+            well = pin(r - 8, 0, hi - 10 if side > 0 else lo - 1, 5, 11)
+            boss = pin(r - 8, 0, lo, 6.7, h)
             body += boss.rotate((0, 0, degrees(angle)))
             body -= (port + well).rotate((0, 0, degrees(angle)))
         body = body.rotate((0, 0, -90))

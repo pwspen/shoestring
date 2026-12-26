@@ -63,7 +63,7 @@ gaps, cable ports and tracks clean. Bridge the horizontal tube crowns
 carefully. Print the collar end of a sliced part first as a fit coupon.
 Check for separation at the ear roots and around the drum socket where
 loads can peel layers. Print both wheels with axes vertical. The drum is
-diagonal at 173 × 156 mm. Allow about 3.5 mm each side along the long dimension
+diagonal at 162 × 163 mm. Allow about 8 mm each side along the long dimension
 on a 180 bed before brim and exclusions.
 Stop if the slicer clips a part. Check dimensions after cooling.
 
@@ -89,19 +89,22 @@ Stop if the slicer clips a part. Check dimensions after cooling.
    loading the outer rings. With the races flush, hold the hub in the
    fork with a spacer against each inner ring. Insert from the open end
    with the socket pointing away from the upper link. The bearing on
-   the wide open face now sits in the web. Slide in the shaft by
+   the lift motor side sits in the web. Slide in the shaft by
    hand. The stack is 13 mm cheek, 2 mm spacer, 38 mm hub, 2 mm spacer,
    13 mm cheek. Adjust shims for minimal play without preload or rubbing.
    Pinch the shaft at both ends. Mark it for migration. Check bearing
    motion and fork alignment. Seat and clamp the forearm, ears outward.
 5. View from the elbow motor side with the upper tube pointing right and
-   forearm upright. Follow assembly.glb. Both Ø10 stopper wells open
+   forearm upright. Use the matched centered-drive lift hub, support,
+   pinion and drum. The wheels have opposite helix handedness to the
+   previous offset build. Do not mix sets. Follow assembly.glb.
+   Both Ø10 stopper wells open
    directly onto their respective outside faces. Use a fine leader to
-   feed a tail through the short radial throat into the rear well at the
+   feed a tail through the short radial throat into the front well at the
    upper strand's track. Dress and recess a tested stopper knot there.
    Wrap to the upper tangent, cross to the pinion and wind 2.485 turns
-   around its far side, advancing toward the elbow motor. Return along
-   the lower span to the other groove and finish in the front well.
+   around its far side, advancing toward the lift motor. Return along
+   the lower span to the other groove and finish in the rear well.
    Each drum strand covers 111.6° at neutral. Start just taut by hand.
    There is no automatic take-up. Check the throat edges for abrasion.
    Reject proud knots, track jumps or slack and replace damaged cord.
@@ -152,25 +155,28 @@ The two motor outputs share the lift axis. In the upper-link frame
 the elbow rotates half as far as the pinion. Relative motor rotation is
 elbow motor angle minus lift angle after resolving the opposing shaft
 signs and zero offsets. The external tangents incline by ±2.61°.
-Both tube axes and the fork midplane share Z=0. The upper tube sits
-3 mm below the line between pivots. The forearm socket is 49 mm below
-the elbow at full extension. At 180° the tube centers are 52 mm apart.
-The two flat contact pads on the socket exteriors meet across the 2.8 mm
-collar gap. The generator checks contact at 180° and interference at
-180.25°. Do not use these pads as impact stops.
+The motor output faces lie at Z = −28.5 mm (lift) and +28.5 mm
+(elbow). The pan axis and both tube centerlines share their halfway
+plane at Z = 0. The upper tube runs directly through the lift and
+elbow axes. Its socket centers are at Y = 0. The forearm socket
+is 52 mm below the elbow at full extension. Folding through 180°
+puts the centers 52 mm apart. The two flat contact pads on the
+socket exteriors meet across the 2.8 mm collar gap. The generator
+checks contact at 180° and interference at 180.25°. Do not use
+these pads as impact stops.
 
-Only the crossing span needs to pass behind the forearm. The winding
-midpoint moves to Z = −16.5 mm, keeping the other strand close to the
+The crossing strand passes on the elbow motor side of the forearm.
+The winding midpoint is at Z = +16.5 mm. This leaves room for the
+lift web on the other side and keeps the return strand close to the
 tube plane. The 2.6 and 5.2 mm leads give equal slopes. The free spans
-shift 9.06 mm axially. The rim extends from −35 to +3 mm with rolled lips.
-The hub spans those same faces. The rear cheek starts 2 mm behind
-the rim at −37 mm. The front cheek starts at +5 mm, also 2 mm clear.
-The opening is 42 mm. The Ø8 shaft sits between Z = −50 and +18 mm
-when flush. The stock shaft midpoint sits at Z = −16 mm.
-The front rail curves down through Y = −11 mm at its midpoint. A
-straight rail at this axial position would foul the folded socket.
-The tighter socket-to-rail gap is 4.25 mm at full fold. The 2 mm spacer
-and rotating rim set the limiting non-contact clearance on both sides.
+shift 9.06 mm axially. The rim extends from −3 to +35 mm with rolled lips.
+The hub spans those same faces. The rear cheek starts at −5 mm and the
+front cheek at +37 mm, each 2 mm clear. The opening is 42 mm. The
+flush shaft extends from −18 to +50 mm. Center the uncut shaft at
+Z = +16 mm for equal overhang. The rear rail curves down through
+Y = −11 mm at its midpoint to clear the folded socket. The tighter
+socket-to-rail gap is 4.57 mm at full fold. The 2 mm spacer and
+rotating rim set the limiting non-contact clearance on both sides.
 At 1° increments the generator checks both tangent angles, groove phase,
 residual wrap, edge and envelope gaps. See sweep.csv and report.md.
 The 3 mm trial margin applies to the
@@ -195,7 +201,7 @@ the bend radius or fit of the physical connector.
 
 See lift.csv for the local turret sweep at 1° steps with both spans
 at 0°, 90° and 180° elbow angles. Zero lift points horizontally. The
-lower strand has 4.08 mm gap at −35° and first intersects the floor at
+lower strand has 3.47 mm gap at −35° and first intersects the floor at
 the −39° sample. The local screen checks at least 2 mm of clearance from −35° to +90°.
 This cannot establish a commanded range.
 Check the actual table edge, distal link, payload, clamp jaws and cables
@@ -205,7 +211,7 @@ tool handles or moving wire loops.
 The repository quadratic tetrahedral solver compares isolated solids.
 These use estimated isotropic E 1600 MPa and Poisson ratio 0.38, 9 and
 5 mm target meshes. See stress.json for loads, reactions and residuals.
-The 55 × 14 mm long/deep lift coupon offsets 3 mm and tapers from 56 mm at a fixed root
+The 55 × 14 mm long/deep lift coupon tapers from 56 mm at a fixed root
 to the indicated width. Apply 80 N compression, 10 N downward gravity
 proxy and 2 N m clockwise end couple. A 36 mm end saves about 18% of
 coupon volume versus straight sides while keeping peak stress near half
@@ -219,8 +225,8 @@ foot moves 0.305 mm on the fine mesh compared with 0.375 mm for a
 
 The separate fork screen fixes each rail at the socket end and puts
 the whole 80 N axial and 10 N each vertical and lateral load on its
-bore as a comparison case. The fine mesh predicts 0.302 mm motion
-for the straight rail and 0.307 mm for the curved one. It omits the
+bore as a comparison case. The fine mesh predicts 0.305 mm motion
+for the straight rail and 0.310 mm for the curved one. It omits the
 pinch slit, clamp ears, socket transition and shaft contact. These
 studies do not validate retention, PETG creep, print adhesion, impact
 or the high-load slip calculation.
@@ -244,7 +250,7 @@ and socket geometry, full lever moments, groove offsets, knot stresses,
 clamp preload, impact and layer adhesion. It cannot certify loaded use.
 
 Three windows at 20°, 70° and 120° passed the screen. The worst energy
-ratios were 1.276 and 1.318. The windows save about 7.3 cm³. Most of the
+ratios were 1.276 and 1.317. The windows save about 7.3 cm³. Most of the
 volume reduction comes from the narrower rim and smaller pitch radius.
 
 ## Repeatable electronics and motor temperature plan

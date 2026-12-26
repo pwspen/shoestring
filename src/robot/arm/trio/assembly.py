@@ -43,13 +43,13 @@ def prints(d):
 
 def orient(name, body):
     angles = {
-        "drum": (0, 0, 72),
+        "drum": (180, 0, -81),
         "turret": (90, 0, 0),
         "base": (0, 0, 0),
         "bridge": (180, 0, 0),
         "encoder": (180, 0, 0),
         "pinion": (180, 0, 0),
-        "support": (0, 180, 0),
+        "support": (0, 0, 0),
         "lift": (180, 0, 0),
     }
     part = mesh(body.rotate(angles[name]))
@@ -170,8 +170,16 @@ def scene(parts, d, fold, *, flush=True):
         return pin(D, 0, z, r, w) - pin(D, 0, z - 1, 4, w + 2)
 
     for s in (-1, 1):
-        add(f"bearing {s}", ring(-P.rim if s < 0 else P.front - 7, 11, 7), METAL)
-        add(f"shim {s}", ring(-P.rim - 2 if s < 0 else P.front, 6, 2), DARK)
+        add(
+            f"bearing {s}",
+            ring(P.rim_low if s < 0 else P.rim_high - AXLE.width, 11, 7),
+            METAL,
+        )
+        add(
+            f"shim {s}",
+            ring(P.rim_low - AXLE.spacer if s < 0 else P.rim_high, 6, 2),
+            DARK,
+        )
 
     def tube(x, y):
         t = bench.spec.load().tube

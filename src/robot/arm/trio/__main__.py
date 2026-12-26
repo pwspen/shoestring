@@ -9,7 +9,7 @@ import numpy as np
 
 from . import links, topology, traction
 from .assembly import orient, prints, scene
-from .check import LABELS, check_tools, lift_sweep, sweep
+from .check import LABELS, check_tools, lift_sweep, motor_alignment, sweep
 from .drive import Drive, select
 from .layout import AXLE, P, R
 from .stress import study
@@ -38,7 +38,7 @@ def build(root):
         f"Lift axis {P.height:g} mm above pan output. Motor to floor {P.height - 13 - R:g} mm, with a continuous R{P.blend:g} inner bend.",
         f"First sampled local contact down from horizontal at {contact[0]}° ({('lift socket or tube', 'lower strand', 'upper strand')[contact[1:].index(0.0)]}). See lift.csv. This excludes the table.",
         "",
-        f"Cheek inner faces at Z = {links.REAR:g} and +{links.FRONT:g} mm. Opening {links.FRONT - links.REAR:g} mm, boss span {P.rim + P.front:g} mm.",
+        f"Cheek inner faces at Z = {links.REAR:g} and +{links.FRONT:g} mm. Opening {links.FRONT - links.REAR:g} mm, boss span {P.rim_high - P.rim_low:g} mm.",
         f"Flush shaft {links.FLUSH:g} mm. Stock {AXLE.length:g} mm shaft leaves {links.OVERHANG:g} mm outside each cheek when centered. Same bearings and pinch length.",
         "",
         *traction.rows(d),
@@ -65,9 +65,22 @@ def build(root):
         summary.append(
             f"| {name} | {' × '.join(f'{x:.1f}' for x in m.extents)} | {m.volume / 1000:.1f} |"
         )
-    for angle, name in [(0, "extended"), (90, "assembly"), (180, "folded")]:
-        save(name + ".glb", scene(parts, d, angle).export(file_type="glb"))
-    save("stock-shaft.glb", scene(parts, d, 90, flush=False).export(file_type="glb"))
+    alignment = []
+    for angle, name in [
+        (0, "extended"),
+        (90, "assembly"),
+        (180, "folded"),
+        (90, "stock-shaft"),
+    ]:
+        pose = scene(parts, d, angle, flush=name != "stock-shaft")
+        alignment.extend(motor_alignment(pose).values())
+        save(name + ".glb", pose.export(file_type="glb"))
+    summary.extend(
+        [
+            "",
+            f"Opposing motor faces {P.face_spacing:g} mm apart. Maximum tube and pan alignment error across four exports {max(map(abs, alignment)):.4f} mm.",
+        ]
+    )
     (root / "assembly.glb").write_bytes((folder / "assembly.glb").read_bytes())
     labels = LABELS
     with (folder / "sweep.csv").open("w") as out:

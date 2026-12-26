@@ -8,8 +8,8 @@ from robot.arm import bench
 
 from .layout import AXLE, P, S, bolt_y, box, mount, pin
 
-REAR = -P.rim - AXLE.spacer
-FRONT = P.front + AXLE.spacer
+REAR = P.rim_low - AXLE.spacer
+FRONT = P.rim_high + AXLE.spacer
 BACK = REAR - P.fork_wall
 END = FRONT + P.fork_wall
 FLUSH = END - BACK
@@ -65,7 +65,7 @@ def rail(drop):
 
 
 def cheek(inner, side, drop):
-    """Inward face at inner. Dip the front rail under the folding socket."""
+    """Inward face at inner. Dip the rear rail under the folding socket."""
     low = inner + min(side, 0) * P.fork_wall
     hub = pin(0, 0, low, 14, P.fork_wall)
     knee = pin(-P.support_seat + 15, -P.offset, low, 14, P.fork_wall)
@@ -82,7 +82,7 @@ def cheek(inner, side, drop):
 
 
 def support(stop=True):
-    body = cheek(REAR, -1, 0) + cheek(FRONT, 1, P.fork_drop)
+    body = cheek(REAR, -1, P.fork_drop) + cheek(FRONT, 1, 0)
     body += socket(P.support_seat).rotate((0, 0, 180)).translate((0, -P.offset, 0))
     if stop:
         body += box(-STOP_X, STOP_Y - 2, -7, 12, 4, 14)

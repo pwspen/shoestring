@@ -21,6 +21,10 @@ def build(root, optimized=None):
     folder = root / ("trio-rotor" if optimized else "trio")
     folder.mkdir(parents=True, exist_ok=True)
     d = select()
+    if optimized:
+        from . import rotor
+
+        d = rotor.offset_drive(d)
     gaps = [d.exit_gap(wheel) for wheel in (1, 2)]
     mouths = [2 * (GROOVE + P.groove_wall * d.flare(wheel)) for wheel in (1, 2)]
     if min(gaps) <= 0 or mouths[0] >= LEAD:
@@ -28,8 +32,6 @@ def build(root, optimized=None):
     parts = prints(d)
     fore = None
     if optimized:
-        from . import rotor
-
         parts["drum"], analysis = optimized
         fore = rotor.neck(parts["drum"])
     tools = check_tools(parts, d)
@@ -60,8 +62,8 @@ def build(root, optimized=None):
         f"Two half-open Ø{2 * anchor.SADDLE:g} mm saddles 180° apart. Ø{2 * anchor.KNOT:g} mm stopper models with straight tangent entries. Neutral wrap {360 * d.neutral_wrap:.2f}°. Check fit and retention with anchor-coupon.stl.",
         "",
         f"Tube end setback along tangent {P.fore_seat:g} mm. Distance from axle to end center {np.hypot(d.fore_offset, P.fore_seat):.2f} mm.",
-        f"Tube center {d.fore_offset:g} mm below axle when straight. Tube OD tangent to Ø{4 * d.r + 2 * P.groove_wall:g} running surface. Winding midpoint {ZERO:g}°.",
-        f"First nominal cord contact at {data[0][0]:g}° on the rear flat and {data[-1][0]:.3f}° on the distal tube edge, spanning {data[-1][0] - data[0][0]:.3f}°. Cord contact cannot arrest motion reliably. Hand fit only.",
+        f"Tube center {d.fore_offset:g} mm below axle when straight. Tube OD offset {d.standoff:g} mm from Ø{4 * d.r + 2 * P.groove_wall:g} running surface. Winding midpoint {ZERO:g}°.",
+        f"First nominal cord contact at {data[0][0]:g}° on the rear flat and {data[-1][0]:.3f}° on the {'fold flat' if optimized else 'distal tube edge'}, spanning {data[-1][0] - data[0][0]:.3f}°. Cord contact cannot arrest motion reliably. Hand fit only.",
         "",
         *traction.rows(d),
         "Nominal mm. Two strands at 1° steps. Margins at the moving tangencies exclude the cord radius.",
@@ -96,7 +98,7 @@ def build(root, optimized=None):
     alignment = []
     for angle, name in [
         (data[0][0], "flat-contact"),
-        (data[-1][0], "tube-contact"),
+        (data[-1][0], "fold-contact" if optimized else "tube-contact"),
         (0, "extended"),
         (ZERO, "midpoint"),
         (90, "assembly"),

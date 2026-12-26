@@ -26,6 +26,8 @@ class Study:
     steps: int = 12
     priorities: tuple[tuple[str, float], ...] = ()
     prune_cells: int = 0
+    mirror_z: bool = False
+    blend: Callable | None = None
 
     def mesh(self, solid, h):
         grid = Grid(solid, h, self.young, self.poisson)
@@ -37,6 +39,12 @@ class Study:
         g = self.mesh(self.required + self.allowed, self.pitch)
         fixed = set(map(tuple, sample(self.required, self.pitch)))
         mask = np.array([tuple(c) not in fixed for c in g.cells])
+        if self.mirror_z:
+            # Pair only mutually editable cells. Unpaired contact features stay solid.
+            design = set(map(tuple, g.cells[mask]))
+            mask &= np.array([(x, y, -z) in design for x, y, z in g.cells])
+            index = {tuple(c): i for i, c in enumerate(g.cells[mask])}
+            partner = np.array([index[x, y, -z] for x, y, z in g.cells[mask]])
         pts = g.points[mask]
         kernel = weights(pts, pts, np.ones(len(pts)), self.radius)
         cost = np.asarray(kernel.sum(axis=0)).ravel()
@@ -72,6 +80,9 @@ class Study:
                     * power
                     * rho ** (power - 1)
                 )
+                if self.mirror_z:
+                    # Shared variable, so add the two chain-rule contributions.
+                    benefit = (benefit + benefit[partner]) / 2
                 trial = x * np.sqrt(np.maximum(benefit / cost, 0))
                 lo, hi = 0.0, trial.max() * 100
                 goal = max(target, rho.mean() - 0.1) * len(x)
@@ -109,6 +120,10 @@ class Study:
         ids = cells - low
         rho = np.zeros(ids.max(axis=0) + 4)
         rho[tuple(ids.T)] = values
+        if self.mirror_z:
+            if low[2] * 2 + rho.shape[2] - 1 != 0:
+                raise ValueError("Mirror plane must bisect the design grid")
+            rho = np.maximum(rho, rho[:, :, ::-1])
         # Cubic interpolation followed by a small 3D length filter.
         field = ndimage.gaussian_filter(rho, 0.52)
         sub = 6
@@ -130,6 +145,8 @@ class Study:
             keep = (
                 ndimage.zoom(keep, field.shape / np.array(keep.shape), order=1) > 0.25
             )
+            if self.mirror_z:
+                keep |= keep[:, :, ::-1]
             labels, _ = ndimage.label(solid & ~keep)
             counts = np.bincount(labels.ravel())
             for i, bounds in enumerate(ndimage.find_objects(labels), 1):
@@ -138,6 +155,15 @@ class Study:
                     solid[bounds][labels[bounds] == i] = False
         field = ndimage.gaussian_filter(solid.astype(float), 2.3)
         level = 0.43
+        if self.blend:
+            # Convert the smoothed occupancy to a local distance in mm
+            # before blending into fixed interface geometry.
+            field = self.blend(
+                (field - level) * np.sqrt(2 * np.pi) * 2.3 * pitch / sub,
+                low * pitch,
+                pitch / sub,
+            )
+            level = 0.0
         extent = (np.array(field.shape) - 1) // 2
 
         def sdf(x, y, z):
@@ -158,6 +184,9 @@ class Study:
             .translate(low * pitch)
         )
         body = body.simplify(0.055)
+        if self.mirror_z:
+            half = body.trim_by_plane((0, 0, 1), 0)
+            body = half + half.mirror((0, 0, 1))
         final = (body ^ self.allowed) + self.required
         pieces = final.decompose()
         main = max(pieces, key=lambda p: p.volume())

@@ -109,6 +109,14 @@ def flare(d):
     )
 
 
+def fold_pad(d):
+    """Flat tangent to the upper free strand at the folded limit."""
+    a = d.angle - np.deg2rad(P.rotor_fold)
+    x = P.fore_seat + P.socket / 2
+    y = (2 * d.r + LINE / 2 - x * np.cos(a)) / np.sin(a)
+    return rounded(13, 9, 2.5).rotate((0, 90, np.rad2deg(a))).translate((x, y, 0))
+
+
 def socket_parts(d):
     y = -d.fore_offset
     start = P.fore_seat
@@ -116,7 +124,12 @@ def socket_parts(d):
     tilt = np.deg2rad(P.extension) - d.angle
     x = (2 * d.r + LINE / 2 - y * np.sin(tilt)) / np.cos(tilt)
     flat = rounded(17, 8, 3).rotate((0, 90, np.rad2deg(tilt))).translate((x, y, 0))
-    barrel = rounded(S, P.socket + 4, 3).rotate((0, 90, 0)).translate((start - 4, y, 0))
+    # Leave the folded contact to the pad alone, clear of the barrel.
+    barrel = (
+        rounded(S - (0.9 if d.standoff else 0), P.socket + 4, 3)
+        .rotate((0, 90, 0))
+        .translate((start - 4, y, 0))
+    )
     # One continuous rounded spine takes both clamp screws.
     bosses = [
         rounded(7.5, 18, 2).translate((start + station, y - PINCH, -9))
@@ -128,6 +141,8 @@ def socket_parts(d):
 def forearm(d):
     flat, barrel, bosses = socket_parts(d)
     body = M.batch_hull([flat, barrel, *bosses])
+    if d.standoff:
+        body += fold_pad(d)
     # Broad flared cheeks carry the socket into the rim, leaving a clear
     # channel for both grooves and both changing tangents.
     cheek = M.batch_hull(
@@ -150,6 +165,8 @@ def trim(d, body):
         body -= pin(start + station, y - PINCH, -30, 2.25, 60)
         for z in (-30, 9):
             body -= pin(start + station, y - PINCH, z, 5.7, 21)
+    if d.standoff:
+        return body
     # Open the inboard side for direct contact with the bare tube.
     body -= along(0, d.edge(1, 2, TRAVEL)[1], 7.5, end + 2).translate((0, y + 23, 0))
     return body

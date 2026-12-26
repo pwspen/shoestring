@@ -2,12 +2,15 @@
 
 Run `mise run optimize-part` for the full 3D elbow study and use
 `build/trio-rotor/trio.zip`. See the [part pipeline](../src/robot/arm/fea/volume.md).
-The original web study remains the comparison build.
+The rotor pack moves the forearm tube 5 mm outboard. It uses two rounded
+contact flats. See [rotor geometry and contact](#rotating-elbow-volume-study)
+for the changes from the tangent-tube build described below.
 
 Run `mise run trio` from the repository root. The fit pack is
 `build/trio/trio.zip`. Open assembly.glb for the 90° pose, extended.glb
 for 0° and folded.glb for 180°. The models flat-contact.glb and
-tube-contact.glb show the first nominal tendon contacts. These show a nominal flush 50 mm shaft.
+tube-contact.glb show the first nominal tendon contacts. The rotor pack
+uses fold-contact.glb for the folded flat. The shaft is flush at 50 mm.
 Open stock-shaft.glb for the upright pose with the 100 mm shaft.
 These are metre-scale GLBs with named
 meshes. STLs and the report use mm. Fasteners, cables, driver boards,
@@ -72,8 +75,9 @@ gaps, cable ports and tracks clean. Bridge the horizontal tube crowns
 carefully. Print the collar end of a sliced part first as a fit coupon.
 Check for separation at the ear roots and around the drum socket where
 loads can peel layers. Print both wheels with axes vertical. The drum is
-145 × 170.6 mm. Allow 4.7 mm each side along the long dimension
-on a 180 bed before brim and exclusions.
+145 × 170.6 mm for the tangent tube or 145 × 175.6 mm for the offset
+rotor. A 180 mm bed leaves just 2.2 mm per end for the offset rotor
+before brim and exclusions.
 Stop if the slicer clips a part. Check dimensions after cooling.
 
 1. Mount the encoder on the rear posts first. Feed the wires sideways
@@ -171,7 +175,7 @@ signs and zero offsets. The external tangents incline by ±2.61°.
 The motor output faces lie at Z = −28.5 mm (lift) and +28.5 mm
 (elbow). The pan axis and both tube centerlines share their halfway
 plane at Z = 0. The upper tube runs directly through the lift and
-elbow axes. Its socket centers are at Y = 0. The forearm socket
+elbow axes. Its socket centers are at Y = 0. In the tangent build the forearm socket
 is centered 78.05 mm below the axle when straight. The extended
 Ø38.1 tube surface is tangent to the Ø118 running surface. The tube
 starts 40 mm out along the tangent, down from 60 mm. The center of
@@ -179,7 +183,7 @@ the cut end moves from 98.45 to 87.70 mm from the axle. The two broad webs join 
 socket to the rim. The upper cheek of the forearm clamp has a
 longitudinal relief for the crossing line. There are no stop blocks.
 
-At −62° the rounded rear face lies against the lower span. At about
+In the tangent build at −62° the rounded rear face lies against the lower span. At about
 182.75° the distal tube edge meets the upper span. Inspect, deburr
 and smooth the tube end before hand fitting. Keep the cord off burrs
 and do not drag the line across the edge. These are geometric estimates
@@ -189,7 +193,7 @@ the pinion and drum together. The previous 60 mm version’s fork still fits.
 The shorter seat trades 25° of overextension for a shorter load path.
 
 The pinion winding, drum web, paired bearings, spacers, fork and shaft
-are centered at Z = 0. The two forearm legs bridge over the rim at
+are centered at Z = 0. The tangent build’s two legs bridge over the rim at
 |Z| = 8–20 mm. Their inner faces leave a 16 mm channel for both
 tracks. The rim and hub extend from −10 to +10 mm. The two 7 mm
 bearings leave 6 mm between their seats. Both rails are straight.
@@ -290,17 +294,38 @@ or the high-load slip calculation.
 
 Use the rotor pack as a separate unpowered fit experiment. Use its
 drum.stl with the 40 mm setback and the pinion from the same pack.
-The default pack remains the reference. The coupon comparison and web
-search below describe the reference geometry. The rotor pack replaces
-those two studies with a comparison of complete rotating parts.
+The tube axis is 83.05 mm below the axle when straight, leaving 5 mm
+between the extended tube OD and drum OD. The tube stays centered at Z = 0.
+For comparison the solver uses the old web and cheeks with the same new
+tube position and contact flats. The standalone tangent build retains
+the original tube position.
 
-The solver can use the filled drum interior, both sides of the running
-tracks and the socket envelope. The groove band, two knot lands, bearing
-fits, contact flat, tube seat, 3.2 mm sleeve and pinch pads stay in CAD.
-The split, tool holes and swept clearances remain void. The open space
-above and below the outer running band is 2 mm per side. Print with the
-wheel axis vertical. Inspect the bridges over the tracks and plan support
-removal before printing. The STL contains the running tracks as modeled.
+The rotating fork contacts the lower strand on the rear flat at −62°.
+At 182.5° its other flat contacts the upper strand. The nominal span is
+244.5°. The two printed contact surfaces have rounded approaches. Neither
+strand should touch the tube. Fit with both links supported and power
+disconnected. Stop at first touch. Do not use either cord as a hard stop.
+
+Contact may be useful as a repeatability check. The ideal transverse
+reaction of a line with equal tension T on either side of a contact is
+2 T sin(θ/2), where θ is the change in line direction. At first touch
+the deflection and force are essentially zero. Half a degree before contact
+the computed flat gaps are about 0.42 mm at extension and 0.47 mm at
+fold. Even a 0.5 mm displacement of the cord can shift the apparent
+limit by more than half a degree. Pretension, creep, drag
+and slip all affect when a sensor detects contact. Compare repeated
+hand approaches against an independent joint angle reference and measure
+tension separately before relying on it. There is no automatic homing or
+force calibration in this build.
+
+Both faces share the same structural density variables and mirrored
+surfaces. Opposite helical tracks and knot openings remain handed. The
+bearing seats, sleeve, tube end seat, pinch pads and contact surfaces
+stay in CAD. The bridge region extends between the swept fork clearances
+and reaches the running rim at |Z| ≥ 7.2 mm. A 4 mm smooth blend joins
+the roots to the band before restoring the running surfaces. This is a
+blend width. The resulting fillet varies along each branch. Print with the wheel axis
+vertical and inspect support access under both bridges.
 
 Compare four descending editable fractions in arm.toml. Each uses twelve
 3D density updates at 4.2 mm pitch with an 8.5 mm filter. Drive cases

@@ -176,7 +176,7 @@ def sweep(d, fore=None):
     ]
     knots = [d.anchor(side).knot() for side in (-1, 1)]
     rows = []
-    limit = fold_limit(d, tube)
+    limit = P.rotor_fold if d.standoff else fold_limit(d, tube)
     for fold in [*range(-int(P.extension), int(limit) + 1), limit]:
         moving = [b.rotate((0, 0, fold)).translate((D, 0, 0)) for b in (fore, tube)]
         gap = min(m.min_gap(b, 10) for m in moving for b in (*fixed, shoulder))
@@ -202,6 +202,17 @@ def sweep(d, fore=None):
     lower = strand(d, -TRAVEL, -1)
     if flat.min_gap(lower, 1) > 1e-5 or (flat ^ lower).volume() > 1e-4:
         raise ValueError("Extension face missed its tangent")
+    if d.standoff:
+        upper_line = strand(d, (limit - ZERO) / 360, 1)
+        folded = fore.rotate((0, 0, limit)).translate((D, 0, 0))
+        if (folded ^ upper_line).volume() > 1e-4:
+            raise ValueError("Fold face cuts through strand")
+        for pad, angle, line in (
+            (links.socket_parts(d)[0], -P.extension, lower),
+            (links.fold_pad(d), limit, upper_line),
+        ):
+            if pad.rotate((0, 0, angle)).translate((D, 0, 0)).min_gap(line, 1) > 1e-5:
+                raise ValueError("Missing flat contact")
     for i, row in enumerate(rows):
         for j, gap in enumerate(row[1:], 1):
             if (i == 0 and j == 3) or (i == len(rows) - 1 and j == 2):

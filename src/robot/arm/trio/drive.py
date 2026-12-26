@@ -17,6 +17,7 @@ from .traction import REFERENCE, limit
 class Drive:
     r: float
     whole: int = 2
+    standoff: float = 0
 
     @property
     def angle(self):
@@ -33,7 +34,7 @@ class Drive:
 
     @property
     def fore_offset(self):
-        return 2 * self.r + P.groove_wall + TUBE
+        return 2 * self.r + P.groove_wall + TUBE + self.standoff
 
     def path(self, side, wheel, t):
         """From neutral tangency towards pinion midpoint or drum throat."""

@@ -9,8 +9,8 @@ from manifold3d import Manifold as M
 
 from robot.arm.fea.brick import CORNERS, element
 from robot.arm.fea.volume import Study
-from robot.arm.trio import drive, rotor
-from robot.arm.trio.layout import P, pin
+from robot.arm.trio import assembly, check, drive, links, rotor
+from robot.arm.trio.layout import TUBE, ZERO, D, L, P, pin
 
 
 class VolumeTest(TestCase):
@@ -31,7 +31,16 @@ class VolumeTest(TestCase):
         block = M.cube((22, 14, 14)).translate((-1, -7, -7))
         pad = M.cube((4, 14, 14)).translate((-1, -7, -7))
         s = Study(
-            pad, block, boundary, 1600, 0.38, (0.8, 0.65), pitch=2, radius=4, steps=5
+            pad,
+            block,
+            boundary,
+            1600,
+            0.38,
+            (0.8, 0.65),
+            pitch=2,
+            radius=4,
+            steps=5,
+            mirror_z=True,
         )
         with TemporaryDirectory() as root:
             folder = Path(root)
@@ -43,6 +52,7 @@ class VolumeTest(TestCase):
                 return ""
 
             winner, analysis = s.compare(folder, block, (2,), check)
+            self.assertLess((winner - winner.mirror((0, 0, 1))).volume(), 1e-5)
             self.assertLess(winner.volume(), block.volume())
             self.assertEqual(len(analysis["records"]), 3)
             with np.load(folder / "stage-1.npz") as data:
@@ -50,24 +60,38 @@ class VolumeTest(TestCase):
                 self.assertAlmostEqual(rho[data["editable"]].mean(), 0.65)
                 self.assertTrue(np.all(rho[~data["editable"]] == 1))
                 centers = data["cells"]
+                by_cell = dict(zip(map(tuple, centers), rho, strict=True))
+                for (x, y, z), value in by_cell.items():
+                    self.assertAlmostEqual(value, by_cell[x, y, -z])
                 line = rho[(centers[:, 0] == 6) & (centers[:, 1] == 0)]
                 self.assertGreater(np.ptp(line), 0.02)
 
     def test_protected_elbow(self):
-        d = drive.select()
+        d = rotor.offset_drive(drive.select())
         required, allowed = rotor.domain(d)
         full = required + allowed
-        from robot.arm.trio import assembly
 
         wheel = d.wheel()
         self.assertTrue(assembly.groove_coupon("drum", wheel, d).is_volume)
         self.assertTrue(assembly.anchor_coupon(wheel, d).is_volume)
         self.assertGreater(full.volume(), 300000)
         self.assertLess((full ^ pin(0, 0, -15, 7.95, 30)).volume(), 1e-6)
-        # No bridge can touch the top or bottom of the running band.
+        # Both faces may attach across the outer band but must leave the cord lane open.
         for z in (10.01, -11.99):
-            guard = pin(0, 0, z, 60, 1.98) - pin(0, 0, z - 1, 52, 4)
-            self.assertLess((full ^ guard).volume(), 1e-6)
+            guard = pin(0, 0, z, 59, 1.98) - pin(0, 0, z - 1, 55, 4)
+            self.assertGreater((full ^ guard).volume(), 350)
+        self.assertLess((allowed - allowed.mirror((0, 0, 1))).volume(), 1e-4)
+        side = (full - wheel) ^ pin(0, 0, -7.19, 61, 14.38)
+        self.assertLess((side - pin(0, 0, -10, 53.6, 20)).volume(), 1e-4)
+        self.assertEqual(d.fore_offset, 83.05)
+        rows = check.sweep(d, rotor.neck(full))
+        self.assertEqual((rows[0][0], rows[-1][0]), (-62, 182.5))
+        tube = links.along(P.fore_seat, 0, TUBE, L).translate((0, -d.fore_offset, 0))
+        for angle, *_ in rows:
+            moving = tube.rotate((0, 0, angle)).translate((D, 0, 0))
+            for sign in (-1, 1):
+                line = check.strand(d, (angle - ZERO) / 360, sign)
+                self.assertGreater(moving.min_gap(line, 10), 5.0)
         g = Study(
             required,
             allowed,

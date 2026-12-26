@@ -1056,6 +1056,10 @@ class Trio:
     waist_radius: float
     fork_drop: float
     work_ratio: float
+    rotor_standoff: float
+    rotor_fold: float
+    rotor_lane: float
+    rotor_blend: float
     rotor_targets: tuple[float, ...]
     rotor_meshes: tuple[float, ...]
     rotor_pitch: float

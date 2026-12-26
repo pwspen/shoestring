@@ -26,9 +26,12 @@ def mesh(solid):
 
 
 def prints(d):
+    from dataclasses import replace
+
     from .topology import holes, optimize
 
-    windows = holes(optimize(d)["selected"])
+    # Hold the reference web constant when comparing offset sockets.
+    windows = holes(optimize(replace(d, standoff=0))["selected"])
     return {
         "base": frame.table(),
         "turret": frame.turret(),

@@ -41,6 +41,15 @@ vector broadcasts to every point. Use `g.patch` for fixtures. Check the
 force resultants and couples after projection when refining the model.
 The first word of each load name selects its optional objective weight.
 
+For a symmetric structure set `mirror_z=True` and center the domain on
+Z = 0. Opposite editable cells share a sensitivity update. One half of
+the extracted solid is mirrored exactly before applying CAD constraints.
+Keep both sides of the allowed mask symmetric. Handed features belong
+in the protected geometry. An optional `blend(field, origin, step)`
+can smooth transitions into a prescribed surface in mm before extraction.
+The input is a local distance estimate with positive values inside.
+Return the same grid shape, with zero at the desired boundary.
+
 The solver uses fully integrated eight-node bricks and a 3D conical
 density filter. A constrained optimality update minimizes a weighted
 sum of fourth powers of compliance relative to the filled domain.

@@ -1,5 +1,7 @@
 """The rotating elbow's functional surfaces, swept exclusions and load cases."""
 
+from dataclasses import replace
+
 import numpy as np
 from manifold3d import Manifold as M
 
@@ -7,6 +9,10 @@ from robot.arm import bench
 
 from . import links
 from .layout import AXLE, TRAVEL, ZERO, L, P, box, pin
+
+
+def offset_drive(d):
+    return replace(d, standoff=P.rotor_standoff)
 
 
 def domain(d):
@@ -17,23 +23,77 @@ def domain(d):
     for s in (-1, 1):
         removable -= d.anchor(s).land().rotate((0, 0, -ZERO))
     ring = wheel - removable
+    # Back each termination equally on both faces inside the track band.
+    ring += ring.mirror((0, 0, 1)) ^ pin(0, 0, -11, r - 4.4, 22)
     core = pin(0, 0, -10, r - 4, 20) - pin(0, 0, -11, 13, 22)
     flat, barrel, bosses = links.socket_parts(d)
     skin = links.along(
         P.fore_seat - 4, 0, bench.BORE / 2 + 3.2, P.socket + 4
     ).translate((0, -d.fore_offset, 0))
     # End contact, sleeve and the washer pads. No cheek shape is prescribed.
-    fixed = links.trim(d, skin + flat + bosses[0] + bosses[1])
+    fixed = links.trim(d, skin + flat + bosses[0] + bosses[1] + links.fold_pad(d))
     socket = M.batch_hull([flat, barrel, *bosses])
-    # The fork sweeps the back of the wheel. Reserve the axle pinch
-    # envelope and a 2 mm gap on each side over the running tracks.
-    side = box(43, -50, 8, 80, 58, 16) - pin(0, 0, 7, 35, 18)
-    side -= pin(0, 0, 7, 120, 5) - pin(0, 0, 6, r - 6, 7)
+    # Radial stock between the two swept fork tangents. Clear the
+    # pinch screws and allow attachment down to the outside groove lip.
+    side = pin(0, 0, P.rotor_lane, 86, 24 - P.rotor_lane, quality=180) - pin(
+        0, 0, 6, 33, 20
+    )
+    keep = box(0, -77, 6, 220, 120, 20)
+    side = (
+        side
+        ^ keep.rotate((0, 0, 180 - P.rotor_fold))
+        ^ keep.rotate((0, 0, P.extension))
+    )
     sides = side + side.mirror((0, 0, 1))
     outer = links.trim(d, socket + sides)
     for s in (-1, 1):
-        outer -= d.anchor(s).insertion().rotate((0, 0, -ZERO))
+        tool = d.anchor(s).insertion().rotate((0, 0, -ZERO))
+        outer -= tool + tool.mirror((0, 0, 1))
     return ring + fixed, core + outer
+
+
+def blend_rim(d, field, origin, step):
+    """Roll the branch roots onto both faces before restoring the exact tracks."""
+    i, j, k = np.ogrid[tuple(slice(n) for n in field.shape)]
+    x, y, z = origin[0] + step * i, origin[1] + step * j, np.abs(origin[2] + step * k)
+    r = np.hypot(x, y)
+    blend = P.rotor_blend
+
+    def union(a, b):
+        return np.maximum(a, b) + np.maximum(0, blend - np.abs(a - b)) ** 2 / (
+            4 * blend
+        )
+
+    def inside(a, b):
+        return -union(-a, -b)
+
+    def sector(angle):
+        a = np.deg2rad(angle)
+        return x * np.sin(a) - y * np.cos(a) - 17
+
+    # Start rounding inside the available clearance.
+    # Otherwise clipping the smooth density surface recreates sharp walls.
+    guard = inside(sector(P.extension), sector(180 - P.rotor_fold))
+    guard = inside(guard, inside(r - 33, 86 - r))
+    arms = inside(guard - blend * 0.65, inside(z - P.rotor_lane - 0.5, 23.5 - z))
+    web = inside(P.rim_high - 0.45 - z, 2 * d.r + P.groove_wall - 0.45 - r)
+    socket = inside(
+        23.5 - np.hypot(y + d.fore_offset, z),
+        inside(x - 27, P.fore_seat + P.socket + 2 - x),
+    )
+    cap = union(union(arms, web), socket)
+    # A continuous backing behind the two washers carries the squeeze
+    # into the sleeve without narrowing either half of the split.
+    back = inside(
+        inside(x - P.fore_seat, P.fore_seat + P.socket - x), -y - d.fore_offset - 10
+    )
+    seat = union(socket - 0.6, back)
+    branch = union(inside(field, cap), seat)
+    # Overlap the actual ring, keeping the smoothing operation away
+    # from the protected outer groove faces.
+    band = np.minimum(r - (2 * d.r - 4.5), 2 * d.r + 0.9 - r)
+    rim = np.minimum(band, P.rim_high - 0.55 - z)
+    return union(branch, rim)
 
 
 def boundary(d, g):
@@ -136,7 +196,7 @@ def recipe():
     from . import assembly, check, drive
     from .__main__ import build
 
-    d = drive.select()
+    d = offset_drive(drive.select())
     parts = assembly.prints(d)
     study = Study(
         *domain(d),
@@ -148,6 +208,8 @@ def recipe():
         radius=P.rotor_filter,
         steps=P.rotor_steps,
         prune_cells=10,
+        mirror_z=True,
+        blend=lambda field, origin, step: blend_rim(d, field, origin, step),
         priorities=(("drive", P.rotor_drive_weight),),
     )
 

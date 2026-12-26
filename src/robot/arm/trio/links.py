@@ -1,4 +1,4 @@
-"""Both tube centers at Z=0. Ears on the upper link share a clocking flat."""
+"""Both tube centers at Z=0. The two elbow collars pinch across Z."""
 
 import numpy as np
 from manifold3d import CrossSection
@@ -43,48 +43,10 @@ def lift():
     return web + socket(P.seat).translate((0, -P.offset, 0))
 
 
-def rail(drop):
-    """Parallel edges of an arc from the socket to the axle, in XY."""
-
-    start = np.array([15 - P.support_seat, -P.offset])
-    if not drop:
-        normal = np.array([start[1], -start[0]]) / np.linalg.norm(start)
-        centers = np.array([start, [0, 0]])
-    else:
-        midpoint = np.array([start[0] / 2, -drop])
-        points = np.array([start, midpoint])
-        center = np.linalg.solve(2 * points, (points**2).sum(axis=1))
-        r = np.linalg.norm(center)
-        dx, dy = (np.array([start, [0, 0]]) - center).T
-        a, b = np.arctan2(dy, dx)
-        angles = np.linspace(a, b, 49)
-        normal = -np.column_stack((np.cos(angles), np.sin(angles)))
-        centers = center - r * normal
-    return centers + 14 * normal, centers - 14 * normal
-
-
-def cheek(inner, side, drop):
-    """Inward face at inner. Both rails follow the same straight path."""
-    low = inner + min(side, 0) * P.fork_wall
-    hub = pin(0, 0, low, 14, P.fork_wall)
-    knee = pin(-P.support_seat + 15, -P.offset, low, 14, P.fork_wall)
-    throat = along(-P.support_seat + 1, 0, 12, 6).translate((0, -P.offset, 12 * side))
-
-    top, bottom = rail(drop)
-    strip = CrossSection([np.vstack((bottom, top[::-1]))]).extrude(P.fork_wall)
-    arm = strip.translate((0, 0, low)) + hub + knee
-    arm += M.batch_hull([knee, throat])
-    arm += box(12, 0, low, 24, 18, P.fork_wall)
-    arm -= pin(0, 0, low - 1, AXLE.bore, P.fork_wall + 2)
-    arm -= box(12, 0, low - 1, 24, 1.6, P.fork_wall + 2)
-    return arm - bolt_y(17, low + P.fork_wall / 2, 20)
-
-
 def support():
-    body = cheek(REAR, -1, 0) + cheek(FRONT, 1, 0)
-    return body + socket(P.support_seat).rotate((0, 0, 180)).translate(
-        (0, -P.offset, 0)
-    )
+    from . import fork
+
+    return fork.solution()[0]
 
 
 def rounded(radius, length, fillet):

@@ -8,7 +8,7 @@ from robot.arm.fea.elastic import Elastic
 from robot.arm.fea.geometry import mesh
 
 from . import frame, links
-from .layout import AXLE, P
+from .layout import P
 
 
 def screen(width, h):
@@ -42,11 +42,9 @@ def screen(width, h):
 
 
 def study():
-    return (
-        [screen(w, h) for w in (28, 18, 12) for h in (9, 5)]
-        + [cheek(w, h) for w in (20, 26, P.cheek_radius) for h in (9, 5)]
-        + [fork(drop, h) for drop in (0, P.fork_drop) for h in (9, 5)]
-    )
+    return [screen(w, h) for w in (28, 18, 12) for h in (9, 5)] + [
+        cheek(w, h) for w in (20, 26, P.cheek_radius) for h in (9, 5)
+    ]
 
 
 def cheek(radius, h):
@@ -100,42 +98,6 @@ def cheek(radius, h):
     values, _ = solver.solve(load)
     vm, _ = solver.stress()
     return dict(width=radius, h=h, volume=solid.mass, **values, **vm)
-
-
-def fork(drop, h):
-    """Clamp the rail at the knee and apply the full bench resultant at the bore."""
-    from netgen.occ import ArcOfCircle, Face, OCCGeometry, Segment, Vec, Wire
-
-    top, bottom = links.rail(drop)
-
-    def point(v):
-        return Pnt(*v, 0)
-
-    def edge(curve):
-        a, b = point(curve[0]), point(curve[-1])
-        if not drop:
-            return Segment(a, b)
-        return ArcOfCircle(a, point(curve[len(curve) // 2]), b)
-
-    edges = [
-        edge(bottom),
-        ArcOfCircle(point(bottom[-1]), Pnt(14, 0, 0), point(top[-1])),
-        edge(top[::-1]),
-        Segment(point(top[0]), point(bottom[0])),
-    ]
-    section = Face(Wire(edges)) - WorkPlane().Circle(AXLE.bore).Face()
-    body = section.Extrude(Vec(0, 0, P.fork_wall))
-    body.faces.Nearest(Pnt(15 - P.support_seat, -P.offset, 6)).name = "root"
-    body.faces.Nearest(Pnt(AXLE.bore, 0, 6)).name = "bore"
-    model = ng.Mesh(OCCGeometry(body).GenerateMesh(maxh=h, curvaturesafety=1.5))
-    solver = Elastic(model, P.young, P.poisson, "root")
-    load = solver.load()
-    area = ng.Integrate(1, model, definedon=model.Boundaries("bore"))
-    traction = ng.CF((-2 * P.pretension, -P.gravity, P.gravity)) / area
-    load += ng.InnerProduct(traction, solver.v) * ng.ds("bore")
-    values, _ = solver.solve(load)
-    vm, _ = solver.stress()
-    return dict(width=drop, h=h, volume=body.mass, **values, **vm)
 
 
 def seat(d, reinforced, h):

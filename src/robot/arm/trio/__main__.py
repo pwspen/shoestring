@@ -17,7 +17,7 @@ from .layout import AXLE, LEAD, ZERO, P, R
 from .stress import seat, socket_cheek, study
 
 
-def build(root, optimized=None):
+def build(root, optimized=None, support=None):
     folder = root / ("trio-rotor" if optimized else "trio")
     folder.mkdir(parents=True, exist_ok=True)
     d = select()
@@ -29,13 +29,13 @@ def build(root, optimized=None):
     mouths = [2 * (GROOVE + P.groove_wall * d.flare(wheel)) for wheel in (1, 2)]
     if min(gaps) <= 0 or mouths[0] >= LEAD:
         raise ValueError("Groove exit blocked or pinion turns merged")
-    parts = prints(d)
+    parts = prints(d, support)
     fore = None
     if optimized:
         parts["drum"], analysis = optimized
         fore = rotor.neck(parts["drum"])
     tools = check_tools(parts, d)
-    data = sweep(d, fore)
+    data = sweep(d, fore, parts["support"])
     clearance = lift_sweep(d, parts)
     contact = next(row for row in reversed(clearance) if min(row[1:]) == 0)
     cases = study()
@@ -52,6 +52,7 @@ def build(root, optimized=None):
         f"Lift axis {P.height:g} mm above pan output. Motor to floor {P.height - 13 - R:g} mm, with a continuous R{P.blend:g} inner bend.",
         f"First sampled local contact down from horizontal at {contact[0]}° ({('lift socket or tube', 'lower strand', 'upper strand')[contact[1:].index(0.0)]}). See lift.csv. This excludes the table.",
         "",
+        f"Upper tube end {P.support_seat:g} mm from axle, {P.support_seat - 2 * d.r - P.groove_wall:g} mm from running rim. Open Ø{2 * P.fork_throat:g} mm shoulder, {P.fork_lip:g} mm deep.",
         f"Cheek inner faces at Z = {links.REAR:g} and +{links.FRONT:g} mm. Opening {links.FRONT - links.REAR:g} mm, boss span {P.rim_high - P.rim_low:g} mm.",
         f"Flush shaft {links.FLUSH:g} mm. Stock {AXLE.length:g} mm shaft leaves {links.OVERHANG:g} mm outside each cheek when centered. Same bearings and pinch length.",
         "",
@@ -155,18 +156,8 @@ def build(root, optimized=None):
                     "|---:|---:|---:|---:|---:|",
                 ]
             )
-        if i == 12:
-            summary.extend(
-                [
-                    "",
-                    "Fork rails fixed at the knee. Bore loaded before splitting.",
-                    "",
-                    "| Rail drop | Mesh | Max mm | P95 MPa | Peak MPa |",
-                    "|---:|---:|---:|---:|---:|",
-                ]
-            )
         summary.append(
-            f"| {c['width'] if i >= 12 else 2 * c['width']} | {c['h']} | {c['max_vertex_mm']:.5f} | {c['vm_p95_MPa']:.3f} | {c['vm_peak_MPa']:.3f} |"
+            f"| {2 * c['width']} | {c['h']} | {c['max_vertex_mm']:.5f} | {c['vm_p95_MPa']:.3f} | {c['vm_peak_MPa']:.3f} |"
         )
     if not optimized:
         roots = [socket_cheek(d, wide, h) for wide in (False, True) for h in (4, 2)]
@@ -200,6 +191,10 @@ def build(root, optimized=None):
             f"| {'Reinforced' if c['reinforced'] else 'Plain'} | {c['h']} | {c['load_N'][2]:.2f} | {c['max_vertex_mm']:.5f} | {c['vm_p95_MPa']:.3f} | {c['vm_peak_MPa']:.3f} |"
         )
     if optimized:
+        from . import fork
+
+        summary.extend(fork.report(analysis["fork"]))
+        save("fork.json", json.dumps(analysis["fork"], indent=2).encode())
         summary.extend(rotor.report(analysis))
         save("topology.json", json.dumps(analysis, indent=2).encode())
     else:

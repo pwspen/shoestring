@@ -6,7 +6,7 @@ import numpy as np
 
 from robot.arm import bench
 
-from . import anchor, frame, links, socket_field
+from . import anchor, envelope, frame, links, socket_field
 from .layout import LINE, TRAVEL, TUBE, ZERO, D, L, P, R, box, housing, pin
 
 
@@ -52,13 +52,18 @@ def check_tools(parts, d):
         for side in (-1, 1):
             tool = pin(0, 0, 9.01, 5.5, 42)
             across = tool.rotate((-90 * side, 0, 0))
-            for name, x in (
-                ("lift", P.seat + depth),
-                ("support", -P.support_seat - depth),
-            ):
-                test(
-                    name + " pinch", parts[name], across.translate((x, -P.offset, -29))
-                )
+            test(
+                "lift pinch",
+                parts["lift"],
+                across.translate((P.seat + depth, -P.offset, -29)),
+            )
+            test(
+                "support pinch",
+                parts["support"],
+                tool.rotate((90 - 90 * side, 0, 0)).translate(
+                    (-P.support_seat - depth, -links.PINCH, 0)
+                ),
+            )
             test(
                 "forearm pinch",
                 parts["drum"],
@@ -148,11 +153,12 @@ def fold_limit(d, tube):
     return low
 
 
-def sweep(d, fore=None):
+def sweep(d, fore=None, support=None):
     # Measure solid distances up to 10 mm. Enclose hollow tubes and both
     # grooved rims in solid envelopes. Keep the moving neck separate to
     # exclude intentional line-to-groove contacts.
-    support = links.support().translate((D, 0, 0))
+    local = links.support() if support is None else support
+    support = local.translate((D, 0, 0))
     lift = links.lift()
     upper = links.along(P.seat, 0, bench.BORE / 2, L).translate((0, -P.offset, 0))
     if fore is None:
@@ -164,12 +170,8 @@ def sweep(d, fore=None):
     )
     fixed = (lift, support, upper)
     rear = rim.min_gap(support, 10)
-    cheeks = (links.cheek(links.FRONT, 1, 0), links.cheek(links.REAR, -1, 0))
-    # Bound M4 heads, nuts and washers by Ø10 × 32 centered on each joint.
-    screws = [
-        pin(17, 0, -16, 5, 32).rotate((90, 0, 0)).translate((D, 0, z))
-        for z in links.SCREWS
-    ]
+    cheeks = local.split_by_plane((0, 0, 1), 0)
+    screws = [body.translate((D, 0, 0)) for body in envelope.screws()]
     clamps = [
         pin(P.fore_seat + station, -d.fore_offset - links.PINCH, -16, 5, 32)
         for station in links.STATIONS
@@ -179,13 +181,22 @@ def sweep(d, fore=None):
     limit = P.rotor_fold if d.standoff else fold_limit(d, tube)
     for fold in [*range(-int(P.extension), int(limit) + 1), limit]:
         moving = [b.rotate((0, 0, fold)).translate((D, 0, 0)) for b in (fore, tube)]
-        gap = min(m.min_gap(b, 10) for m in moving for b in (*fixed, shoulder))
+        # Check the stationary support once per cheek. The narrow
+        # gap normally bounds the search before distant triangles enter.
+        socket = fore.rotate((0, 0, fold))
+        lateral = []
+        for cheek in cheeks:
+            near = socket.min_gap(cheek, 2)
+            lateral.append(near if near < 2 else socket.min_gap(cheek, 10))
+        gap = min(
+            *lateral,
+            moving[1].min_gap(support, 10),
+            min(m.min_gap(b, 10) for m in moving for b in (lift, upper, shoulder)),
+        )
         clear = []
         lines = [strand(d, (fold - ZERO) / 360, s) for s in (1, -1)]
         for line in lines:
             clear.append(min(line.min_gap(b, 10) for b in (*fixed, *moving)))
-        socket = fore.rotate((0, 0, fold))
-        lateral = [socket.min_gap(c, 10) for c in cheeks]
         bolts = [b.rotate((0, 0, fold)).translate((D, 0, 0)) for b in clamps]
         hardware = min(
             min(b.min_gap(m, 10) for b in screws for m in (*moving, rim, *lines)),

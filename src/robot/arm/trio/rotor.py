@@ -6,10 +6,9 @@ from itertools import product
 import numpy as np
 
 from robot.arm import bench
-from robot.arm.fea.printing import Print
 
-from . import links, socket_field
-from .layout import AXLE, TRAVEL, ZERO, L, P, box, pin
+from . import envelope, fork, links, socket_field
+from .layout import AXLE, TRAVEL, ZERO, L, P, pin
 
 
 def offset_drive(d):
@@ -29,22 +28,14 @@ def wheel_interfaces(d):
     return ring
 
 
-def domain(d):
+def domain(d, sweep=None):
     ring = wheel_interfaces(d)
     r = 2 * d.r
     core = pin(0, 0, -10, r - 4, 20) - pin(0, 0, -11, 13, 22)
     fixed, socket = socket_field.regions(d)
-    # Radial stock between the two swept fork tangents. Clear the
-    # pinch screws and allow attachment down to the outside groove lip.
-    side = pin(0, 0, P.rotor_lane, 86, 24 - P.rotor_lane, quality=180) - pin(
-        0, 0, 6, 33, 20
-    )
-    keep = box(0, -77, 6, 220, 120, 20)
-    side = (
-        side
-        ^ keep.rotate((0, 0, 180 - P.rotor_fold))
-        ^ keep.rotate((0, 0, P.extension))
-    )
+    if sweep is None:
+        sweep = envelope.Sweep(d, links.support())
+    side = sweep.stock()
     sides = side + side.mirror((0, 0, 1))
     outer = links.trim(d, socket + sides)
     for s in (-1, 1):
@@ -53,7 +44,7 @@ def domain(d):
     return ring + fixed, core + outer
 
 
-def blend_rim(d, field, origin, step):
+def blend_rim(d, sweep, field, origin, step):
     """Roll the branch roots onto both faces before restoring the exact tracks."""
     i, j, k = np.ogrid[tuple(slice(n) for n in field.shape)]
     x, y, z = origin[0] + step * i, origin[1] + step * j, np.abs(origin[2] + step * k)
@@ -68,15 +59,9 @@ def blend_rim(d, field, origin, step):
     def inside(a, b):
         return -union(-a, -b)
 
-    def sector(angle):
-        a = np.deg2rad(angle)
-        return x * np.sin(a) - y * np.cos(a) - 17
-
-    # Start rounding inside the available clearance.
-    # Otherwise clipping the smooth density surface recreates sharp walls.
-    guard = inside(sector(P.extension), sector(180 - P.rotor_fold))
-    guard = inside(guard, inside(r - 33, 86 - r))
-    arms = inside(guard - blend * 0.65, inside(z - P.rotor_lane - 0.5, 23.5 - z))
+    # Round the web up to the free space left by the swept hardware.
+    guard = inside(sweep.clearance(x, y, z) - 0.6, inside(r - 14.5, 86 - r))
+    arms = inside(guard, inside(z - P.rotor_lane - 0.5, 23.5 - z))
     web = inside(P.rim_high - 0.45 - z, 2 * d.r + P.groove_wall - 0.45 - r)
     branch = socket_field.shell(d, field, x, y, z, union(arms, web), union, inside)
     # Overlap the actual ring, keeping the smoothing operation away
@@ -200,7 +185,7 @@ def operating_score(row, reference):
     return 0.9 * sum(ratios) / len(ratios) + 0.1 * row["grams"] / reference["grams"]
 
 
-def recipe():
+def recipe(*, rebuild_fork=True):
     from pathlib import Path
 
     from robot.arm.fea.volume import Study
@@ -209,9 +194,11 @@ def recipe():
     from .__main__ import build
 
     d = offset_drive(drive.select())
-    parts = assembly.prints(d)
+    support, study_data = fork.solution(rebuild=rebuild_fork)
+    sweep = envelope.Sweep(d, support)
+    parts = assembly.prints(d, support)
     study = Study(
-        *domain(d),
+        *domain(d, sweep),
         lambda g: boundary(d, g),
         P.young,
         P.poisson,
@@ -221,23 +208,13 @@ def recipe():
         steps=P.rotor_steps,
         sharpening=P.rotor_sharpen,
         trials=tuple(product(P.rotor_wall_trials, P.rotor_infill_trials)),
-        material=Print(
-            P.rotor_walls,
-            P.rotor_width,
-            P.rotor_skins,
-            P.rotor_layer,
-            P.rotor_infill,
-            P.rotor_density,
-            P.rotor_z_ratio,
-            P.rotor_shear_ratio,
-            P.rotor_gyroid_power,
-        ),
+        material=fork.profile(),
         prune_cells=10,
         mirror_z=True,
         reversals=reversal_pairs(),
         score=operating_score,
         restore=wheel_interfaces(d),
-        blend=lambda field, origin, step: blend_rim(d, field, origin, step),
+        blend=lambda field, origin, step: blend_rim(d, sweep, field, origin, step),
         priorities=(("drive", P.rotor_drive_weight),),
     )
 
@@ -247,11 +224,12 @@ def recipe():
         if reject:
             return reject
         row["access"] = check.check_tools(dict(parts, drum=part), d)
-        row["sweep_samples"] = len(check.sweep(d, neck(part)))
+        row["sweep_samples"] = len(check.sweep(d, neck(part), support))
         return ""
 
     def export(part, analysis):
-        build(Path("build"), (part, analysis))
+        analysis["fork"] = study_data
+        build(Path("build"), (part, analysis), support)
 
     return study, parts["drum"], P.rotor_meshes, validate, export
 

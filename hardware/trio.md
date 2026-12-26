@@ -87,9 +87,12 @@ Stop if the slicer clips a part. Check dimensions after cooling.
    Bolt the turret to pan before fitting shoulder motors. Keep the swing
    over a clear bench edge.
 2. With the lift hub and axle support loose, bottom the upper tube in
-   both. Set both pinch-ear flats on equal 45 mm or taller parallels
-   on a flat table so the webs clear. The flats are 34 mm from the tube
-   center. Align the two axes parallel and check their 630.2 mm spacing.
+   both. At the fork, check through the Ø32 opening that the tube end
+   sits evenly on the annular shoulder. The fork screws now run parallel
+   to the axle. The lift pinch flat and outer fork jaw are 34 and 25 mm
+   respectively from the tube center plane. Support the fork jaw on
+   a parallel 9 mm taller than the one under the lift pinch flat.
+   Align the axes parallel and check their 598.2 mm spacing.
    Tighten in small alternating steps. Leave a visible slit. Stop for
    ovalization, cracking, rocking or gap closure. Mark tube and collar
    across every joint.
@@ -152,7 +155,7 @@ constant total tension and line contact without wedging or local slack.
 
 The search ranks 0–8 complete turns plus the tangent arc across seven
 2:1 wheel pairs by absolute error to 15 N m, filtering by edge reserve.
-The selected 57.5/115 mm pair has 2.4855 turns. Predicted onset varies
+The selected 57.5/115 mm pair has 2.4847 turns. Predicted onset varies
 from 8.55 to 18.96 N m as μ varies from 0.05 to 0.15 at 400 N mean.
 At the separate 40 N bench case the nominal estimate is 1.50 N m.
 At this radius, even the friction-independent lower bound on mean tension
@@ -171,7 +174,7 @@ tension ratio. Maintain independent torque limits and fall restraints.
 The two motor outputs share the lift axis. In the upper-link frame
 the elbow rotates half as far as the pinion. Relative motor rotation is
 elbow motor angle minus lift angle after resolving the opposing shaft
-signs and zero offsets. The external tangents incline by ±2.61°.
+signs and zero offsets. The external tangents incline by ±2.75°.
 The motor output faces lie at Z = −28.5 mm (lift) and +28.5 mm
 (elbow). The pan axis and both tube centerlines share their halfway
 plane at Z = 0. The upper tube runs directly through the lift and
@@ -184,26 +187,27 @@ socket to the rim. The upper cheek of the forearm clamp has a
 longitudinal relief for the crossing line. There are no stop blocks.
 
 In the tangent build at −62° the rounded rear face lies against the lower span. At about
-182.75° the distal tube edge meets the upper span. Inspect, deburr
+182.89° the distal tube edge meets the upper span. Inspect, deburr
 and smooth the tube end before hand fitting. Keep the cord off burrs
 and do not drag the line across the edge. These are geometric estimates
-for a taut strand. Keep powered motion disabled throughout this 244.75° fit study.
-Both wheel tracks and knot positions are phased around 60.5°. Replace
-the pinion and drum together. The previous 60 mm version’s fork still fits.
+for a taut strand. Keep powered motion disabled throughout this 244.89° fit study.
+Both wheel tracks and knot positions are phased around 60.5°. Use
+the matching pinion, drum and fork from one pack. The changed axle
+spacing affects the tangencies, groove phase and required line length.
 The shorter seat trades 25° of overextension for a shorter load path.
 
 The pinion winding, drum web, paired bearings, spacers, fork and shaft
 are centered at Z = 0. The tangent build’s two legs bridge over the rim at
 |Z| = 8–20 mm. Their inner faces leave a 16 mm channel for both
 tracks. The rim and hub extend from −10 to +10 mm. The two 7 mm
-bearings leave 6 mm between their seats. Both rails are straight.
+bearings leave 6 mm between their seats. The stationary fork has paired, mirrored ribs.
 Cheek inner faces at ±12 mm give a 24 mm opening and 2 mm nominal
 running gaps. The flush shaft ends at ±25 mm. Center the uncut shaft
-at Z = 0 for equal overhang. The upper tube pinch ear extends to
-Z = −34 mm, 9 mm beyond the fork cheek plane.
+at Z = 0 for equal overhang. The split tube socket uses two through bolts
+across Z. Seat the washers against the recessed lands on each side.
 
 The 2.6 and 5.2 mm leads keep both ends of each free span at the
-same Z throughout travel. The strands are 6.462 mm apart at tangency.
+same Z throughout travel. The strands are 6.460 mm apart at tangency.
 Their midpoint moves from −1.77 to +1.77 mm. Each span departs about
 0.82° from the local helix. Both grooves have R1.1 floors, 2.2 mm
 width at pitch and 2.6 mm depth. The walls flare over the outer
@@ -238,7 +242,7 @@ the selected knot on a restrained coupon before assembly. Use an
 independent restraint and keep the arm unpowered.
 
 The 3 mm trial margin applies to the moving cord at the rim edges.
-Each drum strand needs 301.63° at maximum wrap and retains 56.63° at
+Each drum strand needs 301.77° at maximum wrap and retains 56.77° at
 minimum wrap. Beyond the extreme tangencies the cuts continue another
 27.44° on the pinion and 18.73° on the drum so the cord can leave the
 recess. See sweep.csv and report.md for the 1° samples.
@@ -247,8 +251,8 @@ The sweep measures the two round free spans against socket and support
 solids and solid tube envelopes. It checks moving link clearance against
 the fixed link and shoulder envelope. A conservative full cylinder encloses
 the drum, shoulders and exposed knots at the axle support. Distances saturate at 10 mm.
-The sweep includes Ø10 × 32 mm envelopes around the shaft and forearm
-pinch hardware. Their minimum modeled clearance is 3.5 mm. Tool checks
+The sweep includes Ø10 × 32 mm envelopes around the shaft and both
+elbow tube clamps. See the pack report for minimum modeled gaps. Tool checks
 use Ø8 at motor screws and Ø11 at jaws before reeving.
 
 The lift axis is 76 mm above the pan output. The 13 mm floor leaves
@@ -282,13 +286,35 @@ eight mounting bores. Clamp the model at floor height and distribute
 foot moves 0.305 mm on the fine mesh compared with 0.375 mm for a
 52 mm foot. The model excludes the bend, edge rounds, and pan joint.
 
-The separate fork screen fixes each rail at the socket end and puts
-the whole 80 N axial and 10 N each vertical and lateral load on its
-bore as a comparison case. The fine mesh predicts 0.305 mm motion
-for the straight rail and 0.310 mm for the curved one. It omits the
-pinch slit, clamp ears, socket transition and shaft contact. These
-studies do not validate retention, PETG creep, print adhesion, impact
-or the high-load slip calculation.
+## Stationary elbow fork
+
+Both builds optimize the fork first. To run just this step, use
+`mise run optimize-part -- trio.fork`. Inspect `build/trio.fork/support.stl`
+and `result.json`. Use the same horizontal layer planes as the drum,
+with the axle vertical. Support the upper jaw and inspect the bore and
+both slits after removing support.
+
+The square cut end of the upper tube now sits 67 mm from the axle,
+8 mm from the Ø118 running rim. The 3 mm deep annular shoulder extends
+to 64 mm radius, leaving 5 mm to the rim and about 2.9 mm radially to
+the outermost nominal knot envelope. The tube clamp split runs 1 mm
+into the shoulder. The remaining 2 mm ties the socket together.
+The Ø32 opening eliminates the end cap. The 457.2 mm tubes, 46 mm
+engagement and 50 mm flush axle remain unchanged.
+
+Optimize the complete fork from a filled pair of cheeks and socket.
+Retain the shaft seats, minimum tube wall, shoulder and fastener lands.
+Exclude the slits, wheel channel, bores and driver approaches. The
+fixture restrains the tube bore and distributes reactions near the two
+shaft seats. Each side sees 40 N toward the shoulder. Compare separate
+reversals of 2 N m divided by drum pitch radius and shared between the
+cheeks, 10 N vertical shared equally, and 10 N lateral with the 457.2 mm
+lever resolved into opposing cheek forces. This simplified load envelope
+excludes grip preload, detailed axle contact, compliance of the tube and
+stop impacts. Compare against filled stock, rejecting any case above
+1.35 times reference work on either mesh. Use the same print estimates
+and reversal scoring as the rotor. Inspect both meshes in fork.json.
+These studies cannot qualify fatigue life, clamp retention or slip loads.
 
 ## Rotating elbow volume study
 
@@ -325,8 +351,17 @@ shares a continuous field with the branches. Minimum coverage includes a
 2.6 mm bore wall, 3 mm end seat, screw lands and a 13 × 13 mm patch
 3 mm deep at each tangent plane. The planes trim the stock. No separate
 contact pucks or socket solid are added to the finished shape.
-The bridge region extends between the swept fork clearances
-and reaches the running rim at |Z| ≥ 7.2 mm. A 4 mm smooth blend joins
+The bridge region reaches the running rim at |Z| ≥ 7.2 mm.
+Sample the selected fork, tube, shaft and screw envelopes at 0.5 mm
+radial and axial pitch. Sweep through −62° to 182.5° at 0.5° spacing
+in rotor coordinates. Include both departing strands at their changing
+axial positions. Mirror exclusions to preserve symmetry. Offset by
+1.5 mm in the sampled field, allowing for line radius in the strand
+band. This is a design allowance. Interpolation can reduce it, so check
+the independent solid sweep in sweep.csv. The two deliberate end
+contacts remain tangent to the cords. The 20 mm thickness still applies
+at the bearing and tracks. The web can thicken toward the hub wherever
+the swept parts permit. A 4 mm smooth blend joins
 the roots to the band before restoring the running surfaces. This is a
 blend width. The resulting fillet varies along each branch. Print with the wheel axis
 vertical and inspect support access under both bridges.

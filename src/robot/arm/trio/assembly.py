@@ -25,7 +25,7 @@ def mesh(solid):
     return m
 
 
-def prints(d):
+def prints(d, support=None):
     from dataclasses import replace
 
     from .topology import holes, optimize
@@ -36,7 +36,7 @@ def prints(d):
         "base": frame.table(),
         "turret": frame.turret(),
         "lift": links.lift(),
-        "support": links.support(),
+        "support": links.support() if support is None else support,
         "pinion": d.pinion(),
         "drum": d.drum(windows),
         "bridge": frame.bridge(),

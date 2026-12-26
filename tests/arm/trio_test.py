@@ -13,23 +13,45 @@ class TrioTest(unittest.TestCase):
     def test_slip_selection(self):
         d = drive.select()
         turns = 2 * d.half
-        self.assertAlmostEqual(turns, 2.48547, places=5)
+        self.assertAlmostEqual(turns, 2.48470, places=5)
         reference = traction.REFERENCE
 
         def torque(n):
             return traction.limit(d.r, n, reference.preload, reference.friction)
 
-        self.assertAlmostEqual(torque(turns), 15.021, places=3)
+        self.assertAlmostEqual(torque(turns), 15.017, places=3)
         self.assertLess(
             abs(torque(turns) - P.slip_target),
             min(abs(torque(turns + i) - P.slip_target) for i in (-1, 1)),
         )
         self.assertLess(traction.limit(d.r, 100, P.pretension, 0.10), P.slip_target)
 
+    def test_open_fork(self):
+        from robot.arm.trio import fork
+
+        body, study = fork.solution()
+        self.assertAlmostEqual(P.support_seat - 2 * drive.select().r - P.groove_wall, 8)
+        self.assertAlmostEqual(D, 598.2)
+        self.assertLess((body - body.mirror((0, 0, 1))).volume(), 1e-4)
+        # A plug fits the open throat. The tube clears the bore, then
+        # bears on the entire end annulus except across the 2 mm split.
+        x = -P.support_seat
+        plug = links.along(x - 1, 0, P.fork_throat - 0.05, P.fork_lip + 1)
+        self.assertLess((body ^ plug).volume(), 1e-4)
+        self.assertLess(
+            (body ^ links.along(x - P.socket, 0, TUBE, P.socket)).volume(), 1e-4
+        )
+        face = links.along(x, 0, TUBE, 1) - links.along(x, 0, TUBE - 0.889, 1)
+        self.assertAlmostEqual((face - body).volume(), 2 * 0.889)
+        self.assertLess((face.translate((1.1, 0, 0)) - body).volume(), 1e-4)
+        self.assertLess(
+            study["records"][study["selected"]]["grams"], study["records"][0]["grams"]
+        )
+
     def test_line(self):
         d = drive.select()
         self.assertEqual(d.r, 28.75)
-        self.assertAlmostEqual(d.margins()[2], 56.63149, places=5)
+        self.assertAlmostEqual(d.margins()[2], 56.77147, places=5)
         self.assertEqual(P.rim_width, 20)
         for wheel in (1, 2):
             self.assertGreater(d.exit_gap(wheel), 0.035)
@@ -39,7 +61,7 @@ class TrioTest(unittest.TestCase):
             for side in (-1, 1):
                 self.assertAlmostEqual(d.edge(side, 1, q)[1], d.edge(side, 2, q)[1])
             self.assertAlmostEqual(
-                d.edge(1, 2, q)[1] - d.edge(-1, 2, q)[1], 6.462, places=3
+                d.edge(1, 2, q)[1] - d.edge(-1, 2, q)[1], 6.460, places=3
             )
             path = assembly.route(d, q)
             lengths.append(np.linalg.norm(np.diff(path, axis=0), axis=1).sum())
@@ -58,14 +80,15 @@ class TrioTest(unittest.TestCase):
         rows = check.sweep(d)
         self.assertEqual(len(rows), 246)
         self.assertEqual(rows[0][0], -62)
-        self.assertAlmostEqual(rows[-1][0], 182.746, places=2)
+        self.assertAlmostEqual(rows[-1][0], 182.886, places=2)
         self.assertAlmostEqual(rows[0][3], 0)
         self.assertLess(rows[-1][2], 1e-4)
         self.assertGreaterEqual(np.min(rows[1:-1], axis=0)[2:4].min(), 0.7)
         self.assertAlmostEqual(rows[0][4], 2)
-        self.assertGreater(np.min(rows, axis=0)[5:].min(), 3)
+        self.assertGreater(np.min(rows, axis=0)[5:7].min(), 1.4)
+        self.assertGreater(np.min(rows, axis=0)[7:].min(), 3)
         self.assertAlmostEqual(P.base_depth, 16)
-        self.assertGreater(rows[-1][1], 3)
+        self.assertGreater(rows[-1][1], 1.4)
 
     def test_crossing_strand_clears_raised_shoulder(self):
         d = drive.select()

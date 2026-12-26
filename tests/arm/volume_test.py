@@ -78,7 +78,15 @@ class VolumeTest(TestCase):
 
     def test_protected_elbow(self):
         d = rotor.offset_drive(drive.select())
-        required, allowed = rotor.domain(d)
+        from robot.arm.trio.envelope import Sweep
+
+        sweep = Sweep(d, links.support())
+        required, allowed = rotor.domain(d, sweep)
+        # Two probes in the old exclusion. One clears the entire sweep,
+        # the other runs into the fork at extension.
+        probe = M.sphere(1, quality=32)
+        self.assertLess((probe.translate((18, -24, 14)) - allowed).volume(), 1e-4)
+        self.assertLess((probe.translate((0, -31, 14)) ^ allowed).volume(), 1e-4)
         full = required + allowed
 
         wheel = d.wheel()

@@ -29,10 +29,11 @@ Implement `recipe()` alongside the new part. It returns five values.
 5. An exporter `export(part, analysis)` to place the winning solid in the
    assembly and generate its fit pack.
 
-For a fork, preserve pinch faces, bearing or shaft seats, tube seating and
-bolt lands. Exclude the rotating elbow sweep and wrench approaches. Apply
-the equal and opposite axle reactions for both drive directions and tube
-moments at the stationary fixture. Review the print orientation separately.
+The stationary support has its own `trio.fork` recipe. The rotor recipe
+solves the fork first, then builds a clearance field from the selected
+solid, neighboring hardware and strands. Use the same support for the
+final independent pose checks and assembly export. Regenerate both
+studies when changing interface dimensions or load assumptions.
 
 ## Boundary and results
 

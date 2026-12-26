@@ -1054,7 +1054,6 @@ class Vision:
 class Trio:
     waist: float
     waist_radius: float
-    fork_drop: float
     work_ratio: float
     rotor_standoff: float
     rotor_fold: float
@@ -1086,6 +1085,10 @@ class Trio:
     web_round: float
     web_edge: float
     support_seat: float
+    fork_lip: float
+    fork_throat: float
+    fork_targets: tuple[float, ...]
+    fork_gap: float
     extension: float
     track_limit: float
     base_depth: float

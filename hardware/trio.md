@@ -1,6 +1,6 @@
 # Trio · unpowered three-axis fit prototype
 
-For the installed arm use [Fork 01](#fork-01-for-the-printed-rotor) with printed rotor 01.
+For the installed arm use [Fork 02](#fork-02-for-the-printed-rotor) with printed rotor 01.
 
 Run `mise run optimize-part` for the full 3D elbow study and use
 `build/trio-rotor/trio.zip`. See the [part pipeline](../src/robot/arm/fea/volume.md).
@@ -95,7 +95,7 @@ Stop if the slicer clips a part. Check dimensions after cooling.
 2. With the lift hub and axle support loose, bottom the upper tube in
    both. At the fork, check through the Ø32 opening that the tube end
    sits evenly on the annular shoulder. The fork screws now run parallel
-   to the axle. For [Fork 01](#fork-01-for-the-printed-rotor) rest the lift
+   to the axle. For [Fork 02](#fork-02-for-the-printed-rotor) rest the lift
    and socket flats on one plane and check the installed 430.2 mm spacing.
    Only the original bench pack uses the outer jaw on a 9 mm riser
    and 598.2 mm between axes. Check that the axes are parallel.
@@ -362,56 +362,65 @@ bench and payload.
 
 ## Stationary elbow fork
 
-### Fork 01 for the printed rotor
+### Fork 02 for the printed rotor
 
-[Bed-oriented STL](../src/robot/arm/fork01.stl) · millimetres · **unpowered
+[Bed-oriented STL](../src/robot/arm/fork02.stl) · millimetres · **unpowered
 fit trial only**. This is the same fork used by the editable assembly
 and the single-file preview. The printed rotor, Ø8 shaft, bearing stack,
-tube stop and four M4 clamp positions remain unchanged. The 32 × 12 mm
-pad under the sleeve sits 34 mm from the tube axis, level with the lift
-pinch flat. Rest both on clean flat stock with the motor off the lift.
+tube stop and four M4 clamp positions remain unchanged. The rounded
+sleeve has a flat at 34 mm from the tube axis, level with the lift
+pinch flat. The flat contains a 20 × 8 mm patch within its 378 mm² footprint.
+Rest both on clean flat stock with the motor off the lift.
 Remove any brim or high spots. Check for rocking, then snug the clamps
 alternately. Recheck after tightening. For the installed upper link the
 nominal spacing is 74 + 289.2 + 67 = 430.2 mm.
 
-Keep the axle vertical and pad down. The model spans approximately
-135 × 58.45 × 64.69 mm. The PETG screen assumes 0.2 mm layers, 0.45 mm
+Use four plain M4 nuts (7 mm across flats, 3.2 mm thick). Slide the
+tube pair inward from the free edge beside the split. Slide each axle
+nut from the ear tip toward the shaft. Each 7.3 × 3.6 mm slot ends at
+the screw axis and has a retaining roof. Seat the nuts against the
+closed ends. Start M4 × 25 screws from the opposite side with washers
+under the heads only. Check thread engagement and protrusion by hand.
+
+Keep the axle vertical and flat down. The model spans approximately
+137.9 × 58.6 × 64.4 mm. The PETG screen assumes 0.2 mm layers, 0.45 mm
 lines, six walls, six top and bottom layers and 40% gyroid. Use a brim
 and removable supports under the sleeve and both jaws. Inspect the
-sliced layers for unsupported starts and trapped support. Clear all
-splits, bores, washer seats and the inside faces. Verify the axle and
+sliced layers for unsupported starts and trapped support. Keep support out of
+the nut slots. Clear splits, bores, washer seats and the inside faces.
+Verify the axle and
 tube by hand and check free motion with the mechanism unloaded and
 disconnected. Reject any rubbing, flex cracks, blocked split or loose seat.
 Fabrication release and powered tests remain on hold.
 
 `mise run optimize-part -- trio.installed_fork` writes the candidate
-`fork01.stl`, `fit.json`, `clearance.csv` and comparison files in
+`fork02.stl`, `fit.json`, `clearance.csv` and comparison files in
 `build/trio.installed_fork/`. The archived fork seeds editable material.
-Protect the bore, stop, each clamp land, shaft seats and pad. Leave the
-cheeks free to grow around the swept volume of the **frozen** rotor,
+Minimum seat and alignment coverage constrain the solve. Blend the socket
+and fastener seats into the density surface before cutting the functional
+faces and holes. Smooth the clearance field around the **frozen** rotor,
 fasteners, tube and knots. Allow insertion along X. Check tendons and
 screw access separately. The 490 solid checks at 0.5° from −62° to
-182.5° gave a 1.62 mm minimum drum gap, 1.65 mm to the knot envelopes
+182.5° gave a 1.68 mm minimum drum gap, 2.72 mm to the knot envelopes
 and 2.74 mm minimum moving clearance to fork hardware. Distances cap at
 5 mm. Sampling does not cover print error, motion between samples or
 deflection under load.
 
 Using the six reference load cases below, the selected 19% editable
-volume target estimates 110.6 g against 91.0 g for the previous fork,
-excluding support. The target fraction differs from slicer infill.
-The blend fills 1.58 cm³ of the old rectangular cutout within 22 mm
-of its back edge. The stress comparison band extends 22 mm from the
-upper tube stop toward the shaft. Peak alternating drive stress in that band decreased on all three
-grids. Lateral deflection is sensitive to discretization, and the highest
-lateral stresses remain at the shaft. At 2.1 mm the maximum lateral-case
-displacement increased from 0.134 to 0.168 mm, and the whole-part lateral
-amplitude changed from 2.83 to 2.85 MPa. Do not infer a higher load rating.
+volume target estimates 116.8 g against 110.6 g for Fork 01, excluding
+support. The target fraction differs from slicer infill. The blend adds
+1.43 cm³ inside the throat within 22 mm of its back edge. Compare
+peak alternating stresses against Fork 01 in the first 22 mm from the
+tube stop toward the shaft. At 2.1 mm the maximum lateral displacement
+changed from 0.168 to 0.249 mm and whole-part lateral amplitude from
+2.85 to 2.88 MPa. The estimates are grid sensitive. Do not infer a higher
+load rating.
 
-| Grid mm | Drive amplitude at root, old → new MPa | Lateral amplitude at root, old → new MPa |
+| Grid mm | Drive amplitude at root, 01 → 02 MPa | Lateral amplitude at root, 01 → 02 MPa |
 |---|---|---|
-| 2.9 | 0.682 → 0.512 | 1.117 → 1.049 |
-| 2.5 | 0.629 → 0.443 | 1.007 → 0.901 |
-| 2.1 | 0.711 → 0.530 | 1.064 → 0.914 |
+| 2.9 | 0.512 → 0.459 | 1.049 → 0.951 |
+| 2.5 | 0.443 → 0.523 | 0.901 → 1.418 |
+| 2.1 | 0.530 → 0.605 | 0.914 → 1.326 |
 
 ### Original bench fork
 
@@ -787,7 +796,7 @@ selected bench's extended GLB and a new archive path. Match the drive
 parameters, mass and installation tests before changing the reference.
 Newton keeps that reference. CAD uses the selected lift from the shoulder
 study in `lift01.npz` (lift mesh from the installed shoulder GLB, metres,
-bench axes), and the [installed fork](#fork-01-for-the-printed-rotor). Newton retains
+bench axes), and the [installed fork](#fork-02-for-the-printed-rotor). Newton retains
 the original lift and fork inertia. The rotor uses slicer mass
 distributed uniformly. Other prints use estimates. Some fasteners and
 electronics are omitted, and the pinion inertia is lumped on the upper link.

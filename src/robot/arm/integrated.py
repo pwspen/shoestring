@@ -206,7 +206,7 @@ def assemble(arm, closed=False, attached=True):
     return bodies, hinges, base
 
 
-FORK = ARCHIVE.with_name("fork01.stl")
+FORK = ARCHIVE.with_name("fork02.stl")
 
 
 def installed_fork(arm):

@@ -11,6 +11,7 @@ from scipy import ndimage
 from robot.arm import integrated, spec
 
 from . import check, links
+from .fork_clamps import place
 from .layout import TUBE, ZERO, D, P, pin
 
 
@@ -50,7 +51,8 @@ def cord(side, fold):
     return check.strand(d, (fold - ZERO) / 360, side).translate((-d.span, 0, 0))
 
 
-def swept_region():
+@cache
+def swept_distance():
     """Polar maximum of moving occupancy. For a fixed point test angle minus fold."""
     pitch = 0.5
     step = 0.5
@@ -83,6 +85,12 @@ def swept_region():
     mask = swept[ri, angle] | insert
     distance = ndimage.distance_transform_edt(~mask) * pitch
 
+    return distance, low, high, pitch
+
+
+def swept_region():
+    distance, low, high, pitch = swept_distance()
+
     # Leave sampling margin at the rim. Restore exact spacer lands separately.
     def sdf(x, y, z):
         a, b = round((x - low[0]) / pitch), round((y - low[1]) / pitch)
@@ -114,20 +122,18 @@ def gauges(part):
     clear("spacer insertion", box(20, 0, -links.FRONT, 52, 12, 2 * links.FRONT))
     for side in (-1, 1):
         clear("knot", d.anchor(side).insertion())
-        for z in links.SCREWS:
-            clear(
-                "shaft driver",
-                pin(0, 0, 9.01, 5.5, 42)
-                .rotate((-90 * side, 0, 0))
-                .translate((17, 0, z)),
-            )
-        for station in links.STATIONS:
-            clear(
-                "tube driver",
-                pin(-P.support_seat - station, -links.PINCH, 9.01, 5.5, 42).scale(
-                    (1, 1, side)
-                ),
-            )
+
+    lift_off = (P.nut_slot_height - links.NUT_HEIGHT) / 2
+    slide = links.nut_tool(links.NUT_FLATS, links.NUT_HEIGHT).translate(
+        (0, 0, lift_off)
+    )
+    for label, tool in [
+        ("nut entry", slide),
+        ("driver", pin(0, 0, -50, 5.5, 50 - links.NUT_SEAT - 0.01)),
+        ("M4 screw", pin(0, 0, -links.NUT_SEAT, 2, 25)),
+    ]:
+        for gauge in place(tool):
+            clear(label, gauge)
     with np.load(integrated.ARCHIVE.with_name("lift01.npz")) as data:
         lift = data["lift"]
         floor = float(lift[:, 2].min() * 1000)

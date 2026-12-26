@@ -5,72 +5,19 @@ from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
+import trimesh
 from manifold3d import Manifold as M
+from manifold3d import Mesh
 
-from robot.arm import bench, integrated, spec
+from robot.arm import integrated, spec
 
 from . import assembly, fork, fork_fit, links
-from .layout import AXLE, P, bolt_y, box, pin
+from .fork_clamps import bearings as interfaces
+from .fork_clamps import trim
+from .fork_surface import blend
+from .layout import P, box, pin
 
 ROOT = Path("build/trio.installed_fork")
-
-
-def trim(body):
-    end = P.support_seat + P.socket
-    body -= links.along(-end - 1, 0, bench.BORE / 2, P.socket + 1)
-    body -= links.along(-P.support_seat - 1, 0, P.fork_throat, P.fork_lip + 1)
-    body -= box(-end + P.socket / 2, -30, -1, P.socket + 2, 60, 2)
-    body -= pin(0, 0, -50, AXLE.bore, 100)
-    body -= box(25, 0, -50, 50, 1.6, 100)
-    # Keep both outer clamp ends flush with the existing shaft.
-    for side in (-1, 1):
-        body -= pin(0, 0, links.END, 11, 40).scale((1, 1, side))
-    for z in links.SCREWS:
-        body -= bolt_y(17, z, 60)
-        for side in (-1, 1):
-            body -= (
-                pin(0, 0, 9, 5.7, 60).rotate((-90 * side, 0, 0)).translate((17, 0, z))
-            )
-    for station in links.STATIONS:
-        x = -P.support_seat - station
-        body -= pin(x, -links.PINCH, -50, 2.25, 100)
-        for side in (-1, 1):
-            body -= pin(x, -links.PINCH, 9, 5.7, 50).scale((1, 1, side))
-    return body
-
-
-def datum():
-    length, width = P.fork_land
-    return box(
-        -P.support_seat - P.socket / 2,
-        0,
-        -P.fork_flat,
-        length,
-        width,
-        P.fork_flat - bench.BORE / 2,
-    )
-
-
-def interfaces():
-    start = P.support_seat
-    tube = links.along(
-        -start - P.socket, 0, bench.BORE / 2 + 2.8, P.socket + P.fork_lip
-    )
-    for station in links.STATIONS:
-        # Back each clamp washer into the sleeve without fixing a continuous rail.
-        tube += M.batch_hull(
-            [
-                pin(-start - station, -y, -9, 7, 18)
-                for y in (links.PINCH, bench.BORE / 2)
-            ]
-        )
-    jaw = M.batch_hull(
-        [
-            pin(0, 0, links.FRONT, 10, P.fork_wall),
-            box(17, 0, links.FRONT, 10, 18, P.fork_wall),
-        ]
-    )
-    return trim(tube + datum() + jaw + jaw.mirror((0, 0, 1)))
 
 
 def domain():
@@ -92,7 +39,12 @@ def domain():
     stock -= pin(0, 0, -links.FRONT, 11, 2 * links.FRONT)
     for sign in (-1, 1):
         stock -= d.anchor(sign).insertion()
-    return interfaces(), trim(stock)
+    # The sampled sweep governs density only. Its boundary must never
+    # imprint stair steps on the final inner cheek.
+    finish = trim(space) - box(
+        front / 2 - 8, 0, -links.FRONT, front + 16, 2 * width, 2 * links.FRONT
+    )
+    return interfaces(), finish, space - stock
 
 
 def root_stress(study, part, pitches):
@@ -128,7 +80,9 @@ def root_stress(study, part, pitches):
 
 def verify(study, part, folder):
     fork_fit.gauges(part)
-    baseline = fork_fit.original("support")
+    previous = trimesh.load_mesh(integrated.ARCHIVE.with_name("fork01.stl"))
+    vertices = previous.vertices - [0, 0, P.fork_flat]
+    baseline = M(Mesh(vertices.astype("f"), previous.faces.astype("uint32")))
     band = P.fork_root_band
     root = box(
         -P.support_seat + P.fork_lip + band / 2,
@@ -146,7 +100,7 @@ def verify(study, part, folder):
 
 
 def recipe():
-    required, stock = domain()
+    required, stock, prohibited = domain()
     ref = fork_fit.original("support")
     old, _, pitches, screen, _ = fork.recipe()
     study = replace(
@@ -155,7 +109,9 @@ def recipe():
         allowed=stock,
         seed=ref,
         mirror_z=False,
-        blend=None,
+        blend=blend,
+        restore=M(),
+        design_void=prohibited,
         pitch=P.fork_pitch,
         targets=P.fork_fractions,
         refine_surface=True,
@@ -172,9 +128,9 @@ def recipe():
 
     def export(body, analysis):
         verify(study, body, ROOT)
-        # Preserve the axle center in XY and set the registration pad on the bed.
+        # Preserve the axle center in XY and set the registration flat on the bed.
         mesh = assembly.mesh(body)
         mesh.apply_translation([0, 0, P.fork_flat])
-        mesh.export(ROOT / "fork01.stl")
+        mesh.export(ROOT / "fork02.stl")
 
     return study, ref, pitches, validate, export

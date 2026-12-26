@@ -8,7 +8,7 @@ import numpy as np
 from robot.arm.bench_drive import GROOVE, groove_tool
 
 from .anchor import CROWN, KNOT, Anchor
-from .layout import AXLE, LEAD, LINE, D, P, mount, pin
+from .layout import AXLE, LEAD, LINE, TRAVEL, TUBE, ZERO, D, P, mount, pin
 from .links import forearm
 from .traction import REFERENCE, limit
 
@@ -31,6 +31,10 @@ class Drive:
         # The stopper center lies one knot radius past the tangent plane.
         return (self.angle + pi / 2 - atan(KNOT / (2 * self.r))) / tau
 
+    @property
+    def fore_offset(self):
+        return 2 * self.r + P.groove_wall + TUBE
+
     def path(self, side, wheel, t):
         """From neutral tangency towards pinion midpoint or drum throat."""
         direction = side if wheel == 1 else -side
@@ -39,8 +43,8 @@ class Drive:
             # After the last moving tangent, ease the helix into a planar
             # groove. The final arc and the knot share the same axial height.
             blend = 0.05
-            u = np.clip(t - 0.25, 0, blend)
-            travel = np.minimum(t, 0.25) + u - u**2 / (2 * blend)
+            u = np.clip(t - TRAVEL, 0, blend)
+            travel = np.minimum(t, TRAVEL) + u - u**2 / (2 * blend)
         else:
             travel = t
         return (
@@ -54,7 +58,7 @@ class Drive:
 
     def margins(self):
         rows = []
-        for q in np.linspace(-0.25, 0.25, 181):
+        for q in np.linspace(-TRAVEL, TRAVEL, 271):
             for side in (-1, 1):
                 a, z = self.edge(side, 1, q)
                 b, w = self.edge(side, 2, q)
@@ -106,7 +110,7 @@ class Drive:
         body += pin(
             0, 0, P.pinion_back, self.r + P.groove_wall, -2 * P.pinion_back, quality=360
         ) - pin(0, 0, P.pinion_back - 1, self.r - 1, 2 - 2 * P.pinion_back)
-        reach = 0.5 + self.runout(1)
+        reach = 2 * TRAVEL + self.runout(1)
         a, z = self.path(1, 1, np.linspace(-reach, 2 * self.half + reach, 901)[:, None])
         return body - groove_tool(self.r, a, z, wall=P.groove_wall, flare=self.flare(1))
 
@@ -135,14 +139,14 @@ class Drive:
             a, z = self.path(
                 side,
                 2,
-                np.linspace(-0.25 - self.runout(2), self.neutral_wrap, 361)[:, None],
+                np.linspace(-TRAVEL - self.runout(2), self.neutral_wrap, 361)[:, None],
             )
             body -= groove_tool(r, a, z, wall=CROWN, flare=self.flare(2))
             body -= self.anchor(side).tool()
-        body = body.rotate((0, 0, -90))
+        body = body.rotate((0, 0, -ZERO))
         for x, y, radius in windows:
             body -= pin(x, y, -6, radius, 12)
-        return body + forearm()
+        return body + forearm(self)
 
 
 def select():

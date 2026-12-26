@@ -7,7 +7,7 @@ import numpy as np
 from robot.arm import bench
 
 from . import anchor, frame, links
-from .layout import LINE, D, L, P, R, box, housing, pin
+from .layout import LINE, TRAVEL, TUBE, ZERO, D, L, P, R, box, housing, pin
 
 
 def check_tools(parts, d):
@@ -22,8 +22,8 @@ def check_tools(parts, d):
     for side in (-1, 1):
         stop = d.anchor(side)
         approach = stop.insertion()
-        # Check the approach with the forearm upright and the line loose.
-        test("rim access", parts["drum"], approach.rotate((0, 0, -90)))
+        # Check the approach with the forearm at winding midpoint and the line loose.
+        test("rim access", parts["drum"], approach.rotate((0, 0, -ZERO)))
         test("fork access", parts["support"], approach)
 
     for x, y in housing():
@@ -63,7 +63,7 @@ def check_tools(parts, d):
                 "forearm pinch",
                 parts["drum"],
                 tool.rotate((90 - 90 * side, 0, 0)).translate(
-                    (P.fore_seat + depth, -P.fore_offset - 29, 0)
+                    (P.fore_seat + depth, -d.fore_offset - links.PINCH, 0)
                 ),
             )
     for z in links.SCREWS:
@@ -79,7 +79,7 @@ def check_tools(parts, d):
     for name, x, y in (
         ("lift", P.seat, -P.offset),
         ("support", -P.support_seat - L, -P.offset),
-        ("drum", P.fore_seat, -P.fore_offset),
+        ("drum", P.fore_seat, -d.fore_offset),
     ):
         test(
             name + " tube",
@@ -129,6 +129,25 @@ LABELS = [
 ]
 
 
+def fold_limit(d, tube):
+    """First contact between the distal tube and upper free span."""
+
+    def gap(fold):
+        line = strand(d, (fold - ZERO) / 360, 1)
+        return tube.rotate((0, 0, fold)).translate((D, 0, 0)).min_gap(line, 10)
+
+    low, high = 180.0, P.track_limit
+    if gap(low) <= 0 or gap(high) > 0:
+        raise ValueError("Fold contact outside track range")
+    for _ in range(21):
+        mid = (low + high) / 2
+        if gap(mid) > 0:
+            low = mid
+        else:
+            high = mid
+    return low
+
+
 def sweep(d):
     # Measure solid distances up to 10 mm. Enclose hollow tubes and both
     # grooved rims in solid envelopes. Keep the moving neck separate to
@@ -136,10 +155,8 @@ def sweep(d):
     support = links.support().translate((D, 0, 0))
     lift = links.lift()
     upper = links.along(P.seat, 0, bench.BORE / 2, L).translate((0, -P.offset, 0))
-    fore = links.forearm()
-    tube = links.along(P.fore_seat, 0, bench.BORE / 2, L).translate(
-        (0, -P.fore_offset, 0)
-    )
+    fore = links.forearm(d)
+    tube = links.along(P.fore_seat, 0, TUBE, L).translate((0, -d.fore_offset, 0))
     shoulder = pin(0, 0, -110, 54, 220)
     rim = pin(
         D, 0, P.rim_low, d.anchor(1).seat[0] + anchor.KNOT, P.rim_high - P.rim_low
@@ -153,16 +170,17 @@ def sweep(d):
         for z in links.SCREWS
     ]
     clamps = [
-        pin(P.fore_seat + station, -P.fore_offset - 29, -16, 5, 32)
+        pin(P.fore_seat + station, -d.fore_offset - links.PINCH, -16, 5, 32)
         for station in links.STATIONS
     ]
     knots = [d.anchor(side).knot() for side in (-1, 1)]
     rows = []
-    for fold in range(181):
+    limit = fold_limit(d, tube)
+    for fold in [*range(-int(P.extension), int(limit) + 1), limit]:
         moving = [b.rotate((0, 0, fold)).translate((D, 0, 0)) for b in (fore, tube)]
         gap = min(m.min_gap(b, 10) for m in moving for b in (*fixed, shoulder))
         clear = []
-        lines = [strand(d, (fold - 90) / 360, s) for s in (1, -1)]
+        lines = [strand(d, (fold - ZERO) / 360, s) for s in (1, -1)]
         for line in lines:
             clear.append(min(line.min_gap(b, 10) for b in (*fixed, *moving)))
         socket = fore.rotate((0, 0, fold))
@@ -173,23 +191,23 @@ def sweep(d):
             min(b.min_gap(m, 10) for b in bolts for m in (*fixed, *lines, *screws)),
         )
         knot_gap = min(
-            knot.rotate((0, 0, fold - 90)).translate((D, 0, 0)).min_gap(line, 10)
+            knot.rotate((0, 0, fold - ZERO)).translate((D, 0, 0)).min_gap(line, 10)
             for knot in knots
             for line in lines
         )
         rows.append((fold, gap, *clear, rear, *lateral, hardware, knot_gap))
-    end = links.forearm().rotate((0, 0, 180)).translate((D, 0, 0))
-    past = links.forearm().rotate((0, 0, 180.25)).translate((D, 0, 0))
-    if (
-        rows[-1][1] > 1e-5
-        or (support ^ end).volume() > 1e-4
-        or (support ^ past).volume() < 1
-    ):
-        raise ValueError("Fold stop must first contact at 180 degrees")
-    if np.min(rows[:-1], axis=0)[1:].min() <= 0 or min(rows[-1][2:]) <= 0:
-        raise ValueError(
-            f"Interference at {next(row for row in rows if min(row[1:]) <= 0)}"
-        )
+    # Only the end contacts may close. Check the intended pair at each end.
+    flat = fore.rotate((0, 0, -P.extension)).translate((D, 0, 0))
+    lower = strand(d, -TRAVEL, -1)
+    if flat.min_gap(lower, 1) > 1e-5 or (flat ^ lower).volume() > 1e-4:
+        raise ValueError("Extension face missed its tangent")
+    for i, row in enumerate(rows):
+        for j, gap in enumerate(row[1:], 1):
+            if (i == 0 and j == 3) or (i == len(rows) - 1 and j == 2):
+                if gap > 1e-4:
+                    raise ValueError(f"Missing end contact {row}")
+            elif gap <= 0:
+                raise ValueError(f"Interference {LABELS[j]} at {row}")
     return rows
 
 
@@ -199,7 +217,7 @@ def lift_sweep(d, parts):
     tube = links.along(P.seat, 0, bench.BORE / 2, L).translate((0, -P.offset, 0))
     groups = (
         (parts["lift"], tube),
-        *[tuple(strand(d, q, s) for q in (-0.25, 0, 0.25)) for s in (-1, 1)],
+        *[tuple(strand(d, q, s) for q in (-TRAVEL, 0, TRAVEL)) for s in (-1, 1)],
     )
     result = []
     for angle in range(-45, 91):

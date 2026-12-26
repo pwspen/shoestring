@@ -6,7 +6,7 @@ from manifold3d import Manifold as M
 
 from robot.arm import bench
 
-from .layout import AXLE, P, S, bolt_y, box, mount, pin
+from .layout import AXLE, LINE, TRAVEL, P, S, bolt_y, box, mount, pin
 
 REAR = P.rim_low - AXLE.spacer
 FRONT = P.rim_high + AXLE.spacer
@@ -15,8 +15,7 @@ END = FRONT + P.fork_wall
 FLUSH = END - BACK
 OVERHANG = (AXLE.length - FLUSH) / 2
 SCREWS = (BACK + REAR) / 2, (END + FRONT) / 2
-STOP_X = P.support_seat + 4
-STOP_Y = (P.fore_offset - P.offset) / 2
+PINCH = 26
 STATIONS = (12, P.socket - 12)
 
 
@@ -81,40 +80,65 @@ def cheek(inner, side, drop):
     return arm - bolt_y(17, low + P.fork_wall / 2, 20)
 
 
-def support(stop=True):
+def support():
     body = cheek(REAR, -1, 0) + cheek(FRONT, 1, 0)
-    body += socket(P.support_seat).rotate((0, 0, 180)).translate((0, -P.offset, 0))
-    if stop:
-        body += M.batch_hull(
-            [
-                box(-STOP_X, STOP_Y - 1, -15, 12, 2, 30),
-                box(-STOP_X, 22, -7, 18, 3, 14),
-            ]
-        )
-    return body
-
-
-def forearm(stop=True):
-    # A pair of outboard ribs carries the seat over both helical paths.
-    body = socket(P.fore_seat).rotate((-90, 0, 0)).translate((0, -P.fore_offset, 0))
-    for z in (P.rim_low - 5, P.rim_high - 1):
-        body += M.batch_hull(
-            [
-                pin(35, -42, z, 8, 6),
-                pin(50, -25, z, 7, 6),
-                pin(P.fore_seat + 2, -P.fore_offset, z, 8, 6),
-            ]
-        )
-    body -= along(P.fore_seat, 0, bench.BORE / 2, P.socket + 1).translate(
-        (0, -P.fore_offset, 0)
+    return body + socket(P.support_seat).rotate((0, 0, 180)).translate(
+        (0, -P.offset, 0)
     )
-    if stop:
-        # Leave an open lane for the upper strand at full fold.
-        for z in (-15, 9):
-            body += M.batch_hull(
-                [
-                    box(STOP_X, -STOP_Y - 1, z, 12, 2, 6),
-                    box(STOP_X, -P.fore_offset + 18, z, 14, 2, 6),
-                ]
-            )
+
+
+def rounded(radius, length, fillet):
+    """Round both ends of an axial cylinder before blending its hull."""
+    t = np.linspace(0, np.pi / 2, 9)
+    corner = np.column_stack(
+        (radius - fillet + fillet * np.sin(t), fillet * (1 - np.cos(t)))
+    )
+    top = corner[::-1] * [1, -1] + [0, length]
+    return M.revolve(
+        CrossSection([np.vstack(([0, 0], corner, top, [0, length]))]), quality=64
+    )
+
+
+def flare(d):
+    """Centers, radii, thicknesses and end rounds for one socket cheek."""
+    return (
+        (32, -43, 13, 8, 3),
+        (48, -29, 9, 8, 3),
+        (P.fore_seat + 1, 3 - d.fore_offset, 15, 13, 4),
+        (P.fore_seat + 20, 1 - d.fore_offset, 11, 12, 4),
+    )
+
+
+def forearm(d):
+    y = -d.fore_offset
+    start = P.fore_seat
+    end = start + P.socket
+    # Rear face is parallel to the lower free span at full extension.
+    tilt = np.deg2rad(P.extension) - d.angle
+    x = (2 * d.r + LINE / 2 - y * np.sin(tilt)) / np.cos(tilt)
+    flat = rounded(17, 8, 3).rotate((0, 90, np.rad2deg(tilt))).translate((x, y, 0))
+    barrel = rounded(S, P.socket + 4, 3).rotate((0, 90, 0)).translate((start - 4, y, 0))
+    # One continuous rounded spine takes both clamp screws.
+    bosses = [
+        rounded(7.5, 18, 2).translate((start + station, y - PINCH, -9))
+        for station in STATIONS
+    ]
+    body = M.batch_hull([flat, barrel, *bosses])
+    # Broad flared cheeks carry the socket into the rim, leaving a clear
+    # channel for both grooves and both changing tangents.
+    cheek = M.batch_hull(
+        [
+            rounded(radius, depth, fillet).translate((cx, cy, 8))
+            for cx, cy, radius, depth, fillet in flare(d)
+        ]
+    )
+    body += cheek + cheek.mirror((0, 0, 1))
+    body -= along(start, 0, bench.BORE / 2, P.socket + 2).translate((0, y, 0))
+    body -= box(start + P.socket / 2, y - 19, -1, P.socket + 2, 38, 2)
+    for station in STATIONS:
+        body -= pin(start + station, y - PINCH, -30, 2.25, 60)
+        for z in (-30, 9):
+            body -= pin(start + station, y - PINCH, z, 5.7, 21)
+    # Open the inboard side for direct contact with the bare tube.
+    body -= along(0, d.edge(1, 2, TRAVEL)[1], 7.5, end + 2).translate((0, y + 23, 0))
     return body

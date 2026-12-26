@@ -1,14 +1,14 @@
 """Discrete web topology search on an annular solid, in N and mm."""
 
 from functools import lru_cache
-from math import atan2, cos, pi, radians, sin, tau
+from math import atan2, cos, radians, sin, tau
 
 import ngsolve as ng
 from netgen.occ import OCCGeometry, Pnt, WorkPlane
 
 from robot.arm.fea.elastic import Elastic
 
-from .layout import P
+from .layout import TRAVEL, ZERO, P
 from .traction import REFERENCE, limit
 
 # Keep material in the socket sector. Search contiguous combinations
@@ -25,19 +25,19 @@ def cases(d):
     mean = REFERENCE.preload
     delta = limit(d.r, 2 * d.half, mean, REFERENCE.friction) * 500 / d.r
     yield "equal", 0, mean, mean, 0, 0
-    for q in (-0.25, 0, 0.25):
+    for q in (-TRAVEL, 0, TRAVEL):
         for sign in (1, -1):
             yield (
-                f"drive {sign} at {90 + 360 * q:g}",
+                f"drive {sign} at {ZERO + 360 * q:g}",
                 q,
                 mean + sign * delta,
                 mean - sign * delta,
                 0,
                 0,
             )
-    yield "gravity", -0.25, P.pretension, P.pretension, 0, -P.gravity
+    yield "gravity", -TRAVEL, P.pretension, P.pretension, 0, -P.gravity
     yield "side", 0, P.pretension, P.pretension, P.gravity, 0
-    yield "stop", 0.25, P.pretension, P.pretension, 0, P.gravity
+    yield "stop", TRAVEL, P.pretension, P.pretension, 0, P.gravity
 
 
 def solve(d, pattern, h):
@@ -64,7 +64,7 @@ def solve(d, pattern, h):
     def tangent(angle):
         return ng.CF((-sin(angle), cos(angle), 0))
 
-    socket = atan2(-P.fore_offset, P.fore_seat)
+    socket = atan2(-d.fore_offset, P.fore_seat)
     metrics = {}
     for name, q, upper, lower, lateral, inplane in cases(d):
         force = patch(socket, 0.24) * (
@@ -72,7 +72,7 @@ def solve(d, pattern, h):
         )
         for s, tension in ((1, upper), (-1, lower)):
             length = tau * (d.neutral_wrap + s * q)
-            anchor = d.path(s, 2, d.neutral_wrap)[0] - pi / 2
+            anchor = d.path(s, 2, d.neutral_wrap)[0] - radians(ZERO)
             # Integrated inward pressure T/R and the tangential knot pull.
             arc = patch(anchor + s * length / 2, length / 2)
             force -= arc * (tension * length / r) * ng.CF((ng.x, ng.y, 0))

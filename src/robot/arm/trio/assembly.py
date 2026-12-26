@@ -8,7 +8,7 @@ import trimesh
 from robot.arm import bench, encoder_mount
 
 from . import frame, links
-from .layout import AXLE, LINE, D, L, P, R, box, pin
+from .layout import AXLE, LINE, ZERO, D, L, P, R, box, pin
 
 PETG = "#128580"
 DRIVE = "#eb862f"
@@ -51,7 +51,7 @@ def anchor_coupon(body, d):
     """Both lanes and one full termination with its backing intact."""
     stop = d.anchor(1)
     center = degrees((stop.start + stop.seat[1]) / 2)
-    sector = body.rotate((0, 0, 90 - center)) ^ box(52, 0, -20, 24, 42, 40)
+    sector = body.rotate((0, 0, ZERO - center)) ^ box(52, 0, -20, 24, 42, 40)
     return orient("drum", sector)
 
 
@@ -170,7 +170,7 @@ def scene(parts, d, fold, *, flush=True):
     add("turret", parts["turret"], PETG)
     add("lift", parts["lift"], PETG)
     add("support", parts["support"].translate((D, 0, 0)), PETG)
-    add("pinion", parts["pinion"].rotate((0, 0, 2 * (fold - 90))), DRIVE)
+    add("pinion", parts["pinion"].rotate((0, 0, 2 * (fold - ZERO))), DRIVE)
     add("drum", distal(parts["drum"]), DRIVE)
     add(
         "shaft",
@@ -208,8 +208,8 @@ def scene(parts, d, fold, *, flush=True):
         return shell.translate((0, y, 0))
 
     add("upper", tube(P.seat, -P.offset), METAL)
-    add("forearm", distal(tube(P.fore_seat, -P.fore_offset)), METAL)
-    cord = cord_mesh(route(d, (fold - 90) / 360))
-    knots = [mesh(distal(d.anchor(s).knot().rotate((0, 0, -90)))) for s in (-1, 1)]
+    add("forearm", distal(tube(P.fore_seat, -d.fore_offset)), METAL)
+    cord = cord_mesh(route(d, (fold - ZERO) / 360))
+    knots = [mesh(distal(d.anchor(s).knot().rotate((0, 0, -ZERO)))) for s in (-1, 1)]
     add("cord", trimesh.boolean.union([cord, *knots]), CORD)
     return sc

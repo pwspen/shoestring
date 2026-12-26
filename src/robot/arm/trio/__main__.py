@@ -13,8 +13,8 @@ from . import anchor, links, topology, traction
 from .assembly import anchor_coupon, groove_coupon, orient, prints, scene
 from .check import LABELS, check_tools, lift_sweep, motor_alignment, sweep
 from .drive import Drive, select
-from .layout import AXLE, LEAD, P, R
-from .stress import seat, study
+from .layout import AXLE, LEAD, ZERO, P, R
+from .stress import seat, socket_cheek, study
 
 
 def build(root):
@@ -53,6 +53,9 @@ def build(root):
         "",
         f"Two half-open Ø{2 * anchor.SADDLE:g} mm saddles 180° apart. Ø{2 * anchor.KNOT:g} mm stopper models with straight tangent entries. Neutral wrap {360 * d.neutral_wrap:.2f}°. Check fit and retention with anchor-coupon.stl.",
         "",
+        f"Tube center {d.fore_offset:g} mm below axle when straight. Tube OD tangent to Ø{4 * d.r + 2 * P.groove_wall:g} running surface. Winding midpoint {ZERO:g}°.",
+        f"First nominal cord contact at {data[0][0]:g}° on the rear flat and {data[-1][0]:.3f}° on the distal tube edge, spanning {data[-1][0] - data[0][0]:.3f}°. Cord contact cannot arrest motion reliably. Hand fit only.",
+        "",
         *traction.rows(d),
         "Nominal mm. Two strands at 1° steps. Margins at the moving tangencies exclude the cord radius.",
         "",
@@ -83,7 +86,10 @@ def build(root):
     save("anchor-coupon.stl", anchor_coupon(parts["drum"], d).export(file_type="stl"))
     alignment = []
     for angle, name in [
+        (data[0][0], "flat-contact"),
+        (data[-1][0], "tube-contact"),
         (0, "extended"),
+        (ZERO, "midpoint"),
         (90, "assembly"),
         (180, "folded"),
         (90, "stock-shaft"),
@@ -94,7 +100,7 @@ def build(root):
     summary.extend(
         [
             "",
-            f"Opposing motor faces {P.face_spacing:g} mm apart. Maximum elbow stack, tube and pan alignment error across four exports {max(map(abs, alignment)):.4f} mm.",
+            f"Opposing motor faces {P.face_spacing:g} mm apart. Maximum elbow stack, tube and pan alignment error across seven exports {max(map(abs, alignment)):.4f} mm.",
         ]
     )
     (root / "assembly.glb").write_bytes((folder / "assembly.glb").read_bytes())
@@ -112,7 +118,7 @@ def build(root):
     summary.extend(
         [
             "",
-            "Minimum envelope gaps in mm (10 mm search limit, intended stop contact at 180°)",
+            "Minimum envelope gaps in mm (10 mm search limit, includes intended strand contact at both limits)",
             "",
         ]
     )
@@ -150,6 +156,21 @@ def build(root):
             )
         summary.append(
             f"| {c['width'] if i >= 12 else 2 * c['width']} | {c['h']} | {c['max_vertex_mm']:.5f} | {c['vm_p95_MPa']:.3f} | {c['vm_peak_MPa']:.3f} |"
+        )
+    roots = [socket_cheek(d, wide, h) for wide in (False, True) for h in (4, 2)]
+    save("socket.json", json.dumps(roots, indent=2).encode())
+    summary.extend(
+        [
+            "",
+            f"One forearm cheek, {P.gravity:g} N lateral load at Y = −65 mm, fixed at pitch.",
+            "",
+            "| Cheek | Mesh mm | Section mm² | Max mm | P95 MPa | Peak MPa |",
+            "|---|---:|---:|---:|---:|---:|",
+        ]
+    )
+    for c in roots:
+        summary.append(
+            f"| {'Flared' if c['flared'] else 'Previous'} | {c['h']} | {c['area']:.1f} | {c['max_vertex_mm']:.5f} | {c['vm_p95_MPa']:.3f} | {c['vm_peak_MPa']:.3f} |"
         )
     seats = [seat(d, thick, h) for thick in (False, True) for h in (1.5, 0.9)]
     save("seat.json", json.dumps(seats, indent=2).encode())

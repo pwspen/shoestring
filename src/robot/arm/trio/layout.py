@@ -8,6 +8,9 @@ __all__ = [
     "AXLE",
     "LEAD",
     "LINE",
+    "TRAVEL",
+    "TUBE",
+    "ZERO",
     "D",
     "L",
     "P",
@@ -21,6 +24,9 @@ __all__ = [
 ]
 P = bench.spec.load().trio
 L = 1000 * bench.spec.load().tube.length
+TUBE = bench.spec.load().tube.outer * 500
+ZERO = (P.track_limit - P.extension) / 2
+TRAVEL = (P.track_limit + P.extension) / 720
 LEAD = P.lead
 D = L + P.seat + P.support_seat
 S = bench.BORE / 2 + P.wall

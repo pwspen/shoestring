@@ -187,3 +187,36 @@ def seat(d, reinforced, h):
     metrics, _ = solver.solve(load)
     stress, _ = solver.stress()
     return dict(reinforced=reinforced, h=h, area=area, **metrics, **stress)
+
+
+def socket_cheek(d, flared, h):
+    """Compare one root under the same lateral load at the same section."""
+    from manifold3d import CrossSection
+    from netgen.occ import Box, OCCGeometry, Y
+
+    if flared:
+        pads = [(x, y, r) for x, y, r, _, _ in links.flare(d)]
+        depth = min(pad[3] for pad in links.flare(d))
+    else:
+        pads = [(35, -42, 8), (50, -25, 7), (66, -84, 8)]
+        depth = 6
+    outline = CrossSection.batch_hull(
+        [CrossSection.circle(r, quality=32).translate((x, y)) for x, y, r in pads]
+    )
+    points = outline.to_polygons()[0]
+    trace = WorkPlane().MoveTo(*points[0])
+    for point in points[1:]:
+        trace = trace.LineTo(*point)
+    root = trace.Close().Face().Extrude(depth)
+    root = root * Box(Pnt(0, -65, -1), Pnt(110, 0, depth + 1))
+    root -= WorkPlane().Circle(2 * d.r).Face().Extrude(depth)
+    root.faces.Nearest(Pnt(41, -40, depth / 2)).name = "rim"
+    root.faces[Y < -64.999].name = "load"
+    model = ng.Mesh(OCCGeometry(root).GenerateMesh(maxh=h, curvaturesafety=1.3))
+    solver = Elastic(model, P.young, P.poisson, "rim")
+    load = solver.load()
+    area = ng.Integrate(ng.CF(1), model, definedon=model.Boundaries("load"))
+    load += P.gravity / area * solver.v[2] * ng.ds("load")
+    metrics, _ = solver.solve(load)
+    stress, _ = solver.stress()
+    return dict(flared=flared, h=h, depth=depth, area=area, **metrics, **stress)

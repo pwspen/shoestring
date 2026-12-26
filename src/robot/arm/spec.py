@@ -1057,7 +1057,8 @@ class Trio:
     fork_drop: float
     work_ratio: float
     support_seat: float
-    fore_offset: float
+    extension: float
+    track_limit: float
     base_depth: float
     lead: float
     slip_target: float

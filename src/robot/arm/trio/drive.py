@@ -144,8 +144,10 @@ class Drive:
             body -= groove_tool(r, a, z, wall=CROWN, flare=self.flare(2))
             body -= self.anchor(side).tool()
         body = body.rotate((0, 0, -ZERO))
-        for x, y, radius in windows:
-            body -= pin(x, y, -6, radius, 12)
+        from .topology import rolled_cut
+
+        for outline in windows:
+            body -= rolled_cut(outline, 3.5, P.web_edge)
         return body + forearm(self)
 
 

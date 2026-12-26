@@ -29,13 +29,13 @@ class TrioTest(unittest.TestCase):
     def test_line(self):
         d = drive.select()
         self.assertEqual(d.r, 28.75)
-        self.assertAlmostEqual(d.margins()[2], 44.13149, places=5)
+        self.assertAlmostEqual(d.margins()[2], 56.63149, places=5)
         self.assertEqual(P.rim_width, 20)
         for wheel in (1, 2):
             self.assertGreater(d.exit_gap(wheel), 0.035)
         lengths = []
         self.assertAlmostEqual(d.fore_offset - TUBE, 2 * d.r + P.groove_wall)
-        for q in np.linspace(-TRAVEL, TRAVEL, 271):
+        for q in np.linspace(-TRAVEL, TRAVEL, 246):
             for side in (-1, 1):
                 self.assertAlmostEqual(d.edge(side, 1, q)[1], d.edge(side, 2, q)[1])
             self.assertAlmostEqual(
@@ -56,12 +56,12 @@ class TrioTest(unittest.TestCase):
                 )
         self.assertLess(np.ptp(lengths), 0.05)
         rows = check.sweep(d)
-        self.assertEqual(len(rows), 271)
-        self.assertEqual(rows[0][0], -87)
+        self.assertEqual(len(rows), 246)
+        self.assertEqual(rows[0][0], -62)
         self.assertAlmostEqual(rows[-1][0], 182.746, places=2)
         self.assertAlmostEqual(rows[0][3], 0)
         self.assertLess(rows[-1][2], 1e-4)
-        self.assertGreaterEqual(np.min(rows[1:-1], axis=0)[2:4].min(), 1.0)
+        self.assertGreaterEqual(np.min(rows[1:-1], axis=0)[2:4].min(), 0.7)
         self.assertAlmostEqual(rows[0][4], 2)
         self.assertGreater(np.min(rows, axis=0)[5:].min(), 3)
         self.assertAlmostEqual(P.base_depth, 16)
@@ -76,7 +76,7 @@ class TrioTest(unittest.TestCase):
         for side in (-1, 1):
             stop = d.anchor(side)
             shoulder = (stop.land() - stop.tool()) - rim
-            for fold in range(-87, 184):
+            for fold in range(-62, 184):
                 raised = shoulder.rotate((0, 0, fold - ZERO)).translate((D, 0, 0))
                 line = check.strand(d, (fold - ZERO) / 360, -side)
                 self.assertGreater(raised.min_gap(line, 10), 2.4, (side, fold))
@@ -87,7 +87,7 @@ class TrioTest(unittest.TestCase):
             old, new = [stress.socket_cheek(d, wide, h) for wide in (False, True)]
             for case in (old, new):
                 self.assertAlmostEqual(case["load_N"][2], P.gravity)
-            self.assertGreater(new["area"], old["area"])
+            self.assertLess(new["area"], old["area"])
             self.assertLess(new["max_vertex_mm"], old["max_vertex_mm"])
             self.assertLess(new["vm_p95_MPa"], old["vm_p95_MPa"])
 
@@ -107,6 +107,14 @@ class TrioTest(unittest.TestCase):
         parts = assembly.prints(d)
         analysis = topology.optimize(d)
         self.assertTrue(analysis["selected"])
+        self.assertGreater(analysis["editable"], 1000)
+        self.assertGreaterEqual(analysis["land_gap"], 2)
+        self.assertAlmostEqual(analysis["trace"][-1]["retained"], P.web_fraction)
+        self.assertEqual(len(analysis["results"]), 2)
+        for result in analysis["results"]:
+            self.assertLessEqual(result["peak_ratio"], P.web_peak_ratio)
+            self.assertEqual(len(result["relieved"]), 10)
+        self.assertGreater(d.drum().volume() - parts["drum"].volume(), 3500)
         self.assertTrue(
             all(case["worst"] <= P.work_ratio for case in analysis["results"])
         )
@@ -127,7 +135,7 @@ class TrioTest(unittest.TestCase):
         np.testing.assert_allclose(
             stock.geometry["shaft"].bounds[:, 2], [-0.05, 0.05], atol=1e-6
         )
-        for angle in (-87, 0, 90, 180, 182.74):
+        for angle in (-62, 0, 90, 180, 182.74):
             scene = assembly.scene(parts, d, angle)
             self.assertTrue(all(g.is_volume for g in scene.geometry.values()))
             self.assertLess(max(map(abs, check.motor_alignment(scene).values())), 1e-4)

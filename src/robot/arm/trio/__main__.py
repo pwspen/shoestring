@@ -53,6 +53,7 @@ def build(root):
         "",
         f"Two half-open Ø{2 * anchor.SADDLE:g} mm saddles 180° apart. Ø{2 * anchor.KNOT:g} mm stopper models with straight tangent entries. Neutral wrap {360 * d.neutral_wrap:.2f}°. Check fit and retention with anchor-coupon.stl.",
         "",
+        f"Tube end setback along tangent {P.fore_seat:g} mm. Distance from axle to end center {np.hypot(d.fore_offset, P.fore_seat):.2f} mm.",
         f"Tube center {d.fore_offset:g} mm below axle when straight. Tube OD tangent to Ø{4 * d.r + 2 * P.groove_wall:g} running surface. Winding midpoint {ZERO:g}°.",
         f"First nominal cord contact at {data[0][0]:g}° on the rear flat and {data[-1][0]:.3f}° on the distal tube edge, spanning {data[-1][0] - data[0][0]:.3f}°. Cord contact cannot arrest motion reliably. Hand fit only.",
         "",
@@ -192,9 +193,10 @@ def build(root):
     summary.extend(
         [
             "",
-            "## Web search",
+            "## Density-optimized drum web",
             "",
-            f"Selected windows at {analysis['selected']} degrees. {len(analysis['trials'])} candidate patterns screened against the annular baseline.",
+            f"{analysis['editable']} editable tetrahedra, {len(analysis['trace']) - 1} density updates. Selected {len(analysis['selected'])} rounded openings on contour trial {len(analysis['trials'])}.",
+            f"Minimum 3D gap between the rolled cutters and knot backing is {analysis['land_gap']:.2f} mm.",
             "",
             "Worst ratio of relieved to solid strain energy across 10 cases, limited to "
             + str(P.work_ratio)
@@ -203,7 +205,24 @@ def build(root):
         ]
     )
     for result in analysis["results"]:
-        summary.append(f"- {result['mesh']} mm target mesh · {result['worst']:.3f}")
+        summary.append(f"### {result['mesh']} mm mesh target")
+        summary.extend(
+            [
+                "",
+                "| Web | Worst work ratio | Highest P95 MPa | Peak MPa |",
+                "|---|---:|---:|---:|",
+            ]
+        )
+        for key in ("solid", "previous", "relieved"):
+            cases_by_name = result[key]
+            ratio = max(
+                case["work_Nmm"] / result["solid"][name]["work_Nmm"]
+                for name, case in cases_by_name.items()
+            )
+            summary.append(
+                f"| {key} | {ratio:.3f} | {max(c['vm_p95_MPa'] for c in cases_by_name.values()):.3f} | {max(c['vm_peak_MPa'] for c in cases_by_name.values()):.3f} |"
+            )
+        summary.append("")
     save("stress.json", json.dumps(cases, indent=2).encode())
     save("report.md", ("\n".join(summary) + "\n").encode())
     with ZipFile(folder / "trio.zip", "w", ZIP_DEFLATED) as archive:

@@ -102,10 +102,10 @@ def rounded(radius, length, fillet):
 def flare(d):
     """Centers, radii, thicknesses and end rounds for one socket cheek."""
     return (
-        (32, -43, 13, 8, 3),
-        (48, -29, 9, 8, 3),
-        (P.fore_seat + 1, 3 - d.fore_offset, 15, 13, 4),
-        (P.fore_seat + 20, 1 - d.fore_offset, 11, 12, 4),
+        (24, -47, 12, 8, 3.9),
+        (47, -33, 10, 8, 3.9),
+        (P.fore_seat + 1, 3 - d.fore_offset, 13, 12, 5),
+        (P.fore_seat + 20, 1 - d.fore_offset, 10, 11, 5),
     )
 
 

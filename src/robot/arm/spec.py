@@ -1056,6 +1056,13 @@ class Trio:
     waist_radius: float
     fork_drop: float
     work_ratio: float
+    web_fraction: float
+    web_land: float
+    web_smooth: float
+    web_peak_ratio: float
+    web_filter: float
+    web_round: float
+    web_edge: float
     support_seat: float
     extension: float
     track_limit: float

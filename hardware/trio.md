@@ -68,7 +68,7 @@ gaps, cable ports and tracks clean. Bridge the horizontal tube crowns
 carefully. Print the collar end of a sliced part first as a fit coupon.
 Check for separation at the ear roots and around the drum socket where
 loads can peel layers. Print both wheels with axes vertical. The drum is
-165 × 170.6 mm. Allow 4.7 mm each side along the long dimension
+145 × 170.6 mm. Allow 4.7 mm each side along the long dimension
 on a 180 bed before brim and exclusions.
 Stop if the slicer clips a part. Check dimensions after cooling.
 
@@ -102,7 +102,7 @@ Stop if the slicer clips a part. Check dimensions after cooling.
    with washers seated flat in the recesses. Tighten alternately.
    Check the split stays open and mark the tube for slip.
 5. View from the elbow motor side with the upper tube pointing right and
-   forearm at 48° from straight. Use the matched centered-drive lift hub, support,
+   forearm at 60.5° from straight. Use the matched centered-drive lift hub, support,
    pinion and drum. The two legs straddle the tracks. Pass the cord
    between them where the rim runs under the socket. Do not mix sets. Use midpoint.glb for reeving.
    The assembly view is at 90°.
@@ -170,21 +170,23 @@ plane at Z = 0. The upper tube runs directly through the lift and
 elbow axes. Its socket centers are at Y = 0. The forearm socket
 is centered 78.05 mm below the axle when straight. The extended
 Ø38.1 tube surface is tangent to the Ø118 running surface. The tube
-starts 60 mm out along the tangent. The two broad webs join the
+starts 40 mm out along the tangent, down from 60 mm. The center of
+the cut end moves from 98.45 to 87.70 mm from the axle. The two broad webs join the
 socket to the rim. The upper cheek of the forearm clamp has a
 longitudinal relief for the crossing line. There are no stop blocks.
 
-At −87° the rounded rear face lies against the lower span. At about
+At −62° the rounded rear face lies against the lower span. At about
 182.75° the distal tube edge meets the upper span. Inspect, deburr
 and smooth the tube end before hand fitting. Keep the cord off burrs
 and do not drag the line across the edge. These are geometric estimates
-for a taut strand. Keep powered motion disabled throughout this 269.75° fit study.
-Both wheel tracks and knot positions are phased around 48°. Replace
-the pinion, drum and upper-link fork together.
+for a taut strand. Keep powered motion disabled throughout this 244.75° fit study.
+Both wheel tracks and knot positions are phased around 60.5°. Replace
+the pinion and drum together. The previous 60 mm version’s fork still fits.
+The shorter seat trades 25° of overextension for a shorter load path.
 
 The pinion winding, drum web, paired bearings, spacers, fork and shaft
 are centered at Z = 0. The two forearm legs bridge over the rim at
-|Z| = 8–21 mm. Their inner faces leave a 16 mm channel for both
+|Z| = 8–20 mm. Their inner faces leave a 16 mm channel for both
 tracks. The rim and hub extend from −10 to +10 mm. The two 7 mm
 bearings leave 6 mm between their seats. Both rails are straight.
 Cheek inner faces at ±12 mm give a 24 mm opening and 2 mm nominal
@@ -194,7 +196,7 @@ Z = −34 mm, 9 mm beyond the fork cheek plane.
 
 The 2.6 and 5.2 mm leads keep both ends of each free span at the
 same Z throughout travel. The strands are 6.462 mm apart at tangency.
-Their midpoint moves from −1.95 to +1.95 mm. Each span departs about
+Their midpoint moves from −1.77 to +1.77 mm. Each span departs about
 0.82° from the local helix. Both grooves have R1.1 floors, 2.2 mm
 width at pitch and 2.6 mm depth. The walls flare over the outer
 1.5 mm to 2.35 mm at the pinion and 2.56 mm at the drum.
@@ -214,12 +216,12 @@ Print anchor-coupon.stl to check one complete termination. The two
 Ø7 mm trial knot centers are 180° apart in projection on the drum.
 Each shoulder is one knot radius before its center along the tangent.
 Over the first 18° past the furthest moving tangency, the helix
-gradually becomes a circular groove at |Z| = 5.31 mm. From there the
+gradually becomes a circular groove at |Z| = 5.13 mm. From there the
 line stays in that plane and continues straight off the pitch circle
 into the knot. The Ø8 mm saddle is open along its outer half. The
 knot projects about 2.11 mm beyond the normal rim surface.
 The CAD checks 26 mm of straight insertion travel with the forearm
-at 48°. The sweep encloses the exposed knots and checks both against
+at 60.5°. The sweep encloses the exposed knots and checks both against
 both free spans. It excludes fingers, actual knot shapes and tails.
 
 The seats rely on tension. A slack line can lift out. Reject any
@@ -228,7 +230,7 @@ the selected knot on a restrained coupon before assembly. Use an
 independent restraint and keep the arm unpowered.
 
 The 3 mm trial margin applies to the moving cord at the rim edges.
-Each drum strand needs 314.13° at maximum wrap and retains 44.13° at
+Each drum strand needs 301.63° at maximum wrap and retains 56.63° at
 minimum wrap. Beyond the extreme tangencies the cuts continue another
 27.44° on the pinion and 18.73° on the drum so the cord can leave the
 recess. See sweep.csv and report.md for the 1° samples.
@@ -249,8 +251,8 @@ sideways between bridge posts. The trial Ø10 channel does not establish
 the bend radius or fit of the physical connector.
 
 See lift.csv for the local turret sweep at 1° steps with both spans
-at −87°, 48° and 183° elbow track angles. Zero lift points horizontally. The
-lower strand has 4.08 mm gap at −35° and first intersects the floor at
+at −62°, 60.5° and 183° elbow track angles. Zero lift points horizontally. The
+lower strand has 4.09 mm gap at −35° and first intersects the floor at
 the −39° sample. The local screen checks at least 2 mm of clearance from −35° to +90°.
 This cannot establish a commanded range.
 Check the actual table edge, distal link, payload, clamp jaws and cables
@@ -284,8 +286,8 @@ or the high-load slip calculation.
 
 See socket.json for one cheek under 10 N lateral load at Y = −65 mm.
 The solver clips each projected outline at the pitch circle and fixes
-that cut face. It uses constant 6 mm thickness for the previous web
-and 8 mm for the new one. The 4 and 2 mm meshes compare load paths.
+that cut face. It uses constant 8 mm thickness for both the previous
+60 mm seat and the shorter 40 mm seat. The 4 and 2 mm meshes compare load paths.
 The coupon omits the edge rounds, thicker socket transition, pinch
 bolts, split, tube contact and full lever arm. Check actual tube grip
 and warm creep separately. This study cannot establish clamp strength.
@@ -309,13 +311,21 @@ This does not qualify the parts for the theoretical slip load.
 
 ## Drum web optimization
 
-The discrete topology search tries consecutive groups of Ø21 mm through
-windows on a 32 mm radius, outside the socket sector. The model is a
-7 mm thick annulus with a fixed 16 mm inner radius, using the same
-isotropic tetrahedral solver and mesh targets as the other studies.
-It ranks removal by volume with a trial ceiling of 1.35 times baseline
-strain energy in every load case on both meshes. Ties favor the lowest
-worst-case ratio. See topology.json for the tested patterns and results.
+The SIMP optimizer redistributes material in the 7 mm drum web with a
+fixed 16 mm inner radius. Linear tetrahedra share a density filter in
+the wheel plane to produce printable through openings. The objective is
+a fourth-power mean of compliance relative to the solid web across ten
+loads. The 60% volume target applies only to the editable region during
+density optimization. The hub, rim, knot backing and socket stay solid.
+
+Smooth the field contours into periodic splines and check candidate
+openings on fresh 9 and 5 mm quadratic tetrahedral meshes. Require
+compliance ≤1.35 times the solid value per case and worst peak stress
+≤1.04 times the worst peak of the previous three Ø21 mm openings on
+each mesh. The screen uses the largest opening section. The print adds
+1.2 mm edge rounds inside it. Check the actual cutters against both knot
+lands with a 2 mm minimum gap. See topology.json for the iteration
+history, selected contours and comparison. Local peaks depend on mesh.
 
 Apply inward pressure T/R over each active arc and equivalent tangential loads
 at the groove ends, opposing the drive torque at the socket. Compare equal tension
@@ -324,10 +334,6 @@ At bench tension add separate 10 N gravity, lateral and folded-load proxies
 at the socket. These are local loads. The screen omits the actual bearing
 and socket geometry, full lever moments, groove offsets, knot stresses,
 clamp preload, impact and layer adhesion. It cannot certify loaded use.
-
-Three windows at 20°, 70° and 120° passed the screen. The worst energy
-ratios were 1.320 and 1.346. The windows save about 7.3 cm³. The paired
-legs and their bonds to the rim are outside this model.
 
 ## Repeatable electronics and motor temperature plan
 

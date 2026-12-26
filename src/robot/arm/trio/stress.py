@@ -198,8 +198,13 @@ def socket_cheek(d, flared, h):
         pads = [(x, y, r) for x, y, r, _, _ in links.flare(d)]
         depth = min(pad[3] for pad in links.flare(d))
     else:
-        pads = [(35, -42, 8), (50, -25, 7), (66, -84, 8)]
-        depth = 6
+        pads = [
+            (32, -43, 13),
+            (48, -29, 9),
+            (61, 3 - d.fore_offset, 15),
+            (80, 1 - d.fore_offset, 11),
+        ]
+        depth = 8
     outline = CrossSection.batch_hull(
         [CrossSection.circle(r, quality=32).translate((x, y)) for x, y, r in pads]
     )

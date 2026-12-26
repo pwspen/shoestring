@@ -4,12 +4,23 @@ import math
 import unittest
 
 import numpy as np
+from manifold3d import Manifold as M
 
 from robot.arm.trio import assembly, check, drive, links, stress, topology, traction
 from robot.arm.trio.layout import TRAVEL, TUBE, ZERO, D, P, pin
 
 
 class TrioTest(unittest.TestCase):
+    def test_a1_mini_fixed_orientation(self):
+        self.assertEqual(tuple(P.print_volume), (180, 180, 180))
+        part = assembly.orient("turret", M.cube((180, 50, 130)))
+        np.testing.assert_allclose(part.extents, (180, 130, 50))
+        for axis in range(3):
+            size = [4, 4, 4]
+            size[axis] = 181
+            with self.assertRaisesRegex(ValueError, "drum exceeds A1 mini"):
+                assembly.orient("drum", M.cube(tuple(size)))
+
     def test_slip_selection(self):
         d = drive.select()
         turns = 2 * d.half

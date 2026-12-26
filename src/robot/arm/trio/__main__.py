@@ -80,15 +80,18 @@ def build(root, optimized=None, support=None):
             "",
             f"Selected {2 * d.r:g}/{4 * d.r:g}. {tools} tool and fit interference checks passed.",
             "",
-            "| Part | Print bounds mm | Solid cm³ |",
-            "|---|---|---:|",
+            f"A1 mini · {' × '.join(map(str, P.print_volume))} mm. Each part is checked separately in its fixed print orientation. Centered margins exclude brim, skirt, supports and printer exclusions.",
+            "",
+            "| Part | Print XYZ mm | XY margin per side mm | Solid cm³ |",
+            "|---|---|---|---:|",
         ]
     )
     for name, body in parts.items():
         m = orient(name, body)
         save(name + ".stl", m.export(file_type="stl"))
+        mx, my = (P.print_volume[:2] - m.extents[:2]) / 2
         summary.append(
-            f"| {name} | {' × '.join(f'{x:.1f}' for x in m.extents)} | {m.volume / 1000:.1f} |"
+            f"| {name} | {' × '.join(f'{x:.1f}' for x in m.extents)} | {mx:.2f} × {my:.2f} | {m.volume / 1000:.1f} |"
         )
     # Isolate the running band so topology branches cannot leave loose coupon fragments.
     wheel = d.wheel() if optimized else parts["drum"]

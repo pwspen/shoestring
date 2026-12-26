@@ -18,6 +18,9 @@ Implement `recipe()` alongside the new part. It returns five values.
    sound joins. By default the engine adds all mandatory material back.
    Supply a smaller `restore` solid to add only exact interfaces and
    require the field itself to cover the remaining mandatory regions.
+   Optional `finish_allowed` replaces the design mask when clipping
+   the smoothed surface. Preserve all clearance and access exclusions
+   in this mask even when adding stock to accommodate a blend.
    Use `reversals` to pair named loads for alternating stress checks.
 2. A reference Manifold in the same coordinates for every comparison.
 3. Two or more validation cell pitches in mm. Use different pitches from

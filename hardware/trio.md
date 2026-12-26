@@ -75,9 +75,10 @@ gaps, cable ports and tracks clean. Bridge the horizontal tube crowns
 carefully. Print the collar end of a sliced part first as a fit coupon.
 Check for separation at the ear roots and around the drum socket where
 loads can peel layers. Print both wheels with axes vertical. The drum is
-145 × 170.6 mm for the tangent tube or 145 × 175.6 mm for the offset
-rotor. A 180 mm bed leaves just 2.2 mm per end for the offset rotor
-before brim and exclusions.
+about 146 × 177 mm for the offset rotor. Centered on an A1 mini this
+leaves about 1.7 mm per end before brim, supports and printer exclusions.
+Use the per-part margins in report.md. Check the sliced footprint on the
+180 mm square bed without rotating or tilting the parts to gain space.
 Stop if the slicer clips a part. Check dimensions after cooling.
 
 1. Mount the encoder on the rear posts first. Feed the wires sideways
@@ -351,6 +352,11 @@ shares a continuous field with the branches. Minimum coverage includes a
 2.6 mm bore wall, 3 mm end seat, screw lands and a 13 × 13 mm patch
 3 mm deep at each tangent plane. The planes trim the stock. No separate
 contact pucks or socket solid are added to the finished shape.
+During reconstruction a mirrored minimum web spreads the forearm load
+across the two branches on each face. Blend this into the density field
+before applying the swept clearance. Allow 1.8 mm of extra radial stock
+for this finishing pass so the design cylinder does not slice through
+the rounded transitions. Rank the finished solids including this mass.
 The bridge region reaches the running rim at |Z| ≥ 7.2 mm.
 Sample the selected fork, tube, shaft and screw envelopes at 0.5 mm
 radial and axial pitch. Sweep through −62° to 182.5° at 0.5° spacing

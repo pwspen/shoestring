@@ -42,6 +42,7 @@ class Study:
     reversals: tuple[tuple[str, str], ...] = ()
     score: Callable | None = None
     restore: Manifold | None = None
+    finish_allowed: Manifold | None = None
 
     material: Print | None = None
     sharpening: tuple[float, ...] = ()
@@ -234,7 +235,8 @@ class Study:
         # Required regions may be coverage constraints only. Do not
         # union their shapes onto a surface that must grow around them.
         exact = self.required if self.restore is None else self.restore
-        final = (body ^ self.allowed) + exact
+        allowed = self.allowed if self.finish_allowed is None else self.finish_allowed
+        final = (body ^ allowed) + exact
         pieces = final.decompose()
         main = max(pieces, key=lambda p: p.volume())
         if (self.required - main).volume() > 0.001:

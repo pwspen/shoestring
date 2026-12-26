@@ -1052,12 +1052,15 @@ class Vision:
 
 @dataclass(frozen=True)
 class Trio:
+    print_volume: tuple[int, int, int]
     waist: float
     waist_radius: float
     work_ratio: float
     rotor_standoff: float
     rotor_fold: float
     rotor_lane: float
+    rotor_bridge_center: tuple[float, float, float]
+    rotor_bridge_radii: tuple[float, float, float]
     rotor_blend: float
     rotor_targets: tuple[float, ...]
     rotor_meshes: tuple[float, ...]

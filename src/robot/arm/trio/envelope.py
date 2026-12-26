@@ -1,5 +1,7 @@
 """Available rotor stock from stationary hardware and departing strands in rotor coordinates."""
 
+from functools import cached_property
+
 import numpy as np
 import shapely
 from manifold3d import Manifold as M
@@ -93,7 +95,8 @@ class Sweep:
         )
         return ndimage.map_coordinates(self.field, [a, b, c], order=1, mode="nearest")
 
-    def stock(self):
+    @cached_property
+    def side(self):
         # Only the outer web needs this allowance. Keep the complete
         # running band, central bearing faces and knot access in CAD.
         def sdf(x, y, z):
@@ -105,8 +108,19 @@ class Sweep:
                 ]
             )
 
-        side = M.level_set(sdf, (-88, -88, 7, 88, 88, 25), 1).simplify(0.12)
-        return side ^ (
-            pin(0, 0, P.rotor_lane, 86, 24 - P.rotor_lane, quality=180)
+        return M.level_set(sdf, (-88, -88, 7, 88, 88, 25), 1).simplify(0.12)
+
+    def stock(self, finish=False):
+        # The radial design limit is artificial. Let the rounded transition
+        # extend beyond it without relaxing the swept or axial clearances.
+        return self.side ^ (
+            pin(
+                0,
+                0,
+                P.rotor_lane,
+                87.8 if finish else 86,
+                24 - P.rotor_lane,
+                quality=180,
+            )
             - pin(0, 0, 6, 14.5, 20)
         )

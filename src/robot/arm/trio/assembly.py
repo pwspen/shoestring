@@ -70,8 +70,10 @@ def orient(name, body):
         "lift": (180, 0, 0),
     }
     part = mesh(body.rotate(angles[name]))
-    if max(part.extents) > 180:
-        raise ValueError(f"{name} exceeds bed {part.extents}")
+    if np.any(part.extents > P.print_volume):
+        raise ValueError(
+            f"{name} exceeds A1 mini XYZ {P.print_volume} mm in print orientation: {part.extents}"
+        )
     return part.apply_translation(-part.bounds[0])
 
 

@@ -87,6 +87,11 @@ class VolumeTest(TestCase):
         probe = M.sphere(1, quality=32)
         self.assertLess((probe.translate((18, -24, 14)) - allowed).volume(), 1e-4)
         self.assertLess((probe.translate((0, -31, 14)) ^ allowed).volume(), 1e-4)
+        # Even an empty density field must retain both cheeks here.
+        field = rotor.blend_rim(d, sweep, np.full((1, 1, 29), -20.0), (17, -63, -14), 1)
+        self.assertGreater(field[0, 0, 0], 0)
+        self.assertEqual(field[0, 0, 0], field[0, 0, -1])
+        self.assertLess(field[0, 0, 14], 0)
         full = required + allowed
 
         wheel = d.wheel()

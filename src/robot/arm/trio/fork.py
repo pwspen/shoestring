@@ -130,7 +130,7 @@ def boundary(g):
 
 
 def recipe():
-    from .assembly import mesh
+    from .assembly import orient
 
     required, stock = domain()
     pairs = tuple(
@@ -153,7 +153,7 @@ def recipe():
         return 0.9 * np.mean(ratios) + 0.1 * row["grams"] / base["grams"]
 
     def validate(body, row, base):
-        mesh(body)
+        row["print_xyz_mm"] = orient("support", body).extents.tolist()
         screen = row["print"]
         if (
             screen["isolated_core"] > 2
@@ -168,8 +168,6 @@ def recipe():
         return ""
 
     def export(body, analysis):
-        from .assembly import orient
-
         orient("support", body).export("build/trio.fork/support.stl")
 
     study = Study(

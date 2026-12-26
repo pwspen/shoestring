@@ -932,12 +932,15 @@ depth_start = [0.358, -0.004, 0.045]
 depth_end = [-0.002, -0.036, -0.010] # A010 right, up, forward
 
 [trio] # Independent PETG bench, trial dimensions in mm, loads in N and N mm.
+print_volume = [180, 180, 180] # A1 mini usable nominal XYZ, mm
 waist = 27.5 # half width at pan axis
 waist_radius = 80
 work_ratio = 1.35 # web compliance screening ceiling vs solid web
 rotor_standoff = 5.0
 rotor_fold = 182.5
 rotor_lane = 7.2
+rotor_bridge_center = [22.0, -63.0, 13.6]
+rotor_bridge_radii = [28.0, 17.0, 5.8]
 rotor_blend = 4.0
 rotor_targets = [0.48, 0.44, 0.40, 0.36]
 rotor_meshes = [3.1, 2.7]

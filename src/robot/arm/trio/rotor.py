@@ -29,19 +29,22 @@ def wheel_interfaces(d):
 
 
 def domain(d, sweep=None):
-    ring = wheel_interfaces(d)
-    r = 2 * d.r
-    core = pin(0, 0, -10, r - 4, 20) - pin(0, 0, -11, 13, 22)
     fixed, socket = socket_field.regions(d)
     if sweep is None:
         sweep = envelope.Sweep(d, links.support())
-    side = sweep.stock()
+    return wheel_interfaces(d) + fixed, stock(d, sweep, socket)
+
+
+def stock(d, sweep, socket, *, finish=False):
+    r = 2 * d.r
+    core = pin(0, 0, -10, r - 4, 20) - pin(0, 0, -11, 13, 22)
+    side = sweep.stock(finish)
     sides = side + side.mirror((0, 0, 1))
     outer = links.trim(d, socket + sides)
     for s in (-1, 1):
         tool = d.anchor(s).insertion().rotate((0, 0, -ZERO))
         outer -= tool + tool.mirror((0, 0, 1))
-    return ring + fixed, core + outer
+    return core + outer
 
 
 def blend_rim(d, sweep, field, origin, step):
@@ -49,19 +52,28 @@ def blend_rim(d, sweep, field, origin, step):
     i, j, k = np.ogrid[tuple(slice(n) for n in field.shape)]
     x, y, z = origin[0] + step * i, origin[1] + step * j, np.abs(origin[2] + step * k)
     r = np.hypot(x, y)
-    blend = P.rotor_blend
 
-    def union(a, b):
+    def union(a, b, blend=P.rotor_blend):
         return np.maximum(a, b) + np.maximum(0, blend - np.abs(a - b)) ** 2 / (
             4 * blend
         )
+
+    # Spread socket loads on both cheeks before clipping to the swept clearance.
+    cx, cy, cz = P.rotor_bridge_center
+    rx, ry, rz = P.rotor_bridge_radii
+    patch = 6 * (
+        1 - np.sqrt(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 + ((z - cz) / rz) ** 2)
+    )
+    field = union(field, patch, blend=3)
 
     def inside(a, b):
         return -union(-a, -b)
 
     # Round the web up to the free space left by the swept hardware.
     guard = inside(sweep.clearance(x, y, z) - 0.6, inside(r - 14.5, 86 - r))
-    arms = inside(guard, inside(z - P.rotor_lane - 0.5, 23.5 - z))
+    # Pull the web away from the lane gradually near the tangent flats.
+    ease = np.clip((-y - 50) / 8, 0, 1)
+    arms = inside(guard, inside(z - P.rotor_lane - 0.5 - 1.15 * ease, 23.5 - z))
     web = inside(P.rim_high - 0.45 - z, 2 * d.r + P.groove_wall - 0.45 - r)
     branch = socket_field.shell(d, field, x, y, z, union(arms, web), union, inside)
     # Overlap the actual ring, keeping the smoothing operation away
@@ -197,8 +209,11 @@ def recipe(*, rebuild_fork=True):
     support, study_data = fork.solution(rebuild=rebuild_fork)
     sweep = envelope.Sweep(d, support)
     parts = assembly.prints(d, support)
+    fixed, socket = socket_field.regions(d)
+    ring = wheel_interfaces(d)
     study = Study(
-        *domain(d, sweep),
+        ring + fixed,
+        stock(d, sweep, socket),
         lambda g: boundary(d, g),
         P.young,
         P.poisson,
@@ -213,13 +228,14 @@ def recipe(*, rebuild_fork=True):
         mirror_z=True,
         reversals=reversal_pairs(),
         score=operating_score,
-        restore=wheel_interfaces(d),
+        restore=ring,
+        finish_allowed=stock(d, sweep, socket, finish=True),
         blend=lambda field, origin, step: blend_rim(d, sweep, field, origin, step),
         priorities=(("drive", P.rotor_drive_weight),),
     )
 
     def validate(part, row, reference):
-        assembly.mesh(part)
+        row["print_xyz_mm"] = assembly.orient("drum", part).extents.tolist()
         reject = qualify(row, reference)
         if reject:
             return reject

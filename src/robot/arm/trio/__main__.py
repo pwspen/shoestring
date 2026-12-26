@@ -194,11 +194,15 @@ def build(root, optimized=None, support=None):
             f"| {'Reinforced' if c['reinforced'] else 'Plain'} | {c['h']} | {c['load_N'][2]:.2f} | {c['max_vertex_mm']:.5f} | {c['vm_p95_MPa']:.3f} | {c['vm_peak_MPa']:.3f} |"
         )
     if optimized:
-        from . import fork
+        from . import fork, pareto
 
         summary.extend(fork.report(analysis["fork"]))
         save("fork.json", json.dumps(analysis["fork"], indent=2).encode())
         summary.extend(rotor.report(analysis))
+        summary.extend(pareto.report(analysis))
+        save(
+            "stiffness.plot.json", json.dumps(pareto.plot(analysis), indent=2).encode()
+        )
         save("topology.json", json.dumps(analysis, indent=2).encode())
     else:
         analysis = topology.optimize(d)

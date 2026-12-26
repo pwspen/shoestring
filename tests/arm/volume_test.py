@@ -92,6 +92,11 @@ class VolumeTest(TestCase):
         self.assertGreater(field[0, 0, 0], 0)
         self.assertEqual(field[0, 0, 0], field[0, 0, -1])
         self.assertLess(field[0, 0, 14], 0)
+        # Across the former R87.8 cutoff and behind the stop plane, the
+        # outer faces can now grow while the center stays clear.
+        for z in (-13, 13):
+            self.assertLess((probe.translate((12, -90, z)) - allowed).volume(), 1e-4)
+        self.assertLess((probe.translate((12, -90, 0)) ^ allowed).volume(), 1e-4)
         full = required + allowed
 
         wheel = d.wheel()

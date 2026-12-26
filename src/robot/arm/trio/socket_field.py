@@ -84,5 +84,8 @@ def shell(d, field, x, y, z, structure, union, inside):
         runout = np.maximum(sign * along - 6, 0)
         drop = runout**2 / 4 if sign < 0 else 2.1 * np.tanh(runout**2 / 145)
         relief = np.maximum(z - 6, 0) ** 2 / 56 + drop
-        skin = inside(skin, depth + 0.45 - relief)
+        # Keep the contact face in the strand band. Outside the band the
+        # swept web can wrap around either end of the face.
+        release = np.maximum(z - P.rotor_lane, 0) ** 2 / 3
+        skin = inside(skin, depth + 0.45 - relief + release)
     return union(inside(field, structure), skin)

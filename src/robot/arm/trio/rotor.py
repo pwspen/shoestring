@@ -35,10 +35,10 @@ def domain(d, sweep=None):
     return wheel_interfaces(d) + fixed, stock(d, sweep, socket)
 
 
-def stock(d, sweep, socket, *, finish=False):
+def stock(d, sweep, socket):
     r = 2 * d.r
     core = pin(0, 0, -10, r - 4, 20) - pin(0, 0, -11, 13, 22)
-    side = sweep.stock(finish)
+    side = sweep.stock()
     sides = side + side.mirror((0, 0, 1))
     outer = links.trim(d, socket + sides)
     for s in (-1, 1):
@@ -70,7 +70,7 @@ def blend_rim(d, sweep, field, origin, step):
         return -union(-a, -b)
 
     # Round the web up to the free space left by the swept hardware.
-    guard = inside(sweep.clearance(x, y, z) - 0.6, inside(r - 14.5, 86 - r))
+    guard = inside(sweep.clearance(x, y, z) - 0.6, r - 14.5)
     # Pull the web away from the lane gradually near the tangent flats.
     ease = np.clip((-y - 50) / 8, 0, 1)
     arms = inside(guard, inside(z - P.rotor_lane - 0.5 - 1.15 * ease, 23.5 - z))
@@ -80,7 +80,17 @@ def blend_rim(d, sweep, field, origin, step):
     # from the protected outer groove faces.
     band = np.minimum(r - (2 * d.r - 4.5), 2 * d.r + 0.9 - r)
     rim = np.minimum(band, P.rim_high - 0.55 - z)
-    return union(branch, rim)
+    body = union(branch, rim)
+    # Round the two re-entrant corners where the web wraps the socket.
+    # Retain the running rim inside the channel and the exact stop strips.
+    for angle, cx, cy in socket_field.contacts(d):
+        depth = (x - cx) * np.cos(angle) + (y - cy) * np.sin(angle)
+        lane = union(depth + 0.45, z - 9.5, 3.2)
+        lane = union(lane, 2 * d.r + P.groove_wall - r, 2)
+        body = -union(-body, -lane, 0.85)
+        shoulder = union(depth - 0.7, 23.4 - z, 2)
+        body = -union(-body, -shoulder, 1.2)
+    return body
 
 
 def boundary(d, g):
@@ -229,7 +239,6 @@ def recipe(*, rebuild_fork=True):
         reversals=reversal_pairs(),
         score=operating_score,
         restore=ring,
-        finish_allowed=stock(d, sweep, socket, finish=True),
         blend=lambda field, origin, step: blend_rim(d, sweep, field, origin, step),
         priorities=(("drive", P.rotor_drive_weight),),
     )

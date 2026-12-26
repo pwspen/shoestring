@@ -42,7 +42,6 @@ class Study:
     reversals: tuple[tuple[str, str], ...] = ()
     score: Callable | None = None
     restore: Manifold | None = None
-    finish_allowed: Manifold | None = None
 
     material: Print | None = None
     sharpening: tuple[float, ...] = ()
@@ -235,8 +234,7 @@ class Study:
         # Required regions may be coverage constraints only. Do not
         # union their shapes onto a surface that must grow around them.
         exact = self.required if self.restore is None else self.restore
-        allowed = self.allowed if self.finish_allowed is None else self.finish_allowed
-        final = (body ^ allowed) + exact
+        final = (body ^ self.allowed) + exact
         pieces = final.decompose()
         main = max(pieces, key=lambda p: p.volume())
         if (self.required - main).volume() > 0.001:
@@ -259,17 +257,20 @@ class Study:
                     layers = Layers(part, self.material)
                     row.update(layers.estimate(self.material))
                 row["meshes"] = {}
-                for h in pitches:
+                for h in sorted(pitches, reverse=True):
                     grid = self.mesh(part, h)
                     scale = layers.stiffness(grid, self.material) if layers else None
                     row["meshes"][str(h)] = grid.assess(self.reversals, scale)
-                del layers, grid
                 if stage >= 0:
                     row["print"] = print_screen(part)
                     row["reject"] = validate(part, row, records[0])
                     row["score"] = (
                         self.score(row, records[0]) if self.score else row["volume"]
                     )
+                    if not row["reject"] and self.trials and self.material:
+                        row["trials"] = self.assess_prints(
+                            grid, layers, row["meshes"][str(grid.pitch)]
+                        )
                     if not row["reject"] and (
                         best is None or row["score"] < records[best]["score"]
                     ):
@@ -283,40 +284,38 @@ class Study:
             (folder / "comparison.json").write_text(json.dumps(records, indent=2))
         if best is None:
             raise ValueError("No passing topology. See comparison.json")
-        trials = []
-        if self.material and self.trials:
-            layers = Layers(winner, self.material)
-            h = min(pitches)
-            grid = self.mesh(winner, h)
-
-            def assess_print(setting):
-                walls, infill = setting
-                profile = replace(self.material, walls=walls, infill=infill)
-                if profile == self.material:
-                    cases = records[best]["meshes"][str(h)]
-                else:
-                    cases = grid.assess(self.reversals, layers.stiffness(grid, profile))
-                row = dict(
-                    walls=walls,
-                    infill=infill,
-                    pitch=h,
-                    cases=cases,
-                    **layers.estimate(profile),
-                )
-                print("Print trial", walls, infill, row["grams"], flush=True)
-                return row
-
-            # All profiles share read-only slices, loads and connectivity.
-            # Bound concurrent sparse factorizations to limit peak memory.
-            with ThreadPoolExecutor(max_workers=2) as pool:
-                trials = list(pool.map(assess_print, self.trials))
         return winner, {
             "profile": asdict(self.material) if self.material else None,
-            "trials": trials,
+            "trials": records[best].pop("trials", []),
             "selected": best,
             "records": records,
             "iterations": json.loads((folder / "iterations.json").read_text()),
         }
+
+    def assess_prints(self, grid, layers, baseline):
+        """Evaluate wall and infill variants against one fixed geometry."""
+
+        def assess_print(setting):
+            walls, infill = setting
+            profile = replace(self.material, walls=walls, infill=infill)
+            if profile == self.material:
+                cases = baseline
+            else:
+                cases = grid.assess(self.reversals, layers.stiffness(grid, profile))
+            row = dict(
+                walls=walls,
+                infill=infill,
+                pitch=grid.pitch,
+                cases=cases,
+                **layers.estimate(profile),
+            )
+            print("Print trial", walls, infill, row["grams"], flush=True)
+            return row
+
+        # All profiles share read-only slices, loads and connectivity.
+        # Bound concurrent sparse factorizations to limit peak memory.
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            return list(pool.map(assess_print, self.trials))
 
 
 def print_screen(part, pitch=0.7, radius=1.4):

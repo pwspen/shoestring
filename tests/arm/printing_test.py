@@ -81,7 +81,7 @@ class PrintingTest(TestCase):
             boundary,
             1600,
             0.38,
-            (0.7,),
+            (0.8, 0.7),
             pitch=2,
             radius=4,
             steps=6,
@@ -94,7 +94,11 @@ class PrintingTest(TestCase):
             folder = Path(root)
             study.optimize(folder)
             _, a = study.compare(folder, block, (2,), lambda *_: "")
-        trace = a["iterations"]
+        self.assertTrue(all(not row["reject"] for row in a["records"][1:]))
+        other = next(row for row in a["records"][1:] if "trials" in row)
+        self.assertEqual(len(other["trials"]), 2)
+        self.assertLess(other["trials"][0]["grams"], other["trials"][1]["grams"])
+        trace = [row for row in a["iterations"] if row["target"] == 0.7]
         self.assertAlmostEqual(trace[-1]["retained"], 0.7)
         self.assertLess(trace[-1]["gray"], trace[5]["gray"])
         sparse, dense = a["trials"]

@@ -11,6 +11,20 @@ from robot.arm.trio.layout import TRAVEL, TUBE, ZERO, D, P, pin
 
 
 class TrioTest(unittest.TestCase):
+    def test_stiffness_frontier(self):
+        from robot.arm.trio.pareto import Sample, frontier, limiting_case
+
+        # Absolute compliance is largest for tip loads, but drive loses
+        # more relative stiffness. Never average away that weakness.
+        ref = {"drive": {"work": 10}, "tip": {"work": 200}}
+        trial = {"drive": {"work": 20}, "tip": {"work": 100}}
+        self.assertEqual(limiting_case(ref, trial), (50, "drive"))
+        first = Sample(125, 80, "drive", 0.4, 4, 0.4)
+        better = first._replace(stiffness=90)
+        heavy = first._replace(grams=150, stiffness=90)
+        best = first._replace(grams=160, stiffness=105)
+        self.assertEqual(list(frontier([best, first, heavy, better])), [better, best])
+
     def test_a1_mini_fixed_orientation(self):
         self.assertEqual(tuple(P.print_volume), (180, 180, 180))
         part = assembly.orient("turret", M.cube((180, 50, 130)))

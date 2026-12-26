@@ -18,9 +18,6 @@ Implement `recipe()` alongside the new part. It returns five values.
    sound joins. By default the engine adds all mandatory material back.
    Supply a smaller `restore` solid to add only exact interfaces and
    require the field itself to cover the remaining mandatory regions.
-   Optional `finish_allowed` replaces the design mask when clipping
-   the smoothed surface. Preserve all clearance and access exclusions
-   in this mask even when adding stock to accommodate a blend.
    Use `reversals` to pair named loads for alternating stress checks.
 2. A reference Manifold in the same coordinates for every comparison.
 3. Two or more validation cell pitches in mm. Use different pitches from
@@ -108,8 +105,10 @@ gyroid scales stiffness by infill raised to the chosen exponent and mass
 by infill itself. Z normal and transverse shear compliance are independent
 of the XY stiffness. Test the assumed ratios on printed coupons.
 
-Optional `trials` pairs of (walls, infill) re-evaluate the winner on the
-finest validation grid. Other parameters and geometry stay fixed.
+Optional `trials` pairs of (walls, infill) re-evaluate every passing
+geometry on the finest validation grid. The winner's samples appear in
+the top-level trials and other samples in their candidate records.
+Geometry ranking uses the specified baseline print settings.
 Directional amplitudes are maxima of the absolute Z and resultant YZ/XZ
 shear components of the half-difference stress tensor. These averages
 cannot resolve stress in individual lines or predict fatigue life.

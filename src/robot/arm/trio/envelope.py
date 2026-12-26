@@ -1,7 +1,5 @@
 """Available rotor stock from stationary hardware and departing strands in rotor coordinates."""
 
-from functools import cached_property
-
 import numpy as np
 import shapely
 from manifold3d import Manifold as M
@@ -9,7 +7,7 @@ from manifold3d import OpType
 from scipy import ndimage
 
 from . import links
-from .layout import AXLE, LINE, TUBE, ZERO, P, pin
+from .layout import AXLE, LINE, TUBE, ZERO, L, P, pin
 
 
 def screws():
@@ -20,7 +18,7 @@ def screws():
 
 
 def stationary(support):
-    tube = links.along(-P.support_seat - 45, 0, TUBE, 45)
+    tube = links.along(-P.support_seat - L, 0, TUBE, L)
     shaft = pin(0, 0, -AXLE.length / 2, AXLE.diameter / 2, AXLE.length)
     return support + shaft + tube + M.batch_boolean(list(screws()), OpType.Add)
 
@@ -29,10 +27,16 @@ class Sweep:
     """Rotate polar samples with a periodic sliding maximum over the whole travel."""
 
     pitch = 0.5
-    extent = 90
     angle_step = 0.5
 
     def __init__(self, d, support):
+        width, depth, _ = P.print_volume
+        bottom = -d.fore_offset - 34
+        end = P.fore_seat + P.socket
+        self.bounds = (-width / 2, bottom, 7, end, bottom + depth, 25)
+        # The polar sweep must cover the corners as well as the faces.
+        farthest = np.hypot(max(width / 2, end), max(-bottom, bottom + depth))
+        self.extent = np.ceil((farthest + P.fork_gap) / 5) * 5
         fixed = stationary(support)
         # Positive and negative layers are mirrored into the same keep-out.
         step = self.pitch
@@ -95,10 +99,9 @@ class Sweep:
         )
         return ndimage.map_coordinates(self.field, [a, b, c], order=1, mode="nearest")
 
-    @cached_property
-    def side(self):
-        # Only the outer web needs this allowance. Keep the complete
-        # running band, central bearing faces and knot access in CAD.
+    def stock(self):
+        # Use the print envelope with the axle centered in X and the
+        # clamp at the low Y end. Sample all the way to its far corners.
         def sdf(x, y, z):
             return float(
                 self.field[
@@ -108,19 +111,7 @@ class Sweep:
                 ]
             )
 
-        return M.level_set(sdf, (-88, -88, 7, 88, 88, 25), 1).simplify(0.12)
-
-    def stock(self, finish=False):
-        # The radial design limit is artificial. Let the rounded transition
-        # extend beyond it without relaxing the swept or axial clearances.
-        return self.side ^ (
-            pin(
-                0,
-                0,
-                P.rotor_lane,
-                87.8 if finish else 86,
-                24 - P.rotor_lane,
-                quality=180,
-            )
-            - pin(0, 0, 6, 14.5, 20)
-        )
+        side = M.level_set(sdf, self.bounds, 1).simplify(0.12)
+        return side.trim_by_plane((0, 0, 1), P.rotor_lane).trim_by_plane(
+            (0, 0, -1), -24
+        ) - pin(0, 0, 6, 14.5, 20)

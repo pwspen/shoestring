@@ -350,13 +350,15 @@ surfaces. Opposite helical tracks and knot openings remain handed. The
 bearing seats and running surfaces are restored exactly. The socket exterior
 shares a continuous field with the branches. Minimum coverage includes a
 2.6 mm bore wall, 3 mm end seat, screw lands and a 13 × 13 mm patch
-3 mm deep at each tangent plane. The planes trim the stock. No separate
+3 mm deep at each tangent plane. The planes retain flat contact in the central
+cord lane. No separate
 contact pucks or socket solid are added to the finished shape.
 During reconstruction a mirrored minimum web spreads the forearm load
 across the two branches on each face. Blend this into the density field
-before applying the swept clearance. Allow 1.8 mm of extra radial stock
-for this finishing pass so the design cylinder does not slice through
-the rounded transitions. Rank the finished solids including this mass.
+before applying the swept clearance. Allow the cheeks to wrap behind
+the flats outside the cord lane. The design and reconstruction share
+the same swept envelope out to the print bounds. Include the full upper
+tube in the sweep. Rank the finished solids including this mass.
 The bridge region reaches the running rim at |Z| ≥ 7.2 mm.
 Sample the selected fork, tube, shaft and screw envelopes at 0.5 mm
 radial and axial pitch. Sweep through −62° to 182.5° at 0.5° spacing
@@ -381,6 +383,14 @@ small isolated patches of editable material below ten design cells and
 seven pitches of span. Reapply the exact surfaces before meshing each
 candidate at 3.1 and 2.7 mm.
 
+The mass plot in stiffness.plot.json shows the lowest effective stiffness
+relative to the reference rotor across all ten operating loads. At the
+same load and mesh pitch, divide reference compliance by candidate
+compliance. A point at 90% retains at least 90% of the reference stiffness
+in every tested case. The frontier connects the best sampled combinations
+as mass increases. It excludes dominated samples. It does not certify
+strength or fatigue life. See report.md for each limiting load case.
+
 For the rotating part, model six 0.45 mm perimeter lines, six 0.2 mm
 layers per skin and 40% gyroid. During optimization estimate shell coverage
 from exposed brick faces. For validation, sample slices of the finished
@@ -394,7 +404,7 @@ Assume in-plane E of 1600 MPa and Poisson ratio 0.38, Z modulus 70%
 of in-plane and transverse shear modulus 65% of in-plane. Scale core
 stiffness by gyroid fraction to power 1.5 and average stiffness by
 volume within each brick. These parameters are estimates. Study the
-selected geometry at 4, 6 and 8 walls crossed with 20%, 40% and 60%
+passing geometries at 4, 6 and 8 walls crossed with 20%, 40% and 60%
 gyroid on the finer mesh. Validate layer adhesion and cyclic loading
 with coupons printed in the same orientation.
 

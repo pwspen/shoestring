@@ -2,7 +2,7 @@
 
 Run `mise run trio` from the repository root. The fit pack is
 `build/trio/trio.zip`. Open assembly.glb for the 90° pose, extended.glb
-for 0° and folded.glb for 180°. These show a nominal flush 68 mm shaft.
+for 0° and folded.glb for 180°. These show a nominal flush 50 mm shaft.
 Open stock-shaft.glb for the upright pose with the 100 mm shaft.
 These are metre-scale GLBs with named
 meshes. STLs and the report use mm. Fasteners, cables, driver boards,
@@ -35,10 +35,10 @@ cord or collar slip. Do not reuse single-axis gains or safety limits.
 - One Ø8 × 100 steel shaft (4138N79), two 608 bearings (5972K91),
   two 2 mm steel inner-ring spacers, Ø8.1 ID × Ø12 OD subject to actual
   inner race land and fine shims. Verify the shaft cannot walk in either
-  split clamp. Start with the uncut shaft centered, projecting 16 mm each
+  split clamp. Start with the uncut shaft centered, projecting 25 mm each
   side. Guard exposed ends. Both options grip 13 mm on each cheek.
   Only after measuring the assembled stack consider a flush shaft,
-  nominally 68 mm. Allow for end chamfers, shims and actual clamp width.
+  nominally 50 mm. Allow for end chamfers, shims and actual clamp width.
   A shorter shaft only removes the overhang.
 - About 3 m of 2 mm UHMWPE. Approximately 1.932 m follows the grooves
   and free spans at nominal dimensions before ports, knots or handling tails.
@@ -63,7 +63,7 @@ gaps, cable ports and tracks clean. Bridge the horizontal tube crowns
 carefully. Print the collar end of a sliced part first as a fit coupon.
 Check for separation at the ear roots and around the drum socket where
 loads can peel layers. Print both wheels with axes vertical. The drum is
-169 × 176 mm. Allow only 2 mm each side along the long dimension
+169 × 177 mm. Allow only 1.5 mm each side along the long dimension
 on a 180 bed before brim and exclusions.
 Stop if the slicer clips a part. Check dimensions after cooling.
 
@@ -89,7 +89,7 @@ Stop if the slicer clips a part. Check dimensions after cooling.
    loading the outer rings. With the races flush, hold the hub in the
    fork with a spacer against each inner ring. Insert from the open end
    with the socket pointing away from the upper link. The web is midway between bearings. Slide in the shaft by
-   hand. The stack is 13 mm cheek, 2 mm spacer, 38 mm hub, 2 mm spacer,
+   hand. The stack is 13 mm cheek, 2 mm spacer, 20 mm hub, 2 mm spacer,
    13 mm cheek. Adjust shims for minimal play without preload or rubbing.
    Pinch the shaft at both ends. Mark it for migration. Check bearing
    motion and fork alignment. Seat and clamp the forearm, ears outward.
@@ -158,28 +158,41 @@ The motor output faces lie at Z = −28.5 mm (lift) and +28.5 mm
 (elbow). The pan axis and both tube centerlines share their halfway
 plane at Z = 0. The upper tube runs directly through the lift and
 elbow axes. Its socket centers are at Y = 0. The forearm socket
-is 83 mm below the elbow at full extension. Folding through 180°
-puts the centers 83 mm apart so the entire collar passes outside
-the free span. The two raised contact pads meet at half that height.
+is 84 mm below the elbow at full extension. Folding through 180°
+puts the centers 84 mm apart so the entire collar passes outside
+the free span. The moving stop straddles the upper strand and meets
+the fixed pad at half that height.
 The generator checks contact at 180° and interference at 180.25°.
 Do not use these pads as impact stops.
 
 The pinion winding, drum web, paired bearings, spacers, fork and shaft
 are centered at Z = 0. The two forearm legs bridge over the rim at
-|Z| = 18–24 mm. Their inner faces leave a 36 mm channel for both
-tracks. The strands follow separate grooves and the 2.6 and 5.2 mm
-leads give equal slopes. The free spans shift 9.06 mm axially.
-The rim and hub extend from −19 to +19 mm. Both rails are straight.
-Cheek inner faces at ±21 mm give a 42 mm opening and 2 mm nominal
-running gaps. The flush shaft ends at ±34 mm. Center the uncut shaft
-at Z = 0 for equal overhang.
+|Z| = 9–15 mm. Their inner faces leave an 18 mm channel for both
+tracks. The rim and hub extend from −10 to +10 mm. The two 7 mm
+bearings leave 6 mm between their seats. Both rails are straight.
+Cheek inner faces at ±12 mm give a 24 mm opening and 2 mm nominal
+running gaps. The flush shaft ends at ±25 mm. Center the uncut shaft
+at Z = 0 for equal overhang. The upper tube pinch ear extends to
+Z = −34 mm, 9 mm beyond the fork cheek plane.
 
-Both wheels have 2.2 mm wide U grooves with R1.1 floors and 1.5 mm
-straight walls above the pitch circle. Depth is 2.6 mm, leaving the
-2 mm line crown 0.5 mm below the land. The pinion has only 0.4 mm
-between turns. Check the slicer retains each rib. Check actual cord
-diameter and groove clearance on a coupon. Reject fused turns, sharp
-edges or binding. Clear support material from between the legs.
+The 2.6 and 5.2 mm leads keep both ends of each free span at the
+same Z throughout travel. The strands are 6.462 mm apart at tangency.
+Their midpoint moves from −1.3 to +1.3 mm. Each span departs about
+0.82° from the local helix. Both grooves have R1.1 floors, 2.2 mm
+width at pitch and 2.6 mm depth. The walls flare over the outer
+1.5 mm to 2.35 mm at the pinion and 2.56 mm at the drum.
+
+The exit screen samples the axial extent of a round tangent cord
+at successive radii and angles against the ideal helical walls.
+The minimum nominal gaps are only 0.041 and 0.043 mm respectively.
+The pinion crest between turns narrows to 0.25 mm. Inspect sliced
+ribs and try pinion-coupon.stl and drum-coupon.stl with the actual
+line before printing the set. These narrow sections preserve the
+wheel print orientation. Use a brim and check the grooves away
+from the cut edges. They test the profile only. Verify tracking on
+the assembled wheels by hand.
+Reject fused or missing turns, sharp edges, rubbing or binding.
+Clear support material from between the legs.
 The 3 mm trial margin applies to the moving cord at the rim edges.
 Each drum strand needs 201.6° at maximum wrap and retains 21.6° at
 minimum wrap. Beyond the extreme tangencies the cuts continue another
@@ -203,7 +216,7 @@ the bend radius or fit of the physical connector.
 
 See lift.csv for the local turret sweep at 1° steps with both spans
 at 0°, 90° and 180° elbow angles. Zero lift points horizontally. The
-lower strand has 4.08 mm gap at −35° and first intersects the floor at
+lower strand has 4.11 mm gap at −35° and first intersects the floor at
 the −39° sample. The local screen checks at least 2 mm of clearance from −35° to +90°.
 This cannot establish a commanded range.
 Check the actual table edge, distal link, payload, clamp jaws and cables
@@ -252,7 +265,7 @@ and socket geometry, full lever moments, groove offsets, knot stresses,
 clamp preload, impact and layer adhesion. It cannot certify loaded use.
 
 Three windows at 20°, 70° and 120° passed the screen. The worst energy
-ratios were 1.271 and 1.313. The windows save about 7.3 cm³. The paired
+ratios were 1.276 and 1.313. The windows save about 7.3 cm³. The paired
 legs and their bonds to the rim are outside this model.
 
 ## Repeatable electronics and motor temperature plan

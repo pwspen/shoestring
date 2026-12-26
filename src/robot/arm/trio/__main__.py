@@ -10,10 +10,10 @@ import numpy as np
 from robot.arm.bench_drive import GROOVE
 
 from . import links, topology, traction
-from .assembly import orient, prints, scene
+from .assembly import groove_coupon, orient, prints, scene
 from .check import LABELS, check_tools, lift_sweep, motor_alignment, sweep
 from .drive import Drive, select
-from .layout import AXLE, P, R
+from .layout import AXLE, LEAD, P, R
 from .stress import study
 
 
@@ -21,6 +21,10 @@ def build(root):
     folder = root / "trio"
     folder.mkdir(parents=True, exist_ok=True)
     d = select()
+    gaps = [d.exit_gap(wheel) for wheel in (1, 2)]
+    mouths = [2 * (GROOVE + P.groove_wall * d.flare(wheel)) for wheel in (1, 2)]
+    if min(gaps) <= 0 or mouths[0] >= LEAD:
+        raise ValueError("Groove exit blocked or pinion turns merged")
     parts = prints(d)
     tools = check_tools(parts)
     data = sweep(d)
@@ -43,7 +47,9 @@ def build(root):
         f"Cheek inner faces at Z = {links.REAR:g} and +{links.FRONT:g} mm. Opening {links.FRONT - links.REAR:g} mm, boss span {P.rim_high - P.rim_low:g} mm.",
         f"Flush shaft {links.FLUSH:g} mm. Stock {AXLE.length:g} mm shaft leaves {links.OVERHANG:g} mm outside each cheek when centered. Same bearings and pinch length.",
         "",
-        f"Centered open U tracks {2 * GROOVE:g} mm wide and {GROOVE + P.groove_wall:g} mm deep. Tangent extensions {360 * d.runout(1):.2f}° at pinion and {360 * d.runout(2):.2f}° at drum.",
+        f"Matched strand spacing {2 * d.half * LEAD:.3f} mm at both wheels. Mouths {mouths[0]:.2f}/{mouths[1]:.2f} mm. Pinion crest {LEAD - mouths[0]:.2f} mm.",
+        f"Sampled nominal axial exit clearance {gaps[0]:.3f}/{gaps[1]:.3f} mm (pinion/drum). Verify on coupons before assembly.",
+        f"Centered open U tracks {2 * GROOVE:g} mm wide at pitch and {GROOVE + P.groove_wall:g} mm deep. Tangent extensions {360 * d.runout(1):.2f}° at pinion and {360 * d.runout(2):.2f}° at drum.",
         "",
         *traction.rows(d),
         "Nominal mm. Two strands at 1° steps. Margins at the moving tangencies exclude the cord radius.",
@@ -69,6 +75,9 @@ def build(root):
         summary.append(
             f"| {name} | {' × '.join(f'{x:.1f}' for x in m.extents)} | {m.volume / 1000:.1f} |"
         )
+    for name in ("pinion", "drum"):
+        coupon = groove_coupon(name, parts[name], d)
+        save(name + "-coupon.stl", coupon.export(file_type="stl"))
     alignment = []
     for angle, name in [
         (0, "extended"),

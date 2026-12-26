@@ -8,7 +8,7 @@ import trimesh
 from robot.arm import bench, encoder_mount
 
 from . import frame, links
-from .layout import AXLE, LINE, D, L, P, R, pin
+from .layout import AXLE, LINE, D, L, P, R, box, pin
 
 PETG = "#128580"
 DRIVE = "#eb862f"
@@ -39,6 +39,12 @@ def prints(d):
         "bridge": frame.bridge(),
         "encoder": encoder_mount.carrier(3.2).solid,
     }
+
+
+def groove_coupon(name, body, d):
+    """Cut a sector between the knot wells, retaining its print orientation."""
+    radius = d.r if name == "pinion" else 2 * d.r
+    return orient(name, body ^ box(0, -radius, -50, 18, 8, 100))
 
 
 def orient(name, body):

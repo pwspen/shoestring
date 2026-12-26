@@ -30,9 +30,17 @@ class TrioTest(unittest.TestCase):
         d = drive.select()
         self.assertEqual(d.r, 28.75)
         self.assertAlmostEqual(d.margins()[2], 21.6)
+        self.assertEqual(P.rim_width, 20)
+        for wheel in (1, 2):
+            self.assertGreater(d.exit_gap(wheel), 0.035)
         lengths = []
         for step in range(181):
             q = (step - 90) / 360
+            for side in (-1, 1):
+                self.assertAlmostEqual(d.edge(side, 1, q)[1], d.edge(side, 2, q)[1])
+            self.assertAlmostEqual(
+                d.edge(1, 2, q)[1] - d.edge(-1, 2, q)[1], 6.462, places=3
+            )
             path = assembly.route(d, q)
             lengths.append(np.linalg.norm(np.diff(path, axis=0), axis=1).sum())
             for s, point in [(1, path[0]), (-1, path[-1])]:
@@ -58,7 +66,7 @@ class TrioTest(unittest.TestCase):
         self.assertTrue(
             all(case["worst"] <= P.work_ratio for case in analysis["results"])
         )
-        self.assertLess(parts["drum"].volume(), 260000)
+        self.assertLess(parts["drum"].volume(), 190000)
         self.assertEqual(len(parts), 8)
         for name, solid in parts.items():
             with self.subTest(name=name):
@@ -68,8 +76,8 @@ class TrioTest(unittest.TestCase):
         self.assertEqual(
             next(row[0] for row in reversed(lift) if min(row[1:]) == 0), -39
         )
-        self.assertAlmostEqual(links.FLUSH, 68)
-        self.assertAlmostEqual(links.OVERHANG, 16)
+        self.assertAlmostEqual(links.FLUSH, 50)
+        self.assertAlmostEqual(links.OVERHANG, 25)
         stock = assembly.scene(parts, d, 90, flush=False)
         np.testing.assert_allclose(
             stock.geometry["shaft"].bounds[:, 2], [-0.05, 0.05], atol=1e-6
@@ -87,7 +95,7 @@ class TrioTest(unittest.TestCase):
                 (elbow[0, 2] + lift[1, 2]) / 2,
             )
             np.testing.assert_allclose(
-                scene.geometry["shaft"].bounds[:, 2], [-0.034, 0.034], atol=1e-6
+                scene.geometry["shaft"].bounds[:, 2], [-0.025, 0.025], atol=1e-6
             )
             self.assertAlmostEqual(scene.geometry["drum"].bounds[0, 2], -0.0246)
             # Deep flanks must continue past the tangent until the cord

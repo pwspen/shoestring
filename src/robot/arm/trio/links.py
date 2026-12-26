@@ -87,7 +87,7 @@ def support(stop=True):
     if stop:
         body += M.batch_hull(
             [
-                box(-STOP_X, STOP_Y - 1, -7, 12, 2, 14),
+                box(-STOP_X, STOP_Y - 1, -15, 12, 2, 30),
                 box(-STOP_X, 22, -7, 18, 3, 14),
             ]
         )
@@ -97,7 +97,7 @@ def support(stop=True):
 def forearm(stop=True):
     # A pair of outboard ribs carries the seat over both helical paths.
     body = socket(P.fore_seat).rotate((-90, 0, 0)).translate((0, -P.fore_offset, 0))
-    for z in (-24, 18):
+    for z in (P.rim_low - 5, P.rim_high - 1):
         body += M.batch_hull(
             [
                 pin(35, -42, z, 8, 6),
@@ -109,10 +109,12 @@ def forearm(stop=True):
         (0, -P.fore_offset, 0)
     )
     if stop:
-        body += M.batch_hull(
-            [
-                box(STOP_X, -STOP_Y - 1, -7, 12, 2, 14),
-                box(STOP_X, -P.fore_offset + 21, -7, 14, 3, 14),
-            ]
-        )
+        # Leave an open lane for the upper strand at full fold.
+        for z in (-15, 9):
+            body += M.batch_hull(
+                [
+                    box(STOP_X, -STOP_Y - 1, z, 12, 2, 6),
+                    box(STOP_X, -P.fore_offset + 18, z, 14, 2, 6),
+                ]
+            )
     return body

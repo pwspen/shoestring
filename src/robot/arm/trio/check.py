@@ -213,11 +213,14 @@ def motor_alignment(scene):
             "upper",
             "forearm",
             "shaft",
-            "support",
             "drum",
             "cord",
         )
     }
+    # Measure the fork at the shaft clamps, excluding the tube pinch ear.
+    vertices = scene.geometry["support"].vertices * 1000
+    cheeks = vertices[vertices[:, 0] >= D, 2]
+    offsets["support"] = float((cheeks.min() + cheeks.max()) / 2 - center)
     for pair in ("bearing", "shim"):
         offsets[pair] = float(
             (bounds(pair + " -1")[0, 2] + bounds(pair + " 1")[1, 2]) / 2 - center

@@ -1,11 +1,11 @@
 """One continuous line. Angles measured in the upper-link frame."""
 
 from dataclasses import dataclass
-from math import acos, degrees, pi, sqrt, tau
+from math import acos, degrees, pi, tau
 
 import numpy as np
 
-from robot.arm.bench_drive import groove_tool
+from robot.arm.bench_drive import GROOVE, groove_tool
 
 from .layout import AXLE, LEAD, LINE, D, P, mount, pin
 from .links import along, forearm
@@ -25,14 +25,10 @@ class Drive:
     def half(self):
         return self.whole / 2 + (pi - self.angle) / tau
 
-    @property
-    def drop(self):
-        return sqrt(D**2 - self.r**2) * LEAD / (tau * self.r)
-
     def path(self, side, wheel, t):
         """From neutral tangency towards pinion midpoint or drum knot."""
         direction = side if wheel == 1 else -side
-        start = side * (self.half * LEAD + (wheel - 1) * self.drop)
+        start = side * self.half * LEAD
         return (
             side * self.angle + direction * tau * t,
             start - direction * LEAD * wheel * t,
@@ -50,7 +46,7 @@ class Drive:
                 b, w = self.edge(side, 2, q)
                 assert abs(a + 2 * tau * q - side * self.angle) < 1e-10
                 assert abs(b + tau * q - side * self.angle) < 1e-10
-                assert abs(w - z - side * self.drop) < 1e-10
+                assert abs(w - z) < 1e-10
                 rows.append(
                     (
                         min(z - P.pinion_back, P.drive_face - z) - LINE / 2,
@@ -66,6 +62,29 @@ class Drive:
         r = wheel * self.r
         return (acos((r - LINE / 2) / (r + P.groove_wall)) + 2 / r) / tau
 
+    @staticmethod
+    def flare(wheel):
+        # Pinion ridges must also separate neighboring turns.
+        return 0.05 if wheel == 1 else 0.12
+
+    def exit_gap(self, wheel):
+        """Sample axial clearance of a round tangent strand in a flared helix.
+
+        A change in fold just rotates and translates the local section.
+        At radius r+u the angular offset sets both the distance from the
+        tangent plane and the axial shift of the groove center.
+        """
+        r = self.r * wheel
+        radius = LINE / 2
+        u = np.linspace(-radius, P.groove_wall, 501)[:, None]
+        angle = np.linspace(0, tau * self.runout(wheel), 601)
+        radial = (r + u) * np.cos(angle) - r
+        cord = np.sqrt(np.maximum(0, radius**2 - radial**2))
+        shift = wheel * LEAD * angle / tau
+        width = np.sqrt(GROOVE**2 - np.minimum(0, u) ** 2)
+        width += self.flare(wheel) * np.maximum(0, u)
+        return float(np.min((width - cord - shift)[np.abs(radial) <= radius]))
+
     def pinion(self):
         depth = P.drive_face - P.pinion_back
         body = mount(pin(0, 0, 0, self.r, depth, quality=360), depth)
@@ -75,7 +94,7 @@ class Drive:
         ) - pin(0, 0, P.pinion_back - 1, self.r - 1, 2 - 2 * P.pinion_back)
         reach = 0.5 + self.runout(1)
         a, z = self.path(1, 1, np.linspace(-reach, 2 * self.half + reach, 901)[:, None])
-        return body - groove_tool(self.r, a, z, wall=P.groove_wall)
+        return body - groove_tool(self.r, a, z, wall=P.groove_wall, flare=self.flare(1))
 
     def drum(self, windows=()):
         r = 2 * self.r
@@ -99,7 +118,7 @@ class Drive:
                 2,
                 np.linspace(-0.25 - self.runout(2), P.neutral_wrap, 241)[:, None],
             )
-            body -= groove_tool(r, a, z, wall=P.groove_wall)
+            body -= groove_tool(r, a, z, wall=P.groove_wall, flare=self.flare(2))
             angle, height = self.path(side, 2, P.neutral_wrap)
             port = along(r - 8, height, 1.5, 12)
             well = pin(r - 8, 0, hi - 10 if side > 0 else lo - 1, 5, 11)

@@ -2,7 +2,8 @@
 
 import json
 from collections.abc import Callable
-from dataclasses import dataclass
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -11,6 +12,16 @@ from scipy import ndimage
 
 from .brick import Grid, sample
 from .density import weights
+from .printing import Layers, Print
+
+
+def project(y, beta):
+    """Smooth Heaviside projection and its chain-rule derivative."""
+    if not beta:
+        return y, np.ones_like(y)
+    t = np.tanh(beta * (y - 0.5))
+    norm = 2 * np.tanh(0.5 * beta)
+    return 0.5 + t / norm, beta * (1 - t * t) / norm
 
 
 @dataclass
@@ -32,8 +43,12 @@ class Study:
     score: Callable | None = None
     restore: Manifold | None = None
 
+    material: Print | None = None
+    sharpening: tuple[float, ...] = ()
+    trials: tuple[tuple[int, float], ...] = ()
+
     def mesh(self, solid, h):
-        grid = Grid(solid, h, self.young, self.poisson)
+        grid = Grid(solid, h, self.young, self.poisson, self.material)
         grid.setup(*self.boundary(grid))
         return grid
 
@@ -50,18 +65,30 @@ class Study:
             partner = np.array([index[x, y, -z] for x, y, z in g.cells[mask]])
         pts = g.points[mask]
         kernel = weights(pts, pts, np.ones(len(pts)), self.radius)
-        cost = np.asarray(kernel.sum(axis=0)).ravel()
+
         x = np.ones(len(pts))
         trace = []
         priority = np.array(
             [dict(self.priorities).get(name.split()[0], 1.0) for name in g.names]
         )
         for stage, target in enumerate(self.targets):
-            for step in range(self.steps + 1):
+            # Branch each projection run from the relaxed solution. Saturated
+            # cells would otherwise lock the topology for lighter targets.
+            schedule = (0.0,) * self.steps + self.sharpening
+            for step, beta in enumerate((*schedule, schedule[-1])):
+                if step == self.steps:
+                    relaxed = x.copy()
                 power = min(3, 1 + len(trace) / 4)
-                rho = kernel @ x
+                rho, slope = project(kernel @ x, beta)
                 scale = np.ones(len(mask))
                 scale[mask] = 0.001 + 0.999 * rho**power
+                mass = stiff = np.ones(len(mask))
+                if self.material:
+                    occupied = np.ones(len(mask))
+                    occupied[mask] = rho
+                    core = self.material.design_core(g.cells, occupied, self.pitch)
+                    mass, stiff = self.material.fractions(core)
+                    scale *= stiff
                 work, energy, _ = g.solve(scale)
                 if not trace:
                     reference = work
@@ -72,13 +99,18 @@ class Study:
                         "step": step,
                         "retained": float(rho.mean()),
                         "power": power,
+                        "beta": beta,
+                        "gray": float(np.mean((rho > 0.1) & (rho < 0.9))),
                         "worst": float(ratio.max()),
                     }
                 )
-                if step == self.steps:
+                if step == len(schedule):
                     break
+                cost = kernel.T @ (mass[mask] * slope)
                 benefit = kernel.T @ (
                     (energy[mask] @ (priority * ratio**3 / reference))
+                    * stiff[mask]
+                    * slope
                     * 0.999
                     * power
                     * rho ** (power - 1)
@@ -86,21 +118,27 @@ class Study:
                 if self.mirror_z:
                     # Shared variable, so add the two chain-rule contributions.
                     benefit = (benefit + benefit[partner]) / 2
-                trial = x * np.sqrt(np.maximum(benefit / cost, 0))
+                    cost = (cost + cost[partner]) / 2
+                trial = x * np.sqrt(
+                    np.maximum(benefit / np.maximum(cost, 1e-14), 1e-16)
+                )
                 lo, hi = 0.0, trial.max() * 100
                 goal = max(target, rho.mean() - 0.1) * len(x)
-                for _ in range(40):
+                move = 0.18 if not beta else 0.085
+                next_beta = schedule[min(step + 1, len(schedule) - 1)]
+                for _ in range(48):
                     mid = (lo + hi) / 2
                     new = np.clip(
-                        trial / mid, np.maximum(0.01, x - 0.18), np.minimum(1, x + 0.18)
+                        trial / mid, np.maximum(0.01, x - move), np.minimum(1, x + move)
                     )
-                    if new @ cost > goal:
+                    if project(kernel @ new, next_beta)[0].sum() > goal:
                         lo = mid
                     else:
                         hi = mid
                 x = new
             if abs(rho.mean() - target) > 1e-4:
                 raise ValueError("Unreachable volume target")
+            x = relaxed
             values = np.ones(len(mask))
             values[mask] = rho
             np.savez_compressed(
@@ -127,8 +165,9 @@ class Study:
             if low[2] * 2 + rho.shape[2] - 1 != 0:
                 raise ValueError("Mirror plane must bisect the design grid")
             rho = np.maximum(rho, rho[:, :, ::-1])
-        # Cubic interpolation followed by a small 3D length filter.
-        field = ndimage.gaussian_filter(rho, 0.52)
+        # Sharpened grids need a wider length filter to avoid one-cell teeth.
+        passes = 4 if self.sharpening else 3
+        field = ndimage.gaussian_filter(rho, 0.86 if self.sharpening else 0.52)
         sub = 6
         field = ndimage.zoom(
             field, ((np.array(field.shape) - 1) * sub + 1) / field.shape, order=3
@@ -138,8 +177,10 @@ class Study:
             -round(values.sum() * sub**3)
         ]
         # Remove sub-resolution ligaments and enclosed voids before surface extraction.
-        solid = ndimage.binary_opening(field > level, iterations=3)
-        solid = ndimage.binary_fill_holes(ndimage.binary_closing(solid, iterations=3))
+        solid = ndimage.binary_opening(field > level, iterations=passes)
+        solid = ndimage.binary_fill_holes(
+            ndimage.binary_closing(solid, iterations=passes)
+        )
         if self.prune_cells:
             # Trim short free ends attached only to a mandatory surface.
             # Leave long members and all protected contact geometry intact.
@@ -211,9 +252,16 @@ class Study:
             try:
                 part = reference if stage < 0 else self.reconstruct(folder, stage)
                 row["volume"] = part.volume()
-                row["meshes"] = {
-                    str(h): self.mesh(part, h).assess(self.reversals) for h in pitches
-                }
+                layers = None
+                if self.material:
+                    layers = Layers(part, self.material)
+                    row.update(layers.estimate(self.material))
+                row["meshes"] = {}
+                for h in pitches:
+                    grid = self.mesh(part, h)
+                    scale = layers.stiffness(grid, self.material) if layers else None
+                    row["meshes"][str(h)] = grid.assess(self.reversals, scale)
+                del layers, grid
                 if stage >= 0:
                     row["print"] = print_screen(part)
                     row["reject"] = validate(part, row, records[0])
@@ -233,7 +281,36 @@ class Study:
             (folder / "comparison.json").write_text(json.dumps(records, indent=2))
         if best is None:
             raise ValueError("No passing topology. See comparison.json")
+        trials = []
+        if self.material and self.trials:
+            layers = Layers(winner, self.material)
+            h = min(pitches)
+            grid = self.mesh(winner, h)
+
+            def assess_print(setting):
+                walls, infill = setting
+                profile = replace(self.material, walls=walls, infill=infill)
+                if profile == self.material:
+                    cases = records[best]["meshes"][str(h)]
+                else:
+                    cases = grid.assess(self.reversals, layers.stiffness(grid, profile))
+                row = dict(
+                    walls=walls,
+                    infill=infill,
+                    pitch=h,
+                    cases=cases,
+                    **layers.estimate(profile),
+                )
+                print("Print trial", walls, infill, row["grams"], flush=True)
+                return row
+
+            # All profiles share read-only slices, loads and connectivity.
+            # Bound concurrent sparse factorizations to limit peak memory.
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                trials = list(pool.map(assess_print, self.trials))
         return winner, {
+            "profile": asdict(self.material) if self.material else None,
+            "trials": trials,
             "selected": best,
             "records": records,
             "iterations": json.loads((folder / "iterations.json").read_text()),

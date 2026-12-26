@@ -33,11 +33,19 @@ def sample(solid, pitch):
     return np.vstack(rows)
 
 
-def element(pitch, young, poisson):
-    """Isotropic stiffness, full Gauss integration. Engineering shear order xy,yz,zx."""
+def element(pitch, young, poisson, material=None):
+    """Optional transverse isotropy, full Gauss integration. Engineering shear order xy,yz,zx."""
     mu = young / (2 * (1 + poisson))
     C = np.diag([2 * mu] * 3 + [mu] * 3)
     C[:3, :3] += 2 * mu * poisson / (1 - 2 * poisson)
+    if material:
+        # Preserve reciprocal lateral compliance. Reduce normal and shear
+        # stiffness independently across the deposition plane.
+        compliance = np.linalg.inv(C)
+        compliance[2, 2] = 1 / (young * material.z_ratio)
+        compliance[4, 4] = compliance[5, 5] = 1 / (mu * material.shear_ratio)
+        np.linalg.cholesky(compliance)
+        C = np.linalg.inv(compliance)
     signs = CORNERS * 2 - 1
 
     def strain(at):
@@ -73,7 +81,7 @@ def equivalent(stress):
 
 
 class Grid:
-    def __init__(self, solid, pitch, young, poisson):
+    def __init__(self, solid, pitch, young, poisson, material=None):
         self.pitch = pitch
         self.cells = sample(solid, pitch)
         self.points = self.cells * pitch
@@ -86,7 +94,7 @@ class Grid:
         self.surface = np.flatnonzero(np.bincount(indices) < 8)
         self.tree = cKDTree(self.xyz[self.surface])
         self.dofs = (3 * indices[:, None] + np.arange(3)).reshape(-1, 24)
-        self.K, self.stress = element(pitch, young, poisson)
+        self.K, self.stress = element(pitch, young, poisson, material)
 
     def patch(self, points, radius):
         """Project a distributed interface load onto nearby boundary nodes."""
@@ -130,12 +138,14 @@ class Grid:
             raise ValueError("Check fixture, disconnected regions or missing load")
         return work, energy, u
 
-    def assess(self, reversals=()):
-        work, _, u = self.solve(np.ones(len(self.cells)))
+    def assess(self, reversals=(), scale=None):
+        if scale is None:
+            scale = np.ones(len(self.cells))
+        work, _, u = self.solve(scale)
         result = {}
         stresses = {}
         for i, name in enumerate(self.names):
-            values = u[:, i][self.dofs] @ self.stress.T
+            values = (u[:, i][self.dofs] @ self.stress.T) * scale[:, None]
             stresses[name] = values
             zz, yz, zx = values[:, [2, 4, 5]].T
             vm = equivalent(values)
@@ -155,4 +165,8 @@ class Grid:
             peak = float(equivalent(alt).max())
             for key in (a, b):
                 result[key]["alternating"] = peak
+                result[key]["z_amplitude"] = float(np.abs(alt[:, 2]).max())
+                result[key]["shear_amplitude"] = float(
+                    np.hypot(alt[:, 4], alt[:, 5]).max()
+                )
         return result

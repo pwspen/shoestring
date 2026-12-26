@@ -332,12 +332,30 @@ blend width. The resulting fillet varies along each branch. Print with the wheel
 vertical and inspect support access under both bridges.
 
 Compare four descending editable fractions in arm.toml. Each uses twelve
-3D density updates at 4.2 mm pitch with an 8.5 mm filter. Drive cases
+relaxed updates at 4.2 mm pitch with an 8.5 mm filter, then fourteen
+projected updates. Increase the tanh slope from 2 to 24, solving every
+load again as the intermediate densities move toward zero or one. Drive cases
 have double weight in the fourth-power objective. After smoothing, prune
 small isolated patches of editable material below ten design cells and
 seven pitches of span. Reapply the exact surfaces before meshing each
-candidate at 3.1 and 2.7 mm. The report uses finished volume in cm³,
-a mass proxy at constant density. Actual PETG mass depends on slicing.
+candidate at 3.1 and 2.7 mm.
+
+For the rotating part, model six 0.45 mm perimeter lines, six 0.2 mm
+layers per skin and 40% gyroid. During optimization estimate shell coverage
+from exposed brick faces. For validation, sample slices of the finished
+part at the layer height and line width. Use solid shells and skins around
+all faces, including holes. Estimate PETG mass at 1.27 g/cm³ with the
+remaining region filled in proportion to infill. This excludes supports,
+brim, extrusion overlap and slicer gap filling. Compare against sliced
+filament mass before printing.
+
+Assume in-plane E of 1600 MPa and Poisson ratio 0.38, Z modulus 70%
+of in-plane and transverse shear modulus 65% of in-plane. Scale core
+stiffness by gyroid fraction to power 1.5 and average stiffness by
+volume within each brick. These parameters are estimates. Study the
+selected geometry at 4, 6 and 8 walls crossed with 20%, 40% and 60%
+gyroid on the finer mesh. Validate layer adhesion and cyclic loading
+with coupons printed in the same orientation.
 
 Both bearing bores are fixed. Apply the following separate load cases
 to the closest boundary nodes, with the axle along Z.
@@ -358,13 +376,14 @@ This screens for sensitivity to reversals without estimating fatigue life.
 Reject if worst work in either group exceeds 1.35 times its reference
 maximum on either mesh. Apply the same factor to overall maximum
 displacement, peak and P95 equivalent stress, alternating stress,
-tensile Z stress and interlayer shear. For passing designs, minimize a
+tensile Z stress, interlayer shear and both Z and shear reversal
+amplitudes. For passing designs, minimize a
 weighted sum of ratios to the reference. Displacement and alternating
 stress each count for 45%, split evenly between drive and tip. Use the
-worse mesh ratio for each term. Finished volume counts for 10%.
+worse mesh ratio for each term. Estimated printed mass counts for 10%.
 See topology.json for the individual cases.
 
-The model assumes isotropic linear PETG. The fixture restrains rotation,
+The model assumes transversely isotropic linear PETG. The fixture restrains rotation,
 and the grid can misrepresent the slit, thin ribs and local contacts.
 Results exclude compliance of the tube, bolt preload interaction,
 friction, creep, layer failure and stop impacts. Do not load to slip.

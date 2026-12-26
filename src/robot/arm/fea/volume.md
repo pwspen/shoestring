@@ -57,9 +57,16 @@ Return the same grid shape, with zero at the desired boundary.
 The solver uses fully integrated eight-node bricks and a 3D conical
 density filter. A constrained optimality update minimizes a weighted
 sum of fourth powers of compliance relative to the filled domain.
-Penalization increases from one to three. Each target continues from
-the last one. Check `iterations.json` for the actual retained fractions
-and history. Fixed iteration counts do not prove convergence.
+Penalization increases from one to three. Supply `sharpening` as a
+sequence of positive projection slopes β. Each additional update applies
+a normalized tanh projection centered at 0.5 to filtered density, solves
+again, and propagates the projection derivative through the filter.
+Bisection controls projected volume for the next β. Each lighter target
+starts from the previous relaxed design so saturated branches can move.
+Check `iterations.json` for retained fractions, worst relative work and
+`gray` (share of editable cells between 0.1 and 0.9). A low gray fraction
+indicates a crisp boundary. It cannot prove convergence or useful load
+transfer through every branch.
 `stage-*.npz` stores integer cell centers, pitch, density and editable
 mask. With unchanged inputs, use `study.reconstruct(folder, index)` or
 `study.compare(folder, reference, pitches, validate)` to repeat downstream
@@ -74,3 +81,31 @@ work is force times displacement in N mm, deflection is the largest nodal
 displacement in mm and stresses are element-center MPa. These are
 comparative linear estimates. A voxel grid can bridge gaps and miss local
 concentrations. Verify layer strength, creep and support removal physically.
+
+## Printed material
+
+With no `material`, use isotropic dense bricks. For a printed study supply
+a `printing.Print` with XY line width, Z layer height, wall and skin
+counts, infill fraction, density in g/cm³, Z and shear stiffness ratios,
+and a gyroid stiffness exponent. During each design update, estimate
+the perimeter and skin fraction from the exposed faces of the projected
+density field. Hold this mixture fixed during that sensitivity step and
+weight compliance benefit by estimated material cost. The targets still
+refer to editable geometric fractions. Use the finished `grams` estimate
+in the recipe score to compare across targets.
+
+Finished parts use independent XY slices sampled at line width and spaced
+at layer height. Distance to the nearest empty pixel determines walls
+including hole perimeters. A vertical interval containing air at either
+end or within the skin depth marks a solid skin. Combine these masks by
+union, then average the remaining core fraction into each validation
+brick. Treat core and shell as parallel stiffness contributions. The
+gyroid scales stiffness by infill raised to the chosen exponent and mass
+by infill itself. Z normal and transverse shear compliance are independent
+of the XY stiffness. Test the assumed ratios on printed coupons.
+
+Optional `trials` pairs of (walls, infill) re-evaluate the winner on the
+finest validation grid. Other parameters and geometry stay fixed.
+Directional amplitudes are maxima of the absolute Z and resultant YZ/XZ
+shear components of the half-difference stress tensor. These averages
+cannot resolve stress in individual lines or predict fatigue life.

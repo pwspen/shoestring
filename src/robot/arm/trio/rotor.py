@@ -1,10 +1,12 @@
 """The rotating elbow's functional surfaces, swept exclusions and load cases."""
 
 from dataclasses import replace
+from itertools import product
 
 import numpy as np
 
 from robot.arm import bench
+from robot.arm.fea.printing import Print
 
 from . import links, socket_field
 from .layout import AXLE, TRAVEL, ZERO, L, P, box, pin
@@ -167,6 +169,8 @@ def qualify(row, reference):
             "layer_shear",
             "deflection",
             "alternating",
+            "z_amplitude",
+            "shear_amplitude",
         ):
             if worst(cases, metric) > 1.35 * worst(baseline, metric):
                 return f"{metric} at {pitch} mm"
@@ -193,7 +197,7 @@ def operating_score(row, reference):
                     for h, cases in row["meshes"].items()
                 )
             )
-    return 0.9 * sum(ratios) / len(ratios) + 0.1 * row["volume"] / reference["volume"]
+    return 0.9 * sum(ratios) / len(ratios) + 0.1 * row["grams"] / reference["grams"]
 
 
 def recipe():
@@ -215,6 +219,19 @@ def recipe():
         pitch=P.rotor_pitch,
         radius=P.rotor_filter,
         steps=P.rotor_steps,
+        sharpening=P.rotor_sharpen,
+        trials=tuple(product(P.rotor_wall_trials, P.rotor_infill_trials)),
+        material=Print(
+            P.rotor_walls,
+            P.rotor_width,
+            P.rotor_skins,
+            P.rotor_layer,
+            P.rotor_infill,
+            P.rotor_density,
+            P.rotor_z_ratio,
+            P.rotor_shear_ratio,
+            P.rotor_gyroid_power,
+        ),
         prune_cells=10,
         mirror_z=True,
         reversals=reversal_pairs(),
@@ -244,10 +261,13 @@ def report(analysis):
     yield ""
     yield "Only operating loads enter the comparison. Each alternating stress is the maximum von Mises value of the elementwise half-difference of the two stress tensors. It screens reversal sensitivity. It cannot predict cycles to failure."
     yield ""
-    yield "Score weights are 45% displacement, 45% alternating stress and 10% volume. Lower is better. See topology.json for the individual load cases. The screw seats, split and bore are geometric constraints."
+    profile = analysis["profile"]
+    yield f"PETG screen with {profile['walls']} walls at {profile['width']:g} mm, {profile['skins']} top and bottom layers at {profile['height']:g} mm and {profile['infill']:.0%} gyroid. Estimated E in-plane {P.young:g} MPa, Z {P.young * profile['z_ratio']:g} MPa and transverse shear modulus {profile['shear_ratio']:.0%} of in-plane. Gyroid stiffness scales as fill fraction to power {profile['exponent']:g}. These are uncalibrated assumptions. Estimated mass at {profile['density']:g} g/cm³ excludes support."
     yield ""
-    yield "| Design | cm³ | Mesh mm | Drive mm | Tip mm | Drive alternating MPa | Tip alternating MPa | Peak MPa | Z tension MPa | Z shear MPa | Score | Result |"
-    yield "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|"
+    yield "Score weights are 45% displacement, 45% alternating stress and 10% estimated printed mass. Lower is better. See topology.json for the individual load cases. The screw seats, split and bore are geometric constraints."
+    yield ""
+    yield "| Design | cm³ | g | Mesh mm | Drive mm | Tip mm | Drive alternating MPa | Tip alternating MPa | Peak MPa | Z tension MPa | Z shear MPa | Score | Result |"
+    yield "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|"
     for i, row in enumerate(analysis["records"]):
         label = f"{row['target']:.0%}" if i else "Reference"
         result = (
@@ -255,6 +275,9 @@ def report(analysis):
             if i == analysis["selected"]
             else row.get("reject") or ("Pass" if i else "Baseline")
         )
+        score = f"{row['score']:.3f}" if "score" in row else ("1.000" if not i else "—")
+        if not row.get("meshes"):
+            yield f"| {label} |" + " — |" * 11 + f" {result} |"
         for h, cases in row.get("meshes", {}).items():
             values = [
                 worst(cases, k, family)
@@ -263,11 +286,41 @@ def report(analysis):
             ]
             values.extend(worst(cases, k) for k in ("peak", "peel", "layer_shear"))
             yield (
-                f"| {label} | {row['volume'] / 1000:.1f} | {h} | "
+                f"| {label} | {row['volume'] / 1000:.1f} | {row['grams']:.1f} | {h} | "
                 + " | ".join(f"{v:.3f}" for v in values)
-                + f" | {row.get('score', 1):.3f} | {result} |"
+                + f" | {score} | {result} |"
             )
     screen = analysis["records"][analysis["selected"]]["print"]
     yield ""
     yield f"At {screen['pitch']} mm sampling, {screen['isolated_core']:.2f} mm³ isolated after {screen['radius']} mm erosion, {screen['trapped']:.2f} mm³ enclosed air and {screen['inaccessible']:.2f} mm³ isolated tool-center space. Inspect supports and thin sections in the slicer."
+    yield ""
+
+    yield "### Projection history"
+    yield ""
+    yield "Fraction of editable cells between 0.1 and 0.9 before and after sharpening. Each step repeats the structural solve."
+    yield ""
+    for target in P.rotor_targets:
+        steps = [item for item in analysis["iterations"] if item["target"] == target]
+        before = next(item for item in reversed(steps) if not item["beta"])
+        yield f"- {target:.0%} target from {before['gray']:.1%} to {steps[-1]['gray']:.1%}"
+    yield ""
+    yield "### Slicer sensitivity on selected geometry"
+    yield ""
+    yield "Each row uses the finer mesh. The displacement is the largest nodal motion of the printed part under the indicated loading. Z and transverse shear amplitudes are the largest across all reversal pairs. Compare trends only. No filament or layer fatigue curve has been measured."
+    yield ""
+    yield "| Walls | Gyroid | g | Drive mm | Tip load mm | Drive alt MPa | Tip alt MPa | Z alt MPa | Shear alt MPa |"
+    yield "|---:|---:|---:|---:|---:|---:|---:|---:|---:|"
+    for trial in analysis["trials"]:
+        cases = trial["cases"]
+        values = [
+            worst(cases, k, family)
+            for k in ("deflection", "alternating")
+            for family in ("drive", "tip")
+        ]
+        values.extend(worst(cases, k) for k in ("z_amplitude", "shear_amplitude"))
+        yield (
+            f"| {trial['walls']} | {trial['infill']:.0%} | {trial['grams']:.1f} | "
+            + " | ".join(f"{v:.3f}" for v in values)
+            + " |"
+        )
     yield ""

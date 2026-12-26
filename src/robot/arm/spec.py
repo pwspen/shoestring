@@ -1065,6 +1065,18 @@ class Trio:
     rotor_pitch: float
     rotor_filter: float
     rotor_steps: int
+    rotor_sharpen: tuple[float, ...]
+    rotor_walls: int
+    rotor_width: float
+    rotor_skins: int
+    rotor_layer: float
+    rotor_infill: float
+    rotor_density: float
+    rotor_z_ratio: float
+    rotor_shear_ratio: float
+    rotor_gyroid_power: float
+    rotor_wall_trials: tuple[int, ...]
+    rotor_infill_trials: tuple[float, ...]
     rotor_drive_weight: float
     web_fraction: float
     web_land: float

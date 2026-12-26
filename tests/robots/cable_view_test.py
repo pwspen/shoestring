@@ -88,8 +88,19 @@ class CableViewTest(unittest.TestCase):
                     moved.strips.as_arrow_array().to_pylist(),
                     strict=True,
                 ):
-                    self.assertGreater(np.linalg.norm(np.subtract(a[2], b[2])), 0.01)
+                    # Clock the carrier 15 degrees from the parked forearm.
+                    if ARM.integrated:
+                        radius = np.linalg.norm(a[2][1:])
+                        self.assertAlmostEqual(
+                            np.linalg.norm(np.subtract(a[2], b[2])),
+                            2 * radius * np.sin(np.radians(7.5)),
+                            places=6,
+                        )
+                    else:
+                        self.assertGreater(
+                            np.linalg.norm(np.subtract(a[2], b[2])), 0.01
+                        )
                     np.testing.assert_allclose(a[3:], b[3:])
             log.reset_mock()
             draw(bus.state, True)
-            self.assertEqual(log.call_count, 4)
+            self.assertEqual(log.call_count, 7 if ARM.integrated else 4)

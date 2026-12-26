@@ -72,14 +72,24 @@ def build(
     arm = arm or spec.active()
     if payload and not attached:
         raise ValueError("tip payload needs the hand")
-    bodies, hinges = tripod.assembly(arm, closed, attached=attached)
+    if arm.integrated:
+        from robot.arm import integrated
+
+        bodies, hinges, base = integrated.assemble(arm, closed, attached)
+        surfaces = integrated.visuals
+    else:
+        bodies, hinges = tripod.assembly(arm, closed, attached=attached)
+        base = hubs.stationary(arm) if worlds is None else []
+        surfaces = meshes
     if lock_bank:
         from robot.arm.split import shaft
 
-        bodies["elbow_hub"] = [
-            *bodies["elbow_hub"],
-            *(shaft.offset(p, arm.split.height) for p in bodies.pop("bank")),
-        ]
+        bank = bodies.pop("bank")
+        if arm.integrated:
+            at = next(h.at for h in hinges if h.name == "bank_roll")
+            bodies["elbow_hub"].extend(integrated.relocate(p, at) for p in bank)
+        else:
+            bodies["elbow_hub"].extend(shaft.offset(p, arm.split.height) for p in bank)
         hinges = [h for h in hinges if h.name != "bank_roll"]
     builder = newton.ModelBuilder(up_axis=newton.Axis.Z)
     if closed:
@@ -90,7 +100,7 @@ def build(
         mass, com, tensor = parts.mass_properties(solids)
         # Small, dense magnets and concentrated ferrule allowances must
         # keep their own mass properties even when the visuals are fused.
-        shapes = meshes(arm, solids) if worlds is None else ()
+        shapes = surfaces(arm, solids) if worlds is None else ()
         ids[name] = builder.add_link(
             mass=mass,
             com=wp.vec3(*com),
@@ -98,6 +108,9 @@ def build(
             label=name,
         )
         for part in shapes:
+            # The pinion moves relative to the link. CableView poses it with the cord.
+            if arm.integrated and part.material == "pinion":
+                continue
             builder.add_shape_mesh(
                 ids[name],
                 mesh=newton.Mesh(
@@ -111,7 +124,7 @@ def build(
                 opacity=part.opacity,
                 label=part.material,
             )
-    for part in meshes(arm, hubs.stationary(arm)) if worlds is None else ():
+    for part in surfaces(arm, base) if worlds is None else ():
         builder.add_shape_mesh(
             -1,
             mesh=newton.Mesh(
@@ -160,11 +173,16 @@ def build(
         )
         # Featherstone integrates stop penalties explicitly. Its defaults are
         # unstable at 1 ms for the small servo axes with 1e-3 armature.
-        if not closed and hinge.name in (
-            "wrist_flex",
-            "wrist_deviation",
-            "bank_roll",
-            *grasp.AXES,
+        parked = arm.integrated and hinge.name == "forearm_roll"
+        if not closed and (
+            parked
+            or hinge.name
+            in (
+                "wrist_flex",
+                "wrist_deviation",
+                "bank_roll",
+                *grasp.AXES,
+            )
         ):
             limits.update(limit_ke=500.0, limit_kd=0.8)
         dof = newton.ModelBuilder.JointDofConfig(

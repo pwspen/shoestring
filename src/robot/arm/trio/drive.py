@@ -20,6 +20,7 @@ class Drive:
     whole: int = 2
     standoff: float = 0
     outlet_length: float = 2
+    span: float = D
 
     @property
     def cord(self):
@@ -35,7 +36,7 @@ class Drive:
 
     @property
     def angle(self):
-        return acos(-self.r / D)
+        return acos(-self.r / self.span)
 
     @property
     def half(self):

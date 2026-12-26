@@ -104,7 +104,7 @@ def route(d, q):
             segments.append(
                 np.column_stack(
                     (
-                        (wheel - 1) * D + wheel * d.r * np.cos(a),
+                        (wheel - 1) * d.span + wheel * d.r * np.cos(a),
                         wheel * d.r * np.sin(a),
                         z,
                     )
@@ -113,13 +113,13 @@ def route(d, q):
         stop = d.anchor(s)
         radius, a = stop.seat
         a += tau * q
-        tail = [D + radius * np.cos(a), radius * np.sin(a), stop.height]
+        tail = [d.span + radius * np.cos(a), radius * np.sin(a), stop.height]
         if d.standoff:
             t = tau * q
             c, sn = np.cos(t), np.sin(t)
             arc = stop.bend(np.linspace(0, np.pi / 2, 49)[1:])
             segments.append(
-                arc @ np.array([[c, sn, 0], [-sn, c, 0], [0, 0, 1]]) + [D, 0, 0]
+                arc @ np.array([[c, sn, 0], [-sn, c, 0], [0, 0, 1]]) + [d.span, 0, 0]
             )
         halves.append(np.vstack((segments[0][::-1], *segments[1:], tail)))
     return np.vstack((halves[0][::-1], halves[1][1:]))

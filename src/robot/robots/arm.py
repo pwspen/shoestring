@@ -131,7 +131,11 @@ def joints(arm: spec.Arm) -> tuple[Joint, ...]:
             Joint(
                 j.name,
                 actuator,
-                travel[j.name].commands if j.name in travel else j.range,
+                (0, 0)
+                if arm.integrated and j.name == "forearm_roll"
+                else travel[j.name].commands
+                if j.name in travel
+                else j.range,
             )
         )
     servo = arm.motors["sts3215"]
@@ -270,7 +274,8 @@ class ArmSim(SimBus):
             from robot.robots.cable_view import CableView
 
             self.viewer.add_overlay(CableView(self.arm, self.dof).draw)
-            _benchmark_parts()  # Compute before the first control cycle.
+            if not ARM.integrated:
+                _benchmark_parts()  # Compute before the first control cycle.
         self.leader_view = TwinView(
             robot,
             twin_base,
@@ -303,7 +308,8 @@ class ArmSim(SimBus):
         self.pulls = np.zeros(3)
         self.inertia = Inertia(self.arm, self.model, closed=self.closed)
         self.lift_slide, self.crank_slide = balance.slides(self.arm)
-        self.crank_slide.engaged = self.arm.split.enabled
+        self.lift_slide.engaged = not ARM.integrated
+        self.crank_slide.engaged = self.arm.split.enabled and not ARM.integrated
         self.auto_balance = not (self.kinematic or self.arm.split.enabled)
         if balance_mm is not None:
             self.set_balance(*balance_mm)
@@ -338,7 +344,7 @@ class ArmSim(SimBus):
         self.leader_view.configure(settings)
         metric = settings.zone_metric or "materials"
         selection = (metric, settings.zone_pose)
-        if self.viewer and selection != self._zone_selection:
+        if self.viewer and not ARM.integrated and selection != self._zone_selection:
             scale = (
                 None
                 if metric == "materials"
@@ -356,7 +362,8 @@ class ArmSim(SimBus):
                 self.time, self.state.body_q.numpy(), self.leader_view.enabled
             )
             self.viewer.log_scalar("workspace/error_mm", error)
-        self.draw_balance(q)
+        if not ARM.integrated:
+            self.draw_balance(q)
 
     def draw_balance(self, q: np.ndarray) -> None:
         from robot.robots.balance_view import draw
@@ -368,6 +375,8 @@ class ArmSim(SimBus):
         )
 
     def _close_loops(self, q: np.ndarray) -> None:
+        if ARM.integrated:
+            q[self.roll_axis] = 0
         if self.bank_axis is not None:
             # Kinematic viewer only, ideal following without friction or lag.
             q[self.bank_axis] = q[self.roll_axis]
@@ -637,6 +646,14 @@ class ArmSim(SimBus):
             values[f"residual_Nm/{name}"] = ideal - pull.torque
         values["residual_Nm/lift"] -= 0.5 * values["balance_Nm/crank"]
         if self.kinematic:
+            return values
+        if ARM.integrated:
+            # Preload and friction have not been established for the printed drive.
+            effort = float(self.capstan_effort[1])
+            values["capstan/elbow/Nm"] = effort
+            values["capstan/elbow/delta_N"] = effort / (
+                2 * self.arm.trio.pitch_radius / 1000
+            )
             return values
         for name, effort in zip(("lift", "elbow"), self.capstan_effort, strict=True):
             a, b = capstan.tensions(self.arm.capstan, float(effort))

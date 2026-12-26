@@ -14,6 +14,9 @@ SAMPLES = 13
 
 class CableView:
     def __init__(self, arm: Arm, dof: dict[str, int]):
+        self.previous_fold = None
+        self.arm = arm
+        self.elbow = dof["elbow_flex"]
         self.flex = dof["wrist_flex"]
         self.deviation = dof["wrist_deviation"]
         self.previous = None
@@ -28,6 +31,9 @@ class CableView:
 
             fan = external(arm)
             feeds = list(leads(arm))
+            if arm.integrated:
+                for line in feeds:
+                    line[:3, 0] += arm.trio.bank_shift / 1000
             self.spans = feeds
             self.color = lime
             self.radius = radius
@@ -72,6 +78,9 @@ class CableView:
             rr.log("/model/bodies/hand/tendons", self.tails, static=True)
             rr.log(WRIST, self.style, static=True)
         q = state.joint_q.numpy()
+        if self.arm.integrated and (refresh or self.previous_fold != q[self.elbow]):
+            self.previous_fold = float(q[self.elbow])
+            self.draw_drive(self.previous_fold, refresh)
         angles = float(q[self.flex]), float(q[self.deviation])
         roll = (
             0
@@ -95,3 +104,35 @@ class CableView:
         self.previous = (*angles, roll)
         points = self.fixed + self.moving @ bowden.rotation(*angles).T
         rr.log(WRIST, rr.LineStrips3D.from_fields(strips=points.astype(np.float32)))
+
+    def draw_drive(self, fold, refresh):
+        from robot.arm import integrated
+
+        root = "/model/bodies/upper_arm/"
+        if refresh:
+            data = integrated.archive()
+            rr.log(
+                root + "pinion",
+                rr.Mesh3D(
+                    vertex_positions=data["pinion"] @ integrated.LINK.T,
+                    triangle_indices=data["pinion_faces"],
+                    albedo_factor=[*data["pinion_color"], 255],
+                ),
+                static=True,
+            )
+        rr.log(
+            root + "pinion",
+            rr.Transform3D(
+                quaternion=rr.Quaternion(
+                    xyzw=Rotation.from_rotvec([0, 2 * fold, 0]).as_quat()
+                )
+            ),
+        )
+        rr.log(
+            root + "elbow_cord",
+            rr.LineStrips3D(
+                [integrated.route(self.arm, np.degrees(fold))],
+                colors=[[255, 202, 66]],
+                radii=self.arm.trio.rotor_cord / 2000,
+            ),
+        )

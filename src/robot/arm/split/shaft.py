@@ -147,6 +147,8 @@ class Spans:
         from robot.arm.split import wrist
 
         fixed, moving = np.stack([p[2:4] for p in wrist.leads(arm)]).transpose(1, 0, 2)
+        if arm.integrated:
+            fixed[:, 0] += arm.trio.bank_shift / 1000
         self.square = np.sum((moving - fixed) ** 2, axis=1)
         self.rest = np.sqrt(self.square)
         self.dot = np.sum(fixed[:, 1:] * moving[:, 1:], axis=1)

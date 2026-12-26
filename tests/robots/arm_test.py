@@ -143,7 +143,9 @@ class ArmSimTest(unittest.TestCase):
         bus.send(CENTRE | {"forearm_roll.pos": 30})
         run(bus, 0.6)
         q, v = bus._joint_state()
-        self.assertAlmostEqual(math.degrees(q[bus.bank_axis]), 30, delta=3)
+        self.assertAlmostEqual(
+            math.degrees(q[bus.bank_axis]), 0 if ARM.integrated else 30, delta=3
+        )
         self.assertLess(abs(bus.relative_roll(q)), math.radians(3))
         self.assertEqual(bus.bank_history.maxlen, 6)
         self.assertLess(abs(v[bus.bank_axis]), 0.5)
@@ -271,12 +273,14 @@ class ArmSimTest(unittest.TestCase):
             self.assertAlmostEqual(
                 load["residual_Nm/lift"], load["ideal_Nm/lift"] - lift - 0.5 * crank
             )
-            if ARM.split.enabled:
+            if ARM.integrated:
+                self.assertEqual((lift, crank), (0, 0))
+            elif ARM.split.enabled:
                 self.assertGreater(load["return_N/lift"], 0)
                 self.assertNotIn("mast_Nm/lift", load)
             else:
                 self.assertGreater(load["mast_Nm/lift"], 0)
-            self.assertEqual(crank != 0, ARM.split.enabled)
+            self.assertEqual(crank != 0, ARM.split.enabled and not ARM.integrated)
             self.assertAlmostEqual(tau[1], lift + crank)
             self.assertAlmostEqual(tau[2], -crank)
 
@@ -314,11 +318,18 @@ class ArmSimTest(unittest.TestCase):
             # The tip weight still oscillates on the finger springs while trimming.
             self.assertAlmostEqual(positions[joint], CENTRE[joint], delta=0.12)
         self.assertGreater(bus.torque[1], 0)
-        self.assertLess(bus.torque[1], bus.continuous[1])
+        if ARM.integrated:
+            # One kg at this pose overloads direct lift for sustained holds.
+            self.assertGreater(bus.torque[1], bus.continuous[1])
+            self.assertLess(bus.torque[1], ROBOT.joints[1].actuator.peak)
+        else:
+            self.assertLess(bus.torque[1], bus.continuous[1])
         self.assertAlmostEqual(bus.torque[1], readings["residual_Nm/lift"], delta=0.05)
         self.assertEqual(readings["height_mm/lift"], ARM.balance.lift.maximum * 1000)
         self.assertEqual(readings["stepper_rpm/lift"], 0)
-        self.assertEqual(readings["balance_Nm/crank"] != 0, ARM.split.enabled)
+        self.assertEqual(
+            readings["balance_Nm/crank"] != 0, ARM.split.enabled and not ARM.integrated
+        )
         self.assertEqual(readings["stepper_rpm/crank"], 0)
         for name in ("lift", "crank"):
             self.assertEqual(readings[f"stepper_Nm/{name}"] > 0, not ARM.split.enabled)
@@ -332,7 +343,7 @@ class ArmSimTest(unittest.TestCase):
             readings["residual_Nm/lift"],
             delta=0.05 + lift.peak / 1000,
         )
-        if ARM.split.enabled:
+        if ARM.split.enabled and not ARM.integrated:
             self.assertAlmostEqual(load["shoulder_lift"], 105, delta=3)
         else:
             self.assertGreater(load["shoulder_lift"], 100)
@@ -356,7 +367,10 @@ class ArmSimTest(unittest.TestCase):
         bus = ArmSim(ROBOT, targets=lambda t: CENTRE, solver="featherstone")
         elbow = ARM.index["elbow_flex"]
         rpm = math.tau / 60
-        np.testing.assert_allclose(bus.motion.speed, np.array([204, 102, 102]) * rpm)
+        ratio = 1 if ARM.integrated else 2
+        np.testing.assert_allclose(
+            bus.motion.speed, np.array([204, 204 / ratio, 102]) * rpm
+        )
         # Isolate the motor envelope. At high speed the damped controller
         # would already be braking, even with a large position error.
         request = np.full(3, 50.0)
@@ -371,17 +385,19 @@ class ArmSimTest(unittest.TestCase):
             (320, 0),
         ):
             # Lifting with the fold holds the elbow motor still.
-            qd[:3] = speed * rpm * np.array([1, 0.5, 0.25])
+            qd[:3] = speed * rpm * np.array([1, 1 / ratio, 0.5 / ratio])
             bus.state.joint_qd.assign(qd)
             np.testing.assert_allclose(
-                bus._motors(bus.dt)[:3], [expected, 2 * expected, 44], atol=1e-5
+                bus._motors(bus.dt)[:3], [expected, ratio * expected, 44], atol=1e-5
             )
             self.assertEqual(bus._motor_speeds(qd)[elbow], 0.0)
         # Negative drive sees the same curve. Braking keeps peak in either direction.
-        qd[:3] = np.array([-152, 102, -25]) * rpm
+        qd[:3] = np.array([-152, 204 / ratio, 102 / ratio - 76]) * rpm
         bus.state.joint_qd.assign(qd)
         request[:] = -50
-        np.testing.assert_allclose(bus._motors(bus.dt)[:3], [-10, -44, -20], atol=1e-5)
+        np.testing.assert_allclose(
+            bus._motors(bus.dt)[:3], [-10, -22 * ratio, -20], atol=1e-5
+        )
         request[:] = 50
         np.testing.assert_allclose(bus._motors(bus.dt)[:3], [22, 0, 44], atol=1e-5)
 
@@ -418,6 +434,13 @@ class ArmSimTest(unittest.TestCase):
                     delta=0.05,
                 )
                 readings = bus.scalars()
+                if ARM.integrated:
+                    self.assertNotIn("capstan/lift/Nm", readings)
+                    self.assertAlmostEqual(
+                        readings["capstan/elbow/delta_N"] * 0.0575,
+                        readings["capstan/elbow/Nm"],
+                    )
+                    continue
                 for key in ("lift", "elbow"):
                     a, b = (readings[f"capstan/{key}/{s}_N"] for s in "AB")
                     self.assertAlmostEqual(a + b, 800)

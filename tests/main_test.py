@@ -75,7 +75,7 @@ class SimTest(unittest.TestCase):
 
 
 class ArmSelectionTest(unittest.TestCase):
-    def test_sim_and_cad_default_to_split(self):
+    def test_sim_and_cad_default_to_trio_with_split_available(self):
         from pathlib import Path
 
         from robot.arm import spec
@@ -86,6 +86,13 @@ class ArmSelectionTest(unittest.TestCase):
         with mock.patch.dict(os.environ):
             os.environ.pop("ROBOT_SPLIT", None)
             design = spec.active()
+            self.assertTrue(design.integrated)
+            with mock.patch("robot.arm.integrated.export") as export:
+                main.cad([])
+                export.assert_called_once_with(design, Path("build/arm.glb"))
+            os.environ["ROBOT_SPLIT"] = "1"
+            design = spec.active()
+            self.assertFalse(design.integrated)
             self.assertTrue(design.split.enabled)
             with (
                 mock.patch.object(report, "generate") as generate,

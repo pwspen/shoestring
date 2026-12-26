@@ -12,8 +12,8 @@ Usage:
     uv run main sim --showcase  # repeat the README motion without USB
     uv run main sim --robot arm --no-leader  # automatic sweep without USB
     uv run main demo       # alias of sim
-    uv run main cad [FILE] # compile the next arm's spec to a SolidCraft script (build/arm.json)
-                           # and build it when solidcraft-cli is installed (--no-build: don't)
+    uv run main cad [FILE] # Trio assembly for SolidCraft (build/arm.glb)
+                           # ROBOT_SPLIT=1 or 0 keeps the legacy scripts and --no-build
     uv run main cad --rear # rear servo packaging study, no cut order (build/rear.json)
     uv run main rerun      # the service: the rerun server runs stream to, and the dashboard
 With the dashboard, the loop runs in a child process it can stop and restart.
@@ -484,7 +484,7 @@ def build_design(path: Path, expect: dict, tolerance: float, *, skip: bool) -> N
 
 
 def cad(argv: list[str]) -> None:
-    """Compile the arm spec to a SolidCraft command script, and build it."""
+    """Export the main fit assembly or compile a legacy SolidCraft script."""
     from robot.arm import cad, clearance, cut_jig, fasteners, spec
 
     if argv == ["--rear"]:
@@ -494,8 +494,14 @@ def cad(argv: list[str]) -> None:
         return
     skip = "--no-build" in argv
     argv = [a for a in argv if a != "--no-build"]
-    path = Path(argv[0]) if argv else Path("build/arm.json")
     arm = spec.active()
+    default = "build/arm.glb" if arm.integrated else "build/arm.json"
+    path = Path(argv[0]) if argv else Path(default)
+    if arm.integrated:
+        from robot.arm import integrated
+
+        integrated.export(arm, path)
+        return
     tolerance = arm.arm.cad_tolerance
     if arm.split.enabled:
         from robot.arm.split import report

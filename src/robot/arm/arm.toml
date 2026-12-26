@@ -932,6 +932,14 @@ depth_start = [0.358, -0.004, 0.045]
 depth_end = [-0.002, -0.036, -0.010] # A010 right, up, forward
 
 [trio] # Independent PETG bench, trial dimensions in mm, loads in N and N mm.
+preview_pose = [48,78] # lift and fold degrees for inspection
+bank_shift = 60 # mm forward for the main arm fit study
+printed_rotor = 199.4 # g, sliced rotor 01
+fork_mass = 91 # g, estimated
+bearing_mass = 12 # g per 608
+print_fraction = 0.65 # estimated solid fraction for other printed parts
+outlet = 4.5 # mm, printed rotor 01
+pitch_radius = 28.75 # mm, matching pinion
 print_volume = [180, 180, 180] # A1 mini usable nominal XYZ, mm
 waist = 27.5 # half width at pan axis
 waist_radius = 80

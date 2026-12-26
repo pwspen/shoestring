@@ -1052,6 +1052,14 @@ class Vision:
 
 @dataclass(frozen=True)
 class Trio:
+    preview_pose: tuple[float, float]
+    bank_shift: float
+    printed_rotor: float
+    fork_mass: float
+    bearing_mass: float
+    print_fraction: float
+    outlet: float
+    pitch_radius: float
     print_volume: tuple[int, int, int]
     waist: float
     waist_radius: float
@@ -1177,6 +1185,7 @@ class Arm:
     motors: dict[str, Motor]
     links: dict[str, Link]
     joints: tuple[Joint, ...]
+    integrated: bool = False
     linkage_reference: bool = False  # archived rod clearance and spring studies
 
     def __post_init__(self) -> None:
@@ -1190,10 +1199,16 @@ class Arm:
             or c.wraps < 0
             or not math.isclose(c.drum, 2 * c.pinion)
             or any(
-                not math.isclose(j.ratio, c.drum / c.pinion) for j in self.joints[1:3]
+                not math.isclose(
+                    j.ratio,
+                    1
+                    if self.integrated and j.name == "shoulder_lift"
+                    else c.drum / c.pinion,
+                )
+                for j in self.joints[1:3]
             )
         ):
-            raise SpecError("lift and elbow require a shared 2:1 capstan")
+            raise SpecError("unexpected lift or elbow reduction")
         names = [joint.name for joint in self.joints]
         if len(set(names)) != len(names):
             raise SpecError("joint names repeat")
@@ -1355,4 +1370,11 @@ def load(path: Path = DEFAULT, *, wide: bool = True, split: bool = False) -> Arm
 
 def active() -> Arm:
     """Shared sim and CAD selection. Standalone studies keep their own baseline."""
-    return load(split=os.getenv("ROBOT_SPLIT", "1") == "1")
+    baseline = os.getenv("ROBOT_SPLIT")
+    arm = load(split=baseline is None or baseline == "1")
+    if baseline is not None:
+        return arm
+    joints = tuple(
+        replace(j, ratio=1) if j.name == "shoulder_lift" else j for j in arm.joints
+    )
+    return replace(arm, integrated=True, joints=joints)

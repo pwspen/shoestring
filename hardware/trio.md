@@ -611,3 +611,46 @@ Proposed harness, pending board continuity and firmware checks, per axis:
   resistance, temperature and sample age per motor. Inhibit drive on stale,
   implausible or missing readings. Validate timing and protection separately.
   No ADC setup, shutdown behavior or temperature conversion is installed here.
+
+## Printed rotor 01 · 2026-12-26
+
+**Printed**, reported by the builder. Geometry revision `43f4063`, selected
+rotor 3, 4.5 mm straight exits and side-entry nuts. The sharp transitions
+at the bearing boss remain on this specimen. Fit, strength and actual mass
+are unverified.
+
+A1 mini, 0.4 mm nozzle, textured PEI, generic PETG, 0.2 mm layers, eight
+0.45 mm walls, six top and six bottom layers, **19% gyroid** (the study
+used 21%), two raft layers and snug supports from the plate only.
+Slicer estimates are 199.4 g for the rotor and 228.28 g total.
+
+- `drum.stl` SHA-256 `d6f22b86602bb351ac610c4c845dc80e363816ee5a5d9129eba42fcf4fa17e58`
+- `Trio-Elbow-PETG.gcode.3mf` SHA-256 `e1eae59893e72cd4e00e0102b5e3ccf151b8e4382da5f533b69a467528b66da8`
+
+## Main arm fit assembly
+
+`uv run main cad` writes the inspection mesh to `build/arm.glb`.
+`uv run main sim --no-leader --solver kinematic` sweeps the arm.
+Set `ROBOT_SPLIT=1` for the previous Split design and its fabrication
+report, or `ROBOT_SPLIT=0` for Standard. The benchmark remains separate.
+
+The main arm retains the 430.2 and 409.1 mm pivot spacings. The 289.2 and
+308.6 mm tube lengths are fit assumptions. The rotor carries the tube
+83.05 mm above the axle at zero fold. The bank moves 60 mm toward the
+wrist. The forearm roll command is parked, with a zero-travel joint in
+Newton to preserve the controller interface. The lift drives directly,
+the elbow has 2:1 reduction and both balance springs are disengaged.
+The elbow telemetry gives tension difference only. At the center pose
+a simulated 1 kg fingertip payload required about 11.2 N m at lift,
+above the 7.5 N m continuous rating. HOLD powered use and fabrication.
+The bank, cameras, full fold, cable tracking and tool access still need
+clearance checks. Joint travel limits carry over from Split.
+
+`src/robot/arm/trio01.npz` preserves the fitted bench meshes from the
+extended GLB in metres, without stock or line. To snapshot another
+revision, use `robot.arm.integrated.freeze(source, target)` with the
+selected bench's extended GLB and a new archive path. Match the drive
+parameters, mass and installation tests before changing the reference.
+Both CAD and Newton use the archived surfaces. The rotor uses slicer mass
+distributed uniformly. Other prints use estimates. Some fasteners and
+electronics are omitted, and the pinion inertia is lumped on the upper link.

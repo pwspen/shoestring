@@ -1,6 +1,5 @@
 import contextlib
 import io
-import os
 import unittest
 from unittest import mock
 
@@ -75,44 +74,23 @@ class SimTest(unittest.TestCase):
 
 
 class ArmSelectionTest(unittest.TestCase):
-    def test_sim_and_cad_default_to_trio_with_split_available(self):
+    def test_one_installed_arm_for_simulation_and_cad(self):
         from pathlib import Path
 
         from robot.arm import spec
-        from robot.arm.split import report
         from robot.robots import arm
 
-        self.assertEqual(arm.ARM, spec.active())
-        with mock.patch.dict(os.environ):
-            os.environ.pop("ROBOT_SPLIT", None)
-            design = spec.active()
-            self.assertTrue(design.integrated)
-            with mock.patch("robot.arm.integrated.export") as export:
-                main.cad([])
-                export.assert_called_once_with(design, Path("build/arm.glb"))
-            os.environ["ROBOT_SPLIT"] = "1"
-            design = spec.active()
-            self.assertFalse(design.integrated)
-            self.assertTrue(design.split.enabled)
-            with (
-                mock.patch.object(report, "generate") as generate,
-                mock.patch.object(main, "build_design") as build,
-            ):
-                for args, path, skip in (
-                    ([], Path("build/arm.json"), False),
-                    (
-                        ["custom/test.json", "--no-build"],
-                        Path("custom/test.json"),
-                        True,
-                    ),
-                ):
-                    main.cad(args)
-                    generate.assert_called_with(design, path)
-                    build.assert_called_with(
-                        path, generate.return_value, design.arm.cad_tolerance, skip=skip
-                    )
-            os.environ["ROBOT_SPLIT"] = "0"
-            self.assertFalse(spec.active().split.enabled)
+        design = spec.active()
+        self.assertEqual(arm.ARM, design)
+        self.assertTrue(design.integrated)
+        with mock.patch("robot.arm.installed_cad.write") as write:
+            main.cad([])
+            write.assert_called_once_with(design, Path("build/arm.json"), build=True)
+            main.cad(["custom/test.json", "--no-build"])
+            write.assert_called_with(design, Path("custom/test.json"), build=False)
+        with mock.patch("robot.arm.integrated.export") as export:
+            main.cad(["build/arm.glb"])
+            export.assert_called_once_with(design, Path("build/arm.glb"))
 
 
 class TeleopTest(unittest.TestCase):

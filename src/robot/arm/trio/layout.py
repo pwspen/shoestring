@@ -20,6 +20,7 @@ __all__ = [
     "box",
     "housing",
     "mount",
+    "mount_holes",
     "pin",
 ]
 P = bench.spec.load().trio
@@ -40,20 +41,26 @@ def housing():
     return list(bench.circle(holes.count, holes.circle * 500, pi / holes.count))
 
 
-def mount(body, depth):
-    """Z=0 touches output boss. Clear existing head and pin projections."""
+def mount_holes(depth):
+    """Drill locations, radii, starts and depths shared by both CAD kernels."""
     from math import pi
 
     holes = bench.MOTOR.output_holes
-    for x, y in bench.circle(holes.count, holes.circle * 500):
-        body -= pin(x, y, -1, bench.CLEAR / 2, depth + 2)
-        body -= pin(x, y, bench.SEAT, 4.1, depth + 1)
-    for x, y in bench.circle(3, holes.circle * 500, pi / 6):
-        body -= pin(x, y, -1, 4, 7)
+    bolts = list(bench.circle(holes.count, holes.circle * 500))
+    yield "output", bolts, bench.CLEAR / 2, -1, depth + 2
+    yield "seat", bolts, 4.1, bench.SEAT, depth + 1
+    yield "head", bench.circle(3, holes.circle * 500, pi / 6), 4, -1, 7
     pitch, d = bench.MOTOR.output_pins
-    for x, y in bench.circle(3, pitch * 500, pi / 2):
-        body -= pin(x, y, -1, d * 500 + 0.8, 7)
-    return body - pin(0, 0, -1, 6.5, 7)
+    yield "pin", bench.circle(3, pitch * 500, pi / 2), d * 500 + 0.8, -1, 7
+    yield "center", [(0, 0)], 6.5, -1, 7
+
+
+def mount(body, depth):
+    """Z=0 touches output boss. Clear existing head and pin projections."""
+    for _, points, radius, z, length in mount_holes(depth):
+        for x, y in points:
+            body -= pin(x, y, z, radius, length)
+    return body
 
 
 def bolt_y(x, z, span):

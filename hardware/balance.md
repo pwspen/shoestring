@@ -12,7 +12,8 @@ No impact capacity, spring rating or safe speed has been verified.
 
 ## Automatic adjustment in the simulator
 
-With physics, `ROBOT_SPLIT=0 uv run main sim --robot arm` starts both guides
+This reference study has both spring guides engaged. The installed arm
+has both disengaged. The reference physics model starts both guides
 at 130 mm and trims lift. Use `--payload 1` for a 1 kg fingertip load.
 For fixed targets use `--balance-mm 155 150` (lift and crank, mm above the
 shoulder) or call `ArmSim.set_balance(lift_mm, crank_mm)` during a run.

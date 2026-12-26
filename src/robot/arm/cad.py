@@ -297,7 +297,7 @@ def hand_script(arm):
     return _components(arm, bodies, hinges, "hand", [], appearances=True)
 
 
-def _components(arm, bodies, hinges, root, floor, *, appearances=False):
+def component_origins(hinges, root):
     # Where each body's frame sits at the zero pose: along the tree's hinges.
     origins: dict[str, Vec] = {root: (0.0, 0.0, 0.0)}
     for h in hinges:
@@ -305,6 +305,39 @@ def _components(arm, bodies, hinges, root, floor, *, appearances=False):
             at, child_at = origins[h.parent], h.child_at
             origins[h.child] = tuple(at[k] + h.at[k] - child_at[k] for k in range(3))  # type: ignore[assignment]
 
+    return origins
+
+
+def joint_steps(hinges, origins):
+    steps = []
+    # Joints at the zero pose first, limits after: a limit that excludes zero
+    # moves the part, and a loop must be closed before anything moves.
+    for h in hinges:
+        point = tuple(origins[h.parent][k] + h.at[k] for k in range(3))
+        at = {"occurrence": f"{h.child}:1", "point": _mm(point), "z": list(h.axis)}
+        params = {
+            "type": "revolute",
+            "a": h.parent,
+            "b": h.child,
+            "at": at,
+            "name": h.name,
+        }
+        steps.append({"command": "joint.as_built", "params": params})
+    for h in hinges:
+        if h.range:
+            params = {"joint": h.name, "min": h.range[0], "max": h.range[1]}
+            steps.append({"command": "joint.limits", "params": params})
+
+    for h in hinges:
+        if h.follows:
+            params = {"a": h.follows, "b": h.name, "ratio": 1}
+            steps.append({"command": "joint.motion_link", "params": params})
+
+    return steps
+
+
+def _components(arm, bodies, hinges, root, floor, *, appearances=False):
+    origins = component_origins(hinges, root)
     steps: list[dict] = []
     materials: dict[str, tuple[str, float]] = {}  # name: (colour, g/cm³)
     assigned: dict[str, list[tuple[str, str]]] = {}  # component: [(body, material)]
@@ -394,29 +427,7 @@ def _components(arm, bodies, hinges, root, floor, *, appearances=False):
             }
         )
 
-    # Joints at the zero pose first, limits after: a limit that excludes zero
-    # moves the part, and a loop must be closed before anything moves.
-    for h in hinges:
-        point = tuple(origins[h.parent][k] + h.at[k] for k in range(3))
-        at = {"occurrence": f"{h.child}:1", "point": _mm(point), "z": list(h.axis)}
-        params = {
-            "type": "revolute",
-            "a": h.parent,
-            "b": h.child,
-            "at": at,
-            "name": h.name,
-        }
-        steps.append({"command": "joint.as_built", "params": params})
-    for h in hinges:
-        if h.range:
-            params = {"joint": h.name, "min": h.range[0], "max": h.range[1]}
-            steps.append({"command": "joint.limits", "params": params})
-
-    for h in hinges:
-        if h.follows:
-            params = {"a": h.follows, "b": h.name, "ratio": 1}
-            steps.append({"command": "joint.motion_link", "params": params})
-
+    steps.extend(joint_steps(hinges, origins))
     expect = {
         "volume_mm3": round(volume * MM**3, 1),
         "bodies": sum(map(len, assigned.values())),

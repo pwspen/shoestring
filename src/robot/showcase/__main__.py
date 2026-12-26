@@ -70,7 +70,7 @@ def encode(path: Path):
 
 def main():
     if not ARM.split.enabled:
-        raise SystemExit("The showcase requires the split arm. Unset ROBOT_SPLIT.")
+        raise SystemExit("The showcase requires the six-line arm.")
     MOVIE.parent.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=MOVIE.parent) as staging:
         movie = Path(staging) / MOVIE.name

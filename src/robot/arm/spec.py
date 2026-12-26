@@ -8,7 +8,6 @@ from it lives in parts.py, the compile targets in cad.py and model.py.
 
 import functools
 import math
-import os
 import tomllib
 from dataclasses import dataclass, is_dataclass, replace
 from itertools import pairwise
@@ -1383,10 +1382,7 @@ def load(path: Path = DEFAULT, *, wide: bool = True, split: bool = False) -> Arm
 
 def active() -> Arm:
     """Shared sim and CAD selection. Standalone studies keep their own baseline."""
-    baseline = os.getenv("ROBOT_SPLIT")
-    arm = load(split=baseline is None or baseline == "1")
-    if baseline is not None:
-        return arm
+    arm = load(split=True)
     joints = tuple(
         replace(j, ratio=1) if j.name == "shoulder_lift" else j for j in arm.joints
     )

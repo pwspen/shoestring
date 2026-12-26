@@ -1,8 +1,6 @@
 """Printed core and distal assembly must stay registered in CAD and Newton."""
 
-import os
 import unittest
-from unittest.mock import patch
 
 import numpy as np
 
@@ -13,9 +11,7 @@ from robot.arm.split.check import frames
 class InstalledTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        with patch.dict(os.environ):
-            os.environ.pop("ROBOT_SPLIT", None)
-            cls.arm = spec.active()
+        cls.arm = spec.active()
         cls.bodies, cls.axes, cls.base = integrated.assemble(cls.arm)
 
     def test_printed_core(self):

@@ -4,8 +4,7 @@
 The installed [split-pad hand](fingers.md), pads, simulation and BOM stay unchanged.
 
 Run `mise run hand` and inspect `build/hand/finger/report.md`. The fixture
-uses the active arm for upstream losses (default split, `ROBOT_SPLIT=0` for
-Standard). The original hand study keeps its existing baseline.
+uses the active arm for upstream losses. The original hand study keeps its existing baseline.
 
 - Start with `section.glb` viewed from +Z. The upper structure is removed
   to show the yellow cord, teal saddles and orange wire. Both springs

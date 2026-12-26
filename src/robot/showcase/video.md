@@ -7,7 +7,7 @@ the pinned imageio-ffmpeg wheel. Rerun needs a graphics driver.
 On headless Debian, `libvulkan1` and `mesa-vulkan-drivers` supply the Vulkan
 loader and a software renderer. The export works without CUDA.
 The first run also caches the [SO-101 leader](../robots/leader.md) meshes.
-Leave `ROBOT_SPLIT` unset. No USB connection or display is needed.
+No USB connection or display is needed.
 
 The robot site serves the finished clip at `/showcase.mp4` and offers it
 as a download at `/showcase.mp4?download`. The render replaces the previous

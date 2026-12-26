@@ -14,15 +14,11 @@ fan assembly's pivot, giving 409.1 mm between axes. With the nominal
 976.0 mm forward. The carrier ends 128.05 mm forward of the elbow. The reserved sensor
 spaces end at 180.05 mm, leaving 168.55 mm to the wrist seat.
 
-The split elbow is the default for `uv run main sim` and `uv run main cad`.
-Use `ROBOT_SPLIT=0 uv run main sim` or `ROBOT_SPLIT=0 uv run main cad` for
-Standard. Split carries [two UVC cameras and an A010](vision.md). The rigid
+This is a standalone reference study. Split carries [two UVC cameras and an A010](vision.md). The rigid
 hardware loads the hand and rolling forearm. USB leads are estimated
 separately. The benchmark and standalone studies keep their reference designs.
 
-CAD writes the following files under `build/` or beside a custom script path.
-Use `--no-build` to skip SolidCraft. The dedicated `mise run split` task writes
-the same inspection files under `build/split/` without invoking SolidCraft.
+The dedicated `mise run split` task writes inspection files under `build/split/`.
 
 - Open `extended.glb` and `folded.glb` in a glTF viewer. The meshes use metres.
   Gold lines are bare cord. Violet arcs are the constant-length finger housings.
@@ -41,11 +37,6 @@ the same inspection files under `build/split/` without invoking SolidCraft.
   `bom.md` lists individual CAD bodies and allowances. `sheet/` and `prints/`
   are millimetre fit samples. Retain HOLD labels. Some printed envelopes are
   separate pieces of one part. These files cannot be sent directly to a shop.
-- Run `uv run main sim --no-leader` or `mise run split-sim` for a hands-free
-  Newton fold and return. Add `--solver kinematic` for exact commanded
-  positions. Live wrist lines approximate the moving spans from their
-  resting shapes. The inspection models use the solved routing.
-
 ## Capstan adjustment
 
 Open `service.glb` to see both sockets engaged at zero lift and fold.

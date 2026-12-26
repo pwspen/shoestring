@@ -18,7 +18,7 @@ DT = turret.DT
 class Batch:
     def __init__(self, worlds, device=None, *, capture=True):
         if ARM.integrated or not ARM.split.enabled:
-            raise ValueError("batch requires ROBOT_SPLIT=1")
+            raise ValueError("batch requires the six-line arm")
         self.worlds = worlds
         self.device = wp.get_device(device)
         self.steps = 0

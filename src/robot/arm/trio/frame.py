@@ -12,13 +12,9 @@ RIGHT = P.drive_face + BACK
 CENTER = (LEFT + RIGHT) / 2
 
 
-def section():
+def outline(t):
     """One U cross section in YZ. Leave stock for the edge roundover."""
     from math import cos, pi, sin
-
-    from manifold3d import CrossSection
-
-    t = P.roundover
 
     def arc(y, z, r, a):
         for i in range(17):
@@ -38,8 +34,14 @@ def section():
         *reversed(list(arc(y1, RIGHT - P.blend, P.blend + t, pi / 2))),
         (56, RIGHT + t),
     ]
+    return points
+
+
+def section():
+    from manifold3d import CrossSection
+
     return (
-        CrossSection([points])
+        CrossSection([outline(P.roundover)])
         .extrude(120)
         .transform(((0, 0, 1, -60), (1, 0, 0, 0), (0, 1, 0, 0)))
     )
@@ -83,17 +85,14 @@ def side_slope(half):
     )
 
 
+def table_lands():
+    return [(0, 0, 55), *((x, y, 14) for x in (-70, 70) for y in (-18, 18))]
+
+
 def table():
     """Clamping lands remain solid. A side race leaves the underside flat."""
     body = M.batch_hull(
-        [
-            pin(0, 0, -P.base_depth, 55, P.base_depth),
-            *(
-                pin(x, y, -P.base_depth, 14, P.base_depth)
-                for x in (-70, 70)
-                for y in (-18, 18)
-            ),
-        ]
+        [pin(x, y, -P.base_depth, r, P.base_depth) for x, y, r in table_lands()]
     )
     body -= pin(0, 0, -14, 35, 15)
     body -= box(0, 43, -12, 18, 48, 13)
@@ -103,14 +102,21 @@ def table():
     return body
 
 
+def feet():
+    return [(x, y) for x, y in housing() if abs(x) > 40]
+
+
+def tie_slots():
+    return [(x, y) for x in (-29, -17, 17, 29) for y in (-17, 17)]
+
+
 def bridge():
     """Underside on the rear of the stationary housing plate."""
-    points = [(x, y) for x, y in housing() if abs(x) > 40]
+    points = feet()
     plate = M.batch_hull([pin(x, y, 20, 6, 4) for x, y in points])
     for x, y in points:
         plate += pin(x, y, 0, 6, 22)
         plate -= pin(x, y, -1, bench.CLEAR / 2, 26)
-    for x in (-29, -17, 17, 29):
-        for y in (-17, 17):
-            plate -= box(x, y, 19, 6, 3, 7)
+    for x, y in tie_slots():
+        plate -= box(x, y, 19, 6, 3, 7)
     return plate

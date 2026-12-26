@@ -687,10 +687,27 @@ Slicer estimates are 199.4 g for the rotor and 228.28 g total.
 
 ## Main arm fit assembly
 
-`uv run main cad` writes the inspection mesh to `build/arm.glb`.
-`uv run main sim --no-leader --solver kinematic` sweeps the arm.
-Set `ROBOT_SPLIT=1` for the previous Split design and its fabrication
-report, or `ROBOT_SPLIT=0` for Standard. The benchmark remains separate.
+The simulator and `uv run main cad` use one installed arm. The CAD command
+generates `build/arm.json`, an editable SolidCraft command script, and three
+GLBs beside it. The selected shoulder lift, elbow fork and printed rotor 01
+retain their optimized surfaces. All other bodies use native features.
+Use `--no-build` to skip the optional local SolidCraft CLI run. For a single
+inspection mesh use `uv run main cad build/arm.glb`. The benchmark and
+standalone studies keep their own reference models.
+
+Run the JSON in an empty design. Each `file.insert_mesh` points at an
+absolute path on the generating machine. For a remote SolidCraft session,
+stage each referenced GLB, replace those three paths with the returned
+device paths in a temporary copy, then stage and run that script. Mesh
+coordinates are metres, Z up. The script rigidly attaches each mesh to
+its link and drives the assembly into the inspection pose. The elbow
+pinion follows the joint at twice the angle. Tendon wraps and finger
+returns are static at the inspection pose. Regenerate for a changed pose.
+
+The editable model is for fit inspection. It uses faceted sketch outlines,
+a swept groove, a square-edged turret without its final print roundover,
+and simplified reliefs and camera profiles. Use the study solids for
+clearance checks. Keep fabrication and powered use on HOLD.
 
 The [ribbed hand](ribbed.md) replaces the jointed tool on Trio. The CAD
 snapshot shows first pinch. The automatic sweep opens and pinches the
@@ -713,6 +730,8 @@ extended GLB in metres, without stock or line. To snapshot another
 revision, use `robot.arm.integrated.freeze(source, target)` with the
 selected bench's extended GLB and a new archive path. Match the drive
 parameters, mass and installation tests before changing the reference.
-Both CAD and Newton use the archived surfaces. The rotor uses slicer mass
+Newton keeps that reference. CAD uses the selected lift from the shoulder
+study in `lift01.npz` (lift mesh from the installed shoulder GLB, metres,
+bench axes), leaving the original lift and simulation inertia untouched. The rotor uses slicer mass
 distributed uniformly. Other prints use estimates. Some fasteners and
 electronics are omitted, and the pinion inertia is lumped on the upper link.

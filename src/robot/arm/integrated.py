@@ -54,8 +54,9 @@ class Component:
     sheet = None
 
 
-def component(name, matrix, shift, mass, density):
-    data = archive()
+def component(name, matrix, shift, mass, density, *, data=None):
+    if data is None:
+        data = archive()
     obj = trimesh.Trimesh(
         data[name] @ matrix.T + shift, data[name + "_faces"], process=False
     )
@@ -205,10 +206,42 @@ def assemble(arm, closed=False, attached=True):
     return bodies, hinges, base
 
 
+def cad_assembly(arm):
+    """Install the selected lighter shoulder for CAD. Preserve Newton's reference."""
+    bodies, hinges, base = assemble(arm)
+    with np.load(ARCHIVE.with_name("lift01.npz"), allow_pickle=False) as data:
+        lift = component(
+            "lift",
+            LINK,
+            np.zeros(3),
+            None,
+            arm.materials["petg"].density * arm.trio.print_fraction,
+            data=data,
+        )
+    bodies["upper_arm"] = [
+        lift if part.name == "lift" else part for part in bodies["upper_arm"]
+    ]
+    return bodies, hinges, base
+
+
+def painted(obj, color):
+    # glTF baseColorFactor uses linear light. SolidCraft appearances use sRGB.
+    rgb = np.asarray(color[:3])
+    linear = np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
+    alpha = color[3] if len(color) > 3 else 1.0
+    material = trimesh.visual.material.PBRMaterial(
+        baseColorFactor=np.r_[linear, alpha],
+        alphaMode="BLEND" if alpha < 1 else "OPAQUE",
+        metallicFactor=0,
+        roughnessFactor=0.7,
+    )
+    obj.visual = trimesh.visual.TextureVisuals(material=material)
+
+
 def scene(arm, lift, fold):
     from .paddle import installed
 
-    bodies, hinges, base = assemble(arm)
+    bodies, hinges, base = cad_assembly(arm)
     wraps = {
         key: mesh.colored_surface(key, color, shape)
         for _, key, shape, _, color in installed.returns(arm.ribbed.s, arm.ribbed.pinch)
@@ -217,7 +250,7 @@ def scene(arm, lift, fold):
     result = trimesh.Scene()
 
     def add(key, obj, color):
-        obj.visual.face_colors = np.round(255 * np.asarray(color)).astype(np.uint8)
+        painted(obj, color)
         # Z-up Newton to Y-up glTF
         obj.vertices = obj.vertices[:, [0, 2, 1]] * [1, 1, -1]
         result.add_geometry(obj, geom_name=key, node_name=key)

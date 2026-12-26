@@ -7,13 +7,13 @@ Usage:
     uv run main calibrate-workspace  # teach six reference poses after calibrate-desk
     uv run main calibrate  # calibrate both arms (once)
     uv run main            # teleoperate, with the dashboard on the service's page
-    uv run main sim        # drive the three-finger arm with an SO-101
+    uv run main sim        # drive the ribbed hand arm with an SO-101
     uv run main sim --robot so100  # simulate the SO-100
     uv run main sim --showcase  # repeat the README motion without USB
     uv run main sim --robot arm --no-leader  # automatic sweep without USB
     uv run main demo       # alias of sim
-    uv run main cad [FILE] # Trio assembly for SolidCraft (build/arm.glb)
-                           # ROBOT_SPLIT=1 or 0 keeps the legacy scripts and --no-build
+    uv run main cad [FILE] # editable SolidCraft assembly (build/arm.json)
+                           # use build/arm.glb for a mesh preview
     uv run main cad --rear # rear servo packaging study, no cut order (build/rear.json)
     uv run main rerun      # the service: the rerun server runs stream to, and the dashboard
 With the dashboard, the loop runs in a child process it can stop and restart.
@@ -158,7 +158,7 @@ def loop_args(command: str, argv: list[str]) -> argparse.Namespace:
             type=float,
             nargs=2,
             metavar=("LIFT", "CRANK"),
-            help="Standard only (ROBOT_SPLIT=0), set spring guides in mm above "
+            help="Set spring guides in mm above "
             "the shoulder. The split arm has fixed posts.",
         )
         source = parser.add_mutually_exclusive_group()
@@ -419,7 +419,7 @@ def sim(args: argparse.Namespace) -> None:
             from robot.showcase.motion import LEADER, LEADER_PAN_LIMIT, Routine
 
             if not ARM.split.enabled:
-                sys.exit("The showcase requires the split arm. Unset ROBOT_SPLIT.")
+                sys.exit("The showcase requires the six-line arm.")
             options.update(
                 targets=Routine({j.name: j.range for j in robot.joints}),
                 twin_base=LEADER,
@@ -484,8 +484,8 @@ def build_design(path: Path, expect: dict, tolerance: float, *, skip: bool) -> N
 
 
 def cad(argv: list[str]) -> None:
-    """Export the main fit assembly or compile a legacy SolidCraft script."""
-    from robot.arm import cad, clearance, cut_jig, fasteners, spec
+    """Generate the installed arm, optionally as a single inspection mesh."""
+    from robot.arm import installed_cad, integrated, spec
 
     if argv == ["--rear"]:
         from robot.arm import rear
@@ -495,75 +495,13 @@ def cad(argv: list[str]) -> None:
     skip = "--no-build" in argv
     argv = [a for a in argv if a != "--no-build"]
     arm = spec.active()
-    default = "build/arm.glb" if arm.integrated else "build/arm.json"
-    path = Path(argv[0]) if argv else Path(default)
-    if arm.integrated:
-        from robot.arm import integrated
-
+    path = Path(argv[0]) if argv else Path("build/arm.json")
+    if path.suffix == ".glb":
         integrated.export(arm, path)
-        return
-    tolerance = arm.arm.cad_tolerance
-    if arm.split.enabled:
-        from robot.arm.split import report
-
-        expect = report.generate(arm, path)
-        build_design(path, expect, tolerance, skip=skip)
-        return
-
-    gaps = (
-        clearance.sweep(arm)
-        | clearance.balance_gaps(arm)
-        | clearance.folded_gaps(arm)
-        | clearance.roll_balance_gaps(arm)
-    )
-    for pair, gap in sorted(gaps.items(), key=lambda item: item[1]):
-        print(f"{pair}: {gap:.2f} mm sampled gap")
-    if min(gaps.values()) <= 0:
-        sys.exit("Arm clearance check failed. Review the indicated envelopes.")
-    print(
-        "Sampled envelopes only. HOLD fabrication pending hardware/balance.md and hardware/elbow.md checks."
-    )
-    pose = clearance.vertical_grasp(arm)
-    print(
-        f"Mounted, vertical closed grip at base height: radius {pose.radius * 1000:.1f} mm "
-        f"at lift {pose.lift:.2f}°, fold {pose.fold:.2f}°, pitch {pose.pitch:.2f}°. "
-        "Geometry only. Hold fabrication pending hardware/roll.md checks."
-    )
-    if arm.bank.enabled:
-        from robot.arm.bank import report
-
-        print(f"{report.generate(path.parent / 'forearm', arm)}: forearm fit checks")
-        print(
-            "Bank included at mid stroke. HOLD fabrication pending tube, drive and routing checks."
-        )
-    if arm.bank.enabled and arm.bank.count == 6:
-        study = path.with_name(
-            "tripod.json" if path.name != "tripod.json" else "tripod-study.json"
-        )
-        expect = cad.write(arm, study, three_finger=True)
-        shopping = path.parent / "fasteners.md"
-        shopping.write_text(fasteners.report(arm))
-        print(
-            f"{shopping}: kit targets and unresolved hardware for the three-finger arm"
-        )
-        print(
-            f"{study}: six-line wrist and split-pad jointed hand. Fit study only, separate from claw clearances and purchase quantities."
-        )
-        build_design(study, expect, tolerance, skip=skip)
-    if arm.inner_drive:
-        from robot.arm import roll_check
-
-        roll_check.write(arm, path.parent)
-        print(f"{path.parent / 'roll.md'} and HOLD_roll prints — cartridge fit checks")
-    expect = cad.write(arm, path)
-    print(f"{path}: {expect['bodies']} bodies, {expect['volume_mm3']:.0f} mm³ expected")
-    build_design(path, expect, tolerance, skip=skip)
-    print(f"{cut_jig.write(arm, path.parent)}: tube length gauges, ready to slice")
-    dxfs = cad.write_sheets(arm, path.parent / "sheet")
-    print(f"{path.parent / 'sheet'}: {len(dxfs)} DXFs for SendCutSend")
-    bom = path.parent / "bom.md"
-    bom.write_text(cad.bom(arm))
-    print(f"{bom}: bill of materials")
+    elif path.suffix == ".json" and len(argv) <= 1:
+        installed_cad.write(arm, path, build=not skip)
+    else:
+        sys.exit("Expected one .json or .glb output path")
 
 
 def run(command: str, argv: list[str]) -> None:

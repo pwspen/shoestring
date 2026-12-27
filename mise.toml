@@ -131,6 +131,10 @@ run = "uv run --frozen python -m robot.arm.bench"
 description = "Export the default wrist study under build/wide-wrist"
 run = "uv run --frozen python -m robot.arm.wide_study"
 
+[tasks.xdrive-bracket]
+description = "Build the unpowered XDrive encoder fixture and its gap trials"
+run = "uv run --frozen python -m robot.arm.encoder_fixture"
+
 [tasks.xdrive-cad]
 description = "Build the measured XDrive Mini stack as native SolidCraft features"
 run = "uv run --frozen python -m robot.arm.xdrive_cad"

@@ -32,6 +32,7 @@ the SO-100 follower that the code in `src/robot/` currently drives.
 - [winch.md](winch.md) covers the two-piece STS3215 horizontal load-cell fixture.
 - [wrist-rig.md](wrist-rig.md) covers the expandable wrist and finger bench with top-mounted winches.
 - [xdrive.md](xdrive.md) covers Rust commissioning on the XDrive Mini with an external MT6701.
+- [encoder-fixture.md](encoder-fixture.md) covers the adjustable stock Mini hand-turn fixture.
 - [bank.md](bank.md) covers the rolling forearm actuators and their fit checks.
 - [datasheets/](datasheets/README.md): vendor PDFs for the motors, servos and drivers.
 - `*.plot.json`: exo plot specs referenced from the documents.

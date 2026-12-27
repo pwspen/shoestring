@@ -1171,7 +1171,28 @@ class Trio:
 
 
 @dataclass(frozen=True)
+class EncoderFixture:
+    seat: float
+    shoes: tuple[float, ...]
+    clearance: float
+    lateral: float
+    window_radius: float
+    rim: float
+    ear: float
+    toe: float
+    cap: float
+    cushion: float
+    bolt: float
+    rail_width: float
+    rib: float
+    shelf: float
+    stop: float
+    lead: float
+
+
+@dataclass(frozen=True)
 class Arm:
+    encoder_fixture: EncoderFixture
     trio: Trio
     vision: Vision
     split: Split

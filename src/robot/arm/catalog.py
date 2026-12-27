@@ -142,6 +142,9 @@ class Motor:
     boss: tuple[float, float] | None = None  # output boss diameter, height
     output_holes: HolePattern | None = None
     output_pins: tuple[float, float] | None = None  # pin circle and diameter
+    rear_boss: tuple[float, float] | None = None
+    magnet_recess: float | None = None
+    post_to_magnet: float | None = None
     encoder_posts: float | None = None  # square pitch, rear face
     housing_holes: HolePattern | None = None
     hollow: bool = False

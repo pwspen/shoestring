@@ -1035,3 +1035,21 @@ poisson = 0.38
 pretension = 40
 gravity = 10 # transverse force at upper tube seat
 torque = 2000
+
+[encoder_fixture] # XDrive unpowered bench, trial PETG geometry in metres
+seat = 0.0016
+shoes = [0.0030, 0.0024, 0.0018] # alternatives, farthest first
+clearance = 0.0005 # provisional clearance around fastener ends
+lateral = 0.00025 # per side
+window_radius = 0.0315 # outside nominal rear recess
+rim = 0.0055 # backing around each M3
+ear = 0.010 # keeper boss OD
+toe = 0.007 # keeper tip width
+cap = 0.0036
+cushion = 0.0006 # compressed insulating pad, verify on screw heads
+bolt = 0.020
+rail_width = 0.007
+rib = 0.003
+shelf = 0.007 # bearing length under heatsink
+stop = 0.002
+lead = 0.009 # inner edge of support either side of lead exit

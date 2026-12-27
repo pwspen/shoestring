@@ -7,7 +7,7 @@ from manifold3d import CrossSection
 
 from robot.arm import bench, encoder_mount, integrated
 from robot.arm.features import Body, X, Y, Z
-from robot.arm.trio import frame
+from robot.arm.trio import direct, frame
 from robot.arm.trio.layout import TRAVEL, ZERO, P, R, housing, mount_holes
 
 
@@ -123,7 +123,11 @@ def part(arm, item, name, origin):
     )
     center = origin + (lo + hi) / 2
     body = Body(name, origin)
-    if key == "table":
+    if key.startswith(("bracket ", "collar ", "anchor ", "clamp ")):
+        if name.startswith("turret."):
+            body = Body(name, origin + arm.trio.height * Z)
+        direct.editable(body, arm, key)
+    elif key == "table":
         table(body)
     elif key == "turret":
         body = Body(name, origin + P.height * Z, integrated.UPRIGHT)

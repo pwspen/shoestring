@@ -290,7 +290,11 @@ class ArmSimTest(unittest.TestCase):
                 load["residual_Nm/lift"], load["ideal_Nm/lift"] - lift - 0.5 * crank
             )
             if ARM.integrated:
-                self.assertEqual((lift, crank), (0, 0))
+                self.assertGreater(lift, 0)
+                self.assertEqual(crank, 0)
+                self.assertAlmostEqual(
+                    load["per_spring_N/lift"] * 2, load["tension_N/lift"]
+                )
             elif ARM.split.enabled:
                 self.assertGreater(load["return_N/lift"], 0)
                 self.assertNotIn("mast_Nm/lift", load)
@@ -339,13 +343,11 @@ class ArmSimTest(unittest.TestCase):
             self.assertAlmostEqual(positions[joint], CENTRE[joint], delta=0.12)
         self.assertGreater(bus.torque[1], 0)
         if ARM.integrated:
-            # One kg at this pose overloads direct lift for sustained holds.
-            self.assertGreater(bus.torque[1], bus.continuous[1])
-            self.assertLess(bus.torque[1], ROBOT.joints[1].actuator.peak)
-        else:
-            self.assertLess(bus.torque[1], bus.continuous[1])
+            self.assertGreater(readings["ideal_Nm/lift"], bus.continuous[1])
+            self.assertAlmostEqual(readings["balance_Nm/lift"], 4.79, delta=0.02)
+        self.assertLess(bus.torque[1], bus.continuous[1])
         self.assertAlmostEqual(bus.torque[1], readings["residual_Nm/lift"], delta=0.05)
-        self.assertEqual(readings["height_mm/lift"], ARM.balance.lift.maximum * 1000)
+        self.assertEqual(readings["height_mm/lift"], bus.lift_slide.limits[1] * 1000)
         self.assertEqual(readings["stepper_rpm/lift"], 0)
         self.assertEqual(
             readings["balance_Nm/crank"] != 0, ARM.split.enabled and not ARM.integrated
@@ -376,7 +378,11 @@ class ArmSimTest(unittest.TestCase):
         for _ in range(30):
             bus._joint_forces(motors, 0.01)
         expected = (
-            ARM.split.counterweight.posts if ARM.split.enabled else (0.136, 0.134)
+            (ARM.trio.direct.post / 1000, ARM.balance.crank.minimum)
+            if ARM.integrated
+            else ARM.split.counterweight.posts
+            if ARM.split.enabled
+            else (0.136, 0.134)
         )
         self.assertFalse(bus.auto_balance)
         np.testing.assert_allclose(

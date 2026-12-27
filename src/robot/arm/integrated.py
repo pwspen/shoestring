@@ -16,7 +16,7 @@ from scipy.spatial.transform import Rotation
 from . import bench, mesh, tripod
 from .solid import WORLD, Solid
 from .split import check
-from .trio import assembly
+from .trio import assembly, direct
 from .trio.drive import Drive
 from .trio.layout import ZERO, D
 from .turned import Form
@@ -114,6 +114,29 @@ def relocate(part, shift):
     )
 
 
+def add_balance(arm, bodies):
+    """Use the same prints and hardware in CAD and Newton. Lump half a coil at each pin."""
+    p = arm.trio.direct
+    spring = direct.STOCK.extensions[p.part]
+    for group, name, shape in [*direct.prints(arm), *direct.hardware(p)]:
+        printed = name.startswith(("bracket", "collar"))
+        material = arm.materials["petg" if printed else "steel"]
+        obj = assembly.mesh(shape)
+        if group == "turret":
+            obj.apply_translation([0, 0, arm.trio.height])
+        obj.apply_scale(0.001)
+        obj.density = material.density * (arm.trio.print_fraction if printed else 1)
+        mass = obj.mass
+        if name.startswith("anchor") and not name.endswith("nut"):
+            mass += spring.mass / 2
+        surface = mesh.colored_surface(name, material.color, shape.scale(0.001))
+        if group == "turret":
+            surface.vertices[:, 2] += arm.trio.height / 1000
+        bodies[group].append(
+            Component(name, tuple(obj.center_mass), mass, obj.moment_inertia, surface)
+        )
+
+
 def assemble(arm, closed=False, attached=True):
     bodies, hinges = tripod.assembly(arm, closed, attached=attached)
     t = arm.trio
@@ -203,6 +226,7 @@ def assemble(arm, closed=False, attached=True):
 
     stock("upper_arm", t.seat / 1000, (d.span - t.support_seat) / 1000, t.offset / 1000)
     stock("forearm", t.fore_seat / 1000, tube.length - arm.split.rear, 0)
+    add_balance(arm, bodies)
     return bodies, hinges, base
 
 
@@ -291,6 +315,14 @@ def scene(arm, lift, fold):
         rot.apply(route(arm, fold)) + origin, drive(arm).cord / 1000
     )
     add("elbow tendon", cord, [1, 0.78, 0.18, 1])
+    origin, rot = frames["turret"]
+    wire = direct.STOCK.extensions[arm.trio.direct.part].wire
+    for i, path in enumerate(direct.coils(arm, np.radians(lift))):
+        add(
+            f"lift spring {i}",
+            direct.wire_mesh(rot.apply(path) + origin, wire),
+            [0.1, 0.7, 0.85, 1],
+        )
     return result
 
 

@@ -931,6 +931,31 @@ hand_end = [0, -0.017, -0.021] # lens frame left, down, forward
 depth_start = [0.358, -0.004, 0.045]
 depth_end = [-0.002, -0.036, -0.010] # A010 right, up, forward
 
+[trio.direct] # Estimated direct lift spring fit, mm in the installed shoulder frame
+part = "5667N15"
+radius = 225
+post = 29
+lane = 126
+shoulder = 12 # Ø5 smooth length, catalog s5
+jaw = 4
+gap = 4
+web = [106.5, 113] # inside and outside of bracket drop
+land = 3.2 # plastic between shoulder stop and nut slot
+play = 0.3 # diametral and slot clearance
+boss = 9
+heel = 22 # offset of clevis closing web
+root = 46 # turret rim
+flange = 24 # reuse M3×40 motor stack
+cheek = 79.5 # outside face
+collar_width = 36
+collar_station = 154 # keep clamp behind the folded bank
+rail = 90 # outboard reach past the folded bank
+split = 1.6
+clamp_pitch = 54
+clamp_depth = 16
+clamp_screw = 30
+hook = 20 # estimated distance from pin to first coil
+
 [trio] # Independent PETG bench, trial dimensions in mm, loads in N and N mm.
 preview_pose = [48,78] # lift and fold degrees for inspection
 bank_shift = 60 # mm forward for the main arm fit study

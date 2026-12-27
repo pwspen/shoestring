@@ -11,8 +11,9 @@ import numpy as np
 import trimesh
 
 from robot.arm import cad, drive_cad, hand_cad, integrated
-from robot.arm.features import step
+from robot.arm.features import Body, step
 from robot.arm.solid import WORLD, Hinge
+from robot.arm.trio import direct
 from robot.arm.trio.assembly import CORD
 
 OPTIMIZED = {"lift": "Shoulder lift", "support": "Elbow fork", "drum": "Rotor 01"}
@@ -75,6 +76,27 @@ def script(arm, folder):
                     add(body, color)
             else:
                 add(drive_cad.part(arm, part, name, origin * 1000), color)
+        if component == "turret":
+            # Static coil envelopes stop short of the pin hooks in the preview pose.
+            p = arm.trio.direct
+            stock = direct.STOCK.extensions[p.part]
+            angle = np.radians(arm.trio.preview_pose[0])
+            axis = np.array(
+                [p.radius * np.cos(angle), 0, p.radius * np.sin(angle) - p.post]
+            )
+            length = np.linalg.norm(axis)
+            axis = axis / length
+            for side in (-1, 1):
+                body = Body(f"turret.spring {side}", origin * 1000)
+                start = np.array([0, side * p.lane, arm.trio.height + p.post])
+                body.cylinder(
+                    "coil envelope",
+                    start + p.hook * axis,
+                    stock.outer * 500,
+                    length - 2 * p.hook,
+                    axis,
+                )
+                add(body, "#1ab3d9")
         if component == "upper_arm":
             for body in drive_cad.tendon(arm, origin * 1000):
                 add(body, CORD)

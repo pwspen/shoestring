@@ -1050,7 +1050,35 @@ class Vision:
 
 
 @dataclass(frozen=True)
+class DirectLift:
+    part: str
+    radius: float
+    post: float
+    lane: float
+    shoulder: float
+    jaw: float
+    gap: float
+    web: tuple[float, float]
+    land: float
+    play: float
+    boss: float
+    heel: float
+    root: float
+    flange: float
+    cheek: float
+    collar_width: float
+    collar_station: float
+    rail: float
+    split: float
+    clamp_pitch: float
+    clamp_depth: float
+    clamp_screw: float
+    hook: float
+
+
+@dataclass(frozen=True)
 class Trio:
+    direct: DirectLift
     preview_pose: tuple[float, float]
     bank_shift: float
     printed_rotor: float

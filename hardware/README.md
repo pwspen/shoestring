@@ -26,7 +26,7 @@ the SO-100 follower that the code in `src/robot/` currently drives.
 - [tendon.md](tendon.md) covers the standalone tension sensor bench fixture and its calibration.
 - [pendulum.md](pendulum.md) covers the unpowered double pendulum fit kit.
 - [trio.md](trio.md) covers the three-axis PETG fit prototype and temperature interface.
-- [bom.md](bom.md) estimates the cost of one printed Trio arm with the proposed gravity springs.
+- [bom.md](bom.md) estimates the cost of one printed Trio arm with direct lift springs.
 - [bench.md](bench.md) covers the standalone GIM8108 torque fixture and initial checks.
 - [capstan-bench.md](capstan-bench.md) covers the standalone printed 2:1 transmission test.
 - [winch.md](winch.md) covers the two-piece STS3215 horizontal load-cell fixture.

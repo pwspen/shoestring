@@ -41,6 +41,7 @@ class Slide:
     limits: tuple[float, float]
     height: float
     target: float
+    direct: bool = False
     engaged: bool = True
     rpm: float = 0.0
     limited: bool = False
@@ -130,11 +131,30 @@ class Slide:
         )
 
     def pull(self, angle: float, height: float | None = None) -> Pull:
-        """Frictionless pulley. Force acts along the incoming cable tangent."""
+        """Direct pin-to-pin pull or frictionless incoming cable tangent."""
         b, s = self.frame, self.spring
         height = self.height if height is None else height
         x = self.radius * math.cos(angle + self.phase)
         z = self.radius * math.sin(angle + self.phase)
+        if self.direct:
+            length = math.hypot(x, height - z)
+            tension = (
+                s.initial + s.rate * (length - s.free)
+                if self.engaged and length >= s.free
+                else 0.0
+            )
+            return Pull(
+                x,
+                z,
+                0,
+                math.pi,
+                length,
+                tension,
+                tension * x * height / length,
+                0,
+                0,
+                length,
+            )
         r = b.pulley
         dx, dz = x + r, height - z
         distance = math.hypot(dx, dz)
@@ -230,9 +250,16 @@ def slides(arm: Arm) -> tuple[Slide, Slide]:
             raise SpecError("cable loses contact with the moving pulley")
         return slide
 
-    return make(b.lift, b.lift_eye, 0), make(
-        b.crank, g.anchor, math.radians(g.anchor_angle)
-    )
+    crank = make(b.crank, g.anchor, math.radians(g.anchor_angle))
+    if arm.integrated:
+        p = arm.trio.direct
+        lane, post = p.lane / 1000, p.post / 1000
+        pair = Spring(lane, post, post, p.part, 0, twins=(-lane,))
+        crank.engaged = False
+        return Slide(
+            pair, b, drive, p.radius / 1000, 0, 0, (post, post), post, post, direct=True
+        ), crank
+    return make(b.lift, b.lift_eye, 0), crank
 
 
 def cable_allowance(

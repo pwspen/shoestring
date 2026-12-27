@@ -342,7 +342,6 @@ class ArmSim(SimBus):
         self.pulls = np.zeros(3)
         self.inertia = Inertia(self.arm, self.model, closed=self.closed)
         self.lift_slide, self.crank_slide = balance.slides(self.arm)
-        self.lift_slide.engaged = not ARM.integrated
         self.crank_slide.engaged = self.arm.split.enabled and not ARM.integrated
         self.auto_balance = not (self.kinematic or self.arm.split.enabled)
         if balance_mm is not None:
@@ -396,8 +395,7 @@ class ArmSim(SimBus):
                 self.time, self.state.body_q.numpy(), self.leader_view.enabled
             )
             self.viewer.log_scalar("workspace/error_mm", error)
-        if not ARM.integrated:
-            self.draw_balance(q)
+        self.draw_balance(q)
 
     def draw_balance(self, q: np.ndarray) -> None:
         from robot.robots.balance_view import draw
@@ -680,7 +678,9 @@ class ArmSim(SimBus):
             values[f"tension_N/{name}"] = pull.tension
             values[f"thrust_N/{name}"] = pull.thrust
             values[f"raise_Nm/{name}"] = pull.screw_torque
-            if slide.fixed:
+            if slide.direct:
+                values["per_spring_N/lift"] = pull.tension / slide.spring.count
+            elif slide.fixed:
                 values[f"return_N/{name}"] = pull.return_load
             else:
                 values[f"mast_Nm/{name}"] = slide.mast_moment(pull)

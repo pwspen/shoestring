@@ -782,10 +782,9 @@ The main arm retains the 430.2 and 409.1 mm pivot spacings. The 289.2 and
 83.05 mm above the axle at zero fold. The bank moves 60 mm toward the
 wrist. The forearm roll command is parked, with a zero-travel joint in
 Newton to preserve the controller interface. The lift drives directly,
-the elbow has 2:1 reduction and both balance springs are disengaged.
+the elbow has 2:1 reduction and [two direct springs](#direct-lift-springs) assist lift.
 The elbow telemetry gives tension difference only. At the center pose
-a simulated 1 kg fingertip payload on the ribbed hand required about 11.1 N m at lift,
-above the 7.5 N m continuous rating. HOLD powered use and fabrication.
+a simulated 1 kg fingertip payload on the ribbed hand requires about 6.8 N m at lift. HOLD powered use and fabrication.
 The bank, cameras, full fold, cable tracking and tool access still need
 clearance checks. Joint travel limits carry over from Split.
 
@@ -800,3 +799,58 @@ bench axes), and the [installed fork](#fork-02-for-the-printed-rotor). Newton re
 the original lift and fork inertia. The rotor uses slicer mass
 distributed uniformly. Other prints use estimates. Some fasteners and
 electronics are omitted, and the pinion inertia is lumped on the upper link.
+
+## Direct lift springs
+
+**HOLD fabrication, spring loading and powered use.** Even the shortest
+modeled span carries about 81 N per spring. Keep the springs off the fit
+assembly. The standalone three-axis bench and Split study are unchanged.
+
+Run `mise run trio-springs` for `build/trio-springs/trio-springs.zip`.
+The archive contains the installed GLB with illustrative hooks, four STL
+fit solids in mm, travel.csv and HOLD.txt. The editable CAD assembly uses
+static coil envelopes at the preview angle. The simulator updates both
+springs with lift. See the [parts budget](bom.md#direct-lift-springs).
+Dimensions live in `[trio.direct]` in arm.toml.
+
+- Two printed brackets share the two upper housing holes on each turret
+  cheek. Replace the four M3 × 16 housing screws there with M3 × 40
+  through the 24 mm flanges. Check engagement and bottoming on the actual
+  housings. The fixed pins sit 29 mm above the lift axis, 126 mm either
+  side of center. Both brackets pan with the arm.
+- The split collar centers 154 mm from lift on the Ø38.1 tube. Its rails
+  pass outside the folded servo bank and put the pins 225 mm from lift.
+  A clamp at 225 mm crossed the bank sensor space. The two M4 × 30 clamp
+  screws enter from +Y. The negative half carries both nut slots.
+- Use **only plain M4 nuts in side-loading slots** for the four shoulder
+  pins and two clamp screws. Slide each 7 mm AF × 3.2 nut from +X into
+  its 7.3 × 3.5 slot, flats parallel to the slot walls. No inserts or
+  tapped plastic. The Ø8 × 3.5 heads face out. Each Ø5 × 12 shoulder
+  spans a 4 mm outer cheek, 4 mm hook gap and 4 mm inner bearing length.
+  Beyond the shoulder, 8 mm of M4 × 0.7 thread crosses a 3.2 mm land and
+  the nut, leaving 1.6 mm nominal projection.
+- The model treats each 5667N15 spring's pin spacing as its working
+  length. Verify the actual hook orientation, inside length, shoulder
+  fit and clearance to the first winding. The CAD assumes 20 mm from
+  pin to coil. Check independent containment, hook retention, screw
+  loosening, housing and bearing loads, PETG creep and clamp slip before
+  considering a loaded fixture. Peak nominal pull along the tube is
+  nearly 295 N combined. No retention or structural test has been made.
+
+Over −29° to 108° lift, nominal lengths are 196–240.4 mm and forces are
+81–147.5 N each. With ±10% rate and ±3.05 mm free length at nominal initial
+tension, the stiff corner peaks at 165.6 N against 183.3 N catalog maximum.
+The pair supplies 7.33 N·m horizontal, zero vertical and −1.71 N·m at 108°.
+It cannot independently compensate the forearm. Newton lumps half of each
+95 g spring at either anchor. The added moving mass is about 332 g.
+At 39.5° lift and 90° fold with 1 kg at the tip, lift demand is about
+11.6 N·m before 4.79 N·m assistance. The soft corner can consume nearly
+all of the margin to 7.5 N·m continuous. This is a simulated hold only.
+
+The separate 1° sweeps include endpoints and a neutral wrist and bank.
+Minimum sampled gaps are 2.91 mm to the tendon, 3 mm to the encoder
+bridges and 3.47 mm to the coil envelopes. The collar clears the bank,
+forearm and wrist carrier by at least the 10 mm reporting cap. This checks
+only the added parts against those neighbors. Existing bank hardware can
+still intersect the upper tube at 181° fold. No clearance is established
+for the entire assembly, rotating bank, hook bends, leads or deformed parts.

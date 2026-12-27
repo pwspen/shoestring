@@ -22,6 +22,17 @@ def _arc(x: float, y: float, z: float, r: float, angles: np.ndarray) -> np.ndarr
 
 def draw(arm: Arm, slides: tuple[Slide, Slide], angles: tuple[float, float]) -> None:
     root = "/model/bodies/turret/balance"
+    if arm.integrated:
+        from robot.arm.trio import direct
+
+        paths = list(direct.coils(arm, angles[0]))
+        rr.log(
+            root + "/springs",
+            rr.LineStrips3D(
+                paths, colors=[26, 179, 217], radii=slides[0].spring.stock.wire / 2
+            ),
+        )
+        return
     b = arm.balance
     tendon = tuple(bytes.fromhex(arm.materials["tendon"].color.lstrip("#")))
     pivot = arm.arm.shoulder_height

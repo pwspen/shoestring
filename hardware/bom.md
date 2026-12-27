@@ -1,9 +1,9 @@
 # Printed Trio arm cost estimate
 
-Budget **$1,029 USD** for one follower with cameras and the proposed gravity
-spring retrofit, or **$939** without the retrofit. The [Trio assembly](trio.md#main-arm-fit-assembly)
+Budget **$969 USD** for one follower with cameras and the direct lift
+springs, or **$939** without them. The [Trio assembly](trio.md#main-arm-fit-assembly)
 uses six wrist and hand servos, the [ribbed TPU hand](ribbed.md) and parked
-forearm roll. The balance springs are disengaged in the current model.
+forearm roll. Two springs assist the shoulder. The elbow has no spring.
 
 **HOLD fabrication and powered use.** This planning estimate excludes the
 leader, computer, printer, tools, labor, shipping and taxes. The motor price
@@ -38,23 +38,18 @@ Line totals round to whole dollars, including filament consumed.
 | Camera mounts and cables | Allowance | $10 |
 | **Vision** | | **$100** |
 
-## Proposed gravity spring retrofit
+## Direct lift springs and mounts
 
-The [Split balance mechanism](split.md#fixed-gravity-springs) uses two lift
-springs and one forearm spring. Two packs leave one spare. The
-[project catalog](../src/robot/arm/mcmaster-extension.tsv) lists $18.15 per pair.
-The extra hardware below assumes a similar layout on Trio. Mounting geometry,
-preload and loads still need validation for the printed shoulder and elbow.
+One pair from the [project catalog](../src/robot/arm/mcmaster-extension.tsv)
+serves both sides. The [Trio fit study](trio.md#direct-lift-springs) uses
+about 275 g of PETG from the filament allowance above. The figures include
+replacement cost for the shoulder bolts on hand. Tethers are a budget
+allowance only.
 
 | Additional component | Quantity | Estimated USD |
 |---|---:|---:|
-| [McMaster 5667N15](https://www.mcmaster.com/5667N15/) extension springs | 2 packs | $36.30 |
-| Routing sheaves | 3 | $9 |
-| Sheave bearings | 6 | $6 |
-| Follower and driver wheels | 2 | $4 |
-| Follower bearing and shaft hardware | 1 set | $8 |
-| Spring posts, anchors, pins and retainers | 1 set | $10 |
-| Additional UHMWPE line | Allowance | $4 |
-| Printed supports and mounting ribs | Allowance | $5 |
-| Adjustment hardware and incidentals | Allowance | $8 |
-| **Proposed gravity spring retrofit** | Rounded | **$90** |
+| [McMaster 5667N15](https://www.mcmaster.com/5667N15/) extension springs | 1 pair | $18.15 |
+| Ø5 × 12 shoulder screws with M4 × 8 threads | 4 | $4 |
+| M4 × 30 clamp screws, six M4 nuts and four longer M3 × 40 housing screws | 1 set | $5 |
+| Spring safety tethers | 2 | $3 |
+| **Direct lift springs and mounts** | Rounded | **$30** |

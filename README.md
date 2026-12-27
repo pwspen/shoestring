@@ -54,7 +54,7 @@ Runs stream to the local Exo rerun service by default. Use `--rerun ADDRESS` to 
 | Primary motors, drivers and encoders | $426 |
 | Wrist and hand | $162 |
 | Structure and transmissions | $146 |
-| Proposed gravity spring retrofit | $90 |
+| Direct lift springs and mounts | $30 |
 | Power and electronics | $105 |
 | Vision | $100 |
-| **One arm** | **$1,029** |
+| **One arm** | **$969** |

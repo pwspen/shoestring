@@ -422,7 +422,20 @@ class Cameras:
 
 
 @dataclass(frozen=True)
+class XDriveMini:
+    width: float
+    depth: float
+    height: float
+    mass: float
+    plate: float
+    spacer: float
+    encoder: float
+    estimates: dict[str, float]
+
+
+@dataclass(frozen=True)
 class Catalog:
+    xdrive_mini: XDriveMini
     cameras: Cameras
     extrusion: Extrusion
     capstan: Capstan

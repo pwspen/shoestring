@@ -7,6 +7,48 @@ These builds are experimental. Sensor tests do not validate motor control.
 Secure the motor with no tube, saddle, weights or other load attached. Disconnect power
 before handling connectors. Provide an independent motor power cutoff.
 
+## XDrive Mini mechanical reference
+
+`mise run xdrive-cad` writes `build/xdrive-mini.json`. Run this native
+SolidCraft batch in an empty design. All geometry is local to the script.
+The measured part is in [catalog.toml](../src/robot/arm/catalog.toml)
+under `xdrive_mini` in metres and kg. SolidCraft uses mm. The measured
+65 g assembly mass includes the heatsink and hardware. Use that value
+for mass budgets since package envelopes omit internal detail.
+
+The encoder axis passes through XY zero. With the terminal row along
++Y, Z increases from the motor toward the PCB. Hide the heat spreader
+and fastener components to inspect the underside.
+
+| Measured feature | mm |
+|---|---:|
+| PCB, X × Y | 55 × 50 |
+| Overall height including fasteners | 23 |
+| Motor-facing plate surface Z | 0 |
+| Plate thickness | 1.5 |
+| Plate to PCB spacer | 3 |
+| PCB underside Z | 4.5 |
+| Centered encoder thickness | 1 |
+| Encoder face Z | 3.5 |
+
+Six holes form two columns with the middle pair on Y = 0. The photo
+estimates are 49 × 44 mm between outer centers and Ø3.2 mm bores.
+Confirm `pitchX`, `pitchY`, `bore` and the Ø8.5 mm `window` before making
+an adapter. The [community drawing](https://github.com/Smurf/xdrive-mini-docs/blob/main/img/XDrive-mini-drawing.png)
+shows 63 × 58 mm with a 56.6 mm column pitch. It cannot locate holes
+on this sample. The separate estimates table also covers the 1.6 mm
+PCB thickness, 2.9 mm screw projection, corner rounds, vents, thermal
+pads and component packages. The terminal height follows the measured
+stack height minus screw projection. Connector interiors and pin counts
+are illustrative. Use the schematic for wiring.
+
+With the plate bottom level with the brass post tops, the reported
+2.2 mm magnet recess plus 3.5 mm sensor setback gives a nominal **5.7 mm
+face gap**. This ignores interference and the sensor die depth. The
+estimated window is smaller than the Ø17.98 mm rotating boss. Check
+mechanical clearance and magnetic field before designing a direct mount.
+This reference leaves the external sensor and firmware unchanged.
+
 ## Wiring and mechanical fit
 
 Check the board revision and connector orientation against the

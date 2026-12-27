@@ -6,6 +6,64 @@
 
 mt6701_pitch = 0.017 # measured bench breakout mounting square
 
+[xdrive_mini] # Measured complete Mini, terminal row parallel to width.
+width = 0.055
+depth = 0.050
+height = 0.023 # includes screw ends
+mass = 0.065 # kg with heatsink and hardware
+plate = 0.0015
+spacer = 0.003 # PCB underside 4.5 mm above plate bottom
+encoder = 0.001 # centered, package face 3.5 mm above plate bottom
+
+[xdrive_mini.estimates] # Photo estimates in metres. Not a drilling template.
+pitchX = 0.049
+pitchY = 0.044
+bore = 0.0032
+window = 0.0085
+corner = 0.003
+slotStart = 0.0065
+slotEnd = 0.0125
+slotWidth = 0.0028
+pcb = 0.0016
+studDrop = 0.0029
+nutHeight = 0.0022
+nutFlat = 0.005
+shaft = 0.0025
+bush = 0.0056
+head = 0.005
+headHeight = 0.0015
+terminalPitch = 0.00508
+terminalDepth = 0.010
+canPitch = 0.0092
+canOD = 0.0083
+canHeight = 0.0098
+canY = -0.0038
+sensorX = 0.0044
+sensorY = 0.005
+headerPitch = 0.0092
+headerWidth = 0.0083
+headerDepth = 0.0045
+headerHeight = 0.004
+padThickness = 0.001
+powerY = 0.009
+powerX = 0.020
+powerPitch = 0.0057
+powerWidth = 0.005
+powerDepth = 0.006
+usbWidth = 0.009
+usbDepth = 0.007
+usbHeight = 0.0034
+passiveY = 0.010
+passiveWidth = 0.0032
+passiveLength = 0.002
+passiveHeight = 0.0016
+logicY = -0.014
+switchSize = 0.0038
+switchPitch = 0.016
+chipWidth = 0.004
+chipLength = 0.005
+chipHeight = 0.00125
+
 # Shopping targets, not inventory. Edit to match a listing (lengths in metres).
 # This changes grouping only. Never substitute a different length in the CAD.
 [kits."General M2–M5"]
